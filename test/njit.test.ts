@@ -448,3 +448,205 @@ a = np.ones(3)
 print(head(a), repr(caller(a)), a.tolist(), _njit.stats(caller))
 `).trim(), "42.0 (np.float64(42.0), np.float64(43.0), np.float64(1.0), np.float64(42.0)) [1.0, 1.0, 1.0] (1, 0, 0)");
 });
+
+const regression = (src: string) => py(`
+import math, numpy as np, _njit
+from _njit import dispatcher as njit
+def show(f, *args):
+    try:
+        print(repr(f(*args)))
+    except Exception as e:
+        print(type(e).__name__, str(e))
+${src}
+`).trim().split("\n");
+
+test("joined integers divide before rounding, NumPy comparisons promote before comparing", () => {
+  assert.deepEqual(regression(`
+@njit
+def divide(x, b):
+    return (x if b else 1.0) / 3
+@njit
+def equal(x, y):
+    return x == y
+show(divide, 2**53+1, True)
+show(equal, 2**53+1, np.float64(2**53))
+show(equal, np.float64(2**53), 2**53+1)
+equal(10**400, float('inf'))
+print(_njit.stats(equal)[1] > 0)
+`), ["3002399751580331.0", "np.True_", "np.True_", "True"]);
+});
+
+test("a dynamic exponent changes type on the back edge", () => {
+  assert.deepEqual(regression(`
+@njit
+def power(x, y):
+    for i in range(2):
+        z = x ** y
+        if i: return z
+        y = 0.5
+    return 0
+show(power, -1, 2)
+show(power, 4, 2)
+`), ["(6.123233995736766e-17+1j)", "2.0"]);
+});
+
+test("integer means use float64 pairwise accumulation and boolean sums respect truth", () => {
+  assert.deepEqual(regression(`
+@njit
+def average(a):
+    return np.mean(a)
+@njit
+def count(a):
+    return a.sum()
+x = 2**53-1
+show(average, np.array([x,-x]+[0]*6+[2]+[0]*7))
+a = np.frombuffer(bytearray([2,4]), dtype=bool)
+print(count(a) == count.py_func(a), _njit.stats(count)[1])
+show(count, np.array([True, False, True]))
+`), ["np.float64(0.0625)", "True 1", "np.int64(2)"]);
+});
+
+test("nested arguments respect the array guards and tuple widening", () => {
+  assert.deepEqual(regression(`
+@njit
+def med(t):
+    return np.median(t[0])
+@njit
+def answer(x):
+    return 42
+show(med, (np.arange(1.,9.).reshape(2,2,2),))
+print(_njit.stats(med))
+x = 0
+for i in range(5000):
+    x = (x,)
+show(answer, x)
+print(_njit.stats(answer))
+`), ["np.float64(4.5)", "(0, 1, 0)", "42", "(0, 1, 0)"]);
+});
+
+test("local module names, tuple indices and nested shapes preserve Python exceptions", () => {
+  assert.deepEqual(regression(`
+@njit
+def pi(math):
+    return math.pi
+@njit
+def first(t):
+    return t[0,]
+@njit
+def make(t):
+    return np.zeros((t,))
+show(pi, 0)
+show(first, (1,2))
+show(make, (2,3))
+print(make(2).shape)
+`), ["AttributeError 'int' object has no attribute 'pi'",
+    "TypeError tuple indices must be integers or slices, not tuple",
+    "TypeError 'tuple' object cannot be interpreted as an integer", "(2,)"]);
+});
+
+test("returning the same argument twice preserves both aliases", () => {
+  assert.deepEqual(regression(`
+@njit
+def twice(t):
+    return t, t
+for t in ((0, 1), np.float64(1.), np.int64(4), 1.0):
+    a, b = twice(t)
+    print(a is t, a is b)
+`), Array(4).fill("True True"));
+});
+
+test("discarded decorated closures release their captured lists", () => {
+  const src = `
+import _njit
+def make(x):
+    @_njit.dispatcher
+    def f():
+        return x
+    return f
+`;
+  const probe = `
+const C = require(${JSON.stringify(join(__dirname, "../src/compile"))});
+(async () => {
+  await C.initParser();
+  const m = C.execModule(${JSON.stringify(src)}, "<captures>", "__main__");
+  const refs = Array.from({length: 100}, () => {
+    const x = Array(1000).fill(0);
+    m.make(x);
+    return new WeakRef(x);
+  });
+  for (let i = 0; i < 5; i++) {
+    await new Promise(resolve => setImmediate(resolve));
+    global.gc();
+  }
+  console.log(refs.filter(r => r.deref()).length);
+})();
+`;
+  assert.equal(execFileSync(process.execPath, ["--expose-gc", "-e", probe], { encoding: "utf8" }).trim(), "0");
+});
+
+test("disable switch is read at decoration including after import", () => {
+  assert.deepEqual(regression(`
+import sys, os
+sys.path.insert(0, "optional/numba/py")
+import numba
+def f(x): return x + 1
+os.environ["NUMBA_DISABLE_JIT"] = "1"
+print(numba.njit(f) is f, numba.jit()(f) is f)
+numba.jit_module()
+print(hasattr(f, 'py_func'))
+os.environ["NUMBA_DISABLE_JIT"] = "0"
+print(numba.njit(f) is f)
+`), ["True True", "False", "False"]);
+});
+
+test("only the shim can designate prange and changed bindings invalidate refusals", () => {
+  assert.deepEqual(regression(`
+def small(n):
+    return range(1)
+try:
+    _njit.register_range(small)
+except TypeError:
+    pass
+@njit
+def count(n):
+    s = 0
+    for i in small(n):
+        s += 1
+    return s
+print(count(3), count.py_func(3))
+scale = "a"
+@njit
+def product(x):
+    return x * scale
+print(product(2), _njit.stats(product))
+scale = 3
+print(product(2), _njit.stats(product))
+`), ["1 1", "aa (0, 1, 0)", "6 (1, 1, 0)"]);
+});
+
+test("wide bit operations deopt with a compiler reason", () => {
+  assert.deepEqual(regression(`
+@njit
+def shift(x):
+    return x >> 64
+@njit
+def mask(x):
+    return x & 7
+@njit
+def invert(x):
+    return ~x
+for f in (shift, mask, invert):
+    show(f, 2**70+3)
+print(_njit.report().count("deopt x1: a bitwise operation past 32 bits"))
+`), ["64", "3", "-1180591620717411303428", "3"]);
+});
+
+test("recursive specialization falls back and reports the recursion at its origin", () => {
+  assert.deepEqual(regression(`
+@njit
+def rec(n):
+    if n: return rec(n-1) + 1
+    return 0
+print(rec(3), _njit.stats(rec), _njit.signatures(rec))
+`), ["3 (0, 4, 0) [('int', False, 'callee: recursion')]"]);
+});

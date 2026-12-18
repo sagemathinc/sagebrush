@@ -72,7 +72,15 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     const [r, error, output, rng] = m.run(f, args, on);
     const results = arrays(r);
     const state = () => [...results, ...inputs].map(snapshot);
-    const before = [snapshot(r), snapshot(error), output, snapshot(args), snapshot(rng)];
+    // Compare aliases within the result and back to arguments, including
+    // immutable tuples. Object numbers are local to this execution.
+    const ids = new Map<object, number>();
+    function aliases(x: any): unknown {
+      if (x === null || typeof x !== "object") return null;
+      if (!ids.has(x)) ids.set(x, ids.size);
+      return Array.isArray(x) ? [ids.get(x), x.map(aliases)] : ids.get(x);
+    }
+    const before = [aliases(args), aliases(r), snapshot(r), snapshot(error), output, snapshot(args), snapshot(rng)];
     const writes: unknown[] = [];
     for (const a of results) for (const i of positions(a)) {
       a.data[i] = a.dt.kind === "b" ? +!a.data[i] : a.data[i] === 9 ? 8 : 9;
@@ -190,6 +198,28 @@ function generate(n: number): Row[] {
     return xs[Math.floor(seed * xs.length / 2 ** 32)];
   };
   return Array.from({ length: n }, (_, k) => {
+    // Cycle through the boundary cases even in the short tier. Randomize
+    // values, branch, operator and shape independently of the loop programs.
+    const family = k % 24;
+    const wide = pick(["2**53+1", "-2**53-1", "2**54+1"]);
+    if (family < 4) {
+      const op = ["/", "//", "%", "**"][family];
+      return [`return (x if a else 1.0) ${op} ${op === "**" ? "2" : "y"}`,
+        `${pick(["True", "False"])}, ${wide}, ${pick([3, -3, 7])}`, op === "/" ? "compile" : "refuse"];
+    }
+    if (family === 4) return [
+      "for i in range(2):\n    z = x**y\n    if i: return z\n    y = 0.5\nreturn 0",
+      `None, ${pick([-1, -4, 4, 9])}, ${pick([1, 2, 3])}`, "refuse"];
+    if (family === 5) {
+      const op = pick(["==", "!=", "<", "<=", ">", ">="]);
+      return [`return x ${op} y, y ${op} x`, `None, ${wide}, np.float64(${wide})`, "undo"];
+    }
+    if (family < 10) {
+      const rank = family - 6;
+      const a = rank ? `np.arange(1.,9.).reshape(${["", "8", "2,4", "2,2,2"][rank]})` : "np.array(1.)";
+      return ["return np.median(a[0])", `(${a},), 0, 0`, rank === 1 || rank === 2 ? "compile" : "refuse"];
+    }
+    if (family === 10) return ["return a, a", `(${wide}, (${pick([1,2,3])},)), 0, 0`];
     const start = pick(["1", "-7", "2**52", "-2**53 + 1", "2**53", "10**30"]);
     const size = pick([1, 2, 5, 7, 12]);
     const operand = () => pick(["i", "x", "y", "i+3", "7", "-2", "17"]);
@@ -314,7 +344,7 @@ a = np.ones(1)
   ]);
   console.log(`rollback reasons reached and checked: ${reasons.size}`);
   const total = process.env.JIT_LONG ? 10000 : 300;
-  const programs = generate(total), before = deopts, firstWide = wide;
+  const programs = generate(total), before = deopts, firstWide = wide, ran = compiled, skipped = refused;
   for (let i = 0; i < total; i += 100) batch(programs.slice(i, i + 100));
-  console.log(`seed 0x1a51, ${total}/${total} compiled and identical, ${wide - firstWide} used BigInt, ${deopts - before} deopts`);
+  console.log(`seed 0x1a51, ${total}/${total} identical, ${compiled - ran} compiled, ${refused - skipped} refused, ${wide - firstWide} used BigInt, ${deopts - before} deopts`);
 });
