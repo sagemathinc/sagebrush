@@ -32,3 +32,18 @@ show("block_matrix(GF(7), [[A5, A5]])", lambda: block_matrix(GF(7), [[A5, A5]]))
 show("block_matrix(GF(7), [[A5, 1]])", lambda: block_matrix(GF(7), [[A5, 1]]))
 show("block_matrix(GF(25), [[A5, 1]])", lambda: block_matrix(GF(25, 'z'), [[A5, 1]]))
 show("block_matrix(GF(5), [[A5, A7]])", lambda: block_matrix(GF(5), [[A5, A7]]))
+
+# A block row or column with no matrix: a nonzero scalar's block is square, so it takes its size across from a known one.
+print("-- scalar-only rows and columns")
+K = NumberField(t^2 - 2, 'a'); AK = matrix(K, 2, [1, K.gen(), 0, 1]); Z = matrix(ZZ, 2, [1, 2, 3, 4])
+show("block_matrix([[A5, 7]])", lambda: block_matrix([[A5, 7]]))
+show("block_matrix([[AK, 1/3]])", lambda: block_matrix([[AK, 1/3]]))
+show("block_matrix([[A5, 1], [1, 0]])", lambda: block_matrix([[A5, 1], [1, 0]]))
+show("block_matrix([[Z, 1], [1, 0]])", lambda: block_matrix([[Z, 1], [1, 0]]))
+show("block_matrix([[Z, 1], [1, 0]], subdivide=False)", lambda: block_matrix([[Z, 1], [1, 0]], subdivide=False))
+show("block_matrix([[Z, 0]])", lambda: block_matrix([[Z, 0]]))
+show("block_matrix([[Z, 0], [0, 1]])", lambda: block_matrix([[Z, 0], [0, 1]]))
+show("block_matrix([[Z, 2, 0], [0, 0, 3]])", lambda: block_matrix([[Z, 2, 0], [0, 0, 3]]))
+for name, grid in [("[[1,2],[3,4]]", [[1, 2], [3, 4]]), ("[[Z],[0]]", [[Z], [0]]), ("[[1,1],[1,Z]]", [[1, 1], [1, Z]]), ("[[0,1],[1,Z]]", [[0, 1], [1, Z]]), ("[[2]]", [[2]])]:
+    for sd in [True, False]:
+        show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
