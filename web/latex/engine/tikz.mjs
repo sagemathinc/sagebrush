@@ -279,13 +279,15 @@ class Picture {
       this.styles.set(name, m[2] === "append style" && this.styles.has(name) ? this.styles.get(name) + "," + val : val);
       return;
     }
+    // (use as bounding box: the key itself, and a style appended to it as well (\tikzset{use as bounding box/.append
+    //  style={draw}}), as TikZ runs both)
+    if (val === null && key === "use as bounding box") { st.useAsBox = true; if (this.styles.has(key)) this.options(this.styles.get(key), st, depth + 1); return; }
     if (val === null && this.styles.has(key)) { this.options(this.styles.get(key), st, depth + 1); return; }
     if (val === null) {
       if (Object.hasOwn(WIDTHS, key)) { st.lw = WIDTHS[key]; return; }
       const dash = { solid: null, dashed: [3, 3], "densely dashed": [3, 2], "loosely dashed": [3, 6], dotted: ["lw", 2], "densely dotted": ["lw", 1], "loosely dotted": ["lw", 4], "dash dot": [3, 2, "lw", 2] };
       if (Object.hasOwn(dash, key)) { st.dash = dash[key]; return; }
       if (key === "draw") { st.doDraw = true; return; }
-      if (key === "use as bounding box") { st.useAsBox = true; return; }
       if (key === "fill") { st.doFill = true; return; }
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
@@ -441,7 +443,7 @@ class Picture {
       } else if (name === "useasboundingbox") {
         // (\path[use as bounding box]: its path joins the box, not drawn, and the box is fixed from then on in this scope)
         const end = toEnd(toks, i, hi);
-        this.path("path", toks.slice(i, end), { ...st, useAsBox: true });
+        this.path("path", [{ t: "o", v: "use as bounding box" }, ...toks.slice(i, end)], st);
         i = end + 1;
       } else if (name === "coordinate") {
         const end = toEnd(toks, i, hi);
@@ -539,14 +541,16 @@ class Picture {
         for (let k = 0; k < pieces.length; k++) { out += text.slice(pieces[k][0], pieces[k][1]).replace(res[q], () => vals[q]); if (k < keep.length) out += text.slice(keep[k][0], keep[k][1]); }
         text = out; size = next;
       }
-      this.run(this.lex(text), st, depth + 1, 0, undefined, sdepth);
+      // (each pass its own group, as in TeX: a box fixed inside it is fixed only there)
+      this.run(this.lex(text), { ...st, bb: { frozen: !!st.bb?.frozen } }, depth + 1, 0, undefined, sdepth);
     }
     return next;
   }
 
   // ---- a path: its options, then its operations
   path(cmd, toks, st0) {
-    let st = { ...st0, arrows: { ...st0.arrows } };
+    // (use as bounding box is the path's own: its options' (or \useasboundingbox's), never a scope's or the picture's)
+    let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false };
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
     let i = 0;
@@ -812,9 +816,12 @@ class Picture {
       fail("a path the preview can't read at " + JSON.stringify(srcOf(toks.slice(i, i + 4))));
     }
     const cut = segs.length ? this.clipEdges(segs, vnode, st.m) : segs;
-    if (segs.length && (st.doDraw || st.doFill || st.useAsBox)) this.emit(cut, st);
+    // (every path's extent counts toward the picture's box, painted or not (\path reserves its space, as in TeX))
+    if (segs.length) this.emit(cut, st);
     // (the path's nodes after it, on top of it, as TikZ draws them)
     for (const pn of pending) this.node(pn.spec, st, { path: pn });
+    // (a path used as the bounding box fixes the box once it and its nodes are in it, a path with no segment too)
+    if (st.useAsBox && st.bb) st.bb.frozen = true;
   }
 
   // ---- lines to and from a node's name stop at its border (its outer sep included), toward the other end
@@ -1001,10 +1008,9 @@ class Picture {
       const ux = dx / len, uy = dy / len, { hw, back } = tipSize(tip, st.lw);
       for (const sgn of [1, -1]) { const q = [E[0] - ux * back - sgn * uy * (hw + st.lw / 2), E[1] - uy * back + sgn * ux * (hw + st.lw / 2)]; bx = [Math.min(bx[0], q[0]), Math.min(bx[1], q[1]), Math.max(bx[2], q[0]), Math.max(bx[3], q[1])]; }
     }
-    // (a fixed box takes nothing more; a path used as the bounding box joins it, then fixes it; drawn only if asked)
+    // (a fixed box takes nothing more; the path is painted only if drawn or filled)
     if (!st.bb?.frozen) this.addBox(bx);
-    if (st.useAsBox && st.bb) st.bb.frozen = true;
-    if (st.doDraw || st.doFill || !st.useAsBox) this.paths.push({ d, st });
+    if (st.doDraw || st.doFill) this.paths.push({ d, st });
   }
   marker(tip, color, lw) {
     const key = tip + "|" + color + "|" + fmtNum(lw);
@@ -1013,7 +1019,7 @@ class Picture {
   }
 
   svg() {
-    if ((!this.paths.length && !this.nodeList.length) || !this.box) return null;
+    if (!this.box) return null;
     // (each path's own pad, half its line width and its tips, already in the box as it was drawn: the box again, padded)
     const [x0, y0, x1, y1] = this.box;
     const W = Math.max(1, x1 - x0), H = Math.max(1, y1 - y0);
@@ -1224,7 +1230,7 @@ function plotSpans(text, v) {
 function varDecls(text) {
   // (a path's or a scope's options, or a plot's: a node's, \\node[label={variable=\\t}], and math's [, $[0,1)$, are not;
   //  nor "plot" in a value or text, label={plot[variable=\\t]}: after "{", "=", "," or "[")
-  const out = [], re = /(?:(?<![A-Za-z@\\])plot|\\(?:draw|path|fill|filldraw|clip|shade|shadedraw|pattern)(?![A-Za-z@])|\\begin\s*\{scope\})\s*\[/g;
+  const out = [], re = /(?:(?<![A-Za-z@\\])plot|\\(?:draw|path|fill|filldraw|clip|shade|shadedraw|pattern|useasboundingbox)(?![A-Za-z@])|\\begin\s*\{scope\})\s*\[/g;
   let m;
   while ((m = re.exec(text))) {
     if (m[0].startsWith("plot") && /[{=,[]\s*$/.test(text.slice(Math.max(0, m.index - 64), m.index))) continue;
