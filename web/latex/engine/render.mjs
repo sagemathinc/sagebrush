@@ -1147,16 +1147,17 @@ class Renderer {
     }
     return parts.length ? parts.join(",") : null;
   }
-  // (a row's \tag{text} or \tag*{text}, at its top level: the text, as math source; null without one)
-  tagText(kids) {
-    for (let i = 0; i < kids.length; i++) {
-      if (this.csName(kids[i]) !== "tag") continue;
-      let j = i + 1;
-      while (j < kids.length && (this.isSp(kids[j]) || (kids[j].t === "x" && !isCs(kids[j].v) && codeOf(kids[j].v) === 42))) j++;
-      const g = kids[j];
-      return g && g.t === "g" ? this.mathStr(g.kids).trim() : null;
+  // (a tagged row's labels made since `had`: their text is the \tag's (its braces' content in the row's source made),
+  //  and the target goes back to `before`, so a \label after the display is the section's, as LaTeX's group gives)
+  tagLabels(src, had, id, before) {
+    const m = /\\tag\s*\*?\s*\{/.exec(src);
+    if (m) {
+      let d = 1, k = m.index + m[0].length;
+      for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
+      const text = src.slice(m.index + m[0].length, k - 1).trim();
+      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text, id }));
     }
-    return null;
+    this.target = before;
   }
   mathEnv(n, ctx, flow) {
     const env = n.env, base = env.replace(/\*$/, ""), numbered = !env.endsWith("*") && env !== "displaymath" && env !== "math";
@@ -1165,11 +1166,12 @@ class Renderer {
       const row = {};
       const id = this.nid("eq");
       let num = null;
-      // (a \tag{..}'s text is the label's, as amsmath's \eqref prints it: no number is taken)
-      const tag = this.tagText(n.kids);
-      if (tag !== null) this.setTarget(tag, id, "equation");
-      else if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
+      const before = this.target, had = new Set(this.labels.keys());
+      if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(n.kids, row);
+      // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
+      //  display's own citations keep their order; and the label target after the display is the one before it)
+      if (row.tag) this.tagLabels(src, had, id, before);
       if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
       flow.par();
@@ -1186,10 +1188,10 @@ class Renderer {
       const row = {};
       let num = null;
       const empty = r.every((x) => this.isSp(x));
-      const tag = this.tagText(r);
-      if (tag !== null) this.setTarget(tag, id, "equation");
-      else if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
+      const before = this.target, had = new Set(this.labels.keys());
+      if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(r, row);
+      if (row.tag) this.tagLabels(src, had, id, before);
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
