@@ -269,7 +269,7 @@ const body = (chunks, hang = false, signal) => ({ getReader: () => { let i = 0; 
 }
 
 // the LaTeX editor's two files: in a build with the editor, on any host (no host list: William, Nov 2 and Dec 17 2026),
-// when the workspace has a .tex; in a build without it, nothing, and the workspace isn't even listed (@sagebrush-latex's
+// when the workspace has a .tex; in a build without it, nothing, and the workspace isn't even listed (the LaTeX lane's
 // pin, Nov 5)
 {
   let listed = 0;
