@@ -32,10 +32,10 @@ export function install(proto, CMDS, deps) {
   const fa = (R) => (R.fa ??= { items: [], cortext: new Map(), plain: [], titleNotes: [], kwKeys: [] });
   // (an argument rendered with its SageTeX items' keys, shown only if the block printing it is)
   const cap = (R, a, ctx) => R.captured(() => R.inline(a, ctx));
-  // (a note on the last author or affiliation given, as TeX marks it)
-  // (a note's [prefix], typeset, its trailing space kept: \email[Contact: ]{...})
-  const prefix = (R, o, ctx) => (o ? R.inline(o, ctx) + (/\s$/.test(R.str(o)) ? " " : "") : "");
-  const note = (R, h, keys) => { const F = fa(R), at = F.items[F.items.length - 1]; (at ? (at.notes ??= []) : F.titleNotes).push({ h, keys }); };
+  // (a note's [prefix], typeset, its trailing space kept (\email[Contact: ]{...}), with its SageTeX items' keys)
+  const prefix = (R, o, ctx) => { if (!o) return [null, []]; const [h, keys] = cap(R, o, ctx); return [h + (/\s$/.test(R.str(o)) ? " " : ""), keys]; };
+  // (a note on the last author or affiliation given, as TeX marks it: a \thanks before any author is the title's)
+  const note = (R, n) => { const F = fa(R), at = F.items[F.items.length - 1]; (at ? (at.notes ??= []) : F.titleNotes).push(n); };
 
   only("author", function (nodes, i, ctx) {
     const F = fa(this), [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
@@ -67,21 +67,24 @@ export function install(proto, CMDS, deps) {
   only("address", affil);
   // (revtex's \altaffiliation[prefix]{place}: a note, the place with its prefix if one is given (none by default))
   own("altaffiliation", function (nodes, i, ctx) {
-    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), [h, keys] = cap(this, a, ctx);
-    note(this, prefix(this, o, ctx) + h, keys);
+    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), [h, keys] = cap(this, a, ctx), [p, pk] = prefix(this, o, ctx);
+    note(this, { h, keys: [...pk, ...keys], prefix: p ?? "" });
     return j;
   });
-  // (an email: revtex's and aastex 6's a note, with its [prefix] if given; aastex 7's isn't printed in the title block)
+  // (an email: revtex's a note, with its [prefix] if given (AIP's style: "Electronic mail: " by default); aastex 6's an
+  //  unmarked note; aastex 7's isn't printed in the title block)
   only("email", function (nodes, i, ctx) {
-    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), [h, keys] = cap(this, a, ctx);
-    if (this.fm === "rev" || (this.fm === "aas" && !/^aastex7/.test(this.cls || ""))) note(this, prefix(this, o, ctx) + h, keys);
+    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), [h, keys] = cap(this, a, ctx), [p, pk] = prefix(this, o, ctx);
+    if (this.fm === "rev") note(this, { h, keys: [...pk, ...keys], prefix: p ?? (hasOpt(this.clsOpt, "aip") ? "Electronic mail: " : "") });
+    else if (this.fm === "aas" && !/^aastex7/.test(this.cls || "")) fa(this).plain.push({ h: (p ?? "") + h, keys: [...pk, ...keys] });
     return j;
   });
-  // (elsarticle's \ead[url]{address}: the note "Email address: address (author)")
+  // (elsarticle's \ead[url]{address}: "Email address: address (author)", several joined in one note, "Email addresses:
+  //  a (A), b (B)"; a [url] one is "URL:")
   own("ead", function (nodes, i, ctx) {
     const F = fa(this), [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0), [h, keys] = cap(this, a, ctx);
     const au = [...F.items].reverse().find((x) => x.t === "a");
-    F.plain.push({ h: (o && /url/i.test(this.str(o)) ? "URL: " : "Email address: ") + h + (au ? " (" + plain(au.name) + ")" : ""), keys });
+    (F.ead ??= []).push({ url: !!(o && /url/i.test(this.str(o))), h: h + (au ? " (" + plain(au.name) + ")" : ""), keys });
     return j;
   });
   // (elsarticle: \corref{key} on an author, \cortext[key]{text} the note it marks: ∗, ∗∗, ... in \cortext's order)
@@ -100,10 +103,11 @@ export function install(proto, CMDS, deps) {
   });
   // (the title block printed where the first \maketitle is, from what was given before it; these classes print it once)
   only("maketitle", function (nodes, i, ctx, flow) { if (!this.titleSeen) { this.titleSeen = true; flow.block(this.fmBlock()); } return i; });
-  // (\keywords: in the block (aastex's always, revtex's with showkeys only); after the block, where written)
+  // (\keywords: in the block (aastex's and AIP's always, APS's with showkeys only); after the block, where written)
   only("keywords", function (nodes, i, ctx, flow) {
     const [a, j] = this.arg(nodes, i), [h, keys] = cap(this, a, ctx);
-    if (this.fm === "rev" && !hasOpt(this.clsOpt, "showkeys")) return j;
+    // (APS's revtex prints keywords only with showkeys; AIP's prints them)
+    if (this.fm === "rev" && !hasOpt(this.clsOpt, "aip") && !hasOpt(this.clsOpt, "showkeys")) return j;
     if (this.titleSeen) { flow.block('<div class="keywords"><i>Keywords:</i> ' + h + "</div>"); for (const k of keys) this.sageShown.add(k); }
     else { this.meta.keywords = h; fa(this).kwKeys = keys; }
     return j;
@@ -115,7 +119,7 @@ export function install(proto, CMDS, deps) {
     // (render.mjs sec(), first: a \thanks is a note on the author or affiliation before it, not the article's title
     //  note; aastex prints its title block before its first section, as TeX does; false: the core goes on)
     fmSec(n, ctx, flow) {
-      if (n.cmd === "thanks") { const [h, keys] = this.captured(() => this.inline(n.kids, ctx)); note(this, h, keys); return true; }
+      if (n.cmd === "thanks") { const [h, keys] = this.captured(() => this.inline(n.kids, ctx)); note(this, { h, keys, prefix: "" }); return true; }
       if (this.fm === "aas" && !this.titleSeen && n.cmd !== "footnote" && n.cmd !== "caption") { this.titleSeen = true; flow.block(this.fmBlock()); }
       return false;
     },
@@ -124,12 +128,13 @@ export function install(proto, CMDS, deps) {
       const kind = this.fm;
       if (env === "abstract") {
         if (this.titleSeen) return false;
-        const f = new Flow(false), head = kind === "aas" ? '<div class="abshead">ABSTRACT</div>' : kind === "els" ? '<div class="abshead" style="text-align:left">Abstract</div>' : "";
-        const b = f.open("div", ' class="abstract"', head); this.walk(n.kids, ctx, f); f.close(b);
-        const h = f.finish().join("");
+        const head = kind === "aas" ? '<div class="abshead">ABSTRACT</div>' : kind === "els" ? '<div class="abshead" style="text-align:left">Abstract</div>' : "";
+        // (aastex's: its SageTeX items shown only with the block; revtex's and elsarticle's are shown wherever printed)
+        const walkAbs = () => { const f = new Flow(false), b = f.open("div", ' class="abstract"', head); this.walk(n.kids, ctx, f); f.close(b); return f.finish().join(""); };
+        if (kind === "aas") { const [h, keys] = this.captured(walkAbs); const F = fa(this); (F.abs ??= []).push(h); (F.absKeys ??= []).push(...keys); return true; }
+        const h = walkAbs();
         // (aastex: printed only with its title block, at the first section or \maketitle; revtex and elsarticle: in the
         //  block where \maketitle or the frontmatter's end prints it, else where written)
-        if (kind === "aas") { (fa(this).abs ??= []).push(h); return true; }
         (this.abstracts ??= []).push(h); flow.block("\u0001A" + (this.abstracts.length - 1) + "\u0002");
         return true;
       }
@@ -155,39 +160,55 @@ export function install(proto, CMDS, deps) {
     fmBlock() {
       const m = this.meta, F = fa(this), shown = [];
       const show = (keys) => { if (keys) shown.push(...keys); };
+      const aip = this.fm === "rev" && hasOpt(this.clsOpt, "aip");
       // (the authors in order, each with its affiliations: revtex, aastex and an unkeyed elsarticle give an affiliation to
       //  every author since the last one; a keyed elsarticle's go by their keys)
       const authors = [], affs = [];
       let pending = [];
-      const affIndex = (x) => { let k = affs.findIndex((y) => y.h === x.h && y.key === x.key); if (k < 0) { affs.push({ h: x.h, key: x.key, notes: [] }); k = affs.length - 1; } return k; };
+      const affIndex = (x) => { let k = affs.findIndex((y) => y.h === x.h && y.key === x.key); if (k < 0) { affs.push({ h: x.h, key: x.key, notes: [], keys: [] }); k = affs.length - 1; } return k; };
       for (const x of F.items) {
         if (x.t === "a") { if (pending.length && pending.every((p) => p.affs.length)) pending = []; x.affs = []; pending.push(x); authors.push(x); continue; }
-        const k = affIndex(x); affs[k].notes.push(...(x.notes || []));
+        const k = affIndex(x); affs[k].notes.push(...(x.notes || [])); affs[k].keys.push(...(x.keys || []));
         for (const p of pending) if (!p.affs.includes(k)) p.affs.push(k);
       }
       const keyed = this.fm === "els" && (authors.some((a) => a.labels.length) || affs.some((f) => f.key));
       if (keyed) { const byKey = new Map(affs.map((f, k) => [f.key, k])); for (const a of authors) a.affs = a.labels.map((l) => byKey.get(l)).filter((k) => k !== undefined); }
-      // (notes: one mark for one text, marks in the order the block prints them)
-      const notes = [], noteMark = (ns) => (ns || []).map((n) => { let k = notes.findIndex((x) => x.h === n.h); if (k < 0) { notes.push(n); k = notes.length - 1; } return mark(k); }).join("");
+      // (notes: an author's or affiliation's notes are one note, joined by "; ", as TeX's; one mark for one text, in the
+      //  order the block prints them: ∗ † ‡ ..., AIP's a) b) ...)
+      const notes = [], markOf = (k) => (aip ? alph(k) + ")" : mark(k));
+      const noteMark = (ns) => {
+        const uniq = []; for (const n of ns || []) if (!uniq.some((u) => u.h === n.h && u.prefix === n.prefix)) uniq.push(n);
+        if (!uniq.length) return "";
+        const h = uniq.map((n) => (n.prefix || "") + n.h).join("; "), keys = uniq.flatMap((n) => n.keys || []);
+        let k = notes.findIndex((x) => x.h === h); if (k < 0) { notes.push({ h, keys }); k = notes.length - 1; }
+        return markOf(k);
+      };
+      const title = m.title ? m.title + sup(noteMark(F.titleNotes)) : "";
       const authorNames = (a) => { show(a.keys); return a.name; };
-      for (const f of affs) f.keys = F.items.filter((x) => x.t === "f" && x.h === f.h && x.key === f.key).flatMap((x) => x.keys || []);
       const affText = (k) => { show(affs[k].keys); return affs[k].h; };
+      const corr = [...F.cortext.keys()], corrMarks = (a) => a.corr.filter((c) => corr.includes(c)).map((c) => "∗".repeat(corr.indexOf(c) + 1));
       let block = "";
-      const numbered = this.fm === "aas" || (this.fm === "rev" && (hasOpt(this.clsOpt, "superscriptaddress") || (hasOpt(this.clsOpt, "aip") && !hasOpt(this.clsOpt, "groupedaddress"))));
+      const numbered = this.fm === "aas" || (this.fm === "rev" && (hasOpt(this.clsOpt, "superscriptaddress") || (aip && !hasOpt(this.clsOpt, "groupedaddress") && affs.length > 1)));
       if (keyed) {
-        const corr = [...F.cortext.keys()];
-        const names = authors.map((a) => authorNames(a) + sup([...a.affs.map((k) => alph(k)), ...a.corr.filter((c) => corr.includes(c)).map((c) => "∗".repeat(corr.indexOf(c) + 1))].join(",")));
+        const names = authors.map((a) => authorNames(a) + sup([...a.affs.map((k) => alph(k)), ...corrMarks(a)].join(",")));
         block = (names.length ? '<div class="author">' + names.join(", ") + "</div>" : "") + affs.map((f, k) => '<div class="institute">' + sup(alph(k)) + affText(k) + "</div>").join("");
+      } else if (this.fm === "els") {
+        // (elsarticle without keys: the authors before an address together, "A, B", then that address; in the order
+        //  written, an address given again printed again)
+        const runs = [];
+        for (const a of authors) { const r = runs[runs.length - 1]; if (r && r.key === a.affs.join(",")) r.as.push(a); else runs.push({ key: a.affs.join(","), as: [a], affs: a.affs }); }
+        for (const r of runs) block += '<div class="author">' + r.as.map((a) => authorNames(a) + sup(corrMarks(a).join(","))).join(", ") + "</div>" + r.affs.map((k) => '<div class="institute">' + affText(k) + "</div>").join("");
       } else if (numbered) {
-        // (numbered affiliations: aastex always, revtex with superscriptaddress or AIP's style; APS's revtex puts a comma
-        //  before the number of every author but the last; AIP's numbers its affiliations "1)")
-        const aip = this.fm === "rev" && hasOpt(this.clsOpt, "aip"), rev = this.fm === "rev" && !aip;
-        const names = authors.map((a, k) => authorNames(a) + sup(noteMark(a.notes)) + (rev && a.affs.length && k < authors.length - 1 ? "," : "") + sup(a.affs.map((x) => x + 1).join(", ")));
+        // (numbered affiliations: aastex always, revtex with superscriptaddress or AIP's style (more than one); APS's revtex
+        //  puts a comma before the number of every author but the last; AIP's numbers its affiliations "1)", its note marks
+        //  after the numbers)
+        const rev = this.fm === "rev" && !aip;
+        const names = authors.map((a, k) => { const nm = noteMark(a.notes), nums = a.affs.map((x) => x + 1).join(", "); return authorNames(a) + (aip ? sup(nums + (nm && nums ? ", " : "") + nm) : sup(nm) + (rev && a.affs.length && k < authors.length - 1 ? "," : "") + sup(nums)); });
         if (names.length) block = '<div class="author">' + (rev ? names.slice(0, -1).join(" ") + (names.length > 1 ? " and " : "") + names[names.length - 1] : andList(names, aip)) + "</div>";
         block += affs.map((f, k) => '<div class="institute">' + sup(k + 1 + (aip ? ")" : "")) + " " + affText(k) + sup(noteMark(f.notes)) + "</div>").join("");
       } else {
-        // (revtex, and an unkeyed elsarticle: authors with the same affiliations together, "A and B", wherever they are in
-        //  the list, the groups in the order of their first author; their affiliations below, joined by "and")
+        // (revtex: authors with the same affiliations together, "A and B", wherever they are in the list, the groups in the
+        //  order of their first author; their affiliations below, joined by "and")
         const groups = [];
         for (const a of authors) { const key = a.affs.join(","), g = groups.find((x) => x.key === key); if (g) g.as.push(a); else groups.push({ key, as: [a], affs: a.affs }); }
         for (const g of groups) {
@@ -202,15 +223,19 @@ export function install(proto, CMDS, deps) {
       if (m.title) show(this.metaSage.title);
       const kw = m.keywords ? '<div class="keywords"><i>Keywords:</i> ' + m.keywords + "</div>" : "";
       if (kw) show(F.kwKeys);
-      noteMark(F.titleNotes);
       const corrNotes = [...F.cortext.values()].map((c, k) => { show(c.keys); return "∗".repeat(k + 1) + " " + c.h; });
       for (const n of notes) show(n.keys);
       for (const p of F.plain) show(p.keys);
-      const all = [...corrNotes, ...notes.map((n, k) => mark(k) + " " + n.h), ...F.plain.map((p) => p.h)];
-      // (the abstracts written so far: here, and empty where written; aastex's, kept for its block)
+      // (elsarticle's emails: one note, "Email address:" or, for several, "Email addresses:", then any URL)
+      const eads = (F.ead || []).filter((e) => !e.url), urls = (F.ead || []).filter((e) => e.url);
+      for (const e of F.ead || []) show(e.keys);
+      const eadNotes = [...(eads.length ? [(eads.length > 1 ? "Email addresses: " : "Email address: ") + eads.map((e) => e.h).join(", ")] : []), ...(urls.length ? ["URL: " + urls.map((e) => e.h).join(", ")] : [])];
+      const all = [...corrNotes, ...notes.map((n, k) => markOf(k) + " " + n.h), ...eadNotes, ...F.plain.map((p) => p.h)];
+      // (the abstracts written so far: here, and empty where written; aastex's, kept for its block, its items shown here)
       const abs = [...(this.abstracts || []), ...(F.abs || [])].join(""); if (this.abstracts) this.abstracts = this.abstracts.map(() => ""); F.abs = [];
+      show(F.absKeys); F.absKeys = [];
       for (const k of shown) this.sageShown.add(k);
-      return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + block + (date ? '<div class="date">(Dated: ' + date + ")</div>" : "") +
+      return '<div class="titleblock">' + (title ? '<div class="title">' + title + "</div>" : "") + block + (date ? '<div class="date">(Dated: ' + date + ")</div>" : "") +
         "</div>" + abs + kw + (all.length ? '<div class="thanks">' + all.map((t) => "<div>" + t + "</div>").join("") + "</div>" : "");
     },
   });

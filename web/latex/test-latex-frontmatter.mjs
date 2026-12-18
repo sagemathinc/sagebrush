@@ -69,6 +69,19 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   const c11 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\affiliation{X}\\begin{abstract}Ab.\\end{abstract}\\keywords{Alpha}\\maketitle");
   check("revtex: \\keywords not printed without showkeys", !c11.includes("Alpha") && c11.includes("Ab."), c11);
   const grp = text(html(doc("[aps,prb]{revtex4-2}", "\\title{T}\n\\author{Alice One}\n\\email{a@x.org}\n\\author{Bob Two}\n\\affiliation{First Institute}\n\\maketitle", "Body.\n\\author{Dan Four}\n\\maketitle\nMore.")));
+  // (the review's second round: TeX Live 2023's output)
+  const d1 = t1("[aip,jcp]{revtex4-2}", "\\title{T}\\author{Ada}\\affiliation{X}\\author{Bob}\\affiliation{Y}\\begin{abstract}Ab.\\end{abstract}\\keywords{Alpha}\\maketitle");
+  check("revtex AIP: \\keywords printed by default", d1.includes("Ab. Keywords: Alpha"), d1);
+  const d5 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\thanks{Study}\\author{Ada}\\email{E}\\affiliation{X}\\maketitle");
+  check("revtex: a \\thanks before any author is the title's, marked first", d5.startsWith("T ^∗ Ada ^† X ∗ Study † E"), d5);
+  const b2 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{Ada}\\affiliation{X}\\email{E}\\author{Bob}\\affiliation{X}\\email{E}\\maketitle");
+  check("revtex: one affiliation's repeated note, one mark", b2.startsWith("T Ada and Bob X ^∗ ∗ E Body"), b2);
+  const b3 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{Ada}\\thanks{Lead}\\email{E}\\author{Bob}\\affiliation{X}\\maketitle");
+  check("revtex: an author's notes are one note, 'Lead; E'", b3.startsWith("T Ada ^∗ and Bob X ∗ Lead; E"), b3);
+  const b4 = t1("[aip,jcp]{revtex4-2}", "\\title{T}\\author{Ada}\\author{Bob}\\affiliation{X}\\maketitle");
+  check("revtex AIP: one shared affiliation isn't numbered", b4.startsWith("T Ada and Bob X Body"), b4);
+  const b5 = t1("[aip,jcp]{revtex4-2}", "\\title{T}\\author{Ada}\\email{a@example.org}\\affiliation{X}\\author{Bob}\\email{b@example.org}\\affiliation{Y}\\maketitle");
+  check("revtex AIP: email marks a), b) after the numbers, 'Electronic mail:'", b5.includes("Ada ^1, a) and Bob ^2, b)") && b5.includes("a) Electronic mail: a@example.org b) Electronic mail: b@example.org"), b5);
   check("revtex: a second \\maketitle prints nothing (a supplement's authors aren't added)", !grp.includes("Dan Four") && grp.includes("Body. More."), grp);
 }
 
@@ -85,7 +98,7 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   const none = text(html(doc("{aastex631}", "\\title{T}\\author{A}\\affiliation{X}\\begin{abstract}Ab.\\end{abstract}", "Body.")));
   check("aastex: no section and no \\maketitle, nothing of the title or abstract printed, as TeX", none === "Body.", none);
   const e631 = text(html(doc("{aastex631}", "\\title{T}\\author{A}\\affiliation{X}\\email{E}\\correspondingauthor{A}\\begin{abstract}Ab.\\end{abstract}", "\\section{Intro}Body.")));
-  check("aastex 6.3.1: the email is a note, with the corresponding author's", e631.includes("∗ E") && e631.includes("Corresponding author: A"), e631);
+  check("aastex 6.3.1: the email is an unmarked note, with the corresponding author's", e631.includes("X ABSTRACT") && e631.includes(" E ") && !e631.includes("∗") && e631.includes("Corresponding author: A"), e631);
 }
 
 // ---- elsarticle
@@ -100,6 +113,12 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   check("elsarticle: key=value values in the order written", f("\\author[x]{A}\\affiliation[x]{city={C},organization={A},country={Z}}").includes("C, A, Z"), null);
   const c14 = f("\\author{Ada}\\address{X}\\author{Bob}\\address{Y}");
   check("elsarticle: addresses without keys go with the authors before them, 'Ada / X / Bob / Y'", c14.startsWith("T Ada X Bob Y"), c14);
+  const d2 = f("\\author{Ada}\\address{X}\\author{Bob}\\address{Y}\\author{Cy}\\address{X}");
+  check("elsarticle without keys: the order written, an address again printed again", d2.startsWith("T Ada X Bob Y Cy X"), d2);
+  const d3 = f("\\author{Ada\\corref{c}}\\address{X}\\author{Bob}\\address{Y}\\cortext[c]{Contact}");
+  check("elsarticle without keys: the corresponding mark on its author", d3.startsWith("T Ada ^∗ X Bob Y ∗ Contact"), d3);
+  const b6 = f("\\author{Ada}\\ead{a@example.org}\\author{Bob}\\ead{b@example.org}\\address{X}");
+  check("elsarticle: authors before one address together; several emails one note, 'Email addresses:'", b6.startsWith("T Ada, Bob X Email addresses: a@example.org (Ada), b@example.org (Bob)"), b6);
   const c16 = f("\\author[x]{A\\corref{u}}\\author[x]{B\\corref{v}}\\cortext[u]{N}\\cortext[v]{M}\\address[x]{X}");
   check("elsarticle: corresponding marks ∗ and ∗∗", c16.includes("A ^a,∗ , B ^a,∗∗") && c16.includes("∗ N ∗∗ M"), c16);
 }
@@ -111,6 +130,12 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   check("SageTeX: an item in a printed title is shown and runs, the body's too", JSON.stringify(shown) === '["ok","ok"]', shown);
   const hidden = items("\\documentclass{revtex4-2}\\usepackage{sagetex}\\begin{document}\\title{T}\\author{A \\sage{2+3}} Body \\sage{6*7}\\end{document}");
   check("SageTeX: an item in an author never printed (no \\maketitle) is hidden, as before", hidden[0] === "hidden", hidden);
+  const aasAbs = items("\\documentclass{aastex631}\\usepackage{sagetex}\\begin{document}\\title{T}\\author{A}\\affiliation{X}\\begin{abstract}Value \\sage{2+3}\\end{abstract} Body \\sage{6*7}\\end{document}");
+  check("SageTeX: aastex's abstract never printed (no section, no \\maketitle): its item hidden", aasAbs[0] === "hidden", aasAbs);
+  const aasShown = items("\\documentclass{aastex631}\\usepackage{sagetex}\\begin{document}\\title{T}\\author{A}\\affiliation{X}\\begin{abstract}Value \\sage{2+3}\\end{abstract}\\section{S} Body \\sage{6*7}\\end{document}");
+  check("SageTeX: aastex's abstract printed with its block: its item runs", JSON.stringify(aasShown) === '["ok","ok"]', aasShown);
+  const pre = items("\\documentclass{revtex4-2}\\usepackage{sagetex}\\begin{document}\\title{T}\\author{A}\\altaffiliation[Office \\sage{2+3}: ]{X} Body \\sage{6*7}\\end{document}");
+  check("SageTeX: an item in a note's [prefix] never printed is hidden", pre[0] === "hidden", pre);
 }
 
 // ---- the preload: a commented-out \documentclass declares nothing
