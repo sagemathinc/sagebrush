@@ -1453,14 +1453,15 @@ def _seq(items, universe=None):
     inf = _infer_from(items) if universe is None else None
     if inf is _NOINF:
         # Fix a common coefficient ring before Remove can leave just
-        # integers (or nothing). Lift constants as in a typed sequence.
+        # integers (or nothing). Keep it inferred: membership and mixed
+        # concatenation compare elements unless a structure was declared.
         c = next((x for x in items if x is not _UNDEF and not _num(x)), None)
         if isinstance(c, _sp.Polynomial) and isinstance(c.parent(), _MPolyRingZQ):
             P = c.parent()
             if all(x is _UNDEF or _num(x) or (isinstance(x, _sp.Polynomial) and x.parent() is P) for x in items):
-                return MSeq(_into_universe(items, P, "seq"), P)
+                items, inf = _into_universe(items, P, "seq"), P
         elif isinstance(c, _MNFElt) and all(x is _UNDEF or (isinstance(x, _MNFElt) and x.parent() is c.parent()) for x in items):
-            universe = c.parent()  # _cyc_items already lifted the constants
+            inf = c.parent()  # _cyc_items already lifted the constants
         elif _is_ff(c) and any(_int(x) for x in items) and all(_int(x) or _is_ff(x) for x in items):
             universe = _ffwrap(c.parent())  # _ff_universe already found the common field
             items = _into_universe(items, universe, "seq")
@@ -2344,12 +2345,11 @@ def _first_defined(s):
 
 
 def _fixed_universe(c):
-    """The universe fixed for the collection c, declared or inferred (the
-    integers or the rationals), or None."""
-    if c.universe is not None:
+    """The universe fixed for the collection c, declared or inferred, or None."""
+    if getattr(c, "universe", None) is not None:
         return c.universe
     inf = getattr(c, "_inf", None)
-    return inf if inf is _ZZ or inf is _QQ else None
+    return None if inf is _NOINF else inf
 
 
 _LIKE_DEPTH_MAX = 100
@@ -4812,15 +4812,10 @@ def _universe(s, fixed=False):
     for one made with a structure ([ Integers() | ]), ("elt", y) for a
     first element y, None when empty.  One element is looked at, not the
     whole collection."""
-    u = getattr(s, "universe", None)
+    # Writes use the fixed universe even when it was inferred (CORR-D689-2).
+    u = _fixed_universe(s) if fixed else getattr(s, "universe", None)
     if u is not None and (_is_struct(u) or isinstance(u, _MVectorSpace)):
         return ("struct", u)
-    # (fixed: for what goes into s, the universe fixed when it was made,
-    # the integers or the rationals: what Magma coerces into, not the first
-    # element's, CORR-D689-2)
-    inf = getattr(s, "_inf", None)
-    if fixed and u is None and (inf is _ZZ or inf is _QQ):
-        return ("struct", inf)
     if isinstance(s, MRange):
         return ("struct", _ZZ) if fixed else (("elt", s.a) if len(s) else None)
     if isinstance(s, MSet):
@@ -5489,7 +5484,10 @@ def _cat(a, b, pos=None, replacing=False):
         P, R = _coefficient_ring(a), _coefficient_ring(b)
         if not isinstance(P, _MPolyRingZQ):
             P, R = R, P
-        if isinstance(P, _MPolyRingZQ):
+        # Other pairs (e.g. reals or matrices with polynomials) need
+        # the ordinary compatibility check below, not a lift into P.
+        if isinstance(P, _MPolyRingZQ) and (R is None or R is _ZZ or R is _QQ or isinstance(
+                R, (_MPolyRingZQ, _MFFPolyRing, _MFinField, _MNumberField))):
             if isinstance(R, _MPolyRingZQ):
                 if R._base is _sp.QQ:
                     P = R
@@ -5540,7 +5538,8 @@ def _cat_field(a, b, pos, old=0):
     # (each field once, by its identity: the sides are walked, never copied)
     fields, rational, declared = {}, False, False
     for s in (a, b):
-        u = getattr(s, "universe", None)
+        # Include an inferred ring even if Remove emptied the sequence.
+        u = _fixed_universe(s)
         if isinstance(u, _MFinField):
             fields[id(u.K)] = u
             declared = True
@@ -5550,11 +5549,7 @@ def _cat_field(a, b, pos, old=0):
             return None
         if isinstance(s, MRange):
             continue  # (integers)
-        # (an emptied sequence's universe too, as fixed when it was made:
-        # Q := [1/2]; Remove(~Q, 1); [GF(4) | 1] cat Q is Magma's error)
         w = _universe(s, fixed=True)
-        if w is not None and w[0] == "struct" and w[1] is _QQ:
-            rational = True
         for x in _itertools.chain(s, [w[1]] if w is not None and w[0] == "elt" else []):
             if x is _UNDEF:
                 continue
@@ -8369,6 +8364,10 @@ def _coefficient_ring(Q):
             return None
         # Integers in a mixed sequence need not have been lifted yet.
         x = next((c for c in Q if c is not _UNDEF and not _num(c)), w[1])
+        # A previous mixed cat may have left a polynomial first.
+        if isinstance(x, _sp.Polynomial) and any(
+                c is not _UNDEF and not _num(c) and not isinstance(c, _sp.Polynomial) for c in Q):
+            return _NOINF
         if isinstance(x, (_MNFElt, _sp.Polynomial, _MFFPoly)) or _is_ff(x):
             R = Parent(x)
         elif _num(x):
@@ -12247,6 +12246,8 @@ def _declared(s):
     Setseq(f({})) for f into a polynomial ring over GF(7) is that ring's
     sequence, what is appended goes into it (CORR-3FA-1); None for none."""
     u = getattr(s, "universe", None)
+    if u is None and isinstance(getattr(s, "_inf", None), (_MPolyRingZQ, _MNumberField)):
+        return s._inf
     return u if u is not None and (_is_struct(u) or isinstance(u, (_MFinField, _MResRing, _MFFPolyRing, _MVectorSpace))) else None
 
 
@@ -12294,12 +12295,9 @@ def Eltseq(x):
 
 
 def Universe(s):
-    u = getattr(s, "universe", None)
+    u = _fixed_universe(s)
     if u is not None:
         return u
-    inf = getattr(s, "_inf", None)
-    if inf is _ZZ or inf is _QQ:
-        return inf
     items = list(_iter(s))
     if not items:
         if isinstance(s, (MSeq, MRange)):

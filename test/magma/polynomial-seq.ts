@@ -127,6 +127,27 @@ test("cat lifts constants into the polynomial ring even when the polynomial sequ
     "RngUPolElt 2/3\n0\ntrue\n".repeat(cases.length));
 });
 
+// The mixed pairs recorded as V (a value) and F in magma-compare.json.
+const mixed = `P<x> := PolynomialRing(Integers()); Q<y> := PolynomialRing(Rationals());
+P2<z> := PolynomialRing(Integers()); K<a> := NumberField(x^2 - 2);
+A22 := Matrix(Integers(),2,2,[1,2,3,4]); I22 := Matrix(Integers(),2,2,[1,0,0,1]);
+Q22 := Matrix(Rationals(),2,2,[1,0,0,1]); A11 := Matrix(Integers(),1,1,[1]);
+`;
+
+test("cat accepts reals and compatible square matrices with polynomials in either order (Magma 2.18-5)", () => {
+  const pairs = ["x", "y", "x^2", "z"].flatMap(p =>
+    ["1.5", "A22", "I22", "A11"].map(q => [p, q]));
+  pairs.push(["y", "Q22"]);
+  const rows = pairs.map(([p, q]) => `#([${p}] cat [${q}]), #([${q}] cat [${p}]);\n`);
+  assert.equal(session(mixed + rows.join("")), "2 2\n".repeat(rows.length));
+  // A mixed result must not acquire the first element's polynomial ring.
+  assert.equal(session(mixed + "#([x] cat [1.5] cat [x]), #([x] cat [I22] cat [x]);\n"), "3 3\n");
+});
+
+test("identity matrices are absent from a sequence of number field ones (Magma 2.18-5)", () => {
+  assert.equal(session(mixed + "I22 in [K!1], Q22 in [K!1], A11 in [K!1];\n"), "false false false\n");
+});
+
 test("Polynomial accepts explicit cyclotomic and quadratic fields (Magma 2.18-5)", () => {
   assert.equal(session(`C<z> := CyclotomicField(5); Polynomial([z,1]); Polynomial(C,[z,1]);
 D := Parent(Polynomial(C,[])); IsZero(D!0), IsUnit(D!z), z eq (D!z), (D!z) ne 0, z in D;
