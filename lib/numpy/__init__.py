@@ -970,7 +970,10 @@ def empty(shape, dtype=float, order="C", *, like=None):
 
 def _fits_dims(vs, dims):
     # (whether an array of shape vs broadcasts to dims: no more axes, each one 1 or dims' own, aligned from the right)
+    # (extra leading axes of length 1 too, as NumPy's copyto drops them: np.full((), np.array([5], object)) is 5.0)
     vs, ds = tuple(vs), tuple(dims)
+    while len(vs) > len(ds) and vs[0] == 1:
+        vs = vs[1:]
     return len(vs) <= len(ds) and _builtins.all(a == 1 or a == b for a, b in zip(vs[::-1], ds[::-1]))
 
 
@@ -1028,7 +1031,18 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
             # ValueError, raised by the list path, before any item is cast)
             if explicit and not _fits_dims(v.shape, dims):
                 raise ValueError("could not broadcast input array from shape %s into shape %s" % (v.shape, tuple(dims)))
-            v = v.astype(dtype) if explicit or (held and dtype.kind in ("U", "S")) else v.tolist()
+            # (an object array cast item by item as astype from object casts it, into a numeric or bool dtype with
+            # something to fill (an empty destination casts nothing, as NumPy's); into a string dtype as before:
+            # bytes decoded, not str() of them)
+            if explicit and dtype.kind == "U" and _builtins.any(isinstance(x, bytes) for x in v.ravel().tolist()):
+                # (bytes items into a str dtype decoded as ASCII, as NumPy's cast from object: b'AA' is 'AA', never
+                # str()'s "b'AA'")
+                v = array([x.decode("ascii") if isinstance(x, bytes) else x for x in v.ravel().tolist()],
+                          dtype=object).reshape(v.shape)
+            # (items that are sequences go the list path, NumPy's 'setting an array element with a sequence')
+            cast = (explicit and dtype.kind not in ("U", "S") and 0 not in tuple(dims)
+                    and not _builtins.any(isinstance(x, (list, tuple, ndarray)) for x in v.ravel().tolist()))
+            v = v.astype(dtype) if cast or (held and dtype.kind in ("U", "S")) else v.tolist()
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:

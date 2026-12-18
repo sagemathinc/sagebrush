@@ -378,3 +378,12 @@ for mode in ("ignore", "warn", "raise", "call", "log"):
     show("geomspace cast over " + mode, lambda: geom_over(mode, 1, 1e40))
 show("geomspace cast over start", lambda: np.geomspace(1e40, 1, 3, dtype=np.float32))
 show("geomspace cast over float64", lambda: np.geomspace(np.float64(1), np.float64(1e40), 3, dtype=np.float32))
+
+# review round 4: an explicit object array of bytes into a str dtype is each item decoded, as NumPy's cast from
+# object (b'AA' is 'AA'); an empty destination casts nothing; a fill whose items are sequences is NumPy's ValueError
+for o in ("C", "F"):
+    show("full obj bytes U2 " + o, lambda: np.full((2, 2), np.array([b"AA", b"BB"], dtype=object), dtype="U2", order=o))
+show("full obj bytes+str U3", lambda: np.full((2,), np.array([b"ab", "cd"], dtype=object), dtype="U3"))
+show("full obj bytes U1 truncated", lambda: np.full((2,), np.array([b"AA", b"B"], dtype=object), dtype="U1"))
+show("full obj empty int64", lambda: np.full((0, 2), np.array([1, np.nan], dtype=object), dtype=np.int64))
+show("full obj empty int64 (0,)", lambda: np.full((0,), np.array([2 ** 63], dtype=object), dtype=np.int64))
