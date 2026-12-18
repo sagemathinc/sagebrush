@@ -1973,6 +1973,140 @@ def _keep_wit(t, s):
     return t
 
 
+# The collections running for statements iterate over, innermost last: [the collection, the ids of the
+# writable containers in it, found at the first write any loop body makes, else None]. _assign_path copies such a
+# container before writing into it (_cow), so the loop goes on seeing the value it started with.
+_ACTIVE = []
+# Universes whose elements are never containers: their sequences' elements need no look.
+_PLAIN_UNIVERSES = ()
+_WRITABLE = ()  # (MSeq, MList, MRec): the containers _assign_path writes into in place
+
+
+# How many containers a loop's collection lists for _cow, at most: the levels of the collection are listed whole,
+# outermost first, while they fit. A deeper level is not, so a write reaching one of its containers by another
+# name is seen by the loop (a collection of more than this many writable containers below its first levels).
+_WRITABLE_BUDGET = 1 << 14
+
+
+def _parts_to_look_at(x):
+    """The containers directly in x that _writable_in looks into: none in a sequence over a ring of numbers or a
+    finite field, and no pair of plain values (checked in place: not even a temporary record for each)."""
+    if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
+        return
+    for y in _copied_parts(x):
+        if not _is_copied(y):
+            continue
+        if isinstance(y, MTuple) and len(y) == 2 and not _is_copied(y[0]) and not _is_copied(y[1]):
+            continue
+        yield y
+
+
+def _writable_in(v):
+    """The ids of the sequences, lists and records in v (v too), each shared one looked into once, level by level
+    from v while a whole level fits _WRITABLE_BUDGET (its containers counted first, none recorded past the
+    budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write
+    goes into them in place."""
+    # Use the visited set itself for the result. On a large level, a separate result and another set
+    # for the next level can exhaust a small heap while the previous collection's listing is still cached.
+    seen, skip, level = {id(v)}, [], [v]
+    while level:
+        room = _WRITABLE_BUDGET - len(seen)
+        nxt = []
+        for x in level:
+            if not isinstance(x, _WRITABLE):
+                skip.append(id(x))
+        for x in level:
+            for y in _parts_to_look_at(x):
+                key = id(y)
+                if key not in seen:
+                    if len(nxt) == room:
+                        # This level does not fit. Undo just its additions, leaving all earlier levels intact.
+                        seen.difference_update(skip, (id(z) for z in nxt))
+                        return seen
+                    seen.add(key)
+                    nxt.append(y)
+        level = nxt
+    seen.difference_update(skip)
+    return seen
+
+
+def _loop_iter(s):
+    """A for statement sees the collection's value at loop entry: the collection is held until the loop ends (by
+    its end, a break or an error), and a write into a container in it copies that container first (_cow). Nothing
+    is looked at or copied until a write."""
+    if not _is_copied(s):
+        yield from _iter(s)
+        return
+    entry = [s, None]
+    _ACTIVE.append(entry)
+    try:
+        yield from _iter(s)
+    finally:
+        for k in range(len(_ACTIVE) - 1, -1, -1):
+            if _ACTIVE[k] is entry:
+                del _ACTIVE[k]
+                break
+
+
+# The last collection listed by _writable_in, as [its id, its writable ids], or nothing. A loop entered again over
+# the same collection (an inner loop, each pass of an outer one) reuses its list. It goes when a write lands in
+# place in one of its listed containers (_listed_write), the only way what it lists can change, and before another
+# collection is listed: no more than one listing is ever held, the one being made included.
+_LISTED = []
+
+
+def _listing(v):
+    """_writable_in(v), from _LISTED when v was the last collection listed and nothing listed in it has been written
+    into since."""
+    # The runtime gives objects monotonically increasing ids (src/runtime/ops.ts). Holding v itself here
+    # would keep whole temporary collections alive after their loops. Elsewhere ids may be reused.
+    if _sys.implementation.name != "pyjs":
+        return _writable_in(v)
+    key = id(v)
+    if _LISTED and _LISTED[0][0] == key:
+        return _LISTED[0][1]
+    _LISTED.clear()  # (before the new listing is made: one at a time)
+    ids = _writable_in(v)
+    _LISTED.append([key, ids])
+    return ids
+
+
+def _listed_write(obj):
+    """obj is about to be written into in place: forget the listings that list it."""
+    if _LISTED:
+        k = id(obj)
+        _LISTED[:] = [e for e in _LISTED if k not in e[1]]
+
+
+def _cow(obj):
+    """obj, or a copy of it to write into when a running loop's collection holds it (_loop_iter): a sequence or
+    list part by part, sharing its elements (each copied in turn if written into); a record whole. (The ids stay
+    valid: the collection, never written into itself, keeps every container in it alive.)"""
+    if not isinstance(obj, _WRITABLE):
+        return obj
+    if not _ACTIVE:
+        _listed_write(obj)
+        return obj
+    for entry in _ACTIVE:
+        if entry[1] is None:
+            entry[1] = _listing(entry[0])
+        if id(obj) in entry[1]:
+            break
+    else:
+        _listed_write(obj)
+        return obj
+    if isinstance(obj, MList):
+        return MList(list(obj))
+    if isinstance(obj, MSeq):
+        t = MSeq(list(obj), obj.universe, getattr(obj, "sample", None))
+        _keep_inf(t, obj, obj[0] if len(obj) else _UNDEF)
+        copy = getattr(type(obj), "_table_copy", None)
+        return copy(obj, t) if copy is not None else t
+    if isinstance(obj, MRec):
+        return _own(obj)
+    return obj
+
+
 def _iter(s):
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
@@ -2448,6 +2582,7 @@ def _assign_path(obj, path, val):
     if kind == "midx" and not isinstance(obj, (_smat.Matrix, _MFFMat)):
         # S[i, j] := v is S[i][j] := v (a matrix takes the indices together)
         return _assign_path(obj, [("idx", j, pos) for j in i] + list(path[1:]), val)
+    obj = _cow(obj)
     if kind == "attr":
         if isinstance(obj, MRec):
             if len(path) == 1:
@@ -4108,7 +4243,57 @@ def _pow(a, b, pos=None, op="^"):
         if a._base is _sa.ZZ:
             r = _MMatrix(_sa.ZZ, [[int(x) for x in row] for row in r._rows], r.ncols())
         return _mod_result(r, "^", a, b)
+    if _zq_poly(a) and _int(b) and b >= 2:
+        return _zq_power(a, b, op, pos)
+    if _zq_poly(a) and _int(b) and b == 1:
+        return a  # (no work: f^1 of a large constant would otherwise go through the engine's scaling)
     return _mod_result(a ** b, "^", a, b)
+
+
+def _zq_power(f, e, op, pos):
+    """Admit f^e over the integers or rationals before the first square."""
+    if not f._c:
+        return f
+    d = f.degree() * e
+    if d > _COLLECT_MAX:
+        raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % op, True, pos)
+
+    # Bound the coefficients of L*f, L the lcm of the denominators, without
+    # making them: n/d becomes n*(L/d), of at most bits(n) + bits(L) bits.
+    # Each result numerator is a sum of at most terms**e products, and the
+    # common denominator divides L**e.
+    terms, nbits, L = 0, 0, 1
+    for c in f._c:
+        if c:
+            terms += 1
+            nbits = max(nbits, abs(c.numerator).bit_length())
+            q = c.denominator
+            if L % q:
+                L = L // _math.gcd(L, q) * q
+    if L > 1:  # With integral coefficients, clearing costs no extra bits.
+        nbits += L.bit_length()
+    bits = e * (nbits + (terms - 1).bit_length() + 1)
+    if terms == 1 and f._c[-1] in (1, -1):
+        bits = 1  # +/- x^k stays a signed unit times a power of x
+
+    # The dense list and its integers live on the host heap. Allow for
+    # intermediate squares, hex transfers and engine workspace too. On
+    # Node 24 (256 MiB heap), (x+1)^2048 peaked 41 MiB above load for
+    # 1.5 MiB of bounded coefficients (27x), ^4095 about 49 MiB for 6.
+    need = 32 * (d + 1) * (8 + (bits + 7) // 8)
+    allow = _COLLECT_MAX * _COLLECT_COST
+    what = "A polynomial power of degree %d" % d
+    if need > allow:
+        import _capacity
+        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        err.capacity = _capacity.capacity()
+        raise err
+    if need >= _HEAP_CHECK_BYTES:
+        _heap_admit(need, what)
+    if terms == 1:
+        # No convolution (or final unused square) even for a large constant.
+        return f._make([0] * d + [f._c[-1] ** e])
+    return f ** e
 
 
 def _rat_pow(a, b, op, pos):
@@ -11307,6 +11492,10 @@ class _MFinField:
         return powers()
 
 
+# (the universes whose sequences hold no containers: _writable_in doesn't look into them)
+_PLAIN_UNIVERSES = (_IntegerRing, _RationalField, RealField_, _MFinField)
+
+
 def _ffwrap(K):
     w = _FF.get(id(K))
     if w is None:
@@ -12219,10 +12408,12 @@ class MList(list):
         return _str(self)
 
 
+# (the containers _assign_path writes into in place: _cow copies one a running loop holds)
+_WRITABLE = (MSeq, MList, MRec)
+
+
 def _list(items):
-    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
-    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
-    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    """Like sequences, lists are copied when assigned, passed or used in a for statement."""
     return MList(items)
 
 
@@ -12982,7 +13173,7 @@ def IntegralBasis(K):
 
 
 def ClassNumber(K):
-    return _field(K).class_number()
+    return _field(K).class_number(proof=True)
 
 
 class _ClassGroupMap:
@@ -13003,23 +13194,26 @@ def ClassGroup(K, *, Bound=None, Proof=None):
         # Magma's bound for the generators isn't modelled
         raise MagmaError("ClassGroup with the parameter Bound is not supported yet")
     F = _field(K)
-    # Proof (true or "Full") is forwarded: proven or an error ("GRH",
-    # "Subgroup" or none: the GRH result)
-    proof = True if Proof is True or (isinstance(Proof, str) and Proof.lower() in ("full", "bound")) else None
-    G = _AbGroup(list(F.class_group(proof=proof).invariants()))
+    # The default, true, Full and Bound all use the analytic proof
+    # (see lib/_erh.py). No unconditional switch in Magma mode.
+    G = _AbGroup(list(F.class_group(proof=True).invariants()))
     return _multi([G, _ClassGroupMap(G, F._maximal_order())])
 
 
 def UnitGroup(K):
     F = _field(K)
-    G = _AbGroup([F.number_of_roots_of_unity()] + [0] * F.unit_rank())
+    U = F.unit_group(proof=True)
+    G = _AbGroup([U.torsion_generator_order()] + [0] * U.rank())
     return _multi([G, _ClassGroupMap(G, F._maximal_order(), ideals=False)])
 
 
 def Regulator(K):
     # the regulator as a decimal string; printed to the digits it has, less
     # two kept back for its rounding
-    s = str(_field(K)._bnfdata()["regulator"])
+    F = _field(K)
+    # (rank zero: 1 exactly, without the class group, as Sage mode's
+    # regulator; the order's assumptions still refuse a proof)
+    s = (F.regulator(proof=True) and "1") if F.unit_rank() == 0 else str(F._bnf_checked(True, "regulator")["regulator"])
     digits = len(_re.sub(r"[^0-9]", "", s).lstrip("0"))
     return MReal.of(_Fraction(s), max(digits - 2, 10))
 
@@ -15437,7 +15631,7 @@ def _param_real(v):
 _PARAMS = {
     "IsPrime": {"Proof": _param_bool}, "NextPrime": {"Proof": _param_bool}, "PreviousPrime": {"Proof": _param_bool},
     "IsProbablePrime": {"Bases": _param_int}, "NumberField": {"Check": _param_bool},
-    "ClassGroup": {"Proof": lambda v: isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
+    "ClassGroup": {"Proof": lambda v: v is True or isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
     "Roots": {"Max": _param_int}, "Determinant": {"Divisor": _param_int, "Proof": _param_bool},
     "Rank": {"Proof": _param_bool},
     "Factorization": {"Al": lambda v: isinstance(v, str), "Proof": _param_bool},

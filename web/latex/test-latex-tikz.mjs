@@ -10,8 +10,9 @@ import katex from "katex";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, evalMath, colorRgb, TIKZ_LIMITS } from "./engine/tikz.mjs";
-import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, tikzLabel, charWidthRenders } from "./engine/render.mjs";
+import { Engine, withFigures, declaresFigures } from "./engine/pipeline.mjs";
+import { setKatex, tikzLabel, charWidthRenders, installFigures } from "./engine/render.mjs";
+import * as figuresCode from "./engine/figures.mjs";
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 
 const results = [];
@@ -22,6 +23,40 @@ const R = () => ({ colors: {}, idn: 0 });
 const label = (t, f) => tikzLabel(t, f);
 const draw = (src, opts = { label }, r = R()) => renderTikz(src, opts, r);
 const named = (src) => { try { draw(src); return null; } catch (e) { return e instanceof TikzError ? e.why : "NOT NAMED: " + e?.message; } };
+// ---- the figures' chunk (engine/figures.mjs, TikZ's drawing, a lazy chunk of its own): before it is installed a picture
+// is a neutral placeholder ([tikzpicture], right too under a failed load's notice), the render says it needs it (needFigures) and check has no problem for it; a document
+// without a picture never needs it; a failed load is the chunk's notice; installed, the same text rendered again draws
+// the picture without expanding it again. (First in the file: installing is once, for the whole module.)
+{
+  const doc = (b) => "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+  const pic = doc("A\n\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}\nB");
+  const eng = new Engine(), before = eng.update(pic), bh = before.chunks.join("");
+  check("figures-chunk-needed", before.needFigures === true && bh.includes('<div class="placeholder">[tikzpicture]</div>') && !/class="tikz"/.test(bh) && bh.includes("A") && bh.includes("B") && !(before.problems || []).some((p) => /tikz/.test(p.name)), { need: before.needFigures, problems: before.problems });
+  const plain = new Engine().update(doc("no picture"));
+  check("figures-chunk-not-needed", plain.needFigures === false, plain.needFigures);
+  check("figures-declared", declaresFigures(pic) && !declaresFigures(doc("\\tikz is not a picture")) && !declaresFigures("\\begin{tikzpicturex}x"), null);
+  // (#18030: a picture after a % on its line is a comment's, and fetches nothing; \% is a percent sign, \\% a line
+  //  break then a comment; a real picture on the next line, or later on a line after another, is declared)
+  const declared = { "% \\begin{tikzpicture}\nplain text": false, "a % b \\begin{tikzpicture}": false, "a \\\\% \\begin{tikzpicture}": false,
+    "50\\% \\begin{tikzpicture}": true, "% \\begin{tikzpicture}\n\\begin{tikzpicture}": true, "\\begin{tikzpicture} % \\begin{tikzpicture}": true,
+    "x % \\begin{tikzpicture} \\begin{tikzpicture}": false };
+  const wrong = Object.entries(declared).filter(([t, want]) => declaresFigures(doc(t)) !== want);
+  check("figures-declared-not-in-comments", wrong.length === 0, wrong);
+  { const long = "% " + "\\begin{tikzpicture}".repeat(200_000), t0 = performance.now(), d = declaresFigures(long);
+    check("figures-declared-linear", d === false && performance.now() - t0 < 500, performance.now() - t0); }
+  let failed;
+  withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
+  await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
+  check("figures-chunk-load-failed", !!failed && /TikZ(?:'|&#39;)s pictures could not be loaded \(HTTP 404\)/.test(failed.chunks[0]) && failed.problems.some((p) => p.kind === "figures"), failed?.problems);
+  installFigures(figuresCode);
+  const after = eng.update(pic), ah = after.chunks.join("");
+  check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
+  // (#18057: what a picture paints outside its box is shown, not clipped: TeX paints it in full (an arrow's tip, a
+  //  label wider in the browser than KaTeX's metrics). The svg and every arrow marker are overflow:visible)
+  { const h = draw("\\draw[->] (0,0) -- (1,0) node[right] {$x$};");
+    const svgs = h.match(/<svg[^>]*>/g) || [], markers = h.match(/<marker[^>]*>/g) || [];
+    check("overflow-visible", svgs.length === 1 && /style="[^"]*overflow:visible/.test(svgs[0]) && markers.length > 0 && markers.every((m) => /overflow="visible"/.test(m)), { svgs, markers }); }
+}
 // a hostile case in its own process (tikz-case.mjs), killed at a real deadline: {why, ms}, ms the child's own time
 const CASE = new URL("./tikz-case.mjs", import.meta.url).pathname;
 const guarded = (src, limits, label = false) => {

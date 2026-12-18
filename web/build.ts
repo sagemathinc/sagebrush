@@ -444,10 +444,11 @@ if (LATEX) {
   // a document's live comments, comments-doc.ts with their core, another, so the frozen text's chunk stays small;
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
-  // when a document first needs it: the class beamer, or an overlay command; PythonTeX's results pass,
+  // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
+  // fetched when a document has a tikzpicture; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
-  for (const [entry, name] of [["page.ts", "sagebrush-latex.js"], ["doc.ts", "sagebrush-latex-doc.js"], ["share.ts", "sagebrush-latex-share.js"], ["worker.ts", "sagebrush-latex-worker.js"], ["comments.ts", "sagebrush-latex-comments.js"], ["comments-doc.ts", "sagebrush-latex-comments-doc.js"], ["agent.ts", "sagebrush-latex-agent.js"], ["tools.ts", "sagebrush-latex-tools.js"], ["run-core.mjs", "sagebrush-latex-run.js"], ["present.ts", "sagebrush-latex-present.js"], ["interact.ts", "sagebrush-latex-interact.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["hl.ts", "sagebrush-latex-hl.js"], ["view.ts", "sagebrush-latex-view.js"]]) {
+  for (const [entry, name] of [["page.ts", "sagebrush-latex.js"], ["doc.ts", "sagebrush-latex-doc.js"], ["share.ts", "sagebrush-latex-share.js"], ["worker.ts", "sagebrush-latex-worker.js"], ["comments.ts", "sagebrush-latex-comments.js"], ["comments-doc.ts", "sagebrush-latex-comments-doc.js"], ["agent.ts", "sagebrush-latex-agent.js"], ["tools.ts", "sagebrush-latex-tools.js"], ["run-core.mjs", "sagebrush-latex-run.js"], ["present.ts", "sagebrush-latex-present.js"], ["interact.ts", "sagebrush-latex-interact.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["hl.ts", "sagebrush-latex-hl.js"], ["view.ts", "sagebrush-latex-view.js"]]) {
     const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "latex", entry)], outdir: join(here, "dist"), naming: name, target: "browser", format: "esm", minify: true, define: LATEX_DEFINE });
     builds.push([`the LaTeX editor (${name})`, r]);
     if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
@@ -784,7 +785,7 @@ shellHash.update(engineHash + libManifestHash);
 // response it makes, with this status and these headers, never the kept
 // response's own; design/security.md, SEC-8D6-1, SEC-522-1)
 const { machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
-const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
+const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   const file = p === "./" ? "index.html" : p.split("?")[0];
   const bytes = readFileSync(join(here, "dist", file));
   const mime = MIME[file.split(".").pop()!];
@@ -795,13 +796,23 @@ const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   if (file.endsWith(".html")) Object.assign(headers, { "Content-Security-Policy": (file === "index.html" ? machinePagePolicy : pagePolicy)([...scriptHashes(bytes.toString("utf8")), ...outputShellScriptHashes]), "X-Frame-Options": frameOptions(pagePolicy())! });
   return [p.split("?")[0], { sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"), size: bytes.length, headers }];
 }));
+// (written in the short form, web/sw-digests.mjs: a page keeps its headers, every other entry's are the default sw.js
+// rebuilds, about 140 B less per file; the build checks below that sw.js serves each with exactly these headers)
+const { shortDigests, checkExpansion } = await import("./sw-digests.mjs");
+const DIGESTS = shortDigests(FULL_DIGESTS);
 {
   // (the shipped service worker is web/sw.js minus its test-only hook block, byte for byte, asserted in
   // web/sw-hook.mts; a test build, SAGEBRUSH_OFFLINE_TEST=1, also writes the file with the block as dist/sw.test.js)
   const { stripHook } = await import("./sw-hook.mts");
   // (the stall bound the page's and the worker's chunk fetches use, web/stall-fetch.js: one constant, given to sw.js)
   const { STALL_LIMIT_MS } = await import("./stall-fetch.js");
-  const full = readFileSync(join(here, "sw.js"), "utf8").replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
+  const template = readFileSync(join(here, "sw.js"), "utf8");
+  // (sw.js serves an entry without headers with the type its TYPES gives the extension: the same table as MIME, and
+  // every entry's served headers the full record's, or the build fails)
+  const types = /^const TYPES = (\{.*\});$/m.exec(template);
+  if (!types || JSON.stringify(JSON.parse(types[1])) !== JSON.stringify(MIME)) throw new Error("web/sw.js: TYPES is not web/build.ts's MIME");
+  checkExpansion(template, FULL_DIGESTS, DIGESTS);
+  const full = template.replace("__STALL_LIMIT_MS__", String(STALL_LIMIT_MS)).replace("__VERSION__", shellHash.digest("hex").slice(0, 16)).replace("__SHELL__", JSON.stringify(SHELL)).replace("__LAZY__", JSON.stringify(LAZY)).replace("__DIGESTS__", JSON.stringify(DIGESTS));
   writeFileSync(join(here, "dist", "sw.js"), stripHook(full));
   rmSync(join(here, "dist-test"), { recursive: true, force: true });
   if (process.env.SAGEBRUSH_OFFLINE_TEST === "1") (mkdirSync(join(here, "dist-test")), writeFileSync(join(here, "dist-test", "sw.test.js"), full));
@@ -1050,7 +1061,7 @@ if (hasSite) {
 }
 // (the LaTeX editor's files, in a LaTeX build only; a stale copy from an earlier one is removed either way)
 if (hasSite) for (const f of readdirSync(join(siteDir, "public"))) if (f.startsWith("sagebrush-latex")) rmSync(join(siteDir, "public", f));
-if (hasSite && LATEX) for (const f of ["sagebrush-latex.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-run.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js"]) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
+if (hasSite && LATEX) for (const f of ["sagebrush-latex.js", "sagebrush-latex-doc.js", "sagebrush-latex-share.js", "sagebrush-latex-worker.js", "sagebrush-latex-comments.js", "sagebrush-latex-run.js", "sagebrush-latex-comments-doc.js", "sagebrush-latex-agent.js", "sagebrush-latex-tools.js", "sagebrush-latex-present.js", "sagebrush-latex-beamer.js", "sagebrush-latex-figures.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-bib.js", "sagebrush-latex-interact.js", "sagebrush-latex-hl.js", "sagebrush-latex-view.js"]) copyFileSync(join(here, "dist", f), join(siteDir, "public", f));
 // (the library's chunks)
 if (hasSite) rmSync(join(siteDir, "public", "lib"), { recursive: true, force: true });
 if (hasSite) cpSync(join(here, "dist", "lib"), join(siteDir, "public", "lib"), { recursive: true });

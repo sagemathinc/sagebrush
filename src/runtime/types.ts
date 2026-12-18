@@ -16,6 +16,7 @@ import {
   mroHooks,
   mroImplementation,
   raiseNameError,
+  unexpectedKeyword,
   notBaseType,
   jsLayoutWith,
 } from "./object";
@@ -572,6 +573,9 @@ method(getsetType, "__set__", (d: GetSet, o: any, v: any) => {
 // a __bases__ assignment between same-slotted bases keeps an instance's values
 export class PyMember {
   key: string;
+  // (a CPython T_OBJECT member's reads, not T_OBJECT_EX's: unset, it reads None and deletes quietly, as
+  // defaultdict's default_factory; set by sys._sagebrush_member_none)
+  noneUnset = false;
   constructor(public owner: PyType, public name: string, offset: number) {
     this.key = `$slot@${offset}`;
   }
@@ -584,6 +588,9 @@ setSlotMemberProto(PyMember.prototype);
 const memberOf = (d: PyMember, o: any) => {
   descrReceiver(d, o);
   const v = o[d.key];
+  // (unset, an instance __dict__ entry of its name, as a pickle made before defaultdict's default_factory was a slot
+  // leaves it when a subclass's own __setstate__ restores its state; else None)
+  if (v === undefined && d.noneUnset) return hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
 const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
@@ -592,7 +599,7 @@ const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined
   return memberOf(d, o);
 });
 // (getattr with a default: an unset slot of a right receiver is absent, no AttributeError built)
-setDescrMissProbe(memberGet, (d: PyMember, o: any) => isinstance(o, d.owner) && o[d.key] === undefined);
+setDescrMissProbe(memberGet, (d: PyMember, o: any) => !d.noneUnset && isinstance(o, d.owner) && o[d.key] === undefined);
 method(memberType, "__set__", (d: PyMember, o: any, v: any) => {
   descrReceiver(d, o);
   storeSlot(o, d.key, v);
@@ -604,6 +611,8 @@ method(memberType, "__delete__", (d: PyMember, o: any) => {
   return null;
 });
 method(memberType, "__repr__", (d: PyMember) => `<member '${d.name}' of '${d.owner.$name}' objects>`);
+// (pickled and copied by reference, as CPython's: getattr(its class, its name))
+method(memberType, "__reduce__", (d: PyMember) => tuple([builtinGetattr(), tuple([d.owner, d.name])]));
 getset(memberType, "__name__", (d: PyMember) => d.name);
 getset(memberType, "__qualname__", (d: PyMember) => `${d.owner.$qualname ?? d.owner.$name}.${d.name}`);
 getset(memberType, "__objclass__", (d: PyMember) => d.owner);
@@ -1585,60 +1594,6 @@ method(NotYetError, "__reduce__", (self: any) => {
   if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
   return tuple([AttributeError, tuple([notYetStr(self)]), state]);
 });
-// (CPython's keyword-typo hint, Python/suggestions.c: the nearest of `candidates` to `name` by its Levenshtein distance,
-// a move costing 2 and a case change 1, within (len(name) + len(candidate) + 3) * 2 / 6; "" when none is)
-function kwSuggestion(name: string, candidates: string[]): string {
-  const MOVE = 2, CASE = 1, MAX = 40;
-  // (Py_TOLOWER: an ASCII letter's case only)
-  const lower = (ch: string): string => (ch >= "A" && ch <= "Z" ? String.fromCharCode(ch.charCodeAt(0) + 32) : ch);
-  const dist = (a: string, b: string, maxCost: number): number => {
-    if (a === b) return 0;
-    let i = 0;
-    while (i < a.length && i < b.length && a[i] === b[i]) i++;
-    a = a.slice(i); b = b.slice(i);
-    let j = 0;
-    while (j < a.length && j < b.length && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-    a = a.slice(0, a.length - j); b = b.slice(0, b.length - j);
-    if (!a.length || !b.length) return (a.length + b.length) * MOVE;
-    if (a.length > MAX || b.length > MAX) return maxCost + 1;
-    if (a.length > b.length) [a, b] = [b, a];
-    if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1;
-    const row = Array.from({ length: a.length }, (_, k) => (k + 1) * MOVE);
-    let result = 0;
-    for (let bi = 0; bi < b.length; bi++) {
-      let distance = (result = bi * MOVE), minimum = Infinity;
-      for (let ai = 0; ai < a.length; ai++) {
-        const sub = a[ai] === b[bi] ? 0 : lower(a[ai]) === lower(b[bi]) ? CASE : MOVE;
-        const viaSub = distance + sub;
-        distance = row[ai];
-        result = Math.min(result + MOVE, distance + MOVE, viaSub);
-        row[ai] = result;
-        if (result < minimum) minimum = result;
-      }
-      if (minimum > maxCost) return maxCost + 1;
-    }
-    return result;
-  };
-  // (over the names' UTF-8 bytes, as suggestions.c reads them, an ASCII letter's case changed by its tolower)
-  // (a byte at a time: a long name's bytes as one call's arguments would overflow the stack)
-  const utf8 = (x: string): string => {
-    let out = "";
-    for (const b of new TextEncoder().encode(x)) out += String.fromCharCode(b);
-    return out;
-  };
-  const nb = utf8(name);
-  let best = "", bestDistance = Infinity;
-  for (const c of candidates) {
-    if (c === name) continue;
-    const cb = utf8(c);
-    const maxDistance = Math.min(Math.floor(((nb.length + cb.length + 3) * MOVE) / 6), bestDistance - 1);
-    const d = dist(nb, cb, maxDistance);
-    if (d > maxDistance) continue;
-    best = c;
-    bestDistance = d;
-  }
-  return best;
-}
 // (an exception's keyword-only members, as CPython 3.10's NameError(name=) and AttributeError(name=, obj=): args set
 // first, as BaseException_init sets them, then the keywords checked (a bad one refused with CPython's hint, the args
 // already new), then each member set in its slot, unset when not given, never through __setattr__ or past a class
@@ -1650,9 +1605,7 @@ function keywordMembers(c: PyType, label: string, members: [string, string][]) {
     if (init !== undefined) init(self, ...args);
     else self.args = tuple(args);
     for (const k of names) {
-      if (known.includes(k)) continue;
-      const hint = kwSuggestion(k, known);
-      raise(T.TypeError, `${label}() got an unexpected keyword argument '${k}'${hint ? `. Did you mean '${hint}'?` : ""}`);
+      if (!known.includes(k)) unexpectedKeyword(label, k, known);
     }
     // (a member not given is unset, CPython's NULL: read as None, left out of a pickle's state)
     for (const [k, slot] of members) {
@@ -1686,7 +1639,7 @@ const ImportError = exc("ImportError", Exception, (c) => {
     // then the keywords, a bad one refused with msg, name, path and
     // name_from as they were; then those set)
     self.args = tuple(args);
-    for (const k of names) if (k !== "name" && k !== "path" && k !== "name_from") raise(T.TypeError, `ImportError() got an unexpected keyword argument '${k}'`);
+    for (const k of names) if (k !== "name" && k !== "path" && k !== "name_from") unexpectedKeyword("ImportError", k, ["name", "path", "name_from"]);
     init(self, ...args);
     names.forEach((k, i) => (self[k] = values[i]));
     return null;
@@ -2028,7 +1981,7 @@ function scanInt(t: IntText, base: number): IntScan {
   const r: IntScan = { ok: false, neg: false, base, digits: 0, start: 0, end: 0, plain: true, single: false, double: false };
   // (Stop tested every POLL characters inspected, counted across all the
   // passes, leading, trailing and body: never by a position, which the
-  // trailing pass counts from the other end, daybreak2 PR134-INTR-1)
+  // trailing pass counts from the other end, the hardening review PR134-INTR-1)
   let work = 0;
   const poll = () => {
     if (++work >= POLL) {
@@ -2249,7 +2202,7 @@ method(int, "as_integer_ratio", (x: any) => tuple([exactInt(x), 1]));
 // CPython's argument clinic and int_to_bytes_impl check it)
 // (in the order CPython's argument clinic and then the method's body check
 // them: byteorder's type, signed's truth, once, then byteorder's value;
-// astra's CORR-E6D-2)
+// the correctness review's CORR-E6D-2)
 const byteorderStr = (fn: string, byteorder: any): string => {
   if (typeof byteorder !== "string" && !isinstance(byteorder, T.str)) raise(T.TypeError, `${fn}() argument 'byteorder' must be str, not ${typeName(byteorder)}`);
   return unbox(byteorder);
@@ -2278,7 +2231,7 @@ method(int, "to_bytes", (x: any, length: any = 1, byteorder: any = "big", signed
   if (v < 0n && !isSigned) raise(T.OverflowError, "can't convert negative int to unsigned");
   // (the digits of the value's magnitude only, never of the padding: a
   // negative value's two's complement in 8n bits is ~(-v - 1), which must
-  // fit in 8n - 1 bits; daybreak2's limits finding on 6ce60e6b)
+  // fit in 8n - 1 bits; the hardening review's limits finding on 6ce60e6b)
   const neg = v < 0n;
   const hex = (neg ? -v - 1n : v).toString(16);
   const bits = hexBits(hex);
@@ -2474,7 +2427,7 @@ method(T.bool, "__repr__", (x: any) => (x ? "True" : "False"));
 const S = builtinType("str", [object], (x: any = "", encoding: any = undefined, errors: any = undefined) => {
   // (an encoding or errors: each a str, then the object decoded, which must
   // be bytes-like, as CPython's unicode_new and PyUnicode_FromEncodedObject;
-  // astra3 A11)
+  // the correctness review A11)
   if (encoding !== undefined || errors !== undefined) {
     const strOf = (v: any, n: string): string => {
       const u = unbox(v);
@@ -2784,7 +2737,7 @@ function padTo(s: string, w: any, fill: string, where: string): string {
   return SP.glue(SP.glue(fill.repeat(left), s), fill.repeat(n - left));
 }
 // (the width through __index__, then the fill character checked, padding
-// needed or not: astra3 A08)
+// needed or not: the correctness review A08)
 method(S, "center", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "c"));
 method(S, "ljust", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "l"));
 method(S, "rjust", (s: string, w: any, fill: any = " ") => padTo(s, AC.ssizeArg(w), AC.fillCharArg(fill), "r"));
@@ -2944,7 +2897,7 @@ method(S, "rpartition", (self: any, sepArg: any) => {
 });
 // (the separator kept as it was passed, a str subclass's instance too, for a subclass's receiver as well)
 for (const name of ["partition", "rpartition"]) (S.$dict.get(name) as any).$keepArgs = true;
-// (a str argument only: astra3 A09)
+// (a str argument only: the correctness review A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
 method(S, "removesuffix", (s: string, p: any) => ((p = AC.strArg("removesuffix", "argument", p)), p && s.endsWith(p) && SP.onBoundaries(s, s.length - p.length, p.length) ? s.slice(0, -p.length) : s));
 method(S, "encode", (s: string, encoding: any = "utf-8", errors: any = "strict") => encode(s, encoding, errors), sig(["self", "encoding", "errors"]));
@@ -3308,8 +3261,10 @@ list.$jsBase = ListLayout;
 tupleType.$jsBase = TupleLayout;
 method(list, "__init__", (a: any[], it: any = undefined) => {
   const items = it === undefined ? [] : O.toArray(it);
-  a.length = 0;
-  for (const v of items) a.push(v);
+  // The source is already a private copy, even for a.__init__(a). Size the backing store
+  // once: growing from empty by push reserves 17 slots even for a two-element Magma sequence.
+  a.length = items.length;
+  for (let i = 0; i < items.length; i++) a[i] = items[i];
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
@@ -3557,7 +3512,7 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // (an empty dict's: the default or KeyError, the key never hashed, as
   // CPython's dict_pop)
   // (but a class namespace's dict refuses a key other than a str even
-  // when empty, daybreak2's HARD-E4A-1)
+  // when empty, the hardening review's HARD-E4A-1)
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
   // (a str key not stored as itself: the entry an equal str-subclass key holds found in one comparison pass and that
   // entry removed, or none: one lookup, as CPython's dict_pop)
@@ -4055,7 +4010,7 @@ function objectBytes(x: any): Uint8Array {
   // (the type's __bytes__ as a special method: a staticmethod, a
   // classmethod, a property or any descriptor bound as CPython binds it, a
   // metaclass's for a class, a None one a TypeError when called;
-  // astra's CORR-E6D-1)
+  // the correctness review's CORR-E6D-1)
   const f = O.lookupSpecial(x, "__bytes__");
   if (f !== undefined) {
     const r = f(x);
@@ -4219,7 +4174,7 @@ for (const bt of [bytesType, bytearray]) {
     arity(a.length + names.length);
     let del: any = a[1];
     for (let i = 0; i < names.length; i++) {
-      if (names[i] !== "delete") raise(T.TypeError, `translate() got an unexpected keyword argument '${names[i]}'`);
+      if (names[i] !== "delete") unexpectedKeyword("translate", names[i], ["delete"]);
       del = values[i];
     }
     return translate(b, a[0], del);
@@ -4471,7 +4426,7 @@ function strictEnd(name: string, iterators: any[], endedIndex: number): any {
 // map also checks its positional argument count only after this function.
 function strictKeyword(name: "zip" | "map", names: string[], values: any[]): boolean {
   if (names.length > 1) raise(T.TypeError, `${name}() takes at most 1 keyword argument (${names.length} given)`);
-  for (const keyword of names) if (keyword !== "strict") raise(T.TypeError, `${name}() got an unexpected keyword argument '${keyword}'`);
+  for (const keyword of names) if (keyword !== "strict") unexpectedKeyword(name, keyword, ["strict"]);
   let strict = false;
   names.forEach((_keyword, index) => (strict = O.truth(values[index])));
   return strict;
@@ -4995,7 +4950,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
         }
         // (each argument converted as CPython's clinic does, whether or not
         // it is needed: bytes-like ones through the buffer protocol, a
-        // fill byte, None where it means the default; astra3 A08, A09)
+        // fill byte, None where it means the default; the correctness review A08, A09)
         const kinds = BYTES_ARGS[name];
         if (kinds !== undefined) {
           // (a bytes-like argument held as its live view, a bytearray's
@@ -5004,7 +4959,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
           // (a memoryview's or array's bytes are a copy, with no export
           // held: one taken before an argument whose conversion runs Python
           // code, which could write into or release its exporter, is
-          // refused, never an answer from the copy, astra CORR-3C7-5)
+          // refused, never an answer from the copy, the correctness review CORR-3C7-5)
           const out = args.slice();
           const held: any[] = [];
           let copied = false;
@@ -5290,7 +5245,7 @@ classDict = { get: dictOf, set: setDictOf, del: delDictOf };
       method(cls, "__invert__", (a: any) => O.invert(intValue(unbox(a))));
     }
     // (int's take only ints, float's ints and floats: int.__eq__(1, 1.0) is
-    // NotImplemented, as CPython's long_richcompare; astra3 A01)
+    // NotImplemented, as CPython's long_richcompare; the correctness review A01)
     for (const [n, f] of [["eq", O.eq], ["ne", O.ne], ["lt", O.lt], ["le", O.le], ["gt", O.gt], ["ge", O.ge]] as const) {
       method(cls, `__${n}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
     }
