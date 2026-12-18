@@ -1018,10 +1018,12 @@ export class Emitter {
     // The element is compiled after the targets, so the comprehension
     // variables count as assigned.
     if (eager === "tuple" || eager === "list" || eager === "frozenset") body = `${r}.push(${this.ex(e.elt)});`;
-    else if (eager === "set") body = `setAdd(${r}, ${this.ex(e.elt)});`;
-    else if (eager === "sum") body = `${r}.push(${this.ex(e.elt)});`; // (R.sumAcc: the builtin's own total, item by item)
-    else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
-    else if (eager === "all") body = `if (!${this.bool(e.elt)}) return false;`;
+    // (the consumer's own step, the set's hash, the sum's add, any/all's truth, runs outside the generator in CPython:
+    // $c marks it so that a StopIteration from it is not PEP 479's; the element itself is the generator's)
+    else if (eager === "set") body = `$v = ${this.ex(e.elt)}; $c = 1; setAdd(${r}, $v); $c = 0;`;
+    else if (eager === "sum") body = `$v = ${this.ex(e.elt)}; $c = 1; ${r}.push($v); $c = 0;`; // (R.sumAcc: the builtin's own total, item by item)
+    else if (eager === "any") body = `$v = ${this.ex(e.elt)}; $c = 1; if (truth($v)) return true; $c = 0;`;
+    else if (eager === "all") body = `$v = ${this.ex(e.elt)}; $c = 1; if (!truth($v)) return false; $c = 0;`;
     else if (e.kind === "gen") body = `yield ${this.ex(e.elt)};`;
     else if (e.kind === "list") body = `${r}.push(${this.ex(e.elt)});`;
     else if (e.kind === "set") body = `setAdd(${r}, ${this.ex(e.elt)});`;
@@ -1038,7 +1040,7 @@ export class Emitter {
       // (PEP 479: a StopIteration from the element, a condition or an inner iterable leaves the generator
       // expression as RuntimeError, as it would leave the generator it stands for; the first iterable is
       // evaluated outside, as CPython's is)
-      return `(function $genexpr$$($it0) { try { ${inner2} } catch ($e) { throw R.genStopped($e); } })(${first})`;
+      return `(function $genexpr$$($it0) { let $c = 0, $v; try { ${inner2} } catch ($e) { throw $c ? $e : R.genStopped($e); } })(${first})`;
     }
     const inner = `${decls.length ? `let ${decls.join(", ")}; ` : ""}${e.kind === "gen" ? "" : `const ${r} = ${e.kind === "list" ? "[]" : e.kind === "set" ? "newSet()" : "newDict()"}; `}${loops.join(" ")} ${body} ${closes.reverse().join(" ")}${e.kind === "gen" ? "" : ` return ${r};`}`;
     this.fn = saved;

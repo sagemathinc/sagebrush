@@ -60,3 +60,21 @@ def mystop():
 run("StopIteration subclass", lambda: ",".join(mystop() for _ in "a"))
 it3 = iter(["a"])
 run("join under map", lambda: list(map(lambda _: ",".join(next(it3) for _ in range(2)), range(3))))
+
+# the consumer's own step runs outside the generator in CPython: a StopIteration from set's hash, any/all's truth or
+# sum's add propagates as StopIteration, while one from the element (even after such steps) is still PEP 479's
+class HashStop:
+    def __hash__(self):
+        raise StopIteration("hash")
+class BoolStop:
+    def __bool__(self):
+        raise StopIteration("bool")
+class AddStop:
+    def __radd__(self, other):
+        raise StopIteration("add")
+run("set: the item's __hash__", lambda: set(HashStop() for _ in range(2)))
+run("any: the item's __bool__", lambda: any(BoolStop() for _ in range(2)))
+run("all: the item's __bool__", lambda: all(BoolStop() for _ in range(2)))
+run("sum: the item's __radd__", lambda: sum(AddStop() for _ in range(2)))
+run("any: element after falsy steps", lambda: any(0 if x < 2 else stop() for x in range(3)))
+run("set: element after hashed steps", lambda: set(x if x < 2 else stop() for x in range(3)))
