@@ -144,11 +144,6 @@
   "owner": "matrices",
   "reason": "the docstring of matrix.LLL(): a delta above 99/100 is not implemented (an unsupported parameter, not a cap)"
  },
- "lib/_sage_matrix.py :: Matrix.LU :: raise NotImplementedError(\"LU over %s is not available in sagebrush yet\" % (self._base,)) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
- },
  "lib/_sage_matrix.py :: Matrix.__getitem__ :: A 100000 x 100000 matrix needs about 80 GB, but Sagebrush has a fixed limit of about 33 MB for one matrix. #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
@@ -203,32 +198,12 @@
   "owner": "Sage kernel",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
- "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form over %s is not available in sagebrush yet\" % (base_ring or self._base,)) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
- },
  "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than QQ, sparse or given eigenvalues is not implemented in sagebrush\") #0": {
   "class": "coverage",
   "owner": "linear algebra",
   "reason": "jordan_form over a base ring other than QQ, sparse, or with given eigenvalues: unsupported options, not a cap"
  },
- "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form(transformation=True) is not available in sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
- },
- "lib/_sage_matrix.py :: Matrix.minpoly :: raise NotImplementedError(\"minpoly over %s is not available in sagebrush yet\" % (self._base,)) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
- },
  "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix over %s is not available in sagebrush yet\" % (self._base,)) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
- },
- "lib/_sage_matrix.py :: Matrix.row_space :: raise NotImplementedError(\"row_space over %s is not available in sagebrush yet\" % (self._base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
