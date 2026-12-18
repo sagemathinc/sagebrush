@@ -3297,6 +3297,10 @@ def _materialize(M):
         r = M._rows_
         if r is None:
             w, c, base, elt = M._w, M._ncols, M._base, _ff._elt
+            # (the rows' elements checked against the one-matrix budget
+            # first, as a matrix built with them is: the words were
+            # admitted at their own 8 bytes an entry)
+            _admit_size(base, M._nr, c)
             r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
             M._rows_ = r
             M._w = None

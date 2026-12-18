@@ -5,7 +5,9 @@
   words are never written);
 - two threads reading the rows at once get the same rows object;
 - a matrix built from ints over a huge composite modulus is made without
-  testing the modulus for primality (well under a second).
+  testing the modulus for primality (well under a second);
+- the rows made from the words are refused past the one-matrix budget,
+  the matrix left packed.
 
     python engine/py/test_ffmat_packed_threads.py
 """
@@ -49,5 +51,22 @@ t0 = time.perf_counter()
 M = S.matrix(R, 1, 1, [1])
 assert int(M[0, 0]) == 1 and M.nrows() == 1
 assert time.perf_counter() - t0 < 1.0, "a huge modulus was tested for primality"
+
+# the rows made from the words are checked against the one-matrix budget
+# first (the words were admitted at 8 bytes an entry): a refusal leaves the
+# matrix packed and whole
+import _sage_ffmat as FM
+W = S.matrix(F, 200, 200, [3] * 40000)
+saved = FM._heap_limit
+FM._heap_limit = lambda: FM._HEAP_SHARE * 40000 * FM._entry_cost(F) - 1
+try:
+    W.list()
+    raise AssertionError("the rows were made past the budget")
+except MemoryError:
+    pass
+finally:
+    FM._heap_limit = saved
+assert W._rows_ is None and W._w is not None
+assert W.list()[:2] == [3, 3] and W._w is None
 
 print("test_ffmat_packed_threads: ok")
