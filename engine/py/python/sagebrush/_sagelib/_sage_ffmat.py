@@ -2231,6 +2231,9 @@ class FFMatrix:
             [0 1 1]
             [0 0 0]
         """
+        res = _echelon_packed(self, True) if _packed_words(self) is not None else None
+        if res is not None:
+            return _FFMatrixPacked(self._base, self._nr, self._ncols, res[0])
         m, piv, d = _echelon(self._rows, self._base, self._ncols)
         return FFMatrix(self._base, m, self._ncols)
 
@@ -2244,6 +2247,9 @@ class FFMatrix:
             sage: matrix(GF(2), [[1, 1, 0], [0, 1, 1], [1, 0, 1]]).pivots()
             (0, 1)
         """
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return tuple(res[1])
         return tuple(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1])
 
     def rank(self):
@@ -2257,6 +2263,9 @@ class FFMatrix:
         if _double_field(self._base):
             import _sage_rdf
             return _sage_rdf._rank(self)
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return _sa().Integer(len(res[1]))
         return _sa().Integer(len(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1]))
 
     def nullity(self):
@@ -2392,6 +2401,9 @@ class FFMatrix:
             return d
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
             return _ff._elt(self._base, _det_mod(self._rows, self._base._n))
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return res[2] if len(res[1]) == self._nr else self._base.zero()
         m, piv, d = _echelon(self._rows, self._base, self._ncols, want_rows=False)
         return d if len(piv) == self.nrows() else self._base.zero()
 
@@ -3216,6 +3228,152 @@ def _hessenberg(a, base):
 
 # ------------------------------------------------------------------ spaces
 
+_ROWS_SLOT = FFMatrix.__dict__["_rows"]
+
+
+class _FFMatrixPacked(FFMatrix):
+    """An FFMatrix over a prime field the engine takes whose entries are
+    one array('Q') (row-major, each in [0, p)) until other code reads its
+    rows.
+
+    The first read of ``_rows`` makes the rows of elements once and drops
+    the words, so the two forms never coexist and no copy of one can go
+    stale. A fast path that wants words later packs a temporary, never
+    stored back. Engine results come back packed. ``rank``, ``det``,
+    ``pivots``, ``echelon_form``, ``nrows`` and reading or setting one entry
+    use the words directly; anything else materializes, as before. Named
+    FFMatrix, as the class it stands for (its type, and every message
+    naming it, print as before).
+
+    EXAMPLES::
+
+        sage: A = matrix(GF(7), 2, 2, [1, 2, 3, 4]); A.rank(), A[1, 0]  # sagebrush only (a packed matrix)
+        (2, 3)
+        sage: A[1, 0] = 5; A, A.det()
+        (
+        [1 2]
+        [5 4], 1
+        )
+    """
+
+    __slots__ = ("_w", "_nr")
+
+    def __init__(self, base, nrows, ncols, w):
+        self._base = base
+        self._ncols = ncols
+        self._subdiv = None
+        self._nr = nrows
+        self._w = w
+        _ROWS_SLOT.__set__(self, None)
+
+    @property
+    def _rows(self):
+        r = _ROWS_SLOT.__get__(self, type(self))
+        if r is None:
+            w, c, base, elt = self._w, self._ncols, self._base, _ff._elt
+            r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(self._nr)]
+            # (one authoritative form: the words go as the rows come)
+            _ROWS_SLOT.__set__(self, r)
+            self._w = None
+        return r
+
+    @_rows.setter
+    def _rows(self, v):
+        _ROWS_SLOT.__set__(self, v)
+        self._w = None
+
+    def nrows(self):
+        if self._w is not None:
+            return self._nr
+        return FFMatrix.nrows(self)
+
+    def _packed_index(self, ij):
+        """(i, j) as non-negative ints when ij is a pair of plain ints in
+        range, else None (the general path reads and checks it)."""
+        if type(ij) is not tuple or len(ij) != 2 or type(ij[0]) is not int or type(ij[1]) is not int:
+            return None
+        i, j = ij
+        r, c = self._nr, self._ncols
+        if not (-r <= i < r and -c <= j < c):
+            return None
+        return i % r, j % c
+
+    def __getitem__(self, ij):
+        if self._w is not None:
+            k = self._packed_index(ij)
+            if k is not None:
+                return _ff._elt(self._base, self._w[k[0] * self._ncols + k[1]])
+        return FFMatrix.__getitem__(self, ij)
+
+    def __setitem__(self, ij, v):
+        if self._w is not None and not getattr(self, "_immutable", False):
+            k = self._packed_index(ij)
+            if k is not None:
+                x = self._base(v)
+                self._w[k[0] * self._ncols + k[1]] = int(x._v)
+                return
+        FFMatrix.__setitem__(self, ij, v)
+
+
+_FFMatrixPacked.__name__ = _FFMatrixPacked.__qualname__ = "FFMatrix"
+
+
+def _packed_words(M):
+    """M's words when M is packed (an array('Q'), not to be stored
+    elsewhere), else None."""
+    return getattr(M, "_w", None)
+
+
+def _echelon_packed(M, want_rows):
+    """(the reduced echelon form's words or None, pivots, determinant
+    factor) of a packed matrix through the binary nmod_echelon, or None
+    when the route doesn't take it (the caller's rows path)."""
+    base, r, c, w = M._base, M._nr, M._ncols, M._w
+    if w is None or r < 1 or c < 1:
+        return None
+    B = _ech_bin(base, r, c)
+    if B is None:
+        return None
+    out = B._ech_packed_out_cost(r, c) if want_rows else 0
+    p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: B._ech_packed_out_cost(n, n)) if want_rows else (lambda n: 0))
+    if not p:
+        return None
+    box = B._ech_bin_call(w, base, r, c, p, want_rows)
+    if box is None:
+        return None
+    rd = box.pop()
+    piv, d = box
+    del box
+    mw = B._ech_words(rd, r, c) if want_rows else None
+    return mw, piv, _ff._elt(base, d)
+
+
+def _packed_from_ints(base, rows, m, n):
+    """A packed m x n matrix over base from rows of plain ints (the type
+    int itself: elements, fractions and other values keep the general path,
+    whose conversions they need), or None. The entries are x mod p, as
+    base(x) gives for an int x."""
+    if m < 1 or n < 1 or not _ff._SBW1_LE or not isinstance(base, _ff.IntegerModRing_):
+        return None
+    p = _engine_prime(base)
+    if not p:
+        return None
+    import array
+    import itertools
+    flat = list(itertools.chain.from_iterable(rows))
+    if len(flat) != m * n or set(map(type, flat)) != {int}:
+        return None
+    try:
+        a = array.array("q", flat)
+    except OverflowError:
+        a = None
+    if a is not None and (not a or (min(a) >= 0 and max(a) < p)):
+        w = array.array("Q", a)
+    else:
+        w = array.array("Q", [x % p for x in flat])
+    return _FFMatrixPacked(base, m, n, w)
+
+
 class FFMatrixSpace:
     """The m x n matrices over a finite field.
 
@@ -3381,6 +3539,9 @@ def matrix(base, *args, **kwds):
     entries = args[2] if len(args) > 2 else (args[1] if len(args) == 2 and isinstance(args[1], (list, tuple, range)) else 0)
     if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)):
         rows = _matrix_data(entries, m, n, lambda r, c: _admit_size(base, r, c))
+        P = _packed_from_ints(base, rows, m, n)
+        if P is not None:
+            return P
         return FFMatrix(base, rows, n)
     if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
         # matrix(F, m, n, f): the entries f(i, j), as Sage, after the shape
