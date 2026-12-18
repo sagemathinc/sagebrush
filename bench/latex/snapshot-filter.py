@@ -55,7 +55,8 @@ def main():
         sys.exit("no parquet files at that revision")
     kept, provenance = 0, []
     lst, prov = os.path.join(a.out, "snapshot.jsonl"), os.path.join(a.out, "snapshot.json")
-    # (written to temporary names and renamed only when both are complete: an interrupted refresh leaves the old pair;
+    # (the old pair removed first, then both written to temporary names and renamed only when complete: an interrupted
+    #  refresh leaves no list at all;
     #  the provenance names the list's own sha256 and line count, which corpus-build checks before reading it)
     for f in (lst, prov):
         if os.path.exists(f):
