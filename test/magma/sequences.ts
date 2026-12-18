@@ -144,6 +144,181 @@ test("growing a finite field sequence with cat:= reads the live heap only logari
   assert.ok(Number(count) >= 2 && Number(count) <= 40, r.stdout);
 });
 
+test("a for loop takes its collection's value without copying it: a shared one in a small heap, and one past the copy limit", () => {
+  const { spawnSync } = require("node:child_process");
+  // Each case runs in its own 96 MiB session, as master runs each: the values one case keeps would otherwise
+  // crowd the next one's heap.
+  const cases: [string[], string][] = [
+    // 4096 references to one 4096-element sequence: a copy would be 16.7 million slots. The loop shares it.
+    [["S := [i : i in [1..4096]];", "for x in [S : j in [1..4096]] do print #x; break; end for;"], "4096\n"],
+    // 1000 references to one sequence of 1000 rows: a copy would be a million containers. The loop copies only
+    // what its body writes.
+    [["S := [[i] : i in [1..1000]];",
+      "for x in [* S : j in [1..1000] *] do print #x; break; end for;",
+      "for x in [S : j in [1..1000]] do S[1][1] := 0; print x[1][1], S[1][1]; break; end for;"], "1000\n1 0\n"],
+    // A pair can itself contain a writable sequence in either slot.
+    [["S := [1]; for x in [* <S, 0>, <0, S> *] do S[1] := 9; print x; end for;"], "<[ 1 ], 0>\n<0, [ 1 ]>\n"],
+    // 90000 distinct pairs in 300 rows: a loop that only reads them keeps no record of them.
+    [["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;"], "90000\n"],
+    // Built by rows (assigning the whole value would hit the copy limit before the loop starts). Even after the
+    // first write, the loop sees the original last row.
+    [["R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for;",
+      "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];"], "<300, 1> <0, 0>\n"],
+    // A write to an unrelated accumulator, in a loop over 90000 distinct small sequences: the writable containers
+    // are listed only within a bounded budget, so the first write costs no more than that.
+    [["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];"], "90000\n"],
+    [["Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;"], "90000\n"],
+  ];
+  for (const [lines, expected] of cases) {
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: lines.join("\n"), encoding: "utf8", timeout: WALL(120000) });
+    assert.equal(r.status, 0, lines.join("\n") + "\n" + (r.error?.message ?? r.stdout + r.stderr));
+    assert.equal(r.stdout, expected, lines.join("\n") + "\n" + r.stdout + r.stderr);
+  }
+});
+
+test("successive loops over large temporary sequences fit a 96 MiB heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const cases: [string, string][] = [
+    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "81000\n162000\n243000\n324000\n"],
+    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "75000\n150000\n225000\n300000\n375000\n450000\n"],
+  ];
+  for (const [input, expected] of cases) {
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(180000) });
+    assert.equal(r.status, 0, input + "\n" + (r.error?.message ?? r.stdout + r.stderr));
+    assert.equal(r.stdout, expected, input + "\n" + r.stdout + r.stderr);
+  }
+});
+
+test("successive loops over new collections hold one listing at a time, in a small heap", () => {
+  const { spawnSync } = require("node:child_process");
+  // The smallest row counts at these widths for which root + rows + pairs exceed the 16384-container walk
+  // budget. Each walk still fills the budget and rolls back the pair level, with room for the collection itself.
+  const cases: [string, string][] = [
+    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..2731]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "13655\n27310\n40965\n54620\n68275\n81930\n[0, 0, 0, 0, 0, 0]\n"],
+    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..1490]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "14900\n29800\n44700\n59600\n[0, 0, 0, 0]\n"],
+  ];
+  for (const [src, expected] of cases) {
+    // Observe one empty cache at walk entry per batch. A second listing can fit even in this heap.
+    const py = [
+      "import _magma as _m",
+      "walk = _m._writable_in",
+      "starts = []",
+      "def checked(v):",
+      "    starts.append(len(_m._LISTED))",
+      "    return walk(v)",
+      "_m._writable_in = checked",
+      magmaToPython(src, "<stdin>", { recover: "session" }),
+      "print(starts)",
+    ].join("\n");
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
+    assert.equal(r.status, 0, src + "\n" + (r.error?.message ?? r.stdout + r.stderr));
+    assert.equal(r.stdout, expected, src + "\n" + r.stdout + r.stderr);
+  }
+});
+
+test("loop listings keep whole levels, and only the last collection listed is kept", () => {
+  const { spawnSync } = require("node:child_process");
+  // The tuple counts once towards the walk but is never writable. Its children fit together or neither does.
+  const py = [
+    "import _magma as m",
+    "a, b = m.MSeq([1]), m.MSeq([2])",
+    "pair = m.MTuple((a, b))",
+    "rows = m.MList([pair, pair])",
+    "m._WRITABLE_BUDGET = 3",
+    "print(m._writable_in(rows) == {id(rows)})",
+    "m._WRITABLE_BUDGET = 4",
+    "print(m._listing(rows) == {id(rows), id(a), id(b)})",
+    "first = m._listing(rows)",
+    "print(m._listing(rows) is first)",
+    // Check at walk entry: clearing just after the walk leaves the same final cache but raises peak usage.
+    "walk = m._writable_in",
+    "def checked(v):",
+    "    print(not m._LISTED)",
+    "    return walk(v)",
+    "m._writable_in = checked",
+    "x = m.MSeq([3])",
+    "m._listing(x)",
+    "print([e[0] for e in m._LISTED] == [id(x)])",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "True\nTrue\nTrue\nTrue\nTrue\n", r.stdout + r.stderr);
+});
+
+test("an inner loop that writes and breaks early lists its collection once, not on every entry", () => {
+  const { spawnSync } = require("node:child_process");
+  // 3000 entries of an inner loop over 3000 rows, each writing an unrelated accumulator and leaving at once: the
+  // rows are listed at the first write and the list reused while nothing in it is written into. A write into
+  // the collection itself (M[1][1] := 0 before the last entries) drops the list, and the next entry lists again.
+  const src = [
+    "M := [[i] : i in [1..3000]]; c := [0];",
+    "for k in [1..3000] do if k eq 2990 then M[1][1] := 0; end if; for y in M do c[1] +:= y[1]; break; end for; end for;",
+    "print c[1];",
+  ].join("\n");
+  // Count listings as well: even a full rescan on each entry can finish inside the timeout.
+  const py = [
+    "import _magma as _m",
+    "original = _m._writable_in",
+    "listings = 0",
+    "def counted(v):",
+    "    global listings",
+    "    if v is M:",
+    "        listings += 1",
+    "    return original(v)",
+    "_m._writable_in = counted",
+    magmaToPython(src),
+    "print(listings)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "2989\n2\n", r.stdout + r.stderr);
+});
+
+test("a for loop releases its pins on exhaustion, break, return and a function error", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5's output, interleaved with a check of the pin table after each loop.
+  const py = [
+    "S := [[1], [2]]; for x in S do print x[1]; end for;",
+    "for x in S do print x[1]; break; end for;",
+    "function FirstRow(a) for x in a do return x[1]; end for; end function; print FirstRow(S);",
+    'function FailRow(a) error "stop"; return a; end function; for x in S do FailRow(x); end for;',
+  ].map((src) => magmaToPython(src, "<stdin>", { recover: "session" }) + "\nprint('pins', len(_m._ACTIVE))").join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  assert.equal(r.stdout, "1\n2\npins 0\n1\npins 0\n1\npins 0\nRuntime error: stop\npins 0\n");
+});
+
+test("a for loop over a finite field sequence inside a growing cat:= keeps the heap reading's credit", () => {
+  const { spawnSync } = require("node:child_process");
+  // Declare T's field explicitly. Copying an inferred-field sequence would leave the credit intact too.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    if reads <= 40:",
+    "        return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); S := [F|]; T := [F|1,2,3]; c := 0;",
+      "for i in [1..60000] do for x in T do c +:= 1; end for; S cat:= [F!i]; end for;",
+      "print #S, c, S[#S];",
+    ].join("\n")),
+    "print(reads)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=512", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
+  assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
+  const [result, count] = r.stdout.trim().split("\n");
+  assert.equal(result, "60000 180000 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 40, r.stdout);
+});
+
 test("finite field cat spends measured space and refreshes before refusing a copy", () => {
   const { spawnSync } = require("node:child_process");
   // Three copies fit the reading. The fourth needs a fresh one. A smaller

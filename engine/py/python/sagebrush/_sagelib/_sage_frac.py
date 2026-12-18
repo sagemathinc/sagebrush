@@ -26,13 +26,17 @@ def FractionField_(R):
     """
     k = id(R)
     if k not in _FIELDS:
+        if R.base_ring() is R:
+            # (a ring over itself, QQ or GF(p), isn't a polynomial ring: its own fraction field is not this)
+            raise TypeError("%r is not a polynomial ring" % (R,))
         if not _base_is_domain(R.base_ring()):
             raise TypeError("the fraction field of %r is not defined: its coefficients are not an integral domain" % (R,))
         _FIELDS[k] = _FractionField(R)
     return _FIELDS[k]
 
 
-class _FractionField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
 
     EXAMPLES::
@@ -90,6 +94,16 @@ class _FractionField:
             Univariate Polynomial Ring in x over Rational Field
         """
         return self._R
+
+    def variable_names(self):
+        """Its ring's variable names.
+
+        EXAMPLES::
+
+            sage: QQ['x'].fraction_field().variable_names()
+            ('x',)
+        """
+        return self._R.variable_names()
 
     def base_ring(self):
         """The base field.
@@ -510,6 +524,8 @@ class PrincipalIdeal:
             sage: R.<x> = QQ[]; R.ideal(x^2 - 1).gen()
             x^2 - 1
         """
+        if isinstance(self._g, int) and i != 0:
+            raise ValueError("i (=%s) must be 0" % i)
         return self._g
 
     def gens(self):
@@ -533,6 +549,10 @@ class PrincipalIdeal:
         return self._R
 
     def __contains__(self, f):
+        if isinstance(self._g, int):
+            if not self._g:
+                return f == 0
+            return self._R(f) % self._g == 0
         try:
             f = self._R(f)
         except (TypeError, ValueError):
@@ -551,7 +571,8 @@ class PrincipalIdeal:
             sage: R.<x> = QQ[]; R.ideal(x^2 + 1).reduce(x^3)
             -x
         """
-        return self._R(f) % self._g
+        f = self._R(f)
+        return f if isinstance(self._g, int) and not self._g else f % self._g
 
     def __eq__(self, o):
         """Equality of ideals: their generators are associates (over a
@@ -573,6 +594,8 @@ class PrincipalIdeal:
             (False, False, True, True)
         """
         if not isinstance(o, PrincipalIdeal):
+            if isinstance(self._g, int):
+                return isinstance(o, int) and self._g == abs(o)
             # (built by the ring's own ideal(), as R.ideal(f) is: its
             # admission first; then compared as ideals, below)
             f = _ideal_operand(self._R, o)
@@ -582,6 +605,8 @@ class PrincipalIdeal:
         if o._R != self._R:
             return False
         g, h = self._g, o._g
+        if isinstance(g, int):
+            return g == h
         if not g or not h:
             return not g and not h  # (the zero ideal is (0) only)
         # (over a field and over ZZ: associates, compared coefficient by

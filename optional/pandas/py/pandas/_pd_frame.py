@@ -458,7 +458,7 @@ class DataFrame(object):
             labels = [] if columns is None else list(ensure_index(columns).tolist())
             idx = default_index(0) if index is None else ensure_index(index)
             cols = [_missing_column(len(idx), want) for _ in labels]
-            self._pd_init(cols, Index(labels) if columns is not None else _empty_columns(), idx)
+            self._pd_init(cols, ensure_index(columns).copy() if columns is not None else _empty_columns(), idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:
@@ -1105,9 +1105,13 @@ class DataFrame(object):
           that isn't a number, in row order, raising TypeError;
         - no columns: pandas' ValueError.
 
-        Datetime and category columns, and missing values in an object
-        array (pandas fills or propagates them differently per operation),
-        are refused."""
+        Missing values in an object array, as nanops: with skipna=False the
+        sum adds them too (NaN on a TypeError), the mean (after converting
+        the values) is np.float64 NaN and min and max NaN; with skipna=True,
+        in the row-ordered copy pandas fills, the sum takes them as 0, the
+        mean as 0.0 over the count of the others, and min and max as the
+        first other value (NaN when there is none).  Datetime and
+        category columns are refused."""
         if not sel:
             raise ValueError("no types given")
         from . import _pd_category as CT
@@ -1121,16 +1125,57 @@ class DataFrame(object):
             return R.reduce_column(Column(d, flat), op, skipna)
         if all(d is STR for d in ds):
             return R.reduce_column(Column(STR, [v for c in sel for v in c._pd_values]), op, skipna)
-        if any(bool(c.isna().any()) for c in sel):
-            raise _unsupported("DataFrame.%s(axis=None) of a frame of mixed dtypes with missing values" % op)
         vals = self._pd_values_in_block_order(sel)
+        # (missing values in the object array, as pandas' nanops treats them; with skipna=True pandas fills a copy of
+        # the values, which numpy makes row after row, where the frame's own values come column after column)
+        missing = [is_missing(v) for v in vals]
+        gaps = any(missing)
+        rows = self._pd_values_in_block_order(sel, row_major=True) if gaps or op == "mean" else None
         if op == "mean":
-            for v in self._pd_values_in_block_order(sel, row_major=True):
+            for v in rows:
+                if is_missing(v):
+                    continue
                 if isinstance(v, str):
                     raise TypeError("Could not convert %r to numeric" % (v,))
                 if not isinstance(v, (bool, int, float, np.bool_, np.integer, np.floating)):
                     raise _unsupported("DataFrame.mean(axis=None) of a frame holding %s values" % type(v).__name__)
-            return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+            if not gaps:
+                return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+            # (pandas converts the values to float64 first (an int past a float's range raises OverflowError), the
+            # missing ones NaN; with skipna=False the sum is NaN; else the row-ordered copy, its missing values 0,
+            # summed as numpy sums float64 (pairwise), divided by the count of the others)
+            filled = [0.0 if is_missing(v) else float(v) for v in rows]
+            if not skipna:
+                return np.float64("nan")
+            count = len(rows) - sum(missing)
+            if not count:
+                return float("nan")
+            total = R.reduce_column(Column("float64", np.array(filled, dtype=np.float64)), "sum", True)
+            return np.float64(total) / np.float64(count)
+        if gaps:
+            if op == "sum":
+                if skipna:
+                    # (the row-ordered copy, its missing values 0, added one after another)
+                    vals = [0 if is_missing(v) else v for v in rows]
+                else:
+                    # (pandas adds the values themselves, missing ones too, so a missing value that adds (NaN, NaT,
+                    # a float32 NaN) gives its own result, an error other than TypeError raises, and one that
+                    # can't be added (None) makes the sum NaN, as does a TypeError; a lone value is the sum)
+                    r = vals[0]
+                    try:
+                        for v in vals[1:]:
+                            r = r + v
+                    except TypeError:
+                        return float("nan")
+                    return r
+            else:
+                if not skipna or all(missing):
+                    return float("nan")
+                # (pandas fills each missing value with the first other value, row after row, in a new array
+                # numpy makes row after row, and compares them all in that order: a tie or an error comes out as
+                # with that value in place)
+                fill = next(v for v in rows if not is_missing(v))
+                vals = [fill if is_missing(v) else v for v in rows]
         if not vals:
             return 0 if op == "sum" else float("nan")
         r = vals[0]
@@ -1419,13 +1464,14 @@ class DataFrame(object):
         if axis not in (0, "index", "rows", 1, "columns"):
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))
         if len(self) == 0 or not self._pd_cols:
-            # (pandas' empty result: func of an empty float64 Series, whatever the columns' dtypes; a value is
+            # (pandas' empty result: probe a float64 Series, empty for columns, indexed for rows; a value is
             # broadcast over the other axis's labels (nan where there are none), a Series result gives a copy)
             agg = self._pd_columns if axis in (0, "index", "rows") else self._pd_index
             reduce = False
             state = _apply_state(self)
             try:
-                r = func(Series([], dtype="float64"), *args, **kwargs)
+                probe = Series([], dtype="float64") if axis in (0, "index", "rows") else Series(index=self._pd_columns, dtype="float64")
+                r = func(probe, *args, **kwargs)
                 reduce = not isinstance(r, Series)
             except Exception:
                 pass
@@ -1434,6 +1480,9 @@ class DataFrame(object):
                 return self.copy()
             if not len(agg):
                 return Series([], index=agg.copy(), dtype="float64")
+            # The inference result determines shape only. The reduction gets a fresh empty argument.
+            r = func(Series([], dtype="float64"), *args, **kwargs)
+            _apply_check(self, state)
             return Series(r, index=agg.copy())
         state = _apply_state(self)
         if axis in (0, "index", "rows"):

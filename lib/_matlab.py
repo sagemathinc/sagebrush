@@ -5983,6 +5983,9 @@ def round_(nargout, x, n=None, kind=None):
         raise _err("round: with a number of digits, X must be single or double, not %s." % cls)
     A = _farr(x)
     sig = t == "significant"
+    if sig and d < 1:
+        # (round's page: with 'significant', N must be a positive integer; N = 0 rounded 5.18 to 10 and N = -1 to 0)
+        raise _err("round: with 'significant', the number of digits must be a positive integer.")
     if A.dtype.kind == "c":
         # (each part rounded on its own, as the real path rounds it, its own decade for
         # 'significant', as round's page says complex parts are rounded independently)
@@ -14749,6 +14752,7 @@ def _lazy_builtin(module, name):
         if real.f is g:
             raise _err("%s: %s does not define it." % (name, module))
         return real.call(nargout, list(args))
+    g._lazy_module = module  # (the family it stands for: the registration guards compare it with _LAZY_FAMILIES)
     return Builtin(g, name)
 
 
