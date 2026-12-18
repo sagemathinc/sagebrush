@@ -294,6 +294,26 @@ export function reusesEarly(flagged, expected) {
 // the table's reviewed parity sites, which are what pass 1 flags on a tree that agrees, and the plain pass too.  If pass
 // 1 flags exactly those sites, that pass 2 is the program the sequential check would have built; if not, pass 2 runs
 // again on exactly the flagged sites, as before.  So the result is the sequential check's, in either case.
+// The scoped check's file list (the PR's changed files, one repository-relative path a line, as `git diff
+// --name-only` prints them): the census-tracked ones, TypeScript and JavaScript under src/runtime/ or web/;
+// blank lines and duplicates dropped. Its source is the caller's; an empty result is a scope with nothing to check.
+export function scopedFiles(text) {
+  const out = new Set();
+  for (const raw of String(text).split("\n")) {
+    const f = raw.trim();
+    if (!f || f.startsWith("#")) continue;
+    if (!/^(src\/runtime\/|web\/)/.test(f) || !/\.(ts|js|mjs|cjs)$/.test(f) || f.endsWith(".d.ts")) continue;
+    out.add(f);
+  }
+  return [...out].sort();
+}
+
+// The reviewed parity entries for these files: the table's parity section, keyed "file :: ..."
+export function parityEntriesFor(table, files) {
+  const set = new Set(files);
+  return Object.entries(table.parity ?? {}).filter(([k]) => set.has(k.split(" :: ")[0]));
+}
+
 export async function checkParity(root = ROOT, opts = {}) {
   // (each phase's wall time, in ms, and how many pass-3 checks ran: the test prints them, so a run's cost is in its log)
   // (opts.files: the scoped check, only these repository-relative files' sites, in the whole program)
