@@ -66,10 +66,10 @@ t^2 + 1 1
 -1 -1
 !ValueError
 [29, 31, 37, 41, 43]
-!NotImplementedError
-!NotImplementedError
-!NotImplementedError
-!NotImplementedError
+618970019642690137449562111
+[618970019642690137449562111]
+170141183460469231731687303715884105727
+618970019642690137449562111
 TypeError exponent in GF(3) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
 Quadratic form in 2 variables over Integer Ring with coefficients: 
 [ 1 1 ]

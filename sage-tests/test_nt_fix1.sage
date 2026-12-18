@@ -78,7 +78,7 @@ print(hilbert_symbol(2,6,2,'all'), hilbert_symbol(3,7,7,'direct'))
 check(lambda: hilbert_symbol(3,7,2,'other'))
 # sagebrush only: keyword start without stop requests an endless iterator.
 print(list(islice(primes(start=25), 5)))
-# sagebrush only: proven primality beyond the supported range is refused.
+# Proven primality past 2^64: Mersenne primes 2^89 - 1 and 2^127 - 1 (Sage 10.10).
 check(lambda: next_prime(2^89-2, proof=True))
 check(lambda: list(primes(2^89-1, 2^89, proof=True)))
 check(lambda: next(primes(2^127-1, 2^127, proof=True)))
