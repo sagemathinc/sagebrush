@@ -1,0 +1,15 @@
+
+[permissions.guest]
+description = "Agent in the user's own guest: write the whole home folder and /tmp, read the rest; never the agents' sign-in files"
+
+[permissions.guest.filesystem]
+":root" = "read"
+"~" = "write"
+":tmpdir" = "write"
+":slash_tmp" = "write"
+"~/.codex" = "deny"
+"~/.claude" = "deny"
+"~/.claude.json" = "deny"
+
+[permissions.guest.network]
+enabled = true

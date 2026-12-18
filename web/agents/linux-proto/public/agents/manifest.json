@@ -1,0 +1,5 @@
+{
+  "note": "The agent CLIs this page provides to the guest from this site (Dec 15, 2026 ruling: preinstalled, unmodified, checksum-pinned). Each file is the publisher's own release; the guest checks it before installing.",
+  "claude": { "version": "2.1.347", "platform": "linux-arm64", "source": "https://downloads.claude.ai/claude-code-releases/2.1.347/linux-arm64/claude.zst", "manifest": "https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.json", "binary_sha256": "de4bc35db98b4fe09ebfb22ef405aa2f713b6fb51789540b82af90d765c34874", "binary_size": 335341208, "served": "claude-2.1.347-linux-arm64.gz", "served_as": "gzip of the verified binary (the bytes inside unchanged; the guest checks binary_sha256)" },
+  "codex": { "version": "0.177.4", "platform": "linux-arm64", "source": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-linux-arm64.tgz", "integrity": "npm's sha512 (client.mjs CODEX_PIN)", "served": "codex-0.177.4-linux-arm64.tgz", "served_as": "npm's tarball, unchanged" }
+}

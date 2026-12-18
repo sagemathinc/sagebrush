@@ -1,0 +1,3 @@
+node_modules/
+public/agents/*
+!public/agents/manifest.json

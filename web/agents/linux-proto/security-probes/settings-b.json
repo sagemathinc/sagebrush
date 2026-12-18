@@ -1,0 +1,46 @@
+{
+ "env": {
+  "DISABLE_AUTOUPDATER": "1"
+ },
+ "permissions": {
+  "deny": [
+   "Read(~/.claude/.credentials.json)",
+   "Read(~/.codex/**)",
+   "Edit(~/.claude/**)",
+   "Edit(~/.codex/**)",
+   "Read(~/.claude.json)",
+   "Edit(~/.claude.json)"
+  ]
+ },
+ "sandbox": {
+  "enabled": true,
+  "failIfUnavailable": true,
+  "allowUnsandboxedCommands": false,
+  "credentials": {
+   "files": [
+    {
+     "path": "~/.codex",
+     "mode": "deny"
+    },
+    {
+     "path": "~/.claude.json",
+     "mode": "deny"
+    }
+   ],
+   "envVars": [
+    {
+     "name": "ANTHROPIC_API_KEY",
+     "mode": "deny"
+    },
+    {
+     "name": "OPENAI_API_KEY",
+     "mode": "deny"
+    },
+    {
+     "name": "CODEX_API_KEY",
+     "mode": "deny"
+    }
+   ]
+  }
+ }
+}
