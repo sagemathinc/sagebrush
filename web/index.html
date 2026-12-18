@@ -6676,6 +6676,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     if (e.handedOff) window.close();
     entryBar = e.bar ?? null;
   }
+  // (the CLI's page: its file; or one of this browser's notebooks asked for by ?nb= (a copy from the gallery, opened
+  //  from the LaTeX editor, which leaves for this page's own path, web/latex/boot.ts pageAt), if it is here)
+  else if (LOCAL && nbParam && /^[\w-]{1,64}$/.test(nbParam) && (await openId(nbParam))) {}
   else if (LOCAL) {
     // (the file's path follows a rename, localRenameSoon: every read and write after it goes to the new name)
     const url = () => `api/file?path=${encodeURIComponent(LOCAL.path)}`;

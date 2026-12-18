@@ -1,6 +1,6 @@
 // ci: checks.3 order=13 runner=bun chrome -- build/cli/pyjs.cjs
 // The CLI page's sidecar (#18145, scripts/cli-sidecar.mjs, src/notebook.ts): `sagebrush notebook`'s page has the LaTeX
-// editor and the examples gallery, from plain files beside the bundle (build/cli/page-sidecar/), each served by its
+// editor and the examples gallery, from plain files beside the bundle (build/cli/page-sidecar.bin), each served by its
 // exact name in the manifest the bundle embeds, with bytes whose sha256 is the manifest's. William, Nov 2: "include the
 // latex editor everywhere"; Dec 17: "the latex editor and examples are always available".
 //   U-*  the build's own checks: names, a page's scripts and loads, the generator's output only, the manifest's contents
@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, freePort } from "./test-port.mjs";
-import { checkName, katexInline, pageBytes, SIDE_DIR, sidecarFrom } from "../scripts/cli-sidecar.mjs";
+import { bytesOf, checkName, katexInline, pageBytes, SIDE_FILE, sidecarFrom } from "../scripts/cli-sidecar.mjs";
 import { buildExamplesInto } from "./build-examples.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -39,9 +39,9 @@ const KATEX = readFileSync(join(root, "web", "dist", "katex", "katex.min.css"), 
 // ======================================================================== the build's checks
 ok("U-names", ["examples/../x", "examples/a\\b", "/examples/index.json", "examples//x", "x.js", "examples/a%2fb", "examples/a?b", "../sagebrush-latex.js"].every((n) => throws(() => checkName(n), /sidecar:/)) && checkName("examples/index.json") && checkName("sagebrush-latex-worker.js"),
   "a served name: no '..', backslash, leading '/', '//', escape or query; a module or in the examples tree");
-ok("U-script", throws(() => pageBytes("p", "<p>x</p><script>alert(1)</script>"), /a script in a generated page/) && throws(() => pageBytes("p", '<script type="module" src="/x.js"></script>'), /a script/) && !!pageBytes("p", '<script type="application/ld+json">{"a":1}</script>'),
+ok("U-script", throws(() => pageBytes("p", "<p>x</p><script>alert(1)</script>"), /a script in a generated page/) && throws(() => pageBytes("p", '<script type="module" src="/x.js"></script>'), /a script/) && throws(() => pageBytes("p", '<script type="application/ld+json-extra">{}</script>'), /a script/) && throws(() => pageBytes("p", '<script type="application/ld+json" src="/x.json"></script>'), /a script/) && !!pageBytes("p", '<script type="application/ld+json">{"a":1}</script>'),
   "a generated page with any script but JSON-LD stops the build");
-ok("U-loads", ['<img src="/icons/x.png">', '<link rel="stylesheet" href="/x.css">', '<style>@font-face{src:url(/katex/fonts/a.woff2)}</style>', '<p style="background:url(/a.png)">', "<style>@import '/x.css';</style>"].every((h) => throws(() => pageBytes("p", h), /would load/)) && !!pageBytes("p", '<img src="data:image/png;base64,AA=="><a href="/examples/">x</a><link rel="canonical" href="https://sagebrush.space/examples/">'),
+ok("U-loads", ['<img src="/icons/x.png">', '<link rel="stylesheet" href="/x.css">', '<style>@font-face{src:url(/katex/fonts/a.woff2)}</style>', '<p style="background:url(/a.png)">', "<style>@import '/x.css';</style>", '<img srcset="/small.png 1x, /large.png 2x">', "<p style='background-image:url(/paper.png)'>a</p>", '<meta http-equiv="refresh" content="0;url=/x">', '<video poster="/p.png"></video>', '<svg><image href="/i.png"/></svg>', '<object data="/o"></object>', '<table background="/b.png"></table>', '<p style="background:image-set(\'/a.png\' 1x)">a</p>'].every((h) => throws(() => pageBytes("p", h), /would load/)) && !!pageBytes("p", '<img src="data:image/png;base64,AA=="><a href="/examples/">x</a><link rel="canonical" href="https://sagebrush.space/examples/">'),
   "a page left loading anything from the server (it can't: sandboxed) stops the build; data: pictures, links and the canonical link don't");
 {
   const site = '<head><link rel="preload" href="/katex/fonts/KaTeX_Main-Regular.woff2" as="font" type="font/woff2" crossorigin>\n<link rel="icon" href="/icons/icon-192.png">\n<link rel="stylesheet" href="/katex/katex.min.css">\n<!-- the early-alpha notice (web/alpha-banner.js) -->\n<script src="/alpha-banner.js" defer></script>\n</head>';
@@ -65,16 +65,16 @@ writeFileSync(join(web, "katex", "katex.min.css"), KATEX);
 {
   let side = null, err = null;
   try { side = sidecarFrom(web, corpus); } catch (e) { err = String(e?.message ?? e); }
-  const page = side ? Buffer.from(side.blobs.get(side.files["examples/notebook/hello-python/"].sha256)).toString() : "";
+  const page = side ? bytesOf(side, "examples/notebook/hello-python/").toString() : "";
   ok("U-escaped", !!side && !/<script(?![^>]*application\/ld\+json)/i.test(page) && !/<[^>]+\sonerror\s*=/i.test(page) && page.includes("Injected mark one") && page.includes("Injected mark two"), "a script in an example's Markdown and outputs: its page has none to run (escaped or sanitized), and the build takes it", { err });
   const names = side ? Object.keys(side.files) : [];
   const latex = names.filter((n) => n.startsWith("examples/latex/"));
   const previews = names.filter((n) => n.endsWith("/preview.html"));
   const { joinPreview } = await import("../scripts/cli-sidecar.mjs");
-  ok("U-preview-parts", previews.length > 0 && previews.every((n) => side.files[n].join?.length === 2 && side.files[n].join[1] === side.files[previews[0]].join[1] && !side.blobs.has(side.files[n].sha256)) && previews.every((n) => createHash("sha256").update(joinPreview(side.blobs.get(side.files[n].join[0]), side.blobs.get(side.files[n].join[1]))).digest("hex") === side.files[n].sha256),
-    "a LaTeX preview is stored as committed plus the one stylesheet every preview shares, which put together are the page served", previews);
-  ok("U-panel-only", names.includes("examples/index.json") && names.includes("examples/notebook/hello-python/") && latex.includes("examples/latex/article/preview.html") && !latex.includes("examples/latex/article/") && !names.includes("examples/") && !names.some((n) => n.startsWith("examples/tags/")) && names.every((n) => /^examples\/(index\.json|(notebook|board|latex)\/[^/]+\/([^/]+\.(zip|json|html))?)$/.test(n)),
-    "the manifest: what File ▸ Examples… reaches (the catalog; a notebook's or board's page, a LaTeX document's preview; files.json, the ZIP), not the gallery's own pages", names);
+  ok("U-preview-parts", previews.length > 0 && previews.every((n) => side.files[n].parts.length === 2 && side.files[n].parts[1][2] === side.files[previews[0]].parts[1][2] && side.files[n].parts[1][0] === side.files[previews[0]].parts[1][0]) && previews.every((n) => createHash("sha256").update(bytesOf(side, n)).digest("hex") === side.files[n].sha256) && Object.values(side.files).every((f) => f.parts.every(([o, len, h]) => createHash("sha256").update(side.blob.subarray(o, o + len)).digest("hex") === h)),
+    "one blob: each part at its offset is its sha256; a LaTeX preview is its committed part plus the one stylesheet part every preview shares, which put together are the page served", previews);
+  ok("U-panel-only", names.includes("examples/index.json") && names.includes("examples/notebook/hello-python/") && latex.includes("examples/latex/article/preview.html") && !latex.includes("examples/latex/article/") && !names.includes("examples/") && !names.some((n) => n.startsWith("examples/tags/")) && !names.some((n) => n.startsWith("examples/board/")) && !JSON.parse(bytesOf(side, "examples/index.json")).examples.some((e) => e.kind === "board") && names.every((n) => /^examples\/(index\.json|(notebook|latex)\/[^/]+\/([^/]+\.(zip|json|html))?)$/.test(n)),
+    "the manifest: what File ▸ Examples… reaches (the catalog; a notebook's page, a LaTeX document's preview; files.json, the ZIP), not the gallery's own pages, and no boards (the CLI doesn't serve the board page: none in its catalog)", names);
   // (a page that is also a corpus file; a LaTeX preview that isn't the generator's transform of the committed one)
   writeFileSync(join(corpus, "notebook", "hello-python", "index.html"), "<p>raw</p>");
   ok("U-corpus-page", throws(() => sidecarFrom(web, corpus), /also a corpus file/), "a page whose name is also a corpus file stops the build");
@@ -82,6 +82,10 @@ writeFileSync(join(web, "katex", "katex.min.css"), KATEX);
   const pv = join(web, "examples", "latex", "article", "preview.html");
   writeFileSync(pv, readFileSync(pv, "utf8").replace("</body>", "<p>added</p></body>"));
   ok("U-preview-transform", throws(() => sidecarFrom(web, corpus), /also a corpus file/), "a LaTeX preview other than the generator's transform of the committed one stops the build");
+  // (a LaTeX preview whose committed preview.html isn't in the corpus: it can't be checked, so it isn't shipped)
+  writeFileSync(pv, readFileSync(pv, "utf8").replace("<p>added</p></body>", "</body>"));
+  rmSync(join(corpus, "latex", "article", "preview.html"));
+  ok("U-preview-missing", throws(() => sidecarFrom(web, corpus), /no committed preview\.html/), "a LaTeX preview without its committed preview.html in the corpus stops the build");
 }
 
 // ======================================================================== the server
@@ -101,7 +105,7 @@ const work = join(tmp, "work");
 mkdirSync(work);
 writeFileSync(join(work, "probe.ipynb"), JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [] }));
 const SIDE = globalThis.__SAGEBRUSH_WEB_SIDE__ ?? (await import(join(root, "build", "cli", "web-side.gen.js")), globalThis.__SAGEBRUSH_WEB_SIDE__);
-const names = Object.keys(SIDE.files);
+const names = Object.keys(SIDE.files), sideBin = readFileSync(join(dirname(BUNDLE), SIDE_FILE));
 const page = names.find((n) => SIDE.files[n].kind === "page" && n.startsWith("examples/notebook/"));
 const zipName = names.find((n) => n.endsWith(".zip"));
 const servers = [];
@@ -133,34 +137,33 @@ try {
   const bad = { dots: await raw("/examples/../x"), enc: await raw("/examples/%2e%2e/x"), up: await raw("/examples/notebook/../../../etc/passwd"), slash: await raw("/examples%2findex.json"), back: await raw("/examples%5cindex.json") };
   ok("S-paths", bad.slash === 400 && bad.back === 400 && [bad.dots, bad.enc, bad.up].every((s) => s === 400 || s === 404), "examples/../x, %2e%2e, a climb out: 400 or 404; an encoded slash or backslash: 400", bad);
   const nf = {};
-  for (const p of ["/examples/", "/examples/nope.json", "/examples/latex/article/", "/examples/latex/article/article.tex", "/examples/latex/article/example.json", "/examples/notebook/", "/examples/tags/plots/", "/sagebrush-latex-nope.js", "/" + SIDE.files["examples/index.json"].sha256, `/${SIDE_DIR}/${SIDE.files["examples/index.json"].sha256}`]) nf[p] = (await S.get(p)).status;
-  ok("S-unknown", Object.values(nf).every((s) => s === 404), "a name not in the manifest (the gallery's own pages, a corpus file, the stored file's own name): 404, no listing", nf);
+  for (const p of ["/examples/", "/examples/nope.json", "/examples/latex/article/", "/examples/latex/article/article.tex", "/examples/latex/article/example.json", "/examples/notebook/", "/examples/tags/plots/", "/sagebrush-latex-nope.js", "/" + SIDE_FILE, "/examples/board/calculus/", "/examples/board/calculus/files.json"]) nf[p] = (await S.get(p)).status;
+  ok("S-unknown", Object.values(nf).every((s) => s === 404), "a name not in the manifest (the gallery's own pages, a corpus file, the sidecar file itself, a board's files): 404, no listing", nf);
   const post = await S.get("/examples/index.json", { method: "POST", headers: { Origin: S.base, "Sec-Fetch-Site": "same-origin" } });
   ok("S-method", post.status === 404, "POST to a sidecar name: 404", post.status);
 
-  // (a copy of the bundle beside a copy of the sidecar, the site's files as they are: one file changed, one gone;
-  //  then the same bundle without its sidecar)
+  // (a copy of the bundle beside a copy of the sidecar, the site's files as they are: one byte of a file's part flipped,
+  //  one of the stylesheet every LaTeX preview shares, and the file cut short inside its last part; then the same bundle
+  //  without its sidecar)
   const copy = join(tmp, "copy");
   mkdirSync(join(copy, "build", "cli"), { recursive: true });
   mkdirSync(join(copy, "web"), { recursive: true });
   copyFileSync(BUNDLE, join(copy, "build", "cli", "pyjs.cjs"));
   symlinkSync(join(root, "web", "dist"), join(copy, "web", "dist"));
-  cpSync(join(dirname(BUNDLE), SIDE_DIR), join(copy, "build", "cli", SIDE_DIR), { recursive: true });
-  const blob = (n) => join(copy, "build", "cli", SIDE_DIR, SIDE.files[n].sha256);
-  writeFileSync(blob("examples/index.json"), readFileSync(blob("examples/index.json"), "utf8").replace("{", "{ "));
-  rmSync(blob(page));
-  // (a LaTeX preview's stylesheet, the part it shares with every other preview: changed, each preview 404)
-  const css = join(copy, "build", "cli", SIDE_DIR, SIDE.files["examples/latex/article/preview.html"].join[1]);
-  writeFileSync(css, readFileSync(css, "utf8") + "\n");
-  writeFileSync(join(copy, "build", "cli", SIDE_DIR, "extra.html"), "<script>alert(1)</script>");
+  const binAt = join(copy, "build", "cli", SIDE_FILE), bin = readFileSync(join(dirname(BUNDLE), SIDE_FILE));
+  bin[SIDE.files["examples/index.json"].parts[0][0]] ^= 1;
+  bin[SIDE.files["examples/latex/article/preview.html"].parts[1][0] + 10] ^= 1;
+  const last = names.reduce((a, n) => (SIDE.files[n].parts[0][0] > SIDE.files[a].parts[0][0] ? n : a));
+  writeFileSync(binAt, bin.subarray(0, SIDE.files[last].parts[0][0] + 1));
   const C = await start(join(copy, "build", "cli", "pyjs.cjs"), work);
   servers.push(C.p);
-  const t = { changed: (await C.get("/examples/index.json")).status, gone: (await C.get("/" + page)).status, extra: (await C.get("/extra.html")).status, extra2: (await C.get("/examples/extra.html")).status, intact: (await C.get("/sagebrush-latex.js")).status, preview: (await C.get("/examples/latex/article/preview.html")).status };
+  const t = { flipped: (await C.get("/examples/index.json")).status, short: (await C.get("/" + last)).status, intact: (await C.get("/sagebrush-latex.js")).status, preview: (await C.get("/examples/latex/article/preview.html")).status, file: (await C.get("/" + SIDE_FILE)).status };
+  t.extras = /"extras":true/.test(await (await C.get("/nb/probe.ipynb/")).text());
   await sleep(200);
-  ok("S-tampered", t.changed === 404 && t.gone === 404 && t.extra === 404 && t.extra2 === 404 && t.intact === 200 && t.preview === 404 && /examples\/index\.json: its file in .* isn't the one this build made/.test(C.stderr()) && /its file isn't in/.test(C.stderr()),
-    "a changed file, a missing one and a LaTeX preview's changed stylesheet: 404, each said on stderr; a file the manifest doesn't name: never served; the rest served", { t, stderr: C.stderr().slice(-300) });
+  ok("S-tampered", t.flipped === 404 && t.short === 404 && t.extras === false && t.intact === 200 && t.preview === 404 && t.file === 404 && /examples\/index\.json: its part isn't the one this build made/.test(C.stderr()) && /its part is cut short/.test(C.stderr()),
+    "one byte flipped in a file's part, or in the stylesheet the LaTeX previews share, and the sidecar cut short: each such file 404, said on stderr; the rest served; and the page isn't told the editor and Examples are here (the catalog can't be read)", { t, last, stderr: C.stderr().slice(-300) });
   C.p.kill("SIGKILL");
-  rmSync(join(copy, "build", "cli", SIDE_DIR), { recursive: true });
+  rmSync(binAt);
   const N = await start(join(copy, "build", "cli", "pyjs.cjs"), work);
   servers.push(N.p);
   const nb = await (await N.get("/nb/probe.ipynb/")).text();
@@ -197,7 +200,7 @@ try {
   // (the page up, its workspace open, before it is left)
   await settle(`document.readyState === 'complete' && !!window.__sbTestWs && typeof window.__sbTex === 'function'`, 30000);
   // a page on its own: an opaque origin, nothing it asks for refused (it asks for nothing)
-  const mathPage = names.find((nm) => SIDE.files[nm].kind === "page" && nm.startsWith("examples/notebook/") && Buffer.from(readFileSync(join(dirname(BUNDLE), SIDE_DIR, SIDE.files[nm].sha256))).includes('class="katex'));
+  const mathPage = names.find((nm) => SIDE.files[nm].kind === "page" && nm.startsWith("examples/notebook/") && bytesOf(SIDE, nm, sideBin).includes('class="katex'));
   failed.length = 0;
   await send("Page.navigate", { url: `${S.base}/${mathPage}` });
   await settle(`document.readyState === 'complete'`);
@@ -210,7 +213,7 @@ try {
   const ed = await ev(`({ hooks: typeof window.__sbTex === 'function', newLatex: !!document.querySelector('#filemenu [data-item="newLatex"]'), examples: !document.querySelector('#filemenu [data-f="examples"]')?.disabled })`);
   ok("B-editor-on", ed.hooks && ed.newLatex && ed.examples, "on the CLI's page with its sidecar: the LaTeX editor (its hooks, New ▸ LaTeX document) and Examples… are on", { ed, pageErrors: pageErrors.slice(0, 3) });
   await ev(`(document.querySelector('#filebtn').click(), document.querySelector('#filemenu [data-f="examples"]').click(), true)`);
-  const cat = JSON.parse(readFileSync(join(dirname(BUNDLE), SIDE_DIR, SIDE.files["examples/index.json"].sha256), "utf8")).examples;
+  const cat = JSON.parse(bytesOf(SIDE, "examples/index.json", sideBin).toString("utf8")).examples;
   const shown = await settle(`document.querySelectorAll('dialog.sb-examples li button[data-id]').length > 0`, 20000);
   const g = await ev(`({ rows: document.querySelectorAll('dialog.sb-examples li button[data-id]').length, kind: document.querySelector('dialog.sb-examples .bar button[data-kind][aria-pressed="true"]')?.dataset.kind })`);
   ok("B-gallery", shown && g.rows === cat.filter((e) => g.kind === "all" || e.kind === g.kind).length, "File ▸ Examples… opens the gallery, a row for each of the catalog's examples it shows", { ...g, text: await ev(`(document.querySelector('dialog.sb-examples')?.innerText ?? document.querySelector('#status')?.textContent ?? '').slice(0, 200)`).catch(() => null), failed: failed.slice(0, 5), pageErrors: pageErrors.slice(0, 3) });
@@ -237,6 +240,18 @@ try {
   const tex = up && (await settle(`document.querySelector('.tex-page .tex-preview').textContent.includes('Hello from the CLI') && !!document.querySelector('.tex-page .tex-preview .katex')`, 60000));
   const agent = await ev(`document.querySelector('.tex-page button.tex-agent')?.hidden ?? null`).catch(() => null);
   ok("B-new-latex", tex && agent === true, "New ▸ LaTeX document opens it in the editor (this page's own path, ?tex=), what is written rendered, math too; no Agent button (the CLI's page has no pairing)", { tex, agent, at: await ev(`location.href + ' | ' + (document.querySelector('.tex-page') ? 'page' : 'nopage') + ' | ' + (document.querySelector('#status')?.textContent ?? '') + ' | ' + document.body.innerText.slice(0, 200)`).catch((e) => String(e)), failed: failed.slice(0, 5), pageErrors: pageErrors.slice(-3) });
+  // from the editor: a second LaTeX document (its File ▸ New) stays on this page's path, and a reload shows it again;
+  // a new notebook (File ▸ New ▸ Notebook) opens on this page too (its ?nb=), not on the server's listing at /
+  const firstTex = await ev(`location.search`).catch(() => "");
+  await ev(`(document.querySelector('.tex-page .tex-filebtn').click(), document.querySelector('.tex-filemenu [data-f="texnew"]').click(), true)`).catch(() => false);
+  const second = await settle(`location.search !== ${JSON.stringify(firstTex)} && /^\\?tex=/.test(location.search) && location.pathname === '/nb/probe.ipynb/'`, 30000);
+  await send("Page.reload");
+  const again = second && (await settle(`/^\\?tex=/.test(location.search) && location.pathname === '/nb/probe.ipynb/' && !!document.querySelector('.tex-page .tex-src')`, 30000));
+  ok("B-second-latex", second && again, "a second LaTeX document from the editor's File ▸ New: on this page's own path (/nb/<file>/?tex=), and there again after a reload", await ev(`location.href`).catch(() => null));
+  await settle(`!!document.querySelector('.tex-page .tex-filebtn')`, 20000);
+  await ev(`(document.querySelector('.tex-page .tex-filebtn').click(), document.querySelector('.tex-filemenu [data-f="texnb"]').click(), true)`).catch(() => false);
+  const nbOpen = await settle(`location.pathname === '/nb/probe.ipynb/' && !document.querySelector('.tex-page') && !!document.querySelector('#filemenu') && /Untitled/.test(document.title)`, 30000);
+  ok("B-notebook-from-editor", nbOpen, "File ▸ New ▸ Notebook from the editor: the new notebook opens on this page (its ?nb=), not the server's listing", await ev(`({ href: location.href, title: document.title, text: document.body.innerText.slice(0, 80) })`).catch(() => null));
   // a bundle without its sidecar: coming
   await send("Page.navigate", { url: `${N.base}/nb/probe.ipynb/?token=${N.token}` });
   await settle(`document.readyState === 'complete' && !!document.querySelector('#filemenu [data-item="open"]')`);

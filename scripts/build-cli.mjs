@@ -16,7 +16,7 @@ import { join, relative, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { withoutPlotlyNotice } from "./plotly-notices.mjs";
-import { SIDE_DIR, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
+import { SIDE_FILE, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
 import { buildId as computeBuildId, libFiles } from "./build-id.mjs";
 import { mkdtempSync, copyFileSync, existsSync } from "node:fs";
 import { sandboxEntry } from "./sandbox-env.mjs";
@@ -153,12 +153,12 @@ walkKatex(katexDir);
 if (!web["index.html"]) console.log("note: no web/dist/index.html: `sagebrush notebook` will not be available in this bundle");
 writeFileSync(join(out, "web.gen.js"), web["index.html"] ? `globalThis.__SAGEBRUSH_WEB__ = ${JSON.stringify(web)};\n` : "");
 // The page's sidecar (#18145, scripts/cli-sidecar.mjs): the LaTeX editor's modules and the examples gallery's files as
-// plain files in page-sidecar/ beside the bundle (each under its sha256), and their manifest, embedded in the bundle
-// (src/notebook.ts serves exactly its names, each read checked against its sha256). Not inlined: the bundle's size is
+// one file beside the bundle, page-sidecar.bin, and their manifest (each file's parts' offsets and sha256s), embedded in
+// the bundle (src/notebook.ts serves exactly its names, each read checked against its sha256s). Not inlined: the bundle's size is
 // unchanged but for the manifest.
 const side = sidecarFrom(webDir, join(root, "examples"));
-writeSidecar(join(out, SIDE_DIR), side);
-writeFileSync(join(out, "web-side.gen.js"), `globalThis.__SAGEBRUSH_WEB_SIDE__ = ${JSON.stringify({ dir: SIDE_DIR, files: side.files })};\n`);
+writeSidecar(join(out, SIDE_FILE), side);
+writeFileSync(join(out, "web-side.gen.js"), `globalThis.__SAGEBRUSH_WEB_SIDE__ = ${JSON.stringify({ file: SIDE_FILE, files: side.files })};\n`);
 // The function catalog (catalog/SCHEMA.md), for search away from a source
 // tree: {mode: {groups: {group: entries}, missing: [names]}} as JSON text, in
 // the CLI only (the browser worker imports lib.gen.js, not this).
@@ -213,7 +213,7 @@ mkdirSync(join(root, "packages", "sagebrush", "dist"), { recursive: true });
 writeFileSync(join(root, "packages", "sagebrush", "dist", "sagebrush.cjs"), readFileSync(bundle, "utf8").replace(/^#!.*\n/, ""));
 copyFileSync(join(out, "sagebrush-latex.cjs"), join(root, "packages", "sagebrush", "dist", "sagebrush-latex.cjs"));
 // (and the page's sidecar beside it, part of the release artifact: the npm package's files list has it)
-writeSidecar(join(root, "packages", "sagebrush", "dist", SIDE_DIR), side);
+writeSidecar(join(root, "packages", "sagebrush", "dist", SIDE_FILE), side);
 console.log(`bundle: ${bundle} (${(statSync(bundle).size / 1e6).toFixed(2)} MB, ${Object.keys(lib).length} library files); sagebrush-latex.cjs ${(statSync(join(out, "sagebrush-latex.cjs")).size / 1e6).toFixed(2)} MB`);
 
 // 3a. Node single executable application (node --build-sea, Node >= 25.5).

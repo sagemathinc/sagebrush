@@ -47,7 +47,7 @@ export const texNew = (ws: Workspace, folder = "/") => import(PAGE).then((x) => 
  * at mount (its host's `fileMenu`). `print`: the editor's own Print or save as PDF; `close`: the menu closed. */
 function texFileMenu(ws: Workspace, menu: HTMLElement, o: { print(): void; close(): void; fid: string; text?(): string | null; save?(): Promise<void>; share?: TexShare | null }) {
   const go = (e: Entry, how: "here" | "tab" = "here") => {
-    const url = e.kind === "board" ? "/board/?doc=local:" + e.ref : e.kind === "notebook" ? "/?nb=" + encodeURIComponent(e.ref!) : isTex(e) && e.fid ? texUrl(e.fid) : null;
+    const url = e.kind === "board" ? "/board/?doc=local:" + e.ref : e.kind === "notebook" ? pageAt() + "?nb=" + encodeURIComponent(e.ref!) : isTex(e) && e.fid ? texUrl(e.fid) : null;
     if (url) how === "tab" ? open(url, "_blank", "noopener") : leave(url);
   };
   const top = async (base: string, ext: string) => { const at = new Set((await ws.list("/")).map((e) => e.path)); const p = freePath("/", base, ext, (x) => at.has(x)); if (!p) throw new Error("no free name"); return p; };

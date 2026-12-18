@@ -245,8 +245,8 @@ export function buildFiles(rootDir, latexRecipe = ownLatexRecipe) {
   // (the CLI's LaTeX command module, and the notebook page's sidecar (#18145: the LaTeX editor's modules and the examples
   //  gallery's files, scripts/cli-sidecar.mjs), both beside the bundle in the npm package; each its own row)
   if (existsSync(join(rootDir, "build", "cli", "sagebrush-latex.cjs"))) files["cli/sagebrush-latex.cjs"] = [join(rootDir, "build", "cli", "sagebrush-latex.cjs")];
-  const sideDir = join(rootDir, "build", "cli", "page-sidecar");
-  if (existsSync(sideDir)) files["cli/page-sidecar"] = readdirSync(sideDir).sort().map((f) => join(sideDir, f));
+  const side = join(rootDir, "build", "cli", "page-sidecar.bin");
+  if (existsSync(side)) files["cli/page-sidecar.bin"] = [side];
   Object.assign(files, examplesFiles(rootDir));
   const latex = latexFiles(rootDir, latexRecipe);
   Object.assign(files, latex.files);

@@ -7,8 +7,9 @@
 //   - each served name is an exact name, checked (no "..", no backslash, no leading "/", nothing a URL would decode or
 //     split), and either one of the modules (the editor's sagebrush-latex*.js, the gallery's panel) or inside the examples
 //     tree;
-//   - the manifest maps each name to its file's sha256, a kind and a type; the file is stored under its sha256 (so no
-//     request path ever becomes a file path), and the bundle checks the sha256 again on each read (src/notebook.ts);
+//   - the manifest maps each name to its file's sha256, a kind, a type and its parts' offsets, lengths and sha256s in
+//     the one sidecar file (so no request path ever becomes a file path), and the bundle checks each part's sha256 and
+//     the whole's again on each read (src/notebook.ts);
 //   - only the generator's own output is served, and only what File ▸ Examples… reaches (web/examples/panel.ts,
 //     copy.ts): the catalog; per example the preview the panel frames (a notebook's or a board's page, a LaTeX
 //     document's preview.html), its files.json and its ZIP. Never the corpus's own files one by one; a page whose name is
@@ -22,15 +23,17 @@
 // data: URIs, examples/shared/katex-preview.css). Any other reference to a file of the server refuses the build.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { FONTS_MARK_RE, SHARED_CSS, sha256 } from "./examples-lib.mjs";
 
-/** The sidecar's folder, beside the bundle (build/cli/, packages/sagebrush/dist/). */
-export const SIDE_DIR = "page-sidecar";
+/** The sidecar: one file beside the bundle (build/cli/, packages/sagebrush/dist/), each served file's parts at the
+ *  offsets the manifest gives (the npm package stays a handful of files: scripts/test-install-timing.mjs). */
+export const SIDE_FILE = "page-sidecar.bin";
 /** The modules in web/dist: the LaTeX editor's (web/build.ts names every LaTeX-owned output sagebrush-latex*) and the
  *  examples gallery's panel (File ▸ Examples…, web/examples/panel.ts). */
 export const MODULE = /^(?:sagebrush-latex[A-Za-z0-9._-]*|sagebrush-examples-panel)\.js$/;
-const ID = /^(notebook|board|latex)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// (no boards: the CLI's server doesn't serve the board page, so a board's copy would have nowhere to open)
+const ID = /^(notebook|latex)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // (the site's early-alpha notice, web/alpha-banner.js: its comment and tag, as scripts/build-cli.mjs takes it out of
 //  index.html)
 const ALPHA = /(?:<!-- the early-alpha notice[^\n]*-->\n?)?<script src="\/alpha-banner\.js" defer><\/script>\n?/g;
@@ -67,6 +70,12 @@ export function checkName(name) {
 /** KaTeX's stylesheet as a page on this computer has it inline: without its @font-face rules (no font is fetched). */
 export const katexInline = (css) => css.replace(/@font-face\{[^}]*\}/g, "").replace(/<\/style/gi, "");
 
+// (the attributes by which an element loads or goes to something; an <a>'s or <area>'s href only goes when followed,
+//  and the canonical <link> loads nothing)
+const LOADS = new Set(["src", "srcset", "imagesrcset", "poster", "background", "data", "href", "xlink:href", "action", "formaction", "ping", "codebase", "archive", "longdesc", "lowsrc", "dynsrc", "manifest", "icon"]);
+const TAG = /<([a-zA-Z][\w:-]*)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>/g;
+const ATTR = /([^\s=>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+
 /** A generated page's bytes as served: self-contained (above); any script but JSON-LD, or anything left that the page
  *  would load from the server, stops the build. `katexCss`: web/dist/katex/katex.min.css's text. */
 export function pageBytes(name, html, katexCss = "") {
@@ -75,79 +84,94 @@ export function pageBytes(name, html, katexCss = "") {
     .replace(/<link rel="preload" href="\/katex\/fonts\/[^"]+" as="font" type="font\/woff2" crossorigin>\n?/g, "")
     .replace(/<link rel="icon" href="\/icons\/[^"]+">\n?/g, "");
   out = out.replace(/<link rel="stylesheet" href="\/katex\/katex\.min\.css">/g, () => (/class="katex/.test(html) ? `<style>${katexInline(katexCss)}</style>` : ""));
-  for (const m of out.matchAll(/<script\b([^>]*)>/gi))
-    if (!/\btype\s*=\s*["']?application\/ld\+json["']?/i.test(m[1])) throw new Error(`sidecar: ${name}: a script in a generated page: ${m[0].slice(0, 80)}`);
-  // (what a page would load: a src, a stylesheet, a preload, a CSS url() not a data: URI. Links to follow (<a href>) and
-  //  the canonical <link> load nothing)
-  const css = [...out.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>|\bstyle\s*=\s*"([^"]*)"/gi)].map((m) => m[1] ?? m[2]).join("\n");
-  const loads = [...out.matchAll(/<(?!a\b)[a-z][^>]*\bsrc\s*=\s*["']?(?!data:)[^"'\s>]+|<link\b(?![^>]*\brel="canonical")[^>]*>/gi), ...css.matchAll(/url\(\s*["']?(?!data:)[^)'"]+|@import\b[^;]*/gi)].map((m) => m[0]);
+  const loads = [], css = [...out.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
+  // (every tag read: one this check can't parse stops the build rather than go unchecked; the text of <style> and
+  //  <script> blocks isn't markup)
+  const markup = out.replace(/(<(style|script)\b[^>]*>)[\s\S]*?(<\/\2>)/gi, "$1$3");
+  const opened = (markup.match(/<[a-zA-Z]/g) ?? []).length, read = [...markup.matchAll(TAG)].length;
+  if (opened !== read) throw new Error(`sidecar: ${name}: a tag the page check can't read (${opened} opened, ${read} read)`);
+  for (const t of markup.matchAll(TAG)) {
+    const tag = t[1].toLowerCase(), attrs = [...t[2].matchAll(ATTR)].map((a) => [a[1].toLowerCase(), (a[2] ?? a[3] ?? a[4] ?? "").trim()]);
+    // (a script: JSON-LD's type exactly, a data block that never runs; any other stops the build)
+    if (tag === "script" && !attrs.some(([n, v]) => n === "type" && v.toLowerCase() === "application/ld+json")) throw new Error(`sidecar: ${name}: a script in a generated page: ${t[0].slice(0, 80)}`);
+    if (tag === "script" && attrs.some(([n]) => n === "src")) throw new Error(`sidecar: ${name}: a script in a generated page: ${t[0].slice(0, 80)}`);
+    const canonical = tag === "link" && attrs.some(([n, v]) => n === "rel" && v.toLowerCase() === "canonical");
+    for (const [n, v] of attrs) {
+      if (n === "style") css.push(v);
+      else if (n === "http-equiv" && /refresh/i.test(v)) loads.push(t[0]);
+      else if (n === "srcset" || n === "imagesrcset") loads.push(t[0]);
+      else if (LOADS.has(n) && !(n === "href" && (tag === "a" || tag === "area" || canonical)) && !/^(data:|#)/i.test(v)) loads.push(t[0]);
+    }
+  }
+  for (const c of css) for (const m of c.matchAll(/url\(\s*["']?(?!data:)[^)'"]*|@import\b[^;]*|image-set\(\s*["'](?!data:)[^'"]*/gi)) loads.push(m[0]);
   if (loads.length) throw new Error(`sidecar: ${name}: the page would load ${loads[0].slice(0, 100)} (a page on this computer is sandboxed: it can load nothing)`);
   return Buffer.from(out, "utf8");
 }
 
-/** The sidecar from a web dist (`webDir`: web/dist) and the examples corpus (`corpusDir`: examples/):
- *  { files: {name: {sha256, kind: "module" | "page" | "data", type}}, blobs: Map(sha256 -> bytes) }. */
+/** The sidecar from a web dist (`webDir`: web/dist) and the examples corpus (`corpusDir`: examples/): { files: {name:
+ *  {sha256, kind: "module" | "page" | "data", type, parts: [[offset, length, sha256], ...]}}, blob }. A file is one part,
+ *  or a LaTeX preview two (joinPreview): the preview as committed and the corpus's stylesheet, stored once for all. */
 export function sidecarFrom(webDir, corpusDir) {
-  const files = {}, blobs = new Map();
-  // (`join`: the file stored as two parts the server puts together, [a LaTeX preview as committed, the stylesheet its
-  //  marker names], each checked by its own sha256 and the whole by the entry's: the corpus's one 369 KB copy of KaTeX's
-  //  fonts, not one in each preview)
+  const files = {}, chunks = [], at = new Map();
+  let size = 0;
+  const part = (bytes) => {
+    const h = createHash("sha256").update(bytes).digest("hex");
+    if (!at.has(h)) { at.set(h, [size, bytes.length, h]); chunks.push(bytes); size += bytes.length; }
+    return at.get(h);
+  };
   const add = (name, bytes, kind, type, join) => {
     checkName(name);
     if (Object.hasOwn(files, name)) throw new Error(`sidecar: ${name} twice`);
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    if (join) {
-      for (const b of join) blobs.set(createHash("sha256").update(b).digest("hex"), b);
-      if (!joinPreview(join[0], join[1]).equals(bytes)) throw new Error(`sidecar: ${name}: its parts don't make it`);
-      files[name] = { sha256, kind, type, join: join.map((b) => createHash("sha256").update(b).digest("hex")) };
-    } else {
-      files[name] = { sha256, kind, type };
-      blobs.set(sha256, bytes);
-    }
+    if (join && !joinPreview(join[0], join[1]).equals(bytes)) throw new Error(`sidecar: ${name}: its parts don't make it`);
+    files[name] = { sha256: createHash("sha256").update(bytes).digest("hex"), kind, type, parts: (join ?? [bytes]).map(part) };
   };
   for (const f of existsSync(webDir) ? readdirSync(webDir).sort() : []) if (MODULE.test(f)) add(f, readFileSync(join(webDir, f)), "module", "text/javascript; charset=utf-8");
   const ex = join(webDir, "examples");
   if (existsSync(join(ex, "index.json"))) {
-    const catBytes = readFileSync(join(ex, "index.json"));
-    const cat = JSON.parse(catBytes.toString("utf8"));
+    const cat = JSON.parse(readFileSync(join(ex, "index.json"), "utf8"));
     if (!Array.isArray(cat?.examples)) throw new Error("sidecar: examples/index.json has no examples");
-    add("examples/index.json", catBytes, "data", "application/json");
+    // (the catalog without the boards, which the CLI's page can't open: ID)
+    const shown = cat.examples.filter((e) => e?.kind !== "board");
+    add("examples/index.json", Buffer.from(JSON.stringify({ ...cat, examples: shown })), "data", "application/json");
     const katexFile = join(webDir, "katex", "katex.min.css");
     if (!existsSync(katexFile)) throw new Error(`sidecar: no ${katexFile}: the pages with math need KaTeX's stylesheet`);
     const katexCss = readFileSync(katexFile, "utf8");
-    for (const e of cat.examples) {
+    for (const e of shown) {
       if (typeof e?.id !== "string" || !ID.test(e.id)) throw new Error(`sidecar: refused example id ${JSON.stringify(e?.id)}`);
       const d = join(ex, ...e.id.split("/")), slug = e.id.split("/")[1];
-      // (a generated page must be the generator's, never a corpus file of the same name; a LaTeX document's preview is
-      //  the one exception, as the generator makes it from the committed preview.html (web/build-examples.ts
-      //  latexPreview): it is served only if it is exactly that, the marker replaced by the corpus's KaTeX stylesheet)
-      const page = (file, name) => {
-        const html = readFileSync(join(d, file), "utf8");
-        const corpusFile = corpusDir ? join(corpusDir, ...e.id.split("/"), file) : null;
-        if (corpusFile && existsSync(corpusFile)) {
-          if (!(file === "preview.html" && e.id.startsWith("latex/") && html === latexPreviewOf(readFileSync(corpusFile, "utf8"), corpusDir)))
-            throw new Error(`sidecar: ${name} is also a corpus file (${e.id}/${file})`);
-        }
+      // (what the panel frames: a LaTeX document's preview, not its page (which frames it), panel.ts choose. A generated
+      //  page must be the generator's, never a corpus file of the same name; a LaTeX preview is the one exception, made
+      //  by the generator from the committed preview.html (web/build-examples.ts latexPreview): served only if it is
+      //  exactly that, which needs the committed one)
+      if (e.id.startsWith("latex/")) {
+        const name = `examples/${e.id}/preview.html`, html = readFileSync(join(d, "preview.html"), "utf8");
+        const committed = corpusDir ? join(corpusDir, ...e.id.split("/"), "preview.html") : null;
+        if (!committed || !existsSync(committed)) throw new Error(`sidecar: ${name}: no committed preview.html in the corpus to check it against`);
+        if (html !== latexPreviewOf(readFileSync(committed, "utf8"), corpusDir)) throw new Error(`sidecar: ${name} is also a corpus file (${e.id}/preview.html), and not the generator's transform of it`);
         const bytes = pageBytes(name, html, katexCss);
-        if (file === "preview.html" && corpusFile && existsSync(corpusFile)) {
-          // (a LaTeX preview: stored as committed, and the corpus's stylesheet once; as served, exactly the page above)
-          if (!bytes.equals(Buffer.from(html, "utf8"))) throw new Error(`sidecar: ${name}: a LaTeX preview the page checks changed`);
-          add(name, bytes, "page", "text/html; charset=utf-8", [readFileSync(corpusFile), readFileSync(join(corpusDir, ...SHARED_CSS.split("/")))]);
-        } else add(name, bytes, "page", "text/html; charset=utf-8");
-      };
-      // (what the panel frames: a LaTeX document's preview, not its page (which frames it), panel.ts choose)
-      if (e.id.startsWith("latex/")) page("preview.html", `examples/${e.id}/preview.html`);
-      else page("index.html", `examples/${e.id}/`);
+        if (!bytes.equals(Buffer.from(html, "utf8"))) throw new Error(`sidecar: ${name}: a LaTeX preview the page check changed`);
+        add(name, bytes, "page", "text/html; charset=utf-8", [readFileSync(committed), readFileSync(join(corpusDir, ...SHARED_CSS.split("/")))]);
+      } else {
+        const name = `examples/${e.id}/`;
+        if (corpusDir && existsSync(join(corpusDir, ...e.id.split("/"), "index.html"))) throw new Error(`sidecar: ${name} is also a corpus file (${e.id}/index.html)`);
+        add(name, pageBytes(name, readFileSync(join(d, "index.html"), "utf8"), katexCss), "page", "text/html; charset=utf-8");
+      }
       add(`examples/${e.id}/files.json`, readFileSync(join(d, "files.json")), "data", "application/json");
       add(`examples/${e.id}/${slug}.zip`, readFileSync(join(d, `${slug}.zip`)), "data", "application/octet-stream");
     }
   }
-  return { files, blobs };
+  return { files, blob: Buffer.concat(chunks) };
 }
 
-/** The sidecar's files written to `dir` (each under its sha256), the folder emptied first. */
-export function writeSidecar(dir, side) {
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
-  for (const [sha256, bytes] of side.blobs) writeFileSync(join(dir, sha256), bytes);
+/** A served file's bytes from a sidecar's blob, as src/notebook.ts reads them (the tests' own copy). */
+export function bytesOf(side, name, blob = side.blob) {
+  const ps = side.files[name].parts.map(([o, n]) => blob.subarray(o, o + n));
+  return ps.length === 2 ? joinPreview(ps[0], ps[1]) : ps[0];
+}
+
+/** The sidecar written to `file` (an older layout's folder beside it removed). */
+export function writeSidecar(file, side) {
+  rmSync(join(dirname(file), "page-sidecar"), { recursive: true, force: true });
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, side.blob);
 }
