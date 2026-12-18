@@ -535,19 +535,37 @@ export class Machine extends CoreMachine {
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
-      const list = names.split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {};
+      const list = names.split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
         const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
         // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
         if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
+        // (read, as LaTeX reads a package: once, with @ a letter; only a file the host has given, within the \input nesting)
+        if (r.key && this.files.has(r.key) && !(this.styRead ??= new Set()).has(r.key)) { this.styRead.add(r.key); reads.push(r.key); }
       }
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
       core.call(this, t);
+      // (the document's own packages, read after the line: each file in order, then @ back to what it was)
+      if (reads.length && this.stack.filter((f) => f.kind === "file").length <= INPUT_NEST) {
+        this.pushList(this.str2toks("\\catcode64=" + this.cat(64) + "\\relax "));
+        for (const k of reads.reverse()) this.openFile(k);
+        this.setS("cat:64", CAT.LETTER, false);
+      }
     };
     P.prim("usepackage", usePkg(coreUse));
+    // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
+    //  each takes its arguments and does nothing)
+    const star = (m) => { const t = m.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42) && t !== null) m.back(t); };
+    P.prim("ProvidesPackage", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("ProvidesFile", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
+    P.prim("ExecuteOptions", function () { this.readArgRaw(); });
+    P.prim("PassOptionsToPackage", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("ProcessOptions", function () { star(this); });
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {

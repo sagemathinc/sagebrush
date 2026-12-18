@@ -986,7 +986,13 @@ export class Machine {
   letTo(cs, t, global) {
     let m;
     if (t === null) m = undefined;
-    else if (isCs(t)) m = this.mean(t);
+    else if (isCs(t)) {
+      m = this.mean(t);
+      // (\let to a command this machine doesn't define, one the math renderer has (\let\D\Delta): an alias that expands
+      //  to it, so $\D$ is drawn as $\Delta$; \let\x\undefined (or \@undefined, \relax-less) stays a true undefine,
+      //  which \ifx\x\undefined tests rely on)
+      if (m === undefined && !/^@?undefined$|^@@undefined$/.test(this.intern.name(t))) m = meaning("macro", { pre: [], delims: [], body: [t], long: false, prot: false, alias: true });
+    }
     else m = meaning("char", { tok: t });
     this.setS("m:" + this.intern.name(cs), m, global);
   }

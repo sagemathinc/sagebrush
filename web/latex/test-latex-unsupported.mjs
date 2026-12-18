@@ -163,5 +163,18 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     "each mark on its name, in an option'd, spaced list, and on the command", pl);
 }
 
+// the document's own package beside it is read, as LaTeX reads it (once, @ a letter, its option declarations taking
+// their arguments): its macros draw (A017's \fg, A048's \cA were red); \let to a command only KaTeX has is an alias
+// (A062's \let\D\Delta was red), and \let\x\undefined stays an undefine for \ifx
+{
+  const sty = "\\NeedsTeXFormat{LaTeX2e}\\ProvidesPackage{mydefs}[2020/01/01 v1 mine]\\DeclareOption{draft}{}\\DeclareOption*{}\\ProcessOptions\\relax\n\\newcommand{\\fg}{f_{\\gamma}}\\def\\my@x{y}\\newcommand{\\cA}{\\mathcal{A}}\n";
+  const src = "\\documentclass{article}\\usepackage[draft]{mydefs}\\usepackage{mydefs}\\let\\D\\Delta\\let\\L=\\Lambda\\let\\zz\\undefined\n\\begin{document}\nSee $\\fg + \\cA + \\D + \\L$ and \\ifx\\zz\\undefined same\\else BAD\\fi. Also a@b.\n\\end{document}\n";
+  const resolve = (n) => (n === "mydefs.sty" ? { key: "/p/mydefs.sty" } : { why: "not found" });
+  const r = new Engine({}).update(src, { inputs: { files: new Map([["/p/mydefs.sty", sty]]), resolve, jobname: "main" } });
+  const html = r.chunks.join(""), text = html.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, " ");
+  check(!/color:#cc0000/.test(html) && !/katex-error/.test(html) && !r.problems.some((p) => p.kind === "mathcommand"), "a local package's macros and \\let to KaTeX's commands are drawn", r.problems);
+  check(/\bsame\b/.test(text) && !/BAD/.test(text), "\\let\\x\\undefined still undefines", text.slice(0, 200));
+  check(/a@b/.test(text) && !/2020\/01\/01|draft/.test(text), "@ is back to other after the package, and its declarations print nothing", text.slice(0, 200));
+}
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
