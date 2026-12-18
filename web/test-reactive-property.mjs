@@ -14,7 +14,7 @@
 // module state, a reader of `data`, writers of report.txt, cells defining `val` and setters fed by it (s.rate = val;
 // round 16); random cells manual. Actions: edit a module's default, edit a cell defining val and run it, edit a cell (add, remove or change a setter, change a reader) and run it, Run a cell, Run stale, Run all, a draft of
 // report.txt, delete a cell, move a cell. Fixed seeds (PROP_SEEDS; default 1-200 on the nightly schedule (GITHUB_EVENT_NAME=schedule), 1-50 otherwise, as
-// @sagebrush ruled Dec 16 2026 for CI time), PROP_STEPS (default 20) each;
+// chosen for CI time), PROP_STEPS (default 20) each;
 // a failing seed is printed with its notebook and a minimal action list (the first PROP_MINIMIZE failures, default 4).
 //   bun web/build.ts && python3 web/serve.py 8765 &  node web/test-reactive-property.mjs
 import { execFileSync, spawn } from "node:child_process";
