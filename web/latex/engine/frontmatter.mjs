@@ -22,7 +22,7 @@ const ELS_KEYS = ["organization", "addressline", "city", "postcode", "state", "c
 export function install(proto, CMDS, deps) {
   ({ esc, Flow } = deps);
   const core = {};
-  for (const k of ["author", "email", "address", "maketitle"]) core[k] = CMDS[k];
+  for (const k of ["author", "email", "address", "maketitle", "keywords"]) core[k] = CMDS[k];
   // (an override for the journal classes only: the core's command for any other document)
   const only = (name, fn) => { const base = core[name]; CMDS[name] = function (...a) { return (this.fm ? fn : base).apply(this, a); }; };
   const fa = (R) => (R.fa ??= { items: [], cur: null, notes: [], cortext: new Map() });
@@ -73,10 +73,17 @@ export function install(proto, CMDS, deps) {
   // (aastex's \correspondingauthor{name}: a footnote, "Corresponding author: name")
   CMDS.correspondingauthor = function (nodes, i, ctx, flow) {
     if (!this.fm) { this.unk("correspondingauthor", flow, ctx.st); return i; }
-    const [a, j] = this.arg(nodes, i); fa(this).notes.push("Corresponding author: " + this.inline(a, ctx)); return j;
+    const [a, j] = this.arg(nodes, i); (fa(this).plain ??= []).push("Corresponding author: " + this.inline(a, ctx)); return j;
   };
-  // (aastex prints its title block with the abstract; a \maketitle after that prints nothing more)
-  only("maketitle", function (nodes, i, ctx, flow) { if (this.titleSeen && this.fm === "aas") return i; return core.maketitle.call(this, nodes, i, ctx, flow); });
+  // (the title block printed where \maketitle is, from what was given before it; these classes print it once: a later
+  //  \maketitle, aastex's after its abstract or a supplement's, prints nothing)
+  only("maketitle", function (nodes, i, ctx, flow) { if (!this.titleSeen) { this.titleSeen = true; flow.block(this.fmBlock()); } return i; });
+  // (aastex's and revtex's \keywords: with the abstract in aastex's block when given before it; else where written)
+  only("keywords", function (nodes, i, ctx, flow) {
+    const [a, j] = this.arg(nodes, i), h = this.inline(a, ctx);
+    if (this.titleSeen) flow.block('<div class="keywords"><i>Keywords:</i> ' + h + "</div>"); else this.meta.keywords = h;
+    return j;
+  });
 
   Object.assign(proto, {
     // (the class's kind, for render.mjs's this.fm: revtex's, aastex's or elsarticle's)
@@ -89,14 +96,14 @@ export function install(proto, CMDS, deps) {
         const f = new Flow(false), head = kind === "aas" ? '<div class="abshead">ABSTRACT</div>' : kind === "els" ? '<div class="abshead" style="text-align:left">Abstract</div>' : "";
         const b = f.open("div", ' class="abstract"', head); this.walk(n.kids, ctx, f); f.close(b);
         const h = f.finish().join("");
-        // (aastex: the title block is printed with its abstract, then the abstract; revtex and elsarticle: in the title
-        //  block where \maketitle or the frontmatter's end puts it)
+        // (aastex: the title block is printed with its abstract; revtex and elsarticle: in the title block where
+        //  \maketitle or the frontmatter's end prints it)
         (this.abstracts ??= []).push(h); flow.block("\u0001A" + (this.abstracts.length - 1) + "\u0002");
-        if (kind === "aas") { this.titleSeen = true; flow.block("\u0001TITLE\u0002"); }
+        if (kind === "aas") { this.titleSeen = true; flow.block(this.fmBlock()); }
         return true;
       }
       // (elsarticle: the front matter's end prints the title block, the abstract and keywords in it)
-      if (env === "frontmatter" && kind === "els") { this.walk(n.kids, ctx, flow); if (!this.titleSeen) { this.titleSeen = true; flow.block("\u0001TITLE\u0002"); } return true; }
+      if (env === "frontmatter" && kind === "els") { this.walk(n.kids, ctx, flow); if (!this.titleSeen) { this.titleSeen = true; flow.block(this.fmBlock()); } return true; }
       if (env === "keyword" && kind === "els") { this.meta.keywords = this.inline(n.kids, ctx).replace(/\s*\u0003\s*/g, ", ").trim(); return true; }
       // (revtex's and aastex's acknowledgments: a heading, ACKNOWLEDGMENTS, but none in Physical Review Letters' style)
       if (env === "acknowledgments" || env === "acknowledgements") {
@@ -106,9 +113,11 @@ export function install(proto, CMDS, deps) {
       }
       return false;
     },
-    // the title block as the class prints it (render.mjs titleHtml, first): null for any other class
-    fmTitle() {
-      if (!this.fm) return null;
+    // (render.mjs titleHtml, first: a title placeholder left by the core, as the class prints it; null for any other class)
+    fmTitle() { return this.fm ? this.fmBlock() : null; },
+    // the title block as the class prints it, from what was given so far, with the abstracts written before it (theirs
+    // where written become empty)
+    fmBlock() {
       const m = this.meta, F = this.fa ?? { items: [], notes: [], cortext: new Map() };
       // (the authors in order, each with the affiliations that follow it: revtex and aastex give an \affiliation to
       //  every author since the last one; elsarticle's go by their keys)
@@ -135,32 +144,30 @@ export function install(proto, CMDS, deps) {
       } else if (this.fm === "aas" || /(^|,)\s*superscriptaddress\s*(,|$)/.test(this.clsOpt || "")) {
         // (numbered affiliations: aastex always, revtex with superscriptaddress; revtex puts a comma before the number)
         const rev = this.fm === "rev";
-        // (a note's mark: on the author's last affiliation, as TeX prints it; on the name when it has none)
-        const affMark = new Map();
-        const names = authors.map((a, k) => {
-          const n = a.notes.map(noteMark).join(""), last = a.affs[a.affs.length - 1];
-          if (n && last !== undefined) affMark.set(last, (affMark.get(last) || "") + n);
-          return a.name + (rev && a.affs.length && k < authors.length - 1 ? "," : "") + sup(a.affs.map((x) => x + 1).join(", ") + (last === undefined ? n : ""));
-        });
+        // (an author's notes: one mark after the name's numbers)
+        const names = authors.map((a, k) => a.name + (rev && a.affs.length && k < authors.length - 1 ? "," : "") + sup(a.affs.map((x) => x + 1).join(", ")) + sup(a.notes.length ? noteMark(a.notes.join("; ")) : ""));
         block = '<div class="author">' + (rev ? names.slice(0, -1).join(" ") + (names.length > 1 ? " and " : "") + names[names.length - 1] : andList(names, false)) + "</div>" +
-          affs.map((f, k) => '<div class="institute">' + sup(String(k + 1)) + " " + f.h + sup(affMark.get(k) || "") + "</div>").join("");
+          affs.map((f, k) => '<div class="institute">' + sup(String(k + 1)) + " " + f.h + "</div>").join("");
       } else {
         // (revtex: consecutive authors with the same affiliations together, "A and B", their affiliations below)
         const groups = [];
         for (const a of authors) { const g = groups[groups.length - 1]; if (g && g.key === a.affs.join(",")) g.as.push(a); else groups.push({ key: a.affs.join(","), as: [a], affs: a.affs }); }
         for (const g of groups) {
-          const n = g.as.flatMap((a) => a.notes).map(noteMark).join("");
-          block += '<div class="author">' + andList(g.as.map((a) => a.name)) + (g.affs.length ? "" : sup(n)) + "</div>" +
-            (g.affs.length ? '<div class="institute">' + g.affs.map((k) => affs[k].h).join(" and ") + sup(n) + "</div>" : "");
+          block += '<div class="author">' + andList(g.as.map((a) => a.name + sup(a.notes.length ? noteMark(a.notes.join("; ")) : ""))) + "</div>" +
+            (g.affs.length ? '<div class="institute">' + g.affs.map((k) => affs[k].h).join(" and ") + "</div>" : "");
         }
       }
-      // (revtex's date, "(Dated: ...)": today's unless \date is given; an empty \date prints none; aastex and
-      //  elsarticle print none in the title block)
-      const date = this.fm !== "rev" ? "" : m.date !== null ? m.date : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
+      // (revtex's date, "(Dated: ...)", only when a \date is given and isn't empty (none without one, as TeX's output);
+      //  aastex and elsarticle print none in the title block)
+      const date = this.fm === "rev" && m.date ? m.date : "";
       const kw = m.keywords ? '<div class="keywords"><i>Keywords:</i> ' + m.keywords + "</div>" : "";
-      const all = [...notes.map((h, k) => mark(k) + " " + h), ...F.notes];
+      // (\thanks, the core's (render.mjs keeps them in meta.thanks, its mark where written): notes too, after the authors')
+      for (const t of [...F.notes, ...m.thanks]) noteMark(t);
+      const all = notes.map((h, k) => mark(k) + " " + h).concat(F.plain ?? []);
+      // (the abstracts written so far: here, and empty where written)
+      const abs = (this.abstracts || []).join(""); if (this.abstracts) this.abstracts = this.abstracts.map(() => "");
       return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + block + (date ? '<div class="date">(Dated: ' + date + ")</div>" : "") +
-        "</div>" + (this.absInTitle || "") + kw + (all.length ? '<div class="thanks">' + all.map((t) => "<div>" + t + "</div>").join("") + "</div>" : "");
+        "</div>" + abs + kw + (all.length ? '<div class="thanks">' + all.map((t) => "<div>" + t + "</div>").join("") + "</div>" : "");
     },
   });
 }

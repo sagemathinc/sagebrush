@@ -38,16 +38,22 @@ installFrontmatter(frontmatterCode);
 // ---- revtex4-2
 {
   const t = text(html(REV));
-  check("revtex: authors with the same affiliations together, 'A and B', their affiliation below", t.includes("A Sample Title Alice One and Bob Two First Institute, Some City Carol Three Second Lab, Other Town and Third Place, Far Away"), t);
-  check("revtex: an email is a footnote, its mark on the author's affiliation", t.includes("Third Place, Far Away ^∗") && t.includes("∗ carol@example.org"), t);
-  check("revtex: (Dated: ...) after the authors, then the abstract written before \\maketitle, inside the title block", /Far Away \^∗ \(Dated: December 18, 2026\) Short abstract text here\./.test(t), t);
+  check("revtex: authors with the same affiliations together, 'A and B', their affiliation below", t.includes("A Sample Title Alice One and Bob Two First Institute, Some City Carol Three ^∗ Second Lab, Other Town and Third Place, Far Away"), t);
+  check("revtex: an email is a footnote, its mark on the author's name", t.includes("Carol Three ^∗") && t.includes("∗ carol@example.org"), t);
+  check("revtex: (Dated: ...) after the authors, then the abstract written before \\maketitle, inside the title block", /Far Away \(Dated: December 18, 2026\) Short abstract text here\./.test(t), t);
   check("revtex: the acknowledgments' heading, ACKNOWLEDGMENTS (prb)", t.includes("ACKNOWLEDGMENTS We thank the reviewers."), t);
   const prl = text(html(REV.replace("[aps,prb]", "[aps,prl]")));
   check("revtex: Physical Review Letters' acknowledgments have no heading", !prl.includes("ACKNOWLEDGMENTS") && prl.includes("We thank the reviewers."), prl);
   const sup = text(html(REV.replace("[aps,prb]", "[aps,prb,superscriptaddress]")));
-  check("revtex superscriptaddress: 'A,1 B,1 and C2, 3', then the affiliations numbered", sup.includes("Alice One, ^1 Bob Two, ^1 and Carol Three ^2, 3 ^1 First Institute, Some City ^2 Second Lab, Other Town ^3 Third Place, Far Away ^∗"), sup);
+  check("revtex superscriptaddress: 'A,1 B,1 and C2, 3', then the affiliations numbered", sup.includes("Alice One, ^1 Bob Two, ^1 and Carol Three ^2, 3 ^∗ ^1 First Institute, Some City ^2 Second Lab, Other Town ^3 Third Place, Far Away"), sup);
   const nodate = text(html(REV.replace("\\date{December 18, 2026}", "\\date{}")));
   check("revtex: an empty \\date prints no (Dated: ...)", !nodate.includes("Dated"), nodate);
+  const nod = text(html(REV.replace("\\date{December 18, 2026}\n", "")));
+  check("revtex: no \\date, no (Dated: ...), as TeX's output", !nod.includes("Dated"), nod);
+  // (TeX: 'Alice One,∗ Bob Two, and Carol Three†', 'First Institute'; notes ∗ a@x.org, † c@x.org; a later \maketitle prints nothing)
+  const grp = text(html(doc("[aps,prb]{revtex4-2}", "\\title{T}\n\\author{Alice One}\n\\email{a@x.org}\n\\author{Bob Two}\n\\affiliation{First Institute}\n\\author{Carol Three}\n\\email{c@x.org}\n\\affiliation{First Institute}\n\\maketitle", "Body.\n\\author{Dan Four}\n\\maketitle\nMore.")));
+  check("revtex: groups with the same affiliation join, 'A, B, and C', each email's mark on its name", grp.includes("Alice One ^∗ , Bob Two, and Carol Three ^† First Institute") && grp.includes("∗ a@x.org") && grp.includes("† c@x.org"), grp);
+  check("revtex: a second \\maketitle prints nothing (a supplement's authors aren't added)", !grp.includes("Dan Four") && grp.includes("Body. More."), grp);
   const alt = text(html(REV.replace("\\email{carol@example.org}", "\\altaffiliation{Fourth Site, Elsewhere}")));
   check("revtex: \\altaffiliation is a footnote, 'Also at ...'", alt.includes("∗ Also at Fourth Site, Elsewhere"), alt);
 }
@@ -56,7 +62,8 @@ installFrontmatter(frontmatterCode);
 {
   const h = html(AAS), t = text(h);
   check("aastex: the authors with numbered affiliations, 'A1 and B1, 2'", t.includes("A Sample Title Alice One ^1 and Bob Two ^1, 2 ^1 First Institute, Some City ^2 Second Lab, Other Town"), t);
-  check("aastex: the title block printed with the abstract (no \\maketitle), ABSTRACT, then Keywords", /Second Lab, Other Town ABSTRACT Short abstract text here\. Keywords: Stars \(1\) — Galaxies \(2\)/.test(t), t);
+  // (the corresponding author's note is a footnote at the page's foot in TeX; here after the block, before a \keywords written later)
+  check("aastex: the title block printed with the abstract (no \\maketitle), ABSTRACT, then Keywords", /Second Lab, Other Town ABSTRACT Short abstract text here\. (Corresponding author: Alice One )?Keywords: Stars \(1\) — Galaxies \(2\) 1 Intro/.test(t), t);
   check("aastex: the corresponding author's note; emails not in the title block", t.includes("Corresponding author: Alice One") && !t.includes("alice@example.org"), t);
   check("aastex: the acknowledgments' heading", t.includes("ACKNOWLEDGMENTS We thank the reviewers."), t);
   const twice = html(AAS.replace("\\keywords{", "\\maketitle\n\\keywords{"));
