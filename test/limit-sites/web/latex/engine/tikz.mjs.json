@@ -80,7 +80,7 @@
   "owner": "the LaTeX preview's TikZ",
   "reason": "an unsupported feature, not a cap: a line cap TikZ doesn't have is named, not drawn"
  },
- "web/latex/engine/tikz.mjs :: dim :: case \"regular polygon sides\": { const n = Math.round(num(val)); if (!(n >= 3 && n <= TIKZ_LIMITS.ITEMS)) fail(\"a regular polygon's sides the preview doesn't draw: \" + val); st.polySides = n; return; } #0": {
+ "web/latex/engine/tikz.mjs :: dim :: case \"regular polygon sides\": { const n = num(val); if (!(Number.isInteger(n) && n >= 3 && n <= TIKZ_LIMITS.ITEMS)) fail(\"a regular polygon's sides the preview doesn't draw: \" + val); st.polySides = n; return; } #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
