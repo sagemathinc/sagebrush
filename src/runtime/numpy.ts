@@ -1221,10 +1221,6 @@ function noneInto(dt: DType, v: any): boolean {
 function hasNone(v: any): boolean {
   return v === null || (isSeq(v) && seqItems(v).some(hasNone));
 }
-// (a NumPy complex scalar, alone or in a sequence: a Python complex is not one)
-function hasNpComplex(v: any): boolean {
-  return (v instanceof PyComplex && isNpComplex(v)) || (v !== null && typeof v === "object" && v.$npscalar instanceof PyComplex) || (isSeq(v) && seqItems(v).some(hasNpComplex));
-}
 // (ndarray.fill's value is one scalar, as NumPy's: a list, tuple or range is no array there; into bool its truth,
 // into a float dtype NumPy's ValueError, into a complex or integer one the scalar conversion's TypeError; an
 // ndarray of one or more dimensions likewise, a size-1 one's truth into bool; a Python complex into a real dtype
@@ -2301,10 +2297,10 @@ function setitem(a: NDArray, key: any, value: any) {
     // (into a fancy or mask index's places a NumPy float is cast instead, wrapping, as NumPy's)
     const npFloat = typeName(value) === "float64" || typeName(value) === "float32";
     if (a.dt.isInt && (npFloat ? view : (typeof value === "number" && !Number.isInteger(value)) || value instanceof Obj.FloatBox)) value = toNum(value, a.dt);
-    // (a Python value into int64/uint64 through the admission, its original; a list or a tuple into an integer array
-    // as np.array(value, dtype) makes it, a NaN or an out-of-range integer refused; one holding a NumPy complex scalar
-    // as an array cast, its real part, as NumPy's)
-    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || (a.dt.isInt && Array.isArray(value) && !hasNpComplex(value)) ? fromPy(value, a.dt) : operand(value).arr);
+    // (a Python value into int64/uint64 through the admission, its original; a list or a tuple into a smaller
+    // integer array refused by admitSmallInt above as np.array(value, dtype) refuses it (a NaN, an out-of-range
+    // Python int; a NumPy scalar in it cast, wrapping into an unsigned dtype), then cast as an array)
+    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) ? fromPy(value, a.dt) : operand(value).arr);
   };
   const r = resolveIndex(a, key, (shape) => (skip = fancyValueCheck(a.shape, key, shape, valueShape(value, () => conv(false)))));
   if ("view" in r) return assign(r.view, viewValueCheck(r.view.shape, conv(true)));
