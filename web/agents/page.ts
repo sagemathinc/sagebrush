@@ -460,7 +460,7 @@ async function deleteThread(t: Thread) {
 // which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
 // press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
 // And while the pointer is pressed in the list, a redraw waits for the release.
-let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
+let sidebarKey = "", sidebarPressed = false, sidebarPending = false, artifactsPending = false;
 function renderSidebar() {
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
@@ -512,6 +512,7 @@ function renderSidebar() {
     if (!sidebarPressed) return;
     sidebarPressed = false;
     if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
+    if (artifactsPending) { artifactsPending = false; setTimeout(renderArtifacts, 0); }
   };
   addEventListener("pointerup", up, true);
   addEventListener("pointercancel", up, true);
@@ -883,6 +884,9 @@ function artifactBrowser() {
 }
 
 function renderArtifacts() {
+  // (a press in the chat list holds the pane too: an artifact opening mid-press narrows the list (or collapses it), so the
+  //  release would land elsewhere and the press make no click; it opens on the release, #18052)
+  if (sidebarPressed) { artifactsPending = true; return; }
   const thread = current();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);

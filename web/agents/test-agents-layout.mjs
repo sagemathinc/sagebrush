@@ -651,6 +651,26 @@ try {
     await sleep(200);
     const back = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
     ok("R-rename-escape", !back.input && back.titles.includes("Fourier chat"), "…and Escape leaves it as it was, the list drawn again", back);
+    // (an artifact opening while ⋯ is pressed, at 960 px, where an open pane narrows the chat list: the press still makes
+    //  its click, and the artifact opens on the release, #18052 (Codex on #18098))
+    {
+      await size(960);
+      await sleep(300);
+      await ev(`(document.querySelector('#artifacts #close')?.click(), true)`);
+      await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(() => {});
+      const at = await ev(`(() => { const r = document.querySelector('#threads .thread-more').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const w0 = await ev(`Math.round(document.querySelector('nav.side').getBoundingClientRect().width)`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
+      await sleep(80);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "left", clickCount: 1 });
+      await until(`!!document.querySelector('.tmenu')`, 2000).catch(() => {});
+      await until(`document.body.classList.contains('has-artifact')`, 2000).catch(() => {});
+      const mid = await ev(`({ menu: !!document.querySelector('.tmenu'), items: [...document.querySelectorAll('.tmenu button')].map((b) => b.textContent), pane: document.body.classList.contains('has-artifact') })`);
+      ok("M-more-pane-opening", mid.menu && mid.items.includes("Rename") && mid.pane, "⋯ pressed as an artifact opens (960 px, the pane narrows the list): the menu opens, and the artifact on the release", { w0, ...mid });
+      await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
+    }
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
