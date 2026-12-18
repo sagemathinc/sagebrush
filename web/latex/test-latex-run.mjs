@@ -41,7 +41,7 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
   check("statesOf: a plot that isn't an SVG is an error", notSvg[0].s === "error" && !notSvg[0].src, notSvg);
   const blockPlot = statesOf([item("block", "p"), item("block", "q")], [{ s: "ok", svg: "<svg xmlns='http://www.w3.org/2000/svg'></svg>" }, { s: "ok" }], "");
   check("statesOf: a sageblock with a last-line plot has its image; one without, none", blockPlot[0].s === "ok" && /^data:image\/svg\+xml;base64,/.test(blockPlot[0].src) && blockPlot[1].s === "ok" && blockPlot[1].src === undefined, blockPlot);
-  // (grader's 985-r3-2: the SVG must begin the output; text before it is "isn't an SVG", and stops the rest)
+  // (the test review's 985-r3-2: the SVG must begin the output; text before it is "isn't an SVG", and stops the rest)
   const preSvg = statesOf([item("plot", "p"), item("sage", "q")], [{ s: "ok", svg: "x<svg xmlns='http://www.w3.org/2000/svg'></svg>" }], "");
   check("statesOf: a plot whose output only contains an SVG (text before it) isn't an SVG, and the next item is blocked (M4)", preSvg[0].s === "error" && !preSvg[0].src && preSvg[1].s === "blocked" && preSvg[1].msg === BLOCKED, preSvg);
   const bigSvg = statesOf([item("plot", "p")], [{ s: "ok", svg: "<svg>" + "x".repeat(RUN_LIMITS.svg) }], "");
@@ -61,7 +61,7 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
   check("driver: code only as base64", !d.includes("import os") && !d.includes('"); '), d.slice(0, 200));
 }
 
-// ---- values kept while their code is stale (@sagebrush's Q3 ruling, Nov 8: the last values, marked stale, never "…")
+// ---- values kept while their code is stale (the coordinator's Q3 ruling, Nov 8: the last values, marked stale, never "…")
 {
   const SVG = "data:image/svg+xml;base64,PHN2Zy8+";
   const ok = (it, f = {}) => ({ key: itemKey(it), s: "ok", ...f });
@@ -100,7 +100,7 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
   check("stale: in math, the last value", mathPart(stateOf(st1, 1, B), B) === "{9}", null);
   check("stale: a stale plot's src is still checked (only a base64 SVG data URL)", !/<img/.test(inlineHtml({ key: itemKey(P), s: "stale", src: "javascript:1" }, P, esc, (l) => l, 3)), null);
 }
-// (the mapping's rules one by one, grader's #874 probe scenarios, each with head's value: by key once per saved result,
+// (the mapping's rules one by one, the test review's #874 probe scenarios, each with head's value: by key once per saved result,
 //  in order; by position only for an ok result of the same kind and wrapper whose code is gone)
 {
   const r = (mode, code) => ({ mode, code, opts: [] });
@@ -120,7 +120,7 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
   ];
   for (const [what, its, saved, want] of cases) { const got = show(savedStates(its, saved), its); check("stale: " + what, got === want, { got, want }); }
 }
-// (the renderer's math region (render.mjs mathStale), grader's #874 R4/R5: a region with a stale \sage value is marked as
+// (the renderer's math region (render.mjs mathStale), the test review's #874 R4/R5: a region with a stale \sage value is marked as
 //  a whole; a region after it, with no stale value, is not; a render with nothing stale marks nothing)
 {
   // (KaTeX stubbed as a span around the formula's text, as test-latex-kept-values does: the checks read the rendered
@@ -209,15 +209,15 @@ const sage = (code) => new Promise((res) => {
   const col = kinds([{ kind: "color", name: "c", label: "c", value: "#1f77b4" }]), colBad = kinds([{ kind: "color", name: "c", label: "c", value: 'red" onclick="x' }]);
   check("interact: a color control drawn as one (#rrggbb only); any other value the text box, escaped",
     col.includes('<input type="color" disabled value="#1f77b4">') && !colBad.includes('type="color"') && colBad.includes('<input type="text" disabled value="red&quot; onclick=&quot;x">'), { col, colBad });
-  // (grader's #926 C3: a valid colour followed by more is not a colour: the escaped text box)
+  // (the test review's #926 C3: a valid colour followed by more is not a colour: the escaped text box)
   const colTail = kinds([{ kind: "color", name: "c", label: "c", value: '#1f77b4" onclick="x' }]);
   check("interact: a colour value with anything after its #rrggbb is the escaped text box, never a colour control",
     !colTail.includes('type="color"') && colTail.includes('<input type="text" disabled value="#1f77b4&quot; onclick=&quot;x">'), colTail);
-  // (grader's #926 I6/I7: a selector's default is the option selected; a list slider shows its default's label)
+  // (the test review's #926 I6/I7: a selector's default is the option selected; a list slider shows its default's label)
   const sel = kinds([{ kind: "selector", name: "c", label: "c", options: ["a", "b", "c"], value: 1 }]), lsl = kinds([{ kind: "slider", name: "t", label: "t", labels: ["p", "q", "r"], min: 0, max: 2, step: 1, value: 1 }]);
   check("interact: a selector's default option selected; a list slider shows its default's label",
     sel.includes('<option value="0">a</option><option value="1" selected>b</option><option value="2">c</option>') && lsl.includes('value="1"><span class="si-v">q</span>'), { sel, lsl });
-  // (grader's #926 R8: interacts only on an item that ran to its result: its session result ok but its state an error,
+  // (the test review's #926 R8: interacts only on an item that ran to its result: its session result ok but its state an error,
   //  a plot that isn't an SVG, keeps none)
   const ia1 = [{ spec: { id: 1, name: "f", controls: [] }, out: "", shows: [] }];
   const badPlot = statesOf([item("plot", "p")], [{ s: "ok", svg: "<b>not svg</b>", interacts: ia1 }], "", interactsOf);
@@ -229,7 +229,7 @@ const sage = (code) => new Promise((res) => {
   const unesc = (t) => t.replace(/&(amp|lt|gt|quot);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[e]);
   check("interact: a sagesilent's block is a placeholder holding its interacts (escaped JSON), said interactive", !!data && JSON.stringify(JSON.parse(unesc(data[1]))) === JSON.stringify(st[0].interacts), at.slice(0, 200));
 }
-// (grader's #926 R1, R3, R8, I6/I7 in the CLI's own Sage: at most 8 interacts kept an item, the 9th run once as without a host; the
+// (the test review's #926 R1, R3, R8, I6/I7 in the CLI's own Sage: at most 8 interacts kept an item, the 9th run once as without a host; the
 // item's own output back after an interact's function ran; an item that raises after its interact keeps none; a
 // selector's and a list slider's defaults)
 {
@@ -270,7 +270,7 @@ const sage = (code) => new Promise((res) => {
   check("sage: x defined again later is 7 (page order)", st[4].s === "ok" && st[4].latex === "7", st[4]);
   check("sage: an item's own printing isn't a result", !r.out.split("\n").some((l) => l === "not a result"), r.out.slice(0, 300));
   check("sage: the plot is an SVG data URL", st[5].s === "ok" && /^data:image\/svg\+xml;base64,/.test(st[5].src ?? ""), { ...st[5], src: String(st[5].src).slice(0, 80) });
-  // (a failing item stops the rest, every language (@sagebrush's ruling, Nov 10): the script ends at it, and each later
+  // (a failing item stops the rest, every language (the coordinator's ruling, Nov 10): the script ends at it, and each later
   //  item says so, board's M4; a refused item is a failure too, and nothing after it is sent)
   {
     const fs = [["silent", "y = 1/0"], ["sage", "y"], ["sage", "1+1"]].map((a) => item(...a));
@@ -283,7 +283,7 @@ const sage = (code) => new Promise((res) => {
     const rr = await sage(driver(runnable(rs)));
     const rst = statesOf(rs, parseOutput(rr.out), "");
     check("stop: a refused item says why, and stops the rest; nothing after it is sent", runnable(rs).length === 1 && rst[0].s === "ok" && rst[1].s === "error" && /TeX command/.test(rst[1].msg) && rst[2].s === "blocked" && rst[2].msg === BLOCKED, rst);
-    // (a result over its cap, or a plot that isn't an SVG, fails before the next item runs (daybreak3's STOP-RESULT-1):
+    // (a result over its cap, or a plot that isn't an SVG, fails before the next item runs (the hardening review's STOP-RESULT-1):
     //  the driver checks it as statesOf does, so the later item's code never ran)
     const big = [item("pyblock", "print('x' * 131072)"), item("pycode", "later = 1")];
     const bg = await sage(driver(runnable(big)) + "\nprint('LATER', 'later' in _sx_pg)");
@@ -292,12 +292,12 @@ const sage = (code) => new Promise((res) => {
     const ns = [item("plot", "type('P', (object,), {'_repr_svg_': lambda s: 'not an svg'})()"), item("silent", "later2 = 1")];
     const nsr = await sage(driver(runnable(ns)) + "\nprint('LATER2', 'later2' in globals())");
     check("stop: a plot that isn't an SVG stops the rest in the session", statesOf(ns, parseOutput(nsr.out), "")[1].s === "blocked" && /LATER2 False/.test(nsr.out), nsr.out.split("\n").filter((l) => /LATER2|SBTX/.test(l)).map((l) => l.slice(0, 120)));
-    // (grader's 985-r3-1: a plot over the SVG limit, the third case: the later item says M4 and never ran)
+    // (the test review's 985-r3-1: a plot over the SVG limit, the third case: the later item says M4 and never ran)
     const bp = [item("plot", `type('P', (object,), {'_repr_svg_': lambda s: '<svg>' + 'x' * ${RUN_LIMITS.svg}})()`), item("silent", "later3 = 1")];
     const bpr = await sage(driver(runnable(bp)) + "\nprint('LATER3', 'later3' in globals())");
     const bps = statesOf(bp, parseOutput(bpr.out), "");
     check("stop: a plot over the SVG limit stops the rest in the session: the later item says M4 and never ran", bps[0].s === "error" && bps[1].s === "blocked" && bps[1].msg === BLOCKED && /LATER3 False/.test(bpr.out), [bps.map((x) => [x.s, String(x.msg ?? "").slice(0, 80)]), bpr.out.split("\n").filter((l) => l.startsWith("LATER3"))]);
-    // (grader's 985-r3-2, in the session: the driver's own check, through SVG_HEAD.source, is anchored too)
+    // (the test review's 985-r3-2, in the session: the driver's own check, through SVG_HEAD.source, is anchored too)
     const xs = [item("plot", "type('P', (object,), {'_repr_svg_': lambda s: \"x<svg xmlns='http://www.w3.org/2000/svg'></svg>\"})()"), item("silent", "later4 = 1")];
     const xsr = await sage(driver(runnable(xs)) + "\nprint('LATER4', 'later4' in globals())");
     const xss = statesOf(xs, parseOutput(xsr.out), "");
@@ -378,7 +378,7 @@ const sage = (code) => new Promise((res) => {
   check("sage: a second Run sees Sage's own x, not the first Run's", g3.length === 3 && g3[1].s === "ok" && g3[1].latex === "x" && g3[2].s === "error" && /NameError/.test(g3[2].msg), g3);
 }
 
-// ---- LATEX-RUN-1 (astra): a Run that is no longer current writes nothing; a newer results file is never replaced
+// ---- LATEX-RUN-1 (the correctness review): a Run that is no longer current writes nothing; a newer results file is never replaced
 // A workspace as page.ts uses it (web/workspace/api.ts's rules: write's fid and base checked, and its admit asked,
 // holding the lock; create refuses a path that's taken, and an aborted signal), with holds at each wait.
 const gate = () => { let open; const p = new Promise((r) => (open = r)); return { p, open }; };
@@ -449,7 +449,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     const r = await old.p;
     check("RUN-1 generation: a superseded Run writes nothing", now.ok && r.stale === true && shown(ws) === "NEW", { r, shown: shown(ws) });
   }
-  // (grader's T561-ADMIT) disposed while the write waits for the lock, nothing written meanwhile: only the admit
+  // (the test review's T561-ADMIT) disposed while the write waits for the lock, nothing written meanwhile: only the admit
   // inside the lock refuses it
   {
     const ws = fakeWs();
@@ -539,7 +539,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   }
 }
 
-// ---- LATEX-RUN-2 (astra): the session in the runner only, never a plain worker of the page's own origin
+// ---- LATEX-RUN-2 (the correctness review): the session in the runner only, never a plain worker of the page's own origin
 // web/notebook's own RunnerWorker and WorkerKernel, in a fake page: a frame that loads, then is given the worker's
 // script (fetched here: `fetchOk` says whether it is there) and answers as the runner page does (`answers`).
 {
@@ -630,7 +630,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   const got = parseOutput(r.out);
   // (Codex W01: each Run's last line, the modules it imported from its folder; the deps lines aren't results)
   const depLines = r.out.split("\n").filter((l) => l.startsWith(DEPS_MARK)).map((l) => JSON.parse(l.slice(DEPS_MARK.length)));
-  // (astra's DEP-PARTIAL-COMMIT-1: the driver prints each item's line before its result: a result printed always
+  // (the correctness review's DEP-PARTIAL-COMMIT-1: the driver prints each item's line before its result: a result printed always
   //  follows a line naming what it used)
   const marked = r.out.split("\n").filter((l) => l.startsWith(MARK));
   check("DEP-PARTIAL-COMMIT-1: the driver prints each item's deps line just before its result", marked.length === 20 && marked.every((l, i) => l.startsWith(DEPS_MARK) === (i % 2 === 0)), marked.map((l) => (l.startsWith(DEPS_MARK) ? "D" : "R")).join(""));
@@ -648,7 +648,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   check("folder: a Run in another folder imports its own (its own helper.py of the same name), and not the first folder's (off sys.path, its modules dropped)", /\(5, \\mathrm\{True\}, 0, \\mathrm\{True\}, 7\)/.test(lx(8)) && got[9]?.s === "error" && /No module named .?pkg/.test(got[9]?.msg ?? ""), { r8: lx(8), r9: got[9] });
 }
 
-// ---- one Run at a time in the session (daybreak3, astra): a Run waiting for another puts nothing in the worker while
+// ---- one Run at a time in the session (the hardening review, the correctness review): a Run waiting for another puts nothing in the worker while
 // that one runs (the worker reads files between the messages of a run, its packages' fetch for one); the next one's
 // folder replaces the last one's whole (another folder's paths deleted); a Run cancelled while it waits runs nothing;
 // cancelling the one running stops only it; a worker started again is given, first, no right to change files, then the
@@ -745,15 +745,15 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   const closure = await folderFiles(mkws([["/A/doc.tex", 3], ["/A/helper.py", "import util\ns = open('in.txt').read()\n"], ["/A/util.py", "x = 'deep.txt'\n"], ["/A/in.txt", 2], ["/A/deep.txt", 2], ["/A/junk.txt", 2]]), "/A/doc.tex", ["from helper import s"]);
   bounds.splice(0);
   check("folderFiles: what the named .py files name in turn, to the end (helper.py, util.py, in.txt, deep.txt), nothing else", JSON.stringify(closure.files?.map(([p]) => p).sort()) === JSON.stringify(["/A/deep.txt", "/A/doc.tex", "/A/helper.py", "/A/in.txt", "/A/util.py"]), closure);
-  // (daybreak3's #975 ENGINE: an import after ";" or a one-line suite's ":" is one too)
+  // (the hardening review's #975 ENGINE: an import after ";" or a one-line suite's ":" is one too)
   const inline = await folderFiles(mkws([["/A/doc.tex", 3], ["/A/helper.py", 1], ["/A/util.py", 1], ["/A/other.py", 1]]), "/A/doc.tex", ["x = 1; import helper\nif True: from util import f"]);
   bounds.splice(0);
   check("folderFiles: an import after \";\" or a one-line suite's \":\" (helper.py, util.py), not only at a line's start", paths(inline) === JSON.stringify(["/A/doc.tex", "/A/helper.py", "/A/util.py"]), inline);
-  // (daybreak3's #975 ENGINE: no code at all (every item refused): the .tex still given, so the folder the code runs in exists)
+  // (the hardening review's #975 ENGINE: no code at all (every item refused): the .tex still given, so the folder the code runs in exists)
   const none = await folderFiles(mkws([["/A/doc.tex", 3], ["/A/helper.py", 1]]), "/A/doc.tex", []);
   bounds.splice(0);
   check("folderFiles: no code at all: the .tex given all the same, nothing else", paths(none) === JSON.stringify(["/A/doc.tex"]), none);
-  // (grader's TESTS975-1: a .sage file the code names is followed too: what it names and imports is given)
+  // (the test review's TESTS975-1: a .sage file the code names is followed too: what it names and imports is given)
   const sage = await folderFiles(mkws([["/A/doc.tex", 3], ["/A/lib.sage", "x = open('data.txt').read()\nimport util\n"], ["/A/data.txt", 2], ["/A/util.py", 1], ["/A/junk.txt", 1]]), "/A/doc.tex", ["load('lib.sage')"]);
   bounds.splice(0);
   check("folderFiles: a named .sage file followed (TESTS975-1): the .tex, lib.sage, the data.txt it reads and the util it imports, nothing else", JSON.stringify(sage.files?.map(([p]) => p).sort()) === JSON.stringify(["/A/data.txt", "/A/doc.tex", "/A/lib.sage", "/A/util.py"]), sage);
@@ -792,7 +792,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     exec: async () => { execd++; return { out: "", stopped: "" }; },
   });
   check("runAndSave: the .tex moved to another folder while its Run waited: nothing runs, it says so", execd === 0 && /moved/.test(r.msg ?? ""), { r, execd });
-  // (daybreak3's #975 ENGINE: every item refused, so no code: the .tex is still put in the session, through putFolder,
+  // (the hardening review's #975 ENGINE: every item refused, so no code: the .tex is still put in the session, through putFolder,
   //  so the folder the driver changes into exists)
   const puts = [];
   const s3 = sessionOf({ module: async () => ({ WorkerKernel: class { constructor(o) { this.o = o; this.ready = false; } start() { this.worker = { postMessage() {} }; this.o.onStart(this.worker); this.ready = true; } post(m) { if (m.fsPut) puts.push(m.fsPut); } on() { return () => {}; } } }), worker: () => null }, 1000);
@@ -812,7 +812,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     exec: async () => ({ out: MARK + JSON.stringify({ s: "ok" }) + "\n", stopped: "" }),
   });
   check("runAndSave: the folder's files only in the cloud counted in the result", rc.ok && rc.remote === 2, rc);
-  // (grader's #926 R10: the document edited while the interact chunk loaded (its check, fetched only for a Run with an
+  // (the test review's #926 R10: the document edited while the interact chunk loaded (its check, fetched only for a Run with an
   //  interact): the Run is stale, nothing written, as without one)
   let cur = true, wrote = 0;
   const ri = await runAndSave({
@@ -823,7 +823,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     interacts: async () => { cur = false; return { interactsOf }; },
   });
   check("runAndSave: the document changed while the interact chunk loaded: the Run is stale, nothing written", ri.stale === true && wrote === 0, { ri, wrote });
-  // (astra's #937 r2 note 3: a Run's interact ids carry the generation of the interpreter its script ran in, taken
+  // (the correctness review's #937 r2 note 3: a Run's interact ids carry the generation of the interpreter its script ran in, taken
   //  there: one started again while the script ran is -1 (its interacts gone); one started again later, while the
   //  results are saved, doesn't relabel them)
   const genRun = async (during, after) => {
@@ -842,7 +842,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     gSame.ok && gSame.ids.join() === "1" && gSame.gen === 5 && gDuring.gen === -1 && gAfter.ok && gAfter.gen === 5, { gSame, gDuring, gAfter });
 }
 
-// ---- a Run's own Stop (astra's LATEX-QUEUE-STOP-1): stopped while it waits for another Run, it runs nothing, and the
+// ---- a Run's own Stop (the correctness review's LATEX-QUEUE-STOP-1): stopped while it waits for another Run, it runs nothing, and the
 // one running isn't interrupted; stopped while its script runs, that script is interrupted, once, and what ran written
 {
   const log = [];
@@ -864,7 +864,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   holds.A();
   const rA = await within(pA), rB = await within(pB);
   check("Stop: a Run stopped while it waits runs nothing, and the Run running isn't interrupted", !afterStop.includes("interrupt A") && !log.includes("exec B") && /Stopped before it ran/.test(rB.msg ?? "") && rA.ok, { log, rA, rB });
-  // (through runIn itself (astra's LATEX-STOP-RESULT-1, daybreak3): the kernel's callbacks as a real session calls them,
+  // (through runIn itself (the correctness review's LATEX-STOP-RESULT-1, the hardening review): the kernel's callbacks as a real session calls them,
   //  one item's result printed and then the run ended early: interrupted (this Run's Stop), the session's error, the
   //  results past the bound: what ran is written, the rest not run, never "Stopped before it ran")
   const two = [item("sage", "1 + 1"), item("sage", "2 + 2")];
@@ -921,20 +921,20 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
       exec: async () => ({ out: DEPS_MARK + JSON.stringify(["h.py"]) + "\n" + MARK + JSON.stringify({ s: "ok" }) + "\n", stopped: "" }) });
     check("W01: a Run's results file records what it imported, hashed from the bytes it was given", rW.ok && JSON.stringify(written?.deps) === JSON.stringify([["h.py", h1]]) && written.items.length === 1, { rW, written });
   }
-  // (the record's rules (astra's DEP-READ-1): a path twice, or "incomplete": not used; the reading budget shared)
+  // (the record's rules (the correctness review's DEP-READ-1): a path twice, or "incomplete": not used; the reading budget shared)
   check("W01 depsOf: a path named twice is invalid; an incomplete record is incomplete", depsOf({ deps: [["h.py", h1], ["h.py", h1]] }) === "invalid" && depsOf({ deps: "incomplete" }) === "incomplete", null);
   const big = { "a.py": new Uint8Array(60), "b.py": new Uint8Array(60) };
   const a60 = await sha256hex(big["a.py"]);
   const over = await staleOf([["a.py", a60], ["b.py", a60]], async (rel, left) => (big[rel].length > left ? "over" : big[rel]), 100);
   check("W01 staleOf: the files read within one budget: past it, \"over\" (not checked: not used)", over === "over", over);
-  // (grader's #804 S3, S4, S7: the record's bounds and shape, exactly: DEPS_MAX entries are a record, one more isn't;
+  // (the test review's #804 S3, S4, S7: the record's bounds and shape, exactly: DEPS_MAX entries are a record, one more isn't;
   //  a hash is 64 hex digits, no fewer; staleOfSync (the CLI's) shares one budget across the files, as staleOf does)
   const many = (n) => ({ deps: Array.from({ length: n }, (_, k) => ["f" + k + ".py", h1]) });
   check("W01 depsOf: DEPS_MAX entries are a record; DEPS_MAX + 1 are invalid", Array.isArray(depsOf(many(DEPS_MAX))) && depsOf(many(DEPS_MAX + 1)) === "invalid", { max: DEPS_MAX });
   check("W01 depsOf: a hash of 63 hex digits is invalid", depsOf({ deps: [["h.py", h1.slice(1)]] }) === "invalid" && Array.isArray(depsOf({ deps: [["h.py", h1]] })), null);
   const overSync = staleOfSync([["a.py", a60], ["b.py", a60]], (rel, left) => (big[rel].length > left ? "over" : big[rel]), () => a60, 100);
   check("W01 staleOfSync: the files read within one budget: past it, \"over\"", overSync === "over", overSync);
-  // (astra's DEP-READ-1 r2: the CLI's reader reads a file whole: stat 1, now 6 bytes (grew): null, no prefix hashed;
+  // (the correctness review's DEP-READ-1 r2: the CLI's reader reads a file whole: stat 1, now 6 bytes (grew): null, no prefix hashed;
   //  stat 6, now 2 (shrank): null; reads of a byte at a time: the whole file)
   const fileOf = (bytes, step = 1 << 20) => (buf, at) => { const k = Math.min(step, buf.length, Math.max(0, bytes.length - at)); buf.set(bytes.subarray(at, at + k)); return k; };
   const six = enc("v = 1\n");
@@ -943,13 +943,13 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   const wsT = { readUpTo: async (p, max) => { if (p.endsWith("t.py")) return { entry: { trashed: true }, content: enc("x") }; if (p.endsWith("big.py")) throw Object.assign(new Error("x"), { code: "limit" }); return { entry: {}, content: enc("ok") }; } };
   const rd = wsReader(wsT, "/A");
   check("W01 wsReader: a file in the Trash isn't there; one past the bound is \"over\"", (await rd("t.py", 10)) === null && (await rd("big.py", 10)) === "over" && (await rd("h.py", 10))?.length === 2, null);
-  // (daybreak3's ENGINE-DEPS-PARTIAL-1: a Run whose first item imported the helper and whose second was stopped: its
+  // (the hardening review's ENGINE-DEPS-PARTIAL-1: a Run whose first item imported the helper and whose second was stopped: its
   //  results file records the helper (from the line after item 1); the helper edited, item 1's result isn't used)
   {
     let written = null;
     const sP = sessionOf({ module: async () => ({ WorkerKernel: class { constructor(o) { this.o = o; this.ready = false; } start() { this.worker = { postMessage() {} }; this.o.onStart(this.worker); this.ready = true; } post() {} on() { return () => {}; } } }), worker: () => null }, 1000);
     // (a file's entry changes with every write, as the workspace's does: `rev` counts them; `updated`, a time in ms,
-    //  may not change (daybreak3's ENGINE-SEEN-REV-1), so here it never does)
+    //  may not change (the hardening review's ENGINE-SEEN-REV-1), so here it never does)
     const writes = new Map();
     const files = new Proxy({ "/P/d.tex": enc("x"), "/P/h.py": enc("v = 1\n"), "/P/d.tex.results.json": enc("{}") }, { set: (t, k, v) => { writes.set(k, (writes.get(k) ?? 0) + 1); t[k] = v; return true; } });
     const ws = { pathOfFile: async () => ({ ok: true, path: "/P/d.tex" }), stat: async (p) => (files[p] ? { fid: p, rev: writes.get(p) ?? 0, updated: 0, size: files[p].length } : undefined), createByPerson: async (p, o) => { written = JSON.parse(new TextDecoder().decode(o.content)); return {}; }, write: async (p, bytes) => { written = JSON.parse(new TextDecoder().decode(bytes)); return { ok: true }; },
@@ -967,7 +967,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
       ws, session: sP, store: sP, serial: sP.serial, folder: async () => ({ dir: "/P", files: Object.entries(files) }),
       exec: async () => ({ out: MARK + JSON.stringify({ s: "ok" }) + "\n", stopped: "" }) });
     check("DEP-SNAPSHOT-1: results without a record of what their Run imported are written as incomplete", written?.deps === "incomplete", written?.deps);
-    // (astra's DEP-SEEN-1, daybreak3's ENGINE-SEEN-COMMIT-1: the helper changed while it is checked: nothing used, nothing
+    // (the correctness review's DEP-SEEN-1, the hardening review's ENGINE-SEEN-COMMIT-1: the helper changed while it is checked: nothing used, nothing
     //  seen; checked again, it is stale)
     files["/P/h.py"] = enc("v = 1\n");
     const rec = { format: RESULTS_FORMAT, version: 1, wrapper: WRAPPER_VERSION, items: [{ key: "k", s: "ok" }], deps: [["h.py", h1]] };
@@ -977,7 +977,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     ws.readUpTo = orig;
     const again = await checkedResults(ws, "/P/d.tex.results.json", await ws.stat("/P/d.tex.results.json"), rec, "/P");
     check("DEP-SEEN-1: a recorded file changed while it is checked: nothing used, nothing counted as seen; checked again, stale", mid.seen === null && mid.saved.length === 0 && again.stale === "h.py" && again.seen !== null && again.saved.length === 0, { mid, again: { stale: again.stale, seen: !!again.seen } });
-    // (daybreak3's ENGINE-SEEN-REV-1: a helper rewritten, same size, in the same ms (fid, updated, size all the same):
+    // (the hardening review's ENGINE-SEEN-REV-1: a helper rewritten, same size, in the same ms (fid, updated, size all the same):
     //  its rev differs, so nothing is used or seen; checked again, stale)
     files["/P/h.py"] = enc("v = 1\n");
     const before = (await ws.stat("/P/h.py")).rev;
@@ -986,7 +986,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     ws.readUpTo = orig;
     const st2 = await ws.stat("/P/h.py"), retry = await checkedResults(ws, "/P/d.tex.results.json", await ws.stat("/P/d.tex.results.json"), rec, "/P");
     check("ENGINE-SEEN-REV-1: same fid, updated, size, another rev: nothing used, nothing seen; checked again, stale", st2.updated === 0 && st2.size === 6 && st2.rev === before + 1 && same.saved.length === 0 && same.seen === null && retry.stale === "h.py" && retry.saved.length === 0, { same: { saved: same.saved.length, seen: same.seen }, retry: retry.stale });
-    // (astra's DEP-PARTIAL-COMMIT-1: item 2 imported b.py and printed its result, then Stop: saved with b.py recorded,
+    // (the correctness review's DEP-PARTIAL-COMMIT-1: item 2 imported b.py and printed its result, then Stop: saved with b.py recorded,
     //  never with item 1's list alone; and a result with no line of its own before it: incomplete)
     files["/P/a.py"] = enc("a"); files["/P/b.py"] = enc("b");
     const two = (out) => runAndSave({ items: [item("silent", "import a"), item("silent", "import b")], current: () => true, max: 1 << 20, now: () => 0, fid: "f",
@@ -997,7 +997,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
     written = null; await two(D(["a.py"]) + R + R);
     const unmatched = written?.deps;
     check("DEP-PARTIAL-COMMIT-1: Stop after item 2's result: b.py recorded; a result without its own line: incomplete", JSON.stringify(ok2?.map((d) => d[0])) === JSON.stringify(["a.py", "b.py"]) && unmatched === "incomplete" && parseDeps(D(["a.py"]) + R + R) === null && JSON.stringify(parseDeps(D(["a.py"]) + R + D(["a.py"]))) === JSON.stringify(["a.py"]), { ok2, unmatched });
-    // (grader's #804 R4: a recorded file moved to the Trash (its entry otherwise the same) changes what is seen, so the
+    // (the test review's #804 R4: a recorded file moved to the Trash (its entry otherwise the same) changes what is seen, so the
     //  page checks again; R6: the results file itself changed while it is checked: nothing used, nothing seen; R10: a
     //  Run whose items printed no result records nothing of what it imported)
     {
@@ -1024,7 +1024,7 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   check("W01 resultsText: deps only when there are some", !("deps" in JSON.parse(resultsText([]))) && JSON.stringify(JSON.parse(resultsText([], [["h.py", h1]])).deps) === JSON.stringify([["h.py", h1]]), null);
 }
 
-// ---- (grader's Z2, Z3, Z7, Z9 on #794) a Run stopped while queued reads nothing (not even the .tex's recheck) and
+// ---- (the test review's Z2, Z3, Z7, Z9 on #794) a Run stopped while queued reads nothing (not even the .tex's recheck) and
 // runs nothing; one stopped while its recheck is under way stops there, before the folder goes in; a file whose
 // listed size alone is past the bound is refused unread; a file in the Trash isn't given
 {
