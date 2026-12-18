@@ -334,6 +334,9 @@ class Parser {
   // unbound when it ends, so that later cells, compiled on their own, don't
   // read the no-value marker (CORR-39D-1)
   private topWitnesses: string[] = [];
+  // Each statement or function with collection loops owns a stack of iterators. Its existing try block
+  // closes any left by a return or error, without costing another indentation level for every nested loop.
+  private hasIterators = false;
   /** the factories (lambdaSafe) made in each func< > being parsed, innermost last */
   private facs: string[][] = [];
 
@@ -610,6 +613,7 @@ class Parser {
         // error does is up to _m._report (a file stops, a session goes on)
         this.rejected = null;
         this.topWitnesses = [];
+        this.hasIterators = false;
         this.stmtFrom = i0;
         this.depth = 0;
         this.emit("try:");
@@ -628,10 +632,14 @@ class Parser {
           this.out.length = saved.n;
           this.undoStatement();
           this.emit(`_m._compile_error(${r.line}, ${r.col}, ${JSON.stringify(r.msg)})`);
-        } else if (this.topWitnesses.length) {
+        } else if (this.topWitnesses.length || this.hasIterators) {
+          if (this.hasIterators) this.out.splice(saved.n, 0, "_miters = []");
           const names = [...new Set(this.topWitnesses)].map((n) => JSON.stringify(n)).join(", ");
           this.emit("finally:");
-          this.block(() => this.emit(`_m._unset(globals(), [${names}])`));
+          this.block(() => {
+            if (this.hasIterators) this.emit("while _miters: _miters.pop().close()");
+            if (names) this.emit(`_m._unset(globals(), [${names}])`);
+          });
         }
       } catch (e) {
         // (a construct Sagebrush doesn't have yet: said so, where it is)
@@ -1292,7 +1300,13 @@ class Parser {
       this.expect("in");
       const s = this.expr();
       this.expect("do");
-      this.loop(v, () => this.emit(`for ${v} in _m._iter(${s}):`), () => this.block(() => this.statements(["end"])));
+      this.hasIterators = true;
+      this.emit(`_miters.append(_m._loop_iter(${s}))`);
+      this.loop(v, () => this.emit(`for ${v} in _miters[-1]:`), () => {
+        this.block(() => this.statements(["end"]));
+        // Close a suspended iterator on break, before loop() propagates a labelled jump.
+        this.emit("_miters.pop().close()");
+      });
     }
     this.expect("end");
     this.expect("for");
@@ -1603,7 +1617,8 @@ class Parser {
     const bad = new Map<string, { read: Tok; decl: Tok }>();
     let lines: string[] = [];
     const u0 = this.uses.length, a0 = this.assigned.length;
-    const saveOut = this.out, saveInd = this.ind, saveLoops = this.loops;
+    const saveOut = this.out, saveInd = this.ind, saveLoops = this.loops, saveIterators = this.hasIterators;
+    this.hasIterators = false;
     this.out = lines;
     this.ind = "";
     this.loops = [];
@@ -1620,6 +1635,7 @@ class Parser {
         // values then (locals(), a deleted one <unassigned>), and where in the body it happened, _mpos, set
         // before each statement: _m._frame; the handler is dropped below where it would nest the body too deep)
         this.emit("_mpos = None");
+        const start = this.out.length;
         this.emit("try:");
         this.block(() => {
           // value semantics: arguments are the callee's own copies
@@ -1637,6 +1653,12 @@ class Parser {
           this.emit(`_m._frame(_mfe, ${name}, locals(), _mpos)`);
           this.emit("raise");
         });
+        if (this.hasIterators) {
+          // Separate _mpos from try: so withoutFrame(s) keeps this required cleanup.
+          this.out.splice(start, 0, this.ind + "_miters = []");
+          this.emit("finally:");
+          this.block(() => this.emit("while _miters: _miters.pop().close()"));
+        }
       });
     } finally {
       this.capturing--;
@@ -1648,6 +1670,7 @@ class Parser {
       this.out = saveOut;
       this.ind = saveInd;
       this.loops = saveLoops;
+      this.hasIterators = saveIterators;
     }
     this.expect("end");
     this.expect(kind);

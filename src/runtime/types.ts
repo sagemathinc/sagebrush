@@ -3263,7 +3263,14 @@ tupleType.$jsBase = TupleLayout;
 // __iter__ and keeps the items appended before an error)
 method(list, "__init__", (a: any[], it: any = undefined) => {
   a.length = 0;
-  if (it !== undefined) O.listExtend(a, it);
+  if (it === undefined) return null;
+  // (an exact list or tuple other than the list itself: list_extend's fast path by its items, with the backing store
+  // sized once, since growing from empty by push reserves 17 slots even for a two-element Magma sequence)
+  if (it !== a && Array.isArray(it) && (it as any).$cls === undefined) {
+    const n = it.length;
+    a.length = n;
+    for (let i = 0; i < n; i++) a[i] = it[i];
+  } else O.listExtend(a, it);
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
