@@ -396,3 +396,27 @@ for t in GRID_T:
     for v in GRID_V:
         for how in ["loc", "mask", "first", "ctor"]:
             case("g.%s.%s.%s" % (t, v, how), lambda t=t, v=v, how=how: put2(GRID_T[t](), GRID_V[v](), how))
+
+
+# --- Series(dict, index=, dtype=): the dict's values cast, then aligned on index as reindex aligns them (equal
+# indexes by position, pandas' equals taking None and any float NaN alike), under each dtype=
+def dshow(s):
+    return "%s %s" % (s.dtype, " ".join("%s:%s" % (lab(k), lab(x)) for k, x in zip(list(s.index), s.tolist())))
+
+
+DICT_K = {
+    "none-x": lambda: {None: 5, "x": 6}, "nan-x": lambda: {nan: 5, "x": 6}, "f64-x": lambda: {F64: 5, "x": 6},
+    "nat-x": lambda: {NaT: 5, "x": 6}, "none-nan": lambda: {None: 5, nan: 6}, "x-none": lambda: {"x": 5, None: 6},
+}
+DICT_T = {
+    "none-x": lambda: O(None, "x"), "nan-x": lambda: O(nan, "x"), "f64-x": lambda: O(F64, "x"),
+    "nat-x": lambda: O(NaT, "x"), "list-x-none": lambda: ["x", None], "none-x-y": lambda: O(None, "x", "y"),
+    "none": lambda: [None],
+}
+DICT_DT = [float, object, "int64", "float32", "bool", "str", "category", "datetime64[ns]"]
+case("dict.review", lambda: dshow(S({None: 5., "x": 6.}, index=O(None, "x"), dtype=float)))
+for k in DICT_K:
+    for t in DICT_T:
+        for dt in DICT_DT:
+            case("dict.%s.%s.%s" % (k, t, getattr(dt, "__name__", dt)),
+                 lambda k=k, t=t, dt=dt: dshow(S(DICT_K[k](), index=DICT_T[t](), dtype=dt)))

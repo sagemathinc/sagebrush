@@ -809,15 +809,20 @@ class Series(object):
     def _pd_reindexed_column(self, index):
         """The column on index for a constructor that aligns an already cast
         column (Series(dict, index=, dtype=), DataFrame({k: Series}, index=,
-        dtype=)): a label it lacks is missing as pandas' reindex makes it from
-        the dtype: object stays object, bool becomes object, an integer
+        dtype=)), aligned as pandas' reindex aligns it (reindexer): the column
+        as it is where its index equals index, else each label found as
+        get_indexer finds it; a label it lacks is missing as reindex makes it
+        from the dtype: object stays object, bool becomes object, an integer
         float64, str, float and datetime keep theirs."""
         from . import _pd_category as CT
         col = self._pd_col
+        positions = reindexer(self._pd_index, index)
+        if positions is None:
+            return col.copy()
         d = col.dtype
         if isinstance(col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or d is STR or d is DT):
-            return self._pd_reindex(index)._pd_col
-        return self._pd_reindexed_column_at(_reindexer(self._pd_index, index))
+            return self._pd_column_at(positions)
+        return self._pd_reindexed_column_at(positions)
 
     def _pd_reindexed_column_at(self, positions):
         """The column's values at positions, -1 a missing value as pandas'
