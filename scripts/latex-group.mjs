@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  MATH: "dist/sagebrush-latex-math.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   RUN: "dist/sagebrush-latex-run.js",
@@ -189,6 +190,10 @@ export const LATEX_LAZY_CAPS = {
   //  50,991 / 19,423: Dec 18, the Codex review's fixes (a TikzError known by its mark across the bundles): 50,927 /
   //  19,359 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 50991, gzip: 19423 },
+  // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
+  //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
+  //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 1582, gzip: 796 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
