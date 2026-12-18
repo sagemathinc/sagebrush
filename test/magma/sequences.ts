@@ -178,17 +178,28 @@ test("a for loop takes its collection's value without copying it: a shared one i
 
 test("successive loops over new collections hold one listing at a time, in a small heap", () => {
   const { spawnSync } = require("node:child_process");
-  // Each batch loops over a new collection and writes an accumulator, so each lists its rows. Only the last listing
-  // is held, and it is dropped before the next is made: no more than one at any time.
-  // (each witness in its own session, as master runs it)
+  // The smallest row counts at these widths for which root + rows + pairs exceed the 16384-container walk
+  // budget. Each walk still fills the budget and rolls back the pair level, with room for the collection itself.
   const cases: [string, string][] = [
-    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..15000]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "75000\n150000\n225000\n300000\n375000\n450000\n"],
-    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..8100]] do n[1] +:= #row; end for; print n[1]; end for;",
-      "81000\n162000\n243000\n324000\n"],
+    ["n := [0]; for k in [1..6] do for row in [[[i,j] : j in [1..5]] : i in [1..2731]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "13655\n27310\n40965\n54620\n68275\n81930\n[0, 0, 0, 0, 0, 0]\n"],
+    ["n := [0]; for k in [1..4] do for row in [[[i,j] : j in [1..10]] : i in [1..1490]] do n[1] +:= #row; end for; print n[1]; end for;",
+      "14900\n29800\n44700\n59600\n[0, 0, 0, 0]\n"],
   ];
   for (const [src, expected] of cases) {
-    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(180000) });
+    // Observe one empty cache at walk entry per batch. A second listing can fit even in this heap.
+    const py = [
+      "import _magma as _m",
+      "walk = _m._writable_in",
+      "starts = []",
+      "def checked(v):",
+      "    starts.append(len(_m._LISTED))",
+      "    return walk(v)",
+      "_m._writable_in = checked",
+      magmaToPython(src, "<stdin>", { recover: "session" }),
+      "print(starts)",
+    ].join("\n");
+    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
     assert.equal(r.status, 0, src + "\n" + (r.error?.message ?? r.stdout + r.stderr));
     assert.equal(r.stdout, expected, src + "\n" + r.stdout + r.stderr);
   }
