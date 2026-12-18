@@ -33,7 +33,9 @@ test("matlab-funfun: _matlab's stubs are exactly the built-ins _matlab_funfun re
   // (a built-in the module registers without a stub would be unknown until another one's first call)
   const r = spawnSync(process.execPath, [CLI, "-c", [
     "import _matlab as m",
-    "stubs = {k for k, v in m._B.items() if getattr(v.f, '__qualname__', '').startswith('_lazy_builtin')}",
+    // (the names _lazy_family recorded for this module, not every lazy stub: a stub filed under another module would
+    // otherwise pass; #17090)
+    "stubs = set(m._LAZY_FAMILIES['_matlab_funfun'])",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_funfun",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
@@ -41,6 +43,24 @@ test("matlab-funfun: _matlab's stubs are exactly the built-ins _matlab_funfun re
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout.trim(), "[] 11 11");
+});
+
+test("matlab-funfun: the guard rejects a stub filed under another family (#17090)", () => {
+  // (integral3 moved from _matlab_funfun's family to _matlab_data's: the old guard, counting every lazy stub, printed
+  // "[] 11 11" and passed; its first call then said "integral3: _matlab_data does not define it.")
+  const r = spawnSync(process.execPath, [CLI, "-c", [
+    "import _matlab as m",
+    "fam = dict(m._LAZY_FAMILIES)",
+    "m._lazy_family('_matlab_funfun', tuple(n for n in fam['_matlab_funfun'] if n != 'integral3'))",
+    "m._lazy_family('_matlab_data', fam['_matlab_data'] + ('integral3',))",
+    "stubs = set(m._LAZY_FAMILIES['_matlab_funfun'])",
+    "before = {k: v.f for k, v in m._B.items()}",
+    "import _matlab_funfun",
+    "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
+    "print(sorted(real - stubs), len(real & stubs), len(real))",
+  ].join("\n")], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), "['integral3'] 10 11");
 });
 
 test("matlab-funfun: the function search still finds each built-in, with its documentation (Codex on #17075)", () => {

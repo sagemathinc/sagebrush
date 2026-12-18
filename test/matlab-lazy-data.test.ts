@@ -33,7 +33,9 @@ test("matlab-data: _matlab's stubs are exactly the built-ins _matlab_data regist
   // (a built-in the module registers without a stub would be unknown until another one's first call)
   const r = spawnSync(process.execPath, [CLI, "-c", [
     "import _matlab as m",
-    "stubs = {k for k, v in m._B.items() if getattr(v.f, '__qualname__', '').startswith('_lazy_builtin')}",
+    // (the names _lazy_family recorded for this module, not every lazy stub: a stub filed under another module would
+    // otherwise pass; #17090)
+    "stubs = set(m._LAZY_FAMILIES['_matlab_data'])",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_data",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",

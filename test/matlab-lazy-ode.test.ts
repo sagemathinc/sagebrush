@@ -33,7 +33,9 @@ for (const [name, code] of Object.entries(CODES)) {
 test("matlab-ode: _matlab's stubs are exactly the built-ins _matlab_ode registers", () => {
   const r = spawnSync(process.execPath, [CLI, "-c", [
     "import _matlab as m",
-    "stubs = {k for k, v in m._B.items() if getattr(v.f, '__qualname__', '').startswith('_lazy_builtin')}",
+    // (the names _lazy_family recorded for this module, not every lazy stub: a stub filed under another module would
+    // otherwise pass; #17090)
+    "stubs = set(m._LAZY_FAMILIES['_matlab_ode'])",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_ode",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
@@ -41,6 +43,29 @@ test("matlab-ode: _matlab's stubs are exactly the built-ins _matlab_ode register
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout.trim(), "[] 5 5");
+});
+
+test("matlab-ode: argument counts with a huge sparse argument are MATLAB:minrhs, called directly and through a saved handle (#17260)", () => {
+  // (the parity rows compare a first call with a second, so the same wrong identifier on both, or a saved handle
+  // that went wrong, would pass; this pins MathWorks' identifier for each)
+  const code = "s = sparse(1000000, 100000); f = @odeget; try, odeget(s), catch e, disp(e.identifier), end; o = odeset(); try, f(s), catch e, disp(e.identifier), end; g = @optimget; try, g(s), catch e, disp(e.identifier), end";
+  const r = spawnSync(process.execPath, [CLI, "-c", "import _matlab_examples as ex\nprint(ex.run(" + JSON.stringify(code) + "), end='')"], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["MATLAB:minrhs", "MATLAB:minrhs", "MATLAB:minrhs"]);
+});
+
+test("matlab-ode: with sparse matrices active, the function search still has the lazily loaded built-ins' documentation (#17190)", () => {
+  // (activation, and late() for a family loaded after it, wrap built-ins in _expanding; the search reads the wrapper's
+  // __doc__, which was empty: "filter rational transfer" and "lsqnonneg lawson" found nothing)
+  const r = spawnSync(process.execPath, [CLI, "-c", [
+    "import json, _matlab_examples as ex",
+    "ex.run('S = speye(2);')",
+    "import _matlab_docsearch as d",
+    "idx = {e['name']: e for e in d.build_index()}",
+    "print(json.dumps({n: bool(idx.get(n, {}).get('summary', '').strip()) for n in ('filter', 'lsqnonneg', 'ode45', 'eigs', 'sum')}))",
+  ].join("\n")], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), { filter: true, lsqnonneg: true, ode45: true, eigs: true, sum: true });
 });
 
 test("matlab-ode: the function search still finds each built-in, with its documentation", () => {
