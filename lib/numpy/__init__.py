@@ -527,9 +527,6 @@ class complex128(complex, complexfloating):
     def __float__(self):
         return _complex_real(self, float)
 
-    def __int__(self):
-        return _complex_real(self, int)
-
     def __repr__(self):
         r = complex.__repr__(self)
         return "np.complex128(%s)" % (r[1:-1] if r.startswith("(") else r)
@@ -578,9 +575,6 @@ class complex64(complex, complexfloating):
 
     def __float__(self):
         return _complex_real(self, float)
-
-    def __int__(self):
-        return _complex_real(self, int)
 
     # (repr and str as NumPy's: each part's float32 shortest digits, a trailing .0 dropped, as Python's complex)
     def __repr__(self):
