@@ -16,7 +16,7 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
-import { accountOf, HistoryRecorder } from "./history-recorder.js";
+import { accountOf, HistoryRecorder, saving } from "./history-recorder.js";
 import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
@@ -173,10 +173,10 @@ export class CocalcProjectStore {
       if (strict) {
         this.env.clearTimeout(timer);
         timeout = deadline(this.env.historySealMs ?? 10_000);
-      } else if (this.pending || this.inflight) {
+      } else if (saving(this)) {
         if (!recorder.writable()) return;
         await recorder.waitForSave(timeout);
-        if (!recorder.writable() || this.pending || this.inflight) return;
+        if (!recorder.writable() || saving(this)) return;
       }
       await Promise.race([recorder.seal(), timeout]);
     } catch { return unsaved(); }

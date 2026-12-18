@@ -53,6 +53,9 @@ function folderQueue(files, path) {
   return folders.get(path);
 }
 
+// (a save of this store's under way, about to be sent, or queued behind one: #16381)
+export const saving = (s) => !!(s?.pending || s?.inflight || s?.queuedDoc != null);
+
 export class HistoryRecorder {
   constructor({ files, session, path, history, env = globalThis, store = null, onNotice = () => {} }) {
     this.files = files; this.session = session; this.path = path; this.history = history;
@@ -111,11 +114,13 @@ export class HistoryRecorder {
   seal() { this.input?.flush(); return this.run("seal"); }
   hasUnsealed() { return !!this.input?.rec || this.open.length > 0 || this.fresh().length > 0; }
   // Discard supplies its existing deadline. A switch has its own save allowance.
+  // (a save queued behind another (the store's queuedDoc, web/notebook/notebook.js queueSave) is still outstanding: the
+  //  moment between the first landing and the queued one starting is no settling, #16381)
   async waitForSave(deadline) {
     const s = this.store;
     let off, timer;
     const settled = new Promise((resolve) => {
-      off = s.onState?.(() => { if ((!s.pending && !s.inflight) || !this.writable()) resolve(); });
+      off = s.onState?.(() => { if (!saving(s) || !this.writable()) resolve(); });
     });
     deadline ??= new Promise((resolve) => { timer = this.env.setTimeout(resolve, this.env.retireWaitMs ?? 10_000); });
     try { await Promise.race([settled, deadline]); }
@@ -135,8 +140,8 @@ export class HistoryRecorder {
     const s = this.store;
     let sealTimer;
     try {
-      if (s?.pending || s?.inflight) await this.waitForSave();
-      if (this.writable() && !s?.pending && !s?.inflight) {
+      if (saving(s)) await this.waitForSave();
+      if (this.writable() && !saving(s)) {
         const deadline = new Promise((resolve) => {
           sealTimer = this.env.setTimeout(resolve, this.env.historySealMs ?? 10_000);
         });
