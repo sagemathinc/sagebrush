@@ -220,6 +220,10 @@ for (const [name, body] of Object.entries(CASES)) {
   check(mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}") === "\\text{\\textbf{if $x$ is}}", "fix(): an \\ensuremath in nested text commands made $...$ once", mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}"));
   const br = vis(html(doc("$\\begin{array}{cc}a&b\\\\\\cmidrule[1pt](lr){1-2}[2pt]c&d\\end{array}$ and $\\begin{array}{cc}a&b\\\\\\cmidrule(lr){1-2}[x]c&d\\end{array}$")));
   check(/\[2pt\]c/.test(br) && /\[x\]c/.test(br), "a [ after a \\cmidrule: the row's text, not a row spacing", br.slice(0, 300));
+  // (Codex on #18181, round 2: through the renderer, which writes a space after a command word: "\toprule [1pt]")
+  const bt = doc("\\[\\begin{tabular}{cc}\\toprule[1pt]Item&Price\\\\\\midrule[0.5pt]Pen&3\\\\\\bottomrule[1pt]\\end{tabular}\\]", "\\usepackage{booktabs}\n");
+  const btv = html(bt).replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "");
+  check(!bt.problems.length && !/pt\]/.test(btv) && /Item/.test(btv) && /Pen/.test(btv), "a booktabs rule's [width] in a formula's tabular, through the renderer: read, not shown", { p: kinds(bt), v: btv.slice(0, 200) });
   // (the document's own definition wins over the fix-ups' macro)
   const own = doc("Words. $\\mathds{1}$ more.", "\\newcommand{\\mathds}[1]{\\mathbf{#1}}\n");
   check(/mathbf/.test(html(own)) && !/mathbb/.test(html(own)), "a document's own \\mathds is its own, not the fix-ups'", html(own).slice(0, 300));

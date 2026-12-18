@@ -259,10 +259,11 @@ function split(body, sep) {
   out.push(body.slice(at));
   return out;
 }
-// (a row's leading rules, kept outside its first cell's \text: \hline, booktabs' \toprule/\midrule/\bottomrule (their
-//  [width] read) as \hline; \cline, \cmidrule (its (trim) and {a-b} read) and \addlinespace[w] as none, KaTeX having
+// (a row's leading rules, kept outside its first cell's \text: \hline (no [..]: a [ after it is the cell's), booktabs'
+//  \toprule/\midrule/\bottomrule (their [width] read, after a space too, as the renderer writes one after a command
+//  word) as \hline; \cline, \cmidrule (its (trim) and {a-b} read) and \addlinespace[w] as none, KaTeX having
 //  no partial rule)
-const RULE = /^\s*(?:\\hline(?![A-Za-z@])|\\(?:toprule|midrule|bottomrule)(?![A-Za-z@])(?:\[[^\]]*\])?|\\cline\s*\{[^{}]*\}|\\cmidrule(?![A-Za-z@])\s*(?:\[[^\]]*\]\s*)?(?:\((?:[^()]|\{[^{}]*\})*\)\s*)?\{[^{}]*\}|\\addlinespace(?![A-Za-z@])(?:\s*\[[^\]]*\])?)/;
+const RULE = /^\s*(?:\\hline(?![A-Za-z@])|\\(?:toprule|midrule|bottomrule)(?![A-Za-z@])(?:\s*\[[^\]]*\])?|\\cline\s*\{[^{}]*\}|\\cmidrule(?![A-Za-z@])\s*(?:\[[^\]]*\]\s*)?(?:\((?:[^()]|\{[^{}]*\})*\)\s*)?\{[^{}]*\}|\\addlinespace(?![A-Za-z@])(?:\s*\[[^\]]*\])?)/;
 function rules(row) {
   let at = 0, out = "";
   for (let m; (m = RULE.exec(row.slice(at))); at += m[0].length) if (/\\(?:hline|toprule|midrule|bottomrule)/.test(m[0])) out += "\\hline ";
