@@ -95,7 +95,9 @@ try {
     ok(await failed(1), `…and its cell is marked failed`);
     ok((await ev("sagebrush.notebook.graph()[1].state")) === "failed", "…as the graph says: " + J(await ev("sagebrush.notebook.graph()[1].state")));
     ok(!(await failed(0)), "…not the cell before it");
-    ok((await ev("sagebrush.notebook.cells().slice(2).map((c) => c.n.textContent + c.out.textContent).join('|')")) === "[ ]|[ ]", "Run all stopped there: the cells after it didn't run: " + J(await ev("sagebrush.notebook.cells().slice(2).map((c) => c.n.textContent + c.out.textContent)")));
+    // (no output: an R notebook is reactive, where a code cell's prompt is its position, [3] and [4] (PR #15106), not [ ])
+    const unreached = (await ev("sagebrush.notebook.reactiveOn")) ? "[3]|[4]" : "[ ]|[ ]";
+    ok((await ev("sagebrush.notebook.cells().slice(2).map((c) => c.n.textContent + c.out.textContent).join('|')")) === unreached, "Run all stopped there: the cells after it didn't run: " + J(await ev("sagebrush.notebook.cells().slice(2).map((c) => c.n.textContent + c.out.textContent)")));
   }
   // (the cell fixed and run again isn't marked; nor is a cell R warns about, and Run all goes on past it)
   await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "y <- 2"), 1)`);

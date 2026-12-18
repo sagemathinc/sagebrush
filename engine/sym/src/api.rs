@@ -506,6 +506,8 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             out.dedup();
             out.iter().map(encode).collect()
         }
+        // Exact dyadic bounds for Sage-mode numerical approximation.
+        "enclose_ball" => crate::certified::bounds(&d(arg(0)), int_arg(arg(1)), a.get(2) == Some(&"proof")),
         // a certified enclosure of a real constant (interval.rs: outward
         // rounding, LIBM's allowance), ends as round-tripping doubles; empty
         // when there is none

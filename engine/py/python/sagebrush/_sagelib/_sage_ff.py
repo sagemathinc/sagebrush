@@ -21,6 +21,7 @@ import random as _random
 import collections as _collections
 from fractions import Fraction as _F
 import sys as _sys
+import struct as _struct
 
 
 def _inexact_polynomial(x):
@@ -1374,7 +1375,7 @@ _SBW1_LE = _sys.byteorder == "little"
 def _sbw1_u641(words):
     """A U641 payload of an array('Q'), with its u32 length prefix."""
     n = len(words)
-    return b"".join(((12 + 8 * n).to_bytes(4, "little"), b"U641", n.to_bytes(8, "little"), words.tobytes()))
+    return _struct.pack("<I4sQ", 12 + 8 * n, b"U641", n) + words.tobytes()
 
 
 def _sbw1_reply(r):
@@ -1383,6 +1384,30 @@ def _sbw1_reply(r):
     Every field is checked against the bytes present, each result must be
     exactly its declared words, and nothing may follow the last result: a
     truncated or padded reply is an error, never a value."""
+    # (the common case, a well-formed ok reply, read with one unpack per
+    # result; anything else, an error record or a reply that fails any of
+    # the same checks, goes to _sbw1_parse, which raises as before)
+    n = len(r)
+    if n >= 10 and r[:6] == b"SBW1ok":
+        # (the payloads are read through a view: no copy of the reply's words
+        # before the array's own)
+        mv = memoryview(r)
+        count = int.from_bytes(r[6:10], "little")
+        if count <= 8:
+            out, i = [], 10
+            for _ in range(count):
+                if i + 16 > n:
+                    break
+                m, tag, words = _struct.unpack_from("<I4sQ", r, i)
+                if tag != b"U641" or m != 12 + 8 * words or i + 4 + m > n:
+                    break
+                a = _array.array("Q")
+                a.frombytes(mv[i + 16:i + 4 + m])
+                out.append(a)
+                i += 4 + m
+            else:
+                if i == n:
+                    return out
     return _sbw1_parse(r, raising=True)[1]
 
 
@@ -1434,6 +1459,9 @@ def _sbw1_parse(r, raising=False):
     return None, out
 
 
+_SBW1_HEAD = {}
+
+
 def _engine_bin(op, p, *polys):
     """The engine's binary op on polynomials over GF(p) (Polynomial_ff,
     nonzero): its results as arrays('Q') of words, or None when the engine
@@ -1441,10 +1469,27 @@ def _engine_bin(op, p, *polys):
     if not _SBW1_LE:
         return None
     from _sagebrush_lib._engine import call_bin
-    o = op.encode()
-    parts = [b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(polys)).to_bytes(4, "little"),
-             _sbw1_u641(_array.array("Q", (p,)))]
-    parts.extend(_sbw1_u641(_words(f)) for f in polys)
+    # (the header, the op's name, the argument count and the scalar p are the
+    # same for every call of an op over one field: made once)
+    # (keyed by op, then the argument count, then p: nested dicts of str and
+    # int keys, each level exact, so no two requests share an entry; a tuple
+    # key's hash costs more than the rest of the request)
+    by_count = _SBW1_HEAD.get(op)
+    if by_count is None:
+        by_count = _SBW1_HEAD[op] = {}
+    by_p = by_count.get(len(polys))
+    if by_p is None:
+        by_p = by_count[len(polys)] = {}
+    head = by_p.get(p)
+    if head is None:
+        o = op.encode()
+        head = b"".join([b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(polys)).to_bytes(4, "little"),
+                         _sbw1_u641(_array.array("Q", (p,)))])
+        if len(by_p) < 64:
+            by_p[p] = head
+    parts = [head]
+    for f in polys:
+        parts.append(_sbw1_u641(_words(f)))
     r = call_bin(b"".join(parts))
     return None if r is None else _sbw1_reply(r)
 
@@ -4529,6 +4574,9 @@ class Polynomial_ff:
         ((x + 2)^2 * (x^4 + 3*x^3 + 5*x^2 + 3*x + 3), [(5, 2)])
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
+
     # _raw: the coefficients as an array('Q') of words, when the engine made
     # the polynomial; _c is then unset until something asks for it
     # (__getattr__), so a chain of engine operations makes no coefficient
@@ -4624,6 +4672,17 @@ class Polynomial_ff:
             1
         """
         return self._c[0] if self._c else self._ring._base.zero()
+
+    def __iter__(self):
+        """The coefficients, constant first, as list() (iteration by index
+        alone would never end: a coefficient past the degree is 0).
+
+        EXAMPLES::
+
+            sage: list(Zmod(2)['a'].gen()), [c for c in GF(5)['x']([4, 0, 2])]
+            ([0, 1], [4, 0, 2])
+        """
+        return iter(self.list())
 
     def __getitem__(self, i):
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base.zero()
