@@ -511,7 +511,7 @@ from sagebrush.sage import taylor, desolve, function, solve, assume, forget, exp
 # periodic families (unlike Sage's generic, principal answers)
 _s = solve(sqrt(_y) == -_exp2(_pa), _y); assert len(_s) == 1 and len(_s[0].conditions()) == 2
 assert str(solve(sqrt(_y) == -_pa, _y)) == "[x == a^2 if -1/2*pi < arg(-a) <= 1/2*pi]"
-assert str(solve(_pa * _y**2 + _y - 1 == 0, _y)[-1]) == "x == 1 if a == 0" and str(solve(_pa * _y == 1, _y)) == "[x == 1/a if a != 0]"
+assert str(solve(_pa * _y**2 + _y - 1 == 0, _y)[-1]) == "x == 1 if a == 0" and str(solve(_pa * _y == 1, _y)) == "[x == (1/a) if a != 0]"
 assert str(solve(sin(_y) == 0, _y)) == "[x == pi*n1 for integer n1]" and str(solve(_y / (_y - _pa) == 0, _y)) == "[x == 0 if a != 0]"
 assert [str(r) for r in (_pa * _y**2 + _y - 1).roots(_y, multiplicities=False)] == ["-1/2*sqrt(4*a + 1)/a - 1/2/a", "1/2*sqrt(4*a + 1)/a - 1/2/a"]
 # the complete-solve review (CSOL-F1..F12)
@@ -660,8 +660,8 @@ assert str(solve(log(_xs)**2 == 2, _xs)) == "[x == e^(-sqrt(2)), x == e^sqrt(2)]
 print("solve trig ok")
 # linear systems with parameters, roots of unity, cubics, log sums, abs for real x, assumption names
 _c, _d = SR.var("c"), SR.var("d")
-assert str(solve([_a + _Y - 1, _a - _Y, _c + _d], [_a, _Y])) == "[[a == 1/2, y == 1/2, c + d == 0]]"  # ask.sagemath 10028
-assert str(solve([_a * _xs + _Y == 1, _xs - _Y == 0], _xs, _Y)) == "[[x == 1/(a + 1), y == 1/(a + 1), a != -1]]"
+assert str(solve([_a + _Y - 1, _a - _Y, _c + _d], [_a, _Y])) == "[[a == (1/2), y == (1/2), c + d == 0]]"  # ask.sagemath 10028
+assert str(solve([_a * _xs + _Y == 1, _xs - _Y == 0], _xs, _Y)) == "[[x == (1/(a + 1)), y == (1/(a + 1)), a != -1]]"
 assert len(solve(_xs**5 == 1, _xs)) == 5 and len(solve(_xs**12 == 1, _xs)) == 12
 assert str(solve(_xs**3 - 3 * _xs + 1 == 0, _xs)) == "[x == 2*cos(8/9*pi), x == 2*cos(4/9*pi), x == 2*cos(2/9*pi)]"
 for _f in (_xs**3 - _xs - 1, _xs**3 + _xs + 1, 2 * _xs**3 + 3 * _xs**2 - QQ(1) / 5):

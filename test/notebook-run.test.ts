@@ -78,20 +78,40 @@ test("the seed: a notebook without one gets one, --write keeps it, and the same 
   rmSync(d, { recursive: true, force: true });
 });
 
-test("--write: each cell's outputs, run time and the order cells finished in; a cell not run keeps nothing; the rest as read", () => {
+test("--write: each cell's outputs, run time and code position even for a cell not run; the rest as read", () => {
   const d = folder();
   const file = join(d, "w.ipynb");
-  writeFileSync(file, nb([{ id: "p", src: "print(y)" }, { id: "q", src: "y = 5" }, { id: "bad", src: "w = 1/0" }, { id: "after", src: "print(w)" }], { metadata: { custom: { keep: 1 } } }));
-  run(d, ["w.ipynb", "--write"]);
+  writeFileSync(file, nb([{ id: "p", src: "print(y)" }, { type: "markdown", src: "# test" }, { id: "q", src: "y = 5" }, { type: "raw", src: "raw" }, { id: "blank", src: "" }, { id: "bad", src: "w = 1/0" }, { id: "after", src: "print(w)" }], { metadata: { custom: { keep: 1 } } }));
+  const report = json(run(d, ["w.ipynb", "--write", "--json"]));
+  assert.deepEqual(report.cells.map((c: any) => [c.id, c.n]), [["p", 1], ["q", 2], ["blank", 3], ["bad", 4], ["after", 5]]);
   const saved = JSON.parse(readFileSync(file, "utf8"));
   const by = (id: string) => saved.cells.find((c: any) => c.id === id);
   assert.deepEqual(by("p").outputs, [{ output_type: "stream", name: "stdout", text: "5\n" }]);
-  assert.ok(by("q").execution_count < by("p").execution_count, "q finished before p, which reads it");
+  assert.deepEqual(saved.cells.map((c: any) => c.execution_count), [1, undefined, 2, undefined, 3, 4, 5]);
   assert.equal(typeof by("p").metadata.sagebrush.ms, "number");
   assert.equal(by("bad").outputs[0].name, "stderr");
   assert.deepEqual(by("after").outputs, []);
-  assert.equal(by("after").execution_count, null);
   assert.deepEqual(saved.metadata.custom, { keep: 1 });
+  rmSync(d, { recursive: true, force: true });
+});
+
+test("--write: a cell skipped after an error loses its old result and keeps its code position", () => {
+  const d = folder();
+  const file = join(d, "old.ipynb");
+  const doc = JSON.parse(nb([{ id: "bad", src: "w = 1/0" }, { id: "after", src: "w" }]));
+  doc.cells[1].execution_count = 7;
+  doc.cells[1].outputs = [{ output_type: "execute_result", execution_count: 7, data: { "text/plain": "42" }, metadata: {} }];
+  writeFileSync(file, JSON.stringify(doc));
+  const r = run(d, ["old.ipynb", "--write", "--json"]);
+  assert.equal(r.status, 1, r.stderr);
+  const after = cell(json(r), "after");
+  assert.equal(after.status, "not run");
+  assert.match(after.error, /cell 1, which it depends on, raised an error/);
+  assert.equal(after.n, 2);
+  assert.deepEqual(after.outputs, []);
+  const saved = JSON.parse(readFileSync(file, "utf8")).cells[1];
+  assert.equal(saved.execution_count, 2);
+  assert.deepEqual(saved.outputs, []);
   rmSync(d, { recursive: true, force: true });
 });
 

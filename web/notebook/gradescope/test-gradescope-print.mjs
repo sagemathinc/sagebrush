@@ -160,6 +160,17 @@ try {
   ok(await until(`!!document.querySelector("dialog.gs-dlg[open] button.primary")`, 20000), "File ▸ PDF for Gradescope… opens the dialog, ready to save");
   await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
 
+  await ev("sagebrush.notebook.setReactive(true)");
+  await load({ mode: "python", cells: [md("e1", "# Exercise 1."), { id: "p", code: "print(42)" },
+    md("e2", "# Exercise 2."), { id: "a", code: "a = 42", ms: 0 }] });
+  await open();
+  await until(`!!document.querySelector("dialog.gs-dlg button.primary")`);
+  const preflight = await dialogText();
+  ok(preflight.includes("Exercise 1: a code cell hasn't run, so it has no output.") && !preflight.includes("Exercise 2: a code cell hasn't run"),
+    "a position alone is unrun, a timed assignment ran even without output");
+  await ev(`document.querySelector("dialog.gs-dlg")?.remove()`);
+  await load(notebook(outline([1, 3, 1])));
+
   // fixed length: the cover and each exercise's budget, Letter
   await open();
   ok(await until(`!!document.querySelector("dialog.gs-dlg button.primary")`, 20000), "the dialog measures the exercises");
