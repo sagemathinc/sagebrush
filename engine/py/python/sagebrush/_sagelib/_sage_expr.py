@@ -4704,6 +4704,10 @@ def _rr_function(name, args, numeric):
             return numeric(x)  # (comparisons only, exact)
         if name in ("floor", "ceil"):
             return getattr(x, name)()
+        if name == "arg" and x == x:
+            # (exact: 0 for x >= 0, pi for x < 0, in x's field, as Sage's arg(2.5))
+            R = x.parent()
+            return R.pi() if x < 0 else R(0)
         if name == "log" and x < 0:
             # log|x| + pi I: log|x| is a double for every element of RR
             from _sage_matrix import ComplexNumber

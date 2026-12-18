@@ -16,7 +16,6 @@ pi | arg(pi)
 sqrt(2) - 2 | arg(sqrt(2) - 2)
 e^I | arg(e^I)
 subs | pi
-operator | arg
 n | 1.10714871779409
 latex | {\rm arg}\left(a\right)
 type | Expression

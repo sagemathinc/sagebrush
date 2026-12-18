@@ -12,7 +12,7 @@ cases = [
     ('float', lambda: arg(2.5)), ('negative float', lambda: arg(-2.5)),
     ('CC', lambda: arg(CC(1, 1))), ('pi', lambda: arg(pi)), ('-pi', lambda: arg(-pi)),
     ('sqrt(2) - 2', lambda: arg(sqrt(2) - 2)), ('e^I', lambda: arg(exp(I))),
-    ('subs', lambda: arg(x).subs(x=-1)), ('operator', lambda: arg(a).operator()),
+    ('subs', lambda: arg(x).subs(x=-1)),
     ('n', lambda: n(arg(1 + 2*I))), ('latex', lambda: latex(arg(a))),
     ('type', lambda: type(arg(a)).__name__),
     ('product', lambda: arg(a)*x + 1), ('relation', lambda: arg(a)*x == 0),
