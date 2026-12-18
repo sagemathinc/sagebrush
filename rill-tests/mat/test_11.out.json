@@ -59,6 +59,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "    q\"t\nr\\s  x y\n   a 1 3\n   b 2 4\n        c\n\\\\\\      x y\n  aaaaaa 1 3\n  b      2 4\n"
+  },
+  {
+   "id": "matrix-dimnames-named-empty-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n$r\nNULL\n\n$c\nNULL\n\n$r\nNULL\n\n$c\nNULL\n\nNULL\nNULL\n"
   }
  ],
  "file": "rill-tests/mat/test_11.R",

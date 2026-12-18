@@ -49,3 +49,11 @@ matrix(integer(0), 0, 2, dimnames = list(verylongrowtitle = NULL, c = c("x", "y"
 #-- mdn-titles-raw
 matrix(1:4, 2, dimnames = list("r\\s" = c("a", "b"), "q\"t" = c("x", "y")))
 matrix(1:4, 2, dimnames = list("\\\\\\" = c("aaaaaa", "b"), c = c("x", "y")))
+#-- matrix-dimnames-named-empty-list
+z <- list(); names(z) <- character(0)
+a <- matrix(1:4, 2, dimnames = z)
+print(is.null(dimnames(a)))
+print(dimnames(a + matrix(1:4, 2, dimnames = list(c("a", "b"), NULL))))
+print(dimnames(matrix(1:4, 2, dimnames = list(c("a", "b"), NULL)) + a))
+b <- matrix(1:4, 2, dimnames = list(r = NULL, c = NULL)); print(dimnames(b)); print(dimnames(b + matrix(1:4, 2, dimnames = list(c("a", "b"), NULL))))
+print(dimnames(t(a))); print(dimnames(matrix(1:4, 2, dimnames = list())))

@@ -165,8 +165,9 @@ def matrix(sess, call, args):
         else:
             out = [vals[k % n] for k in range(size)]
         made = _make(data.type, out, nr, nc, rn, cn, keep)
-        if titles is not None:
-            # (named dimnames stay even when both parts are NULL: they print as titles, R 4.5.3)
+        if titles is not None and keep:
+            # (named dimnames stay even when both parts are NULL: they print as titles, R 4.5.3; a named empty
+            # list() gives none, so another operand's dimnames win in arithmetic)
             made.attrs["dimnames"] = RList([NULL if rn is None else rn, NULL if cn is None else cn],
                                            {"names": RVector("character", titles)})
         return made
