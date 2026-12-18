@@ -1999,8 +1999,10 @@ def padic_matrix(base, *args):
         n, ent = None, args[1]
     if n is not None:
         _check_entries(m, n)
-    if isinstance(ent, (list, tuple, range)) or (hasattr(ent, "__iter__") and not isinstance(ent, (str, pAdicCappedRelativeElement))) \
-            or (hasattr(ent, "__getitem__") and not isinstance(ent, (str, pAdicCappedRelativeElement))):
+    # (a ring element is a scalar even when it has __iter__ or __getitem__: a polynomial, as in Sage)
+    if isinstance(ent, (list, tuple, range)) or not getattr(ent, "_sb_ring_element", False) and (
+            (hasattr(ent, "__iter__") and not isinstance(ent, (str, pAdicCappedRelativeElement)))
+            or (hasattr(ent, "__getitem__") and not isinstance(ent, (str, pAdicCappedRelativeElement)))):
         e = _bounded_list(ent, max(m * n, m) if n is not None else lim)
         if e and isinstance(e[0], (list, tuple)):
             rows = _bounded_rows(e, max(m * n, m) if n is not None else lim)
