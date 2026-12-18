@@ -31,7 +31,10 @@ class Page:
             for name, c in u["controls"].items():
                 self.specs[u["id"]][name] = c
                 if c["kind"] not in SHOWN: self.vals[u["id"]][name] = c.get("value")
+        elif op == "changed_names":
+            self.changed.append(sorted(json.loads(a[0])))
         return True
+    changed = []
     def move(self, iid, name, v):
         import _interact
         self.vals[iid][name] = v
@@ -47,6 +50,26 @@ def show(x, of=None):
 R = {}
 `;
 const checks = String.raw`
+for kind in ("link", "dlink"):
+    a, b = w.IntSlider(1), w.IntSlider(2)
+    double = lambda v: 2*v
+    binding = getattr(w, kind)((a, "value"), (b, "value"), transform=(double, lambda v: v//2) if kind == "link" else double)
+    a.value = 7
+    R[kind] = [b.value]
+    b.value = 8
+    R[kind].append(a.value)
+    binding.unlink()
+    a.value = 9
+    R[kind].append(b.value)
+# (a page move of a linked widget reports the target too, so the cells reading it rerun: ipywidgets' readers see
+#  (4, 4) then (7, 7), not a stale target)
+for kind in ("link", "dlink", "jslink"):
+    la, lb = w.IntSlider(1), w.IntSlider(2)
+    lbind = getattr(w, kind)((la, "value"), (lb, "value"))
+    li = show(la); page.changed.clear()
+    page.move(li, "_w0", 4); page.move(li, "_w0", 7)
+    R["page_" + kind] = [page.changed[:], lb.value]
+    lbind.unlink()
 b = w.Button(description="Go"); rec = []; b.on_click(lambda x: rec.append(b.description)); i = show(b)
 page.click(i, "_w0"); b.description = "Next"; page.click(i, "_w0"); R["button"] = rec
 s = w.IntSlider(1); w.interactive_output(lambda x: w.Label("inside")._ipython_display_(), {"x": s}); i2 = show(s)
@@ -245,6 +268,8 @@ check(r.style_attr === "red" && r.style_dict === "rgb(12, 34, 56)", "style takes
 check(J(r.normalized) === J(["info", "vertical"]) && J(r.bad_style) === J(["TraitError", "TraitError"]), "bar_style and orientation are normalized; other words are a TraitError", [r.normalized, r.bad_style]);
 check(J(r.options) === J(["c", "d"]), "new options select the first; the page's next choice is among the new ones", r.options);
 check(J(r.max_shrink) === J([3, 3]), "lowering max clips the value, in Python and on the page", r.max_shrink);
+check(J([r.link, r.dlink]) === J([[14, 4, 8], [14, 7, 8]]), "link and dlink transforms, direction and unlink (ipywidgets 8.1.8)", [r.link, r.dlink]);
+check(["link", "dlink", "jslink"].every((k) => J(r["page_" + k]) === J([[["la", "lb"], ["la", "lb"]], 7])), "a page move of a linked widget reports its target as changed too (regular Python)", [r.page_link, r.page_dlink, r.page_jslink]);
 check(J(r.interact_widget) === J([[2, 7], 7]), "a widget given to interact: setting it runs the function again and moves the control", r.interact_widget);
 check(J(r.correction) === J([5, 5]), "an observer's correction of a page move is drawn on the page", r.correction);
 check(J(r.initial_linked) === J([1, 1]), "a change made by the first run of interactive_output is drawn", r.initial_linked);

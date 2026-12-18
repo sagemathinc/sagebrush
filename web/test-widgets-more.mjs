@@ -147,6 +147,15 @@ try {
   ok(fixed.bi === "10" && fixed.ints === "1" && fixed.up === "up (1)", "a value Python corrected is redrawn on the page: " + JSON.stringify(fixed));
   // ---- a Password's value is never kept (William, Dec 12 2026): not in the journal, nor in the text agents read
   await act(fire(`${ctl(7)}.querySelector('input')`, "s3cr3t-pw"));
+  // (CPython (the fallback runtime): its kernel has no REPL into a cell's names, and its runs keep no interact records in
+  // the journal at all; the property itself, that the password typed is kept nowhere, is checked on what it does keep)
+  const quiet = (code) => `new Promise((res) => sagebrush.kernel.execute(${JSON.stringify(code)}, { mode: 'python', repl: true }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: res, stopped: res, skipped: res }))`;
+  if (MODE === "cpython") {
+    await sleep(500);
+    const anywhere = await ev("JSON.stringify(sagebrush.history.records('run')).includes('s3cr3t')");
+    const readCp = await ev("sagebrush.notebook.outputText(sagebrush.notebook.cells()[0].out)");
+    ok(!anywhere && !readCp.includes("s3cr3t") && readCp.includes("a password, not shown"), "CPython: the password typed is in no run record and not in the text agents read: " + JSON.stringify([anywhere, readCp.slice(0, 120)]));
+  } else {
   const pwSeen = await ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(pw.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o), stopped: () => res(o), skipped: () => res(o) }); })`);
   ok(pwSeen.trim() === "s3cr3t-pw", "Python has the password typed: " + JSON.stringify(pwSeen));
   const kept = await ev(`(() => { const rs = sagebrush.history.records('run').filter((r) => r.kind === 'interact'); return { n: rs.length, leak: JSON.stringify(rs).includes('s3cr3t'), pw: rs.filter((r) => Object.entries(r.unkept ?? {}).some(([k, v]) => v === 'password' && r.values[k] === '')).length, up: rs.filter((r) => Object.entries(r.unkept ?? {}).some(([k, v]) => v === 'upload' && r.values[k].length === 1 && r.values[k][0].content === '' && r.values[k][0].name === 'a.txt')).length, b64: JSON.stringify(rs).includes('YWJj') }; })()`);
@@ -157,12 +166,12 @@ try {
   const warned = await ev("sagebrush.history.replayPlan(sagebrush.history.head()).warnings.filter((w) => /password|uploaded/.test(w))");
   ok(warned.length === 2, "a replay says a password and an upload's bytes aren't kept: " + JSON.stringify(warned));
   // (nor in the output hash the journal keeps: two passwords set from Python hash the same)
-  const quiet = (code) => `new Promise((res) => sagebrush.kernel.execute(${JSON.stringify(code)}, { mode: 'python', repl: true }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: res, stopped: res, skipped: res }))`;
   await ev(quiet("pw.value = 'first-pw-1'"));
   await ev(quiet("pw.value = 'other-pw-22'"));
   await sleep(500);
   const hs = await ev("sagebrush.history.records('run').filter((r) => r.kind === 'code').slice(-2).map((r) => r.out)");
   ok(hs.length === 2 && hs[0] === hs[1], "a password set from Python isn't in the output hash: " + JSON.stringify(hs));
+  }
   // (a control named __proto__ is a value like any other)
   const proto = await ev("(() => { const it = [...sagebrush.notebook.interacts.values()][0]; return Object.getPrototypeOf(it.values) === null && Object.getPrototypeOf(it.setters) === null && Object.getPrototypeOf(it.ctls) === null; })()");
   ok(proto, "an interact's values, setters and controls have no prototype");
@@ -392,10 +401,11 @@ try {
   ok(await ev("!document.querySelector('.sbcp')"), "the picker closes when the cell runs again and its output is cleared");
   // (a slider whose reader cell reruns as it moves: nothing below moves (the rerun's output is drawn in the place of
   // the one it replaces; every slider move used to drop it and put it back, the page below jumping up and down))
-  await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: "python", cells: [{ id: "j0", code: "import ipywidgets as w\nnj = w.IntSlider(value=5, min=0, max=20, description='nj')\nnj" }, { id: "j1", code: "print(f'nj = {nj.value}, squared = {nj.value ** 2}')\nprint('a second line, as a taller reader')" }, { id: "j2", type: "markdown", code: "## Below" }] })}), 1)`);
+  await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: MODE, cells: [{ id: "j0", code: "import ipywidgets as w\nnj = w.IntSlider(value=5, min=0, max=20, description='nj')\nnj" }, { id: "j1", code: "print(f'nj = {nj.value}, squared = {nj.value ** 2}')\nprint('a second line, as a taller reader')" }, { id: "j2", type: "markdown", code: "## Below" }] })}), 1)`);
   await ev("(async () => { const nb = sagebrush.notebook; for (const c of nb.cells()) if (c.type === 'code') await nb.run(c); return true; })()");
   await until(idleAll);
   await until("/squared = 25/.test(sagebrush.notebook.cells()[1].out.textContent)");
+  ok(await ev("sagebrush.notebook.mode") === MODE, "the slider and reader run in " + MODE);
   // (the heading's place read after every change to the page, before it is painted)
   await ev(`(() => { const head = sagebrush.notebook.cells()[2].el; globalThis.__tops = []; globalThis.__jumpObs = new MutationObserver(() => __tops.push(head.getBoundingClientRect().top)); __jumpObs.observe(sagebrush.notebook.root, { childList: true, subtree: true, characterData: true, attributes: true }); __tops.push(head.getBoundingClientRect().top); return 1; })()`);
   for (const v of [6, 7, 8, 9]) {
@@ -406,13 +416,15 @@ try {
   const tops = await ev("(() => { __jumpObs.disconnect(); return __tops; })()");
   ok(tops.length > 4 && Math.max(...tops) === Math.min(...tops), "moving a slider whose reader cell reruns moves nothing below it: " + JSON.stringify([...new Set(tops)]));
   // (its reader, rerun many times a second, keeps its prompt: Stop and the ring only once a run has lasted a second)
-  await ev(`(() => { const el = sagebrush.notebook.cells()[1].el; globalThis.__flash = { running: 0, slow: 0 }; globalThis.__slowObs = new MutationObserver(() => { if (el.classList.contains('running')) __flash.running++; if (el.classList.contains('slow')) __flash.slow++; }); __slowObs.observe(el, { attributes: true, attributeFilter: ['class'] }); return 1; })()`);
+  await ev(`(() => { const el = sagebrush.notebook.cells()[1].el; globalThis.__flash = { running: 0, slow: 0, empty: 0, outs: 0 }; globalThis.__slowObs = new MutationObserver(() => { if (el.classList.contains('running')) __flash.running++; if (el.classList.contains('slow')) __flash.slow++; }); __slowObs.observe(el, { attributes: true, attributeFilter: ['class'] }); const out = sagebrush.notebook.cells()[1].out; globalThis.__emptyObs = new MutationObserver(() => { __flash.outs++; if (!out.childNodes.length) __flash.empty++; }); __emptyObs.observe(out, { childList: true }); return 1; })()`);
   for (const v of [10, 11, 12, 13]) {
     await ev(`(() => { ${fire("sagebrush.notebook.cells()[0].out.querySelector('.interact input[type=range]')", String(v), "input")}; return 1; })()`);
     await until(`/nj = ${v},/.test(sagebrush.notebook.cells()[1].out.textContent)`);
     await until(idleAll);
   }
-  const flash = await ev("(__slowObs.disconnect(), __flash)");
+  const flash = await ev("(__slowObs.disconnect(), __emptyObs.disconnect(), __flash)");
+  // (and its old output stays until the new one replaces it in one step: the cell is never seen empty between)
+  ok(flash.outs > 0 && flash.empty === 0, "a reader rerun by a slider's move is never seen empty: its old output is replaced in one step: " + JSON.stringify(flash));
   // (a slider's own ▶, as Play's: while it plays it says Pause and draws the two bars; pressed again, Play again)
   const sliderPlay = await ev(`(() => { const b = sagebrush.notebook.cells()[0].out.querySelector('.interact button.play'); b.click(); const on = { label: b.getAttribute('aria-label'), pause: b.classList.contains('pause'), text: b.textContent }; b.click(); return { on, off: { label: b.getAttribute('aria-label'), pause: b.classList.contains('pause'), text: b.textContent } }; })()`);
   await until(idleAll);

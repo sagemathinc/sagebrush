@@ -27,6 +27,7 @@ import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./o
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
+import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
@@ -748,11 +749,11 @@ export function createNotebook(root, opts = {}) {
   function areaSink(box, waiting, k = null, beforeDisplay = null) {
     if (!box) return null;
     return {
-      out: (text, isErr, kind) => appendText(box, text, isErr, kind),
+      out(text, isErr, kind) { beforeDisplay?.(); return appendText(box, text, isErr, kind); },
       display(b, md, result) { beforeDisplay?.(); return appendDisplay(box, b, md, result, !!k?.remote); },
-      interact: (spec) => renderInteract(box, spec, !!k?.remote, k ?? kernel),
-      clear: () => { forgetInteracts(box); box.replaceChildren(); },
-      input: (prompt, reply) => askInput(box, prompt, reply, waiting),
+      interact(spec) { beforeDisplay?.(); return renderInteract(box, spec, !!k?.remote, k ?? kernel); },
+      clear() { beforeDisplay?.(); forgetInteracts(box); box.replaceChildren(); },
+      input(prompt, reply) { beforeDisplay?.(); return askInput(box, prompt, reply, waiting); },
     };
   }
   // input(): a text field under the cell, as in Jupyter.  Enter sends the
@@ -1119,8 +1120,11 @@ export function createNotebook(root, opts = {}) {
       const old = it.ctls[name];
       // (the control where it is, shown or not yet (a rerun's output held in its buffer until it is swapped in))
       if (!old?.parentNode || !spec || typeof spec !== "object") continue;
+      // An earlier callback can redraw a control with a newer edit in flight.
+      // Keep the new input on the redrawn control until its own callback responds.
+      const edit = it.edits?.get(name);
       const w = h("div", "ctl");
-      drawControl(w, { ...spec, name }, it);
+      drawControl(w, { ...spec, name, value: edit && edit !== u.edit ? it.values[name] : spec.value }, it);
       // (a color picker open for the old control closes with it: the corrected value is what is shown)
       closePickerWithin(old);
       old.replaceWith(w);
@@ -1219,7 +1223,7 @@ export function createNotebook(root, opts = {}) {
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
-    const set = (v) => { it.values[c.name] = v; changed(it); };
+    const set = (v) => { it.values[c.name] = v; changed(it, [c.name], c.kind === "button"); };
     it.values[c.name] = c.value;
     // (a Password's value and an upload's bytes are never kept: not in the journal (worker-kernel.js interact), nor
     // in the text agents read)
@@ -1619,7 +1623,17 @@ export function createNotebook(root, opts = {}) {
       it.setters[c.name] = (x) => { inp.value = x; kept = String(x); it.values[c.name] = String(x); };
     }
   }
-  function changed(it) {
+  // One trailing move per fallback interpreter. Only consecutive changes to the same
+  // control can replace it, even when several controls share an interact.
+  // Clicks and multi-control changes have no coalescing key.
+  const lastMoves = new WeakMap();
+  function flushMove(last) {
+    if (!last?.pending) return;
+    const { it, pending } = last;
+    if (it.gen === generation() && interacts.get(it.el.dataset.key) === it) it.enqueue(pending);
+    else it.edits.delete(last.name);
+  }
+  function changed(it, names = [], click = false) {
     // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
     // queued while it ran, an upload read after)
     if (interacts.get(it.el?.dataset.key) !== it) {
@@ -1633,7 +1647,26 @@ export function createNotebook(root, opts = {}) {
       for (const w of it.waiters.splice(0)) w();
       return;
     }
-    if (it.busy) {
+    const fb = fallbackOf(kernel);
+    let move;
+    if (fb?.owns(it.iid)) {
+      // Only send this edit. A queued form would replay siblings that Python
+      // changed in the meantime (a link, or a button resetting a slider).
+      const name = !click && names.length === 1 ? names[0] : null;
+      const values = Object.fromEntries(names.map(n => [n, it.values[n]]));
+      const edit = { names }; // local identity for redraws, never sent to the frame
+      it.edits ??= new Map();
+      for (const n of names) it.edits.set(n, edit);
+      move = { values, edit };
+      const last = lastMoves.get(fb);
+      if (name != null && last?.it === it && last.name === name) {
+        last.pending = { values: structuredClone(values), edit };
+        return;
+      }
+      flushMove(last);
+      lastMoves.set(fb, { it, name });
+      if (it.busy) return it.enqueue(move);
+    } else if (it.busy) {
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
       // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else)
@@ -1645,19 +1678,25 @@ export function createNotebook(root, opts = {}) {
       }
       return;
     }
-    it.busy = true;
-    it.buffer = document.createElement("div");
-    it.buffer.sbBufferOf = it;
-    // (the cell showing it, unless the cell itself is being run)
-    const cell = it.out.closest(".cell")?.cell;
-    const own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
-    if (own) {
-      it.cell = own;
-      own.interactRun = it;
-      own.el.classList.add("queued");
-      runBegan(own);
-      armStop(own);
-    }
+    // A flushed move joins the kernel queue immediately. Callbacks on this
+    // interact share a sink, each taking over its buffer and timer in turn.
+    let own, queued = 0;
+    const begin = () => {
+      it.busy = true;
+      it.buffer = document.createElement("div");
+      it.buffer.sbBufferOf = it;
+      // (the cell showing it, unless the cell itself is being run)
+      const cell = it.out.closest(".cell")?.cell;
+      own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
+      if (own) {
+        it.cell = own;
+        own.interactRun = it;
+        own.el.classList.add("queued");
+        runBegan(own);
+        armStop(own);
+      }
+    };
+    begin();
     let swap = 0;
     const ours = () => own && own.interactRun === it;
     // (the run is over: the cell shows its time, or nothing if it didn't finish)
@@ -1669,16 +1708,28 @@ export function createNotebook(root, opts = {}) {
       own.time.title = "";
       own.time.textContent = ms == null ? "" : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
     };
-    const finish = () => {
+    const finish = (stopped = false) => {
       it.busy = false;
       it.streaming = false;
+      const last = fb && lastMoves.get(fb);
+      if (last?.it === it && (stopped || !queued)) {
+        lastMoves.delete(fb);
+        if (!stopped) flushMove(last);
+        else if (last.pending) it.edits.delete(last.name);
+      }
+      if (queued) {
+        queued--;
+        begin();
+        return sink.start();
+      }
+      it.enqueue = null;
       if (it.dirty) { it.dirty = false; return changed(it); }
       for (const w of it.waiters.splice(0)) w();
     };
     // (where its output goes now: the buffer until it is shown, then the interact's own output)
     const box = () => it.buffer ?? it.out;
     const ik = kernel;
-    ik.interact(it.iid, it.values, {
+    const sink = {
       start() {
         const t0 = performance.now();
         if (ours()) {
@@ -1717,10 +1768,24 @@ export function createNotebook(root, opts = {}) {
           const owner = it.out.closest(".cell")?.cell;
           kernel.reactive.namesChanged(info.names, owner ? [owner.id] : []);
         }
-        finish();
+        finish(info?.interrupted);
       },
-      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(); },
-    }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
+      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(true); },
+    };
+    if (move) {
+      const send = ({ values, edit }, start) => {
+        const clear = () => {
+          for (const n of edit.names) if (it.edits.get(n) === edit) it.edits.delete(n);
+        };
+        ik.interact(it.iid, values, { ...sink, start, edit,
+          done(ms, info) { clear(); sink.done(ms, info); },
+          stopped(message) { clear(); sink.stopped(message); },
+        });
+      };
+      it.enqueue = (next) => { queued++; send(next, undefined); };
+      return send(move, sink.start);
+    }
+    ik.interact(it.iid, it.values, sink, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
@@ -1923,8 +1988,10 @@ export function createNotebook(root, opts = {}) {
     // the notebook, a person or an agent, sees it (graph()'s "failed"); a warning isn't an error, nor is a Stop)
     const rRun = mode === "r" || mode === "gnur";
     const rFailed = (info) => rRun && !!info?.error && !info?.interrupted;
+    let swapClear = 0;
     const clear = () => {
       if (cleared) return;
+      clearTimeout(swapClear);
       cleared = true;
       // (the output's height held while the cell runs again: its new output, usually as tall, fills it in place, and
       // nothing below moves up and back down, as it did on every slider move; let go when the run ends: settle)
@@ -1939,9 +2006,14 @@ export function createNotebook(root, opts = {}) {
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
+    // (a rerun a widget's move caused, of a cell showing output: its old output stays until the new one's first part
+    //  arrives (or INTERACT_SWAP_MS, or the run's end), then is replaced in the same step: dragging a slider never
+    //  flashes the cell empty between frames, as an interact's own area never does)
+    const deferClear = !viaWave && !!runK?.reactive?.widgetDriven?.has(cell.id) && cell.out.childNodes.length > 0;
     // A board replay may spend seconds loading a new fallback runtime.
     // Keep the previous result until its first replacement, or a silent end.
-    const keep = opts.keepFallbackOutput && isFallback();
+    const replay = opts.keepFallbackOutput && isFallback();
+    const keep = replay || deferClear;
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
     // doesn't reach keeps its saved outputs and execution count)
@@ -1998,7 +2070,8 @@ export function createNotebook(root, opts = {}) {
     const unsent = () => { if (sent) { sent = false; k.cellsSent = Math.max(0, (k.cellsSent || 0) - 1); } };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, count: ((n) => cell.position ?? n)(countNow()), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
-        if (!keep) clear();
+        if (deferClear && !replay) swapClear = setTimeout(clear, INTERACT_SWAP_MS);
+        else if (!keep) clear();
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
@@ -2092,6 +2165,7 @@ export function createNotebook(root, opts = {}) {
       },
       stopped(message) {
         unsent();
+        if (deferClear && !replay) clear();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
         // (less any wait for a person at input(), as for a finished run)
@@ -2110,6 +2184,9 @@ export function createNotebook(root, opts = {}) {
       },
       skipped(info) {
         unsent();
+        // (a deferred clear (a widget's rerun) that never started: the old output goes now, as without one, never left
+        //  under a [ ] as if this run had made it)
+        if (deferClear && !grouped && !replay) clear();
         settle(cell);
         if (grouped && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
@@ -4420,8 +4497,12 @@ export function createNotebook(root, opts = {}) {
   async function setInteract(key, values) {
     const it = interacts.get(key);
     if (!it) return null;
-    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) it.setters[name](v);
-    await new Promise((resolve) => { it.waiters.push(resolve); changed(it); });
+    const names = [];
+    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) {
+      it.setters[name](v);
+      names.push(name);
+    }
+    await new Promise((resolve) => { it.waiters.push(resolve); changed(it, names); });
     return it.out;
   }
 

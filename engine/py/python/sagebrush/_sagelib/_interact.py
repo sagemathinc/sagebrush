@@ -666,18 +666,28 @@ class _Interact:
     def __init__(self, f, controls, positional=()):
         self.f, self.controls, self.positional = f, controls, list(positional)
 
-    def run(self, values):
+    def run(self, values, partial=False):
         """Run the function with the given control values.
 
         EXAMPLES::
 
             sage: from _interact import _interacts  # sagebrush only
         """
+        # The fallback sends just the edit. A widget owns its live value, so leave
+        # omitted widgets out of the update. Abbreviations have no widget of
+        # their own: keep their last input here for the function's other arguments.
+        widgets = getattr(self.f, "__sb_widgets__", ()) if partial else ()
+        if partial:
+            previous = getattr(self, "_inputs", {})
+            values = {**previous, **values}
         # (a text control is an argument when it is Sage's text_control;
         # before any change, each control's own default)
         try:
             kwargs = {name: c.convert(values[name]) if name in values else c._initial()
-                      for name, c in self.controls.items() if c.kind != "text" or isinstance(c, fixed) or getattr(c, "_passed", False)}
+                      for name, c in self.controls.items() if name in values or name not in widgets
+                      if c.kind != "text" or isinstance(c, fixed) or getattr(c, "_passed", False)}
+            if partial:
+                self._inputs = {n: values[n] for n in kwargs if n in values and n not in widgets}
         except Exception as err:
             # (a control's value that can't be made, as an empty input box:
             # its error shown, and the function not run, as in Sage)
@@ -825,7 +835,7 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
     return f
 
 
-def _update(iid, values_json):
+def _update(iid, values_json, partial=False):
     """Called by the host when a control changes."""
     it = _interacts.get(iid)
     if it is None:
@@ -833,6 +843,6 @@ def _update(iid, values_json):
         return
     builtins.__pyjs_host__("target", iid)
     try:
-        it.run(json.loads(values_json))
+        it.run(json.loads(values_json), partial)
     finally:
         builtins.__pyjs_host__("target", None)
