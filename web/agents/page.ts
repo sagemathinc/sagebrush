@@ -83,7 +83,6 @@ void mountVersionStamp(document.getElementById("sbversion"));
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
-declare const __SB_LATEX_HOSTS__: string[];
 const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // (the 3D view, in builds that have it and where ../workspace/space-gate.ts offers it (web/build.ts's SPACE_DEFINE and
 //  SPACE_HOSTS, never the desktop app); its code is a chunk of its own, fetched when a .space.json is shown)
@@ -924,9 +923,9 @@ function renderArtifacts() {
     if (a.path && workspace)
       void workspace.stat(a.path).then((e) => {
         const url = e && entryUrl(e);
-        // (a .tex opens in the LaTeX editor, which is on only on its hosts (__SB_LATEX_HOSTS__): elsewhere no Open, as the
+        // (a .tex opens in the LaTeX editor, which is on in every build that has it: in one without, no Open, as the
         //  page it goes to couldn't open it)
-        const texOff = !!url && url.startsWith("/?tex=") && !(__SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname));
+        const texOff = !!url && url.startsWith("/?tex=") && !__SB_LATEX__;
         if (url && !texOff && open.isConnected) {
           Object.assign(open, { href: url, hidden: false });
           open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
@@ -1089,10 +1088,10 @@ function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
-  // (a .tex, where this host serves the LaTeX editor's page (the build's hosts, as web/latex/boot.ts's latexOn): that
+  // (a .tex, in a build with the LaTeX editor's page (on wherever it is built): that
   //  page in a frame, embedded (web/latex page.ts's embed): Run, the PDF, comments and its leave guard, as on the LaTeX
   //  page; mountTexFrame. Elsewhere (the CLI's page) the editor itself, in mountFile)
-  if (a.path && workspace && __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname) && /\.tex$/i.test(a.path)) {
+  if (a.path && workspace && __SB_LATEX__ && /\.tex$/i.test(a.path)) {
     const head = document.createElement("div"), body = document.createElement("div");
     head.className = "file-path";
     head.append(a.path);
@@ -1739,7 +1738,7 @@ const delegateUi = mountDelegate({
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
-  latex: __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname) ? () => import(/* @vite-ignore */ LATEX_URL) : null,
+  latex: __SB_LATEX__ ? () => import(/* @vite-ignore */ LATEX_URL) : null,
   // (a proposal's .md rendered under its diff with this page's own Markdown renderer, the chat's: safe HTML, remote
   //  pictures click-to-load)
   markdown: md,
@@ -1841,7 +1840,7 @@ async function openFromSide(e: Entry, how: "here" | "tab") {
   const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
   // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
   //  wrote (mountTexFrame); elsewhere its own page, as before)
-  const texHere = __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname);
+  const texHere = __SB_LATEX__;
   const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
   const inPane = how === "here" && workspace && (e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
   if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }

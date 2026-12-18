@@ -63,7 +63,7 @@ export type FileMenuOptions = {
   /** Called when an item is chosen (the page closes its menu). */
   chosen?: () => void;
   /** Whether this page has the LaTeX editor (New ▸ LaTeX document): without it the item isn't drawn, as it means
-   * nothing in such a build (web/latex/boot.ts latexOn) */
+   * nothing in such a build (the editor is on wherever it is built) */
   latex?: boolean;
   /** New window (the desktop app only, #1541): its key on this page; none: not drawn (a browser has its own). */
   newWindow?: string;

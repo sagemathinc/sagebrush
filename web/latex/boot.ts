@@ -5,7 +5,6 @@
 // file browser and the preview call (__sbTex, __sbTexP) and, for /?tex=<fid>, fetches the page (dist/sagebrush-latex.js)
 // and mounts it. Elsewhere (the CLI's page, the phone apps), with ?tex=: a one-line note offering the file's preview.
 import type { Workspace, Entry } from "../workspace/api";
-import { openPreview } from "../workspace/preview";
 import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { openFilesDialog, recentLabel, recentOpened } from "../workspace/fileopen";
 import { freePath, safeName } from "../workspace/paths";
@@ -15,19 +14,10 @@ import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
 import { desktopApp } from "../desktop-app";
 
-declare const __SB_LATEX_HOSTS__: string[];
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
-/** Whether the editor is on here: the host exactly (hosts: the build's define, web/build.ts; the unit tests pass their own). */
-export function latexOn(host: string, hosts: readonly string[] = __SB_LATEX_HOSTS__) {
-  return hosts.includes(host);
-}
 // (whether this page is the desktop app's: its own module, ../desktop-app.ts, which every build has)
 export { desktopApp };
-/** Whether the editor is on here: on the build's hosts (latexOn), and in the desktop app. */
-export function latexHereFor(host: string, desktop: boolean, hosts: readonly string[] = __SB_LATEX_HOSTS__) {
-  return desktop || latexOn(host, hosts);
-}
 /** Why Run doesn't run in the desktop app, where the page gives it no interpreter (the app's engine is its interpreter
  * since #1540: index.html texSandbox; this is said only if that is missing). */
 export const APP_NO_RUN = "Run isn't available in the desktop app: to run this document's code, upload it, and the files it uses, to sagebrush.space and run it there in Chrome or Edge";
@@ -116,15 +106,6 @@ export const TEX_SHARE_WHY = "Sharing isn't available here: upload this file, an
 export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null = null, opts: { share?: TexShare | null } = {}) {
   const p = new URLSearchParams(location.search), tex = p.get("tex");
   const el = (t: string, s = "") => { const e = document.createElement(t); e.textContent = s; return e; };
-  if (!latexHereFor(location.hostname, desktopApp())) {
-    if (tex === null) return false;
-    // (r5 N2: the file's own preview, found by the same lookup; or why there is none)
-    const d = el("p", "The LaTeX editor isn't enabled here."), at = ws && (await ws.pathOfFile(tex).catch(() => null));
-    if (at && at.ok) { const b = el("button", "Preview it"); b.onclick = () => openPreview(ws!, at.entry, { say: (t: string) => (d.textContent = t), fail() {} }); d.append(" ", b); }
-    else d.append(" This file isn't here any more.");
-    document.body.prepend(d);
-    return false;
-  }
   // the file browser: a .tex row with a fid opens the editor; without one, its preview (which says why)
   g.__sbTex = (e: Entry, tab?: boolean) => {
     // (a fid is hex: nothing to encode)
