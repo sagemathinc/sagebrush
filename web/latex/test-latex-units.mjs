@@ -900,6 +900,34 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("cite-in-math-list-with-a-missing-key", /^x\[1,\s?\?\] and \[1,\s?\?\]/.test(pl), pl.slice(0, 80));
   const ck = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nSee $\\eqref{eq:x,y}$ and \\eqref{eq:x,y}.\n\\begin{equation}x=y\\label{eq:x,y}\\end{equation}\n\\end{document}\n").chunks.join(""));
   check("ref-in-math-key-with-a-comma", ck.startsWith("See (1) and (1)."), ck.slice(0, 80));
+  // (#16340: a \tag's text is its label's, as amsmath's \eqref and \ref print it, and takes no number)
+  const tg = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}a\\tag{Z}\\label{e}\\end{equation}\n\\begin{equation}b\\label{f}\\end{equation}\n\\begin{align}c&=d\\label{x}\\tag*{A1}\\\\g&=h\\label{y}\\end{align}\nSee \\eqref{e}, \\ref{e}, \\eqref{f}, \\eqref{x}, \\eqref{y}.\n\\end{document}\n").chunks.join(""));
+  check("eqref-of-a-tag", /See \(Z\), Z, \(1\), \(A1\), \(2\)\./.test(tg), tg.slice(tg.indexOf("See"), tg.indexOf("See") + 60));
+  // (Codex round 1: a \label after a tagged display is the section's again; the display's own citations keep their order)
+  const ts = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\section{S}\n\\begin{equation*}a\\tag{Z}\\end{equation*}\\label{s}\n\\begin{align*}b\\tag{W}\\end{align*}\\label{t}\nSee \\ref{s}, \\ref{t}.\n\\end{document}\n").chunks.join(""));
+  check("label-after-a-tagged-display-is-the-section", /See 1, 1\./.test(ts), ts.slice(ts.indexOf("See"), ts.indexOf("See") + 30));
+  const tc = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}x\\cite{b}\\tag{Y\\cite{a}}\\end{equation}\n\\end{document}\n");
+  check("a-tag-keeps-the-citation-order", JSON.stringify(tc.cites?.keys) === '["b","a"]', tc.cites);
+  // (Codex round 2: a tag's text typeset in the reference as the tag is; one-token and empty tags; an equation's
+  //  reference type even in a starred display)
+  const tdoc = (body, pk = "") => { const h = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}" + pk + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("")); return h.slice(h.indexOf("See")).replace(/\s+/g, " "); };
+  check("tag-formatted-in-ref", tdoc("\\begin{equation}a\\tag{$\\ast$}\\label{e}\\end{equation}\nSee \\ref{e}, \\eqref{e}.").startsWith("See ∗, (∗)."), tdoc("\\begin{equation}a\\tag{$\\ast$}\\label{e}\\end{equation}\nSee \\ref{e}, \\eqref{e}."));
+  check("tag-with-escaped-amp-in-ref", tdoc("\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation}\nSee \\ref{e}.").startsWith("See A&B."), tdoc("\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation}\nSee \\ref{e}."));
+  check("tag-with-a-ref-in-ref", tdoc("\\begin{equation}q\\label{a}\\end{equation}\\begin{equation}b\\tag{\\ref{a}a}\\label{e}\\end{equation}\nSee \\ref{e}.").startsWith("See 1a."), tdoc("\\begin{equation}q\\label{a}\\end{equation}\\begin{equation}b\\tag{\\ref{a}a}\\label{e}\\end{equation}\nSee \\ref{e}."));
+  // (a tag's reference in math: the tag typeset as written, its subscript kept: pdfLaTeX "See H₀, (H₀)." (it was "(H0)");
+  //  in text and in math alike; and a section title's control character never reads as the tag's mark)
+  {
+    const mdoc = (body, pk = "") => { const h = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}" + pk + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join(""); const see = h.slice(h.indexOf("See")); return [...see.matchAll(/annotation encoding="application\/x-tex">([^<]*)</g)].map((m) => m[1]).join(" | ") + (see.includes("katex-error") ? " ERR" : ""); };
+    const m1 = mdoc("\\begin{equation}a\\tag{$H_0$}\\label{e}\\end{equation} See \\ref{e}, $\\eqref{e}$ and $\\ref{e}$.");
+    check("tag-math-in-a-math-ref", m1 === "\\text{$H_0$} | \\text{($H_0$)} | \\text{$H_0$}", m1);
+    const m2 = mdoc("\\section{S}\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation} See $\\cref{e}$, $\\autoref{e}$.", "\n\\usepackage{hyperref}\n\\usepackage{cleveref}");
+    check("tag-in-math-cref-and-autoref", m2 === "\\text{eq. (A\\&amp;B)} | \\text{Equation A\\&amp;B}", m2);
+    const m3 = mdoc("\\section{A\u0001B}\\label{s}\\begin{equation}a\\tag{Z}\\label{e}\\end{equation} See $\\nameref{s}\\eqref{e}$.", "\n\\usepackage{hyperref}");
+    check("tag-mark-not-in-text", m3 === "\\text{AB}\\text{(Z)}", m3);
+  }
+  check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
+  check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
+  check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)

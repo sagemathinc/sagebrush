@@ -233,31 +233,40 @@ pub fn heilbronn_for(p: u64, n: u64) -> Vec<[i64; 4]> {
 
 pub fn heilbronn_merel(p: i64) -> Vec<[i64; 4]> {
     assert!((2..crate::linalg::MAX_HECKE_PRIME as i64).contains(&p), "Hecke prime {} out of range", p);
+    let mut out = vec![];
+    visit_merel(p, |h| out.push(h));
+    out
+}
+
+pub(crate) fn visit_merel(p: i64, mut visit: impl FnMut([i64; 4])) {
     // As in Sage's HeilbronnMerel: for each a, either ad = p (b = 0 or
     // c = 0), or ad > p and bc = ad - p with b = bc / c < a, i.e.
     // c > bc / a, and c < d.  O(p^2 log p) in all.
-    let mut out = vec![];
     for a in 1..=p {
+        sagebrush_interrupt::check();
         let q = p / a;
         if q * a == p {
             let d = q;
             for b in 0..a {
-                out.push([a, b, 0, d]);
+                if b & 4095 == 0 { sagebrush_interrupt::check(); }
+                visit([a, b, 0, d]);
             }
             for c in 1..d {
-                out.push([a, 0, c, d]);
+                if c & 4095 == 0 { sagebrush_interrupt::check(); }
+                visit([a, 0, c, d]);
             }
         }
         for d in q + 1..=p {
+            if d & 4095 == 0 { sagebrush_interrupt::check(); }
             let bc = a * d - p;
             for c in bc / a + 1..d {
+                if c & 4095 == 0 { sagebrush_interrupt::check(); }
                 if bc % c == 0 {
-                    out.push([a, bc / c, c, d]);
+                    visit([a, bc / c, c, d]);
                 }
             }
         }
     }
-    out
 }
 
 pub struct GeneralSpace {
