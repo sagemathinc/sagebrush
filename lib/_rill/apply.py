@@ -89,10 +89,73 @@ def _force(value, call):
     return value
 
 
-def _target(sess, value, call):
+def _written(call, formal):
+    """The expression call passes for formal (f, the first of Map's, Reduce's and Filter's formals): its argument
+    tagged formal, else its first untagged one; None where a ... forwards the arguments."""
+    if any(isinstance(a, Sym) and a.name == "..." for _, a in call.args):
+        return None
+    for tag, a in call.args:
+        if tag == formal:
+            return a
+    return next((a for tag, a in call.args if tag is None), None)
+
+
+def _not_a_function(call, formal, expr, value):
+    """match.fun's error for a FUN that isn't a function or a name (R 4.5.3: lapply(1, "noFun") is "Error in
+    get(as.character(FUN), mode = \"function\", envir = envir) : object 'noFun' of mode 'function' was not found",
+    "Calls: lapply -> match.fun -> get"; lapply(1, 3) is "Error in match.fun(FUN) : '3' is not a function,
+    character or symbol", "Calls: lapply -> match.fun").  expr: FUN's expression as written, what match.fun
+    substitutes: a name there is looked up as a function's (x <- 5; lapply(1, x) is "object 'x' of mode
+    'function' was not found"), anything else deparsed."""
+    from . import fmt
+    from .eval import _Literal
+    caller = getattr(call.fn, "name", None)
+    if caller is None:
+        raise NotSupported("a callback specified by this kind of value")
+    caller = getattr(call, "alias", None) or caller
+    if isinstance(expr, _Promise):
+        expr = expr.expr
+    if isinstance(expr, _Literal):
+        expr = expr.value
+    if isinstance(expr, Sym):
+        return expr.name
+    if expr is None or isinstance(expr, (RClosure, RBuiltin)):
+        expr = value
+    text = fmt.deparse_constant(expr) if isinstance(expr, RVector) else None
+    lines = [text] if text is not None else fmt.deparse_lines(expr) if isinstance(expr, Lang) or expr is NULL else None
+    if not lines or len(lines) != 1 or lines[0] is None:
+        raise NotSupported("a callback specified by this kind of value")
+    err = RError("'%s' is not a function, character or symbol" % lines[0], Lang(sym("match.fun"), [(None, sym(formal))]))
+    err.frames = [caller, "match.fun"]
+    raise err
+
+
+def _not_found(call, name):
+    """match.fun's get() error for a name no function is bound to."""
+    from .eval import _later
+    if name and _later(name):
+        raise RError('could not find function "%s"' % name + _later(name), Lang(sym("match.fun"), [(None, sym("FUN"))]))
+    get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
+                            ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
+    err = RError("object '%s' of mode 'function' was not found" % ("NA" if name is None else name) if name != ""
+                 else "invalid first argument", get)
+    err.frames = [getattr(call, "alias", None) or getattr(call.fn, "name", "<Anonymous>"), "match.fun", "get"]
+    raise err
+
+
+def _target(sess, value, call, formal="FUN", expr=MISSING):
+    if expr is MISSING:
+        expr = value if isinstance(value, _Promise) else None
     value = yield from _force(value, call)
-    if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
-        name, frame = value.data[0], sess.frame
+    name = None
+    if isinstance(value, RVector) and value.type == "character" and len(value) == 1:
+        name = value.data[0]
+        if name is None or name == "":
+            _not_found(call, name)
+    elif not isinstance(value, (RClosure, RBuiltin)):
+        name = _not_a_function(call, formal, expr, value)
+    if name is not None:
+        frame = sess.frame
         scoped = sess._data_function(name)
         if scoped is not None:
             return scoped
@@ -109,8 +172,8 @@ def _target(sess, value, call):
         target = sess.attached_function(name)
         if target is not None:
             return target
-        if name != "ifelse":
-            sess.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+        if name != "ifelse" and name not in sess.builtins:
+            _not_found(call, name)
         return RBuiltin(name)
     return sess.callback_function(value, call)
 
@@ -289,7 +352,8 @@ def _tagged(v, keep_na=False):
 def _multi(sess, call, args, map_only, callback=None):
     vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
     name = "Map" if map_only else "mapply"
-    target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
+    formal = "f" if map_only else "FUN"
+    target = yield from _target(sess, vals[formal], call, formal, _written(call, formal) if map_only else MISSING)
     vectors = []
     for tag, v in rest:
         vectors.append((tag, _data((yield from _force(v, call)), name)))
@@ -399,7 +463,7 @@ def do_call(sess, call, args):
 
 
 def _reduce(sess, call, vals):
-    target = yield from _target(sess, vals["f"], call)
+    target = yield from _target(sess, vals["f"], call, "f", _written(call, "f"))
     x = _data(vals["x"], "Reduce")
     right = _flag(vals, "right", False, call)
     accumulate = _flag(vals, "accumulate", False, call)
@@ -443,7 +507,7 @@ def Reduce(sess, call, args):
 
 
 def _filter(sess, call, vals):
-    target = yield from _target(sess, vals["f"], call)
+    target = yield from _target(sess, vals["f"], call, "f", _written(call, "f"))
     x = vals["x"]
     values = _data(x, "Filter")
     if x is NULL:

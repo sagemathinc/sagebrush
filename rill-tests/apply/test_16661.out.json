@@ -1,0 +1,109 @@
+{
+ "cases": [
+  {
+   "id": "lapply-name-not-found",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: lapply -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lapply-number",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: lapply -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sapply-null",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : 'NULL' is not a function, character or symbol\nCalls: sapply -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "vapply-list",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : \n  'list(1, \"a\")' is not a function, character or symbol\nCalls: vapply -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-number",
+   "status": 1,
+   "stderr": "Error in match.fun(f) : '3' is not a function, character or symbol\nCalls: Map -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "map-name-not-found",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: Map -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mapply-na",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : 'NA' is not a function, character or symbol\nCalls: mapply -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reduce-call",
+   "status": 1,
+   "stderr": "Error in match.fun(f) : '1 + 2' is not a function, character or symbol\nCalls: Reduce -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "filter-symbol-not-a-function",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'y' of mode 'function' was not found\nCalls: Filter -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-null",
+   "status": 1,
+   "stderr": "Error in match.fun(FUN) : 'NULL' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-empty-name",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  invalid first argument\nCalls: apply -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "eapply-name-not-found",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: eapply -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "aliased-sapply",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: s -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "inside-closure",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'h' of mode 'function' was not found\nCalls: g -> lapply -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "through-do-call",
+   "status": 1,
+   "stderr": "Error in match.fun(f) : '3' is not a function, character or symbol\nCalls: do.call -> <Anonymous> -> match.fun\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "masked-builtin-found",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'x' of mode 'function' was not found \nobject 'NA' of mode 'function' was not found \n'NULL' is not a function, character or symbol \n'3' is not a function, character or symbol \nobject 'noFun' of mode 'function' was not found \n'c(\"sum\", \"max\")' is not a function, character or symbol \n'3' is not a function, character or symbol \n"
+  }
+ ],
+ "file": "rill-tests/apply/test_16661.R",
+ "format": "rill-out",
+ "v": 1
+}

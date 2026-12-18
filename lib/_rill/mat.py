@@ -1525,7 +1525,7 @@ def _match_fun(sess, fun):
         err = RError("object '%s' of mode 'function' was not found" % name, get)
         err.frames = ["outer", "match.fun", "get"]
         raise err
-    text = fmt.deparse_constant(fun) if isinstance(fun, RVector) else None
+    text = fmt.deparse_constant(fun) if isinstance(fun, RVector) else "NULL" if fun is NULL else None
     if text is None:
         raise NotSupported("outer(FUN =) of this kind of value")
     err = RError("'%s' is not a function, character or symbol" % text, Lang(sym("match.fun"), [(None, sym("FUN"))]))
