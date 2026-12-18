@@ -84,6 +84,12 @@ function sourceCounts(dir, main) {
     graphics: count(t, /\\includegraphics\b/g),
   };
 }
+// the preview's text as scored: KaTeX's MathML copy (its <math>, with the TeX source as an annotation) is left out, so
+// a formula's text counts once, as drawn; and a formula KaTeX couldn't draw (katex-error, its source shown in red) adds
+// nothing, so it counts as missing rather than matching the PDF's tokens by its source
+const scoreText = (html) => htmlText(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " "));
+// the formulas drawn, of the formulas in the preview (drawn + red): null with none
+const mathScore = (html) => { const ok = count(html, /class="katex"/g), bad = count(html, /class="katex-error"/g); return ok + bad ? { score: ok / (ok + bad), drawn: ok, errors: bad } : { score: null, drawn: 0, errors: 0 }; };
 function previewCounts(html) {
   return {
     // (the contents' own heading isn't a section: the toc block is left out)
@@ -142,7 +148,8 @@ async function one(d) {
     // ---- the scores
     r.renders = ren.rc === 0 && !ren.timeout && html.length > 0;
     if (r.renders && r.tex.pdf) {
-      const c = compare(tokens(pdfText), tokens(htmlText(html)));
+      const c = compare(tokens(pdfText), tokens(scoreText(html)));
+      r.math = mathScore(html);
       r.text = { dice: c.dice, recall: c.recall, precision: c.precision, missing: c.missing.slice(0, 8) };
       const s = sourceCounts(fresh, d.main), p = previewCounts(html);
       r.counts = { source: s, preview: p, pdf_images: pdfImages };
@@ -230,6 +237,9 @@ if (process.argv.includes("--self-test")) {
   ok(cp(0, '{"ok":true,"diagnostics":[{"kind":"tikz"}]}').failed, "a renamed problems field is a failure", 0);
   ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
   ok(ratio(0, 0) === null && ratio(0, 2) === 0 && ratio(2, 1) === 0.5 && mean([null, 1, 0]) === 0.5, "a part with nothing to count on either side is left out of the mean", [ratio(0, 0), mean([null, 1, 0])]);
+  const kx = '<p>Let <span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></span><span class="katex-html">x</span></span> and <span class="katex-error" title="ParseError">\\foo{y}</span> hold.</p>';
+  ok(scoreText(kx).split(/\s+/).filter(Boolean).join(" ") === "Let x and hold.", "scored text: a formula's MathML copy and a red formula's source left out", scoreText(kx));
+  ok(JSON.stringify(mathScore(kx)) === JSON.stringify({ score: 0.5, drawn: 1, errors: 1 }) && mathScore("<p>no math</p>").score === null, "math: formulas drawn of those in the preview", mathScore(kx));
   const pc = previewCounts('<div class="toc"><h2>Contents</h2></div><h2>Hello</h2><div class="tikz"><span class="tikz-n">A</span></div><span class="imgph">x</span>');
   ok(pc.headings === 1, "the contents heading isn't a section", pc);
   ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
@@ -259,16 +269,16 @@ writeFileSync(join(OUT, "scoreboard.json"), JSON.stringify({ started: new Date(t
 const typeset = results.filter((r) => r.tex?.pdf);
 const pct = (n, d) => (d ? ((100 * n) / d).toFixed(1) + "%" : "-");
 const f2 = (x) => (x == null ? "-" : x.toFixed(2));
-const line = (label, rs) => `| ${label} | ${rs.length} | ${pct(rs.filter((r) => r.pass).length, rs.length)} | ${pct(rs.filter((r) => r.renders).length, rs.length)} | ${f2(med(rs.map((r) => r.text?.dice)))} | ${f2(med(rs.map((r) => r.struct?.score)))} | ${f2(med(rs.map((r) => r.visual?.score)))} |`;
+const line = (label, rs) => `| ${label} | ${rs.length} | ${pct(rs.filter((r) => r.pass).length, rs.length)} | ${pct(rs.filter((r) => r.renders).length, rs.length)} | ${f2(med(rs.map((r) => r.text?.dice)))} | ${f2(med(rs.map((r) => r.struct?.score)))} | ${f2(med(rs.map((r) => r.visual?.score)))} | ${f2(med(rs.map((r) => r.math?.score)))} | ${rs.reduce((n, r) => n + (r.math?.errors ?? 0), 0)} |`;
 const groups = (k) => [...new Set(typeset.map(k))].sort().map((g) => line(g, typeset.filter((r) => k(r) === g)));
 const md = [
   `# LaTeX preview scoreboard (${new Date(t0).toISOString().slice(0, 10)})`, "",
   `${DOCS.length} documents; TeX Live typeset ${typeset.length} (the others are left out of the rates: ${results.filter((r) => r.tex?.timeout).length} timed out, ${results.filter((r) => r.error).length} not run (${[...new Set(results.filter((r) => r.error).map((r) => r.error.split(":")[0]))].join("; ") || "none"})); ${typeset.filter((r) => r.tex.rc !== 0).length} of the typeset ones with a nonzero TeX exit. Commit ${host.commit?.slice(0, 10)}, ${host.tex}.`,
-  `A document passes when the preview renders, text Dice >= ${BAR.text}, structure >= ${BAR.struct} and visual >= ${BAR.visual}. Medians below.`, "",
-  "| group | docs | pass | renders | text | struct | visual |", "|---|---|---|---|---|---|---|",
+  `A document passes when the preview renders, text Dice >= ${BAR.text}, structure >= ${BAR.struct} and visual >= ${BAR.visual}. Medians below; math is the formulas drawn of those in the preview (a red KaTeX error is one not drawn; reported, not part of the pass), and red is their total count. Text leaves out KaTeX's MathML copy and a red formula's source.`, "",
+  "| group | docs | pass | renders | text | struct | visual | math | red |", "|---|---|---|---|---|---|---|---|---|",
   line("**all**", typeset), ...groups((r) => r.field), ...["beamer", "tikz", "pgfplots", "xelatex"].map((t) => line("tag: " + t, typeset.filter((r) => r.tags?.includes(t)))), "",
-  "## Every document", "", "| id | arXiv | field | class | pass | renders | text | struct | visual | problems |", "|---|---|---|---|---|---|---|---|---|---|",
-  ...results.map((r) => `| ${r.id} | ${r.name} | ${r.field} | ${r.cls} | ${r.pass ? "yes" : "no"} | ${r.tex?.pdf ? (r.renders ? "yes" : "**no**") : "(TeX failed)"} | ${f2(r.text?.dice)} | ${f2(r.struct?.score)} | ${f2(r.visual?.score)} | ${r.problems?.length ?? "-"} |`),
+  "## Every document", "", "| id | arXiv | field | class | pass | renders | text | struct | visual | math | problems |", "|---|---|---|---|---|---|---|---|---|---|---|",
+  ...results.map((r) => `| ${r.id} | ${r.name} | ${r.field} | ${r.cls} | ${r.pass ? "yes" : "no"} | ${r.tex?.pdf ? (r.renders ? "yes" : "**no**") : "(TeX failed)"} | ${f2(r.text?.dice)} | ${f2(r.struct?.score)} | ${f2(r.visual?.score)} | ${f2(r.math?.score)} | ${r.problems?.length ?? "-"} |`),
 ];
 writeFileSync(join(OUT, "scoreboard.md"), md.join("\n") + "\n");
 
