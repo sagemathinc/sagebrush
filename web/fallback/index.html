@@ -9,8 +9,8 @@ taken by itself. A temporary crutch until Sagebrush's own engine covers a course
 A page loads this in <iframe sandbox="allow-scripts"> (no allow-same-origin): an opaque origin, so the runtimes'
 code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage and nothing of the page. By this page's
 Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
-directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those two
-hosts.
+directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those directories
+and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
 webr.mjs), checked against the SHA-384 here and imported from those checked bytes; and Pyodide's package list
@@ -872,12 +872,14 @@ def forget(names):
     };
   }
 
-  // GNU R: webR, in its own worker (webR's), on its SharedArrayBuffer channel here. Stop restarts R: after webR
-  // 0.6.1's interrupt() the run ends, but the next evaluation never answers (checked, Dec 11 2026), so the runs
-  // queued behind the Stop are skipped and the run going is left to the kernel's restart (2 s later).
+  // GNU R: webR, in its own worker (webR's), on its SharedArrayBuffer channel here. Stop restarts R immediately,
+  // including during an install. After webR 0.6.1's interrupt() the run ends, but the next evaluation never answers
+  // (checked, Dec 11 2026).
   // (a condition as R's console prints it: "Error in f(x) : ..." or "Error: ...", "Warning message: ...", a message as is)
   const R_CONDITION = `base::local({
     call <- conditionCall(c)
+    # An indirect call can hold the function itself. Never deparse its body into a diagnostic.
+    if (is.call(call) && is.function(call[[1L]])) call <- NULL
     # (webR's own top-level evaluation isn't the person's call)
     if (!is.null(call) && identical(deparse(call)[1], "eval(ei, envir)")) call <- NULL
     msg <- conditionMessage(c)
@@ -1013,6 +1015,34 @@ def forget(names):
       R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
       say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
       await R.init();
+      // Keep R's loaders intact. webR 0.6.1 resolves binary dependencies itself and signals a
+      // missing package or inaccessible repository with a warning. Fail inside R, even under
+      // suppressWarnings() or an indirect call, so tryCatch and Run all see the same failure.
+      await R.evalRVoid(`
+        local({
+          repo <- "https://repo.r-wasm.org/"
+          options(repos = c(CRAN = repo), webr_pkg_repos = repo)
+          # webR only provides binaries. Always unpack them, even for the default library:
+          # .libPaths() can put it in the notebook, where a mount prevents the next reset.
+          install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA,
+                                       ..., type = "binary", mount = FALSE) {
+            force(pkgs)
+            force(lib)
+            force(repos)
+            result <- tryCatch(webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, ...),
+                               warning = function(w) stop(conditionMessage(w), call. = FALSE))
+            # webR can silently skip a package already installed in another library.
+            target <- if (is.null(lib)) .libPaths()[1L] else lib
+            for (pkg in pkgs) {
+              if (!length(find.package(pkg, lib.loc = target, quiet = TRUE)))
+                warning("webR did not install ", pkg, " in ", target, call. = FALSE)
+            }
+            invisible(result)
+          }
+          environment(install.packages) <- baseenv()
+          attach(list(install.packages = install.packages), name = "sagebrush:install", warn.conflicts = FALSE)
+        })
+      `);
       // An implicit graphics device must not open Rplots.pdf in the notebook.
       // Explicit pdf() calls keep their usual output.
       await R.evalRVoid("base::options(device = function(...) grDevices::pdf(file = NULL, ...))");

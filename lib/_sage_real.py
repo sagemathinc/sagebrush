@@ -1199,7 +1199,8 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
-class RealField_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
     EXAMPLES::
@@ -4345,7 +4346,7 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
     return ComplexField(prec)(*parts)
 
 
-class ComplexField_:
+class ComplexField_(_ParentMethods):
     """A complex field of a given precision.
 
     EXAMPLES::
@@ -4519,6 +4520,33 @@ def _cc_complex(z):
             raise NotImplementedError("a %s number beyond the double range with a 53-bit number is not available in sagebrush yet"
                                       % ("ComplexField(p)" if isinstance(z, ComplexNumberMP) else "RealField(p)"))
     return complex(z) if isinstance(z, ComplexNumberMP) else complex(float(z), 0.0)
+
+
+def _nearest_double(x, what="CC"):
+    """x, a RealNumberMP of any precision and rounding mode, as the double nearest to
+    it (mpfr_get_d with RNDN): for CC, whose numbers are doubles. A part that a
+    double can't hold at 53 bits (past 2^1024, or a subnormal that would lose bits)
+    is refused, not rounded off: Sage's CC holds it (MPFR's exponents)."""
+    if x._special:
+        return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[x._special]
+    if not x._m:
+        return -0.0 if x._neg else 0.0
+    lit = _lit_of(x)
+    if lit is not None:
+        # (a decimal literal of more than 15 digits rounds once, from its digits, as every
+        # conversion of it to another precision does: rounding its p-bit value again made
+        # CC(0.3333333333333333) the double below 1/3's)
+        q = _F(lit)
+        m, e = _round_q(q.numerator, q.denominator, 53, "RNDN")
+    else:
+        m, e = _round_int(x._m, x._e, 53, "RNDN")
+    if m:
+        while not m & 1:
+            m, e = m >> 1, e + 1   # (2^-1074 is a double: compare its least bit, not 53 bits' worth)
+    t = e + abs(m).bit_length()
+    if t > 1024 or e < -1074:
+        raise NotImplementedError("%s of a number beyond the range of doubles is not available in sagebrush yet" % what)
+    return math.ldexp(m, e)
 
 
 def _sgn(x):

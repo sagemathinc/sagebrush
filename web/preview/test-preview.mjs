@@ -902,7 +902,7 @@ function cacheFixture() {
   writeFileSync(join(dir, '_headers'), `/*\n  Cross-Origin-Opener-Policy: same-origin\n/sw.js\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/lib/*\n  Cache-Control: public, max-age=31536000, immutable\n/engine/*\n  Access-Control-Allow-Origin: *\n/engine/latest.json\n  Cache-Control: max-age=60\n/index.html\n  Content-Security-Policy: ${csp}\n/agents/*\n  Content-Security-Policy: ${csp.replace("frame-ancestors 'self'", "frame-ancestors 'none'")}\n`);
   // (the build's service worker: its digest table as web/build.ts writes it, one line of JSON)
   const digests = { './': { sha256: '0'.repeat(64), size: page.length, headers: { 'Content-Type': MIME.html, 'Content-Security-Policy': csp } },
-    'sagebrush-worker.js': { sha256: '1'.repeat(64), size: 1, headers: { 'Content-Type': MIME.js } } };
+    'sagebrush-worker.js': { sha256: '1'.repeat(64), size: 1 } };
   writeFileSync(join(dir, 'sw.js'), `const VERSION = "v1";\nconst SHELL = ["./"];\nconst DIGESTS = ${JSON.stringify(digests)};\nself.addEventListener("fetch", () => {});\n`);
   return dir;
 }
@@ -936,7 +936,8 @@ test("the real service worker is published, its digests made true of the publish
     assert.equal(digests['./'].size, page.bytes.length);
     assert.equal(digests['./'].headers['Content-Security-Policy'], JSON.parse(out.files.get('.preview/headers/index.html.json').bytes).csp);
     assert.equal(digests['./'].headers['Content-Type'], MIME.html);
-    assert.deepEqual(digests['sagebrush-worker.js'], { sha256: '1'.repeat(64), size: 1, headers: { 'Content-Type': MIME.js } });
+    // (an entry in the short form, no headers (web/sw-digests.mjs), is published as it is)
+    assert.deepEqual(digests['sagebrush-worker.js'], { sha256: '1'.repeat(64), size: 1 });
     // (the debugging mode: every file no-store, and the worker that removes itself, as previews were before)
     const off = prepare(dir, 'ui.sagebrush.cloud', [], undefined, { noStore: true });
     assert.match(off.files.get('sw.js').bytes.toString(), /unregister/);
