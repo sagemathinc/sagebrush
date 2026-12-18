@@ -69,3 +69,7 @@ case("ts-keys date and string", lambda: vals(pd.Series(two_days(), index=[dateti
 case("ts-keys NaT and timestamp", lambda: vals(pd.Series(two_days(), index=[pd.NaT, TS("2024-01-01")])))
 case("ts-keys NaT and date", lambda: vals(pd.Series(two_days(), index=[pd.NaT, datetime.date(2024, 1, 1)])))
 case("ts-keys none then string", lambda: vals(pd.Series(two_days(), index=[None, "2024-01-01"])))
+case("ts-keys string then timestamp", lambda: vals(pd.Series(two_days(), index=["2024-01-01", TS("2024-01-02")])))
+# (the strings pandas reads as NaT beside dates; others of those letters aren't times)
+for nat_text in ("nat", "NAT", "nan", "NaN", "NAN", "Nat", "nAn", "nat "):
+    case("ts-keys label %r" % nat_text, lambda: vals(pd.Series(two_days(), index=["2024-01-01", nat_text])))

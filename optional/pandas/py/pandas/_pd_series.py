@@ -1920,12 +1920,17 @@ def _mask_aligned(value, labels, partial):
     return _values_at(value, [r[0] if r else -1 for r in rows], labels)
 
 
+# (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
+_NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
+
+
 def _dated_labels(keys, labels):
     """The labels Series(dict, index=labels) looks up as times, or None
     where it looks them up as given.  Its dict keys all Timestamps make a
     DatetimeIndex, and pandas' reindex then reads the labels as times:
     Timestamps as they are, dates and datetimes as their Timestamps, None,
-    NaN, NaT, '' and 'NaT' as NaT (never a key), and strings all or none:
+    NaN, NaT and the strings '', 'NaT', 'nat', 'NAT', 'nan', 'NaN' and
+    'NAN' as NaT (never a key), and strings all or none:
     one that isn't a time as written (one of spaces, ' NaT ', or one
     Sagebrush can't read) leaves the labels as given, so none is found, as
     do strings alongside NaT, Timestamps or dates."""
@@ -1946,7 +1951,7 @@ def _dated_labels(keys, labels):
         elif isinstance(lab, datetime.date):
             out.append(Timestamp(lab))
         elif isinstance(lab, str):
-            if lab in ("", "NaT"):
+            if lab in _NAT_STRINGS:
                 out.append(NaT)
                 continue
             try:

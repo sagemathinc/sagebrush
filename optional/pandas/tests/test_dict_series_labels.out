@@ -76,3 +76,21 @@
 ('float64', [None, 1.0])
 == ts-keys none then string
 ('float64', [None, 1.0])
+== ts-keys string then timestamp
+('float64', [None, 2.0])
+== ts-keys label 'nat'
+('float64', [1.0, None])
+== ts-keys label 'NAT'
+('float64', [1.0, None])
+== ts-keys label 'nan'
+('float64', [1.0, None])
+== ts-keys label 'NaN'
+('float64', [1.0, None])
+== ts-keys label 'NAN'
+('float64', [1.0, None])
+== ts-keys label 'Nat'
+('float64', [None, None])
+== ts-keys label 'nAn'
+('float64', [None, None])
+== ts-keys label 'nat '
+('float64', [None, None])
