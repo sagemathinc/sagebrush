@@ -101,6 +101,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "object 'x' of mode 'function' was not found \nobject 'NA' of mode 'function' was not found \n'NULL' is not a function, character or symbol \n'3' is not a function, character or symbol \nobject 'noFun' of mode 'function' was not found \n'c(\"sum\", \"max\")' is not a function, character or symbol \n'3' is not a function, character or symbol \n"
+  },
+  {
+   "id": "symbol-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] 2 3\n[1] 4 6\n[1] 1.000000 1.414214\n[[1]]\n[1] 1 1\n\n[[2]]\n[1] 2\n\n     [,1]  [,2] \n[1,] \"1 1\" \"1 2\"\n[2,] \"2 1\" \"2 2\"\n[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "symbol-callback-not-found",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'noFun' of mode 'function' was not found\nCalls: lapply -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/apply/test_16661.R",

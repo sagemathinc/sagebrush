@@ -152,6 +152,10 @@ def _target(sess, value, call, formal="FUN", expr=MISSING):
         name = value.data[0]
         if name is None or name == "":
             _not_found(call, name)
+    elif isinstance(value, Sym):
+        # match.fun looks a symbol up as a function's name (R 4.5.3: lapply(1:2, quote(sum)) calls sum,
+        # lapply(1, quote(noFun)) is "object 'noFun' of mode 'function' was not found").
+        name = value.name
     elif not isinstance(value, (RClosure, RBuiltin)):
         name = _not_a_function(call, formal, expr, value)
     if name is not None:

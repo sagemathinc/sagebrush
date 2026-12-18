@@ -41,3 +41,13 @@ tryCatch(Filter(3, 1:3), error = f)
 tryCatch(mapply("noFun", 1), error = f)
 tryCatch(apply(matrix(1:4, 2), 1, c("sum", "max")), error = f)
 tryCatch(outer(1:2, 1:2, 3), error = f)
+#-- symbol-callback
+print(lapply(1:2, quote(sum)))
+s <- quote(sqrt); print(sapply(c(4, 9), s))
+print(apply(matrix(1:4, 2), 1, quote(sum)))
+print(vapply(1:2, quote(sqrt), 0))
+print(mapply(quote(rep), 1:2, 2:1))
+print(outer(1:2, 1:2, quote(paste)))
+print(Filter(quote(is.numeric), list(1, "a")))
+#-- symbol-callback-not-found
+lapply(1, quote(noFun))

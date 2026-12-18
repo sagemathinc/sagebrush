@@ -1513,8 +1513,10 @@ def _match_fun(sess, fun):
     """Find the builtin that outer can apply to its two extended operands."""
     if isinstance(fun, RBuiltin):
         return fun.name
-    if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1 and fun.data[0] is not None:
-        name = fun.data[0]
+    if isinstance(fun, Sym) or (isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1
+                                and fun.data[0] is not None):
+        # A symbol is looked up by its name, as a string is (outer(1:2, 1:2, quote(paste))).
+        name = fun.name if isinstance(fun, Sym) else fun.data[0]
         if name in sess.builtins:
             return name
         from .eval import _later
