@@ -376,7 +376,7 @@ assert str(solve(sin(sqrt(_x)) == QQ(1) / 2, _x, algorithm="maxima")).replace("(
 _z = solve(sin(_x) == 0, _x)[0].rhs().variables()[0]; assert _z.is_integer() and not var(str(_z)).is_integer()  # a user's var('z<k>') is no integer
 # the Sage lead's points, each a refusal: a condition kept unless proved for every integer; an undecided zero
 # test is None; an undecided derivative refuses the multiplicity
-from _sage_expr import _zero3, _true_for_integers, _root_mult
+from _sage_expr_more import _zero3, _true_for_integers, _root_mult
 _n1 = var("n1"); _im = lambda u: SR("imag_part(%s)" % u) == 0
 assert [_true_for_integers(c, ["n1"]) for c in (_im(pi * _n1 + 1), _im(I * _n1), _im(_n1**2 * I))] == [True, False, False]
 assert (_zero3(sqrt(2)**2 - 2), _zero3(pi - 3), _zero3(sin(sqrt(pi**2) / 6) - QQ(1) / 2), _zero3(I + 0)) == (True, False, None, False)

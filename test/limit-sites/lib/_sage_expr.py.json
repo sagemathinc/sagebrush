@@ -243,36 +243,6 @@
   "owner": "sage",
   "reason": "the symbolic solve found fewer roots than the degree: refused rather than an incomplete list; not a resource cap"
  },
- "lib/_sage_expr.py :: _root_mult :: NotImplementedError, rather than report a lower multiplicity. #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
- },
- "lib/_sage_expr.py :: _root_mult :: raise NotImplementedError(\"solve: the multiplicity of %s is not determined\" % s) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "solve refuses a multiplicity it can't determine (an unsupported case, not a cap)"
- },
- "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: inequalities without an equation\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "an unsupported solve feature (refused, not a cap)"
- },
- "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: multiplicities=True for one equation in one variable\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "an unsupported solve feature (refused, not a cap)"
- },
- "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: the multiplicity of %s is not determined\" % s) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "an unsupported solve feature (refused, not a cap)"
- },
- "lib/_sage_expr.py :: _solve_full :: raise NotImplementedError(\"solve: this system (%s) is not solved; it is not polynomial over QQ, or no equation can be solved for one of its variables\" % \", \".join(str(g) for g in eqs)) #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "an unsupported solve feature (refused, not a cap)"
- },
  "lib/_sage_expr.py :: _struct_sign :: def _struct_sign(s, _limit=200): #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -312,11 +282,6 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
- },
- "lib/_sage_expr.py :: _zero3 :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "matched text (a docstring, an exception list, algorithm='maxima') that refuses nothing"
  },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
