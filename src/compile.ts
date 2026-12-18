@@ -15,12 +15,14 @@ import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
-import { dictDelete } from "./runtime/object";
+import { dictDelete, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
+import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { intDigits } from "./runtime/format";
 import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
@@ -53,10 +55,38 @@ export interface CompileOptions {
   sage?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
+  /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
+  warn?: (w: ParseWarning) => void;
+}
+
+/** CPython's SyntaxWarnings of compiling `filename`'s source (an invalid escape sequence in a literal):
+ *  warnings.warn_explicit's, at the line, with no module or registry, as CPython's compiler warns; one a warnings
+ *  filter turns into an error is the SyntaxError CPython raises in its place, at the escape. */
+function syntaxWarnings(filename: string): (w: ParseWarning) => void {
+  return (w) => {
+    try {
+      // (a `warnings` module of the program's own, without warn_explicit, or none: CPython's compiler warns through
+      // its C _warnings even so, by its default filters, which show a SyntaxWarning)
+      let warn: any = null;
+      try {
+        warn = getattr(R.importModule("warnings"), "warn_explicit", null);
+      } catch (e) {
+        if (!isinstance(toPyExc(e), R.T.ImportError)) throw e;
+      }
+      if (warn === null) {
+        callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [`${filename}:${w.lineno}: SyntaxWarning: ${w.msg}\n`]);
+        return;
+      }
+      callObj(warn, [w.msg, R.T.SyntaxWarning, filename, w.lineno]);
+    } catch (e) {
+      if (isinstance(toPyExc(e), R.T.SyntaxWarning)) throw new PySyntaxError(w.errorMsg, filename, w.lineno, w.text, w.offset, w.lineno, w.end_offset);
+      throw e;
+    }
+  };
 }
 
 export function compile(source: string, filename: string, moduleName: string, evalMode = false, single: boolean | "cell" = false, opts: CompileOptions = {}): Compiled {
-  const mod = parse(source, filename, evalMode ? "eval" : "exec", opts);
+  const mod = parse(source, filename, evalMode ? "eval" : "exec", single === true ? { ...opts, interactive: true } : opts);
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
@@ -70,11 +100,11 @@ export function compile(source: string, filename: string, moduleName: string, ev
 
 /** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 compiles a
  * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
- * when one of the shortest ways to go on makes it valid Python: the brackets left open closed, a triple-quoted string
+ * when one of the shortest ways to go on makes it valid Python, or ends inside a line continued by its backslash: the brackets left open closed, a triple-quoted string
  * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
- * its backslash.  Code wrong in itself (`x = 1 +`, `x = (1 2`, `@`) stays the cell's own error.  Reported on the
- * cell's last line (one line break dropped, as IPython reads a cell) one past its end in code points, an unterminated
- * string at its start.  Null for any other error. */
+ * its backslash.  Code wrong in itself (`x = 1 +`,
+ * `x = (1 2`, `@`) stays the cell's own error.  Reported on the cell's last line (one line break dropped, as IPython
+ * reads a cell) one past its end in code points, an unterminated string at its start.  Null for any other error. */
 export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
   const norm = src.replace(/\r\n?/g, "\n");
   const body = norm.replace(/\n$/, "");
@@ -86,8 +116,12 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       return false;
     }
   };
-  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays)
-  if (parses(body)) return null;
+  // (the cell as IPython reads it, without its last line break: IPython adds one only to a cell that doesn't end in
+  //  LF, where the session adds one to every cell; a cell ending in a bare CR (`print(1) \` then LF CR) keeps it)
+  const ipy = /\n\n$/.test(src) ? body.replace(/\n$/, "") : body;
+  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays; read
+  //  as IPython reads it: `print(1) \` and a line break isn't)
+  if (parses(ipy)) return null;
   const lines = body.replace(/\n$/, "").split("\n");
   const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
   const indent = (l: string) => /^[ \t]*/.exec(l)![0];
@@ -101,19 +135,44 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
     const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
     if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
   }
-  if (closers) {
-    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
-    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
-    const ind = indent(lastText);
-    for (const more of ["", " 0"]) {
-      const c = openBrackets(body + more);
-      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+  // (a line ended by a backslash goes on at the next one: the cell's own last line break dropped too, as IPython
+  //  reads `x = 1 + \` typed with a line break after it)
+  const cont = /\\$/.test(ipy) ? ipy : null;
+  // (so does a single-quoted string, `s = 'abc\`, as CPython's tokenizer reads it; an f- or t-string so left stays
+  //  CPython's SyntaxError)
+  const single = /^unterminated string literal/.test(e.msg) && cont !== null;
+  let continued = false;
+  if (cont !== null) {
+    const at = body.split("\n")[e.lineno - 1] ?? "";
+    const q = single ? /^[A-Za-z]*(['"])/.exec([...at].slice(Math.max(0, (e.offset ?? 1) - 1)).join("")) : null;
+    // (CPython's tokenizer meets the input's end inside the continued line, so the input is incomplete when the parser
+    //  took everything before it, whatever it still lacks (`if True \`, `def f(x='a\`): the line ended there, the
+    //  string closed and the brackets left open closed, the parser stops only past the continued line)
+    const b = cont + "\n" + (q ? q[1] : ""), n = cont.split("\n").length;
+    try {
+      parse(b + openBrackets(b) + "\n", "<incomplete>", "exec", opts);
+      continued = true;
+    } catch (x) {
+      continued = x instanceof PySyntaxError && x.lineno > n;
     }
   }
-  // (an f-string's replacement field left open: `x = f"{1 +`)
-  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
-  if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
-  if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
+  if (closers) {
+    // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
+    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error.  On a line
+    //  of its own, as a line break inside brackets is only a space: the last line may end in a comment, `x = (1  # c`,
+    //  or a backslash, `x = (1 + \`, that the same line would put it in or after)
+    const ind = indent(lastText);
+    for (const more of ["", " 0"]) {
+      const c = openBrackets(body + "\n" + more);
+      tries.push(body + "\n" + more + c, body + "\n" + more + c + ":\n" + ind + "    pass");
+    }
+  }
+  // (an f-string's replacement field left open, `x = f"{1 +`, perhaps ending in a comment, `x = f"{1 +  # c}"`: the
+  //  field ended on a line of its own, as CPython 3.12+ reads one; the brackets around the f-string, `print(f"{1 +`,
+  //  closed after it, as the body leaves them: openBrackets reads no further than a one-quote string's line)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n#]*(?:#[^\n]*)?$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) tries.push(body + "\n" + more + "}" + fq[1] + openBrackets(body));
+  if (cont !== null) for (const more of ["0", "+0", ".real"]) tries.push(cont + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
     tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
@@ -127,16 +186,16 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       if (!code(l)) continue;
       const w = indent(l).length;
       if (w < deepest) {
-        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        if (/^[ \t]*try\s*:\s*(#[^\n]*)?$/.test(l)) open.push(l);
         deepest = w;
       }
       if (w === 0) break;
     }
     for (const l of open) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
   }
-  if (!tries.some(parses)) return null;
+  if (!continued && !tries.some(parses)) return null;
   const cp = (s: string) => [...s].length;
-  if (triple && e.lineno >= 1) {
+  if ((triple || single) && e.lineno >= 1) {
     const line = norm.split("\n")[e.lineno - 1] ?? "";
     return new PySyntaxError("incomplete input", e.filename, e.lineno, line + "\n", e.offset ?? 1, e.lineno, -1, "_IncompleteInputError");
   }
@@ -344,7 +403,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
       if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
-      compiled = compile(source, filename, name, false, false, { sage });
+      compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     let cachedData: Buffer | undefined;
@@ -359,7 +418,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     }
     return { compiled, script };
   }
-  const compiled = compile(source, filename, name, false, false, { sage });
+  const compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
@@ -388,7 +447,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
-// when that isn't its name's: the library's own sagebrush package, libraryPackage)
+// when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
 export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
   const m = R.newModule(name);
   made?.(m);
@@ -436,12 +495,11 @@ R.builtins.__pyjs_class_cells__ = (src: any) => JSON.stringify(classCellReport(S
 // console and doctests, which run "single" too, take several)
 const COMPOUND = new Set(["If", "While", "For", "FunctionDef", "ClassDef", "Try", "With", "Match"]);
 const CLAUSES = new Set(["else", "elif", "except", "finally"]);
-function checkSingle(src: string, filename: string, opts: CompileOptions): void {
-  const body: any[] = parse(src, filename, "exec", opts).body;
-  if (body.length < 2) return;
-  // (the tokenizer's view: where the first statement's logical line, or its
-  // block, ends, and the next token; continued lines, strings and comments
-  // as CPython's tokenizer has them, CORR-606-1)
+// (the tokenizer's view: where the first statement's logical line, or its
+// block, ends, `end` the index of its NEWLINE or DEDENT in `toks`, -1 if it
+// doesn't; continued lines, strings and comments as CPython's tokenizer has
+// them, CORR-606-1)
+function firstStatementEnd(src: string, opts: CompileOptions): { toks: any[]; end: number } {
   const tok = new TokState(src.endsWith("\n") ? src : src + "\n", { sage: opts.sage });
   const toks: any[] = [];
   for (;;) {
@@ -472,6 +530,13 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
       first = -1;
     }
   }
+  return { toks, end };
+}
+
+function checkSingle(src: string, filename: string, opts: CompileOptions): void {
+  const body: any[] = parse(src, filename, "exec", opts).body;
+  if (body.length < 2) return;
+  const { toks, end } = firstStatementEnd(src, opts);
   if (end < 0) return;
   const second = toks.slice(end + 1).find((x) => x.t !== TK.NL && x.t !== TK.DEDENT && x.t !== TK.NEWLINE);
   if (second === undefined || second.t === TK.ENDMARKER || second.t < 0) return;
@@ -489,14 +554,46 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
 
 // exec/eval/compile: compile `src` and run it with `ns` as its globals.
 let execCounter = 0;
-R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions = {}) => {
+// (opts.warned: the source of a code object, whose SyntaxWarnings compile() gave when it made it)
+R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions & { warned?: boolean } = {}) => {
   const evalMode = mode === "eval" || mode === "check-eval";
+  const { warned, ...copts } = opts;
   let compiled: Compiled;
+  // (compile()'s "single" mode: CPython's parser stops at the first statement, so a second one's literals aren't
+  // warned of: the warnings are held until checkSingle has found where the first statement ends)
+  const held: ParseWarning[] | null = mode === "check-single" && !warned ? [] : null;
+  // (those before the place the first statement's error is reported at)
+  const release = (line: number, offset: number) => {
+    const warn = syntaxWarnings(filename);
+    for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
+  };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
-    if (mode === "check-single") checkSingle(src, filename, opts);
-  } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? copts : { ...copts, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
+    // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
+    //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
+    //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
+    //  completes, as IPython's added LF does)
+    if (mode === "cell" && /\\\r?\n\n$/.test(src)) parse(src.slice(0, -1), filename, "exec", copts);
+    if (mode === "check-single") checkSingle(src, filename, copts);
+    if (held !== null) release(Infinity, 0);
+  } catch (err) {
+    let e = err;
+    // (the first statement's warnings, before its error; one made an error is the error)
+    if (held !== null && held.length > 0) {
+      try {
+        if (e instanceof PySyntaxError) {
+          // (an error past the first statement's end is a later statement's, which CPython's parser never reads:
+          // only the first statement's warnings, those before its end)
+          const { toks, end } = firstStatementEnd(src, copts);
+          const stop = end < 0 ? null : toks[end];
+          if (stop !== null && (e.lineno > stop.lineno || (e.lineno === stop.lineno && (e.offset ?? Infinity) > stop.col_offset + 1))) release(stop.lineno, stop.col_offset + 1);
+          else release(e.lineno, e.offset ?? Infinity);
+        } else release(Infinity, 0);
+      } catch (w) {
+        e = w;
+      }
+    }
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, copts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
@@ -532,7 +629,7 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
 R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
   try {
-    return astValue(rawTree(src, filename, mode));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
@@ -944,6 +1041,14 @@ export function packageModuleNames(): string[] {
   const reg = packageRegistry();
   return reg === null ? [] : Object.keys(reg.modules).filter((m) => !m.includes("."));
 }
+// The __main__ modules `-m` ran (src/cli.ts execModuleAsMain): CPython gives those a spec, so importlib.resources.files()
+// resolves them to their directory, where a script's __main__ (no spec) raises. Kept here, not in the module's own
+// mutable globals, which a script may set as it likes (PEP 366's __package__).
+const ranByDashM = new WeakSet<object>();
+export function markRunByDashM(m: object): void {
+  ranByDashM.add(m);
+}
+R.builtins.__pyjs_run_by_m__ = (m: any) => m !== null && typeof m === "object" && ranByDashM.has(m);
 // (the catalog's source links, lib/_catalog.py: JSON of a mounted file's
 // path in the repository and its text, or null)
 R.builtins.__pyjs_package_file__ = (p: any) => {
@@ -1063,6 +1168,30 @@ export function optionalModuleNames(): string[] {
 /** This runtime's package set id, or null. */
 export function packageSetId(): string | null {
   return optional === null ? null : optional.plan.S;
+}
+// The optional packages (optional/<name>/sagebrush.json), by the top-level module each provides, for the hint after
+// an import no loader satisfied (#3719).  Written here, not read from optional/, which is no input of the core's
+// build; test/optional-hint.test.ts keeps it in step with the manifests.
+const OPTIONAL_PACKAGES: ReadonlyMap<string, string> = new Map([
+  ["PIL", "@sagebrush/pil"],
+  ["numba", "@sagebrush/numba"],
+  ["pandas", "@sagebrush/pandas"],
+  ["sklearn", "@sagebrush/sklearn"],
+  ["sklearn_datasets", "@sagebrush/sklearn-datasets"],
+  ["torch", "@sagebrush/torch"],
+]);
+/**
+ * The hint after a ModuleNotFoundError for `name` (its exception's .name), when `name` is the top-level module of an
+ * optional package this runtime's package set doesn't provide: which package it is, and `how` to load it (the
+ * host's own words).  A line ending in "\n", or null.  (.name is set only where no loader found the module, so a
+ * user's own module of the name still wins; a dotted name, a missing submodule, has no hint.)
+ */
+export function optionalPackageHint(name: unknown, how: string): string | null {
+  if (typeof name !== "string") return null;
+  const pkg = OPTIONAL_PACKAGES.get(name);
+  if (pkg === undefined || (optional !== null && optional.plan.modules.has(name))) return null;
+  const why = optional === null ? "no package set is loaded" : `the package set in use (${optional.plan.S.slice(0, 12)}) does not include it`;
+  return `'${name}' is in Sagebrush's optional package ${pkg}, and ${why}: ${how}.\n`;
 }
 // An ImportError for `name` if package `id` or any of its dependencies is one
 // no grade may use yet (src/pkgset.ts gradingExcluded); the caller has seen

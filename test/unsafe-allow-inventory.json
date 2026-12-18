@@ -370,6 +370,18 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The audit allocator (feature ledger-audit, tests/CI only) forwards to the inner allocator; it reads the thread's CHAIN and COVER cells and the O/RES mirror atomics and writes only its own counters. It constructs, moves or mutates no ledger object; it is not generic over any ledger type."
   },
   {
+   "file": "engine/ledger/src/live.rs",
+   "item": "impl GlobalAlloc for LiveAllocator",
+   "hash": "5e01b5f5c513ebf9a3310121391536334f6dd1870096d4e0c2d00a306f640a01",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Forwards the original arguments to System and updates only its byte counters. In unit tests a one-shot atomic flag can substitute null for a realloc call, leaving the original block untouched. No locks, callbacks or ledger objects."
+  },
+  {
+   "file": "engine/ledger/src/live.rs",
+   "item": "fn failed_realloc_keeps_the_original_block_counted",
+   "hash": "da099b65ea344c904b973ee22e2af73e342dbd264cb29ef507f4f7510f77e13f",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The native unit test allocates a private block, requests one failed reallocation and frees the unchanged block with its original layout. It accesses only the test lock and allocator state."
+  },
+  {
    "file": "engine/ledger/tests/alloc_moving.rs",
    "item": "impl GlobalAlloc for Moving",
    "hash": "a19703cfb1dcb31344e5388402365066fdab5d9b5ba8d7d3428929679170cfa2",

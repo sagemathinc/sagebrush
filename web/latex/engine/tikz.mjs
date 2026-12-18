@@ -640,7 +640,10 @@ class Picture {
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
-      if (!pts.length) return k;
+      // (an empty plot, coordinates {}, after a point: nothing drawn and the current point kept, but the reference for
+      //  + and ++ after it is the origin, as TikZ's output has it: (1,0) plot coordinates {} -- +(0,1) ends at (0,1).
+      //  One that starts the path leaves no point, as before: a relative point after it is said, not guessed)
+      if (!pts.length) { if (cur) ref = [0, 0]; return k; }
       // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
       const hd = plotHandler(keys, { num: (t) => evalMath(t).v, fail });
       const cycle = hd.kind === "smooth cycle";

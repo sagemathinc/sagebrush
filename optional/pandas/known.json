@@ -232,11 +232,6 @@
       "reason": "pandas.DataFrame.merge is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
-      "case": "name.DataFrame.rank",
-      "message": "pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.DataFrame.rank is outside M1's frozen support table (plan r7 C4); it raises before any work"
-    },
-    {
       "case": "name.DataFrame.query",
       "message": "pandas.DataFrame.query is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.DataFrame.query is outside M1's frozen support table (plan r7 C4); it raises before any work"
@@ -297,11 +292,6 @@
       "reason": "pandas.Series.mode is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
-      "case": "name.Series.rank",
-      "message": "pandas.Series.rank is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.Series.rank is outside M1's frozen support table (plan r7 C4); it raises before any work"
-    },
-    {
       "case": "name.Series.map",
       "message": "pandas.Series.map is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.Series.map is outside M1's frozen support table (plan r7 C4); it raises before any work"
@@ -330,11 +320,6 @@
       "case": "name.Index.sort_values",
       "message": "pandas.Index.sort_values is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.Index.sort_values is outside M1's frozen support table (plan r7 C4); it raises before any work"
-    },
-    {
-      "case": "arith.repeated-labels",
-      "message": "pandas.Series.add of Series with other, repeated labels is not in Sagebrush's pandas 0.x subset",
-      "reason": "two Series with other labels align first; with a repeated label pandas' join repeats rows, which this subset doesn't do; it raises before any work"
     },
     {
       "case": "arith.with-frame",
@@ -385,6 +370,41 @@
       "case": "arith.object-neg",
       "message": "pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset",
       "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-unsorted",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here int labels; it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here 18 str labels, the empty Series on the left; it raises before any work"
+    },
+    {
+      "case": "arith.repeated-str-empty",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here 18 str labels, the empty Series on the right; it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str-frames",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here two frames' rows (18 str labels); it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str-frame-series",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here an empty frame's rows against a Series with axis='index' (18 str labels); it raises before any work"
+    },
+    {
+      "case": "arith.repeated-str-frame-empty-series",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here a frame's 18 str rows against an empty Series with axis='index'; it raises before any work"
+    },
+    {
+      "case": "arith.empty-repeated-str-zero-columns",
+      "message": "pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligning with an empty index, pandas gives the other side's rows in its labels' argsort order: for numbers numpy's SIMD sort, which isn't stable, so the order of a repeated label's rows depends on the machine; for more than 16 object or str labels numpy's introsort (quicksort), whose order Sagebrush doesn't reproduce (up to 16 object or str labels sort by its stable insertion sort and work); here frames with no columns (18 str labels); it raises before any work"
     },
     {
       "case": "frame-arith.other-columns",
@@ -490,6 +510,21 @@
       "case": "category.describe",
       "message": "pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset",
       "reason": "describe of a category isn't in the subset yet; it raises before any work"
+    },
+    {
+      "case": "category.rank",
+      "message": "pandas: Series.rank of a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "rank of a category ranks by its categories' order (pandas' Categorical._rank), which isn't in the subset yet; a category column's values aren't readable as an array, so it raises before any work"
+    },
+    {
+      "case": "category.frame-rank",
+      "message": "pandas: DataFrame.rank of a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "rank of a category ranks by its categories' order (pandas' Categorical._rank), which isn't in the subset yet; a category column's values aren't readable as an array, so it raises before any work"
+    },
+    {
+      "case": "category.groupby-rank",
+      "message": "pandas: DataFrameGroupBy.rank of a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "rank of a category ranks by its categories' order (pandas' Categorical._rank), which isn't in the subset yet; a category column's values aren't readable as an array, so it raises before any work"
     },
     {
       "case": "category.order-comparison-ordered",
@@ -605,6 +640,36 @@
       "case": "param.DataFrame.sum-axis1-unsigned",
       "message": "pandas.DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas sums unsigned integer rows to uint64, a dtype outside the subset; it raises before any work"
+    },
+    {
+      "case": "param.DataFrame.mean-axis1-str",
+      "message": "pandas.DataFrame.mean(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset",
+      "reason": "the row-wise mean is of numeric and bool columns only; with a str, object, category or datetime column it raises before any work (pandas raises TypeError for a str one)"
+    },
+    {
+      "case": "param.DataFrame.sum-axis-none-datetime",
+      "message": "pandas.DataFrame.sum(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "axis=None over a datetime column: pandas reduces the frame's datetime64 values to a numpy datetime64 (or raises), and a category column through its Categorical; neither is written for both axes yet, so it raises before any work"
+    },
+    {
+      "case": "param.DataFrame.min-axis-none-category",
+      "message": "pandas.DataFrame.min(axis=None) of a frame with a datetime or category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "axis=None over a category column: pandas reduces the frame's values through its Categorical (or as objects, when the categories differ); not written for both axes yet, so it raises before any work"
+    },
+    {
+      "case": "param.DataFrame.sum-axis-none-mixed-missing",
+      "message": "pandas.DataFrame.sum(axis=None) of a frame of mixed dtypes with missing values is not in Sagebrush's pandas 0.x subset",
+      "reason": "axis=None over mixed dtypes makes an object array; with a missing value pandas fills it (0 for the sum, +-inf for min and max) or gives NaN, per operation and skipna, which isn't written yet; it raises before any work"
+    },
+    {
+      "case": "param.DataFrame.mean-axis-none-object",
+      "message": "pandas.DataFrame.mean(axis=None) of a frame holding Decimal values is not in Sagebrush's pandas 0.x subset",
+      "reason": "axis=None mean of object values: pandas converts them to float64, and Sagebrush converts only bool, int and float values (a str raises pandas' TypeError); other objects raise before any work"
+    },
+    {
+      "case": "param.DataFrame.T-category-missing-int",
+      "message": "pandas.DataFrame.T (and .values) of a categorical column holding missing values with a common dtype of int64 (pandas casts them to it, with numpy's invalid-cast warning) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the transpose of an integer categorical with missing values and other columns: pandas' common dtype is the categories' integer dtype, and it casts the missing values to it with numpy's invalid-cast warning, giving a value that isn't one; it raises before any work"
     },
     {
       "case": "param.sample-frac",
@@ -1065,11 +1130,6 @@
       "case": "d1.astype-errors",
       "message": "pandas.Series.astype(errors=, a dict) is not in Sagebrush's pandas 0.x subset",
       "reason": "astype's errors='ignore' and a Series' dict of dtypes are outside the subset; they raise before any work"
-    },
-    {
-      "case": "d1.small-int-from-values",
-      "message": "pandas: dtype uint8 from values is not in Sagebrush's pandas 0.x subset (astype gives one)",
-      "reason": "a smaller integer dtype (int8 to int32, uint8 to uint32) comes only from astype for now; constructing one from values, with pandas' range checks, is outside the subset"
     },
     {
       "case": "d1.small-int-setitem",
@@ -1592,11 +1652,6 @@
       "reason": "a func that changes the frame it is applied over (here the columns' name, nan to -nan): pandas takes some of the frame (with axis=1 the rows, and their index's name) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
     },
     {
-      "case": "apply.changing-frame-partial-write-axis1",
-      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
-      "reason": "a func whose write to the frame it is applied over fails midway (here [99, 2**63 as a float] into an int64 column: 99 is written, then the second value overflows): pandas rejects the whole write with TypeError and leaves the frame as it was, while Sagebrush has written the first value, so Sagebrush refuses after that call rather than give a different result"
-    },
-    {
       "case": "qcut.category",
       "message": "pandas.qcut of a category column is not in Sagebrush's pandas 0.x subset",
       "reason": "qcut of a category column: pandas bins its values (the categories' values, by codes), which the subset doesn't read from a category column; it raises before any work"
@@ -1660,6 +1715,216 @@
       "case": "categorical.getitem-list",
       "message": "pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset",
       "reason": "a Categorical indexed by a list, an array or a mask: only a position (giving its category, NaN where missing) and a slice (a Categorical) are in the subset; it raises before any work"
+    },
+    {
+      "case": "setting.layout-deep-copy",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a deep copy of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-head",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "head() of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-frame-copy",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame(frame, copy=True) of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-frame-dtype-float",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame(frame, dtype=\"float64\") of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-frame-dtype-int",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame(frame, dtype=\"int64\") of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-ctor-plus-0",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's frame + 0, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-select",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a column selection df[[...]] of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-select-loc",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a column selection .loc[:, [...]] of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-select-iloc",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a column selection .iloc[:, [...]] of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-drop",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "drop(columns=) of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-replaced-middle",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a column selection after a middle column was replaced (pandas splits the block around it), then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-cast-mixed",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame(frame, dtype=) of int64 and float64 columns (cast block by block, not consolidated), then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-reordered-sum",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the sum of two frames whose columns are in different orders, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-block-bounds-sum",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the sum of two frames whose blocks are split differently, then a column selection, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.layout-aggregated-assign",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "groupby().agg() then assign() and a column selection, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
+    },
+    {
+      "case": "setting.shared-one-column-missing",
+      "message": "pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a Series with missing values set by one column label into some rows of the int64 column of a one-column frame derived from another: pandas copies the column out to upcast it and loses the write while the frame it shares its data with is alive (the column unchanged), or upcasts it once that frame is gone; Sagebrush can't tell which, so it raises before any write"
+    },
+    {
+      "case": "setting.derived-copy.rows-floats",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a deep copy of a constructor's int64 frame, then .loc[rows] = a float Series of whole numbers: pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-copy.rows-floats-shifted",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a deep copy of a constructor's int64 frame, then .loc[rows] = a float Series on other labels (a missing value after alignment): pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-plus-0.rows-floats",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame + 0, then .loc[rows] = a float Series of whole numbers: pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-plus-0.rows-floats-shifted",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame + 0, then .loc[rows] = a float Series on other labels (a missing value after alignment): pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-groupby-sum.rows-floats",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "groupby().sum() of int64 columns, then .loc[rows] = a float Series of whole numbers: pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-groupby-sum.rows-floats-shifted",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "groupby().sum() of int64 columns, then .loc[rows] = a float Series on other labels (a missing value after alignment): pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-rename.rows-floats",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "rename(columns=) of a constructor's int64 frame, then .loc[rows] = a float Series of whole numbers: pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-rename.rows-floats-shifted",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "rename(columns=) of a constructor's int64 frame, then .loc[rows] = a float Series on other labels (a missing value after alignment): pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-transpose.rows-floats",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the transpose of an int64 frame, then .loc[rows] = a float Series of whole numbers: pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-transpose.rows-floats-shifted",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "the transpose of an int64 frame, then .loc[rows] = a float Series on other labels (a missing value after alignment): pandas holds this frame in one block, which aligns the Series on the rows and takes it as one row per position (upcast to float64 for a missing value), but Sagebrush proves that layout only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 1)"
+    },
+    {
+      "case": "setting.derived-concat-groupby-sum.iloc-one-value",
+      "message": "pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "groupby(level=0).sum() of a horizontal concat of two int64 frames, then .iloc[:, 0] = a Series of one value: pandas broadcasts it only where it holds the frame in one block, and gives its length ValueError where the columns are blocks of their own; Sagebrush can't tell the layout of this derived frame, so it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 2)"
+    },
+    {
+      "case": "setting.derived-assign-live.one-column-missing",
+      "message": "pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a column selection whose column assign() replaced by another frame's column (the data still that frame's), then .loc[rows, column] = a Series with a missing value after alignment: pandas copies the int64 column out to upcast it and loses the write while the other frame is alive (the column unchanged), or upcasts it once that frame is gone; Sagebrush can't tell which, so it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 3)"
+    },
+    {
+      "case": "setting.derived-series-frame.one-column-missing",
+      "message": "pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame(series) of another frame's column, not copied (the data still that frame's), then .loc[rows, column] = a Series with a missing value after alignment: pandas copies the int64 column out to upcast it and loses the write while the other frame is alive (the column unchanged), or upcasts it once that frame is gone; Sagebrush can't tell which, so it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 3)"
+    },
+    {
+      "case": "setting.derived-select-setitem.one-column-missing",
+      "message": "pandas.DataFrame.loc[rows, column] = a Series with missing values into the int64 column of a one-column frame that shares its data with another (pandas' result depends on whether that frame is still alive) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a column selection whose column df[label] = value replaced by another frame's column (the data still that frame's), then .loc[rows, column] = a Series with a missing value after alignment: pandas copies the int64 column out to upcast it and loses the write while the other frame is alive (the column unchanged), or upcasts it once that frame is gone; Sagebrush can't tell which, so it raises before any write, the frame's values and dtypes kept (its .state row; Codex round 6, witness 3)"
+    },
+    {
+      "case": "setting.cell-written-column-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[0, \"x\"] = 7 while a column taken as a Series g[\"x\"] is kept, then .loc[rows] = a float Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
+    },
+    {
+      "case": "setting.cell-written-view-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[0, \"x\"] = 7 while a view g.loc[:, :] is kept, then .loc[rows] = a float Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
+    },
+    {
+      "case": "setting.cell-written-nothing-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[0, \"x\"] = 7 with nothing else kept, then .loc[rows] = a float Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
+    },
+    {
+      "case": "setting.cell-written-iloc-other-column-kept",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.iloc[0, 0] = 7 while the other column g[\"y\"] is kept, then .loc[rows] = an int Series: pandas wrote the cell in place (one block: the Series one row per position) or, while another object held the block, copied the column out into a block of its own (the Series aligned in each column); Sagebrush can't tell whether such an object is alive, so after a cell write into some of a block's columns it no longer knows the layout and raises before any write, the frame's values and dtypes kept (its .state row; Codex round 7, item 4)"
+    },
+    {
+      "case": "setting.upcast-nan-all.loc-rows",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[0, 1, 2]] = S([8., nan, 9.]) (set column by column, upcasting both columns to float64, as pandas does), then .loc[[0, 1]] = S([5., 6.]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
+    },
+    {
+      "case": "setting.upcast-nan-all.iloc-one-value",
+      "message": "pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[0, 1, 2]] = S([8., nan, 9.]) (set column by column, upcasting both columns to float64, as pandas does), then .iloc[:, 0] = S([5]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
+    },
+    {
+      "case": "setting.upcast-nan-mask.loc-rows",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[True, True, True]] = S([8., nan, 9.]) (set column by column, upcasting both columns to float64, as pandas does), then .loc[[0, 1]] = S([5., 6.]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
+    },
+    {
+      "case": "setting.upcast-nan-mask.iloc-one-value",
+      "message": "pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[True, True, True]] = S([8., nan, 9.]) (set column by column, upcasting both columns to float64, as pandas does), then .iloc[:, 0] = S([5]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
+    },
+    {
+      "case": "setting.upcast-nan-two.loc-rows",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[0, 1]] = S([8., nan]) (set column by column, upcasting both columns to float64, as pandas does), then .loc[[0, 1]] = S([5., 6.]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
+    },
+    {
+      "case": "setting.upcast-nan-two.iloc-one-value",
+      "message": "pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[0, 1]] = S([8., nan]) (set column by column, upcasting both columns to float64, as pandas does), then .iloc[:, 0] = S([5]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
+    },
+    {
+      "case": "setting.upcast-fraction-dropped.loc-rows",
+      "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[0, 1]] = S([8., 9.5], index=[0, 2]) (set column by column, upcasting both columns to float64, as pandas does), then .loc[[0, 1]] = S([5., 6.]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
+    },
+    {
+      "case": "setting.upcast-fraction-dropped.iloc-one-value",
+      "message": "pandas.setting a value into one column of a frame derived from another, where pandas sets it in one go only if it holds the frame in one block (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a constructor's int64 frame, then g.loc[[0, 1]] = S([8., 9.5], index=[0, 2]) (set column by column, upcasting both columns to float64, as pandas does), then .iloc[:, 0] = S([5]): pandas splits the block when it upcasts column by column, and which blocks it then holds Sagebrush doesn't model, so the layout is no longer known and Sagebrush raises before any write, the frame's values and dtypes kept (its .state row; Codex round 8)"
     }
   ],
   "value_divergences": [
