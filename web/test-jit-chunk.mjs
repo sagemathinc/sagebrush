@@ -87,6 +87,10 @@ if (isMainThread) {
     await cell("print(f(2**53-1), total(np.arange(4)), _njit.stats(total))",
       "9007199254740992 6 " + (hot ? "(1, 0, 0)" : "(0, 1, 0)"));
     assert.deepEqual(counts(), [1, +hot]);
+    if (hot) {
+      await cell("import math\ndef nested(x): return math.sqrt(f(x))\nnumba.jit_module()\nprint(nested(8), _njit.stats(nested))", "3.0 (1, 0, 0)");
+      assert.deepEqual(counts(), [1, 1]);
+    }
     assert.equal(g.unverified, undefined);
     if (!hot) await cell("print(_njit.signatures(f), _njit.signatures(total))", "[] []");
     const notices = messages.filter(m => m.offlineMissing);
