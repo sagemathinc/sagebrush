@@ -170,8 +170,16 @@ class Series(object):
                 col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
             else:
                 idx = ensure_index(index)
-                vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
-                col = column_from(vals, dtype)
+                times = _dated_labels(keys, idx.tolist())
+                if times is None:
+                    vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
+                    col = column_from(vals, dtype)
+                else:
+                    # (pandas infers the dtype from all of the dict's values, then reindexes them on the times)
+                    at = {k: i for i, k in enumerate(keys)}
+                    positions = [-1 if t is NaT else at.get(t, -1) for t in times]
+                    whole = Series._pd_new(column_from(list(data.values()), dtype), default_index(len(keys)))
+                    col = _values_at(whole, positions, idx)._pd_col
             if dtype is None:
                 # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
                 refuse_complex(list(data.values()))
@@ -1940,6 +1948,52 @@ def _mask_aligned(value, labels, partial):
     if any(len(r) > 1 for r in rows):
         return None
     return _values_at(value, [r[0] if r else -1 for r in rows], labels)
+
+
+# (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
+_NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
+
+
+def _dated_labels(keys, labels):
+    """The labels Series(dict, index=labels) looks up as times, or None
+    where it looks them up as given.  Its dict keys all Timestamps make a
+    DatetimeIndex, and pandas' reindex then reads the labels as times:
+    Timestamps as they are, dates and datetimes as their Timestamps, None,
+    NaN, NaT and the strings '', 'NaT', 'nat', 'NAT', 'nan', 'NaN' and
+    'NAN' as NaT (never a key), and strings all or none:
+    one that isn't a time as written (one of spaces, ' NaT ', or one
+    Sagebrush can't read) leaves the labels as given, so none is found, as
+    do strings alongside NaT, Timestamps or dates."""
+    from ._pd_datetime import Timestamp
+    import datetime
+    if not keys or not labels or not all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return None
+    if any(isinstance(lab, str) for lab in labels) and \
+            any(lab is NaT or isinstance(lab, (Timestamp, datetime.date)) for lab in labels):
+        # (strings alongside NaT or times: pandas reads none of the strings, the labels are looked up as given)
+        return None
+    out = []
+    for lab in labels:
+        if lab is None or lab is NaT or (isinstance(lab, float) and lab != lab):
+            out.append(NaT)
+        elif isinstance(lab, Timestamp):
+            out.append(lab)
+        elif isinstance(lab, datetime.date):
+            out.append(Timestamp(lab))
+        elif isinstance(lab, str):
+            if lab in _NAT_STRINGS:
+                out.append(NaT)
+                continue
+            try:
+                t = Timestamp(lab)
+            except (ValueError, TypeError, NotImplementedError):
+                return None
+            if t is NaT:
+                return None
+            out.append(t)
+        else:
+            return None
+    return out
 
 
 def _as_array(value):
