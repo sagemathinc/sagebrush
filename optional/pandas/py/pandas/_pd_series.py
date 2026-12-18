@@ -119,14 +119,16 @@ def _time_key(v):
 def _string_us(v):
     """A target's string read as a time, as pandas reads a list of them:
     its microseconds, NAT_INT for one of pandas' NaT strings, or None
-    when it isn't a time (blank, one the parser rejects, a padded NaT
-    string, or one holding a word no date pandas reads holds, _foreign_word;
-    a D/M/YYYY whose day can't be a month is read day first, a YYYY/MM/DD
-    as ISO).  Any other format Sagebrush doesn't read yet ("Jan 1 2024",
-    "2024-01") is its NotImplementedError: pandas may read it."""
+    when it isn't a time (blank, a padded NaT string, a date or time out
+    of range, or one the parser rejects that holds a word no string pandas
+    reads holds, _never_a_time; a D/M/YYYY whose day can't be a month is
+    read day first, a YYYY/MM/DD as ISO).  Any other string Sagebrush
+    doesn't read ("Jan 1 2024", "2024-01", "2024Q1", "12 a.m.", "1hour",
+    "today") is its NotImplementedError: pandas may read it, and counting
+    it as no time would silently match nothing."""
     import re
     from ._pd_index import _label_us
-    from ._pd_datetime import NAT_INT
+    from ._pd_datetime import NAT_INT, _subset
     if v in _NAT_STRINGS:
         return NAT_INT
     if not v.strip():
@@ -141,27 +143,41 @@ def _string_us(v):
     try:
         us = _label_us(v)
     except NotImplementedError:
-        if _foreign_word(v):
+        if _never_a_time(v):
             return None
         raise
     except (TypeError, ValueError):
+        # (a string of a shape Sagebrush reads with a field out of range is no time to pandas either; one with no
+        # digit, which pandas may read ("Jan", "now", "today"), is no time only with a word in _NEVER)
+        if re.search(r"\d", v) is None and not _never_a_time(v):
+            raise _subset("reading the time %r (only ISO dates and times, M/D/YYYY and YYYYMMDD are read)" % v[:60])
         return None
     # (a NaT string other than pandas' own, " NaT" say: not a time)
     return None if us == NAT_INT else us
 
 
-# (the words a date pandas reads may hold: month and weekday names, ordinal suffixes, the words its parser skips,
-# am/pm, the ISO separators, today and now, UTC; a string with another word is no time to pandas ('item1', 'junk',
-# 'noon', 'EST 2024' are read as none, measured on the oracle), one with only these may be)
-_DATE_WORDS = frozenset("""jan feb mar apr may jun jul aug sep sept oct nov dec january february march april june july
-    august september october november december mon tue tues wed thu thur thurs fri sat sun monday tuesday wednesday
-    thursday friday saturday sunday st nd rd th at on and of ad am pm t z h m s today now utc gmt""".split())
+# (words, as runs of letters in any case, that no string pandas 3.1 reads as a time holds, measured on the oracle
+# (#15967): each in lower, title and upper case alone, beside digits and inside dates and times in 59 shapes
+# ('1{w}', '2024{w}1', '1{w}-24', '2024-01-01 12 {w}', '2024-01-01 12:00 {w}', '12:00 {w}+3', '{w} Jan 1 2024', ...;
+# 41119 strings over 241 words) and with no digit beside each word a digit-free date may hold ('{w} jan',
+# 'jan, {w}', 'of {w}', ...; 79454 strings), each aligned as Series(s, index=['2024-01-01', w]) and
+# Series(s, index=[w, '2024-01-01']) on a DatetimeIndex: none found the date.  A word not here (a month or weekday
+# name, 'at', 'of', 'st', 't', 'a', 'p', 'am', 'pm', 'h', 'hour', 'm', 'minute', 's', 'second' and their plurals,
+# 'q' of '2024Q1', 'now', 'today', 'utc', 'gmt', 'z', or a word never measured) may be part of a time pandas reads)
+_NEVER = frozenset("""abc aest ago akst alpha apple avg b bad banana bar baz bc begin beta bh big blue bm bq bst c cat cdt cest cet
+    close col count cst d data date datetime day days delta dog e edt eet eggs elem end error est eve evening f
+    false file first foo fy g gamma group hello hi high hr hrs hst i id index inf infinity invalid ist item j jst
+    junk k key kind l label last lo low max mdt mean midnight min mins missing mo month months morning ms msk mst n
+    na name nan nat next night no none noon note ns null o obj one open other part pdt period prev price pst qs qtr
+    quarter r red row run sample sec secs small spam start step sum temp test text this three thur thurs time
+    timestamp tomorrow tonight total true tues two type u unit unknown us user v val value w week weekday weekend
+    weeks wet world x xyz y year years yes yesterday yr""".split())
 
 
-def _foreign_word(v):
-    # (whether the string holds a word outside _DATE_WORDS)
+def _never_a_time(v):
+    # (whether the string holds a word in _NEVER: then pandas reads it as no time)
     import re
-    return any(w.lower() not in _DATE_WORDS for w in re.findall(r"[A-Za-z]+", v))
+    return any(w.lower() in _NEVER for w in re.findall(r"[^\W\d_]+", v))
 
 
 def _keys_index(keys):
@@ -222,10 +238,18 @@ def _aligned_positions(src, target, plain=False, listed=False):
         else:
             present = [v for v in labels if not is_missing(v)]
             if present and all(isinstance(v, str) for v in present) and not any(v is NaT for v in labels):
-                keys = [NAT_INT if is_missing(v) else _string_us(v) for v in labels]
+                keys, refused = [], None
+                for v in labels:
+                    try:
+                        keys.append(NAT_INT if is_missing(v) else _string_us(v))
+                    except NotImplementedError as e:
+                        refused = refused or e
+                        keys.append(_NOWHERE)
                 if any(k is None for k in keys):
-                    # (one string that isn't a time: none of them is read as one)
+                    # (one string that isn't a time: none of them is read as one, those Sagebrush can't read too)
                     keys = [_NOWHERE] * len(labels)
+                elif refused is not None:
+                    raise refused
             elif present and all(is_time(v) or isinstance(v, date) for v in present):
                 keys = [NAT_INT if is_missing(v) else _time_key(v) for v in labels]
             elif not present and any(v is NaT for v in labels):

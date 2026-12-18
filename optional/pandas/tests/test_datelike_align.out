@@ -19518,3 +19518,483 @@
 ([nan, nan], 'float64')
 == foreign-word/series-dict/' nat'
 ([nan, nan], 'float64')
+== parser-word/series-series/'2024Q1'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024Q1'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024Q1'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024Q1'", "'x1'"])
+== parser-word/series-series/'2024q1'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024q1'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024q1'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024q1'", "'x1'"])
+== parser-word/series-series/'2024-Q1'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-Q1'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-Q1'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-Q1'", "'x1'"])
+== parser-word/series-series/'2024-q1'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-q1'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-q1'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-q1'", "'x1'"])
+== parser-word/series-series/'1Q2024'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1Q2024'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1Q2024'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1Q2024'", "'x1'"])
+== parser-word/series-series/'1q2024'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1q2024'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1q2024'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1q2024'", "'x1'"])
+== parser-word/series-series/'1Q24'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1Q24'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1Q24'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1Q24'", "'x1'"])
+== parser-word/series-series/'1q24'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1q24'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1q24'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1q24'", "'x1'"])
+== parser-word/series-series/'24Q1'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'24Q1'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'24Q1'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'24Q1'", "'x1'"])
+== parser-word/series-series/'24q1'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'24q1'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'24q1'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'24q1'", "'x1'"])
+== parser-word/series-series/'1Q-2024'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1Q-2024'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1Q-2024'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1Q-2024'", "'x1'"])
+== parser-word/series-series/'1q-24'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1q-24'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1q-24'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1q-24'", "'x1'"])
+== parser-word/series-series/'2024Q2'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024Q2'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024Q2'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024Q2'", "'x1'"])
+== parser-word/series-series/'2024Q3'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024Q3'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024Q3'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024Q3'", "'x1'"])
+== parser-word/series-series/'2024Q4'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024Q4'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024Q4'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024Q4'", "'x1'"])
+== parser-word/series-series/'12a'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'12a'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'12a'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'12a'", "'x1'"])
+== parser-word/series-series/'12p'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'12p'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'12p'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'12p'", "'x1'"])
+== parser-word/series-series/'12a.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'12a.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'12a.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'12a.m.'", "'x1'"])
+== parser-word/series-series/'3 p.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'3 p.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'3 p.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'3 p.m.'", "'x1'"])
+== parser-word/series-series/'12:00P'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'12:00P'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'12:00P'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'12:00P'", "'x1'"])
+== parser-word/series-series/'1:15 p'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1:15 p'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1:15 p'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1:15 p'", "'x1'"])
+== parser-word/series-series/'1:30:00 a.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1:30:00 a.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1:30:00 a.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1:30:00 a.m.'", "'x1'"])
+== parser-word/series-series/'1hour'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1hour'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1hour'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1hour'", "'x1'"])
+== parser-word/series-series/'1minute'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1minute'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1minute'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1minute'", "'x1'"])
+== parser-word/series-series/'1second'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'1second'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'1second'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'1second'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 a'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 a'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 a'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 a'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 P'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 P'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 P'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 P'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1a.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1a.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1a.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1a.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1p.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1p.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1p.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1p.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1:30 a.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1:30 a.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1:30 a.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1:30 a.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1:30 p.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1:30 p.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1:30 p.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1:30 p.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 12 a.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 12 a.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 12 a.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 12 a.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 12 p.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 12 p.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 12 p.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 12 p.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1a'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1a'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1a'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1a'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1p'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1p'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1p'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1p'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1A'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1A'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1A'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1A'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1P'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1P'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1P'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1P'", "'x1'"])
+== parser-word/series-series/'2024-01-01 12a'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 12a'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 12a'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 12a'", "'x1'"])
+== parser-word/series-series/'2024-01-01 12p'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 12p'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 12p'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 12p'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 p.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 p.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 p.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 p.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 a.m.'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 a.m.'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 a.m.'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 a.m.'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 hour 2 minutes 3 seconds'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 hour 2 minutes 3 seconds'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 hour 2 minutes 3 seconds'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 hour 2 minutes 3 seconds'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 hour'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 hour'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 hour'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 hour'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 HOURS'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 HOURS'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 HOURS'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 HOURS'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1hour'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1hour'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1hour'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1hour'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1hours'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1hours'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1hours'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1hours'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1Hour'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1Hour'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1Hour'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1Hour'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1hOuRs'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1hOuRs'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1hOuRs'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1hOuRs'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1minute'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1minute'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1minute'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1minute'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1minutes'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1minutes'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1minutes'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1minutes'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1second'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1second'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1second'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1second'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1seconds'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1seconds'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1seconds'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1seconds'", "'x1'"])
+== parser-word/series-series/'2024-01-01 1 hours'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'2024-01-01 1 hours'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'2024-01-01 1 hours'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 hours'", "'x1'"])
+== never-a-time/series-series/'item1'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'item1'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'item1'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'item1'"])
+== never-a-time/series-series/'junk'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'junk'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'junk'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'junk'"])
+== never-a-time/series-series/'junk1'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'junk1'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'junk1'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'junk1'"])
+== never-a-time/series-series/'x1'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'x1'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'x1'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'x1'"])
+== never-a-time/series-series/'x'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'x'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'x'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'x'"])
+== never-a-time/series-series/'v2'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'v2'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'v2'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'v2'"])
+== never-a-time/series-series/'abc'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'abc'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'abc'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'abc'"])
+== never-a-time/series-series/'item 2024'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'item 2024'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'item 2024'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'item 2024'"])
+== never-a-time/series-series/'2024-01-01 junk'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'2024-01-01 junk'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'2024-01-01 junk'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 junk'"])
+== never-a-time/series-series/'2024Q1 item'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'2024Q1 item'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'2024Q1 item'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024Q1 item'"])
+== never-a-time/series-series/'12 a.m. junk'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'12 a.m. junk'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'12 a.m. junk'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'12 a.m. junk'"])
+== never-a-time/series-series/'1hour x'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'1hour x'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'1hour x'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'1hour x'"])
+== never-a-time/series-series/'Jan 1 2024 foo'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'Jan 1 2024 foo'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'Jan 1 2024 foo'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'Jan 1 2024 foo'"])
+== never-a-time/series-series/'None'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'None'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'None'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'None'"])
+== never-a-time/series-series/'null'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'null'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'null'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'null'"])
+== never-a-time/series-series/'NA'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'NA'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'NA'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'NA'"])
+== never-a-time/series-series/'Nan'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'Nan'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'Nan'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'Nan'"])
+== never-a-time/series-series/'tomorrow'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'tomorrow'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'tomorrow'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'tomorrow'"])
+== never-a-time/series-series/'yesterday'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'yesterday'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'yesterday'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'yesterday'"])
+== never-a-time/series-series/'noon'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'noon'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'noon'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'noon'"])
+== never-a-time/series-series/'midnight'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'midnight'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'midnight'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'midnight'"])
+== never-a-time/series-series/'1 day'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'1 day'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'1 day'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'1 day'"])
+== never-a-time/series-series/'2024-01-01 1 day'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'2024-01-01 1 day'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'2024-01-01 1 day'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 day'"])
+== never-a-time/series-series/'1 week'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'1 week'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'1 week'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'1 week'"])
+== never-a-time/series-series/'1 year'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'1 year'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'1 year'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'1 year'"])
+== never-a-time/series-series/'2024 EST'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'2024 EST'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'2024 EST'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024 EST'"])
+== never-a-time/series-series/'2024-01-01 12:00 EST'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'2024-01-01 12:00 EST'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'2024-01-01 12:00 EST'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 12:00 EST'"])

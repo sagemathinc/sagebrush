@@ -330,3 +330,36 @@ def equal_day_grid():
 
 
 equal_day_grid()
+
+
+def parser_words_grid():
+    # strings pandas reads as times with a word of its parser's (#15967 Codex HOLD at 070a4889): quarters, am/pm and
+    # hour, minute and second words, which Sagebrush doesn't read and refuses (test_unsupported.py's
+    # align.str-target-quarter and the others), here beside a string with a word no time holds ('junk1', 'item1'),
+    # when pandas reads none of the target's strings as times; and the words no time holds beside a date string
+    quarters = ["2024Q1", "2024q1", "2024-Q1", "2024-q1", "1Q2024", "1q2024", "1Q24", "1q24", "24Q1", "24q1", "1Q-2024",
+                "1q-24", "2024Q2", "2024Q3", "2024Q4"]
+    alone = ["12a", "12p", "12a.m.", "3 p.m.", "12:00P", "1:15 p", "1:30:00 a.m.", "1hour", "1minute", "1second"]
+    ampm = ["2024-01-01 " + x for x in ["1 a", "1 P", "1a.m.", "1p.m.", "1:30 a.m.", "1:30 p.m.", "12 a.m.", "12 p.m.",
+                                        "1a", "1p", "1A", "1P", "12a", "12p", "1 p.m.", "1 a.m."]]
+    units = ["2024-01-01 " + x for x in ["1 hour 2 minutes 3 seconds", "1 hour", "1 HOURS", "1hour", "1hours",
+                                         "1Hour", "1hOuRs", "1minute", "1minutes", "1second", "1seconds", "1 hours"]]
+    on_time = pd.Series([7], index=pd.DatetimeIndex(["2024-01-01"]))
+    for st in quarters + alone + ampm + units:
+        case("parser-word/series-series/%r-junk1" % st, lambda st=st: out(pd.Series(on_time, index=[st, "junk1"])))
+        case("parser-word/series-dict/item1-%r" % st,
+             lambda st=st: out(pd.Series({pd.Timestamp("2024-01-01"): 7}, index=["item1", st, "2024-01-01"])))
+        case("parser-word/frame-series-float/%r-x1" % st,
+             lambda st=st: frame_of(pd.DataFrame({"x": on_time}, index=["2024-01-01", st, "x1"], dtype=float)))
+    for st in ["item1", "junk", "junk1", "x1", "x", "v2", "abc", "item 2024", "2024-01-01 junk", "2024Q1 item",
+               "12 a.m. junk", "1hour x", "Jan 1 2024 foo", "None", "null", "NA", "Nan", "tomorrow", "yesterday", "noon",
+               "midnight", "1 day", "2024-01-01 1 day", "1 week", "1 year", "2024 EST", "2024-01-01 12:00 EST"]:
+        case("never-a-time/series-series/%r" % st, lambda st=st: out(pd.Series(on_time, index=["2024-01-01", st])))
+        case("never-a-time/series-dict/%r" % st,
+             lambda st=st: out(pd.Series({pd.Timestamp("2024-01-01"): 7}, index=[st, "2024-01-01"])))
+        case("never-a-time/frame-dict-float/%r" % st,
+             lambda st=st: frame_of(pd.DataFrame({"x": {pd.Timestamp("2024-01-01"): 7}}, index=["2024-01-01", st],
+                                                 dtype=float)))
+
+
+parser_words_grid()

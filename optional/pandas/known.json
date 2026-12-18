@@ -1782,6 +1782,26 @@
       "reason": "#15967: as align.str-target-month-name: pandas reads '2024-01' as 2024-01-01 (Series(s, index=['2024-01-01', '2024-01']) gives [1, 1]); Sagebrush's parser doesn't read a year and month alone yet, so the alignment refuses rather than match nothing"
     },
     {
+      "case": "align.str-target-quarter",
+      "message": "pandas: reading the time '2024Q1' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex HOLD at 070a4889): as align.str-target-month-name: pandas reads a quarter ('2024Q1', '2024q1', '2024-Q1', '1Q2024', '1Q24', '24Q1', '1Q-2024', ...) as its first day (Series(s, index=['2024-01-01', '2024Q1']) gives [1, 1]); Sagebrush's parser doesn't read quarters, and 'q' is a word of pandas' parser, not one in _pd_series._NEVER (the words no time pandas reads holds, measured on the oracle), so the alignment refuses rather than match nothing; test_unsupported's align.str-target-parser-words-refused checks all 53 of the HOLD's strings refuse"
+    },
+    {
+      "case": "align.str-target-am-pm",
+      "message": "pandas: reading the time '2024-01-01 12 a.m.' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex HOLD at 070a4889): as align.str-target-quarter: pandas reads a time with am/pm ('12a', '3 p.m.', '12:00P', '1:30:00 a.m.', '2024-01-01 12 a.m.', ...; Series(s, index=['2024-01-01', '2024-01-01 12 a.m.']) gives [1, 1]); Sagebrush's parser doesn't read am/pm, 'a', 'p', 'am', 'pm' and 'm' aren't words in _pd_series._NEVER, so it refuses"
+    },
+    {
+      "case": "align.str-target-hour-word",
+      "message": "pandas: reading the time '2024-01-01 1hour' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex HOLD at 070a4889): as align.str-target-quarter: pandas (dateutil) reads hour, minute and second words ('1hour', '1minute', '2024-01-01 1 hour 2 minutes 3 seconds', ...) as a time of day (Series(s, index=['2024-01-01', '2024-01-01 1hour']) with s at 01:00 finds it); Sagebrush's parser doesn't read them and they aren't words in _pd_series._NEVER, so it refuses"
+    },
+    {
+      "case": "align.str-target-word-alone",
+      "message": "pandas: reading the time 'today' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex HOLD at 070a4889): a string with no digit that Sagebrush's parser rejects is no time only with a word in _pd_series._NEVER; pandas reads 'today', 'now' and a month name alone ('Jan') as times (Series(s, index=['2024-01-01', 'today']) gives [1, nan]), so these refuse rather than match nothing"
+    },
+    {
       "case": "setting.layout-deep-copy",
       "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
       "reason": "a deep copy of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"
