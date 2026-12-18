@@ -119,12 +119,27 @@ for (const [name, body] of Object.entries(CASES)) {
     ["\\order{x^2}", "\\mathcal{O}\\left(x^2\\right)"],
     ["\\vb{v} \\vb*{\\alpha}", "\\mathbf{v} \\boldsymbol{\\alpha}"],
     ["\\operatorname{\\uppercase{ii\\relax}}", "\\operatorname{II}"],
-    ["\\mathcal \\mathbb N_+", "\\mathbb N_+"],
+    ["\\mathcal \\mathbb N_+", "N_+"],
+    ["\\pdv*{f}{x}{y}", "\\partial^{2} f/\\partial x \\partial y"],
+    ["\\comm*{A}{B}+\\acomm*{A}{B}+\\order*{x}", "[A,B]+\\{A,B\\}+\\mathcal{O}(x)"],
+    ["\\expval*{a}", "\\langle a\\rangle "],
+    ["\\mel*{u}{O}{v}", "\\langle u|O|v\\rangle "],
+    ["\\va{v}+\\va*{v}", "\\vec{\\mathbf{v}}+\\vec{\\boldsymbol{v}}"],
+    ["\\dv[\\abs{n}]{f}{x}", "\\frac{\\mathrm{d}^{\\left\\lvert n\\right\\rvert } f}{\\mathrm{d} {x}^{\\left\\lvert n\\right\\rvert }}"],
+    ["\\dv{f}{x}(a+b)", "\\frac{\\mathrm{d} f}{\\mathrm{d} {x}}"],
+    ["\\nicefrac[]{1}{2}_i", "{{}^{1}\\!/{}_{2}}_i"],
   ];
   const bad = rows.filter(([a, b]) => F(a) !== b).map(([a, b]) => [a, F(a), b]);
   check(!bad.length, "fix(): the physics package's commands, \\uppercase of letters and an alphabet inside another, as TeX Live draws them", bad);
   // (not a command, or the document's own: left as written)
   check(F("a\\\\dv{x}") === "a\\\\dv{x}" && mathfix.fix("\\abs{x}", { "\\abs": "|#1|" }) === "\\abs{x}" && F("\\uppercase{\\foo}") === "\\uppercase{\\foo}", "fix(): the letters after a \\\\, a document's own \\abs, \\uppercase of a command: as written", [F("a\\\\dv{x}"), mathfix.fix("\\abs{x}", { "\\abs": "|#1|" })]);
+  // (Codex on #18132, round 1: bounded nesting; a document's own alphabet command; siunitx's braced \qty)
+  let thrown = null, deep;
+  try { deep = mathfix.fix("\\dyad{".repeat(25) + "x" + "}".repeat(25)); mathfix.fix("\\qty(".repeat(3000) + "x" + ")".repeat(3000)); } catch (e) { thrown = String(e); }
+  check(thrown === null && deep.length < 1 << 17, "fix(): nested \\dyad and \\qty( bounded (depth and length), never a RangeError", thrown ?? deep.length);
+  check(mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "\\operatorname{avg}" }) === "\\mathscr \\mathbb N", "fix(): an alphabet the document defines (\\DeclareMathOperator{\\mathscr}) is its own", mathfix.fix("\\mathscr \\mathbb N", { "\\mathscr": "x" }));
+  check(F("\\qty{5}{m}") === "\\qty{5}{m}" && F("\\qty(x)") === "\\left(x\\right)", "fix(): a braced \\qty (siunitx's quantity) left as written; physics' \\qty(..) rewritten", F("\\qty{5}{m}"));
+  check(F("\\textsc{if \\ensuremath{x^2}}") === "\\textsc{if $x^2$}", "fix(): \\textsc's argument is text: an \\ensuremath in it made $...$", F("\\textsc{if \\ensuremath{x^2}}"));
   check(declaresMath("$\\dv{f}{x}$") && declaresMath("\\textsc{a}") && declaresMath("$\\nicefrac{1}{2}$"), "declaresMath: the physics package's commands, \\textsc and \\nicefrac fetch the chunk early", 0);
 }
 

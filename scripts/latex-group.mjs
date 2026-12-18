@@ -199,7 +199,9 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  7,243 / 2,844: Dec 18, the physics package's commands, \textsc, \nicefrac, \uppercase of letters and an alphabet
   //  in another (latex-math PR 2): 7,179 / 2,780 measured + 64)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 7243, gzip: 2844 },
+  //  7,571 / 2,976: Dec 18, Codex round 1 on #18132 (bounded nesting, a document's own alphabet, siunitx's \qty{..},
+  //  the starred forms): 7,507 / 2,912 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 7571, gzip: 2976 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

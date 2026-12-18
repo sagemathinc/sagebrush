@@ -31,16 +31,14 @@ export const MACROS = {
   "\\addlinespace": "",
   // (small capitals: the text, in KaTeX's text font, which has none)
   "\\textsc": "\\text{#1}",
-  // (nicefrac's and units' slanted fraction)
-  "\\nicefrac": "{}^{#1}\\!/{}_{#2}",
   // (the physics package's operators and its \grad and \curl; its \div and \Re/\Im are LaTeX's own symbols too and
   //  stay LaTeX's)
   "\\tr": "\\operatorname{tr}",
   "\\Tr": "\\operatorname{Tr}",
   "\\rank": "\\operatorname{rank}",
   "\\erf": "\\operatorname{erf}",
-  "\\grad": "\\nabla",
-  "\\curl": "\\nabla\\times",
+  "\\grad": "\\boldsymbol{\\nabla}",
+  "\\curl": "\\boldsymbol{\\nabla}\\times",
 };
 
 // (the end of a balanced {...} starting at i (s[i] === "{"), or -1)
@@ -100,7 +98,7 @@ export function colspec(spec) {
 }
 
 // (text-mode commands whose argument is text, where \ensuremath{x} is $x$)
-const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|textup|textmd|emph|hbox|intertext|shortintertext)(?![A-Za-z@])\s*\{/g;
+const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textsc|textnormal|textup|textmd|emph|hbox|intertext|shortintertext)(?![A-Za-z@])\s*\{/g;
 
 // (a command's arguments read from src at i: an optional *, an optional [..], then up to `most` braced arguments;
 //  null when fewer than `least` follow)
@@ -142,8 +140,12 @@ const LEFT = { "(": "\\left(", "[": "\\left[", "|": "\\left|", "{": "\\left\\{" 
 // [n] the order, one argument an operator, a third (\pdv) a mixed one, * inline), \dd, \comm and \acomm, \abs and
 // \norm (* without growing delimiters), \expval/\ev, \mel, \qty, \order, \vb/\va/\vu, \ketbra/\dyad; and \uppercase
 // of letters. Only a command (not the letters after a \\) and only one the document doesn't define.
-const PHYS = /\\(dv|pdv|dd|comm|acomm|abs|norm|expval|ev|mel|qty|order|vb|va|vu|ketbra|dyad|uppercase)(?![A-Za-z@])/g;
-function physics(src, own) {
+const PHYS = /\\(dv|pdv|dd|comm|acomm|abs|norm|expval|ev|mel|qty|order|vb|va|vu|ketbra|dyad|uppercase|nicefrac)(?![A-Za-z@])/g;
+/** How deep the physics rewrites nest, and how long their result may grow: beyond either, the rest is left as written
+ * (KaTeX and check say it), never an unbounded string or stack. */
+export const PHYS_DEPTH = 8, PHYS_MAX = 1 << 16;
+function physics(src, own, depth = 0) {
+  if (depth > PHYS_DEPTH) return src;
   // (a regex of its own per call: an argument is rewritten by a call within this one)
   const re = new RegExp(PHYS.source, "g");
   if (!re.test(src)) return src;
@@ -153,53 +155,72 @@ function physics(src, own) {
     const name = m[1], after = m.index + m[0].length;
     if (!cs(src, m.index) || own(name)) continue;
     let rep = null, end = after;
-    const fx = (t) => physics(t, own);
+    // (an argument rewritten in turn; one whose rewrite would pass PHYS_MAX stays as written)
+    const fx = (t) => { const r = physics(t, own, depth + 1); return r.length > PHYS_MAX ? t : r; };
+    // (a delimiter pair: growing, or fixed-size for the starred form)
+    const pair = (star, l, r, body) => (star ? l + body + r : "\\left" + l + body + "\\right" + r);
     if (name === "dv" || name === "pdv") {
       const r = args(src, after, 1, name === "pdv" ? 3 : 2);
       if (r) {
-        const d = name === "dv" ? "\\mathrm{d}" : "\\partial", n = r.opt ? "^{" + r.opt + "}" : "", [f, x, y] = r.args.map(fx);
-        if (r.args.length === 3) rep = "\\frac{" + d + "^{2} " + f + "}{" + d + " " + x + " " + d + " " + y + "}";
-        // (the variable braced, so its power is the variable's: \\dv[2]{f}{x_1} is d^2 f / d x_1^2)
+        const d = name === "dv" ? "\\mathrm{d}" : "\\partial", n = r.opt ? "^{" + fx(r.opt) + "}" : "", [f, x, y] = r.args.map(fx);
+        if (r.args.length === 3) rep = r.star ? d + "^{2} " + f + "/" + d + " " + x + " " + d + " " + y : "\\frac{" + d + "^{2} " + f + "}{" + d + " " + x + " " + d + " " + y + "}";
+        // (the variable braced, so its power is the variable's: \dv[2]{f}{x_1} is d^2 f / d x_1^2)
         else if (r.star) rep = r.args.length === 1 ? d + n + "/" + d + " {" + f + "}" + n : d + n + " " + f + "/" + d + " {" + x + "}" + n;
         else rep = r.args.length === 1 ? "\\frac{" + d + n + "}{" + d + " {" + f + "}" + n + "}" : "\\frac{" + d + n + " " + f + "}{" + d + " {" + x + "}" + n + "}";
         end = r.end;
+        // (a derivative with its function given takes a following (..) as its own: TeX Live draws the derivative only)
+        if (r.args.length >= 2) { const p = delimited(src, end); if (p && p.o === "(") end = p.end; }
       }
     } else if (name === "dd") {
       const r = args(src, after, 0, 1, false);
-      if (r) { rep = "\\mathop{}\\!\\mathrm{d}" + (r.opt ? "^{" + r.opt + "}" : "") + (r.args.length ? "{" + fx(r.args[0]) + "}" : ""); end = r.end; }
+      if (r) { rep = "\\mathop{}\\!\\mathrm{d}" + (r.opt ? "^{" + fx(r.opt) + "}" : "") + (r.args.length ? "{" + fx(r.args[0]) + "}" : ""); end = r.end; }
     } else if (name === "comm" || name === "acomm") {
-      const r = args(src, after, 2, 2, false, false);
-      if (r) { const [a, b] = r.args.map(fx); rep = name === "comm" ? "\\left[" + a + "," + b + "\\right]" : "\\left\\{" + a + "," + b + "\\right\\}"; end = r.end; }
+      const r = args(src, after, 2, 2, true, false);
+      if (r) { const [a, b] = r.args.map(fx); rep = name === "comm" ? pair(r.star, "[", "]", a + "," + b) : pair(r.star, "\\{", "\\}", a + "," + b); end = r.end; }
     } else if (name === "abs" || name === "norm") {
       const r = args(src, after, 1, 1, true, false);
-      if (r) { const [l, rr] = name === "abs" ? ["\\lvert ", "\\rvert "] : ["\\lVert ", "\\rVert "]; const a = fx(r.args[0]); rep = r.star ? l + a + rr : "\\left" + l + a + "\\right" + rr; end = r.end; }
+      if (r) { const [l, rr] = name === "abs" ? ["\\lvert ", "\\rvert "] : ["\\lVert ", "\\rVert "]; rep = pair(r.star, l, rr, fx(r.args[0])); end = r.end; }
     } else if (name === "expval" || name === "ev") {
       const r = args(src, after, 1, 2, true, false);
-      if (r) { const [a, p] = r.args.map(fx); rep = r.args.length === 1 ? "\\left\\langle " + a + "\\right\\rangle " : "\\left\\langle " + p + "\\middle|" + a + "\\middle|" + p + "\\right\\rangle "; end = r.end; }
+      if (r) {
+        const [a, p] = r.args.map(fx), bar = r.star ? "|" : "\\middle|";
+        rep = r.args.length === 1 ? pair(r.star, "\\langle ", "\\rangle ", a) : pair(r.star, "\\langle ", "\\rangle ", p + bar + a + bar + p);
+        end = r.end;
+      }
     } else if (name === "mel") {
       const r = args(src, after, 3, 3, true, false);
-      if (r) { const [a, o, b] = r.args.map(fx); rep = "\\left\\langle " + a + "\\middle|" + o + "\\middle|" + b + "\\right\\rangle "; end = r.end; }
+      if (r) { const [a, o, b] = r.args.map(fx), bar = r.star ? "|" : "\\middle|"; rep = pair(r.star, "\\langle ", "\\rangle ", a + bar + o + bar + b); end = r.end; }
     } else if (name === "ketbra" || name === "dyad") {
       const r = args(src, after, 1, 2, true, false);
-      if (r) { const [a, b] = r.args.map(fx); rep = "\\left|" + a + "\\right\\rangle\\!\\left\\langle " + (b ?? a) + "\\right|"; end = r.end; }
+      if (r) { const [a, b] = r.args.map(fx); rep = pair(r.star, "|", "\\rangle ", a) + "\\!" + pair(r.star, "\\langle ", "|", b ?? a); end = r.end; }
     } else if (name === "qty") {
+      // (only physics' own delimiters: \qty(..), [..], |..|; a braced \qty is also siunitx's quantity, \qty{5}{m}, so it
+      //  is left as written)
       const r = delimited(src, after);
-      if (r) { rep = LEFT[r.o] + fx(r.body) + RIGHT[r.c]; end = r.end; }
+      if (r && r.o !== "{") { rep = LEFT[r.o] + fx(r.body) + RIGHT[r.c]; end = r.end; }
     } else if (name === "order") {
-      const r = args(src, after, 1, 1, false, false);
-      if (r) { rep = "\\mathcal{O}\\left(" + fx(r.args[0]) + "\\right)"; end = r.end; }
-    } else if (name === "vb" || name === "va" || name === "vu") {
       const r = args(src, after, 1, 1, true, false);
-      if (r) { const a = fx(r.args[0]); rep = name === "vb" ? (r.star ? "\\boldsymbol{" + a + "}" : "\\mathbf{" + a + "}") : name === "va" ? "\\vec{" + (r.star ? a : "\\mathrm{" + a + "}") + "}" : "\\hat{" + (r.star ? "\\boldsymbol{" + a + "}" : "\\mathbf{" + a + "}") + "}"; end = r.end; }
+      if (r) { rep = "\\mathcal{O}" + pair(r.star, "(", ")", fx(r.args[0])); end = r.end; }
+    } else if (name === "vb" || name === "va" || name === "vu") {
+      // (physics' vectors: bold upright, or bold italic starred; \va an arrow over it, \vu a hat)
+      const r = args(src, after, 1, 1, true, false);
+      if (r) { const a = fx(r.args[0]), b = r.star ? "\\boldsymbol{" + a + "}" : "\\mathbf{" + a + "}"; rep = name === "vb" ? b : name === "va" ? "\\vec{" + b + "}" : "\\hat{" + b + "}"; end = r.end; }
     } else if (name === "uppercase") {
       // (TeX's \uppercase of plain letters and digits, a \relax in them dropped: \uppercase{ii\relax} is II)
       const r = args(src, after, 1, 1, false, false);
       if (r && /^[A-Za-z0-9 ]*(\\relax\s*)?$/.test(r.args[0])) { rep = r.args[0].replace(/\\relax\s*$/, "").toUpperCase(); end = r.end; }
+    } else if (name === "nicefrac") {
+      // (nicefrac's slanted a/b, its optional font argument read and dropped; braced, so a script after it is the
+      //  fraction's)
+      const r = args(src, after, 2, 2, false, true);
+      if (r) { const [a, b] = r.args.map(fx); rep = "{{}^{" + a + "}\\!/{}_{" + b + "}}"; end = r.end; }
     }
     if (rep === null) continue;
     out += src.slice(at, m.index) + rep;
     at = end;
     re.lastIndex = end;
+    // (bounded: a result past PHYS_MAX leaves the whole formula as written)
+    if (out.length > PHYS_MAX) return src;
   }
   return out + src.slice(at);
 }
@@ -209,8 +230,9 @@ function physics(src, own) {
 export function fix(src, macros = {}) {
   const own = (name) => Object.hasOwn(macros, "\\" + name);
   src = physics(src, own);
-  // (a math alphabet given another as its argument, \mathcal\mathbb N: TeX Live draws the inner one's N)
-  if (src.includes("\\math")) src = src.replace(/\\math(?:cal|bb|frak|scr|bf|rm|it|sf|tt)(?![A-Za-z@])\s*(?=\\math(?:cal|bb|frak|scr|bf|rm|it|sf|tt|bbm|ds)(?![A-Za-z@]))/g, (m, at, s) => (cs(s, at) ? "" : m));
+  // (a math alphabet given another as its argument, \\mathcal\\mathbb N: TeX Live draws neither, an ordinary N; only when
+  //  the document defines neither name)
+  if (src.includes("\\math")) src = src.replace(/\\(math(?:cal|bb|frak|scr|bf|rm|it|sf|tt))(?![A-Za-z@])\s*\\(math(?:cal|bb|frak|scr|bf|rm|it|sf|tt|bbm|ds))(?![A-Za-z@])\s*/g, (m, a, b, at, s) => (!cs(s, at) || own(a) || own(b) ? m : ""));
   // (booktabs: a rule's [width] dropped, as \hline takes none; \addlinespace[w]: none; \cmidrule[w](trim){a-b}, a
   //  partial rule: none (\\relax, so a [ after it is the row's text, not a row spacing). Only a command, not the letters after a \\, and not one the document defines)
   if (src.includes("rule") || src.includes("addlinespace")) {
