@@ -70,3 +70,21 @@ for name, grid in [("[[AQ,1],[1,1]]", [[AQ, 1], [1, 1]]), ("[[A5r,1],[1,1]]", [[
 A2 = matrix(ZZ, 2, [1, 2, 3, 4]); B2 = matrix(ZZ, 1, 2, [5, 6]); C3 = matrix(ZZ, 1, 3, [7, 8, 9])
 for sd in [False, True]:
     show("block_matrix([[A2,1],[B2,C3]], subdivide=%s)" % sd, lambda: block_matrix([[A2, 1], [B2, C3]], subdivide=sd))
+
+# A matrix block that disagrees with its block column or row is refused before sizes are inferred (with subdivisions);
+# without them each block row is built by itself, from the inferred sizes when there are any.
+print("-- matrix blocks checked first; rows built by themselves")
+A22 = matrix(QQ, 2, 2); A13 = matrix(QQ, 1, 3); A12 = matrix(QQ, 1, 2); A21 = matrix(QQ, 2, 1)
+for name, grid in [("[[A22,0],[A13,0]]", [[A22, 0], [A13, 0]]), ("[[A22,0],[A22,0]]", [[A22, 0], [A22, 0]]), ("[[A22,1],[A13,0]]", [[A22, 1], [A13, 0]]),
+                   ("[[A22,A12],[0,0]]", [[A22, A12], [0, 0]]), ("[[A22,A13],[0,0]]", [[A22, A13], [0, 0]]), ("[[A22,0],[A12,A13]]", [[A22, 0], [A12, A13]]),
+                   ("[[A22,A21],[A13,0]]", [[A22, A21], [A13, 0]]), ("[[A22,0],[0,A13],[A12,0]]", [[A22, 0], [0, A13], [A12, 0]]), ("[[0,A22],[0,A13]]", [[0, A22], [0, A13]])]:
+    for sd in [True, False]:
+        show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
+A11 = matrix(QQ, 1, 1)
+for name, grid in [("[[A22,0],[1,A13]]", [[A22, 0], [1, A13]]), ("[[A22,0],[2,A12]]", [[A22, 0], [2, A12]]), ("[[A22,0,0],[A11,0,A12]]", [[A22, 0, 0], [A11, 0, A12]]),
+                   ("[[A22,0],[1,1],[A12,A13]]", [[A22, 0], [1, 1], [A12, A13]]), ("[[A22,1],[0,A13]]", [[A22, 1], [0, A13]]), ("[[A21,0],[A13,0]]", [[A21, 0], [A13, 0]]),
+                   ("[[A22,0,0],[A11,A12,A13]]", [[A22, 0, 0], [A11, A12, A13]]), ("[[A22,0,0],[A12,A12,A12]]", [[A22, 0, 0], [A12, A12, A12]]),
+                   ("[[A22,0],[A13,A12]]", [[A22, 0], [A13, A12]]), ("[[A22,A21],[A13,A11]]", [[A22, A21], [A13, A11]]), ("[[A22,0],[A13,A11]]", [[A22, 0], [A13, A11]]),
+                   ("[[A22,1,0],[A12,A12,A12]]", [[A22, 1, 0], [A12, A12, A12]])]:
+    for sd in [True, False]:
+        show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
