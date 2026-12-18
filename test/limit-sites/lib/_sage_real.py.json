@@ -154,6 +154,11 @@
   "owner": "Sage kernel",
   "reason": "fail-closed Ziv check of log_gamma's principal branch at a negative real: a real part whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
  },
+ "lib/_sage_real.py :: _nearest_double :: raise NotImplementedError(\"%s of a number beyond the range of doubles is not available in sagebrush yet\" % what) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "CC's numbers are doubles: a part that a double can't hold at 53 bits (past 2^1024, or a subnormal that would lose bits) is refused, not rounded off; Sage's CC holds it (MPFR's exponents): an unsupported range, not a cap"
+ },
  "lib/_sage_real.py :: _real_complex_pow :: if _cpow_scale(a, b) >= _CPOW_SCALE_MAX: #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",

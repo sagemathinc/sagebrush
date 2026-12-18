@@ -3261,8 +3261,10 @@ list.$jsBase = ListLayout;
 tupleType.$jsBase = TupleLayout;
 method(list, "__init__", (a: any[], it: any = undefined) => {
   const items = it === undefined ? [] : O.toArray(it);
-  a.length = 0;
-  for (const v of items) a.push(v);
+  // The source is already a private copy, even for a.__init__(a). Size the backing store
+  // once: growing from empty by push reserves 17 slots even for a two-element Magma sequence.
+  a.length = items.length;
+  for (let i = 0; i < items.length; i++) a[i] = items[i];
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
@@ -5339,12 +5341,10 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
 }
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
-// (bytes' and bytearray's own buffer methods, as CPython 3.12+'s: a view of the object's own storage, so a subclass's
-// __buffer__ may call super().__buffer__(flags); bytearray's release releases the view (its views not counted as exports
+// (bytes' and bytearray's own __buffer__ are memoryview.ts's: a view of the object's own storage, made there without
+// the type's __buffer__. bytearray's release releases the view (its views not counted as exports
 // (design/python-deviations.md). The runtime reads a builtin's storage directly: only a class statement's own
 // __buffer__ is a Python-level exporter, pyExporter)
-method(bytesType, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
-method(bytearray, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
 // (a view released, as bytearray_releasebuffer ends the export: the memoryview its own __buffer__ gave is released, so it
 // compares unequal and refuses use after, as CPython's)
 method(bytearray, "__release_buffer__", (_b: any, view: any) => {

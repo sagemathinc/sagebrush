@@ -1,0 +1,44 @@
+symbolic | arg(a)
+negative integer | pi
+positive integer | 0
+zero | 0
+1 + I | 1/4*pi
+I | 1/2*pi
+-I | -1/2*pi
+1 + I*sqrt(3) | arg(I*sqrt(3) + 1)
+negative rational | pi
+positive rational | 0
+float | 0.000000000000000
+negative float | 3.14159265358979
+CC | 0.785398163397448
+negative zero | 3.14159265358979
+RDF negative zero | 0.0
+CC -1 - 0.0*I | -3.14159265358979
+RDF negative | 3.141592653589793
+RealField(100) negative zero | 3.1415926535897932384626433833
+pi | arg(pi)
+-pi | arg(-pi)
+sqrt(2) - 2 | arg(sqrt(2) - 2)
+e^I | arg(e^I)
+subs | pi
+n | 1.10714871779409
+latex | {\rm arg}\left(a\right)
+type | Expression
+RDF parent | True
+RealField(100) NaN | NaN
+RealField(100) -oo | 3.1415926535897932384626433833
+CDF -0.0 + 0.0*I | 0.0
+CDF -0.0 - 0.0*I | 0.0
+complex -0.0 - 0.0j | 0.0
+CC 0 - 0.0*I | -0.000000000000000
+CC -0.0 + 0*I | 3.14159265358979
+CDF method | 0.0
+n of arg(pi) | 0.000000000000000
+n of arg(-pi), 100 bits | 3.1415926535897932384626433833
+product | x*arg(a) + 1
+relation | x*arg(a) == 0
+subs a | pi*x
+sum | 3/2*pi
+operator match | [arg(a), arg(x)]
+operator equal | True
+function(arg) | ()

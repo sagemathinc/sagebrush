@@ -201,8 +201,8 @@ for name in names:
                         problems.append("%s/%s: not one regular file of at most %d bytes in the archive" % (a["root"], f, MEMBER_BYTES))
                     elif got[f] != h:
                         problems.append("upstream/%s is not the archive's %s/%s" % (f, a["root"], f))
-    # (a package whose suite another per-PR runner already runs, SOURCE.json's "gate" (README.md, "One
-    # exception"): its pinned files are checked as above, and its suite runs here only when it is named)
+    # (a package whose suite another per-PR runner already runs, SOURCE.json's "gate" (README.md, "mpmath."
+    # in "Two exceptions"): its pinned files are checked as above, and its suite runs here only when it is named)
     gate = src.get("gate")
     if gate is not None and (not isinstance(gate, dict) or sorted(gate) != ["reason", "runner"] or not all(isinstance(v, str) and v for v in gate.values())):
         problems.append('SOURCE.json "gate" must be {"runner": ..., "reason": ...}')
