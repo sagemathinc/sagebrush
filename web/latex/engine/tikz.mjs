@@ -14,30 +14,10 @@
 // user space, mapped by the current affine transform at the end (an affine map takes a Bézier to a Bézier exactly).
 
 import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
-export const TIKZ_LIMITS = {
-  ITEMS: 20000,            // path segments in one picture
-  EXPAND: 10000,           // \foreach body expansions in one picture, all loops together
-  FOREACH_DEPTH: 4,        // \foreach inside \foreach
-  LEX_TEXT: 4 * 2 ** 20,   // UTF-8 bytes read in one picture, all together: its source, and each \foreach body as it is
-                           // scanned for each variable and then read
-  SCOPE_DEPTH: 32,         // a scope inside a scope
-  OPTION_TEXT: 1000000,    // options and styles applied in one picture, all together: their UTF-8 bytes, and 32 for
-                           // each list (a style naming styles many times over is work that grows with each level, not
-                           // only with the depth)
-  STYLE_DEPTH: 8,          // a .style naming another style, naming another...
-  GRID_LINES: 2000,        // lines one grid draws
-  EXPR_LEN: 400,           // characters of one math expression
-  EXPR_DEPTH: 40,          // nesting of one math expression
-  COORD_MAX: 2845275.6,    // |x|, |y| in pt (1000 m): past it, a named problem, not an SVG of that size
-  SVG_BYTES: 2 * 2 ** 20,  // the picture's SVG
-  SRC_MAX: 256 * 1024,     // a picture's source, and one \foreach body once its variables are replaced: UTF-8 bytes
-  NODES: 2000,             // nodes in one picture, labels included (each one's text typeset by KaTeX)
-  NODE_TEXT: 256 * 1024,   // UTF-8 bytes of node text typeset in one picture, all nodes together (typesetting costs far
-                           // more per byte than reading)
-  LABEL_TEXT: 8 * 1024,    // UTF-8 bytes of one line of a node's text, before it is typeset (so one render is small)
-  LABEL_HTML: 2 ** 20,     // UTF-8 bytes of the HTML of a picture's node text, all together, metered as each is made
-  TIKZSET: 64 * 1024,      // the document's \tikzset styles, all together (kept by render.mjs): UTF-8 bytes
-};
+// (the limits, the named failure and two helpers live in tikz-shared.mjs, in the main group: render.mjs uses them
+//  without this module, which is in the lazy figures' chunk; re-exported here for the tests and tools)
+import { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth } from "./tikz-shared.mjs";
+export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth };
 
 const PT_PER_CM = 72.27 / 2.54;
 const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
@@ -49,8 +29,6 @@ const BASE = {
   lime: [0.75, 1, 0], olive: [0.5, 0.5, 0], orange: [1, 0.5, 0], pink: [1, 0.75, 0.75], purple: [0.75, 0, 0.25], teal: [0, 0.5, 0.5], violet: [0.5, 0, 0.5],
 };
 
-/** A named failure: what the picture uses that the preview doesn't draw (or can't), shown in its placeholder. */
-export class TikzError extends Error { constructor(why) { super(why); this.why = why; } }
 const fail = (why) => { throw new TikzError(why); };
 
 // ------------------------------------------------------------------ the lexer: the source as tokens
@@ -89,18 +67,6 @@ function lex(src) {
     out.push({ t: "ch", v: c }); i++;
   }
   return out;
-}
-/** A string's length in UTF-8 bytes, counted (never encoded): an unpaired surrogate as U+FFFD's 3. */
-export function utf8Len(s) {
-  let n = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c < 0xdc00 && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++; }
-    else n += 3;
-  }
-  return n;
 }
 const MORE_TEXT = () => "more than " + TIKZ_LIMITS.LEX_TEXT / 2 ** 20 + " MiB of picture text read, \\foreach bodies expanded included";
 // (the end of the {group} starting at j, or -1)
@@ -459,6 +425,8 @@ class Picture {
     while (i < hi) {
       const tk = toks[i];
       if (tk.t === "ch" && tk.v === ";") { i++; continue; }
+      // (\par, a blank line in the picture or written: nothing to TikZ between its commands)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       if (tk.t !== "cs") fail(tk.t === "ch" ? "text the preview can't read in a picture: " + tk.v : "a group the preview can't read in a picture");
       const name = tk.v;
       i++;
@@ -1102,9 +1070,6 @@ const POSITIONS = { midway: 0.5, "near start": 0.25, "near end": 0.75, "very nea
 const COMPASS = { center: [0, 0], north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0], "north east": [1, 1], "north west": [-1, 1], "south east": [1, -1], "south west": [-1, -1] };
 const FONT_SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, normalsize: 1, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };
 const FONT_FAMILIES = { bfseries: "bold", bf: "bold", itshape: "italic", it: "italic", em: "italic", sffamily: "sans", sf: "sans", ttfamily: "mono", tt: "mono", rmfamily: null, rm: null, normalfont: null, upshape: null, mdseries: null };
-/** TeX's smaller fonts are drawn wider than 10pt scaled down (cmr9, cmr7, cmr5: their own design sizes): the width ratio,
- *  from the digits' widths, for a font of `f` times 10pt. KaTeX draws 10pt scaled, so its widths are the narrower ones. */
-export function designWidth(f) { return f >= 1 ? 1 : f >= 0.9 ? 1.028 : f >= 0.8 ? 1.063 : f >= 0.7 ? 1.163 : f >= 0.6 ? 1.25 : 1.39; }
 function fontOf(v) {
   const out = {};
   const rest = v.replace(/\\([A-Za-z]+)/g, (_, n) => {
@@ -1415,7 +1380,7 @@ export function renderTikz(src, opts, R) {
     html = P.svg();
   } catch (e) {
     // (anything else, a RangeError of a string or the stack among them: this picture's placeholder, not the document's end)
-    if (e instanceof TikzError) throw e;
+    if (isTikzError(e)) throw e;
     throw new TikzError("a picture the preview couldn't draw (" + (e instanceof RangeError ? "too large" : "an internal error") + ")");
   }
   if (html === null) throw new TikzError("an empty picture");

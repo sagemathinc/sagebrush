@@ -903,7 +903,7 @@ def asfortranarray(a, dtype=None, *, like=None):
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a)
+    return _np.copy(a, order)
 
 
 def _shape(shape):
@@ -1018,11 +1018,15 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
     a = asarray(a)
+    if (a.dtype if dtype is None else dtype) == complex64:
+        return _np.zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
     return zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
 
 
 def ones_like(a, dtype=None, order="K", subok=True, shape=None):
     a = asarray(a)
+    if (a.dtype if dtype is None else dtype) == complex64:
+        return _np.ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
     return ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
 
 
@@ -1031,6 +1035,8 @@ empty_like = zeros_like
 
 def full_like(a, fill_value, dtype=None, order="K", subok=True, shape=None):
     a = asarray(a)
+    if (a.dtype if dtype is None else dtype) == complex64:
+        return _np.full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype, a, order)
     return full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype)
 
 
@@ -1693,6 +1699,10 @@ def _dtype_class(dt):
     return "<class 'numpy.dtypes.%sDType'>" % name
 
 
+# np._NoValue itself can be passed as a keyword value.
+_omitted = object()
+
+
 # ------------------------------------------------------------------ ufunc loop selection
 # A ufunc call with dtype= or signature= computes in the inner loop NumPy selects for it (#14613): each ufunc's loops,
 # the resolver and the computation in the loop are numpy._ufunc_loops, imported by ufunc.__call__ only for a call that
@@ -1762,22 +1772,32 @@ class ufunc:
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
-    def __call__(self, *args, out=None, dtype=_NoValue, where=True, casting="same_kind", signature=_NoValue, **kw):
-        if (out is None and (dtype is None or dtype is _NoValue) and signature is _NoValue and where is True
+    def __call__(self, *args, out=_omitted, dtype=_omitted, where=_omitted, casting=_omitted, signature=_omitted, **kw):
+        # A bare scalar square can take the cached scalar loop. Even an
+        # explicit where=True takes the ordinary array loop.
+        bare = out is dtype is where is casting is signature is _omitted and not kw
+        if out is _omitted:
+            out = None
+        if where is _omitted:
+            where = True
+        if casting is _omitted:
+            casting = "same_kind"
+        if (out is None and (dtype is None or dtype is _omitted) and signature is _omitted and where is True
                 and type(casting) is str and str.__eq__(casting, "same_kind") and not kw and self._plain
                 and len(args) == self.nin):
             return self._apply(args)
         # (signature= given, even None, with dtype= given, even None, is NumPy's TypeError; signature=None alone too)
         dtype_arg, signature_arg = dtype, signature
-        if signature is not _NoValue:
-            if dtype is not _NoValue:
+        if signature is not _omitted:
+            if dtype is not _omitted:
                 raise TypeError("cannot specify both 'signature' and 'dtype'")
             if signature is None:
                 raise TypeError("the signature object to ufunc must be a string or a tuple.")
-        dtype = None if dtype is _NoValue else dtype
-        signature = None if signature is _NoValue else signature
+        dtype = None if dtype is _omitted else dtype
+        signature = None if signature is _omitted else signature
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
+                bare = False  # even a positional None bypasses the scalar cache
                 out = args[-1]
                 args = args[:-1]
             else:
@@ -1788,6 +1808,9 @@ class ufunc:
         scalars = not _builtins.any(isinstance(x, ndarray) for x in args)
         if where is None:
             where = False  # (NumPy's: None computes no lane, out left as it is)
+        order = kw.get("order", "K")
+        if self._op in ("square", "multiply") and isinstance(where, (list, tuple)):
+            where = asarray(where, dtype=bool_)
         # (the loop NumPy selects from dtype= or signature=, and casting='no' or 'equiv''s check of the inputs against the
         # loop their dtypes select: numpy._ufunc_loops, imported the first time a call gives dtype= or signature= other
         # than None, or casting='no' or 'equiv'; for any other call it selects nothing, sig and loop None)
@@ -1847,7 +1870,6 @@ class ufunc:
                 reports, _CAST_REPORTS = _CAST_REPORTS, None
             for name, over, under in reports:
                 _cast_report(name, over, under)
-            r = compute_loop(self, pairs, where)
         elif dtype is not None:
             # (an object or string operand: the loop is dtype throughout, but a comparison's dtype names only its
             # output, bool)
@@ -1855,26 +1877,34 @@ class ufunc:
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
-                r = self._apply_cast(pairs)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
-                r = self._apply(args)
+                pairs = None
         else:
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
-            if out is not None or where is not True:
-                # (out's and the where= mask's layouts, which complex64 multiply's kernel follows as NumPy's loop does)
-                _np.out_hint(out[0] if isinstance(out, tuple) else out, None if where is True else asarray(where))
-                try:
-                    r = self._apply(args)
-                finally:
-                    _np.out_hint(None)
-            else:
-                r = self._apply(args)
+            pairs = None
+        # A single hint for the whole ufunc, including every block of a
+        # cast. The iterator sees the original strides before conversion.
+        # (the loop NumPy selects, #14613, included: dtype=complex64 or a
+        # complex64 signature computes in compute_loop, under the hint)
+        hint = (order != "K" or (pairs is not None and dt == complex64) or (self._op == "square" and not bare)
+                or (self._op == "multiply" and (out is not None or where is not True)))
+        if hint:
+            sources = None if pairs is None else [x for x, _ in pairs]
+            _np.out_hint(out[0] if isinstance(out, tuple) else out,
+                         None if where is True else asarray(where), order, sources)
+        try:
+            r = (compute_loop(self, pairs, where) if loop is not None
+                 else self._apply_cast(pairs) if pairs is not None else self._apply(args))
+        finally:
+            if hint:
+                _np.out_hint(None)
         if sig is not None and isinstance(r, generic) and r.dtype == dt and out is None and where is True:
             pass  # (a NumPy scalar of the loop's type, which may hold a value past 2**53, as it is, #14731)
         elif sig is not None:
-            r = asarray(r)
+            if not isinstance(r, ndarray):
+                r = asarray(r)
             if r.dtype != dt:
                 if r.dtype.kind in "fc" and dt.kind in "biu":
                     raise TypeError("ufunc '%s' did not contain a loop with signature matching types" % self.__name__)
@@ -1882,7 +1912,7 @@ class ufunc:
             if scalars and r.ndim == 0:
                 r = r[()]
         if where is not True:
-            r = _np.where3(where, r, out if out is not None else r)
+            r = _np.where3(where, r, out if out is not None else r, True)
         if out is not None:
             if isinstance(out, tuple):
                 out = out[0]
@@ -2072,7 +2102,7 @@ class ufunc:
         for idx in _blocks(shape, _CAST_BLOCK):
             r = asarray(self._apply([v[idx] if v.dtype == t else v[idx].astype(t) for v, (_, t) in zip(views, pairs)]))
             if res is None:
-                res = empty(shape, r.dtype)
+                res = _np.empty(shape, r.dtype, True)
             res[idx] = r
         return res
 
@@ -2758,6 +2788,16 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         a_min = kw["min"]
     if a_max is None and "max" in kw:
         a_max = kw["max"]
+    # (NumPy's _wrapfunc: an object with its own clip method, such as a pandas Series or DataFrame, clips itself,
+    # its labels lined up, the other keywords passed on; a TypeError from it falls back to the array's clip)
+    if not isinstance(a, (ndarray, generic)):
+        bound = getattr(a, "clip", None)
+        if bound is not None:
+            rest = dict((k, v) for k, v in kw.items() if k not in ("min", "max"))
+            try:
+                return bound(a_min, a_max, out=out, **rest)
+            except TypeError:
+                pass
     casting = kw.get("casting", "same_kind")
     if casting not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
@@ -4318,7 +4358,8 @@ def moveaxis(a, source, destination):
 
 
 def squeeze(a, axis=None):
-    a = asarray(a)
+    if not isinstance(a, ndarray):
+        a = asarray(a)
     if axis is None:
         return a.reshape(tuple(n for n in a.shape if n != 1))
     from _operator import index
@@ -4642,6 +4683,11 @@ def stack(arrays, axis=0, out=None):
 
 
 def vstack(tup, *, dtype=None):
+    if dtype is None:
+        # (float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
+        r = _np._stack_f64(tup, True)
+        if r is not None:
+            return r
     return concatenate([atleast_2d(a) for a in tup], axis=0, dtype=dtype)
 
 
@@ -4649,8 +4695,14 @@ row_stack = _removed_alias(vstack, "row_stack", "np.vstack")
 
 
 def hstack(tup, *, dtype=None):
+    if dtype is None:
+        # (1-d float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
+        r = _np._stack_f64(tup, False)
+        if r is not None:
+            return r
     arrs = [atleast_1d(a) for a in tup]
-    return concatenate(arrs, axis=0 if arrs[0].ndim == 1 else 1, dtype=dtype)
+    # (no arrays: concatenate's own ValueError, as NumPy's)
+    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1, dtype=dtype)
 
 
 def dstack(tup):
@@ -5223,7 +5275,10 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
         ax = _normalize_axis_index(axis, ar.ndim)
         if ar.ndim != 1:
             return _unique_axis(ar, ax, return_index, return_inverse, return_counts)
-    if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c":
+    # (the runtime's plain path merges NaNs, so equal_nan=False on a float array, each NaN kept, takes the path below;
+    # other dtypes have no NaN and stay on the plain path, which needs no sort indices)
+    if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c" \
+            and (equal_nan or asarray(ar).dtype.kind != "f"):
         return _np.unique1d(ar)
     a = asarray(ar).ravel()
     # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
@@ -7197,7 +7252,7 @@ def spacing(x, *args, out=_NoValue, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    return _np.astype(self, dtype)
+    return _np.astype(self, dtype, order)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):

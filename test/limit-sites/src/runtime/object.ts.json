@@ -1,4 +1,24 @@
 {
+ "src/runtime/object.ts :: dist :: const dist = (a: string, b: string, maxCost: number): number => { #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/object.ts :: dist :: if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/object.ts :: dist :: if (a.length > MAX || b.length > MAX) return maxCost + 1; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/object.ts :: dist :: if (minimum > maxCost) return maxCost + 1; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
  "src/runtime/object.ts :: engineLimit :: function engineLimit(message: string): string | undefined { #0": {
   "class": "none",
   "owner": "pyjs runtime",
@@ -8,6 +28,11 @@
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "translates the JavaScript engine's own allocation failure into a MemoryError naming that engine limit; no limit of ours"
+ },
+ "src/runtime/object.ts :: kwSuggestion :: const MOVE = 2, CASE = 1, MAX = 40; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
  },
  "src/runtime/object.ts :: toPyExc :: [/(Map|Set) maximum size exceeded/, \"a dict or set past the JavaScript engine's largest (2**24 = 16,777,216 entries in V8: Chrome, Edge, the app, the CLI on Node)\"], #0": {
   "class": "none",
@@ -43,5 +68,20 @@
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "a WebAssembly kernel memory's own fixed maximum (wasm32's, or engine/nd's declared one) and a refused grow, each a MemoryError naming the workspace, no fallback; no limit of ours (the test stub only lowers it); and the engine's own allocation failures as MemoryErrors"
+ },
+ "src/runtime/object.ts :: utf8 :: const d = dist(nb, cb, maxDistance); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/object.ts :: utf8 :: const maxDistance = Math.min(Math.floor(((nb.length + cb.length + 3) * MOVE) / 6), bestDistance - 1); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
+ },
+ "src/runtime/object.ts :: utf8 :: if (d > maxDistance) continue; #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "CPython's keyword-typo hint (Python/suggestions.c): its Levenshtein costs (a move 2, a case change 1), its 40-character limit and its distance cutoff choose which name to suggest, as CPython's do; refuses nothing"
  }
 }
