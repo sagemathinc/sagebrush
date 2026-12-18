@@ -13,7 +13,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUILDERS, MODULES, SOURCE_PATHS, checkModules, loadPins, ownModules, parsePins, pinsState, pinsTextState, readPins, sha256, sourceOf, writeSidecar } from "./wasm-modules.mjs";
+import { BUILDERS, MODULES, SOURCE_PATHS, checkModules, loadPins, ownModules, parsePins, pinsState, pinsTextState, readPins, sha256, sourceOf, sourceRulesOf, writeSidecar } from "./wasm-modules.mjs";
 import { fetchOrBuild } from "./wasm-fetch-or-build.mjs";
 import { touchesEngine } from "./test.mjs";
 import { policy } from "./wasm-artifact.mjs";
@@ -321,6 +321,33 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
       gg(T0 + 47 * H, "commit", "-qam", "an engine change, 1 h before now");
       const a = pendingAge({ root: r, state: pending, now: (T0 + 48 * H) * 1000 });
       const want = name === "age-current-control" ? 1 : 48;
+      let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a }); } catch (e) { threw = e; }
+      ok(Math.abs(a.hours - want) < 1e-9 && (threw !== null) === (want > 24), `pending age (${name}): ${want} h, ${want > 24 ? "exit 1" : "exit 0"} (${a.hours} h, ${threw ? "threw" : "passed"})`);
+    }
+    // (the Codex review of #18053, item 5: a pins commit's source is hashed by ITS rules, its own scripts/wasm-modules.mjs
+    //  read as data: current pins 48 h ago under rules without the cloud core (whose tree is already there), a README 36 h
+    //  ago, the module and its SOURCE_PATHS added 2 h ago, an engine change 1 h ago: 2 h, exit 0, not 48 h (today's rules
+    //  hash the cloud core in, so the pins would read pending where they were written).  Rules that can't be read: 48 h)
+    const CORE = ["cloud-core", "scripts/build-cloud-core.mjs"], CORE_MOD = "sagebrush-cloud-core.wasm";
+    const rulesText = (mods, paths) => `export const MODULES = [${mods.map((n) => JSON.stringify(n)).join(", ")}];\nexport const SOURCE_PATHS = [\n${paths.map((p) => `  ${JSON.stringify(p)},`).join("\n")}\n];\nexport const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml"] }];\nexport const SOURCE_VERSION = "wasm-source v2";\n`;
+    const before = rulesText(MODULES.filter((n) => n !== CORE_MOD), SOURCE_PATHS.filter((p) => !CORE.includes(p))), after = rulesText(MODULES, SOURCE_PATHS);
+    ok(sourceRulesOf(after)?.paths.join() === SOURCE_PATHS.join() && sourceRulesOf(before)?.modules.length === MODULES.length - 1, "the rules read as data: a fixture's MODULES and SOURCE_PATHS");
+    for (const [name, rulesAtPins, want] of [["age-module-added", before, 2], ["age-rules-unreadable", "export const MODULES = [];\n", 48]]) {
+      const [r, gg] = mk(name);
+      gg(T0, "init", "-q", "-b", "master");
+      mkdirSync(join(r, "engine", "src"), { recursive: true }); mkdirSync(join(r, "cloud-core", "src"), { recursive: true }); mkdirSync(join(r, "scripts"), { recursive: true });
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "0\n"); writeFileSync(join(r, "cloud-core", "src", "lib.rs"), "0\n"); writeFileSync(join(r, "scripts", "wasm-modules.mjs"), rulesAtPins);
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "sources");
+      const own = sourceRulesOf(before);
+      writeFileSync(join(r, "wasm", "pins.json"), JSON.stringify({ v: 1, source: sourceOf(r, "HEAD", own), modules: Object.fromEntries(own.modules.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) }) + "\n");
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "pins, 48 h before now, current by their own rules");
+      writeFileSync(join(r, "README"), "x\n");
+      gg(T0 + 12 * H, "add", "-A"); gg(T0 + 12 * H, "commit", "-qm", "README only, 36 h before now");
+      writeFileSync(join(r, "scripts", "wasm-modules.mjs"), after);
+      gg(T0 + 46 * H, "commit", "-qam", "the cloud core's module and SOURCE_PATHS, 2 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "1\n");
+      gg(T0 + 47 * H, "commit", "-qam", "an engine change, 1 h before now");
+      const a = pendingAge({ root: r, state: pending, now: (T0 + 48 * H) * 1000 });
       let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a }); } catch (e) { threw = e; }
       ok(Math.abs(a.hours - want) < 1e-9 && (threw !== null) === (want > 24), `pending age (${name}): ${want} h, ${want > 24 ? "exit 1" : "exit 0"} (${a.hours} h, ${threw ? "threw" : "passed"})`);
     }
