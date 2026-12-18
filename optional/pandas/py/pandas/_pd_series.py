@@ -172,14 +172,21 @@ class Series(object):
                 idx = ensure_index(index)
                 times = _dated_labels(keys, idx.tolist())
                 src = _dict_keys_index(keys) if times is None else None
-                if times is None and src is None:
+                whole = None
+                if src is not None:
+                    try:
+                        whole = Series._pd_new(column_from(list(data.values()), dtype), src)
+                    except NotImplementedError:
+                        # (values Sagebrush can't hold together, an int beyond 2**53 say: each label looked up as a
+                        # key, as before, so the values selected may still be held)
+                        pass
+                if times is None and whole is None:
                     vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                     col = column_from(vals, dtype)
                 elif times is None:
                     # (pandas infers the dtype from all of the dict's values, then aligns them on index as its reindex
                     # does, as with dtype= above (_pd_reindexed_column): equal indexes by position, else the keys
                     # unique and each label found as get_indexer finds it, a None, a NaN and a NaT apart; #17987)
-                    whole = Series._pd_new(column_from(list(data.values()), dtype), src)
                     col = whole._pd_reindexed_column(_reindex_target(idx, index))
                 else:
                     # (pandas infers the dtype from all of the dict's values, then reindexes them on the times)
