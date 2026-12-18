@@ -12,12 +12,15 @@ let renderToString = null, renderToHTMLTree = null;
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
 import { CAT, isCs, catOf, codeOf, depthOf } from "./demo-machine.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
-import { renderTikz, TikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz.mjs";
+import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
 // eslint-disable-next-line no-control-regex
+// (KaTeX's error, as its class attribute: a formula whose text says "katex-error" (\texttt{katex-error}) is no error, as
+//  KaTeX writes text with its quotes escaped and never as this attribute)
+const KATEX_ERROR = 'class="katex-error"';
 export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
 // (esc's inverse, for HTML made here turned back into text)
 const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
@@ -81,6 +84,10 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
 export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+// TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
+// tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
+let figures = false;
+export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -343,7 +350,7 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   flushText();
   if (!src) return { html: "", w: 0, h: 0, d: 0 };
   const { html, undef } = texMath(src, false, macros, macroSig, stats);
-  if (undef.length || html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
+  if (undef.length || html.includes(KATEX_ERROR)) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
   if (!renderToHTMLTree) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
@@ -469,14 +476,14 @@ function texMath(src, display, macros, macroSig, stats) {
       }
       warnings = 0;
       try { html = renderToString(src, opts(false)); } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
-      if (!html.includes("katex-error")) undef = found;
+      if (!html.includes(KATEX_ERROR)) undef = found;
     }
     stats.katexWarnings += warnings;
     hit = { html, undef };
     if (KCACHE.size > 20000) KCACHE.clear();
     KCACHE.set(key, hit);
   }
-  if (hit.html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
+  if (hit.html.includes(KATEX_ERROR)) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
   return hit;
 }
 
@@ -745,7 +752,7 @@ class Renderer {
     const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
     const { html: h, undef } = texMath(src, display, this.macros, sig, this.stats);
     const cs = this.mCs; this.mCur = this.mCs = null;
-    if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
+    if (h.includes(KATEX_ERROR)) this.problem("math", String(src).slice(0, 120));
     // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
     //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
     else for (const u of undef) this.problem("mathcommand", u.slice(1).replace(/[^\p{L}\p{N}\p{P}\p{S}]/gu, (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")),
@@ -1080,9 +1087,10 @@ class Renderer {
       case "tikzpicture": {
         // (TikZ's drawing: tikz.mjs: paths, styles, transforms, \foreach; what it doesn't draw, a placeholder
         //  naming it, and check's problem says it)
-        try { flow.html(renderTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
+        if (!figures) { this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
+        try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
         catch (e) {
-          if (!(e instanceof TikzError)) throw e;
+          if (!isTikzError(e)) throw e;
           this.problem("not-rendered", "tikzpicture (" + e.why + ")");
           flow.block('<div class="placeholder">[tikzpicture: ' + esc(e.why) + "]</div>");
         }
@@ -2213,5 +2221,5 @@ export function render(events, intern, opts) {
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }
