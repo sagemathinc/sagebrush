@@ -889,6 +889,11 @@ def forget(names):
     // Chromium rejects a module blob worker in this opaque frame. Use dynamic import
     // exclusively, with the same importScripts behaviour as a module worker.
     self.importScripts = () => { throw new TypeError("Only module imports are available"); };
+    // A fatal Pyodide rejection can leave runPythonAsync pending forever.
+    // Release the kernel's queue only for a dead runtime, not a cell's own rejected promise.
+    self.addEventListener("unhandledrejection", ({ reason }) => {
+      if (reason?.pyodide_fatal_error) postMessage({ t: "failed", text: String(reason) });
+    });
     const say = (text) => postMessage({ t: "loading", text: String(text) });
     // (the runs: in order, behind the start, which init begins)
     let begin, pyIntr = null, pyThrough = null, pyAsk = null, id = null;

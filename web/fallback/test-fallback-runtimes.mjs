@@ -210,10 +210,16 @@ t.s = "str"`);
   check(Array.isArray(multi.matches) && !multi.matches.includes("print"), "Python: from math import sin, pri offers no builtin", multi);
   await py("globals().update({'wide_a' + str(i): i for i in range(500)})\nwide_b = 9");
   await tab("cpython", "wide_", "wide_");
-  // (a lookup too long to finish in 1 s, a 3000-deep class chain walked 1500 times: interrupted, answered
-  //  unavailable, and the next run not held up)
-  await py("B = type('B0', (), {})\nfor i in range(3000): B = type('B', (B,), {})\ndeep = B()\ndeep.s = deep");
-  const tz = Date.now(), huge = await ask("cpython", "deep" + ".s".repeat(1500) + ".x"), hugeMs = Date.now() - tz;
+  // Keep 4.5 million base-class visits in the unbounded lookup. A 3000-deep
+  // hierarchy can overflow Pyodide's Wasm stack during garbage collection
+  // (even during an unrelated SciPy import). Walk a shallower chain more times.
+  const hierarchy = `B = type('B0', (), {})
+for i in range(300): B = type('B', (B,), {})
+deep = B()
+deep.s = deep`;
+  const longLookup = "deep" + ".s".repeat(15000) + ".x";
+  await py(hierarchy);
+  const tz = Date.now(), huge = await ask("cpython", longLookup), hugeMs = Date.now() - tz;
   const afterHuge = await within("cpython", "1 + 1", 30000), allMs = Date.now() - tz;
   await py("del B, deep");
   // (completing changes nothing in the session, whatever its path (a match, a refused receiver, nothing past a hook,
@@ -222,15 +228,12 @@ t.s = "str"`);
 def __snap():
     g = globals()
     return ({k: g[k] for k in g if k != "__snapped"}, set(sys_snap.modules), g.get("_"), g.get("__"))
-B = type('B0', (), {})
-for k in range(3000): B = type('B', (B,), {})
-deep = B()
-deep.s = deep
+${hierarchy}
 __snapped = __snap()`);
-  for (const line of ["math.sq", "my_l", "c.child.upp", "pobj.name.fg", "_.up", "deep" + ".s".repeat(1500) + ".x"]) await ask("cpython", line);
+  for (const line of ["math.sq", "my_l", "c.child.upp", "pobj.name.fg", "_.up", longLookup]) await ask("cpython", line);
   const pySame = await py("(lambda s: (s[0].keys() == __snapped[0].keys() and all(s[0][k] is __snapped[0][k] for k in s[0]), s[1] == __snapped[1], s[2] is __snapped[2], s[3] is __snapped[3]))(__snap())");
   check(J(pySame.disp) === J(["(True, True, True, True)"]), "Python: completing (a match, a refused receiver, one interrupted by the bound) leaves every global, _ and sys.modules as they were", pySame);
-  await py("del B, deep");
+  await py("del __snapped, B, deep");
   // (interrupted from 1 s on, as Pyodide next checks its interrupt buffer: within the kernel's 2 s deadline; unbounded,
   //  this lookup takes over 30 s)
   check(huge.matches === undefined && hugeMs < 2100 && allMs < 3000 && J(afterHuge.disp) === J(["2"]), "Python: completion is bounded (KeyboardInterrupt from 1 s on): unavailable, and the next run isn't held up", { huge, hugeMs, allMs, afterHuge });
@@ -321,8 +324,8 @@ __snapped = __snap()`);
   const absent = await py("import missing_course_package");
   check(absent.info?.error && absent.out.endsWith("ModuleNotFoundError: No module named 'missing_course_package'\n") && await ev("requests.length === 0"), "Python: an unknown import never asks for a free-form install", absent);
   // Write the helper in the runtime workspace. Only the second cell imports it.
-  const write = await py("from pathlib import Path\nimport sys\nassert 'scipy' not in sys.modules\nPath('course_helper.py').write_text('import scipy.special as sp\\ndef count(n):\\n    return int(sp.factorial(n))\\n')");
-  const indirect = await py("events = []\nevents.append(1)\nimport course_helper\nevents, course_helper.count(5)");
+  const write = await py("from pathlib import Path\nimport sys\nassert 'scipy' not in sys.modules\nevents = []\nPath('course_helper.py').write_text('import scipy.special as sp\\ndef count(n):\\n    return int(sp.factorial(n))\\n')");
+  const indirect = await py("events.append(1)\nimport course_helper\nevents, course_helper.count(5)");
   check(!write.info?.error && J(indirect.disp) === J(["([1], 120)"]), "Python: a workspace module imports SciPy without replaying the cell", [write, indirect]);
   const detailed = await py("course_helper.count??");
   check(detailed.out.includes("Source: def count(n):") && detailed.out.includes("return int(sp.factorial(n))"), "Python: detailed help includes workspace source", detailed);
@@ -601,6 +604,20 @@ invisible(sess_state())`);
     check(remoteR.out === '[1] "done"\n' && savedR.out === "[1] TRUE\n" && await read("remote-r.txt") === "42\n",
       `remote selected: fallback R reads and saves ${where} files`, [remoteR, savedR]);
   }
+  // Reject in the worker, outside Python's promise handling. Only Pyodide's
+  // fatal marker should end a pending run.
+  const ordinary = await py(`import asyncio, js
+def reject(err):
+    js.setTimeout(js.Promise.reject.bind(js.Promise, err), 0)
+reject(js.Error.new('ordinary rejection'))
+await asyncio.sleep(0.1)
+42`);
+  check(ordinary.disp[0] === "42", "Python: an ordinary rejected promise leaves the runtime usable", ordinary);
+  const fatal = await within("cpython", `err = js.Error.new('runtime failed')
+err.js_error.pyodide_fatal_error = True
+reject(err)
+await asyncio.Future()`, 5000);
+  check(fatal.info?.error && fatal.out.includes("runtime failed"), "Python: a fatal runtime rejection ends a pending run", fatal);
   await ev("select(false)");
   await ev(`(() => {
     const list = project.list;
