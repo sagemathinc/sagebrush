@@ -40,3 +40,21 @@
 ('int64', [7])
 == big key missed
 ('float64', [None])
+== ts-keys none label
+('float64', [1.0, None])
+== ts-keys nan label
+('float64', [1.0, None])
+== ts-keys date and timestamp
+('int64', [1, 1])
+== ts-keys date and none
+('float64', [1.0, None])
+== ts-keys padded NaT
+('float64', [None, None])
+== ts-keys digit label
+('float64', [None, None])
+== ts-keys none value unselected
+('float64', [None])
+== ts-keys float value unselected
+('float64', [1.0])
+== ts-keys repeated label
+('int64', [1, 1])
