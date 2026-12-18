@@ -1,5 +1,5 @@
 {
- "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py. IsMinusOne uses arithmetic checked with Sage 10.10 pending live Magma verification.",
+ "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py",
  "magma": {
   "Abs": "> Abs(-7/3);\n7/3",
   "Alt": "> A := Alt(4);\n> #A;\n12\n> A.1;\n(1, 2)(3, 4)",
