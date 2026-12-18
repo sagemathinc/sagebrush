@@ -2239,6 +2239,7 @@ class _Artist:
         pts = [tuple(p) for p in (xy.tolist() if hasattr(xy, "tolist") else xy)]
         self._prim.xs = [float(p[0]) for p in pts]
         self._prim.ys = [float(p[1]) for p in pts]
+        self._prim.options.pop("count", None)  # (the points given now, all counted)
         if hasattr(self, "_offsets"):
             # (what get_offsets reads back, as matplotlib's: each point's first two values)
             import numpy as np
@@ -2775,6 +2776,11 @@ def _scatter_with_alpha(rows, alpha):
 _FILLED = frozenset(".,o v^<>8spPhHDdX*".replace(" ", ""))
 
 
+def _no_edge(edgecolors):
+    """whether scatter's edgecolors draws no edge of its own: None, 'face' or 'none' (not a sequence of colors)"""
+    return edgecolors is None or isinstance(edgecolors, str) and edgecolors in ("face", "none")
+
+
 def _unfilled(marker):
     """whether matplotlib's MarkerStyle(marker).is_filled() is false: the line-only markers (x, +, 1-4, |, _, the
     integer ones, an asterisk tuple (n, 2, angle)) and no marker"""
@@ -2789,12 +2795,12 @@ def _unfilled(marker):
     return False
 
 
-def _scatter_watch(p, art, drawn=None, sizes_drawn=False):
+def _scatter_watch(p, art, drawn=None):
     """scatter's points drawn from the arrays its collection's get_offsets and get_sizes return (matplotlib's own,
     not copies): a write through either, p.get_offsets()[0, 0] = 9, reaches the figure, as matplotlib's. drawn: the
-    rows drawn (those not left out of a mapped scatter), None for all; sizes_drawn: the sizes are one per row, the drawn
-    rows' drawn. Read before the points are drawn, into their markers only: the data limits stay those of the points as
-    made, as matplotlib's; a marker whose size isn't a finite area of 0 or more not painted"""
+    rows drawn (those not left out of a mapped scatter, which keep their places, undrawn), None for all. Read before the
+    points are drawn, into their markers only: the data limits stay those of the points as made, as matplotlib's; a
+    marker whose size isn't a finite area of 0 or more not painted"""
     def sizes_now():
         try:
             return art.get_sizes().tolist()
@@ -2815,12 +2821,12 @@ def _scatter_watch(p, art, drawn=None, sizes_drawn=False):
             return
         seen[:] = [art._offsets, xy, sz]
         # (offsets set anew, set_offsets: every row drawn, as set_offsets draws them)
-        rows = drawn if drawn is not None and art._offsets is made else range(len(xy))
-        mx, my = [_finite(xy[k][0]) for k in rows], [_finite(xy[k][1]) for k in rows]
+        shown = set(drawn) if drawn is not None and art._offsets is made else None
+        mx = [_finite(row[0]) if shown is None or k in shown else None for k, row in enumerate(xy)]
+        my = [_finite(row[1]) if shown is None or k in shown else None for k, row in enumerate(xy)]
         if sz is not None:
             if listed:
-                vals = [sz[k] for k in rows] if sizes_drawn and art._offsets is made and len(sz) == len(xy) else sz
-                r = [radius(v) for v in vals]
+                r = [radius(v) for v in sz]
                 for j, v in enumerate(r[:len(mx)]):
                     if v is None:
                         mx[j] = my[j] = None
@@ -3060,6 +3066,18 @@ def _scalar_lw(v):
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+def _scatter_lw(v):
+    """scatter's edge widths as drawn: one number (_scalar_lw), or a list of them, each point's the one at its own index
+    (cycled), as matplotlib's collection draws them"""
+    if v is None or isinstance(v, (str, bytes, int, float)):
+        return _scalar_lw(v)
+    try:
+        ws = [float(w) for w in (v.tolist() if hasattr(v, "tolist") else v)]
+    except (TypeError, ValueError):
+        return _scalar_lw(v)
+    return None if not ws else ws[0] if len(ws) == 1 else ws
 
 
 def _lw_each(v):
@@ -4103,6 +4121,9 @@ class Axes:
         _scatter_column_refused(x, xs)
         _scatter_column_refused(y, ys)
         n = len(xs)
+        classic = bool(rcParams.get("_internal.classic_mode"))
+        if s is None:  # (as matplotlib's: the rc marker size squared, read now; 20 in the classic style)
+            s = 20 if classic else float(rcParams["lines.markersize"]) ** 2.0
         from matplotlib.colors import _iterable
 
         def check_alpha(a):
@@ -4212,22 +4233,27 @@ class Axes:
                 c, c_mappable = facecolors, False
                 # (checked now, before the marker's warnings, as matplotlib parses the colors first)
                 _scatter_c(c, n, False)
-        # (the configured edges only when no color is given: matplotlib's color= is the edges' color first)
-        if edgecolors is None and color is None and rcParams.get("scatter.edgecolors", "face") != "face":
+        # (the configured edges only when no color is given: matplotlib's color= is the edges' color first; not in the
+        # classic style, as matplotlib's; a marker of lines or a hollow one then takes its face color, below)
+        if edgecolors is None and color is None and not classic \
+                and rcParams.get("scatter.edgecolors", "face") != "face":
             edgecolors = rcParams["scatter.edgecolors"]
         if marker is None:
             marker = rcParams["scatter.marker"]
-        if edgecolors is not None and _unfilled(marker) and given_edgecolors is None:
-            # (edges only from color: no warning, as matplotlib's warns of the edgecolors given)
+        hollow = _unfilled(marker) or rcParams.get("markers.fillstyle") == "none"
+        if edgecolors is not None and hollow and given_edgecolors is None:
+            # (edges only from color= or the rc default: no warning, as matplotlib's warns of the edgecolors given)
             edgecolors = "face"
-        elif edgecolors is not None and _unfilled(marker):
-            # (as matplotlib's: a marker of lines only takes the face color as its edge; the rule and the warning's text
+        elif edgecolors is not None and hollow:
+            # (as matplotlib's: a marker of lines, or a hollow one, only takes the face color as its edge; the warning's text
             # ported from Matplotlib 3.11.1's Axes.scatter, matplotlib License)
             import warnings
             warnings.warn("You passed an edgecolor/edgecolors (%r) for an unfilled marker (%r).  Matplotlib is ignoring "
                           "the edgecolor in favor of the facecolor.  This behavior may change in the future."
                           % (edgecolors, marker), UserWarning, stacklevel=2)
             edgecolors = "face"
+        if isinstance(edgecolors, str) and edgecolors.lower() in ("face", "none"):
+            edgecolors = edgecolors.lower()
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
@@ -4235,7 +4261,7 @@ class Axes:
                           UserWarning, stacklevel=2)
             marker = "s"
         colors = clim = kept_idx = mapped_alpha = mapped_t = mapped_cm = drawn = None
-        sizes_drawn = False
+        count = {}  # (the points a mapped scatter leaves out not counted in its description, as when they were removed)
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -4249,11 +4275,13 @@ class Axes:
                         for a, b, v in zip(xs, ys, carr.tolist())]
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
-                    s = [v for v, k in zip(_list(s), keep) if k]
-                    sizes_drawn = True
-                drawn = [i for i, k in enumerate(keep) if k]
-                xs = [v for v, k in zip(xs, keep) if k]
-                ys = [v for v, k in zip(ys, keep) if k]
+                # (a point left out stays in its place, at no position, so that every per-point sequence (sizes, colors,
+                # alphas, edge colors, widths) is read at the point's own index, as matplotlib masks it: the kept ones'
+                # indices, for the values the norm and colormap see, and the rows a write through the offsets redraws)
+                kept = drawn = kept_idx = [i for i, k in enumerate(keep) if k]
+                count = {"count": len(kept)}
+                xs = [v if k else math.nan for v, k in zip(xs, keep)]
+                ys = [v if k else math.nan for v, k in zip(ys, keep)]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
                 alpha = check_alpha(alpha)  # (before the norm, as matplotlib's collection is made before it is scaled)
                 # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
@@ -4275,7 +4303,6 @@ class Axes:
                         raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
                                          "occur with the deprecated behavior of the \"flat\" shading option, in which a "
                                          "row and/or column of the data array is dropped." % (len(keep), alpha.size))
-                    alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 cmap = _cmap(cmap)
                 nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
                 finite_c = carr.astype(float).ravel()
@@ -4291,9 +4318,12 @@ class Axes:
                     nrm.autoscale_None(vals)
                 # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
                 t = nrm(vals)
-                colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
+                kept_alpha = alpha[np.array(keep, dtype=bool)] if per_point else alpha
+                colors = [None] * n
+                for i, v in zip(kept, _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()),
+                                                  kept_alpha)):
+                    colors[i] = v
                 value_array, mapped_by = carr, (nrm, _cmap_object(cmap or _default_cmap()))
-                kept_idx = [i for i, k in enumerate(keep) if k]
                 mapped_t, mapped_cm = (t if vals.size else vals), _cmap_object(cmap or _default_cmap())
                 if per_point:
                     mapped_alpha, alpha = alpha, None
@@ -4319,19 +4349,21 @@ class Axes:
                     # still outlines each, unfilled)
                     # (edgecolors an array (an empty selection's colors with edges given): compared as a string
                     # only, as matplotlib's)
-                    colors = [None if edgecolors is None or (isinstance(edgecolors, str) and edgecolors in ("face", "none"))
-                              else "none"] * len(xs)
+                    colors = [None if _no_edge(edgecolors) else "none"] * len(xs)
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:
-            col = colors[0] if colors and colors[0] is not None else self._cycle()[0]
+            first = next((v for v in colors if v is not None), None)
+            col = first if first is not None else self._cycle()[0]
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
         alpha = check_alpha(alpha)
         per_point_edges = late = None
+        # (an edge per point read at the point's own index: points left out keep their places, as matplotlib's)
         edge0 = _scatter_edge(edgecolors, None, n)
         clear = None if _unfilled(marker) else clear
         if clear and isinstance(edge0, list):
+            # (a 'none' in the edge list read, as the edges, at each point's own index)
             edge0 = [None if clear[i % len(clear)] else e for i, e in enumerate(edge0)]
         # (one edge color, transparent and kept so: a stroke of none, or none at all when it is several rows, as
         # matplotlib draws them)
@@ -4341,9 +4373,6 @@ class Axes:
             rows_n = len(_rgba_list(edgecolors)) if isinstance(edgecolors, (list, tuple)) else 1
         except (TypeError, ValueError):
             rows_n = 1
-        if isinstance(edge0, list) and kept_idx is not None:
-            # (an edge per point stays with its point when points are left out, as matplotlib's)
-            edge0 = [edge0[i % len(edge0)] for i in kept_idx]
         # (edges matching the faces, drawn as strokes when asked for: edgecolors='face' given, or a width given with
         # the default edges, as matplotlib strokes each marker in its face color)
         lw_given = kw.get("linewidths", kw.get("linewidth")) is not None
@@ -4386,13 +4415,15 @@ class Axes:
             alpha = None
         elif mapped_alpha is not None:
             # (mapped colors with an alpha per point: faces and edges take each point's alpha, an array or buffer read
-            # at the first drawing)
-            keep_now = kept_idx if kept_idx is not None else list(range(len(xs)))
+            # at the first drawing; every list one per point, those left out in their places, undrawn)
             src_m, el = given_alpha, (None if edge0 is None else [None] if clear_all
                                       else edge0 if isinstance(edge0, list) else [edge0])
+            keep_np = np.array(kept_idx, dtype=int)
 
             def paint_m(ma):
-                cols = _mapped_css(mapped_t, mapped_cm, ma)
+                cols = [None] * len(xs)
+                for i, v in zip(kept_idx, _mapped_css(mapped_t, mapped_cm, ma[keep_np] if ma.size == len(xs) else ma)):
+                    cols[i] = v
                 out = {"colors": cols}
                 if el is not None:
                     out["edgecolor"] = [None if el[j % len(el)] is None else
@@ -4406,7 +4437,7 @@ class Axes:
             if buffer_alpha:
                 def read_m():
                     a_all = _alpha_values(src_m)
-                    return paint_m(a_all[keep_now] if a_all.size == len(keep) else _alpha_values(mapped_alpha))
+                    return paint_m(a_all if a_all.size == len(xs) else _alpha_values(mapped_alpha))
                 late = read_m  # (mapped colors: the alphas read at every drawing, as matplotlib's)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
@@ -4421,15 +4452,15 @@ class Axes:
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
             sizes = [rad(v) for v in _list(s)]
-        r = rad(36 if s is None or sizes is not None else s)
+        r = rad(36 if sizes is not None else s)
+        lw = _scatter_lw(kw.get("linewidths", kw.get("linewidth")))
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=per_point_edges if per_point_edges is not None else (
                        [None if e is None else _opaque(e) for e in edge0] if isinstance(edge0, list) and alpha is not None
                        # (no alpha: a transparent edge in the list, a 'none', is no stroke, as matplotlib's)
                        else [None if isinstance(e, str) and e.replace(" ", "").endswith(",0)") else e for e in edge0]
                        if isinstance(edge0, list) else _scatter_one_edge(edgecolors, alpha, n, clear_all, rows_n)),
-                   late=late,
-                   linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
+                   late=late, **count, linewidth=lw)
         if clim is None:
             # (colors given, not mapped: a colormap, norm or limits given are ignored, with matplotlib 3.11.1's warning)
             extra = [k for k, v in (("cmap", cmap), ("norm", kw.get("norm")), ("vmin", vmin), ("vmax", vmax))
@@ -4453,12 +4484,21 @@ class Axes:
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
                          bool(kw.get("plotnonfinite", False)), flat_s, clear)
-        _scatter_watch(p, art, drawn, sizes_drawn)
+        _scatter_watch(p, art, drawn)
+        # (one size that isn't finite or is negative: refused when drawn, as Matplotlib 3.11's drawing refuses it, only
+        # for a circle ('o', '.') of one face color, one edge color (the getters' counts: its own or the face's) and one
+        # width; another marker, a hollow one, no face, no edge, or several colors, edges or widths draw nothing instead
+        # (black-box))
+        if marker in ("o", ".") and not hollow and not isinstance(lw, list):
+            try:
+                p.options["finite_size"] = len(art.get_facecolors()) == 1 and len(art.get_edgecolors()) == 1
+            except Exception:
+                pass
         if kept_idx is not None and len(kept_idx) < len(given_xy) and (
                 isinstance(p.options.get("edgecolor"), list) or late is not None or mapped_alpha is not None):
-            # (points left out of a mapped scatter, with an edge or an alpha per point: their colors are those of the
-            # kept points only, so new offsets, which draw every row, would give each point another's color; refused
-            # rather than drawn wrong)
+            # (points left out of a mapped scatter, with an edge or an alpha per point: new offsets draw every row, and
+            # matplotlib then outlines a left-out point in its own edge color over a transparent face, which isn't drawn
+            # here (the point has no face color); refused rather than drawn wrong)
             made, inner = art._offsets, p._refresh
 
             def refresh_kept_only():

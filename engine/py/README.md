@@ -226,8 +226,10 @@ versions, the load average, and the median and range of each case;
 ## Engines
 
 - `sagebrush.nf`: number fields: maximal orders, prime ideals, class groups,
-  units and regulators (assuming GRH, with a field-specific bound for the
-  generators), quadratic class groups to |D| ~ 10^60; integer factoring
+  units and regulators. A certified result with only GRH in `assumes` is
+  proven by default (see `lib/_erh.py`). In Sage mode use `proof=True,
+  unconditional=True` for the independent certificate, or call
+  `nf.bnf_certify` directly. Quadratic class groups to |D| ~ 10^60; integer factoring
   (ECM and the quadratic sieve); Hermite and Smith forms, LLL; complex roots to any precision.
 - `sagebrush.mf`: modular forms of weight k >= 2 with character:
   dimensions, exact Hecke characteristic polynomials, newform orbits, trace
