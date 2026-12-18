@@ -1,7 +1,11 @@
 {
- "_": "The scoreboard's arXiv corpus (corpus-build.mjs): sources whose license allows redistribution, pinned by version and sha256, fetched from export.arxiv.org into corpus-cache/. LICENSES.md has each one's license.",
- "from": "2026-10-05",
- "until": "2026-10-09",
+ "_": "The scoreboard's redistributable papers and beamer talks, pinned by version or commit and sha256. LICENSES.md lists the sources and their licenses.",
+ "windows": [
+  {
+   "from": "2026-10-05",
+   "until": "2026-10-09"
+  }
+ ],
  "docs": [
   {
    "id": "A001",

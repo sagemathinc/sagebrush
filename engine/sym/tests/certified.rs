@@ -30,6 +30,22 @@ fn bounds_and_refusals() {
     ] {
         assert_eq!(enclose(s), "ok\x1fbase", "{s}");
     }
+    // Gamma-family arguments that straddle zero refine rather than fall
+    // back: 1 - cos(10^-12) is positive, about 5e-25.
+    let tiny = "A2{n1/1;}{M2{n-1/1;}{F3:cos1{n1/1000000000000;}}}";
+    let at = |s: &str, w: u32| call(&format!("enclose_ball\x1f{s}\x1f{w}"));
+    for f in ["F9:log_gamma1", "F3:psi1", "F5:gamma1"] {
+        let s = format!("{f}{{{tiny}}}");
+        assert_eq!(at(&s, 30), "ok\x1fretry", "{s}");
+        for w in [80, 400] {
+            let fine = at(&s, w);
+            assert_eq!(fine.split('\x1f').count(), 9, "{s} at {w}: {fine}");
+        }
+    }
+    // Negative once refined: then the base evaluator, as before.
+    let neg = "F9:log_gamma1{A2{n-1/1;}{F3:cos1{n1/1000000000000;}}}";
+    assert_eq!(at(neg, 30), "ok\x1fretry");
+    assert_eq!(at(neg, 400), "ok\x1fbase");
     for s in ["P{F3:sin1{cp}}{n-1/1;}", "F3:log1{F3:sin1{cp}}", "P{n0/1;}{n-1/1;}"] {
         assert_eq!(enclose(s), "ok\x1fretry", "{s}");
     }
