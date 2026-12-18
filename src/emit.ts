@@ -618,6 +618,8 @@ export class Emitter {
     }
     const consumed = this.consumingCall(e);
     if (consumed !== null) return consumed;
+    const joined = this.joinCall(e);
+    if (joined !== null) return joined;
     return this.plainCall(e);
   }
   // `open(F, M).write(S)` as a statement (an expression statement, a cell's
@@ -936,6 +938,21 @@ export class Emitter {
     const slow = this.comprehension(comp);
     const wrap: Record<string, string> = { tuple: `tuple(${fast})`, list: fast, set: fast, frozenset: `R.newSet(${fast}, true)`, sum: fast, any: fast, all: fast, sorted: `${fn}(${fast})`, min: `${fn}(${fast})`, max: `${fn}(${fast})` };
     return `((${fn} = ${this.load(f.id)}) === R.originalBuiltins${prop(f.id)} ? ${wrap[f.id]} : callObj(${fn}, [${slow}]))`;
+  }
+
+  // `S.join(x for ...)`: CPython's str.join first makes its argument a list
+  // (PySequence_Fast), so on an exact str (a JS string: str's methods can't be
+  // replaced, and a subclass is an object) the generator expression runs as an
+  // eager list comprehension and join gets the list. Anything else gets the
+  // generator, as before. The receiver is evaluated first in both, then the
+  // first iterable; the method lookup on a str has no effect to reorder.
+  joinCall(e: Extract<A.Expr, { k: "Call" }>): string | null {
+    const f = e.func;
+    if (f.k !== "Attribute" || f.attr !== "join" || e.args.length !== 1 || e.keywords.length !== 0 || e.args[0].k !== "Comp" || e.args[0].kind !== "gen") return null;
+    const s = this.site("siteCall", "join", 1);
+    const t = this.temp();
+    const comp = e.args[0];
+    return `((${t} = ${this.attrBase(f.value)}), typeof ${t} === "string" ? ${s}(${t}, ${this.comprehension(comp, "list")}) : ${s}(${t}, ${this.comprehension(comp)}))`;
   }
 
   // super(), with no arguments, naming the builtin
