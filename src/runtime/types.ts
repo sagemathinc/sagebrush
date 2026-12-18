@@ -579,6 +579,9 @@ export class PyMember {
   key: string;
   // (a Py_READONLY member, as cTypeMember makes: "readonly attribute" to set or delete)
   readOnly = false;
+  // (a CPython T_OBJECT member's reads, not T_OBJECT_EX's: unset, it reads None and deletes quietly, as
+  // defaultdict's default_factory; set by sys._sagebrush_member_none)
+  noneUnset = false;
   constructor(public owner: PyType, public name: string, offset: number) {
     this.key = `$slot@${offset}`;
   }
@@ -593,6 +596,9 @@ setSlotMemberProto(PyMember.prototype);
 const memberOf = (d: PyMember, o: any) => {
   descrReceiver(d, o);
   const v = o[d.key];
+  // (unset, an instance __dict__ entry of its name, as a pickle made before defaultdict's default_factory was a slot
+  // leaves it when a subclass's own __setstate__ restores its state; else None)
+  if (v === undefined && d.noneUnset) return hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
 const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {
@@ -601,7 +607,7 @@ const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined
   return memberOf(d, o);
 });
 // (getattr with a default: an unset slot of a right receiver is absent, no AttributeError built)
-setDescrMissProbe(memberGet, (d: PyMember, o: any) => isinstance(o, d.owner) && o[d.key] === undefined);
+setDescrMissProbe(memberGet, (d: PyMember, o: any) => !d.noneUnset && isinstance(o, d.owner) && o[d.key] === undefined);
 method(memberType, "__set__", (d: PyMember, o: any, v: any) => {
   descrReceiver(d, o);
   if (d.readOnly) raise(T.AttributeError, "readonly attribute");
@@ -616,6 +622,8 @@ method(memberType, "__delete__", (d: PyMember, o: any) => {
   return null;
 });
 method(memberType, "__repr__", (d: PyMember) => `<member '${d.name}' of '${tpName(d.owner)}' objects>`);
+// (pickled and copied by reference, as CPython's: getattr(its class, its name))
+method(memberType, "__reduce__", (d: PyMember) => tuple([builtinGetattr(), tuple([d.owner, d.name])]));
 getset(memberType, "__name__", (d: PyMember) => d.name);
 getset(memberType, "__qualname__", (d: PyMember) => `${d.owner.$qualname ?? d.owner.$name}.${d.name}`);
 getset(memberType, "__objclass__", (d: PyMember) => d.owner);

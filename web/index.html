@@ -844,7 +844,8 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
-import { FallbackKernel, FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
+import { fallbackFiles } from "./notebook/fallback-files.js";
+import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -946,7 +947,7 @@ const MODE_TITLE = {
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = fallbackMenus();
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
-const makeFallback = () => new FallbackKernel({ src: "/fallback/" });
+const fallbackStores = new WeakMap();
 const offerFallbacks = () => {
   for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
 };
@@ -1176,6 +1177,7 @@ function makeKernel(owner) {
   };
   // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
   const projectAt = new Map(); // worker -> its channel
+  const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
   // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
   const pendingAt = new Map();
   const askProject = (ev) => { ev.preventDefault(); ev.returnValue = ""; };
@@ -1260,8 +1262,6 @@ function makeKernel(owner) {
       if (pf) {
         for (const [ow, a] of projectAt) if (ow !== w) { projectAt.delete(ow); void a.close(); }
         const name = (p) => p.slice(p.lastIndexOf("/") + 1);
-        // (where its files are, as the prompt says it: the project's, not this browser's workspace)
-        const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
         projectAt.set(w, attachProjectFiles(w, {
           files: pf, gen: gens.get(w), folder,
           // (refused: a PermissionError, and the prompt for that path, for the document shown, as a refusal the
@@ -1385,6 +1385,34 @@ function makeKernel(owner) {
       return true;
     },
   });
+  // Bind the folder and authority to this notebook, never to whichever document happens
+  // to be showing when a frame answers. A project session cannot fall back to local files.
+  if (owner !== null && !LOCAL && !TAURI) {
+    const project = projectFiles();
+    fallbackStores.set(k, async (running) => {
+      const w = k.worker;
+      const live = () => running() && !entryGone && w && w === k.worker && kernels.get(owner)?.kernel === k && projectFiles() === project;
+      if (String(owner).startsWith("cocalc:") && !project) throw new Error("Project files unavailable");
+      if (fileDraining) await fileDraining;
+      const workspace = await wsNow();
+      if (!live()) throw new Error("Notebook session changed");
+      if (!workspace && !String(owner).startsWith("cocalc:")) throw new Error("Workspace unavailable");
+      return fallbackFiles({
+        workspace, project, owner, live,
+        allowed(path) {
+          if (!fsCanon(path) || replaying || /^\/(tmp|\$pyjs)(\/|$)/.test(path)) return false;
+          if (admit(w, path)) return true;
+          if (owner === current.id) filesPrompt(owner, gens.get(w), path, false, "write", null, project ? inProject : whereIs);
+          return false;
+        },
+        wrote(path, bytes) {
+          if (!project) tellOthers(null, path, bytes);
+          wsBrowser?.refresh();
+        },
+      });
+    });
+    k.on("restart", () => restartFallbacks(k));
+  }
   // (This browser's interpreter speaks on the status line only while it is where code runs: with a machine of the fleet
   //  chosen, the machine's state is said there, and a "ready" from this interpreter would say the opposite)
   k.on("status", (text) => { if (k === kernel && !kernelPick.value.startsWith("host:")) statusEl.textContent = text; });
@@ -2005,8 +2033,8 @@ const handover = writerHandover({
   notApplied: (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); },
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
-  shownDoc: () => (nb.store ? nb.snapshot() : null),
-  replaceDoc: (doc) => nb.replace(doc),
+  shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
+  replaceDoc: (doc) => nb.replace(doc, { stored: true }),
 });
 // Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
 // person's own exclusive create; only a workspace notebook has a place for them. Read back from the workspace to be
@@ -2050,7 +2078,10 @@ const readImageFile = async (path) => {
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
 // (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
-{ const set = nb.setKernel; nb.setKernel = (k, o) => set.call(nb, routeFallback(k, makeFallback), o); }
+{
+  const set = nb.setKernel;
+  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores), o);
+}
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
@@ -2901,7 +2932,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   }).then(wsTrackCurrent);
   if (kind === "browser") recordOpened({ kind: "notebook", ref: id });
   const ready = startHistory(id);
-  if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory));
+  if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory), $("#cells"));
   presence.open(id);
   return doc;
   } finally {
@@ -5345,6 +5376,10 @@ $("#docinsert").onclick = () => {
 // ------------------------------------------------------------ WebMCP
 // Tools for AI agents in the browser (https://developer.chrome.com/docs/ai/webmcp).
 const result = async (box) => ({ content: [{ type: "text", text: nb.outputText(box) || "(no output)" }, ...(await nb.pictures(box))] });
+// Run reports refer to cells by stable id. Supply their current prompt numbers alongside those ids.
+function promptNumbers() {
+  return nb.reactiveOn ? { cell_numbers: Object.fromEntries(cells().filter(c => c.type === "code").map(c => [c.id, c.position])) } : {};
+}
 const tools = [
   {
     name: "search_docs",
@@ -5394,7 +5429,7 @@ const tools = [
       }
       const last = cells().at(-1);
       const cell = last && last.type === "code" && last.ta.value.trim() === "" ? last : nb.addCell("");
-      nb.setInput(cell, code);
+      nb.setInput(cell, code, ENTRY_WRITES && "WebMCP");
       await nb.run(cell);
       const r = await result(cell.out);
       if (note) r.content.unshift({ type: "text", text: note });
@@ -5403,10 +5438,10 @@ const tools = [
   },
   {
     name: "read_notebook",
-    description: "Return the notebook's cells as JSON: code cells with their id and output, and Markdown (text) cells.",
+    description: "Return the notebook's cells as JSON: code cells with id, output and reactive prompt number (n), and Markdown or raw text cells.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type === "markdown" ? { id: c.id, type: "markdown", text: c.ta.value } : { id: c.id, code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
     },
   },
   {
@@ -5417,7 +5452,7 @@ const tools = [
       const last = cells().at(-1);
       const cell = last && last.ta.value.trim() === "" ? last : nb.addCell("");
       nb.setType(cell, "markdown");
-      nb.setInput(cell, text);
+      nb.setInput(cell, text, ENTRY_WRITES && "WebMCP");
       await nb.renderMd(cell);
       return { content: [{ type: "text", text: cell.md.textContent.slice(0, 2000) }] };
     },
@@ -5435,13 +5470,13 @@ const tools = [
       },
     },
     async execute({ set, insert, remove, budget_ms }) {
-      const r = await nb.applyEdits({ set, insert, remove }, budget_ms !== undefined ? { budget: budget_ms } : {});
-      return { content: [{ type: "text", text: JSON.stringify(r) }] };
+      const r = await nb.applyEdits({ set, insert, remove }, { budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
+      return { content: [{ type: "text", text: JSON.stringify({ ...r, ...promptNumbers() }) }] };
     },
   },
   {
     name: "notebook_graph",
-    description: "The notebook's dependency graph: for each code cell its id, position, state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
+    description: "The notebook's dependency graph: for each code cell its id, document index (zero-based), reactive prompt number (n), state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
       return { content: [{ type: "text", text: JSON.stringify(nb.graph()) }] };
@@ -5453,7 +5488,7 @@ const tools = [
     inputSchema: { type: "object", properties: {} },
     async execute() {
       const r = await nb.verify();
-      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
     },
   },
   {
@@ -5549,7 +5584,7 @@ async function selftest(path) {
     if (kernel.worker instanceof NativeWorker && kernel.worker.native)
       console.log("engine backend: " + (await new Promise((resolve) => { let t = ""; kernel.execute("import sagebrush\nprint(sagebrush.engine_info()['backend'])", { mode: nb.mode }, { start() {}, out(x) { t += x; }, display() {}, interact() {}, clear() {}, done() { resolve(t.trim()); }, stopped(m) { resolve("(stopped) " + (t + (m || "")).trim()); }, skipped() { resolve("(not run)"); } }); })));
     await nb.runAll();
-    await until(() => !cells().some((c) => /\*/.test(c.n.textContent)), 120000);
+    await until(() => !cells().some((c) => c.el.matches(".queued, .running")), 120000);
     const out = cells().map((c) => c.out.textContent).join("\n");
     check("ran it: Sage and the engines", out.includes("274177 * 67280421310721"), JSON.stringify(out.slice(0, 300)));
     check("Python read a file in the notebook's folder", out.includes("from-disk 5,6"));
@@ -6179,7 +6214,7 @@ function agentPageRun(ref, path, gone) {
       const w = here() ? await wsNow() : null;
       const r = w ? await w.read(path).catch(() => null) : null;
       const outs = (d) => JSON.stringify((d?.cells ?? []).filter((c) => (c.type ?? "code") === "code").map((c) => [c.id, String(c.code ?? ""), c.outputs ?? []]));
-      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.snapshot());
+      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.storeSnapshot());
     },
     // (the cell running, in the notebook shown, or in its own interpreter if another is shown now)
     stop: () => { if (here()) nb.interrupt(); else kernels.get(ref)?.kernel?.interrupt?.(); },
