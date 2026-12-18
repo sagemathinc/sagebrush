@@ -1548,7 +1548,8 @@ class Matrix:
         """
         if not isinstance(right, Matrix):
             try:
-                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())])
+                # (one column, also of no rows: a vector of length 0 adds one)
+                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
             except ValueError:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
         if right.nrows() != self.nrows():

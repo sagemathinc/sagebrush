@@ -430,9 +430,13 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement) {
   addEventListener("pointerdown", off, true);
 }
 function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
+  // (the chat's row as it is now: a streaming reply redraws the list on every chunk, so the row the menu was opened from
+  //  may be gone by the click, and an input put in its place would never be seen, #18026)
+  const row = rowBtn.isConnected ? rowBtn : [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === t.id);
+  if (!row) return;
   const input = Object.assign(document.createElement("input"), { className: "trename", value: t.title });
   input.setAttribute("aria-label", "Chat name");
-  rowBtn.replaceWith(input);
+  row.replaceWith(input);
   input.focus(); input.select();
   let done = false;
   const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } input.remove(); renderSidebar(); };
@@ -467,6 +471,7 @@ function renderSidebar() {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current ? " on" : "");
+    a.dataset.thread = t.id;
     a.textContent = t.title;
     if (isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = async () => {

@@ -18,3 +18,13 @@ for N, k in [(11, 4), (13, 6), (7, 8), (15, 4), (23, 4), (1, 12), (1, 24), (2, 8
 print(ModularSymbols(Gamma0(11), 2).hecke_polynomial(11))
 print(ModularSymbols(Gamma0(37), 2, sign=1).T(37).charpoly())
 print(CuspForms(389, 2), CuspForms(11, 2).new_subspace(), ModularForms(1, 12))
+
+# Copies of the basis symbols: changing one leaves the space unchanged.
+m = ModularSymbols(11)
+s = m.manin_symbols_basis()[0]
+s.u = 2
+print(s, m.basis(), m.manin_symbols_basis())
+print(m.manin_symbols_basis()[0] is m.manin_symbols_basis()[0], m.basis() is m.basis())
+m = ModularSymbols(37, sign=1)
+L = m.manin_symbols_basis(); L[0].v = 5; L.append(L[0])
+print(m.manin_symbols_basis(), len(m.basis()))
