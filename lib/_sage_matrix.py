@@ -2578,7 +2578,7 @@ class Matrix:
 
     def LU(self, pivot=None, format="plu"):
         """(P, L, U) with P a permutation matrix, L unit lower triangular, U
-        upper triangular (echelon) and P L U = self, over QQ (the fraction
+        upper triangular and P L U = self, over QQ (the fraction
         field, for an integer matrix), as Sage: pivot=None or 'partial' takes
         the first entry of largest absolute value in the column, 'nonzero'
         the first nonzero one; a zero column is passed over.  format='compact'
@@ -2617,30 +2617,29 @@ class Matrix:
         M = [[_F(x) for x in r] for r in self._rows]
         L = [[_F(int(i == j)) for j in range(m)] for i in range(m)]
         perm = list(range(m))
-        r = 0
-        for c in range(n):
-            if r >= m:
-                break
+        # (as Sage: column k's pivot is sought in rows k and below, for k <
+        # min(m, n); a column with none is passed over without moving down a
+        # row, so U need not be in echelon form)
+        for k in range(min(m, n)):
             p = None
             if pivot == "nonzero":
-                p = next((i for i in range(r, m) if M[i][c] != 0), None)
+                p = next((i for i in range(k, m) if M[i][k] != 0), None)
             else:
                 best = 0
-                for i in range(r, m):
-                    if abs(M[i][c]) > best:
-                        best, p = abs(M[i][c]), i
+                for i in range(k, m):
+                    if abs(M[i][k]) > best:
+                        best, p = abs(M[i][k]), i
             if p is None:
                 continue
-            if p != r:
-                M[r], M[p] = M[p], M[r]
-                perm[r], perm[p] = perm[p], perm[r]
-                L[r][:r], L[p][:r] = L[p][:r], L[r][:r]
-            for i in range(r + 1, m):
-                if M[i][c] != 0:
-                    q = M[i][c] / M[r][c]
-                    M[i] = [x - q * y for x, y in zip(M[i], M[r])]
-                    L[i][r] = q
-            r += 1
+            if p != k:
+                M[k], M[p] = M[p], M[k]
+                perm[k], perm[p] = perm[p], perm[k]
+                L[k][:k], L[p][:k] = L[p][:k], L[k][:k]
+            for i in range(k + 1, m):
+                if M[i][k] != 0:
+                    q = M[i][k] / M[k][k]
+                    M[i] = [x - q * y for x, y in zip(M[i], M[k])]
+                    L[i][k] = q
         if format == "compact":
             return tuple(perm), Matrix(QQ, [[L[i][j] if j < i else M[i][j] for j in range(n)] for i in range(m)], n)
         P = [[int(perm[j] == i) for j in range(m)] for i in range(m)]
@@ -3191,8 +3190,10 @@ class Matrix:
         if n <= 1:
             J = Matrix(self._base, self._rows, n)
             return (J, identity_matrix(self._base, n)) if transformation else J
-        if base_ring not in (None, sa.QQ) or sparse or eigenvalues is not None:
-            raise NotImplementedError("jordan_form with a base ring other than QQ, sparse or given eigenvalues is not implemented in sagebrush")
+        # (an explicit base_ring ZZ or QQ gives the form over QQ, as Sage's;
+        # sparse=True gives the same entries, sagebrush's matrices being dense)
+        if base_ring not in (None, sa.ZZ, sa.QQ) or eigenvalues is not None:
+            raise NotImplementedError("jordan_form with a base ring other than ZZ or QQ, or given eigenvalues, is not implemented in sagebrush")
         from _sagebrush_lib import linalg
         QQ = sa.QQ
         A = self.change_ring(QQ)

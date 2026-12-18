@@ -198,10 +198,10 @@
   "owner": "Sage kernel",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
- "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than QQ, sparse or given eigenvalues is not implemented in sagebrush\") #0": {
+ "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than ZZ or QQ, or given eigenvalues, is not implemented in sagebrush\") #0": {
   "class": "coverage",
   "owner": "linear algebra",
-  "reason": "jordan_form over a base ring other than QQ, sparse, or with given eigenvalues: unsupported options, not a cap"
+  "reason": "jordan_form over a base ring other than ZZ or QQ, or with given eigenvalues: unsupported options, not a cap"
  },
  "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix over %s is not available in sagebrush yet\" % (self._base,)) #0": {
   "class": "coverage",
