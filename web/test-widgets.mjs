@@ -236,6 +236,17 @@ def record_args(a, b, n, m):
       await Promise.all([nb.setInteract(key, { a: 7 }), nb.setInteract(key, { n: 8 }), nb.setInteract(key, { m: 9 })]);
     })()`));
     ok(args === "(7, 7, 8, 9)", "CPython: interact keeps linked widgets and abbreviated arguments: " + args);
+    // A partial update passes the arguments in the interact's declared order, as the first run does.
+    const order = await duringSleep(`s, t = w.IntSlider(), w.IntSlider()
+orders = []
+@w.interact(a=s, n=(0, 10), b=t)
+def record_order(**kw):
+    orders.append(list(kw))`, "print(orders)", () => ev(`(async () => {
+      const nb = sagebrush.notebook, key = ${cell}.querySelector('.interact').dataset.key;
+      await nb.setInteract(key, { b: 1 }); await nb.setInteract(key, { n: 3 });
+    })()`));
+    const declared = "['a', 'n', 'b']";
+    ok(order === `[${declared}, ${declared}, ${declared}]`, "CPython: **kwargs keep the declared order after partial updates: " + order);
     const pair = "a, b = w.IntSlider(), w.IntSlider()\nseen = []\na.observe(lambda c: seen.append(('A', a.value)), names='value')\nb.observe(lambda c: seen.append(('B', b.value)), names='value')";
     const interleaved = await duringSleep(pair + "\ndisplay(w.HBox([a, b]))", "print(seen)", async () => {
       await right(); await right(1); await right();

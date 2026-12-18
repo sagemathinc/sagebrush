@@ -77,6 +77,8 @@ def interact(f=None, **controls):
         return _interact.interact(f, _abbrev=_abbrev, **controls)
     iid = _interact._next[0] + 1
     last, current, busy, first = {}, {}, [False], [True]
+    # (the interact's control names in order, known once it is set up; the first run is already in that order)
+    order = []
     for n, w in given.items():
         # interactive gives an unlabelled widget the parameter name. Keep it on later redraws too.
         if not w.description:
@@ -120,6 +122,9 @@ def interact(f=None, **controls):
             for n, w in given.items():
                 if n in kw or n in current:
                     kw[n] = w.value
+            # (in the interact's declared order: a partial update adds the omitted widgets after the edited one, and
+            # a function taking **kwargs or reading them in order must see the same order on every run)
+            kw = {**{n: kw[n] for n in order if n in kw}, **kw}
         finally:
             busy[0] = False
             first[0] = False
@@ -156,6 +161,9 @@ def interact(f=None, **controls):
     g.__sb_params__ = f
     g.__sb_widgets__ = given
     _interact.interact(g, _abbrev=_abbrev, **controls)
+    it = _interact._interacts.get(iid)
+    if it is not None and it.f is g:
+        order[:] = list(it.controls)
     return f
 
 
