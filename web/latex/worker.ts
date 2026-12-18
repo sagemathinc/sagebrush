@@ -7,8 +7,8 @@
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
-import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresFigures, declaresFrontmatter } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
+import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresFigures, declaresFrontmatter, declaresTables } from "./engine/pipeline.mjs";
+import { setKatex, installBeamer, installFigures, installFrontmatter, installTables } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
@@ -26,6 +26,9 @@ const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex
 // (journal classes' front matter, engine/frontmatter.mjs: a chunk of its own, fetched with KaTeX's when the class is
 //  one of them, else when a render says so (needFrontmatter))
 const loadFrontmatter = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-frontmatter.js", self.location.href).href).then(installFrontmatter));
+// (the table packages' code, engine/tables.mjs: a chunk of its own, fetched with KaTeX's when the text loads multirow,
+//  makecell or longtable, else when a render meets one of their commands (needTables))
+const loadTables = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-tables.js", self.location.href).href).then(installTables));
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
@@ -41,7 +44,7 @@ self.onmessage = async (e: MessageEvent) => {
     // (a document that declares beamer: its chunk fetched with KaTeX's, before the first render, so that render is the
     //  only one; a failed fetch is withBeamer's below, the notice)
     const t0 = String(m.text ?? "");
-    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresFigures(t0) && loadFigures().catch(() => {}), declaresFrontmatter(t0) && loadFrontmatter().catch(() => {})]);
+    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresFigures(t0) && loadFigures().catch(() => {}), declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}), declaresTables(t0) && loadTables().catch(() => {})]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
     // (run: the page can run the code (its Run button), so a code item not run yet says how: sagetex.mjs RUN_HINT)
@@ -62,7 +65,7 @@ self.onmessage = async (e: MessageEvent) => {
     // (rendered again with beamer's code: the same text, so not expanded again)
     // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each, not expanded again)
-    r = await withChunks(r, { beamer: loadBeamer, frontmatter: loadFrontmatter, pythontex: loadPythontex, figures: loadFigures }, () => eng.update(text, opts));
+    r = await withChunks(r, { beamer: loadBeamer, frontmatter: loadFrontmatter, tables: loadTables, pythontex: loadPythontex, figures: loadFigures }, () => eng.update(text, opts));
     (self as any).postMessage(Object.assign(echo, previewResult(r, text)));
   } catch (err: any) {
     eng = null;

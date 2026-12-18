@@ -51,6 +51,11 @@ export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? wi
 // (a document whose \documentclass is one of those classes: the chunk fetched before its first render, as beamer's is)
 //  (comments dropped first: a commented-out \documentclass declares nothing)
 export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
+/** The same for the table packages' code (engine/tables.mjs): a result that needs it (needTables). */
+export const withTables = async (r, load, again) => (r.needTables ? withChunk(r, "The table packages' commands", "tables", load, again) : r);
+// (a document whose text loads multirow, makecell or longtable: the chunk fetched before its first render; comments
+//  dropped first)
+export const declaresTables = (text) => /\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:multirow|makecell|longtable)\b[^}]*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
@@ -74,12 +79,14 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
- *  class's front matter (the class decides it; it makes no result or picture), PythonTeX's
+ *  class's front matter (the class decides it; it makes no result or picture), the table packages' (no result or
+ *  picture either), PythonTeX's
  *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
  *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, frontmatter, pythontex, figures }, again) {
+export async function withChunks(r, { beamer, frontmatter, tables, pythontex, figures }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
+  if (r && r.needTables && tables) r = await withTables(r, tables, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   return r && r.needFigures ? withFigures(r, figures, again) : r;
 }
@@ -161,7 +168,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needFrontmatter: !!out.needFrontmatter, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needFrontmatter: !!out.needFrontmatter, needTables: !!out.needTables, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

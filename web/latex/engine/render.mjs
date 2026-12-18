@@ -89,6 +89,12 @@ export function installFigures(m) { m.install(Renderer.prototype); figures = tru
 // then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
 const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
 let frontmatter = false;
+// table packages beyond the common tabular (multirow, booktabs' \addlinespace, \shortstack, makecell, longtable's
+// parts) are engine/tables.mjs, installed as beamer's is: until then their commands are unknown, and the render says it
+// needs them (needTables) when it meets one
+const TABLE_CMDS = new Set(["multirow", "addlinespace", "shortstack", "makecell", "thead", "endfirsthead", "endhead", "endfoot", "endlastfoot"]);
+let tables = false;
+export function installTables(m) { m.install(Renderer.prototype, CMDS, { Flow }); tables = true; }
 export function installFrontmatter(m) { m.install(Renderer.prototype, CMDS, { esc, Flow }); frontmatter = true; }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
@@ -605,6 +611,7 @@ class Renderer {
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   unk(name, flow, st) {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
+    if (!tables && TABLE_CMDS.has(name)) this.needTables = true;
     if (this.inPreamble) return;
     this.stats.unknownCommands++; this.unknown.set(name, (this.unknown.get(name) || 0) + 1);
     this.problem("command", name);
@@ -1081,7 +1088,9 @@ class Renderer {
         const b = flow.open("div", ' class="' + cls + '"' + (c2.wrapW ? ' style="width:' + c2.wrapW + '"' : ""));
         this.walk(kids, c2, flow); flow.close(b); this.floatKind = save; return;
       }
-      case "tabular": case "tabular*": case "tabularx": case "array": case "longtable": return this.tabular(n, c2, flow);
+      case "tabular": case "tabular*": case "tabularx": case "array": return this.tabular(n, c2, flow);
+      // (a longtable's \caption is a table's, numbered and named as one)
+      case "longtable": { const fk = this.floatKind; this.floatKind = "table"; this.tabular(n, c2, flow); this.floatKind = fk; return; }
       case "thebibliography": return this.bibliography(n, c2, flow);
       case "picture": return this.picture(n, c2, flow);
       case "titlepage": case "document": case "itshape": case "bfseries": case "small": case "footnotesize": case "large": case "scope": {
@@ -1318,15 +1327,24 @@ class Renderer {
     };
     if (n.env === "array") return this.arrayEnv(n, ctx, flow);
     const rows = [{ cells: [[]], top: false }];
+    // (a longtable's part markers: the tables chunk's (engine/tables.mjs ltCut); an ordinary table pays nothing per token)
+    const lt = n.env === "longtable" && this.ltCut;
     for (let k = 0; k < kids.length; k++) {
       const x = kids[k];
       if (x.t === "x" && !isCs(x.v) && catOf(x.v) === CAT.ALIGN) { rows[rows.length - 1].cells.push([]); continue; }
       const nm = this.csName(x);
+      if (lt && nm && lt.call(this, nm, rows, n.env)) continue;
       if (nm === "\\" || nm === "tabularnewline") { const [, k2] = this.opt(kids, k); k = k2; rows.push({ cells: [[]], top: false }); continue; }
       if (nm === "hline" || nm === "toprule" || nm === "midrule" || nm === "bottomrule") { const r = rows[rows.length - 1]; if (r.cells.length === 1 && r.cells[0].every((y) => this.isSp(y))) r.top = true; else r.bottom = true; continue; }
-      if (nm === "cline" || nm === "cmidrule") { const [, k2] = this.arg(kids, k); k = k2; continue; }
+      // (booktabs' \cmidrule[width](trim){a-b}: its width and (lr) trim read and dropped with it)
+      if (nm === "cline" || nm === "cmidrule") {
+        let k1 = nm === "cmidrule" ? this.opt(kids, k)[1] : k;
+        if (nm === "cmidrule") { let q = k1 + 1; while (q < kids.length && this.isSp(kids[q])) q++; if (kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "(") { while (q < kids.length && this.str([kids[q]]) !== ")") q++; k1 = q; } }
+        const [, k2] = this.arg(kids, k1); k = k2; continue;
+      }
       rows[rows.length - 1].cells[rows[rows.length - 1].cells.length - 1].push(x);
     }
+    if (rows.lt) this.ltEnd(rows);
     if (rows.length && rows[rows.length - 1].cells.length === 1 && rows[rows.length - 1].cells[0].every((y) => this.isSp(y))) {
       const last = rows.pop(); if (last.top && rows.length) rows[rows.length - 1].bottom = true;
     }
@@ -2226,5 +2244,5 @@ export function render(events, intern, opts) {
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, needFrontmatter: !frontmatter && !!R.needFrontmatter, stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, needFrontmatter: !frontmatter && !!R.needFrontmatter, needTables: !tables && !!R.needTables, stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

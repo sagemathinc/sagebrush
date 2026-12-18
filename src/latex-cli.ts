@@ -16,10 +16,11 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures, installFrontmatter } from "../web/latex/engine/render.mjs";
+import { setKatex, installBeamer, installFigures, installFrontmatter, installTables } from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
+import * as tablesCode from "../web/latex/engine/tables.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
@@ -32,11 +33,12 @@ import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (beamer's code: in the browser a chunk the worker fetches when a document needs it; here, always)
-// (and TikZ's drawing, engine/figures.mjs, and journal classes' front matter, engine/frontmatter.mjs: the same, chunks
-//  in the browser, here always)
+// (and TikZ's drawing, engine/figures.mjs, journal classes' front matter, engine/frontmatter.mjs, and the table
+//  packages' code, engine/tables.mjs: the same, chunks in the browser, here always)
 installBeamer(beamerCode);
 installFigures(figuresCode);
 installFrontmatter(frontmatterCode);
+installTables(tablesCode);
 installPythontex(pythontexCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
