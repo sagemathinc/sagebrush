@@ -8,7 +8,7 @@
 // Android, never part of the verdict.
 //
 // The verdict (run-judge.mjs): the app's output is captured to the END of
-// both streams (on "close", never on "exit" alone: astra's NC-R1-A2), then
+// both streams (on "close", never on "exit" alone: the security review's NC-R1-A2), then
 // the app exits 0 with "all passed"; the report passes the report judge
 // (android-report.py, the same closed grammar the Android and iOS legs use:
 // every REQUIRED key, the Terminal's three included, exactly once and ok)
