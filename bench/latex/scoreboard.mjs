@@ -116,22 +116,52 @@ function katexWords(html) {
   let out = "", i = 0;
   for (let k; (k = html.indexOf('<span class="katex-html"', i)) >= 0; ) {
     out += html.slice(i, k);
-    // (a stack of open spans, each marked when it is a script's (msupsub): a stacked row (vlist's top:) parts words
-    //  everywhere else, a matrix's cells and a fraction's halves)
-    const open = []; let j = k, part = "";
-    for (const re = /<(\/?)span\b[^>]*>|[^<]+|<[^>]*>/g; ; ) {
+    // (the formula's spans as a tree, then read as pdftotext reads the page)
+    const root = { cls: "", style: "", kids: [] }, stack = [root]; let j = k;
+    for (const re = /<span\b([^>]*)>|<\/span>|[^<]+|<[^>]*>/g; ; ) {
       re.lastIndex = j; const m = re.exec(html); if (!m) { j = html.length; break; }
       j = re.lastIndex;
       if (m[0].startsWith("<span")) {
-        const script = /class="[^"]*\bmsupsub\b/.test(m[0]) || open.at(-1) === true;
-        open.push(script);
-        if (/class="[^"]*\b(mspace|mfrac|frac-line|arraycolsep|col-align-[lcr])\b/.test(m[0]) || (!script && /style="top:/.test(m[0]))) part += " ";
-      } else if (m[0] === "</span>") { open.pop(); if (!open.length) break; }
-      else if (!m[0].startsWith("<")) part += m[0];
+        const n = { cls: /class="([^"]*)"/.exec(m[1])?.[1] ?? "", style: /style="([^"]*)"/.exec(m[1])?.[1] ?? "", kids: [] };
+        stack.at(-1).kids.push(n); stack.push(n);
+      } else if (m[0] === "</span>") { stack.pop(); if (stack.length === 1) break; }
+      else if (!m[0].startsWith("<")) stack.at(-1).kids.push(m[0]);
     }
-    out += " " + part + " "; i = j;
+    out += " " + mathRead(root, "split") + " "; i = j;
   }
   return out + html.slice(i);
+}
+// (rows: a vlist's rows, each a span with a top: in its style; read top to bottom, as pdftotext does)
+const topOf = (n) => parseFloat(/top:\s*(-?[\d.]+)em/.exec(n.style)?.[1] ?? "0");
+function mathRows(n, out = []) {
+  for (const c of n.kids) if (typeof c !== "string") { if (/\btop:/.test(c.style)) out.push(c); else mathRows(c, out); }
+  return out;
+}
+// mode: "split" (rows part words: a fraction's halves, a matrix's cells, a large operator's limits, a \substack),
+// "join" (a base's own decoration: \overline, an accent: one word with it)
+function mathRead(n, mode) {
+  if (typeof n === "string") return n;
+  const c = n.cls;
+  // (KaTeX's spaces part words; a negative one (\!) doesn't)
+  if (/\bmspace\b/.test(c)) return /margin-right:\s*-/.test(n.style) ? "" : " ";
+  if (/\b(frac-line|arraycolsep)\b/.test(c)) return " ";
+  // (a base's scripts: one word with the base, superscript before subscript as the page reads them, then a word
+  //  break after; on a large operator (\int_0^1, \sum_{i=1}^n), the limits are words of their own)
+  if (/\bmsupsub\b/.test(c)) {
+    const rows = mathRows(n).sort((a, b) => topOf(a) - topOf(b));
+    return rows.map((r) => mathRead(r, "join")).join(n.big ? " " : "") + " ";
+  }
+  if (/\bvlist\b/.test(c) && !/\bvlist-[a-z]/.test(c)) {
+    const rows = mathRows(n).sort((a, b) => topOf(a) - topOf(b));
+    return rows.map((r) => mathRead(r, mode)).join(mode === "join" ? "" : " ");
+  }
+  const m = /\b(overline|underline|accent)\b/.test(c) ? "join" : /\b(mtable|op-limits)\b/.test(c) ? "split" : mode;
+  let s = "", prev = null;
+  for (const k of n.kids) {
+    if (typeof k !== "string" && /\bmsupsub\b/.test(k.cls)) k.big = typeof prev === "object" && prev !== null && /\b(op-symbol|large-op)\b/.test(prev.cls);
+    s += mathRead(k, m); prev = k;
+  }
+  return s;
 }
 const scoreText = (html) => htmlText(katexWords(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " ")));
 // the formulas drawn, of the formulas in the preview: a formula KaTeX couldn't parse (katex-error) or drew with a
@@ -308,8 +338,16 @@ if (process.argv.includes("--self-test")) {
   ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
   ok(ratio(0, 0) === null && ratio(0, 2) === 0 && ratio(2, 1) === 0.5 && mean([null, 1, 0]) === 0.5, "a part with nothing to count on either side is left out of the mean", [ratio(0, 0), mean([null, 1, 0])]);
   const kx = '<p>Let <span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></span><span class="katex-html">x</span></span> and <span class="katex-error" title="ParseError">\\foo{y}</span> hold.</p>';
-  const ks = '<p>Then <span class="katex"><span class="katex-html"><span class="base"><span class="mord"><span class="mord mathnormal">u</span><span class="msupsub"><span class="vlist"><span class="mord mathnormal mtight">ε</span></span></span></span><span class="mspace" style="margin-right:0.2778em;"></span><span class="mrel">=</span><span class="mspace"></span><span class="mord"><span class="mfrac"><span class="vlist"><span class="mord">dx</span><span class="frac-line"></span><span class="mord">dt</span></span></span></span></span></span></span> holds.</p>';
-  ok(scoreText(ks).split(/\s+/).filter(Boolean).join(" ") === "Then uε = dx dt holds.", "a formula's base and script are one word, as the PDF's text has them; a fraction's halves and KaTeX's spaces part words", scoreText(ks));
+  // (a formula's words as pdftotext reads the page, checked on KaTeX's own HTML: the narrow on #18179's first head)
+  const katex = (await import("katex").catch(() => null))?.default;
+  if (katex) {
+    const bag = (t) => [...tokens(t).entries()].flatMap(([w, k]) => Array(k).fill(w)).sort().join(" ");
+    for (const [tex, want, display] of [["u_\\varepsilon", "uε"], ["x_j+w_m", "xj wm"], ["\\mathrm{SL}_2", "sl2"], ["\\int_0^1 f(x)\\,dx", "1 dx 0", true], ["x_1^2", "x21"],
+      ["\\sum_{\\substack{i=1\\\\j=2}} a", "1 2"], ["a^2b^2", "a2 b2"], ["\\overline{x}_j", "xj"], ["S\\!L_2", "sl2"], ["\\frac{dx}{dt}", "dx dt"], ["\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}", "1 0 0 1"]]) {
+      const got = bag(scoreText(katex.renderToString(tex, { output: "htmlAndMathml", displayMode: !!display, throwOnError: false })));
+      ok(got === bag(want), `formula words: ${tex} reads as "${want}"`, got);
+    }
+  } else console.error("(the formula-word rows need katex installed: skipped)");
   ok(scoreText(kx).split(/\s+/).filter(Boolean).join(" ") === "Let x and hold.", "scored text: a formula's MathML copy and a red formula's source left out", scoreText(kx));
   const kr = '<p>Price <span class="katex"><span class="katex-html"><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\mathdollar</span></span></span></span> today.</p>';
   for (const cls of ["mord mtight", "mord text mtight", "mord mathbf"]) { const k = '<span class="katex"><span class="katex-html"><span class="mfrac"><span class="' + cls + '" style="color:#cc0000;">\\mathdollar</span></span></span></span>'; ok(mathScore(k).score === 0 && !scoreText(k).includes("mathdollar"), "a red command inside a fraction, subscript or bold (" + cls + ") isn't drawn", mathScore(k)); }
