@@ -1,4 +1,4 @@
-"""Modular symbols for Gamma_0(N), weight 2, sign +1 (sagebrush.modsym)."""
+"""Modular symbols for Gamma_0(N), weight 2, sign +1 or a specified sign (sagebrush.modsym)."""
 
 from ._engine import call
 
@@ -53,3 +53,22 @@ def rational_newforms(n, bound=1000, threads=0, details=False):
         r["forms"] = [[tuple(t) for t in f] for f in r["forms"]]
         return r
     return [[tuple(t) for t in f] for f in r]
+
+
+def farey_space(n, sign):
+    """Weight-two dimension, boundary pairs (gens) and counts t, s, r."""
+    return call("farey_space", n=int(n), sign=int(sign))
+
+
+def farey_coordinates(n, sign):
+    """Basis indices and paths in P1List order. For each path (a,b,m),
+    add m*x to column j for every (j,x) in terms[a:b]."""
+    f = call("farey_coordinates", n=int(n), sign=int(sign))
+    for key in ("paths", "terms"):
+        f[key] = [tuple(t) for t in f[key]]
+    return f
+
+
+def farey_hecke(n, sign, p):
+    """Exact T_p or U_p, with rows in farey_coordinates basis order."""
+    return call("farey_hecke", n=int(n), sign=int(sign), p=int(p))

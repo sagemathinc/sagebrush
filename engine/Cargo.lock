@@ -884,6 +884,7 @@ dependencies = [
  "sagebrush-arith",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-modsym",
  "sagebrush-par",
  "sagebrush-poly",

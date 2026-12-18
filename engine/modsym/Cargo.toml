@@ -17,6 +17,7 @@ sagebrush-arith = { path = "../arith" }
 sagebrush-bigint = { path = "../bigint" }
 num-integer = "0.1"
 sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-ledger = { path = "../ledger" }
 sagebrush-par = { path = "../par" }
 num-traits = "0.2"
 sagebrush-poly = { path = "../poly" }
