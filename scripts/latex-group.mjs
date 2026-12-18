@@ -198,7 +198,8 @@ export const LATEX_LAZY_CAPS = {
   //  50,991 / 19,423: Dec 18, the Codex review's fixes (a TikzError known by its mark across the bundles): 50,927 /
   //  19,359 measured + 64)
   //  51,032 / 19,406: Dec 18, \par skipped in a picture (50,968 / 19,342 as CI's web-artifacts measures it + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 51032, gzip: 19406 },
+  //  51,514 / 19,602: Dec 18, use as bounding box (51,450 / 19,538 as CI's web-artifacts measures it + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 51514, gzip: 19602 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
