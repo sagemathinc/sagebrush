@@ -292,7 +292,13 @@ try {
     await fileNew();
     await sleep(4000);
     await ev(`sagebrush.open(${J(nbK)})`);
-    ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbK)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), `${how}: left during Run all, the notebook reopened`);
+    // (60 s, not 30: on hosted CI runners the run left behind can take longer than 30 s to finish and be shown; three
+    // timeouts at 30 s on #17245 and #18085 never reproduced on 16 or 2 CPUs.  If it times out at 60 s, the reopen hangs.
+    // On a timeout, how long it waited and the notebook's state are logged.)
+    const reopenT0 = Date.now();
+    const reopened = await until(`localStorage.getItem('sagebrush-current') === ${J(nbK)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 60000);
+    if (!reopened) console.log(`${how}: reopen timed out after ${Date.now() - reopenT0} ms; state: ` + J(await ev(`({current: localStorage.getItem('sagebrush-current'), cells: sagebrush.notebook.cells().map((c) => ({n: c.n.textContent, out: c.out.textContent.slice(0, 80), cls: c.el.className})), graph: sagebrush.notebook.graph().map((g) => g.state)})`)));
+    ok(reopened, `${how}: left during Run all, the notebook reopened` + (reopened ? ` (${Date.now() - reopenT0} ms)` : ""));
     ok((await kept()) === shownBefore, "…keeps the outputs and counts of the cells Run all didn't reach: " + J(await kept()));
     await fileNew();
     await ev(`sagebrush.open(${J(nbK)})`);

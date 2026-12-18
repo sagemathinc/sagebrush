@@ -1,6 +1,6 @@
 # Rill corpus: the call stop() names when its error is raised while a promise is forced (#16776): R names the
 # innermost function running, as sys.call(-1), not the frame the promise is evaluated in.  Each case runs in a fresh
-# R session; its recorded output is test_4.out.json (run.py --regen).
+# R session; its recorded output is test_6.out.json (run.py --regen).
 #-- stopcall-promise-forced-by-closure
 g <- function(x) x
 g(stop("boom"))
