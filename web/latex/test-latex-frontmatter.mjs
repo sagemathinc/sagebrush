@@ -37,50 +37,84 @@ const ART = doc("{article}", "\\title{T}\\author{A}\\author{B}\\date{D}\n\\begin
 const artBefore = html(ART), art2Before = html(ART2), art2Problems = JSON.stringify(new Engine().update(ART2).problems);
 installFrontmatter(frontmatterCode);
 
-// ---- revtex4-2
+// ---- revtex4-2 (each expected text from TeX's PDF of the same document)
+const t1 = (cls, front) => text(html(doc(cls, front)));
 {
   const t = text(html(REV));
-  check("revtex: authors with the same affiliations together, 'A and B', their affiliation below", t.includes("A Sample Title Alice One and Bob Two First Institute, Some City Carol Three ^∗ Second Lab, Other Town and Third Place, Far Away"), t);
-  check("revtex: an email is a footnote, its mark on the author's name", t.includes("Carol Three ^∗") && t.includes("∗ carol@example.org"), t);
-  check("revtex: (Dated: ...) after the authors, then the abstract written before \\maketitle, inside the title block", /Far Away \(Dated: December 18, 2026\) Short abstract text here\./.test(t), t);
+  check("revtex: authors with the same affiliations together, 'A and B', their affiliation below", t.includes("A Sample Title Alice One and Bob Two First Institute, Some City Carol Three Second Lab, Other Town and Third Place, Far Away ^∗"), t);
+  check("revtex: an email after an affiliation is a note marked on that affiliation", t.includes("Third Place, Far Away ^∗") && t.includes("∗ carol@example.org"), t);
+  check("revtex: (Dated: ...) after the authors, then the abstract written before \\maketitle, inside the title block", /Far Away \^∗ \(Dated: December 18, 2026\) Short abstract text here\./.test(t), t);
   check("revtex: the acknowledgments' heading, ACKNOWLEDGMENTS (prb)", t.includes("ACKNOWLEDGMENTS We thank the reviewers."), t);
   const prl = text(html(REV.replace("[aps,prb]", "[aps,prl]")));
   check("revtex: Physical Review Letters' acknowledgments have no heading", !prl.includes("ACKNOWLEDGMENTS") && prl.includes("We thank the reviewers."), prl);
   const sup = text(html(REV.replace("[aps,prb]", "[aps,prb,superscriptaddress]")));
-  check("revtex superscriptaddress: 'A,1 B,1 and C2, 3', then the affiliations numbered", sup.includes("Alice One, ^1 Bob Two, ^1 and Carol Three ^2, 3 ^∗ ^1 First Institute, Some City ^2 Second Lab, Other Town ^3 Third Place, Far Away"), sup);
-  const nodate = text(html(REV.replace("\\date{December 18, 2026}", "\\date{}")));
-  check("revtex: an empty \\date prints no (Dated: ...)", !nodate.includes("Dated"), nodate);
-  const nod = text(html(REV.replace("\\date{December 18, 2026}\n", "")));
-  check("revtex: no \\date, no (Dated: ...), as TeX's output", !nod.includes("Dated"), nod);
-  // (TeX: 'Alice One,∗ Bob Two, and Carol Three†', 'First Institute'; notes ∗ a@x.org, † c@x.org; a later \maketitle prints nothing)
-  const grp = text(html(doc("[aps,prb]{revtex4-2}", "\\title{T}\n\\author{Alice One}\n\\email{a@x.org}\n\\author{Bob Two}\n\\affiliation{First Institute}\n\\author{Carol Three}\n\\email{c@x.org}\n\\affiliation{First Institute}\n\\maketitle", "Body.\n\\author{Dan Four}\n\\maketitle\nMore.")));
-  check("revtex: groups with the same affiliation join, 'A, B, and C', each email's mark on its name", grp.includes("Alice One ^∗ , Bob Two, and Carol Three ^† First Institute") && grp.includes("∗ a@x.org") && grp.includes("† c@x.org"), grp);
+  check("revtex superscriptaddress: 'A,1 B,1 and C2, 3', then the affiliations numbered", sup.includes("Alice One, ^1 Bob Two, ^1 and Carol Three ^2, 3 ^1 First Institute, Some City ^2 Second Lab, Other Town ^3 Third Place, Far Away ^∗"), sup);
+  check("revtex: an empty \\date prints no (Dated: ...)", !text(html(REV.replace("\\date{December 18, 2026}", "\\date{}"))).includes("Dated"), null);
+  check("revtex: no \\date, no (Dated: ...), as TeX's output", !text(html(REV.replace("\\date{December 18, 2026}\n", ""))).includes("Dated"), null);
+  // (the review's documents: TeX 'A∗ and B†', 'X', '∗ N', '† E')
+  const c4 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\thanks{N}\\author{B}\\email{E}\\affiliation{X}\\maketitle");
+  check("revtex: \\thanks and \\email marked on the authors they follow, no stray mark before the title", c4.startsWith("T A ^∗ and B ^† X ∗ N † E"), c4);
+  const c5 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\affiliation{X}\\altaffiliation{Y}\\maketitle");
+  check("revtex: \\altaffiliation after an affiliation marks it, the note the place alone", c5.startsWith("T A X ^∗ ∗ Y"), c5);
+  const c6 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\email[Contact: ]{E}\\author{B}\\altaffiliation[Now at ]{Y}\\affiliation{X}\\maketitle");
+  check("revtex: a note's [prefix] is kept", c6.includes("∗ Contact: E † Now at Y"), c6);
+  const c7 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\email{E}\\author{B}\\email{E}\\affiliation{X}\\maketitle");
+  check("revtex: one note for one text, the same mark on both authors", c7.startsWith("T A ^∗ and B ^∗ X ∗ E Body"), c7);
+  const c8 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{Ada}\\affiliation{X}\\author{Bob}\\affiliation{Y}\\author{Cy}\\affiliation{X}\\maketitle");
+  check("revtex: authors with the same affiliation join even apart, 'Ada and Cy / X / Bob / Y'", c8.startsWith("T Ada and Cy X Bob Y"), c8);
+  const c9 = t1("[aps,superscriptaddress]{revtex4-2}", "\\title{T}\\maketitle");
+  check("revtex: no authors, nothing printed for them", c9.startsWith("T Body") && !c9.includes("undefined"), c9);
+  const c10 = t1("[aip,jcp]{revtex4-2}", "\\title{T}\\author{Ada}\\affiliation{X}\\author{Bob}\\affiliation{Y}\\maketitle");
+  check("revtex AIP: numbered by default, 'Ada1 and Bob2', affiliations '1) X'", c10.startsWith("T Ada ^1 and Bob ^2 ^1) X ^2) Y"), c10);
+  const c11 = t1("[aps,prb]{revtex4-2}", "\\title{T}\\author{A}\\affiliation{X}\\begin{abstract}Ab.\\end{abstract}\\keywords{Alpha}\\maketitle");
+  check("revtex: \\keywords not printed without showkeys", !c11.includes("Alpha") && c11.includes("Ab."), c11);
+  const grp = text(html(doc("[aps,prb]{revtex4-2}", "\\title{T}\n\\author{Alice One}\n\\email{a@x.org}\n\\author{Bob Two}\n\\affiliation{First Institute}\n\\maketitle", "Body.\n\\author{Dan Four}\n\\maketitle\nMore.")));
   check("revtex: a second \\maketitle prints nothing (a supplement's authors aren't added)", !grp.includes("Dan Four") && grp.includes("Body. More."), grp);
-  const alt = text(html(REV.replace("\\email{carol@example.org}", "\\altaffiliation{Fourth Site, Elsewhere}")));
-  check("revtex: \\altaffiliation is a footnote, 'Also at ...'", alt.includes("∗ Also at Fourth Site, Elsewhere"), alt);
 }
 
-// ---- aastex701
+// ---- aastex (7.0.1 locally; 6.3.1's email notes from the review's TeX Live 2023 output)
 {
   const h = html(AAS), t = text(h);
   check("aastex: the authors with numbered affiliations, 'A1 and B1, 2'", t.includes("A Sample Title Alice One ^1 and Bob Two ^1, 2 ^1 First Institute, Some City ^2 Second Lab, Other Town"), t);
-  // (the corresponding author's note is a footnote at the page's foot in TeX; here after the block, before a \keywords written later)
-  check("aastex: the title block printed with the abstract (no \\maketitle), ABSTRACT, then Keywords", /Second Lab, Other Town ABSTRACT Short abstract text here\. (Corresponding author: Alice One )?Keywords: Stars \(1\) — Galaxies \(2\) 1 Intro/.test(t), t);
-  check("aastex: the corresponding author's note; emails not in the title block", t.includes("Corresponding author: Alice One") && !t.includes("alice@example.org"), t);
+  check("aastex: the title block, ABSTRACT and Keywords printed before the first section", /Second Lab, Other Town ABSTRACT Short abstract text here\. Keywords: Stars \(1\) — Galaxies \(2\) Corresponding author: Alice One 1 Intro/.test(t), t);
+  check("aastex 7: emails not printed", !t.includes("alice@example.org"), t);
   check("aastex: the acknowledgments' heading", t.includes("ACKNOWLEDGMENTS We thank the reviewers."), t);
-  const twice = html(AAS.replace("\\keywords{", "\\maketitle\n\\keywords{"));
-  check("aastex: a \\maketitle after the abstract prints no second title block", (twice.match(/class="titleblock"/g) || []).length === 1, twice.length);
+  const two = html(AAS.replace("\\section{Intro}", "\\section{One}\nX.\n\\section{Intro}"));
+  check("aastex: two sections, one title block, before the first", (two.match(/class="titleblock"/g) || []).length === 1 && two.indexOf("titleblock") < two.indexOf("One</h"), two.length);
+  check("aastex: a \\maketitle too prints no second block", (html(AAS.replace("\\keywords{", "\\maketitle\n\\keywords{")).match(/class="titleblock"/g) || []).length === 1, null);
+  const none = text(html(doc("{aastex631}", "\\title{T}\\author{A}\\affiliation{X}\\begin{abstract}Ab.\\end{abstract}", "Body.")));
+  check("aastex: no section and no \\maketitle, nothing of the title or abstract printed, as TeX", none === "Body.", none);
+  const e631 = text(html(doc("{aastex631}", "\\title{T}\\author{A}\\affiliation{X}\\email{E}\\correspondingauthor{A}\\begin{abstract}Ab.\\end{abstract}", "\\section{Intro}Body.")));
+  check("aastex 6.3.1: the email is a note, with the corresponding author's", e631.includes("∗ E") && e631.includes("Corresponding author: A"), e631);
 }
 
 // ---- elsarticle
 {
   const t = text(html(ELS));
   check("elsarticle: authors with lettered affiliations and the corresponding mark, 'Aa,∗, Ba,b'", t.includes("A Sample Title Alice One ^a,∗ , Bob Two ^a,b ^a First Institute, Some City, Nowhere ^b Second Lab, Other Town"), t);
-  check("elsarticle: Abstract, then Keywords joined by \\sep, then the corresponding note", /Abstract Short abstract text here\. Keywords: alpha, beta, gamma ∗ Corresponding author/.test(t), t);
-  check("elsarticle: \\ead prints nothing in the title block, as TeX's output", !t.includes("alice@example.org"), t);
-  const one = text(html(ELS.replace("\\author[inst1]{Alice One\\corref{cor1}}", "\\author{Alice One}").replace(/\\author\[inst1,inst2\]\{Bob Two\}\n\\affiliation\[inst1\]\{[^\n]*\}\n\\address\[inst2\]/, "\\address")));
-  check("elsarticle: one affiliation without a key has no letter", one.includes("Alice One Second Lab, Other Town") && !one.includes("^a"), one);
+  check("elsarticle: Abstract, then Keywords joined by \\sep, then the corresponding note and the email's", /Abstract Short abstract text here\. Keywords: alpha, beta, gamma ∗ Corresponding author Email address: alice@example\.org \(Alice One\)/.test(t), t);
+  const f = (front) => text(html(doc("{elsarticle}", "\\begin{frontmatter}\\title{T}" + front + "\\end{frontmatter}")));
+  const c12 = f("\\author[x]{A}\\affiliation[x]{organization={Group {A}, Division B},city={Town},country={Z}}");
+  check("elsarticle: key=value values typeset whole, braces and commas inside them kept", c12.includes("Group A, Division B, Town, Z"), c12);
+  check("elsarticle: a value's macros typeset, R\\&D", f("\\author[x]{A}\\affiliation[x]{organization={R\\&D},city={C}}").includes("R&D, C"), null);
+  check("elsarticle: key=value values in the order written", f("\\author[x]{A}\\affiliation[x]{city={C},organization={A},country={Z}}").includes("C, A, Z"), null);
+  const c14 = f("\\author{Ada}\\address{X}\\author{Bob}\\address{Y}");
+  check("elsarticle: addresses without keys go with the authors before them, 'Ada / X / Bob / Y'", c14.startsWith("T Ada X Bob Y"), c14);
+  const c16 = f("\\author[x]{A\\corref{u}}\\author[x]{B\\corref{v}}\\cortext[u]{N}\\cortext[v]{M}\\address[x]{X}");
+  check("elsarticle: corresponding marks ∗ and ∗∗", c16.includes("A ^a,∗ , B ^a,∗∗") && c16.includes("∗ N ∗∗ M"), c16);
 }
+
+// ---- SageTeX: a title field's items are run only if the block that prints them is printed (as the core's title)
+{
+  const items = (d) => new Engine().update(d).sageItems.map((x) => x.err ?? "ok");
+  const shown = items("\\documentclass{revtex4-2}\\usepackage{sagetex}\\begin{document}\\title{T \\sage{2+3}}\\author{A}\\maketitle Body \\sage{6*7}\\end{document}");
+  check("SageTeX: an item in a printed title is shown and runs, the body's too", JSON.stringify(shown) === '["ok","ok"]', shown);
+  const hidden = items("\\documentclass{revtex4-2}\\usepackage{sagetex}\\begin{document}\\title{T}\\author{A \\sage{2+3}} Body \\sage{6*7}\\end{document}");
+  check("SageTeX: an item in an author never printed (no \\maketitle) is hidden, as before", hidden[0] === "hidden", hidden);
+}
+
+// ---- the preload: a commented-out \documentclass declares nothing
+check("the preload ignores a commented-out \\documentclass", !declaresFrontmatter("% \\documentclass{revtex4-2}\n\\documentclass{article}") && declaresFrontmatter("\\documentclass{revtex4-2} % APS"), null);
 
 // ---- installed for the worker's life: the next document, an article, renders exactly as before
 {

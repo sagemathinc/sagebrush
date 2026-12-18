@@ -930,6 +930,7 @@ class Renderer {
 
   // ---- sectioning, captions, footnotes
   sec(n, ctx, flow) {
+    if (this.fm && this.fmSec(n, ctx, flow)) return;
     if (n.cmd === "footnote") return this.footnote(n, ctx, flow);
     if (n.cmd === "caption") return this.caption(n, ctx, flow);
     if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); flow.html("<sup>*</sup>", ctx.st); return; }
