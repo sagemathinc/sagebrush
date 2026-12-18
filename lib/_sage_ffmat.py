@@ -1850,7 +1850,26 @@ class FFMatrix:
         TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix'
     """
 
-    __slots__ = ("_base", "_rows", "_ncols", "_subdiv", "_immutable")
+    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr")
+
+    # (the entries: rows of elements in _rows_, or, for a matrix over a
+    # prime field the engine takes built from plain ints or returned by the
+    # engine, one array('Q') in _w (row-major, each in [0, p)) with _rows_
+    # None until the rows are first read; then the rows are made once and
+    # _w is dropped, so the two forms never coexist. The words are never
+    # written after the matrix is made: setting an entry reads the rows
+    # first, as before)
+    @property
+    def _rows(self):
+        r = self._rows_
+        if r is None:
+            r = _materialize(self)
+        return r
+
+    @_rows.setter
+    def _rows(self, v):
+        self._rows_ = v
+        self._w = None
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly, within the heap budget, and check the shape and
@@ -1891,6 +1910,13 @@ class FFMatrix:
         """
         return self._base
 
+    def __getstate__(self):
+        # (a packed matrix pickles as its rows, as any other: the state never
+        # holds the words)
+        if self._rows_ is None:
+            self._rows
+        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k != "_nr" and hasattr(self, k)}
+
     def nrows(self):
         """The number of rows.
 
@@ -1899,7 +1925,9 @@ class FFMatrix:
             sage: matrix(GF(7), 2, 3).nrows(), matrix(GF(7), 2, 3).ncols()
             (2, 3)
         """
-        return len(self._rows)
+        if self._rows_ is None:
+            return self._nr
+        return len(self._rows_)
 
     def ncols(self):
         """The number of columns.
@@ -1961,6 +1989,14 @@ class FFMatrix:
         return _sage_expr._latex_matrix(self._rows, self._ncols)
 
     def __getitem__(self, ij):
+        # (one entry of a packed matrix, by a pair of plain ints in range:
+        # read from the words, which are never written)
+        w = self._w
+        if w is not None and type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
+            r, c = self._nr, self._ncols
+            i, j = ij
+            if -r <= i < r and -c <= j < c:
+                return _ff._elt(self._base, w[(i % r) * c + j % c])
         from _sage_matrix import _read_key
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
@@ -2409,6 +2445,9 @@ class FFMatrix:
             [0 1 1]
             [0 0 0]
         """
+        res = _echelon_packed(self, True) if _packed_words(self) is not None else None
+        if res is not None:
+            return _packed(self._base, self._nr, self._ncols, res[0])
         m, piv, d = _echelon(self._rows, self._base, self._ncols)
         return FFMatrix(self._base, m, self._ncols)
 
@@ -2422,6 +2461,9 @@ class FFMatrix:
             sage: matrix(GF(2), [[1, 1, 0], [0, 1, 1], [1, 0, 1]]).pivots()
             (0, 1)
         """
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return tuple(res[1])
         return tuple(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1])
 
     def rank(self):
@@ -2435,6 +2477,9 @@ class FFMatrix:
         D = _rdf_loaded()
         if D is not None and (self._base is D.RDF or self._base is D.CDF):
             return D._rank(self)
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return _sa().Integer(len(res[1]))
         # (RR, CC and RealField(p) of any precision: the pivots of Sage's
         # elimination, a residue counted, as Sage's; numpy's tolerance gave
         # RealField(53, rnd='RNDU')'s [[7, 7], [7, 7]] rank 1 for Sage's 2)
@@ -2581,6 +2626,9 @@ class FFMatrix:
             return d
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
             return _ff._elt(self._base, _det_mod(self._rows, self._base._n))
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return res[2] if len(res[1]) == self._nr else self._base.zero()
         m, piv, d = _echelon(self._rows, self._base, self._ncols, want_rows=False)
         return d if len(piv) == self.nrows() else self._base.zero()
 
@@ -3463,6 +3511,116 @@ def _hessenberg(a, base):
 
 # ------------------------------------------------------------------ spaces
 
+# (pyjs runs one thread: no lock, and no threading module fetched for one; elsewhere _thread's own lock,
+# a builtin module, so the GF(p) matrix path loads nothing more)
+if _sys.implementation.name == "pyjs":
+    _MATERIALIZE_LOCK = None
+else:
+    import _thread
+    _MATERIALIZE_LOCK = _thread.allocate_lock()
+
+
+def _packed(base, nrows, ncols, w):
+    """An nrows x ncols FFMatrix over base held as the words w (an
+    array('Q'), row-major, each in [0, p)), never written afterwards."""
+    M = FFMatrix.__new__(FFMatrix)
+    M._base = base
+    M._ncols = ncols
+    M._subdiv = None
+    M._nr = nrows
+    M._rows_ = None
+    M._w = w
+    return M
+
+
+def _materialize(M):
+    """M's rows of elements from its words, made once and kept (the words
+    dropped in the same step); under a lock where threads exist, rechecked
+    inside it, so two readers make them once and no row a caller already
+    holds is replaced."""
+    lock = _MATERIALIZE_LOCK
+    if lock is not None:
+        lock.acquire()
+    try:
+        r = M._rows_
+        if r is None:
+            w, c, base, elt = M._w, M._ncols, M._base, _ff._elt
+            # (the rows' elements checked against the one-matrix budget
+            # first, as a matrix built with them is: the words were
+            # admitted at their own 8 bytes an entry)
+            _admit_size(base, M._nr, c)
+            r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            M._rows_ = r
+            M._w = None
+        return r
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def _packed_words(M):
+    """M's words when M is packed (an array('Q'), not to be stored
+    elsewhere), else None."""
+    return getattr(M, "_w", None)
+
+
+def _echelon_packed(M, want_rows):
+    """(the reduced echelon form's words or None, pivots, determinant
+    factor) of a packed matrix through the binary nmod_echelon, or None
+    when the route doesn't take it (the caller's rows path)."""
+    w = M._w
+    if w is None:
+        return None
+    base, r, c = M._base, M._nr, M._ncols
+    if r < 1 or c < 1:
+        return None
+    B = _ech_bin(base, r, c)
+    if B is None:
+        return None
+    out = B._ech_packed_out_cost(r, c) if want_rows else 0
+    p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: B._ech_packed_out_cost(n, n)) if want_rows else (lambda n: 0))
+    if not p:
+        return None
+    box = B._ech_bin_call(w, base, r, c, p, want_rows)
+    if box is None:
+        return None
+    rd = box.pop()
+    piv, d = box
+    del box
+    mw = B._ech_words(rd, r, c) if want_rows else None
+    return mw, piv, _ff._elt(base, d)
+
+
+def _packed_from_ints(base, rows, m, n):
+    """A packed m x n matrix over base from rows of plain ints (the type
+    int itself: elements, fractions and other values keep the general path,
+    whose conversions they need), or None. The entries are x mod p, as
+    base(x) gives for an int x."""
+    if m < 1 or n < 1 or not _ff._SBW1_LE or not isinstance(base, _ff.IntegerModRing_):
+        return None
+    # (the size first: asking a huge modulus whether it is a prime field
+    # would test its primality, for nothing)
+    if not 1 < getattr(base, "_n", 0) < 1 << 63:
+        return None
+    p = _engine_prime(base)
+    if not p:
+        return None
+    import array
+    import itertools
+    flat = list(itertools.chain.from_iterable(rows))
+    if len(flat) != m * n or set(map(type, flat)) != {int}:
+        return None
+    try:
+        a = array.array("q", flat)
+    except OverflowError:
+        a = None
+    if a is not None and (not a or (min(a) >= 0 and max(a) < p)):
+        w = array.array("Q", a)
+    else:
+        w = array.array("Q", [x % p for x in flat])
+    return _packed(base, m, n, w)
+
+
 class FFMatrixSpace:
     """The m x n matrices over a finite field.
 
@@ -3628,6 +3786,9 @@ def matrix(base, *args, **kwds):
     entries = args[2] if len(args) > 2 else (args[1] if len(args) == 2 and isinstance(args[1], (list, tuple, range)) else 0)
     if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)) and not getattr(entries, "_sb_ring_element", False):
         rows = _matrix_data(entries, m, n, lambda r, c: _admit_size(base, r, c))
+        P = _packed_from_ints(base, rows, m, n)
+        if P is not None:
+            return P
         return FFMatrix(base, rows, n)
     if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
         # matrix(F, m, n, f): the entries f(i, j), as Sage, after the shape
@@ -3895,15 +4056,29 @@ class _Basis(list):
         [(0, 1, 0), (0, 1, 0), (0, 0, 1)]
     """
     _latex_container = True  # (latex() writes it as Sage's plain list: it stands in for one)
+    _display_as_list = True  # (its repr is one vector per line, as Sage's Sequence; displayed as a list: sage_all._pretty_sequences)
 
-    def __str__(self):
+    def __repr__(self):
         return "[\n" + ",\n".join(repr(v) for v in self) + "\n]"
+
+    __str__ = __repr__
 
     def _immutable(self, *a, **k):
         raise ValueError("object is immutable; please change a copy instead.")
 
     __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
     append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+
+    def __copy__(self):
+        # (built from its items: the generic copy appends to an empty one, which it refuses)
+        return type(self)(list(self))
+
+    def __deepcopy__(self, memo):
+        # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
+        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
+        # Pickling still refuses, as before)
+        import copy
+        return type(self)([copy.copy(v) for v in self])
 
     def is_immutable(self):
         return True

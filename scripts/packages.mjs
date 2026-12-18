@@ -141,7 +141,7 @@ export function readPackages(root) {
       if (existsSync(join(lib, rel + ".py")) || existsSync(join(lib, rel, "__init__.py"))) bad(`module ${mod} is also in lib/, which would shadow it`);
       modules[mod] = id;
     }
-    packages[id] = { dir, root: py.root, manifest_sha256: sha256(raw), files: pins, ...(m.source?.pypi ? { pypi: { project: m.source.pypi.project, version: m.source.pypi.version, known } } : {}) };
+    packages[id] = { dir, root: py.root, manifest_sha256: sha256(raw), files: pins, ...(m.source?.pypi ? { pypi: { project: m.source.pypi.project, version: m.source.pypi.version, known, ...(typeof m.source.pypi.entry_points === "string" ? { entry_points: m.source.pypi.entry_points } : {}) } } : {}) };
   }
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => a[0].localeCompare(b[0])));
   return { registry: { format: 1, modules: sorted(modules), packages: sorted(packages) }, files };

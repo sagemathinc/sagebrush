@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
-import { buildExamplesInto, datesFromLog, latexPreview, notebookHtml, outputHtml, zip, esc, handlerIn, SITE_CAPS } from "./build-examples.ts";
+import { buildExamplesInto, datesFromLog, latexPreview, notebookHtml, outputHtml, zip, esc, handlerIn, SITE_CAPS, ALPHA_NOTICE } from "./build-examples.ts";
 import { sitemapXml, buildSitemap, ROBOTS, docsIndexJson, DOCS_INDEX_PATH, DOCS_PAGES_FILE } from "./build-sitemap.ts";
 import { sha256, fontsMark, filesJson } from "../scripts/examples-lib.mjs";
 
@@ -132,7 +132,8 @@ check(files.every((f) => readFileSync(join(out, "examples", f)).equals(readFileS
 const pages = files.filter((f) => f.endsWith(".html")).map((f) => [f, readFileSync(join(out, "examples", f), "utf8")]);
 for (const [f, h] of pages) {
   const scripts = [...h.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
-  check(scripts.every((s) => s === '<script type="application/ld+json">' || s === '<script src="/alpha-banner.js" defer>'), `${f}: no script but its JSON-LD and the site's notice: ${scripts}`);
+  check(scripts.every((s) => s === '<script type="application/ld+json">'), `${f}: no script but its JSON-LD (the site's notice is static markup): ${scripts}`);
+  if (!f.endsWith("/preview.html")) check(h.split(ALPHA_NOTICE).length === 2, `${f}: the site's early-alpha notice, once`);
   check(!handlerIn(h), `${f}: no event handler`);
 }
 const lp = readFileSync(join(out, "examples", "latex", "article", "index.html"), "utf8");
@@ -190,7 +191,7 @@ check(/marker names .* not examples\/shared\/katex-preview\.css/.test(refused ??
   const h = readFileSync(join(o, "examples", "notebook", "hello-python", "index.html"), "utf8");
   const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(h)?.[1] ?? "";
   check(!/[<>&]/.test(ld) && JSON.parse(ld).name === m.title, "the JSON-LD holds the title with <, > and & as \\u escapes, and parses back to it");
-  check(([...h.matchAll(/<\/script/gi)].length === 2) && !/<script>alert/i.test(h) && !h.includes("<img src=x"), "the title and summary are escaped everywhere else in the page");
+  check(([...h.matchAll(/<\/script/gi)].length === 1) && !/<script>alert/i.test(h) && !h.includes("<img src=x"), "the title and summary are escaped everywhere else in the page");
   const cat = readFileSync(join(o, "examples", "index.html"), "utf8");
   check(!/<script>alert|<img src=x/i.test(cat), "and in the lists");
   const sha = JSON.parse(readFileSync(join(o, "examples", "notebook", "hello-python", "files.json"), "utf8")).files.find((f) => f.path === m.main).sha256;

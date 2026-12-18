@@ -15,7 +15,7 @@ import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
-import { dictDelete, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
+import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
@@ -55,6 +55,8 @@ export interface CompileOptions {
   sage?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
+  /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
+  cellMagicBody?: number;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -158,11 +160,11 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   }
   if (closers) {
     // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
-    //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error.  On a line
-    //  of its own, as a line break inside brackets is only a space: the last line may end in a comment, `x = (1  # c`,
-    //  or a backslash, `x = (1 + \`, that the same line would put it in or after)
+    //  `class A(B`, `from m import (` its name; a value is never supplied with nothing open, so `x = 1 +` stays the
+    //  cell's own error.  On a line of its own, as a line break inside brackets is only a space: the last line may end
+    //  in a comment, `x = (1  # c`, or a backslash, `x = (1 + \`, that the same line would put it in or after)
     const ind = indent(lastText);
-    for (const more of ["", " 0"]) {
+    for (const more of ["", " 0", " _"]) {
       const c = openBrackets(body + "\n" + more);
       tries.push(body + "\n" + more + c, body + "\n" + more + c + ":\n" + ind + "    pass");
     }
@@ -175,7 +177,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   if (cont !== null) for (const more of ["0", "+0", ".real"]) tries.push(cont + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
-    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
+    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass", body + "\n" + ind + "    case _: pass");
     // (only a try whose block goes on to the cell's end, every later line of code indented past it, may be the one
     //  left without its handler: a cell of many finished try blocks isn't reparsed for each)
     const code = (l: string) => l.trim() !== "" && !/^\s*#/.test(l);
@@ -202,6 +204,15 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   const lineno = lines.length;
   const text = lines[lineno - 1];
   return new PySyntaxError("incomplete input", e.filename, lineno, text + "\n", cp(text) + 1, lineno, -1, "_IncompleteInputError");
+}
+
+/** A %%time or %%timeit cell's incomplete input reported on the line of its body, the magic's own code, as IPython
+ * reports it (the body's leading blank lines dropped, as IPython reads it). */
+function inCellMagicBody(e: PySyntaxError | null, opts: CompileOptions): PySyntaxError | null {
+  const start = opts.cellMagicBody;
+  if (e === null || start === undefined || e.lineno <= start) return e;
+  const lineno = e.lineno - start;
+  return new PySyntaxError(e.msg, e.filename, lineno, e.text, e.offset, lineno, e.end_offset, e.type);
 }
 
 /** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
@@ -481,13 +492,30 @@ export function execModule(source: string, filename: string, name: string, isPac
     throw e;
   }
   libraryModuleRan(m, libRelPath(filename));
-  return m;
+  // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
+  // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
+  // (under the key it was registered as: the library's own modules are registered under their private name first)
+  const now = R.sysModules.$m.get(keys[0]);
+  return now !== undefined && now !== null ? now : m;
 }
 
 // %autoreload's check of a module's classes (lib/_pyjs_magic.py): JSON of
 // {name: may the class be updated} for its top-level classes, or null if the
 // source does not parse
 R.builtins.__pyjs_class_cells__ = (src: any) => JSON.stringify(classCellReport(String(src)));
+// lib/_pyjs_magic.py: a %time or %timeit statement whose input stops too soon raises _IncompleteInputError on its own
+// line, as a cell's does (incompleteCell) and as IPython's magics do; None for any other code, which compile() checks
+// (an unterminated triple-quoted string too: IPython's magics report it as a SyntaxError)
+R.builtins.__pyjs_check_incomplete__ = (src: any, filename: any) => {
+  const s = String(src), f = String(filename);
+  try {
+    parse(s, f, "exec");
+  } catch (e) {
+    const inc = e instanceof PySyntaxError && !/^unterminated triple-quoted/.test(e.msg) ? incompleteCell(e, s) : null;
+    if (inc !== null) throw syntaxError(inc);
+  }
+  return null;
+};
 
 // compile(src, filename, "single"), as CPython's: one interactive statement,
 // that is one logical line (statements joined by ;) or one compound
@@ -593,7 +621,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
         e = w;
       }
     }
-    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, copts)) || e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && inCellMagicBody(incompleteCell(e, src, copts), copts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
@@ -660,6 +688,14 @@ const safeExists = (p: string) => {
     return false;
   }
 };
+// (a module's file or a package's __init__.py is a file, as CPython's finder takes it: a directory of the name is not)
+const safeIsFile = (p: string) => {
+  try {
+    return !statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
 // (a file's presence is a property of its own: in the browser's worker,
 // reading one fetches its part of the library, web/lib-lazy.ts)
 const fileExists = (p: string) => {
@@ -667,7 +703,7 @@ const fileExists = (p: string) => {
   if (mountedBases.length && mountedBases.some((b) => within(p, b))) return mounted.has(p);
   // (a relative path, from a relative sys.path entry, against os.chdir's
   // directory: a worker thread's is virtual, modules.ts)
-  return embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/") ? Object.hasOwn(embedded, p.slice(LIB_VIRTUAL.length + 1)) : safeExists(cwdPath(p));
+  return embedded !== undefined && p.startsWith(LIB_VIRTUAL + "/") ? Object.hasOwn(embedded, p.slice(LIB_VIRTUAL.length + 1)) : safeIsFile(cwdPath(p));
 };
 // A directory of the user's files, as a namespace package's portion (PEP 420): never the embedded library's nor a
 // mounted package's, which hold only their checked files
@@ -688,6 +724,16 @@ const dirExists = (p: string) => {
 // either is searched as before, so a user's module still shadows the library's.  (In a Terminal command each probe
 // of the workspace is a request to the page: one stat of the directory replaces a stat, a stat and a listing.)
 const listings = new Map<string, { mtime: number; gen: number; epoch: number; names: Set<string> }>();
+// The entries of sys.path or a package's __path__ that are str, a subclass's by its value, as CPython's path finder
+// takes them; any other is passed over
+function pathDirs(list: any): string[] {
+  const dirs: string[] = [];
+  for (const e of R.toArray(list)) {
+    if (typeof e === "string") dirs.push(e);
+    else if (e instanceof StrLayout) dirs.push(e.$v);
+  }
+  return dirs;
+}
 function absentFrom(d: string, leaf: string): boolean {
   if (mountedBases.some((b) => d === b || d.startsWith(b + "/"))) return false;
   if (embedded !== undefined && (d === LIB_VIRTUAL || d.startsWith(LIB_VIRTUAL + "/"))) return false;
@@ -771,7 +817,7 @@ function publicNameFree(rest: string): boolean {
   if (R.sysModules.$m.get(pub) !== undefined) return false;
   if (rest !== "") return R.sysModules.$m.get(PUBLIC_PACKAGE) === libraryModules.get("");
   const lib = libDir();
-  for (const d of R.toArray(R.importModule("sys").path) as string[]) {
+  for (const d of pathDirs(R.importModule("sys").path)) {
     if (d === lib) return true;
     if (fileExists(pathJoin(d, PUBLIC_PACKAGE, "__init__.py")) || fileExists(pathJoin(d, PUBLIC_PACKAGE + ".py")) || dirExists(pathJoin(d, PUBLIC_PACKAGE))) return false;
   }
@@ -828,8 +874,8 @@ R.loader.load = (name: string) => {
       throw e;
     }
     if (parent?.$ns) nsRefresh(parent);
-    dirs = parent?.__path__ ? R.toArray(parent.__path__) : [];
-  } else dirs = R.toArray(sys.path);
+    dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
+  } else dirs = pathDirs(sys.path);
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
@@ -872,10 +918,10 @@ function namespacePackage(name: string, portions: string[]): any {
   return m;
 }
 function nsParentDirs(st: { parent: string | null }): string[] {
-  if (st.parent === null) return R.toArray(R.importModule("sys").path).slice();
+  if (st.parent === null) return pathDirs(R.importModule("sys").path);
   const p = R.sysModules.$m.get(st.parent);
   if (p?.$ns) nsRefresh(p);
-  return p?.__path__ ? R.toArray(p.__path__).slice() : [];
+  return p?.__path__ ? pathDirs(p.__path__) : [];
 }
 // A namespace package's __path__ follows its parent's path (sys.path at the top), as CPython's _NamespacePath does:
 // before a submodule is searched for, if that path has changed since last seen (or importlib.invalidate_caches() has
@@ -892,6 +938,10 @@ function nsRefresh(m: any): void {
   const now = nsPortions(dirs, st.leaf);
   if (now !== null && now.length) st.path.splice(0, st.path.length, ...now);
 }
+R.loader.nsPath = (m: any) => {
+  if (m?.$ns) nsRefresh(m);
+  return m.__path__;
+};
 // Every module the loader runs from a file goes through here.  A file of the
 // optional set (optKeys, by its mounted path, whatever name or sys.path entry
 // found it) is refused before any of it runs while a grading allowance is armed
@@ -1079,10 +1129,10 @@ export function setPackageRegistry(r: Registry | null): void {
 export function findModuleSource(name: string): [string, string] | null {
   const sys = R.importModule("sys");
   const parts = name.split(".");
-  let dirs: string[] = R.toArray(sys.path);
+  let dirs: string[] = pathDirs(sys.path);
   if (parts.length > 1) {
     const parent = R.importModule(parts.slice(0, -1).join("."));
-    dirs = parent?.__path__ ? R.toArray(parent.__path__) : [];
+    dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
   }
   const leaf = parts[parts.length - 1];
   let found: [string, string] | null = null;

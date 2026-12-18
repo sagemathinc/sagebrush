@@ -145,7 +145,7 @@ export class Inflater {
 
   /** Between calls (its output copied out): keep only the window, and give
    *  back a buffer grown for a large call, so a paused stream holds at most
-   *  the window and its unread input (astra's ZLIB687-WINDOW-1). */
+   *  the window and its unread input (the correctness review's ZLIB687-WINDOW-1). */
   compact(): void {
     const keep = Math.min(this.bp, WSIZE);
     if (this.buf.length <= Math.max(2 * WSIZE, 1024) && this.bp <= WSIZE) return;
@@ -466,7 +466,7 @@ export class Inflater {
 function inflateRaw(src: Uint8Array, pos: number, limit = Infinity): [Uint8Array, number] {
   const f = new Inflater();
   f.feed(src.subarray(pos), true);
-  // (zlib.decompress and gzip with no limit of their own: the array limit, as decompressobj's calls (astra's ZLIB687-CAP-1))
+  // (zlib.decompress and gzip with no limit of their own: the array limit, as decompressobj's calls (the correctness review's ZLIB687-CAP-1))
   const cap = Math.min(limit, ARRAY_LIMITS.bytes);
   const out = f.run(Infinity, cap, () =>
     raise(ZlibError, cap < limit ? `Error -5 while decompressing data: output exceeds Sagebrush's limit of ${cap} bytes` : `Error -5 while decompressing data: more than ${limit} bytes`),
@@ -708,7 +708,7 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
   if (h.length < 4) return 0;
   if (h[2] !== 8) raise(ZlibError, "Error -3 while decompressing data: unknown compression method");
   const flg = h[3];
-  // (as zlib: reserved flags refused, and the header's CRC-16 checked when FHCRC says it is there; daybreak3's ZLIB687-GZIPHDR-1)
+  // (as zlib: reserved flags refused, and the header's CRC-16 checked when FHCRC says it is there; the hardening review's ZLIB687-GZIPHDR-1)
   if (flg & 0xe0) raise(ZlibError, "Error -3 while decompressing data: unknown header flags set");
   if (h.length < 10) return 0;
   let p = 10;

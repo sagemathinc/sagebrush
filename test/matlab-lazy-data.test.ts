@@ -15,6 +15,9 @@ const CODES: Record<string, string> = {
   "an argument error's message": "try, cov('a', {1}), catch e, disp(e.message), end",
   "exist and which before the first call": "disp(exist('filter')); disp(exist('zscore')); w = which('conv2'); disp(~isempty(w)); disp(zscore([1 2 3]))",
   "the moving statistics and maxk": "disp(movmean([4 8 6 -1 -2], 3)); disp(movstd(1:5, [1 0])); [v, i] = maxk([3 9 1 7], 2); disp([v; i])",
+  // (activation leaves the stubs unwrapped, so an argument-count error comes before a huge sparse argument is
+  // expanded, through the stub as directly; Codex on #17202)
+  "an argument count with a huge sparse argument": "s = sparse(1000000, 100000); try, filter(s), catch e, disp(e.identifier), end",
   "a handle to a built-in": "f = @detrend; disp(func2str(f)); disp(f([1 2 4]))",
 };
 
@@ -30,12 +33,16 @@ test("matlab-data: _matlab's stubs are exactly the built-ins _matlab_data regist
   // (a built-in the module registers without a stub would be unknown until another one's first call)
   const r = spawnSync(process.execPath, [CLI, "-c", [
     "import _matlab as m",
-    "stubs = {k for k, v in m._B.items() if getattr(v.f, '__qualname__', '').startswith('_lazy_builtin')}",
+    // (#17090, and the Codex review of #18219: the names _lazy_family declared for this module, the stubs for it
+    // actually in _B before the import, and what the import registers must be the same set; each difference, in both
+    // directions, is a stub filed under another family, a declared name left without a stub, or one the module lacks)
+    "fam = set(m._LAZY_FAMILIES['_matlab_data'])",
+    "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_data'}",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_data",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
-    "print(sorted(real - stubs), len(real & stubs), len(real))",
+    "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] 29 29");
+  assert.equal(r.stdout.trim(), "[] [] 29");
 });

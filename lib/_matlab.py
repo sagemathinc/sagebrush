@@ -5983,6 +5983,9 @@ def round_(nargout, x, n=None, kind=None):
         raise _err("round: with a number of digits, X must be single or double, not %s." % cls)
     A = _farr(x)
     sig = t == "significant"
+    if sig and d < 1:
+        # (round's page: with 'significant', N must be a positive integer; N = 0 rounded 5.18 to 10 and N = -1 to 0)
+        raise _err("round: with 'significant', the number of digits must be a positive integer.")
     if A.dtype.kind == "c":
         # (each part rounded on its own, as the real path rounds it, its own decade for
         # 'significant', as round's page says complex parts are rounded independently)
@@ -14749,6 +14752,7 @@ def _lazy_builtin(module, name):
         if real.f is g:
             raise _err("%s: %s does not define it." % (name, module))
         return real.call(nargout, list(args))
+    g._lazy_module = module  # (the family it stands for: the registration guards compare it with _LAZY_FAMILIES)
     return Builtin(g, name)
 
 
@@ -14761,7 +14765,8 @@ def _lazy_family(module, names):
     expanding wrappers, it is wrapped as the start's built-ins are (_lazy_loaded)"""
     _LAZY_FAMILIES[module] = tuple(names)
     for n in names:
-        _B[n] = _lazy_builtin(module, n)
+        b = _B[n] = _lazy_builtin(module, n)
+        b.f._lazy_family = True  # left unwrapped by _matlab_sparse.activate(): _lazy_loaded wraps the real one
 
 
 def _lazy_loaded(module):
@@ -15016,7 +15021,8 @@ _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", 
            "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
            "maxk", "mink"))
-import _matlab_ode  # noqa: E402,F401  (odeset, odeget, ode45, ode23, deval)
+# (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
+_lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
