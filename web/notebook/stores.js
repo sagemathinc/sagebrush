@@ -476,6 +476,10 @@ export function idb(db, store, mode, f) {
   });
 }
 
+// A detached journal's recovery and save already hold the workspace lock. Neither the history
+// transaction nor the record write may queue behind an exclusive request waiting for that lock.
+const lockedUpdates = new WeakSet();
+
 const tabId = Math.random().toString(36).slice(2);
 let channel = null;
 const channelSubs = new Set();
@@ -510,6 +514,28 @@ export class IdbStore {
     await this.save(fresh);
     return fresh;
   }
+  /** Empty Trash takes the workspace lock exclusively. Keep it shared from the existence check
+   * through the update, including a detached writer's recovery. Other writers can share it, so
+   * still compare and swap against the revision that supplied the document. */
+  updateExisting(change, { patches = null, recover = null } = {}) {
+    return underLock(false, async () => {
+      let current = await this.loadRecord();
+      if (!current) return { removed: true };
+      if (patches) {
+        lockedUpdates.add(this);
+        lockedUpdates.add(patches);
+      }
+      try {
+        if (recover) current = await recover();
+        const doc = change(current);
+        if (!doc) return { conflict: current };
+        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true });
+      } finally {
+        lockedUpdates.delete(this);
+        if (patches) lockedUpdates.delete(patches);
+      }
+    }, true);
+  }
   /** `opts.lockHeld`: the caller holds the workspace's lock already (the workspace's own verbs).  `opts.journal`
    * ({j, hash}, a journal store's only): T2, written only over a stored j no later than `j`; `{keep: true, hash}`
    * instead of j: the stored j kept (a save whose T1 was refused, 2c-1d-iii §1); `unjournaled`: the record's mark
@@ -529,7 +555,7 @@ export class IdbStore {
     if (this.fence === undefined) this.fence = fenceOf(await idb(this.db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined));
     let out;
     try {
-    out = await underLock(opts.lockHeld, async () => {
+    out = await underLock(opts.lockHeld || lockedUpdates.has(this), async () => {
     const why = await primaryRefusal(this.db, this.fence);
     if (why) return { refused: why };
     // read and write in one transaction: the compare and swap is atomic, and so is the fence's check
@@ -784,7 +810,7 @@ export class IdbPatchStore {
    * Resolves `fn`'s outcome once the transaction has committed ({j}), or {refused}/{conflict} with nothing written. */
   async journalTx(fn) {
     if (this.owned && this.fence === undefined) this.bindFence((await idb(this.db, "history", "readonly", (st) => st.get([FENCE, ""])).catch(() => undefined))?.fence);
-    return underLock(!this.owned, async () => {
+    return underLock(!this.owned || lockedUpdates.has(this), async () => {
       const why = this.owned ? refusal() || (await primaryRefusal(this.db, this.fence)) : null;
       if (why) return { refused: why };
       await JOURNAL_TX_HOOK.beforeTx?.(this);
