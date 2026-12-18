@@ -10,11 +10,11 @@
 // Delegate… (the sheet: the composer's text, the documents, May run code) and Start; the switch off, with the running
 // tasks closed first when ticked, Delegate… disabled while it turns off, then the host told. A proposal's .tex: its
 // diff, and (AGENTS_LATEX=1, the LaTeX test build) the document rendered read only beside Before; without the LaTeX
-// editor on this host, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
+// editor in this build, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
 // renderer (a remote picture click-to-load), As proposed and Before.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-delegate.mjs
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -224,7 +224,7 @@ try {
   ok(back.footer && back.seen, "A1: back in the chats: the access is the composer footer's icon again", back);
 
   // ---- a proposal's .tex: its diff, and the document rendered (the LaTeX page module's read-only preview), As proposed
-  //  and Before; on a host without the LaTeX editor, its diff only
+  //  and Before; in a build without the LaTeX editor, its diff only
   const TEX0 = "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\nHello.\n\\end{document}\n";
   const C = await H.addTask({ title: "Add a results section", status: "proposal", base: { "work/paper.tex": TEX0 }, proposal: { "work/paper.tex": TEX0.replace("\\end{document}", "\\section{Results}\nIt works.\n\\end{document}") } });
   await P.until(`!!document.querySelector('#tasks .task[data-task="${C.task}"]')`);
@@ -232,7 +232,10 @@ try {
   await P.until(`!!document.querySelector('#task-view .proposal-card')`);
   await P.ev(`document.querySelector('#task-view .proposal-card').click()`);
   await P.until(`!!document.querySelector('dialog.proposal[open] .sbpv pre.diff')`, 20000);
-  const latexHere = process.env.AGENTS_LATEX === "1";
+  // (whether this web/dist has the LaTeX editor, the build's own answer: it is on wherever it is built (no host list,
+  //  #18147), so a default build renders the document too; AGENTS_LATEX=1 insists that it has it)
+  const latexHere = existsSync(join(here, "..", "dist", "sagebrush-latex.js"));
+  if (process.env.AGENTS_LATEX === "1" && !latexHere) throw new Error("AGENTS_LATEX=1 but this web/dist has no sagebrush-latex.js");
   if (latexHere) {
     // (P.until only waits (it resolves to the time it took, 0 when already true): each check reads the page itself)
     const texShown = () => P.ev(`document.querySelector('dialog.proposal[open] .tex-rendered .tex-preview')?.textContent ?? ''`);
@@ -248,7 +251,7 @@ try {
     ok(/Introduction/.test(beforeText) && !/Results/.test(beforeText), "Before: the document as it was rendered in its place (no Results section)", beforeText.slice(0, 200));
   } else {
     await sleep(500);
-    ok(await P.ev(`!document.querySelector('dialog.proposal[open] .tex-rendered') && !document.querySelector('dialog.proposal[open] .file .msg')`), "a proposal's .tex where this host has no LaTeX editor: its diff only, nothing said");
+    ok(await P.ev(`!document.querySelector('dialog.proposal[open] .tex-rendered') && !document.querySelector('dialog.proposal[open] .file .msg')`), "a proposal's .tex in a build without the LaTeX editor: its diff only, nothing said");
   }
   await P.ev(`document.querySelector('dialog.proposal[open] .x').click()`);
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
