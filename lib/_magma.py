@@ -5484,16 +5484,35 @@ def _cat(a, b, pos=None, replacing=False):
                 for k, y in zip(at, _into_universe([items[k] for k in at], U, "seq")):
                     items[k] = y
             return _carry(MSeq(items, U), a, b)
+        # Append and Setseq can leave only the elements as evidence of
+        # the ring. Conversely a typed empty has only its universe.
+        P, R = _coefficient_ring(a), _coefficient_ring(b)
+        if not isinstance(P, _MPolyRingZQ):
+            P, R = R, P
+        if isinstance(P, _MPolyRingZQ):
+            if isinstance(R, _MPolyRingZQ):
+                if R._base is _sp.QQ:
+                    P = R
+            elif R is not None and R is not _ZZ and not (R is _QQ and P._base is _sp.QQ):
+                raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+            # Count only newly constructed polynomials, before expanding ranges.
+            keep = lambda v: v is _UNDEF or isinstance(v, _sp.Polynomial) and v.parent() is P
+            if sum(s.size() if isinstance(s, MRange) else sum(1 for v in s if not keep(v))
+                   for s in (a, b)) > _COLLECT_MAX:
+                raise _collect_refusal()
+            d = _udesc(P)
+            t = MSeq((), P)
+            for s in (a, b):
+                for v in s:
+                    y = v if keep(v) else _into(v, d, P)
+                    if y is _NOCOERCE:
+                        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+                    t.append(y)
+            return t
         ua, ub = _universe(a), _universe(b)
         if any(w and isinstance(w[1], _MVectorSpace) for w in (ua, ub)):
             raise MagmaError("concatenating sequences over a vector space is not supported yet", "'cat'", True, pos)
         if ua and ub:
-            if ua[0] == ub[0] == "struct" and isinstance(ua[1], _MPolyRingZQ) and isinstance(ub[1], _MPolyRingZQ):
-                # The common ring of Z[y] and Q[x] is Q[x], even when
-                # one of the sequences retaining that ring is empty.
-                P = ua[1] if ua[1]._base is _sp.QQ else ub[1]
-                items = (v for s in (a, b) for v in s)
-                return MSeq((P(v.list()) if isinstance(v, _sp.Polynomial) and v.parent() is not P else v for v in items), P)
             if ua[0] == "elt" and ub[0] == "elt":
                 ok = _compatible(ua[1], ub[1])
             elif ua[0] == ub[0] == "struct":
@@ -8341,21 +8360,30 @@ class _MPolyRingZQ(_sp.PolynomialRing_):
         return "%s.1" % v if v is not None else "$.1"
 
 
-@_signature("Polynomial", "SeqEnum", ret="RngUPolElt")
-def _polynomial_seq(Q):
-    """Constant term first, over the sequence's universe, even when it has
-    been emptied. Only a null sequence lacks a coefficient ring."""
+def _coefficient_ring(Q):
+    """The sequence's declared or inferred coefficient ring, even when emptied."""
     R = _ZZ if isinstance(Q, MRange) else _fixed_universe(Q)
     if R is None:
         w = _universe(Q, fixed=True)
         if w is None:
-            raise _arg_error("Polynomial", "Argument 1 must be non-null")
+            return None
         # Integers in a mixed sequence need not have been lifted yet.
         x = next((c for c in Q if c is not _UNDEF and not _num(c)), w[1])
         if isinstance(x, (_MNFElt, _sp.Polynomial, _MFFPoly)) or _is_ff(x):
             R = Parent(x)
         elif _num(x):
             R = _infer_from(Q) if Q else Parent(x)
+        else:
+            return _NOINF
+    return R
+
+
+@_signature("Polynomial", "SeqEnum", ret="RngUPolElt")
+def _polynomial_seq(Q):
+    """Constant term first. Only a null sequence lacks a coefficient ring."""
+    R = _coefficient_ring(Q)
+    if R is None:
+        raise _arg_error("Polynomial", "Argument 1 must be non-null")
     return _polynomial_ring(R, Q)
 
 

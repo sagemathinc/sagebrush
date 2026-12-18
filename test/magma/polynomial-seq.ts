@@ -66,8 +66,8 @@ Parent(b) eq Parent(Polynomial(K,[])); Polynomial(Coefficients(b)) eq b;
 });
 
 test("Polynomial checks lazy ranges before expanding coefficients", () => {
-  const out = session("Polynomial([1..10^30]);\nPolynomial(Rationals(), [[1..10^30]]);\n1;\n");
-  assert.equal(out.match(/This computation is larger than Sagebrush allows/g)?.length, 2, out);
+  const out = session("Polynomial([1..10^30]);\nPolynomial(Rationals(), [[1..10^30]]);\nP<x> := PolynomialRing(Rationals()); [1..10^30] cat [x];\n1;\n");
+  assert.equal(out.match(/This computation is larger than Sagebrush allows/g)?.length, 3, out);
   assert.ok(out.endsWith("1\n"), out);
 });
 
@@ -100,6 +100,31 @@ P<x> := PolynomialRing(Rationals()); U := [y] cat [x]; U eq [x,x], Universe(U) e
 F<a> := GF(4); Q := [1,a]; Remove(~Q,2); Universe(Q) eq F, BaseRing(Polynomial(Q)) eq F; Remove(~Q,1); BaseRing(Polynomial(Q)) eq F;
 C<z> := CyclotomicField(5); Q := [1,z]; Remove(~Q,2); Universe(Q) eq C, BaseRing(Polynomial(Q)) eq C; Remove(~Q,1); BaseRing(Polynomial(Q)) eq C;
 `), ring.repeat(3) + "true true true\ntrue true\n" + "true true\ntrue\n".repeat(2));
+});
+
+test("cat takes both polynomial universes into account, including Append, Setseq and typed empties (Magma 2.18-5)", () => {
+  const cases = [
+    ["[y] cat [x]", 1], ["[x] cat [y]", 2],
+    ["[y] cat Q", 1], ["Q cat [y]", 2],
+    ["A cat [x]", 1], ["[x] cat A", 2], ["A cat Q", 1],
+    ["[y] cat Setseq({2,x})", 1], ["[y] cat Setseq({x})", 1], ["Setseq({x}) cat [y]", 2],
+    ["A cat [P|]", 1], ["[P|] cat A", 1], ["[R|] cat Q", 1],
+  ] as const;
+  const out = session(`R<y> := PolynomialRing(Integers()); P<x> := PolynomialRing(Rationals());
+Q := []; Append(~Q,x); A := []; Append(~A,y);
+` + cases.map(([expr, i]) => `U := ${expr}; U[${i}] div 2; U[${i}] mod 2; Universe(U) eq P, BaseRing(Polynomial(U)) eq P;\n`).join("") +
+    "U := [y] cat Q; U; A[1] div 2; A[1] mod 2;\n");
+  assert.equal(out, "1/2*x\n0\ntrue true\n".repeat(cases.length) + "[\n    x,\n    x\n]\n0\ny\n");
+});
+
+test("cat lifts constants into the polynomial ring even when the polynomial sequence is empty", () => {
+  const cases = [
+    ["[2] cat [x]", 1], ["[x] cat [2]", 2], ["[Integers()|2] cat [x]", 1],
+    ["[P|] cat [2]", 1], ["[2] cat [P|]", 1], ["[1..2] cat [x]", 2],
+  ] as const;
+  assert.equal(session("P<x> := PolynomialRing(Rationals());\n" +
+    cases.map(([expr, i]) => `V := ${expr}; Type(V[${i}]), V[${i}] div 3; V[${i}] mod 3; Universe(V) eq P;\n`).join("")),
+    "RngUPolElt 2/3\n0\ntrue\n".repeat(cases.length));
 });
 
 test("Polynomial accepts explicit cyclotomic and quadratic fields (Magma 2.18-5)", () => {
@@ -152,7 +177,7 @@ Polynomial(S,[[1..33000]]); Degree(Coefficient(A![[1..33000]],0));
 Degree(S![1..33000]); Polynomial(S,[[[1..33000]]]); A![[[1..33000]]];
 Degree(Coefficient(A![[1..3]],0));
 `, ["--max-old-space-size=96"]);
-  assert.equal(out.replace(/\s+/g, " ").match(/A collection of more than 28672 elements/g)?.length, 5, out);
+  assert.equal(out.replace(/\s+/g, " ").match(/Not enough memory for this computation\. A collection of more than \d+ elements/g)?.length, 5, out);
   assert.ok(out.endsWith("2\n"), out);
 });
 
