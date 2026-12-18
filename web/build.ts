@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { previewHost } from "./latex/preview-host.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { UPDATE_MAX_BYTES } from "../src/output-cost";
 import { builtAt } from "./build-time.mjs";
 
 /** A site page with the early-alpha notice's script (web/alpha-banner.js), just before </head>. */
@@ -568,7 +569,19 @@ mkdirSync(join(here, "dist", "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(here, "dist", "runner", "index.html"));
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's "Python (CPython)" and "R (GNU R)")
 mkdirSync(join(here, "dist", "fallback"), { recursive: true });
-copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback", "index.html"));
+// (with Sagebrush's own widget modules inlined (lib/ipywidgets and its helpers): the Python
+//  (CPython) runtime's widgets, drawn by the page; inlined so the frame fetches nothing more, its CSP unchanged)
+{
+  const page = readFileSync(join(here, "fallback", "index.html"), "utf8");
+  const MARK = "/*SB:widget-modules*/{}";
+  if (page.split(MARK).length !== 2) throw new Error("web/fallback/index.html: the widget modules' mark isn't there exactly once");
+  const libDir = join(here, "..", "lib");
+  const files = ["_graphics.py", "_interact.py", "_sage_interact.py", "ipywidgets/__init__.py"];
+  const modules = Object.fromEntries(files.map((file) => [file, readFileSync(join(libDir, file), "utf8")]));
+  // (as a JSON literal: no </script> can end the page's script early)
+  const json = JSON.stringify(modules).replace(/</g, "\\u003c");
+  writeFileSync(join(here, "dist", "fallback", "index.html"), page.replace("/*SB:update-max*/0", String(UPDATE_MAX_BYTES)).replace(MARK, () => json));
+}
 const { scriptHashes } = await import("./csp.ts");
 const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 // The engine, by its content (design/engines.md): what runs code, published

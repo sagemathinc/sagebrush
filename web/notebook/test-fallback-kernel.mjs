@@ -71,7 +71,7 @@ try {
   check(J(tq.second) === "{}" && tq.secondMs < 50 && J(tq.third) === "{}" && J(tq.fourth?.matches) === J(["my_long_name"]) && tq.firstTab === "timeout    " && J(tabs.lines.slice(4)) === J(["timeout", "my_lo", "wide", "pair"]), "a question while another is in the runtime (past its deadline too) is declined at once, never queued", tq);
   check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
   check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
-  const r = await ev("window.run()", 60000);
+  const r = await ev("window.run()", 240000);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
   check(s?.two === true && s?.same === true && s?.routerOfRouter === true && s?.inner === 0, "…each interpreter's router has its own fallback kernel, the same router for the same interpreter, a router never routed again; Sagebrush's interpreter asked nothing", s);
@@ -109,6 +109,11 @@ try {
   const rf = r?.restartFallbacks;
   check(J(rf?.inner) === J(["1", true]) && J(rf?.router) === J(["1", true]) && J(rf?.remote) === J(["1", true]) && rf?.none === true, "restartFallbacks: through the interpreter or its router (a remote interpreter's too) the fallback runtime restarts; with none made, nothing", rf);
   check(r?.rStop?.ms < 1000 && r?.rStop?.state === "stale" && r?.rStop?.staleAfter === true, "R: Stop restarts a run it can't interrupt at once (not after the 5 s wait), every output stale, the stopped one too", r?.rStop);
+  const w = r?.widgets;
+  check(w?.drawn === true && w?.area === true, "widgets: an interact drawn in its cell, its function's output in its own area", w);
+  check(JSON.stringify(w?.moves) === JSON.stringify([{ iid: 1, values: { n: 7 } }]) && JSON.stringify(w?.info?.names) === JSON.stringify(["n_value"]), "…a move goes to the runtime that drew it (its own id), and the globals it changed are reported (names only)", w);
+  check(JSON.stringify(w?.innerAsked) === JSON.stringify(["interact 1"]) && w?.innerDone === true, "…an interact of Sagebrush's own interpreter (unprefixed) stays its", w);
+  check(/gone/.test(w?.gone ?? "") && w?.owns === true && JSON.stringify(w?.innerAsked) === JSON.stringify(["interact 1"]), "…after a restart, a move of an old interact is said to be gone, never sent (to either interpreter)", w);
   check(errors.length === 0, "no page errors", errors);
   // The page's own wiring (web/index.html, which this suite doesn't load): checked in its source.
   const page = readFileSync(join(web, "index.html"), "utf8");

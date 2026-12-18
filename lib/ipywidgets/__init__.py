@@ -77,6 +77,8 @@ def interact(f=None, **controls):
         return _interact.interact(f, _abbrev=_abbrev, **controls)
     iid = _interact._next[0] + 1
     last, current, busy, first = {}, {}, [False], [True]
+    # (the interact's control names in order, known once it is set up; the first run is already in that order)
+    order = []
     for n, w in given.items():
         # interactive gives an unlabelled widget the parameter name. Keep it on later redraws too.
         if not w.description:
@@ -118,8 +120,11 @@ def interact(f=None, **controls):
             # (each argument read after the whole event is applied: a widget listed before the one whose observer
             # changes it (a dependent dropdown given first) gets its new value too)
             for n, w in given.items():
-                if n in kw:
+                if n in kw or n in current:
                     kw[n] = w.value
+            # (in the interact's declared order: a partial update adds the omitted widgets after the edited one, and
+            # a function taking **kwargs or reading them in order must see the same order on every run)
+            kw = {**{n: kw[n] for n in order if n in kw}, **kw}
         finally:
             busy[0] = False
             first[0] = False
@@ -154,7 +159,11 @@ def interact(f=None, **controls):
         w.observe(rerun, names="value")
     # (f's own parameters and defaults, which g, taking any arguments, doesn't show)
     g.__sb_params__ = f
+    g.__sb_widgets__ = given
     _interact.interact(g, _abbrev=_abbrev, **controls)
+    it = _interact._interacts.get(iid)
+    if it is not None and it.f is g:
+        order[:] = list(it.controls)
     return f
 
 
@@ -198,6 +207,7 @@ def _finite(x):
 
 
 _MAX_VIEWS = 16  # (the latest places a widget is shown; older ones, if still there, aren't redrawn)
+_moving = None  # CPython records the first value of each widget written during one page event.
 
 
 class _Widget:
@@ -216,6 +226,8 @@ class _Widget:
         return v
 
     def __setattr__(self, name, v):
+        if name == "_value" and _moving is not None and "_value" in self.__dict__:
+            _moving.setdefault(id(self), (self, self._value))
         object.__setattr__(self, name, v)
         if name in ("min", "max") and "_value" in self.__dict__:
             # (new bounds: the value clipped into them, as ipywidgets does; a change seen as one)
@@ -349,7 +361,7 @@ def _show(widgets):
             if o not in linked:
                 linked.append(o)
     first = [True]
-    # (the controls' values the page holds, as the function gets them: an event carries every control's, and only the
+    # (the controls' values the page holds, as the function gets them: a full form can include unchanged controls. Only the
     # ones that differ from these were changed on the page; the others may be stale, Python having set them since)
     last = {}
     # (where these are shown: registered before the first run, which may already change them (interactive_output))
@@ -362,6 +374,21 @@ def _show(widgets):
             pass
 
     def widgets_changed(**values):
+        # (regular Python: this event records every widget it writes, as CPython's moved() does, so a link's target
+        # is reported too, not only the control moved on the page)
+        global _moving
+        own = _moving is None and not first[0]
+        if own:
+            _moving = {}
+        try:
+            changed = _apply(values)
+        finally:
+            touched, _moving = (_moving, None) if own else (None, _moving)
+        if own:
+            _report(changed + [x for x, old in touched.values()
+                               if id(x) not in {id(c) for c in changed} and x._value is not old and not _same(old, x._value)])
+
+    def _apply(values):
         changed = []
         # (what the page held when it sent this event: a handler run below may set another control, which isn't a
         # change of the page's)
@@ -397,9 +424,9 @@ def _show(widgets):
             first[0] = False
             for o in linked:
                 o._run()
-        else:
-            _report(changed)
+        return changed
 
+    widgets_changed.__sb_widgets__ = controls
     _interact.interact(widgets_changed, **controls)
 
 
@@ -420,6 +447,56 @@ def _report(widgets):
             found.append(k)
     if found:
         host("changed_names", json.dumps(found))
+
+
+class link:
+    """Keep two (widget, 'value') pairs in sync until unlink() is called."""
+    _both = True
+    _page_only = False
+
+    def __init__(self, source, target, transform=None):
+        self.source, self.target = source, target
+        for widget, name in (source, target):
+            if not isinstance(widget, _Widget) or name != "value":
+                raise NotImplementedError("only widget value links are supported")
+        a, b = source[0], target[0]
+        forward, reverse = (transform or (None, None)) if self._both else (transform, None)
+        self._busy = False
+        self._handlers = []
+
+        def bind(x, y, convert):
+            def update(change):
+                if self._busy or (self._page_only and _moving is None and not x.__dict__.get("_from_page")):
+                    return
+                self._busy = True
+                try:
+                    v = change["new"]
+                    y.value = convert(v) if convert is not None else v
+                finally:
+                    self._busy = False
+            x.observe(update, names="value")
+            self._handlers.append((x, update))
+
+        if not self._page_only:
+            b.value = forward(a.value) if forward is not None else a.value
+        bind(a, b, forward)
+        if self._both:
+            bind(b, a, reverse)
+
+    def unlink(self):
+        for x, update in self._handlers:
+            x.unobserve(update, names="value")
+        self._handlers = []
+
+
+class dlink(link):
+    """Link a source value to a target in one direction."""
+    _both = False
+
+
+class jslink(link):
+    """Mirror moves on the page in either direction."""
+    _page_only = True
 
 
 def _clip(x, lo, hi):
@@ -621,6 +698,8 @@ class _SelectionBase(_Widget):
     def _set(self, name, new, propagate):
         attr = name if name.startswith("_") else "_" + name
         old = self.__dict__.get(attr)
+        if attr == "_value" and _moving is not None:
+            _moving.setdefault(id(self), (self, old))
         object.__setattr__(self, "_depth", self._depth + 1)
         try:
             object.__setattr__(self, attr, new)
