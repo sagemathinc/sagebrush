@@ -200,9 +200,12 @@ as `linspace` computes them
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
-(`numpy/_core/src/umath/scalarmath.c.src`), and quotient, `cdiv32`, from its `CFLOAT` divide loop in
-`numpy/_core/src/umath/` (Smith's division); the complex reciprocal,
-`crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
+(`numpy/_core/src/umath/scalarmath.c.src`), the quotient `cdiv32` from its `CFLOAT` divide loop
+(Smith's division), the reciprocal `crecip` and the complex64 multiply and square loops from
+`numpy/_core/src/umath/loops.c.src` and `numpy/_core/src/umath/loops_arithm_fp.dispatch.c.src`,
+their dispatch and scalar cache from `numpy/_core/src/umath/ufunc_object.c`,
+`numpy/_core/src/multiarray/nditer_constr.c` and `numpy/_core/src/multiarray/nditer_api.c`,
+and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
 `numpy/_core/src/multiarray/number.c`; `arange`'s length and values, from
 `_calc_length` and `PyArray_ArangeObj` in `numpy/_core/src/multiarray/ctors.c`
@@ -352,7 +355,9 @@ its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
-`trapezoid`, `cumulative_trapezoid` and `simpson`.
+`trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
+is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
+TypeScript, statement by statement, which `ode` runs by default.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
