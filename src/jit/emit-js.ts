@@ -93,6 +93,14 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   // (a scalar operand as a number: a bool coerced, as Python's bools are ints)
   const num = (v: Value) => (members(v).some((m) => m.rep === "bool") ? `(+${name(v)})` : name(v));
   const tag = (v: Value) => (isU(v) ? tagName(v) : JSON.stringify(keyOf(v)));
+  // Keep a parallel reference for values that may pass an object through
+  // unchanged. Arrays are already objects, Python integers are primitives.
+  const boxed = (v: Value) => tyOf(v).k === "tuple" ||
+    (["scalar", "union"].includes(tyOf(v).k) && members(v).some(m => m.rep === "f64" || m.box === "np"));
+  const track = fn.params.some(boxed);
+  const nestedOrigins = order.some(block => block.insts.some(i => i.op === "call" && i.args.some(boxed)));
+  const refsOf = new Map<Value, string>();
+  const origin = (v: Value) => refsOf.get(v) ?? "undefined";
   // Lowered tuple literals can carry tags. A join of separately built tuples cannot.
   const unionInTuple = (t: Ty, inTuple: boolean): boolean =>
     t.k === "tuple" ? t.els.some((e) => unionInTuple(e, true)) : t.k === "union" && inTuple;
@@ -149,7 +157,10 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           return [`${v} = H.power(c, ${a.map(name).join(", ")});`, `${tagName(i)} = c.rk;`];
         if (typeof i.imm !== "function" || a.some(isU) || isU(i)) return refuse("unresolved " + i.op);
         const owned = i.op === "call" && a.length === 1 && plan.fused.get(a[0] as Inst)?.reuse;
-        return [`${v} = ${konst(i.imm)}(c${a.map(x => ", " + name(x)).join("")}${owned ? ", true" : ""});`];
+        const run = `${v} = ${konst(i.imm)}(c${a.map(x => ", " + name(x)).join("")}${owned ? ", true" : ""});`;
+        if (i.op !== "call" || !a.some(boxed)) return [run];
+        return [`c.originals = [${a.map(origin).join(", ")}];`, run,
+          ...(refsOf.has(i) ? [`${origin(i)} = c.original;`] : [])];
       }
       case "gather":
         return [`${v} = ${konst(gather)}(c, ${a.map(name).join(", ")});`];
@@ -338,10 +349,12 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
     if (args.length) {
       out.push(`{ const ${args.map((x, k) => `${tmp[k]} = ${name(x)}`).join(", ")};`);
       to.params.forEach((p, k) => {
+        if (refsOf.has(p)) out.push(`const ${tmp[k]}r = ${origin(args[k])};`);
         if (isU(p)) out.push(`const ${tmp[k]}k = ${tag(args[k])};`);
       });
       to.params.forEach((p, k) => {
         out.push(`${name(p)} = ${tmp[k]};`);
+        if (refsOf.has(p)) out.push(`${origin(p)} = ${tmp[k]}r;`);
         if (isU(p)) out.push(`${tagName(p)} = ${tmp[k]}k;`);
       });
       out.push("}");
@@ -353,16 +366,25 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
 
   const lines: string[] = [];
   const decl: string[] = [];
+  function reference(v: Value, initial = "undefined") {
+    if (!track || !boxed(v)) return;
+    refsOf.set(v, `r${v.id}`);
+    decl.push(`${origin(v)} = ${initial}`);
+  }
+  // Save parameter references before any nested call replaces c.originals.
+  fn.params.forEach((p, i) => reference(p, `c.originals?.[${i}]`));
   const init = (v: Value) => {
     const t = v.ty!;
     return t.k === "scalar" ? (t.rep === "bool" ? "false" : "0") : t.k === "union" ? (t.members[0].rep === "bool" ? "false" : "0") : "null";
   };
   for (const b of order) {
     for (const p of b.params) {
+      reference(p);
       decl.push(`${name(p)} = ${init(p)}`);
       if (isU(p)) decl.push(`${tagName(p)} = ""`);
     }
     for (const i of b.insts) {
+      if (i.op === "tuple" || i.op === "item" || (i.op === "call" && i.args.some(boxed))) reference(i);
       decl.push(`${name(i)} = ${init(i)}`);
       if (isU(i)) decl.push(`${tagName(i)} = ""`);
     }
@@ -380,6 +402,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
         lines.push(...inst(i, b));
+        if (refsOf.has(i) && i.op === "tuple") lines.push(`${origin(i)} = [${i.args.map(origin).join(", ")}];`);
+        if (refsOf.has(i) && i.op === "item") lines.push(`${origin(i)} = ${origin(i.args[0])}?.[${Number(i.imm)}];`);
         if (!slow && checked(i)) {
           const guard = isU(i) ? `${tag(i)} === "int:py" && ` : "";
           const jump = exactInts ? `$b = ${resume(i)}; break fast;` : 'H.bail("int past 2**53");';
@@ -394,6 +418,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         const cv = members(t.cond).every((m) => m.rep === "bool") ? name(t.cond) : `${num(t.cond)} !== 0`;
         lines.push(`if (${cv}) {`, ...edge(t.then, t.thenArgs), "} else {", ...edge(t.else, t.elseArgs), "}");
       } else if (t.k === "ret") {
+        if (track || nestedOrigins)
+          lines.push(`c.original = ${t.value ? origin(t.value) : "undefined"};`);
         if (t.value === null) lines.push("return null;");
         else {
           if (retU) lines.push(`c.rk = ${tag(t.value)};`);
@@ -435,8 +461,9 @@ export function invoke(comp: Compiled, args: any[], counters?: { bigints: number
   const c = newCtx();
   try {
     const xs = comp.fn.params.map((p, k) => unboxValue(p.ty!, args[k], comp.exactInts));
+    c.originals = args;
     const r = comp.run(c, ...xs);
-    return { ok: true, value: box(comp.fn.ret!, r, c.rk) };
+    return { ok: true, value: box(comp.fn.ret!, r, c.rk, c.original) };
   } catch (e) {
     if (c.intr || Obj.isinstance(e, Obj.T.KeyboardInterrupt)) throw e;
     rollback(c);

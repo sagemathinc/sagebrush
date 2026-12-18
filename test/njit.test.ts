@@ -549,10 +549,18 @@ test("returning the same argument twice preserves both aliases", () => {
 @njit
 def twice(t):
     return t, t
+@njit
+def choose(t, b):
+    a, c = twice(t[0] if b else t[1])
+    return a, c
+x, y = np.float64(3.), np.float64(3.)
+for flag in (True, False):
+    a, b = choose((x, y), flag)
+    print(a is (x if flag else y), a is b)
 for t in ((0, 1), np.float64(1.), np.int64(4), 1.0):
     a, b = twice(t)
     print(a is t, a is b)
-`), Array(4).fill("True True"));
+`), Array(6).fill("True True"));
 });
 
 test("discarded decorated closures release their captured lists", () => {

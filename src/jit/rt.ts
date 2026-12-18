@@ -50,6 +50,9 @@ export interface Ctx {
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
+  /** Original Python objects alongside unboxed arguments and results. */
+  originals?: any[];
+  original?: any;
   bigints: number;
 }
 export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
@@ -162,7 +165,10 @@ export function unbox(k: string, x: any): any {
  * A compiled value of type `t` as the interpreter holds it (design/jit.md §2.1, re-boxing at every exit): an int is
  * never -0; a float is the runtime's (a FloatBox when integral or -0).  A union's value is boxed by its tag `k`.
  */
-export function box(t: Ty, v: any, k = ""): any {
+export function box(t: Ty, v: any, k = "", original?: any, tuples?: Map<any, any>): any {
+  // A tuple instruction builds a plain array of origins. A Python tuple
+  // passed straight through already has its tuple marker and is reused.
+  if (original !== undefined && (t.k !== "tuple" || original.$t)) return original;
   switch (t.k) {
     case "scalar":
       return boxScalar(tyKey(t), v);
@@ -170,8 +176,15 @@ export function box(t: Ty, v: any, k = ""): any {
       return boxScalar(k, v);
     case "none":
       return null;
-    case "tuple":
-      return Obj.tuple(t.els.map((e, i) => e.k === "union" ? box(e, v[i][0], v[i][1]) : box(e, v[i])));
+    case "tuple": {
+      tuples ??= new Map();
+      if (tuples.has(v)) return tuples.get(v);
+      const result = Obj.tuple(t.els.map((e, i) => e.k === "union"
+        ? box(e, v[i][0], v[i][1], original?.[i], tuples)
+        : box(e, v[i], "", original?.[i], tuples)));
+      tuples.set(v, result);
+      return result;
+    }
     case "arr":
       return v;
   }
