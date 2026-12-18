@@ -1490,6 +1490,9 @@ class Polynomial_padic:
         ([19 + O(19^6), 0, 1 + O(19^5)], 2, 4 + 19 + O(19^5), True)
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
+
     def __init__(self, R, c):
         c = list(c)
         while c and c[-1] is None:
@@ -1558,6 +1561,17 @@ class Polynomial_padic:
     def __getitem__(self, i):
         c = self._coeff(int(i))
         return self._R._base(0) if c is None else c
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the degree is 0).
+
+        EXAMPLES::
+
+            sage: list(Qp(3, 6)['x'].gen())
+            [0, 1 + O(3^6)]
+        """
+        return iter(self.list())
 
     def _top(self):
         """The largest i with a coefficient not zero to its precision (-1)."""

@@ -2,10 +2,15 @@
 // The flake quarantine (design: a test that fails merge groups it doesn't belong to stops failing them, and is named and
 // tracked): test/quarantine.json lists the quarantined tests, and the CI steps that run them read it here, so no test
 // file is ever edited to quarantine a test.  A quarantined test is skipped in pull request, merge group and push runs,
-// and still runs in the long tier (the nightly), where its result is reported.
+// and still runs in the long tier (the nightly), where its result is reported.  An entry is in force from its since
+// through its expires date; outside that (expired, or a since still to come) the entry is inert everywhere (this script's skips and nextest filter, the web suites' skip and
+// report-only, the Magma and MATLAB case shards), so its test is back in the gate (the coordinator's ruling, Dec 15
+// 2026, after William's "no flaky tests, fix them": a quarantine never quietly outlives its week).
 //
-//   node scripts/quarantine.mjs check     the list is well formed; an entry past its expiry is reported (a warning, never
-//                                         a failure: it keeps its skip until someone decides, which it comes to)
+//   node scripts/quarantine.mjs check     the list is well formed; an entry past its expiry, or with a since still to
+//                                         come, is an error annotation (it is inert already: remove it, renew it with
+//                                         new evidence, or write today's date), and one in its
+//                                         last 48 hours (expiring today or tomorrow) a warning, so its owner hears first
 //   node scripts/quarantine.mjs run [--shard K/N] -- CMD... --files FILE...
 //                                         runs CMD (node --test and its options) on the files, or on shard K of N of
 //                                         them (packed by the recorded seconds in test/node-test-weights.json, the
@@ -120,9 +125,29 @@ export function problems(list) {
   return out;
 }
 
-// The entries past their expiry on a date (YYYY-MM-DD, today's by default).
-export function expired(list, today = new Date().toISOString().slice(0, 10)) {
-  return list.filter((e) => day(e.expires) < day(today));
+// Today's date, YYYY-MM-DD (UTC).  SB_QUARANTINE_TODAY fixes it for the tests (a valid date only); no workflow sets
+// it, and scripts/test-quarantine.mjs checks that none does.
+export function today(env = process.env) {
+  const t = env.SB_QUARANTINE_TODAY;
+  return typeof t === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t) && Number.isFinite(day(t)) ? t : new Date().toISOString().slice(0, 10);
+}
+// The entries past their expiry on a date (today's by default).
+export function expired(list, on = today()) {
+  return list.filter((e) => day(e.expires) < day(on));
+}
+// The entries whose since is still to come on a date: never in force yet, and an error to check (a since written
+// ahead would otherwise stretch an entry past its week; a SEC review of #15825).
+export function notYet(list, on = today()) {
+  return list.filter((e) => day(e.since) > day(on));
+}
+// The entries in force on a date: from their since through their expires date, never outside it.  Every skip reads
+// the list through this, so an expired entry, or one whose since is still to come, skips nothing and reports nothing.
+export function inForce(list, on = today()) {
+  return list.filter((e) => day(e.since) <= day(on) && day(on) <= day(e.expires));
+}
+// The entries in force on a date and in their last 48 hours: expiring that day or the next.
+export function expiringSoon(list, on = today()) {
+  return inForce(list, on).filter((e) => day(e.expires) - day(on) <= 1);
 }
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -250,9 +275,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const off = process.env.SB_QUARANTINE === "off";
   if (cmd === "check") {
-    for (const e of expired(list)) console.log(`::warning::quarantine expired: ${e.suite} "${e.name}" (#${e.issue}, expired ${e.expires})`);
-    console.log(`quarantine: ${list.length} entries, ${expired(list).length} expired`);
+    for (const e of expired(list)) console.log(`::error::quarantine expired: ${e.suite} "${e.name}" (#${e.issue}, expired ${e.expires}): it no longer skips anything; remove it or renew it`);
+    for (const e of notYet(list)) console.log(`::error::quarantine not yet in force: ${e.suite} "${e.name}" (#${e.issue}, since ${e.since}): a since still to come skips nothing; write today's date`);
+    for (const e of expiringSoon(list)) console.log(`::warning::quarantine expires soon: ${e.suite} "${e.name}" (#${e.issue}, until ${e.expires}): after that its test is back in the gate`);
+    console.log(`quarantine: ${list.length} entries, ${expired(list).length} expired, ${notYet(list).length} not yet in force, ${expiringSoon(list).length} expiring within 48 hours`);
   } else if (cmd === "nextest") {
+    for (const e of list) if (e.suite === "rust" && !inForce([e]).length) console.error(`quarantine: not in force (since ${e.since}, until ${e.expires}), so it runs: "${e.name}" (#${e.issue})`);
+    list = inForce(list);
     const mine = list.filter((e) => e.suite === "rust");
     if (off) console.error(`quarantine: the long tier, so the ${mine.length} quarantined rust tests run`);
     else for (const e of mine) console.error(`quarantine: skipped here (it runs nightly): "${e.name}" (#${e.issue}, until ${e.expires})`);
@@ -301,7 +330,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       }
     }
     // (planned at SHARD_SLOTS, not this runner's --test-concurrency: the same plan on every shard's runner, #6572)
-    const runs = plan(off ? [] : list, files, shard, weights, SHARD_SLOTS);
+    for (const e of list) if (e.suite === "node" && !inForce([e]).length) console.error(`quarantine: not in force (since ${e.since}, until ${e.expires}), so it runs: "${e.name}" in ${e.file} (#${e.issue})`);
+    const runs = plan(off ? [] : inForce(list), files, shard, weights, SHARD_SLOTS);
     for (const r of runs) for (const sk of r.skips) console.error(`quarantine: skipped in ${r.files[0]} (it runs nightly): ${sk.slice("--test-skip-pattern=".length)}`);
     if (off) console.error("quarantine: the long tier, so every quarantined node test runs");
     let failed = 0;
