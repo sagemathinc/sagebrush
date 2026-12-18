@@ -47,3 +47,22 @@ show("block_matrix([[Z, 2, 0], [0, 0, 3]])", lambda: block_matrix([[Z, 2, 0], [0
 for name, grid in [("[[1,2],[3,4]]", [[1, 2], [3, 4]]), ("[[Z],[0]]", [[Z], [0]]), ("[[1,1],[1,Z]]", [[1, 1], [1, Z]]), ("[[0,1],[1,Z]]", [[0, 1], [1, Z]]), ("[[2]]", [[2]])]:
     for sd in [True, False]:
         show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
+
+# Sizing by block rows and columns first; without subdivisions, a failure there builds each block row by itself
+# ([[A, 1], [1, 1]] with A 1 x 3: the bottom row is two 2 x 2 identities, 3 x 4).
+print("-- sizing, then block rows by themselves")
+A = matrix(ZZ, [[1, 2, 3]]); B1 = matrix(ZZ, [[7]]); Z3 = matrix(ZZ, 3, 3, range(9)); W = matrix(ZZ, 2, 3, range(6))
+grids = [("[[A,1],[1,1]]", [[A, 1], [1, 1]]), ("[[A,1],[1,0]]", [[A, 1], [1, 0]]), ("[[A,1],[0,1]]", [[A, 1], [0, 1]]),
+         ("[[A,0],[1,1]]", [[A, 0], [1, 1]]), ("[[A,B1],[1,1]]", [[A, B1], [1, 1]]), ("[[A,1],[2,0]]", [[A, 1], [2, 0]]),
+         ("[[Z,1],[0,1]]", [[Z, 1], [0, 1]]), ("[[Z,1],[0,0]]", [[Z, 1], [0, 0]]), ("[[Z],[1]]", [[Z], [1]]), ("[[A],[1]]", [[A], [1]]),
+         ("[[A,1],[1,1],[1,1]]", [[A, 1], [1, 1], [1, 1]]), ("[[Z3,1],[1,1]]", [[Z3, 1], [1, 1]]), ("[[W,1],[1,1]]", [[W, 1], [1, 1]]),
+         ("[[W,1],[1,0]]", [[W, 1], [1, 0]]), ("[[1,A],[1,1]]", [[1, A], [1, 1]]), ("[[1,1],[A,1]]", [[1, 1], [A, 1]]),
+         ("[[1,0],[A,1]]", [[1, 0], [A, 1]]), ("[[A,1],[1,2]]", [[A, 1], [1, 2]]), ("[[Z,0],[1,1]]", [[Z, 0], [1, 1]]),
+         ("[[A,1,1],[1,1,1]]", [[A, 1, 1], [1, 1, 1]]), ("[[A,0],[0,Z]]", [[A, 0], [0, Z]])]
+for name, grid in grids:
+    for sd in [False, True]:
+        show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
+AQ = matrix(QQ, [[1, 2, 3]]); A5r = matrix(GF(5), [[1, 2, 3]])
+for name, grid in [("[[AQ,1],[1,1]]", [[AQ, 1], [1, 1]]), ("[[A5r,1],[1,1]]", [[A5r, 1], [1, 1]]), ("[[A5r,1],[1,0]]", [[A5r, 1], [1, 0]])]:
+    for sd in [False, True]:
+        show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
