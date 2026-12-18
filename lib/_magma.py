@@ -4108,7 +4108,57 @@ def _pow(a, b, pos=None, op="^"):
         if a._base is _sa.ZZ:
             r = _MMatrix(_sa.ZZ, [[int(x) for x in row] for row in r._rows], r.ncols())
         return _mod_result(r, "^", a, b)
+    if _zq_poly(a) and _int(b) and b >= 2:
+        return _zq_power(a, b, op, pos)
+    if _zq_poly(a) and _int(b) and b == 1:
+        return a  # (no work: f^1 of a large constant would otherwise go through the engine's scaling)
     return _mod_result(a ** b, "^", a, b)
+
+
+def _zq_power(f, e, op, pos):
+    """Admit f^e over the integers or rationals before the first square."""
+    if not f._c:
+        return f
+    d = f.degree() * e
+    if d > _COLLECT_MAX:
+        raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % op, True, pos)
+
+    # Bound the coefficients of L*f, L the lcm of the denominators, without
+    # making them: n/d becomes n*(L/d), of at most bits(n) + bits(L) bits.
+    # Each result numerator is a sum of at most terms**e products, and the
+    # common denominator divides L**e.
+    terms, nbits, L = 0, 0, 1
+    for c in f._c:
+        if c:
+            terms += 1
+            nbits = max(nbits, abs(c.numerator).bit_length())
+            q = c.denominator
+            if L % q:
+                L = L // _math.gcd(L, q) * q
+    if L > 1:  # With integral coefficients, clearing costs no extra bits.
+        nbits += L.bit_length()
+    bits = e * (nbits + (terms - 1).bit_length() + 1)
+    if terms == 1 and f._c[-1] in (1, -1):
+        bits = 1  # +/- x^k stays a signed unit times a power of x
+
+    # The dense list and its integers live on the host heap. Allow for
+    # intermediate squares, hex transfers and engine workspace too. On
+    # Node 24 (256 MiB heap), (x+1)^2048 peaked 41 MiB above load for
+    # 1.5 MiB of bounded coefficients (27x), ^4095 about 49 MiB for 6.
+    need = 32 * (d + 1) * (8 + (bits + 7) // 8)
+    allow = _COLLECT_MAX * _COLLECT_COST
+    what = "A polynomial power of degree %d" % d
+    if need > allow:
+        import _capacity
+        err = _memory_error(_memguard.memory_guard(what, need, allow, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+        err.capacity = _capacity.capacity()
+        raise err
+    if need >= _HEAP_CHECK_BYTES:
+        _heap_admit(need, what)
+    if terms == 1:
+        # No convolution (or final unused square) even for a large constant.
+        return f._make([0] * d + [f._c[-1] ** e])
+    return f ** e
 
 
 def _rat_pow(a, b, op, pos):
@@ -12982,7 +13032,7 @@ def IntegralBasis(K):
 
 
 def ClassNumber(K):
-    return _field(K).class_number()
+    return _field(K).class_number(proof=True)
 
 
 class _ClassGroupMap:
@@ -13003,23 +13053,26 @@ def ClassGroup(K, *, Bound=None, Proof=None):
         # Magma's bound for the generators isn't modelled
         raise MagmaError("ClassGroup with the parameter Bound is not supported yet")
     F = _field(K)
-    # Proof (true or "Full") is forwarded: proven or an error ("GRH",
-    # "Subgroup" or none: the GRH result)
-    proof = True if Proof is True or (isinstance(Proof, str) and Proof.lower() in ("full", "bound")) else None
-    G = _AbGroup(list(F.class_group(proof=proof).invariants()))
+    # The default, true, Full and Bound all use the analytic proof
+    # (see lib/_erh.py). No unconditional switch in Magma mode.
+    G = _AbGroup(list(F.class_group(proof=True).invariants()))
     return _multi([G, _ClassGroupMap(G, F._maximal_order())])
 
 
 def UnitGroup(K):
     F = _field(K)
-    G = _AbGroup([F.number_of_roots_of_unity()] + [0] * F.unit_rank())
+    U = F.unit_group(proof=True)
+    G = _AbGroup([U.torsion_generator_order()] + [0] * U.rank())
     return _multi([G, _ClassGroupMap(G, F._maximal_order(), ideals=False)])
 
 
 def Regulator(K):
     # the regulator as a decimal string; printed to the digits it has, less
     # two kept back for its rounding
-    s = str(_field(K)._bnfdata()["regulator"])
+    F = _field(K)
+    # (rank zero: 1 exactly, without the class group, as Sage mode's
+    # regulator; the order's assumptions still refuse a proof)
+    s = (F.regulator(proof=True) and "1") if F.unit_rank() == 0 else str(F._bnf_checked(True, "regulator")["regulator"])
     digits = len(_re.sub(r"[^0-9]", "", s).lstrip("0"))
     return MReal.of(_Fraction(s), max(digits - 2, 10))
 
@@ -15437,7 +15490,7 @@ def _param_real(v):
 _PARAMS = {
     "IsPrime": {"Proof": _param_bool}, "NextPrime": {"Proof": _param_bool}, "PreviousPrime": {"Proof": _param_bool},
     "IsProbablePrime": {"Bases": _param_int}, "NumberField": {"Check": _param_bool},
-    "ClassGroup": {"Proof": lambda v: isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
+    "ClassGroup": {"Proof": lambda v: v is True or isinstance(v, str), "Bound": _param_int}, "LLL": {"Delta": _param_real},
     "Roots": {"Max": _param_int}, "Determinant": {"Divisor": _param_int, "Proof": _param_bool},
     "Rank": {"Proof": _param_bool},
     "Factorization": {"Al": lambda v: isinstance(v, str), "Proof": _param_bool},

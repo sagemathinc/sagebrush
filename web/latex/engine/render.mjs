@@ -12,7 +12,7 @@ let renderToString = null, renderToHTMLTree = null;
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
 import { CAT, isCs, catOf, codeOf, depthOf } from "./demo-machine.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
-import { renderTikz, TikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz.mjs";
+import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
@@ -22,6 +22,27 @@ export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u
 // (esc's inverse, for HTML made here turned back into text)
 const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
 const unesc = (s) => s.replace(/&(?:amp|lt|gt|quot|#39|#x27|apos);/g, (e) => UNESC[e] ?? e);
+// (a reference's text as text in math: its markup dropped, its characters as TeX writes them in \text)
+const TEX_TEXT = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", $: "\\$", "&": "\\&", "#": "\\#", _: "\\_", "%": "\\%", "^": "\\textasciicircum{}", "~": "\\textasciitilde{}" };
+// (a typeset formula in it, KaTeX's span, goes back in as its TeX between $...$, which \text takes: a label like
+//  alpha's [ABC$^{+}$23] shows as the bibliography shows it)
+const texText = (h) => {
+  h = String(h);
+  let out = "", i = 0;
+  const plain = (t) => unesc(t.replace(/<[^>]*>/g, "")).replace(/[\\{}$&#^_%~]/g, (c) => TEX_TEXT[c]);
+  for (let k; (k = h.indexOf('<span class="katex', i)) >= 0;) {
+    out += plain(h.slice(i, k));
+    // (the span's end: spans counted, as KaTeX's nest)
+    let depth = 0, j = k;
+    const re = /<span\b|<\/span>/g; re.lastIndex = k;
+    for (let m; (m = re.exec(h));) { depth += m[0] === "</span>" ? -1 : 1; if (depth === 0) { j = re.lastIndex; break; } }
+    if (j === k) j = h.length;
+    const tex = /<annotation encoding="application\/x-tex">([\s\S]*?)<\/annotation>/.exec(h.slice(k, j));
+    out += tex ? "$" + unesc(tex[1]) + "$" : plain(h.slice(k, j));
+    i = j;
+  }
+  return out + plain(h.slice(i));
+};
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
 const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
@@ -60,6 +81,10 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
 export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+// TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
+// tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
+let figures = false;
+export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -134,6 +159,15 @@ export function buildTree(events, items = []) {
   // (an \input file's line, {k:"fpos", file, line}, or back in the main file, {file: null}: on the next node as n.fp)
   let fp;
   const top = () => st[st.length - 1];
+  // (the \begin's that no \end ever closes, the tree's way: an \end closes the latest open one of its name and any
+  //  begun after it; such a one begun in a brace group ends with the group, below)
+  const open = [], unended = new Set();
+  for (const e of events) {
+    if (typeof e !== "object") continue;
+    if (e.k === "be") open.push(e);
+    else if (e.k === "ee") { let i = open.length - 1; while (i >= 0 && open[i].env !== e.env) i--; if (i >= 0) open.length = i; }
+  }
+  for (const e of open) unended.add(e);
   for (const e of events) {
     const before = top().kids.length, at = top();
     if (typeof e === "number") { top().kids.push({ t: "x", v: e }); if (pos >= 0) { at.kids[before].p = pos; pos = -1; } if (fp !== undefined) { at.kids[before].fp = fp; fp = undefined; } continue; }
@@ -141,8 +175,11 @@ export function buildTree(events, items = []) {
     if (e.k === "fpos") { fp = e.file ? { file: e.file, line: e.line } : null; continue; }
     switch (e.k) {
       case "o": { const g = { t: "g", kids: [] }; top().kids.push(g); st.push(g); break; }
-      case "c": if (st.length > 1 && top().t === "g") st.pop(); break;
-      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; top().kids.push(n); st.push(n); break; }
+      // (a group's end closes it, and the environments begun in it that no \end ever closes: \author{A\begin{x} B}, as
+      //  IEEEtran's \linebreakand writes it, else such an environment took the rest of the document into the group. One
+      //  that an \end closes later stays open, as LaTeX keeps it: beamer's \only<1>{\begin{description}} ... \end)
+      case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
+      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
@@ -409,6 +446,11 @@ export function braceAccentFonts(src, depth = 0) {
   }
   return at ? out + src.slice(at) : src;
 }
+const macroHash = (t) => {
+  let a = 0x811c9dc5, b = 5381;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0; }
+  return t.length + ":" + (a >>> 0).toString(36) + ":" + (b >>> 0).toString(36);
+};
 // (-> { html, undef }: undef, the control sequences KaTeX doesn't know (at most UNDEF_MAX), which with throwOnError: false it shows as
 //  its name in errorColor without a katex-error (pdfLaTeX: "! Undefined control sequence."); named from the ParseError
 //  of a render with throwOnError: true, the formula then rendered as before. A katex-error: KaTeX can't typeset it)
@@ -674,7 +716,7 @@ class Renderer {
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "K": this.counterTarget(n); break;
         case "L": this.label(n.key); break;
-        case "R": { this.cited(n); const ref = this.resolveRef(n, true); s += "\\text{" + ref.replace(/[\\{}$&#^_%~]/g, "") + "}"; break; }
+        case "R": { this.cited(n); s += "\\text{" + texText(this.mathRef(n)) + "}"; break; }
         case "S": {
           const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -703,7 +745,9 @@ class Renderer {
       else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$\\blacksquare$}") : "")); this.qed.here = true; }
     }
     if (after) return this.math(src, display) + after;
-    const { html: h, undef } = texMath(src, display, this.macros, this.macroSig, this.stats);
+    // (in the preamble the macros are still being made: the key from them as they are now, not the body's signature)
+    const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
+    const { html: h, undef } = texMath(src, display, this.macros, sig, this.stats);
     const cs = this.mCs; this.mCur = this.mCs = null;
     if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
     // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
@@ -1040,9 +1084,10 @@ class Renderer {
       case "tikzpicture": {
         // (TikZ's drawing: tikz.mjs: paths, styles, transforms, \foreach; what it doesn't draw, a placeholder
         //  naming it, and check's problem says it)
-        try { flow.html(renderTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
+        if (!figures) { this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
+        try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
         catch (e) {
-          if (!(e instanceof TikzError)) throw e;
+          if (!isTikzError(e)) throw e;
           this.problem("not-rendered", "tikzpicture (" + e.why + ")");
           flow.block('<div class="placeholder">[tikzpicture: ' + esc(e.why) + "]</div>");
         }
@@ -1453,6 +1498,28 @@ class Renderer {
     }
     return out;
   }
+  // (a \cite or \ref in math is typeset where it stands, so its number must be known there: one before the bibliography or
+  //  its \label isn't yet, as in LaTeX's first run. The render then runs a second time, as LaTeX does, taking such a
+  //  reference from the first run's labels and bibliography (render, below). \nameref is left as it was: its titles are
+  //  copies of this run's own)
+  mathRef(n) {
+    if (n.cmd !== "nameref" && !this.refKnown(n)) {
+      if (this.prior) {
+        const now = [this.labels, this.bib];
+        [this.labels, this.bib] = [this.prior.labels, this.prior.bib];
+        try { return this.resolveRef(n, true); } finally { [this.labels, this.bib] = now; }
+      }
+      (this.mathAhead ??= []).push(n);
+    }
+    return this.resolveRef(n, true);
+  }
+  // (its keys: a citation's and \cref's a list, a \ref's one key, commas and all (\eqref{eq:x,y}))
+  refKeys(n) {
+    const cite = n.cmd === "cite" || n.cmd === "citep" || n.cmd === "citet";
+    const ks = cite || n.cmd === "cref" || n.cmd === "Cref" ? String(n.key).split(",").map((k) => k.trim()).filter(Boolean) : [String(n.key)];
+    return ks.map((k) => (cite ? this.bib.has(k) : this.labels.has(k)));
+  }
+  refKnown(n) { return this.refKeys(n).every(Boolean); }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
@@ -1636,7 +1703,9 @@ class Renderer {
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
     this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
-    this.macroSig = String(Object.keys(this.macros).length) + ":" + Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";").length;
+    // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
+    //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
+    this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));
     const flow = new Flow(false);
     // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs))
     this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
@@ -2138,12 +2207,16 @@ class PicParser {
 
 // ------------------------------------------------------------------ entry
 export function render(events, intern, opts) {
-  const R = new Renderer(opts);
-  const chunks = R.run(events, intern);
+  let R = new Renderer(opts);
+  let chunks = R.run(events, intern);
+  // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
+  //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
+  //  runs)
+  if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); R = R2; }
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }
