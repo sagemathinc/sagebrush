@@ -24,12 +24,17 @@ eps.correct and both the default and the graphics engine's settings.
 - pretty()'s result is integer when l, u and the step are whole numbers within the integer range and no value was
   set to 0 (typeof(pretty(c(1e6, 5e6), n = 3, min.n = 1)) is "integer", pretty(c(1, 10), n = 4, min.n = 1) double);
   pretty_vector() gives that vector, for hist()'s breaks.
-- Only the finite values of x count; with none, pretty() is numeric(0), before its arguments are checked.  They are
-  checked in the order n, min.n, shrink.sml, high.u.bias, u5.bias, f.min, eps.correct, each by its first element.
+- Only the finite values of x count; with none, pretty() is numeric(0), before any other argument is even evaluated
+  (they arrive as promises, eval.CALLBACK_DOTS; `...` is never evaluated).  Otherwise all are evaluated, in the
+  order of the formals, and then checked in the order n, min.n, shrink.sml, high.u.bias, u5.bias, f.min,
+  eps.correct, each by its first element.
+- eps.correct counts twice: as an integer in the computation (0.5 is 0: nothing is moved out), but whether a value
+  near 0 is set to 0 goes by its own value (0.5 is not 0, so none is: pretty(c(1e-16, 2e-16), f.min = 1e308,
+  eps.correct = 0.5) ends at 2e-16, and pretty(1:3, f.min = 1e308, eps.correct = 0.5) is integer).
 
 - A cell c below f.min times the smallest normal double is raised to it, with R's warning "R_pretty(): very small
   range 'cell'=0.4, increased to 2.22507" (pretty(1:3, f.min = 1e308) is c(0, 2, 4)).
-- .pretty() of no finite values is an invisible NULL, before its arguments are checked.
+- .pretty() of no finite values is an invisible NULL, before any other argument is evaluated.
 
 Refused: a range ending at -0 with eps.correct (the sign of R's zero there isn't modelled), ranges so narrow for
 their size that lo/unit passes 2^43 (R's counting there depends on rounding Rill doesn't reproduce), magnitudes past
@@ -40,7 +45,7 @@ u5.bias of more than one value, and pretty()'s eps.correct of more than one valu
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import Callback, NotSupported, RError, _Promise
 from .values import NULL, RList, RVector
 
 EPS = 2.220446049250313e-16
@@ -302,32 +307,92 @@ def _args(sess, call, a, dot=False):
     return n, min_n, reals["shrink.sml"], reals["high.u.bias"], reals["u5.bias"], ec, reals["f.min"]
 
 
+# (the order R evaluates them in: f.min before eps.correct)
+_FORMALS = ("n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "f.min", "eps.correct")
+
+
+def _forced(args, names):
+    """Steps: the arguments (promises, eval.CALLBACK_DOTS) named in `names`, each evaluated in that order; the
+    others (`...`) never are."""
+    a = {}
+    for name, v in args:
+        if name in names and name not in a:
+            a[name] = v
+    out = {}
+    for name in names:
+        if name in a:
+            v = a[name]
+            out[name] = (yield v) if isinstance(v, _Promise) else v
+    return out
+
+
+def _snaps(a):
+    """Whether pretty() sets a value near 0 to 0: R's own `!eps.correct`, of eps.correct's first element as given,
+    not as the integer the computation reads (0.5 is not 0, so nothing is set to 0)."""
+    v = a.get("eps.correct")
+    if v is None:
+        return True
+    first = _first(v, "eps.correct")
+    return first is not None and first == 0
+
+
 def pretty(sess, call, args):
     """pretty(x, n = 5, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0, f.min = 2^-20, ...): about n + 1 equally spaced round values covering x's finite range."""
-    a = dict(args)
+    return Callback(_as_method_steps(sess, call, _pretty_steps(sess, call, args)))
+
+
+def _as_method_steps(sess, call, steps):
+    """Steps naming the method R dispatches to, as the evaluator does for a builtin that returns at once (they run
+    after it has returned): pretty.default in an error's header and "Calls:" line and in its own warnings."""
+    from .eval import _alias_frames, _as_method, _method_call, _method_of
+    before = len(sess.warnings)
+    try:
+        return (yield from steps)
+    except RError as err:
+        _as_method(call, err)
+        _alias_frames(call, err)
+        raise
+    finally:
+        method = _method_of(call)
+        if method is not None:
+            sess.warnings[before:] = [(_method_call(call, method) if c is call else c, m)
+                                      for c, m in sess.warnings[before:]]
+
+
+def _pretty_steps(sess, call, args):
+    x = yield from _forced(args, ("x",))
+    x = x.get("x")
     from .values import has_class
-    if has_class(a.get("x"), "Date"):
+    if has_class(x, "Date"):
         # (R 4.5.3 dispatches to pretty.Date, calendar breaks as Dates: pretty(as.Date(c("2021-01-01",
         # "2024-01-01")), n = 3) is the four years' first days; refused until that is fitted, not answered in days)
         raise NotSupported("pretty() of a Date")
-    r = _finite_range(sess, a.get("x"))
+    r = _finite_range(sess, x)
     if r is None:
         return RVector("double", [])
+    a = yield from _forced(args, _FORMALS)
     n, min_n, s, h, f, ec, fm = _args(sess, call, a)
     ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm, lambda m: sess.warn(m, call))
-    return _vector(l, u, int(nu - ns), ec)
+    # (the setting to 0 goes by eps.correct as given, the moving out by its integer: see the module's notes)
+    return _vector(l, u, int(nu - ns), 0 if _snaps(a) else 1)
 
 
 def dot_pretty(sess, call, args):
     """.pretty(x, n = 5L, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0L, f.min = 2^-20, bounds = TRUE): list(l, u, n), or with bounds FALSE list(ns, nu, n, unit)."""
-    a = dict(args)
-    r = _finite_range(sess, a.get("x"))
+    return Callback(_dot_pretty_steps(sess, call, args), preserve_visibility=True)
+
+
+def _dot_pretty_steps(sess, call, args):
+    x = yield from _forced(args, ("x",))
+    r = _finite_range(sess, x.get("x"))
     if r is None:
-        # (an invisible NULL, before any other argument is checked: .pretty(numeric(0), n = -1) too)
+        # (an invisible NULL, before any other argument is evaluated: .pretty(numeric(0), n = stop()) too)
         sess.visible = False
         return NULL
+    a = yield from _forced(args, _FORMALS + ("bounds",))
+    sess.visible = True
     n, min_n, s, h, f, ec, fm = _args(sess, call, a, dot=True)
     bounds = a.get("bounds")
     if bounds is not None:

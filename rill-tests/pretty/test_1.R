@@ -145,3 +145,15 @@ x <- table(c("a", "b", "a")); pretty(x); str(.pretty(x)); nclass.Sturges(x); pre
 pretty(1:3, f.min = 1e308)
 #-- pretty-f-min-correction-forms
 str(.pretty(1:3, f.min = 1e308, bounds = FALSE)); print(pretty(c(0, 1e-6), f.min = 1e303)); print(pretty(c(1, 2), f.min = 1e307, eps.correct = 2)); print(pretty(c(1, 2), f.min = 2.2e307)); print(pretty(c(1, 1.5), f.min = 1e306))
+#-- dot-pretty-no-finite-values-lazy
+b <- TRUE; print(.pretty(numeric(0), bounds = (b <- FALSE))); print(b); print(.pretty(NA, n = stop("forced"))); print(pretty(c(NA, Inf), n = stop("forced")))
+#-- pretty-arguments-evaluation-order
+r <- .pretty({cat("x\n"); 1:3}, bounds = {cat("b\n"); TRUE}, eps.correct = {cat("e\n"); 0L}, n = {cat("n\n"); 5L}, min.n = {cat("m\n"); 1}, f.min = {cat("f\n"); 2^-20}, u5.bias = {cat("u\n"); 2}, high.u.bias = {cat("h\n"); 1.5}, shrink.sml = {cat("s\n"); 0.75}); str(r)
+r <- pretty(1:3, zz = {cat("never\n"); 1}, eps.correct = {cat("e\n"); 0}, f.min = {cat("f\n"); 2^-20}, n = {cat("n\n"); 5}); print(r)
+print(tryCatch(pretty(1:3, n = {cat("n\n"); -1}, min.n = {cat("m\n"); 1}, f.min = {cat("f\n"); 1}), error = function(e) conditionMessage(e)))
+#-- pretty-f-min-correction-eps-correct-fraction
+pretty(c(1e-16, 2e-16), f.min = 1e308, eps.correct = 0.5)
+#-- pretty-f-min-correction-eps-correct-fraction-type
+typeof(pretty(1:3, f.min = 1e308, eps.correct = 0.5))
+#-- pretty-eps-correct-fraction-no-zeroing
+r <- pretty(c(1, 10), n = 4, eps.correct = 0.5); print(typeof(r)); print(r); r <- pretty(c(-3e-16, 5e-16), f.min = 1e308, eps.correct = 0.5); print(r)
