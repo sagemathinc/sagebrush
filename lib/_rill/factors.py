@@ -142,7 +142,9 @@ def factor(sess, call, args, force_ordered=False):
                 used = {c for c in x.data if c is not None}
                 levels = [l for k, l in enumerate(levels_of(x)) if k + 1 in used]
             else:
-                levels = _sorted_unique(x, skey)
+                # (the sorted values' text, each text once: distinct doubles whose 15-digit text coincides share a
+                # level, R 4.5.3, factor(c(1/3, 1/3 + 1e-16)) has one level "0.333333333333333" and codes 1 1)
+                levels = list(dict.fromkeys(_sorted_unique(x, skey)))
         else:
             levels = _strings(lv, "factor(levels =)")
             if any(l is None for l in levels):
@@ -165,9 +167,15 @@ def factor(sess, call, args, force_ordered=False):
             labels = _strings(lab, "factor(labels =)")
             k = len(levels)
             if len(labels) == k:
-                if len(set(labels)) != k or any(l is None for l in labels):
-                    raise NotSupported("factor() with duplicated or NA labels")
-                levels = labels
+                if any(l is None for l in labels):
+                    raise NotSupported("factor() with NA labels")
+                # (a label given twice merges its levels into one, at the first's place, R 4.5.3:
+                # factor(1:3, labels = c("a", "b", "a")) has levels "a" "b" and codes 1 2 1)
+                merged = list(dict.fromkeys(labels))
+                if len(merged) != k:
+                    at = {l: i + 1 for i, l in enumerate(merged)}
+                    codes = [None if c is None else at[labels[c - 1]] for c in codes]
+                levels = merged
             elif len(labels) == 1 and k == 0:
                 # (one label and no levels: that label is the factor's one level, R 4.5.3)
                 if labels[0] is None:
