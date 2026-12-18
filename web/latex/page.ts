@@ -126,6 +126,9 @@ type Host = {
   /** The desktop app (boot.ts mountTex): no Agent button or pairing, as its notebook page has none; Run's code runs on
    * this computer (the app's engine), not in a browser */
   desktop?: boolean;
+  /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
+   * whose origin the pairing doesn't accept; the CLI's page) */
+  noAgent?: boolean;
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -439,7 +442,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // (embedded: the pane has its tab, Close and the file's name, and the Agents page's pairing is the only one: none here,
   //  so the agent chunk isn't fetched at all; the page's left edge is the frame's, whatever the hosting page's files do)
   if (host.embed) { for (const e of [back, home, title, fileBtn, agentBtn, shareBtn]) e.hidden = true; page.classList.add("tex-embedded"); page.style.left = "0"; }
-  if (host.app || host.desktop || host.embed) agentBtn.hidden = true;
+  if (host.app || host.desktop || host.embed || host.noAgent) agentBtn.hidden = true;
   else if ((globalThis as any)[Symbol.for("sagebrush.pairLink")] || new URLSearchParams(location.search).has("pair") || reloadNow) void pairAgent(host.ws).catch(agentFailed);
   else void host.ws.agentGrants().then((k) => { if (Object.keys(k ?? {}).length) void pairAgent(host.ws).catch(agentFailed); }, () => {});
   const main = el("div", "tex-main");
@@ -941,7 +944,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // pairing whose agent made it, under the grant it was made under, still in force with May run code and Everything.
   // Then this page's own Run, as the person's, if it still shows that revision unedited. Asked again when the pairing
   // says its agent made the revision shown (a build after this page opened it)
-  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop ? new BroadcastChannel(MADE_CHANNEL) : null;
+  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && !host.noAgent ? new BroadcastChannel(MADE_CHANNEL) : null;
   let askedAt = "", asking: { id: string; rev: number; text: string } | null = null;
   // (an item not run yet, as the check counts them (check.ts): not refused, and not ok, failed or blocked)
   const unrun = () => { const c = E.lastCheck(); return hasCode(c) && c.sage.some((x: any) => !x.err && x.s !== "ok" && x.s !== "error" && x.s !== "blocked"); };

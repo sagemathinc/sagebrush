@@ -760,6 +760,10 @@ impl Num {
             Num::Float(a, b, k) => {
                 let f = |x: f64| sci_latex(if k.double() { double_str(x) } else { real_str(x) });
                 if *b == 0.0 {
+                    // (a CDF zero is 0.0 whatever its signs, as its sage_str and Sage's latex(CDF(-0.0, 0)))
+                    if *a == 0.0 && *k == Fk::CDF {
+                        return "0.0".to_string();
+                    }
                     return f(*a);
                 }
                 let im = format!("{}i", f(*b));
@@ -1640,6 +1644,8 @@ mod tests {
         assert_eq!(Num::Float(-0.0, -0.0, Fk::CDF).sage_str(), "0.0");
         assert_eq!(Num::Float(-0.0, 2.0, Fk::CDF).sage_str(), "2.0*I");
         assert_eq!(Num::Float(-0.0, 0.0, Fk::RDF).sage_str(), "-0.0");
+        assert_eq!(Num::Float(-0.0, 0.0, Fk::CDF).latex(), "0.0");
+        assert_eq!(Num::Float(-0.0, 0.0, Fk::RDF).latex(), "-0.0");
         assert_eq!(Num::Float(1.0, -2.0, Fk::CDF).latex(), "1.0 - 2.0i");
         assert_eq!(Num::Float(1e20, 0.0, Fk::RDF).latex(), "1 \\times 10^{20}");
         assert_eq!(Num::Float(1e-20, 0.0, Fk::RDF).latex(), "1 \\times 10^{-20}");
