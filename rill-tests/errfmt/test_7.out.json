@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "dots-forward-mean",
+   "status": 1,
+   "stderr": "Error in mean(...) : x\nCalls: f -> mean\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-forward-sum",
+   "status": 1,
+   "stderr": "Error in f(stop(\"x\")) : x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-forward-paste",
+   "status": 1,
+   "stderr": "Error in paste(...) : x\nCalls: f -> paste\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-forward-lapply",
+   "status": 1,
+   "stderr": "Error in lapply(...) : x\nCalls: f -> lapply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-forward-lapply-fun",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : x\nCalls: f -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-forward-alias",
+   "status": 1,
+   "stderr": "Error in m(...) : x\nCalls: f -> m\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-forward-nested",
+   "status": 1,
+   "stderr": "Error in mean(...) : x\nCalls: f -> g -> mean\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dots-forward-coercion-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(\"a\") : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "dots-forward-mean-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.default(...) : argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "dots-forward-ok",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.5\n"
+  }
+ ],
+ "file": "rill-tests/errfmt/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}
