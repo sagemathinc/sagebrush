@@ -193,6 +193,26 @@ def escape_string(s, quote='"'):
     return "".join(out)
 
 
+def escaped_length(s, quote='"'):
+    """len(escape_string(s, quote)), counted without building it (sizing walks run before their reservation is
+    admitted, design/rill.md §8.5)."""
+    n = 0
+    uchar = None
+    for c in s:
+        o = ord(c)
+        if c == "\\" or c == quote or c in "\n\t\r":
+            n += 2
+        elif o < 32 or o == 127:
+            n += 2 if c in "\a\b\f\v" else 4
+        elif o < 127:
+            n += 1
+        else:
+            if uchar is None:
+                from . import uchar
+            n += len(_escape_cp(o)) if uchar.klass(o) == 3 else 1
+    return n
+
+
 def width(s):
     """The columns print() gives s (escaped text counts its own characters)."""
     if s.isascii():
@@ -352,7 +372,9 @@ def syntactic(name):
 
 
 def deparse_symbol(name):
-    return name if syntactic(name) else "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
+    """name as R deparses a symbol: as it is when syntactic, else in backticks with print()'s escapes (a backslash,
+    a backtick, \\n, \\t, \\r, \\a and the other controls, R 4.5.3: $`a\\nb`, `a\\nb` + 1)."""
+    return name if syntactic(name) else "`" + escape_string(name, "`") + "`"
 
 
 # (the options of the session running now, which _rill._run sets and restores: scipen reaches every number turned into
