@@ -245,3 +245,10 @@ floor 1, 2, self=3 | ERR TypeError Function_floor.__call__() got multiple values
 function exp (x, x) | exp(x, x)
 function exp nargs=2 | exp(x, x)
 function exp foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+collect psi | psi(x)
+collect gamma | gamma(x)
+collect exp (x, x) | exp(x, x)
+collect sin | sin(x)
+exp operator == function | (True, True)
+sin operator == function | (True, True)
+function psi | psi(x)

@@ -42,3 +42,16 @@ for name, f in [('floor op foo', lambda: floor(x).operator()(x, foo=True)), ('ce
         print(name, '|', f())
     except Exception as ex:
         print(name, '| ERR', type(ex).__name__, str(ex))
+# function() of a registered name compares equal to the expression's operator, so filtering terms by
+# operator keeps them (Codex r2 on #18806: a wrapper had made psi(x)'s term drop out)
+for name, f in [('collect psi', lambda: (lambda g: sum(t for t in (g(x) + 1).operands() if t.operator() == g))(function('psi'))),
+                ('collect gamma', lambda: (lambda g: sum(t for t in (g(x) + 1).operands() if t.operator() == g))(function('gamma'))),
+                ('collect exp (x, x)', lambda: (lambda g: sum(t for t in (g(x, x) + 1).operands() if t.operator() == g))(function('exp'))),
+                ('collect sin', lambda: (lambda g: sum(t for t in (g(x) + 1).operands() if t.operator() == g))(function('sin'))),
+                ('exp operator == function', lambda: (lambda g: (g(x).operator() == g, g == g(x).operator()))(function('exp'))),
+                ('sin operator == function', lambda: (lambda g: (g(x).operator() == g, g == g(x).operator()))(function('sin'))),
+                ('function psi', lambda: function('psi')(x))]:
+    try:
+        print(name, '|', f())
+    except Exception as ex:
+        print(name, '| ERR', type(ex).__name__, str(ex))
