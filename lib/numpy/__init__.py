@@ -527,9 +527,6 @@ class complex128(complex, complexfloating):
     def __float__(self):
         return _complex_real(self, float)
 
-    def __int__(self):
-        return _complex_real(self, int)
-
     def __repr__(self):
         r = complex.__repr__(self)
         return "np.complex128(%s)" % (r[1:-1] if r.startswith("(") else r)
@@ -578,9 +575,6 @@ class complex64(complex, complexfloating):
 
     def __float__(self):
         return _complex_real(self, float)
-
-    def __int__(self):
-        return _complex_real(self, int)
 
     # (repr and str as NumPy's: each part's float32 shortest digits, a trailing .0 dropped, as Python's complex)
     def __repr__(self):
@@ -2564,8 +2558,47 @@ acos, asin, atan, atan2 = arccos, arcsin, arctan, arctan2
 acosh, asinh, atanh = arccosh, arcsinh, arctanh
 
 
+def _default_operands(args):
+    """The operands of a call whose loop _default_loop selects, each converted once, before the selection reads it
+    and the loop computes it (an object whose __array__ gives a new value at each call gives one): an exact Python
+    bool, int, float or complex kept, weak (NEP 50); an ndarray or NumPy scalar as it is; anything else an array,
+    strong, a subclass of int, float or complex among them (an IntEnum is an int64, not weak), as NumPy takes it
+    (#14703, #14704)"""
+    return tuple(x if type(x) in (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)
+                 or isinstance(x, (ndarray, generic)) else asarray(x) for x in args)
+
+
+def _default_admit(name, args, dt):
+    """_default_operands' operands admitted to the loop of dtype dt (_admit, same_kind casting) as (array, dtype)
+    pairs; a Python int going to a float or complex loop converted as float() or complex() converts it, never
+    through int64, so one past 2**53 is the float nearest it and one past float64's range float()'s OverflowError,
+    as NumPy's; a finite one past float32's range going to a float32 loop NumPy's overflow in cast, under np.errstate
+    (#14703, #14704)"""
+    if dt.kind in "fc":
+        conv = _builtins.float if dt.kind == "f" else _builtins.complex
+        args = tuple(conv(x) if type(x) is _builtins.int else x for x in args)
+    pairs = ufunc(name, 2)._admit(args, [dt, dt], "same_kind")
+    if dt == _dtype_of("float32"):
+        _fp_report("cast", over=_builtins.any(type(x) is _builtins.float and _math.isfinite(x)
+                                              and _math.isinf(_builtins.float(asarray(a).astype(dt)))
+                                              for x, (a, _) in zip(args, pairs)))
+    return pairs
+
+
 def float_power(x, y):
-    return power(_floats(x), y)
+    """x ** y elementwise in the loop NumPy selects, float64 or complex128 (#14617): an operand of a complex dtype
+    or a Python complex computes in complex128 (float_power(1j, 1j) is exp(-pi/2), float_power([2+0j], 0.5) a
+    complex128 array), anything else in float64; operands that are all 0-d give a NumPy scalar. Its loops (dd->d,
+    gg->g, DD->D, GG->G) and their selection are numpy._ufunc_loops', imported at its first call"""
+    from numpy._ufunc_loops import _LOOP_NAMES, _default_loop
+    x, y = _default_operands((x, y))
+    loop = _default_loop("float_power", "float_power", (x, y))
+    if loop is None:
+        return power(_floats(x), y)  # (an object or string operand: as before)
+    dt = _dtype_of(_LOOP_NAMES[loop[2]])
+    pairs = _default_admit("float_power", (x, y), dt)
+    r = asarray(power(*[asarray(a).astype(t) for a, t in pairs]))
+    return r[()] if r.ndim == 0 else r
 
 
 def conjugate(x):
@@ -2725,6 +2758,16 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         a_min = kw["min"]
     if a_max is None and "max" in kw:
         a_max = kw["max"]
+    # (NumPy's _wrapfunc: an object with its own clip method, such as a pandas Series or DataFrame, clips itself,
+    # its labels lined up, the other keywords passed on; a TypeError from it falls back to the array's clip)
+    if not isinstance(a, (ndarray, generic)):
+        bound = getattr(a, "clip", None)
+        if bound is not None:
+            rest = dict((k, v) for k, v in kw.items() if k not in ("min", "max"))
+            try:
+                return bound(a_min, a_max, out=out, **rest)
+            except TypeError:
+                pass
     casting = kw.get("casting", "same_kind")
     if casting not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
