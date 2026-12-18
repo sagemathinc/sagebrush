@@ -65,7 +65,7 @@ export const COLS_MAX = 256;
  * an @{..} or !{..} of spacing only, and a >{..} or <{..} of spacing or a math style, dropped; *{n}{cols} (or *n{cols})
  * written out, to at most COLS_MAX columns. An insert that prints (@{=}), a p, m or b column (its cells are text) and
  * anything larger: null. */
-export function colspec(spec) {
+export function colspec(spec, text = false) {
   let out = "";
   for (let i = 0; i < spec.length; i++) {
     const c = spec[i];
@@ -86,11 +86,20 @@ export function colspec(spec) {
       while (spec[k] === " ") k++;
       const e2 = spec[k] === "{" ? close(spec, k) : -1;
       if (e2 < 0 || !Number.isInteger(n) || n < 0) return null;
-      const inner = colspec(spec.slice(k + 1, e2));
+      const inner = colspec(spec.slice(k + 1, e2), text);
       if (inner === null || out.length + inner.length * n > COLS_MAX) return null;
       out += inner.repeat(n);
       i = e2;
-    } else if ("pmb".includes(c)) return null;
+    } else if (text && c === "X") out += "l";   // (tabularx's stretched column: l)
+    else if ("pmb".includes(c)) {
+      // (a p, m or b column holds text: in a tabular, whose cells are \text here, l; in an array, not made)
+      if (!text) return null;
+      let j = i + 1;
+      while (spec[j] === " ") j++;
+      const e = spec[j] === "{" ? close(spec, j) : -1;
+      if (e < 0) return null;
+      out += "l"; i = e;
+    }
     else out += c;
     if (out.length > COLS_MAX) return null;
   }
@@ -226,11 +235,70 @@ function physics(src, own, depth = 0) {
   return out + src.slice(at);
 }
 
+// (the top-level pieces of a tabular's body split at `sep` (& or \\), outside braces and nested environments)
+function split(body, sep) {
+  const out = [];
+  let d = 0, env = 0, at = 0;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === "\\") {
+      if (body.startsWith("\\begin", i) && cs(body, i)) env++;
+      else if (body.startsWith("\\end", i) && cs(body, i)) env--;
+      else if (sep === "\\\\" && body[i + 1] === "\\" && d === 0 && env === 0) { out.push(body.slice(at, i)); at = i + 2; i++; continue; }
+      i++; continue;
+    }
+    if (c === "{") d++;
+    else if (c === "}") d--;
+    else if (c === sep && d === 0 && env === 0) { out.push(body.slice(at, i)); at = i + 1; }
+  }
+  out.push(body.slice(at));
+  return out;
+}
+// (a row's leading rules, kept outside its first cell's \text: \hline, booktabs' rules, \cline as none (KaTeX has no
+//  partial rule))
+const RULES = /^\s*((?:\\(?:hline|toprule|midrule|bottomrule)(?![A-Za-z@])(?:\s*\[[^\]]*\])?|\\cline\s*\{[^{}]*\}|\\cmidrule\s*(?:\[[^\]]*\]\s*)?(?:\([^)]*\)\s*)?\{[^{}]*\}|\s)*)/;
+// (a cell's \multicolumn{n}{spec}{text} or \multirow{n}{w}{text}: its text, readable, as KaTeX spans no cells)
+const unspan = (cell) => cell.replace(/\\multicolumn\s*\{[^{}]*\}\s*\{[^{}]*\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, "$1").replace(/\\multirow\s*\{[^{}]*\}\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, "$1");
+/** A tabular in a formula as KaTeX's array: its columns as colspec(.., text) (X as l), each cell as \text{..} (a
+ * tabular's cells are text), each row's leading rules kept (\hline; \cline none), \multicolumn and \multirow unwrapped
+ * to their text, a cell holding an array (an inner tabular, made one first) as math. A body still holding a tabular, or
+ * a specification that can't be made: null (left as written). */
+export function tabular(env, src) {
+  let j = 0;
+  const arg = () => { while (src[j] === " ") j++; if (src[j] !== "{") return null; const e = close(src, j); if (e < 0) return null; const a = src.slice(j + 1, e); j = e + 1; return a; };
+  if (env !== "tabular" && arg() === null) return null;   // (tabular* and tabularx: the width first)
+  while (src[j] === " ") j++;
+  if (src[j] === "[") { const e = src.indexOf("]", j); if (e < 0) return null; j = e + 1; }
+  const spec = arg();
+  if (spec === null) return null;
+  const cols = colspec(spec, true), body = src.slice(j);
+  if (cols === null || /\\begin\s*\{tabular/.test(body)) return null;
+  const rows = split(body, "\\\\").map((row) => {
+    const lead = RULES.exec(row)[1], rules = lead.replace(/\\c(?:line|midrule)[^}]*\}/g, "").replace(/\\(toprule|midrule|bottomrule)(?![A-Za-z@])\s*(\[[^\]]*\])?/g, "\\hline ").trim();
+    // (a cell as text, an & left in it (inside braces) as a character; a cell holding an array (an inner tabular, made
+    //  one first) as math)
+    const cells = split(row.slice(lead.length), "&").map((c) => unspan(c).trim()).map((c) => (!c ? "" : /\\begin\s*\{array\}/.test(c) ? c : "\\text{" + c.replace(/(^|[^\\])&/g, "$1\\&") + "}"));
+    return (rules ? rules + " " : "") + cells.join(" & ");
+  });
+  while (rows.length > 1 && rows.at(-1).trim() === "") rows.pop();
+  return "\\begin{array}{" + cols + "}" + rows.join(" \\\\ ") + "\\end{array}";
+}
+
 /** The formula's source made one KaTeX reads, where that keeps its meaning. `macros`: the document's own; a command
  * the document defines is its own and left alone. */
 export function fix(src, macros = {}) {
   const own = (name) => Object.hasOwn(macros, "\\" + name);
   src = physics(src, own);
+  // (a tabular in a formula: an array of text cells, innermost first; one that can't be made stays as written)
+  if (src.includes("{tabular")) {
+    for (let n = 0; n < 32; n++) {
+      const m = /\\begin\s*\{(tabular[*x]?)\}((?:(?!\\begin\s*\{tabular)[\s\S])*?)\\end\s*\{\1\}/.exec(src);
+      if (!m || !cs(src, m.index)) break;
+      const t = tabular(m[1], m[2]);
+      if (t === null) break;
+      src = src.slice(0, m.index) + t + src.slice(m.index + m[0].length);
+    }
+  }
   // (a math alphabet given another as its argument, \\mathcal\\mathbb N: TeX Live draws neither, an ordinary N; only when
   //  the document defines neither name)
   if (src.includes("\\math")) src = src.replace(/\\(math(?:cal|bb|frak|scr|bf|rm|it|sf|tt))(?![A-Za-z@])\s*\\(math(?:cal|bb|frak|scr|bf|rm|it|sf|tt|bbm|ds))(?![A-Za-z@])\s*/g, (m, a, b, at, s) => (!cs(s, at) || own(a) || own(b) ? m : ""));

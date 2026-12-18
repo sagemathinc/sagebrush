@@ -36,6 +36,8 @@ const CASES = {
   //  \\mathcal\\mathbb)
   "physics: \\dv \\pdv \\dd \\comm \\abs \\expval \\qty \\order \\vb": "Words. \\[ \\dv[2]{f}{x} + \\pdv{f}{x}{y} + \\int g \\dd x + \\comm{A}{B} + \\abs{\\dv{f}{t}} + \\expval{A}{\\Psi} + \\qty(\\frac{a}{b}) + \\order{x^2} + \\vb{v} \\]",
   "\\textsc, \\nicefrac, \\uppercase, \\mathcal\\mathbb": "Words. $\\textsc{Abc} + \\nicefrac{1}{2} + \\operatorname{\\uppercase{ii\\relax}} + \\mathcal \\mathbb N_+$ more.",
+  // (A017, A050: a tabular inside a formula)
+  "a tabular in a formula": "Words. \\[ \\begin{array}{c} \\text{Table} \\\\ \\begin{tabular}{|c|c|} \\hline name & $x^2$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\hline \\end{tabular} \\end{array} \\]",
   "*{n}{c} and *n{c} columns": "Words. \\[ \\begin{array}{*{3}{c}|*2{c@{\\,}}} 1 & 2 & 3 & x & y \\end{array} \\]",
 };
 // commands KaTeX doesn't know (the mathcommand clusters: mbox 7 docs, ensuremath 6, mathds 5, Tilde 4, ...)
@@ -59,7 +61,7 @@ for (const [name, body] of Object.entries(CASES)) {
 // ---- the source's cheap look (the worker fetches the chunk with KaTeX's when it says yes)
 {
   const yes = ["$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
-  const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{tabular}{c}"];
+  const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{center}"];
   check(yes.every(declaresMath) && !no.some(declaresMath), "declaresMath: yes for what the fix-ups are for, no for formulas KaTeX draws as written", { yes: yes.map(declaresMath), no: no.map(declaresMath) });
 }
 
@@ -142,6 +144,13 @@ for (const [name, body] of Object.entries(CASES)) {
   // (Codex on #18132, round 2: siunitx's \qty[options]{..}{..}; \nicefrac's font argument)
   check(F("\\qty[round-mode=places,round-precision=2]{1.234}{m}") === "\\qty[round-mode=places,round-precision=2]{1.234}{m}" && F("\\qty[x]+y") === "\\left[x\\right]+y", "fix(): \\qty[options]{..} (siunitx) left as written; physics' \\qty[..] without a brace after it rewritten", F("\\qty[round-mode=places,round-precision=2]{1.234}{m}"));
   check(F("\\nicefrac[\\mathbb]{R}{Z}") === "{{}^{\\mathbb{R}}\\!/{}_{\\mathbb{Z}}}", "fix(): \\nicefrac[\\mathbb]{R}{Z}: the font on both", F("\\nicefrac[\\mathbb]{R}{Z}"));
+  // (PR 3: a tabular in a formula as an array of text cells)
+  const T = (x) => mathfix.fix(x);
+  check(T("\\begin{tabular}{|c|c|} \\hline a & $x$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\end{tabular}") === "\\begin{array}{|c|c|}\\hline \\text{a} & \\text{$x$} \\\\ \\hline \\text{both}\\end{array}", "fix(): a tabular in a formula: an array, each cell \\text, \\hline kept, \\multicolumn's text, the empty last row dropped", T("\\begin{tabular}{|c|c|} \\hline a & $x$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\end{tabular}"));
+  check(T("\\begin{tabular}{lp{2cm}} \\toprule A & {a & b} \\\\ \\midrule \\multirow{2}{*}{m} & y \\\\ \\bottomrule \\end{tabular}") === "\\begin{array}{ll}\\hline \\text{A} & \\text{{a \\& b}} \\\\ \\hline \\text{m} & \\text{y} \\\\ \\hline \\end{array}", "fix(): p{w} as l, booktabs' rules as \\hline, \\multirow's text, an & inside braces not a cell break", T("\\begin{tabular}{lp{2cm}} \\toprule A & {a & b} \\\\ \\midrule \\multirow{2}{*}{m} & y \\\\ \\bottomrule \\end{tabular}"));
+  check(T("\\begin{tabularx}{\\textwidth}{lX} a & b \\end{tabularx}") === "\\begin{array}{ll}\\text{a} & \\text{b}\\end{array}" && T("\\begin{tabular}{c|c} a & b \\\\ \\cline{1-2} c & d \\end{tabular}") === "\\begin{array}{c|c}\\text{a} & \\text{b} \\\\ \\text{c} & \\text{d}\\end{array}", "fix(): tabularx (its width read, X as l); \\cline none (KaTeX has no partial rule)", [T("\\begin{tabularx}{\\textwidth}{lX} a & b \\end{tabularx}")]);
+  check(T("\\begin{tabular}{c} \\begin{tabular}{c} x \\end{tabular} \\end{tabular}") === "\\begin{array}{c}\\begin{array}{c}\\text{x}\\end{array}\\end{array}", "fix(): a tabular in a tabular: the inner first, then the outer with it as math", T("\\begin{tabular}{c} \\begin{tabular}{c} x \\end{tabular} \\end{tabular}"));
+  check(declaresMath("\\begin{tabular}{cc}"), "declaresMath: a tabular fetches the chunk early (it may be in a formula)", 0);
   check(F("\\textsc{if \\ensuremath{x^2}}") === "\\textsc{if $x^2$}", "fix(): \\textsc's argument is text: an \\ensuremath in it made $...$", F("\\textsc{if \\ensuremath{x^2}}"));
   check(declaresMath("$\\dv{f}{x}$") && declaresMath("\\textsc{a}") && declaresMath("$\\nicefrac{1}{2}$"), "declaresMath: the physics package's commands, \\textsc and \\nicefrac fetch the chunk early", 0);
 }

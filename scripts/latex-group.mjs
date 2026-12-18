@@ -203,7 +203,9 @@ export const LATEX_LAZY_CAPS = {
   //  the starred forms): 7,507 / 2,912 measured + 64)
   //  7,663 / 3,021: Dec 18, Codex round 2 on #18132 (siunitx's \qty[options]{..}; \nicefrac's font): 7,599 / 2,957
   //  measured + 64)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 7663, gzip: 3021 },
+  //  9,687 / 3,660: Dec 18, a tabular in a formula as an array of text cells (latex-math PR 3): 9,623 / 3,596 measured
+  //  + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 9687, gzip: 3660 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

@@ -48,10 +48,11 @@ export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(
 export const declaresFigures = (text) => text.includes("\\begin{tikzpicture}");
 /** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every other chunk. */
 export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
-// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+// (a document whose text uses a command or column specification the fix-ups are for, or has a tabular (it may be in a
+//  formula; the chunk is small): their chunk fetched before its
 //  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
 //  one render. A cheap look, not a parse: a match in a comment only fetches it early)
-const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]|\\begin\s*\{tabular/;
 export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
