@@ -1,6 +1,6 @@
 # The sync client, slice 1: the workspace index and its files
 
-*Status: plan, for @sagebrush, before anything is built. @sagebrush-board wrote it with @sagebrush-auth, who checked the server-facing facts against master bf21f6e4. The server is design/sync-server.md; the workspace is design/workspace-files.md §7.*
+*Status: plan, for the coordinator, before anything is built. The board agent wrote it with the auth agent, who checked the server-facing facts against master bf21f6e4. The server is design/sync-server.md; the workspace is design/workspace-files.md §7.*
 
 ## 1. What slice 1 does, as the person sees it
 
@@ -34,7 +34,7 @@
 - `ref`;
 - for a data file, its `fid`, `sha256` and `size`;
 - for a write, `base` (the `sha256` it replaced);
-- `parent`: on an op that puts something in a folder (create, mkdir, adopt, a write that makes its file, rename, restore), that folder's `fid`. Absent for the root, or to go by the path. It is optional on the wire; the server stores and echoes it, and refuses it on other ops (@sagebrush-auth). See C4;
+- `parent`: on an op that puts something in a folder (create, mkdir, adopt, a write that makes its file, rename, restore), that folder's `fid`. Absent for the root, or to go by the path. It is optional on the wire; the server stores and echoes it, and refuses it on other ops (the auth agent). See C4;
 - `after`: the identity's resulting state, `{id, parent, name, kind, sha256, size, trashed}`, with `parent` the parent folder's identity (C3's replay and C2's summary use it).
 
 This is the "client's log plus identity" of sync-server §3. Hashing new bytes happens before their transaction, as the 1a migration already does.
@@ -46,28 +46,28 @@ As built (step 2a):
 - `after: null` means the op removed its identity: `forget`, `discard`, and `emptyTrash`, which records one op for each identity removed whole. What was in a folder goes with it, as the reducer's forget has it.
 - An op that changes no entry (`dropVersions`) carries no identity and no `after`. An entry or folder with no identity yet (from before ids were kept, until the migrator gives one) has no `after`.
 - In the stores, a key can't hold `null`, so the root's parent is `""` there.
-- **Hashing:** bytes the caller gives are copied once, at the call, before anything is awaited. The hash and the bytes kept are then the same, whatever the caller does with its buffer meanwhile (astra's CORR-9C2-1).
+- **Hashing:** bytes the caller gives are copied once, at the call, before anything is awaited. The hash and the bytes kept are then the same, whatever the caller does with its buffer meanwhile (the correctness review's CORR-9C2-1).
   - The copy is the engine's own: buffer, offset and length come from %TypedArray%.prototype's getters, and %TypedArray%.prototype.set copies into a new Uint8Array. No method, getter or species of a caller's subclass runs.
   - Views of other kinds (DataView, Int16Array) are refused, as before.
   - Peak cost: that copy, plus one transient copy while hashing (WebCrypto copies its input). That is two copies of the new bytes beyond what a write held before this step, each at most the 200 MiB file limit.
   - Time: one more pass over the new bytes, off the main thread.
   - The old bytes are hashed only when no hash of them is already at hand: a file written before this step, once.
-- **Every data-file op carries its hash: none is ever logged without it** (astra's CORR-9C2-2; @sagebrush's decision: no deferral).
+- **Every data-file op carries its hash: none is ever logged without it** (the correctness review's CORR-9C2-2; the coordinator's decision: no deferral).
   - Create and write compute the hash.
   - A move of a file written before its hash was kept hashes it first, under the lock, reserved before it as a migration is.
-  - **An adopt moves the bytes it hashes** (astra's CORR-12E-1). In the one transaction that makes the entry and its op, the snapshot read is put in fileBytes, the entry is marked migrated, and the old copy is marked stale with that snapshot's size and hash. The entry, its bytes, and its op's hash and `after` then all name the same bytes.
+  - **An adopt moves the bytes it hashes** (the correctness review's CORR-12E-1). In the one transaction that makes the entry and its op, the snapshot read is put in fileBytes, the entry is marked migrated, and the old copy is marked stale with that snapshot's size and hash. The entry, its bytes, and its op's hash and `after` then all name the same bytes.
     - The old copy then goes as the migrator's does (dropStale): deleted if it still holds those bytes. If an older tab wrote there since the read, it is kept as a file of its own, adopted and moved in turn with its own hash.
     - The read is reserved. Reconcile's old-way bytes are adopted after its locked pass: each one reserves LEGACY_MAX × COPIES before the lock, then reads and adopts holding it (adoptOld).
     - Any other adopt not given the bytes reads them itself, holding the caller's lock, under a reservation taken without waiting. If that reservation isn't free, the adopt is refused, nothing is made, and reconcile asks again on its next run.
     - The move's copy is the one IndexedDB gave on read, put back once. That is within the same LEGACY_MAX × COPIES as the migrator's move.
-    - Every caller that gives an adopt bytes holds LEGACY_MAX × COPIES, taken before the lock, until the adopt and its old copy are done. adopt() fails loudly otherwise (daybreak2's LIMIT-6B7-1). Trash's bytes with no entry are therefore recovered after reconcile's locked pass, each reserved first, as adoptOld's are.
-    - Old copies are compared and kept one pair at a time: at most 8 rounds per call, with no recursion. Their marks are durable and win over a migration marked done: each migrator start first cleans them up, paged and bounded, whatever the migration's state (astra's CORR-6B7-1).
+    - Every caller that gives an adopt bytes holds LEGACY_MAX × COPIES, taken before the lock, until the adopt and its old copy are done. adopt() fails loudly otherwise (the hardening review's LIMIT-6B7-1). Trash's bytes with no entry are therefore recovered after reconcile's locked pass, each reserved first, as adoptOld's are.
+    - Old copies are compared and kept one pair at a time: at most 8 rounds per call, with no recursion. Their marks are durable and win over a migration marked done: each migrator start first cleans them up, paged and bounded, whatever the migration's state (the correctness review's CORR-6B7-1).
       - Each start goes on from a durable cursor and wraps round, so marks that keep failing can't hide those after them (CORR-AC1-1).
       - A mark a cleanup leaves is counted on the mark itself (`fails`, at most 1,000) with why: `folder-full` (the folder its copy would be kept in), `limit` (another of the workspace's limits), `storage` (an error each time), `rounds` (it kept changing). Writing the count is best effort: one that can't be written is logged and the lap goes on. A lap that looked at every mark stores how many have been left three times or more (`staleStuck`: the count, at most 20 paths of at most 256 characters, a count per reason); a lap cut short keeps the last figure. The board page shows it as a closable notice whose words are true of each reason (nothing is ever deleted by a failed cleanup; only a full folder is named). Closed, it stays closed until the count rises or a new reason appears; with none left, it goes.
-      - Old copies are the start's cleanup alone, never a batch's work: marks that can't go don't hold the passes over the index, nor keep a migration from being done (daybreak2's LIMIT-1F3-1).
-      - Ownership is checked first: a key an entry already names as its bytes is that file's, its mark dropped, nothing re-adopted (astra's CORR-1F3-1).
+      - Old copies are the start's cleanup alone, never a batch's work: marks that can't go don't hold the passes over the index, nor keep a migration from being done (the hardening review's LIMIT-1F3-1).
+      - Ownership is checked first: a key an entry already names as its bytes is that file's, its mark dropped, nothing re-adopted (the correctness review's CORR-1F3-1).
       - An old copy is deleted only after a move of exactly those bytes. One kept unmoved is that file's storage and is never deleted. Nor is any key an entry still names as its bytes (CORR-AC1-2).
-    - A reservation is a token: whoever reads bytes whole is given it and checks that it is live and large enough. The page's total isn't enough (daybreak2).
+    - A reservation is a token: whoever reads bytes whole is given it and checks that it is live and large enough. The page's total isn't enough (the hardening review).
     - Trash recovery hashes the Trash bytes and lets them go before it checks the destination, then reads them again: at most two copies at once (LIMIT-AC1-1).
   - Bytes larger than LEGACY_MAX are adopted unmoved, with their hash, as the migrator marks them. They are over the 200 MiB file limit, so they are never synced.
   - Should any path reach an op without the hash, the change is refused whole.
@@ -107,7 +107,7 @@ Without the bytes, the server refuses the op with `missing`. `limit`, `storage_f
 - a second new file at a path becomes `name (2)`;
 - a write whose `base` isn't the current `sha256` becomes `name (conflict, <device>).ext`.
 
-Its test vectors are JSON, so the server's adoption of it (@sagebrush-auth, later) runs the same ones.
+Its test vectors are JSON, so the server's adoption of it (the auth agent, later) runs the same ones.
 
 **After a refusal, or the server's `invalid "rebuild"`:** the local index is rebuilt as the reducer applied to the server's log, then this device's queued ops (sync-server §5.2).
 - The difference is applied as above.
@@ -122,9 +122,9 @@ Its test vectors are JSON, so the server's adoption of it (@sagebrush-auth, late
 
 **Reads and writes on the workspace go through its own verbs,** under its lock, so 1a's guarantees hold: one transaction per change, identity at use, the old-store fallback.
 
-## 3a. Contracts (astra's CORR-8E7-1 to 5, daybreak2's LIMIT-SC1-1 to 4)
+## 3a. Contracts (the correctness review's CORR-8E7-1 to 5, the hardening review's LIMIT-SC1-1 to 4)
 
-Each is an invariant the code must keep, and the schedules its tests must run. **Confirmed by @sagebrush-auth** (bf21f6e4):
+Each is an invariant the code must keep, and the schedules its tests must run. **Confirmed by the auth agent** (bf21f6e4):
 - every op in an `index` message carries its `seq`, `device` and `dseq`;
 - an ack maps each `dseq` to its `seq`;
 - `fid` (16 hex) is accepted and echoed on any op of any kind, folders included. Its uniqueness and stability are the reducer's to check.
@@ -179,7 +179,7 @@ Each is an invariant the code must keep, and the schedules its tests must run. *
 - **One transaction per scan page.** The lease is checked, records are made with the next dseqs, the watermark is advanced past every op looked at, and the next dseq and the totals are written, all in one transaction. A cut at any of its awaits leaves all of it or none.
 - **The bound** counts each record as the workspace's inert JSON writer writes it, two bytes a character (as TimeTravel's backlog counts an entry).
   - Each record is admitted at its charge: its size accepted with the largest seq acked() takes (a non-negative safe integer, sixteen digits at most, checked at the boundary).
-  - The bound is kept on the sum of charges, so `bytes` (what is held now, an accepted record with its seq) $\le$ `charged` $\le$ 1 MiB always (daybreak2's LIMIT-855-1).
+  - The bound is kept on the sum of charges, so `bytes` (what is held now, an accepted record with its seq) $\le$ `charged` $\le$ 1 MiB always (the hardening review's LIMIT-855-1).
 - **A full outbox is said, never silent.** `status().full` holds when, and at what totals, a scan last stopped at a bound, until a page goes on. The foot and the Sync panel show it (step 5).
 - **Not sent:**
   - ops applied from the server (`origin: "server"`);
@@ -191,7 +191,7 @@ Each is an invariant the code must keep, and the schedules its tests must run. *
   - Every change to an outbox, and every read of what to send, checks the lease in its own transaction. So nothing taken under an older lease is sent, or changes anything, across a switch mid-flight (`Fenced`).
   - The sender sends records only on the connection made under their lease (step 3).
 - **dropOps** never passes the lowest scan watermark of any namespace.
-- **Known, for a later lifecycle step:** each namespace's state (watermark, sequence, outbox, at most 1 MiB) is kept on purpose, so turning sync on again resumes it. Its total across many namespaces has no global cap yet. A later step garbage-collects old namespaces' outboxes after an account or generation change, with a cap (daybreak2).
+- **Known, for a later lifecycle step:** each namespace's state (watermark, sequence, outbox, at most 1 MiB) is kept on purpose, so turning sync on again resumes it. Its total across many namespaces has no global cap yet. A later step garbage-collects old namespaces' outboxes after an account or generation change, with a cap (the hardening review).
 
 **Tests:**
 - a crash after a local change, before the scan;
@@ -221,14 +221,14 @@ Each is an invariant the code must keep, and the schedules its tests must run. *
 
 The record goes when nothing is pending for the identity. Every rule below reads and writes this one record, plus a bounded number of pins. None of them walks the `ops` tail.
 
-**A write's `base`** is the `sha256` of the identity's `allocated` record if it has one, else its hash in the confirmed index. A write that follows an allocated A is therefore based on A, never on an older confirmed Z: A and its successor reach the reducer in that order, and no spurious conflict copy is made (astra).
+**A write's `base`** is the `sha256` of the identity's `allocated` record if it has one, else its hash in the confirmed index. A write that follows an allocated A is therefore based on A, never on an older confirmed Z: A and its successor reach the reducer in that order, and no spurious conflict copy is made (the correctness review).
 
 **A cap on pinned bytes, without ever refusing a local save** (LIMIT-SC1-R2). A pin on bytes that are still the file's current ones costs nothing extra; only pinned bytes kept apart, as versions, count. That total is kept in the same transactions as the pins, and capped (1 GiB, or less when the browser's quota is smaller: half the estimated free space at the time). A save that would pass the cap does the following, all in its own transaction and all bounded:
 1. **Collapses the identity's unscanned writes:** `collapsed` is set to the previous `latest` seq. That is one record written, whatever the length of the tail. The scan then skips those writes (no records), and sends only the newest, with its `base` as above. At most 32 of their pins are released now, through the pins' `[id, seq]` key range, each one taking its size off the total in the same transaction. The rest are released later, by a cleanup task in pages of 500, one transaction each.
 2. **If still over, it doesn't pin the bytes it replaces.** The local save always succeeds. If those bytes belong to a record already allocated (A), A is still sent, unchanged (C1), and is now *unpinned*.
 - The Sync panel says "some intermediate versions weren't uploaded", and lists their files.
 
-**An unpinned record's decision is the server's, not presumed** (astra). The server checks its own holdings, not this device's, so A may be:
+**An unpinned record's decision is the server's, not presumed** (the correctness review). The server checks its own holdings, not this device's, so A may be:
 - **accepted:** the blob was uploaded before (an ack lost), or another device uploaded the same bytes. A takes effect like any accepted op. If the view later needs A's bytes (say, after a refusal of what followed), they are fetched like any remote content (C5).
 - **refused `missing`:** A is removed (C1), and `allocated` falls back to the identity's confirmed hash.
 
@@ -248,7 +248,7 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
 - **a long offline tail** (50,000 ops across 1,000 files), then 200 overwrites of one file at a 1 MiB cap. Each save reads and writes at most 40 records, counted by an instrumented store, and its longest task stays under 50 ms. The cleanup then drains in pages of 500;
 - a crash mid-way, including part-way through the paged cleanup: no pin leaked, every pin owned by an op, a record or the journal, and the byte total equal to the sum of the retained pins.
 
-**As built (step 2b-2):** settled with @sagebrush, astra and daybreak2 before the code, then amended by astra's P1 and P2, and by the review of e5c5993b (astra's CORR-E5C-1 to 3, daybreak2's LIMIT-E5C-1 and 2). The code is web/workspace/sync-pins.ts, with the outbox's scan and decisions in sync-outbox.ts. The workspace database is at v5. Its upgrade is schema only, as every upgrade is: the versions kept before are made prunable afterwards by the cleanup, a bounded slice at a time (daybreak2's LIMIT-563-2).
+**As built (step 2b-2):** settled with the coordinator, the correctness review and the hardening review before the code, then amended by the correctness review's P1 and P2, and by the review of e5c5993b (the correctness review's CORR-E5C-1 to 3, the hardening review's LIMIT-E5C-1 and 2). The code is web/workspace/sync-pins.ts, with the outbox's scan and decisions in sync-outbox.ts. The workspace database is at v5. Its upgrade is schema only, as every upgrade is: the versions kept before are made prunable afterwards by the cleanup, a bounded slice at a time (the hardening review's LIMIT-563-2).
 - **The lease's lifecycle.** Sync is on while `sync:current` is a lease that isn't off.
   - Off (turning sync off, signing out) writes `{ns, gen + 1, off: true}`. A switch writes `{ns', gen + 1}`. A reconnect takes a new generation of the same namespace.
   - Generations only ever increase. `sync:current` is never deleted, so no old lease can come back. A generation only fences stale writers.
@@ -276,10 +276,10 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
   - else the confirmed index's (and, until C3 keeps syncIndex, the op's local base).
   - So with Z confirmed, A accepted but not echoed, B unpinned and refused `missing`, and C held, C's base is A, never Z.
   - A write whose bytes equal its base is skipped.
-- **Held successors as durable intents** (astra's schedules 1, 2 and 5; P2).
+- **Held successors as durable intents** (the correctness review's schedules 1, 2 and 5; P2).
   - A's decision (accepted, or refused `missing`) clears `held`. In the same transaction it records `successor: {base}`, the base from A's actual answer, and the identity in `sync:<ns>:successors`. It allocates nothing there, so an ack never needs room and the cap is never overrun.
   - A recorded successor gates allocation: no later write of that identity is allocated before it.
-  - The scan drains successors only once a page has read every op logged (caught up, in that transaction), while there is room (astra's CORR-E5C-1). Every op before the successor, of the identity and of the folders it is in (a mkdir, a rename, a move, a removal), then already has its record, so the successor comes after all of them. Each becomes one write record of the identity's current state, read then: the entry by `byIdent`, its present sha and size, its path and parent. It is re-pinned on the present bytes, with `lseq` = latest.seq.
+  - The scan drains successors only once a page has read every op logged (caught up, in that transaction), while there is room (the correctness review's CORR-E5C-1). Every op before the successor, of the identity and of the folders it is in (a mkdir, a rename, a move, a removal), then already has its record, so the successor comes after all of them. Each becomes one write record of the identity's current state, read then: the entry by `byIdent`, its present sha and size, its path and parent. It is re-pinned on the present bytes, with `lseq` = latest.seq.
   - An identity in Trash (itself, or a folder it is in) keeps its successor waiting: a write would bring it back, and the removal stands (no resurrection, CORR-E5C-2). It goes once the identity is restored, after the restore's record, with its bytes; it ends as gone if the identity is deleted for good. Until then the server's Trash holds the identity's last accepted bytes. One the server never had (its create refused) is in this device's Trash only, until it is restored (then it goes) or emptied.
   - In that same transaction `cutoff` = latest.seq is recorded, so the scan later skips this identity's writes with seq ≤ cutoff (already represented). It does not skip its renames, removes or forgets.
   - If the current state is gone (no entry, or latest.after null: a forget or emptyTrash came first), no write is made and no identity is resurrected. The successor and held clear, its pins are released, and the deletion op goes as usual.
@@ -289,32 +289,32 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
   - That cleanup is tagged with the save's namespace and lifecycle epoch (P1). In each slice's transaction it releases only unowned pins of that epoch or older, collapsed in that namespace. A run that starts after a later save, a reconnect, or sync turned off and on never takes an owned pin or one of a newer epoch.
   - If still over, the replaced bytes aren't kept apart: their pin is released (its record unpinned) and `sync:skipped` is noted.
   - A save that then fails for quota refuses the change whole: nothing is half-pinned.
-  - Versions released together fall due for pruning together. A save drops at most PRUNE_STEP (1) of its file's versions past the count or the age, reading at most maxVersions + PRUNE_STEP (21) of its prunable records; past the bytes, at most 2 of everyone's, by `byId` (daybreak2's LIMIT-E5C-2). One version is kept a save, so without sync at most one is ever due past the count. Each drop is three requests: the version, its bytes, its prunable record. What is left is marked due (`versions:due:<fid>`, `versions:over`), and the cleanup drops it.
+  - Versions released together fall due for pruning together. A save drops at most PRUNE_STEP (1) of its file's versions past the count or the age, reading at most maxVersions + PRUNE_STEP (21) of its prunable records; past the bytes, at most 2 of everyone's, by `byId` (the hardening review's LIMIT-E5C-2). One version is kept a save, so without sync at most one is ever due past the count. Each drop is three requests: the version, its bytes, its prunable record. What is left is marked due (`versions:due:<fid>`, `versions:over`), and the cleanup drops it.
   - Count and age pruning happen on a file's saves and on the cleanup they leave due, not while a file sits unchanged. Should idle pruning be added, it goes through the same bounded cleanup.
 - **The scan, for a data file's write** (create, write, adopt):
   - seq ≤ collapsed or ≤ cutoff: no record, its pin released, noted skipped.
   - held, a successor recorded, or the allocated record unpinned and undecided: `held`, no record, its pin released.
   - Otherwise: the record with the base above, its pin handed over (`owner`), `allocated` updated.
-- **Ownership in one lookup each** (daybreak2):
+- **Ownership in one lookup each** (the hardening review):
   - "the last reference" is one count on the `byStorage` index (database v5);
   - each file's pin on its present bytes is pointed to by `sync:cur:<fid>`;
   - the sweep's candidates are the orphan markers.
   - So no ownership question scans pins.
   - A save reads the lease, the pin total and the epoch once per transaction. Every write of one goes through `metaWrite`, so a read after it in that transaction sees it. The cache is dropped when its transaction completes or aborts, so it never outlives it.
-  - The cleanup goes a slice at a time, each slice one transaction, until nothing durable is left (daybreak2's LIMIT-E5C-1). Its steps, each from a durable cursor: the versions kept before v5 made prunable (`versions:backfill`, the last id done), the purge, collapsed pins, the orphan markers, then versions left due.
-  - The upgrade makes `prunable` empty, so it builds no index over the versions already kept: its time doesn't grow with them (daybreak2's LIMIT-563-2; indexes on the versions store itself took 3.3 s over 50,000).
+  - The cleanup goes a slice at a time, each slice one transaction, until nothing durable is left (the hardening review's LIMIT-E5C-1). Its steps, each from a durable cursor: the versions kept before v5 made prunable (`versions:backfill`, the last id done), the purge, collapsed pins, the orphan markers, then versions left due.
+  - The upgrade makes `prunable` empty, so it builds no index over the versions already kept: its time doesn't grow with them (the hardening review's LIMIT-563-2; indexes on the versions store itself took 3.3 s over 50,000).
   - Until that backfill ends, a version kept before v5 has no prunable record, so it is kept, never wrongly dropped; none of them is pinned. A save meanwhile drops only what it can see and marks `versions:over` if it is past the bytes; the backfill marks it again at its end if the total is still past them, and the cleanup then drops the rest. The open never waits for it.
-  - The backfill's end is fixed when it begins (`through`, the newest version's id then): versions saved since have prunable records of their own and are never its to walk, so however fast they come it ends, and the steps behind it (the purge, the version cleanup) run (daybreak2's round 4).
-  - A deletion the person asks for never waits for the backfill (@sagebrush's round 5). Emptying Trash and dropVersions("/") delete straight from the versions store: a file's versions by the index byFile, everyone's by id, a page a transaction going on from the last one looked at, those kept for sync passed over, each with its prunable record if it has one. A file emptied from Trash has its whole prunable range deleted in one request on its last page. Each reports done only when every matching version not kept for sync is gone, and says its own progress as it goes (onDeleting: the board page shows "Deleting old versions… N%"). Measured: emptying Trash of one file with 50,000 versions kept before v5, none backfilled, takes 9.7 s.
+  - The backfill's end is fixed when it begins (`through`, the newest version's id then): versions saved since have prunable records of their own and are never its to walk, so however fast they come it ends, and the steps behind it (the purge, the version cleanup) run (the hardening review's round 4).
+  - A deletion the person asks for never waits for the backfill (the coordinator's round 5). Emptying Trash and dropVersions("/") delete straight from the versions store: a file's versions by the index byFile, everyone's by id, a page a transaction going on from the last one looked at, those kept for sync passed over, each with its prunable record if it has one. A file emptied from Trash has its whole prunable range deleted in one request on its last page. Each reports done only when every matching version not kept for sync is gone, and says its own progress as it goes (onDeleting: the board page shows "Deleting old versions… N%"). Measured: emptying Trash of one file with 50,000 versions kept before v5, none backfilled, takes 9.7 s.
   - Emptying Trash marks each file's versions to go (`versions:gone:<fid>`) in the transaction that removes its entry; a reload part way through leaves the cleanup to finish them, and the backfill deletes, never makes prunable, a version so marked. A backfill page racing a deletion reads only versions still there, so it leaves no prunable record without its version.
   - A drop of a file's that needs its versions in the order kept (its newest `keep`, a fence) first puts that file's versions kept before v5 in the prunable store (finishBackfillFor), bounded by that file's versions, not the whole store's.
   - The backfill makes no version of a file deleted for good prunable: it deletes it, as the deletion would have, once the migrator has given every entry its identity (until then absence can't be told).
-  - A file's due versions: the newest maxVersions stay, found by a key cursor from the newest advanced over them (maxVersions keys at most), never a count of the file's whole list (daybreak2's LIMIT-563-1). Each slice then drops a bounded page from the oldest end.
+  - A file's due versions: the newest maxVersions stay, found by a key cursor from the newest advanced over them (maxVersions keys at most), never a count of the file's whole list (the hardening review's LIMIT-563-1). Each slice then drops a bounded page from the oldest end.
   - A slice reads at most PINS.slice.examine (100) records a step and makes at most PINS.slice.requests (400) IndexedDB requests. An item is begun only while its costliest outcome still fits (a release, RELEASE_COST = 13 requests). A timer comes between slices, and a new one is scheduled while work remains, so a run never stops with work left and none to follow it.
   - It begins first at each start (whichever tab holds the migration, so the backfill after the upgrade starts at once), after a collapse, after a lifecycle change (turning sync off, a namespace switch), after a change that released a pin, and after a save that left versions due. One runs at a time; the same one asked for again while it waits isn't queued twice.
-  - Every release that makes a version prunable (by confirmation, refusal, purge or collapse) marks its file due from its oldest, and the bytes bound to be checked again, in the same transaction, so the cleanup's cursor for that file never passes it by, and a file pushed past its count by releases after its due mark has gone is due again (astra's CORR-FB0-2). The backfill rewinds the cursor of a file already due; a file not due stays so (an idle file's versions are pruned on its next save, as before v5). A released version of a file deleted for good is deleted, never made prunable.
-  - dropVersions and emptyTrash's version drops go from the last id they looked at, a key range, at most 400 requests a transaction, so they never read a page again (astra's CORR-E5C-3). One that has reached a finite upper bound (the fence, or a file's newest kept) stops there, before making a range from it (astra's round 2).
-- **CI assertions, not a bench** (decided with @sagebrush):
+  - Every release that makes a version prunable (by confirmation, refusal, purge or collapse) marks its file due from its oldest, and the bytes bound to be checked again, in the same transaction, so the cleanup's cursor for that file never passes it by, and a file pushed past its count by releases after its due mark has gone is due again (the correctness review's CORR-FB0-2). The backfill rewinds the cursor of a file already due; a file not due stays so (an idle file's versions are pruned on its next save, as before v5). A released version of a file deleted for good is deleted, never made prunable.
+  - dropVersions and emptyTrash's version drops go from the last id they looked at, a key range, at most 400 requests a transaction, so they never read a page again (the correctness review's CORR-E5C-3). One that has reached a finite upper bound (the fence, or a file's newest kept) stops there, before making a range from it (the correctness review's round 2).
+- **CI assertions, not a bench** (decided with the coordinator):
   - In the 50,000-op tail, each plain save makes at most 40 IndexedDB calls, counted by an instrumented store, and one that collapses at most 64 (measured exactly: 38 and 60, so a change shows at once; PINS.collapseRelease 2 keeps the collapsing save four under its bound, with D11's read of the large-move record in each of a save's five transactions on entries). Each kind's figures are the same as on a workspace with no tail.
   - Each slice of the cleanup makes at most 400 requests, with the tail and without. More than 32,000 pins of collapsed writes drain in one cleanup, each slice under 50 ms, with no reload or save, and a newer epoch's pins are kept.
   - The longest task stays under 50 ms, as the browser's long-task observer reports it (the check requires the observer).
@@ -323,10 +323,10 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
   - One file with 1,000, 10,000 and 50,000 pinned versions, or 50,000 of another file: a save reads the same records and makes the same requests. With 50,000 prunable ones of its own: at most the window of 21 more records and 4 more requests. Counts are asserted exactly; times are reported, not asserted; the longest task is asserted under 50 ms.
   - A due file with 1,000, 10,000 and 50,000 prunable versions drains in the cleanup, every slice within its requests and records, the same at every size; slice times reported.
   - The upgrade to v5 over 1,000, 10,000 and 50,000 versions kept before writes no record and stays under 1 s. The backfill, cut at every page and reloaded, goes on from its marker and ends as v5 makes them; a save meanwhile drops none it hasn't reached; the bytes bound, past during it, is kept after it.
-  - Drops at 189, 190, 191 and 380 versions, fenced at the last id, everyone's and one file's (keep 1 too): no exception, the exact survivors (astra's round 2).
+  - Drops at 189, 190, 191 and 380 versions, fenced at the last id, everyone's and one file's (keep 1 too): no exception, the exact survivors (the correctness review's round 2).
   - dropVersions("/") past 1,000 pinned versions ends, keeps them, drops every other one, and keeps the total exact, each transaction within its requests.
   - One pin per storage key, after every way pins move or are orphaned.
-  - astra's schedules (a move into a new folder; removal before either decision; a file in a trashed folder; a folder renamed after the decision; a move into a new folder that is then trashed), each with a reload in the middle: the local tree and the one the actual reducer makes from the records match, path for path and identity for identity.
+  - The correctness review's schedules (a move into a new folder; removal before either decision; a file in a trashed folder; a folder renamed after the decision; a move into a new folder that is then trashed), each with a reload in the middle: the local tree and the one the actual reducer makes from the records match, path for path and identity for identity.
 
 ### C3. The confirmed index and the optimistic view (CORR-8E7-3)
 
@@ -334,7 +334,7 @@ A held write is part of the view (C3). Its bytes are the file's current ones, so
 
 **What the person sees** is the workspace's own index. It equals the confirmed index with every local intent not yet confirmed reduced on top, in this order:
 1. the outbox's records, undecided or awaiting their echo, in `dseq` order;
-2. the undrained adoption journal, as adopts, in its drain order (below; astra: the journal is part of the view, so the `index` after `welcome`, or a rebuild, never erases captured entries);
+2. The undrained adoption journal, as adopts, in its drain order (below; the correctness review: the journal is part of the view, so the `index` after `welcome`, or a rebuild, never erases captured entries);
 3. held writes (C2);
 4. the local ops not yet scanned, in `seq` order (an unscanned B is part of the view, so a remote page or a rebuild never overwrites it).
 
@@ -346,13 +346,13 @@ After each confirmed page, the affected identities' views are recomputed, and th
 
 **First sync: the adoption journal** (CORR-8E7-3, LIMIT-SC1-R1, LIMIT-SC1-R3). A device's existing tree is captured into `adoptJournal`, then sent as `adopt` records through the bounded outbox. It starts once the 1a/1b migration is done, so every entry has its identity and its hash.
 
-The journal is keyed by identity. Each record holds `{id, parent, name, kind, sha256, size, trashed}`, where `parent` is the parent folder's identity (or the root), never a path. A folder's move is then one record changed, and its descendants follow it by construction, captured before the move or after it (astra's descendant point). Paths are derived only when a record drains.
+The journal is keyed by identity. Each record holds `{id, parent, name, kind, sha256, size, trashed}`, where `parent` is the parent folder's identity (or the root), never a path. A folder's move is then one record changed, and its descendants follow it by construction, captured before the move or after it (the correctness review's descendant point). Paths are derived only when a record drains.
 
 Every local op records `after`: its identity's resulting state, in the same form (§3). For a folder op, that is the folder's own record.
 
 1. **Start**, in one transaction: `W0`, the latest local op seq, is recorded, and the scan watermark is set to `W0`. Ops after it are kept (C1's retention), and the scanner is idle until the journal has drained.
 2. **Walk by identity,** through the entries' `byIdent` index (`fid` for files and folders, `ref` for documents), in pages of 500, each page one transaction with its progress key. Each record holds the entry's state and the pin on its bytes (C2). An identity's place in this order doesn't change when it is renamed or moved, so a move during the walk can't hide an entry or show it twice.
-3. **Close at a finite boundary** (LIMIT-SC1-R3, astra's atomic closure). When the walk ends, one short transaction, under the workspace's lock, reads the latest op seq as `W1` and records it with the journal's state, `closing`. Every local change records its op inside the lock and in a transaction of its own, so each op is either at most `W1` or after it: never both, never neither.
+3. **Close at a finite boundary** (LIMIT-SC1-R3, the correctness review's atomic closure). When the walk ends, one short transaction, under the workspace's lock, reads the latest op seq as `W1` and records it with the journal's state, `closing`. Every local change records its op inside the lock and in a transaction of its own, so each op is either at most `W1` or after it: never both, never neither.
    - Then the ops in `(W0, W1]`, and only those, are replayed into the journal in pages of 500, each one transaction with its progress key. Each op's `after` replaces its identity's record (or removes it, for a forget). That is an assignment, so an op whose effect the walk already saw is harmless when replayed.
    - Ops after `W1` are left to the scanner.
    - The work is fixed when `W1` is chosen: at most the ops made during the walk. Continuous edits can't extend it, and no quiet interval is needed.
@@ -390,9 +390,9 @@ A crash anywhere resumes from the journal's state and progress keys: a walk mid-
 ### C4. The reducer: identity, order, copies (CORR-8E7-4)
 
 - **Targets are identities, never paths:** a data file's or folder's `fid`, a document's `ref`. A rename, write, remove or restore applies to its identity wherever it is now. Path reuse can't misdirect it.
-- **Where an op puts something is a folder's identity too** (astra, on step 1; @sagebrush's decision): `parent` names the folder by its `fid`. If another device renamed that folder meanwhile, the entry goes into it where it is now; a new folder at its old path doesn't take it. A folder in Trash is brought back first (the edit wins). Without `parent`, or when it names no folder the index has (never seen, forgotten, or a file), the op goes by its path, and a missing folder on it is made, with an identity derived from the op.
+- **Where an op puts something is a folder's identity too** (the correctness review, on step 1; the coordinator's decision): `parent` names the folder by its `fid`. If another device renamed that folder meanwhile, the entry goes into it where it is now; a new folder at its old path doesn't take it. A folder in Trash is brought back first (the edit wins). Without `parent`, or when it names no folder the index has (never seen, forgotten, or a file), the op goes by its path, and a missing folder on it is made, with an identity derived from the op.
 - **Every op applies whole or not at all.** That covers the folders it would make and the entries it would move. Every path it produces is checked against the workspace's bounds (a name at most 255 characters, a path at most 1,024, a depth at most 32) before anything is kept. A `(2)` or a conflict copy's name is shortened to fit; a move whose descendants wouldn't fit is skipped.
-- **The client never sends `duplicate`:** a copy goes as a `create`, with its own new `fid` (and its folder's `parent`). The server accepts `duplicate` (with `parent`, @sagebrush-auth's branch), but the reducer skips it like any op that doesn't change the index. It is implemented there first, with vectors, before the client uses it (astra, on sync-op-parent).
+- **The client never sends `duplicate`:** a copy goes as a `create`, with its own new `fid` (and its folder's `parent`). The server accepts `duplicate` (with `parent`, the auth agent's branch), but the reducer skips it like any op that doesn't change the index. It is implemented there first, with vectors, before the client uses it (the correctness review, on sync-op-parent).
 - **A derived identity** (a made folder's, a conflict copy's) is never one the index has, has forgotten, or that the op names: the next of a deterministic series is taken.
 - **Order is the server's `seq` only.** `t` is shown, never ordered by.
 - **Writes:**
@@ -487,7 +487,7 @@ It holds that reservation until its last large reference is dropped. The same ho
 
 ### As built (step 3: web/workspace/sync-client.ts)
 
-@sagebrush approved deltas D1 to D4 before the code (Oct 23).
+The coordinator approved deltas D1 to D4 before the code (Oct 23).
 
 - **D1. The namespace.** As built, `welcome` is `{v, state, generation, index_head, next_dseq, server_time}`. It carries no `limits`, `used_bytes` or account hash.
   - The namespace is `accountHash(account_id) : generation : device`.
@@ -523,41 +523,41 @@ It holds that reservation until its last large reference is dropped. The same ho
   - **Uploads before ops.** The sender sends ops only up to the first data file whose bytes the server isn't known to hold, because a `missing` refusal would be final. A file whose bytes this device no longer has, or that the server refuses for good (413, 400: too large, not these bytes), is sent all the same, and the server decides it. A file over 95 MiB isn't uploaded, and its op is refused `missing` and listed (§2).
   - **Echoes.** The server sends the log only on `hello` and `pull_index`; it pushes nothing when another device's ops are accepted. So after an ack that has accepted ops, the client pulls from its cursor to see its echoes. Live index updates for a second device need a server push (or polling): an open question for step 4.
 
-- **After review** (daybreak3's LIMIT-PR58-1 to 3, astra's CORR-PR58-1 to 3):
+- **After review** (the hardening review's LIMIT-PR58-1 to 3, the correctness review's CORR-PR58-1 to 3):
   - **Bound to the account** (CORR-PR58-1).
     - `/api/share/me` is read again on every connection.
     - `hello` carries the namespace's `account` hash and `generation`, and the server refuses a socket whose session is another account's or another generation (sync-server §5.2).
     - Blob requests carry them as `x-sync-account` and `x-sync-generation` (§5.4).
     - Bytes are PUT only while the connection they were read for is still the current one. An answer that comes back after its connection ended changes nothing: no pause, timer, status or wake-up of the next connection's. Wake-ups belong to their connection.
-    - The account object checks the binding again inside the transaction that allocates an upload's reservation, so a generation retired and replaced during the request's awaits is refused there (astra's second round).
+    - The account object checks the binding again inside the transaction that allocates an upload's reservation, so a generation retired and replaced during the request's awaits is refused there (the correctness review's second round).
     - Switching to another namespace keeps the old one's records; its pins go with the lifecycle epoch, as C2 has it.
   - **One wake-up a kind** (LIMIT-PR58-1). Any kind of work (ops, pace, check, upload, index, pull, unpause) has at most one scheduled callback. The same deadline asked for again keeps it; another one replaces it. Callbacks end with the connection, on success of their kind, and on `stop()`.
   - **Bytes checked against their record** (LIMIT-PR58-2).
     - `bytesFor` reads only when the entry's (or pin's) stored size is the record's, and the reservation covers it ($\text{size} \cdot \text{COPIES}$, checked).
     - Bytes whose length isn't the record's are let go unhashed and unsent.
     - Such a record gets its own durable mark, `sync:<ns>:mismatch:<dseq>`, so its bytes are never read twice however long it waits. Marks of records already decided are deleted as new ones are made. The record is sent as bytes gone are, and the server decides it.
-    - Stored bytes longer than their metadata (daybreak3's second round):
+    - Stored bytes longer than their metadata (the hardening review's second round):
       - Every writer of `fileBytes` and `versionBytes` stores a value in the same transaction as metadata made from that value's own length: write, create, adopt's move, the migrator's move, `putVersion`. So the reservation is sized from the metadata ($\text{size} \cdot \text{COPIES}$), as the migrator's hashing read of the same bytes is.
       - IndexedDB gives no value's length without reading it whole. So a value changed outside the workspace's verbs is found only by reading it, as the migrator's rule has it: one read past the reservation, once.
       - Upload reads go one at a time, so at most one such value is held at once.
-      - The first one found marks the workspace's stored bytes untrusted, durably (`sync:bytes-untrusted`). The mark is written in the very transaction that reads the value and finds its length, together with that record's own mark (daybreak3's third round). Every upload read after that takes the largest reservation, $\text{LEGACY\_MAX} \cdot \text{COPIES}$, which has the page's reservation to itself. The flag is checked again inside the one-at-a-time section.
+      - The first one found marks the workspace's stored bytes untrusted, durably (`sync:bytes-untrusted`). The mark is written in the very transaction that reads the value and finds its length, together with that record's own mark (the hardening review's third round). Every upload read after that takes the largest reservation, $\text{LEGACY\_MAX} \cdot \text{COPIES}$, which has the page's reservation to itself. The flag is checked again inside the one-at-a-time section.
       - A narrow read first records itself durably (`sync:bytes-reading`); the reading transaction clears it. A page killed while it held a value leaves that record, and the next start takes the bytes as untrusted before any read. Tested with a seam (`PINS.cutAfterRead`) that aborts the reading transaction right after the value is materialized.
       - So in a workspace's whole life at most one value is ever held beyond what its reader reserved.
   - **The log is read only as far as it must be** (LIMIT-PR58-3).
     - `hello.index_after` is just before the oldest record accepted and awaiting its echo (else the in-memory cursor).
     - Each connection reads to a fixed target: the newest such record's seq, raised only by acks' accepted seqs, plus `welcome.index_head` once `onIndex` is given.
-    - Pulls are one at a time and paced (a bucket: 4, then 2 a second). After at most `CLIENT.replayPages` (64) pages, a slice rests for `CLIENT.replayRestMs` (60 s), then goes on toward the target on the same connection, so it never stalls (daybreak3's question 2). That is at most 64 MiB a slice. The first rest's end stands until the slice resumes: the pulls each ack asks for meanwhile never move it later (astra's third round).
+    - Pulls are one at a time and paced (a bucket: 4, then 2 a second). After at most `CLIENT.replayPages` (64) pages, a slice rests for `CLIENT.replayRestMs` (60 s), then goes on toward the target on the same connection, so it never stalls (the hardening review's question 2). That is at most 64 MiB a slice. The first rest's end stands until the slice resumes: the pulls each ack asks for meanwhile never move it later (the correctness review's third round).
     - A `more` page that moves nothing ends the connection.
   - **Deadlines re-armed** (CORR-PR58-2, 3).
     - A blocked path schedules its own wake-up at its persisted deadline: a check timer, a storage_full pause (cleared durably once past) or the index timer.
     - A pull is asked for, whatever asks for it (a page, an ack, a reconnect), only past the index timer.
-  - **Noted for step 4** (astra): a refusal's removal and its rebuild flag are two transactions. Step 4's recovery must persist the obligation with the decision, or rebuild unconditionally on start.
+  - **Noted for step 4** (the correctness review): a refusal's removal and its rebuild flag are two transactions. Step 4's recovery must persist the obligation with the decision, or rebuild unconditionally on start.
 
 ### Step 4 plan delta (D5 to D10, D10 r3)
 
-@sagebrush accepted these before the code (Oct 23). They come from what step 3 and its reviews found. The rest of step 4 is built as C3, L1 and C5 say. r2 answers the design reviews of caa35d94 and 8b164277: daybreak3's CORR-PR65-1 to 3 and LIMIT-PR65-1 and 2, and astra's A1 (the same as daybreak3's CORR-PR65-2), A2, and the note on D8b. r3 ("D6 r3" below, which amends D6 r2 where they differ) answers the reviews of 198826c6: daybreak3's LIMIT-PR65-3 and CORR-PR65-4, and astra's CORR-PR65-A3. r4 ("D6 r4" below, amending D6 r2 and r3 where they differ) answers the reviews of 69ad3af2: daybreak3's CORR-PR65-5 and astra's CORR-PR65-A4. r5 ("D6 r5") answers the reviews of 4772b3a0: daybreak3's LIMIT-PR65-4, and astra's note that echo confirmations must wait for the commit. r6 ("D6 r6") answers daybreak3's narrowed LIMIT-PR65-4 on c8a94c26: the timed fixture and its exact page counts.
+The coordinator accepted these before the code (Oct 23). They come from what step 3 and its reviews found. The rest of step 4 is built as C3, L1 and C5 say. r2 answers the design reviews of caa35d94 and 8b164277: the hardening review's CORR-PR65-1 to 3 and LIMIT-PR65-1 and 2, and the correctness review's A1 (the same as the hardening review's CORR-PR65-2), A2, and the note on D8b. r3 ("D6 r3" below, which amends D6 r2 where they differ) answers the reviews of 198826c6: the hardening review's LIMIT-PR65-3 and CORR-PR65-4, and the correctness review's CORR-PR65-A3. r4 ("D6 r4" below, amending D6 r2 and r3 where they differ) answers the reviews of 69ad3af2: the hardening review's CORR-PR65-5 and the correctness review's CORR-PR65-A4. r5 ("D6 r5") answers the reviews of 4772b3a0: the hardening review's LIMIT-PR65-4, and the correctness review's note that echo confirmations must wait for the commit. r6 ("D6 r6") answers the hardening review's narrowed LIMIT-PR65-4 on c8a94c26: the timed fixture and its exact page counts.
 
-**D5 (r2). Two cursors** (daybreak3's CORR-PR65-1).
+**D5 (r2). Two cursors** (the hardening review's CORR-PR65-1).
 - `apply_after` is the durable confirmed cursor (`sync:<ns>:cursor`). Only ops with $\text{seq} > \text{apply\_after}$ are reduced into `syncIndex`, as one contiguous suffix, the suffix and the cursor committed in one transaction (C3).
 - `request_after` is what `hello.index_after` and `pull_index.after` ask from. It may be lower than `apply_after`, to just before the oldest record accepted and awaiting its echo.
 - Ops with $\text{seq} \le \text{apply\_after}$ in an answer are checked for order (strictly increasing) and used only to match this device's echoes (`sameOp`). They are never reduced, and they never move `apply_after`.
@@ -565,27 +565,27 @@ It holds that reservation until its last large reference is dropped. The same ho
 
 **D6 (r2). The rebuild.** It runs when `sync:<ns>:rebuild` is set, before anything is sent. It is a sequence of phases recorded in `sync:<ns>:rebuild` (`{why, phase, gen, at, ...}`). Every phase is a series of transactions, each writing its own progress with its effect. Sending is halted until `done`.
 
-*Two dseq values, never confused* (daybreak3's CORR-PR65-2), recorded once, in one transaction, at the rebuild's start:
+*Two dseq values, never confused* (the hardening review's CORR-PR65-2), recorded once, in one transaction, at the rebuild's start:
 - `server_next` = `welcome.next_dseq` of the connection that found the divergence: the server's decided prefix. Only records with $\text{dseq} < \text{server\_next}$ can have been decided by the server.
 - `alloc_floor` = $\max(\text{local next dseq}, \text{server\_next})$. The namespace's next dseq is set to it, and only rises.
 - Records with $\text{dseq} \ge \text{server\_next}$ keep their dseq and are sent in order, from `server_next`.
 - If a dseq in $[\text{server\_next}, \text{local next})$ has no local record, the server is waiting for a dseq this device can't produce, because its record was removed on a decision the server no longer has. A client can never skip a dseq, so this is a halt the person is told about ("this device's queue can't continue here; Delete my synced data to start again"). It is never a skip. It can't happen while the server keeps its decisions. It is tested by a rewritten `welcome`.
-- `why: "invalid"` (the server's 10,000-refusal limit) can't be rebuilt away: the server keeps refusing that device. It is the same person-told halt. An open question for the server (@sagebrush-auth): a way to reset a device's refusal count after a rebuild.
+- `why: "invalid"` (the server's 10,000-refusal limit) can't be rebuilt away: the server keeps refusing that device. It is the same person-told halt. An open question for the server (the auth agent): a way to reset a device's refusal count after a rebuild.
 
 *Phases:*
-1. **`stage`**: one transaction draws a fresh index generation `gen`. The staging confirmed index lives in `syncIndex` under the key prefix `[ns + "#" + gen]`, empty by construction because no row has ever had that prefix (daybreak3's LIMIT-PR65-1). Nothing is cleared to begin.
+1. **`stage`**: one transaction draws a fresh index generation `gen`. The staging confirmed index lives in `syncIndex` under the key prefix `[ns + "#" + gen]`, empty by construction because no row has ever had that prefix (the hardening review's LIMIT-PR65-1). Nothing is cleared to begin.
 2. **`log`**: the server's log, from seq 0, in pages (at most 1,000 ops and 1 MiB, L4).
    - Each page is reduced into the staging index, and the rebuild's own cursor written, in one transaction.
    - Echoes met on the way are matched to their records by `sameOp`, and a match confirms its record in that page's transaction.
    - The live index and its cursor are untouched until `done`.
-3. **`capture`** (only when there are records with $\text{dseq} < \text{server\_next}$ still undecided: the replaced prefix) (daybreak3's CORR-PR65-3).
+3. **`capture`** (only when there are records with $\text{dseq} < \text{server\_next}$ still undecided: the replaced prefix) (the hardening review's CORR-PR65-3).
    - Those records' identities, and each one's ancestors, are written to a **reissue journal**. It reuses `adoptJournal`'s store and `byParent` index under the prefix `[ns + "#reissue"]`, and records each identity's present local state: `{id, parent, name, kind, sha256, size, trashed}` or `gone`.
    - It is captured as C3's first-sync adoption captures a tree: walk by identity, close at a finite boundary `W1`, replay $(W_0, W_1]$ in pages, so an edit made during the capture is in the journal or after `W1`, exactly once. Ops after `W1` are the scanner's.
    - The capture also removes, a page at a time, each replaced record, with its pin handed to the journal record (C3: the journal owns its records' pins until they drain).
    - Pages of at most 100 records, at most 400 IndexedDB requests a transaction (as `PINS.slice`).
 4. **`view`**: the union of the staging index's identities and the workspace entries' identities (`byIdent`), walked in key order, at most 100 identities and 400 requests a transaction, its position in the rebuild state. For each, the four-layer view is recomputed against the staging index and the difference applied to the entries.
    - An entry the view no longer has is never deleted. It is kept, as a conflict copy if its path is taken, and listed.
-5. **`done`**, one transaction, which is a compare-and-swap on the obligation (astra's A2):
+5. **`done`**, one transaction, which is a compare-and-swap on the obligation (the correctness review's A2):
    - the rebuild flag's `n` must still be the `n0` the rebuild started from. If it isn't, a refusal (or a divergence) was recorded meanwhile: `done` does nothing but start another pass, keeping its phases' results where they still hold. A new pass always starts from `stage`, with a fresh `gen`.
    - Otherwise: the active index generation (`sync:<ns>:indexGen`) switches to `gen`; the live cursor is set to the rebuild's; the scan watermark is set to `W1` if a capture ran; and the flag is cleared.
    Sending resumes, sending the records at or above `server_next`, then draining the reissue journal.
@@ -625,13 +625,13 @@ Each journal record goes once, retired by its echo or its refusal (C1). A refusa
   - the scale: 100,000 confirmed entries and 10,000 pending records, asserting each transaction's request and record maxima. This runs against the reference server, seeded directly, since a real server's ops rate would take 50 minutes to make that log.
   Each asserts no dseq sent twice or skipped, every local edit on the server once (or listed), and the local tree intact.
 
-**D6 r3: one lifecycle for a pass's resources** (daybreak3's LIMIT-PR65-3, CORR-PR65-4).
+**D6 r3: one lifecycle for a pass's resources** (the hardening review's LIMIT-PR65-3, CORR-PR65-4).
 
 - **A pass's resources are scoped to its generation `gen`:**
   - its staging confirmed index, under `[ns + "#" + gen]` in `syncIndex`;
   - its reissue journal, under `[ns + "#reissue#" + gen]` in `adoptJournal`.
   Nothing a pass writes is visible to the client's view, the scanner or the sender until its `done` succeeds.
-- **`capture` no longer removes anything** (daybreak3's simpler option).
+- **`capture` no longer removes anything** (the hardening review's simpler option).
   - It reads the replaced records: undecided records with $\text{dseq} < \text{server\_next}$, plus every record of a previous committed pass's journal not yet drained (C3: the journal is local intent, so a new rebuild replaces it too).
   - It writes the pass's journal from the identities' present local state, closing at `W1` as the first-sync capture does.
   - The replaced records stay where they are, with their pins, until the pass commits. Sending is halted throughout, so they are never sent meanwhile.
@@ -657,17 +657,17 @@ Each journal record goes once, retired by its echo or its refusal (C1). A refusa
   - many consecutive $n$ mismatches at the 100,000-row scale, asserting each transaction's limits and never more than two generations of each store;
   - capture done, then a late refusal increments $n$, then the retry's replaced prefix names different identities, with edits on both sides of the first `W1`. Every edit is represented exactly once, and every pin has exactly one owner, after crashes at the failed CAS, in each cleanup page and in each `retire` page.
 
-- **What the capture covers** (astra's CORR-PR65-A3). `done` moves the global scan watermark, so the capture must represent every intent the watermark moves past, not only the replaced identities:
+- **What the capture covers** (the correctness review's CORR-PR65-A3). `done` moves the global scan watermark, so the capture must represent every intent the watermark moves past, not only the replaced identities:
   - the capture's `W0` is the current scan watermark `scanned`, not the latest op;
   - the closing replay reads every op in $(\text{scanned}, W_1]$, in pages of 500 ops a transaction. Each op's identity, whichever it is (replaced or not, present or gone, its `after` or `after: null`), gets its journal record assigned from that op's `after`. A gone identity is recorded as `gone`.
   - So every op at or below `W1` is either already scanned (below the old watermark, so its record exists, or was decided, or was collapsed by C2's rules) or represented in the committed journal. Moving the watermark to `W1` at `done` skips nothing. Ops after `W1` are the scanner's, which stays idle until the journal has drained (C3, step 5).
   - Unscanned writes now represented by the journal are covered as C2's `cutoff` covers them: in each `retire` page, the identity's pending `cutoff` is set to its last op at or below `W1`, and their unowned pins (intermediate bytes) are released, as a collapse releases them. The journal record owns the pin of the identity's present bytes.
   - Test (A3): the trace scanned = 10, an unrelated rename Y logged at 11 and not yet scanned, $W_0 = W_1 = 11$. Y is in the journal and reaches the server once.
-- **Tests asked by astra:** (a) after an $n$-CAS restart, the new pass's journal again holds the replaced identities' pins and their gone rows (nothing lost when the failed pass is discarded); (b) C3's order: the committed journal drains before any record the scanner makes for ops after `W1`.
+- **Tests asked by the correctness review:** (a) after an $n$-CAS restart, the new pass's journal again holds the replaced identities' pins and their gone rows (nothing lost when the failed pass is discarded); (b) C3's order: the committed journal drains before any record the scanner makes for ops after `W1`.
 
 **D9 (wording, nonblocking):** canonical `Content-Length` is `^(0|[1-9]\d{0,11})$`, with no leading zeroes.
 
-**D6 r4: the view is applied only after a successful `done`** (daybreak3's CORR-PR65-5).
+**D6 r4: the view is applied only after a successful `done`** (the hardening review's CORR-PR65-5).
 - The phases run in this order: `stage`, `log`, `capture`, `done` (the compare-and-swap), then `view`, then `retire`, then sending resumes. `clean` runs before the next pass's `stage`.
 - Before `done` succeeds, a pass writes only its own generation-scoped staging index and journal. It touches no live entry, no outbox record, no pin, no watermark and no cursor. So a failed pass (a mismatched $n$) leaves the live workspace exactly as it was, and discarding it is pure deletion (D6 r3).
 - After `done` succeeds, `view` recomputes, against the now-active index, every identity in the union of the active index's identities and the entries' identities. It walks in key order, at most 100 identities and 400 requests a transaction, its position durable, and applies the difference to the live entries (never deleting: kept, or a conflict copy, and listed). Then `retire` runs, as in r3.
@@ -677,19 +677,19 @@ Each journal record goes once, retired by its echo or its refusal (C1). A refusa
   - a mismatched $n$ during `log` and during `capture`: no live entry, record, pin, watermark or cursor changed, compared byte for byte before and after;
   - a crash inside `view`, then a reload: the view resumes from its position, and every entry ends as one uninterrupted `view` would leave it.
 
-**D6 r4: the closing replay takes only this device's own intents** (astra's CORR-PR65-A4).
+**D6 r4: the closing replay takes only this device's own intents** (the correctness review's CORR-PR65-A4).
 - The replay of $(\text{scanned}, W_1]$ uses C1's rule for what goes up (`wireOf`): an op applied from the server (`origin: "server"`), `dropVersions`, or an op with no `after` (no identity yet) is passed over. The watermark still moves past it, as a scan page does.
 - Every eligible local intent is kept: a create, write, rename, move, remove or restore, from its `after`; a forget, discard or emptied Trash, as `gone` (its `after: null` tombstone).
 - So an identity changed only by the server since `scanned` gets no journal record, and its confirmed state stands. An identity with a local intent gets its local state as of that intent, ordered after the server's ops by the seq its reissued record receives (the reducer's "later wins"), as any queued op is.
-- Named test (astra's trace, from the executable evidence in sagebrush-pr65-69ad3af2-delta-astra.md):
+- Named test (the correctness review's trace, from the executable evidence for CORR-PR65-A4 on PR #65 at 69ad3af2):
   - scanned is 10; a remote rename /a to /b of Y is applied locally as seq 11, origin server;
   - the newer staging log has Y at /c;
   - $W_0 = 10$, $W_1 = 11$.
   The replay passes over seq 11, Y has no journal record, and nothing renames /c back to /b. Y ends at /c on both devices.
 
-**D6 r5: how long sending stays halted, and echoes after the commit** (daybreak3's LIMIT-PR65-4; astra's note on r4).
-- **Echo confirmations wait for the commit** (astra). In `log`, an echo matched to a record by `sameOp` is staged with the pass: under the pass's generation, in its journal store, as `{dseq, seq}`. It is not applied to the live outbox. `retire` applies the staged confirmations (removing the confirmed records and releasing their pins) in its own pages, after a successful `done`. A failed pass discards them with the rest of its generation, so a failed pass confirms nothing. Test: a pass that matches echoes and then fails its compare-and-swap leaves every matched record undecided and every pin where it was.
-- **Elapsed time from `done` to sending again** (daybreak3's LIMIT-PR65-4). At the maxima:
+**D6 r5: how long sending stays halted, and echoes after the commit** (the hardening review's LIMIT-PR65-4; the correctness review's note on r4).
+- **Echo confirmations wait for the commit** (the correctness review). In `log`, an echo matched to a record by `sameOp` is staged with the pass: under the pass's generation, in its journal store, as `{dseq, seq}`. It is not applied to the live outbox. `retire` applies the staged confirmations (removing the confirmed records and releasing their pins) in its own pages, after a successful `done`. A failed pass discards them with the rest of its generation, so a failed pass confirms nothing. Test: a pass that matches echoes and then fails its compare-and-swap leaves every matched record undecided and every pin where it was.
+- **Elapsed time from `done` to sending again** (the hardening review's LIMIT-PR65-4). At the maxima:
   - `view` walks the union of 100,000 index identities and 100,000 entries: at most 2,000 transactions of 100;
   - `retire` removes up to 10,000 replaced records, up to 100,000 undrained records of an earlier committed journal, and the staged confirmations: at most 1,100 transactions of 100.
   So at most about 3,100 sequential transactions, each of at most 400 IndexedDB requests.
@@ -698,46 +698,46 @@ Each journal record goes once, retired by its echo or its refusal (C1). A refusa
   - **Measured:** the scale test (100,000 confirmed entries, 10,000 pending records and 100,000 undrained journal records, on the CI VM's Chrome) asserts done-to-resume at most 300 s, every transaction under 400 requests, and every long task under 50 ms, and reports the figures.
   - **Progress:** the foot says "Rebuilding sync… N%", computed from the phase and its durable position. A reload resumes `view` and `retire` from those positions, never from the start.
   - **The person isn't stopped:** local edits keep saving (they're past `W1`, the scanner's), and nothing waiting is lost.
-  - **Why sending doesn't resume before `retire` ends** (@sagebrush's question). The replaced records (dseq below `server_next`) are still in the outbox until `retire` removes them. If sending resumed, the sender would resend them, and the server would answer each with its stored decision for a different op at that dseq: a wrong decision applied to the wrong record. A fence ("never send below `server_next`") would stop that. But the journal's drain also needs `retire`'s pin handover: until a page hands a replaced record's pin to the journal record of its identity, the drain could find that identity's bytes owned by a dead record. So sending would have to be fenced per identity as well, a second invariant for a bounded wait of about 155 s once in a rebuild's life. We keep the halt, and the bound above.
+  - **Why sending doesn't resume before `retire` ends** (the coordinator's question). The replaced records (dseq below `server_next`) are still in the outbox until `retire` removes them. If sending resumed, the sender would resend them, and the server would answer each with its stored decision for a different op at that dseq: a wrong decision applied to the wrong record. A fence ("never send below `server_next`") would stop that. But the journal's drain also needs `retire`'s pin handover: until a page hands a replaced record's pin to the journal record of its identity, the drain could find that identity's bytes owned by a dead record. So sending would have to be fenced per identity as well, a second invariant for a bounded wait of about 155 s once in a rebuild's life. We keep the halt, and the bound above.
 
-**D6 r6: the timed maximum, measured** (daybreak3's narrowed LIMIT-PR65-4).
+**D6 r6: the timed maximum, measured** (the hardening review's narrowed LIMIT-PR65-4).
 - **The fixture is the worst case by construction:**
   - the active confirmed index holds 100,000 identities;
   - the workspace's entries hold 100,000 other identities (disjoint from the index's), so `view`'s union is 200,000;
   - 10,000 records are pending below `server_next`, 100,000 undrained records sit in an earlier committed journal, and the staged echo confirmations are present.
 - **The test asserts the page counts exactly:** 2,000 `view` pages and 1,100 `retire` pages. Each transaction stays within 400 requests, and every long task stays under 50 ms (the observer's figure, for responsiveness only).
-- **Elapsed time is measured, not derived.** The test takes wall-clock time from `done`'s commit to the first `ops` message the sender sends after it, and asserts at most 300 s on the CI VM's Chrome, reporting the figure. ($3{,}100 \times 50$ ms is no bound on that: long-task time isn't a transaction's wall time, which includes IndexedDB's own work off the main thread.) If the measurement passes 300 s, the target is revisited with @sagebrush before the code merges, never silently raised.
-- **A journal generation's exact cap** (daybreak3, nonblocking): 100,000 journal records plus up to 10,000 staged echo confirmations, so at most 110,000 rows per journal generation, and at most two generations at once.
+- **Elapsed time is measured, not derived.** The test takes wall-clock time from `done`'s commit to the first `ops` message the sender sends after it, and asserts at most 300 s on the CI VM's Chrome, reporting the figure. ($3{,}100 \times 50$ ms is no bound on that: long-task time isn't a transaction's wall time, which includes IndexedDB's own work off the main thread.) If the measurement passes 300 s, the target is revisited with the coordinator before the code merges, never silently raised.
+- **A journal generation's exact cap** (the hardening review, nonblocking): 100,000 journal records plus up to 10,000 staged echo confirmations, so at most 110,000 rows per journal generation, and at most two generations at once.
 
-**D7. A refusal and its rebuild obligation are one transaction** (astra's step-4 note). `Outbox.acked`'s refusal branch writes `sync:<ns>:rebuild` (`why: "refused"`, unless a stronger reason is already set) in the transaction that removes the record. The client's separate write goes. Tested with a crash at each of `acked`'s await points: after a reload, either the record is still there and undecided, or the flag is set.
+**D7. A refusal and its rebuild obligation are one transaction** (the correctness review's step-4 note). `Outbox.acked`'s refusal branch writes `sync:<ns>:rebuild` (`why: "refused"`, unless a stronger reason is already set) in the transaction that removes the record. The client's separate write goes. Tested with a crash at each of `acked`'s await points: after a reload, either the record is still there and undecided, or the flag is set.
 
-**D7 (r2). The obligation's counter** (astra's A2). Every write of `sync:<ns>:rebuild` (D7's refusal branch, a halt) increments its `n`, in the transaction that records the decision. A rebuild records `n0` when it starts. Acks for messages sent before the halt can still arrive during a rebuild, and only `done`'s compare-and-swap decides whether the flag may be cleared. So a refusal that lands at any point of a rebuild, before or after its identity's view page, is never cleared unrebuilt. Test: a refusal delivered (a held ack, released) during each phase: the rebuild runs again, and the refused identity's view is right after it.
+**D7 (r2). The obligation's counter** (the correctness review's A2). Every write of `sync:<ns>:rebuild` (D7's refusal branch, a halt) increments its `n`, in the transaction that records the decision. A rebuild records `n0` when it starts. Acks for messages sent before the halt can still arrive during a rebuild, and only `done`'s compare-and-swap decides whether the flag may be cleared. So a refusal that lands at any point of a rebuild, before or after its identity's view page, is never cleared unrebuilt. Test: a refusal delivered (a held ack, released) during each phase: the rebuild runs again, and the refused identity's view is right after it.
 
 **D8. Live updates** (plan-sync-index-changed-r1).
 - With the confirmed index, the server's `index_changed` raises the target and pulls through the existing pacing.
 - Until the server sends it, a second device sees changes on its own ack-pulls and reconnects.
-- The paced idle poll (at most one `pull_index` a minute) is added only if the notice can't ship by step 6. @sagebrush is told early if so.
+- The paced idle poll (at most one `pull_index` a minute) is added only if the notice can't ship by step 6. The coordinator is told early if so.
 
-**D8b. Bounded idle recovery** (astra, on plan-sync-index-changed-r1; @sagebrush's decision).
+**D8b. Bounded idle recovery** (the correctness review, on plan-sync-index-changed-r1; the coordinator's decision).
 - A notice is advisory, and the last one can be lost on a socket that stays open. Then nothing would pull until the next local edit or reconnect.
 - So while connected and idle, with the confirmed index (`onIndex` given), the client makes one `pull_index` from its cursor every 5 minutes (`CLIENT.idlePullMs`). It goes through the same pacing: the bucket, one in flight, the index retry timer, and the slice cap.
 - The timer is one wake-up of its own kind ("idle"), re-armed after each pull or page, and ended with the connection and on `stop()`.
 - Cost: at most one small request every 5 minutes per idle device. A pull that finds nothing new is one empty page.
 - Test: with a fake clock, the only notice for another device's op is dropped. The op arrives at the 5-minute pull, with no edit and no reconnect, and no other pull happens meanwhile.
 
-**D8b (r2). Idle discovery** (astra's note). The idle pull doesn't know a target (there is no notice to say how far the log goes). So it sets the connection's `discover` flag:
+**D8b (r2). Idle discovery** (the correctness review's note). The idle pull doesn't know a target (there is no notice to say how far the log goes). So it sets the connection's `discover` flag:
 - while it is set, `pull()` may ask past the target (bypassing the `cursor >= target` return);
 - each page's last seq raises the target;
 - a page with `more: false` clears it.
 Pages still go through the bucket, one in flight, the index timer and the slices. Test: the dropped-notice case reads every page of a log longer than one page at the 5-minute pull.
 
-**D9 (r2). Downloads** (daybreak3's LIMIT-PR65-2).
+**D9 (r2). Downloads** (the hardening review's LIMIT-PR65-2).
 - Before any reservation or request, the record's `size` must be a non-negative safe integer with $\text{size} \le \min(\text{maxFileBytes}, \text{MAX\_PUT})$ (95 MiB: nothing larger is ever uploaded). Then $\text{size} \cdot \text{COPIES}$ is computed (at most 190 MiB, safe) and reserved, and the reservation is held across a 303 redirect until the body is installed or dropped.
 - On the final response, of either path, `Content-Length` must be a canonical decimal (`^(0|[1-9]\d{0,11})$`, no leading zeroes) equal to `size` before the body is read. The body goes through a counting reader with a hard cap of `size`: one byte more aborts it. Its SHA-256 is checked before the compare-and-swap install (C5).
 - Any failure fails that item under its retry timer and is never installed.
 - Tests: size at the cap and cap + 1; an unsafe or overflowing size; Content-Length missing, malformed or different; a body longer than declared; a 303 whose final response fails any of these.
 
-**D10. The reducer over the stored index** (found at the start of the code; @sagebrush routed it as a design delta).
+**D10. The reducer over the stored index** (found at the start of the code; the coordinator routed it as a design delta).
 
 The shared reducer (sync-reduce.ts, step 1) is synchronous, and works on a whole in-memory `SyncIndex` with four maps:
 - `byId` (identity to entry);
@@ -768,7 +768,7 @@ C3 keeps the confirmed index in IndexedDB, and L4 says it is never held whole in
   - a page's partial index holds at most 200,000 rows. Past that, the page is cut at the op that would pass it, and that op runs in a page of its own.
   - Per op, the rows loaded are at most the target's subtree (at most 100,000) plus at most 10,000 per landing folder. The subtree is the same as the workspace's own folder move, which reads the subtree whole and rewrites it in one transaction (api.ts `move`).
   - L4 thus reads: never the whole tree in memory, beyond the subtree an op moves.
-  - The 8 rounds and the 200,000 rows are starting numbers, for daybreak3 to judge.
+  - The 8 rounds and the 200,000 rows are starting numbers, for the hardening review to judge.
 - **The same for the staging index** (D6), under its generation's prefix.
 - **Tests:**
   - every vector in sync-vectors.json run through the paged partial-index path, compared to the in-memory reducer: identical entries, identities and hashes;
@@ -779,8 +779,8 @@ C3 keeps the confirmed index in IndexedDB, and L4 says it is never held whole in
   - a miss on the 9th round (the page cut and the op run alone);
   - the 100k scale fixture's per-op and per-page rows-loaded maxima.
 
-**D10 r2: an exact overlay per op** (astra's CORR-PR65-D10-1). This supersedes r1's miss handling: "answers absent", the reducer's own undo, and the fixed 8 rounds.
-- r1 was unsound, as astra's probe shows. A miss answered "absent" lets `reduce` succeed against a partial index and change memory, and the reducer's private undo runs only on a caught exception. Some of its mutations (`rawPut`) also happen before a later lookup misses.
+**D10 r2: an exact overlay per op** (the correctness review's CORR-PR65-D10-1). This supersedes r1's miss handling: "answers absent", the reducer's own undo, and the fixed 8 rounds.
+- r1 was unsound, as the correctness review's probe shows. A miss answered "absent" lets `reduce` succeed against a partial index and change memory, and the reducer's private undo runs only on a caught exception. Some of its mutations (`rawPut`) also happen before a later lookup misses.
 - **Each op runs on a fresh overlay over the page's base.** The base is the page's partial index as left by the ops kept so far.
   - The overlay presents the four maps (`byId`, `byKey`, `children`, `gone`). Every read looks in the overlay, then the base. Every write (`set`, `delete`, and every change to a `children` Set) goes to the overlay only.
   - A `children` Set is copied from the base into the overlay the first time the op changes it (copy-on-write).
@@ -792,24 +792,24 @@ C3 keeps the confirmed index in IndexedDB, and L4 says it is never held whole in
 - **An op that ends with no miss** has its overlay merged into the base: each overlay key's value or deletion, and each copied Set and entry, replacing the base's. Its `changed` identities join the page's dirty set.
 - Earlier ops' changes in the same page are in the base, and only an op that completes merges into it. So a discarded overlay can't undo, or be undone by, anything else.
 - Iteration and every whole-map member still throw, as in r1. The overlay is the only object the reducer receives.
-- Test: astra's executable `mkdir` probe, a miss on `gone.get` after `rawPut`. The overlay is discarded, the base is unchanged, and the retry succeeds without "already there". Plus every vector, run with a miss forced at each lookup in turn: the result equals the in-memory reducer's.
+- Test: the correctness review's executable `mkdir` probe, a miss on `gone.get` after `rawPut`. The overlay is discarded, the base is unchanged, and the retry succeeds without "already there". Plus every vector, run with a miss forced at each lookup in turn: the result equals the in-memory reducer's.
 
-**D10 r2: work, long tasks and memory, bounded** (daybreak3's review of 124fa1c2).
+**D10 r2: work, long tasks and memory, bounded** (the hardening review's review of 124fa1c2).
 
-- **A work meter, per op and per page** (daybreak3's 1). Every `get`, `has`, `set` and `delete` the reducer makes on the partial index's four maps counts one unit, retries included.
+- **A work meter, per op and per page** (the hardening review's 1). Every `get`, `has`, `set` and `delete` the reducer makes on the partial index's four maps counts one unit, retries included.
   - An op is run, and its units counted, before it is kept.
   - A page stops before the op that would take it past 500,000 units, and its rows and cursor are written then. That op starts the next page.
   - One op alone is bounded by the reducer's own contracts: at most its subtree (100,000) moved twice, plus at most 10,000 name probes per landing folder, plus at most 1,000 derived-identity candidates. So at most about 220,000 units, and a page always holds at least one op.
   - So 1,000 ops each probing the same 10,000-name folder are cut into pages of at most about 50 ops, each page bounded, instead of one page of 10,000,000 probes.
-- **Retry rounds, isolated and bounded by the reducer's contracts** (daybreak3's 4). A retry reruns only the op that missed, on a fresh overlay, with the page's earlier ops kept in the base as they are. Each round loads only that round's misses.
+- **Retry rounds, isolated and bounded by the reducer's contracts** (the hardening review's 4). A retry reruns only the op that missed, on a fresh overlay, with the page's earlier ops kept in the base as they are. Each round loads only that round's misses.
   - Rounds go on while each one loads at least one key not loaded before, up to 1,001 rounds: the reducer's 1,000-candidate series for a derived identity, plus one.
   - So a valid run of more than 8 derived-identity collisions completes rather than halting. The rounds' units count in the op's work.
   - An op that misses without loading anything new (impossible by the wrapper's construction) halts sync with a person-told error. The fixed "8 rounds" of r1 is withdrawn.
-- **Long tasks: a narrow, measured exception** (daybreak3's 2). A subtree move is one synchronous reducer call over the subtree; the reducer can't yield inside it without forking it.
+- **Long tasks: a narrow, measured exception** (the hardening review's 2). A subtree move is one synchronous reducer call over the subtree; the reducer can't yield inside it without forking it.
   - For an op that moves at most 1,000 entries, the 50 ms long-task bound holds as everywhere else.
   - An op that moves more is a stated exception, bounded as the migrator's work is (L2: "the longest task must stay under 1 s"): its one long task stays under 1 s at the maximum, a 100,000-entry subtree, measured and asserted on the CI VM's Chrome.
   - The workspace's own move of that subtree (api.ts `move`) is a task of the same size, so sync adds none larger than the workspace already does.
-- **Transient memory, counted** (daybreak3's 3).
+- **Transient memory, counted** (the hardening review's 3).
   - Each op's `Outcome.changed` is merged into the page's one `dirty` set at once and dropped.
   - Rows are loaded with cursors, at most 1,000 values a request, each batch inserted into the partial index and dropped before the next request. No unbounded array is held.
   - The 200,000-row budget counts the partial index's rows, the `dirty` set and the batch in hand together.
@@ -820,13 +820,13 @@ C3 keeps the confirmed index in IndexedDB, and L4 says it is never held whole in
   - a 100,000-entry subtree move: one long task under 1 s, and the heap growth asserted;
   - a 1,000-entry move: no long task over 50 ms.
 
-**D10 r3: the bounds, exact** (daybreak3's review of df626e31).
-- **Retry rounds cost what they replay** (daybreak3's 1). A round reruns the whole op, so a derived-identity series that collides $k$ times costs $\sum_{i=1}^{k} i$ candidate probes, plus $k$ times the op's other work:
+**D10 r3: the bounds, exact** (the hardening review's review of df626e31).
+- **Retry rounds cost what they replay** (the hardening review's 1). A round reruns the whole op, so a derived-identity series that collides $k$ times costs $\sum_{i=1}^{k} i$ candidate probes, plus $k$ times the op's other work:
   - the series alone, at the reducer's 1,000-candidate contract: $\sum_{i=1}^{1000} i = 500{,}500$ probes;
   - in general an op's cumulative units are (rounds) × (its other work) + the series' probes, all counted by the meter.
 - **Per-op ceiling.** An op runs alone (in a page of its own) whenever its trial passes the page budget. Its cumulative units, retries included, are capped at 5,000,000. That covers the full 1,000-collision series on an op with up to about 4,500 units of other work, which every op but a large move has. An op that passes the ceiling halts sync with a person-told error, never applied partially. Only a log crafted to collide derived identities (SHA-256 based, so by accident with probability about $2^{-64}$ per candidate) on a large move can reach it.
 - **The over-budget trial.** The meter runs an op as a trial on its overlay. If the trial would take the page past 500,000 units, its overlay is discarded, the page is written up to the op before it, and the op runs again as the first op of the next page. Its trial units count against the page that ran it, so a page's executed work is at most 500,000 plus one trial's units, and a trial is at most the per-op ceiling.
-- **Memory, every object counted** (daybreak3's 2). The memory budget counts, together:
+- **Memory, every object counted** (the hardening review's 2). The memory budget counts, together:
   - base rows;
   - the dirty set;
   - the batch in hand;
@@ -838,8 +838,8 @@ C3 keeps the confirmed index in IndexedDB, and L4 says it is never held whole in
   - a 1,000-collision derived series (a test seam makes the first 1,000 candidates collide) on a `mkdir`: it completes, and its probes equal 500,500 plus its other work, as counted;
   - the same series on a 100,000-entry move: it passes the 5,000,000-unit ceiling and halts, person-told, with no row written;
   - a page whose next op's trial passes the budget: the page is written without it, and the op starts the next page.
-- **The discard is authoritative** (astra's note on r2). The call to `reduce` is wrapped: whatever escapes it, including an exception thrown by the reducer's own undo, the overlay is discarded whole if it is dirty, and the op retried. An exception escaping with a clean overlay (a reducer bug, not a miss) discards the overlay too, and halts sync with a person-told error. In no case does anything of that op reach the base.
-- **On batching derived-identity misses** (daybreak3's suggestion). A landing folder's names are already loaded whole in the read set (r1), so name probes never retry. Derived identities can't be batched: they are SHA-256 values the overlay can't predict without forking the reducer. So their replay cost is bounded and counted (above) rather than removed.
+- **The discard is authoritative** (the correctness review's note on r2). The call to `reduce` is wrapped: whatever escapes it, including an exception thrown by the reducer's own undo, the overlay is discarded whole if it is dirty, and the op retried. An exception escaping with a clean overlay (a reducer bug, not a miss) discards the overlay too, and halts sync with a person-told error. In no case does anything of that op reach the base.
+- **On batching derived-identity misses** (the hardening review's suggestion). A landing folder's names are already loaded whole in the read set (r1), so name probes never retry. Derived identities can't be batched: they are SHA-256 values the overlay can't predict without forking the reducer. So their replay cost is bounded and counted (above) rather than removed.
 
 ### As built (step 4)
 
@@ -857,9 +857,9 @@ Where the code settles what the plan left open, or differs from it:
 - **The rebuild's view never deletes** (D6 r4): an entry the active index names gone is kept and listed, as is one it doesn't name. The ordinary per-page view deletes on an explicit gone row.
 - **`server_next` follows acks:** the server decides in dseq order, so each ack raises it. A rebuild that starts later in the same connection knows its decided prefix; welcome's value alone was stale.
 - **A mismatched own echo** in a rebuild's log confirms nothing and records no divergence. That's the restored-copy case: those records are the replaced prefix, and their identities are reissued.
-- **The announce** (plan-sync-rebuilt r3 §4) is sent for every obligation, not only `invalid`. A server without `rebuilt` (core's) answers `invalid` "unknown message": an obligation that needs no reset there (a refusal, a divergence) then completes by the same compare-and-swap, with no new floor; the refusal limit (`invalid`) can't be lifted without the reset, so it halts, stably and said, recorded against its counter so no reconnect rebuilds or sends again (astra's CORR-PR65-IMPL-2).
+- **The announce** (plan-sync-rebuilt r3 §4) is sent for every obligation, not only `invalid`. A server without `rebuilt` (core's) answers `invalid` "unknown message": an obligation that needs no reset there (a refusal, a divergence) then completes by the same compare-and-swap, with no new floor; the refusal limit (`invalid`) can't be lifted without the reset, so it halts, stably and said, recorded against its counter so no reconnect rebuilds or sends again (the correctness review's CORR-PR65-IMPL-2).
 - **The journals' drain** goes in rounds over key order. A record goes once its folder has gone. Gone identities (forget) go after every present one, in key order rather than deepest-first: a forget of a folder already forgotten is a no-op on the server.
-  - Its position is the journal's own: bound to its generation, and cleared in the transaction that installs a journal (rebuild's `done`, the first sync's capture), so a new journal never inherits another's traversal (astra's CORR-PR65-IMPL-1).
+  - Its position is the journal's own: bound to its generation, and cleared in the transaction that installs a journal (rebuild's `done`, the first sync's capture), so a new journal never inherits another's traversal (the correctness review's CORR-PR65-IMPL-1).
   - A record under a folder in Trash, gone, or not adopted itself is not adopted.
 - **Downloads:** the signed URL is taken from the followed redirect's final URL (`fetch` can't read a 303's Location). A 403 from the files host drops it, and the next attempt asks for a fresh one.
 - **Rebuild pages commit with `durability: "relaxed"`** (clean, capture, view, retire). Each records its own position with its effect, so a page that an OS crash loses (committed to the browser, not yet flushed) is redone from the previous position. A tab's crash loses nothing committed. `done` and the announce's ack keep the default durability.
@@ -871,7 +871,7 @@ Where the code settles what the plan left open, or differs from it:
   - the fetch queue is the entries' sparse index `byFetch` (DB v6, unreleased), so queuing a file costs no write of its own;
   - retire reads its records by range, and pending states only where they exist.
 - **D10's read set is loaded before an op runs** (r1's list, plus a move's destination listings), so rounds miss only on derived-identity candidates. A derived identity's entry and gone row are one stored row, learned from one miss.
-- **Memory is counted before it is allocated, every live population** (daybreak3's LIMIT-PR65-IMPL-1): base rows; overlay clones and copied `children` Set members; each changed identity twice (the reducer's Set and the array it returns); the page's dirty set; and a folder listing's 10,000 rows, reserved before it is read. An overlay that would pass the ceiling is discarded whole: a lone op halts, a page is cut before it. The single-op ceiling is 520,000 units, from that full sum at a maximum move (D10 r3 said 250,000). Short rows at a 100,000-entry move measure under 256 MiB and 1 s. Maximum-width rows (1,024-character paths at depth 32) don't fit any single-transaction move, the workspace's own included (639 MiB): D11 applies large moves in chunks (below).
+- **Memory is counted before it is allocated, every live population** (the hardening review's LIMIT-PR65-IMPL-1): base rows; overlay clones and copied `children` Set members; each changed identity twice (the reducer's Set and the array it returns); the page's dirty set; and a folder listing's 10,000 rows, reserved before it is read. An overlay that would pass the ceiling is discarded whole: a lone op halts, a page is cut before it. The single-op ceiling is 520,000 units, from that full sum at a maximum move (D10 r3 said 250,000). Short rows at a 100,000-entry move measure under 256 MiB and 1 s. Maximum-width rows (1,024-character paths at depth 32) don't fit any single-transaction move, the workspace's own included (639 MiB): D11 applies large moves in chunks (below).
 - **Long write loops await a cheap read every 200 writes**, which ends the task while the transaction stays alive. A 100,000-entry move is then many short tasks, apart from the reducer's own synchronous move.
 - **Page counts are exact:** view and retire read one past their page. A retire page takes 100 items across its steps (staged confirmations, replaced records, the old journal's records), so the walks end on their last full page.
 
@@ -888,7 +888,7 @@ Where the code settles what the plan left open:
 - **The confirmed side's hidden folders:** a row under one is answered afresh at every read, its path projected through its folder's present place, and never kept in the overlay unless the op writes it. A copy kept before its folder moved would keep the old path.
 - **Partial listings** (r2 §2): a folder past 10,000 children has a count, adds and removes, and no members. Its name probes load the next 1,000 of their series by key, in one round.
 - **The replay's pass** examines folders only (only a folder can be a large lift) and reads files in bulk. Every replay page prefetches its identities' five sources at once. Replay pages publish the durability witness once, at the end, not each page.
-- **The closure and validation, after the implementation review** (r8 N8 v3; astra's CORR-D11-IMPL-1 to 3, daybreak3's LIMIT-D11-IMPL-1 and 2):
+- **The closure and validation, after the implementation review** (r8 N8 v3; the correctness review's CORR-D11-IMPL-1 to 3, the hardening review's LIMIT-D11-IMPL-1 and 2):
   - **Reads metered at IndexedDB, from the transaction's first request to its last** (LIMIT-D11-IMPL-3). Every request the closure and validation transactions make goes through one meter per transaction: their own, their viewer's, and their writes, which are counted.
     - **State first.** The transaction's state is read first: the marker, the record, the closure's control row, every mapping row, and the intent revision at publication. It is bounded by `PLAN_STATE`: 8 requests and `large + small + 6` rows; writes at most `large + small + 4`.
     - **Then work.** The work's requests are admitted before they are made, against what is left of the transaction's `requests` and `page`.
@@ -918,10 +918,10 @@ Where the code settles what the plan left open:
 | 3 | `sync-client.ts`: the sender lock, the socket, hello/welcome/index/pull_index, ops and acks, lost acks, refusals and rebuild, pace and backoff (L3), blobs check/PUT with the reservation (L2, L4); tested against Miniflare (web/sync/test-entry.ts, as test-sync.mjs runs it) | board | 2.5 days |
 | 4 | The confirmed index and the view with its four layers (C3), the first sync's adoption (walk by identity, closing replay, top-down drain), the durable fetch queue against the read budget (L1), downloads by compare-and-swap (C5) | board | 2.5 days |
 | 5 | The switch, enable's refusals, the foot status, row icons, "Delete my synced data" | board | 1 day |
-| 6 | The two-browser test: two Chrome profiles, one Miniflare, the site; then the same against dev once lite4b's limits answer carries `sync` | board, with auth | 1 day |
-| — | The session and allowlist (done: the cookie, SYNC_ACCOUNTS plus `sync.enabled`), enable's refusal wording (in progress), lite4b's `sync` limits block (a cocalc-ai PR; lite4 deploys it), the dev deploy, the server importing `sync-reduce.ts` (later, for compaction) | auth | — |
+| 6 | The two-browser test: two Chrome profiles, one Miniflare, the site; then the same against dev once the limits agent's limits answer carries `sync` | board, with auth | 1 day |
+| — | The session and allowlist (done: the cookie, SYNC_ACCOUNTS plus `sync.enabled`), enable's refusal wording (in progress), the limits agent's `sync` limits block (a cocalc-ai PR; the limits agent deploys it), the dev deploy, the server importing `sync-reduce.ts` (later, for compaction) | auth | — |
 
-That is about 10½ working days for board, four more than the first draft, for the contracts in §3a. Each step is its own branch, reviewed and CI'd as usual. Steps 1 and 2 can start as soon as 1b is in review. Step 6 on dev waits on lite4b's limits; until then everything is tested against Miniflare.
+That is about 10½ working days for board, four more than the first draft, for the contracts in §3a. Each step is its own branch, reviewed and CI'd as usual. Steps 1 and 2 can start as soon as 1b is in review. Step 6 on dev waits on the limits agent's limits; until then everything is tested against Miniflare.
 
 ## 5. Limits and checks the slice keeps
 
@@ -937,12 +937,12 @@ That is about 10½ working days for board, four more than the first draft, for t
   - An op that fails is skipped and listed, never applied.
 - **The workspace's own bounds** (100,000 entries, 10,000 per folder) apply to what comes down as to anything else. Past them, the Sync panel says so, and nothing is half-applied.
 
-## 6. Decisions (@sagebrush, Oct 19)
+## 6. Decisions (the coordinator, Oct 19)
 
 1. **Slice 1 may list notebooks and boards without their content** ("synced in the next step"): it is dev-only and allowlisted. **Slice 2 must land before any production flag.**
-   - On the second device, such a document **opens read-only, with that notice**. It never opens as an empty document someone could type into and that would later be merged (@sagebrush-auth).
-2. **The switch's visibility comes from `GET /api/sync/v1/status`** (@sagebrush-auth's sync-enable-plan). It returns `{available, reason: not_allowlisted | plan_has_no_sync | cocalc_unreachable, state: off | active | readonly | deleting, generation}` and never changes anything.
+   - On the second device, such a document **opens read-only, with that notice**. It never opens as an empty document someone could type into and that would later be merged (the auth agent).
+2. **The switch's visibility comes from `GET /api/sync/v1/status`** (the auth agent's sync-enable-plan). It returns `{available, reason: not_allowlisted | plan_has_no_sync | cocalc_unreachable, state: off | active | readonly | deleting, generation}` and never changes anything.
    - **The page never probes with `POST /enable`,** which turns sync on.
    - **The switch is hidden** on `not_allowlisted`, and **shown disabled, with the server's text,** on `plan_has_no_sync` or `cocalc_unreachable`.
    - No pricing or upsell wording: that framing is William's, and stays out of the repository.
-3. **Process:** astra and daybreak2 review this plan. Building starts after both CLEAR, and after capabilities 1a and 1b, each step its own PR.
+3. **Process:** the correctness review and the hardening review review this plan. Building starts after both CLEAR, and after capabilities 1a and 1b, each step its own PR.
