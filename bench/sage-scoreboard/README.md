@@ -61,6 +61,8 @@ recorded under its ruling below.
 | `format(3/7, '.3f')` | `TypeError` | `'0.429'` | agents expect Python's `format` to work on a rational; the exact value is formatted, as Python's `Fraction` does | `lib/sage_all.py` `Rational` doctest |
 | `QQ(GF(5)(4))`, `QQ(Zmod(6)(5))` | `4`, `5` | `TypeError` (use `.lift()`) | an element of Z/nZ or a finite field has no rational value: `GF(5)(4)` is also -1 and 9; `lift()` names the representative | `lib/_sage_poly.py` `RationalField` doctest |
 | `list(f)` for a p-adic power series with trailing zero coefficients, e.g. `PowerSeriesRing(Zp(3, 5), 't')([1, 0, 0])` | `[1 + O(3^5), 0, 0]` | `[1 + O(3^5)]` | Sage's list depends on how the series was built (two equal series can list differently); Sagebrush lists up to the last nonzero coefficient, as for every other power series | `lib/_sage_series.py` `Series.__iter__` doctest (#17554) |
+| `((1 + x^2)/x^2).subs({x^2: 42})` (sage-issues 21071); `((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})` | `43/x^2`; `((y + 1)^2000 + 1)/x^2` | `43/42`; `((y + 1)^2000 + 1)/(y + 1)^2000` | substituting `x^2` also replaces its reciprocal `x^(-2)` where it occurs, when the value is proved nonzero by its structure (a bounded proof; undecided leaves Sage's result) | `lib/_sage_expr.py` `Expression.subs` doctest |
+| `assume(x < 1); bool(x < oo)`, `bool(2*x + 1 > -oo)`, `bool(sin(x) < oo)` (sage-issues 29938) | `False` | `True` | an expression proved real and finite lies strictly between `-oo` and `+oo`. Only where both are proved: `1/x`, `oo*x`, `log(x)` and non-real values stay `False` | `lib/_sage_expr.py` `assume` doctest (#17465) |
 
 ## Rulings and agent trials
 
