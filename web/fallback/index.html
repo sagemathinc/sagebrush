@@ -825,7 +825,7 @@ def vectorize(signature=None, **kwargs):
                     cast = [a.astype(t, copy=False) for a, t in zip(arrays, inputs)]
                     result = _nb_np.vectorize(func, otypes=[output])(*cast)
                     if masked:
-                        mask = _nb_np.zeros(result.shape, dtype=bool)
+                        mask = _nb_np.zeros(result.shape, dtype=_nb_np.bool_)  # (numba's own `bool` shadows the builtin here)
                         for a in args:
                             mask = mask | _nb_np.broadcast_to(_nb_np.ma.getmaskarray(a), result.shape)
                         result = _nb_np.ma.masked_array(result, mask=mask)
