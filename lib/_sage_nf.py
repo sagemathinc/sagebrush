@@ -268,6 +268,26 @@ class NumberField_absolute:
             sage: K.<a> = NumberField(x^2 - 2)
             sage: K(3), K([1, 2]), K(x^2 + x)
             (3, 2*a + 1, a + 2)
+
+        A real number converts through QQ, as in Sage (the simplest rational at its precision);
+        QQ's refusals stand, past its precision bound and for a decimal literal after x + 0 or
+        x * 1 whose two readings (as a literal, and as RR) differ::
+
+            sage: K.<a> = QuadraticField(2)
+            sage: K(0.1 + 0), K([0.5 * 1, 1])
+            (1/10, a + 1/2)
+
+        Where the two readings differ, QQ's refusal stands (Sage 10.10 gives the literal's,
+        111246778/90109891 here)::
+
+            sage: K(sum([1.23456789]))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string')
+            sage: K(RealField(16385)(1/3))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
@@ -1102,15 +1122,7 @@ def _real_to_q(a):
     literal after x + 0 or x * 1, which Sage may read as the literal or as RR: when the two readings
     agree (0.5 * 1 is 1/2 either way) that is the value, and otherwise QQ's refusal stands.
 
-    EXAMPLES::
-
-        sage: K.<a> = QuadraticField(2)
-        sage: K(0.1 + 0), K([0.5 * 1, 1])
-        (1/10, a + 1/2)
-        sage: K(RealField(16385)(1/3))  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
+    (Examples: NumberField_absolute.__call__.)
     """
     if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
         sa = _sa()
