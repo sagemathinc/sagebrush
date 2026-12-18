@@ -425,3 +425,38 @@ for k in DICT_K:
         for dt in DICT_DT:
             case("dict.%s.%s.%s" % (k, t, getattr(dt, "__name__", dt)),
                  lambda k=k, t=t, dt=dt: dshow(S(dvals(DICT_K[k](), dt), index=DICT_T[t](), dtype=dt)))
+# (Index(keys) and a list index= inferred as pandas infers them, the result's index the keys' where reindex finds the
+# two identical (equal, of one type, dtype and name), else index=: None and NaT keys alone a DatetimeIndex of NaTs,
+# so equal to [None, NaT] by position, a duplicate against [None]; a Decimal or complex NaN never NaT; on a
+# DatetimeIndex of keys, strings all times or none (' ' none); #17987)
+TS = pd.Timestamp("2024-01-01")
+DEC = decimal.Decimal("NaN")
+CPX = complex(nan, 0)
+case("dict.untyped.equal.none-nat", lambda: dshow(S({None: 10, NaT: 11}, index=[None, NaT])))
+case("dict.untyped.equal.nat-nan", lambda: dshow(S({NaT: 10, nan: 11}, index=[NaT, nan])))
+case("dict.untyped.equal.none-nan", lambda: dshow(S({None: 10, nan: 11}, index=[None, nan])))
+case("dict.untyped.decimal-nan", lambda: dshow(S({NaT: 10, "x": 11}, index=[NaT, DEC])))
+case("dict.untyped.complex-nan", lambda: dshow(S({NaT: 10, "x": 11}, index=[NaT, CPX])))
+for t in ["2024-01-01", " ", " NaT ", "NaT", "", "nan"]:
+    case("dict.untyped.dated.%r" % t, lambda t=t: dshow(S({TS: 10, None: 11}, index=["2024-01-01", t])))
+case("dict.untyped.dup.none-nat", lambda: dshow(S({None: 10, NaT: 11}, index=[None])))
+case("dict.untyped.dup.nat-nan", lambda: dshow(S({NaT: 10, nan: 11}, index=[nan])))
+case("dict.untyped.nat-target", lambda: (lambda s: (dshow(s), type(s.index).__name__, s.index.is_unique))(
+    S({None: 1, "x": 2}, index=[NaT, nan])))
+case("dict.untyped.identical", lambda: (lambda s: (dshow(s), s.loc[None]))(S({None: 10}, index=O(nan))))
+case("dict.untyped.equal-float", lambda: dshow(S({None: 10}, index=[nan])))
+case("dict.untyped.equal-named", lambda: (lambda s: (dshow(s), s.index.name))(
+    S({None: 10, "x": 11}, index=pd.Index([None, "x"], name="k"))))
+UNTYPED_MISSING = {"none": None, "nan": nan, "nat": NaT, "dec": DEC}
+UNTYPED_T = {
+    "dt": lambda m: DT(TS, NaT), "obj": lambda m: O(m, "x"), "str": lambda m: pd.Index(["x", "NaT"]),
+    "eqobj": lambda m: O(m),
+}
+for k, kv in UNTYPED_MISSING.items():
+    for m, mv in list(UNTYPED_MISSING.items()) + [("cpx", CPX)]:
+        for t, tf in UNTYPED_T.items():
+            case("dict.untyped.%s.%s.%s" % (k, m, t), lambda kv=kv, mv=mv, tf=tf: dshow(S({kv: 10, TS: 11}, index=tf(mv))))
+        if m != "cpx":
+            case("dict.untyped.%s.%s.list" % (k, m), lambda kv=kv, mv=mv: dshow(S({kv: 10, TS: 11}, index=[mv, TS])))
+            case("dict.untyped.%s.%s.single" % (k, m), lambda kv=kv, mv=mv: dshow(S({kv: 10}, index=[mv])))
+            case("dict.untyped.%s.%s.x" % (k, m), lambda kv=kv, mv=mv: dshow(S({kv: 10, "x": 11}, index=[mv, "x"])))
