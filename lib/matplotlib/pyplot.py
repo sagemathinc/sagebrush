@@ -6029,11 +6029,24 @@ class Axes:
 
     def set_xlabel(self, xlabel, fontsize=None, **kw):
         self._opts["xlabel"] = "" if xlabel is None else str(xlabel)
+        self._label_shown("x", kw)
         if "s" in kw:
             # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
             raise AttributeError("'Text' object has no property 's'")
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
+
+    def _label_shown(self, a, kw):
+        # (visible= and alpha= as matplotlib's label Text keeps them, until set again: a label not visible, or fully
+        # transparent, isn't drawn; its text is still the label's, get_xlabel's)
+        if "visible" in kw:
+            self._opts["_%slabel_visible" % a] = bool(kw["visible"])
+        if "alpha" in kw:
+            self._opts["_%slabel_alpha" % a] = None if kw["alpha"] is None else float(kw["alpha"])
+
+    def _label_drawn(self, a):
+        o = self._opts
+        return bool(o.get(a + "label")) and o.get("_%slabel_visible" % a) is not False and o.get("_%slabel_alpha" % a) != 0
 
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
@@ -6043,6 +6056,7 @@ class Axes:
 
     def set_ylabel(self, ylabel, fontsize=None, labelpad=None, **kw):
         self._opts["ylabel"] = "" if ylabel is None else str(ylabel)
+        self._label_shown("y", kw)
         if "s" in kw:
             # (s= is not a Text property: matplotlib's error after the label is set, not a second value for the text)
             raise AttributeError("'Text' object has no property 's'")
@@ -7124,12 +7138,16 @@ class Axes:
         # still off); set_axis_off hides them and set_axis_on shows them again, #17038)
         o = self._opts
         return bool(o.get("_frame_off") and not o.get("_axis_off")
-                    and any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor", "xlabel", "ylabel")))
+                    and (any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor"))
+                         or self._label_drawn("x") or self._label_drawn("y")))
 
     def _panel(self):
         self._stale("x")  # (drawn: the pending autoscale taken, as matplotlib's draw does)
         self._stale("y")
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
+        for a in ("x", "y"):
+            if o.get(a + "label") and not self._label_drawn(a):
+                o[a + "label"] = ""  # (visible=False or alpha=0: not drawn, nor given room)
         # matplotlib's text: sizes from rc as it was when the Axes was made
         # (10 pt ticks and labels, a 12 pt title), titles not bold
         for k, v in self._style["_sizes"].items():
