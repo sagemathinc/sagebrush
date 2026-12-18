@@ -90,8 +90,11 @@ async function packageRequest(f, d) {
 export class FallbackKernel {
   /** src: the frame page's URL (web/fallback/index.html, built to /fallback/); connect: how a runtime's page is reached
    *  (frameConnect(src); a test's own); silentMs: how long an opened page may say nothing before its cells fail;
+   *  files: an optional per-run snapshot and save operation bound to this notebook;
    *  stopMs: how long a Stop waits for the run to end before it restarts the runtime. */
-  constructor({ src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000 } = {}) {
+  constructor({ files = null, src = "/fallback/", connect = frameConnect(src), silentMs = 15000, stopMs = 2000 } = {}) {
+    this.files = files;
+    this.queue = Promise.resolve();
     this.connect = connect;
     this.silentMs = silentMs;
     this.stopMs = stopMs;
@@ -145,9 +148,14 @@ export class FallbackKernel {
       for (const [id, s] of f.runs) { s.out(`${FALLBACK_LABEL[runtime]} couldn't start: ${f.failed}\n`, true); s.done(0, { error: true }); f.runs.delete(id); }
       return;
     }
-    if (!sink) return;
+    if (!sink || sink.queued || sink.saving) return;
     if (runtime === "pyodide" && d.t === "package") { void packageRequest(f, d); return; }
     if (d.t === "done" && f.install === d.id) f.install = null;
+    if (d.t === "done" && sink.finish) {
+      sink.saving = true;
+      void sink.finish(d);
+      return;
+    }
     // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it)
     if (d.t === "done") { f.runs.delete(d.id); f.sizes?.delete(d.id); sink.done(Number(d.ms) || 0, { error: d.error === true && d.interrupted !== true, shown: d.shown === true, ...(d.interrupted === true ? { interrupted: true } : {}) }); return; }
     // (at most OUTPUT_CAP of a run's output shown; past it, one note and nothing more of that run)
@@ -193,15 +201,57 @@ export class FallbackKernel {
     // (the reactive notebook's forget: names a rerun no longer defines, removed from the runtime's globals first. Every
     //  run carries the list, often empty; a forget alone comes as a run with no code)
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
-    if (forget.length) f.port.postMessage({ op: "forget", id: ++this.n, names: forget });
+    const forgetId = forget.length ? ++this.n : null;
     const id = ++this.n;
-    f.runs.set(id, sink);
-    if (!code.trim()) { f.port.postMessage({ op: "forget", id, names: [] }); return; }
     // (and what Sagebrush's own kernel is given to run a reactive cell: its key, private names, the cells above for
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     const scoped = opts.scoped && typeof opts.scoped === "object" ? Object.fromEntries(Object.entries(opts.scoped).map(([k, v]) => [String(k), String(v)])) : null;
-    f.port.postMessage({ op: "run", id, code, key, seed: opts.seed, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped });
+    const msg = { op: "run", id, code, key, seed: opts.seed, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped };
+    const send = (snapshot) => {
+      if (forgetId) f.port.postMessage({ op: "forget", id: forgetId, names: forget });
+      if (!code.trim()) { f.port.postMessage({ op: "forget", id, names: [] }); return; }
+      if (snapshot) f.port.postMessage({ op: "files", id, ...snapshot.message });
+      f.port.postMessage(msg);
+    };
+    if (!this.files) { f.runs.set(id, sink); send(); return; }
+
+    // Serialize snapshot -> run -> durable save across both languages. A queued
+    // run counts as busy, but cannot answer (or save) before it was sent.
+    let release, snapshot;
+    const done = new Promise((resolve) => { release = resolve; });
+    const active = () => f.runs.has(id) && !f.failed && this.frames.get(mode.runtime) === f;
+    const live = () => active() && id > (f.stoppedThrough ?? 0);
+    const fail = (e) => {
+      if (active()) sink.out(`Project files: ${e?.message ?? e?.code ?? e}\n`, true);
+    };
+    const run = {
+      ...sink, queued: true,
+      stopped(m) { release(); sink.stopped(m); },
+      done(ms, info) { release(); sink.done(ms, info); },
+      async finish(d) {
+        let error = d.error === true;
+        try {
+          if (live() && !d.interrupted && snapshot && d.changes !== undefined) await snapshot.save(d.changes);
+        } catch (e) { error = true; fail(e); }
+        if (!active()) return;
+        const interrupted = !live() || d.interrupted === true;
+        f.runs.delete(id);
+        f.sizes?.delete(id);
+        run.done(Number(d.ms) || 0, { error: error && !interrupted, shown: d.shown === true, interrupted, files: snapshot?.io });
+      },
+    };
+    f.runs.set(id, run);
+    const prev = this.queue;
+    this.queue = prev.then(() => done);
+    void prev.then(async () => {
+      try {
+        if (live() && code.trim()) snapshot = await this.files(live);
+        if (!live()) return run.finish({});
+        run.queued = false;
+        send(snapshot);
+      } catch (e) { fail(e); return run.finish({ error: true }); }
+    });
   }
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
   warm(mode) {
@@ -217,6 +267,7 @@ export class FallbackKernel {
       if (!f.runs.size) continue;
       const waiting = [...f.runs.keys()];
       f.stopMessage = message;
+      f.stoppedThrough = this.n;
       f.port.postMessage({ op: "interrupt", through: this.n });
       setTimeout(() => {
         if (this.frames.get(runtime) !== f || !waiting.some((id) => f.runs.has(id))) return;
@@ -267,6 +318,14 @@ export function restartFallbacks(k, message = "Restarted") {
   const r = isRouter.has(k) ? k : routers.get(k);
   (r && fallbacks.get(r))?.restart(message);
 }
+
+// A remote selection changes the interpreter, but fallback cells still
+// run here. Capture the notebook's file authority now, before lazy startup.
+export function routeNotebookKernel(inner, local, stores) {
+  const files = stores.get(inner) ?? stores.get(local);
+  return routeFallback(inner, () => new FallbackKernel({ files }));
+}
+
 export function routeFallback(inner, makeFallback) {
   if (!inner || isRouter.has(inner)) return inner;
   const had = routers.get(inner);

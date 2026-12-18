@@ -125,6 +125,22 @@ def _unique_columns(f, owner):
 
 
 def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
+    """f op other as pandas 3.1 computes it, block by block: the result keeps f's blocks (and, with another
+    frame, its too), so it is split where they are."""
+    from ._pd_frame import DataFrame
+    out = _binary(f, other, op, reflected, fill_value, axis, level, method)
+    if isinstance(out, DataFrame) and out is not f:
+        # (each result column in the block of the column it came from, where the columns are f's in f's order, or
+        # the other frame's in its; otherwise taken as consolidated)
+        src = f if f._pd_held_split() else other if isinstance(other, DataFrame) and other._pd_held_split() else None
+        if src is not None and len(out._pd_cols) == len(src._pd_cols) and out._pd_columns.equals(src._pd_columns):
+            src._pd_keep_split(out)
+        else:
+            out._pd_split = False
+    return out
+
+
+def _binary(f, other, op, reflected=False, fill_value=None, axis="columns", level=None, method=False):
     from . import _pd_arith as A
     from ._pd_frame import DataFrame
     from ._pd_series import Series
@@ -240,25 +256,30 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
     labels = CB.outer_join(lc, rc)
     if labels is None:
         labels = lc.copy()
+    from ._pd_series import Series, align_rows
+    # (pandas' _align_frame: the rows' join (never the left one's own index in its place), each side's columns
+    # taken on it by the same alignment, a DatetimeIndex's with dates or times converted as a Series' are)
+    if f._pd_index.equals(g._pd_index):
+        index, lidx, ridx = f._pd_index.copy(), None, None
+    else:
+        index, lidx, ridx, _ = align_rows(f._pd_index, g._pd_index, owner, "frames")
     cols = []
-    index = None
     lpos = dict((lab, j) for j, lab in enumerate(lc.tolist()))
     rpos = dict((lab, j) for j, lab in enumerate(rc.tolist()))
     for lab in labels.tolist():
         left = _series_of(f, lpos[lab])
         right = _series_of(g, rpos[lab])
+        left = Series._pd_new(left._pd_taken(lidx), index, left._pd_name)
+        right = Series._pd_new(right._pd_taken(ridx), index, right._pd_name)
         # (with fill_value, pandas' _combine_frame fills and calls the op on the arrays: numpy's // and % by zero)
         s = left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None)
         cols.append(s._pd_col)
-        index = s._pd_index
-    # (pandas' _align_frame gives the frame the rows' join, never the left one's own index in its place)
-    index = _rows_join(f._pd_index, g._pd_index, owner)
     return _frame(cols, labels, index)
 
 
 def unary(f, op):
     from . import _pd_arith as A
-    return _frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy())
+    return f._pd_keep_split(_frame([A.unary(c, op) for c in f._pd_cols], f._pd_columns.copy(), f._pd_index.copy()))
 
 
 # --- comparisons ---------------------------------------------------------------

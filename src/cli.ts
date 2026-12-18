@@ -16,7 +16,7 @@ import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
 import { nameTaken } from "./fs-write";
-import { initParser, compile, execModule, R, libDir, findModuleSource, markRunByDashM, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
+import { initParser, compile, execModule, R, libDir, findModuleSource, markRunByDashM, packageModuleNames, installPackageSet, coreBuildId, reservedNames, optionalPackageHint } from "./compile";
 import { prepareSet } from "./pkgcache";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
 import { installMagmaCompile } from "./magma-builtin";
@@ -187,6 +187,30 @@ function exitCode(c: any): number {
 // Run fn, reporting an uncaught exception as CPython does; returns the exit code.
 // (an uncaught KeyboardInterrupt: after its traceback the process ends by
 // SIGINT, as CPython's does, so a shell sees 130: endByInterrupt)
+// A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
+// exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
+// otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
+// asked), the status this runtime keeps (exc.code).  If the lookup raises, that kept status, as before: the runtime's
+// lookup doesn't yet model every case CPython's does (super().code, a descriptor-bound __getattribute__, #16428's
+// review), so a raise isn't taken as the program's own.  src/cli.ts, src/exit-status.ts and
+// src/notebook-session.ts (the cell's and the kernel's) each have this rule.
+function systemExitCode(exc: any): any {
+  let asked = false;
+  for (const c of R.typeOf(exc).$mro) {
+    if (c === R.T.SystemExit) break;
+    if (c.$dict.get("code") !== undefined || c.$dict.get("__getattribute__") !== undefined) {
+      asked = true;
+      break;
+    }
+  }
+  if (!asked) return exc.code;
+  try {
+    return R.getattr(exc, "code");
+  } catch {
+    return exc.code;
+  }
+}
+
 let keyboardInterrupt = false;
 // (brief: a KeyboardInterrupt as its name alone, as MATLAB's and Magma's prompts show it: their frames are the
 // translation's, not the user's)
@@ -196,9 +220,14 @@ function guarded(fn: () => void, brief = false): number | null {
     return null;
   } catch (e: any) {
     const exc = R.toPyExc(e);
-    if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) return exitCode(exc.code);
+    if (R.typeOf(exc).$mro.includes(R.T.SystemExit)) return exitCode(systemExitCode(exc));
     R.stdout.flush();
     R.stderr.write(brief && R.typeOf(exc).$mro.includes(R.T.KeyboardInterrupt) ? "KeyboardInterrupt\n" : R.formatException(exc));
+    // (a module of an optional package no set here provides: which one, and how to load it, after the traceback)
+    if (R.typeOf(exc).$mro.includes(R.T.ModuleNotFoundError)) {
+      const hint = optionalPackageHint(exc.name, "run with a package set that includes it (--pkgset ID|FILE, or SAGEBRUSH_PKGSET)");
+      if (hint !== null) R.stderr.write(hint);
+    }
     if (R.typeOf(exc).$mro.includes(R.T.KeyboardInterrupt)) {
       keyboardInterrupt = true;
       return 130;
