@@ -10,12 +10,21 @@ use sagebrush_modsym::{
     space::Space,
 };
 
+/// The tests' admission: every reservation is granted (the bindings reserve
+/// in the ledger).
+struct Free;
+impl sagebrush_modsym::hecke_q::Admit for Free {
+    fn admit(&mut self, _work: u64, _bytes: u64) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 pub fn dimensions(n: u64) {
     let eps = Character::trivial(n);
     let (_, g, c, _, plus) = exact::level_data(n);
     let total = 2 * g + c - 1;
     for (s, d) in [(0, total), (1, plus), (-1, total - plus)] {
-        let f = farey_space(n, s).unwrap();
+        let f = farey_space(n, s, &mut Free).unwrap();
         assert_eq!(f.dim as u64, d, "N={n} sign={s}");
         assert_eq!(
             f.dim,
@@ -26,7 +35,7 @@ pub fn dimensions(n: u64) {
 }
 
 pub fn polynomial(n: u64, s: i32, q: u64) {
-    let a = farey_hecke(n, s, q).unwrap();
+    let a = farey_hecke(n, s, q, &mut Free).unwrap();
     let want: Vec<BigInt> = if s == 1 && n % q != 0 {
         exact::exact_charpoly(n, q).unwrap().coeffs
     } else {
@@ -107,9 +116,9 @@ fn main() {
     for arg in args {
         let n = arg.parse().unwrap();
         let a = Instant::now();
-        let f = farey_space(n, 1).unwrap();
+        let f = farey_space(n, 1, &mut Free).unwrap();
         let b = Instant::now();
-        let h = farey_hecke(n, 1, 2).unwrap();
+        let h = farey_hecke(n, 1, 2, &mut Free).unwrap();
         let c = Instant::now();
         let old = Space::new(&Presentation::new(n), 67108859);
         let d = Instant::now();

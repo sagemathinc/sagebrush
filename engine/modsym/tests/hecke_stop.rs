@@ -67,8 +67,8 @@ impl Admit for Free {
 #[test]
 fn a_stop_charges_only_the_work_before_it() {
     // Farey traversal, sign folding, then the streamed Merel terms.
-    let space = || sagebrush_modsym::farey_space(91, -1).unwrap();
-    let hecke = || sagebrush_modsym::farey_hecke(91, -1, 7).unwrap();
+    let space = || sagebrush_modsym::farey_space(91, -1, &mut Free).unwrap();
+    let hecke = || sagebrush_modsym::farey_hecke(91, -1, 7, &mut Free).unwrap();
     let (_, construction) = whole(space);
     let (_, end) = whole(hecke);
     assert!(end > construction && construction > 1);

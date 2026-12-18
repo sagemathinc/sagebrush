@@ -10,29 +10,25 @@ use crate::{
     exact, general, linalg,
     p1::{gcd, P1List},
 };
+use crate::hecke_q::Admit;
 use sagebrush_interrupt::check;
-use sagebrush_ledger::{reserve, EngineError};
 use std::collections::VecDeque;
 
 #[derive(Debug)]
 pub enum Error {
     Invalid(String),
-    Memory(EngineError),
+    /// The caller's admission refused the bytes (the bindings reserve them
+    /// in the ledger; a refusal is their typed memory error).
+    Refused(String),
     Arithmetic,
     Invariant(&'static str),
-}
-
-impl From<EngineError> for Error {
-    fn from(e: EngineError) -> Self {
-        Self::Memory(e)
-    }
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Invalid(s) => f.write_str(s),
-            Self::Memory(e) => e.fmt(f),
+            Self::Refused(s) => f.write_str(s),
             Self::Arithmetic => f.write_str("Farey integer or address range exceeded"),
             Self::Invariant(s) => write!(f, "Farey presentation failed: {s}"),
         }
@@ -380,11 +376,14 @@ struct Paths {
     r: usize,
 }
 
-pub fn farey_space(n: u64, sign: i32) -> Result<Space, Error> {
-    Ok(farey_coordinates(n, sign)?.space)
+/// Each function takes the caller's admission (hecke_q::Admit): it admits
+/// the op's peak bytes so far before allocating them, and a later
+/// admission replaces an earlier one.
+pub fn farey_space(n: u64, sign: i32, admit: &mut dyn Admit) -> Result<Space, Error> {
+    Ok(farey_coordinates(n, sign, admit)?.space)
 }
 
-pub fn farey_coordinates(n: u64, sign: i32) -> Result<Coordinates, Error> {
+pub fn farey_coordinates(n: u64, sign: i32, admit: &mut dyn Admit) -> Result<Coordinates, Error> {
     check();
     crate::check_level(n).map_err(Error::Invalid)?;
     if !(-1..=1).contains(&sign) {
@@ -394,14 +393,14 @@ pub fn farey_coordinates(n: u64, sign: i32) -> Result<Coordinates, Error> {
     if n > u32::MAX as u64 {
         return Err(Error::Arithmetic);
     }
-    let mut held = reserve("Farey presentation", n * 384)?;
+    admit.admit(n, n * 384).map_err(Error::Refused)?;
     let (index, g, c, _, plus) = exact::level_data(n);
     if index >= u32::MAX as u64 || index * 384 > usize::MAX as u64 {
         return Err(Error::Arithmetic);
     }
     // Per dart: compact P1, three permutations, tree, lifts, queue,
     // DFS stack, generator map, paths and terms including Vec slack.
-    held.grow("Farey presentation", (index - n) * 384)?;
+    admit.admit(index, index * 384).map_err(Error::Refused)?;
     let p1 = P1List::new(n);
     let graph = Graph::new(&p1);
     for i in 0..p1.len() {
@@ -462,12 +461,14 @@ pub fn farey_coordinates(n: u64, sign: i32) -> Result<Coordinates, Error> {
 /// terms by Cauchy-Schwarz (d counts divisors). This is bounded by
 /// p(1+log p)^3 since d(k)^2 <= d_4(k). The other p+1 terms have c=0.
 /// For p<2^30 even the partial sums fit exactly in 53 bits.
-pub fn farey_hecke(n: u64, sign: i32, p: u64) -> Result<Vec<Vec<i64>>, Error> {
+pub fn farey_hecke(n: u64, sign: i32, p: u64, admit: &mut dyn Admit) -> Result<Vec<Vec<i64>>, Error> {
     linalg::check_hecke_prime(p).map_err(Error::Invalid)?;
-    let coords = farey_coordinates(n, sign)?;
+    let coords = farey_coordinates(n, sign, admit)?;
     let dim = coords.space.dim;
     let bytes = (dim as u64).saturating_mul(32 + 8 * dim as u64);
-    let _held = reserve("Farey Hecke matrix", bytes)?;
+    // The coordinates stay live: admit them and the matrix together.
+    let index = coords.p1.len() as u64;
+    admit.admit(index, index.saturating_mul(384).saturating_add(bytes)).map_err(Error::Refused)?;
     if bytes > usize::MAX as u64 {
         return Err(Error::Arithmetic);
     }

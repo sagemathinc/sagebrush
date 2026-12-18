@@ -1336,11 +1336,19 @@ fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
     }
 }
 
-fn farey_err(e: sagebrush_modsym::farey::Error) -> String {
-    if let sagebrush_modsym::farey::Error::Memory(sagebrush_ledger::EngineError::Memory(r)) = e {
-        REFUSED.with(|c| *c.borrow_mut() = Some(r));
-        return "Farey memory reservation was refused".into();
+/// The Farey ops' admission: their peak bytes reserved in the ledger and
+/// held until the op returns (op_reserve records a refusal for call's
+/// typed "memory" reply). A later admission replaces an earlier one.
+struct FareyAdmit(&'static str, Option<sagebrush_ledger::Reservation>);
+
+impl sagebrush_modsym::hecke_q::Admit for FareyAdmit {
+    fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+        self.1 = Some(op_reserve(self.0, bytes)?);
+        Ok(())
     }
+}
+
+fn farey_err(e: sagebrush_modsym::farey::Error) -> String {
     e.to_string()
 }
 
@@ -1933,16 +1941,16 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!({ "dim": sp.dimension(), "ell": sp.p, "zeta": sp.zeta, "charpoly": sp.hecke_charpoly(q)? }))
         }
         "farey_space" => {
-            let f = sagebrush_modsym::farey_space(level(v)?, sign(v)?).map_err(farey_err)?;
+            let f = sagebrush_modsym::farey_space(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
             Ok(json!({"dim":f.dim, "gens":f.gens, "t":f.t, "s":f.s, "r":f.r}))
         }
         "farey_coordinates" => {
-            let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?).map_err(farey_err)?;
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
             let _held = op_reserve("Farey coordinate reply", f.paths.len() as u64 * 512)?;
             Ok(json!({"basis":f.basis, "paths":f.paths, "terms":f.terms}))
         }
         "farey_hecke" => {
-            let h = sagebrush_modsym::farey_hecke(level(v)?, sign(v)?, u(v, "p")?).map_err(farey_err)?;
+            let h = sagebrush_modsym::farey_hecke(level(v)?, sign(v)?, u(v, "p")?, &mut FareyAdmit("Farey Hecke matrix", None)).map_err(farey_err)?;
             let d = h.len() as u64;
             let _held = op_reserve("Farey matrix reply", d.saturating_mul(64 + 80*d))?;
             let mut rows = Vec::with_capacity(h.len());

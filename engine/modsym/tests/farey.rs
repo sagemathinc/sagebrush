@@ -1,8 +1,17 @@
 use sagebrush_modsym::{farey_coordinates, farey_hecke, farey_space, linalg, p1::P1List};
 
+/// The tests' admission: every reservation is granted (the bindings reserve
+/// in the ledger).
+struct Free;
+impl sagebrush_modsym::hecke_q::Admit for Free {
+    fn admit(&mut self, _work: u64, _bytes: u64) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 fn row(n: u64, sign: i32) {
     let p = P1List::new(n);
-    let f = farey_coordinates(n, sign).unwrap_or_else(|e| panic!("{n} {sign} {e}"));
+    let f = farey_coordinates(n, sign, &mut Free).unwrap_or_else(|e| panic!("{n} {sign} {e}"));
     let expand = |i: usize| {
         let (a, b, m) = f.paths[i];
         let mut v = vec![0; f.space.dim];
@@ -44,7 +53,7 @@ fn paths() {
 }
 
 fn mat(n: u64, s: i32, q: u64) -> Vec<Vec<u64>> {
-    farey_hecke(n, s, q)
+    farey_hecke(n, s, q, &mut Free)
         .unwrap()
         .into_iter()
         .map(|r| r.into_iter().map(|x| x.rem_euclid(67108859) as u64).collect())
@@ -75,7 +84,7 @@ fn sage_rows() {
 fn commute() {
     for (n, q, p) in [(25, 5, 2), (27, 3, 5), (65, 13, 3), (91, 7, 2), (210, 2, 11)] {
         for s in [0, 1, -1] {
-            let (u, t) = (farey_hecke(n, s, q).unwrap(), farey_hecke(n, s, p).unwrap());
+            let (u, t) = (farey_hecke(n, s, q, &mut Free).unwrap(), farey_hecke(n, s, p, &mut Free).unwrap());
             for i in 0..u.len() {
                 for j in 0..u.len() {
                     let entry: i64 = (0..u.len()).map(|k| u[i][k] * t[k][j] - t[i][k] * u[k][j]).sum();
@@ -88,10 +97,10 @@ fn commute() {
 
 #[test]
 fn errors() {
-    assert!(farey_space(0, 1).is_err());
-    assert!(farey_space(7, 2).is_err());
-    assert!(farey_hecke(11, 1, 4).is_err());
-    assert!(farey_space(u64::MAX, 0).is_err());
+    assert!(farey_space(0, 1, &mut Free).is_err());
+    assert!(farey_space(7, 2, &mut Free).is_err());
+    assert!(farey_hecke(11, 1, 4, &mut Free).is_err());
+    assert!(farey_space(u64::MAX, 0, &mut Free).is_err());
 }
 
 #[path = "../examples/farey.rs"]
@@ -130,5 +139,23 @@ fn compact_tables_agree_with_normalization() {
                 }
             }
         }
+    }
+}
+
+/// A refused admission is the op's error, before its tables are allocated.
+#[test]
+fn refused_admission() {
+    struct Refuse;
+    impl sagebrush_modsym::hecke_q::Admit for Refuse {
+        fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+            Err(format!("{bytes} bytes refused"))
+        }
+    }
+    for e in [
+        farey_space(389, 1, &mut Refuse).err(),
+        farey_coordinates(5077, 0, &mut Refuse).map(|_| ()).err(),
+        farey_hecke(37, -1, 2, &mut Refuse).map(|_| ()).err(),
+    ] {
+        assert!(matches!(e, Some(sagebrush_modsym::farey::Error::Refused(_))), "{e:?}");
     }
 }
