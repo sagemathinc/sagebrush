@@ -43,6 +43,7 @@
   "test_fillna.py",
   "test_float32.py",
   "test_frame_arith.py",
+  "test_frame_columns_only.py",
   "test_get_dummies.py",
   "test_getitem.py",
   "test_groupby.py",
@@ -91,6 +92,8 @@
   "test_transpose_scalars.py",
   "test_unsupported.py",
   "test_value_counts.py",
+  "test_value_counts_divergences.py",
   "test_value_counts_flags.py",
+  "test_value_counts_objects.py",
   "test_zz_grader_probe.py"
 ]
