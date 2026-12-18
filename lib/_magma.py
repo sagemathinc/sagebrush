@@ -13782,9 +13782,9 @@ def _matrix_entries(m, n, ent, err, fits=None):
         return ent
     size = lambda r: r.size() if isinstance(r, MRange) else len(r)
     items = list(ent)
-    # A sequence of vectors has one element per row. Check its length
-    # before treating the vectors as lists of entries (Magma 2.18-5).
-    if items and all(isinstance(r, (_MVector, _MFFVec)) for r in items):
+    # With a supplied ring (fits), check the vector count before treating
+    # the vectors as lists of entries (Magma 2.18-5).
+    if fits is not None and items and all(isinstance(r, (_MVector, _MFFVec)) for r in items):
         if len(items) != m:
             raise err("Length of argument 4 is not %d" % m)
         if isinstance(items[0], _MFFVec):
@@ -13824,10 +13824,10 @@ def _matrix_fits(R, x):
 
 def Matrix(*args):
     R = None
-    # Integer and rational vectors are lists underneath, but only the
-    # one- and four-argument signatures take vector rows.
-    if len(args) in (2, 3) and isinstance(args[-1], MSeq) and args[-1] and all(isinstance(r, _MVector) for r in args[-1]):
-        raise _bad_types("Matrix", args)
+    # Vector rows need both dimensions unless all three parameters are inferred.
+    if len(args) == 2 or (len(args) == 3 and _is_ring(args[0])):
+        if isinstance(args[-1], MSeq) and args[-1] and all(isinstance(r, _MVector) for r in args[-1]):
+            raise _bad_types("Matrix", args)
     if len(args) == 1 and isinstance(args[0], MSeq) and args[0] and isinstance(args[0][0], _MFFVec):
         return _ffm_matrix(args[0][0].F, ([r.v for r in args[0]],))
     if args and isinstance(args[0], _MFinField):
@@ -13850,6 +13850,12 @@ def Matrix(*args):
             # (rows and columns bounded too: a matrix with no columns has no
             # entries but still a row for each, HARD-DE1-1)
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        if R is None and isinstance(ent, MSeq) and ent:
+            if isinstance(ent[0], _MFFVec):
+                return _ffm_matrix(ent[0].F, (m, n, [r.v for r in ent]))
+            if isinstance(ent[0], _MVector):
+                # Even integral entries can be rows over the rationals.
+                base = ent[0]._base
         ent = _matrix_entries(m, n, ent, err, None if R is None else (lambda x: _matrix_fits(R, x)))
         k = size(ent)
         if k == 0:
@@ -14734,8 +14740,10 @@ def _ff_matrix_sig(args):
         return None
     if len(args) == 1:
         return True
-    if len(args) in (2, 3):
+    if len(args) == 2:
         return False
+    if len(args) == 3:
+        return _int(args[0]) and _int(args[1])
     if len(args) == 4 and isinstance(args[0], _MFinField) and all(_int(k) for k in args[1:-1]):
         return True
     return None
