@@ -146,10 +146,35 @@ for (const [name, body] of Object.entries(CASES)) {
   check(F("\\nicefrac[\\mathbb]{R}{Z}") === "{{}^{\\mathbb{R}}\\!/{}_{\\mathbb{Z}}}", "fix(): \\nicefrac[\\mathbb]{R}{Z}: the font on both", F("\\nicefrac[\\mathbb]{R}{Z}"));
   // (PR 3: a tabular in a formula as an array of text cells)
   const T = (x) => mathfix.fix(x);
-  check(T("\\begin{tabular}{|c|c|} \\hline a & $x$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\end{tabular}") === "\\begin{array}{|c|c|}\\hline \\text{a} & \\text{$x$} \\\\ \\hline \\text{both}\\end{array}", "fix(): a tabular in a formula: an array, each cell \\text, \\hline kept, \\multicolumn's text, the empty last row dropped", T("\\begin{tabular}{|c|c|} \\hline a & $x$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\end{tabular}"));
-  check(T("\\begin{tabular}{lp{2cm}} \\toprule A & {a & b} \\\\ \\midrule \\multirow{2}{*}{m} & y \\\\ \\bottomrule \\end{tabular}") === "\\begin{array}{ll}\\hline \\text{A} & \\text{{a \\& b}} \\\\ \\hline \\text{m} & \\text{y} \\\\ \\hline \\end{array}", "fix(): p{w} as l, booktabs' rules as \\hline, \\multirow's text, an & inside braces not a cell break", T("\\begin{tabular}{lp{2cm}} \\toprule A & {a & b} \\\\ \\midrule \\multirow{2}{*}{m} & y \\\\ \\bottomrule \\end{tabular}"));
-  check(T("\\begin{tabularx}{\\textwidth}{lX} a & b \\end{tabularx}") === "\\begin{array}{ll}\\text{a} & \\text{b}\\end{array}" && T("\\begin{tabular}{c|c} a & b \\\\ \\cline{1-2} c & d \\end{tabular}") === "\\begin{array}{c|c}\\text{a} & \\text{b} \\\\ \\text{c} & \\text{d}\\end{array}", "fix(): tabularx (its width read, X as l); \\cline none (KaTeX has no partial rule)", [T("\\begin{tabularx}{\\textwidth}{lX} a & b \\end{tabularx}")]);
-  check(T("\\begin{tabular}{c} \\begin{tabular}{c} x \\end{tabular} \\end{tabular}") === "\\begin{array}{c}\\begin{array}{c}\\text{x}\\end{array}\\end{array}", "fix(): a tabular in a tabular: the inner first, then the outer with it as math", T("\\begin{tabular}{c} \\begin{tabular}{c} x \\end{tabular} \\end{tabular}"));
+  const tab = [
+    ["\\begin{tabular}{|c|c|} \\hline a & $x$ \\\\ \\hline \\multicolumn{2}{c}{both} \\\\ \\end{tabular}", "\\begin{array}{|c|c|}\\hline \\text{a} & \\text{$x$} \\\\ \\hline \\text{both} & \\end{array}"],
+    ["\\begin{tabular}{lp{2cm}} \\toprule A & {a \\& b} \\\\ \\midrule \\multirow{2}{*}{m} & y \\\\ \\bottomrule \\end{tabular}", "\\begin{array}{ll}\\hline \\text{A} & \\text{{a \\& b}} \\\\ \\hline \\text{m} & \\text{y} \\\\ \\hline \\end{array}"],
+    ["\\begin{tabularx}{\\textwidth}{lX} a & b \\end{tabularx}", "\\begin{array}{ll}\\text{a} & \\text{b}\\end{array}"],
+    // (Codex on #18181, round 1)
+    ["\\begin{tabular}{ccc}Q1&Q2&Total\\\\\\multicolumn{2}{c}{Pending}&42\\end{tabular}", "\\begin{array}{ccc}\\text{Q1} & \\text{Q2} & \\text{Total} \\\\ \\text{Pending} &  & \\text{42}\\end{array}"],
+    ["\\begin{tabular}{c}$\\begin{matrix}1&2\\\\3&4\\end{matrix}$\\end{tabular}", "\\begin{array}{c}\\text{$\\begin{matrix}1&2\\\\3&4\\end{matrix}$}\\end{array}"],
+    ["\\begin{tabular}{c}see $x$ \\begin{tabular}{c}A\\\\B\\end{tabular}\\end{tabular}", "\\begin{array}{c}\\text{see $x$ $\\begin{array}{c}\\text{A} \\\\ \\text{B}\\end{array}$}\\end{array}"],
+    ["\\text{\\begin{tabular}{c}one\\\\two\\end{tabular}}", "\\text{$\\begin{array}{c}\\text{one} \\\\ \\text{two}\\end{array}$}"],
+    ["\\begin{tabular}{c}one\\\\*[2pt]two\\end{tabular}", "\\begin{array}{c}\\text{one} \\\\ \\text{two}\\end{array}"],
+    ["\\begin{tabular}{cc}A&B\\\\ \\cline{1-2}C&D\\end{tabular}", "\\begin{array}{cc}\\text{A} & \\text{B} \\\\ \\text{C} & \\text{D}\\end{array}"],
+    ["\\begin{tabular}{c} \\toprule[1pt]Hello\\\\\\bottomrule\\end{tabular}", "\\begin{array}{c}\\hline \\text{Hello} \\\\ \\hline \\end{array}"],
+    ["\\begin{tabular}{cc}a&b\\\\\\cmidrule(l{2pt}r{2pt}){1-2}c&d\\end{tabular}", "\\begin{array}{cc}\\text{a} & \\text{b} \\\\ \\text{c} & \\text{d}\\end{array}"],
+    ["\\begin{tabular}{c}A\\\\\\addlinespace[4pt]\\midrule B\\end{tabular}", "\\begin{array}{c}\\text{A} \\\\ \\hline \\text{B}\\end{array}"],
+    ["\\begin{tabular}{c}\\hline [two words] last\\end{tabular}", "\\begin{array}{c}\\hline \\text{[two words] last}\\end{array}"],
+    ["\\begin{tabular}{cc}\\multicolumn{2}{p{2cm}}{Total}\\end{tabular}", "\\begin{array}{cc}\\text{Total} & \\end{array}"],
+    ["\\begin{tabular}{cc}\\multirow{2}{*}{\\textbf{\\textit{Total}}}&A\\\\&B\\end{tabular}", "\\begin{array}{cc}\\text{\\textbf{\\textit{Total}}} & \\text{A} \\\\  & \\text{B}\\end{array}"],
+    ["\\begin{tabular}c one\\\\two\\end{tabular}", "\\begin{array}{c}\\text{one} \\\\ \\text{two}\\end{array}"],
+    // (round 1's backlog: \tabularnewline, \extracolsep, \multirow[pos])
+    ["\\begin{tabular}{c}first\\tabularnewline second\\end{tabular}", "\\begin{array}{c}\\text{first} \\\\ \\text{second}\\end{array}"],
+    ["\\begin{tabular*}{5cm}{@{\\extracolsep{\\fill}}ll}X&Y\\end{tabular*}", "\\begin{array}{ll}\\text{X} & \\text{Y}\\end{array}"],
+    ["\\begin{tabular}{cc}\\multirow[t]{2}{*}{Foo}&A\\\\&B\\end{tabular}", "\\begin{array}{cc}\\text{Foo} & \\text{A} \\\\  & \\text{B}\\end{array}"],
+  ];
+  const tbad = tab.filter(([a, b]) => T(a) !== b).map(([a, b]) => [a, T(a), b]);
+  check(!tbad.length, "fix(): a tabular in a formula as an array of text cells: spans keep their columns, nested matrices and tabulars, text arguments, row-break options, rules with their arguments, unbraced specifications", tbad);
+  const drawn = tab.filter(([a]) => { try { katex.renderToString(T(a), { throwOnError: true, displayMode: true, macros: { ...mathfix.MACROS } }); return false; } catch { return true; } }).map(([a]) => a);
+  check(!drawn.length, "each of those KaTeX draws", drawn);
+  // (a & inside braces is invalid TeX (Missing } inserted): left to KaTeX's error, not drawn as if valid)
+  check(T("\\begin{tabular}{c}{a & b}\\end{tabular}") === "\\begin{array}{c}\\text{{a & b}}\\end{array}", "fix(): an & inside braces in a cell is not escaped (TeX Live stops on it too)", T("\\begin{tabular}{c}{a & b}\\end{tabular}"));
   check(declaresMath("\\begin{tabular}{cc}"), "declaresMath: a tabular fetches the chunk early (it may be in a formula)", 0);
   check(F("\\textsc{if \\ensuremath{x^2}}") === "\\textsc{if $x^2$}", "fix(): \\textsc's argument is text: an \\ensuremath in it made $...$", F("\\textsc{if \\ensuremath{x^2}}"));
   check(declaresMath("$\\dv{f}{x}$") && declaresMath("\\textsc{a}") && declaresMath("$\\nicefrac{1}{2}$"), "declaresMath: the physics package's commands, \\textsc and \\nicefrac fetch the chunk early", 0);
