@@ -1,0 +1,48 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== ts-keys date-strings
+('float64', [1.0, None])
+== ts-keys date-strings all
+('int64', [2, 1])
+== ts-keys date-strings none
+('float64', [None, None])
+== ts-keys timestamps
+('float64', [2.0, None])
+== ts-keys dates
+('int64', [2])
+== ts-keys float-values
+('float64', [None, None])
+== ts-keys str-values
+('str', ['a', None])
+== ts-keys dtype float
+('float64', [1.0, None])
+== str-keys timestamps
+('float64', [None])
+== str-keys
+('float64', [2.0, None, 1.0])
+== str-keys bool-values
+('object', [False, None])
+== int-keys float-labels
+('float64', [10.0, None])
+== nan-key
+('float64', [1.0, 2.0, None])
+== none-key
+('int64', [1, 2])
+== empty dict
+('float64', [None, None])

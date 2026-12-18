@@ -1,0 +1,30 @@
+== ts-keys date-strings
+('float64', [1.0, None])
+== ts-keys date-strings all
+('int64', [2, 1])
+== ts-keys date-strings none
+('float64', [None, None])
+== ts-keys timestamps
+('float64', [2.0, None])
+== ts-keys dates
+('int64', [2])
+== ts-keys float-values
+('float64', [None, None])
+== ts-keys str-values
+('str', ['a', None])
+== ts-keys dtype float
+('float64', [1.0, None])
+== str-keys timestamps
+('float64', [None])
+== str-keys
+('float64', [2.0, None, 1.0])
+== str-keys bool-values
+('object', [False, None])
+== int-keys float-labels
+('float64', [10.0, None])
+== nan-key
+('float64', [1.0, 2.0, None])
+== none-key
+('int64', [1, 2])
+== empty dict
+('float64', [None, None])

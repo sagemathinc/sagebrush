@@ -168,10 +168,14 @@ class Series(object):
                 # dtype's way, so bool becomes object and int64 float64)
                 idx = ensure_index(index)
                 col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
+            elif keys:
+                # (pandas makes the dict a Series on its keys, then reindexes it on index: each label found as its
+                # get_indexer finds it, a string label parsed as a date against Timestamp keys)
+                idx = ensure_index(index)
+                col = aligned(Series._pd_new(column_from(list(data.values()), dtype), Index(keys)), idx)._pd_col
             else:
                 idx = ensure_index(index)
-                vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
-                col = column_from(vals, dtype)
+                col = column_from([float("nan")] * len(idx), dtype)
             if dtype is None:
                 # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
                 refuse_complex(list(data.values()))
