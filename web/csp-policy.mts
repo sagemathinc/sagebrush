@@ -82,6 +82,31 @@ export function ghPolicy(policy: string): string {
   }).join("; ");
 }
 
+// The examples gallery's static pages (/examples/, web/build-examples.ts): data, never code. A page is HTML, its
+// pictures data: URLs, and KaTeX's stylesheet and fonts from this site; no script-src, so default-src 'none' refuses
+// every script (its JSON-LD is a data block, never run), and the early-alpha notice is static markup. Sandboxed by
+// the policy itself: an opaque origin, opened by itself or framed, so the site's storage and cookies are never its;
+// no popups or forms. Its one allow- token, allow-downloads, is the page's Download (ZIP) link, which Chrome
+// otherwise refuses ("Download is disallowed"); no other example route has one.
+// 'self' is still the site in a sandboxed page (Chrome loads KaTeX by it there: web/examples/test-examples-preview.mjs);
+// a source with a path needs a host, which would tie the policy to one (web/dist is served from others). KaTeX's
+// fonts are fetched with CORS from origin null: web/_headers gives /katex/* Access-Control-Allow-Origin.
+const EXAMPLES_DATA = ["default-src 'none'", "img-src data:", "style-src 'unsafe-inline' 'self'", "font-src data: 'self'"];
+export function examplesPolicy(): string {
+  return ["sandbox allow-downloads", ...EXAMPLES_DATA, "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'"].join("; ");
+}
+// The gallery's other files (its catalog, an example's files.json and ZIP), where no rule of a page reaches them:
+// never a document, so nothing at all.
+export function examplesFilePolicy(): string {
+  return "sandbox; default-src 'none'";
+}
+// A LaTeX document's page (/examples/latex/<slug>/): the same, but not sandboxed, as it frames its rendered document
+// (preview.html, in an <iframe sandbox=""> and sandboxed by examplesPolicy too), which allows only a frame of the site
+// (frame-ancestors 'self': an opaque-origin parent is refused). Still no script-src: nothing runs at the site's origin.
+export function examplesDocumentPolicy(): string {
+  return [...EXAMPLES_DATA, "frame-src 'self'", "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'"].join("; ");
+}
+
 // The X-Frame-Options a policy's frame-ancestors means, for browsers without
 // frame-ancestors: DENY for 'none', SAMEORIGIN for 'self', and none for any
 // other (the embeddable frame's *), whose header would forbid what it allows.
