@@ -29,6 +29,7 @@ const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiti
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
 const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
 const outs = "sagebrush.notebook.cells().map((c) => c.out.textContent)";
+const MODE = process.env.SB_MODE === "cpython" ? "cpython" : "python";
 const CELLS = [
   "from ipywidgets import IntSlider, Button, VBox, Dropdown, interactive_output\nn = IntSlider(5, 1, 10, description='n')\nn",
   "clicks = []\nb = Button(description='Go')\nb.on_click(lambda w: (clicks.append(1), print('clicked', len(clicks))))\nd = Dropdown(options=['a', 'b'], description='d')\nseen = []\nd.observe(lambda ch: seen.append(ch['new']), names='value')\nout = interactive_output(lambda n, d: print('f', n, d), {'n': n, 'd': d})\nVBox([n, d, b])",
@@ -43,9 +44,9 @@ const CELLS = [
   "from ipywidgets import Button\ncb = Button(description='Make')\ndef mk(_):\n    a = IntProgress()\n    display(a)\n    a.value = 25\n    print(a.value)\ncb.on_click(mk)\ncb",
 ];
 try {
-  await send("Page.navigate", { url: base });
+  await send("Page.navigate", { url: MODE === "cpython" ? base + "?fallback-runtimes&reactive=0" : base });
   await until("window.sagebrush && document.querySelector('#status').textContent.startsWith('ready')");
-  await ev(`(() => { sagebrush.notebook.replace({ mode: "python", cells: ${JSON.stringify(CELLS.map((code, i) => ({ id: "w" + i, code })))} }); return true; })()`);
+  await ev(`(() => { sagebrush.notebook.replace({ mode: "${MODE}", cells: ${JSON.stringify(CELLS.map((code, i) => ({ id: "w" + i, code })))} }); return true; })()`);
   await sleep(500);
   await ev("(async () => { const nb = sagebrush.notebook; for (const c of nb.cells().slice(0, 2)) await nb.run(c); return true; })()");
   const c0 = await ev("(() => { const o = sagebrush.notebook.cells()[0].out; return { sliders: o.querySelectorAll('.interact input[type=range]').length, label: o.querySelector('.interact label')?.textContent, text: o.textContent }; })()");
@@ -86,6 +87,122 @@ try {
   // (a progress bar is shown only: a move of another control in its group never takes its value from the page)
   const pv = await ev("(async () => { const nb = sagebrush.notebook; const o = nb.cells()[4].out; return o.querySelector('.interact').dataset.key; })()");
   ok(typeof pv === "string", "the progress bar's interact is registered");
+  if (MODE === "cpython") {
+    // IPython 9.12.0, ipywidgets 8.1.8. Check the rendered outputs across moves, including
+    // what is *outside* the interact. Stop, automatic reader reruns and redraw limits are notebook contracts.
+    const J = JSON.stringify;
+    const run = async (...codes) => ev(`(async () => {
+      const nb = sagebrush.notebook;
+      nb.load({ mode: "cpython", cells: ${J(codes.map((code, i) => ({ id: "cw" + i, code })))} });
+      for (const c of nb.cells()) await nb.run(c);
+      return nb.cells().map(c => c.out.textContent.trim());
+    })()`);
+    const cell = "sagebrush.notebook.cells()[0].out";
+    const move = (n) => ev(`(async () => {
+      await sagebrush.notebook.setInteract(${cell}.querySelector('.interact').dataset.key, { n: ${n} });
+      return ${cell}.textContent;
+    })()`);
+    await ev("sagebrush.notebook.setReactive(false); 1");
+    const [kw] = await run(`display({'text/html':'<b>raw</b>'}, raw=True)
+display('ok', include=['text/plain'])
+handle = display('hi', display_id=True)
+print(type(handle).__name__, bool(handle.display_id))`);
+    ok(kw.replace(/\s/g, "") === "raw'ok''hi'DisplayHandleTrue" && await ev(`${cell}.querySelector('b')?.textContent === 'raw'`), "CPython 2: raw HTML, include and display handle: " + kw);
+    const [optional] = await run(`from IPython.display import display, HTML, clear_output, Image
+class Row(dict):
+    __getattr__ = dict.__getitem__
+class B:
+    _ipython_display_ = None
+    def __repr__(self): return 'B'
+class C(B):
+    def _ipython_display_(self): raise NotImplementedError()
+display(B(), C())
+Row(x=1)`);
+    ok(optional.replace(/\s/g, "") === "BB{'x':1}", "CPython 3: optional display hooks fall back to plain text: " + optional);
+    const [ordered, cleared] = await run("print('before',end='')\ndisplay(HTML('<b>middle</b>'))\nprint('after')", "print('gone',end='')\nclear_output()\nprint('kept')");
+    ok(ordered === "beforemiddleafter" && cleared === "kept", "CPython 4: partial text ordered across display and clear: " + J([ordered, cleared]));
+    const [plain] = await run("class A:\n    def __repr__(self): return 'A'\n    def _repr_json_(self): return {'x':float('nan')}\ndisplay(A())\nA()");
+    ok(plain.replace(/\s/g, "") === "AA", "CPython 11: nonfinite JSON keeps both plain outputs: " + plain);
+    const [keep, replace] = await run("display('keep')\nclear_output(wait=True)", "display('old')\nclear_output(wait=True)\nprint('new',end='')");
+    ok(keep === "'keep'" && replace === "new", "CPython 12: wait keeps output until replacement: " + J([keep, replace]));
+    await run(`import base64
+class M:
+    def _repr_mimebundle_(self, include, exclude):
+        return {'text/html':'<b>bundle</b>'} if include is None and exclude is None else {}
+display(M())
+Image(data=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), format='png', width=20)`);
+    const rich = await ev(`[${cell}.querySelector('b')?.textContent, ${cell}.querySelector('img')?.width]`);
+    ok(J(rich) === '["bundle",20]', "CPython 10: bundle arguments and image width: " + J(rich));
+    await run("import ipywidgets as w\n@w.interact(n=(1,10))\ndef sq(n=3): return n*n\nw.ColorPicker(value='#00ff00')");
+    const result = () => ev(`${cell}.querySelector('.iout')?.textContent.trim()`);
+    const nine = await result();
+    await move(7);
+    const fortyNine = await result(), color = await ev(`${cell}.querySelector('input[type=color]')?.value`);
+    ok(nine === "9" && fortyNine === "49" && color === "#00ff00", "CPython 1: interact return and ColorPicker: " + J([nine, fortyNine, color]));
+    await run("@w.interact(n=(1,10))\ndef partial(n=3): print(n,end='!')");
+    const partial = await move(7);
+    const [initial] = await run("@w.interact(n=(1,10))\ndef outer(n=3):\n    print(n,end='!')\n    display(w.IntSlider())\n    print('after',n)");
+    const nested = await move(7);
+    ok(partial.endsWith("7!") && !partial.includes("3!") && /3!.*after 3/s.test(initial) && /7!.*after 7/s.test(nested) && !/3!|after 3/.test(nested) && await ev(`${cell}.querySelectorAll('.iout .interact').length === 1`), "CPython 8: nested displays and partial lines replaced: " + J(nested));
+    await run("import matplotlib.pyplot as plt\n@w.interact(n=(1,10))\ndef chart(n=1):\n    plt.plot([0,1],[0,n])");
+    const image = () => ev(`${cell}.querySelector('.iout img')?.src`);
+    const first = await image();
+    await move(3);
+    const second = await image();
+    ok(first && second && first !== second && await ev(`${cell}.querySelectorAll('img').length === 1`), "CPython 9: one updated plot in the interact");
+    const [, notice] = await run("box = w.Textarea(value='old')\nbox", "box.value = 'x'*300000\nprint(len(box.value))");
+    ok(/256 KiB/.test(notice) && /300000/.test(notice) && await ev(`${cell}.querySelector('textarea')?.value === 'old'`), "CPython 13: oversized redraw retains old view: " + notice);
+    await run("history=[]\n@w.interact(n=(1,10))\ndef spin(n=1):\n    history.append(n)\n    print(n)\n    while n == 2: pass", "print(history)");
+    await ev(`(() => { const nb = sagebrush.notebook, key = ${cell}.querySelector('.interact').dataset.key;
+      window.spinDone = nb.setInteract(key, { n: 2 }); return 1; })()`);
+    await until(`${cell}.querySelector('.iout').textContent.trim() === '2'`);
+    const stopped = await ev(`(async () => {
+      const nb = sagebrush.notebook, key = ${cell}.querySelector('.interact').dataset.key;
+      const queued = nb.setInteract(key, { n: 3 });
+      nb.interrupt();
+      await Promise.all([spinDone, queued]);
+      await nb.run(nb.cells()[1]);
+      return nb.cells()[1].out.textContent.trim();
+    })()`);
+    ok(stopped === "[1, 2]" && /KeyboardInterrupt/.test(await result()), "CPython 5: Stop cancels the pending move: " + stopped);
+    await ev("sagebrush.notebook.setReactive(true); 1");
+    await run("import ipywidgets as w\na=w.IntSlider(1)\nb=w.IntSlider(2)\na.observe(lambda c: print(a.value),names='value')\ndisplay(a,b)", "print(a.value)", "print(b.value)");
+    const unchanged = await ev(`(async () => {
+      const nb = sagebrush.notebook, reader = nb.cells()[1];
+      const before = reader.out.firstChild;
+      await nb.setInteract(nb.cells()[0].out.querySelectorAll('.interact')[1].dataset.key, { _w0: 8 });
+      for (let i = 0; i < 100 && nb.cells()[2].out.textContent.trim() !== "8"; i++) await new Promise(r => setTimeout(r, 50));
+      return [!!before && reader.out.firstChild === before, reader.out.textContent.trim(), nb.cells()[2].out.textContent.trim()];
+    })()`);
+    ok(J(unchanged) === '[true,"1","8"]', "CPython 7: moving b reruns only its reader: " + J(unchanged));
+    // ipywidgets 8.1.8 values. Put a's reader last so its new output also tells us when
+    // to check that an unchanged b kept its original output node.
+    const readers = async (label, setup, expected, { interact = false, initialB = 2 } = {}) => {
+      const initial = await run("import ipywidgets as w\na=w.IntSlider(1)\nb=w.IntSlider(2)\nc=w.IntSlider(3)\n" +
+        setup + (interact ? "" : "\ndisplay(a,b,c)"), "print(b.value)", "print(c.value)", "print(a.value)");
+      const after = await ev(`(async () => {
+        const nb = sagebrush.notebook, [owner, b, c, a] = nb.cells();
+        const readers = [a, b, c], old = readers.map(r => r.out.firstChild);
+        await nb.setInteract(owner.out.querySelector('.interact').dataset.key, ${interact ? "{ n: 7 }" : "{ _w0: 7 }"});
+        for (let i = 0; i < 100 && a.out.textContent.trim() !== "7"; i++) await new Promise(r => setTimeout(r, 50));
+        return readers.map((r, i) => [r.out.textContent.trim(), r.out.firstChild !== old[i]]);
+      })()`);
+      const before = [initial[3], initial[1], initial[2]];
+      ok(J(before) === J(["1", String(initialB), "3"]) && J(after) === J(expected.map((v, i) => [String(v), String(v) !== before[i]])),
+        "CPython readers " + label + ": " + J({ before, after }));
+    };
+    const twice = "a.observe(lambda change: setattr(b, 'value', 2*change['new']), names='value')";
+    const next = "b.observe(lambda change: setattr(c, 'value', change['new']+1), names='value')";
+    await readers("observer", twice, [7, 14, 3]);
+    await readers("observer chain", twice + "\n" + next, [7, 14, 15]);
+    await readers("same value", "a.observe(lambda change: setattr(b, 'value', b.value), names='value')", [7, 2, 3]);
+    await readers("restored value", "a.observe(lambda change: (setattr(b, 'value', 5), setattr(b, 'value', 2)), names='value')", [7, 2, 3]);
+    await readers("selection", "b=w.Dropdown(options=[2,14])\na.observe(lambda change: setattr(b, 'index', 1), names='value')", [7, 14, 3]);
+    await readers("interact chain", next + "\n@w.interact(n=a)\ndef update(n): b.value = 2*n", [7, 14, 15], { interact: true });
+    for (const kind of ["link", "dlink", "jslink"]) {
+      await readers(kind, `binding = w.${kind}((a, 'value'), (b, 'value'))`, [7, 7, 3], { initialB: kind === "jslink" ? 2 : 1 });
+    }
+  }
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

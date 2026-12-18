@@ -73,14 +73,13 @@ import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
-import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
+import { DISPLAY_ENVELOPE, displayCost, UPDATE_MAX_BYTES } from "./output-cost";
 import { startLimits, type LimitsText } from "./limits";
 import { modeOfFlags } from "./modes";
 import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
 
 // (a widget's redraw, lib/ipywidgets' update: at most this large (a control's description, not output), and each
 //  widget's sent at most this often while a run goes on, its latest at the run's end)
-const UPDATE_MAX_BYTES = 256 * 1024;
 const UPDATE_EVERY_MS = 30;
 
 // __pyjs_compile_magma__: Magma for one Python driver, the LaTeX editor's Run (src/magma-builtin.ts)
