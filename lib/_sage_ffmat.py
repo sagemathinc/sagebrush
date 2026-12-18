@@ -375,7 +375,7 @@ def _admitted_rows(base, rows, ncols=None, loose=False, structural=True):
             base, cap, limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), None, limit // _HEAP_SHARE)
     out, used = [], 0
     for r in iter(rows):
-        if loose and not (isinstance(r, (list, tuple)) or (hasattr(r, "__iter__") and not isinstance(r, str)) or type(r).__name__ in ("Vector", "FFVector")):
+        if loose and not (isinstance(r, (list, tuple)) or (hasattr(r, "__iter__") and not isinstance(r, str) and not getattr(r, "_sb_ring_element", False)) or type(r).__name__ in ("Vector", "FFVector")):
             r = [r]
         elif isinstance(r, str):
             raise TypeError("a row of a matrix must be a list, not a string")
@@ -3379,7 +3379,7 @@ def matrix(base, *args, **kwds):
     n = _dim(args[1], "columns") if len(args) > 1 and not isinstance(args[1], (list, tuple, range)) else m
     m, n = _dimensions(m, n)
     entries = args[2] if len(args) > 2 else (args[1] if len(args) == 2 and isinstance(args[1], (list, tuple, range)) else 0)
-    if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)):
+    if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)) and not getattr(entries, "_sb_ring_element", False):
         rows = _matrix_data(entries, m, n, lambda r, c: _admit_size(base, r, c))
         return FFMatrix(base, rows, n)
     if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):

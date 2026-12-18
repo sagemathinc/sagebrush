@@ -27,7 +27,7 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
   resource: (path: string) => string | null;
@@ -651,6 +651,13 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
+  // TypeError for anything else)
+  m._sagebrush_member_none = builtin((d: any) => {
+    if (!(d instanceof Ty.PyMember)) raise(T.TypeError, "_sagebrush_member_none() argument must be a member_descriptor");
+    d.noneUnset = true;
+    return d;
+  }, "_sagebrush_member_none");
   m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;
@@ -2047,6 +2054,41 @@ newBuiltinModule("_pyjs_types", (m) => {
     (tp as any).$tpName = name;
     return null;
   }, "c_name");
+  // (CPython's Py_TPFLAGS_SEQUENCE / MAPPING for a class, as ABCMeta sets them: 32 a sequence, 64 a mapping, for match
+  // statements; recursive marks its subclasses too, as _abc's set_collection_flag_recursive, skipping an immutable
+  // (builtin) type and one already marked the same, a class marked the other way switched)
+  m.set_collection_flag = builtin((tp: any, flag: any, recursive: any = false) => {
+    if (!isType(tp)) raise(T.TypeError, "set_collection_flag(type, flag)");
+    const f = Number(flag) === 32 ? "seq" : Number(flag) === 64 ? "map" : null;
+    const mark = (c: any) => {
+      if ((c.$ctor === null && c.$module === "builtins") || c.$collFlag === f) return;
+      c.$collFlag = f;
+      if (O.truth(recursive)) for (const s of c.$subclasses) mark(s);
+    };
+    if (f !== null) {
+      if (O.truth(recursive)) mark(tp);
+      else (tp as any).$collFlag = f;
+    }
+    return null;
+  }, "set_collection_flag");
+  // (whether a class is abstract, CPython's Py_TPFLAGS_IS_ABSTRACT: set by the truth its __abstractmethods__ had when
+  // assigned, for inspect.isabstract)
+  m.is_abstract = builtin((tp: any) => isType(tp) && (tp as any).$abstract === true, "is_abstract");
+  // (a class's mark, 32 or 64, its own or taken from its MRO when made (object.ts's finishType), else 0)
+  m.collection_flag = builtin((tp: any) => (isType(tp) ? ((tp as any).$collFlag === "seq" ? 32 : (tp as any).$collFlag === "map" ? 64 : 0) : 0), "collection_flag");
+  // (a type's tp_name, as CPython's messages name it: c_name's, else a class statement's name, else a builtin
+  // type's module and name, as a static C type's, unless its module is builtins)
+  m.tp_name = builtin((t: any) => {
+    if (!isType(t)) raise(T.TypeError, "tp_name(type)");
+    const tp: any = t;
+    return tp.$tpName ?? (tp.$heap === true || tp.$module === "builtins" ? tp.$name : `${tp.$module}.${tp.$name}`);
+  }, "tp_name");
+  // (a lib class standing for a C type without Py_TPFLAGS_BASETYPE: no class may have it as a base, object.ts)
+  m.final = builtin((tp: any) => {
+    if (!isType(tp)) raise(T.TypeError, "final(type)");
+    (tp as any).$final = true;
+    return tp;
+  }, "final");
   // (found, value): (False, None) when no class in the MRO has it
   m.lookup = builtin((tp: any, name: any) => {
     if (typeof name !== "string" || !isType(tp)) raise(T.TypeError, "lookup(type, str)");
@@ -2063,10 +2105,11 @@ newBuiltinModule("_pyjs_types", (m) => {
     return f;
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
-  // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
-  m.as_builtin = builtin((f: any, module: any) => {
+  // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are;
+  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s)
+  m.as_builtin = builtin((f: any, module: any, textSig: any = null) => {
     standsForC(f);
-    return asBuiltin(f, module);
+    return asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
   }, "as_builtin");
 });
 

@@ -827,6 +827,8 @@ class Series:
         (True, True, True)
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
     __slots__ = ("_R", "_v", "_c", "_prec")
 
     def __init__(self, R, v, c, prec):
@@ -949,6 +951,27 @@ class Series:
         if not self._c:
             return _sa().Integer(-1)
         return _sa().Integer(self._v + len(self._c) - 1)
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the precision is 0).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; list(1 + 2*t + t^3 + O(t^5))
+            [1, 2, 0, 1]
+
+        A deliberate divergence (a coordinator ruling): equal series give
+        equal lists, the coefficients up to the last nonzero one. Sage 10.10
+        lists a p-adic series' explicit trailing zeros, so its two equal
+        series below give [1 + O(3^5), 0, 0] and 0 in each is True::
+
+            sage: R.<t> = PowerSeriesRing(Qp(3, 5))  # sagebrush only
+            sage: [(list(f), 0 in f) for f in (R([1, 0, 0]), (1 + t^3).add_bigoh(3))]  # sagebrush only
+            [([1 + O(3^5)], False), ([1 + O(3^5)], False)]
+        """
+        start = self._v if (self._R._laurent or self._v < 0) and self._c else 0
+        return (self[start + k] for k in range(len(self.list())))
 
     def list(self):
         """The coefficients from x^0 (power series) or x^valuation.

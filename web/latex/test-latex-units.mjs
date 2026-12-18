@@ -867,6 +867,41 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const hw = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\cite{a}\n\\begin{thebibliography}{abcd999}\n\\bibitem{a} A.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
   const pw = /<ol class="bib" style="padding-left:(\d+\.\d+)em">/.exec(hw);
   check("bib-label-column-widest-argument", pw && +pw[1] >= 4.5, /<ol class="bib"[^>]*>/.exec(hw)?.[0]);
+  // (a \cite in math before the bibliography, and a \ref in math before its \label: their numbers, as in text (#3607))
+  const cm = new Engine().update("\\documentclass{article}\n\\begin{document}\nSee $x\\cite{tr}$ and \\cite{tr}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T. R.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  check("cite-in-math-before-bibliography", cm.includes("x\\text{[1]}") && !/\[\?\]/.test(cm), cm.slice(0, 400));
+  const rm = new Engine().update("\\documentclass{article}\n\\begin{document}\nBy $\\ref{s}+\\eqref{e}$.\n\\section{Two}\\label{s}\n\\begin{equation}a\\label{e}\\end{equation}\n\\end{document}\n").chunks.join("");
+  check("ref-in-math-before-label", rm.includes("\\text{1}+\\text{(1)}") && !/\?\?/.test(rm), rm.slice(0, 400));
+  // (one in a section title: its number in \nameref's copy too)
+  const nm = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{On $x\\cite{tr}$}\\label{s}\nSee \\nameref{s}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  check("cite-in-math-in-a-nameref-title", (nm.match(/x\\text\{\[1\]\}/g) || []).length === 2 && !/\[\?\]/.test(nm), nm.slice(0, 600));
+  // (real KaTeX from here: its macros and its text as shown)
+  const katexReal = (await import("katex")).default;
+  setKatex(katexReal.renderToString, katexReal.__renderToHTMLTree);
+  const shown = (h) => h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>(?=<span class="katex-html")/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+  // (an edit that reorders them: the numbers stay the bibliography's, the same engine reused)
+  const ed = new Engine(), bibAB = "\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\bibitem{b} B.\n\\end{thebibliography}\n\\end{document}\n";
+  const opDoc = (one, two) => "\\documentclass{article}\n\\usepackage{amsmath}\n" + one + "\n" + two + "\n\\begin{document}\n$\\foo+\\barq$\n" + bibAB;
+  const opA = "\\DeclareMathOperator{\\foo}{A\\cite{tr}}", opB = "\\DeclareMathOperator{\\barq}{B\\cite{b}}";
+  const e1 = ed.update(opDoc(opA, opB)).chunks.join(""), e2 = ed.update(opDoc(opB, opA)).chunks.join("");
+  check("cite-in-math-after-an-edit", [e1, e2].every((h) => shown(h).includes("A[1]+B[2]")), [shown(e1).slice(0, 120), shown(e2).slice(0, 120)]);
+  // (a label's text as text in math: & and markup as the label shows them)
+  const lb = (o) => new Engine().update("\\documentclass{article}\n\\begin{document}\n$x\\cite{tr}$\n\\begin{thebibliography}{9}\n\\bibitem[" + o + "]{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
+  const la = lb("A\\&B"), lt = lb("\\textbf{A}");
+  check("cite-in-math-label-as-text", shown(la).startsWith("x[A&B]") && shown(lt).startsWith("x[A]"), [shown(la).slice(0, 80), shown(lt).slice(0, 80)]);
+  // (round 2: a label with math in it, as alpha's [ABC$^{+}$23]; a list with a missing key; a \ref key with a comma; a
+  //  declared operator in the title)
+  const lm = lb("ABC$^{+}$23");
+  check("cite-in-math-label-with-math", shown(lm).startsWith("x[ABC+23]") && (shown(lm).match(/\+/g) || []).length === 2, shown(lm).slice(0, 80));
+  const pl = shown(new Engine().update("\\documentclass{article}\n\\begin{document}\n$x\\cite{tr,missing}$ and \\cite{tr,missing}.\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
+  check("cite-in-math-list-with-a-missing-key", /^x\[1,\s?\?\] and \[1,\s?\?\]/.test(pl), pl.slice(0, 80));
+  const ck = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nSee $\\eqref{eq:x,y}$ and \\eqref{eq:x,y}.\n\\begin{equation}x=y\\label{eq:x,y}\\end{equation}\n\\end{document}\n").chunks.join(""));
+  check("ref-in-math-key-with-a-comma", ck.startsWith("See (1) and (1)."), ck.slice(0, 80));
+  const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
+  check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
+  // (a title that names itself through math: rendered, ?? as LaTeX's first run)
+  let cy = null; try { cy = new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section{Loop $\\nameref{c}$}\\label{c}X \\nameref{c} Y\n\\end{document}\n").chunks.join(""); } catch (e) { cy = "THREW " + e.message; }
+  check("nameref-cycle-in-math-title", !cy.startsWith("THREW") && cy.includes("Loop") && cy.includes("X "), cy.slice(0, 300));
 }
 
 // ---- source position markers: each main-file line is marked at most once (a resume inside an \input that a main
@@ -1529,6 +1564,68 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (without the main file's path: as before, every problem at the main file's line)
   const old = checkResult("main.tex", MAIN, { outcome: "ok", beamer: false, problems: r.problems, frames: [], sage: [] }, []);
   check("check-input-no-docpath", old.problems.every((p) => p.file === undefined && p.input_line === undefined) && old.problems.filter((p) => ["zzd", "zze", "zzf"].includes(p.name)).every((p) => p.line === 4), old.problems.map((p) => [p.name, p.line]));
+}
+
+// ---- latex check: a \documentclass whose class is neither TeX Live's nor a .cls beside the .tex is said, at its line
+// (#5850: pdfLaTeX stops with "File `fubarnoclass.cls' not found"; check said "no problems"); a known class, with
+// options or spaces, or one whose .cls is beside the .tex, says nothing, and a known one isn't asked of the host
+{
+  const { engineInputs } = await import("./inputs.ts");
+  const { checkResult } = await import("./check.ts");
+  const run = (src, known = new Map(), resolve = null) => {
+    const ei = engineInputs("/ex/main.tex", known), r = new Engine().update(src, { cold: true, inputs: { files: ei.files, resolve: resolve ?? ei.resolve, version: 1 } });
+    return { r, res: checkResult("main.tex", src, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: r.problems, frames: r.frames, sage: [] }, [], "/ex/main.tex") };
+  };
+  const cls = (res) => res.problems.filter((p) => p.kind === "class");
+  const BODY = "\n\\begin{document}Body.\\end{document}\n";
+  const gone = new Map([["/ex/fubarnoclass.cls", { absent: true }]]);
+  const miss = run("\\documentclass{fubarnoclass}" + BODY, gone);
+  const p = cls(miss.res);
+  check("check-class-missing", p.length === 1 && p[0].name === "fubarnoclass" && p[0].line === 1 && p[0].severity === "warning" && /File `fubarnoclass\.cls' not found/.test(p[0].message) && /fubarnoclass\.cls not found in /.test(p[0].message), miss.res.problems);
+  check("check-class-asked-of-host", miss.r.inputRefs.includes("fubarnoclass.cls"), miss.r.inputRefs);
+  // (on a later line, with options: that line)
+  const later = cls(run("% a paper\n\\documentclass[11pt,a4paper]{fubarnoclass}" + BODY, gone).res);
+  check("check-class-missing-line", later.length === 1 && later[0].line === 2, later);
+  // (beside the .tex: found, nothing said)
+  const here = run("\\documentclass{fubarnoclass}" + BODY, new Map([["/ex/fubarnoclass.cls", { text: "\\LoadClass{article}\n" }]]));
+  check("check-class-local", cls(here.res).length === 0, here.res.problems);
+  // (review of #10220, 3: a name in another case than the file beside it: found by its lower-case name, as kpathsea's
+  //  case-folding finds it; 4: only a .cls.tex there is no class file (TeX looks for the name with its extension))
+  const fold = run("\\documentclass{ReviewLocal}" + BODY, new Map([["/ex/ReviewLocal.cls", { absent: true }], ["/ex/reviewlocal.cls", { text: "\\LoadClass{article}\n" }]]));
+  check("check-class-local-case", cls(fold.res).length === 0, fold.res.problems);
+  const dotTex = cls(run("\\documentclass{reviewlocal}" + BODY, new Map([["/ex/reviewlocal.cls", { absent: true }], ["/ex/reviewlocal.cls.tex", { text: "\\LoadClass{article}\n" }]])).res);
+  check("check-class-cls-tex-is-not-it", dotTex.length === 1 && dotTex[0].name === "reviewlocal", dotTex);
+  // (8 and 1: said only when the host looked and found no file: not when it couldn't look (the .tex outside the folder
+  //  the command runs in, the included files' bound reached), nor before it has looked)
+  const noLook = [["outside", () => ({ why: "the .tex is outside the folder the command runs in" })], ["bound", null, new Map([["/ex/fubarnoclass.cls", { why: "too many included files (64)" }]])], ["not-yet", null, new Map()]]
+    .map(([w, rs, kn]) => [w, cls(run("\\documentclass{fubarnoclass}" + BODY, kn ?? new Map(), rs).res)]).filter(([, ps]) => ps.length);
+  check("check-class-only-when-absent", noLook.length === 0, noLook);
+  // (1: the .cls is asked for only once no \input file is wanted, so it never takes an included file's place)
+  {
+    const ei = engineInputs("/ex/main.tex", new Map([["/ex/part01.tex", { text: "x" }]]));
+    const w1 = ei.wanted(["reviewlocal.cls", "part01", "part02"]), w2 = ei.wanted(["reviewlocal.cls", "part01"]);
+    check("check-class-asked-last", JSON.stringify(w1) === JSON.stringify(["/ex/part02.tex"]) && JSON.stringify(w2) === JSON.stringify(["/ex/reviewlocal.cls"]), [w1, w2]);
+  }
+  // (2: a name LaTeX expands (\documentclass{\whichclass}): not taken for a file name, nothing said or asked)
+  const mac = run("\\def\\whichclass{article}\n\\documentclass{\\whichclass}" + BODY, new Map([["/ex/\\whichclass.cls", { absent: true }]]));
+  check("check-class-macro", cls(mac.res).length === 0 && !mac.r.inputRefs.some((n) => n.endsWith(".cls")), [mac.res.problems, mac.r.inputRefs]);
+  // (6: spaces as pdfLaTeX reads the name: a leading one dropped, a trailing one kept: "File `article .cls' not found")
+  const sp = (c) => cls(run("\\documentclass{" + c + "}" + BODY, new Map([["/ex/article .cls", { absent: true }]])).res);
+  check("check-class-spaces", sp(" article").length === 0 && sp("article ").length === 1 && sp(" article ").length === 1 && sp(" article ")[0].name === "article ", [sp("article "), sp(" article ")]);
+  // (7: a \documentclass over several lines: said at the line it starts on)
+  const multi = cls(run("\\documentclass[\n11pt\n]{fubarnoclass%\n}" + BODY, gone).res);
+  check("check-class-multiline", multi.length === 1 && multi[0].line === 1, multi);
+  // (5: names that are not TeX Live files aren't taken for its classes; the final round's seven, absent from TeX Live
+  //  2025's catalog, where pdfLaTeX says "File `aastex631.cls' not found")
+  const notTL = ["kaohandt", "aastex", "svjour3", "aastex631", "aa", "eptcs", "kaobook", "lipics-v2021", "oasics-v2021", "scrdoc"].filter((c) => cls(run("\\documentclass{" + c + "}" + BODY, new Map([["/ex/" + c + ".cls", { absent: true }]])).res).length !== 1);
+  check("check-class-not-texlive", notTL.length === 0, notTL);
+  // (TeX Live's: nothing said, nothing asked)
+  const bad = [];
+  for (const c of ["article", "report", "book", "amsart", "scrartcl", "memoir", "beamer", "revtex4-2", "IEEEtran", "acmart", " article", "[12pt]{article"]) {
+    const src = (c.startsWith("[") ? "\\documentclass" + c + "}" : "\\documentclass{" + c + "}") + BODY, { r, res } = run(src);
+    if (cls(res).length || r.inputRefs.some((n) => n.endsWith(".cls"))) bad.push([c, res.problems, r.inputRefs]);
+  }
+  check("check-class-known", bad.length === 0, bad);
 }
 
 // ---- envclose.ts (P1a): the close a "}" typed after \begin{X} adds, or none
