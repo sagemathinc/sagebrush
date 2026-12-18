@@ -1318,6 +1318,11 @@ class Emitter {
   // (the file this code is in, for mfilename: a Python expression, the program's own file at run time by default, a
   // path file's absolute path, or "" for code in no file)
   mfile = "_m._program_file()";
+  // (the private folder this code's lookups see first after its own functions and imports, as MATLAB's function
+  // precedence puts private functions before the current folder and the path: a Python expression, the program's own
+  // folder's at run time (_m._prog_pv), a path file's folder's, or null where there is none when the code is
+  // translated, which keeps every other program's lookups as they were, with no argument more to pass)
+  pv: string | null = null;
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
@@ -1891,6 +1896,11 @@ class Emitter {
     return scope.globals.has(name) ? `_m.global_get(${JSON.stringify(name)})` : pyName(name);
   }
 
+  /** the private-folder argument of a lookup at run time (_m.fn, _m.handle), "" for code in no file */
+  pvArg(): string {
+    return this.pv ? `, pv=${this.pv}` : "";
+  }
+
   /** a name that is not a known variable: the value it names when the code runs */
   lookup(name: string, scope: Scope): string {
     const nf = scope.nfns?.get(name);
@@ -1903,12 +1913,12 @@ class Emitter {
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
     if (scope.fn && this.classCtx && !found) {
       const imps = scope.imports ? `(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "None";
-      return `_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)})`;
+      return `_m.fn(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`;
     }
-    if (scope.fn) return found ?? `_m.fn(${JSON.stringify(name)}${imp})`;
+    if (scope.fn) return found ?? `_m.fn(${JSON.stringify(name)}${imp}${this.pvArg()})`;
     const py = pyName(name);
     // (True: named at the top level, where a script found on the path can run)
-    return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || ", True"})`})`;
+    return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || ", True"}${this.pvArg()})`})`;
   }
 
   // -------- expressions
@@ -1950,7 +1960,7 @@ class Emitter {
           // again, as MATLAB's, so upper = 7; clear; upper('abc') works)
           if (this.mayClear && !scope.fn && !scope.anon && !scope.globals.has(e.name) && !this.isFn(e.name, scope)) {
             const py = pyName(e.name);
-            return `(${py} if ${inWorkspace(py)} else _m.val(_m.fn(${JSON.stringify(e.name)}, True)))`;
+            return `(${py} if ${inWorkspace(py)} else _m.val(_m.fn(${JSON.stringify(e.name)}, True${this.pvArg()})))`;
           }
           return this.varRead(e.name, scope);
         }
@@ -2021,7 +2031,7 @@ class Emitter {
       case "handle": {
         if (this.isFn(e.name, scope)) return `_m.Handle(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)})`;
         // (a handle made in a class's methods resolves with the class's access)
-        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)})` : `_m.handle(${JSON.stringify(e.name)})`;
+        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()})`;
       }
     }
   }
@@ -2037,8 +2047,8 @@ class Emitter {
     if (e.k === "id" && this.clearable(e.name, scope)) {
       const py = pyName(e.name);
       if (this.clearRoot === "var") return py;
-      if (this.clearRoot === "fn") return `_m.fn(${JSON.stringify(e.name)}, True)`;
-      return `(${py} if ${inWorkspace(py)} else _m.fn(${JSON.stringify(e.name)}, True))`;
+      if (this.clearRoot === "fn") return `_m.fn(${JSON.stringify(e.name)}, True${this.pvArg()})`;
+      return `(${py} if ${inWorkspace(py)} else _m.fn(${JSON.stringify(e.name)}, True${this.pvArg()}))`;
     }
     // (a chain on a name that is not a variable, a.b.c: each step dot-indexes the one before, so a namespace's
     // namespace, a.b, is indexed, not called)
@@ -2333,7 +2343,7 @@ export function unparse(e: Expr, prec = 0): string {
  * cells, and an error is reported (MATLAB's message on stderr) without ending
  * the session; `_matlab.cell_failed()` then says the cell failed.
  */
-export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?: boolean; file?: boolean } = {}): string {
+export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?: boolean; file?: boolean; privateFolder?: boolean } = {}): string {
   const p = new Parser(lex(src));
   let stmts = p.program();
   // (`file`: a file run as the program, as `matlab -batch name` and `run name.m` run it.  A function file, one with
@@ -2347,6 +2357,8 @@ export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?
   checkTreeDepth(stmts, p.functions);
   const em = new Emitter(p.functions, filename, !!opts.cell);
   if (opts.cell) em.mfile = '""';
+  // (privateFolder: the program's file has a private folder beside it, which the host checked)
+  else if (opts.privateFolder) em.pv = "_m._prog_pv[0]";
   return checkPython(em.program(stmts, src));
 }
 
@@ -2450,6 +2462,15 @@ export function checkTreeDepth(stmts: Stmt[], functions: FuncDef[]): void {
   }
 }
 
+/** the private folder the code of the file at path sees (a Python string literal), or null for no file: the private
+ * folder beside it, or its own folder for a file in a private folder (whose files call one another) */
+function privateOf(path: string): string | null {
+  const m = /^(.*)([\\/])[^\\/]+$/.exec(path);
+  if (!m || !m[1]) return null;
+  const dir = m[1];
+  return JSON.stringify(/(^|[\\/])private$/.test(dir) ? dir : dir + m[2] + "private");
+}
+
 /** A function file (found on the path) as Python defining its functions. */
 export function matlabFunctionFileToPython(src: string): string {
   const p = new Parser(lex(src));
@@ -2464,9 +2485,10 @@ export function matlabFunctionFileToPython(src: string): string {
 /**
  * A file found on the search path (lib/_matlab_files.py) as Python: a function file's functions, after a first line
  * `#function`, or a script's statements, to run in the caller's workspace, after a first line `#script` and the Python
- * names of its local functions.  `name` is the script's name for its frame in an error's report.
+ * names of its local functions.  `name` is the script's name for its frame in an error's report.  `priv`: the file has a
+ * private folder (beside it, or its own folder is one), which the host checked when it read the file.
  */
-export function matlabPathFileToPython(src: string, name: string, path = ""): string {
+export function matlabPathFileToPython(src: string, name: string, path = "", priv = false): string {
   const p = new Parser(lex(src));
   if (p.atClassdef()) {
     // (a classdef file, after a first line #class: lib/_matlab_classdef.py defines the class from it)
@@ -2475,6 +2497,7 @@ export function matlabPathFileToPython(src: string, name: string, path = ""): st
     const em = new Emitter(cd.locals, name);
     // (mfilename('class') there: the class's name)
     em.mfile = `${JSON.stringify(path)}, ${JSON.stringify(cd.name)}`;
+    if (priv) em.pv = privateOf(path);
     // (its methods' access context: the class's name as it is registered, package-qualified: +a/+b/Name.m and
     // +a/+b/@Name/Name.m are class a.b.Name, as for an @-folder's method files below)
     const pk = /((?:[\\/]\+[^\\/]+)*)(?:[\\/]@[^\\/]+)?[\\/][^\\/]+$/.exec(path);
@@ -2487,6 +2510,7 @@ export function matlabPathFileToPython(src: string, name: string, path = ""): st
   if (!stmts.length && p.functions.length) {
     const em = new Emitter(p.functions, "");
     em.mfile = JSON.stringify(path);
+    if (priv) em.pv = privateOf(path);
     // (a method file of a class's @-folder: its own name is the method, which a call or a handle in it reaches by
     // dispatch, not directly: @myop there names whatever myop is for its arguments; and it is a method of the
     // class, with the class's access: +a/+b/@Name is class a.b.Name)
@@ -2500,6 +2524,7 @@ export function matlabPathFileToPython(src: string, name: string, path = ""): st
   }
   const em = new Emitter(p.functions, name);
   em.mfile = JSON.stringify(path);
+  if (priv) em.pv = privateOf(path);
   return ["#script", ...p.functions.map((f) => pyName(f.name))].join(" ") + "\n" + checkPython(em.scriptFile(stmts, src, name));
 }
 
@@ -2568,11 +2593,11 @@ export function matlabHostOps(): Record<string, (...args: any[]) => any> {
         return `import sys\nsys.stderr.write(${JSON.stringify(matlabSyntaxMessage(e, s, f))})\n`;
       }
     },
-    matlab_path_file(src: unknown, file: unknown, path?: unknown) {
+    matlab_path_file(src: unknown, file: unknown, path?: unknown, priv?: unknown) {
       const s = String(src), f = String(file);
       const name = f.replace(/\\/g, "/").split("/").pop()!.replace(/\.m$/, "");
       try {
-        return matlabPathFileToPython(s, name, path === undefined ? "" : String(path));
+        return matlabPathFileToPython(s, name, path === undefined ? "" : String(path), priv !== undefined && String(priv) === "1");
       } catch (e) {
         if (!(e instanceof MatlabSyntaxError)) throw e;
         return `#function\nimport _matlab as _m\nraise _m.MatlabError(${JSON.stringify(matlabSyntaxMessage(e, s, f).trimEnd())}, "MATLAB:syntax")\n`;

@@ -207,9 +207,15 @@ def begin(name, text):
         _src_path[0] = _os.path.abspath(name) if name.endswith(".m") and _os.path.isfile(name) else ""
     except (OSError, ValueError, TypeError):
         _src_path[0] = ""
+    # (and the private folder its code sees first: the one beside it, or its own folder in a private folder; the
+    # translator passes it only when the host found one, src/cli.ts)
+    d = _os.path.dirname(_src_path[0]) if _src_path[0] else ""
+    _prog_pv[0] = (d if _os.path.basename(d) == "private" else _os.path.join(d, "private")) if d else None
 
 
 _src_path = [""]
+# (the private folder of the program's own file, for its lookups (src/matlab.ts pvArg), or None for a program in no file)
+_prog_pv = [None]
 
 
 def _program_file():
@@ -2307,11 +2313,19 @@ def _handle_target(name):
     return _fn_tail(name)
 
 
-def handle(name, cls=None):
+def handle(name, cls=None, pv=None):
     """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
     search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
     name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
     h = Handle(None, name, cls)
+    if pv is not None:
+        # (a private function of the code making it: the handle keeps it, wherever it is called)
+        f = _path_cache.get((pv, name), _MISS)
+        if f is _MISS:
+            f = _private(pv, name)
+        if f is not None:
+            h.target = f
+            return h
     try:
         h.target = _handle_target(name)
     except Exception:
@@ -2386,10 +2400,12 @@ def _workspace():
     return m.__dict__ if m is not None else {}
 
 
-def fn(name, top=False, imports=None, cls=None):
+def fn(name, top=False, imports=None, cls=None, pv=None):
     """the function a name refers to, when the code runs.  top: named at the top level, where a
     script can run (it sees the workspace); imports: the import list of the code naming it (a
-    function's or a script's, src/matlab.ts), else at the top level the workspace's"""
+    function's or a script's, src/matlab.ts), else at the top level the workspace's; pv: the private folder the
+    code naming it sees (the one beside its file), whose name.m comes after the imports and before class methods,
+    the current folder and the path, as MATLAB's function precedence order puts private functions"""
     ws = _workspace()
     v = ws.get(name)
     if type(v) is Function:
@@ -2399,6 +2415,12 @@ def fn(name, top=False, imports=None, cls=None):
     if imports:
         host = _path_files()
         f = host.imported(name, imports) if host is not None else None
+        if f is not None:
+            return f
+    if pv is not None:
+        f = _path_cache.get((pv, name), _MISS)
+        if f is _MISS:
+            f = _private(pv, name)
         if f is not None:
             return f
     if name in _CDM:
@@ -2435,6 +2457,15 @@ def _fn_tail(name, top=False, imports=None):
 
 # (a name not looked up yet in _path_cache)
 _MISS = object()
+
+
+def _private(pv, name):
+    """the function in name.m of the private folder pv, or None; cached as (pv, name) in _path_cache, which cd, addpath,
+    rmpath, rehash and clear functions clear, as for the path's files"""
+    host = _path_files() if "." not in name else None
+    f = host.load_private(pv, name) if host is not None else None
+    _path_cache[(pv, name)] = f
+    return f
 
 # the folders addpath put on the search path, in order (absolute: lib/_matlab_files.py)
 _search_path = []

@@ -84,8 +84,24 @@ def _translate(p):
         return None, None
     with open(p) as fh:
         src = fh.read()
-    # (the file's path too, for mfilename: absolute, as _dirs gives every folder, so a later cd changes nothing)
-    return host("matlab_path_file", src, p, p), src.split("\n")
+    # (the file's path too, for mfilename: absolute, as _dirs gives every folder, so a later cd changes nothing; and
+    # "1" when the file has a private folder now, whose functions its lookups then see first: code with none passes
+    # no private folder at each lookup, as before)
+    return host("matlab_path_file", src, p, p, "1" if has_private(p) else ""), src.split("\n")
+
+
+def private_of(p):
+    """the private folder the code of file p sees: the one beside it, or its own folder in a private folder"""
+    d = _os.path.dirname(p)
+    return d if _os.path.basename(d) == "private" else _os.path.join(d, "private")
+
+
+def has_private(p):
+    """whether file p has a private folder now"""
+    try:
+        return bool(p) and _os.path.isdir(private_of(p))
+    except (OSError, ValueError):
+        return False
 
 
 def load(name):
@@ -147,6 +163,31 @@ def function_file(p):
     if not head.startswith("#function"):
         return None
     ns = {"__name__": "_matlab_file_" + _os.path.basename(p)[:-2]}
+    exec(body, ns)
+    for v in ns.values():
+        if type(v) is _m.Function:
+            _m._file_lines[v.name] = lines
+            return v
+    return None
+
+
+def load_private(folder, name):
+    """the function in name.m of the private folder `folder`, or None: MATLAB's private functions, seen only by the
+    code of the folder just above it (and by the folder's own files), before the current folder and the path"""
+    p = _os.path.join(folder, name + ".m")
+    try:
+        if not _os.path.isfile(p):
+            return None
+        py, lines = _translate(p)
+    except (OSError, ValueError):
+        return None
+    if py is None:
+        return None
+    head, _, body = py.partition("\n")
+    if not head.startswith("#function"):
+        raise _m._err("%s: a script or class file in a private folder is not supported in Sagebrush yet: make it a "
+                      "function file." % p)
+    ns = {"__name__": "_matlab_private_" + name}
     exec(body, ns)
     for v in ns.values():
         if type(v) is _m.Function:
