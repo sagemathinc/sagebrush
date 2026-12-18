@@ -195,3 +195,50 @@ drawn("hold r2 backlog c column nan, ec pair", [1, 2], dict(c=np.array([[1.], [n
 drawn("hold r2 backlog c bool nan, ec pair", [1, 2], dict(c=[True, nan], ec=("red", .4)))
 # (its neighbour: a column with nothing missing, no mask)
 drawn("hold r2 backlog c column, ec pair", [1, 2], dict(c=np.array([[1.], [2.]]), ec=("red", .4)))
+
+
+def fills(svg):
+    # (each marker's fill as the SVG draws it, in order: a marker per point drawn)
+    out = []
+    for tag in re.findall(r"<[^>]+>", svg):
+        if tag.startswith(("<use", "<circle")):
+            f = prop(tag, "fill")
+            out.append(None if f is None or f == "none" else to_hex(f))
+    return out
+
+
+def marked(label, kw):
+    # (two points, at (1, 1) and (2, 3): the faces, edges, clim (None unmapped), the axes' limits, and the markers'
+    # fills and strokes drawn)
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    try:
+        s = ax.scatter([1, 2], [1, 3], **kw)
+        b = io.StringIO()
+        fig.savefig(b, format="svg")
+        svg = b.getvalue()
+        clim = None if s.get_array() is None else [float(v) for v in s.get_clim()]
+        lims = [round(float(v), 6) for v in ax.get_xlim() + ax.get_ylim()]
+        print(label, [rows(s.get_facecolors()), rows(s.get_edgecolors()), clim, lims, fills(svg), strokes(svg)])
+    except Exception as e:
+        print(label, "%s: %s" % (type(e).__name__, e))
+
+
+# The example of the coordinator's Codex narrow review of #18632: a point masked by its width is not drawn, nor in the
+# data limits, nor in the norm
+# Codex narrow #18632: the example, a nonfinite width as lw=
+marked("narrow lw nan, ec list", dict(ec=["red", .4], lw=[1, nan]))
+# Codex narrow #18632: the first point masked, the tuple
+marked("narrow lw nan first, ec list", dict(ec=["red", .4], lw=[nan, 1]))
+marked("narrow lw nan, ec pair", dict(ec=("red", .4), lw=[1, nan]))
+# Codex narrow #18632: mapped, the masked point's value out of the norm
+marked("narrow mapped lw nan, ec list", dict(c=[1, 2], ec=["red", .4], lw=[1, nan]))
+marked("narrow mapped lw nan first, ec list", dict(c=[1, 2], ec=["red", .4], lw=[nan, 1]))
+# Codex narrow #18632: the linewidths= and linewidth= aliases
+marked("narrow linewidths nan, ec list", dict(ec=["red", .4], linewidths=[1, nan]))
+marked("narrow linewidth nan, ec list", dict(ec=["red", .4], linewidth=[1, nan]))
+marked("narrow mapped linewidths nan first, ec pair", dict(c=[1, 2], ec=("red", .4), linewidths=[nan, 1]))
+marked("narrow mapped linewidth nan, ec pair", dict(c=[1, 2], ec=("red", .4), linewidth=[1, nan]))
+# Codex narrow #18632: plotnonfinite: the masked point not drawn, its value still in the norm
+marked("narrow mapped lw nan first plotnonfinite", dict(c=[1, 2], ec=["red", .4], lw=[nan, 1], plotnonfinite=True))

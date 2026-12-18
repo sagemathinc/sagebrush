@@ -2952,7 +2952,7 @@ def _scatter_watch(p, art, drawn=None):
 
 
 def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False, flat_s=None,
-                     edge_clear=None):
+                     edge_clear=None, masked_out=None):
     """matplotlib's PathCollection getters on what scatter returns (as matplotlib reports them once drawn): the
     offsets as given (float, n x 2), the sizes as given (36.0 by default), the mapped values (None when colors were
     given), and the face and edge colors as RGBA rows (one for a single color, none for 'none'). Colors given are read
@@ -3030,6 +3030,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
         if sz is not None and not plotnonfinite:
             dropped |= np.array([not math.isfinite(float(v)) for v in sz], dtype=bool)
+        if masked_out is not None and len(masked_out) == len(vals0) and not plotnonfinite:
+            dropped |= np.array(masked_out, dtype=bool)  # (the points a two-point pair's mask leaves out)
 
     def face():
         if mapped is not None:
@@ -4369,6 +4371,7 @@ class Axes:
         if isinstance(edgecolors, str) and edgecolors.lower() in ("face", "none"):
             edgecolors = edgecolors.lower()
         pair = edgecolors if edgecolors is not None else None if hollow or c is not None else color
+        pair_masked = None
         if n == 2 and (_color_alpha_pair(pair) or _mixed_pair_list(pair)):
             # (a (color, alpha) pair as the edges of exactly two points, color='s too: an edge per point, as
             # matplotlib's _combine_masks makes it an array; its points masked as there, the mapped values as its
@@ -4380,6 +4383,10 @@ class Axes:
                 mapped = None
             masked = _nonfinite_mask([xs, ys, s, kw.get("linewidths", kw.get("linewidth", kw.get("lw"))), mapped], n)
             edgecolors = _two_point_pair_edges(pair, masked)
+            # (a masked point not drawn, out of the data limits and the norm: at no position, as a nonfinite one)
+            xs = [math.nan if m else v for v, m in zip(xs, masked)]
+            ys = [math.nan if m else v for v, m in zip(ys, masked)]
+            pair_masked = masked
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
@@ -4609,7 +4616,7 @@ class Axes:
             specs = self._style.get("_cycle_specs")
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
-                         bool(kw.get("plotnonfinite", False)), flat_s, clear)
+                         bool(kw.get("plotnonfinite", False)), flat_s, clear, pair_masked)
         _scatter_watch(p, art, drawn)
         # (one size that isn't finite or is negative: refused when drawn, as Matplotlib 3.11's drawing refuses it, only
         # for a circle ('o', '.') of one face color, one edge color (the getters' counts: its own or the face's) and one
