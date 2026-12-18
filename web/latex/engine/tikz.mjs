@@ -57,6 +57,13 @@ function lex(src) {
   while (i < n) {
     const c = src[i];
     if (c === "%") { while (i < n && src[i] !== "\n") i++; continue; }
+    // (a blank line, an end of line then a line of only spaces or tabs, is TeX's \par: Codex on #18562, a blank line in
+    //  an unbraced \foreach body stops TeX as a written \par does)
+    if (c === "\n") {
+      let j = i + 1;
+      while (j < n && (src[j] === " " || src[j] === "\t" || src[j] === "\r")) j++;
+      if (src[j] === "\n") { out.push({ t: "cs", v: "par" }); i = j; continue; }
+    }
     if (/\s/.test(c)) { i++; continue; }
     if (c === "\\") {
       const m = /^\\([A-Za-z@]+|.)/.exec(src.slice(i, i + 64));
@@ -523,7 +530,13 @@ class Picture {
     i++;
     let body, next;
     if (toks[i]?.t === "g") { body = toks[i].v; next = i + 1; }
-    else { const end = bodyEnd(toks, i, hi); body = srcOf(toks.slice(i, end + 1)); next = end + 1; }
+    else {
+      const end = bodyEnd(toks, i, hi);
+      // (an unbraced body is \pgffor@next's argument, which can't hold a paragraph: TeX stops at a \par or a blank line in
+      //  it, "Paragraph ended before \pgffor@next was complete" (Codex on #18562); in braces it may)
+      for (let k = i; k <= end; k++) if (toks[k].t === "cs" && toks[k].v === "par") fail("a paragraph (\\par or a blank line) inside an unbraced \\foreach body, which TeX stops at: put the body in braces");
+      body = srcOf(toks.slice(i, end + 1)); next = end + 1;
+    }
     const res = vars.map((v) => new RegExp("\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
     const varBytes = vars.map((v) => utf8Len("\\" + v));
     for (const item of list) {
@@ -564,7 +577,10 @@ class Picture {
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
     let i = 0;
-    while (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; }
+    // (the path's option groups, with any \par between them: skipped, as TikZ does, Codex on #18562)
+    for (;;) {
+      if (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; } else if (toks[i]?.t === "cs" && toks[i].v === "par") i++; else break;
+    }
     const segs = [];         // [["M", p], ["L", p], ["C", c1, c2, p], ["Z"]] in user space
     let cur = null, ref = null, start = null, lastSeg = null, curNode = null;
     // (vnode: the segment whose end is a node's name, (A), to that node: its line is cut at the node's border;
@@ -663,6 +679,9 @@ class Picture {
     };
     while (i < toks.length) {
       const tk = toks[i];
+      // (\par, a blank line, where the path reads its next operation: skipped, as TikZ's own parser does (#18035).
+      //  Not inside an operation: after -- or controls TeX wants the point, and the preview names the path unread)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       const c = coordAt(i);
       if (c) { move(c[0], c[3]); settle(c[0], c[2]); i = c[1]; continue; }
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
