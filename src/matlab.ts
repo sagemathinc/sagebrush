@@ -1206,16 +1206,25 @@ interface Scope {
   nfns?: Map<string, string>; // the nested functions this code can call, by name: their Python names
 }
 
-/** The imports written directly in a function body or a script's statement list:
- * literal `import ns.name` and `import ns.*` statements apply to that whole body.
- * Imports inside control-flow statements are not collected here. */
+/** The imports written in a function body or a script's statement list, in its control-flow blocks too (if, for,
+ * while, switch, try and catch): literal `import ns.name` and `import ns.*` statements apply to that whole body, as
+ * MATLAB scopes them (Codex narrow on #18631: a called script's import inside try was lost). */
 function importsOf(stmts: Stmt[], fnNames: Set<string>): string[] | undefined {
   if (fnNames.has("import")) return undefined;
   const out: string[] = [];
-  for (const s of stmts) {
-    const words = importWords(s);
-    if (words) for (const w of words) if (!out.includes(w)) out.push(w);
-  }
+  const walk = (list: Stmt[]) => {
+    for (const s of list) {
+      const words = importWords(s);
+      if (words) for (const w of words) if (!out.includes(w)) out.push(w);
+      switch (s.k) {
+        case "for": case "while": walk(s.body); break;
+        case "if": for (const [, b] of s.clauses) walk(b); if (s.els) walk(s.els); break;
+        case "switch": for (const [, b] of s.cases) walk(b); if (s.otherwise) walk(s.otherwise); break;
+        case "try": walk(s.body); walk(s.handler); break;
+      }
+    }
+  };
+  walk(stmts);
   return out.length ? out : undefined;
 }
 

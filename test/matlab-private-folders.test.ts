@@ -180,3 +180,12 @@ test("a called script's imports are its own with no private folder too: the call
   assert.match(r.stderr, /Unrecognized function or variable 'foo'/);
   assert.deepEqual(ok(files, "runner2\ndisp(exist('foo'))"), ["77", "0"]);
 });
+
+test("a called script's own import inside try (or another block) applies to its whole body, before its private folder (Codex narrow on #18631)", () => {
+  const files = {
+    "+metrics/score.m": "function r = score(x)\n  r = 2*x;\nend\n",
+    "private/score.m": "function r = score(x)\n  r = x + 1;\nend\n",
+    "runner.m": "try\n  import metrics.score\n  h = @score; f = @(x) score(x);\n  disp([score(5) h(5) f(5)])\ncatch e\n  disp(e.message)\nend\nif true\n  import metrics.score\nend\n",
+  };
+  assert.deepEqual(ok(files, "runner\ndisp(score(5))"), ["10    10    10", "6"]);
+});
