@@ -1167,6 +1167,16 @@ class ModularSymbols:
             sage: ModularSymbols(389, sign=1).dimension()
             33
         """
+        if self._dim is None and self._chi is None and self._k == 2:
+            if getattr(self, "_space", None) is not None:
+                self._dim = self._space.dimension()
+            else:
+                from _sagebrush_lib import modsym
+                if hasattr(modsym, "farey_space"):
+                    try:
+                        self._dim = modsym.farey_space(self._N, self._sign)["dim"]
+                    except NotImplementedError:
+                        pass
         if self._dim is None:
             self._dim = len(self._hecke(2)) - 1
         return self._dim

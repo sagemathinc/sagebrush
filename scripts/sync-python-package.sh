@@ -10,7 +10,7 @@ SAGE="sage_all.py _sage_names.py _sage_table.py _sage_cached.py _limits.py _memg
 pairs=""
 for f in $SAGE; do pairs="$pairs lib/$f:$DEST/_sagelib/$f"; done
 pairs="$pairs lib/_sage_module_paths.py:$DEST/_sagelib/_sage_module_paths.py"
-for f in nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs="$pairs lib/sagebrush/$f:$DEST/$f"; done
+for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs="$pairs lib/sagebrush/$f:$DEST/$f"; done
 # (and Sage mode's packages, packages/<name>/py/*.py, which lib/ no longer
 # has: scripts/packages.mjs; the CPython package keeps them as before)
 for f in packages/cremona-small/py/*.py; do pairs="$pairs $f:$DEST/_sagelib/${f##*/}"; done

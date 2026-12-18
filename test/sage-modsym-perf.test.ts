@@ -205,3 +205,34 @@ test("first cusp bases, expansions and plus cuspidal submodule", () => {
     assert.ok(times[i] < limit, `${labels[i]} took ${times[i]} ms`);
   }
 });
+
+test("Farey coordinates translate once and only an unavailable operation falls back", () => {
+  const code = [
+    "from _sagebrush_lib import modsym",
+    "import _sage_modsym as ms",
+    "m = ModularSymbols(37, 2, 1)",
+    "print(m.dimension(), m.cuspidal_submodule().dimension(), m.T(2).charpoly(), hasattr(m, '_space'))",
+    "s = m._exact()",
+    "print(s._farey['kept'], s._inverse is None)",
+    "v = {s._pidx[1, 2]: 1}",
+    "print(s.coordinates(v), s.coordinates(v) == ms.Space(37, 2, 1, _eliminate=True).coordinates(v))",
+    "saved = s._inverse",
+    "print(m.hecke_matrix(2).list(), s._inverse is saved)",
+    "def stop(n, sign):",
+    "    raise failure('test')",
+    "modsym._farey_sage = stop",
+    "for failure in [NotImplementedError, MemoryError, KeyboardInterrupt, RuntimeError, ValueError]:",
+    "    try:",
+    "        print(ModularSymbols(11, 2, 1).basis())",
+    "    except BaseException as exc:",
+    "        print(type(exc).__name__)",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "3 2 x^3 - x^2 - 6*x False",
+    "[1, 30, 33] True",
+    "[Fraction(0, 1), Fraction(-2, 1), Fraction(2, 1)] True",
+    "[3, 2, -2, 0, -2, 0, 0, -2, 0] True",
+    "((1,0), (1,8))",
+    "MemoryError", "KeyboardInterrupt", "RuntimeError", "ValueError",
+  ]);
+});

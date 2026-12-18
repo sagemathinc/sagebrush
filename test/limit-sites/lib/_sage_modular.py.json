@@ -159,6 +159,11 @@
   "owner": "Sage-mode modular forms",
   "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
  },
+ "lib/_sage_modular.py :: ModularSymbols.dimension :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "A typed unavailable operation selects the existing presentation."
+ },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",

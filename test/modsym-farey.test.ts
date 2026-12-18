@@ -23,7 +23,7 @@ test("farey wrappers refuse non-integral levels and signs (Sage 10.10's errors)"
   assert.deepEqual(cli("-c", code).trim().split("\n"), [
     "NotImplementedError computation of requested space of modular symbols not defined or implemented",
     "NotImplementedError computation of requested space of modular symbols not defined or implemented",
-    "TypeError Attempt to coerce non-integral RealNumber to Integer",
+    "TypeError cannot convert non-integral float to integer",
     "TypeError no conversion of this rational to integer",
     "True 2",
   ]);
