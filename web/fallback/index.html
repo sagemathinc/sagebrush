@@ -1022,15 +1022,26 @@ def forget(names):
         local({
           repo <- "https://repo.r-wasm.org/"
           options(repos = c(CRAN = repo), webr_pkg_repos = repo)
+          # webR only provides binaries. Always unpack them, even for the default library:
+          # .libPaths() can put it in the notebook, where a mount prevents the next reset.
+          install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA,
+                                       ..., type = "binary", mount = FALSE) {
+            force(pkgs)
+            force(lib)
+            force(repos)
+            result <- tryCatch(webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, ...),
+                               warning = function(w) stop(conditionMessage(w), call. = FALSE))
+            # webR can silently skip a package already installed in another library.
+            target <- if (is.null(lib)) .libPaths()[1L] else lib
+            for (pkg in pkgs) {
+              if (!length(find.package(pkg, lib.loc = target, quiet = TRUE)))
+                warning("webR did not install ", pkg, " in ", target, call. = FALSE)
+            }
+            invisible(result)
+          }
+          environment(install.packages) <- baseenv()
+          attach(list(install.packages = install.packages), name = "sagebrush:install", warn.conflicts = FALSE)
         })
-        install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA, ...) {
-          force(pkgs)
-          force(lib)
-          force(repos)
-          tryCatch(webr::install(pkgs, repos = repos, lib = lib, ...),
-                   warning = function(w) stop(conditionMessage(w), call. = FALSE))
-        }
-        environment(install.packages) <- baseenv()
       `);
       // An implicit graphics device must not open Rplots.pdf in the notebook.
       // Explicit pdf() calls keep their usual output.

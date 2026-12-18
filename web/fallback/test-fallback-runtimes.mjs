@@ -568,6 +568,38 @@ invisible(sess_state())`);
   for (let i = 0; i < 200 && !(await ev("window.ready === true", 5000).catch(() => false)); i++) await sleep(50);
   const saved = await ev(`(async () => [await listing(), await text("/lesson/out.csv").catch(() => null), await text("/lesson/r.csv").catch(() => null), await store.read("/lesson/fig.png").then(r => [...r.content.slice(0, 8)], () => null)])()`);
   check(["out.csv", "fig.png", "r.csv"].every((n) => saved[0].includes("/lesson/" + n)) && saved[1] === "y\n53\n" && saved[2] === '"z"\n59\n' && J(saved[3]) === J([137,80,78,71,13,10,26,10]), "after page reload: listing, both CSV bodies and the PNG signature", saved);
+
+  // Fresh R sessions over the persisted workspace. Don't let a previous installation
+  // or a loaded namespace satisfy a later check.
+  for (const type of ["binary", "both"]) {
+    await ev("K.restart()");
+    await installGlue(`install.packages("glue", type="${type}")`);
+  }
+  const reinstall = await R('install.packages("glue", lib=tempdir()); length(find.package("glue", lib.loc=tempdir(), quiet=TRUE))');
+  check(reinstall.info?.error === false && reinstall.out.startsWith("[err]Warning message: webR did not install glue in ") && reinstall.out.endsWith("\n[1] 0\n"),
+    "R: webR skips a second library, with a warning", reinstall);
+
+  const listed = await R('"install.packages" %in% ls()');
+  const cleared = await R('rm(list=ls()); install.packages("crayon")');
+  const crayon = await R('print(requireNamespace("crayon", quietly=TRUE))');
+  check(listed.out === "[1] FALSE\n" && cleared.info?.error === false && crayon.out === "[1] TRUE\n",
+    "R: the installer stays out of ls() and survives clearing the workspace", [listed, cleared, crayon]);
+
+  for (const [dir, code, load] of [
+    ["lib", 'dir.create("lib"); install.packages("glue", lib="lib")', 'library(glue, lib.loc="lib")'],
+    ["other", 'dir.create("other"); .libPaths("other"); install.packages("glue")', "library(glue)"],
+  ]) {
+    await ev("K.restart()");
+    const install = await R(code);
+    const two = await R("1+1"), answer = await R("print(42)");
+    const save = await R(`writeLines("${dir}", "note.txt")`);
+    const loaded = await R(`${load}; glue("a{1+1}")`);
+    const description = `/lesson/${dir}/glue/DESCRIPTION`;
+    check([install, two, answer, save, loaded].every(r => r.info?.error === false) &&
+      install.info.files.writes.includes(description) && two.out === "[1] 2\n" && answer.out === "[1] 42\n" &&
+      save.info.files.writes.includes("/lesson/note.txt") && loaded.info.files.reads.includes(description) && loaded.out === "a2\n",
+      "R: later cells run and load the saved package after " + code, [install, two, answer, save, loaded]);
+  }
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {
