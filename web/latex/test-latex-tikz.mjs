@@ -92,6 +92,10 @@ const TEX = [
   ["ubox-drawn-node", "\\draw[use as bounding box] (0,0) -- (2,1) node[right, minimum size=20pt] {}; \\draw (5,5) -- (6,6);", [-0.2, -0.2, 77.10548, 38.45274]],
   ["ubox-undrawn-before", "\\path (0,0) rectangle (4,3); \\draw[use as bounding box] (0,0) -- (2,1);", [-0.2, -0.2, 113.81097, 85.35823]],
   ["undrawn-path-reserves", "\\path (-1,-1) -- (0,0); \\draw (0,0) -- (1,1);", [-28.45274, -28.45274, 28.65274, 28.65274]],
+  // (round 2: a .style of the document's replaces the key, so nothing is fixed and a later path grows the box; .style
+  //  then .append style, the same)
+  ["ubox-style-replaces", "\\tikzset{use as bounding box/.style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
+  ["ubox-style-then-append", "\\tikzset{use as bounding box/.style={draw}, use as bounding box/.append style={red}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
   // (plot, Nov 27 2026: the bounding box as pgf's, its curves' control points in it; \x^2 at -1 is -1, as pgfmath
   //  reads -1^2; a stray ) as pgfmath reads it)
   ["plot-smooth-stray", "\\draw[smooth, samples=9, domain=-1.5:1.5] plot (\\x, {(\\x)^2)});", [-42.8791, -0.2, 42.8791, 64.21866]],
@@ -173,7 +177,7 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 83, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 85, bad);
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
   //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
   const painted = (src) => (draw(src).match(/<path /g) || []).length;
@@ -182,6 +186,14 @@ section("tex-boxes", () => {
     ["\\tikzset{use as bounding box/.append style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", 2], ["\\path (-1,-1) -- (0,0); \\draw (0,0) -- (1,1);", 1]];
   const wrongPaint = paints.map(([src, n]) => [src, painted(src), n]).filter(([, got, n]) => got !== n);
   check("ubox-painted", wrongPaint.length === 0, wrongPaint);
+  // (round 2: a box fixed while still empty: TeX's own box is pgf's empty one (16000pt, 16000pt, -16000pt, -16000pt), and
+  //  the page reserves 0 x 0 for the picture (pdflatex: the tikzpicture's \hbox is 0.0pt wide, high and deep) while
+  //  everything after it is painted, outside: the preview reserves 0 0 0 0 and paints it, never "an empty picture")
+  const emptyFirst = [["\\useasboundingbox; \\draw (0,0) -- (3,3);", 1], ["\\path[use as bounding box]; \\draw (0,0) -- (3,3);", 1],
+    ["\\useasboundingbox; \\node[draw, minimum size=20pt] at (1,1) {};", 1], ["\\useasboundingbox; \\draw (2,1) -- (3,3);", 1]];
+  const wrongEmpty = emptyFirst.map(([src, n]) => { try { const h = draw(src); return [src, box(h).join(" "), painted(src), n]; } catch (e) { return [src, String(e.why || e.message), -1, n]; } })
+    .filter(([, b, got, n]) => b !== "0 0 0 0" || got !== n);
+  check("ubox-fixed-empty-paints", wrongEmpty.length === 0, wrongEmpty);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);

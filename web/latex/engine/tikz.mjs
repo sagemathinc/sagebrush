@@ -19,6 +19,8 @@ import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plo
 import { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth } from "./tikz-shared.mjs";
 export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth };
 
+// (a style text's mark: appended to a key's own action, not replacing it; \x01 is in no picture's text, the lexer's input)
+const BUILTIN = "\x01builtin,";
 const PT_PER_CM = 72.27 / 2.54;
 const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
 const WIDTHS = { "ultra thin": 0.1, "very thin": 0.2, thin: 0.4, semithick: 0.6, thick: 0.8, "very thick": 1.2, "ultra thick": 1.6 };
@@ -276,12 +278,20 @@ class Picture {
     if (m) {
       if (val === null) fail("a .style without its definition");
       const name = m[1].trim();
-      this.styles.set(name, m[2] === "append style" && this.styles.has(name) ? this.styles.get(name) + "," + val : val);
+      // (a key's .style replaces what it does; .append style adds to it: for use as bounding box, an append to the key
+      //  itself (no .style of the document's before) is marked, so the key's own action still runs (BUILTIN))
+      const app = m[2] === "append style";
+      this.styles.set(name, app && this.styles.has(name) ? this.styles.get(name) + "," + val : app && name === "use as bounding box" ? BUILTIN + val : val);
       return;
     }
     // (use as bounding box: the key itself, and a style appended to it as well (\tikzset{use as bounding box/.append
     //  style={draw}}), as TikZ runs both)
-    if (val === null && key === "use as bounding box") { st.useAsBox = true; if (this.styles.has(key)) this.options(this.styles.get(key), st, depth + 1); return; }
+    // (a .style of the document's replaces the key: then only that style runs, below (Codex round 2 on #18032))
+    if (val === null && key === "use as bounding box" && !(this.styles.has(key) && !this.styles.get(key).startsWith(BUILTIN))) {
+      st.useAsBox = true;
+      if (this.styles.has(key)) this.options(this.styles.get(key).slice(BUILTIN.length), st, depth + 1);
+      return;
+    }
     if (val === null && this.styles.has(key)) { this.options(this.styles.get(key), st, depth + 1); return; }
     if (val === null) {
       if (Object.hasOwn(WIDTHS, key)) { st.lw = WIDTHS[key]; return; }
@@ -821,7 +831,11 @@ class Picture {
     // (the path's nodes after it, on top of it, as TikZ draws them)
     for (const pn of pending) this.node(pn.spec, st, { path: pn });
     // (a path used as the bounding box fixes the box once it and its nodes are in it, a path with no segment too)
-    if (st.useAsBox && st.bb) st.bb.frozen = true;
+    if (st.useAsBox && st.bb) {
+      // (fixed while still empty: TeX reserves nothing (a 0 x 0 box at the origin) and paints what follows outside it)
+      if (!this.box) this.reservedEmpty = true;
+      st.bb.frozen = true;
+    }
   }
 
   // ---- lines to and from a node's name stop at its border (its outer sep included), toward the other end
@@ -1019,7 +1033,8 @@ class Picture {
   }
 
   svg() {
-    if (!this.box) return null;
+    if (!this.box && !this.reservedEmpty) return null;
+    if (!this.box) this.box = [0, 0, 0, 0];
     // (each path's own pad, half its line width and its tips, already in the box as it was drawn: the box again, padded)
     const [x0, y0, x1, y1] = this.box;
     const W = Math.max(1, x1 - x0), H = Math.max(1, y1 - y0);
