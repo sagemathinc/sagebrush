@@ -103,7 +103,8 @@ const SCRIPT_SRC = {
   shell: ["'self'", "blob:"], // shellWorkerPolicy
   runner: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // runnerPolicy (/runner/*, /engine/*)
   frame: ["'self'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // framePolicy (/frame/*)
-  // fallbackPolicy (/fallback/*): the two pinned runtime directories, the only hosts anywhere here
+  // fallbackPolicy (/fallback/*): the two pinned runtime directories, the only script hosts (connect-src also allows
+  // webR's package repository; FALLBACK_POLICY below pins every directive)
   fallback: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:", "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"],
   srcdoc: ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // web/notebook/files-runner.js's meta
   preview: ["'self'", "blob:", "'unsafe-eval'", "'wasm-unsafe-eval'"], // web/preview/worker.mjs SCRIPT_POLICY
@@ -165,7 +166,7 @@ const FALLBACK_POLICY = [
   "default-src 'none'",
   "script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
   "worker-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
-  "connect-src https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
+  "connect-src https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/ https://repo.r-wasm.org/",
   "img-src blob: data:",
   "base-uri 'none'",
   "form-action 'none'",

@@ -69,9 +69,10 @@ const objectId = (root, rev, p) => {
     return "-";
   }
 };
-export function sourceIds(root, rev) {
-  return SOURCE_PATHS.map((p) => {
-    const excluded = SOURCE_EXCLUDED.filter((x) => dirname(x.path) === p);
+// (`rules`: another revision's, sourceRulesOf; this file's by default)
+export function sourceIds(root, rev, { paths = SOURCE_PATHS, excluded: allExcluded = SOURCE_EXCLUDED } = {}) {
+  return paths.map((p) => {
+    const excluded = allExcluded.filter((x) => dirname(x.path) === p);
     if (!excluded.length) return objectId(root, rev, p);
     const tree = objectId(root, rev, p);
     if (tree === "-") return "-";
@@ -97,15 +98,48 @@ export function sourcePathspecs(root = ROOT) {
 }
 // The committed source at `rev`, as pins.json records it: the sha256 of its paths' object ids.  null when `root` is
 // no git checkout or `rev` no commit there (the source is then unknown, and no pin is its build).
-export function sourceOf(root = ROOT, rev = "HEAD") {
+// `rules`: the source rules of another revision of this file (sourceRulesOf), to hash a commit as its own rules did.
+export const SOURCE_VERSION = "wasm-source v2";
+export const SOURCE_RULES = { modules: MODULES, paths: SOURCE_PATHS, excluded: SOURCE_EXCLUDED, version: SOURCE_VERSION };
+export function sourceOf(root = ROOT, rev = "HEAD", rules = SOURCE_RULES) {
   try {
     gitOut(root, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]);
   } catch {
     return null;
   }
-  const h = createHash("sha256").update("wasm-source v2\n");
-  sourceIds(root, rev).forEach((id, i) => h.update(`${SOURCE_PATHS[i]} ${id}\n`));
+  const h = createHash("sha256").update(`${rules.version}\n`);
+  sourceIds(root, rev, rules).forEach((id, i) => h.update(`${rules.paths[i]} ${id}\n`));
   return h.digest("hex");
+}
+// The source rules of another revision of this file, its text read as DATA, never run: its MODULES, SOURCE_PATHS,
+// SOURCE_EXCLUDED (none when it has none) and the version line sourceOf hashes first (pendingAge: a pins commit's source
+// as its own rules computed it, the Codex review of #18053).  null when any of them can't be read exactly.
+export function sourceRulesOf(text) {
+  const lit = (name) => {
+    const m = new RegExp(`^export const ${name} = \\[([\\s\\S]*?)\\];$`, "m").exec(text);
+    return m ? m[1].replace(/\/\/[^\n]*/g, "") : null;
+  };
+  const strings = (body) => {
+    const out = [...body.matchAll(/"([^"\\]+)"/g)].map((x) => x[1]);
+    return body.replace(/"([^"\\]+)"/g, "").replace(/[\s,]/g, "") === "" ? out : null;
+  };
+  const modules = lit("MODULES"), paths = lit("SOURCE_PATHS");
+  // (the version: this file's SOURCE_VERSION, or the literal sourceOf hashed before there was one)
+  const v = /^export const SOURCE_VERSION = "(wasm-source v\d+)";$/m.exec(text) ?? /createHash\("sha256"\)\.update\("(wasm-source v\d+)\\n"\)/.exec(text);
+  if (modules === null || paths === null || !v) return null;
+  const rules = { modules: strings(modules), paths: strings(paths), excluded: [], version: v[1] };
+  if (!rules.modules || !rules.paths) return null;
+  const ex = lit("SOURCE_EXCLUDED");
+  if (ex !== null) {
+    const one = /\{\s*path:\s*"([^"\\]+)",\s*keep:\s*\[([^\]]*)\]\s*\}/g;
+    for (const m of ex.matchAll(one)) {
+      const keep = strings(m[2]);
+      if (!keep) return null;
+      rules.excluded.push({ path: m[1], keep });
+    }
+    if (ex.replace(one, "").replace(/[\s,]/g, "") !== "") return null;
+  }
+  return rules;
 }
 
 // pins.json: {"v": 1, "source": <64 hex>, "modules": {<name>: {"sha256": <64 hex>, "bytes": <n>}}}, exactly the five

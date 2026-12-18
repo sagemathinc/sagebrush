@@ -251,8 +251,12 @@ export function kwDone(names: any[], f?: any): void {
     // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
     // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
     const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
-    if (kt !== null && !strKeyOwn(kt)) names[i] = k.$v;
-    else raise(T.TypeError, "keywords must be strings");
+    // (the key object itself kept beside its name, names.$keys, for a callee's **kwargs dict, which holds it as
+    // CPython's does: f(**{np.str_('a'): 1}) gives back that np.str_)
+    if (kt !== null && !strKeyOwn(kt)) {
+      names[i] = k.$v;
+      ((names as any).$keys ??= [])[i] = k;
+    } else raise(T.TypeError, "keywords must be strings");
   }
 }
 
@@ -1229,7 +1233,7 @@ class ClassMap {
   // (a dict's store over a class namespace, str keys only. Once the class
   // is made a write through it is refused: CPython's raw writes to a
   // type's dict skip its attribute cache, which Sagebrush's own caches
-  // would not, so neither answer would be CPython's, astra CORR-2F0-2)
+  // would not, so neither answer would be CPython's, the correctness review CORR-2F0-2)
   constructor(public m: Map<string, any>, public cls: any) {}
   get size(): number {
     return this.m.size;
@@ -1858,7 +1862,7 @@ const isPySpace = (c: string) => PY_SPACE_CODES.has(c.codePointAt(0)!);
 function syntaxErrorLines(e: any, stype: string): string[] {
   const out: string[] = [];
   // (an offset is any int, as CPython's isinstance(offset, int): a bool, an
-  // int subclass's value too; astra's CORR-PR54-1)
+  // int subclass's value too; the correctness review's CORR-PR54-1)
   const num = (v: any): number | null => (typeof v === "boolean" ? Number(v) : v !== null && v !== undefined && Obj.isinstance(v, T.int) ? Number(O.index(v)) : null);
   const strOf = (v: any): string | null => (typeof v === "string" ? v : v !== null && v !== undefined && Obj.isinstance(v, T.str) ? F.str(v) : null);
   let suffix = "";
@@ -2162,7 +2166,7 @@ M.newBuiltinModule("traceback", (m) => {
   // between islice's stop (an integer 0 <= x <= sys.maxsize) and deque's
   // maxlen -limit (an int or int subclass, within ssize_t, non-negative),
   // with their errors; the
-  // exact integer checked before it becomes a JS number, astra's CORR-484-3)
+  // exact integer checked before it becomes a JS number, the correctness review's CORR-484-3)
   const MAXSIZE = 9223372036854775807n;
   // (an int or int subclass, by its payload, not its __index__ or __int__,
   // as PyLong_AsSsize_t reads it; null for anything else)
@@ -2206,7 +2210,7 @@ M.newBuiltinModule("traceback", (m) => {
   // format_exception(type(e), e, e.__traceback__), and with them the output
   // is CPython's. The deviation: a literal None for a raised exception also
   // prints its frames, where CPython prints only the exception's lines
-  // (@sagebrush's ruling A, narrowing astra's CORR-484-2). Any other tb
+  // (the coordinator's ruling A, narrowing the correctness review's CORR-484-2). Any other tb
   // can't be honored and is refused.)
   const target = (g: Record<string, any>) => {
     const hasV = Object.hasOwn(g, "value"), hasT = Object.hasOwn(g, "tb");

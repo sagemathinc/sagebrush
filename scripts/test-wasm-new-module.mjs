@@ -13,7 +13,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUILDERS, MODULES, SOURCE_PATHS, checkModules, loadPins, ownModules, parsePins, pinsState, pinsTextState, readPins, sha256, writeSidecar } from "./wasm-modules.mjs";
+import { BUILDERS, MODULES, SOURCE_PATHS, checkModules, loadPins, ownModules, parsePins, pinsState, pinsTextState, readPins, sha256, sourceOf, sourceRulesOf, writeSidecar } from "./wasm-modules.mjs";
 import { fetchOrBuild } from "./wasm-fetch-or-build.mjs";
 import { touchesEngine } from "./test.mjs";
 import { policy } from "./wasm-artifact.mjs";
@@ -22,6 +22,9 @@ import { checkFreshWasm } from "./check-fresh-wasm.mjs";
 import { pendingAge, pendingAgeVerdict, prPinsVerdict } from "./wasm-pins.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+// pins.json current where it is committed: every module pinned (placeholder bytes) and HEAD's source recorded (the
+// pins' own commit changes only wasm/pins.json, outside SOURCE_PATHS, so its source is HEAD's)
+const writeCurrentPins = (repo, source = sourceOf(repo, "HEAD")) => writeFileSync(join(repo, "wasm", "pins.json"), JSON.stringify({ v: 1, source, modules: Object.fromEntries(MODULES.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) }) + "\n");
 let failures = 0;
 const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
 const throwsLike = (fn, pattern, what) => {
@@ -229,16 +232,144 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
     g(T0, "add", "-A");
     g(T0, "commit", "-qm", "no pins in this history yet");
     ok(pendingAge({ root: ages, state: pending, now: hours(1) }).hours === Infinity, "pending age: a history without the pins' last change is past any limit (Infinity)");
-    writeFileSync(join(ages, "wasm", "pins.json"), "{}\n");
+    writeCurrentPins(ages);
     g(T0, "add", "-A");
     g(T0, "commit", "-qm", "the pins commit");
     ok(Math.abs(pendingAge({ root: ages, state: pending, now: hours(5) }).hours - 5) < 1e-9, "pending age: nothing after the pins' change -> since that change (5 h)");
-    writeFileSync(join(ages, "README"), "y\n");
-    g(T0 + 2 * 3600, "commit", "-qam", "a source change 2 h later");
-    writeFileSync(join(ages, "README"), "z\n");
+    mkdirSync(join(ages, "engine", "src"), { recursive: true });
+    writeFileSync(join(ages, "engine", "src", "lib.rs"), "y\n");
+    g(T0 + 2 * 3600, "add", "-A");
+    g(T0 + 2 * 3600, "commit", "-qm", "a source change 2 h later");
+    writeFileSync(join(ages, "engine", "src", "lib.rs"), "z\n");
     g(T0 + 10 * 3600, "commit", "-qam", "another, 10 h later");
     const a23 = pendingAge({ root: ages, state: pending, now: hours(25) }), a27 = pendingAge({ root: ages, state: pending, now: hours(27) });
     ok(Math.abs(a23.hours - 23) < 1e-9 && Math.abs(a27.hours - 25) < 1e-9 && a27.unpinned[0] === NEW, "pending age: from the FIRST commit after the pins' change (23 h, then 25 h: past 24), naming the omitted module");
+  }
+
+  // the Codex review of #18022: the clock starts at the first commit after the pins' change that touches a pinned
+  // module's inputs (sourcePathspecs), never at a README's: a README change 36 h ago, then an engine change 1 h ago, is
+  // 1 h; and a side branch's old engine change merged later counts from the merge (first-parent, at its own time)
+  {
+    const T0 = 1_900_000_000, H = 3600;
+    const at = (s) => ({ ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_AUTHOR_DATE: `@${s} +0000`, GIT_COMMITTER_DATE: `@${s} +0000` });
+    const pending = () => ({ state: "pending", unpinned: [NEW] });
+    const mk = (name) => { const r = join(dir, name); mkdirSync(join(r, "wasm"), { recursive: true }); return [r, (s, ...a) => execFileSync("git", ["-C", r, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: at(s) })]; };
+    const [rd, g] = mk("age-readme-then-engine");
+    g(T0, "init", "-q", "-b", "master");
+    mkdirSync(join(rd, "engine", "src"), { recursive: true }); mkdirSync(join(rd, "engine", "py"), { recursive: true }); mkdirSync(join(rd, "scripts"), { recursive: true });
+    writeFileSync(join(rd, "engine", "src", "lib.rs"), "0\n");
+    g(T0, "add", "-A"); g(T0, "commit", "-qm", "sources");
+    writeCurrentPins(rd); g(T0, "add", "-A"); g(T0, "commit", "-qm", "pins");
+    writeFileSync(join(rd, "README"), "x\n");
+    g(T0 + 1 * H, "add", "-A"); g(T0 + 1 * H, "commit", "-qm", "README only, 36 h before now");
+    writeFileSync(join(rd, "engine", "src", "lib.rs"), "1\n");
+    g(T0 + 36 * H, "commit", "-qam", "an engine change, 1 h before now");
+    const a1 = pendingAge({ root: rd, state: pending, now: (T0 + 37 * H) * 1000 });
+    ok(Math.abs(a1.hours - 1) < 1e-9, `pending age: a README change 36 h ago, then an engine change 1 h ago, is 1 h, not 36 (${a1.hours} h)`);
+    let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a1 }); } catch (e) { threw = e; }
+    ok(threw === null, "...so the nightly check passes (under 24 h)");
+    const [sd, h] = mk("age-old-merged-branch");
+    h(T0, "init", "-q", "-b", "master");
+    mkdirSync(join(sd, "engine", "src"), { recursive: true });
+    writeFileSync(join(sd, "engine", "src", "lib.rs"), "0\n"); writeFileSync(join(sd, "README"), "0\n");
+    h(T0, "add", "-A"); h(T0, "commit", "-qm", "root");
+    h(T0 + 1 * H, "checkout", "-qb", "side");
+    writeFileSync(join(sd, "engine", "src", "lib.rs"), "side\n");
+    h(T0 + 1 * H, "commit", "-qam", "an engine change on a side branch, 100 h before now");
+    h(T0 + 2 * H, "checkout", "-q", "master");
+    writeCurrentPins(sd);
+    h(T0 + 2 * H, "add", "-A"); h(T0 + 2 * H, "commit", "-qm", "pins");
+    writeFileSync(join(sd, "README"), "1\n");
+    h(T0 + 40 * H, "commit", "-qam", "README only, 61 h before now");
+    h(T0 + 71 * H, "merge", "-q", "--no-ff", "-m", "merge the side branch, 30 h before now", "side");
+    const a2 = pendingAge({ root: sd, state: pending, now: (T0 + 101 * H) * 1000 });
+    ok(Math.abs(a2.hours - 30) < 1e-9, `pending age: an old side branch's engine change merged 30 h ago is 30 h: the merge's time, not the side commit's (100 h) or the README's (61 h) (${a2.hours} h)`);
+    // (the Codex review of #18053: a change to the pinning rules makes the pins pending with no source change: it starts
+    //  the clock, 36 h, not the later engine change's 1 h (a false green); and an excluded file (engine/py, all but its
+    //  Cargo.toml) deleted starts nothing, as the exclusions apply at each commit, not as HEAD lists them: 1 h)
+    for (const [name, change, want] of [["age-rule-change", (r, gg, t) => { writeFileSync(join(r, "scripts", "wasm-modules.mjs"), "// a rule\n"); gg(t, "add", "-A"); gg(t, "commit", "-qm", "a pin rule change, 36 h before now"); }, 36],
+                                        ["age-excluded-deleted", (r, gg, t) => { gg(t, "rm", "-q", join("engine", "py", "README")); gg(t, "commit", "-qm", "an excluded file deleted, 36 h before now"); }, 1]]) {
+      const [r, gg] = mk(name);
+      gg(T0, "init", "-q", "-b", "master");
+      mkdirSync(join(r, "engine", "src"), { recursive: true }); mkdirSync(join(r, "engine", "py"), { recursive: true }); mkdirSync(join(r, "scripts"), { recursive: true });
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "0\n"); writeFileSync(join(r, "engine", "py", "README"), "x\n");
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "sources");
+      writeCurrentPins(r); gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "pins");
+      change(r, gg, T0 + 1 * H);
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "1\n");
+      gg(T0 + 36 * H, "commit", "-qam", "an engine change, 1 h before now");
+      const a = pendingAge({ root: r, state: pending, now: (T0 + 37 * H) * 1000 });
+      ok(Math.abs(a.hours - want) < 1e-9, `pending age (${name}): ${want} h (${a.hours} h)`);
+    }
+    // (the Codex review of #18053, item 4: pins already pending where they were written, with no source, missing a
+    //  non-engine module, or recording another source's build (--from-local over modified sources), are pending from
+    //  that commit on: 48 h ago, then a README change 36 h ago and an engine change 1 h ago, is 48 h, past 24, not 1 h)
+    const other = "f".repeat(64), allBut = (k) => Object.fromEntries(MODULES.filter((n) => n !== k).map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }]));
+    for (const [name, pins] of [["age-pending-no-source", (r) => writeFileSync(join(r, "wasm", "pins.json"), JSON.stringify({ v: 1, modules: allBut(null) }) + "\n")],
+                                ["age-pending-missing-module", (r) => writeFileSync(join(r, "wasm", "pins.json"), JSON.stringify({ v: 1, source: sourceOf(r, "HEAD"), modules: allBut(MODULES.at(-1)) }) + "\n")],
+                                ["age-pending-other-source", (r) => writeCurrentPins(r, other)],
+                                ["age-current-control", (r) => writeCurrentPins(r)]]) {
+      const [r, gg] = mk(name);
+      gg(T0, "init", "-q", "-b", "master");
+      mkdirSync(join(r, "engine", "src"), { recursive: true });
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "0\n");
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "sources");
+      pins(r); gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "pins, 48 h before now");
+      writeFileSync(join(r, "README"), "x\n");
+      gg(T0 + 12 * H, "add", "-A"); gg(T0 + 12 * H, "commit", "-qm", "README only, 36 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "1\n");
+      gg(T0 + 47 * H, "commit", "-qam", "an engine change, 1 h before now");
+      const a = pendingAge({ root: r, state: pending, now: (T0 + 48 * H) * 1000 });
+      const want = name === "age-current-control" ? 1 : 48;
+      let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a }); } catch (e) { threw = e; }
+      ok(Math.abs(a.hours - want) < 1e-9 && (threw !== null) === (want > 24), `pending age (${name}): ${want} h, ${want > 24 ? "exit 1" : "exit 0"} (${a.hours} h, ${threw ? "threw" : "passed"})`);
+    }
+    // (the Codex review of #18053, item 5: a pins commit's source is hashed by ITS rules, its own scripts/wasm-modules.mjs
+    //  read as data: current pins 48 h ago under rules without the cloud core (whose tree is already there), a README 36 h
+    //  ago, the module and its SOURCE_PATHS added 2 h ago, an engine change 1 h ago: 2 h, exit 0, not 48 h (today's rules
+    //  hash the cloud core in, so the pins would read pending where they were written).  Rules that can't be read: 48 h)
+    const CORE = ["cloud-core", "scripts/build-cloud-core.mjs"], CORE_MOD = "sagebrush-cloud-core.wasm";
+    const rulesText = (mods, paths) => `export const MODULES = [${mods.map((n) => JSON.stringify(n)).join(", ")}];\nexport const SOURCE_PATHS = [\n${paths.map((p) => `  ${JSON.stringify(p)},`).join("\n")}\n];\nexport const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml"] }];\nexport const SOURCE_VERSION = "wasm-source v2";\n`;
+    const before = rulesText(MODULES.filter((n) => n !== CORE_MOD), SOURCE_PATHS.filter((p) => !CORE.includes(p))), after = rulesText(MODULES, SOURCE_PATHS);
+    ok(sourceRulesOf(after)?.paths.join() === SOURCE_PATHS.join() && sourceRulesOf(before)?.modules.length === MODULES.length - 1, "the rules read as data: a fixture's MODULES and SOURCE_PATHS");
+    for (const [name, rulesAtPins, want] of [["age-module-added", before, 2], ["age-rules-unreadable", "export const MODULES = [];\n", 48]]) {
+      const [r, gg] = mk(name);
+      gg(T0, "init", "-q", "-b", "master");
+      mkdirSync(join(r, "engine", "src"), { recursive: true }); mkdirSync(join(r, "cloud-core", "src"), { recursive: true }); mkdirSync(join(r, "scripts"), { recursive: true });
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "0\n"); writeFileSync(join(r, "cloud-core", "src", "lib.rs"), "0\n"); writeFileSync(join(r, "scripts", "wasm-modules.mjs"), rulesAtPins);
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "sources");
+      const own = sourceRulesOf(before);
+      writeFileSync(join(r, "wasm", "pins.json"), JSON.stringify({ v: 1, source: sourceOf(r, "HEAD", own), modules: Object.fromEntries(own.modules.map((n) => [n, { sha256: "0".repeat(64), bytes: 1 }])) }) + "\n");
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "pins, 48 h before now, current by their own rules");
+      writeFileSync(join(r, "README"), "x\n");
+      gg(T0 + 12 * H, "add", "-A"); gg(T0 + 12 * H, "commit", "-qm", "README only, 36 h before now");
+      writeFileSync(join(r, "scripts", "wasm-modules.mjs"), after);
+      gg(T0 + 46 * H, "commit", "-qam", "the cloud core's module and SOURCE_PATHS, 2 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "1\n");
+      gg(T0 + 47 * H, "commit", "-qam", "an engine change, 1 h before now");
+      const a = pendingAge({ root: r, state: pending, now: (T0 + 48 * H) * 1000 });
+      let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a }); } catch (e) { threw = e; }
+      ok(Math.abs(a.hours - want) < 1e-9 && (threw !== null) === (want > 24), `pending age (${name}): ${want} h, ${want > 24 ? "exit 1" : "exit 0"} (${a.hours} h, ${threw ? "threw" : "passed"})`);
+    }
+    // (#18065: the clock is the CURRENT pending stretch's: current pins 48 h ago, an engine change 36 h ago, reverted
+    //  in full 35 h ago (the pins current again), another 1 h ago: 1 h, exit 0, not 36 h; reverted only in part, 36 h)
+    for (const [name, revert, want] of [["age-reverted", "0\n", 1], ["age-partly-reverted", "0.5\n", 36]]) {
+      const [r, gg] = mk(name);
+      gg(T0, "init", "-q", "-b", "master");
+      mkdirSync(join(r, "engine", "src"), { recursive: true });
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "0\n");
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "sources");
+      writeCurrentPins(r); gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "pins, 48 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "1\n");
+      gg(T0 + 12 * H, "commit", "-qam", "an engine change, 36 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), revert);
+      gg(T0 + 13 * H, "commit", "-qam", "reverted, 35 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "2\n");
+      gg(T0 + 47 * H, "commit", "-qam", "another engine change, 1 h before now");
+      const a = pendingAge({ root: r, state: pending, now: (T0 + 48 * H) * 1000 });
+      let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a }); } catch (e) { threw = e; }
+      ok(Math.abs(a.hours - want) < 1e-9 && (threw !== null) === (want > 24), `pending age (${name}): ${want} h, ${want > 24 ? "exit 1" : "exit 0"} (${a.hours} h, ${threw ? "threw" : "passed"})`);
+    }
   }
 
   // the Codex review of #16728: a shallow history's boundary commit shows every file added, wasm/pins.json too, so it
@@ -255,10 +386,14 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
     const full = join(dir, "age-full");
     mkdirSync(join(full, "wasm"), { recursive: true });
     gi(full, now, "init", "-q", "-b", "master");
-    writeFileSync(join(full, "wasm", "pins.json"), "{}\n");
+    writeFileSync(join(full, "README"), "0\n");
+    gi(full, now - 96 * H, "add", "-A");
+    gi(full, now - 96 * H, "commit", "-qm", "root");
+    writeCurrentPins(full);
     gi(full, now - 96 * H, "add", "-A");
     gi(full, now - 96 * H, "commit", "-qm", "pins");
-    writeFileSync(join(full, "engine"), "1\n");
+    mkdirSync(join(full, "engine", "src"), { recursive: true });
+    writeFileSync(join(full, "engine", "src", "lib.rs"), "1\n");
     gi(full, now - 49 * H, "add", "-A");
     gi(full, now - 49 * H, "commit", "-qm", "engine");
     writeFileSync(join(full, "README"), "1\n");
@@ -282,10 +417,11 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
     gi(side, now - 29 * H, "add", "-A");
     gi(side, now - 29 * H, "commit", "-qm", "side branch");
     gi(side, now - 20 * H, "checkout", "-q", "master");
-    writeFileSync(join(side, "wasm", "pins.json"), "{}\n");
+    writeCurrentPins(side);
     gi(side, now - 20 * H, "add", "-A");
     gi(side, now - 20 * H, "commit", "-qm", "pins");
-    writeFileSync(join(side, "engine"), "1\n");
+    mkdirSync(join(side, "engine", "src"), { recursive: true });
+    writeFileSync(join(side, "engine", "src", "lib.rs"), "1\n");
     gi(side, now - 10 * H, "add", "-A");
     gi(side, now - 10 * H, "commit", "-qm", "engine");
     gi(side, now - 9 * H, "merge", "-q", "--no-ff", "-m", "merge side", "side");
