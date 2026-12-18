@@ -529,7 +529,12 @@ class NumberField_absolute:
             sage: x = polygen(QQ, 'x')
             sage: NumberField(x^2 - 5, 'a').discriminant(), NumberField(x^3 - 2, 'a').discriminant()
             (5, -108)
+            sage: CyclotomicField(12).discriminant(), CyclotomicField(9).discriminant()
+            (144, -19683)
         """
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None and n >= 1:
+            return _cyclotomic_disc(n)
         return self._nfdata()["disc"]
 
     disc = discriminant
@@ -1380,12 +1385,28 @@ class NumberFieldElement:
             sage: (a^2).minpoly(), K(3).minpoly()
             (x^2 - 2, x - 3)
         """
-        f = self.charpoly(var)
-        for g, e in f.factor():
-            if hasattr(g, "degree") and g.degree() > 0:
-                if all(t == 0 for t in _eval_at(g, self)._c):
-                    return g / g.leading_coefficient() if g.leading_coefficient() != 1 else g
-        return f
+        # the first linear dependence among 1, self, self^2, ... over QQ (Krylov): the powers'
+        # coordinates are reduced against the earlier ones, and the combination that reaches
+        # zero is the monic minimal polynomial (no characteristic polynomial, no factoring)
+        n = self._K._n
+        rows = []       # (pivot, reduced coordinates, the combination of powers giving them)
+        x = NumberFieldElement(self._K, [1] + [0] * (n - 1))
+        for k in range(n + 1):
+            v = list(x._c) + [_F(0)] * (n - len(x._c))
+            comb = [_F(0)] * k + [_F(1)]
+            for piv, r, rc in rows:
+                f = v[piv]
+                if f:
+                    v = [vi - f * ri for vi, ri in zip(v, r)]
+                    for i, ci in enumerate(rc):
+                        comb[i] -= f * ci
+            piv = next((i for i, vi in enumerate(v) if vi), None)
+            if piv is None:
+                return _sa().QQ[var](comb)
+            f = v[piv]
+            rows.append((piv, [vi / f for vi in v], [ci / f for ci in comb]))
+            x = x * self
+        return self.charpoly(var)   # (unreachable: n + 1 vectors in dimension n are dependent)
 
     def norm(self):
         """The norm to QQ.
@@ -1427,13 +1448,6 @@ class NumberFieldElement:
 
 
 NumberField_absolute._element_class = NumberFieldElement
-
-
-def _eval_at(g, x):
-    r = x._K(0)
-    for c in reversed(g.list()):
-        r = r * x + c
-    return r
 
 
 def _zip_pad(a, b):
@@ -2113,11 +2127,41 @@ def CyclotomicField(n, name="zeta", names=None):
         sage: z^5, K.degree(), K.discriminant()
         (1, 4, 125)
     """
+    # (Sage's conversion: a TypeError for an order that is not an integer, as 7/2 or 3.5; and its
+    # refusal of a negative one; Sage's order 0, its universal cyclotomic field, is not this field)
+    n = int(_sa().ZZ(n))
+    if n < 0:
+        raise ValueError("n (=%s) must be a positive integer" % n)
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names
     K = NumberField_absolute(_cyclotomic(int(n)), str(name) + ("%d" % n if name == "zeta" else ""))
     K._cyclotomic_order = int(n)
     return _unique(K)
+
+
+def _cyclotomic_disc(n):
+    """The discriminant of Q(zeta_n), by its closed form: for m = n (or n/2 when n is 2 mod 4,
+    the same field) and phi = phi(m), (-1)^(phi/2) * m^phi / prod_{p | m} p^(phi/(p-1));
+    1 when phi is 1 (Washington, Introduction to Cyclotomic Fields, Proposition 2.7)."""
+    m = n // 2 if n % 4 == 2 else n
+    ps, k, p = [], m, 2
+    while p * p <= k:
+        if k % p == 0:
+            ps.append(p)
+            while k % p == 0:
+                k //= p
+        p += 1
+    if k > 1:
+        ps.append(k)
+    phi = m
+    for p in ps:
+        phi = phi // p * (p - 1)
+    if phi == 1:
+        return 1
+    d = m ** phi
+    for p in ps:
+        d //= p ** (phi // (p - 1))
+    return -d if (phi // 2) % 2 else d
 
 
 def _cyclotomic(n):

@@ -12,6 +12,8 @@ dtype('<U2')
 !! NotImplementedError: sklearn.utils.compute_class_weight is not in Sagebrush's sklearn 0.x subset
 == missing.unknown
 !! AttributeError: module 'sklearn.utils' has no attribute 'no_such_name'
+== missing.fetch
+!! NotImplementedError: sklearn.datasets.fetch_openml is not in Sagebrush's sklearn 0.x subset; it downloads its data from the internet. Load the data from a file instead (numpy.loadtxt or pandas.read_csv), or use a bundled dataset: load_iris, load_wine, load_breast_cancer, load_digits
 == missing.experimental
 !! NotImplementedError: sklearn.experimental.enable_iterative_imputer is not in Sagebrush's sklearn 0.x subset
 == dummy.stratified

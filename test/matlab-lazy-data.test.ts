@@ -15,6 +15,9 @@ const CODES: Record<string, string> = {
   "an argument error's message": "try, cov('a', {1}), catch e, disp(e.message), end",
   "exist and which before the first call": "disp(exist('filter')); disp(exist('zscore')); w = which('conv2'); disp(~isempty(w)); disp(zscore([1 2 3]))",
   "the moving statistics and maxk": "disp(movmean([4 8 6 -1 -2], 3)); disp(movstd(1:5, [1 0])); [v, i] = maxk([3 9 1 7], 2); disp([v; i])",
+  // (activation leaves the stubs unwrapped, so an argument-count error comes before a huge sparse argument is
+  // expanded, through the stub as directly; Codex on #17202)
+  "an argument count with a huge sparse argument": "s = sparse(1000000, 100000); try, filter(s), catch e, disp(e.identifier), end",
   "a handle to a built-in": "f = @detrend; disp(func2str(f)); disp(f([1 2 4]))",
 };
 
