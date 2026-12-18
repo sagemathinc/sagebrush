@@ -54,6 +54,22 @@ test("Matrix with a ring and vector rows requires both dimensions (Magma 2.18-5)
     error("Matrix(2,2,[C[1]]);", "Length of argument 3 is not 2"),
     error("Matrix(F,1,4,[A[1],A[2]]);", "Length of argument 4 is not 1"),
     error("Matrix(F,2,2,[A[1]]);", "Length of argument 4 is not 2"),
+    ["V := VectorSpace(Rationals(),2); T := [V|];", ""],
+    bad("Matrix(Rationals(),T);", "FldRat, SeqEnum[ModTupFldElt[FldRat]]"),
+    ["Matrix(T);", "Matrix with 0 rows and 2 columns\n"],
+    ["Matrix(Rationals(),0,2,T);", "Matrix with 0 rows and 2 columns\n"],
+    ["Matrix(0,2,T);", "Matrix with 0 rows and 2 columns\n"],
+    ["BaseRing(Matrix(T)); BaseRing(Matrix(0,2,T));", "Rational Field\nRational Field\n"],
+    ["W := RSpace(Integers(),2);", ""],
+    bad("Matrix(Integers(),[W|]);", "RngInt, SeqEnum[ModTupRngElt[RngInt]]"),
+    // Magma rejects the mixed literal itself. While Sagebrush accepts it,
+    // preserve the common ring in either order.
+    ["u := Vector([1,2]); w := Vector(Rationals(),[1/2,1/3]);", ""],
+    ["Matrix(2,2,[u,w]);", "[  1   2]\n[1/2 1/3]\n"],
+    ["Matrix(2,2,[w,u]);", "[1/2 1/3]\n[  1   2]\n"],
+    ["Matrix(Rationals(),2,2,[u,w]);", "[  1   2]\n[1/2 1/3]\n"],
+    ["Matrix(Rationals(),2,2,[w,u]);", "[1/2 1/3]\n[  1   2]\n"],
+    ["BaseRing(Matrix(2,2,[u,C[2]])); BaseRing(Matrix([C[2],u]));", "Rational Field\nRational Field\n"],
   ];
   const input = rows.map(([stmt]) => stmt).join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });

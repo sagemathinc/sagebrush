@@ -7473,6 +7473,10 @@ def _elt_type(s):
         return "RngIntElt"
     if u is _QQ:
         return "FldRatElt"
+    if isinstance(s, MSeq) and not s:
+        base = _vector_universe_base(u)
+        if base is not None:
+            return "%sElt[%s]" % (u._cat(), "FldFin" if isinstance(base, _MFinField) else _ring_cat(base))
     types = []
     seen = set()
     for y in _iter(s):
@@ -13770,6 +13774,31 @@ def _ff_fits(F, x):
         return False
 
 
+def _vector_universe_base(V):
+    if isinstance(V, _MFFVecSpace):
+        return V.F
+    return V.base if isinstance(V, (_MVectorSpace, _MSubspace)) else None
+
+
+def _matrix_vector_base(Q):
+    """The common base of a sequence of vector rows, or None for other inputs."""
+    if not isinstance(Q, MSeq):
+        return None
+    if not Q:
+        return _vector_universe_base(Q.universe)
+    if isinstance(Q[0], _MFFVec):
+        F = Q[0].F
+        return F if all(isinstance(r, _MFFVec) and r.F is F for r in Q) else None
+    # Integral entries still have a rational base if any row does.
+    base = _sa.ZZ
+    for r in Q:
+        if not isinstance(r, _MVector):
+            return None
+        if r._base is _sa.QQ:
+            base = _sa.QQ
+    return base
+
+
 def _matrix_entries(m, n, ent, err, fits=None):
     """Matrix(R, m, n, Q)'s Q in Magma's other documented forms, as a flat
     list of m*n entries: a sequence of m rows of length n ([[1, 2], [3,
@@ -13784,10 +13813,10 @@ def _matrix_entries(m, n, ent, err, fits=None):
     items = list(ent)
     # With a supplied ring (fits), check the vector count before treating
     # the vectors as lists of entries (Magma 2.18-5).
-    if fits is not None and items and all(isinstance(r, (_MVector, _MFFVec)) for r in items):
+    if fits is not None and _matrix_vector_base(ent) is not None:
         if len(items) != m:
             raise err("Length of argument 4 is not %d" % m)
-        if isinstance(items[0], _MFFVec):
+        if items and isinstance(items[0], _MFFVec):
             items = [r.v for r in items]
     if items and all(isinstance(t, MTuple) and len(t) == 3 for t in items):
         if any(isinstance(t[2], (MSeq, MRange, MSet, MTuple, list)) for t in items):
@@ -13826,10 +13855,8 @@ def Matrix(*args):
     R = None
     # Vector rows need both dimensions unless all three parameters are inferred.
     if len(args) == 2 or (len(args) == 3 and _is_ring(args[0])):
-        if isinstance(args[-1], MSeq) and args[-1] and all(isinstance(r, _MVector) for r in args[-1]):
+        if _matrix_vector_base(args[-1]) is not None:
             raise _bad_types("Matrix", args)
-    if len(args) == 1 and isinstance(args[0], MSeq) and args[0] and isinstance(args[0][0], _MFFVec):
-        return _ffm_matrix(args[0][0].F, ([r.v for r in args[0]],))
     if args and isinstance(args[0], _MFinField):
         return _ffm_matrix(args[0], args[1:])
     if args and args[0] in (_ZZ, _QQ):
@@ -13850,19 +13877,18 @@ def Matrix(*args):
             # (rows and columns bounded too: a matrix with no columns has no
             # entries but still a row for each, HARD-DE1-1)
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
-        if R is None and isinstance(ent, MSeq) and ent and isinstance(ent[0], (_MVector, _MFFVec)):
+        if R is None:
+            base = _matrix_vector_base(ent)
             # Count vectors before stripping their ring and treating them as lists.
-            if len(ent) != m:
+            if base is not None and len(ent) != m:
                 raise err("Length of argument 3 is not %d" % m)
-            if isinstance(ent[0], _MFFVec):
-                return _ffm_matrix(ent[0].F, (m, n, [r.v for r in ent]))
-            base = ent[0]._base
+            if isinstance(base, _MFinField):
+                return _ffm_matrix(base, (m, n, [r.v for r in ent]))
         ent = _matrix_entries(m, n, ent, err, None if R is None else (lambda x: _matrix_fits(R, x)))
         k = size(ent)
         if k == 0:
-            # (an empty sequence: with a ring, the zero matrix; without
-            # one, Magma's null sequence error)
-            if R is None:
+            # An empty vector sequence supplies its ring even without rows.
+            if base is None:
                 raise err("Illegal null sequence")
             ent = [0] * (m * n)
         elif k != m * n:
@@ -13878,6 +13904,12 @@ def Matrix(*args):
         Q = args[0]
         if len(Q) > _COLLECT_MAX:
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        if R is None:
+            base = _matrix_vector_base(Q)
+            if isinstance(base, _MFinField):
+                return _ffm_matrix(base, ([r.v for r in Q],))
+            if not Q and base is not None:
+                return _MMatrix(base, [], Q.universe.n)
         if any(not isinstance(r, (MSeq, MRange, list)) for r in Q):
             raise _bad_types("Matrix", ((R,) if R is not None else ()) + tuple(args))
         w = size(Q[0]) if len(Q) else 0
@@ -13886,9 +13918,6 @@ def Matrix(*args):
                 raise err("Element %d of sequence does not have length %d" % (k + 1, w))
         if len(Q) * w > _COLLECT_MAX:
             raise MagmaError("a matrix of more than %d entries is not supported yet" % _COLLECT_MAX, "'Matrix'")
-        # Rational rows keep their ring even when every entry is integral.
-        if R is None and Q and all(isinstance(r, _MVector) and r._base is _sa.QQ for r in Q):
-            base = _sa.QQ
         rows = [list(r) for r in Q]
     else:
         raise MagmaError("Matrix with these arguments is not supported yet", "'Matrix'")
@@ -14740,7 +14769,7 @@ def _ff_collection(args):
 def _ff_matrix_sig(args):
     # Magma 2.18-5 takes vector rows with both dimensions or with
     # the field and dimensions all inferred.
-    if not args or not isinstance(args[-1], MSeq) or not all(isinstance(r, _MFFVec) for r in args[-1]):
+    if not args or not isinstance(_matrix_vector_base(args[-1]), _MFinField):
         return None
     if len(args) == 1:
         return True
