@@ -3763,7 +3763,7 @@ class _RealLiteralMP(RealNumberMP):
 
     # (abs(x) and x^1 are plain numbers in Sage, while +x, x.real() and
     # x.conjugate() stay the literal: RealNumberMP's own return self there,
-    # astra's CORR-A29-1)
+    # the correctness review's CORR-A29-1)
     def __abs__(self):
         return RealNumberMP.__abs__(self._same())
 
