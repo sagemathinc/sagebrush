@@ -3159,7 +3159,7 @@ export function createNotebook(root, opts = {}) {
   function queueSave(mine, st, doc, json, seen, afterMerge) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
-      // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: astra's
+      // a later one that succeeds supersedes it, so an older edit is never sent again over a newer one: the correctness review's
       // CORR-9D7-1)
       const seq = mine.saveSeq = (mine.saveSeq ?? 0) + 1;
       busy.delete(mine);
@@ -4002,7 +4002,7 @@ export function createNotebook(root, opts = {}) {
         if (store !== s) return;
         // (the merge is not yet the record: shown against the record's own revision, the base its save then needs (a
         // change typed meanwhile kept by applyRemote, cell by cell), and saved: after applyRemote's loading phase,
-        // marked unsaved, so even a clean remote change is saved (astra's CORR-2C3-5))
+        // marked unsaved, so even a clean remote change is saved (the correctness review's CORR-2C3-5))
         // (fromConflict: past the check that drops a document no newer than the one shown: the record's revision is it)
         applyRemote({ ...merged, rev: rec.rev }, true, true);
         Promise.resolve().then(() => { if (store !== s) return; lastJson = null; schedule(); });
