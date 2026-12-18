@@ -1,4 +1,9 @@
 {
+ "src/jit/rt.ts :: asFloat :: return Number.isFinite(f) ? f : bail(\"int too large for float\"); #0": {
+  "class": "coverage",
+  "owner": "jit",
+  "reason": "Deopt on an integer outside the finite float range so Python raises its own conversion error"
+ },
  "src/jit/rt.ts :: rollback :: export const LOG_LIMIT = 65536; #0": {
   "class": "none",
   "owner": "jit phase 1 (design/jit.md)",
