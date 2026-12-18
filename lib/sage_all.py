@@ -709,10 +709,13 @@ def _rational_from_str(s, base):
         raise OverflowError("Python int too large to convert to C unsigned long")
     if b >= 2 ** 32:
         raise OverflowError("value too large to convert to unsigned int")
-    t = s
+    # (a subclass by its characters, as Sage reads it: its own translate,
+    # split or decode are not called; QQ(S('1/2')) was 2/3 for an S whose
+    # translate gives '2/3', audit B1910)
+    t = str.__str__(s) if isinstance(s, str) else s
     if isinstance(s, bytes):
         try:
-            t = s.decode()
+            t = bytes.decode(s)
         except UnicodeDecodeError:
             raise TypeError("unable to convert %s to a rational" % _str_preview(s)) from None
     # (only C's whitespace is ignored: a no-break space is refused)
@@ -1780,7 +1783,7 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         m, e = mp._m, mp._e
         bits = max(p, abs(m).bit_length() + abs(e))
         admit(what, 48 * ((bits + 7) // 8))
-        X = QQ(m << e) if e >= 0 else QQ(m, 1 << -e)
+        X = QQ(m << e) if e >= 0 else QQ((m, 1 << -e))
     else:
         X = _real_qq(x)
     if X.denominator == 1:
@@ -1798,9 +1801,24 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
             e += 1
         else:
             break
-    m = int(m)
+    return _simplest_dyadic(int(-m if neg else m), e, p, rnd, lit, conversion=True)
+
+
+def _simplest_dyadic(m, e, p, rnd, lit, conversion=False):
+    """Search the rounding interval of m * 2^e, m a nonzero p-bit significand."""
+    neg = m < 0
+    m = abs(m)
     ulp = QQ(2) ** e
+    A = m * ulp
     below = ulp / 2 if m == 2 ** (p - 1) else ulp  # the gap under A
+    # Sage 10.10 includes the ends when the lower signed midpoint
+    # rounds back to x. At one bit this holds only for positive x.
+    # (closed when the p-bit mantissa is even. Some literals of 16 to 18
+    # digits differ from Sage under this rule, QQ(5000000000000000.1)
+    # among them; a half-open variant fixed those and broke ordinary
+    # ones, QQ(89.99999999999999) (Codex's final round on #12814), so
+    # those stay a backlog item)
+    closed = m % 2 == 0 if p > 1 else not neg
     if lit is not None:
         # A decimal literal not yet used in arithmetic (QQ(1e-20)), as Sage
         # converts one (found by experiment, not from its source): the
@@ -1815,9 +1833,18 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         except (ValueError, ZeroDivisionError):
             D = None
         if D:
-            A = _round_to_bits(D, p + 1)
+            centre = _round_to_bits(D, p + 1)
+            if centre != A:
+                # A shift upward in signed order puts the lower endpoint
+                # at x itself, a shift downward at its neighbour.
+                closed = (centre > A) != neg
+                if not conversion:
+                    # The shifted centre is halfway to one neighbour.
+                    # Use that side's spacing at both ends, even at a
+                    # power of two. Leave QQ conversion unchanged.
+                    below = ulp = below if centre < A else ulp
+            A = centre
     if rnd == "RNDN":
-        closed = m % 2 == 0
         r = _simplest_in(A - below / 2, A + ulp / 2, closed, closed)
     elif rnd == "RNDZ" or (rnd == "RNDD" and not neg) or (rnd == "RNDU" and neg):
         # toward zero in magnitude: [A, A + ulp)
@@ -1925,14 +1952,21 @@ def _int_value(x=0, base=0):
         # (Sage refuses NumPy's bool, which doesn't coerce into ZZ either)
         raise TypeError("unable to coerce %s to an integer" % type(x))
     if isinstance(x, int):
-        # (an int subclass, NumPy's integers: its value, in ZZ)
-        return x if type(x) is int else int(x)
+        # (an int subclass, NumPy's integers: its value, in ZZ; the value
+        # itself, as Sage reads it, not what an overriding __int__ says:
+        # QQ((I(2), 1)) was 3 for an I whose __int__ gives 3, audit B1910)
+        return x if type(x) is int else int.__int__(x)
     if _real_kind(x) is not None:
         return _integral_real(x)
     if isinstance(x, _Fraction):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
+    if __import__("_sage_real")._is_algebraic(x):
+        # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
+        if x._is_rational() and x._q().denominator == 1:
+            return int(x._q().numerator)
+        raise ValueError("Cannot coerce algebraic number with non-zero fractional part to Integer")
     if isinstance(x, complex):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
@@ -2015,13 +2049,95 @@ def _integral_real(x):
 
 
 def _QQ(x, d=None):
-    """QQ(2, 3) or QQ("2/3") or QQ(0.75).  A real number (a float, RDF or RR
+    """_QQ(2, 3) is 2/3 (internal; the user's QQ(x, base) is _QQ_call), or
+    QQ("2/3") or QQ(0.75).  A real number (a float, RDF or RR
     element) becomes the simplest rational that rounds to it, an integral
     one itself, as in Sage: QQ(0.1) is 1/10, not the double's exact value
     3602879701896397/36028797018963968 (that is x.exact_rational())."""
     if d is None and _real_kind(x) is not None:
         return _simplest_rational(x, "QQ of a real number", literal=True)
     return _QQ_exact(x, d)
+
+
+def _qq_base(b):
+    """A base for QQ(x, base) as Sage checks one: an integer (None or a string
+    is a TypeError), a C unsigned int (negative or past 2^32 an
+    OverflowError)."""
+    if b is None or isinstance(b, (str, bytes)):
+        raise TypeError("an integer is required")
+    v = _int_value(b)
+    if v < 0:
+        raise OverflowError("can't convert negative value to unsigned int")
+    if v >= 2 ** 64:
+        raise OverflowError("Python int too large to convert to C unsigned long")
+    if v >= 2 ** 32:
+        raise OverflowError("value too large to convert to unsigned int")
+    return v
+
+
+def _QQ_call(x=0, *base):
+    """QQ(x) and QQ(x, base), as Sage converts: the base reads a string
+    (QQ('12', 5) is 7); after another x it is not a denominator (it was:
+    QQ(QQ('1/2'), 2) was 1/4, audit B1910). A rational, None or a real
+    number with base 0 converts as without it (QQ(1/2, 2) is 1/2, QQ(0.5,
+    0) is 1/2); an integer with a base is not implemented in Sage either;
+    a real number in a base other than 0 is read from its digits in that
+    base in Sage, not implemented here.  A NumPy float other than float64
+    converts from its printed value, as in Sage: QQ(np.float32('0.1')) is
+    1/10, not the float32's own 13421773/134217728.
+
+    EXAMPLES::
+
+        sage: QQ(1/2, 2), QQ(0.5, 0), QQ('10', base=2), QQ((2, 3))
+        (1/2, 1/2, 2, 2/3)
+        sage: QQ(2, 3)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d
+        sage: QQ(0.25, 5)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base
+    """
+    if len(base) > 1:
+        return _QQ(x, *base)  # (Python's TypeError for the count)
+    tn = type(x).__name__
+    if type(x).__module__ == "numpy" and tn != "float64" and (
+            _parents._numpy_kind(type(x)) == "float" or "longdouble" in tn or "float128" in tn or "float96" in tn):
+        # (Sage reads a float32 or a longdouble from its printed digits: the
+        # double nearest them, then as a float; np.float32(1/3) prints
+        # 0.33333334, np.longdouble('0.1') 0.1 (Codex's review of #12814))
+        x = float(str(x))
+    if not base:
+        return _QQ(x)
+    b = base[0]
+    if not isinstance(x, (str, bytes)):
+        # (the base is checked as Sage checks it, a C unsigned int, also
+        # where it is then unused: QQ(1/2, '2') is a TypeError and QQ(1/2,
+        # -2) an OverflowError (Codex's review of #12814))
+        _qq_base(b)
+    if isinstance(x, (str, bytes, tuple, list)):
+        if b is None:
+            raise TypeError("an integer is required")
+        return _QQ_exact(x, b)
+    if x is None:
+        return _QQ(0)
+    if type(x) is int or tn == "Integer" or (type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "int"):
+        raise NotImplementedError("QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d")
+    if isinstance(x, int):
+        # (a subclass of int converts by its value, as Sage: QQ(J(2), 2) is 2)
+        return _QQ(int.__int__(x))
+    if isinstance(x, _Fraction):
+        return _QQ(x)
+    if _real_kind(x) is not None:
+        if _int_value(b) == 0:
+            return _QQ(x)
+        raise NotImplementedError("QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base")
+    if isinstance(x, complex) or tn in ("ComplexNumber", "ComplexDoubleElement") or (
+            type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) in ("bool", "complex")):
+        # (Sage's TypeError, as without a base)
+        raise TypeError("unable to convert %r to a rational" % (x,))
+    raise NotImplementedError("QQ(x, base) for %s is not implemented" % type(x).__name__)
 
 
 def _QQ_exact(x, d=None):
@@ -2093,6 +2209,12 @@ def n(x, prec=None, digits=None, algorithm=None):
     """The numerical approximation of x: an element of RR, or of
     RealField(prec) / ComplexField(prec) for prec bits or digits decimal
     digits.
+
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
 
     EXAMPLES::
 
@@ -2242,8 +2364,9 @@ def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
     known, but it is not a proof).  "Composite" is always proven.  With
-    proof=True, a prime above 3.3e24 is NotImplementedError: no primality
-    proof (ECPP, APR-CL) is implemented yet.
+    proof=True, a prime above 3.3e24 is proved by Pocklington's criterion
+    when n - 1 factors far enough (_pocklington); otherwise it is
+    NotImplementedError (no ECPP or APR-CL yet).
 
     EXAMPLES::
 
@@ -2253,15 +2376,39 @@ def is_prime(n, proof=None):
         [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
         sage: ZZ(2^61 - 1).is_prime(proof=True), ZZ(2^127 - 3).is_prime(proof=True)
         (True, False)
-        sage: factor(QQ(2^127 - 1)/2, proof=True)  # sagebrush only
+        sage: ZZ(2^89 - 1).is_prime(proof=True), ZZ(2^127 - 1).is_prime(proof=True)
+        (True, True)
+        sage: factor(QQ(2^127 - 1)/2, proof=True)
+        2^-1 * 170141183460469231731687303715884105727
+        sage: ZZ(2722258935367507707706996859454145693607).is_prime(proof=True)  # 2 q + 1, q a 131-bit prime proved in turn
+        True
+        sage: ZZ(46111359278910368495062042946635121401).is_prime(proof=True)  # no witness needed for 2: (n - 1)/8 is enough
+        True
+        sage: import sage_all  # sagebrush only
+        sage: n = 1296005097246682578520326409  # a Carmichael number (6k+1)(12k+1)(18k+1), k = 100000131
+        sage: sage_all._pocklington(n) is None  # sagebrush only: its n - 1 factors in full, no a passes the gcd condition
+        True
+        sage: from decimal import Decimal
+        sage: is_prime(Decimal("618970019642690137449562111.5"))
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
-        sage: ZZ(2^127 - 1).is_prime(proof=True)  # sagebrush only
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: class Measurement(Decimal): pass
+        sage: is_prime(Measurement("618970019642690137449562111.5"), proof=True)
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
+        True
+        sage: is_prime(n, proof=True)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)
     """
+    if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(n).__mro__):
+        # (Sage's: a Decimal, or an instance of a subclass, is no integer,
+        # integral or not; int() would truncate one)
+        raise TypeError("unable to coerce <class 'decimal.Decimal'> to an integer")
     if isinstance(n, _Fraction):
         import warnings
         warnings.warn("Testing primality in Rational Field, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning.", UserWarning)
@@ -2289,8 +2436,75 @@ def is_prime(n, proof=None):
     if not (_sprp(n, 2) and _lucas_prp(n)):
         return False
     if proof:
-        raise NotImplementedError("a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)")
+        r = _pocklington(n)
+        if r is None:
+            raise NotImplementedError("a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does "
+                                      "not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)")
+        return r
     return True
+
+
+# (the cofactor of n - 1, past the primes below 2^16, that _pocklington factors in full: 192 bits take about a second)
+_POCKLINGTON_FACTOR_BITS = 192
+
+
+def _pocklington(n):
+    """A primality proof of n (above 3.3e24, passing BPSW) by Pocklington's
+    criterion (H. C. Pocklington, 1914; Brillhart, Lehmer
+    and Selfridge, Math. Comp. 29 (1975) 620-647, Theorem 4): if F divides
+    n - 1, F^2 > n, and for each prime q dividing F some a has a^(n-1) = 1 and
+    gcd(a^((n-1)/q) - 1, n) = 1 (mod n), then n is prime.  F is n - 1's part
+    over the primes below 2^16, times its cofactor's prime factors when the
+    cofactor has at most _POCKLINGTON_FACTOR_BITS bits (or is a probable
+    prime), each of them proved in turn; the criterion is applied to the part
+    of F whose primes have a witness among the primes below 100, largest
+    first.  True: proved prime; False: a witness a^(n-1) != 1 shows n
+    composite; None: n - 1 did not factor far enough, or no witnesses were
+    found for enough of it."""
+    m = n - 1
+    # (F's primes, each with its exponent in F)
+    F, R, qs = 1, m, {}
+    for p in prime_range(1 << 16):
+        if R % p == 0:
+            e = 0
+            while R % p == 0:
+                R //= p
+                e += 1
+            qs[p] = e
+            F *= p ** e
+    if R > 1 and F * F <= n:
+        if R.bit_length() <= _POCKLINGTON_FACTOR_BITS:
+            parts = [int(q) for q, _ in factor(R, proof=False)]
+        else:
+            parts = [R] if is_prime(R, proof=False) else []
+        for q in parts:
+            try:
+                proved = is_prime(q, proof=True)
+            except NotImplementedError:
+                proved = False
+            if proved:
+                # (the exponent by division, not as the factorization reports it)
+                e = 0
+                while R % q == 0:
+                    R //= q
+                    e += 1
+                qs[q] = e
+                F *= q ** e
+    if F * F <= n:
+        return None
+    # (a witness for each prime of F, largest first; only the primes whose
+    # witnesses were found count, and enough of them for G^2 > n prove n)
+    G = 1
+    for q in sorted(qs, reverse=True):
+        for a in _SMALL:
+            if pow(a, m, n) != 1:
+                return False
+            if _math.gcd(pow(a, m // q, n) - 1, n) == 1:
+                G *= q ** qs[q]
+                break
+        if G * G > n:
+            return True
+    return None
 
 
 def next_prime(n, proof=None):
@@ -2873,7 +3087,35 @@ def sigma(n, k=1):
 
         sage: sigma(28), sigma(10, 2), sigma(10, 0)
         (56, 130, 4)
+        sage: sigma(factorial(20)), sigma(factorial(20), 0), sigma(-12, 2)
+        (13891399238731734720, 41040, 210)
     """
+    # (an integer n != 0 and an integer k >= 0, the package's Integer and
+    # bool included: the product over n's prime powers p^e of
+    # 1 + q + ... + q^e with q = p^k, not the sum over every divisor; sigma(20!)
+    # has 41040 divisors.  Each factor is t + (t - 1)/(q - 1) with t = q^e, so
+    # nothing larger than the result is formed: q^(e+1) could pass the integer
+    # limit where the result doesn't, sigma(2, 2^29).  n == 0 with an integer
+    # k raises as Sage does.  Any other input takes the sum as before)
+    if isinstance(n, (int, float)) and isinstance(k, int):
+        try:
+            m = int(n)
+        except (ValueError, OverflowError):
+            m = None
+        if m is not None and m == n:
+            if m == 0:
+                # (Sage factors n: its error, not divisors' "n must be nonzero")
+                raise ArithmeticError("factorization of 0 is not defined")
+            if k >= 0:
+                r = 1
+                for p, e in factor(abs(m)):
+                    if k == 0:
+                        r *= e + 1
+                    else:
+                        q = p ** k
+                        t = q ** e
+                        r *= t + (t - 1) // (q - 1)
+                return r
     return sum(d ** k for d in divisors(n))
 
 
@@ -3625,9 +3867,36 @@ def binomial(n, k):
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
-        # (a Python int subclass, bool: an int with a Python k, else an
-        # Integer, as Sage's binomial(True, -1) and binomial(True, Integer(-1)))
-        n = int(n) if isinstance(k, (int, float)) and type(k) is not _Integer else Integer(n)
+        # (a Python int subclass, bool: an int with a Python k, an int, float
+        # or text, else an Integer, as Sage's binomial(True, -1),
+        # binomial(True, '2') and binomial(True, Integer(-1)), binomial(True,
+        # RR(2)); RR and RDF elements are float subclasses, told from a
+        # Python one, whatever its name or methods, by their classes)
+        from _sage_rdf import RealDoubleElement
+        from _sage_real import RealNumberMP
+        sage_real = isinstance(k, (RealNumber, RealDoubleElement, RealNumberMP))
+        python_k = (isinstance(k, int) and type(k) is not _Integer) or isinstance(k, str) or (isinstance(k, float) and not sage_real)
+        kind = type(n)
+        n = int(n) if python_k else Integer(n)
+        if sage_real:
+            # (a fractional real k whose complement n - k rounds to an
+            # integer: the result in n's own type, as Sage's binomial(True,
+            # RR(2^-54)) is True and binomial(True, RR(-1 - 2^-52)) False)
+            # (0 < |k| < 1 is fractional without its exact rational, which
+            # is refused past an exponent limit: binomial(True, RR(2)^-2097152)
+            # is True; a |k| >= 1 past that limit is an integer)
+            fractional = False
+            if k == k and abs(k) != float("inf"):
+                if abs(k) < 1:
+                    fractional = k != 0
+                else:
+                    try:
+                        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
+                        fractional = kq.denominator != 1
+                    except (TypeError, ValueError, OverflowError, NotImplementedError):
+                        pass
+            if fractional:
+                return kind(_binom_general(n, k))
     # (integer text for k reaches _binom_general's int(k), as Sage's
     # binomial(3, '2') is 3; a real n refuses text there)
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
@@ -4839,24 +5108,37 @@ if isinstance(Integer, type):
 #   [0 1 0]  [1 0]
 #   [0 0 1], [0 1]
 #   )
-def _has_sequence(v, depth=0):
-    # (a Sage sequence, one that prints one item per line, inside lists and
-    # tuples: lib/_sage_ffmat_more.py's _Sequence marks itself)
+def _has_sequence(v, depth=0, seen=()):
+    # (a Sage sequence, one that prints one item per line, inside lists,
+    # tuples and dict values: lib/_sage_ffmat_more.py's _Sequence marks
+    # itself; a container inside itself is looked into once)
     if getattr(v, "_display_as_list", False):
         return True
-    if type(v) in (list, tuple) and depth < 8:
-        return any(_has_sequence(x, depth + 1) for x in v)
+    if type(v) in (list, tuple, dict) and depth < 8 and id(v) not in seen:
+        seen = seen + (id(v),)
+        return any(_has_sequence(x, depth + 1, seen) for x in (v.values() if type(v) is dict else v))
     return False
 
 
-def _pretty(v, indent):
-    # IPython's pretty printing, as Sage's display: a list or tuple on one
-    # line when it fits in 79 columns and its items are one line each, else
-    # one item per line, indented by the nesting depth
+def _pretty(v, indent, seen=()):
+    # IPython's pretty printing, as Sage's display: a list, tuple or dict
+    # (its keys sorted) on one line when it fits in 79 columns and its items
+    # are one line each, else one item per line, indented by the nesting
+    # depth; one inside itself as [...], (...) or {...}, as IPython shows it
     seq = getattr(v, "_display_as_list", False)
-    if seq or type(v) in (list, tuple):
-        o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-        parts = [_pretty(x, indent + 1) for x in v]
+    if seq or type(v) in (list, tuple, dict):
+        o, c = ("(", ")") if type(v) is tuple else ("{", "}") if type(v) is dict else ("[", "]")
+        if id(v) in seen:
+            return o + "..." + c
+        seen = seen + (id(v),)
+        if type(v) is dict:
+            try:
+                keys = sorted(v)
+            except TypeError:
+                keys = list(v)
+            parts = ["%r: %s" % (k, _pretty(v[k], indent + 1, seen)) for k in keys]
+        else:
+            parts = [_pretty(x, indent + 1, seen) for x in v]
         tail = "," if type(v) is tuple and len(v) == 1 else ""
         flat = o + ", ".join(parts) + tail + c
         if "\n" not in flat and indent + len(flat) <= 79:

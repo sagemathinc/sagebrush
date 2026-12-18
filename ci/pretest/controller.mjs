@@ -73,7 +73,7 @@ const git = (dir, args) =>
 export function fetchPr(bare, repo, pr, pin = null, base = "master") {
   const rev = (ref) => git(bare, ["rev-parse", "--verify", `${ref}^{commit}`]).stdout.trim();
   // (a replay (--pins): the head and the base GitHub tested, each fetched by its own sha, never the PR's or master's
-  //  current ref; each must come back exactly as named (sec2's conditions on the replay, Dec 10))
+  //  current ref; each must come back exactly as named (the security review's conditions on the replay, Dec 10))
   if (pin) {
     if (!SHA.test(pin.head) || !SHA.test(pin.base)) throw new Error(`the pin of PR ${pr} isn't two full shas`);
     const r = git(bare, ["fetch", "--quiet", "--no-tags", "--force", repo, `${pin.base}:refs/pretest/pin/${pr}/base`, `${pin.head}:refs/pretest/pin/${pr}/head`]);
@@ -103,9 +103,9 @@ export function baseRefspec(base) {
 }
 // A replay list (--pins FILE): one JSON object a line, {"pr": N, "head": sha, "base": sha, "tree": sha}, each PR once:
 // tree is the tree GitHub actually tested (its merge commit's); the replay's own merge must give exactly that tree, else
-// the line is an error, never a measurement (cx16's receipt 1). Returns the
+// the line is an error, never a measurement (the replay review's receipt 1). Returns the
 // pins by PR, in file order, and the file's sha256, which goes on every line measured from it (the list is frozen
-// before any result: sec2's condition 2)
+// before any result: the security review's condition 2)
 export function readPins(path) {
   const raw = readFileSync(path);
   const sha256 = createHash("sha256").update(raw).digest("hex");
@@ -151,6 +151,8 @@ export function masterPlan(checkout, bare, master, long = false, { ciLocal = nul
   return {
     // (units: the plan's ci-local takes job#i, so planShards may split a job's combinations)
     units: plan.units === true,
+    // (the tier: planShards compares its timeouts with the ones durations.json recorded for this tier)
+    long: long === true,
     jobs: plan.jobs.filter((j) => !Object.hasOwn(other, j.name)),
     skipped: [...plan.skipped, ...plan.jobs.filter((j) => Object.hasOwn(other, j.name)).map((j) => ({ name: j.name, why: `runs on ${other[j.name]}` }))],
   };
@@ -166,7 +168,8 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // With units, a job with several matrix combinations (the plan says units: ci-local takes job#i) is split into one
 // unit per combination, packed apart.  With engineBuild (and at least 2 shards), the engine jobs aren't kept together:
 // each shard holding an ENGINE_USERS unit builds M's modules first (its `engine`, and the build's weight, engine-wasm's),
-// and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run.
+// and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run
+// (a job whose timeout grew since its median was recorded: at least its timeout, capped).
 export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
@@ -175,7 +178,19 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   const jobs = plan.jobs.filter((j) => !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
   const med = (n) => Number(durations?.minutes?.[n]);
-  const perRun = (j) => (Number.isFinite(med(j.name)) && med(j.name) >= 0 ? med(j.name) : Math.min(j.timeout_minutes, WEIGHT_CAP));
+  // (a job whose timeout this plan raised past the one its median was recorded under (durations' timeout_minutes) may
+  //  now run longer than the median says, which only a refresh after merge can show: it weighs at least its timeout,
+  //  capped, so a guard on the shards' weights sees the growth in review)
+  // (an own number only: a job may be named "constructor"; the long tier's plan (masterPlan's long) against the long
+  //  tier's timeouts, timeout_minutes_long, so a job the long tier gives a longer timeout isn't a raise there)
+  const rec = plan.long === true ? durations?.timeout_minutes_long : durations?.timeout_minutes;
+  const was = (n) => (rec && Object.hasOwn(rec, n) && typeof rec[n] === "number" ? rec[n] : NaN);
+  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name);
+  const perRun = (j) => {
+    const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);
+    if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return cap;
+    return raised(j) ? Math.max(med(j.name), cap) : med(j.name);
+  };
   const w = (j) => j.runs * perRun(j);
   const build = engineBuild && k >= 2 && jobs.some((j) => ENGINE_USERS.includes(j.name));
   const together = (j) => !build && engineTogether && ENGINE_ORDER.includes(j.name);
@@ -270,10 +285,12 @@ export function readResult(buf, { tree, shard }) {
   }
   // (the run itself failed, its cleanup or the restore of the engine, with no job failed: not a pass)
   const jobTails = readTails(r.job_tails, shard, new Set(Object.keys(jobs).filter((n) => jobs[n] === "fail")));
-  return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
+  // (ran: the worker reported at least one of the shard's own units as run; a unit passed only as beyond M's matrix, or a
+  //  job M dropped (absent), never ran: #6275's over-plan measure counts only a shard whose jobs ran, Codex on #11097)
+  return { ok: true, jobs, seconds, ran: Object.keys(seen).length > 0, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
 }
 
-// The worker's failing jobs' tails (sec2's T2): believed only as an object of this shard's own units to arrays of strings,
+// The worker's failing jobs' tails (the security review's T2): believed only as an object of this shard's own units to arrays of strings,
 // within the bounds; each line redacted again; anything off-shape drops them all.  For runs.jsonl only, never posted
 export function readTails(t, shard, failed = null) {
   if (t == null) return null;
@@ -307,7 +324,7 @@ export function readTails(t, shard, failed = null) {
   }
   return all > TAIL_ALL_MAX ? null : out;
 }
-// The worker's heartbeat (sec2's closed form): integers only, at most 10 samples; anything else drops it
+// The worker's heartbeat (the security review's closed form): integers only, at most 10 samples; anything else drops it
 export const HEARTBEAT_NAME = "heartbeat.json", HEARTBEAT_MAX = 8192, HEARTBEAT_FETCH_MS = 20_000;
 export function readHeartbeat(buf) {
   let h;
@@ -331,12 +348,12 @@ export function workerArgv({ repo, master, head, tree, jobs, long, engine = fals
 
 // ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  A run that
 // outlives its timeout on a live VM is the PR's (a hang, as a GitHub job's timeout is): red, final, never retried, so a
-// PR can't buy itself another VM's minutes by hanging (sec2 F4).  No
+// PR can't buy itself another VM's minutes by hanging (the security review F4).  No
 // capacity (vm.mjs's WORKERS or DAY_USD, a quota, or no spot capacity) is waited out with backoff, never a failure of
 // the PR under test, and doesn't use up the retry.  A refusal of rights isn't retried: the project isn't as set up, so
 // the controller stops.
 export const BACKOFF_MIN = [1, 2, 4, 8, 15, 15, 15, 15, 15, 15, 15, 15];
-// (the run's own budget (@sagebrush, Dec 8): a PR's run ends RUN_BUDGET_MIN minutes after its shards start, whatever
+// (the run's own budget (the coordinator, Dec 8): a PR's run ends RUN_BUDGET_MIN minutes after its shards start, whatever
 //  their own limits; a shard still at work then is stopped and its VM destroyed, as infra with why run_budget (it's the
 //  service's limit, not the PR's timeout, so never red), and no new attempt or backoff starts past it.  ctl-1's deploy
 //  waits for a run only within this budget, so a run near GitHub's own time isn't cut short by master moving)
@@ -453,7 +470,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     const eng = res.engine ? { engine: res.engine } : {};
     const tails = res.jobTails ? { jobTails: res.jobTails, ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) } : {};
     if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
-    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
+    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, ran: res.ran, exit: x.code, ...eng, ...tails });
   } catch (e) {
     return out("infra", { why: "error", detail: detailOf(e) });
   }
@@ -462,10 +479,18 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
 // ---- one PR: M, the shards in parallel, one measurement line
 // (progress: called with the count of shards done as each one finishes: a train's check run is updated from it)
 // (alarm: called once for each shard still at work ALARM_MIN after the run's start, so a straggler shows in the log
-//  before any limit ends it (@sagebrush, Dec 8); timer: setTimeout, a parameter for the tests)
+//  before any limit ends it (the coordinator, Dec 8); timer: setTimeout, a parameter for the tests)
 export const ALARM_MIN = 60;
 // (the alarm's log line: the run's label (PR n, train id), the shard, its jobs and weight)
 export const shardAlarm = (log, label) => (i, s) => log(`${label}: shard ${i} still running at ${ALARM_MIN} min (${s.jobs.length} jobs, weight ${s.weight} GitHub-min${s.engine ? ", engine build" : ""}): ${s.jobs.join(" ").slice(0, 300)}`);
+// (a shard's measured minutes against its planned weight (#6275): the weights are durations.json's medians, so a job that
+//  grew since they were taken passes the review-time guards (test-pretest's 70/80) unseen; the run itself shows it.  A
+//  shard whose final attempt ran its jobs (green or red) for more than OVER_FACTOR times its weight plus OVER_SLACK_MIN
+//  (the VM's boot and check, and a median's ordinary spread) is over its plan: in the line (over_weight), the log and
+//  the check's summary)
+export const OVER_FACTOR = 1.25, OVER_SLACK_MIN = 10;
+export const overWeight = (weight, minutes) => Number.isFinite(weight) && Number.isFinite(minutes) && minutes > weight * OVER_FACTOR + OVER_SLACK_MIN;
+export const overLines = (line, label) => (Array.isArray(line?.over_weight) ? line.over_weight : []).map((o) => `${label}: shard ${o.shard} ran ${o.minutes} min, over its planned weight of ${o.weight} GitHub-min (durations.json may be out of date): ${(line.shards?.[o.shard]?.jobs ?? []).join(" ").slice(0, 300)}`);
 // (started: when the run began, the service's busy-since (its preflight and plan included), so the controller's budget and
 //  the deploy's wait count from the same moment; without it, the shards' start)
 // (budgetNow: the budget's own clock (steadyNow in the service); now stays the wall clock for the line's times. The run's
@@ -503,16 +528,28 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
   // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
   const details = [...new Set(results.flatMap((r) => r.attempts).map((a) => a.detail).filter(Boolean))].slice(0, 5);
+  // (each shard's planned weight, and the minutes its final attempt took when that attempt ran the shard's jobs: red by
+  //  its own timeout, or green or red with at least one of its units reported as run by the worker; a shard none of whose
+  //  units ran (its setup or engine build failed, or its units are all beyond M's matrix or dropped by M) isn't measured.  The bound is checked on the unrounded minutes,
+  //  so the line's one-decimal rounding never moves a shard across it: Codex on #11097)
+  const exact = (r) => {
+    const f = r.final;
+    const jobsRan = (f.outcome === "red" && f.why === "timeout") || ((f.outcome === "green" || f.outcome === "red") && f.ran === true);
+    return jobsRan && Number.isFinite(f.vm_seconds) ? f.vm_seconds / 60 : null;
+  };
+  const ran = (r) => (exact(r) == null ? null : Math.round(exact(r) * 10) / 10);
+  const over = results.map((r, shard) => ({ shard, weight: shards[shard].weight, minutes: ran(r), exact: exact(r) })).filter((o) => overWeight(o.weight, o.exact)).map(({ exact: _, ...o }) => o);
   const line = {
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
-    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}),
+    shards: results.map((r, i) => ({ jobs: r.jobs, ...(Number.isFinite(shards[i].weight) ? { weight: shards[i].weight } : {}), ...(ran(r) != null ? { minutes: ran(r) } : {}), attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}),
       // (which rule checks failed: check-rules.sh's own fixed names, allowlisted twice, so they go in the record (Codex on #6509))
       ...(a.why === "check_rules" && typeof a.detail === "string" && a.detail ? { checks_failed: a.detail.split("; ").filter((x) => CHECK_ITEMS.includes(x)) } : {}) })) })),
     jobs, seconds,
     // (a run its budget stopped says so, with the budget: the reap and its reason in runs.jsonl)
     ...(results.some((r) => r.final.why === "run_budget") ? { why: "run_budget", budget_minutes: RUN_BUDGET_MIN } : {}),
+    ...(over.length ? { over_weight: over } : {}),
     ...(engines.length ? { engine_digests: engines } : {}),
     ...(digests.size > 1 ? { why: "engine_digest_mismatch" } : {}),
   };
@@ -537,7 +574,7 @@ const WORKER_DETAILS = Symbol("worker details");
 const WORKER_DIAG = Symbol("worker diagnostics");
 export const recorded = (line) => ({ ...line, ...(line?.[WORKER_DETAILS] ? { worker_details: line[WORKER_DETAILS] } : {}), ...(line?.[WORKER_DIAG] ? { worker_diag: line[WORKER_DIAG] } : {}) });
 
-// (8 shards (@sagebrush, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
+// (8 shards (the coordinator, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
 //  32 by default (the 128 spot-vCPU quota / 4; app.json's "workers" overrides it): a run uses 8; a replay runs at most
 //  floor(workers / 8) heads at once)
 export const SHARDS = 8;
@@ -560,7 +597,7 @@ export function parseArgs(argv) {
   baseRefspec(a.base);
   if (a.base !== "master" && a.post) throw new Error("--base other than master is record only: no --post with it");
   if (a.pins != null && a.base !== "master") throw new Error("--pins names each PR's base: no --base with it");
-  // (--pins: a replay, record only: the PRs are the list's, and nothing is posted (sec2's condition 3))
+  // (--pins: a replay, record only: the PRs are the list's, and nothing is posted (the security review's condition 3))
   if (a.pins != null) {
     if (a.prs) throw new Error("--pins names its own PRs: no --prs with it");
     if (a.post) throw new Error("--pins is record only: no --post with it");
@@ -600,8 +637,8 @@ export function parseArgs(argv) {
 export const LEDGER = "/var/lib/pretest-ctl/ledger.jsonl";
 export function makeVm(vmModule, a) {
   if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
-  // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: sec2)
-  // (a replay's pinned worker image: every worker must boot exactly that one, else no VM is made (cx16's receipt 3))
+  // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: the security review)
+  // (a replay's pinned worker image: every worker must boot exactly that one, else no VM is made (the replay review's receipt 3))
   // (the workers' cap: app.json's "workers" when set (the service's), else vm.mjs's default)
   return vmModule.pretestVm({ ledger: a.ledger, ...(a.pinImage ? { pinImage: a.pinImage } : {}), ...(Number.isInteger(a.workers) ? { workers: a.workers } : {}) });
 }
@@ -712,6 +749,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     wrote++;
     if (post && line.head && !line.chosen && !a.pinned && (a.base ?? "master") === "master") await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
+    for (const o of overLines(line, `PR ${pr}`)) log(o);
     for (const d of detailsOf(line)) log(`PR ${pr}: ${d}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look, with GCP's words when it said any)
     if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped${detailsOf(line).length ? `: ${detailsOf(line)[0]}` : ""}`);

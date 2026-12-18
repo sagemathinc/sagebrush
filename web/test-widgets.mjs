@@ -137,7 +137,7 @@ Image(data=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
     const result = () => ev(`${cell}.querySelector('.iout')?.textContent.trim()`);
     const nine = await result();
     await move(7);
-    const fortyNine = await result(), color = await ev(`${cell}.querySelector('input[type=color]')?.value`);
+    const fortyNine = await result(), color = await ev(`${cell}.querySelector('.colorpick input[type=text]')?.value`);
     ok(nine === "9" && fortyNine === "49" && color === "#00ff00", "CPython 1: interact return and ColorPicker: " + J([nine, fortyNine, color]));
     await run("@w.interact(n=(1,10))\ndef partial(n=3): print(n,end='!')");
     const partial = await move(7);

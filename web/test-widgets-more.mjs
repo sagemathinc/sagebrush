@@ -54,7 +54,7 @@ ints = w.IntsInput(value=[1], max=50, description='ints')
 up = w.FileUpload(description='up')
 pl = w.Play(max=3, interval=20, description='pl')
 w.VBox([log, fr, ss, sr, bi, sm, cb, pw, ta, tb, rb, se, dp, tp, dtp, tg, ints, up, pl])`,
-  `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True)])`,
+  `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True), w.HTMLMath(value=r'area $\\pi r^2$ <b>bold</b>'), w.HTML(value='cost $5 and $6'), w.HTMLMath(value='a $" onmouseover="alert(1)$ b <code>$x$</code> $\\\\href{javascript:alert(1)}{x}$ $\\\\htmlClass{evil}{y}$'), w.HTMLMath(value=r'Pay \\$5 and compute $x^2$, then $p \\$ q$.'), w.HTMLMath(value='$a +\\nb$ and $c$ | $d<br>e$ and $f$'), w.HTMLMath(value='<b>$5</b> buys $x$ pens and $y$ pencils.'), w.HTMLMath(value=r'$x\\\\$ and $y$')])`,
   `for x in (log.value, fr.value, ss.value, sr.value, bi.value, sm.value, cb.value, ta.value, tb.value, rb.value, se.value, dp, tp, (dtp.value.hour, dtp.value.tzinfo is not None) if dtp.value else None, tg.value, ints.value, up.value[0]['content'].tobytes() if up.value else None, up.value[0]['name'] if up.value else None, pl.value):\n    print(repr(x.value if isinstance(x, w._Widget) else x))`,
   `cb2 = w.Combobox(options=['red', 'green'], ensure_option=True, description='cb2')
 fl2 = w.FloatsInput(allowed_tags=[1.0, 2.0], description='fl2')
@@ -99,6 +99,16 @@ try {
   ok(crossed.lo === crossed.hi && crossed.hi === crossed.before, "a range slider's lower handle stops at the upper one: " + JSON.stringify(crossed));
   const shown = await ev(`(() => { const o = sagebrush.notebook.cells()[1].out; const img = o.querySelector('.interact img.media'); const v = [...o.querySelectorAll('.interact .valid')].map((x) => x.textContent); return { img: img ? img.src.startsWith('data:image/png;base64,') && img.style.width === '20px' : false, v }; })()`);
   ok(shown.img && JSON.stringify(shown.v) === JSON.stringify(["✗ nope", "✓"]), "an Image as a data: picture, Valid as its mark: " + JSON.stringify(shown));
+  await until("!!sagebrush.notebook.cells()[1].out.querySelector('.interact .html .katex')", 30000);
+  const mathy = await ev("(() => { const hs = [...sagebrush.notebook.cells()[1].out.querySelectorAll('.interact .html')]; return { math: hs[0].querySelectorAll('.katex').length, tex: hs[0].querySelector('.math')?.dataset.tex, bold: !!hs[0].querySelector('b'), plain: hs[1].querySelectorAll('.math').length, text: hs[1].textContent }; })()");
+  ok(mathy.math === 1 && mathy.tex === "\\pi r^2" && mathy.bold && mathy.plain === 0 && mathy.text === "cost $5 and $6", "HTMLMath typesets its math (KaTeX) and keeps its HTML; HTML leaves dollars as text: " + JSON.stringify(mathy));
+  // (hostile HTMLMath, the security review's row: no on* attribute anywhere, the quote-breaking "math" kept as its
+  // tex text, math in <code> left as text, KaTeX's trust off: no link from \\href and no class from \\htmlClass)
+  const hostile = await ev("(() => { const h = [...sagebrush.notebook.cells()[1].out.querySelectorAll('.interact .html')][2]; return { on: [...h.querySelectorAll('*')].some((e) => [...e.attributes].some((a) => /^on/i.test(a.name))), tex: h.querySelector('.math')?.dataset.tex, codeMath: h.querySelectorAll('code .math').length, code: h.querySelector('code')?.textContent, links: h.querySelectorAll('a').length, evil: h.querySelectorAll('.evil').length }; })()");
+  ok(!hostile.on && hostile.tex === '" onmouseover="alert(1)' && hostile.codeMath === 0 && hostile.code === "$x$" && hostile.links === 0 && hostile.evil === 0, "hostile HTMLMath: no on* attribute, the first math's tex exactly as written, no math in <code>, no link and no .evil: " + JSON.stringify(hostile));
+  // (MathJax's delimiters: \\$ is a dollar, also inside math; math may span lines; a pair split by <br> stays text)
+  const delims = await ev("(() => { const hs = [...sagebrush.notebook.cells()[1].out.querySelectorAll('.interact .html')]; const tex = (h) => [...h.querySelectorAll('.math')].map((m) => m.dataset.tex); return { escaped: tex(hs[3]), escapedText: hs[3].textContent.startsWith('Pay $5 and compute'), lines: tex(hs[4]), split: tex(hs[5]), bold: hs[5].querySelector('b')?.textContent, pairs: tex(hs[6]) }; })()");
+  ok(JSON.stringify(delims.escaped) === JSON.stringify(["x^2", "p \\$ q"]) && delims.escapedText && JSON.stringify(delims.lines) === JSON.stringify(["a +\nb", "c", "f"]) && JSON.stringify(delims.split) === JSON.stringify(["x", "y"]) && delims.bold === "$5" && JSON.stringify(delims.pairs) === JSON.stringify(["x\\\\", "y"]), "HTMLMath: an escaped dollar isn't a delimiter (\\\\$ is), math spans lines, a pair split by an element (<br>, <b>) is never joined: " + JSON.stringify(delims));
   // (the page's own events, as a person's: each sets the widget in Python)
   const idle = "(() => { const c = sagebrush.notebook.cells()[0].el.classList; return !c.contains('running') && !c.contains('queued'); })()";
   const act = async (js) => { await ev(`(async () => { ${js}; return true; })()`); await sleep(150); await until(idle); };
@@ -280,6 +290,115 @@ try {
   await until(idleAll);
   const settled = await ev(`(async () => { const nb = sagebrush.notebook; const key = nb.cells()[0].out.querySelector('.interact').dataset.key; nb.setInteract(key, { k: 2 }); await new Promise((r) => setTimeout(r, 200)); const p = nb.setInteract(key, { k: 3 }); nb.load(${doc([{ id: "h1", code: "5", outputs: [] }])}); return await Promise.race([p.then(() => "settled"), new Promise((r) => setTimeout(() => r("hung"), 15000))]); })()`);
   ok(settled === "settled", "a change queued behind a rerun settles when its interact is forgotten: " + settled);
+  // (a ColorPicker: its color as text and a swatch opening Sagebrush's color picker (web/color-picker.ts); the color
+  // follows the picker as it changes, a name typed is taken as typed, Esc puts back the color it opened with)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "cp", code: "import ipywidgets as w\ncpk = w.ColorPicker(value='blue', description='Pick a color')\ncpk", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const pyColor = () => ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(cpk.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o), skipped: () => res(o) }); })`);
+  const cpq = "sagebrush.notebook.cells()[0].out.querySelector('.interact .colorpick')";
+  const drawnColor = await ev(`(() => { const b = ${cpq}; return { text: b.querySelector('input').value, swatch: getComputedStyle(b.querySelector('.swatch')).backgroundColor, label: b.querySelector('.swatch').getAttribute('aria-label') }; })()`);
+  ok(drawnColor.text === "blue" && drawnColor.swatch === "rgb(0, 0, 255)" && /^Pick a color: blue\. Choose a color$/.test(drawnColor.label), "a ColorPicker shows its color as given (a CSS name too) and as a swatch: " + JSON.stringify(drawnColor));
+  await ev(`(${cpq}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp[role=dialog]')");
+  const parts = await ev("(() => { const p = document.querySelector('.sbcp'); return { sv: !!p.querySelector('.sbcp-sv[role=slider]'), hue: p.querySelector('.sbcp-hue')?.type, hex: p.querySelector('.sbcp-hexf input')?.value, rgb: [...p.querySelectorAll('.sbcp-n input')].map((i) => i.value).join(), swatches: p.querySelectorAll('.sbcp-sw .sbcp-s').length, focus: document.activeElement?.className }; })()");
+  ok(parts.sv && parts.hue === "range" && parts.hex === "#0000ff" && parts.rgb === "0,0,255" && parts.swatches >= 32 && parts.focus === "sbcp-sv", "its swatch opens the picker: a square, a hue strip, hex and R, G, B, a palette, the square focused: " + JSON.stringify(parts));
+  // (keys move the square's knob: Left lowers saturation, and the widget follows)
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await sleep(200); await until(idleAll);
+  const darker = await pyColor();
+  ok(darker === "#0000e6", "Shift+Down in the square: 10% darker, in Python at once: " + darker);
+  await ev("(() => { const i = document.querySelector('.sbcp-hexf input'); i.focus(); i.value = '#123456'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); return 1; })()");
+  await sleep(200); await until(idleAll);
+  const typedHex = [await pyColor(), await ev(`${cpq}.querySelector('input').value`)];
+  ok(typedHex[0] === "#123456" && typedHex[1] === "#123456", "a hex typed in the picker sets the widget: " + JSON.stringify(typedHex));
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(200); await until(idleAll);
+  const reverted = [await pyColor(), await ev("!document.querySelector('.sbcp')"), await ev(`document.activeElement === ${cpq}.querySelector('.swatch')`)];
+  ok(reverted[0] === "blue" && reverted[1] && reverted[2] && (await ev(`${cpq}.querySelector('input').value`)) === "blue", "Esc closes it, puts back the color it opened with as written (blue), and the focus on the swatch: " + JSON.stringify(reverted));
+  // (the picker's keys are its own: none reaches the page; the square stops at black however far it is pushed; a word
+  // that isn't a color, typed, changes nothing; a drag in the square sets the widget while it moves)
+  await ev(`(${cpq}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await sleep(300); await until(idleAll);
+  const blue = await pyColor();
+  await ev("(() => { const i = document.querySelector('.sbcp-hexf input'); i.focus(); i.value = 'notacolor'; i.dispatchEvent(new Event('input')); return 1; })()");
+  await sleep(150); await until(idleAll);
+  ok((await pyColor()) === blue, "a word that isn't a color, typed in the picker, changes nothing: " + blue);
+  await ev("(() => { document.querySelector('.sbcp-sv').focus(); globalThis.__leak = 0; globalThis.__leakF = (e) => { if (e.target.closest?.('.sbcp')) __leak++; }; document.addEventListener('keydown', __leakF); return 1; })()");
+  for (let k = 0; k < 12; k++) {
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  }
+  const pushed = await ev("(() => { document.removeEventListener('keydown', __leakF); const sv = document.querySelector('.sbcp-sv'); return { leak: __leak, text: sv.getAttribute('aria-valuetext'), now: sv.getAttribute('aria-valuenow'), top: document.querySelector('.sbcp-knob').style.top }; })()");
+  ok(pushed.leak === 0 && /brightness 0%, #000000$/.test(pushed.text) && pushed.now === "0" && pushed.top === "100%", "the picker's keys reach nothing below it, and the square stops at black: " + JSON.stringify(pushed));
+  await sleep(300); await until(idleAll);
+  const before = await pyColor();
+  const sq = await ev("(() => { const r = document.querySelector('.sbcp-sv').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()");
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: sq.x + sq.w * 0.5, y: sq.y + sq.h * 0.5, button: "left", buttons: 1, clickCount: 1 });
+  await sleep(200); await until(idleAll);
+  const atPress = await pyColor();
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: sq.x + sq.w - 1, y: sq.y + 1, button: "left", buttons: 1 });
+  await sleep(200); await until(idleAll);
+  const mid = await pyColor();
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: sq.x + sq.w - 1, y: sq.y + 1, button: "left", buttons: 0, clickCount: 1 });
+  ok(atPress !== before && mid !== atPress && /^#[0-9a-f]{6}$/.test(mid), "a press in the square sets the widget, and so does each move of the drag, before it is let go: " + JSON.stringify([before, atPress, mid]));
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await sleep(150); await until(idleAll);
+  await ev(`(() => { const i = ${cpq}.querySelector('input'); i.value = 'tomato'; i.dispatchEvent(new Event('change')); return 1; })()`);
+  await sleep(200); await until(idleAll);
+  const named = [await pyColor(), await ev(`getComputedStyle(${cpq}.querySelector('.swatch')).backgroundColor`)];
+  await ev(`(() => { const i = ${cpq}.querySelector('input'); i.value = 'not a color'; i.dispatchEvent(new Event('change')); return 1; })()`);
+  await sleep(200); await until(idleAll);
+  const notColor = [await pyColor(), await ev(`${cpq}.querySelector('input').value`)];
+  ok(named[0] === "tomato" && named[1] === "rgb(255, 99, 71)" && notColor[0] === "tomato" && notColor[1] === "tomato", "a CSS name typed is the value, as in Jupyter; text that isn't a color is refused: " + JSON.stringify([named, notColor]));
+  // (Sage's color_selector takes hex only: a color typed in any CSS form reaches it as #rrggbb)
+  await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: "sage", autorun: "never", cells: [{ id: "cs", code: "@interact\ndef cf(c=color_selector('red')):\n    print(c)", outputs: [] }] })}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const sageForms = [];
+  for (const typed of ["rgb(0, 128, 255)", "hsl(120, 100%, 25%)", "#ffff", "#00ff0080", "tomato"]) {
+    await ev(`(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('.interact .colorpick input'); i.value = ${JSON.stringify(typed)}; i.dispatchEvent(new Event('change')); return 1; })()`);
+    await sleep(200); await until(idleAll);
+    sageForms.push(await ev("sagebrush.notebook.cells()[0].out.querySelector('.interact .iout')?.textContent.trim() ?? ''"));
+  }
+  ok(sageForms.every((t) => /^RGB color \(/.test(t)) && !sageForms.some((t) => /Error/.test(t)) && /^RGB color \(0\.0, 0\.50/.test(sageForms[0]), "Sage's color_selector gets every typed CSS form as hex, a Color each time: " + JSON.stringify(sageForms));
+  // (Codex round 2: a choice kept by a click outside is never mistaken for Esc, though it has the same channels as the
+  // color it opened with (transparent and black); and a value Python corrects while the picker is open is the picker's
+  // too, so what is shown and what Python holds agree, also after Esc)
+  await ev(`(sagebrush.notebook.load(${doc([{ id: "cq", code: "import ipywidgets as w\nct = w.ColorPicker(value='transparent', description='ct')\nco = w.ColorPicker(value='blue', description='co')\nco.observe(lambda ch: setattr(co, 'value', 'red') if ch['new'] == '#0000e6' else None, 'value')\nw.VBox([ct, co])", outputs: [] }])}), 1)`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  const pyOf = (name) => ev(`new Promise((res) => { let o = ""; sagebrush.kernel.execute('print(${name}.value)', { mode: 'python', repl: true }, { start() {}, out(t) { o += t; }, display() {}, interact() {}, clear() {}, done: () => res(o.trim()), stopped: () => res(o), skipped: () => res(o) }); })`);
+  const pickAt = (i) => `sagebrush.notebook.cells()[0].out.querySelectorAll('.interact .colorpick')[${i}]`;
+  await ev(`(${pickAt(0)}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await ev(`(() => { [...document.querySelectorAll('.sbcp-sw .sbcp-s')].find((b) => b.dataset.color === '#fab005').click(); [...document.querySelectorAll('.sbcp-sw .sbcp-s')].find((b) => b.dataset.color === '#000000').click(); return 1; })()`);
+  await sleep(200); await until(idleAll);
+  const away = await ev(`(() => { const r = sagebrush.notebook.cells()[0].el.getBoundingClientRect(); return { x: r.left + 4, y: r.top + 4 }; })()`);
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: away.x, y: away.y, button: "left", buttons: 1, clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: away.x, y: away.y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300); await until(idleAll);
+  const keptBlack = [await pyOf("ct"), await ev(`${pickAt(0)}.querySelector('input').value`), await ev("!document.querySelector('.sbcp')")];
+  ok(keptBlack[0] === "#000000" && keptBlack[1] === "#000000" && keptBlack[2], "black chosen from transparent and kept by a click outside stays black (not mistaken for Esc): " + JSON.stringify(keptBlack));
+  await ev(`(${pickAt(1)}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 8 });
+  await sleep(400); await until(idleAll);
+  // (#0000e6, which the observer corrects to red: the control is redrawn with red, and the picker open for it closes)
+  const corrected = [await pyOf("co"), await ev(`${pickAt(1)}.querySelector('input').value`), await ev("!document.querySelector('.sbcp')")];
+  ok(corrected[0] === "red" && corrected[1] === "red" && corrected[2], "a value Python corrects while the picker is open is shown, and the picker closes with the old control: Python and the page agree: " + JSON.stringify(corrected));
+  // (and when its output is cleared: the cell run again, the picker open for its old control closes, never left on a
+  // control no longer shown, whose choices would reach nothing)
+  await ev(`(${pickAt(0)}.querySelector('.swatch').click(), 1)`);
+  await until("!!document.querySelector('.sbcp')");
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()");
+  await until(idleAll);
+  ok(await ev("!document.querySelector('.sbcp')"), "the picker closes when the cell runs again and its output is cleared");
   // (a slider whose reader cell reruns as it moves: nothing below moves (the rerun's output is drawn in the place of
   // the one it replaces; every slider move used to drop it and put it back, the page below jumping up and down))
   await ev(`(sagebrush.notebook.load(${JSON.stringify({ mode: MODE, cells: [{ id: "j0", code: "import ipywidgets as w\nnj = w.IntSlider(value=5, min=0, max=20, description='nj')\nnj" }, { id: "j1", code: "print(f'nj = {nj.value}, squared = {nj.value ** 2}')\nprint('a second line, as a taller reader')" }, { id: "j2", type: "markdown", code: "## Below" }] })}), 1)`);
@@ -313,17 +432,24 @@ try {
   const promptShown = await ev("getComputedStyle(sagebrush.notebook.cells()[1].el.querySelector('.n')).visibility");
   ok(flash.running > 0 && flash.slow === 0 && promptShown === "visible", "a reader rerun quickly keeps its prompt, never showing Stop: " + JSON.stringify([flash, promptShown]));
   await ev(`(sagebrush.notebook.load(${doc([{ id: "sl", code: "import time\ntime.sleep(1.6)\nprint('done')", outputs: [] }, { id: "sl2", code: "1", outputs: [] }])}), 1)`);
-  await ev("(sagebrush.notebook.cells()[1].ta.focus(), 1)");
-  await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
-  await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 5000);
-  const early = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { slow: el.classList.contains('slow'), runb: getComputedStyle(el.querySelector('.runb')).visibility }; })()");
-  await until("sagebrush.notebook.cells()[0].el.classList.contains('slow')", 5000);
-  const later = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { runb: getComputedStyle(el.querySelector('.runb')).visibility, n: getComputedStyle(el.querySelector('.n')).visibility }; })()");
-  await until(idleAll);
-  const after = await ev("sagebrush.notebook.cells()[0].el.classList.contains('slow')");
-  ok(!early.slow && early.runb === "hidden" && later.runb === "visible" && later.n === "hidden" && !after, "a run lasting over a second shows Stop in place of its prompt, from its first second, until it ends: " + JSON.stringify([early, later, after]));
+  // A hovered cell shows its button immediately, even before the slow-run timer.
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+  for (const reactive of [true, false]) {
+    await ev(`sagebrush.notebook.setReactive(${reactive}); 1`);
+    await ev("(sagebrush.notebook.cells()[1].ta.focus(), 1)");
+    await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
+    await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 5000);
+    const early = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { slow: el.classList.contains('slow'), n: getComputedStyle(el.querySelector('.n')).visibility, runb: getComputedStyle(el.querySelector('.runb')).visibility }; })()");
+    await until("sagebrush.notebook.cells()[0].el.classList.contains('slow')", 5000);
+    const later = await ev(`(() => { const el = sagebrush.notebook.cells()[0].el; const b = el.querySelector('.runb'), n = el.querySelector('.n');
+      return { runb: getComputedStyle(b).visibility, n: getComputedStyle(n).visibility, text: n.textContent, apart: b.getBoundingClientRect().right <= n.getBoundingClientRect().left }; })()`);
+    await until(idleAll);
+    const after = await ev("sagebrush.notebook.cells()[0].el.classList.contains('slow')");
+    ok(!early.slow && early.n === "visible" && early.runb === "hidden" && later.runb === "visible" && !after &&
+      (reactive ? later.n === "visible" && later.text === "[1]" && later.apart : later.n === "hidden"),
+      "after one second Stop appears " + (reactive ? "beside the position" : "in place of the classic prompt") + " until the run ends: " + JSON.stringify([early, later, after]));
+  }
   // (a blank cell run outside the reactive notebook clears its output and lets go of its height: no run follows to)
-  await ev("sagebrush.notebook.setReactive(false); 1");
   await ev(`(sagebrush.notebook.load(${doc([{ id: "bk", code: "", outputs: [{ output_type: "stream", name: "stdout", text: "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n" }] }])}), 1)`);
   const blank = await ev("(async () => { const c = sagebrush.notebook.cells()[0]; const before = c.el.getBoundingClientRect().height; await sagebrush.notebook.run(c); await new Promise((r) => requestAnimationFrame(() => r())); return { before, after: c.el.getBoundingClientRect().height, min: c.el.style.minHeight, out: c.out.textContent }; })()");
   ok(blank.out === "" && blank.min === "" && blank.after < blank.before / 2, "a blank cell run without reactivity clears its output and its height: " + JSON.stringify(blank));

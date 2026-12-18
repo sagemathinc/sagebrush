@@ -64,6 +64,11 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
+ "lib/_interact.py :: _Slider._exact :: if _num(v) in (x, _snap(x, _num(self.vmin), _num(self.step), _num(self.vmax))): #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "a slider's endpoint vmax passed to the page's step snapping, not a cap"
+ },
  "lib/_interact.py :: _Slider.spec :: return {\"kind\": \"slider\", \"min\": 0, \"max\": len(self.values) - 1, \"step\": 1, \"value\": self.default, #0": {
   "class": "none",
   "owner": "interact (Sage layer)",

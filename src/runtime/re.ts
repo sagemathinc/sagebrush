@@ -798,7 +798,7 @@ function expandOtherKind(p: PyPattern, pieces: Piece[], m: PyMatch): void {
 // the pieces are joined, so not when nothing matched; anything else at once
 // ("decoding to str: need a bytes-like object, int found").
 // (an other-kind template is parsed once, here: its pieces, and its
-// literals joined in its own kind, kept for every match, daybreak2's
+// literals joined in its own kind, kept for every match, the hardening review's
 // RE-LIMIT-C0D-1)
 // (a template of the pattern's kind is parsed here too, once, before any scan, as CPython compiles it: an invalid
 // one is refused even when nothing matches or a negative count replaces nothing)

@@ -527,18 +527,35 @@ class IntRangeSlider(IntSlider):
     """Two values (lower, upper) on one slider; without a value, a quarter and three quarters of the way."""
 
     def __init__(self, value=None, min=0, max=100, step=1, description="", **kw):
-        if min > max:
-            raise TraitError("setting min > max")
-        self.min, self.max, self.step = min, max, step
         if value is None:
-            value = (min + (max - min) * 0.25, min + (max - min) * 0.75)
+            # ipywidgets takes the quartiles before the integer trait truncates the bounds.
+            value = (0.75 * min + 0.25 * max, 0.25 * min + 0.75 * max)
+        self.min, self.max, self.step = min, max, step
         _Widget.__init__(self, tuple(value), description, **kw)
 
+    def __setattr__(self, name, v):
+        # Cast before comparing or clipping, both on construction and on later changes.
+        if name in ("min", "max", "step") and not (name == "step" and v is None and self._num is float):
+            try:
+                v = self._num(v)
+            except (ValueError, TypeError, OverflowError):
+                raise TraitError("invalid " + name) from None
+            if name == "min" and "max" in self.__dict__ and v > self.max:
+                raise TraitError("setting min > max")
+            if name == "max" and v < self.min:
+                raise TraitError("setting max < min")
+        super().__setattr__(name, v)
+
     def _coerce(self, v):
-        a, b = (self._num(x) for x in v)
+        if not isinstance(v, (list, tuple)) or len(v) != 2:
+            raise TraitError("expected a pair of values")
+        try:
+            a, b = self._num(v[0]), self._num(v[1])
+        except (ValueError, TypeError, OverflowError):
+            raise TraitError("invalid range value") from None
         if a > b:
             raise TraitError("setting lower > upper")
-        return (_clip(a, self._num(self.min), self._num(self.max)), _clip(b, self._num(self.min), self._num(self.max)))
+        return (_clip(a, self.min, self.max), _clip(b, self.min, self.max))
 
     @property
     def lower(self):
@@ -565,10 +582,6 @@ class FloatRangeSlider(IntRangeSlider):
 
     def __init__(self, value=None, min=0.0, max=100.0, step=0.1, description="", **kw):
         super().__init__(value, min, max, step, description, **kw)
-
-    def _control(self):
-        step = None if self.step is None else float(self.step)
-        return _interact._RangeSlider(float(self.min), float(self.max), step, self.value, label=self.description or None)
 
 
 class FloatLogSlider(_Widget):
@@ -1307,7 +1320,11 @@ class HTML(Label):
         return _Shown({"kind": "html", "value": str(self.value)}, label=self.description or None)
 
 
-HTMLMath = HTML
+class HTMLMath(HTML):
+    """HTML whose $...$, $$...$$, \\(...\\) and \\[...\\] are typeset as math (KaTeX), as Jupyter's HTMLMath does with MathJax."""
+
+    def _control(self):
+        return _Shown({"kind": "html", "value": str(self.value), "math": True}, label=self.description or None)
 
 
 class _Style:

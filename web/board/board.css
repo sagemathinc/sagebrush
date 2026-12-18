@@ -111,7 +111,7 @@
 /* (which Sagebrush runs the board's code, at the ⋯ menu's foot: round 0's 17) */
 :where(.sbb, .sbb-layer) dialog .ver { border-top: 1px solid var(--board-hairline-soft); margin: 12px 0 8px; padding: 8px 0 0; font-size: 11px; color: var(--board-version-ink); }
 :where(.sbb, .sbb-layer) .menu button[hidden] { display: none; }
-[data-sbb=lang] { display: flex; align-items: center; gap: 4px; padding: 4px 10px; color: var(--board-ink-soft); }
+[data-sbb=lang] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 10px; color: var(--board-ink-soft); }
 [data-sbb=lang] button { padding: 3px 9px; border: 1px solid var(--board-border); border-radius: 5px; }
 [data-sbb=lang] button[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-on-accent); }
 :where(.sbb, .sbb-layer) .board.editing { cursor: default; }
@@ -378,6 +378,8 @@
 .sbb .ink-row button[aria-pressed="true"] { border-color: var(--board-accent); background: var(--board-hover); }
 .sbb .ink-row .ink-c span { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--c); }
 .sbb .ink-row .ink-s span { display: block; border-radius: 50%; background: currentColor; }
+.sbb .ink-row .ink-x > span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; }
+.sbb .ink-row .ink-x i { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--board-surface)); box-shadow: 0 0 0 2px var(--board-surface); }
 .sbb .ink-row .ink-sep { width: 1px; height: 20px; margin: 0 3px; background: var(--board-separator); }
 .sbb .ink-row svg { width: 18px; height: 18px; }
 @media (max-width: 600px) { .sbb .ink-row { padding: 2px 3px; } .sbb .ink-row button { min-width: 30px; height: 34px; padding: 0 2px; } }
@@ -481,7 +483,6 @@
   [data-sbb=top]:has([data-sbb=runpaused]:not([hidden])) [data-sbb=title] { display: none; }
   :where(.sbb, .sbb-layer) .menu .sbb-narrow[hidden], :where(.sbb, .sbb-layer) .menu .sbb-pagelist[hidden] { display: none; }
   :where(.sbb, .sbb-layer) .menu [data-sbb=pageitem].sbb-narrow:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; }
-  [data-sbb=lang] { flex-wrap: wrap; }
   :where(.sbb, .sbb-layer) .menu .sbb-pagelist:not([hidden]) { display: block; max-height: min(50vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
   /* (in a menu kept above the board's foot (mount.ts's fitMenu), the menu is the one scroller: the list all of it) */
   :where(.sbb, .sbb-layer) .menu.sbb-menu-fit .sbb-pagelist:not([hidden]) { max-height: none; overflow-y: visible; }
