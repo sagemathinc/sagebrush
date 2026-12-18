@@ -91,3 +91,28 @@ for dates,neg in ((['2024-01-01',None],1),(['2024-01-01',None,'2024-01-03'],1),(
         for reverse in (False,True):
             show('masked-dated '+how+' '+repr(dates)+' at '+str(neg)+(' reversed' if reverse else ''),
                  lambda:masked_dated(dates,neg,how,reverse))
+
+# (repeated date labels: pandas refuses to reindex a value whose index repeats a label, also where parsing the
+# string labels as dates makes the two indexes equal, and leaves the Series or frame as it was)
+def repeated_dates_loc(reverse):
+    dates=['2024-01-01','2024-01-01','2024-01-02']
+    s=pd.Series([-1.0,-2.0,3.0],index=dates)
+    d=pd.to_datetime(dates[:2])
+    r=pd.Series([8.0,7.0] if reverse else [7.0,8.0],index=d)
+    try:
+        s.loc[s<0]=r
+    except ValueError as e:
+        return ('ValueError',str(e),s.tolist())
+    return s.tolist()
+def repeated_dates_column(same):
+    dates=['2024-01-01','2024-01-01','2024-01-02']
+    df=pd.DataFrame({'v':[1,2,3]},index=dates)
+    try:
+        df['v']=pd.Series([7,8,9],index=pd.to_datetime(dates) if not same else pd.Index(dates))
+    except ValueError as e:
+        return ('ValueError',str(e),df['v'].tolist())
+    return df['v'].tolist()
+for reverse in (False,True):
+    show('repeated-dates loc'+(' reversed' if reverse else ''),lambda:repeated_dates_loc(reverse))
+for same in (False,True):
+    show('repeated-dates column'+(' same labels' if same else ''),lambda:repeated_dates_column(same))

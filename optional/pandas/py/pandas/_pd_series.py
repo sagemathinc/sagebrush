@@ -1887,6 +1887,12 @@ def aligned(value, labels):
     repeat."""
     src = value._pd_index
     look = labels
+    if same_labels(src, labels):
+        return value
+    if not unique_labels(src):
+        # (checked on the labels as given, before any date parsing: parsed labels equal to repeated dates would
+        # otherwise take the equal-index shortcut and set the repeated values silently)
+        raise ValueError("cannot reindex on an axis with duplicate labels")
     if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
         # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none, a missing
         # one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned)

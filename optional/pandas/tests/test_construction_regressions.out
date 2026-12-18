@@ -62,3 +62,7 @@ masked-dated loc ['2024-01-01', '2024-01-03', None] at 0 [8.0, 1.0, 1.0]
 masked-dated loc ['2024-01-01', '2024-01-03', None] at 0 reversed [8.0, 1.0, 1.0]
 masked-dated bracket ['2024-01-01', '2024-01-03', None] at 0 [nan, 1.0, 1.0]
 masked-dated bracket ['2024-01-01', '2024-01-03', None] at 0 reversed [nan, 1.0, 1.0]
+repeated-dates loc ('ValueError', 'cannot reindex on an axis with duplicate labels', [-1.0, -2.0, 3.0])
+repeated-dates loc reversed ('ValueError', 'cannot reindex on an axis with duplicate labels', [-1.0, -2.0, 3.0])
+repeated-dates column ('ValueError', 'cannot reindex on an axis with duplicate labels', [1, 2, 3])
+repeated-dates column same labels [7, 8, 9]
