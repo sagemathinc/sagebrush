@@ -119,7 +119,7 @@ try {
   check(r.src === 0 && r.group === 0, `tex: a target in the address wins over the view kept (${JSON.stringify(r)})`);
   await t.close();
 
-  // (grader's #1001 rows) a source scroll and a cursor move alone are kept while the file is open; then a preview
+  // (the test review's #1001 rows) a source scroll and a cursor move alone are kept while the file is open; then a preview
   // scroll alone. Read from what's kept, before the page is left
   t = await open(urlOf(fids[1]));
   check(await until(t, ready), "(the second file)");
@@ -139,7 +139,7 @@ try {
   check(!!k2 && k2.preview?.anchor > 20 && k2.src?.line === k1?.src?.line && k2.src?.sel === 1234, `tex: a preview scroll alone is kept while the file is open (${JSON.stringify(k2)})`);
   await t.close();
 
-  // (grader's #1001 row) the chunk held while the file opens, and the person scrolls the source first: nothing is put
+  // (the test review's #1001 row) the chunk held while the file opens, and the person scrolls the source first: nothing is put
   // back once the chunk comes, and their place stays
   t = await open("about:blank");
   let held = null;

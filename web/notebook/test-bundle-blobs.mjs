@@ -1,6 +1,6 @@
 // ci: web-runner order=414
 // Which files' bytes a portable bundle carries (web/notebook/bundle-blobs.mjs): only the versions a run of the same
-// session read, never by path (William's B-feedback, Nov 1; astra's R1 on #445). Plain data in, no page: these rows
+// session read, never by path (William's B-feedback, Nov 1; the correctness review's R1 on #445). Plain data in, no page: these rows
 // were [U1]-[U5] of web/test-replay.mjs, a Chromium suite, moved out word for word (the browser-tests audit, Wave 1).
 //   node web/notebook/test-bundle-blobs.mjs
 import { bundleHashes } from "./bundle-blobs.mjs";
