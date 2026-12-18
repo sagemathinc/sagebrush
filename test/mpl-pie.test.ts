@@ -93,3 +93,21 @@ r = pickle.loads(pickle.dumps(w))
 print([type(x).__name__ for x in r], [(x.theta1, x.theta2) for x in r])`]);
   assert.equal(out, "loaded False\n_PieWedge True True\n['_PieWedge', '_PieWedge'] [(0.0, 144.0), (144.0, 360.0)]\n");
 });
+
+test("#17038: a pie's axis labels are drawn (its frame and ticks off), hidden by set_axis_off and drawn again by set_axis_on or axis('on'), as matplotlib 3.11.1's", () => {
+  // (matplotlib draws the labels as glyph paths; here each label is a <text> element: drawn or not, per state)
+  assert.equal(run(["-c", [
+    "import io, re",
+    "import matplotlib.pyplot as plt",
+    "def state(label, steps):",
+    "    fig, ax = plt.subplots(); ax.pie([1, 2]); ax.set_xlabel('XLABEL'); ax.set_ylabel('YLAB')",
+    "    for st in steps: st(ax)",
+    "    buf = io.StringIO(); fig.savefig(buf, format='svg'); t = buf.getvalue()",
+    "    print(label, bool(re.search(r'>XLABEL<', t)), bool(re.search(r'>YLAB<', t)), len(re.findall(r'<line ', t)), ax.axison)",
+    "    plt.close('all')",
+    "state('pie', [])",
+    "state('off', [lambda a: a.set_axis_off()])",
+    "state('off-on', [lambda a: a.set_axis_off(), lambda a: a.set_axis_on()])",
+    "state('axis-off-on', [lambda a: a.axis('off'), lambda a: a.axis('on')])",
+  ].join("\n")]), "pie True True 0 True\noff False False 0 False\noff-on True True 0 True\naxis-off-on True True 0 True\n");
+});

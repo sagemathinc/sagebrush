@@ -7120,10 +7120,11 @@ class Axes:
         return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
 
     def _pie_ticks(self):
-        # (a pie's Axes, not turned off, with ticks set since: matplotlib draws them (its frame still off))
+        # (a pie's Axes, not turned off, with ticks or an axis label set since: matplotlib draws them (its frame
+        # still off); set_axis_off hides them and set_axis_on shows them again, #17038)
         o = self._opts
         return bool(o.get("_frame_off") and not o.get("_axis_off")
-                    and any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor")))
+                    and any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor", "xlabel", "ylabel")))
 
     def _panel(self):
         self._stale("x")  # (drawn: the pending autoscale taken, as matplotlib's draw does)
