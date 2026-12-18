@@ -71,3 +71,30 @@ for label, kw in (("one of two", dict(c=[1, nan], edgecolors=["r", "b"])),
 fig, ax = plt.subplots()
 # from #7081 (test/mpl_scatter_color_sequences.py row 'UserList color')
 print("UserList color", rows(ax.scatter([1, 2], [1, 2], color=collections.UserList(["r", "b"])).get_facecolors()))
+import matplotlib.colors
+import warnings
+
+p = [("r", .2), ("b", .7)]
+# Codex HOLD #18607 item 1: a scatter refused for its (name, alpha) pairs still takes the cycle's color, as Matplotlib's
+# collection refuses them after it is taken; with alpha=-1 too, whose check comes after the edges'
+for kw in (dict(edgecolors=p, alpha=-1), dict(edgecolors=p)):
+    fig, ax = plt.subplots()
+    said("pairs refused, %s" % sorted(kw), lambda: ax.scatter([0, 1], [0, 1], **kw))
+    print("pairs refused, next color", matplotlib.colors.to_hex(ax.scatter([0, 1], [0, 1]).get_facecolors()[0]))
+# Codex HOLD #18607 item 2: the pairs refused after c is checked against the points, and after the pixel marker's warning
+fig, ax = plt.subplots()
+said("pairs refused, c of 3", lambda: ax.scatter([0, 1], [0, 1], c=["r", "b", "g"], edgecolors=p))
+with warnings.catch_warnings():
+    warnings.simplefilter("error", UserWarning)
+    said("pairs refused, marker ','", lambda: ax.scatter([0, 1], [0, 1], marker=",", edgecolors=p))
+# Codex HOLD #18607 item 3: pairs refused in any sequence container
+for name, kind in (("UserList", collections.UserList), ("deque", collections.deque)):
+    fig, ax = plt.subplots()
+    said("pairs refused, %s" % name, lambda: rows(ax.scatter([0, 1], [0, 1], edgecolors=kind(p)).get_edgecolors()))
+# Codex HOLD #18607 item 4: the edges of points left out masked when the names are in a UserList or a deque
+for name, kind in (("UserList", collections.UserList), ("deque", collections.deque)):
+    fig, ax = plt.subplots()
+    m = ax.scatter([0, 1], [0, 1], c=[nan, 1], edgecolors=kind(["r", "b"]))
+    print("points left out, %s" % name, rows(m.get_edgecolors()))
+    fig.canvas.draw()
+    print("points left out, %s, drawn" % name, rows(m.get_edgecolors()))

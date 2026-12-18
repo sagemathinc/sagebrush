@@ -2892,6 +2892,19 @@ def _scatter_watch(p, art, drawn=None):
     p._refresh = refresh
 
 
+def _seq_not_str(v):
+    # (a sequence container other than a string: a list, tuple, UserList, deque, ..., as numpy reads them)
+    return isinstance(v, _Sequence) and not isinstance(v, (str, bytes))
+
+
+def _scatter_pairs_refused(edgecolors, n):
+    # (edges (or color=) of one (name, alpha) pair per point, in any sequence container: matplotlib's _combine_masks
+    # makes them an n x 2 array of strings, whose rows its to_rgba_array refuses when the collection takes its edges)
+    if _seq_not_str(edgecolors) and n and len(edgecolors) == n and all(
+            isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], str) for v in edgecolors):
+        raise ValueError("RGBA sequence should have length 3 or 4")
+
+
 def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False, flat_s=None,
                      edge_clear=None):
     """matplotlib's PathCollection getters on what scatter returns (as matplotlib reports them once drawn): the
@@ -2975,7 +2988,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     # unmasks them again for 3 or 4 points, as if one RGB(A) color)
     out_edges = None
     if mapped is not None and edge_now is not None and len(vals0) == len(xy) not in (3, 4) and (
-            isinstance(edgecolors, (list, tuple)) and any(isinstance(v, str) for v in edgecolors)
+            _seq_not_str(edgecolors) and any(isinstance(v, str) for v in edgecolors)
             or _string_array(edgecolors) and np.ndim(edgecolors) == 1) and len(edgecolors) == len(xy):
         # (a position or size not finite masks them under plotnonfinite too, a value only without it)
         out_edges = np.array([not (math.isfinite(float(x)) and math.isfinite(float(y))) for x, y in xy], dtype=bool)
@@ -4326,11 +4339,6 @@ class Axes:
             edgecolors = "face"
         if isinstance(edgecolors, str) and edgecolors.lower() in ("face", "none"):
             edgecolors = edgecolors.lower()
-        if isinstance(edgecolors, (list, tuple)) and n and len(edgecolors) == n and all(
-                isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], str) for v in edgecolors):
-            # (edges (or color=) of one (name, alpha) pair per point: matplotlib's _combine_masks makes them an n x 2
-            # array of strings, whose rows its to_rgba_array refuses)
-            raise ValueError("RGBA sequence should have length 3 or 4")
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
@@ -4360,6 +4368,7 @@ class Axes:
                 xs = [v if k else math.nan for v, k in zip(xs, keep)]
                 ys = [v if k else math.nan for v, k in zip(ys, keep)]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
+                _scatter_pairs_refused(edgecolors, n)  # (as matplotlib's collection takes its edges, before its alpha)
                 alpha = check_alpha(alpha)  # (before the norm, as matplotlib's collection is made before it is scaled)
                 # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
                 # norm or anything else changes)
@@ -4434,6 +4443,9 @@ class Axes:
             col = first if first is not None else self._cycle()[0]
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
+        # (where matplotlib's collection takes its edges: after c is parsed, the marker's warnings and the cycle's color
+        # taken, before its alpha is checked)
+        _scatter_pairs_refused(edgecolors, n)
         alpha = check_alpha(alpha)
         per_point_edges = late = None
         # (an edge per point read at the point's own index: points left out keep their places, as matplotlib's)
