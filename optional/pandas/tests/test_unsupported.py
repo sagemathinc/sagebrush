@@ -572,6 +572,10 @@ case("align.str-target-quarter", lambda: pd.Series(_on_time, index=["2024-01-01"
 case("align.str-target-am-pm", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 12 a.m."]))
 case("align.str-target-hour-word", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 1hour"]))
 case("align.str-target-word-alone", lambda: pd.Series(_on_time, index=["2024-01-01", "today"]))
+case("align.str-target-now", lambda: pd.Series(_on_time, index=["2024-01-01", "now"]))
+case("align.str-target-month-alone", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan"]))
+case("align.str-target-month-year", lambda: pd.Series(_on_time, index=["January 2024"]))
+case("align.str-target-weekday", lambda: pd.Series(_on_time, index=["2024-01-01", "Monday"]))
 
 
 def _hold_strings():

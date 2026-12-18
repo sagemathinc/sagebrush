@@ -1802,6 +1802,26 @@
       "reason": "#15967 (Codex HOLD at 070a4889): a string with no digit that Sagebrush's parser rejects is no time only with a word in _pd_series._NEVER; pandas reads 'today', 'now' and a month name alone ('Jan') as times (Series(s, index=['2024-01-01', 'today']) gives [1, nan]), so these refuse rather than match nothing"
     },
     {
+      "case": "align.str-target-now",
+      "message": "pandas: reading the time 'now' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967: as align.str-target-word-alone: pandas reads 'now' as the current time (Series(s, index=['2024-01-01', 'now']) gives [1, nan], the target read as times), so it refuses rather than match nothing"
+    },
+    {
+      "case": "align.str-target-month-alone",
+      "message": "pandas: reading the time 'Jan' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967: as align.str-target-word-alone: pandas reads a month name alone ('Jan' as 0001-01-01; Series(s, index=['2024-01-01', 'Jan']) gives [1, nan]), so it refuses rather than match nothing"
+    },
+    {
+      "case": "align.str-target-month-year",
+      "message": "pandas: reading the time 'January 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967: as align.str-target-month-name: pandas reads 'January 2024' as 2024-01-01 (Series(s, index=['January 2024']) gives [1]); Sagebrush's parser doesn't read a month name, so it refuses"
+    },
+    {
+      "case": "align.str-target-weekday",
+      "message": "pandas: reading the time 'Monday' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967: a digit-free string of date words refuses: pandas doesn't read a weekday name alone (Series(s, index=['2024-01-01', 'Monday']) gives [nan, nan]), but a weekday is a word of its parser and only the words measured to hold no time without a number (_pd_series._NEVER_ALONE) count as no time, so this is a refusal where pandas gives no match, never a silent miss"
+    },
+    {
       "case": "setting.layout-deep-copy",
       "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
       "reason": "a deep copy of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"

@@ -19854,6 +19854,36 @@ option display.max_colwidth 50
 ([nan, nan, nan], 'float64')
 == parser-word/frame-series-float/'2024-01-01 1 hours'-x1
 ([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 hours'", "'x1'"])
+== parser-word/series-series/'Jan'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'Jan'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'Jan'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'Jan'", "'x1'"])
+== parser-word/series-series/'January 2024'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'January 2024'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'January 2024'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'January 2024'", "'x1'"])
+== parser-word/series-series/'Monday'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'Monday'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'Monday'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'Monday'", "'x1'"])
+== parser-word/series-series/'today'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'today'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'today'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'today'", "'x1'"])
+== parser-word/series-series/'now'-junk1
+([nan, nan], 'float64')
+== parser-word/series-dict/item1-'now'
+([nan, nan, nan], 'float64')
+== parser-word/frame-series-float/'now'-x1
+([nan, nan, nan], 'float64', 'str', ["'2024-01-01'", "'now'", "'x1'"])
 == never-a-time/series-series/'item1'
 ([nan, nan], 'float64')
 == never-a-time/series-dict/'item1'
@@ -19884,6 +19914,30 @@ option display.max_colwidth 50
 ([nan, nan], 'float64')
 == never-a-time/frame-dict-float/'x'
 ([nan, nan], 'float64', 'str', ["'2024-01-01'", "'x'"])
+== never-a-time/series-series/'a'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'a'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'a'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'a'"])
+== never-a-time/series-series/'pm'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'pm'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'pm'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'pm'"])
+== never-a-time/series-series/'hour'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'hour'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'hour'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'hour'"])
+== never-a-time/series-series/'Q'
+([nan, nan], 'float64')
+== never-a-time/series-dict/'Q'
+([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'Q'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'Q'"])
 == never-a-time/series-series/'v2'
 ([nan, nan], 'float64')
 == never-a-time/series-dict/'v2'

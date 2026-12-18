@@ -345,13 +345,15 @@ def parser_words_grid():
     units = ["2024-01-01 " + x for x in ["1 hour 2 minutes 3 seconds", "1 hour", "1 HOURS", "1hour", "1hours",
                                          "1Hour", "1hOuRs", "1minute", "1minutes", "1second", "1seconds", "1 hours"]]
     on_time = pd.Series([7], index=pd.DatetimeIndex(["2024-01-01"]))
-    for st in quarters + alone + ampm + units:
+    # (and date words with no digit, or a month and year: pandas reads 'Jan', 'January 2024', 'today' and 'now'; a
+    # weekday alone it doesn't, which Sagebrush refuses too)
+    for st in quarters + alone + ampm + units + ["Jan", "January 2024", "Monday", "today", "now"]:
         case("parser-word/series-series/%r-junk1" % st, lambda st=st: out(pd.Series(on_time, index=[st, "junk1"])))
         case("parser-word/series-dict/item1-%r" % st,
              lambda st=st: out(pd.Series({pd.Timestamp("2024-01-01"): 7}, index=["item1", st, "2024-01-01"])))
         case("parser-word/frame-series-float/%r-x1" % st,
              lambda st=st: frame_of(pd.DataFrame({"x": on_time}, index=["2024-01-01", st, "x1"], dtype=float)))
-    for st in ["item1", "junk", "junk1", "x1", "x", "v2", "abc", "item 2024", "2024-01-01 junk", "2024Q1 item",
+    for st in ["item1", "junk", "junk1", "x1", "x", "a", "pm", "hour", "Q", "v2", "abc", "item 2024", "2024-01-01 junk", "2024Q1 item",
                "12 a.m. junk", "1hour x", "Jan 1 2024 foo", "None", "null", "NA", "Nan", "tomorrow", "yesterday", "noon",
                "midnight", "1 day", "2024-01-01 1 day", "1 week", "1 year", "2024 EST", "2024-01-01 12:00 EST"]:
         case("never-a-time/series-series/%r" % st, lambda st=st: out(pd.Series(on_time, index=["2024-01-01", st])))

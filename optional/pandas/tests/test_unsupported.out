@@ -734,6 +734,14 @@ dtype: int64
 !! NotImplementedError: pandas: reading the time '2024-01-01 1hour' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == align.str-target-word-alone
 !! NotImplementedError: pandas: reading the time 'today' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-now
+!! NotImplementedError: pandas: reading the time 'now' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-alone
+!! NotImplementedError: pandas: reading the time 'Jan' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-month-year
+!! NotImplementedError: pandas: reading the time 'January 2024' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+== align.str-target-weekday
+!! NotImplementedError: pandas: reading the time 'Monday' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
 == align.str-target-parser-words-refused
 (53, [])
 == setting.layout-deep-copy
