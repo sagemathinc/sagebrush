@@ -977,6 +977,43 @@ def _fits_dims(vs, dims):
     return len(vs) <= len(ds) and _builtins.all(a == 1 or a == b for a, b in zip(vs[::-1], ds[::-1]))
 
 
+_SEQ = "setting an array element with a sequence."
+
+
+def _seq_items(items, dtype):
+    # (an object fill's items, those that are sequences each cast as one item as NumPy's astype from object casts
+    # them: a 0-d array its scalar; into bool a list or tuple its truth, an array of one item that item's (more:
+    # NumPy's sequence ValueError); into an integer dtype a list or tuple int()'s TypeError, an array the sequence
+    # ValueError; into a float dtype the sequence ValueError; into a complex one float()'s TypeError, an array's
+    # 0-d TypeError.  An item before the first failing one is cast first, so its own error comes first)
+    out = []
+    for i, x in enumerate(items):
+        if isinstance(x, ndarray) and x.ndim == 0:
+            out.append(x[()])
+            continue
+        if not isinstance(x, (list, tuple, ndarray)):
+            out.append(x)
+            continue
+        k = dtype.kind
+        if k == "b" and not isinstance(x, ndarray):
+            out.append(_builtins.bool(x))
+            continue
+        if k == "b" and x.size == 1:
+            out.append(_builtins.bool(x.ravel()[0]))
+            continue
+        if out:
+            array(out, dtype=object).astype(dtype)
+        if k in "iu" and not isinstance(x, ndarray):
+            raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '%s'"
+                            % type(x).__name__)
+        if k == "c":
+            if isinstance(x, ndarray):
+                raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+            raise TypeError("must be real number, not %s" % type(x).__name__)
+        raise ValueError(_SEQ)
+    return out
+
+
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
     given = dtype is not None
     if not given:
@@ -1039,7 +1076,12 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
                 # str()'s "b'AA'")
                 v = array([x.decode("ascii") if isinstance(x, bytes) else x for x in v.ravel().tolist()],
                           dtype=object).reshape(v.shape)
-            # (items that are sequences go the list path, NumPy's 'setting an array element with a sequence')
+            # (an item that is itself a sequence is one item, cast as NumPy's astype from object casts it: into bool
+            # its truth (bool([0, 1]) is True), never unpacked; _seq_items)
+            if explicit and dtype.kind in "biufc" and 0 not in tuple(dims):
+                items = v.ravel().tolist()
+                if _builtins.any(isinstance(x, (list, tuple, ndarray)) for x in items):
+                    v = array(_seq_items(items, dtype), dtype=object).reshape(v.shape)
             cast = (explicit and dtype.kind not in ("U", "S") and 0 not in tuple(dims)
                     and not _builtins.any(isinstance(x, (list, tuple, ndarray)) for x in v.ravel().tolist()))
             v = v.astype(dtype) if cast or (held and dtype.kind in ("U", "S")) else v.tolist()

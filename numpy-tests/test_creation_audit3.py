@@ -387,3 +387,28 @@ show("full obj bytes+str U3", lambda: np.full((2,), np.array([b"ab", "cd"], dtyp
 show("full obj bytes U1 truncated", lambda: np.full((2,), np.array([b"AA", b"B"], dtype=object), dtype="U1"))
 show("full obj empty int64", lambda: np.full((0, 2), np.array([1, np.nan], dtype=object), dtype=np.int64))
 show("full obj empty int64 (0,)", lambda: np.full((0,), np.array([2 ** 63], dtype=object), dtype=np.int64))
+
+# review round 5: an object fill's item that is itself a sequence is one item, cast as NumPy's astype from object:
+# into bool its truth (bool([0, 1]) is True), never unpacked; into the other dtypes each one's own error
+
+
+def objs(*items):
+    a = np.empty(len(items), dtype=object)
+    for i, x in enumerate(items):
+        a[i] = x
+    return a
+
+
+SEQ_ITEMS = {"list01": [0, 1], "list0": [0], "empty": [], "tup": (1, 2), "tup1": (5,), "arr": np.array([1, 2]),
+             "arr1": np.array([3]), "arr0d": np.array(4), "nested": [[1]], "liststr": ["a"]}
+for dt in ("bool", "int64", "uint8", "float64", "float32", "complex128"):
+    for k, it in SEQ_ITEMS.items():
+        show("full seq-item %s %s" % (dt, k), lambda: np.full(2, objs(it), dtype=dt))
+        show("full seq-item 2d %s %s" % (dt, k), lambda: np.full((2, 2), objs(it, 1), dtype=dt))
+    show("full seq-item fromiter " + dt, lambda: np.full(2, np.fromiter([[0, 1]], dtype=object), dtype=dt))
+    show("full seq-item mixed " + dt, lambda: np.full(3, objs(1, [0, 1], 2), dtype=dt))
+    show("full seq-item after bad " + dt, lambda: np.full(2, objs("x", [0, 1]), dtype=dt))
+    show("full_like seq-item " + dt, lambda: np.full_like(np.zeros(2), np.fromiter([[0, 1]], dtype=object), dtype=dt))
+for o in ("C", "F"):
+    show("full seq-item bool order " + o, lambda: np.full((2, 3), objs([0, 1], [], (0,)), dtype=bool, order=o))
+show("full seq-item float (2, 1)", lambda: np.full((2, 1), objs((5,)), dtype=float))
