@@ -1627,7 +1627,7 @@ try {
     };
     const smJs = `[...document.querySelectorAll('.user')].find((d) => /go left instead/.test(d.textContent))`;
     receipt("steering");
-    await until(`/Steering: Claude reads it at its next step/.test(${smJs}?.textContent ?? '')`);
+    await until(`/Steering: the agent reads it at its next step/.test(${smJs}?.textContent ?? '')`);
     receipt("delivered");
     await until(`/Delivered to the running turn/.test(${smJs}?.textContent ?? '')`);
     ok(!(await ev(`document.querySelector('#stop').hidden`)), "steer (step 3): the agent's receipts show under the message (steering, then delivered), the turn still running");

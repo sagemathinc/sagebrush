@@ -5,6 +5,7 @@ feature-count checks, with sklearn's error and warning messages."""
 
 import numbers
 import warnings
+from collections import Counter
 from inspect import isclass, signature
 
 import numpy as np
@@ -198,9 +199,50 @@ def _sk_class_repr(cls):
     return f"<class '{module}.{cls.__qualname__}'>"
 
 
+class NarwhalsError(ValueError):
+    """narwhals' base error (scikit-learn 1.9.1 reads a DataFrame through narwhals)."""
+
+
+class DuplicateError(NarwhalsError):
+    """narwhals' error for a DataFrame with repeated column names, which scikit-learn 1.9.1 raises unchanged."""
+
+
+def _sk_unique_columns(df):
+    # (narwhals' check_column_names_are_unique, which scikit-learn's check_array and _get_feature_names meet first
+    # for a DataFrame: each repeated label and its count, in the order of first appearance)
+    columns = list(df.columns)
+    if len(columns) != len(set(columns)):
+        counter = Counter(columns)
+        duplicates = {k: v for k, v in counter.items() if v > 1}
+        msg = "".join(f"\n- '{k}' {v} times" for k, v in duplicates.items())
+        raise DuplicateError(f"Expected unique column names, got:{msg}")
+
+
+def _sk_asfortranarray(a):
+    # (np.asfortranarray(a). Sagebrush's np.asfortranarray refuses to copy an object or str array (TypeError from
+    # its _own): such an array gets a Fortran-ordered copy with NumPy's strides here, a view of a C-ordered copy of
+    # its transpose, B1851)
+    if a.dtype.kind not in "OU" or a.ndim == 0 or a.flags["F_CONTIGUOUS"]:
+        return np.asfortranarray(a)
+    return a.T.copy().T
+
+
+def _sk_fortran(a):
+    # (np.asarray of a pandas 3.1 DataFrame is in Fortran order: a view of its block, stored column by column, or
+    # the columns interleaved into a Fortran-ordered array; sums over axis 0 then add in NumPy's order for that
+    # layout, B1851. A read-only array stays read-only.)
+    if a.ndim != 2 or a.flags["F_CONTIGUOUS"]:
+        return a
+    f = _sk_asfortranarray(a)
+    if not a.flags.writeable:
+        f.flags.writeable = False
+    return f
+
+
 def _sk_frame_values(df):
     # (a DataFrame's values and the dtype sklearn's check_array sees for them: the columns' common NumPy
-    # dtype, np.result_type of theirs, bool included)
+    # dtype, np.result_type of theirs, bool included; in Fortran order, as pandas 3.1 gives them, see _sk_fortran)
+    _sk_unique_columns(df)
     names = [str(d) for d in df.dtypes]
     if any(n in _SK_TEXT for n in names):
         _sk_text_refused("a DataFrame")
@@ -211,14 +253,95 @@ def _sk_frame_values(df):
         out = np.empty((len(df), len(names)), dtype=dtype)
         for j in range(len(names)):
             out[:, j] = df.iloc[:, j].to_numpy().astype(dtype)
-        return out, dtype
+        return _sk_fortran(out), dtype
     if all(n == "bool" for n in names):
         out = np.empty((len(df), len(names)), dtype=np.bool_)
         for j in range(len(names)):
             out[:, j] = df.iloc[:, j].to_numpy()
-        return out, dtype
+        return _sk_fortran(out), dtype
     a = df.to_numpy()
-    return a, a.dtype
+    return _sk_fortran(a), a.dtype
+
+
+def _sk_axis_order(array, order):
+    # (the axes of a NumPy copy of array with order= in the order of decreasing stride, any number of dimensions:
+    # "C" or a C-contiguous array under "K" keep them, "F" or a Fortran-contiguous one reverses them, "A" is "F"
+    # for an array Fortran- but not C-contiguous; otherwise "K" (and None) sorts them by decreasing absolute stride,
+    # ties keeping the axis order, as NumPy's PyArray_CreateSortedStridePerm)
+    n = array.ndim
+    c, f = array.flags["C_CONTIGUOUS"], array.flags["F_CONTIGUOUS"]
+    if order == "F" or (order == "A" and f and not c):
+        return list(range(n - 1, -1, -1))
+    if order in (None, "K") and not c:
+        if f:
+            return list(range(n - 1, -1, -1))
+        return sorted(range(n), key=lambda i: -abs(array.strides[i]))
+    return list(range(n))
+
+
+def _sk_fortran_strides(array):
+    # (the strides NumPy gives a new Fortran-ordered array of array's shape and dtype)
+    out, step = [], array.itemsize
+    for n in array.shape:
+        out.append(step)
+        step *= n
+    return tuple(out)
+
+
+def _sk_fortran_copy(array, dtype=None, fresh=False):
+    # (a Fortran-ordered copy of array, in dtype, an array of its own with NumPy's strides, as np.array(array,
+    # order="F", copy=True). fresh: array is a copy no one else holds, returned itself when it already has them.
+    # Sagebrush's np.asfortranarray copies an array that isn't Fortran-contiguous; one that is (also one with at most
+    # one axis longer than 1, Fortran- and C-contiguous at once, whose length-1 axes then keep C strides) it returns
+    # itself: so the copy is made from array with an axis reversed, and array's values written into it.)
+    if dtype is not None and np.dtype(dtype) != array.dtype:
+        array, fresh = np.asarray(array, dtype=dtype), True
+    if not array.flags["F_CONTIGUOUS"]:
+        return _sk_asfortranarray(array)
+    if fresh and array.strides == _sk_fortran_strides(array):
+        return array
+    k = next((i for i, n in enumerate(array.shape) if n > 1), None)
+    if k is None or array.size == 0:
+        # (at most one element, or none: any strides of a contiguous array are NumPy's)
+        return array if fresh else np.array(array, copy=True)
+    out = _sk_asfortranarray(array[(slice(None),) * k + (slice(None, None, -1),)])
+    out[...] = array
+    return out
+
+
+def _sk_relayout(array, perm, dtype=None, fresh=False):
+    # (a copy of array, in dtype, whose strides decrease along perm. Fortran order (perm reversed) is an array of its
+    # own, _sk_fortran_copy, as NumPy's copy is. Any other perm is a C-ordered copy of the permuted axes, permuted
+    # back: a view of that copy, since Sagebrush's numpy has no copy in order "K" to own it, B1851.)
+    if perm == list(range(len(perm) - 1, -1, -1)):
+        return _sk_fortran_copy(array, dtype, fresh)
+    inverse = [0] * len(perm)
+    for k, i in enumerate(perm):
+        inverse[i] = k
+    return np.array(array.transpose(perm), dtype=dtype, copy=True).transpose(inverse)
+
+
+def _sk_copy(array, dtype, order):
+    # (np.array(array, dtype=dtype, order=order, copy=True), keeping the array's memory order for order None, "K" or
+    # "A" as NumPy does, in any number of dimensions (_sk_axis_order). Sagebrush's np.array copies in C order whatever
+    # order= says, B1851.)
+    perm = _sk_axis_order(array, order)
+    if perm == list(range(array.ndim)):
+        return np.array(array, dtype=dtype, copy=True)
+    return _sk_relayout(array, perm, dtype)
+
+
+def _sk_frame_write_back(X_orig, X, copy):
+    """After an in-place transform with copy=False: pandas 3.1 gives scikit-learn a writeable view of a DataFrame's
+    one block when all its columns have the dtype the transform keeps, so the transform changes the frame too.
+    Sagebrush's frame values are a copy, written back here (B1851)."""
+    if copy or not _sk_dataframe(X_orig) or X.ndim != 2:
+        return
+    dtypes = [str(d) for d in X_orig.dtypes]
+    if not dtypes or len(dtypes) != X.shape[1] or any(d != str(X.dtype) for d in dtypes):
+        return
+    for j in range(X.shape[1]):
+        X_orig.iloc[:, j] = X[:, j]
 
 
 def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="numeric", order=None, copy=False,
@@ -270,6 +393,7 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
     # takes it, as scikit-learn's; a list of complex numbers is left to the conversion, whose TypeError NumPy gives)
     if dtype is not None and dtype.kind in "fiu" and _sk_has(array, lambda a: a.dtype) and _sk_has(array.dtype, lambda d: d.kind) and array.dtype.kind == "c":
         raise ValueError("Complex data not supported\n{}\n".format(array))
+    source = array if isinstance(array, np.ndarray) else None
     if dtype is not None and dtype.kind in "iu":
         # (float to int must not hold NaN or inf, numpy#14412)
         array = np.asarray(array, order=order)
@@ -278,9 +402,19 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
         array = array.astype(dtype, copy=False)
     else:
         array = np.asarray(array, order=order, dtype=dtype)
-    # (np.asarray here doesn't reorder; these do)
-    if order == "F" and array.ndim > 1 and not array.flags["F_CONTIGUOUS"]:
-        array = np.asfortranarray(array)
+    # (np.asarray here doesn't reorder; these do. A conversion keeps the array's memory order in any number of
+    # dimensions, as NumPy's order "K" does, where Sagebrush's numpy converts into C order: see _sk_axis_order)
+    if order == "F" and not array.flags["F_CONTIGUOUS"]:
+        array = _sk_asfortranarray(array)
+    elif order == "F" and array is not source and not from_pandas and not (dtype is not None and dtype.kind in "iu") \
+            and array.strides != _sk_fortran_strides(array):
+        # (a converted array, Fortran- and C-contiguous at once: NumPy lays a new one out with Fortran strides. An
+        # integer dtype is a cast after the conversion, astype, which keeps the input's strides)
+        array = _sk_fortran_copy(array, fresh=True)
+    elif order is None and source is not None and array is not source and array.shape == source.shape:
+        perm = _sk_axis_order(source, None)
+        if perm != list(range(array.ndim)) and _sk_axis_order(array, None) != perm:
+            array = _sk_relayout(array, perm, fresh=True)
     elif order == "C" and not array.flags["C_CONTIGUOUS"]:
         array = np.ascontiguousarray(array)
 
@@ -325,16 +459,20 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
     if ensure_all_finite:
         _assert_all_finite(array, input_name=input_name, estimator_name=estimator_name, allow_nan=ensure_all_finite == "allow-nan")
 
-    if copy and (array is array_orig or from_pandas):
-        array = np.array(array, dtype=dtype, order=order, copy=True)
-        # (the order asked for kept: Sagebrush's np.array copies in C order whatever order= says)
-        if order == "F" and array.ndim > 1 and not array.flags["F_CONTIGUOUS"]:
-            array = np.asfortranarray(array)
+    # (scikit-learn copies an array that may share memory with the input, np.may_share_memory: never one with no
+    # elements, which is returned itself, read-only if it was)
+    if copy and ((array is array_orig and array.size > 0) or from_pandas):
+        array = _sk_copy(array, dtype, order)
 
     if force_writeable and not array.flags.writeable:
-        # (a read-only input, such as a pandas frame's values, when a writeable output is asked for: a copy, so that
-        # the caller's data is never changed)
-        array = np.array(array, copy=True)
+        if _sk_dataframe(array_orig):
+            # (pandas 3.1's np.asarray(df) is a read-only view of the frame's block, which scikit-learn makes
+            # writeable without a copy: an in-place transform then changes the frame. Here the values are already
+            # a copy of the frame's; the estimator writes them back, _sk_frame_write_back.)
+            array.flags.writeable = True
+        else:
+            # (any other read-only input: a copy in its own memory order, so that the caller's data is never changed)
+            array = _sk_copy(array, None, "K")
 
     if ensure_min_samples > 0:
         n_samples = _num_samples(array)
@@ -476,6 +614,7 @@ def _get_feature_names(X):
     """Get feature names from X: a DataFrame's columns, when all are strings."""
     feature_names = None
     if _sk_dataframe(X):
+        _sk_unique_columns(X)
         feature_names = list(X.columns)
     if feature_names is None or len(feature_names) == 0:
         return None

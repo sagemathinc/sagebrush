@@ -2,11 +2,12 @@
 // ci: inline (ci.yml)
 // scripts/check-npm-installed.mjs on small made-up installs: a complete one passes, and each way an install can be
 // incomplete fails, naming the package, so a check that lets everything through (or nothing) can't pass.
+// Then scripts/ci-npm-ci.sh, the wrapper that runs it, with a stand-in npm: an incomplete install is retried once.
 //   node scripts/test-check-npm-installed.mjs
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { check, forThisMachine } from "./check-npm-installed.mjs";
 
 let checks = 0;
@@ -159,6 +160,42 @@ try {
   const good = cli(install(FULL)), bad = cli(install(without("node_modules/@scope/tool")));
   ok(good.status === 0 && /every locked package installed/.test(good.stdout), `the command exits 0 on a complete install: ${good.status} ${good.stdout}`);
   ok(bad.status === 1 && /::error title=npm ci::/.test(bad.stdout) && /@scope\/tool: missing/.test(bad.stdout), `and 1 on an incomplete one, naming what's missing: ${bad.status} ${bad.stdout}`);
+  {
+    // the wrapper CI runs, scripts/ci-npm-ci.sh, with a stand-in npm on PATH that installs the one locked package only
+    // on its call number `installOn` (0: never) and exits `codes[call - 1]` (default 0): an attempt counts only once
+    // the check passes, so an npm ci that exits 0 leaving node_modules incomplete gets the retry (issue #4146).
+    // It logs each call's arguments and does nothing but exit 2 for any subcommand other than ci, so every attempt,
+    // the retry too, must be `npm ci` (Codex review: an `npm install` retry rewrites the lockfile, and passed)
+    const bin = join(root, "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "npm"), `#!/bin/sh
+echo "$*" >> argv; n=$(wc -l < argv | tr -d " ")
+[ "$1" = ci ] || exit 2
+if [ "$n" = "$INSTALL_ON" ]; then mkdir -p node_modules/a && echo '{"version":"1.0.0"}' > node_modules/a/package.json; fi
+code=$(echo "$CODES" | cut -d" " -f"$n" -s); exit $((code + 0))
+`, { mode: 0o755 });
+    const wrapper = (installOn, codes = []) => {
+      const dir = install([], { lock: { lockfileVersion: 3, packages: { "": { name: "proj" }, "node_modules/a": { version: "1.0.0" } } }, links: [] });
+      const env = { ...process.env, PATH: [bin, dirname(process.execPath), process.env.PATH].join(delimiter), INSTALL_ON: String(installOn), CODES: codes.join(" ") + " " };
+      const r = spawnSync("bash", [join(import.meta.dirname, "ci-npm-ci.sh"), dir], { encoding: "utf8", env });
+      let argv = [];
+      try {
+        argv = readFileSync(join(dir, "argv"), "utf8").split("\n").filter(Boolean);
+      } catch {}
+      ok(argv.every((a) => /^ci( |$)/.test(a)), `the wrapper runs npm ci on every attempt, never another subcommand: ${JSON.stringify(argv)}`);
+      return { status: r.status, calls: argv.length, out: r.stdout + r.stderr };
+    };
+    let w = wrapper(1);
+    ok(w.status === 0 && w.calls === 1, `the wrapper: a complete first install exits 0 after 1 attempt: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(2);
+    ok(w.status === 0 && w.calls === 2 && /node_modules\/a: missing/.test(w.out) && /attempt 1 of 2/.test(w.out), `npm ci exiting 0 with node_modules incomplete is retried: exit 0 after exactly 2 attempts: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(0);
+    ok(w.status === 1 && w.calls === 2 && /attempt 2 of 2/.test(w.out), `two incomplete installs (each exiting 0) exit 1 after 2 attempts: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(2, [1]);
+    ok(w.status === 0 && w.calls === 2, `an npm ci that exits 1 is retried: ${w.status} ${w.calls} ${w.out}`);
+    w = wrapper(1, [1, 1]);
+    ok(w.status === 1 && w.calls === 2, `npm ci exiting 1 twice exits 1, though node_modules is complete: ${w.status} ${w.calls} ${w.out}`);
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

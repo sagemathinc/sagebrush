@@ -431,8 +431,19 @@ def _parse_number(s):
         m = _HEX.match(body)
         if not m or (not m.group(1) and m.group(2) is None and m.group(3) is None):
             return False
-        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], int(m.group(3) or 0))
+        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], _hex_exponent(m.group(3)))
     return -x if neg else x
+
+
+def _hex_exponent(t):
+    """A hex number's binary exponent from its digits, clamped to +-10**6 (any exponent that large gives Inf or 0
+    already) so a long run of digits, "0x2p" then 4,301 zeros, is never a huge integer conversion."""
+    if not t:
+        return 0
+    neg = t[0] == "-"
+    d = t.lstrip("+-").lstrip("0") or "0"
+    p = 10 ** 6 if len(d) > 7 else int(d)
+    return -p if neg else p
 
 
 def _ld(m, e):
@@ -482,17 +493,18 @@ def _hex_value(ip, fp, p):
     return m / (1 << -e)
 
 
-def _to(v, to, call, sess):
-    """v's elements as type `to`, with R's warnings (NAs introduced by coercion [to integer range])."""
+def _to(v, to, call, sess, warn_call=None):
+    """v's elements as type `to`, with R's warnings (NAs introduced by coercion [to integer range]): without a call
+    of their own, as the primitive as.<type>() gives them, or naming warn_call (a closure's, as.vector's)."""
     frm = v.type
     bad = [False, False]
     out = []
     for e in v.data:
         out.append(_elt(e, frm, to, bad))
     if bad[0]:
-        sess.warn("NAs introduced by coercion")
+        sess.warn("NAs introduced by coercion", warn_call)
     if bad[1]:
-        sess.warn("NAs introduced by coercion to integer range")
+        sess.warn("NAs introduced by coercion to integer range", warn_call)
     return out
 
 
@@ -534,6 +546,24 @@ def _elt(e, frm, to, bad):
     return coerce_elt(e, frm, to)
 
 
+def _date_digits_once(extra, method):
+    """as.character() of a Date passes its further arguments on to as.character.POSIXt(x, digits, OutDec, ...): a
+    formal two of them match, exactly or by unique partial names (a formal an exact name took is no candidate for
+    a partial one), is R's error, raised before the ignored-format warning (R 4.5.3:
+    as.character(as.Date(0), digits = 1, digits = 2, format = "%Y") and dig = 1, di = 2 are errors,
+    dig = 1, digits = 2 is not)."""
+    formals = ("digits", "OutDec")
+    exact = [name for name, _ in extra if name in formals]
+    taken = set(exact)
+    hits = exact + [f for name, _ in extra if name and name not in formals
+                    for f in formals if f not in taken and f.startswith(name)]
+    for f in formals:
+        if hits.count(f) > 1:
+            err = RError('formal argument "%s" matched by multiple actual arguments' % f, method)
+            err.frames = ("as.character", "as.character.Date", "as.character")
+            raise err
+
+
 def _coercion(to):
     def conv(sess, call, args):
         if not args:
@@ -543,6 +573,13 @@ def _coercion(to):
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
             from .dates import text_of
+            method = Lang(sym("as.character.POSIXt"), [(None, Lang(sym("as.POSIXlt"), [(None, sym("x"))])),
+                                                       (None, sym("..."))])
+            _date_digits_once(args[1:], method)
+            if any(name == "format" for name, _ in args[1:]):
+                # (a format argument, whatever its value and even NULL, is ignored with a warning; a partial name
+                # such as form= is not: R 4.5.3)
+                sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
             return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
@@ -558,12 +595,8 @@ def _coercion(to):
                 # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
                 err.call = Lang(sym("as.%s.factor" % to), call.args)
                 raise
-        # (a number as text can be long: at options(scipen = 350) each of 1e300 is 301 characters, R 4.5.3; reserve
-        # the longest a fixed layout can give, a complex value's two parts each)
-        long_text = to == "character" and v.type in ("double", "complex")
-        extra = len(v.data) * (2 if v.type == "complex" else 1) * (25 + min(max(sess.options["scipen"], 0), 340)) \
-            if long_text else 0
-        with mem.reserve(len(v.data), to, extra_bytes=extra):
+        # (numbers as text: long at a large scipen, mem.text_extra)
+        with mem.reserve(len(v.data), to, extra_bytes=mem.text_extra(v, to)):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
     return conv

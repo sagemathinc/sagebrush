@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
  "src/runtime/nd.ts :: ndMemoryMax :: return mem ? declaredMax.get(mem) ?? 0 : 0; #0": {
@@ -29,7 +29,7 @@
  },
  "src/runtime/nd.ts :: sharedMemory :: for (const maximum of [65536, 16384, 4096]) { #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd's WebAssembly.Memory (src/runtime/nd.ts): the declared maximum is wasm32's own 4 GiB bound (the module's import declares it), retried smaller only where that much address space can't be reserved; refuses no user work (a growth past it is the MemoryError cholesky reports)"
  },
  "src/runtime/nd.ts :: sharedOk :: const declaredMax = new WeakMap<WebAssembly.Memory, number>(); #0": {
@@ -42,7 +42,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  }
 }

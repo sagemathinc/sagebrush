@@ -3,12 +3,12 @@
 import { createHash, createHmac } from 'node:crypto';
 import { NAME } from '../../web/preview/worker.mjs';
 import { MAX_OBJECTS, MAX_FILE_BYTES } from './prepare.mjs';
-import { RELEASE_TARBALL } from './upload.mjs';
+import { RELEASE_TARBALL, MAX_PREVIOUS_RELEASES } from './upload.mjs';
 export const MAX_PREVIOUS_OBJECTS = 2 * MAX_OBJECTS;
 // (the release tarballs a host keeps for good, scripts/preview/upload.mjs: counted apart on that host only (the agents
 //  host's publish, which keeps them: R2's keepsReleases), so the ones kept never use up the room an interrupted
 //  publish's leftovers need; on any other preview a tarball is an ordinary object, pruned as stale like the rest)
-export const MAX_PREVIOUS_RELEASES = 1000;
+export { MAX_PREVIOUS_RELEASES };
 const BUCKET = 'sagebrush-preview';
 const sha = (v) => createHash('sha256').update(v).digest('hex');
 const hmac = (k, v) => createHmac('sha256', k).update(v).digest();

@@ -105,6 +105,8 @@ def _which_arr(x, dim, use_names):
     nr = dim.data[0]
     count = sum(1 for e in x.data if e)
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("which(arr.ind = TRUE) of a matrix with named dimnames")
     rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
     # (the result, the hits' positions, and the two columns built before they are joined)
     with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
@@ -440,6 +442,8 @@ def _diff_matrix(sess, x, dim, lag, times):
         return _with(x.type, [], None)
     rtype = "double" if x.type == "double" else "integer"
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("diff() of a matrix with named dimnames")
     # (the whole peak: the working copy and the next difference, alive together, and the result's row names)
     with mem.reserve(nr * nc, rtype, (nr * nc, rtype), *([(left, "character")] if dn is not None else [])):
         out = []
@@ -506,7 +510,8 @@ def _match_positions(x, table):
 def _match_reserve(x, table, rtype):
     """match's whole peak: the result, both operands coerced to the common type, and the table's index."""
     t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
-    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"))
+    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"),
+                       extra_bytes=mem.text_extra(x, t) + mem.text_extra(table, t))
 
 
 def _as_int1(sess, v, call):
@@ -602,7 +607,8 @@ def _match(sess, call, args, x, table):
         # incomparables coerced to the comparison's type, and their keys reserved with the rest)
         t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
         with mem.reserve(len(x.data), "integer", (len(x.data), t), (len(x.data), t), (len(table.data), t),
-                         (len(table.data), "integer"), (len(inc.data), t)):
+                         (len(table.data), "integer"), (len(inc.data), t),
+                         extra_bytes=2 * mem.text_extra(x, t) + mem.text_extra(table, t) + mem.text_extra(inc, t)):
             bad = _incomparable_keys(inc, t)
             from .base import coerce
             xs = x.data if x.type == t else coerce(x, t)

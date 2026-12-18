@@ -49,3 +49,37 @@ names(e[1, c(1, 1), drop = TRUE])
 #-- repair-leading-punctuation
 names(data.frame(`-a` = 1, X.a = 2))
 names(data.frame(` a` = 1, `_a` = 2, `.1a` = 3, `-1` = 4, `a-` = 5, check.names = TRUE))
+#-- zero-column-row-names
+d <- data.frame(row.names = c("r1", "r2"))
+d
+dim(d)
+attr(d, "row.names")
+d$x <- 1:2
+d
+attr(data.frame(row.names = 1:3), "row.names")
+data.frame(row.names = "a")
+attr(data.frame(row.names = 7L), "row.names")
+dim(data.frame(row.names = character(0)))
+dim(data.frame(check.names = FALSE, stringsAsFactors = TRUE, row.names = c("r1", "r2")))
+data.frame(data.frame(row.names = c("p", "q")), row.names = c("r1", "r2"))
+attr(data.frame(data.frame(row.names = c("p", "q")), row.names = c("r1", "r2")), "row.names")
+#-- zero-column-row-names-null-argument
+data.frame(NULL, row.names = c("r1", "r2"))
+#-- zero-column-row-names-empty-frame
+data.frame(data.frame(), row.names = c("r1", "r2"))
+#-- row-names-wrong-length
+data.frame(a = 1:2, row.names = c("r1", "r2", "r3"))
+#-- row-names-wrong-length-before-duplicates
+data.frame(a = 1:2, row.names = c("r1", "r1", "r3"))
+#-- row-names-wrong-length-empty
+data.frame(a = 1:2, row.names = character(0))
+#-- absent-column-with-rows-is-null
+m <- merge(data.frame(x = 3:1, g = c("b", "b", "a")), data.frame(x = 3:1, g = c("b", "a", NA)), by = "x"); print(names(m)); print(m[c("x", "absent"), "g"]); print(m[1, "g"])
+#-- absent-column-with-rows-variants
+d <- data.frame(a = 1:2, b = 3:4); print(d[c(-1, 1), "q"]); print(d[1, NA_character_]); print(d[1, ""]); print(d[1, NaN]); print(d[1, Inf]); print(d[1, 3L]); print(d[1, 3.7]); print(d[1, "q", drop = TRUE]); print(d[TRUE, "q"]); print(d["zz", 5]); print(d[1, -3]); print(d[1, "a"])
+#-- absent-column-still-an-error
+d <- data.frame(a = 1:2, b = 3:4); f <- function(e) tryCatch(e, error = function(e) conditionMessage(e)); print(f(d[, "q"])); print(f(d[1, c("q", "a")])); print(f(d[1, "q", drop = FALSE]))
+#-- row-and-infinite-column-is-null
+d <- data.frame(a = 1:2, b = 3:4); print(d[1, -Inf]); print(d[1, Inf]); print(d[2, NaN])
+#-- row-and-empty-or-missing-column-is-null
+d <- data.frame(a = 1:2); d$"" <- 3:4; print(d[1, ""]); print(d[1, "", drop = TRUE]); d <- data.frame(a = 1:2, b = 3:4); print(d[1, match("q", names(d))]); print(d[1, NA_integer_]); print(d[1, NA_real_]); print(d[2, "b"])
