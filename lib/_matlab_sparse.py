@@ -2652,6 +2652,9 @@ def _expanding(b):
             args = [full(a) if type(a) is Sparse else a for a in args]
         return f(nargout, *args)
     g._expanding = True
+    # (the built-in's documentation stays its own: the documentation search reads the built-in's function, which is
+    # this wrapper once sparse matrices are active; #17190)
+    g.__doc__ = f.__doc__
     return g
 
 
