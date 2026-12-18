@@ -536,6 +536,31 @@ class Space:
             j, x = terms[t]
             dest[j] = dest.get(j, 0) + scale * m * x
 
+    def _paths_sum(self, vec):
+        """The generator coordinates of sum(v * symbol i), as a dict.
+        Each symbol's path is an interval of the shared term array, so add
+        the weights at the interval ends and sweep each covered stretch of
+        terms once, however many paths overlap it."""
+        f = self._farey
+        paths, terms = f["paths"], f["terms"]
+        ends = {}
+        for i, v in vec.items():
+            a, b, m = paths[i]
+            if a < b and v and m:
+                w = v * m
+                ends[a] = ends.get(a, 0) + w
+                ends[b] = ends.get(b, 0) - w
+        g = {}
+        keys = sorted(ends)
+        w = 0
+        for k in range(len(keys) - 1):
+            w += ends[keys[k]]
+            if w:
+                for t in range(keys[k], keys[k + 1]):
+                    j, x = terms[t]
+                    g[j] = g.get(j, 0) + w * x
+        return {j: x for j, x in g.items() if x}
+
     def _translation(self, ch):
         """Factor the sparse basis only on demand. The engine reduces
         [B | I] to [D | R] for diagonal D. Cache rows of R with a common
@@ -585,9 +610,7 @@ class Space:
         d = self.dimension()
         bits = sum(_bits(v) + 4 for v in vec.values()) + len(vec).bit_length()
         scratch = _reserve(ch, d, 2*bits)
-        g = {}
-        for i, v in vec.items():
-            self._path(i, g, v)
+        g = self._paths_sum(vec)
         zero = _Fr(0)
         if self._columns is not None:
             size = _reserve(ch, d, 2*(bits + d.bit_length()))
@@ -1338,7 +1361,7 @@ def _cuspidal_vectors(sp, want, new=False):
         for p, _ in _factor(N):
             if not Gamma0(N // p).dimension_cusp_forms(sp.k):
                 continue
-            low = Space(N // p, sp.k, 1)
+            low = Space(N // p, sp.k, 1, sagemath_basis=True)
             for t in (1, p):
                 ch.take((n + 2) * low.dimension() * _SLOT)
                 cols = [{} for _ in low.basis]
@@ -1428,7 +1451,9 @@ def _symbol_basis(N, k, prec, dim, new):
     """
     from _sage_modular import _cusp_echelon
     ch = _charge()
-    sp = Space(N, k, 1)
+    # (Sage's choice of Manin symbols keeps the cuspidal vectors short,
+    # which the Hecke images below depend on; the forms do not depend on it)
+    sp = Space(N, k, 1, sagemath_basis=True)
     vectors = _cuspidal_vectors(sp, dim, new)
     # Prefer a short vector away from the endpoints of the Manin list.
     first = min(vectors, key=lambda v: (len(v), abs(2*min(v)-sp.dimension())))
