@@ -401,8 +401,71 @@ invisible(sess_state())`);
   check(ordinary.info?.error === false, "R: the same text outside the installer is still just a warning", ordinary);
   const baseMissing = await R("base::library(sagebrushNoSuchPkg)");
   check(baseMissing.info?.error === true && baseMissing.out === "[err]Error in base::library(sagebrushNoSuchPkg): there is no package called ‘sagebrushNoSuchPkg’\n", "R: explicit base::library keeps R's own missing-package error", baseMissing);
+
+  // Check deferred connections too. All should fail inside tryCatch before a request.
+  const networkMessage = host => `network access to other sites is off in the browser fallback (${host}); run in desktop R or upload the file`;
+  const packages = await R(`pkgs <- c("curl", "httr", "jsonlite", "data.table", "readr", "vroom")
+    install.packages(pkgs)
+    stopifnot(all(vapply(pkgs, requireNamespace, logical(1), quietly=TRUE)))`);
+  check(packages.info?.error === false, "R: install and load URL readers from the allowed repository", packages);
+  const localRead = await R(`writeLines(c("v", "42"), "local.csv")
+    read.csv("local.csv")$v + read.csv(paste0("file://", normalizePath("local.csv")))$v`);
+  check(localRead.out === "[1] 84\n", "R: a local file and its file URL", localRead);
+  const allowedRead = await R('length(readLines("https://REPO.R-WASM.ORG:443/", n=1, warn=FALSE))');
+  check(allowedRead.out === "[1] 1\n", "R: a repository URL with an explicit default port", allowedRead);
+
+  // Count attempts in webR's worker separately from the frame policy check below.
+  // Stop restarts this worker just after these rows.
+  const watch = await R(`invisible(webr::eval_js("self.attempts = 0;
+    const allowed = ['https://webr.r-wasm.org', 'https://cdn.jsdelivr.net', 'https://repo.r-wasm.org'];
+    for (const [obj, key] of [[XMLHttpRequest.prototype, 'open'], [self, 'fetch']]) {
+      const send = obj[key];
+      obj[key] = function (...args) {
+        const url = args[key === 'open' ? 1 : 0];
+        if (!allowed.includes(new URL(url.url ?? url).origin)) self.attempts++;
+        return send.apply(this, args);
+      };
+    }
+    true"))`);
+  check(watch.info?.error === false, "R: watching worker requests", watch);
+  const blockedRead = async (code, classes = ["simpleError"], host = "blocked.invalid") => {
+    const r = await R(`local({
+      u <- "https://blocked.invalid/x.csv"
+      tryCatch({ ${code}; "unexpected success" }, error = function(e) {
+        stopifnot(all(inherits(e, c(${classes.map(J).join(",")}), which=TRUE) > 0))
+        cat(conditionMessage(e), "\\n", sep="")
+      })
+    })`);
+    check(r.info?.error === false && r.out === networkMessage(host) + "\n", "R: catch blocked " + code, r);
+  };
+  for (const code of [
+    "url(u)", "base::file(u)", 'url(u, "r")', 'file(u, "r")', "readLines(u)", "readLines(url(u))",
+    'readBin(u, "raw")', "read.csv(u)", "utils::read.csv2(u)", "utils::read.table(u)", "utils::read.delim(u)",
+    "utils::read.fwf(u, 1:2)", "utils::read.DIF(u)", "utils::read.delim2(u)", "readChar(u, 1)", "dget(u)",
+    "scan(u)", "source(u)", "load(url(u))", "readRDS(url(u))", "download.file(u, tempfile())",
+    'utils::download.file(u, tempfile(), "auto")', 'download.file(u, tempfile(), method="xhr")',
+    'file(u, "r", method="xhr")', 'download.file(toupper(u), tempfile())', 'readLines(gzcon(url(u, "rb")))',
+    "available.packages(repos=u)", 'install.packages("digest", repos=u)',
+    "readr::read_csv(u)", "readr::read_file(u)", "data.table::fread(u)", "vroom::vroom(u)",
+    "jsonlite::fromJSON(u)", "jsonlite::read_json(u)", "readLines(curl::curl(u))", "curl::curl_fetch_stream(u, identity)",
+  ]) await blockedRead(code);
+  for (const code of [
+    "curl::curl_download(u, tempfile())", "curl::curl_fetch_memory(u)", "curl::curl_fetch_disk(u, tempfile())",
+    "curl::curl_fetch_multi(u)", 'curl::curl_upload("local.csv", u)', "curl::multi_download(u, tempfile())",
+    "httr::GET(u)", "httr::POST(u)",
+  ]) await blockedRead(code, ["curl_error_proxy", "curl_error"]);
+  await blockedRead('readLines("http://Other.INVALID:80/a?b")', undefined, "other.invalid");
+  await blockedRead('read.csv("https://repo.r-wasm.org.invalid/x")', undefined, "repo.r-wasm.org.invalid");
+  await blockedRead('url("https://repo.r-wasm.org:8443/x")', undefined, "repo.r-wasm.org:8443");
+  const unsupported = await R('tryCatch(download.file("https://blocked.invalid/", tempfile(), method="libcurl"), error=function(e) cat(conditionMessage(e)))');
+  check(unsupported.out === 'download.file(method = "libcurl") is not supported on this platform\n', "R: unsupported download method retains its own diagnostic", unsupported);
   const blocked = await R('install.packages("digest", repos = "https://blocked.invalid/")');
-  check(blocked.info?.error === true && /\[err\].*Download failed/.test(blocked.out), "R: a blocked repository fails the cell visibly", blocked);
+  check(blocked.info?.error === true && blocked.out === "[err]Error: " + networkMessage("blocked.invalid") + "\n", "R: a blocked repository fails the cell visibly", blocked);
+  const [failedRead, skippedRead] = await ev(`Promise.all([exec("gnur", 'read.csv("https://blocked.invalid/x.csv"); print(88)', {stopGroup:"network"}), exec("gnur", "print(99)", {stopGroup:"network"})])`);
+  check(failedRead.info?.error === true && failedRead.out === "[err]Error: " + networkMessage("blocked.invalid") + "\n" && skippedRead.skipped,
+    "R: a blocked read stops Run all with one line", [failedRead, skippedRead]);
+  const attempts = await R('webr::eval_js("self.attempts")');
+  check(attempts.out === "[1] 0\n", "R: no fetch or XHR for blocked URLs", attempts);
 
   const blockedCaught = await R('tryCatch({suppressWarnings(install.packages("digest", repos="https://blocked.invalid/")); "installed"}, error=function(e) "caught")');
   check(blockedCaught.info?.error === false && blockedCaught.out === '[1] "caught"\n', "R: an inaccessible repository raises a catchable error even with warnings suppressed", blockedCaught);
