@@ -171,9 +171,16 @@ class Series(object):
             else:
                 idx = ensure_index(index)
                 times = _dated_labels(keys, idx.tolist())
-                if times is None:
+                src = _dict_keys_index(keys) if times is None else None
+                if times is None and src is None:
                     vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                     col = column_from(vals, dtype)
+                elif times is None:
+                    # (pandas infers the dtype from all of the dict's values, then aligns them on index as its reindex
+                    # does, as with dtype= above (_pd_reindexed_column): equal indexes by position, else the keys
+                    # unique and each label found as get_indexer finds it, a None, a NaN and a NaT apart; #17987)
+                    whole = Series._pd_new(column_from(list(data.values()), dtype), src)
+                    col = whole._pd_reindexed_column(_reindex_target(idx, index))
                 else:
                     # (pandas infers the dtype from all of the dict's values, then reindexes them on the times)
                     at = {k: i for i, k in enumerate(keys)}
@@ -1952,6 +1959,31 @@ def _mask_aligned(value, labels, partial):
 
 # (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
 _NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
+
+
+def _dict_keys_index(keys):
+    """The index Series(dict, index=) without dtype= reindexes the dict's
+    values from (#17987), or None where it looks each label up as a key:
+    no keys; keys all Timestamps (_dated_labels: labels it doesn't read as
+    times are looked up as given, so none is found); keys whose index
+    Sagebrush doesn't hold (a uint8 among ints: a uint64 column)."""
+    from ._pd_datetime import Timestamp
+    if not keys or all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return None
+    try:
+        return Index(keys)
+    except NotImplementedError:
+        return None
+
+
+def _reindex_target(idx, index):
+    # (index= given as a list of missing labels only, a NaT among them: pandas makes it datetime64, each label NaT,
+    # which finds only a NaT key)
+    from ._pd_datetime import NAT_INT
+    labels = idx.tolist()
+    if not isinstance(index, Index) and labels and all(is_missing(v) for v in labels) and any(v is NaT for v in labels):
+        return Index(Column(DT, np.full(len(labels), NAT_INT, dtype=np.int64)))
+    return idx
 
 
 def _dated_labels(keys, labels):

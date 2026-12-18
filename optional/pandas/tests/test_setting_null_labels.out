@@ -1750,3 +1750,89 @@
 'category None:nan'
 == dict.x-none.none.datetime64[us]
 'datetime64[us] None:NaT'
+== dict.review.untyped
+'float64 None:5.0 x:6.0'
+== dict.none-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.none-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.none-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.none-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.none-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.none-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.none-x.none.untyped
+'float64 None:nan'
+== dict.nan-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.nan-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.nan-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.nan-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.nan-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.nan-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.nan-x.none.untyped
+'float64 None:nan'
+== dict.f64-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.f64-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.f64-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.f64-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.f64-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.f64-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.f64-x.none.untyped
+'float64 None:nan'
+== dict.nat-x.none-x.untyped
+'float64 None:nan x:6.0'
+== dict.nat-x.nan-x.untyped
+'float64 nan:nan x:6.0'
+== dict.nat-x.f64-x.untyped
+'float64 nan:nan x:6.0'
+== dict.nat-x.nat-x.untyped
+'int64 NaT:5 x:6'
+== dict.nat-x.list-x-none.untyped
+'float64 x:6.0 nan:nan'
+== dict.nat-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.nat-x.none.untyped
+'float64 None:nan'
+== dict.none-nan.none-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.x-none.none-x.untyped
+'float64 None:nan x:5.0'
+== dict.x-none.nan-x.untyped
+'int64 nan:6 x:5'
+== dict.x-none.f64-x.untyped
+'float64 nan:nan x:5.0'
+== dict.x-none.nat-x.untyped
+'float64 NaT:nan x:5.0'
+== dict.x-none.list-x-none.untyped
+'int64 x:5 nan:6'
+== dict.x-none.none-x-y.untyped
+'float64 None:nan x:5.0 y:nan'
+== dict.x-none.none.untyped
+'float64 None:nan'

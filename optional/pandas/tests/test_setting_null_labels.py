@@ -425,3 +425,9 @@ for k in DICT_K:
         for dt in DICT_DT:
             case("dict.%s.%s.%s" % (k, t, getattr(dt, "__name__", dt)),
                  lambda k=k, t=t, dt=dt: dshow(S(dvals(DICT_K[k](), dt), index=DICT_T[t](), dtype=dt)))
+# (the same grid with dtype omitted: pandas infers the dtype from all of the dict's values, then aligns them as above;
+# #17987)
+case("dict.review.untyped", lambda: dshow(S({None: 5., "x": 6.}, index=O(None, "x"))))
+for k in DICT_K:
+    for t in DICT_T:
+        case("dict.%s.%s.untyped" % (k, t), lambda k=k, t=t: dshow(S(DICT_K[k](), index=DICT_T[t]())))
