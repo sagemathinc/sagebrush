@@ -13,7 +13,7 @@ For a test that must see what reaches the server (G-10, web/test-runner.mjs), tw
                               | {"bytes": <n>, "hang": <bool>} (n bytes with no Content-Length, then, if hang, it never ends)},
                               read on each request (so a test can change it), for that exact path, query included
 Without them it serves as before."""
-import http.server, json, os, posixpath, sys, time, urllib.parse
+import http.server, json, os, posixpath, re, sys, time, urllib.parse
 
 # (absolute: the server changes into it, and reads its _headers on each request)
 DIST = os.path.abspath(os.environ.get("SB_DIST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist"))
@@ -37,6 +37,11 @@ def rules():
             cur[1].append((k.strip(), v.strip()))
     return list({p: (p, h) for p, h in out}.values())
 
+def matches(pattern, path):
+    """Whether a _headers path matches, as the host has it (web/csp.ts matches): a splat, *, is any
+    characters, none too; a placeholder, :name, one or more but '/' (/examples/latex/:slug/)."""
+    return re.fullmatch(".*".join(re.sub(r":[A-Za-z]\w*", "[^/]+", re.escape(s)) for s in pattern.split("*")), path) is not None
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json",
                       ".wasm": "application/wasm", ".js": "text/javascript"}
@@ -48,7 +53,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         raw = urllib.parse.unquote(self.path.split("?")[0].split("#")[0])
         path = posixpath.normpath(raw) + ("/" if raw.endswith("/") and raw != "/" else "")
         for pattern, headers in rules():
-            if path == pattern or (pattern.endswith("*") and path.startswith(pattern[:-1])):
+            if matches(pattern, path):
                 for k, v in headers:
                     self.send_header(k, v)
         super().end_headers()

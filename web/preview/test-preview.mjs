@@ -1004,7 +1004,7 @@ test("the uploader signs each object's Cache-Control and re-uploads when it diff
     await client.put('latex/a.js', bytes, MIME.js, 'no-cache');
   } finally { globalThis.fetch = original; }
 });
-test("the examples gallery is in a preview: built into the output with the site's page policy, and publishable", { timeout: 120000 }, () => {
+test("the examples gallery is in a preview: built into the output with the site's policies for it, and publishable", { timeout: 120000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'preview-examples-'));
   try {
     const page = '<!doctype html><html><head><title>t</title></head><body>page</body></html>';
@@ -1019,6 +1019,39 @@ test("the examples gallery is in a preview: built into the output with the site'
     assert.ok(out.files.has('examples/index.html'));
     assert.ok(out.files.has('.preview/headers/examples/index.html.json'));
     assert.match(JSON.parse(out.files.get('.preview/headers/examples/index.html.json').bytes).csp, /frame-ancestors 'self'/);
+    // (production's: every page sandboxed, data only, but a LaTeX document's own, which frames its preview: web/csp.ts examplesRules)
+    const cspOf = (f) => JSON.parse(out.files.get(`.preview/headers/${f}.json`).bytes).csp;
+    const latex = catalog.examples.find(e => e.kind === 'latex').id, notebook = catalog.examples.find(e => e.kind === 'notebook').id;
+    for (const f of ['examples/index.html', `examples/${notebook}/index.html`, `examples/${latex}/preview.html`]) assert.match(cspOf(f), /^sandbox allow-downloads; default-src 'none';/, f);
+    assert.match(cspOf(`examples/${latex}/index.html`), /^default-src 'none';.*; frame-src 'self';/);
+    assert.ok(Object.keys(Object.fromEntries(out.files)).filter(f => f.startsWith('.preview/headers/examples/')).every(f => !/script-src/.test(JSON.parse(out.files.get(f).bytes).csp)), 'no script-src on any examples page');
+    // (every page as built, never given the preview's script, which its policy would refuse: no script but its JSON-LD;
+    // each the sandboxed rule, or a LaTeX document's page the document rule)
+    const { examplesPolicy, examplesDocumentPolicy, examplesFilePolicy } = await import('../csp-policy.mts');
+    const pages = [...out.files.keys()].filter(f => /^examples\/.*\.html$/.test(f));
+    assert.ok(pages.length > 20, `${pages.length} pages`);
+    for (const f of pages) {
+      const html = out.files.get(f).bytes.toString('utf8');
+      assert.deepEqual([...html.matchAll(/<script\b[^>]*>/gi)].map(m => m[0]).filter(t => t !== '<script type="application/ld+json">'), [], f);
+      assert.equal(html, readFileSync(join(dir, f), 'utf8'), `${f}: published as built`);
+      assert.equal(cspOf(f), /^examples\/latex\/[^/]+\/index\.html$/.test(f) ? examplesDocumentPolicy() : examplesPolicy(), f);
+    }
+    // (its JSON and ZIPs, as the publisher types them and the Worker sends them: their own types, never HTML, nosniff,
+    // and no document policy)
+    const objects = {};
+    for (const [f, file] of out.files) objects[`ui/${f}`] = file.bytes;
+    const env = { PREVIEWS: { async get(key) { const b = objects[key]; return b ? { body: new Response(b).body, size: b.length, httpEtag: '"x"', json: async () => JSON.parse(b) } : null; } } };
+    const zipName = latex.split('/')[1];
+    for (const [f, type] of [['examples/index.json', 'application/json'], [`examples/${latex}/files.json`, 'application/json'], [`examples/${latex}/${zipName}.zip`, 'application/octet-stream'], [`examples/${notebook}/${notebook.split('/')[1]}.zip`, 'application/octet-stream']]) {
+      assert.equal(out.files.get(f)?.type, type, f);
+      const r = await worker.fetch(new Request(`https://ui.sagebrush.cloud/${f}`), env);
+      await r.arrayBuffer();
+      assert.equal(r.status, 200, f);
+      assert.equal(r.headers.get('content-type'), type, f);
+      assert.equal(r.headers.get('x-content-type-options'), 'nosniff', f);
+      assert.match(r.headers.get('content-security-policy'), /^default-src 'none'/, f);
+    }
+    assert.ok(examplesFilePolicy().startsWith('sandbox'));
     // (twice is refused: one rule for the gallery)
     assert.throws(() => execFileSync('bun', [join(import.meta.dirname, '..', '..', 'scripts', 'preview', 'examples.ts'), dir], { stdio: 'pipe' }));
   } finally { rmSync(dir, { recursive: true, force: true }); }
