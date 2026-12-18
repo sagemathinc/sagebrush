@@ -252,7 +252,9 @@ class Picture {
 
   // ---- state: a scope's transform and style
   base() {
-    return { m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
+    // (bb: the bounding box's frame, shared by everything drawn in this scope: frozen once a path is used as the
+    //  bounding box; a scope has its own, starting as its parent's was)
+    return { bb: { frozen: false }, m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
       op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
@@ -283,6 +285,7 @@ class Picture {
       const dash = { solid: null, dashed: [3, 3], "densely dashed": [3, 2], "loosely dashed": [3, 6], dotted: ["lw", 2], "densely dotted": ["lw", 1], "loosely dotted": ["lw", 4], "dash dot": [3, 2, "lw", 2] };
       if (Object.hasOwn(dash, key)) { st.dash = dash[key]; return; }
       if (key === "draw") { st.doDraw = true; return; }
+      if (key === "use as bounding box") { st.useAsBox = true; return; }
       if (key === "fill") { st.doFill = true; return; }
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
@@ -435,6 +438,11 @@ class Picture {
         const end = toEnd(toks, i, hi);
         this.path(name, toks.slice(i, end), st);
         i = end + 1;
+      } else if (name === "useasboundingbox") {
+        // (\path[use as bounding box]: its path joins the box, not drawn, and the box is fixed from then on in this scope)
+        const end = toEnd(toks, i, hi);
+        this.path("path", toks.slice(i, end), { ...st, useAsBox: true });
+        i = end + 1;
       } else if (name === "coordinate") {
         const end = toEnd(toks, i, hi);
         this.coordinate(toks.slice(i, end), st);
@@ -455,7 +463,7 @@ class Picture {
         if (sdepth >= TIKZ_LIMITS.SCOPE_DEPTH) fail("scopes inside scopes more than " + TIKZ_LIMITS.SCOPE_DEPTH + " deep");
         // (the scope's styles and transform stay in it: the style table as it was, back after it)
         const saved = new Map(this.styles);
-        let j = i + 1, inner = { ...st, arrows: { ...st.arrows } };
+        let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen } };
         if (toks[j]?.t === "o") { inner = this.options(toks[j].v, inner); j++; }
         // (the matching \end{scope})
         let d = 1, k = j;
@@ -804,7 +812,7 @@ class Picture {
       fail("a path the preview can't read at " + JSON.stringify(srcOf(toks.slice(i, i + 4))));
     }
     const cut = segs.length ? this.clipEdges(segs, vnode, st.m) : segs;
-    if (segs.length && (st.doDraw || st.doFill)) this.emit(cut, st);
+    if (segs.length && (st.doDraw || st.doFill || st.useAsBox)) this.emit(cut, st);
     // (the path's nodes after it, on top of it, as TikZ draws them)
     for (const pn of pending) this.node(pn.spec, st, { path: pn });
   }
@@ -939,7 +947,7 @@ class Picture {
       }
       this.count(segs.length);
       this.emit(segs, { ...st, m: ID });
-    } else this.addBox(borderBox(nd));
+    } else if (!st.bb?.frozen) this.addBox(borderBox(nd));
     // its text: each line's left and baseline, in the canvas
     const top = cy + (th + td) / 2, left = cx - tw / 2;
     let y = top - (lines[0]?.h ?? 0);
@@ -993,8 +1001,10 @@ class Picture {
       const ux = dx / len, uy = dy / len, { hw, back } = tipSize(tip, st.lw);
       for (const sgn of [1, -1]) { const q = [E[0] - ux * back - sgn * uy * (hw + st.lw / 2), E[1] - uy * back + sgn * ux * (hw + st.lw / 2)]; bx = [Math.min(bx[0], q[0]), Math.min(bx[1], q[1]), Math.max(bx[2], q[0]), Math.max(bx[3], q[1])]; }
     }
-    this.box = this.box ? [Math.min(this.box[0], bx[0]), Math.min(this.box[1], bx[1]), Math.max(this.box[2], bx[2]), Math.max(this.box[3], bx[3])] : bx;
-    this.paths.push({ d, st });
+    // (a fixed box takes nothing more; a path used as the bounding box joins it, then fixes it; drawn only if asked)
+    if (!st.bb?.frozen) this.addBox(bx);
+    if (st.useAsBox && st.bb) st.bb.frozen = true;
+    if (st.doDraw || st.doFill || !st.useAsBox) this.paths.push({ d, st });
   }
   marker(tip, color, lw) {
     const key = tip + "|" + color + "|" + fmtNum(lw);
