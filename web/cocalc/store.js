@@ -319,9 +319,9 @@ export class CocalcProjectStore {
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
     // (a queued duplicate answered so is still news: a listener waiting for the queue to clear hears it (history-recorder
-    //  waitForSave, a Codex review))
+    //  waitForSave, Codex reviews), even while the page is asked about the disk, when the state itself doesn't change)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) {
-      if (dequeued) this.restoreState();
+      if (dequeued) { if (this.asking && this.state === this.asking) this.emitState(); else this.restoreState(); }
       return Promise.resolve("saved");
     }
     this.keepDraft(doc);
@@ -1212,6 +1212,9 @@ export class CocalcProjectStore {
     if (this.asking) { if (this.state !== this.asking) this.setState(this.asking, this.askProblem, this.lastDisk ?? undefined); return; }
     this.setState(this.session?.caps?.write === false ? "readOnly" : this.hasUnsaved() ? "dirty" : "clean", notice ?? null);
   }
+
+  // (every state listener told of the state as it stands: a change that moves no state, as a queued save answered)
+  emitState() { for (const cb of [...this.stateListeners]) cb({ state: this.state, problem: this.problem }); }
 
   setState(state, problem = null, disk) {
     // (a draft that can't be kept stays said, beside whatever else is said, until one is kept again: a plan review finding)

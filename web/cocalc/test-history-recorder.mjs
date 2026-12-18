@@ -458,6 +458,34 @@ await row("#16381 a queued save answered with nothing to send settles waitForSav
   assert.equal(settled, true);
   store.close();
 });
+// (a disk conflict outstanding: the state stays the question's, and the queued duplicate's answer is still heard, so a
+//  confirmed discard seals before it lets history go, a Codex review)
+await row("#16381 a confirmed discard during a disk conflict seals once a queued duplicate is answered", async () => {
+  const f = fakeSession(), env = clock();
+  env.historyDiscardMs = 50;
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+  store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  let seals = 0;
+  const seal = r.seal.bind(r);
+  r.seal = () => { seals++; return seal(); };
+  store.ask("diskChanged", "This file changed on disk.", { doc: null });
+  const doc = { name: "a", mode: "python", cells: [{ id: "c1", type: "code", code: "x = 1" }] };
+  store.noteQueued(doc, store.stamp());
+  let done = false;
+  const sealing = store.sealHistory().then(() => { done = true; });
+  await env.advance(10);
+  assert.equal(seals, 0);
+  assert.equal(await store.save(doc), "saved");
+  assert.equal(store.state, "diskChanged");
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(seals, 1);
+  await sealing; await r.queue.done;
+  assert.equal(done, true);
+  store.close();
+});
 // (the page's order: detachHistory, then the notebook's detach, whose flush queues the last edit behind a save still
 //  out: the final seal waits for it, a Codex review)
 await row("#16381 a switch seals after the edit the notebook's detach queues", async () => {
