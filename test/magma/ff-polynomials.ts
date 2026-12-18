@@ -181,6 +181,9 @@ test("root concatenation finds a common product even with empty operands (Magma 
     incompatible("Roots(2*x-1) cat Roots(t^2+1);"),
     incompatible("Roots(t^2+1) cat Roots(x^2+1);"),
     ["K := GF(49); A := Roots(t-1) cat Roots(t^3-2,K); Parent(A[1][1]) eq K;", "true\n"],
+    ["M := [<K.1,1>]; A := Roots(t) cat M[[]]; Parent(A[1][1]) eq K;", "true\n"],
+    ["A := M[[]] cat Roots(t); Parent(A[1][1]) eq K;", "true\n"],
+    ["Remove(~M,1); A := Roots(t) cat M; Parent(A[1][1]) eq K;", "true\n"],
   ]);
 });
 
@@ -218,5 +221,11 @@ test("nested root promotion updates the product including empty sequences (Magma
     ["Parent(S[1][1][1]) eq K; Universe(S[1]) eq Universe(S[2]);", "true\ntrue\n"],
     ["S := [Roots(t^2+1),Roots(t^2+1,K)]; Universe(S[1]) eq Universe(S[2]);", "true\n"],
     ["S := [Roots(t-1),Roots(t^3-2,K)]; Parent(S[1][1][1]) eq K;", "true\n"],
+    ["S := [Roots(t^3-2),Roots(t^3-2,K)]; Universe(S[1]) eq Universe(S[2]); Universe(S[1]);",
+      "true\nCartesian Product<Finite field of size 7^2, Integer Ring>\n"],
+    ["S := [Roots(t^3-2,K),Roots(t^3-2)]; Universe(S[1]) eq Universe(S[2]); Universe(S[2]);",
+      "true\nCartesian Product<Finite field of size 7^2, Integer Ring>\n"],
+    ["M := [<K.1,1>]; S := [Roots(t),M[[]]]; Universe(S[1]) eq Universe(S[2]); Parent(S[1][1][1]) eq K;", "true\ntrue\n"],
+    ["S := [M[[]],Roots(t)]; Universe(S[1]) eq Universe(S[2]); Parent(S[2][1][1]) eq K;", "true\ntrue\n"],
   ]);
 });

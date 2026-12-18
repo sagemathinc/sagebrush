@@ -1524,6 +1524,11 @@ def _seq(items, universe=None):
         t._inf = inf  # (Magma fixes it as the sequence is made)
         if not items:
             t._null = True  # (written empty, [] or an empty comprehension: no universe)
+        elif isinstance(items[0], MTuple) and all(
+                isinstance(x, MTuple) and len(x) == 2 and _is_ff(x[0]) and _int(x[1]) for x in items):
+            # _ff_universe has put the first coordinates in one field.
+            # Keep its product with Z even if selection or removal empties t.
+            t.universe = _MPairUniverse(Parent(items[0][0]))
     return t
 
 
@@ -5189,11 +5194,10 @@ def _ff_norm(xs, what, where, pos, message):
     never a RecursionError), then every slot's work reserved, then their
     cold Conway searches, and only then are elements collected, promoted and
     the collections rebuilt.  A slot holding two characteristics is
-    `message`.  Values with no finite field's element are as they were,
-    whatever their size."""
+    `message`.  Declared universes count even when every sequence is empty."""
     intern = {}
     nodes, fields, counts, _ = _ff_nest_scan(xs, intern)
-    if not counts:
+    if not fields:
         return None
     budget = [_ffsub.WORK]
     size = lambda: MagmaError("%s of collections this large is not supported yet" % what, where, True, pos)
