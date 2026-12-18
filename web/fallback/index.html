@@ -35,6 +35,7 @@ for this install and its dependencies. Only then does it forward PyPI downloads,
 out: {t: "complete", id, prefix?, matches?, common?} (no matches: unavailable; common: of every match, before the 500 cut) | {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
      | {t: "done", id, ms, error, shown, interrupted, changes?: [[relative name, Uint8Array]]} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
+     | {t: "fatal", id, text} (GNU R only: a WebAssembly trap during run id (null: outside a run); nothing more runs here)
 -->
 <script>
 (() => {
@@ -1301,8 +1302,21 @@ def vectorize(signature=None, **kwargs):
     }
   }
 
+  // A WebAssembly trap ("memory access out of bounds", "unreachable") in R's own or a package's compiled code ends
+  // webR's evaluation without unwinding R. webR 0.6.1 rejects the call with an error keeping WebAssembly's
+  // RuntimeError name, then goes on answering on a corrupt session: evaluation depth leaks with each trap, and after
+  // about ten every call fails with "evaluation nested too deeply" (#18826, checked Dec 18 2026). R's own errors
+  // never have this name (webR gives them its own class, whatever an R condition's class or message), so only a trap
+  // ends the session: said once, and nothing more evaluated in it.
+  const trapped = (e) => e?.name === "RuntimeError";
+
   function webr(port, say, t0) {
-    let R = null, through = 0, current = null;
+    let R = null, through = 0, current = null, dead = null;
+    const fatal = (id, e) => {
+      if (dead !== null) return;
+      dead = String(e?.message ?? e);
+      port.postMessage({ t: "fatal", id, text: dead });
+    };
     let chain = (async () => {
       const { WebR, ChannelType } = await load(PIN.webr, say);
       say("starting R (GNU R)");
@@ -1399,28 +1413,31 @@ def vectorize(signature=None, **kwargs):
           port.postMessage({ t: "display", id, bundle: { "image/png": b64(await blob.arrayBuffer()) } });
         }
       } catch (e) {
+        if (trapped(e)) { fatal(id, e); throw e; }
         // (an error thrown out of the run, as webR says it: "Error in `f(1)`: ..."; its own top-level call not named)
         let m = String(e?.message ?? e).replace(/^Error in `eval\(ei, envir\)`: /, "Error: ");
         if (!/^Error\b/.test(m)) m = "Error: " + m;
         port.postMessage({ t: "out", id, text: m.endsWith("\n") ? m : m + "\n", err: true });
         error = true;
       } finally {
-        await shelter.purge();
+        if (dead === null) await shelter.purge();
       }
       return { error, interrupted: false };
     }
     return {
       send(msg) {
         chain = chain.then(async () => {
+          // (after a trap: nothing more runs on this session; the kernel restarts it)
+          if (dead !== null) return;
           if (msg.op === "complete") {
             const reply = { t: "complete", id: msg.id };
-            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line); } catch { /* unavailable */ }
+            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line); } catch (e) { if (trapped(e)) return fatal(null, e); /* unavailable */ }
             port.postMessage(reply);
             return;
           }
           if (msg.op === "forget") {
             const names = msg.names.map((n) => JSON.stringify(n)).join(",");
-            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch { /* (nothing to remove) */ }
+            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch (e) { if (trapped(e)) return fatal(msg.id, e); /* (nothing to remove) */ }
             port.postMessage({ t: "done", id: msg.id, ms: 0 });
             return;
           }
@@ -1429,8 +1446,9 @@ def vectorize(signature=None, **kwargs):
           current = msg.id;
           let end = { error: true };
           try { end = await withFiles(msg.snapshot, rFiles, () => run(msg.id, msg.code, msg.seed)); }
-          catch (e) { port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
+          catch (e) { if (trapped(e)) fatal(msg.id, e); else port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
           finally { current = null; }
+          if (dead !== null) return;
           port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false, changes: end.changes });
         });
         chain.catch(() => {});

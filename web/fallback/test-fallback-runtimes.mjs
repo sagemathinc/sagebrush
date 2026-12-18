@@ -8,7 +8,7 @@
 //    variable kept, the queued run skipped; a run that can't be interrupted (time.sleep) restarted.
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
 //    it; a base plot as PNG; add-on packages and the repository policy; Stop restarts R (webR 0.6.1 can't evaluate
-//    again after its interrupt).
+//    again after its interrupt); a WebAssembly trap restarts R, said in its cell, never an R error with its text.
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
 // Set NO_JSPI=1 to exercise browsers without WebAssembly stack switching.
 import { spawn } from "node:child_process";
@@ -548,6 +548,26 @@ invisible(sess_state())`);
   const ry = await R("y * 2");
   check(typeof ri.stopped === "string" && /object 'y' not found/.test(ry.out), "R: Stop restarts R (webR 0.6.1 can't evaluate again after an interrupt), the runtime fresh", [ri, ry]);
   check(!(await ev("listing()")).includes("/lesson/Rplots.pdf"), "displaying a plot does not create a project PDF");
+  // (#18826: a WebAssembly trap in a package's compiled code, which webR 0.6.1 can't go on from: there xml2's parser,
+  //  once systemfonts' namespace is loaded, traps with "memory access out of bounds" within a thousand parses)
+  await ev("window.restarts = 0; K.on('restart', () => restarts++); 0");
+  const depth = "f18826 <- function() sys.nframe(); f18826()";
+  const trapSetup = await R('install.packages(c("xml2", "systemfonts")); kept18826 <- 1L'), depthBefore = await R(depth);
+  const [trap, behind] = await ev(`Promise.race([Promise.all([exec("gnur", ${J('loadNamespace("systemfonts"); for (i in 1:1000) d <- xml2::read_xml("<a>b</a>"); "survived"')}), exec("gnur", "kept18826 <- 2L")]), new Promise((r) => setTimeout(() => r([{ late: true }, { late: true }]), 120000))])`);
+  const restarted = await ev("restarts");
+  const afterTrap = await within("gnur", `print(exists("kept18826")); print("systemfonts" %in% loadedNamespaces()); ${depth}`, 120000);
+  check(trapSetup.info?.error === false && trap.stopped === "R (webR) stopped with an error: memory access out of bounds. The R session was restarted; run the cells again.\n" &&
+    behind.stopped === "Stopped: the runtime restarted after an error in an earlier cell" && behind.out === "" && restarted === 1 && afterTrap.info?.error === false && afterTrap.out === "[1] FALSE\n[1] FALSE\n" + depthBefore.out,
+    "R: a WebAssembly trap says so, restarts R and stops the run behind it; the next cell runs on a fresh session", [trapSetup, depthBefore, trap, behind, restarted, afterTrap]);
+  // (an R error with a trap's message, or class, raised in the run or thrown out of it, as webR's own error (a
+  //  condition whose message can't be made a string as the frame says it): an ordinary error, R's session kept)
+  const restartsBefore = await ev("restarts");
+  const trapText = await R('kept18826 <- 3L; stop("memory access out of bounds")');
+  const thrown = await R('as.character.m18826 <- function(x, ...) stop("memory access out of bounds"); stop(structure(class = c("RuntimeError", "error", "condition"), list(message = structure(list(), class = "m18826"), call = NULL)))');
+  const keptR = await R("kept18826");
+  check(trapText.info?.error === true && trapText.out === "[err]Error: memory access out of bounds\n" && thrown.info?.error === true && /^\[err\]Error in `as\.character\.m18826\(.*\)`: memory access out of bounds\n$/.test(thrown.out) &&
+    trapText.stopped === undefined && thrown.stopped === undefined && keptR.out === "[1] 3\n" && (await ev("restarts")) === restartsBefore,
+    "R: an R error with a trap's message or class is an ordinary error: the cell fails, R keeps its session", [trapText, thrown, keptR]);
   // ---- The notebook folder, with a real workspace and both real interpreters.
   const shadow = await R('length <- function(path) max(0L, base::length(path)-1L); writeLines("done","r.txt"); file.exists("r.txt")');
   const persists = await R('rm(length); file.exists("r.txt")');
