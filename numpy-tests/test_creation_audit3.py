@@ -242,6 +242,22 @@ show_items("full tuple dec obj", lambda: np.full(2, (D1, D2), dtype=object))
 show_items("full plain int list", lambda: np.full((2, 3), [1, 2, 3], dtype=np.int64, order="F"))
 show_items("full np scalars list", lambda: np.full(2, [np.float32(1.5), np.int8(2)], dtype=np.float64))
 
+# review round 3: an explicit object array fill is cast as NumPy casts from object, each item checked: 2**63 into
+# int64 is OverflowError, nan ValueError, 1+2j TypeError (never wrapped as a plain list's integer array is); controls
+# over the other targets and object items, both orders, and the plain lists that do wrap
+for o in ("C", "F"):
+    show("full obj 2**63 int64 " + o, lambda: np.full((2, 1), np.array([2 ** 63], dtype=object), dtype=np.int64, order=o))
+    show("full obj nan int64 " + o, lambda: np.full((2, 2), np.array([1, np.nan], dtype=object), dtype=np.int64, order=o))
+    show("full obj 1+2j int64 " + o, lambda: np.full((1, 1), np.array([1 + 2j], dtype=object), dtype=np.int64, order=o))
+    show("full obj ints int64 " + o, lambda: np.full((2, 2), np.array([1, -2], dtype=object), dtype=np.int64, order=o))
+for t in (np.int64, np.int32, np.uint8, np.float64, np.bool_, np.complex128):
+    for x in (2 ** 63, -2 ** 63 - 1, np.nan, np.inf, 1 + 2j, Fraction(3, 2), Decimal("2.5"), None, 7):
+        show("full obj %s %r" % (np.dtype(t).name, x), lambda: np.full(2, np.array([x], dtype=object), dtype=t))
+show("full obj 2-d int64", lambda: np.full((2, 2), np.array([[1], [2 ** 63]], dtype=object), dtype=np.int64))
+show("full obj 2**64 int64", lambda: np.full(1, np.array([2 ** 64], dtype=object), dtype=np.int64))
+show("full list 2**63 int64", lambda: np.full(1, [2 ** 63], dtype=np.int64))
+show("full uint64 arr int64", lambda: np.full(1, np.array([2 ** 63], dtype=np.uint64), dtype=np.int64))
+
 # geomspace into a complex dtype from real endpoints of one sign
 show("geomspace complex64", lambda: np.geomspace(1, 100, 3, dtype=np.complex64))
 show("geomspace complex", lambda: np.geomspace(1, 100, 3, dtype=complex))

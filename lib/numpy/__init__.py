@@ -989,6 +989,12 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         # dtype: its str, as NumPy's object-to-string cast; a sequence such as
         # a range is its items, as NumPy discovers it)
         fill_value = str(fill_value)
+    # (an object array given as the fill: cast as NumPy's copyto casts it,
+    # its astype from object, each item checked: np.full(1, np.array([2**63],
+    # dtype=object), dtype=np.int64) is NumPy's OverflowError, nan its
+    # ValueError, 1+2j its TypeError, never the wrap a plain list's integer
+    # array is cast with; 300 into uint8 out of bounds, None into float nan)
+    explicit = given and isinstance(fill_value, ndarray)
     if given and isinstance(fill_value, (list, tuple)):
         # (a list fill with the dtype given: read as its own array first, as
         # NumPy's copyto does, then cast; one holding an item NumPy discovers
@@ -1006,12 +1012,13 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
     many = isinstance(v, ndarray) and v.ndim > 0
 
     def filled(dims, v):
-        # (an object array cast to another dtype as its list, item by item;
+        # (an object array the fill was, as astype casts it; one discovered
+        # from a list cast to another dtype as its list, item by item;
         # an object one into object as itself, its items never read again;
         # a list fill's object items into a string dtype each as its str, as
         # NumPy's cast from object)
         if many and v.dtype == object and dtype != object:
-            v = v.astype(dtype) if held and dtype.kind in ("U", "S") else v.tolist()
+            v = v.astype(dtype) if explicit or (held and dtype.kind in ("U", "S")) else v.tolist()
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:
