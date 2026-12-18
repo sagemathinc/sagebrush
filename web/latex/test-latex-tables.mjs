@@ -25,10 +25,12 @@ const PLAIN = doc("\\begin{longtable}{ll}\nA & B \\\\\nC & D \\\\\n\\end{longtab
 // ---- before the chunk: its commands are unknown and ask for it; the preload sees the packages
 {
   const r = new Engine().update(T1);
-  check("before install: \\multirow, \\addlinespace, \\shortstack unknown, and the chunk asked for", r.needTables === true && ["multirow", "addlinespace", "shortstack"].every((n) => r.problems.some((p) => p.kind === "command" && p.name === n)), r.problems);
+  check("before install: \\multirow and \\shortstack unknown (\\addlinespace the core's, read with the rows), and the chunk asked for", r.needTables === true && !r.problems.some((p) => p.name === "addlinespace") && ["multirow", "shortstack"].every((n) => r.problems.some((p) => p.kind === "command" && p.name === n)), r.problems);
   check("before install: a table without them doesn't ask for it", !new Engine().update(PLAIN).needTables, null);
   check("the preload: \\usepackage of multirow, makecell or longtable, in a list or alone; not booktabs alone, not in a comment",
     declaresTables("\\usepackage{booktabs,multirow}") && declaresTables("\\usepackage[para]{longtable}") && !declaresTables("\\usepackage{booktabs}") && !declaresTables("% \\usepackage{multirow}\n\\usepackage{amsmath}"), null);
+  const open = rows(html(doc("\\begin{tabular}{ll}A&B\\\\\\cmidrule(l{1-2}C&D\\\\E&F\\\\\\end{tabular}")));
+  check("the core: an unclosed \\cmidrule trim doesn't swallow the rows after it", open.includes("A B") && open.includes("E F"), open);
   check("the core: \\cmidrule(lr){2-3}'s trim isn't text (TeX: 'X Y | P Q')", rows(html(doc("\\begin{tabular}{lc}\\toprule X & Y \\\\\\cmidrule[0.5pt](lr){1-2} \\cmidrule{2-2} P & Q \\\\\\bottomrule\\end{tabular}"))) === "X Y | P Q |", rows(html(doc("\\begin{tabular}{lc}\\toprule X & Y \\\\\\cmidrule[0.5pt](lr){1-2} \\cmidrule{2-2} P & Q \\\\\\bottomrule\\end{tabular}"))));
   check("the core: a longtable's \\caption is a Table's", html(LT).includes(">Table 1:<"), null);
 }
@@ -44,7 +46,7 @@ installTables(tablesCode);
   const t = rows(html(T1));
   check("multirow, \\addlinespace, \\shortstack (TeX: 'Method Score | A B | Alpha 1 2 | Beta x y 4')", t === "Method Score | A B | Alpha 1 2 | Beta x y 4 |", t);
   const l = rows(html(LT));
-  check("longtable: the first head, the rows, the last foot; no repeated head or foot (TeX: 'Table 1: Cap. | H1 H2 | r1 s1 | r2 s2 | L1 L2')", l === "Table 1: Cap. | H1 H2 | r1 s1 | r2 s2 | L1 L2 |", l);
+  check("longtable: every part kept (what TeX typesets on some page), the heads, the rows, then the feet", l === "Table 1: Cap. | H1 H2 | H1 (cont) H2 (cont) | r1 s1 | r2 s2 | F1 F2 | L1 L2 |", l);
   const m4 = rows(html(doc("\\begin{longtable}{ll}H1 & H2 \\\\\\endhead r1 & s1 \\\\\\end{longtable}")));
   check("longtable: without \\endfirsthead, the head is the first page's too", m4 === "H1 H2 | r1 s1 |", m4);
   const m5 = rows(html(doc("\\begin{longtable}{ll}r1 & s1 \\\\ F1 & F2 \\\\\\endfoot r2 & s2 \\\\\\end{longtable}")));
@@ -54,6 +56,25 @@ installTables(tablesCode);
   const opt = rows(html(doc("\\begin{tabular}{ll}\\multirow[t]{3}[2]{4em}[1pt]{Tall} & a \\\\ & b \\\\\\end{tabular}")));
   check("\\multirow's optional arguments read, its text in its cell", opt === "Tall a | b |", opt);
   check("installed: a longtable and a booktabs table without these commands render byte for byte as before", html(PLAIN) === plainBefore, null);
+  // (the review's rows: TeX Live 2023's output)
+  const cite = new Engine().update(doc("\\begin{longtable}{l}H\\\\\\endfirsthead H\\cite{z}\\\\\\endhead D\\\\\\end{longtable}\\bibliography{refs}"));
+  check("longtable: a citation in the repeated head is collected, as TeX writes it", JSON.stringify([...(cite.cites?.keys?.values?.() ?? [])]).includes("z") || JSON.stringify(cite.cites ?? {}).includes("z"), cite.cites);
+  const ctr = rows(html(doc("\\begin{longtable}{l}H\\\\\\endfirsthead \\stepcounter{figure}C\\\\\\endhead D\\\\\\end{longtable}\\begin{figure}[h]\\caption{After}\\end{figure}")));
+  check("longtable: a counter stepped in the repeated head counts (TeX: 'Figure 2: After')", ctr.includes("Figure 2: After"), ctr);
+  const sg = new Engine().update("\\documentclass{article}\\usepackage{longtable,sagetex}\\begin{document}\\begin{longtable}{l}H\\\\\\endfirsthead H\\sage{1}\\\\\\endhead D\\\\\\end{longtable}After \\sage{2}\\end{document}").sageItems.map((x) => x.err ?? "ok");
+  check("longtable: a SageTeX item in the repeated head is shown and runs, the next one too", JSON.stringify(sg) === '["ok","ok"]', sg);
+  const br = html(doc("\\begin{longtable}{l}H\\\\\\endhead D\\\\\\bottomrule\\end{longtable}"));
+  check("longtable: its \\bottomrule kept, under its last row", /<tr style="border-bottom:1px solid currentColor"><td class="al-l">D<\/td>/.test(br), br.slice(-300));
+  const num = rows(html(doc("\\begin{longtable}{l}\\caption{A}\\\\B\\\\\\caption[]{C}\\\\\\end{longtable}\\begin{longtable}{l}X\\\\\\end{longtable}\\begin{table}[h]\\caption{D}\\end{table}")));
+  check("longtable: numbered once, as a table, captioned or not (TeX: 1, 1, then the table 3)", num.includes("Table 1: A") && num.includes("Table 1: C") && num.includes("Table 3: D"), num);
+  const als = rows(html(doc("\\begin{tabular}{ll}A&B\\\\\\addlinespace[1em]\\multicolumn{2}{c}{Total}\\\\\\addlinespace\\bottomrule\\end{tabular}")));
+  check("\\addlinespace read with the rows: a \\multicolumn after it spans, no empty row after", als === "A B | Total |", als);
+  const st = rows(html(doc("\\begin{tabular}{l}\\shortstack{A\\\\*[2pt]B} \\\\ \\makecell{C\\\\*[2pt]D} \\\\ \\makecell*[l]{E\\\\F} \\\\ \\makecell{G\\tabularnewline H}\\\\\\end{tabular}")));
+  check("stacked cells: \\\\* and its space read, \\makecell*, \\tabularnewline", st === "A B | C D | E F | G H |", st);
+  const sz = html(doc("\\begin{tabular}{ll}\\large Top \\multirow{2}{*}{Top}&\\large Top \\shortstack{Top\\\\Low}\\\\ &X\\\\\\end{tabular}"));
+  check("\\multirow and stacked text sized once, as the cell", !/sz-large[^>]*>[^<]*<[^>]*sz-large/.test(sz) && (sz.match(/sz-large/g) || []).length <= 4, sz.slice(0, 400));
+  const ls = rows(html(doc("\\begin{longtable}{l}H\\\\*\\endhead D\\\\*\\end{longtable}")));
+  check("\\\\* ends a row, its * not text", ls === "H | D |", ls);
   check("guard: an ordinary tabular, a booktabs table and a longtable render the same with the chunk installed as without", html(GUARD) === guardBefore, null);
 }
 

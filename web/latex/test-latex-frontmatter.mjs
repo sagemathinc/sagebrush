@@ -86,6 +86,10 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   check("revtex AIP: one shared affiliation isn't numbered", b4.startsWith("T Ada and Bob X Body"), b4);
   const b5 = t1("[aip,jcp]{revtex4-2}", "\\title{T}\\author{Ada}\\email{a@example.org}\\affiliation{X}\\author{Bob}\\email{b@example.org}\\affiliation{Y}\\maketitle");
   check("revtex AIP: email marks a), b) after the numbers, 'Electronic mail:'", b5.includes("Ada ^1, a) and Bob ^2, b)") && b5.includes("a) Electronic mail: a@example.org b) Electronic mail: b@example.org"), b5);
+  const ssn = t1("[aps,superscriptaddress]{revtex4-2}", "\\title{T}\\author{A}\\email{E}\\affiliation{X}\\author{B}\\email{F}\\affiliation{X}\\maketitle");
+  check("revtex superscriptaddress: the numbers, then the note's mark, 'A1,∗ and B1,†'", ssn.startsWith("T A ^1,∗ and B ^1,†"), ssn);
+  const uns = t1("[aps,unsortedaddress]{revtex4-2}", "\\title{T}\\author{A}\\affiliation{X}\\author{B}\\affiliation{X}\\author{C}\\affiliation{Y}\\maketitle");
+  check("revtex unsortedaddress: no joining, 'A / X / B / X / C / Y'", uns.startsWith("T A X B X C Y"), uns);
   check("revtex: a second \\maketitle prints nothing (a supplement's authors aren't added)", !grp.includes("Dan Four") && grp.includes("Body. More."), grp);
 }
 
@@ -119,6 +123,8 @@ const t1 = (cls, front) => text(html(doc(cls, front)));
   check("elsarticle: addresses without keys go with the authors before them, 'Ada / X / Bob / Y'", c14.startsWith("T Ada X Bob Y"), c14);
   const d2 = f("\\author{Ada}\\address{X}\\author{Bob}\\address{Y}\\author{Cy}\\address{X}");
   check("elsarticle without keys: the order written, an address again printed again", d2.startsWith("T Ada X Bob Y Cy X"), d2);
+  const two = f("\\author{A}\\author{B}");
+  check("elsarticle: authors without any address together, 'A, B'", two.startsWith("T A, B"), two);
   const adj = f("\\author{Ada}\\address{X}\\author{Bob}\\address{X}\\author{Cy}\\address{Y}");
   check("elsarticle without keys: each author's own address printed, even when it reads the same as the last", adj.startsWith("T Ada X Bob X Cy Y"), adj);
   const d3 = f("\\author{Ada\\corref{c}}\\address{X}\\author{Bob}\\address{Y}\\cortext[c]{Contact}");

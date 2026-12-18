@@ -194,10 +194,13 @@ export const LATEX_LAZY_CAPS = {
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 8972, gzip: 3498 },
+  //  9,072 / 3,552: Dec 18 2026, the tables review's front matter rows (superscriptaddress's mark after the numbers,
+  //  elsarticle's unaddressed authors together, revtex's unsortedaddress): 9,008 / 3,488 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 9072, gzip: 3552 },
   // (the table packages' commands: engine/tables.mjs, the worker's, fetched when a document loads multirow, makecell or
-  //  longtable or uses one of their commands; lazy. Dec 18 2026: 1,398 / 736 measured with bun 1.4.4 + 64)
-  TABLES: { label: "the LaTeX tables chunk", raw: 1462, gzip: 800 },
+  //  longtable or uses one of their commands; lazy. Dec 18 2026, after its review: 1,830 / 926 measured with bun 1.4.4
+  //  + 64)
+  TABLES: { label: "the LaTeX tables chunk", raw: 1894, gzip: 990 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

@@ -79,15 +79,14 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
- *  class's front matter (the class decides it; it makes no result or picture), the table packages' (no result or
- *  picture either), PythonTeX's
- *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
+ *  class's front matter (the class decides it; it makes no result or picture), PythonTeX's results pass (a result can
+ *  make a picture or use a table package), the table packages' (they make no result or picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
  *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
 export async function withChunks(r, { beamer, frontmatter, tables, pythontex, figures }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
-  if (r && r.needTables && tables) r = await withTables(r, tables, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  if (r && r.needTables && tables) r = await withTables(r, tables, again);
   return r && r.needFigures ? withFigures(r, figures, again) : r;
 }
 

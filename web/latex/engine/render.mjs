@@ -996,7 +996,7 @@ class Renderer {
   }
   caption(n, ctx, flow) {
     const fl = this.floatKind || "figure";
-    this.ctr[fl] = step(this.ctr[fl]);
+    if (this.ltNum == null || fl !== "table") this.ctr[fl] = step(this.ctr[fl]);
     const num = (this.book ? this.chapNum() + "." : "") + this.ctr[fl];
     const id = this.nid(fl);
     this.setTarget(num, id, fl);
@@ -1090,7 +1090,9 @@ class Renderer {
       }
       case "tabular": case "tabular*": case "tabularx": case "array": return this.tabular(n, c2, flow);
       // (a longtable's \caption is a table's, numbered and named as one)
-      case "longtable": { const fk = this.floatKind; this.floatKind = "table"; this.tabular(n, c2, flow); this.floatKind = fk; return; }
+      // (a longtable is a table, numbered as one whether captioned or not; its \caption, and a continuation \caption[] on a
+      //  later page, show that number)
+      case "longtable": { const fk = this.floatKind, ln = this.ltNum; this.floatKind = "table"; this.ctr.table = step(this.ctr.table); this.ltNum = this.ctr.table; this.tabular(n, c2, flow); this.floatKind = fk; this.ltNum = ln; return; }
       case "thebibliography": return this.bibliography(n, c2, flow);
       case "picture": return this.picture(n, c2, flow);
       case "titlepage": case "document": case "itshape": case "bfseries": case "small": case "footnotesize": case "large": case "scope": {
@@ -1334,12 +1336,16 @@ class Renderer {
       if (x.t === "x" && !isCs(x.v) && catOf(x.v) === CAT.ALIGN) { rows[rows.length - 1].cells.push([]); continue; }
       const nm = this.csName(x);
       if (lt && nm && lt.call(this, nm, rows, n.env)) continue;
-      if (nm === "\\" || nm === "tabularnewline") { const [, k2] = this.opt(kids, k); k = k2; rows.push({ cells: [[]], top: false }); continue; }
+      // (a row's end: \\, its * (no page break here) and [space] read, or \tabularnewline)
+      if (nm === "\\" || nm === "tabularnewline") { let q = k + 1; while (q < kids.length && this.isSp(kids[q])) q++; if (nm === "\\" && kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "*") k = q; const [, k2] = this.opt(kids, k); k = k2; rows.push({ cells: [[]], top: false }); continue; }
+      // (booktabs' \addlinespace[length] between rows: space only, read with the rows (a \multicolumn after it starts its row))
+      if (nm === "addlinespace") { k = this.opt(kids, k)[1]; continue; }
       if (nm === "hline" || nm === "toprule" || nm === "midrule" || nm === "bottomrule") { const r = rows[rows.length - 1]; if (r.cells.length === 1 && r.cells[0].every((y) => this.isSp(y))) r.top = true; else r.bottom = true; continue; }
       // (booktabs' \cmidrule[width](trim){a-b}: its width and (lr) trim read and dropped with it)
       if (nm === "cline" || nm === "cmidrule") {
         let k1 = nm === "cmidrule" ? this.opt(kids, k)[1] : k;
-        if (nm === "cmidrule") { let q = k1 + 1; while (q < kids.length && this.isSp(kids[q])) q++; if (kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "(") { while (q < kids.length && this.str([kids[q]]) !== ")") q++; k1 = q; } }
+        // (a trim is a few letters in parentheses; one not closed within them is left as written, as TeX would stop there)
+        if (nm === "cmidrule") { let q = k1 + 1; while (q < kids.length && this.isSp(kids[q])) q++; if (kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "(") { let e = q + 1; while (e < kids.length && e - q <= 6 && kids[e].t === "x" && /^[a-z{}0-9.]$/.test(this.str([kids[e]]))) e++; if (kids[e] && kids[e].t === "x" && this.str([kids[e]]) === ")") k1 = e; } }
         const [, k2] = this.arg(kids, k1); k = k2; continue;
       }
       rows[rows.length - 1].cells[rows[rows.length - 1].cells.length - 1].push(x);

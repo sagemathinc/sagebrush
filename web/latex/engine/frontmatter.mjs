@@ -200,21 +200,26 @@ export function install(proto, CMDS, deps) {
         //  written, an address given again printed again)
         const runs = [];
         // (together: the authors one address follows, not those whose own addresses read the same)
-        for (const a of authors) { const r = runs[runs.length - 1]; if (r && a.run !== undefined && r.run === a.run) r.as.push(a); else runs.push({ run: a.run, as: [a], affs: a.affs }); }
+        for (const a of authors) { const r = runs[runs.length - 1]; if (r && r.run === a.run) r.as.push(a); else runs.push({ run: a.run, as: [a], affs: a.affs }); }
         for (const r of runs) block += '<div class="author">' + r.as.map((a) => authorNames(a) + sup(corrMarks(a).join(","))).join(", ") + "</div>" + r.affs.map((k) => '<div class="institute">' + affText(k) + "</div>").join("");
       } else if (numbered) {
         // (numbered affiliations: aastex always, revtex with superscriptaddress or AIP's style (more than one); APS's revtex
         //  puts a comma before the number of every author but the last; AIP's numbers its affiliations "1)", its note marks
         //  after the numbers)
         const rev = this.fm === "rev" && !aip;
-        const names = authors.map((a, k) => { const nm = noteMark(a.notes), nums = a.affs.map((x) => x + 1).join(", "); return authorNames(a) + (aip ? sup(nums + (nm && nums ? ", " : "") + nm) : sup(nm) + (rev && a.affs.length && k < authors.length - 1 ? "," : "") + sup(nums)); });
+        // (an author's numbers, then its note's mark after a comma: "A¹,∗"; APS's list comma, with three or more, before them)
+        const names = authors.map((a, k) => { const nm = noteMark(a.notes), nums = a.affs.map((x) => x + 1).join(", "); return authorNames(a) + (aip ? sup(nums + (nm && nums ? ", " : "") + nm) : (rev && a.affs.length && authors.length > 2 && k < authors.length - 1 ? "," : "") + sup(nums + (nm && nums ? "," : "") + nm)); });
         if (names.length) block = '<div class="author">' + (rev ? names.slice(0, -1).join(" ") + (names.length > 1 ? " and " : "") + names[names.length - 1] : andList(names, aip)) + "</div>";
         block += affs.map((f, k) => '<div class="institute">' + sup(k + 1 + (aip ? ")" : "")) + " " + affText(k) + sup(noteMark(f.notes)) + "</div>").join("");
       } else {
         // (revtex: authors with the same affiliations together, "A and B", wherever they are in the list, the groups in the
         //  order of their first author; their affiliations below, joined by "and")
-        const groups = [];
-        for (const a of authors) { const key = a.affs.join(","), g = groups.find((x) => x.key === key); if (g) g.as.push(a); else groups.push({ key, as: [a], affs: a.affs }); }
+        // (unsortedaddress: no joining, each run of authors with the affiliations after it, in the order written)
+        const groups = [], unsorted = hasOpt(this.clsOpt, "unsortedaddress");
+        for (const a of authors) {
+          const key = unsorted ? "run" + a.run : a.affs.join(","), g = unsorted ? (groups[groups.length - 1]?.key === key ? groups[groups.length - 1] : null) : groups.find((x) => x.key === key);
+          if (g) g.as.push(a); else groups.push({ key, as: [a], affs: a.affs });
+        }
         for (const g of groups) {
           block += '<div class="author">' + andList(g.as.map((a) => authorNames(a) + sup(noteMark(a.notes)))) + "</div>" +
             (g.affs.length ? '<div class="institute">' + g.affs.map((k) => affText(k) + sup(noteMark(affs[k].notes))).join(" and ") + "</div>" : "");
