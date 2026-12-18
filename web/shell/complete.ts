@@ -114,7 +114,7 @@ export function wordAt(line: string, caret: number): WordAt | null {
 
 /**
  * The word Tab may complete, or null (the browser's own Tab): wordAt's word, literal, and not a TRUE mid-word: a caret
- * inside an open quote with more of the line after it is inside that quoted word, whatever character follows (astra
+ * inside an open quote with more of the line after it is inside that quoted word, whatever character follows (the correctness review
  * TH-C1: `cat 'alpha| beta'`), so it declines.
  */
 export function tabWord(line: string, caret: number): WordAt | null {
@@ -132,7 +132,7 @@ const UNREPRESENTABLE = /[\x00-\x1f\x7f]/;
 /**
  * The whole word, re-encoded for its context, holding exactly `value` (the typed directory part plus the chosen
  * name); `close` ends it (a file or a command: the quote closed, then a space).  Null: declined (§2T.Q).
- * Every context re-encodes the WHOLE word from its start, so what was typed is re-encoded too (grader C-1).
+ * Every context re-encodes the WHOLE word from its start, so what was typed is re-encoded too (the test review's C-1).
  */
 export function encodeWord(value: string, ctx: Ctx, close: boolean): string | null {
   if (UNREPRESENTABLE.test(value)) return null;
@@ -204,7 +204,7 @@ export const BLOCK_BYTES = 8192;
 const utf8Len = (s: string) => new TextEncoder().encode(s).length;
 /**
  * The candidates as one block: at most BLOCK_NAMES whole names, and the WHOLE string, its "…and N more" footer
- * included, at most BLOCK_BYTES bytes of UTF-8 (astra TH-C2); a name is never cut, so no character is split.
+ * included, at most BLOCK_BYTES bytes of UTF-8 (the correctness review TH-C2); a name is never cut, so no character is split.
  */
 export function candidateBlock(names: string[], maxNames = BLOCK_NAMES, maxBytes = BLOCK_BYTES): string {
   const text = (k: number) => {

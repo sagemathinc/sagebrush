@@ -685,6 +685,166 @@ def _relop(sym):
     return {"Eq": "==", "Ne": "!=", "Lt": "<", "Le": "<=", "Gt": ">", "Ge": ">="}[sym]
 
 
+_REL_FLIP = {"Lt": "Gt", "Le": "Ge", "Gt": "Lt", "Ge": "Le"}
+_REL_OPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "pow": "^"}
+
+
+def _need_rel(e):
+    if e._s[:1] != "R":
+        raise TypeError("%s is not a relation" % e)
+
+
+def _rel_sides(e):
+    """(tag, lhs, rhs) of a relation (tag Eq, Ne, Lt, ...), or None."""
+    if e._s[:1] != "R":
+        return None
+    op = e._op()
+    return op[0][4:], Expression(op[1]), Expression(op[2])
+
+
+def _rel_combine(a, b):
+    """The relation of two relations combined side by side, as Sage: == with
+    == is ==, != with != is !=, == with an inequality is the inequality, two
+    inequalities of one direction are one (strict if either is); others are
+    a TypeError, as in Sage ((x < 3) + (x > 1), (x == 3) + (x != 1))."""
+    if a == b:
+        return a
+    if "Ne" in (a, b):
+        return None
+    if a == "Eq" or b == "Eq":
+        return b if a == "Eq" else a
+    if a[0] != b[0]:
+        return None
+    return a[0] + "t"
+
+
+def _sign_const(c):
+    """1 or -1 for a constant shown real positive or negative, else None."""
+    if c.variables() or _call("is_zero", c.imag_part()._s)[0] != "1":
+        return None
+    if _decide(c > 0) is True or bool(c > 0):
+        return 1
+    if _decide(c < 0) is True or bool(c < 0):
+        return -1
+    return None
+
+
+_INFINITE = ("c+", "c-")
+
+
+def _side(op, a, b):
+    """a op b for the side of a relation, with Sage's errors: an
+    indeterminate infinity (oo - oo, 0*oo) raises RuntimeError, as Sage's
+    relation arithmetic (it was NaN == NaN)."""
+    r = _one(op, a._s, b._s)
+    if r._s == "c?" and a._s != "c?" and b._s != "c?":
+        raise RuntimeError("indeterminate expression: %s %s %s" % (a, _REL_OPS[op], b))
+    return r
+
+
+def _eq_sign(e):
+    """The sign (1 or -1) of the value an equation's sides share, when a
+    side is a constant of known sign (y == 2: 1), else None."""
+    for c in (e.lhs(), e.rhs()):
+        if not c.variables():
+            sg = _sign_const(c)
+            if sg is not None:
+                return sg
+    return None
+
+
+def _rel_arith(op, a, b, rev):
+    """a op b (b op a if rev) with a relation among them: the operation on
+    both sides, as Sage ((x + 1 == 3) - 1 is x == 2, 2*(x < 3) is 2*x < 6).
+
+    == and != follow Sage exactly.  An inequality does where the result is
+    true: adding or subtracting a value, multiplying or dividing by a
+    positive constant, adding an inequality of the same direction.  Sage
+    keeps the direction even where that is false (-(x < 3) is -x < -3 in
+    Sage); Sagebrush flips it for a negative constant (-x > -3), and raises
+    ValueError for a factor of unknown sign, a power, a reciprocal and the
+    difference of two inequalities, whose direction is not determined.
+    None: no rule applies, the operation is left to the engine (2^(x == 3)
+    stays, as in Sage)."""
+    if op not in _REL_OPS:
+        return None
+    sa, sb = _rel_sides(a), _rel_sides(b)
+    if rev:
+        # b op a with a the relation: as a binary operation in operand order
+        sa, sb, a, b = sb, sa, b, a
+    if op == "pow":
+        if sa is None:
+            # (a relation as an exponent stays inside the power, as Sage:
+            # y^(x == 3) was y^x == y^3)
+            return None
+        if sb is None:
+            if b._s in _INFINITE:
+                # ((x == 1)^oo: Sage's ValueError)
+                raise ValueError("the power of a relation to an infinite exponent is not defined")
+            if _call("is_zero", b._s)[0] == "1" and not b.variables():
+                # (to the power 0, an inexact 0.0 too: 1 == 1, as Sage; it
+                # was x^0.000000000000000 == 1.00000000000000; of an
+                # infinite side Sage's ValueError)
+                if sa[1]._s in _INFINITE or sa[2]._s in _INFINITE:
+                    raise ValueError("0th power of an infinite relation side is not defined")
+                if sa[0] in _REL_FLIP:
+                    raise ValueError("(%s)^%s: the direction of the inequality is not determined (Sage keeps it, which can be false)" % (a, b))
+                return _one("rel", _relop(sa[0]), _to_s(1), _to_s(1))
+    if sa is not None and sb is not None:
+        if op == "pow":
+            # (a relation as the exponent is a value: (x == 3)^(x == 1) is
+            # x^(x == 1) == 3^(x == 1) in Sage)
+            sb = None
+        else:
+            tag = _rel_combine(sa[0], sb[0])
+            if tag is None:
+                raise TypeError("incompatible relations: %s %s %s" % (a, _REL_OPS[op], b))
+            if tag in _REL_FLIP:
+                if op == "sub":
+                    if sa[0] == "Eq":
+                        # a == b and c < d: a - c > b - d
+                        tag = _REL_FLIP[tag]
+                    elif sb[0] != "Eq":
+                        raise ValueError("the difference of two inequalities (%s) - (%s) has no determined direction" % (a, b))
+                elif op != "add":
+                    # an inequality times or over an equation whose sides
+                    # share a constant value of known sign: multiplied by
+                    # that value ((x < 3)*(y == 2) is x*y < 6, as Sage;
+                    # flipped for a negative one); else not determined
+                    eq = b if sa[0] in _REL_FLIP and sb[0] == "Eq" else (a if sb[0] in _REL_FLIP and sa[0] == "Eq" and op == "mul" else None)
+                    sg = _eq_sign(eq) if eq is not None else None
+                    if sg is None:
+                        raise ValueError("%s of %s and %s: the direction is not determined (Sage keeps it, which can be false)" % ({"mul": "the product", "div": "the quotient"}[op], a, b))
+                    if sg < 0:
+                        tag = _REL_FLIP[tag]
+            return _one("rel", _relop(tag), _side(op, sa[1], sb[1])._s, _side(op, sa[2], sb[2])._s)
+    if sa is not None:
+        tag, l, r = sa
+        c = b
+        side = lambda s: _side(op, s, c)
+    else:
+        tag, l, r = sb
+        c = a
+        side = lambda s: _side(op, c, s)
+    if tag in _REL_FLIP and op != "add" and not (op == "sub" and sa is not None):
+        # c - (x < 3), c*(x < 3), (x < 3)/c, (x < 3)^c, c/(x < 3)
+        if op == "pow" or (op == "div" and sa is None):
+            raise ValueError("%s %s %s: the direction of the inequality is not determined (Sage keeps it, which can be false)" % ("(%s)" % a if sa is not None else a, _REL_OPS[op], "(%s)" % b if sb is not None else b))
+        if op == "sub":
+            sg = -1
+        else:
+            if _call("is_zero", c._s)[0] == "1":
+                if op == "div":
+                    raise ZeroDivisionError("division of an inequality by zero")
+                raise ValueError("multiplying the inequality %s by 0 (Sage gives 0 < 0 and the like, which can be false)" % (a if sa is not None else b))
+            sg = _sign_const(c)
+            if sg is None:
+                raise ValueError("%s by %s, whose sign is not known: the direction of the inequality is not determined (Sage keeps it, which can be false)" % ("multiplying" if op == "mul" else "dividing", c))
+        if sg < 0:
+            tag = _REL_FLIP[tag]
+    return _one("rel", _relop(tag), side(l)._s, side(r)._s)
+
+
 # ------------------------------------------------------------------ Expression
 
 def _ring_poly(f, x, ring):
@@ -849,6 +1009,12 @@ class Expression:
         o = _to_s(other)
         if o is None:
             return NotImplemented
+        if self._s[:1] == "R" or o[:1] == "R":
+            # arithmetic on a relation acts on both sides, as Sage (eq - 1 was
+            # (x + 1 == 3) - 1, a relation inside a sum)
+            r = _rel_arith(op, self, Expression(o), rev)
+            if r is not None:
+                return r
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
@@ -880,7 +1046,10 @@ class Expression:
     def __rpow__(self, o): return self._bin("pow", o, True)
     def __xor__(self, o): raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
     __rxor__ = __xor__
-    def __neg__(self): return _one("neg", self._s)
+    def __neg__(self):
+        if self._s[:1] == "R":
+            return _rel_arith("mul", self, Expression(_to_s(-1)), False)
+        return _one("neg", self._s)
     def __pos__(self): return self
     def __abs__(self):
         r = _one("fun", "abs", self._s)
@@ -1047,6 +1216,14 @@ class Expression:
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf
+            if a._s[:1] == "R" or b._s[:1] == "R":
+                # relations compared as expressions: the engine's difference
+                # (a - b of two relations is a relation, 0 == 0: the
+                # equality of x == RR(1.5) and x == RDF(1.5) was False)
+                if kind not in ("==", "!="):
+                    return False
+                z = _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
+                return z if kind == "==" else not z
             if kind in ("==", "!="):
                 if "F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s:
                     equal = self._log_equal(a, b)
@@ -1095,6 +1272,76 @@ class Expression:
             sg = int(sg)
             return {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
         return not self.is_zero()
+
+    def add_to_both_sides(self, x):
+        """The relation with x added to both sides (self + x).
+
+        EXAMPLES::
+
+            sage: (x - 1 == 3).add_to_both_sides(1), (x < 3).add_to_both_sides(x)
+            (x == 4, 2*x < x + 3)
+        """
+        _need_rel(self)
+        return self + x
+
+    def subtract_from_both_sides(self, x):
+        """The relation with x subtracted from both sides (self - x).
+
+        EXAMPLES::
+
+            sage: (x + 1 == 3).subtract_from_both_sides(1)
+            x == 2
+        """
+        _need_rel(self)
+        return self - x
+
+    def multiply_both_sides(self, x):
+        """Both sides multiplied by x (self*x).  An inequality flips for a
+        negative constant x, where Sage keeps its direction, and a factor of
+        unknown sign raises ValueError.
+
+        EXAMPLES::
+
+            sage: (x + 1 == 3).multiply_both_sides(2), (x < 3).multiply_both_sides(2)
+            (2*x + 2 == 6, 2*x < 6)
+            sage: (x < 3).multiply_both_sides(-2)  # sagebrush only
+            -2*x > -6
+
+        Where Sage keeps an inequality's direction although the result is
+        false, Sagebrush flips it or refuses::
+
+            sage: var('y')
+            y
+            sage: -(x < 3), 2 - (x < 3), (x == 3) - (x < 1)  # sagebrush only
+            (-x > -3, -x + 2 > -1, 0 > 2)
+            sage: (x < 3)*(y == -2)  # sagebrush only
+            x*y > -6
+            sage: (x < 3).multiply_both_sides(y)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: multiplying by y, whose sign is not known: the direction of the inequality is not determined (Sage keeps it, which can be false)
+            sage: (x < 3)^2  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: (x < 3) ^ 2: the direction of the inequality is not determined (Sage keeps it, which can be false)
+            sage: (x < 3) - (x < 1)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: the difference of two inequalities (x < 3) - (x < 1) has no determined direction
+        """
+        _need_rel(self)
+        return self * x
+
+    def divide_both_sides(self, x):
+        """Both sides divided by x (self/x), as multiply_both_sides.
+
+        EXAMPLES::
+
+            sage: (2*x == 6).divide_both_sides(2), (x == 3).divide_both_sides(x)
+            (x == 3, 1 == 3/x)
+        """
+        _need_rel(self)
+        return self / x
 
     def lhs(self):
         """The left-hand side of an equation (also left()).
@@ -1187,7 +1434,7 @@ class Expression:
         if tag.startswith("rel:"):
             return {"Eq": o.eq, "Ne": o.ne, "Lt": o.lt, "Le": o.le, "Gt": o.gt, "Ge": o.ge}[tag[4:]]
         if tag.startswith("fun:"):
-            return _functions.get(tag[4:]) or function(tag[4:])
+            return _OPERATORS.get(tag[4:]) or _functions.get(tag[4:]) or function(tag[4:])
         return None
 
     def operands(self):
@@ -2399,6 +2646,11 @@ class Expression:
             sage: (x^2).sqrt(), SR(4).sqrt()
             (sqrt(x^2), 2)
         """
+        if self._s[:1] == "R" and not isinstance(self, Solution):
+            # (of a relation, as Sage: sqrt(x == 4) stays, where (x == 4)^(1/2)
+            # is sqrt(x) == 2; a Solution's goes through its own power, which
+            # keeps the family's conditions)
+            return _one("pow", self._s, _to_s(_Fraction(1, 2)))
         return self ** _Fraction(1, 2)
 
     def exp(self):
@@ -3353,6 +3605,9 @@ def _mp_call_value(c, sr):
     prec = vals[0].prec() if op[0] == "pow" and op[1] != "ce" and tags[0] == "mp" else min(v.prec() for v in mps)
     unavailable = NotImplementedError("%s of a real number of RealField(%d) in a symbolic expression is not "
                                       "available in sagebrush yet" % (name, prec))
+    if name == "arg" and len(vals) == 1 and mps and vals[0]._special in ("+inf", "-inf"):
+        # (Sage's symbolic arg of a RealField(p) infinity: the exact 0 at +oo, pi in the field at -oo)
+        return "n0/1;" if vals[0]._special == "+inf" else _mp_s(vals[0].parent().pi())
     if any(v._special in ("+inf", "-inf") for v in mps):
         # (Sage's values at an infinity are its symbolic ones, +Infinity,
         # NaN + NaN*I, or errors)
@@ -3377,6 +3632,13 @@ def _mp_call_value(c, sr):
             # (Sage's exact values: sgn, floor, ceil and heaviside are integers,
             # arg is 0 or pi in the field, factorial is gamma(x + 1) there)
             x = vals[0]
+            if name == "arg" and x._special is not None:
+                # (Sage's symbolic arg of a RealField(p) special: arg(-oo) pi in the field, arg(+oo) the exact 0)
+                if x._special == "nan":
+                    # (its NaN, as before: an unevaluated arg(NaN) would cancel against arg(NaN + 1), which the
+                    # engine folds to the same term; Sage's printed arg(NaN) is a known difference, #18399)
+                    return _mp_s(x)
+                return _mp_s(x.parent().pi()) if x._special == "-inf" else "n0/1;"
             if x._special is not None or (name == "heaviside" and x == 0):
                 raise unavailable
             return _MP_EXACT[name](x, x.parent())
@@ -3507,6 +3769,9 @@ def _mpc_call_value(op, args, tags, name, sr):
             elif name in _MPC_HYPERBOLIC:
                 E, F = sr._cexp_cr(z), sr._cexp_cr(-z)
                 v = _MPC_HYPERBOLIC[name](E, F)
+            elif name == "arg" and z._im == 0 and z._re > 0:
+                # (a positive real in ComplexField(p): Sage's symbolic arg is the exact 0)
+                return "n0/1;"
             elif name in ("abs", "arg"):
                 v = getattr(z, name)()
             elif name == "sqrt":
@@ -3554,7 +3819,9 @@ _MP_EXACT = {
     "floor": lambda x, R: _rat_s(int(x.floor())),
     "ceil": lambda x, R: _rat_s(int(x.ceil())),
     "heaviside": lambda x, R: _rat_s(1 if x > 0 else 0),
-    "arg": lambda x, R: _mp_s(R.pi() if x < 0 else R(0)),
+    # (Sage's symbolic arg in RealField(p): the exact 0 for a positive x, pi for a negative sign, -0.0 included, and
+    # a +0 zero in the field)
+    "arg": lambda x, R: "n0/1;" if x > 0 else _mp_s(R.pi() if x._signbit() else R(0)),
     "factorial": lambda x, R: _mp_s((x + 1).gamma()),
 }
 
@@ -4704,6 +4971,11 @@ def _rr_function(name, args, numeric):
             return numeric(x)  # (comparisons only, exact)
         if name in ("floor", "ceil"):
             return getattr(x, name)()
+        if name == "arg" and x == x:
+            # (exact: pi for a negative sign, -0.0 included, else 0, in x's
+            # field, as Sage's arg(2.5) and arg(RR(-0.0)))
+            R = x.parent()
+            return R.pi() if (x < 0 or (x == 0 and _m.copysign(1.0, float(x)) < 0)) else R(0)
         if name == "log" and x < 0:
             # log|x| + pi I: log|x| is a double for every element of RR
             from _sage_matrix import ComplexNumber
@@ -5395,6 +5667,16 @@ _FUNCTION_DOCS = {
         1
         sage: heaviside(-1)
         0""",
+    'arg': """The argument of a complex number, in (-pi, pi]: exact for an exact number
+    the engine decides, symbolic otherwise, a real number for a real one.
+
+    EXAMPLES::
+
+        sage: arg(-2), arg(3), arg(1 + I), arg(-I), arg(-2.5)
+        (pi, 0, 1/4*pi, -1/2*pi, 3.14159265358979)
+        sage: var('a'); arg(a), arg(pi), n(arg(1 + 2*I)), (arg(a)*x).subs(a=-3)
+        a
+        (arg(a), arg(pi), 1.10714871779409, pi*x)""",
     'dirac_delta': """Dirac's delta: 0 away from 0; the derivative of heaviside(x), and half that of sgn(x).
 
     EXAMPLES::
@@ -5538,6 +5820,49 @@ elliptic_kc = _register_special(["elliptic_kc"])
 elliptic_ec = _register_special(["elliptic_ec"])
 sgn = sign = _register(["sgn", "sign"], _sgn)
 heaviside = _register(["heaviside"], lambda t: 1.0 if t > 0 else 0.0)
+
+
+def _arg_float(t):
+    import cmath
+    return cmath.phase(t)
+
+
+# (not in _functions: function('arg') stays a new undefined function, as in
+# Sage and before arg was defined)
+_arg_sym = _function("arg", _arg_float)
+_arg_sym.__doc__ = _FUNCTION_DOCS.get("arg")
+
+
+def arg(*args, **kwds):
+    # (*args, **kwds: the signature the Core API recorded for the registered function; an
+    # element of RDF answers in RDF by its sign, -0.0 giving 0.0, as Sage's RDF(-0.0).arg())
+    if len(args) == 1 and not kwds:
+        z = args[0]
+        # (an element of RDF or CDF exists only once _sage_rdf is loaded: not imported
+        # here, so a plain arg(x) doesn't fetch that module)
+        rdf = _sys.modules.get("_sage_rdf")
+        if rdf is not None and isinstance(z, rdf.RealDoubleElement) and z == z:
+            return z.parent()(_m.pi if z < 0 else 0.0)
+        if rdf is not None and isinstance(z, rdf.ComplexDoubleElement):
+            return z.arg()
+        if type(z) is complex and z == 0:
+            # (a Python complex zero's argument is 0.0 whatever its signs, as Sage's)
+            return 0.0
+        if type(z).__name__ == "RealNumberMP":
+            # (an element of RealField(p): pi for a negative sign, -0.0 and -oo included,
+            # else 0, in its field; NaN's is NaN; as Sage's)
+            P = z._R
+            return z if z._special == "nan" else (P.pi() if z._signbit() else P(0))
+    return _arg_sym(*args, **kwds)
+
+
+arg.__doc__ = _arg_sym.__doc__
+
+
+# (the built-in functions that operator() returns but function(name) does not:
+# arg(x).operator() is arg, so terms match by their operator, while
+# function('arg') stays a new undefined function, as in Sage)
+_OPERATORS = {"arg": arg}
 
 
 def _dirac_float(t):
@@ -6852,12 +7177,35 @@ def _keep_conditions(name):
             conds += [c for c in o._conds if str(c) not in {str(d) for d in conds}]
             params += [p for p in o._params if p not in params]
             nl, nr = base(l, o.lhs()), base(r, o.rhs())
+            # the kind of the result as for plain relations (+ (y < 3) is
+            # an inequality, + (y != 3) a TypeError, as Sage; it was always
+            # an equation)
+            kind = _SOLUTION_OPS.get(name)
+            if kind is not None and (o._op()[0] != "rel:Eq" or self._op()[0] != "rel:Eq"):
+                plain = _rel_arith(kind[0], Expression(self._s), Expression(o._s), kind[1])
+                if plain is None:
+                    return base(Expression(self._s), Expression(o._s))
+                return Solution(_one("rel", _relop(plain._op()[0][4:]), nl._s, nr._s)._s, conds, params)
+        elif self._op()[0] != "rel:Eq":
+            # an inequality (a solution plus y < 3) stays one through any
+            # later operation, flipped or refused as a plain relation's is
+            # (t - 2 was rebuilt as an equation: Codex round 2 of #17378)
+            mine = Expression(_one("rel", _relop(self._op()[0][4:]), l._s, r._s)._s)
+            plain = base(mine, *args)
+            if not (isinstance(plain, Expression) and plain.is_relational()):
+                return plain
+            return Solution(plain._s, conds, params)
         else:
             nl, nr = base(l, *args), base(r, *args)
         rel = nl == nr
         return Solution(rel._s, conds, params)
     op.__name__ = name
     return op
+
+
+_SOLUTION_OPS = {"__add__": ("add", False), "__radd__": ("add", True), "__sub__": ("sub", False), "__rsub__": ("sub", True),
+                 "__mul__": ("mul", False), "__rmul__": ("mul", True), "__truediv__": ("div", False),
+                 "__rtruediv__": ("div", True), "__pow__": ("pow", False), "__rpow__": ("pow", True)}
 
 
 for _name in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__",
