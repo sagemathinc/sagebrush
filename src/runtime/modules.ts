@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { bumpVersion, raiseNameError } from "./object";
+import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -27,7 +27,7 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
   resource: (path: string) => string | null;
@@ -136,18 +136,22 @@ newBuiltinModule("unicodedata", (m) => {
   }
   define("category", 1, (s: any) => UD.category(character("category", s)));
   define("east_asian_width", 1, (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
-  define("normalize", 2, (form: any, value: any) => {
-    const f = strArg("normalize", "argument 1", form);
-    const s = strArg("normalize", "argument 2", value);
-    if (s === "") return s;
-    switch (f) {
-      case "NFC": return UD.normalize(s, false, true);
-      case "NFD": return UD.normalize(s, false, false);
-      case "NFKC": return UD.normalize(s, true, true);
-      case "NFKD": return UD.normalize(s, true, false);
+  // (an empty string is returned, or normalized, before the form is checked, as CPython's)
+  const normalized = <R>(name: string, form: any, value: any, empty: R, f: (s: string, compatibility: boolean, composed: boolean) => R): R => {
+    const which = strArg(name, "argument 1", form);
+    const s = strArg(name, "argument 2", value);
+    if (s === "") return empty;
+    switch (which) {
+      case "NFC": return f(s, false, true);
+      case "NFD": return f(s, false, false);
+      case "NFKC": return f(s, true, true);
+      case "NFKD": return f(s, true, false);
       default: return raise(T.ValueError, "invalid normalization form");
     }
-  });
+  };
+  define("normalize", 2, (form: any, value: any) => normalized("normalize", form, value, "", UD.normalize));
+  // (false at the first segment that changes, without building the normalized string)
+  define("is_normalized", 2, (form: any, value: any) => normalized("is_normalized", form, value, true, UD.isNormalized));
 });
 
 // (None in sys.modules stops an import, as CPython's _find_and_load: a way
@@ -385,12 +389,37 @@ export function builtinName(b: any, k: string, G?: any): any {
       if (w !== undefined) return w;
     }
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
-    // globals these are: its stringifier_dict's __missing__; a compiled one's own code asks for it itself, R.fwdMiss)
+    // globals these are, in its own code: its stringifier_dict's __missing__; a compiled one's own code asks for it
+    // itself, R.fwdMiss. A function it calls that shares its globals (a helper, a sibling lambda) misses with its own
+    // NameError, as CPython runs only the function's code with the fake globals (annotateState.own). In the run that
+    // evaluates no name, where CPython's would call no function of its globals (each name a stringifier) but ours
+    // finds them, any of these globals' misses is one
     const fake = Ty.annotateState.fake;
-    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return callObj(getattr(fake.dict, "__missing__"), [k]);
+    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G && (!fake.evaluate || Ty.annotateState.own(fake) !== false)) return callObj(getattr(fake.dict, "__missing__"), [k]);
     raiseNameError(k, `name '${k}' is not defined`);
   }
   return v;
+}
+// A class body's read past its namespace, LOAD_NAME's (src/emit.ts $M): the globals' storage G, then the builtins b.
+// In annotationlib's fake-globals run of a hand-written function with these globals it never calls the stringifier
+// dict's __missing__ (a LOAD_NAME reads the globals as a dict): the first run's (evaluate) namespace is the
+// function's builtins and globals, and a name they don't have a NameError; the second run's (and STRING's) is empty,
+// the class body's builtins then the interpreter's, those of annotationlib's frame. (The globals are still read
+// first there: what the function stores with `global` is in CPython's fake namespace, and a function it calls, a
+// class factory, reads its own globals, which the runtime can't tell apart from the function's)
+export function nameLoad(G: any, b: any, k: string): any {
+  const fake = Ty.annotateState.fake;
+  if (fake !== null && !fake.compiled && fake.G !== null && Ty.globalsOf(G) === fake.G) {
+    const v = G[k];
+    if (v !== undefined) return v;
+    if (fake.evaluate) {
+      const w = b === builtins ? (Object.prototype.hasOwnProperty.call(b, k) ? b[k] : undefined) : b[k];
+      if (w !== undefined) return w;
+    } else if (Object.prototype.hasOwnProperty.call(builtins, k)) return builtins[k];
+    raiseNameError(k, `name '${k}' is not defined`);
+  }
+  const v = G[k];
+  return v !== undefined ? v : builtinName(b, k, G);
 }
 // A lazy namespace's name k, loaded and bound there, or undefined when it has none (a KeyError from _miss); any other
 // error, a domain that fails to import, is the load's own
@@ -543,12 +572,34 @@ newBuiltinModule("sys", (m) => {
   // taken from what is free rather than from the whole limit (lib/_magma.py's
   // comprehension limit, which calls it once).  None where the host has no
   // V8 heap statistics or can't collect (the browser, Bun, Deno)
+  //
+  // Near the heap's limit no more collections are forced than one: V8 ends the process ("Ineffective mark-compacts
+  // near heap limit") after four mark-compacts in a row that each leave the old generation at 80% or more of its
+  // limit while the program gets under 40% of the time (its heap.cc), which is what forced collections back to back
+  // are there; two refusals in a row, two collections each, were a fatal error (#14669).  So once a collection
+  // leaves the heap three quarters full, the second is skipped, and later calls collect nothing while the heap, read
+  // as it is, is still that full: that figure counts garbage too, more than is live, so a guard taking what is free
+  // from it refuses in words, at worst something that a collection would have made fit.
+  let nearLimit = false;
   m._sagebrush_heap_used = builtin(() => {
     try {
+      const v8 = (globalThis as any).process?.getBuiltinModule?.("node:v8");
+      if (!v8) return null;
+      const band = 0.75 * heapLimit();
+      if (nearLimit) {
+        const now = v8.getHeapStatistics().used_heap_size;
+        if (typeof now === "number" && now >= band) return Math.floor(now);
+        nearLimit = false;
+      }
       // (Node only, and only where the collections ran: gc.ts)
-      if (!fullGc() || !fullGc()) return null;
-      const v8 = (globalThis as any).process.getBuiltinModule("node:v8");
-      const n = v8.getHeapStatistics().used_heap_size;
+      if (!fullGc()) return null;
+      let n = v8.getHeapStatistics().used_heap_size;
+      if (!(typeof n === "number" && n >= band)) {
+        if (!fullGc()) return null;
+        n = v8.getHeapStatistics().used_heap_size;
+      }
+      // (after either collection: a heap the second leaves three quarters full is near the limit too)
+      nearLimit = typeof n === "number" && n >= band;
       return typeof n === "number" && n > 0 ? Math.floor(n) : null;
     } catch {
       return null;
@@ -591,15 +642,22 @@ newBuiltinModule("sys", (m) => {
   // stringifiers too (R.fwdName). Returns (result, the compiled one's dict of closure cells or None, whether it was one))
   m._sagebrush_fake_annotate = builtin((f: any, dict: any, evaluate: any, fmt: any) => {
     const was = Ty.annotateState.fake;
-    const run: Ty.FakeRun = { fn: f, G: typeof f === "function" && f.$globals !== undefined ? Ty.globalsOf(f.$globals) : null, dict, evaluate: O.truth(evaluate), compiled: false, cells: null };
+    const run: Ty.FakeRun = { fn: f, G: typeof f === "function" && f.$globals !== undefined ? Ty.globalsOf(f.$globals) : null, dict, evaluate: O.truth(evaluate), compiled: false, cells: null, outer: was, scripts: null };
     Ty.annotateState.fake = run;
     try {
-      const r = callObj(f, [fmt]);
+      const r = Ty.fakeRunCall(f, [fmt]);
       return tuple([r, run.cells, run.compiled]);
     } finally {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
+  // TypeError for anything else)
+  m._sagebrush_member_none = builtin((d: any) => {
+    if (!(d instanceof Ty.PyMember)) raise(T.TypeError, "_sagebrush_member_none() argument must be a member_descriptor");
+    d.noneUnset = true;
+    return d;
+  }, "_sagebrush_member_none");
   m._sagebrush_class_cell = builtin((f: any) => (typeof f === "function" && f.$classCell instanceof Object ? f.$classCell : null), "_sagebrush_class_cell");
   sysRef.m = m;
   m.stdout = stdout;
@@ -1809,7 +1867,7 @@ newBuiltinModule("math", (m) => {
     prodArity(pos.length);
     let start: any = 1;
     names.forEach((k, i) => {
-      if (k !== "start") raise(T.TypeError, `prod() got an unexpected keyword argument '${k}'`);
+      if (k !== "start") unexpectedKeyword("prod", k, ["start"]);
       start = values[i];
     });
     return prod(pos[0], start);
@@ -1996,6 +2054,41 @@ newBuiltinModule("_pyjs_types", (m) => {
     (tp as any).$tpName = name;
     return null;
   }, "c_name");
+  // (CPython's Py_TPFLAGS_SEQUENCE / MAPPING for a class, as ABCMeta sets them: 32 a sequence, 64 a mapping, for match
+  // statements; recursive marks its subclasses too, as _abc's set_collection_flag_recursive, skipping an immutable
+  // (builtin) type and one already marked the same, a class marked the other way switched)
+  m.set_collection_flag = builtin((tp: any, flag: any, recursive: any = false) => {
+    if (!isType(tp)) raise(T.TypeError, "set_collection_flag(type, flag)");
+    const f = Number(flag) === 32 ? "seq" : Number(flag) === 64 ? "map" : null;
+    const mark = (c: any) => {
+      if ((c.$ctor === null && c.$module === "builtins") || c.$collFlag === f) return;
+      c.$collFlag = f;
+      if (O.truth(recursive)) for (const s of c.$subclasses) mark(s);
+    };
+    if (f !== null) {
+      if (O.truth(recursive)) mark(tp);
+      else (tp as any).$collFlag = f;
+    }
+    return null;
+  }, "set_collection_flag");
+  // (whether a class is abstract, CPython's Py_TPFLAGS_IS_ABSTRACT: set by the truth its __abstractmethods__ had when
+  // assigned, for inspect.isabstract)
+  m.is_abstract = builtin((tp: any) => isType(tp) && (tp as any).$abstract === true, "is_abstract");
+  // (a class's mark, 32 or 64, its own or taken from its MRO when made (object.ts's finishType), else 0)
+  m.collection_flag = builtin((tp: any) => (isType(tp) ? ((tp as any).$collFlag === "seq" ? 32 : (tp as any).$collFlag === "map" ? 64 : 0) : 0), "collection_flag");
+  // (a type's tp_name, as CPython's messages name it: c_name's, else a class statement's name, else a builtin
+  // type's module and name, as a static C type's, unless its module is builtins)
+  m.tp_name = builtin((t: any) => {
+    if (!isType(t)) raise(T.TypeError, "tp_name(type)");
+    const tp: any = t;
+    return tp.$tpName ?? (tp.$heap === true || tp.$module === "builtins" ? tp.$name : `${tp.$module}.${tp.$name}`);
+  }, "tp_name");
+  // (a lib class standing for a C type without Py_TPFLAGS_BASETYPE: no class may have it as a base, object.ts)
+  m.final = builtin((tp: any) => {
+    if (!isType(tp)) raise(T.TypeError, "final(type)");
+    (tp as any).$final = true;
+    return tp;
+  }, "final");
   // (found, value): (False, None) when no class in the MRO has it
   m.lookup = builtin((tp: any, name: any) => {
     if (typeof name !== "string" || !isType(tp)) raise(T.TypeError, "lookup(type, str)");
@@ -2012,10 +2105,11 @@ newBuiltinModule("_pyjs_types", (m) => {
     return f;
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
-  // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
-  m.as_builtin = builtin((f: any, module: any) => {
+  // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are;
+  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s)
+  m.as_builtin = builtin((f: any, module: any, textSig: any = null) => {
     standsForC(f);
-    return asBuiltin(f, module);
+    return asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
   }, "as_builtin");
 });
 
@@ -2441,6 +2535,92 @@ newBuiltinModule("_fs", (m) => {
     } catch (e: any) {
       return oserr(e, path);
     }
+  });
+  // (open()'s reader for what has no end yet, a FIFO or a character device (a pipe, a terminal, /dev/stdin,
+  // /dev/urandom), or such a descriptor (a socket's too): a host descriptor read as the bytes come, as CPython's
+  // FileIO, never read whole at open, which waited for the writer to close or never ended (#6547). null for a
+  // regular file, a directory, a block device or a path that isn't there, which open() reads whole, and raises for, as
+  // before, and always in the browser, whose file system has none of these: no stat added to its open (#10952).
+  // Else (fd, seekable, isatty, path): a terminal's descriptor is opened here and kept; a FIFO's here and closed at its
+  // end; another device's (/dev/null, /dev/zero) by stream_open at the first read, from its real path as found here,
+  // and closed at its end, so that an open() read to its end holds none, with no reference counting to close it
+  // (#14002); a descriptor given is the caller's, counted while a file reads it)
+  const ownFds = new Set<number>();
+  const lentFds = new Map<number, number>();
+  const isatty = (fd: number): boolean => { try { return require("tty").isatty(fd); } catch { return false; } };
+  fn(m, "open_stream", (path: any) => {
+    if (typeof fs.seekFd === "function") return null;
+    if (typeof path !== "string" && typeof path !== "number") return null;
+    let st: any;
+    try {
+      st = typeof path === "number" ? fs.fstatSync(at(path)) : fs.statSync(at(path));
+    } catch {
+      return null;
+    }
+    const chr = !!st.isCharacterDevice?.();
+    if (typeof path === "number") {
+      if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
+      lentFds.set(path, (lentFds.get(path) ?? 0) + 1);
+      const tty = chr && isatty(path);
+      return tuple([path, chr && !tty, tty, null]);
+    }
+    // (a socket's path is not opened, as before: ENXIO)
+    if (!(chr || st.isFIFO?.())) return null;
+    try {
+      fs.accessSync(at(path), fs.constants.R_OK);
+      const fd = fs.openSync(at(path), "r");
+      // (a FIFO's descriptor is opened here, waiting for a writer as CPython's open does, and closed at its end (path
+      // given: the reader closes it there), as master's read whole at the open did: with no reference counting to close
+      // a dropped file's, holding it past the end made a later open() wait (#14002))
+      if (!chr) return (ownFds.add(fd), tuple([fd, false, false, path]));
+      if (isatty(fd)) return (ownFds.add(fd), tuple([fd, false, true, null]));
+      const real = fs.realpathSync(at(path));
+      fs.closeSync(fd);
+      return tuple([null, true, false, real]);
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+  });
+  // (nonblock: a FIFO's reopen after its end, for fileno(), returns at once, with no writer to wait for)
+  fn(m, "stream_open", (path: string, nonblock: any = false) => {
+    try {
+      const fd = O.truth(nonblock) ? fs.openSync(at(path), fs.constants.O_RDONLY | fs.constants.O_NONBLOCK) : fs.openSync(at(path), "r");
+      ownFds.add(fd);
+      return fd;
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+  });
+  const streamFd = (fd: any): number => {
+    if (typeof fd !== "number" || !(ownFds.has(fd) || lentFds.has(fd))) throw markRaised(callObj(T.OSError, [9, "Bad file descriptor"]));
+    return fd;
+  };
+  // (at most n bytes, as they come: b"" only at the end, None when a non-blocking descriptor has none yet)
+  fn(m, "read_fd", (fd: any, n: any) => {
+    const f = streamFd(fd);
+    const buf = new Uint8Array(Math.max(0, Math.min(Number(n), 1 << 26)));
+    try {
+      return new PyBytes(buf.slice(0, fs.readSync(f, buf, 0, buf.length, null)));
+    } catch (e: any) {
+      if (e?.$cls !== undefined) throw e;
+      if (e?.code === "EAGAIN" || e?.code === "EWOULDBLOCK") return null;
+      throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, STRERROR[e?.code] ?? String(e?.message)]));
+    }
+  });
+  // (done with a descriptor: an own one (lent false) closed; a lent one's count down, and closed if close
+  // (closefd=True); a file of a descriptor another file owns never closes it for that one (#10952, round 2))
+  fn(m, "close_fd", (fd: any, lent: any, close: any) => {
+    const f = streamFd(fd);
+    if (!O.truth(lent)) {
+      ownFds.delete(f);
+      close = true;
+    } else {
+      const k = lentFds.get(f)! - 1;
+      if (k > 0 && !O.truth(close)) lentFds.set(f, k);
+      else lentFds.delete(f);
+    }
+    if (O.truth(close)) try { fs.closeSync(f); } catch {}
+    return null;
   });
   fn(m, "write", (path: string, data: any, append: any) => {
     try {

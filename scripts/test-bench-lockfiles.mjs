@@ -42,7 +42,10 @@ for (const d of ["bench/bigint", "bench/core/flint-rust", "bench/core/native", "
 }
 let n = 0;
 for (const d of dirs) {
-  const r = spawnSync("cargo", ["update", "--workspace", "--locked"], { cwd: join(root, d), encoding: "utf8" });
+  // (cargo's own handling of a transient network error, the registry index's or the dashu fork's fetch: retries, and
+  // git's CLI for the git fetch, as cargo's own error suggests; a stale lock is no network error and still fails)
+  const env = { ...process.env, CARGO_NET_RETRY: "10", CARGO_NET_GIT_FETCH_WITH_CLI: "true" };
+  const r = spawnSync("cargo", ["update", "--workspace", "--locked"], { cwd: join(root, d), encoding: "utf8", env });
   assert.equal(r.error, undefined, `cargo: ${r.error?.message}`);
   assert.equal(r.status, 0, `${d}/Cargo.lock is stale (regenerate it with \`cargo metadata\` there and commit it):\n${r.stderr}`);
   assert.equal(git("status", "--porcelain", "--", join(d, "Cargo.lock")).stdout, "", `${d}/Cargo.lock unchanged`);

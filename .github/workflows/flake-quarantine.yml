@@ -1,5 +1,5 @@
-# The automatic flake quarantine's detector (scripts/flake-quarantine.mjs): hourly, the merge-group runs' retry
-# records read, each flake's issue filed or updated, escalations made, and test/quarantine.json's pull request opened
+# The automatic flake quarantine's detector (scripts/flake-quarantine.mjs): hourly, ci.yml's train, stress and push
+# runs read (a job failing and passing on the same code), each flake's issue filed or updated, escalations made, and test/quarantine.json's pull request opened
 # or updated by the pins App.  Master's code only (a schedule or a dispatch runs the default branch), on GitHub's
 # machines, never ours: the App's key is in the wasm-pins environment (deployment branches: master), as for ci.yml's
 # wasm-pins job, and no pull request's code runs where it is.
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       hours:
-        description: the merge-group runs created in the last N hours (1 to 72)
+        description: the runs created in the last N hours (1 to 72)
         default: "4"
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
           token: ${{ steps.app.outputs.token }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.21.0"
+          node-version-file: .node-version
       - name: file the flakes, escalate, propose the list
         env:
           GITHUB_TOKEN: ${{ github.token }}

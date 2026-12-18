@@ -1,0 +1,30 @@
+['data', 'layout'] ['template', 'scene', 'legend', 'margin'] [['hovertemplate', 'legendgroup', 'line', 'marker', 'mode', 'name', 'scene', 'showlegend', 'x', 'y', 'z', 'type']]
+{"scene": {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "x"}}, "yaxis": {"title": {"text": "y"}}, "zaxis": {"title": {"text": "z"}}}, "legend": {"tracegroupgap": 0}, "margin": {"t": 60}}
+[{"hovertemplate": "x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>", "legendgroup": "", "line": {"color": "#636efa", "dash": "solid"}, "marker": {"symbol": "circle"}, "mode": "lines", "name": "", "scene": "scene", "showlegend": false, "x": {"dtype": "i1", "bdata": "AAE="}, "y": {"dtype": "f8", "bdata": "AAAAAAAA4D8AAAAAAADwPw=="}, "z": {"dtype": "i1", "bdata": "AQI="}, "type": "scatter3d"}]
+str 7117 True {"data":[{"hovertemplate":"x=%{x}\u003cbr\u003ey=%{y}\u003cbr\u003ez=%{z}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"","line":{"color":"#636efa","d
+{
+  "data": [
+    {
+      "hovertemplate": "x=%{x}\u003cbr\u003ey=%{y}\u003cbr\u003ez=%{z}\u003cextra\u003e\u003c\u002fextra\u003e",
+      "legendgroup": "",
+      "line": {
+        "color": "#636efa"
+True True
+['data', 'layout'] ['template', 'scene', 'legend', 'title'] [['hovertemplate', 'legendgroup', 'line', 'marker', 'mode', 'name', 'scene', 'showlegend', 'x', 'y', 'z', 'type'], ['hovertemplate', 'legendgroup', 'line', 'marker', 'mode', 'name', 'scene', 'showlegend', 'x', 'y', 'z', 'type']]
+{"scene": {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "x"}}, "yaxis": {"title": {"text": "y"}}, "zaxis": {"title": {"text": "z"}}}, "legend": {"title": {"text": "color"}, "tracegroupgap": 0}, "title": {"text": "T <x/y>"}}
+[{"hovertemplate": "color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>", "legendgroup": "a", "line": {"color": "#636efa", "dash": "solid"}, "marker": {"symbol": "circle"}, "mode": "lines", "name": "a", "scene": "scene", "showlegend": true, "x": {"dtype": "i1", "bdata": "AA=="}, "y": {"dtype": "f8", "bdata": "AAAAAAAA4D8="}, "z": {"dtype": "i1", "bdata": "AQ=="}, "type": "scatter3d"}, {"hovertemplate": "color=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>", "legendgroup": "b", "line": {"color": "#EF553B", "dash": "solid"}, "marker": {"symbol": "circle"}, "mode": "lines", "name": "b", "scene": "scene", "showlegend": true, "x": {"dtype": "i1", "bdata": "AQ=="}, "y": {"dtype": "f8", "bdata": "AAAAAAAA8D8="}, "z": {"dtype": "i1", "bdata": "Ag=="}, "type": "scatter3d"}]
+str 7582 True {"data":[{"hovertemplate":"color=a\u003cbr\u003ex=%{x}\u003cbr\u003ey=%{y}\u003cbr\u003ez=%{z}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"a","line"
+{
+  "data": [
+    {
+      "hovertemplate": "color=a\u003cbr\u003ex=%{x}\u003cbr\u003ey=%{y}\u003cbr\u003ez=%{z}\u003cextra\u003e\u003c\u002fextra\u003e",
+      "legendgroup": "a",
+      "line": {
+    
+True True
+{'text': 'T <x/y>'}
+True
+True
+False True
+ValueError 
+ValueError Invalid json engine: x

@@ -73,6 +73,9 @@ export function checkText(line, { shadow = false } = {}) {
       ? `- engine builds: ${eng.length} shards, one digest ${hex([...ds][0])}`
       : `- engine builds: ${eng.map((e) => `shard ${e.shard} ${e.ok === true ? hex(e.digest) : "failed"}`).join(", ")}${ds.size > 1 ? " (differ: red)" : ""}`);
   }
+  // (shards that ran well over their planned weight (#6275): numbers only, as the controller measured them)
+  const over = Array.isArray(line?.over_weight) ? line.over_weight.filter((o) => Number.isInteger(o?.shard) && o.shard >= 0 && o.shard < 64 && Number.isFinite(o.weight) && Number.isFinite(o.minutes)).slice(0, 16) : [];
+  if (over.length) lines.push(`- over plan: ${over.map((o) => `shard ${o.shard} ${o.minutes} min vs weight ${o.weight} GitHub-min`).join(", ")} (durations.json may be out of date)`);
   let room = SUMMARY_MAX - lines.join("\n").length;
   for (const s of ["fail", "missing"]) {
     const xs = by(s);

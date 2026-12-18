@@ -1184,11 +1184,34 @@ class ModularSymbols:
     def _hecke(self, q):
         q = int(q)
         if q not in self._polys:
-            r = _mf.charpoly(self._N, self._k, q, self._chi, self._sign)
+            from sage_all import is_prime
+            # For prime level and weight two, the two signs have the
+            # same cuspidal Hecke polynomial (Eichler-Shimura). The two
+            # rational cusps give a single Eisenstein line, in the plus
+            # space, with eigenvalue q+1 for a prime q away from the level. Use the
+            # engine's proven plus quotient and divide out that line once.
+            # Respect the input domain of the specialized engine.
+            prime_level = (self._chi is None and self._k == 2 and self._N <= 1 << 31
+                           and 1 < q < 1 << 30 and self._N % q and is_prime(q) and is_prime(self._N, proof=True))
+            if prime_level:
+                from _sagebrush_lib import modsym, poly
+                r = modsym.charpoly_exact(self._N, q)
+            else:
+                r = _mf.charpoly(self._N, self._k, q, self._chi, self._sign)
             if r["status"] != "proven":
                 raise ArithmeticError("the engine could not prove the charpoly of T_%d: %s" % (q, r["checks"]))
-            self._polys[q] = r["coeffs"]
-            self._dim = r["dim"]
+            if prime_level:
+                plus = r["charpoly"]
+                cusp = plus[1:]
+                for j in range(len(cusp) - 1, 0, -1):
+                    cusp[j - 1] += (q + 1) * cusp[j]
+                if plus[0] + (q + 1) * cusp[0]:
+                    raise ArithmeticError("missing Eisenstein factor in T_%d" % q)
+                coeffs = plus if self._sign == 1 else cusp if self._sign == -1 else poly.mul(plus, cusp)
+                self._polys[q] = [[a] for a in coeffs]
+            else:
+                self._polys[q] = r["coeffs"]
+            self._dim = len(self._polys[q]) - 1
         return self._polys[q]
 
     def hecke_polynomial(self, n, var="x"):
@@ -2893,7 +2916,7 @@ class EllipticCurve_rational_field:
         """
         from sage_all import QQ
         c4, _ = self.c_invariants()
-        return QQ(c4 ** 3, self.discriminant())
+        return QQ((c4 ** 3, self.discriminant()))
 
     def _cremona_entry(self):
         if self._label is not None:
@@ -4473,7 +4496,7 @@ class _LSeries:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r] is not a rational with denominator dividing %d" % (float(xlo), float(xhi), D))
         if len(ks) > 1:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r]: the enclosure is too wide to identify it" % (float(xlo), float(xhi)))
-        return QQ(ks[0], D)
+        return QQ((ks[0], D))
 
 
 class _Sha:
@@ -4524,7 +4547,7 @@ class _Sha:
         if q == 0:
             raise NotImplementedError("Sha.an() in analytic rank >= 2 is not implemented")
         s = Fraction(int(q.numerator()), int(q.denominator())) * T * T / E.tamagawa_product()
-        return Integer(s.numerator) if s.denominator == 1 else QQ(s.numerator, s.denominator)
+        return Integer(s.numerator) if s.denominator == 1 else QQ((s.numerator, s.denominator))
 
     def an_interval(self):
         """(lo, hi): exact Fractions enclosing the BSD quotient
@@ -4827,7 +4850,7 @@ class EllipticCurvePoint:
 
     def _coord(self, t):
         from sage_all import QQ
-        return QQ(t.numerator, t.denominator)
+        return QQ((t.numerator, t.denominator))
 
     def xy(self):
         """The affine coordinates (x, y).
@@ -4872,8 +4895,9 @@ class EllipticCurvePoint:
         x, y = self._affine()
         return "(%s : %s : 1)" % (x, y)
 
-    def order(self):
+    def order(self, algorithm=None):
         """The order of the point (+Infinity for a point of infinite order).
+        ``algorithm`` is one of Sage's names (see the points over GF(p)).
 
         EXAMPLES::
 
@@ -4883,7 +4907,9 @@ class EllipticCurvePoint:
             +Infinity
         """
         import _sage_ec as _ec
+        from _sage_ec_ff import _check_order_algorithm
         from sage_all import Integer
+        _check_order_algorithm(algorithm)
         if self._P is None:
             return Integer(1)
         n = _ec.point_order(self._E._a, self._P)

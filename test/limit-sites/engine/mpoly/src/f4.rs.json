@@ -1,8 +1,8 @@
 {
- "engine/mpoly/src/f4.rs :: bits_range :: ((crate::bits_for(d) + 2).max(8.min(max)), max) #0": {
-  "class": "2+3",
+ "engine/mpoly/src/f4.rs :: bits_range :: (required.max(preferred.min(max)), max) #0": {
+  "class": "none",
   "owner": "multivariate engine",
-  "row": "inv-36"
+  "reason": "Calculates the initial and widest exponent field widths for a packed word. This calculation makes no resource refusal."
  },
  "engine/mpoly/src/f4.rs :: bits_range :: let max = 64 / (n + extra); #0": {
   "class": "2+3",
@@ -58,6 +58,16 @@
   "class": "2+3",
   "owner": "multivariate engine",
   "row": "inv-36"
+ },
+ "engine/mpoly/src/f4.rs :: packing_grid :: let max = 64 / (n as u32 + lex as u32); #0": {
+  "class": "none",
+  "owner": "multivariate engine",
+  "reason": "a test's expected packing bound for its grid of inputs (#[cfg(test)]); refuses nothing"
+ },
+ "engine/mpoly/src/f4.rs :: packing_grid :: let refuse = largest >= 1 << (max - 1); #0": {
+  "class": "none",
+  "owner": "multivariate engine",
+  "reason": "a test's expected packing bound for its grid of inputs (#[cfg(test)]); refuses nothing"
  },
  "engine/mpoly/src/f4.rs :: verify_q :: if let Some(b) = crate::certify::certify_spairs(&gz, &pairs, pk, o).map_err(|_| \"exponents too large to pack\".to_string())? { #0": {
   "class": "2+3",
