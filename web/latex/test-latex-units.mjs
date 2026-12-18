@@ -9,12 +9,11 @@ import { splitChunk, PIECE_MAX, CHUNK_MAX, SPLIT_DEPTH, bytes, weight, tooLargeP
 import { watchdog, WATCHDOG_MS, LATE_MS } from "./watchdog.ts";
 import { autoClose } from "./envclose.ts";
 import { tokenizeLine } from "./highlight.ts";
-import { latexOn, latexHereFor, desktopApp, APP_NO_RUN, texSandboxFor } from "./boot.ts";
+import { desktopApp, APP_NO_RUN, texSandboxFor } from "./boot.ts";
 import { latexChecks, LATEX_CHECKS } from "../notebook/selftest-latex.js";
 import { readFileSync } from "node:fs";
 import { RenderGate } from "./gate.ts";
 import { boxClass } from "./boxclass.mjs";
-import { previewHost } from "./preview-host.mjs";
 import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
@@ -901,6 +900,34 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("cite-in-math-list-with-a-missing-key", /^x\[1,\s?\?\] and \[1,\s?\?\]/.test(pl), pl.slice(0, 80));
   const ck = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nSee $\\eqref{eq:x,y}$ and \\eqref{eq:x,y}.\n\\begin{equation}x=y\\label{eq:x,y}\\end{equation}\n\\end{document}\n").chunks.join(""));
   check("ref-in-math-key-with-a-comma", ck.startsWith("See (1) and (1)."), ck.slice(0, 80));
+  // (#16340: a \tag's text is its label's, as amsmath's \eqref and \ref print it, and takes no number)
+  const tg = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}a\\tag{Z}\\label{e}\\end{equation}\n\\begin{equation}b\\label{f}\\end{equation}\n\\begin{align}c&=d\\label{x}\\tag*{A1}\\\\g&=h\\label{y}\\end{align}\nSee \\eqref{e}, \\ref{e}, \\eqref{f}, \\eqref{x}, \\eqref{y}.\n\\end{document}\n").chunks.join(""));
+  check("eqref-of-a-tag", /See \(Z\), Z, \(1\), \(A1\), \(2\)\./.test(tg), tg.slice(tg.indexOf("See"), tg.indexOf("See") + 60));
+  // (Codex round 1: a \label after a tagged display is the section's again; the display's own citations keep their order)
+  const ts = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\section{S}\n\\begin{equation*}a\\tag{Z}\\end{equation*}\\label{s}\n\\begin{align*}b\\tag{W}\\end{align*}\\label{t}\nSee \\ref{s}, \\ref{t}.\n\\end{document}\n").chunks.join(""));
+  check("label-after-a-tagged-display-is-the-section", /See 1, 1\./.test(ts), ts.slice(ts.indexOf("See"), ts.indexOf("See") + 30));
+  const tc = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}x\\cite{b}\\tag{Y\\cite{a}}\\end{equation}\n\\end{document}\n");
+  check("a-tag-keeps-the-citation-order", JSON.stringify(tc.cites?.keys) === '["b","a"]', tc.cites);
+  // (Codex round 2: a tag's text typeset in the reference as the tag is; one-token and empty tags; an equation's
+  //  reference type even in a starred display)
+  const tdoc = (body, pk = "") => { const h = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}" + pk + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join("")); return h.slice(h.indexOf("See")).replace(/\s+/g, " "); };
+  check("tag-formatted-in-ref", tdoc("\\begin{equation}a\\tag{$\\ast$}\\label{e}\\end{equation}\nSee \\ref{e}, \\eqref{e}.").startsWith("See ∗, (∗)."), tdoc("\\begin{equation}a\\tag{$\\ast$}\\label{e}\\end{equation}\nSee \\ref{e}, \\eqref{e}."));
+  check("tag-with-escaped-amp-in-ref", tdoc("\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation}\nSee \\ref{e}.").startsWith("See A&B."), tdoc("\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation}\nSee \\ref{e}."));
+  check("tag-with-a-ref-in-ref", tdoc("\\begin{equation}q\\label{a}\\end{equation}\\begin{equation}b\\tag{\\ref{a}a}\\label{e}\\end{equation}\nSee \\ref{e}.").startsWith("See 1a."), tdoc("\\begin{equation}q\\label{a}\\end{equation}\\begin{equation}b\\tag{\\ref{a}a}\\label{e}\\end{equation}\nSee \\ref{e}."));
+  // (a tag's reference in math: the tag typeset as written, its subscript kept: pdfLaTeX "See H₀, (H₀)." (it was "(H0)");
+  //  in text and in math alike; and a section title's control character never reads as the tag's mark)
+  {
+    const mdoc = (body, pk = "") => { const h = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}" + pk + "\n\\begin{document}\n" + body + "\n\\end{document}\n").chunks.join(""); const see = h.slice(h.indexOf("See")); return [...see.matchAll(/annotation encoding="application\/x-tex">([^<]*)</g)].map((m) => m[1]).join(" | ") + (see.includes("katex-error") ? " ERR" : ""); };
+    const m1 = mdoc("\\begin{equation}a\\tag{$H_0$}\\label{e}\\end{equation} See \\ref{e}, $\\eqref{e}$ and $\\ref{e}$.");
+    check("tag-math-in-a-math-ref", m1 === "\\text{$H_0$} | \\text{($H_0$)} | \\text{$H_0$}", m1);
+    const m2 = mdoc("\\section{S}\\begin{equation}a\\tag{A\\&B}\\label{e}\\end{equation} See $\\cref{e}$, $\\autoref{e}$.", "\n\\usepackage{hyperref}\n\\usepackage{cleveref}");
+    check("tag-in-math-cref-and-autoref", m2 === "\\text{eq. (A\\&amp;B)} | \\text{Equation A\\&amp;B}", m2);
+    const m3 = mdoc("\\section{A\u0001B}\\label{s}\\begin{equation}a\\tag{Z}\\label{e}\\end{equation} See $\\nameref{s}\\eqref{e}$.", "\n\\usepackage{hyperref}");
+    check("tag-mark-not-in-text", m3 === "\\text{AB}\\text{(Z)}", m3);
+  }
+  check("tag-one-token", tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}.").startsWith("See Z."), tdoc("\\begin{align}a&=b\\tag Z\\label{e}\\end{align}\nSee \\ref{e}."));
+  check("tag-empty", tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}.").startsWith("See [], ()."), tdoc("\\begin{equation}a\\tag{}\\label{e}\\end{equation}\nSee [\\ref{e}], \\eqref{e}."));
+  check("tag-starred-display-is-an-equation", tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}").startsWith("See Equation Z.") && tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}").startsWith("See eq. (Z)."), [tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\autoref{e}.", "\\usepackage{hyperref}"), tdoc("\\section{S}\\begin{equation*}x\\tag{Z}\\label{e}\\end{equation*}\nSee \\cref{e}.", "\\usepackage{cleveref}")]);
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
@@ -1036,19 +1063,12 @@ check("box-file-bad-refused-even-with-env", !!boxClass("timing", "fast\n").error
 check("box-no-file-env", boxClass("build", null).box === "build" && boxClass("timing", null).box === "timing", null);
 check("box-none-refused", !!boxClass(undefined, null).error && !!boxClass("", null).error && !!boxClass("fast", null).error, null);
 
-// ---- boot.ts: on by default, on the hosts that serve the editor (William, Nov 2: no flag)
-const SITE = ["sagebrush.space", "dev.sagebrush.space"];   // (the site build's hosts, as web/build.ts defines them)
-check("on-site-hosts", latexOn("sagebrush.space", SITE) && latexOn("dev.sagebrush.space", SITE), null);
-check("off-elsewhere", !latexOn("127.0.0.1", SITE) && !latexOn("localhost", SITE) && !latexOn("tauri.localhost", SITE), null);
-check("off-lookalike-hosts", !latexOn("x.dev.sagebrush.space", SITE) && !latexOn("dev.sagebrush.space.evil", SITE) && !latexOn("sagebrush.space.evil", SITE), null);
-check("test-hosts-only-in-list", latexOn("127.0.0.1", [...SITE, "127.0.0.1"]) && !latexOn("127.0.0.1", SITE), null);
-// (the desktop app: on, by the flag only its desktop build sets (app/src-tauri/src/lib.rs, cfg(desktop)); not the phone
-// apps (window.__TAURI__ alone), not the CLI's page on the same 127.0.0.1 (neither), not a flag without the app's bridge)
+// ---- boot.ts: the editor has no host list: it is on wherever a build has it (William, Nov 2 2026 and Dec 17); the
+// guard against its return is test-latex-app's (the page on 127.0.0.1) and test-cli-assets' (the CLI's page)
+// (the desktop app: the flag only its desktop build sets (app/src-tauri/src/lib.rs, cfg(desktop)); not the phone apps
+// (window.__TAURI__ alone), not the CLI's page on the same 127.0.0.1 (neither), not a flag without the app's bridge)
 const T = {};
 check("desktop-app-flag", desktopApp({ __TAURI__: T, __SB_DESKTOP_APP__: true }) && !desktopApp({ __TAURI__: T }) && !desktopApp({ __SB_DESKTOP_APP__: true }) && !desktopApp({}) && !desktopApp({ __TAURI__: T, __SB_DESKTOP_APP__: "true" }) && !desktopApp({ __TAURI__: T, __SB_DESKTOP_APP__: 1 }), null);
-check("on-in-desktop-app", latexHereFor("127.0.0.1", true, SITE), null);
-check("off-cli-and-phone", !latexHereFor("127.0.0.1", false, SITE) && !latexHereFor("localhost", false, SITE) && !latexHereFor("tauri.localhost", false, SITE), null);
-check("site-unchanged", latexHereFor("sagebrush.space", false, SITE) && latexHereFor("dev.sagebrush.space", false, SITE) && !latexHereFor("sagebrush.space.evil", false, SITE), null);
 check("app-run-why", /desktop app/.test(APP_NO_RUN) && /sagebrush\.space/.test(APP_NO_RUN), APP_NO_RUN);
 // (Run's sandbox, index.html texSandbox (#4317): the runner's worker with the runner; in the desktop app without it, the
 // app's engine, never the browser runner's worker; neither: none. The runner wins, and the kernel is the page's in both)
@@ -1118,18 +1138,6 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const far = makeAnchor(T, T.lastIndexOf("Then"), T.lastIndexOf("Then") + 4);
   check("cm-locate-nearest-of-two", locate(far, "x" + T).start === ("x" + T).lastIndexOf("Then"), locate(far, "x" + T));
   check("cm-locate-gone", locate(a, "Nothing of it here.") === null);
-}
-
-// ---- preview-host.mjs: the preview deploy's one extra host (web/build.ts), only under .sagebrush.cloud, only with =1
-{
-  check("host-preview", previewHost("1", "latex.sagebrush.cloud") === "latex.sagebrush.cloud");
-  check("host-unset", previewHost("1", undefined) === null && previewHost("1", "") === null);
-  check("host-ignored-without-1", previewHost("", "latex.sagebrush.cloud") === null && previewHost("test", "latex.sagebrush.cloud") === null && previewHost("test", "evil.example") === null);
-  const bad = ["sagebrush.cloud", ".sagebrush.cloud", "dev.sagebrush.space", "latex.sagebrush.space", "cocalc.com", "x.cocalc.com", "*.sagebrush.cloud", "Latex.sagebrush.cloud",
-    "latex.sagebrush.cloud.", "latex.sagebrush.cloud:443", "https://latex.sagebrush.cloud", "latex.sagebrush.cloud/x", "a..sagebrush.cloud", "-a.sagebrush.cloud", "a-.sagebrush.cloud",
-    "latex.sagebrush.cloud,evil.com", "latex.sagebrush.cloud evil.com", "evilsagebrush.cloud", "latex.sagebrush.cloud.evil.com", "a".repeat(64) + ".sagebrush.cloud"];
-  const passed = bad.filter((h) => { try { previewHost("1", h); return true; } catch { return false; } });
-  check("host-refused", passed.length === 0, passed);
 }
 
 // ---- gate.ts

@@ -7,10 +7,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync, cpSync, mkdtempSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
-import { previewHost } from "./latex/preview-host.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
+import { checkCloudCoreDefine } from "./cloud-core-define.mts";
 
 /** A site page with the early-alpha notice's script (web/alpha-banner.js), just before </head>. */
 // (the same tag that board/export.ts's assemble() takes out of every board it makes from a page)
@@ -20,21 +21,19 @@ function withAlphaBanner(html: string): string {
   return html.replace("</head>", ALPHA_BANNER_TAG + "</head>");
 }
 const here = import.meta.dir;
-// The LaTeX editor (web/latex/): ON BY DEFAULT on the site (William, Nov 2 12:52 PM PST, PROD included). Built unless
-// SAGEBRUSH_LATEX_PREVIEW=0 (a build without it: __SB_LATEX__ false in every bundle, its hooks fold away, no LaTeX file
-// written); "test" is the same build with its page also on loopback hosts, for the browser tests. It runs only on the
-// hosts that serve its files (sagebrush.space and dev.sagebrush.space; with SAGEBRUSH_PREVIEW_HOST, one preview host under
-// .sagebrush.cloud, web/latex/preview-host.mjs): the CLI's page (127.0.0.1) and the desktop app's don't offer it.
+// The LaTeX editor (web/latex/): ON everywhere a build has it: every host, the CLI's page, the desktop and phone apps
+// (William, Nov 2 2026; Dec 17: always available). Built unless SAGEBRUSH_LATEX_PREVIEW=0 (a build without it:
+// __SB_LATEX__ false in every bundle, its hooks fold away, no LaTeX file written); "test" is the same build with the
+// test hooks (__SB_LATEX_TEST__) for the browser tests.
 const LATEX_MODE = process.env.SAGEBRUSH_LATEX_PREVIEW || "1";
 if (!["0", "1", "test"].includes(LATEX_MODE)) throw new Error(`SAGEBRUSH_LATEX_PREVIEW must be unset, 0, 1 or test, not ${JSON.stringify(LATEX_MODE)}`);
 const LATEX = LATEX_MODE !== "0";
-const LATEX_PREVIEW_HOST = previewHost(LATEX_MODE, process.env.SAGEBRUSH_PREVIEW_HOST);
-const LATEX_SITE_HOSTS = ["sagebrush.space", "dev.sagebrush.space"];
-const LATEX_DEFINE = LATEX
-  ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test"), __SB_LATEX_HOSTS__: JSON.stringify(LATEX_MODE === "test" ? [...LATEX_SITE_HOSTS, "127.0.0.1", "localhost"] : [...LATEX_SITE_HOSTS, ...(LATEX_PREVIEW_HOST ? [LATEX_PREVIEW_HOST] : [])]) }
-  : { __SB_LATEX__: "false" };
-// (the board page: the hosts where a .tex file in its file panel opens the LaTeX editor (U1); none in a build without it)
-const BOARD_TEX_HOSTS = LATEX ? (LATEX_DEFINE as Record<string, string>).__SB_LATEX_HOSTS__ : "[]";
+// (the editor is on wherever a build has it: no host list (William, Nov 2 2026: "include the latex editor
+//  everywhere"; Dec 17: "the latex editor and examples are always available ... I have no idea why one would want to
+//  hide either ever"); SAGEBRUSH_LATEX_PREVIEW=0 still builds without it)
+const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" };
+// (the board page, which hasn't the editor itself: whether this build has it, for a .tex in its file panel to open in it)
+const BOARD_TEX = String(LATEX);
 // The 3D view's hooks into the site (web/workspace/space3d.ts: Open in 3D in the file browser, and a .space.json in the
 // Agents chat). Built unless SAGEBRUSH_SPACE=0 (then no 3D view file is written: not the /space/ page, its bundle or
 // sagebrush-space3d.js), and offered on the hosts of SPACE_HOSTS: "*" for every host of the site
@@ -171,6 +170,10 @@ let outputShellScriptHashes: string[] = [];
   const build0 = async (o: any) => {
     const r = await bunBuild({ ...o, metafile: true });
     if (r.success) assertNoCloudInputs(Object.keys(r.metafile?.inputs ?? {}), String(o.entrypoints?.[0] ?? "a bundle"));
+    if (r.success) {
+      const name = typeof o.naming === "string" ? o.naming : o.naming?.entry ?? relative(here, o.entrypoints[0]);
+      await checkCloudCoreDefine(name, Object.keys(r.metafile?.inputs ?? {}), r.outputs, cloudCoreSha256, o.define);
+    }
     return r;
   };
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
@@ -326,7 +329,7 @@ const analyzeResult = await Bun.build(<any>{
   plugins: [{ name: "unames", setup(build) { build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") })); } }],
 });
 // A shared collection's page, /s/<id> (web/share-client/view.ts; design/sharing.md)
-const shareResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-share.js", target: "browser", format: "esm", minify: true, define: { __SB_PRELOAD__: JSON.stringify(PRELOAD), __SB_LATEX_HOSTS__: "[]", ...LATEX_DEFINE } });
+const shareResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-share.js", target: "browser", format: "esm", minify: true, define: { __SB_PRELOAD__: JSON.stringify(PRELOAD), ...LATEX_DEFINE } });
 // the reader's own copy from a shared collection (web/share-client/copy.ts, book links B1): the workspace, on demand
 const shareCopyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "copy.ts")], outdir: join(here, "dist"), naming: "sagebrush-share-copy.js", target: "browser", format: "esm", minify: true });
 // the Share dialog's analysis worker (web/deps/deps-worker.ts, share-ux-plan r2 §3): its own
@@ -385,6 +388,15 @@ const gitShims = { name: "gitpush-shims", setup(b: any) {
 const gitpushWorkerResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "gitpush", "git-worker.ts")], outdir: join(here, "dist"), naming: "sagebrush-gitpush-worker.js", target: "browser", format: "esm", minify: true, plugins: [gitShims] });
 // File > Examples… (U7, web/examples/panel.ts): the gallery's panel and its copy path, fetched only when chosen
 const examplesPanelResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "examples", "panel.ts")], outdir: join(here, "dist"), naming: "sagebrush-examples-panel.js", target: "browser", format: "esm", minify: true });
+// ...and the gallery itself, its catalog and pages (/examples/index.json, web/build-examples.ts), in every dist, as the
+// site and the app have them: Examples… works wherever a dist is served (a dev server, the CLI's page through its
+// sidecar). William, Dec 17 10:3x PM PST: "the latex editor and examples are always available. That's it. I have no idea
+// why one would want to hide either ever." Lazy content: never in the service worker's SHELL or LAZY lists below.
+{
+  const { buildExamplesInto } = await import("./build-examples.ts");
+  const pages = await buildExamplesInto(join(here, "dist"));
+  if (!pages.length) throw new Error("build: the examples corpus gave no examples for dist/examples/");
+}
 // File > Download > PDF for Gradescope… (web/notebook/gradescope/dialog.ts): the dialog, the measuring and the print
 // view, fetched only when chosen
 const gradescopeResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "gradescope", "dialog.ts")], outdir: join(here, "dist"), naming: "sagebrush-gradescope.js", target: "browser", format: "esm", minify: true });
@@ -412,7 +424,7 @@ let appHash = "";
   const m = /<script id="app">([\s\S]*?)<\/script>/.exec(html)!;
   const tmp = join(here, "app.tmp.js"); // beside index.html: its imports are relative to web/
   // (without the LaTeX editor, its entry's import line is taken out first: its one use is in a branch the build drops)
-  const LATEX_IMPORT = 'import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";\n';
+  const LATEX_IMPORT = 'import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";\n';
   if (m[1].split(LATEX_IMPORT).length !== 2) throw new Error("index.html must import the LaTeX editor's entry exactly once");
   writeFileSync(tmp, (LATEX ? m[1] : m[1].replace(LATEX_IMPORT, "")) + "\nexport {};\n"); // an ES module: Bun would wrap a script in an uncalled CommonJS shim
   // (SAGEBRUSH_MEASURE_IDS=keep: the size gate's identifier-stable measuring variant, never shipped: identifiers kept,
@@ -567,6 +579,17 @@ copyFileSync(join(here, "runner", "index.html"), join(here, "dist", "runner", "i
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's "Python (CPython)" and "R (GNU R)")
 mkdirSync(join(here, "dist", "fallback"), { recursive: true });
 copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback", "index.html"));
+// Fetched by the notebook only on import. Keep these out of the offline catalog and the initial bundles.
+const fallbackFiles = ["fallback/numba.json"];
+for (const { file, sha256 } of Object.values(wheels)) {
+  const bytes = readFileSync(join(here, "vendor", "python", file));
+  if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== sha256) throw new Error(`fallback: wrong wheel for ${file}`);
+  writeFileSync(join(here, "dist", "fallback", file), bytes);
+  fallbackFiles.push("fallback/" + file);
+}
+const shim = join(here, "..", "optional", "numba", "py");
+const modules = [...new Bun.Glob("numba/**/*.py").scanSync({ cwd: shim })].sort();
+writeFileSync(join(here, "dist", "fallback", "numba.json"), JSON.stringify(Object.fromEntries(modules.map((f) => [f, readFileSync(join(shim, f), "utf8")]))));
 const { scriptHashes } = await import("./csp.ts");
 const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 // The engine, by its content (design/engines.md): what runs code, published
@@ -625,7 +648,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
 {
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: join(here, "dist", "board"), naming: "board.js", target: "browser", format: "esm", minify: true,
     // (the engine it was built with, by its files' SHA-256s: an exported board pins it, design/engines.md)
-    define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "false", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
+    define: { __SB_LATEX__: "false", __SB_TEX_EDITOR__: BOARD_TEX, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "false", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
@@ -664,7 +687,7 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   // __SB_NO_SYNC__, never reached, and the stub keeps the modules themselves, and the client behind them, out of
   // this copy)
   const noSync = { name: "no-sync", setup(b: any) { b.onResolve({ filter: /(^|\/)sync-(owner|panel|rows)(\.ts)?$/ }, () => ({ path: join(here, "board", "no-sync-stub.ts") })); } };
-  const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: nosyncDir, naming: "board.js", target: "browser", format: "esm", minify: true, plugins: [noSync], define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "true", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
+  const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: nosyncDir, naming: "board.js", target: "browser", format: "esm", minify: true, plugins: [noSync], define: { __SB_LATEX__: "false", __SB_TEX_EDITOR__: BOARD_TEX, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "true", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
   if (!ns.success) { for (const l of ns.logs) console.error(l); process.exit(1); }
   boardMystClosure("the board without sync (the frame, exports)", ns);
   // (its packages are the board build's: a subset, already listed in js-dependencies.json)
@@ -1044,7 +1067,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // the GitHub push were, until Nov 2).
 // (the 3D view's workspace module, in a build with it only; kept out of the list literal below, which tests read)
 const SPACE_FILES = SPACE ? ["sagebrush-space3d.js"] : [];
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {

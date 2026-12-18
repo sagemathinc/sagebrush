@@ -2978,6 +2978,8 @@ class Panel:
             return True
         if a is None:
             return self._axes_room("x", guess) or self._axes_room("y", guess)
+        if o.get(a + "label"):
+            return True  # (a frameless axis's label takes its room, ticks in view or not, as matplotlib's, #17038)
         lo, hi = sorted(guess[0:2] if a == "x" else guess[2:4])
         # (ticks with neither a mark nor a label drawn (tick_params bottom=False, labelbottom=False) take none)
         shown = lambda k: o.get(a + k + "_marks") is not False or o.get(a + k + "_labels") is not False
