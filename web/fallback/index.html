@@ -1005,63 +1005,33 @@ def forget(names):
     }
   }
 
-  // webR 0.6.1 has no single refusal condition. Connections, download.file and curl fail
-  // differently, and a handler around the cell runs too late for the person's tryCatch.
-  // Check at their R entry points, before opening even a deferred connection. CSP remains
-  // the enforcement mechanism. Only classify origins here (the CDN path rules still apply).
-  // The message tells the person to upload the file to the notebook folder or run the code in desktop R.
-  const R_NETWORK = `base::local({
-    allowed <- c("${new URL(PIN.pyodide.base).origin}", "${new URL(PIN.webr.base).origin}", "https://repo.r-wasm.org")
-    check <- function(x, proxy = FALSE, enabled = TRUE, ignore.case = proxy) {
-      if (!is.character(x) || length(x) != 1L ||
-          !grepl("^https?://", x, ignore.case = ignore.case) || !isTRUE(enabled)) return()
-      # Use the browser's URL parser for ports, userinfo, international names and IPv6.
-      # Only hex bytes enter the script. Leave malformed URLs to the runtime.
-      bytes <- paste0("%", charToRaw(enc2utf8(x)), collapse = "")
-      origin <- tryCatch(webr::eval_js(paste0("new URL(decodeURIComponent('", bytes, "')).origin")),
-                         error = function(e) NULL)
-      if (is.null(origin) || origin %in% allowed) return()
-      host <- sub("^https?://", "", origin)
-      msg <- paste0("network access to other sites is off in the browser fallback (", host,
-                    "); run in desktop R or upload the file")
-      if (proxy) stop(errorCondition(msg, class = c("curl_error_proxy", "curl_error")))
-      stop(msg, call. = FALSE)
-    }
-
-    # Run before the original call in its own frame, preserving its argument
-    # matching, promises, visibility and diagnostics, including namespace calls.
-    guard <- function(env, name, before) {
-      expr <- do.call(substitute, list(substitute(before), list(check = check, reading = reading)))
-      suppressMessages(trace(name, tracer = expr, print = FALSE, where = env))
-    }
-    reading <- function(mode) identical(mode, "") || isTRUE(startsWith(mode, "r"))
-    guard(baseenv(), "file", {
-      check(description, enabled = reading(open) && method %in% c("default", "xhr"))
-    })
-    guard(baseenv(), "url", {
-      check(description, enabled = reading(open) && !is.na(pmatch(method, "default")))
-    })
-    # Both attached and qualified calls. available.packages otherwise catches
-    # the download error and turns it into a warning about the index.
-    for (env in list(asNamespace("utils"), as.environment("package:utils"))) {
-      guard(env, "available.packages", {
-        for (x in if (missing(contriburl)) repos else contriburl) check(x)
-      })
-      guard(env, "download.file", {
-        m <- if (missing(method) || is.null(method)) getOption("download.file.method", "auto") else method
-        check(url, enabled = !is.na(pmatch(m, c("auto", "xhr"))), ignore.case = TRUE)
-      })
-    }
-    # curl connections raise simpleError, while transfers (including httr)
-    # signal curl_error_proxy. Install the checks before importers bind them.
-    setHook(packageEvent("curl", "onLoad"), function(...) {
-      ns <- asNamespace("curl")
-      for (name in c("curl", "curl_fetch_stream")) guard(ns, name, check(url, ignore.case = TRUE))
-      for (name in c("curl_download", "curl_fetch_memory", "curl_fetch_disk", "curl_fetch_multi", "curl_upload"))
-        guard(ns, name, check(url, proxy = TRUE))
-      guard(ns, "multi_download", for (x in urls) check(x, proxy = TRUE))
-    })
-  }, envir = base::new.env(parent = base::baseenv()))`;
+  // Never trace R entry points. A connection may never be opened, and only R knows
+  // when to force arguments, warn, call a callback or signal a particular error.
+  // Explain an uncaught webR 0.6.1 failure only in the console, after captureR.
+  // Require a failed XHR for this URL during this run as well as the diagnostic.
+  // CSP enforces the policy. Leave even a path refusal on an allowed origin alone.
+  const rOrigins = new Set([new URL(PIN.pyodide.base).origin, new URL(PIN.webr.base).origin, "https://repo.r-wasm.org"]);
+  async function rNetworkError(R, condition, text, since) {
+    const match = /^Error in (?:base::)?(?:file|url|readLines|readBin|readChar|open\.connection)\(.*\): cannot open the connection to '([^'\n]+)'\. See the Javascript console for further information$/.exec(text)
+      ?? /^Error in (?:utils::)?download\.file\(.*\): download from '([^'\n]+)' failed$/.exec(text)
+      ?? /^Error: URL (.+\/PACKAGES\.rds): Download failed\. See the Javascript console for further information$/.exec(text);
+    if (!match || !/^\s*https?:\/\//i.test(match[1])) return text;
+    try {
+      const url = new URL(match[1]);
+      if (url.username || url.password || rOrigins.has(url.origin)) return text;
+      // Resource Timing belongs to the worker. Pass the script as data to R and
+      // quote the URL as a JS string. A missing or full timing buffer is fine.
+      const script = `String(performance.getEntriesByName(${JSON.stringify(url.href)}, "resource").some(e =>
+        e.initiatorType === "xmlhttprequest" && e.responseStatus === 0 && performance.timeOrigin + e.startTime >= ${since}))`;
+      const observed = await R.evalRString(`base::local({
+        if (identical(class(condition), c("simpleError", "error", "condition"))) webr::eval_js(script) else "false"
+      }, envir = base::list2env(base::list(condition = condition, script = script), parent = base::baseenv()))`,
+        { env: { condition, script } });
+      if (observed === "true")
+        return `Error: network access to other sites is off in the browser fallback (${url.host}); run in desktop R or upload the file`;
+    } catch { /* keep the original error */ }
+    return text;
+  }
 
   function webr(port, say, t0) {
     let R = null, through = 0, current = null;
@@ -1104,8 +1074,6 @@ def forget(names):
       // An implicit graphics device must not open Rplots.pdf in the notebook.
       // Explicit pdf() calls keep their usual output.
       await R.evalRVoid("base::options(device = function(...) grDevices::pdf(file = NULL, ...))");
-      // Before any cell runs: explain the frame's network policy (R_NETWORK above).
-      await R.evalRVoid(R_NETWORK);
       port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
     })();
     chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
@@ -1147,12 +1115,14 @@ def forget(names):
       try {
         // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
         if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
+        const since = performance.timeOrigin + performance.now();
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {
           if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
           else if (o.type === "message" || o.type === "warning" || o.type === "error") {
             if (o.type === "error") error = true;
-            const text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            let text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            if (o.type === "error") text = await rNetworkError(R, o.data, text, since);
             port.postMessage({ t: "out", id, text: text.endsWith("\n") ? text : text + "\n", err: true });
           }
         }
