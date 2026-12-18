@@ -890,20 +890,20 @@ image's lower layer (mkdir gave "No such file or directory"). Extracting
 the packages works:
 
 ```sh
-apt-get download octave octave-common      # into /scratch/octave-debs
-for f in *.deb; do dpkg -x "$f" /scratch/octave-root; done
+apt-get download octave octave-common      # into $WORK/octave-debs
+for f in *.deb; do dpkg -x "$f" $WORK/octave-root; done
 # (its shared libraries, lapack and the rest, came with the failed install;
 #  elsewhere: apt-get install liboctave-dev's dependencies, or the whole package)
-cat > /scratch/octave-root/octave-cli <<'EOF'
+cat > $WORK/octave-root/octave-cli <<'EOF'
 #!/bin/sh
-export OCTAVE_HOME=/scratch/octave-root/usr
-export LD_LIBRARY_PATH=/scratch/octave-root/usr/lib/x86_64-linux-gnu:/scratch/octave-root/usr/lib/x86_64-linux-gnu/octave/11.1.0${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-exec /scratch/octave-root/usr/bin/octave-cli "$@"
+export OCTAVE_HOME=$WORK/octave-root/usr
+export LD_LIBRARY_PATH=$WORK/octave-root/usr/lib/x86_64-linux-gnu:$WORK/octave-root/usr/lib/x86_64-linux-gnu/octave/11.1.0${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+exec $WORK/octave-root/usr/bin/octave-cli "$@"
 EOF
 ```
 
 On a normal machine, `apt-get install octave` is enough. run.py uses
-`$OCTAVE`, by default /scratch/octave-root/octave-cli. CI needs no Octave,
+`$OCTAVE`, by default $WORK/octave-root/octave-cli. CI needs no Octave,
 since it compares against the committed outputs.
 
 ## Where MATLAB and Octave differ (Sagebrush follows MATLAB)

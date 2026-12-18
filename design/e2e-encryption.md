@@ -331,7 +331,7 @@ Assignment files launched from a school's LMS (LTI) aren't end-to-end encrypted.
 - **The class store:** the files live in a store the server can read, filed under (course, assignment, student).
 - **Identity comes from the LTI launch, and only from it** (SEC):
   - the (course, assignment, student) tuple is derived only from the verified launch's immutable claims: the platform and deployment, the context, the resource link and the learner's subject;
-  - **access:** a learner reaches only their own rows; an instructor or grader reaches only the rows of the context and resource the launch names; any other tuple is refused;
+  - **access:** a learner reaches only their own rows; an instructor or the test review reaches only the rows of the context and resource the launch names; any other tuple is refused;
   - only an authenticated launch enters class mode, which stays labelled for as long as the file is open. **A file is never silently moved out of end-to-end encryption.**
 - There is no sync and no recovery code for class work.
 - **Saving and resuming:** partial work saves to the class store. Relaunching the assignment from the LMS on another computer resumes it.
