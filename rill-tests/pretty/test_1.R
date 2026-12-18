@@ -125,3 +125,23 @@ for (r in list(c(10.4, 33.9), c(1, 15), c(0, 9), c(-7, 7), c(-7, 7.5), c(5, 5), 
   cat(r, ec, ":", typeof(pretty(r, eps.correct = ec)), is.integer(pretty(r, n = 3, eps.correct = ec)), "\n")
 #-- pretty-result-type-one-value
 typeof(pretty(5, min.n = 0)); typeof(pretty(0.5, min.n = 0)); typeof(pretty(c(5, 5), n = 0, min.n = 0))
+#-- dot-pretty-vector-counts
+str(.pretty(1:3, min.n = c(1L, 2L))); str(.pretty(1:3, eps.correct = c(0L, 2L))); str(.pretty(c(0, 1), eps.correct = c(2L, 0L), bounds = FALSE)); pretty(1:3, min.n = c(1L, 2L)); pretty(c(1, 1), min.n = c(4L, 0L)); pretty(c(1, 1), min.n = c(0L, 4L))
+#-- dot-pretty-vector-min-n-checked
+pretty(c(1, 1), min.n = c(9L, 2L))
+#-- dot-pretty-bounds-empty
+.pretty(1:3, bounds = logical(0))
+#-- dot-pretty-bounds-null
+.pretty(1:3, bounds = NULL)
+#-- dot-pretty-bounds-list
+.pretty(1:3, bounds = list(TRUE))
+#-- dot-pretty-no-finite-values
+.pretty(numeric(0)); print(.pretty(numeric(0))); print(.pretty(c(NA_real_, Inf, -Inf))); print(.pretty(NULL)); print(.pretty(numeric(0), n = -1)); print(.pretty(NA, bounds = NA)); f <- function() .pretty(numeric(0)); f(); cat("end\n")
+#-- pretty-complex
+pretty(c(1+0i, 3+0i)); pretty(complex(real = c(1, Inf, NA, 7), imaginary = 0)); str(.pretty(c(1+0i, 3+0i))); typeof(pretty(c(1e6, 5e6) + 0i, n = 3, min.n = 1)); pretty(complex(0))
+#-- pretty-table
+x <- table(c("a", "b", "a")); pretty(x); str(.pretty(x)); nclass.Sturges(x); pretty(table(c(1, 1, 2, 3, 3, 3)), n = 3)
+#-- pretty-f-min-correction
+pretty(1:3, f.min = 1e308)
+#-- pretty-f-min-correction-forms
+str(.pretty(1:3, f.min = 1e308, bounds = FALSE)); print(pretty(c(0, 1e-6), f.min = 1e303)); print(pretty(c(1, 2), f.min = 1e307, eps.correct = 2)); print(pretty(c(1, 2), f.min = 2.2e307)); print(pretty(c(1, 1.5), f.min = 1e306))
