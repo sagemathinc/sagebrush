@@ -287,7 +287,10 @@ await section("register and verify a file", async () => {
   // verify, with a held stream and a racing call
   await gate("verify-stream", true);
   const held = verify(sa, f.sha256);
-  await new Promise((r) => setTimeout(r, 200));
+  // (the held call is waited for at the gate by the verification slot it takes, not a fixed 200 ms, which a loaded
+  //  runner can outlast: then the racer would take the slot first, #4580)
+  let s0 = await acct.testFiles({});
+  for (const end = Date.now() + 15_000; s0.slot?.sha256 !== f.sha256 && Date.now() < end; s0 = await acct.testFiles({})) await new Promise((r) => setTimeout(r, 50));
   const racer = await verify(sa, f.sha256);
   ok(racer.status === 429 && (await racer.json()).limit === "verify_at_once", "a second verify call while one runs: rate (one at a time per account)");
   await gate("verify-stream", false);
@@ -343,8 +346,10 @@ await section("a rekey mid-verification", async () => {
   const t0 = await acct.testFiles({ sha256: f.sha256 });
   await gate("verify-stream", true);
   const held = verify(sa, f.sha256);
-  await new Promise((r) => setTimeout(r, 200));
-  const t1 = await acct.testFiles({ sha256: f.sha256 });
+  // (the held call's verifyBegin, which restarts the row, runs before the gate: waited for by its new incarnation, not a
+  //  fixed 200 ms, which a loaded runner can outlast: a merge-group flake, Dec 6)
+  let t1 = await acct.testFiles({ sha256: f.sha256 });
+  for (const end = Date.now() + 15_000; t1.row?.vinc === t0.row.vinc && Date.now() < end; t1 = await acct.testFiles({ sha256: f.sha256 })) await new Promise((r) => setTimeout(r, 50));
   ok(t1.row.position === 0 && t1.row.vinc !== t0.row.vinc && t1.row.reg === t0.row.reg, "a rekeyed chunk restarts the verification: position 0, a new incarnation, the same registration");
   await gate("verify-stream", false);
   r = await (await held).json();
@@ -356,13 +361,24 @@ await section("a rekey mid-verification", async () => {
   for (const c of [g.bytes.subarray(0, 5 * MiB), g.bytes.subarray(5 * MiB)]) await put(sa, c);
   await register(sa, g.manifest);
   await gate("verify-stream", true);
+  // (the stale call's lease must outlast the waits below, up to 15 s each, or it ends past its deadline, 503 busy, not
+  //  409: the test lease is 5 s by default, so this pair has 60 s, a review of #9375)
+  const g0 = await acct.testFiles({ sha256: g.sha256, verifyMs: 60_000 });
   const stale = verify(sa, g.sha256);
-  await new Promise((r) => setTimeout(r, 200));
+  // (each call is waited for at the gate, not a fixed 200 ms, which a loaded runner can outlast: the stale call by the
+  //  verification slot its verifyBegin takes, the fresh one by the new incarnation its restart makes, #4580)
+  let g1 = await acct.testFiles({ sha256: g.sha256 });
+  for (const end = Date.now() + 15_000; (g1.slot?.sha256 !== g.sha256 || g1.slot.attempt === g0.slot?.attempt) && Date.now() < end; g1 = await acct.testFiles({ sha256: g.sha256 })) await new Promise((r) => setTimeout(r, 50));
+  ok(g1.slot?.sha256 === g.sha256 && g1.row.vinc === g0.row.vinc, "the stale call is held at the gate, its slot taken and the row's incarnation unchanged");
+  ok(g1.slot && g1.slot.until - Date.now() > 30_000, "and its lease outlasts the wait for the fresh call (" + (g1.slot && g1.slot.until - Date.now()) + " ms left)");
   await acct.testFiles({ rekey: g.manifest.chunks[1][0], endLease: true });
   const fresh = verify(sa, g.sha256);
-  await new Promise((r) => setTimeout(r, 200));
+  let g2 = await acct.testFiles({ sha256: g.sha256 });
+  for (const end = Date.now() + 15_000; g2.row?.vinc === g1.row.vinc && Date.now() < end; g2 = await acct.testFiles({ sha256: g.sha256 })) await new Promise((r) => setTimeout(r, 50));
+  ok(g2.row.vinc !== g1.row.vinc && g2.slot?.sha256 === g.sha256, "the fresh call, past the rekey, restarts the row (a new incarnation) and is held at the gate");
   await gate("verify-stream", false);
   const [s1, s2] = await Promise.all([stale, fresh]);
+  await acct.testFiles({ verifyMs: 0 });
   const b1 = await s1.json(), b2 = await s2.json();
   ok(s1.status === 409 && b1.error === "conflict", "a stale call (its incarnation replaced meanwhile) changes nothing: conflict");
   ok(b2.state === "verified", "the fresh call verifies");
@@ -423,14 +439,19 @@ await section("the verify slot is owned by one attempt", async () => {
   // (released by the server's own state, not a fixed wait: once this call holds the slot and its end has passed. On a
   // loaded machine a fixed 900 ms could end before the call took the slot, which then finished inside it: 200, run
   // 47963710804)
-  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+  // A call that takes its slot late is waited for to its slot's end; polling that ends without seeing that end fails
+  // the row below rather than releasing the gate early and passing on a 503 it never saw happen (#6217).
+  let witnessed = false;
+  for (let end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
     const slot = (await acct.testFiles({ sha256: f.sha256 })).slot;
-    if (slot && slot.attempt !== prior && Date.now() > slot.until + 50) break;
+    if (!slot || slot.attempt === prior) continue;
+    if (Date.now() > slot.until + 50) { witnessed = true; break; }
+    end = Math.max(end, slot.until + 1_000);
   }
   await gate("verify-stream", false);
   const hr = await held;
   t = await acct.testFiles({ sha256: f.sha256, verifyMs: 0 });
-  ok(hr.status === 503 && t.row.position === 0, "a call held past its slot's end stops and records nothing (" + hr.status + ")");
+  ok(witnessed && hr.status === 503 && t.row.position === 0, "a call held past its slot's end stops and records nothing (" + hr.status + (witnessed ? "" : "; polling ended before the slot's end was seen") + ")");
   // a read already pending when the deadline comes is cancelled at it, before the slot ends (daybreak3's r2 note)
   const g2 = fileOf([randomBytes(5 * MiB), randomBytes(5 * MiB)]);
   for (const c of [g2.bytes.subarray(0, 5 * MiB), g2.bytes.subarray(5 * MiB)]) await put(sa, c);

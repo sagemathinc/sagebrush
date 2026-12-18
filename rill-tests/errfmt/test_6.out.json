@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "stopcall-promise-forced-by-closure",
+   "status": 1,
+   "stderr": "Error in g(stop(\"boom\")) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-promise-forced-in-arithmetic",
+   "status": 1,
+   "stderr": "Error in g2(stop(\"boom\")) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-promise-passed-on",
+   "status": 1,
+   "stderr": "Error in g(y) : boom\nCalls: outer -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-promise-forced-by-builtin",
+   "status": 1,
+   "stderr": "Error in m(stop(\"boom\")) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-promise-of-r-closure-builtin",
+   "status": 1,
+   "stderr": "Error in mean(stop(\"boom\")) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-promise-of-builtin-at-top-level",
+   "status": 1,
+   "stderr": "Error: boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-promise-in-function-lookup",
+   "status": 1,
+   "stderr": "Error in h(stop(\"boom\")) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-direct",
+   "status": 1,
+   "stderr": "Error in f0() : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-pasted-message",
+   "status": 1,
+   "stderr": "Error in f(\"a\") : inner a\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopcall-promise-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"boom\"\n"
+  }
+ ],
+ "file": "rill-tests/errfmt/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

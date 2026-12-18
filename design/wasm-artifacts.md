@@ -4,9 +4,12 @@ Status: implemented (sections 1 to 11), and since Nov 28 2026 section 13: **a pu
 master's CI commits it after the merge. Where an earlier section says a pull request commits its pin, or a stale pin
 fails a run, section 13 replaces it.
 
-**Since the decision-tree kernel (Nov 2026) there are five modules:** `sagebrush-skltree.wasm`, built by
+**Since the browser cloud core (Dec 2026) there are six modules** (`sagebrush-cloud-core.wasm`, built by
+`scripts/build-cloud-core.mjs` from `cloud-core/`, its own crate with the same pinned toolchain; see section 13,
+"Adding a module"). **Since the decision-tree kernel (Nov 2026) there were five:** `sagebrush-skltree.wasm`, built by
 `scripts/build-skltree.mjs` (engine/skltree), joined the four below under the same rule. Where this design says
-"four", read "five": `pins.json` names exactly the five, and every check covers all five.
+"four" or "five", read "six": current pins name all six (pending ones may omit a module just added: section 13,
+"Adding a module"), and every check covers all six.
 
 The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engine/`:
 
@@ -509,6 +512,10 @@ the modules are built from (`SOURCE_PATHS` in `scripts/wasm-modules.mjs`: `engin
 the five builders with the installer they import, and what cargo reads above `engine/`: the root `.cargo/` (its
 `config.toml` or legacy `config`; cargo merges every parent's) and a root `Cargo.toml` and `Cargo.lock`, absent today
 and counted as absent. `scripts/engine-cache.mjs` keys its builds by the same paths).
+Less what no module is built from (`SOURCE_EXCLUDED`, Dec 12 2026): `engine/py`, the native Python module and
+the pure-Python package beside it, but not its `Cargo.toml`, so a `_sagelib` edit no longer makes the pins pending.
+`scripts/test-wasm-source-excluded.mjs`, in the checks job of every ci run, fails, naming the crate and file, if a
+module's crate ever depends on, includes or reads an excluded path.
 `wasm/pins.json` isn't one of them, so committing it keeps the source. Any checkout can tell, with no network and no
 build, which state its pins are in (`pinsState`, `node scripts/wasm-pins.mjs --state`):
 - **current:** they record this commit's own source, so they are its build;
@@ -544,6 +551,27 @@ engine moves).
 **A pull request doesn't change `wasm/pins.json`** (`wasm-pins.mjs --pr-check`, in the `changes` job). The one
 exception is pins that are current for the merge commit, which CI then checks against its own build: a pins-only pull
 request: the pin's own pull request from `pins/auto` (below), or the manual path while no pins App is configured.
+
+**Adding a module** (Dec 15 2026; the browser cloud core, `sagebrush-cloud-core.wasm`, is the first since this
+section). A new name in `MODULES` has no pin until master's pin commit after its merge, and the rule above stands: the
+pull request that adds it doesn't write `wasm/pins.json`. So, until that pin commit:
+- **Pins that omit a module of `MODULES` are pending, always.** `readPins` (`scripts/wasm-modules.mjs`) reports the
+  pins, their state and the omitted (`unpinned`) modules. Pins are current only when they record this very source
+  *and* pin every module, so the exact set returns at master's pin commit, which writes every module's pin
+  (`formatPins` covers all of `MODULES`). A release (`wasm-fetch.mjs --release`) therefore refuses pins that omit one.
+- **The strict readers keep the exact set:** `parsePins` and `loadPins` by default. Only `readPins` accepts an omission,
+  and even it refuses a name outside `MODULES` or pins without the engine's.
+- **Every reader of pending pins uses this run's own build of an omitted module, or fails naming it.** None falls back
+  to nothing:
+  - the artifact policy labels the module's build fresh, with no pin yet, and still refuses it on a tag;
+  - the module check never calls it pinned (local mode uses a labelled local build; otherwise it errors with the
+    builder to run);
+  - `wasm-fetch.mjs` refuses before any request (nothing is published for it);
+  - the fresh-build check reports it as having no pin yet;
+  - `--verify-published` checks the pins that exist and names the unpinned module;
+  - size-base already reads the base's own set (`baseModules`).
+- `scripts/test-wasm-new-module.mjs` holds these rules, row by row. `scripts/test-wasm-pin-commit.mjs` starts from
+  master's pins without the new module, and checks that the first pin commit pins it.
 
 **Master's pin commit** (the `wasm-pins` job, `scripts/wasm-pin-commit.mjs`). After a push to master whose pins aren't
 this commit's build:

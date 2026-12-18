@@ -7,7 +7,11 @@ Two files of the package are shipped, unmodified: `build/pdf.min.mjs` (the
 display layer, bundled into the lazy chunk `sagebrush-pdf.js` from
 `web/pdf/view.ts`) and `build/pdf.worker.min.mjs` (copied by `web/build.ts` to
 `sagebrush-pdf-worker.js`, beside the chunk). The chunk is loaded when a PDF's
-preview is first opened in the Files panel; no CDN is used.
+preview is first opened in the Files panel; no CDN is used. Both run after
+`web/pdf/polyfill.ts`, which defines what PDF.js calls unchecked and an older
+browser lacks (Map's and WeakMap's `getOrInsert` and `getOrInsertComputed`,
+`Math.sumPrecise`): the chunk imports it first, and the build puts it in front
+of the worker's copy, whose vendored bytes follow unchanged.
 
 Its data, unmodified too: `cmaps/` (the package's `cmaps/`, every `.bcmap` and
 its `LICENSE`), packed by `web/build.ts` into `sagebrush-pdf-cmaps.bin`, and

@@ -74,9 +74,9 @@ try {
   const head = await get(mf, `${ORIGIN}/healthz`, { method: "HEAD" });
   ok(head.status === 200 && head.body === "" && headersOk(head), "K1: HEAD /healthz: 200, no body");
   const post = await get(mf, `${ORIGIN}/healthz`, { method: "POST", body: "x" });
-  ok(post.status === 405 && headersOk(post), "K1: POST /healthz: 405");
+  ok(post.status === 405 && headersOk(post) && post.headers.get("allow") === "GET, HEAD", "K1: POST /healthz: 405, Allow: GET, HEAD");
   // K2: everything else is 404, with the same headers (no page, no script, no site route outside the table)
-  for (const path of ["/", "/index.html", "/auth/dev", "/auth/logout-everywhere", "/api/share/me", "/api/sync/v1/chain", "/api/admin/x", "/api/fleet/v1/host/lease", "/healthz/", "/healthz?x=1", "/HEALTHZ", "/assets/app.js"]) {
+  for (const path of ["/?", "/?x=1", "/index.html", "/auth/dev", "/auth/logout-everywhere", "/api/share/me", "/api/sync/v1/chain", "/api/admin/x", "/api/fleet/v1/host/lease", "/healthz/", "/healthz?x=1", "/HEALTHZ", "/assets/app.js"]) {
     const r = await get(mf, `${ORIGIN}${path}`);
     ok(r.status === 404 && r.body === "" && headersOk(r), `K2: ${path}: 404, empty, with the headers`, { status: r.status });
   }
@@ -96,14 +96,25 @@ try {
     ok(hd.status === 200 && hd.body === "" && pageHeadersOk(hd), `P1: HEAD ${path}: 200, no body`);
     for (const method of ["POST", "PUT", "DELETE"]) {
       const w = await get(mf, `${ORIGIN}${path}`, { method, ...(method === "POST" || method === "PUT" ? { body: "x" } : {}) });
-      ok(w.status === 405 && w.body === "" && headersOk(w), `P2: ${method} ${path}: 405, with the origin's own CSP`, { status: w.status });
+      ok(w.status === 405 && w.body === "" && headersOk(w) && w.headers.get("allow") === "GET, HEAD", `P2: ${method} ${path}: 405, Allow: GET, HEAD, with the origin's own CSP`, { status: w.status, allow: w.headers.get("allow") });
     }
   }
   // P3: only those three paths, exactly: a near miss is the plain 404, with the origin's CSP (nothing served)
-  for (const path of ["/fleet", "/fleet/?x=1", "/fleet/?", "/fleet/fleet.js?", "/fleet/fleet.css?", "/fleet/fleet.js?v=2", "/fleet/index.html", "/FLEET/", "/fleet//", "/fleet/fleet.ts", "/fleet/build.ts", "/fleet/page.gen.ts", "/page/fleet.ts", "/fleet/fleet.js/"]) {
+  for (const path of ["/fleet?", "/fleet?x=1", "/fleet/?x=1", "/fleet/?", "/fleet/fleet.js?", "/fleet/fleet.css?", "/fleet/fleet.js?v=2", "/fleet/index.html", "/FLEET/", "/fleet//", "/fleet/fleet.ts", "/fleet/build.ts", "/fleet/page.gen.ts", "/page/fleet.ts", "/fleet/fleet.js/"]) {
     const r = await get(mf, `${ORIGIN}${path}`);
     ok(r.status === 404 && r.body === "" && headersOk(r), `P3: ${path}: 404, nothing served`, { status: r.status });
   }
+  // P7: / and /fleet, exactly, redirect to /fleet/ (a sign-in's return lands on one of them), with the origin's headers;
+  // any other method is 405, and with a query (even a bare "?") they are the plain 404 above
+  for (const path of ["/", "/fleet"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const r = await get(mf, `${ORIGIN}${path}`, { method, redirect: "manual" });
+      ok(r.status === 302 && r.headers.get("location") === "/fleet/" && r.body === "" && headersOk(r), `P7: ${method} ${path}: 302 to /fleet/`, { status: r.status, location: r.headers.get("location") });
+    }
+    const w = await get(mf, `${ORIGIN}${path}`, { method: "POST", body: "x" });
+    ok(w.status === 405 && w.body === "" && headersOk(w) && w.headers.get("allow") === "GET, HEAD", `P7: POST ${path}: 405, Allow: GET, HEAD`, { status: w.status, allow: w.headers.get("allow") });
+  }
+  ok((await get(mf, "https://dev.sagebrush.space/fleet", { redirect: "manual" })).status === 421, "P7: /fleet under another host: 421, not redirected");
   // P4: the page from another origin's name is refused like everything else (the host check comes first)
   ok((await get(mf, "https://dev.sagebrush.space/fleet/")).status === 421, "P4: /fleet/ under another host: 421");
   // P5: the HTML loads only its own two files, by those paths: no inline script or style, no handler attribute, no other

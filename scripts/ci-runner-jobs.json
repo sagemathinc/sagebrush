@@ -11,6 +11,7 @@
   "jobs": [
     "census",
     "changes",
+    "checks",
     "ci",
     "conformance",
     "engine-clippy",
@@ -30,6 +31,7 @@
     "sprig",
     "wasm-modules",
     "web-artifacts",
+    "web-browser",
     "web-export",
     "web-lookalike",
     "web-runner",
@@ -37,6 +39,15 @@
     "web-sync",
     "web-sync-ops"
   ],
+  "_pr_head_prefix": "pr_head_prefix: a job listed here runs on the pool for pull_request only when the pull request's head branch starts with one of its prefixes (the hook reads pull_request.head.ref from the payload); ci.yml routes checks and web-browser to the PR pool only for a train's batch/* pull request, and only under SB_CI_Q7_SPOT == 'on'. Ordinary and fork pull requests stay on GitHub's runners. William, Dec 14 2026 ('answer: A and B'); the coordinator's GO.",
+  "pr_head_prefix": {
+    "checks": [
+      "batch/"
+    ],
+    "web-browser": [
+      "batch/"
+    ]
+  },
   "not_for": {
     "wasm-modules": [
       "push refs/heads/master"
