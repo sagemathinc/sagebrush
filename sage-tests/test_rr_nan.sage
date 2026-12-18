@@ -3,7 +3,8 @@
 # as Sage prints them ((+infinity)*x, -infinity*x). The lines where Sagebrush still differs are not here:
 # float zeros (0.000000000000000*x), RR's exponent range, RDF's 0.0 style; and a ruled divergence (#18718):
 # Sage keeps an RR or RealField(p) NaN unevaluated in arithmetic (1/NaN, NaN + 1, 2*NaN, NaN^2), where
-# Sagebrush folds it to NaN, as IEEE does.
+# Sagebrush folds it to NaN, as IEEE does: all four for RR's NaN, NaN + 1 and 2*NaN for RealField(p)'s
+# (p != 53), whose powers (1/NaN, NaN^2) stay as Sage's.
 var('x y')
 def show(K, ts):
     inf, ninf, nan = K('inf'), K('-inf'), K('nan')
