@@ -201,7 +201,9 @@ test("first cusp bases, expansions and plus cuspidal submodule", () => {
     "q^2 - 48*q^3 + 1080*q^4 - 15040*q^5 + O(q^6)",
   ]);
   const labels = ["basis 389", "basis weight 24", "precision 300", "cuspidal 389", "T3", "expand 389", "expand weight 24"];
+  // Wall-clock limits: shared runners get three times the limits set on a
+  // quiet machine, which still catches an order-of-magnitude regression.
   for (const [i, limit] of [45, 6, 150, 120, 180, 750, 45].entries()) {
-    assert.ok(times[i] < limit, `${labels[i]} took ${times[i]} ms`);
+    assert.ok(times[i] < 3 * limit, `${labels[i]} took ${times[i]} ms`);
   }
 });
