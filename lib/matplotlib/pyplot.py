@@ -609,6 +609,21 @@ def _finite_or_none(f):
     return f if math.isfinite(f) else None
 
 
+def _raveled(v):
+    """v, when it has rows (nested sequences or arrays, any depth), as numpy's ravel of it (a ragged one refused with
+    numpy's ValueError, as matplotlib's scatter refuses it); else v itself"""
+    if getattr(v, "ndim", 1) > 1 or (isinstance(v, (list, tuple)) and
+                                     any(isinstance(t, (list, tuple)) or getattr(t, "ndim", 0) > 0 for t in v)):
+        import numpy as np
+        return np.asarray(v).ravel()
+    return v
+
+
+def _scatter_flat(v):
+    """v as a flat list of floats, its rows (any depth) in order, as numpy's ravel (scatter's x, y and s)"""
+    return _list(_raveled(v))
+
+
 def _given_values(v):
     """a line setter's values as given (a NumPy array's as Python's), for its getter, as matplotlib keeps them"""
     if isinstance(v, (int, float)):
@@ -4028,7 +4043,7 @@ class Axes:
             raise ValueError("x and y must be the same size")
         # (x and y flattened, as matplotlib ravels them: a point each value; nested sizes compared once flat, as
         # np.ma.ravel's sizes are)
-        xs, ys = _flat(_list(x)), _flat(_list(y))
+        xs, ys = _scatter_flat(x), _scatter_flat(y)
         if (nx is None or ny is None) and len(xs) != len(ys):
             raise ValueError("x and y must be the same size")
         _scatter_column_refused(x, xs)
