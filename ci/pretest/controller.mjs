@@ -73,7 +73,7 @@ const git = (dir, args) =>
 export function fetchPr(bare, repo, pr, pin = null, base = "master") {
   const rev = (ref) => git(bare, ["rev-parse", "--verify", `${ref}^{commit}`]).stdout.trim();
   // (a replay (--pins): the head and the base GitHub tested, each fetched by its own sha, never the PR's or master's
-  //  current ref; each must come back exactly as named (sec2's conditions on the replay, Dec 10))
+  //  current ref; each must come back exactly as named (the security review's conditions on the replay, Dec 10))
   if (pin) {
     if (!SHA.test(pin.head) || !SHA.test(pin.base)) throw new Error(`the pin of PR ${pr} isn't two full shas`);
     const r = git(bare, ["fetch", "--quiet", "--no-tags", "--force", repo, `${pin.base}:refs/pretest/pin/${pr}/base`, `${pin.head}:refs/pretest/pin/${pr}/head`]);
@@ -103,9 +103,9 @@ export function baseRefspec(base) {
 }
 // A replay list (--pins FILE): one JSON object a line, {"pr": N, "head": sha, "base": sha, "tree": sha}, each PR once:
 // tree is the tree GitHub actually tested (its merge commit's); the replay's own merge must give exactly that tree, else
-// the line is an error, never a measurement (cx16's receipt 1). Returns the
+// the line is an error, never a measurement (the replay review's receipt 1). Returns the
 // pins by PR, in file order, and the file's sha256, which goes on every line measured from it (the list is frozen
-// before any result: sec2's condition 2)
+// before any result: the security review's condition 2)
 export function readPins(path) {
   const raw = readFileSync(path);
   const sha256 = createHash("sha256").update(raw).digest("hex");
@@ -290,7 +290,7 @@ export function readResult(buf, { tree, shard }) {
   return { ok: true, jobs, seconds, ran: Object.keys(seen).length > 0, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
 }
 
-// The worker's failing jobs' tails (sec2's T2): believed only as an object of this shard's own units to arrays of strings,
+// The worker's failing jobs' tails (the security review's T2): believed only as an object of this shard's own units to arrays of strings,
 // within the bounds; each line redacted again; anything off-shape drops them all.  For runs.jsonl only, never posted
 export function readTails(t, shard, failed = null) {
   if (t == null) return null;
@@ -324,7 +324,7 @@ export function readTails(t, shard, failed = null) {
   }
   return all > TAIL_ALL_MAX ? null : out;
 }
-// The worker's heartbeat (sec2's closed form): integers only, at most 10 samples; anything else drops it
+// The worker's heartbeat (the security review's closed form): integers only, at most 10 samples; anything else drops it
 export const HEARTBEAT_NAME = "heartbeat.json", HEARTBEAT_MAX = 8192, HEARTBEAT_FETCH_MS = 20_000;
 export function readHeartbeat(buf) {
   let h;
@@ -348,12 +348,12 @@ export function workerArgv({ repo, master, head, tree, jobs, long, engine = fals
 
 // ---- one shard on one fresh VM; retried once on a fresh VM after an infrastructure failure (never red).  A run that
 // outlives its timeout on a live VM is the PR's (a hang, as a GitHub job's timeout is): red, final, never retried, so a
-// PR can't buy itself another VM's minutes by hanging (sec2 F4).  No
+// PR can't buy itself another VM's minutes by hanging (the security review F4).  No
 // capacity (vm.mjs's WORKERS or DAY_USD, a quota, or no spot capacity) is waited out with backoff, never a failure of
 // the PR under test, and doesn't use up the retry.  A refusal of rights isn't retried: the project isn't as set up, so
 // the controller stops.
 export const BACKOFF_MIN = [1, 2, 4, 8, 15, 15, 15, 15, 15, 15, 15, 15];
-// (the run's own budget (@sagebrush, Dec 8): a PR's run ends RUN_BUDGET_MIN minutes after its shards start, whatever
+// (the run's own budget (the coordinator, Dec 8): a PR's run ends RUN_BUDGET_MIN minutes after its shards start, whatever
 //  their own limits; a shard still at work then is stopped and its VM destroyed, as infra with why run_budget (it's the
 //  service's limit, not the PR's timeout, so never red), and no new attempt or backoff starts past it.  ctl-1's deploy
 //  waits for a run only within this budget, so a run near GitHub's own time isn't cut short by master moving)
@@ -479,7 +479,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
 // ---- one PR: M, the shards in parallel, one measurement line
 // (progress: called with the count of shards done as each one finishes: a train's check run is updated from it)
 // (alarm: called once for each shard still at work ALARM_MIN after the run's start, so a straggler shows in the log
-//  before any limit ends it (@sagebrush, Dec 8); timer: setTimeout, a parameter for the tests)
+//  before any limit ends it (the coordinator, Dec 8); timer: setTimeout, a parameter for the tests)
 export const ALARM_MIN = 60;
 // (the alarm's log line: the run's label (PR n, train id), the shard, its jobs and weight)
 export const shardAlarm = (log, label) => (i, s) => log(`${label}: shard ${i} still running at ${ALARM_MIN} min (${s.jobs.length} jobs, weight ${s.weight} GitHub-min${s.engine ? ", engine build" : ""}): ${s.jobs.join(" ").slice(0, 300)}`);
@@ -574,7 +574,7 @@ const WORKER_DETAILS = Symbol("worker details");
 const WORKER_DIAG = Symbol("worker diagnostics");
 export const recorded = (line) => ({ ...line, ...(line?.[WORKER_DETAILS] ? { worker_details: line[WORKER_DETAILS] } : {}), ...(line?.[WORKER_DIAG] ? { worker_diag: line[WORKER_DIAG] } : {}) });
 
-// (8 shards (@sagebrush, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
+// (8 shards (the coordinator, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
 //  32 by default (the 128 spot-vCPU quota / 4; app.json's "workers" overrides it): a run uses 8; a replay runs at most
 //  floor(workers / 8) heads at once)
 export const SHARDS = 8;
@@ -597,7 +597,7 @@ export function parseArgs(argv) {
   baseRefspec(a.base);
   if (a.base !== "master" && a.post) throw new Error("--base other than master is record only: no --post with it");
   if (a.pins != null && a.base !== "master") throw new Error("--pins names each PR's base: no --base with it");
-  // (--pins: a replay, record only: the PRs are the list's, and nothing is posted (sec2's condition 3))
+  // (--pins: a replay, record only: the PRs are the list's, and nothing is posted (the security review's condition 3))
   if (a.pins != null) {
     if (a.prs) throw new Error("--pins names its own PRs: no --prs with it");
     if (a.post) throw new Error("--pins is record only: no --post with it");
@@ -637,8 +637,8 @@ export function parseArgs(argv) {
 export const LEDGER = "/var/lib/pretest-ctl/ledger.jsonl";
 export function makeVm(vmModule, a) {
   if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
-  // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: sec2)
-  // (a replay's pinned worker image: every worker must boot exactly that one, else no VM is made (cx16's receipt 3))
+  // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: the security review)
+  // (a replay's pinned worker image: every worker must boot exactly that one, else no VM is made (the replay review's receipt 3))
   // (the workers' cap: app.json's "workers" when set (the service's), else vm.mjs's default)
   return vmModule.pretestVm({ ledger: a.ledger, ...(a.pinImage ? { pinImage: a.pinImage } : {}), ...(Number.isInteger(a.workers) ? { workers: a.workers } : {}) });
 }

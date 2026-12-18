@@ -22,6 +22,16 @@ By default your notebook code runs in this browser: Sagebrush doesn't upload its
 
 A quick link sends nothing to a server: the cells' code and text are in the link itself, after the `#`, so whoever gets the link can read them. Signing in while the address holds a quick link leaves the cells out of what goes to the server. **Download** and **Export** save to this device only.
 
+## Project files in Python (CPython) and R (GNU R) {#fallback-files}
+
+A cell in either language gets a fresh copy of the data files beside its notebook and in the folders below it. Use relative names such as `data.csv` and `sub/x.csv`. Both runtimes see this folder as `/project` in their private filesystems. The copy excludes hidden names, names containing a colon or backslash, notebooks, boards, Trash and symbolic links. The runtime can read the whole copy, including files your cell doesn't open.
+
+The copy fits up to **64 MiB in total and 10,000 files and folders**, using the project file transfer limits. If the folder is too large the cell reports an error. Move the notebook and the files it needs to a smaller folder.
+
+Close output files before the cell ends. Hidden files and folders stay private. New and changed data files are saved with the notebook's write permissions before the next run. A failed save is a cell error. An external edit wins over a conflicting save. Deletions, empty folders and paths outside this copy stay private to the runtime. Use existing subfolders for output in a connected project.
+
+Every copied file counts as a read for reactive updates, so an edit may rerun extra cells. A check for a missing file has no dependency until the file is present. Rerun after uploading a new file. In Python, rerun the import to pick up a changed helper.
+
 ## What the panel shows {#panel}
 
 - **The bar:** how much space Sagebrush uses in this browser, out of what the browser allows.

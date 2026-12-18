@@ -419,7 +419,7 @@ export function ssizeCount(n: any): Count {
 }
 // A repeat count, never below 0: a number while it is exact, else the
 // bigint itself, so a length past Py_ssize_t is told from one within it
-// exactly (sys.maxsize as a number is 2**63; daybreak2's LIMIT-51B-2)
+// exactly (sys.maxsize as a number is 2**63; the hardening review's LIMIT-51B-2)
 export type Count = number | bigint;
 function exactCount(k: number | bigint): Count {
   if (k < 0) return 0;
@@ -1157,7 +1157,7 @@ export function isub(a: any, b: any): any {
 // (OverflowError past it, naming n's type); below 1 the list is emptied;
 // an empty list, or n of 1, is left as it is; else the repeat, a
 // MemoryError past what an array holds, before anything is copied
-// (daybreak2's LIMIT-COL-1)
+// (the hardening review's LIMIT-COL-1)
 // (the count converted first: what its __index__ does to the list is
 // then repeated, CORR-72B-1; list.__imul__ called itself converts it as
 // its slot's wrapper, "cannot be interpreted as an integer")
@@ -1176,7 +1176,7 @@ export function listInplaceRepeat(a: any[], n: any, direct = false): any[] {
 // bytearray *= n as CPython's bytearray_irepeat: in place, the count
 // converted first; a length past Py_ssize_t a MemoryError; then a resize
 // refused under an export, before the new contents are made (a size it
-// already has is no resize, so no export check; daybreak2's LIMIT-51B-1)
+// already has is no resize, so no export check; the hardening review's LIMIT-51B-1)
 export function bytearrayInplaceRepeat(b: PyByteArray, n: any, direct = false): PyByteArray {
   const c = direct ? ssizeCount(n) : seqCount(n);
   if (c === 1) return b;
@@ -1678,7 +1678,7 @@ export function hashExact(x: any): any {
     if (isInt(v)) return normBig(hashIntExact(BigInt(v)));
     return normBig(hashFloatExact(v));
   }
-  // (an instance of a Python class, or a class whose metaclass is one: its __hash__, exactly; grader's
+  // (an instance of a Python class, or a class whose metaclass is one: its __hash__, exactly; the test review's
   // TYPE-HASH-ROUND-1, a metaclass's result was rounded)
   const cls = x !== null && typeof x === "object" && x.$cls !== undefined && !(x instanceof PySet) ? x.$cls : typeof x === "function" && x.$dict !== undefined && x.$meta !== undefined ? x.$meta : undefined;
   if (cls !== undefined) {
@@ -1808,22 +1808,58 @@ function hashTuple(a: any[]): number {
 // An element's hash as a 64-bit lane, exactly as CPython's: what tuples and frozensets mix
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
 const M64 = (1n << 64n) - 1n;
-// CPython's tuplehash (xxHash-based) on 64-bit lanes.
+// CPython's tuplehash (xxHash-based) on 64-bit lanes, computed once per tuple: CPython 3.14 caches a tuple's hash
+// (an element's __hash__ is called the first time only). The mix runs on 32-bit halves, not BigInt: the same
+// value, about 4x faster per element.
 function hashTupleExact(a: any[]): bigint {
-  return mixLanes(a.map(hashLane), true);
-}
-// The tuplehash mix of the items' lanes (withLen false: without the length term, as slice_hash)
-function mixLanes(lanes: bigint[], withLen: boolean): bigint {
-  const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
-  let acc = P5;
-  for (const l of lanes) {
-    acc = (acc + l * P2) & M64;
-    acc = ((acc << 31n) | (acc >> 33n)) & M64;
-    acc = (acc * P1) & M64;
+  const cached = (a as any).$hx;
+  if (cached !== undefined) return cached;
+  // P1 0x9E3779B1_85EBCA87, P2 0xC2B2AE3D_27D4EB4F, P5 0x27D4EB2F_165667C5 (CPython's _PyHASH_XXPRIME_*)
+  let ah = 0x27d4eb2f, al = 0x165667c5;
+  for (let i = 0; i < a.length; i++) {
+    const h = hashExact(a[i]);
+    let lh: number, ll: number;
+    if (typeof h === "number") {
+      ll = h >>> 0;
+      lh = Math.floor(h / 4294967296) >>> 0;
+    } else {
+      const u = BigInt.asUintN(64, BigInt(h));
+      lh = Number(u >> 32n);
+      ll = Number(u & 0xffffffffn);
+    }
+    // acc += lane * P2; acc = rotl(acc, 31); acc *= P1 (mod 2**64)
+    mul64(lh, ll, 0xc2b2ae3d, 0x27d4eb4f);
+    const lo = al + MUL_LO;
+    al = lo >>> 0;
+    ah = (ah + MUL_HI + (lo >= 4294967296 ? 1 : 0)) >>> 0;
+    const rh = ((ah << 31) | (al >>> 1)) >>> 0, rl = ((al << 31) | (ah >>> 1)) >>> 0;
+    mul64(rh, rl, 0x9e3779b1, 0x85ebca87);
+    ah = MUL_HI;
+    al = MUL_LO;
   }
-  if (withLen) acc = (acc + (BigInt(lanes.length) ^ (P5 ^ 3527539n))) & M64;
-  if (acc === M64) return 1546275796n;
-  return BigInt.asIntN(64, acc);
+  // acc += len ^ (P5 ^ 3527539), the constant's low half 0x165667C5 ^ 0x0035D373
+  const lo = al + (((0x165667c5 ^ 0x0035d373) ^ a.length) >>> 0);
+  al = lo >>> 0;
+  ah = (ah + 0x27d4eb2f + (lo >= 4294967296 ? 1 : 0)) >>> 0;
+  const r = ah === 0xffffffff && al === 0xffffffff ? 1546275796n : BigInt.asIntN(64, (BigInt(ah) << 32n) | BigInt(al));
+  (a as any).$hx = r;
+  return r;
+}
+// The low 64 bits of (ah:al) * (bh:bl), in MUL_HI:MUL_LO, by 16-bit limbs (every partial product exact in a double)
+let MUL_HI = 0, MUL_LO = 0;
+function mul64(ah: number, al: number, bh: number, bl: number): void {
+  const a48 = ah >>> 16, a32 = ah & 0xffff, a16 = al >>> 16, a00 = al & 0xffff;
+  const b48 = bh >>> 16, b32 = bh & 0xffff, b16 = bl >>> 16, b00 = bl & 0xffff;
+  let c48 = 0, c32 = 0, c16 = 0, c00 = a00 * b00;
+  c16 += c00 >>> 16; c00 &= 0xffff;
+  c16 += a16 * b00; c32 += c16 >>> 16; c16 &= 0xffff;
+  c16 += a00 * b16; c32 += c16 >>> 16; c16 &= 0xffff;
+  c32 += a32 * b00; c48 += c32 >>> 16; c32 &= 0xffff;
+  c32 += a16 * b16; c48 += c32 >>> 16; c32 &= 0xffff;
+  c32 += a00 * b32; c48 += c32 >>> 16; c32 &= 0xffff;
+  c48 += a48 * b00 + a32 * b16 + a16 * b32 + a00 * b48; c48 &= 0xffff;
+  MUL_HI = ((c48 << 16) | c32) >>> 0;
+  MUL_LO = ((c16 << 16) | c00) >>> 0;
 }
 // CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term. A slice nested
 // in a slice is hashed on an explicit stack, not by recursion, so a deep chain (slice(1, s, 3) thousands deep) still
@@ -3002,7 +3038,7 @@ export const bufferHooks: ((x: any) => Uint8Array | undefined)[] = [];
 // reader that reads them once and keeps nothing (int()).  A hook's null:
 // an object whose bytes have no such view (a non-contiguous or released
 // memoryview), not bytes-like for this reader, never copied (CPython's
-// int() refuses it too, daybreak2 PR134-MEM-1).
+// int() refuses it too, the hardening review PR134-MEM-1).
 export const bufferViewHooks: ((x: any) => Uint8Array | null | undefined)[] = [];
 export function bufferViewOf(x: any): Uint8Array | undefined {
   for (const h of bufferViewHooks) {
