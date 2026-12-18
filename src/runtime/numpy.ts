@@ -2422,8 +2422,18 @@ type ComplexLoop = {
 // Array conversion materializes a new array, scalar methods preserve origin.
 const computed64 = new WeakSet<NDArray>();
 const scalar64 = (x: any) => !(x instanceof NDArray) || computed64.has(x);
+// (every dtype's 0-d arithmetic result, made by an operator, a ufunc (binary's callers for Python, unary) or a ufunc's
+// where, none of them into an out or target: a NumPy scalar in NumPy, never an array np.array(copy=None), np.asarray
+// or astype(copy=False) returns itself; computed64 above keeps complex64's own loop semantics and is not widened)
+const computed0d = new WeakSet<NDArray>();
+const isComputed = (a: any): boolean => a instanceof NDArray && (computed64.has(a) || computed0d.has(a));
+const markComputed = (r: any, x: any, y: any = undefined, target: any = undefined): any => {
+  if (r instanceof NDArray && r.ndim === 0 && r !== x && r !== y && r !== target) computed0d.add(r);
+  return r;
+};
 function scalarMethod(a: NDArray, r: NDArray) {
   if (!r.ndim && r.dt === D.complex64 && computed64.has(a)) computed64.add(r);
+  if (!r.ndim && computed0d.has(a)) computed0d.add(r);
   return r;
 }
 
@@ -3702,7 +3712,7 @@ export function unary(op: string, x: any, call?: ComplexLoop): any {
       loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = exact64(r.dt, g(BigInt(a.data[p]))) ?? wideRefuse(r.dt)));
     } else if (g === undefined && (!safe || (r.dt.kind === "u" && !allNonNeg(r)))) wideRefuse(r.dt);
   }
-  return r;
+  return r === call?.target ? r : markComputed(r, x);
 }
 function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   const spec = UN[op];
@@ -5602,10 +5612,10 @@ const copyMode = (c: any): CopyMode => (c === null || c === undefined ? "ifneede
 function arrayOf(a: NDArray, dtype: any, mode: CopyMode, order: string): NDArray {
   const dt = dtype === null ? a.dt : toDtype(dtype);
   const same = dt === a.dt;
-  // (a computed complex64 scalar is a NumPy scalar: converting it, whatever the order or copy asked, materializes a new
-  // array, as asarray's does (never the scalar itself, which writes through it would change), and copy=False is
+  // (a computed 0-d result of any dtype is a NumPy scalar: converting it, whatever the order or copy asked, materializes
+  // a new array, as asarray's does (never the scalar itself, which writes through it would change), and copy=False is
   // NumPy's error, as for any scalar)
-  if (computed64.has(a) && same) {
+  if (isComputed(a) && same) {
     if (mode === "never") raise(T.ValueError, NO_COPY_ERROR);
     return copy(a);
   }
@@ -8120,9 +8130,9 @@ newBuiltinModule("_numpy", (m) => {
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
-      return (O.FRESH.v = f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
+      return (O.FRESH.v = f !== null ? arrayPower(f, a) : markComputed(binary(pick(a, o), a, o), a, o));
     }).$fresh = true;
-    M(`__r${py}__`, (a: NDArray, o: any) => (isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : NotImplemented)).$fresh = true;
+    M(`__r${py}__`, (a: NDArray, o: any) => (isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = markComputed(binary(pick(o, a), o, a), o, a)) : NotImplemented)).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return NotImplemented;
@@ -8148,9 +8158,9 @@ newBuiltinModule("_numpy", (m) => {
   }
   M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
-  M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
+  M("__divmod__", (a: NDArray, o: any) => tuple([markComputed(binary("floor_divide", a, o), a, o), markComputed(binary("remainder", a, o), a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
-  for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
+  for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? markComputed(binary(op, a, o), a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
   M("__neg__", (a: NDArray) => (O.FRESH.v = unary("negative", a))).$fresh = true;
   // reuse a temporary operand t (see FRESH in ops.ts) for t op o or o op t
   const REUSE: Record<string, string> = { add: "add", sub: "subtract", mul: "multiply", truediv: "true_divide" };
@@ -8284,7 +8294,7 @@ newBuiltinModule("_numpy", (m) => {
     if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
     // (with a dtype, a new array, as NumPy's for a string array)
     if (obj instanceof StrArray) return strArrayOf(obj, dtype, "ifneeded", "K");
-    if (computed64.has(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
+    if (isComputed(obj) && (dtype === null || (strSpec(dtype) === null && toDtype(dtype) === obj.dt))) return copy(obj);
     if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : arrayOf(obj, dtype, "ifneeded", "K");
     return fromPy(obj, dtype, undefined, true);
   });
@@ -8483,7 +8493,7 @@ newBuiltinModule("_numpy", (m) => {
 
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
-  for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
+  for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : markComputed(binary(op, x, y), x, y)));
   for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
@@ -8560,7 +8570,7 @@ newBuiltinModule("_numpy", (m) => {
         return pyScalarOf(D.complex64, k32(f32(a.data[0]), a.dt.cplx ? f32(a.data[1]) : 0, f32(b.data[0]), b.dt.cplx ? f32(b.data[1]) : 0), 0);
       }
     }
-    const r = binary(op, x, y, null, false, { ...mulHint, ufunc: !operator });
+    const r = markComputed(binary(op, x, y, null, false, { ...mulHint, ufunc: !operator }), x, y, mulHint?.target);
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
   // The hint lives until ufunc.__call__ clears it in finally. Its presence
@@ -8827,7 +8837,7 @@ newBuiltinModule("_numpy", (m) => {
     if (sd !== null) return numToStr(asarray(a), sd);
     const x = asarray(a), dt = toDtype(dtype);
     // (a NumPy scalar's astype a NumPy scalar, scalarMethod's)
-    return keep && dt === x.dt && fitsOrder(x, o, true) ? x : scalarMethod(a, copyOrder(x, dt, o));
+    return keep && dt === x.dt && fitsOrder(x, o, true) && !isComputed(x) ? x : scalarMethod(a, copyOrder(x, dt, o));
   });
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
@@ -8958,6 +8968,7 @@ newBuiltinModule("_numpy", (m) => {
     const xa = copy(X.arr, rt), ya = copy(Y.arr, rt);
     const out = empty(shape, rt);
     if (ufunc && !shape.length && rt === D.complex64) computed64.add(out);
+    if (ufunc && !shape.length) computed0d.add(out);
     const w = rt.cplx ? 2 : 1;
     // (float32 by its bits, as assign's)
     const od = f32Bits(out.data), xd = f32Bits(xa.data), yd = f32Bits(ya.data);
