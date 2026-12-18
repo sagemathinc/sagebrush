@@ -590,8 +590,6 @@ export class PyMember {
 const memberType = builtinType("member_descriptor", [object], () => raise(T.TypeError, "cannot create 'member_descriptor' instances"));
 bindClass(PyMember, memberType);
 (T as any).member_descriptor = memberType;
-// (copied and pickled as itself, as CPython's descr_reduce: getattr(its class, its name); a getset_descriptor isn't)
-method(memberType, "__reduce__", (d: PyMember) => tuple([getattr(hooks.importModule("builtins"), "getattr"), tuple([d.owner, d.name])]));
 // (the attribute-read sites cache a slot member's reads: told what one is by its JS class, which no Python object has)
 setSlotMemberProto(PyMember.prototype);
 const memberOf = (d: PyMember, o: any) => {
