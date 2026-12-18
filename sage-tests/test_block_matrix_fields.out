@@ -108,3 +108,12 @@ block_matrix([[A,g],[B,D]], subdivide=True) | ValueError | incompatible submatri
 block_matrix(F, [[1,2],[3,4]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
 block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False) | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in b with defining polynomial t^3 - 2
 block_matrix(2, 2, [D, D, D, D], subdivide=False) | (4, 4) [1, b, 1, b, 3, 4, 3, 4, 1, b, 1, b, 3, 4, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Number Field in b with defining polynomial t^3 - 2
+-- mixed fields
+block_matrix([[A5, A7]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix([[A7, A5]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+block_matrix(2, 2, [A5, A7, A5, A5]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix([[A5], [A7]], subdivide=False) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix(GF(7), [[A5, A5]]) | (2, 4) [1, 2, 1, 2, 3, 4, 3, 4] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 7
+block_matrix(GF(7), [[A5, 1]]) | (2, 4) [1, 2, 1, 0, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 7
+block_matrix(GF(25), [[A5, 1]]) | (2, 4) [1, 2, 1, 0, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field in z of size 5^2
+block_matrix(GF(5), [[A5, A7]]) | (2, 4) [1, 2, 1, 2, 3, 4, 3, 4] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5

@@ -20,3 +20,15 @@ for F in [GF(5), GF(101), GF(9, 'c'), NumberField(t^2 - 2, 'a'), NumberField(t^3
     show("block_matrix(F, [[1,2],[3,4]], subdivide=False)", lambda: block_matrix(F, [[1, 2], [3, 4]], subdivide=False))
     show("block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False)", lambda: block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False))
     show("block_matrix(2, 2, [D, D, D, D], subdivide=False)", lambda: block_matrix(2, 2, [D, D, D, D], subdivide=False))
+
+# Blocks over different fields: Sage finds no common parent; an explicit field converts every block into it.
+print("-- mixed fields")
+A5 = matrix(GF(5), 2, [1, 2, 3, 4]); A7 = matrix(GF(7), 2, [1, 2, 3, 4])
+show("block_matrix([[A5, A7]])", lambda: block_matrix([[A5, A7]]))
+show("block_matrix([[A7, A5]])", lambda: block_matrix([[A7, A5]]))
+show("block_matrix(2, 2, [A5, A7, A5, A5])", lambda: block_matrix(2, 2, [A5, A7, A5, A5]))
+show("block_matrix([[A5], [A7]], subdivide=False)", lambda: block_matrix([[A5], [A7]], subdivide=False))
+show("block_matrix(GF(7), [[A5, A5]])", lambda: block_matrix(GF(7), [[A5, A5]]))
+show("block_matrix(GF(7), [[A5, 1]])", lambda: block_matrix(GF(7), [[A5, 1]]))
+show("block_matrix(GF(25), [[A5, 1]])", lambda: block_matrix(GF(25, 'z'), [[A5, 1]]))
+show("block_matrix(GF(5), [[A5, A7]])", lambda: block_matrix(GF(5), [[A5, A7]]))
