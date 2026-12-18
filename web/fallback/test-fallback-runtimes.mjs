@@ -220,6 +220,8 @@ window.ready = true;
   check(cast.disp[0] === "[9007199254740992.0]", "Python: vectorize casts inputs before calling the function", cast);
   const unsafe = await py("half([1.5])");
   check(unsafe.info?.error && unsafe.out.includes("TypeError:"), "Python: vectorize refuses unsafe input casts", unsafe);
+  const npMasked = await py("import io\n@vectorize(['float64(float64)'])\ndef dbl(x): return 2*x\nm = dbl(np.ma.masked_equal([1., -999., 3.], -999.))\ng = dbl(np.genfromtxt(io.StringIO('1,\\n3,4'), delimiter=',', usemask=True))\n(m.tolist(), float(m.mean()), g.tolist(), float(g.sum()))");
+  check(npMasked.disp[0] === "([2.0, None, 6.0], 4.0, [[2.0, None], [6.0, 8.0]], 16.0)", "Python: vectorize keeps NumPy masks (masked_equal and genfromtxt usemask), the missing element and the aggregate as Numba's", npMasked);
   const overload = await py("from numba import float64, int64\n@vectorize([float64(float64), int64(int64)])\ndef identity(x): return x\nidentity([1]).dtype.name, half(1).item()");
   check(overload.disp[0] === "('float64', 0.5)", "Python: vectorize selects the first safe signature and handles scalars", overload);
   check(await ev('!requests.some(u => u.endsWith(".whl"))'), "Python: neither plotting wheel loads before import");

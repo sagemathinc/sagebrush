@@ -817,11 +817,18 @@ def vectorize(signature=None, **kwargs):
     # so that neither empty inputs nor the first element determine the type.
     def decorate(func):
         def apply(*args):
-            arrays = tuple(map(_nb_np.asarray, args))
+            # (masked inputs, as a real ufunc treats them: computed on their data, the result masked where any input is)
+            masked = any(isinstance(a, _nb_np.ma.MaskedArray) for a in args)
+            arrays = tuple(_nb_np.asarray(_nb_np.ma.getdata(a)) for a in args)
             for inputs, output in loops:
                 if len(inputs) == len(arrays) and all(_nb_np.can_cast(a.dtype, t) for a, t in zip(arrays, inputs)):
                     cast = [a.astype(t, copy=False) for a, t in zip(arrays, inputs)]
                     result = _nb_np.vectorize(func, otypes=[output])(*cast)
+                    if masked:
+                        mask = _nb_np.zeros(result.shape, dtype=bool)
+                        for a in args:
+                            mask = mask | _nb_np.broadcast_to(_nb_np.ma.getmaskarray(a), result.shape)
+                        result = _nb_np.ma.masked_array(result, mask=mask)
                     return result[()] if result.ndim == 0 else result
             raise TypeError("vectorize inputs cannot be safely cast to any declared signature")
         return apply
