@@ -200,6 +200,9 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   t("seventeen sibling packages don't use up the nesting", run("\\result", many, "\\usepackage{" + Array.from({ length: 17 }, (_, i) => "pkg" + i).join(",") + "}\\usepackage{last}"), "OK");
   const notSty = run("\\result", { "/p/mydefs.sty.tex": "\\def\\result{TEX}" }, "\\usepackage{mydefs}");
   check(!notSty.text.includes("TEX"), "a resolved mydefs.sty.tex is not read as the package", notSty.text.slice(0, 120));
+  // (Codex round 2: an undefined name KaTeX happens to draw is still undefined to \ifx, so a guarded definition runs)
+  t("\\ifx\\N\\undefined guard defines \\N", run("$n=\\N$", {}, "\\ifx\\N\\undefined\\newcommand{\\N}{100}\\fi"), "n = 100");
+  t("\\ifx\\sub\\undefined guard defines \\sub", run("$a\\sub{1}$", {}, "\\ifx\\sub\\undefined\\def\\sub{_}\\fi"), "a 1");
   t("\\usepackage{./mydefs}", run("\\result", { "/p/mydefs.sty": "\\def\\result{LOCAL}" }, "\\usepackage{./mydefs}"), "LOCAL");
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);

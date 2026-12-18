@@ -994,10 +994,11 @@ export class Machine {
     else m = meaning("char", { tok: t });
     this.setS("m:" + this.intern.name(cs), m, global);
   }
-  // (a command this machine leaves undefined but its host draws (the math renderer's \Delta: extKnown, the host's; none in
-  //  the core): it has a meaning of its own, "ext", the command itself, so \let\D\Delta makes \D emit \Delta's token
-  //  whatever \Delta becomes later, \let\Delta\D gives it back, and \ifx\D\Delta is true, as in TeX where \Delta is
-  //  defined. Any other undefined command stays undefined)
+  // (\let to a command this machine leaves undefined but its host draws (the math renderer's \Delta: extKnown, the
+  //  host's; none in the core): a meaning of its own, "ext", the command itself, so \let\D\Delta makes \D emit \Delta's
+  //  token whatever \Delta becomes later, \let\Delta\D gives it back, and \ifx\D\Delta is true. Only \let makes one:
+  //  \ifx\N\undefined on KaTeX's own \N stays true, so a document's guarded definition still runs. Any other undefined
+  //  command stays undefined)
   extMean(t) {
     const m = this.mean(t);
     return m === undefined && this.extKnown?.(this.intern.name(t)) ? meaning("ext", { tok: t }) : m;
@@ -1005,8 +1006,12 @@ export class Machine {
   sameMeaning(a, b) {
     if (a === null || b === null) return a === b;
     if (!isCs(a) && !isCs(b)) return a === b;
-    const ma = isCs(a) ? this.extMean(a) : meaning("char", { tok: a });
-    const mb = isCs(b) ? this.extMean(b) : meaning("char", { tok: b });
+    const ma = isCs(a) ? this.mean(a) : meaning("char", { tok: a });
+    const mb = isCs(b) ? this.mean(b) : meaning("char", { tok: b });
+    // (an "ext" made by \let\D\Delta is the same as \Delta itself while \Delta is still undefined here; an undefined
+    //  command is never made "ext" by being compared, so \ifx\N\undefined stays true for KaTeX's own \N)
+    if (ma?.type === "ext" && mb === undefined) return isCs(b) && ma.tok === b;
+    if (mb?.type === "ext" && ma === undefined) return isCs(a) && mb.tok === a;
     if (ma === undefined || mb === undefined) return ma === mb;
     if (ma === mb) return true;
     if (ma.type !== mb.type) return false;
