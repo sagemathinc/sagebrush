@@ -19,3 +19,13 @@ for N, k in [(_sage_const_11 , _sage_const_4 ), (_sage_const_13 , _sage_const_6 
 print(ModularSymbols(Gamma0(_sage_const_11 ), _sage_const_2 ).hecke_polynomial(_sage_const_11 ))
 print(ModularSymbols(Gamma0(_sage_const_37 ), _sage_const_2 , sign=_sage_const_1 ).T(_sage_const_37 ).charpoly())
 print(CuspForms(_sage_const_389 , _sage_const_2 ), CuspForms(_sage_const_11 , _sage_const_2 ).new_subspace(), ModularForms(_sage_const_1 , _sage_const_12 ))
+
+# Copies of the basis symbols: changing one leaves the space unchanged.
+m = ModularSymbols(_sage_const_11 )
+s = m.manin_symbols_basis()[_sage_const_0 ]
+s.u = _sage_const_2 
+print(s, m.basis(), m.manin_symbols_basis())
+print(m.manin_symbols_basis()[_sage_const_0 ] is m.manin_symbols_basis()[_sage_const_0 ], m.basis() is m.basis())
+m = ModularSymbols(_sage_const_37 , sign=_sage_const_1 )
+L = m.manin_symbols_basis(); L[_sage_const_0 ].v = _sage_const_5 ; L.append(L[_sage_const_0 ])
+print(m.manin_symbols_basis(), len(m.basis()))

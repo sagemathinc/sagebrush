@@ -430,12 +430,16 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement) {
   addEventListener("pointerdown", off, true);
 }
 function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
+  // (the chat's row as it is now: a streaming reply redraws the list on every chunk, so the row the menu was opened from
+  //  may be gone by the click, and an input put in its place would never be seen, #18026)
+  const row = rowBtn.isConnected ? rowBtn : [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === t.id);
+  if (!row) return;
   const input = Object.assign(document.createElement("input"), { className: "trename", value: t.title });
   input.setAttribute("aria-label", "Chat name");
-  rowBtn.replaceWith(input);
+  row.replaceWith(input);
   input.focus(); input.select();
   let done = false;
-  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } input.remove(); renderSidebar(); };
+  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
   input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
   input.onblur = () => finish(true);
 }
@@ -452,11 +456,19 @@ async function deleteThread(t: Thread) {
   renderAll();
 }
 
+// The chat list is drawn again only when what it shows changes (the chats, their names, order, pins, which is shown and
+// which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
+// press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
+// And while the pointer is pressed in the list, a redraw waits for the release.
+let sidebarKey = "", sidebarPressed = false, sidebarPending = false, artifactsPending = false;
 function renderSidebar() {
   const list = $("#threads");
-  // (a chat being renamed: the list isn't redrawn under the person's typing (a streaming reply redraws it on every chunk);
-  //  the rename's own end redraws it)
+  // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
+  if (sidebarPressed) { sidebarPending = true; return; }
+  const key = JSON.stringify([state.current, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)])]);
+  if (key === sidebarKey) return;
+  sidebarKey = key;
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -467,6 +479,7 @@ function renderSidebar() {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current ? " on" : "");
+    a.dataset.thread = t.id;
     a.textContent = t.title;
     if (isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = async () => {
@@ -490,6 +503,26 @@ function renderSidebar() {
     wrap.append(more);
     list.append(wrap);
   }
+}
+{
+  // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
+  //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
+  //  gets its release (a right-click's menu dismissed, the button let go in another tab or window) holds nothing: only
+  //  the primary button holds, and the window losing focus, the page hidden, or the next press end the hold)
+  const up = () => {
+    if (!sidebarPressed) return;
+    sidebarPressed = false;
+    if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
+    if (artifactsPending) { artifactsPending = false; setTimeout(renderArtifacts, 0); }
+  };
+  addEventListener("pointerdown", (e) => {
+    up();
+    if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
+  }, true);
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", up, true);
+  addEventListener("blur", up);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
 }
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
@@ -858,6 +891,9 @@ function artifactBrowser() {
 }
 
 function renderArtifacts() {
+  // (a press in the chat list holds the pane too: an artifact opening mid-press narrows the list (or collapses it), so the
+  //  release would land elsewhere and the press make no click; it opens on the release, #18052)
+  if (sidebarPressed) { artifactsPending = true; return; }
   const thread = current();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);

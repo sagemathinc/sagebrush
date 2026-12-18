@@ -15,6 +15,9 @@ const CODES: Record<string, string> = {
   "a usage error's message": "try, fzero(), catch e, disp(e.message), end",
   "an argument error's message": "try, integral(@(x) x, 'a', 1), catch e, disp(e.message), end",
   "exist and which before the first call": "disp(exist('fzero')); disp(exist('quadgk')); w = which('integral'); disp(~isempty(w)); disp(lsqnonneg([1 0; 0 1], [1; -1])')",
+  // (activation leaves the stubs unwrapped, so an argument-count error comes before a huge sparse argument is
+  // expanded, through the stub as directly; Codex on #17202)
+  "an argument count with a huge sparse argument": "s = sparse(1000000, 100000); try, optimget(s), catch e, disp(e.identifier), end",
   "a handle to a built-in": "f = @fminbnd; disp(func2str(f)); fprintf('%.6f\\n', f(@(x) (x - 2)^2, 0, 5))",
 };
 

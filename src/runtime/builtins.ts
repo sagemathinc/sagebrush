@@ -4,7 +4,7 @@ import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
   isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
-  raiseNameError,
+  raiseNameError, unexpectedKeyword,
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
@@ -189,7 +189,7 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 (print as any).$kw = (pos: any[], names: string[], values: any[]) => {
   const kw: any = { sep: " ", end: "\n", file: null, flush: false };
   names.forEach((n, i) => {
-    if (!Object.hasOwn(kw, n)) raise(T.TypeError, `print() got an unexpected keyword argument '${n}'`);
+    if (!Object.hasOwn(kw, n)) unexpectedKeyword("print", n, Object.keys(kw));
     kw[n] = values[i];
   });
   return printImpl(pos, kw.sep, kw.end, kw.file, kw.flush);
@@ -197,10 +197,10 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 
 function minmax(name: string, args: any[], key: any, dflt: any, wantMax: boolean): any {
   if (args.length === 0) raise(T.TypeError, `${name} expected at least 1 argument, got 0`);
-  // (a default only with one iterable, as CPython's min_max: astra3 A10)
+  // (a default only with one iterable, as CPython's min_max: the correctness review A10)
   if (args.length > 1 && dflt !== undefined) raise(T.TypeError, `Cannot specify a default for ${name}() with multiple positional arguments`);
   // (one item at a time, its key made and compared before the next is
-  // taken, as CPython's min_max: astra3 A32)
+  // taken, as CPython's min_max: the correctness review A32)
   const NONE = {};
   let best: any = NONE, bestKey: any;
   O.forEach(args.length === 1 ? args[0] : args, (v) => {
@@ -221,7 +221,7 @@ const minmaxKw = (name: string, wantMax: boolean) => (pos: any[], names: string[
   names.forEach((n, i) => {
     if (n === "key") key = values[i];
     else if (n === "default") dflt = values[i];
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${n}'`);
+    else unexpectedKeyword(name, n, ["key", "default"]);
   });
   return minmax(name, pos, key, dflt, wantMax);
 };
@@ -393,7 +393,7 @@ function sorted(it: any, key: any = null, reverse: any = false) {
 (sorted as any).$sig = sig(["iterable"], { posonly: 1, kwonly: ["key", "reverse"] });
 
 // (int's and float's __round__: ndigits None, or an integer through
-// __index__, never a float: astra3 A03)
+// __index__, never a float: the correctness review A03)
 function roundImpl(x: any, nd: any = null): any {
   if (O.isPyInt(x)) {
     if (nd === null) return typeof x === "boolean" ? +x : x;
