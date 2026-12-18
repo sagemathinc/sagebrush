@@ -28,3 +28,7 @@ all: the item's __bool__ -> StopIteration bool | cause: None
 sum: the item's __radd__ -> StopIteration add | cause: None 
 any: element after falsy steps -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
 set: element after hashed steps -> RuntimeError generator raised StopIteration | cause: StopIteration 'inner'
+any: x and 0 or 1 -> True
+all: (x or 1) and 0 -> False
+any: not x, exhausted -> RuntimeError generator raised StopIteration | cause: StopIteration ''
+any: plain x, two items -> True

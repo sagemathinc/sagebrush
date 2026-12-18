@@ -508,6 +508,14 @@ export class Emitter {
     return e === null ? "null" : this.ex(e);
   }
 
+  // (whether bool(e) is the plain truth(ex(e)) below, not one of its boolean-context forms)
+  plainTruth(e: A.Expr): boolean {
+    if (e.k === "UnaryOp" && e.op === "not") return false;
+    if (e.k === "BoolOp") return false;
+    if (e.k === "Const" && e.value.t === "bool") return false;
+    if (e.k === "Compare" && e.ops.length === 1 && ["is", "is not", "in", "not in"].includes(e.ops[0])) return false;
+    return true;
+  }
   // A JS boolean for a Python truth test.
   bool(e: A.Expr): string {
     if (e.k === "UnaryOp" && e.op === "not") return `!${this.bool(e.operand)}`;
@@ -1022,8 +1030,13 @@ export class Emitter {
     // $c marks it so that a StopIteration from it is not PEP 479's; the element itself is the generator's)
     else if (eager === "set") body = `$v = ${this.ex(e.elt)}; $c = 1; setAdd(${r}, $v); $c = 0;`;
     else if (eager === "sum") body = `$v = ${this.ex(e.elt)}; $c = 1; ${r}.push($v); $c = 0;`; // (R.sumAcc: the builtin's own total, item by item)
-    else if (eager === "any") body = `$v = ${this.ex(e.elt)}; $c = 1; if (truth($v)) return true; $c = 0;`;
-    else if (eager === "all") body = `$v = ${this.ex(e.elt)}; $c = 1; if (!truth($v)) return false; $c = 0;`;
+    // (any/all over an element whose truth test is a plain truth(elt): that test is the consumer's own step; an
+    // element that is a not, an and/or or an is/in test keeps its boolean-context compile, whose jumps are CPython's,
+    // so a short-circuited operand's __bool__ runs once, and its truth tests are the generator's)
+    else if ((eager === "any" || eager === "all") && this.plainTruth(e.elt)) {
+      body = eager === "any" ? `$v = ${this.ex(e.elt)}; $c = 1; if (truth($v)) return true; $c = 0;` : `$v = ${this.ex(e.elt)}; $c = 1; if (!truth($v)) return false; $c = 0;`;
+    } else if (eager === "any") body = `if (${this.bool(e.elt)}) return true;`;
+    else if (eager === "all") body = `if (!${this.bool(e.elt)}) return false;`;
     else if (e.kind === "gen") body = `yield ${this.ex(e.elt)};`;
     else if (e.kind === "list") body = `${r}.push(${this.ex(e.elt)});`;
     else if (e.kind === "set") body = `setAdd(${r}, ${this.ex(e.elt)});`;

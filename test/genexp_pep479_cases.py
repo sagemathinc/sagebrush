@@ -78,3 +78,15 @@ run("all: the item's __bool__", lambda: all(BoolStop() for _ in range(2)))
 run("sum: the item's __radd__", lambda: sum(AddStop() for _ in range(2)))
 run("any: element after falsy steps", lambda: any(0 if x < 2 else stop() for x in range(3)))
 run("set: element after hashed steps", lambda: set(x if x < 2 else stop() for x in range(3)))
+
+# an element that is an and/or keeps CPython's jumps: a short-circuited operand's __bool__ runs once (a __bool__
+# with state shows the count), and a not element's truth test is the generator's
+class Flag:
+    def __init__(self, bits):
+        self.bits = iter(bits)
+    def __bool__(self):
+        return next(self.bits)
+run("any: x and 0 or 1", lambda: any(x and 0 or 1 for x in [Flag([False, True, False])]))
+run("all: (x or 1) and 0", lambda: all((x or 1) and 0 for x in [Flag([True, False, True])]))
+run("any: not x, exhausted", lambda: any(not x for x in [Flag([])]))
+run("any: plain x, two items", lambda: any(x for x in [Flag([False]), Flag([True])]))
