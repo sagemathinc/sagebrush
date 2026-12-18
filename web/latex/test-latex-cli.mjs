@@ -553,7 +553,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   //  document's folder: "The answer is 49."); the run is started from another folder, the document's own counts)
   mkdirSync(join(dir, "helped"));
   writeFileSync(join(dir, "helped", "helper.py"), "def square(n):\n    return n * n\n");
-  // (and a sagebrush.py beside it doesn't shadow the session script's own `sagebrush` import: @sagebrush-latex's review)
+  // (and a sagebrush.py beside it doesn't shadow the session script's own `sagebrush` import: the LaTeX agent's review)
   writeFileSync(join(dir, "helped", "sagebrush.py"), "raise ImportError('shadowed')\n");
   writeFileSync(join(dir, "helped", "doc.tex"), "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\n\\begin{sagesilent}\nfrom helper import square\nx = square(7)\n\\end{sagesilent}\nThe answer is $\\sage{x}$, and $\\sage{1/3}$.\n\\end{document}\n");
   const helped = await run(dir, "run", "helped/doc.tex", "--json");
@@ -627,11 +627,11 @@ $\sage{1/0}$ then $\sage{2+2}$.
       symlinkSync(join(away, "pkg", "bin", "sagebrush.cjs"), join(away, ".bin", "sagebrush"));
       const npm = await runWith(join(away, ".bin", "sagebrush"), dir, "check", "clean.tex");
       check("moved: the npm layout, through a .bin symlink, loads dist/'s module", npm.code === 0 && npm.out === "THE MOVED MODULE\n", npm);
-      // (grader, #625: the launcher without its worker requires the bundle in this thread, so the entry is bin/'s
+      // (the test review, #625: the launcher without its worker requires the bundle in this thread, so the entry is bin/'s
       //  launcher, and dist/ is found as bin/../dist)
       const inproc = await runOpts({ env: { SAGEBRUSH_NO_WORKER: "1" } }, join(away, ".bin", "sagebrush"), dir, "check", "clean.tex");
       check("moved: the npm layout without the launcher's worker (SAGEBRUSH_NO_WORKER) loads dist/'s module", inproc.code === 0 && inproc.out === "THE MOVED MODULE\n", inproc);
-      // (grader, #625: a symlink to the moved bundle, run with --preserve-symlinks-main: the entry's real path is the
+      // (the test review, #625: a symlink to the moved bundle, run with --preserve-symlinks-main: the entry's real path is the
       //  bundle's folder, not the symlink's)
       mkdirSync(join(away, "links"));
       symlinkSync(join(away, "cli", "pyjs.cjs"), join(away, "links", "pyjs.cjs"));

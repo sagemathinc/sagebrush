@@ -1788,7 +1788,7 @@ try {
     const again = requests.slice(n0).filter((u) => /\/sagebrush-latex(-worker)?\.js$/.test(u));
     // (the editor's page, asked again: answered from the cache, or with only a revalidation's few bytes. Its worker's
     // script is asked by the worker, whose answer this page's session never sees (no response, no finish), so it isn't
-    // judged here: a follow-up for @sagebrush-latex, by the worker's own target)
+    // judged here: a follow-up for the LaTeX agent, by the worker's own target)
     const againIds = byId.slice(i0).filter((x) => /\/sagebrush-latex(-worker)?\.js$/.test(x.url)).map((x) => ({ path: new URL(x.url).pathname, cached: x.cached, bytes: x.bytes, status: x.status }));
     const page = againIds.filter((x) => x.path === "/sagebrush-latex.js");
     check(opened && Object.values(full).every((b) => b > 10_000) && page.length >= 1 && page.every((x) => x.cached || (x.bytes !== null && x.bytes < 2048) || x.status === 304),
@@ -3137,7 +3137,7 @@ try {
     await mk("/m0/moved.tex.results.json", enc("{}"));
     await mk("/m0/taken.tex", enc("x"));
     // (the status cleared first: a rename is done, its results and comments files moved along, only once it says
-    //  "Renamed…"; the name at the top follows the .tex as soon as it moves, before them (grader, #658's red))
+    //  "Renamed…"; the name at the top follows the .tex as soon as it moves, before them (the test review, #658's red))
     const retitle = async (typed, key = "Enter") => {
       await ev(`(document.querySelector(".tex-status").textContent = "", ${T}.click(), 1)`);
       const opened = await until(`!!document.querySelector(".tex-head .tex-titlein")`, 3000);
@@ -4290,7 +4290,7 @@ The end.
         // (a widget whose id isn't among its Run's (an older result kept past a stopped Run, say): never live)
         k.generation = 3; box.innerHTML = html(2).replace('data-iid="901"', 'data-iid="902"'); lv(runOf(3));
         r.otherId = { dis: slider().disabled, title: w().title };
-        // (the test review's #937 r3 rows. What a request prints and shows reaches the page only as text, or as an image whose
+        // (grader's #937 r3 rows. What a request prints and shows reaches the page only as text, or as an image whose
         //  data is checked (an SVG that is one, a PNG in base64), never as HTML: L10-L12, L9, L8)
         held.length = 0; k.generation = 4; box.innerHTML = html(2); lv(runOf(4));
         const shown = () => { const o = w().querySelector(".si-outs"); return { text: o.textContent, tags: Array.from(o.querySelectorAll("*")).map((e) => e.tagName.toLowerCase()).join() }; };

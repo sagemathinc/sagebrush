@@ -1,4 +1,4 @@
-// The LaTeX editor as a component (for @sagebrush-sage's "LaTeX proof" answers on the questions site): the editor and
+// The LaTeX editor as a component (for the Sage agent's "LaTeX proof" answers on the questions site): the editor and
 // its live preview in a box of the host's page, with no files, no Save and no title bar. The host keeps the text
 // (onChange) and may read the preview's groups and their source ranges, to anchor a grader's annotations.
 // Offsets are JS string indices into getText() (UTF-16 code units, as a textarea's selectionStart).
@@ -48,7 +48,7 @@ body.wsfiles .tex-page.tex-embed { left: auto; }
 let styled = false;
 
 /** The editor in `root` (its children replaced), with `opts.text`. `onChange` is called after the person's edits
- * (debounced, 300 ms; not after the host's own setText); `readOnly` makes the source read only; `layout: "preview"` shows the preview alone (a the test review's view).
+ * (debounced, 300 ms; not after the host's own setText); `readOnly` makes the source read only; `layout: "preview"` shows the preview alone (a grader's view).
  * `inputs`: the files \input and \include read, for a text at `docPath` whose files never change (the share page's):
  * `read(path)` gives a path's bytes, null if there is no such file, or throws why it isn't given. */
 export function mountEditor(root: HTMLElement, opts: { text: string; onChange?(text: string): void; readOnly?: boolean; layout?: "split" | "preview"; sage?: { wrapper: string | null; saved: unknown[] }; inputs?: { docPath: string; read(path: string): Promise<Uint8Array | null> } }): LatexEditor {
