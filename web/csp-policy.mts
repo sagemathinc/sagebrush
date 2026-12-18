@@ -116,14 +116,14 @@ export function shellWorkerPolicy(): string {
 // The fallback runtimes' page (web/fallback/index.html; prototype, Dec 11 2026): standard CPython (Pyodide) and GNU R
 // (webR) in a frame sandboxed with allow-scripts only (an opaque origin, by this policy's sandbox too). Its scripts only from the two pinned version
 // directories (and blob: URLs of bytes it has checked against pinned hashes), its own inline script by hash; it
-// connects only to those directories, and nothing else of the site is reachable from it.
+// also loads Octave's side modules from blob URLs. No network access to the site.
 export const FALLBACK_SOURCES = Object.freeze(["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"]);
 export function fallbackPolicy(scriptHashes: string[] = []): string {
   return [
     "default-src 'none'",
     ["script-src 'unsafe-eval' 'wasm-unsafe-eval' blob:", ...FALLBACK_SOURCES, ...scriptHashes].join(" "),
     ["worker-src blob:", ...FALLBACK_SOURCES].join(" "),
-    ["connect-src", ...FALLBACK_SOURCES].join(" "),
+    ["connect-src blob:", ...FALLBACK_SOURCES].join(" "),
     "img-src blob: data:",
     "base-uri 'none'",
     "form-action 'none'",
