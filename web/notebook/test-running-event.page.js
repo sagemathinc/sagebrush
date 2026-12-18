@@ -23,7 +23,8 @@ window.run = async () => {
   W.registerJournalWriter("boards");
   const w = await W.Workspace.open({ name: "running-event", mainName: "running-event-main" });
   const late = {};
-  for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy", "reopen", "leaveAgain"])
+  for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy", "reopen", "leaveAgain",
+    "blankStay", "blank", "blankEdit", "blankRerun", "blankOutput", "blankStop", "blankOpenEdit"])
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   await w.activateJournal();
   const hdb = await W.openHistoryDb();
@@ -159,6 +160,8 @@ window.run = async () => {
   late.journal = await leftDuringRunAll(w, journal, "superseded");
   late.opened = await leftDuringRunAll(w, journal, "opened");
   late.refused = await leftDuringRunAll(w, journal, "refused");
+  late.blankJournal = await leftDuringRunAll(w, journal, "blank");
+  late.blankOpen = await leftDuringRunAll(w, journal, "blankOpen");
   return out;
 };
 window.ready = true;
@@ -167,15 +170,17 @@ window.ready = true;
 // fresh store whose first load returns a document without the revision written to IndexedDB.
 async function leftDuringRunAll(w, make, action) {
   const id = crypto.randomUUID(), root = document.body.appendChild(document.createElement("div"));
+  const blank = action.startsWith("blank"), success = blank && action !== "blankStop";
+  const openingBlank = action === "blankOpen" || action === "blankOpenEdit";
   const queued = Promise.withResolvers(), sinks = [];
   const k = { on() {}, execute(code, opts, sink) {
     if (!opts.cell) return sink.done(0, {});
     sinks.push(sink);
     if (sinks.length === 1) sink.start();
-    if (sinks.length === 3) queued.resolve();
+    if (sinks.length === (blank ? 2 : 3)) queued.resolve();
   } };
   const other = { on() {} }, nb = createNotebook(root, { kernel: k, reactive: false });
-  const cells = ['stop("boom")', "42", "43"].map((code, i) => ({ id: "abc"[i], code }));
+  const cells = [success ? "41" : 'stop("boom")', "42", "43"].map((code, i) => ({ id: "abc"[i], code }));
   const retryAfterOpen = action === "reopen" || action === "leaveAgain";
   const busy = action === "busy" || retryAfterOpen;
   const unsaved = busy || action === "refused";
@@ -184,6 +189,7 @@ async function leftDuringRunAll(w, make, action) {
     c.n = String(6 + i);
     c.outputs = [{ output_type: "stream", name: "stdout", text: `[1] ${c.code}\n` }];
   }
+  if (blank) Object.assign(cells[1], { code: "", ms: 120, metadata: { tags: ["keep"], sagebrush: { failed: true, hostOutputs: true } } });
   const a = make(id, { name: "A", mode: "r", cells });
   const b = make(crypto.randomUUID(), { name: "B", mode: "python", cells: [{ id: "a", code: "0" }] });
   const adopt = (ref, name) => w.locked(() => w.adopt("/", name, ".ipynb", { kind: "notebook", ref, mode: "r" }));
@@ -204,6 +210,14 @@ async function leftDuringRunAll(w, make, action) {
   const run = nb.runAll();
   await queued.promise;
   const finish = () => {
+    if (success) {
+      sinks[0].out("[1] 41\n");
+      sinks[0].done(101, {});
+      sinks[1].start();
+      sinks[1].out("[1] 43\n");
+      sinks[1].done(102, {});
+      return run;
+    }
     sinks[0].out("Error: boom\n", true);
     sinks[0].done(101, { error: true });
     for (const s of sinks.slice(1)) s.skipped();
@@ -246,7 +260,7 @@ async function leftDuringRunAll(w, make, action) {
     await leave();
     gate.resolve();
     while (!nb.saveFailure(key)) await sleep(1);
-  } else await leave();
+  } else if (action !== "blankStay") await leave();
   if (action === "edit") {
     nb.detach();
     nb.setKernel(k, { stale: false });
@@ -255,6 +269,12 @@ async function leftDuringRunAll(w, make, action) {
     await nb.saved();
     out.edited = (await a.loadRecord()).cells[2].code;
     await leave();
+  } else if (["blankEdit", "blankOpenEdit", "blankRerun", "blankOutput"].includes(action)) {
+    const writer = make(id), current = await writer.load();
+    if (action === "blankRerun") current.cells[1].n = "10";
+    else if (action === "blankOutput") current.cells[1].outputs[0].text = "newer";
+    else current.cells[1].code = "44";
+    await writer.save({ ...current, baseRev: current.rev });
   } else if (action === "writer") {
     const writer = make(id), current = await writer.load();
     current.cells[2].code = "44";
@@ -285,7 +305,7 @@ async function leftDuringRunAll(w, make, action) {
     out.pending = [nb.leftOutstanding];
     off = nb.on("left", (count) => out.pending.push(count));
   }
-  if (action === "superseded" || action === "opened" || retryAfterOpen) {
+  if (action === "superseded" || action === "opened" || openingBlank || retryAfterOpen) {
     nb.detach();
     nb.setKernel(k, { stale: false });
     const again = make(id), gate = Promise.withResolvers(), read = again.load.bind(again);
@@ -341,7 +361,8 @@ async function leftDuringRunAll(w, make, action) {
   await nb.saved();
   out.record = (await a.loadRecord())?.cells ?? null;
   out.files = (await w.list("/")).map((e) => e.path);
-  if (fresh || action === "rerun") {
+  if (openingBlank) out.reopened = nb.snapshot().cells;
+  else if (fresh || action === "rerun" || blank) {
     nb.detach();
     nb.setKernel(k, { stale: false });
     await nb.attach(make(id));

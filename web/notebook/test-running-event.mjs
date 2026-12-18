@@ -86,6 +86,19 @@ try {
   for (const [kind, v] of Object.entries({ superseded, journal }))
     check(v.superseded && boom(v.record[0]) && v.record[1].n === "6" && v.record[2].n === "7" && !v.copy, `${kind}: a superseded reopen still saves the late error to A`, v);
   check(!opened.superseded && opened.writer && boom(opened.record[0]) && !opened.copy, "a successful reopen saves through its own journal writer", opened);
+  for (const kind of ["blankStay", "blank", "blankJournal", "blankOpen", "blankEdit", "blankOpenEdit", "blankRerun", "blankOutput", "blankStop"]) {
+    const v = r.late[kind], both = [v.record, v.reopened];
+    if (kind !== "blankStop") check(both.every(([a, , c]) => a.n === "8" && a.outputs[0]?.text === "[1] 41\n" &&
+      c.n === "9" && c.outputs[0]?.text === "[1] 43\n"), `${kind}: the blank takes no execution count`, v);
+    if (["blankEdit", "blankOpenEdit", "blankRerun", "blankOutput", "blankStop"].includes(kind)) {
+      const code = kind.endsWith("Edit") ? "44" : "", text = kind === "blankOutput" ? "newer" : "[1] 42\n";
+      check(!v.copy && both.every(([, b]) => b.code === code && b.n === (kind === "blankRerun" ? "10" : "6") &&
+        b.outputs[0]?.text === text && b.metadata?.sagebrush?.failed), `${kind}: an edited, rerun or unreached blank is untouched`, v);
+    } else {
+      check(!v.copy && both.every(([, b]) => b.code === "" && b.n === null && b.outputs.length === 0 && b.ms === 120 &&
+        b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush), `${kind}: Run all clears the blank's output, count and result flags in storage and on reopen`, v);
+    }
+  }
   for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
     const v = r.late[kind];
     if (kind === "reopen" || kind === "leaveAgain")

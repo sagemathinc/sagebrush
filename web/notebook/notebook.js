@@ -1612,12 +1612,17 @@ export function createNotebook(root, opts = {}) {
   // all succeeded: one after a failed cell keeps its outputs and count, as the cells Run all doesn't reach do)
   const runAll = (gesture = false) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll({ ...(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}), stopAtFailure: true }) : runEach(mode === "r" || mode === "gnur" ? { stopGroup: `all${++runAllGroups}` } : null));
   const runEach = (extra) => {
-    const runs = [];
+    const runs = [], owner = shown, k = kernel;
     for (const c of cells()) {
       if (extra && c.type === "code" && !c.ta.value.trim()) {
-        const before = [...runs];
+        const blank = resultOf(c);
         // (blank when Run all was asked for: cleared as a blank cell, never run with text typed into it meanwhile)
-        runs.push(Promise.all(before).then((rs) => (rs.some((r) => r?.ok === false) ? { ok: false, ms: 0, stopped: true } : execCell(c, "", [], null, extra))));
+        runs.push(Promise.all(runs).then((rs) => {
+          if (rs.some((r) => r?.ok === false)) return { ok: false, ms: 0, stopped: true };
+          if (owner === shown) return execCell(c, "", [], null, extra);
+          if (owner.left) parkBlank(owner, k, c, blank);
+          return { ok: true, ms: 0 };
+        }));
       } else runs.push(run(c, false, false, extra));
     }
     return Promise.all(runs);
@@ -2978,23 +2983,44 @@ export function createNotebook(root, opts = {}) {
   // Keep the departure snapshot for recovery only. Each late write changes just the completed
   // cell in the current record, preserving edits, other results and unrelated cell metadata.
   const lateSaves = new Map();
+  const resultOf = (c) => ({ code: c.ta.value, outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null });
+  const sameResult = (target, before) => target.code === before.code && (target.n ?? null) === before.n &&
+    JSON.stringify(target.outputs ?? []) === JSON.stringify(before.outputs);
+  // A blank has no kernel completion. Clear it on its original interpreter and save it like
+  // a late result. Only a reopen already reading the old record needs it in showParked.
+  function parkBlank(owner, k, c, blank) {
+    const { doc } = owner.left;
+    const result = { blank, doc: doc.id, mode: doc.mode, n: null, failed: false, host: !!k?.remote };
+    if (store?.id === doc.id) return clearReopened(cellById(c.id), result);
+    k?.ran?.delete(c.id);
+    k?.ended?.delete(c.id);
+    if (k && attaching?.store.id === doc.id) (k.parked ??= new Map()).set(c.id, result);
+    saveParked(owner, c, result);
+  }
+  function clearReopened(c, result) {
+    if (!reactive() && mode === result.mode && c?.type === "code" && !c.execs && sameResult(resultOf(c), result.blank))
+      execCell(c, "");
+  }
   function saveParked(mine, cell, result) {
     const { st, doc } = mine.left;
     if (discarded.has(mine)) return;
     const before = doc.cells.find((c) => c.id === cell.id && cellType(c) === "code");
     if (!before) return;
-    const outputs = saveOutputs(cell.out, result.n);
+    if (result.blank) {
+      if (!sameResult(before, result.blank)) return;
+      if (before.n === null && !before.outputs.length && sbOf(before).failed !== true && (sbOf(before).hostOutputs === true) === result.host) return;
+    }
+    const outputs = result.blank ? [] : saveOutputs(cell.out, result.n);
     const merge = (current) => {
       const i = current.cells.findIndex((c) => c.id === cell.id && cellType(c) === "code");
       // Don't replace a newer run or apply the result to a different cell.
       const target = current.cells[i];
-      if (!target || current.mode !== doc.mode || target.code !== before.code ||
-          (target.n ?? null) !== before.n || JSON.stringify(target.outputs ?? []) !== JSON.stringify(before.outputs)) return null;
-      const updated = { ...target, outputs, n: String(result.n) };
+      if (!target || current.mode !== doc.mode || !sameResult(target, before)) return null;
+      const updated = { ...target, outputs, n: result.blank ? null : String(result.n) };
       setFailed(updated, result.failed);
       setHostOutputs(updated, result.host);
       if (!updated.metadata) delete updated.metadata;
-      if (!result.interrupted) rememberTime(updated, result.ms);
+      if (!result.blank && !result.interrupted) rememberTime(updated, result.ms);
       return { ...current, cells: current.cells.map((c, j) => j === i ? updated : c) };
     };
     const next = merge(doc);
@@ -3011,6 +3037,8 @@ export function createNotebook(root, opts = {}) {
         const out = await st.updateExisting(merge, { patches: st.patches, recover: reopen ? () => st.load() : null });
         if (out?.removed || out?.conflict) result.discarded = true;
         else result.rev = out?.rev;
+        // A superseded clear has no computed output to keep in a recovery copy.
+        if (result.blank && out?.conflict) return;
         return out;
       } finally {
         if (reopen) await st.release();
@@ -3049,7 +3077,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: c.ta.value }
-            : { id: c.id, code: c.ta.value, outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
     };
@@ -3354,6 +3382,7 @@ export function createNotebook(root, opts = {}) {
       if (r.discarded || (r.rev !== undefined && r.rev !== shown.synced?.rev)) continue;
       const c = cellById(id);
       if (!c) continue;
+      if (r.blank) { clearReopened(c, r); continue; }
       forgetInteracts(c.out);
       c.out.replaceChildren(...r.nodes);
       setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
