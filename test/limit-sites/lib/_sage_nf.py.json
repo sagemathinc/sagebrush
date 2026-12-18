@@ -14,6 +14,16 @@
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "NumberField_absolute.__call__'s doctest shows QQ's own refusals (its precision bound, its ambiguous-literal refusal in lib/sage_all.py), which _real_to_q passes through unchanged"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string') #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "NumberField_absolute.__call__'s doctest shows QQ's own refusals (its precision bound, its ambiguous-literal refusal in lib/sage_all.py), which _real_to_q passes through unchanged"
+ },
  "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -61,5 +71,15 @@
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ },
+ "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
+ },
+ "lib/_sage_nf.py :: _real_to_q :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
  }
 }

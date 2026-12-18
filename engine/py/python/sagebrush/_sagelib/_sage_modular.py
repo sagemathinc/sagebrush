@@ -2261,6 +2261,7 @@ class _QSpace:
 
     def hecke_matrix(self, n):
         """The matrix of T_n on the basis: its rows are the images of the basis elements.
+        As in Sage, it is immutable.
 
         EXAMPLES::
 
@@ -2271,7 +2272,18 @@ class _QSpace:
             [ 0  0  0]
             [ 1 -2  0]
             [ 0  0  3]
+            sage: H = ModularForms(11, 2).hecke_matrix(2); H.is_immutable(), CuspForms(37).T(3).matrix().is_immutable()
+            (True, True)
+            sage: H[0, 0] = 5
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
+        M = self._hecke_matrix(n)
+        M.set_immutable()
+        return M
+
+    def _hecke_matrix(self, n):
         from sage_all import ZZ, QQ, matrix
         n = int(ZZ(n))
         if n < 1:
@@ -2808,6 +2820,43 @@ def _legendre(a, p):
     return 1 if pow(a, (p - 1) // 2, p) == 1 else -1
 
 
+def _minimal_by_gcd(a):
+    """A sufficient test that an integral model is minimal, without loading
+    the elliptic-curve module: a model that is not minimal at p scales by
+    u = p to an integral model, so p^4 divides both c4 and c6.  When
+    0 < |gcd(c4, c6)| < 16 no fourth power of a prime divides it, and the
+    model is minimal at every prime.  The primes below 100 are divided out
+    and checked; a cofactor below 100^4 has no fourth power of a larger
+    prime in it.  False means "not decided here".
+
+    EXAMPLES::
+
+        sage: import _sage_modular  # sagebrush only
+        sage: _sage_modular._minimal_by_gcd([0, 1, 1, -2, 0]), _sage_modular._minimal_by_gcd([0, 0, 1, -1, 0]), _sage_modular._minimal_by_gcd([0, 0, 0, -432*16, 0])  # sagebrush only
+        (True, True, False)
+    """
+    try:
+        a1, a2, a3, a4, a6 = (int(x) for x in a)
+        if any(int(x) != x for x in a):
+            return False
+    except (TypeError, ValueError):
+        return False
+    b2, b4, b6 = a1 * a1 + 4 * a2, 2 * a4 + a1 * a3, a3 * a3 + 4 * a6
+    c4 = b2 * b2 - 24 * b4
+    c6 = -b2 ** 3 + 36 * b2 * b4 - 216 * b6
+    g = abs(_gcd(c4, c6))
+    if g == 0:
+        return False
+    for q in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97):
+        e = 0
+        while g % q == 0:
+            g //= q
+            e += 1
+        if e >= 4:
+            return False
+    return g < 100 ** 4
+
+
 class EllipticCurve_rational_field:
     """y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6 over QQ.  a_p at good
     primes comes from the engine; at bad primes a_p = p - #{affine points
@@ -3025,7 +3074,7 @@ class EllipticCurve_rational_field:
     # ---- local and global arithmetic (lib/_sage_ec.py)
     def _ld(self):
         if getattr(self, "_local", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             self._local = _ec.local_data(self.minimal_model()._a if not self._is_minimal() else self._a)
         return self._local
 
@@ -3034,7 +3083,10 @@ class EllipticCurve_rational_field:
         # a model that is not the reduced representative can still be minimal
         # ([1, 2, 3, 4, 5]: the systematic review's EC-F5)
         if getattr(self, "_minimal", None) is None:
-            import _sage_ec as _ec
+            if _minimal_by_gcd(self._a):
+                self._minimal = True
+                return True
+            import _sage_ec_local as _ec
             self._minimal = abs(_ec._disc(_ec.minimal_model(self._a))) == abs(_ec._disc(self._a))
         return self._minimal
 
@@ -3048,7 +3100,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([1, 2, 3, 4, 5]).minimal_model()
             Elliptic Curve defined by y^2 + x*y = x^3 - x^2 + 4*x + 3 over Rational Field
         """
-        import _sage_ec as _ec
+        import _sage_ec_local as _ec
         m = _ec.minimal_model(self._a)
         return self if m == self._a else EllipticCurve_rational_field(m)
 
@@ -3526,7 +3578,7 @@ class EllipticCurve_rational_field:
         return [EllipticCurvePoint(self, P) for P in _ec.point_search(self._a, float(height_limit))]
 
     def _bad(self):
-        import _sage_ec as _ec
+        import _sage_ec_local as _ec
         return [p for p, _ in _ec._factor_int(self.minimal_model().discriminant())]
 
     def height_pairing_matrix(self, points):
@@ -3996,7 +4048,7 @@ class EllipticCurve_rational_field:
             12
         """
         if getattr(self, "_tors", None) is None:
-            import _sage_ec as _ec
+            import _sage_ec_local as _ec
             # (the bound from the minimal model's a_p, which every model of the
             # curve shares: a translated model's coefficients can exceed the
             # engine's 64-bit integers, ECTORS-ENG-1)
