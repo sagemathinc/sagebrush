@@ -2261,6 +2261,7 @@ class _QSpace:
 
     def hecke_matrix(self, n):
         """The matrix of T_n on the basis: its rows are the images of the basis elements.
+        As in Sage, it is immutable.
 
         EXAMPLES::
 
@@ -2271,7 +2272,18 @@ class _QSpace:
             [ 0  0  0]
             [ 1 -2  0]
             [ 0  0  3]
+            sage: H = ModularForms(11, 2).hecke_matrix(2); H.is_immutable(), CuspForms(37).T(3).matrix().is_immutable()
+            (True, True)
+            sage: H[0, 0] = 5
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
+        M = self._hecke_matrix(n)
+        M.set_immutable()
+        return M
+
+    def _hecke_matrix(self, n):
         from sage_all import ZZ, QQ, matrix
         n = int(ZZ(n))
         if n < 1:
