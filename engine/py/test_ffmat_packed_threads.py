@@ -12,11 +12,11 @@
 import sys
 import time
 
-try:
-    import threading
-except ImportError:
+# (pyjs runs one thread: its threading module can't start one)
+if sys.implementation.name == "pyjs":
     print("test_ffmat_packed_threads: skipped (no threads in this runtime)")
     sys.exit(0)
+import threading
 
 try:
     import sagebrush.sage  # noqa: F401  (the native wheel: the Sage layer's names)
