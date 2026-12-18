@@ -163,7 +163,7 @@ export const maxCommentCharge = (commentChars: number) =>
   1024 + 2 * (3 * commentChars + REASON_MAX_BYTES + ANCHORS_MAX_BYTES + KEYS_MAX_BYTES);
 
 // ---------------------------------------------------------------------------
-// The basis (§2.6): what the grader's own view verified or replayed.
+// The basis (§2.6): what the test review's own view verified or replayed.
 
 export type Slot = "verified" | "built" | "alternate";
 
