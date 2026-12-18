@@ -830,21 +830,59 @@ class _MPairUniverse:
         b = _coerce_struct(x[1], _ZZ)
         return _NOCOERCE if a is None or a is _NOCOERCE or b is _NOCOERCE else MTuple([a, b])
 
+    def _magma_coerce(self, x, budget=None):
+        y = self.coerce(x, budget)
+        if y is _NOCOERCE:
+            raise MagmaError("Illegal coercion", "'!'", True)
+        return y
+
+    def common(self, other, pos):
+        # A common parent is stricter than a coercion by value: 1/2 can
+        # be reduced mod 7, but Q and GF(7) have no common universe.
+        R, S = self.ring, other.ring
+        if R is S or S is _ZZ:
+            return self
+        if R is _ZZ:
+            return other
+        if isinstance(R, _MFinField) and isinstance(S, _MFinField):
+            return _MPairUniverse(_cat_field(MSeq([], R), MSeq([], S), pos))
+        for u, v in ((self, other), (other, self)):
+            if _udesc(u.ring) == ("QX",) and _udesc(v.ring) in (("Q",), ("ZX",)):
+                return u
+            if isinstance(u.ring, _MFFPolyRing) and u.ring.F is v.ring:
+                return u
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+
     def cat(self, a, b, pos):
-        # An empty sequence has no first tuple to check against. Coerce
-        # the other side into the product, sharing one field work budget.
+        # Use both declared products, even for empty operands. For a
+        # sequence literal the first coordinates supply their parents.
+        other = b if getattr(a, "universe", None) is self else a
+        u = getattr(other, "universe", None)
+        if isinstance(u, _MPairUniverse):
+            target = self.common(u, pos)
+        elif u is not None or isinstance(other, MRange):
+            raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+        else:
+            target = self
+            for x in other:
+                if x is _UNDEF:
+                    continue
+                if not (isinstance(x, MTuple) and len(x) == 2 and
+                        (_num(x[0]) or _is_ff(x[0]) or isinstance(x[0], (_MFFPoly, _sp.Polynomial)))):
+                    raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+                target = target.common(_MPairUniverse(Parent(x[0])), pos)
         budget = [_ffsub.WORK]
 
         def pair(x):
-            y = x if x is _UNDEF else self.coerce(x, budget)
+            y = x if x is _UNDEF else target.coerce(x, budget)
             if y is _NOCOERCE:
                 raise MagmaError("Incompatible sequences", "'cat'", True, pos)
             return y
 
         def side(s):
-            return list(s) if getattr(s, "universe", None) == self else _collect(pair(x) for x in s)
+            return list(s) if getattr(s, "universe", None) == target else _collect(pair(x) for x in s)
 
-        return MSeq(side(a) + side(b), self)
+        return MSeq(side(a) + side(b), target)
 
 
 class _MIntFact(MSeq):
@@ -1325,15 +1363,19 @@ def _into_universe(items, universe, kind):
         # (each item coerced as Magma's: [K | w] of another field's w is
         # its error, or w in K where its field is in K; astra2 CORR-E65-1)
         return _nf_items(items, universe, kind)
-    if isinstance(universe, (_MFFPolyRing, _MVectorSpace)):
-        # (a polynomial ring over a finite field, or a full vector space:
+    if isinstance(universe, (_MFFPolyRing, _MVectorSpace, _MPairUniverse)):
+        # (a polynomial ring over a finite field, a full vector space or a product:
         # each item coerced, as R!x; Sagebrush's refusals stay refusals)
         if isinstance(universe, _MVectorSpace):
             _vspace_admit(universe, len(items), _UNIVERSE_FAIL[kind])
+        coerce = universe._magma_coerce
+        if isinstance(universe, _MPairUniverse):
+            budget = [_ffsub.WORK]
+            coerce = lambda x: universe._magma_coerce(x, budget)
         out = []
         for k, x in enumerate(items):
             try:
-                out.append(x if x is _UNDEF else universe._magma_coerce(x))
+                out.append(x if x is _UNDEF else coerce(x))
             except MagmaError as e:
                 if "not supported yet" in str(e):
                     raise
@@ -2397,7 +2439,8 @@ def _like(c, val, refuse, depth=2):
             # (a range becomes a sequence of its elements: bounded first)
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
         u = _fixed_universe(c)
-        known = u is not None and (_udesc(u) is not None or isinstance(u, _MFinField))
+        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse)))
+        budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None
         # (else the elements are made like c's first defined element; an
         # emptied c keeps its sample, CORR-9348-FU1)
         inner = None
@@ -2410,7 +2453,7 @@ def _like(c, val, refuse, depth=2):
             if x is _UNDEF:
                 out.append(x)
             elif known:
-                y = _coerce_struct(x, u)
+                y = u.coerce(x, budget) if budget is not None else _coerce_struct(x, u)
                 if y is _NOCOERCE:
                     raise refuse()
                 out.append(y)
@@ -5096,6 +5139,8 @@ def _ff_nest_scan(xs, intern):
             u = getattr(x, "universe", None)
             if isinstance(u, _MFinField):
                 fields.setdefault(here, {}).setdefault(id(u.K), u)
+            elif isinstance(u, _MPairUniverse) and isinstance(u.ring, _MFinField):
+                fields.setdefault(_ff_slot(intern, here, 0), {}).setdefault(id(u.ring.K), u.ring)
             stack.append((iter(enumerate(x)), d + 1, here, True) if isinstance(x, MTuple) else (_ff_walk(x), d + 1, here, False))
             tallest = max(tallest, len(stack))
     return nodes, fields, counts, tallest
@@ -5121,11 +5166,12 @@ def _ff_rebuild(x, it, Us, intern, slot=0):
     field (Us[slot]) when there is one."""
     if _is_ff(x):
         return next(it)
-    if isinstance(x, MSet):
+    if isinstance(x, (MSet, MSeq)):
         u = Us.get(slot, x.universe) if isinstance(x.universe, _MFinField) else x.universe
-        return MSet([_ff_rebuild(y, it, Us, intern, slot) for y in _ff_walk(x)], x.kind, u)
-    if isinstance(x, MSeq):
-        u = Us.get(slot, x.universe) if isinstance(x.universe, _MFinField) else x.universe
+        if isinstance(u, _MPairUniverse) and isinstance(u.ring, _MFinField):
+            u = _MPairUniverse(Us.get(_ff_slot(intern, slot, 0), u.ring))
+        if isinstance(x, MSet):
+            return MSet([_ff_rebuild(y, it, Us, intern, slot) for y in _ff_walk(x)], x.kind, u)
         return MSeq([_ff_rebuild(y, it, Us, intern, slot) for y in x], u)
     if isinstance(x, MTuple):
         return MTuple(_ff_rebuild(y, it, Us, intern, _ff_slot(intern, slot, i)) for i, y in enumerate(x))
