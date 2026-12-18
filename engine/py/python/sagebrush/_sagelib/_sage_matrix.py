@@ -4532,7 +4532,8 @@ def _ff_block_matrix(grid, heights, row_widths, ncols, base):
         bs = []
         for j, b in enumerate(r):
             if type(b).__name__ == "FFMatrix":
-                bs.append(b._rows)
+                # (a block over another field is converted into this one, as Sage converts it)
+                bs.append(b._rows if b._base == base else [[base(x) for x in row] for row in b._rows])
             else:
                 c = base(b)
                 w = row_widths[i][j]
@@ -4683,8 +4684,12 @@ def block_matrix(*args, **kwds):
     _shape(sum(heights), total)
     ff = [b for r in grid for b in r if type(b).__name__ == "FFMatrix"]
     if base is None and ff:
-        # (blocks over a finite or number field: that field, the blocks' one parent)
+        # (blocks over a finite or number field: that field, the blocks' one
+        # parent; blocks over two fields have none, as in Sage)
         base = ff[0]._base
+        other = next((b._base for b in ff if b._base != base), None)
+        if other is not None:
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, other))
     if base is not None and _field_base(base):
         return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
     if base is None:
