@@ -189,7 +189,8 @@ export const LATEX_LAZY_CAPS = {
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
   //  50,991 / 19,423: Dec 18, the Codex review's fixes (a TikzError known by its mark across the bundles): 50,927 /
   //  19,359 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 50991, gzip: 19423 },
+  //  51,032 / 19,406: Dec 18, \par skipped in a picture (50,968 / 19,342 as CI's web-artifacts measures it + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 51032, gzip: 19406 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))

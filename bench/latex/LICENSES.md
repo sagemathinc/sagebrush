@@ -18,7 +18,7 @@ checks its sha256, or generates it, or takes it from `scripts/latex-examples.mjs
 
 ## The scoreboard corpus (corpus-large.json)
 
-`corpus-build.mjs` picks these from arXiv's OAI-PMH metadata, keeping only papers whose license allows redistribution (CC BY 4.0, CC BY-SA 4.0, CC0 1.0, CC BY 3.0, as arXiv's license field gives it), and downloads each e-print from export.arxiv.org at one request every 3 seconds. The beamer talks (B rows) are theme demos from GitHub repositories with a license that allows redistribution, pinned by commit. Nothing here is in the repository: `scoreboard.mjs` reads them from `corpus-cache/`, checked against each one's sha256.
+`corpus-build.mjs` picks these from arXiv's OAI-PMH metadata, keeping only papers whose license allows redistribution (CC BY 4.0, CC BY-SA 4.0, CC0 1.0, CC BY 3.0, as arXiv's license field gives it), and downloads each e-print from export.arxiv.org at one request every 3 seconds. `corpus-talks.mjs` selects beamer demos (B rows) by the repository license reported by the GitHub API and pins each commit. Both builders append the corresponding rows below. The sources stay in the ignored `corpus-cache/` directory. Use `--restore` to verify the pinned archive hashes and main files.
 
 | id | document | source | license |
 |---|---|---|---|
