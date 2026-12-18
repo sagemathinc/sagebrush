@@ -5162,6 +5162,8 @@ def _function(name, numeric=None, cnumeric=None):
                 return v
         return r
     f.__name__ = name
+    # (floor and ceil bind as Function_floor: function('floor') is the registered one)
+    f._sage_nargs = None if name in ("floor", "ceil") else _nargs(name)
     return f
 
 
@@ -6235,6 +6237,36 @@ def _zero_base(b):
 ln = log
 
 
+class _NamedFunction:
+    """function('exp') for a registered name: the registered function, but a new
+    function of that name for another count of arguments, as Sage's
+    function('exp')(x, x) is exp(x, x). Equal to the registered function, so
+    an expression's operator() compares equal to it (collecting the terms of
+    psi = function('psi'), Codex on #18806)."""
+    def __init__(self, name, b):
+        self._name, self._b, self.__doc__, self.__name__ = name, b, b.__doc__, b.__name__
+
+    def __call__(self, *args, **kw):
+        if len(args) != self._b._sage_nargs:
+            _check_keywords(kw)
+            return _one("fun", self._name, *[_expr(a)._s for a in args])
+        return self._b(*args, **kw)
+
+    def __eq__(self, other):
+        if isinstance(other, _NamedFunction):
+            other = other._b
+        return other is self._b
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(self._b)
+
+    def __repr__(self):
+        return repr(self._b)
+
+
 def function(name, *, nargs=None, latex_name=None, **kwds):
     """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
     variables; function('f g') gives a tuple of them.
@@ -6260,17 +6292,7 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     for n in names:
         if n in _functions:
             b = _functions[n]
-            if b.__name__ in ("floor", "ceil"):
-                f = b
-            else:
-                def f(*args, _n=n, _b=b, **kw):
-                    # (a registered function's name called with another count of arguments: a new
-                    # function of that name, as Sage's function('exp')(x, x) is exp(x, x))
-                    if len(args) != _nargs(_b.__name__):
-                        _check_keywords(kw)
-                        return _one("fun", _n, *[_expr(a)._s for a in args])
-                    return _b(*args, **kw)
-                f.__name__, f.__doc__ = b.__name__, b.__doc__
+            f = _NamedFunction(n, b) if getattr(b, "_sage_nargs", None) else b
         else:
             def f(*args, _n=n):
                 return _one("fun", _n, *[_expr(a)._s for a in args])
