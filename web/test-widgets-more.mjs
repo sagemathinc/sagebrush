@@ -420,17 +420,24 @@ try {
   const promptShown = await ev("getComputedStyle(sagebrush.notebook.cells()[1].el.querySelector('.n')).visibility");
   ok(flash.running > 0 && flash.slow === 0 && promptShown === "visible", "a reader rerun quickly keeps its prompt, never showing Stop: " + JSON.stringify([flash, promptShown]));
   await ev(`(sagebrush.notebook.load(${doc([{ id: "sl", code: "import time\ntime.sleep(1.6)\nprint('done')", outputs: [] }, { id: "sl2", code: "1", outputs: [] }])}), 1)`);
-  await ev("(sagebrush.notebook.cells()[1].ta.focus(), 1)");
-  await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
-  await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 5000);
-  const early = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { slow: el.classList.contains('slow'), runb: getComputedStyle(el.querySelector('.runb')).visibility }; })()");
-  await until("sagebrush.notebook.cells()[0].el.classList.contains('slow')", 5000);
-  const later = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { runb: getComputedStyle(el.querySelector('.runb')).visibility, n: getComputedStyle(el.querySelector('.n')).visibility }; })()");
-  await until(idleAll);
-  const after = await ev("sagebrush.notebook.cells()[0].el.classList.contains('slow')");
-  ok(!early.slow && early.runb === "hidden" && later.runb === "visible" && later.n === "hidden" && !after, "a run lasting over a second shows Stop in place of its prompt, from its first second, until it ends: " + JSON.stringify([early, later, after]));
+  // A hovered cell shows its button immediately, even before the slow-run timer.
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+  for (const reactive of [true, false]) {
+    await ev(`sagebrush.notebook.setReactive(${reactive}); 1`);
+    await ev("(sagebrush.notebook.cells()[1].ta.focus(), 1)");
+    await ev("(sagebrush.notebook.run(sagebrush.notebook.cells()[0]), 1)");
+    await until("sagebrush.notebook.cells()[0].el.classList.contains('running')", 5000);
+    const early = await ev("(() => { const el = sagebrush.notebook.cells()[0].el; return { slow: el.classList.contains('slow'), n: getComputedStyle(el.querySelector('.n')).visibility, runb: getComputedStyle(el.querySelector('.runb')).visibility }; })()");
+    await until("sagebrush.notebook.cells()[0].el.classList.contains('slow')", 5000);
+    const later = await ev(`(() => { const el = sagebrush.notebook.cells()[0].el; const b = el.querySelector('.runb'), n = el.querySelector('.n');
+      return { runb: getComputedStyle(b).visibility, n: getComputedStyle(n).visibility, text: n.textContent, apart: b.getBoundingClientRect().right <= n.getBoundingClientRect().left }; })()`);
+    await until(idleAll);
+    const after = await ev("sagebrush.notebook.cells()[0].el.classList.contains('slow')");
+    ok(!early.slow && early.n === "visible" && early.runb === "hidden" && later.runb === "visible" && !after &&
+      (reactive ? later.n === "visible" && later.text === "[1]" && later.apart : later.n === "hidden"),
+      "after one second Stop appears " + (reactive ? "beside the position" : "in place of the classic prompt") + " until the run ends: " + JSON.stringify([early, later, after]));
+  }
   // (a blank cell run outside the reactive notebook clears its output and lets go of its height: no run follows to)
-  await ev("sagebrush.notebook.setReactive(false); 1");
   await ev(`(sagebrush.notebook.load(${doc([{ id: "bk", code: "", outputs: [{ output_type: "stream", name: "stdout", text: "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n" }] }])}), 1)`);
   const blank = await ev("(async () => { const c = sagebrush.notebook.cells()[0]; const before = c.el.getBoundingClientRect().height; await sagebrush.notebook.run(c); await new Promise((r) => requestAnimationFrame(() => r())); return { before, after: c.el.getBoundingClientRect().height, min: c.el.style.minHeight, out: c.out.textContent }; })()");
   ok(blank.out === "" && blank.min === "" && blank.after < blank.before / 2, "a blank cell run without reactivity clears its output and its height: " + JSON.stringify(blank));

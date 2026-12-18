@@ -10,8 +10,9 @@ import katex from "katex";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, evalMath, colorRgb, TIKZ_LIMITS } from "./engine/tikz.mjs";
-import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, tikzLabel, charWidthRenders } from "./engine/render.mjs";
+import { Engine, withFigures, declaresFigures } from "./engine/pipeline.mjs";
+import { setKatex, tikzLabel, charWidthRenders, installFigures } from "./engine/render.mjs";
+import * as figuresCode from "./engine/figures.mjs";
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 
 const results = [];
@@ -22,6 +23,26 @@ const R = () => ({ colors: {}, idn: 0 });
 const label = (t, f) => tikzLabel(t, f);
 const draw = (src, opts = { label }, r = R()) => renderTikz(src, opts, r);
 const named = (src) => { try { draw(src); return null; } catch (e) { return e instanceof TikzError ? e.why : "NOT NAMED: " + e?.message; } };
+// ---- the figures' chunk (engine/figures.mjs, TikZ's drawing, a lazy chunk of its own): before it is installed a picture
+// is a neutral placeholder ([tikzpicture], right too under a failed load's notice), the render says it needs it (needFigures) and check has no problem for it; a document
+// without a picture never needs it; a failed load is the chunk's notice; installed, the same text rendered again draws
+// the picture without expanding it again. (First in the file: installing is once, for the whole module.)
+{
+  const doc = (b) => "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+  const pic = doc("A\n\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}\nB");
+  const eng = new Engine(), before = eng.update(pic), bh = before.chunks.join("");
+  check("figures-chunk-needed", before.needFigures === true && bh.includes('<div class="placeholder">[tikzpicture]</div>') && !/class="tikz"/.test(bh) && bh.includes("A") && bh.includes("B") && !(before.problems || []).some((p) => /tikz/.test(p.name)), { need: before.needFigures, problems: before.problems });
+  const plain = new Engine().update(doc("no picture"));
+  check("figures-chunk-not-needed", plain.needFigures === false, plain.needFigures);
+  check("figures-declared", declaresFigures(pic) && !declaresFigures(doc("\\tikz is not a picture")) && !declaresFigures("\\begin{tikzpicturex}x"), null);
+  let failed;
+  withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
+  await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
+  check("figures-chunk-load-failed", !!failed && /TikZ(?:'|&#39;)s pictures could not be loaded \(HTTP 404\)/.test(failed.chunks[0]) && failed.problems.some((p) => p.kind === "figures"), failed?.problems);
+  installFigures(figuresCode);
+  const after = eng.update(pic), ah = after.chunks.join("");
+  check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
+}
 // a hostile case in its own process (tikz-case.mjs), killed at a real deadline: {why, ms}, ms the child's own time
 const CASE = new URL("./tikz-case.mjs", import.meta.url).pathname;
 const guarded = (src, limits, label = false) => {
@@ -55,6 +76,11 @@ const TEX = [
   ["plot-samples-at-units", "\\draw[x=2cm,samples at={1cm,2cm}] plot (\\x,0);", [28.25275, -0.2, 57.1055, 0.2]],
   ["plot-local-shift", "\\draw (0,0) -- (0,0.1); \\draw plot[yshift=1cm] coordinates {(0,0) (1,0)};", [-0.2, -0.2, 28.65274, 28.65274]],
   ["plot-relative", "\\draw (3,2) -- plot coordinates {+(1,0) +(0,1)};", [85.15823, 56.70549, 114.01097, 85.55823]],
+  // (an empty plot: the current point kept, + and ++ after it from the origin (#3587))
+  ["plot-empty-then-rel", "\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["plot-empty-then-rel-off-origin", "\\draw (2,3) -- (1,1) plot coordinates {} -- +(0,1);", [-0.2, 28.25275, 57.10548, 85.55823]],
+  ["plot-empty-then-rel-endpoint", "\\draw (1,0) -- (2,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 57.10548, 28.65274]],
+  ["plot-empty-then-relrel", "\\draw (2,3) -- (1,1) -- plot coordinates {} ++(1,0) -- +(0,1);", [28.25275, -0.2, 57.10548, 85.55823]],
   ["plot-stray-paren-x", "\\draw[domain=1:2,samples=2] plot ({1+2)*\\x},\\x);", [85.15823, 28.25275, 170.91646, 57.10548]],
   ["plot-samples-at-range", "\\draw[samples at={0,0.125,...,0.5}] plot ({8*\\x},0);", [-0.2, -0.2, 114.01097, 0.2]],
   ["thickline", "\\draw[line width=4pt] (0,0) -- (2,0);", [-2.0, -2.0, 58.90549, 2.0]],
@@ -102,6 +128,13 @@ const TEX = [
   ["fillnoline", "\\fill (0,0) rectangle (1,1);", [0.0, 0.0, 28.45274, 28.45274]],
   ["gridcorner", "\\draw[step=1] (0.2,0.2) grid (0.8,0.8);", [5.49046, 5.49046, 28.65274, 28.65274]],
 ];
+// (an empty plot that starts the path leaves no point: a relative point, a curve or a bend after it is said, as master
+//  says it, not drawn from a guess (the review of #16295: TikZ goes on from the origin there; the preview doesn't yet))
+section("empty-plot-first", () => {
+  const said = ["\\draw plot coordinates {} +(1,0) -- +(0,1);", "\\draw plot coordinates {} .. controls +(1,0) and +(0,1) .. +(2,1) (3,3) -- (4,4);", "\\draw plot coordinates {} |- +(1,2);", "\\draw plot coordinates {} -| +(1,2);"]
+    .map((src) => { try { draw(src); return [src, "drawn"]; } catch (e) { return [src, e instanceof TikzError && !/internal/.test(e.message) ? "said" : "INTERNAL " + e.message]; } });
+  check("empty-plot-first-then-relative-said", said.every(([, r]) => r === "said"), said);
+});
 section("tex-boxes", () => {
   const bad = [];
   for (const [name, src, t] of TEX) {
@@ -109,7 +142,7 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 57, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 61, bad);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);

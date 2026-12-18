@@ -76,6 +76,14 @@ n11 = w.IntSlider(1); n11.observe(lambda c: setattr(n11, "value", 5) if c["new"]
 n12 = w.IntSlider(1); p12 = w.IntProgress(); w.interactive_output(lambda x: setattr(p12, "value", x), {"x": n12}); i12 = show(w.VBox([n12, p12]), n12); R["initial_linked"] = [p12.value, page.specs[i12]["_w1"]["value"]]
 b13 = w.Button(description="B"); n13 = w.IntSlider(1); b13.on_click(lambda x: setattr(n13, "value", 8)); i13 = show(w.VBox([b13, n13]), b13); page.click(i13, "_w0"); R["stale_group"] = [n13.value, page.vals[i13]["_w1"]]
 s2 = w.IntSlider(1); a = show(s2); bb = show(s2); page.move(a, "_w0", 4); R["two_views"] = [s2.value, page.vals[bb]["_w0"]]
+ir = w.IntRangeSlider(min="2", max="10", step=1.5, value=("-3", "12"))
+fr = w.FloatRangeSlider(min="2", max="10", step=None, value=("2.5", "12"))
+R["range_cast"] = [repr((x.min, x.max, x.step, x.value)) for x in (ir, fr)]
+ir.max = "6"
+R["range_bounds"] = [err(lambda: setattr(ir, "min", "7")), ir.min, ir.max, ir.value,
+    w.IntRangeSlider(min=-1.9, max=4.8, value=None).value, w.IntRangeSlider(value=(2.8, 2.3)).value,
+    err(lambda: w.IntRangeSlider(min=10, max=2, value=(3, 4))), err(lambda: w.FloatRangeSlider(value=(110, 105))),
+    err(lambda: w.IntRangeSlider(step=None)), err(lambda: setattr(fr, "value", ("bad", 3)))]
 fr = w.FloatRangeSlider(value=(.25, .75), min=0, max=1, step=.05); fr1 = fr.value; fr.value = (.35, .9); R["float_range"] = [list(fr1), list(fr.value)]
 d14 = w.Dropdown(options=["a", "b"], value="b"); d14.options = ["a", "b"]; e14 = w.Dropdown(options=[]); e14.options = ["e", "f"]; R["same_options"] = [d14.value, e14.value]
 z15 = w.IntSlider(2); seen15 = []; w.interact(lambda x=z15: seen15.append(x)); z15.value = 6
@@ -242,6 +250,10 @@ check(J(r.correction) === J([5, 5]), "an observer's correction of a page move is
 check(J(r.initial_linked) === J([1, 1]), "a change made by the first run of interactive_output is drawn", r.initial_linked);
 check(J(r.stale_group) === J([8, 8]), "a click whose handler sets another control of its group isn't undone by that group's stale value", r.stale_group);
 check(J(r.two_views) === J([4, 4]), "one widget shown twice: moving one view moves the other", r.two_views);
+check(J(r.range_cast) === J(["(2, 10, 1, (2, 10))", "(2.0, 10.0, None, (2.5, 10.0))"]),
+  "range sliders cast bounds, step and ends before clipping (ipywidgets 8.1.8)", r.range_cast);
+check(J(r.range_bounds) === J(["TraitError", 2, 6, [2, 6], [0, 3], [2, 2], "TraitError", "TraitError", "TraitError", "TraitError"]),
+  "quartiles use the original bounds, changes reclip, invalid bounds and reversed ends fail before clipping (ipywidgets 8.1.8)", r.range_bounds);
 check(J(r.float_range) === J([[0.25, 0.75], [0.35, 0.9]]), "FloatRangeSlider keeps fractional values (ipywidgets 8.1.8)", r.float_range);
 check(J(r.same_options) === J(["b", null]), "options equal to the current ones keep the selection; options filled in from empty select nothing (ipywidgets 8.1.8)", r.same_options);
 check(J(r.widget_default) === J([[2, 6], ["scale", "x"]]), "a widget as a parameter's default is its control, the function getting its value; other defaults keep their controls", r.widget_default);
