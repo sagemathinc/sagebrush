@@ -60,7 +60,7 @@ const tag = (x, t) => [...x.matchAll(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)
 const unxml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const order = (id) => sha256("sagebrush-latex-scoreboard:" + id);
-export const publishable = (value) => !/universit[y]|cu[p]|\/scr[a]tch\/|\/home\/use[r]|(?:astra|daybreak|gpu|grader|macapp)\d+|code[x]|claud[e]|chatgp[t]/i.test(JSON.stringify(value));
+export const publishable = (value) => !/universit[y]|cu[p]|\/scr[a]tch\/|\/home\/use[r]|(?:astr[a]|daybrea[k]|gp[u]|grade[r]|macap[p])\d+|code[x]|claud[e]|chatgp[t]/i.test(JSON.stringify(value));
 
 function windows(spec) {
   return spec.split(",").map((pair) => {
