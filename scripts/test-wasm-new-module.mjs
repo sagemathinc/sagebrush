@@ -351,6 +351,25 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
       let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a }); } catch (e) { threw = e; }
       ok(Math.abs(a.hours - want) < 1e-9 && (threw !== null) === (want > 24), `pending age (${name}): ${want} h, ${want > 24 ? "exit 1" : "exit 0"} (${a.hours} h, ${threw ? "threw" : "passed"})`);
     }
+    // (#18065: the clock is the CURRENT pending stretch's: current pins 48 h ago, an engine change 36 h ago, reverted
+    //  in full 35 h ago (the pins current again), another 1 h ago: 1 h, exit 0, not 36 h; reverted only in part, 36 h)
+    for (const [name, revert, want] of [["age-reverted", "0\n", 1], ["age-partly-reverted", "0.5\n", 36]]) {
+      const [r, gg] = mk(name);
+      gg(T0, "init", "-q", "-b", "master");
+      mkdirSync(join(r, "engine", "src"), { recursive: true });
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "0\n");
+      gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "sources");
+      writeCurrentPins(r); gg(T0, "add", "-A"); gg(T0, "commit", "-qm", "pins, 48 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "1\n");
+      gg(T0 + 12 * H, "commit", "-qam", "an engine change, 36 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), revert);
+      gg(T0 + 13 * H, "commit", "-qam", "reverted, 35 h before now");
+      writeFileSync(join(r, "engine", "src", "lib.rs"), "2\n");
+      gg(T0 + 47 * H, "commit", "-qam", "another engine change, 1 h before now");
+      const a = pendingAge({ root: r, state: pending, now: (T0 + 48 * H) * 1000 });
+      let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a }); } catch (e) { threw = e; }
+      ok(Math.abs(a.hours - want) < 1e-9 && (threw !== null) === (want > 24), `pending age (${name}): ${want} h, ${want > 24 ? "exit 1" : "exit 0"} (${a.hours} h, ${threw ? "threw" : "passed"})`);
+    }
   }
 
   // the Codex review of #16728: a shallow history's boundary commit shows every file added, wasm/pins.json too, so it
