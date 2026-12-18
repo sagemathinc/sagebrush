@@ -7,7 +7,7 @@
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
-import { Engine, withBeamer, withFigures, withPythontex, installPythontex, once, declaresBeamer, declaresFigures } from "./engine/pipeline.mjs";
+import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresFigures } from "./engine/pipeline.mjs";
 import { setKatex, installBeamer, installFigures } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
@@ -57,9 +57,9 @@ self.onmessage = async (e: MessageEvent) => {
       r = got.r;
     } else r = eng.update(text, { cold: !!m.cold });
     // (rendered again with beamer's code: the same text, so not expanded again)
-    r = await withBeamer(r, loadBeamer, () => eng.update(text, opts));
-    r = await withFigures(r, loadFigures, () => eng.update(text, opts));
-    if (r.needPy) r = await withPythontex(r, loadPythontex, () => eng.update(text, opts));
+    // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
+    //  rendered again after each, not expanded again)
+    r = await withChunks(r, { beamer: loadBeamer, pythontex: loadPythontex, figures: loadFigures }, () => eng.update(text, opts));
     (self as any).postMessage(Object.assign(echo, previewResult(r, text)));
   } catch (err: any) {
     eng = null;

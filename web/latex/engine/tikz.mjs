@@ -16,8 +16,8 @@
 import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
 // (the limits, the named failure and two helpers live in tikz-shared.mjs, in the main group: render.mjs uses them
 //  without this module, which is in the lazy figures' chunk; re-exported here for the tests and tools)
-import { TIKZ_LIMITS, TikzError, utf8Len, designWidth } from "./tikz-shared.mjs";
-export { TIKZ_LIMITS, TikzError, utf8Len, designWidth };
+import { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth } from "./tikz-shared.mjs";
+export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth };
 
 const PT_PER_CM = 72.27 / 2.54;
 const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
@@ -1378,7 +1378,7 @@ export function renderTikz(src, opts, R) {
     html = P.svg();
   } catch (e) {
     // (anything else, a RangeError of a string or the stack among them: this picture's placeholder, not the document's end)
-    if (e instanceof TikzError) throw e;
+    if (isTikzError(e)) throw e;
     throw new TikzError("a picture the preview couldn't draw (" + (e instanceof RangeError ? "too large" : "an internal error") + ")");
   }
   if (html === null) throw new TikzError("an empty picture");

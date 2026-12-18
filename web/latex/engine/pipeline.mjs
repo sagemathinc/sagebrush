@@ -48,14 +48,33 @@ export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(
 export const declaresFigures = (text) => text.includes("\\begin{tikzpicture}");
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
+// (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
+//  same update renders again after it, another chunk's rerender included (Codex on #18025: a figures' rerender lost a
+//  failed beamer's notice; a PythonTeX one, a failed figures' notice))
+function noteFailed(r, f) {
+  if (r.problems.some((p) => p.kind === f.kind && p.at === -1)) return r;
+  r.chunks.unshift(f.html); r.chunkPos.unshift(-1); r.problems.push({ kind: f.kind, name: f.why, at: -1 });
+  return r;
+}
 async function withChunk(r, what, kind, load, again) {
+  const failed = r.failed || [];
   try { await load(); } catch (e) {
     const why = String((e && e.message) || e).slice(0, 200);
-    r.chunks.unshift('<div class="bounderr">' + what + " could not be loaded (" + escHtml(why) + "); reload the page to try again. The preview shows the document without them.</div>");
-    r.chunkPos.unshift(-1); r.problems.push({ kind, name: why, at: -1 });
-    return r;
+    const f = { kind, why, html: '<div class="bounderr">' + what + " could not be loaded (" + escHtml(why) + "); reload the page to try again. The preview shows the document without them.</div>" };
+    r.failed = [...failed, f];
+    return noteFailed(r, f);
   }
-  return again();
+  const r2 = again();
+  if (r2 && typeof r2 === "object" && failed.length) { r2.failed = failed; for (const f of failed) noteFailed(r2, f); }
+  return r2;
+}
+/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
+ *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
+ *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
+export async function withChunks(r, { beamer, pythontex, figures }, again) {
+  r = await withBeamer(r, beamer, again);
+  if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  return r && r.needFigures ? withFigures(r, figures, again) : r;
 }
 
 // PythonTeX (a): the results pass, a lazy chunk (engine/pythontex.mjs), installed by the host; until it is, a
