@@ -3,10 +3,12 @@
 # answer (exp(1, 2) was exp(1, 2), sin(1, foo=True) was sin(1)). hold, coerce and
 # dont_call_method_on_arg are Sage's own keywords (coerce=False rows are left out: Sage
 # itself raises for some functions there). floor and ceil take any keyword, as Sage's
-# Function_floor and Function_ceil do, and report a wrong count in their own words.
+# Function_floor and Function_ceil do, and report a wrong count in their own words. (ln is left out:
+# Sagebrush's ln is log(v, b=None, base=None) in the recorded Core API, Sage's the one-argument
+# symbolic log; changing it is a separate, reviewed signature change.)
 names = ['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'asin', 'arccos', 'arctan', 'atan', 'arccot', 'arcsec',
          'arccsc', 'arctan2', 'atan2', 'sinh', 'cosh', 'tanh', 'coth', 'sech', 'csch', 'arcsinh', 'arccosh', 'arctanh',
-         'exp', 'ln', 'floor', 'ceil', 'sgn', 'sign', 'heaviside', 'arg']
+         'exp', 'floor', 'ceil', 'sgn', 'sign', 'heaviside', 'arg']
 var('x')
 for n in names:
     f = eval(n)

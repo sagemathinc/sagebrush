@@ -182,13 +182,6 @@ exp foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
 exp foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
 exp dont_call_method_on_arg | e^x
 exp hold | e^x
-ln none | ERR TypeError Symbolic function log takes exactly 1 arguments (0 given)
-ln one more | ERR TypeError Symbolic function log takes exactly 1 arguments (2 given)
-ln one more, numbers | ERR TypeError Symbolic function log takes exactly 1 arguments (2 given)
-ln foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
-ln foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
-ln dont_call_method_on_arg | log(x)
-ln hold | log(x)
 floor none | ERR TypeError Function_floor.__call__() missing 1 required positional argument: 'x'
 floor one more | ERR TypeError Function_floor.__call__() takes 2 positional arguments but 3 were given
 floor one more, numbers | ERR TypeError Function_floor.__call__() takes 2 positional arguments but 3 were given
