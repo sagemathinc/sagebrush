@@ -331,7 +331,9 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse --verify HEAD^1 >/dev/null
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/parity-files.txt"
+          # (--no-renames: a rename lists both its old and new path, so reviewed entries under the old path are seen;
+          #  core.quotePath=false: non-ASCII names come through unquoted)
+          git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/parity-files.txt"
           echo "SAGEBRUSH_PARITY_FILES_FROM=$RUNNER_TEMP/parity-files.txt" >> "$GITHUB_ENV"
           echo "census parity scope: $(wc -l < "$RUNNER_TEMP/parity-files.txt") changed files"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
