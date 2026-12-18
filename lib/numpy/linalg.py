@@ -514,15 +514,33 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
     return res
 
 
-def _complex_svals(A):
+def _complex_svals(A, hermitian=False):
     """The singular values of a complex matrix (or stack), largest first, as matrix_rank reads them: those of its real
-    embedding [[Re, -Im], [Im, Re]], whose singular values are A's, each twice; float32 for complex64, as NumPy's"""
+    embedding [[Re, -Im], [Im, Re]], whose singular values are A's, each twice; float32 for complex64, as NumPy's.
+    hermitian: the Hermitian matrix of A's lower triangle (its diagonal's real part), as NumPy's eigvalsh reads it.
+    Not finite (not hermitian), as LAPACK leaves it: a NaN entry with no infinite part is "SVD did not converge", else
+    every value NaN (rank 0); hermitian ones go to the real eigvalsh as they are"""
     t = _np.float32 if A.dtype == _np.complex64 else _np.float64
+    if hermitian:
+        if A.shape[-1] != A.shape[-2]:
+            raise LinAlgError("Last 2 dimensions of the array must be square")
+        low = _np.tril(A, -1)
+        d = _np.diagonal(A, axis1=-2, axis2=-1).real
+        A = low + _np.conj(_np.swapaxes(low, -1, -2)) + _np.where(_np.eye(A.shape[-1], dtype=bool), d[..., :, _np.newaxis], 0)
     re, im = A.real.astype(_np.float64), A.imag.astype(_np.float64)
+    bad = ~(_np.isfinite(re) & _np.isfinite(im))
+    nonfinite = None
+    if not hermitian and _np.any(bad):
+        if _np.any((_np.isnan(re) | _np.isnan(im)) & ~(_np.isinf(re) | _np.isinf(im))):
+            raise LinAlgError("SVD did not converge")
+        nonfinite = _np.any(bad, axis=(-2, -1))
+        re, im = _np.where(bad, 0.0, re), _np.where(bad, 0.0, im)
     top = _np.concatenate([re, -im], axis=-1)
     bottom = _np.concatenate([im, re], axis=-1)
-    S = _svd(_np.concatenate([top, bottom], axis=-2), False, False)
-    return _to(S[..., ::2], t)
+    S = _svd(_np.concatenate([top, bottom], axis=-2), False, False, hermitian)[..., ::2]
+    if nonfinite is not None:
+        S = _np.where(nonfinite[..., _np.newaxis], _np.nan, S)
+    return _to(S, t)
 
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
@@ -534,7 +552,7 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     if A.ndim < 2:
         return int(not _np.all(A == 0))
     if A.dtype.kind == "c":
-        S = _complex_svals(A)
+        S = _complex_svals(A, hermitian)
     else:
         S = _to(_svd(A, False, False, hermitian), _real_t(A))
     if tol is None:

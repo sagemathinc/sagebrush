@@ -31,3 +31,10 @@ print(np.linalg.matrix_rank(np.zeros((2, 3), complex)))
 `;
   assert.equal(cli(["-c", src]), "1\n1\n2\n[1, 2]\n1\n2\n0\n");
 });
+
+test("complex matrix_rank with hermitian=True and non-finite entries as NumPy's (Codex HOLD on #18606)", () => {
+  // (hermitian: the lower triangle's Hermitian matrix, square only; not finite: a NaN entry is "SVD did not converge",
+  // an infinite one rank 0. Expected lines: NumPy 2.5.1 under CPython 3.14.10 for the same program)
+  const src = "import numpy as np\nR = np.linalg.matrix_rank\ndef show(f):\n    try:\n        print(f())\n    except Exception as e:\n        print(type(e).__name__, e)\nshow(lambda: R(np.array([[0, 0], [1j, 0]]), hermitian=True))\nshow(lambda: R(np.array([[1j, 1]]), hermitian=True))\nshow(lambda: R(np.array([[2, 5j], [-1j, 3]]), hermitian=True))\nshow(lambda: R(np.array([[1, np.inf], [0, 1j]]), hermitian=True))\nshow(lambda: R(np.array([[np.nan, 0], [0, 1j]])))\nshow(lambda: R(np.array([[np.inf, 0], [0, 1j]])))\nshow(lambda: R(np.array([[complex(np.nan, np.inf), 0], [0, 1]])))\nshow(lambda: R(np.array([[np.inf, np.nan], [0, 1j]])))\nshow(lambda: R(np.array([[[1, 0], [0, np.inf]], [[1, 0], [0, 1j]]])).tolist())\n";
+  assert.equal(cli(["-c", src]), "2\nLinAlgError Last 2 dimensions of the array must be square\n2\n1\nLinAlgError SVD did not converge\n0\n0\nLinAlgError SVD did not converge\n[0, 2]\n");
+});
