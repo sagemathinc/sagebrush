@@ -748,7 +748,6 @@ class Space:
                                 row[k] -= p*v
                     U.append(row)
                 prev, T = T, U
-                del r, row
             prev = P = U = None
         if steps > 1:
             ch.give(3*size)

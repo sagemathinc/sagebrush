@@ -13,3 +13,7 @@ for n, s, p in [(11, 0, 11), (25, -1, 5), (37, 1, 37), (49, 1, 7), (65, -1, 5), 
             print(M.hecke_matrix(6).list())
     except Exception as e:
         print(type(e).__name__, str(e))
+# Dimension zero: a composite n still gives the empty matrix.
+for N, s in [(1, 0), (2, -1), (10, -1)]:
+    for M in [ModularSymbols(N, 2, s, **options), ModularSymbols(N, 2, s)]:
+        print(N, s, M.hecke_matrix(4).dimensions(), M.hecke_matrix(6).dimensions())
