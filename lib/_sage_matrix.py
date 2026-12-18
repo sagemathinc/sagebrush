@@ -4642,9 +4642,14 @@ def block_matrix(*args, **kwds):
                         grown = True
             if None in heights or None in widths:
                 raise ValueError("insufficient information to determine dimensions.")
-            if any(not is_m(b) and b != 0 and heights[i] != widths[j] for i, r in enumerate(grid) for j, b in enumerate(r)):
-                # (a nonzero scalar so placed would not be square)
-                raise ValueError("incompatible submatrix widths")
+            bad = next(((i, j) for i, r in enumerate(grid) for j, b in enumerate(r)
+                        if not is_m(b) and b != 0 and heights[i] != widths[j]), None)
+            if bad is not None:
+                # (a nonzero scalar so placed would not be square: Sage reports a height when the scalar's block
+                # row has a matrix and a matrix sits above it in its block column, else a width)
+                i, j = bad
+                above = heights0[i] is not None and any(is_m(grid[k][j]) for k in range(i))
+                raise ValueError("incompatible submatrix %s" % ("heights" if above else "widths"))
             col_total = sum(widths)
         except ValueError:
             if subdivide:
