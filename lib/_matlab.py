@@ -225,25 +225,28 @@ def _program_file():
 _mfilename_fns = {}
 
 
-def mfilename_in(path, cls=None, top=True):
+def mfilename_in(path, cls=None, top=True, pv=None):
     """mfilename for the code of the file at path ("" for code in no file), in class cls's file (or, for a method file
     of an @-folder, its class): the built-in each call of it there makes, one per file. top: named at the top level,
     not in a function"""
-    key = (path, cls, top)
+    key = (path, cls, top, pv)
     f = _mfilename_fns.get(key)
     if f is None:
         if cls is None:
             folder = _os.path.basename(_os.path.dirname(path)) if path else ""
             cls = folder[1:] if folder.startswith("@") else ""
-        f = _mfilename_fns[key] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls, top),
+        f = _mfilename_fns[key] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls, top, pv),
                                           "mfilename", (0, None))
     return f
 
 
-def _mfilename_or_own(nargout, path, args, cls, top=True):
+def _mfilename_or_own(nargout, path, args, cls, top=True, pv=None):
     """mfilename, or a program's own mfilename.m on the search path, which comes before the built-in (the translator
     names this built-in directly, so the file is looked for here, Codex round 1 on #9949); a script mfilename.m named
     in a function is refused there, as any script is, never run in the base workspace (Codex train review on #12160)"""
+    own = _own_private(pv, "mfilename")
+    if own is not None:
+        return own.call(nargout, list(args))
     own = _path_cache.get("mfilename", _MISS)
     if own is _MISS:
         own = _from_path("mfilename")
@@ -318,7 +321,7 @@ def report(e, line):
     for k, (fname, ln) in enumerate(frames + ([(_scriptname(), line)] if line else [])):
         out.append("")
         out.append("Error in %s (line %d)" % (fname, ln))
-        fl = _file_lines.get(fname, lines) if k < len(frames) else lines
+        fl = (getattr(fname, "lines", None) or _file_lines.get(fname, lines)) if k < len(frames) else lines
         if 0 < ln <= len(fl):
             out.append(fl[ln - 1].strip())
     _sys.stderr.write("\n".join(out) + "\n")
@@ -2313,16 +2316,15 @@ def _handle_target(name):
     return _fn_tail(name)
 
 
-def handle(name, cls=None, pv=None):
+def handle(name, cls=None, pv=None, imports=None):
     """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
     search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
     name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
     h = Handle(None, name, cls)
     if pv is not None:
-        # (a private function of the code making it: the handle keeps it, wherever it is called)
-        f = _path_cache.get((pv, name), _MISS)
-        if f is _MISS:
-            f = _private(pv, name)
+        # (an imported function, else a private function of the code making it: the handle keeps it, wherever it is
+        # called)
+        f = _imported_or_private(name, False, imports, pv)
         if f is not None:
             h.target = f
             return h
@@ -2406,6 +2408,12 @@ def fn(name, top=False, imports=None, cls=None, pv=None):
     function's or a script's, src/matlab.ts), else at the top level the workspace's; pv: the private folder the
     code naming it sees (the one beside its file), whose name.m comes after the imports and before class methods,
     the current folder and the path, as MATLAB's function precedence order puts private functions"""
+    if pv is not None:
+        # (code beside a private folder: an import first, then the folder's function, before the workspace's
+        # functions, which are another file's local functions, file-scoped in MATLAB, Codex round 1 on #18631)
+        f = _imported_or_private(name, top, imports, pv)
+        if f is not None:
+            return f
     ws = _workspace()
     v = ws.get(name)
     if type(v) is Function:
@@ -2415,12 +2423,6 @@ def fn(name, top=False, imports=None, cls=None, pv=None):
     if imports:
         host = _path_files()
         f = host.imported(name, imports) if host is not None else None
-        if f is not None:
-            return f
-    if pv is not None:
-        f = _path_cache.get((pv, name), _MISS)
-        if f is _MISS:
-            f = _private(pv, name)
         if f is not None:
             return f
     if name in _CDM:
@@ -2459,12 +2461,55 @@ def _fn_tail(name, top=False, imports=None):
 _MISS = object()
 
 
+def _own_private(pv, name):
+    """the function in name.m of the private folder pv (None: no folder), or None"""
+    if pv is None:
+        return None
+    f = _path_cache.get((pv, name), _MISS)
+    if f is _MISS:
+        f = _private(pv, name)
+    return f
+
+
+def _imported_or_private(name, top, imports, pv):
+    """for code beside a private folder: the function its imports give the name (an explicit ns.name, then ns.*),
+    else the private folder's, else None, in MATLAB's function precedence order"""
+    if imports is None and top and _base_imports:
+        imports = _base_imports
+    if imports:
+        host = _path_files()
+        f = host.imported(name, imports) if host is not None else None
+        if f is not None:
+            return f
+    return _own_private(pv, name)
+
+
 def _private(pv, name):
     """the function in name.m of the private folder pv, or None; cached as (pv, name) in _path_cache, which cd, addpath,
-    rmpath, rehash and clear functions clear, as for the path's files"""
+    rmpath and clear functions clear, and which rehash keeps while the file is unchanged, as for the path's files"""
     host = _path_files() if "." not in name else None
     f = host.load_private(pv, name) if host is not None else None
     _path_cache[(pv, name)] = f
+    return f
+
+
+class _PrivateFrame(str):
+    """the name of a private file's function in an error's frames (trace), with its file's lines, which _file_lines,
+    by function name, keeps for the path's functions of the name (Codex round 1 on #18631)"""
+    __slots__ = ("lines",)
+
+
+_private_lines = {}
+_private_frames = {}
+
+
+def pframe(name, path):
+    """a private file's function's frame name (src/matlab.ts), with the lines its loader read"""
+    k = (name, path)
+    f = _private_frames.get(k)
+    if f is None:
+        f = _private_frames[k] = _PrivateFrame(name)
+    f.lines = _private_lines.get(path)
     return f
 
 # the folders addpath put on the search path, in order (absolute: lib/_matlab_files.py)
@@ -2546,10 +2591,11 @@ def val(v):
     return v
 
 
-def capf(v, name):
-    """a name an anonymous function captured: a value, or (NOVAR) a function"""
+def capf(v, name, pv=None):
+    """a name an anonymous function captured: a value, or (NOVAR) a function (pv: the private folder of the code
+    making it)"""
     if v is NOVAR:
-        return fn(name)
+        return fn(name, pv=pv)
     return v
 
 
@@ -11696,15 +11742,23 @@ def _rehash_path():
     host = _path_files()
     for k in list(_path_cache):
         v = _path_cache[k]
-        if type(k) is tuple or v is None:
+        private = type(k) is tuple and k[0] != "+"
+        if (type(k) is tuple and not private) or v is None:
             # (a namespace, or a name that wasn't found: looked up again)
             del _path_cache[k]
             continue
         info = _path_loaded.get(k)
         if info is None or info[2] == "class":
+            if private:
+                del _path_cache[k]
             continue
         p, mt, _, fns = info
-        now = host.find(k) if host is not None else None
+        # (a private folder's function, (folder, name): kept while its file is there and unchanged, as a path file is,
+        # so a handle to it stays equal to a new one, Codex round 1 on #18631)
+        if private:
+            now = p if _os.path.isfile(p) else None
+        else:
+            now = host.find(k) if host is not None else None
         try:
             # (another file now found first, or this one changed and not older than what was read: MATLAB reads a
             # newer file again; the text is compared too, as a rewrite within the clock's tick keeps the time)
@@ -11868,27 +11922,31 @@ def _ws_vars(ns):
     return out
 
 
-def ws_call(name, ns, args, nargout, decl=None):
+def ws_call(name, ns, args, nargout, decl=None, pv=None):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared (_ws_call, after a program's own file of the
     name, which may give one)"""
-    r = _ws_call(name, ns, args, nargout, decl)
+    r = _ws_call(name, ns, args, nargout, decl, pv)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return r
 
 
-def ws_own(name):
-    """a program's own file of a workspace function's name (clear.m, save.m, ...) on the search path, else None"""
+def ws_own(name, pv=None):
+    """a program's own file of a workspace function's name (clear.m, save.m, ...) in the private folder of the code
+    calling it (pv) or on the search path, else None"""
+    f = _own_private(pv, name)
+    if f is not None:
+        return f
     f = _path_cache.get(name, _MISS)
     if f is _MISS:
         f = _from_path(name)
     return f
 
 
-def _ws_call(name, ns, args, nargout, decl=None):
-    f = ws_own(name)
+def _ws_call(name, ns, args, nargout, decl=None, pv=None):
+    f = ws_own(name, pv)
     if f is not None:
         # (a program's own exist.m, which.m, ... on the search path comes before the built-in, as for any name: the
         # translator routes these names here, so the file is looked for here too, Codex round 1 on #9949; a script
@@ -14107,11 +14165,13 @@ def _exact_int(v):
     return v
 
 
-def declit(text, cls):
+def declit(text, cls, pv=None):
     """int64 or uint64 of a decimal integer literal: its exact value (saturated), not the
     nearest double's. A program's own int64.m or uint64.m (the workspace's function, or a file on the search path)
     comes before the built-in, as for any name: called with the literal's double (Codex train review on #12160)"""
-    own = _workspace().get(cls)
+    own = _own_private(pv, cls)
+    if own is None:
+        own = _workspace().get(cls)
     if type(own) is not Function:
         own = _path_cache.get(cls, _MISS)
         if own is _MISS:

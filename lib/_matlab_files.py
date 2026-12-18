@@ -187,13 +187,22 @@ def load_private(folder, name):
     if not head.startswith("#function"):
         raise _m._err("%s: a script or class file in a private folder is not supported in Sagebrush yet: make it a "
                       "function file." % p)
+    try:
+        mt = (_os.stat(p).st_mtime_ns, hash("\n".join(lines)))
+    except OSError:
+        mt = (0, None)
+    # (its lines by file, for its functions' frames (_m.pframe): never by function name, where the path's functions of
+    # the name keep theirs, Codex round 1 on #18631)
+    _m._private_lines[p] = lines
     ns = {"__name__": "_matlab_private_" + name}
     exec(body, ns)
-    for v in ns.values():
-        if type(v) is _m.Function:
-            _m._file_lines[v.name] = lines
-            return v
-    return None
+    fns = [v for v in ns.values() if type(v) is _m.Function]
+    if not fns:
+        return None
+    # (the file read, its time and text and its functions: rehash keeps it while unchanged, reads it again and clears
+    # its main function's persistents when changed, as for the path's files)
+    _m._path_loaded[(folder, name)] = (p, mt, "function", tuple(f.name for f in fns))
+    return fns[0]
 
 
 def _script(name, p, py, fnames):

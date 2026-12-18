@@ -1323,6 +1323,8 @@ class Emitter {
   // folder's at run time (_m._prog_pv), a path file's folder's, or null where there is none when the code is
   // translated, which keeps every other program's lookups as they were, with no argument more to pass)
   pv: string | null = null;
+  // (the path of a file in a private folder, a Python string literal: its functions' frames quote its own lines)
+  privFile: string | null = null;
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
@@ -1483,7 +1485,9 @@ class Emitter {
         this.stmts(f.body, scope);
       });
       this.emit("except BaseException as _e:");
-      this.indent(() => this.emit(`raise _m.trace(_e, ${JSON.stringify(f.name)}, _L)`));
+      // (a private file's function: its frame quotes that file's lines, not those of a path function of the name)
+      const fr = this.privFile ? `_m.pframe(${JSON.stringify(f.name)}, ${this.privFile})` : JSON.stringify(f.name);
+      this.indent(() => this.emit(`raise _m.trace(_e, ${fr}, _L)`));
       this.emit(`return ${this.retExpr(f)}`);
     });
     this.emit(`${py} = _m.Function(${py}, ${JSON.stringify(f.name)}, ${f.params.length}, ${f.outs.length}, ${varargin ? "True" : "False"}, ${varargout ? "True" : "False"})`);
@@ -1909,7 +1913,7 @@ class Emitter {
     const imp = scope.imports ? `, ${scope.fn ? "False" : "True"}, (${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
     // (mfilename: the file this code is in, known here, never the caller's)
     // (in a function, top=False: a script mfilename.m on the path is refused there, as any script named in a function)
-    const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""})` : null;
+    const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""}${this.pvArg()})` : null;
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
     if (scope.fn && this.classCtx && !found) {
       const imps = scope.imports ? `(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "None";
@@ -1954,7 +1958,7 @@ class Emitter {
       case "num": return numLit(e.v);
       case "str": return e.dq ? `_m.Str(${JSON.stringify(e.v)})` : `_m.Char(${JSON.stringify(e.v)})`;
       case "id": {
-        if (scope.caps?.has(e.name)) return `_m.val(_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}))`;
+        if (scope.caps?.has(e.name)) return `_m.val(_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}))`;
         if (this.isVar(e.name, scope)) {
           // (at the top level, a variable that clear removed: the function of that name
           // again, as MATLAB's, so upper = 7; clear; upper('abc') works)
@@ -1966,7 +1970,7 @@ class Emitter {
         }
         if (e.name === "nargin" && scope.fn) return "_m.nargs(_a)";
         if (e.name === "nargout" && scope.fn) return "_m.nargs(_nargout)";
-        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)})`;
+        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
         return `_m.val(${this.lookup(e.name, scope)})`;
       }
       case "end": {
@@ -2031,7 +2035,9 @@ class Emitter {
       case "handle": {
         if (this.isFn(e.name, scope)) return `_m.Handle(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)})`;
         // (a handle made in a class's methods resolves with the class's access)
-        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()})`;
+        // (beside a private folder, with the code's imports, which come before the private folder's functions)
+        const himp = this.pv && scope.imports ? `, imports=(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
+        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }
   }
@@ -2042,7 +2048,7 @@ class Emitter {
     if (e.k === "id" && !this.isVar(e.name, scope) && !(scope.caps?.has(e.name)) && !(scope.fn && (e.name === "nargin" || e.name === "nargout"))) return this.lookup(e.name, scope);
     // (a name an anonymous function captured, before a dot: its value, or the function it names, uncalled, which
     // field() calls unless it is a class, Name.x a static member, never an object made)
-    if (e.k === "id" && scope.caps?.has(e.name)) return `_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)})`;
+    if (e.k === "id" && scope.caps?.has(e.name)) return `_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()})`;
     // (at the top level, a variable that clear may have removed: the function or namespace of that name again)
     if (e.k === "id" && this.clearable(e.name, scope)) {
       const py = pyName(e.name);
@@ -2081,7 +2087,7 @@ class Emitter {
         if (a.k === "un" && a.op === "-") { neg = true; a = a.e; }
         if (a.k === "num" && /^\d+$/.test(a.v)) {
           e.frame.code = "_m.UNDEF";
-          return `_m.declit(${JSON.stringify((neg ? "-" : "") + a.v)}, ${JSON.stringify(f.name)})`;
+          return `_m.declit(${JSON.stringify((neg ? "-" : "") + a.v)}, ${JSON.stringify(f.name)}${this.pvArg()})`;
         }
       }
       // a function call (or a workspace variable, at the top level)
@@ -2131,12 +2137,12 @@ class Emitter {
             const each = cands.map((n) => `((${pyName(n)} := _m.Undef(${JSON.stringify(n)})) if ${JSON.stringify(n)} in ${cs} else None)`);
             return `(${cs} := ${sel}, ${each.length ? each.join(", ") + ", " : ""}_m.NOVAL)[-1]`;
           })();
-          const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout})`;
-          return `(${own} if _m.ws_own(${JSON.stringify(f.name)}) is not None else ${lowered})`;
+          const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout}${this.pvArg()})`;
+          return `(${own} if _m.ws_own(${JSON.stringify(f.name)}${this.pvArg()}) is not None else ${lowered})`;
         }
         const ns = scope.fn ? "locals()" : "globals()";
         e.frame.code = "_m.UNDEF";
-        return `_m.ws_call(${JSON.stringify(f.name)}, ${ns}, ${this.argList(e.args, scope)}, ${nargout}${wsDecl(f.name, scope)})`;
+        return `_m.ws_call(${JSON.stringify(f.name)}, ${ns}, ${this.argList(e.args, scope)}, ${nargout}${wsDecl(f.name, scope)}${this.pvArg()})`;
       }
       base = this.lookup(f.name, scope);
       e.frame.fn = true;
@@ -2148,7 +2154,7 @@ class Emitter {
         return `_m.paren_r(${this.argList(e.args, scope)}, ${base}, ${nargout})`;
       }
     } else if (f.k === "id" && scope.caps?.has(f.name)) {
-      base = `_m.capf(${pyName(f.name)}, ${JSON.stringify(f.name)})`;
+      base = `_m.capf(${pyName(f.name)}, ${JSON.stringify(f.name)}${this.pvArg()})`;
       e.frame.fn = true;
       // (as a named function's call above: its arguments first)
       e.frame.code = base;
@@ -2511,6 +2517,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
     const em = new Emitter(p.functions, "");
     em.mfile = JSON.stringify(path);
     if (priv) em.pv = privateOf(path);
+    if (/[\\/]private[\\/][^\\/]+$/.test(path)) em.privFile = JSON.stringify(path);
     // (a method file of a class's @-folder: its own name is the method, which a call or a handle in it reaches by
     // dispatch, not directly: @myop there names whatever myop is for its arguments; and it is a method of the
     // class, with the class's access: +a/+b/@Name is class a.b.Name)

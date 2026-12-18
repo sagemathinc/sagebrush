@@ -81,3 +81,68 @@ test("a script in a private folder is refused with a clear error, never passed o
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /a script or class file in a private folder is not supported in Sagebrush yet/);
 });
+
+// Codex round 1 on #18631
+
+test("rehash keeps an unchanged private function: a handle to it stays equal to a new one", () => {
+  const files = { "private/pick.m": fnFile("pick", 33), "pick.m": fnFile("pick", 44) };
+  assert.deepEqual(ok(files, "h = @pick; disp(isequal(h, @pick)); rehash; disp(isequal(h, @pick)); disp(h())"), ["1", "1", "33"]);
+});
+
+test("a private function of a path function's name leaves that function's error report its own lines", () => {
+  const files = {
+    "pick.m": "function r = pick(i)\nif i == 2, error('oops'); end\nr = 44;\nend\n",
+    "sub/private/pick.m": "function r = pick(i)\nr = 33;\nend\n",
+    "sub/g.m": "function r = g()\nr = pick(1);\nend\n",
+  };
+  const r = run(files, "addpath sub\npick(1); g(); pick(2)");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Error in pick \(line 2\)\nif i == 2, error\('oops'\); end\n/);
+});
+
+test("an error in a private file's local function quotes that file's line", () => {
+  const files = {
+    "private/pick.m": "function r = pick()\nr = aux();\nend\nfunction r = aux()\nerror('oops');\nend\n",
+    "g.m": "function r = g()\nr = pick();\nend\n",
+  };
+  const r = run(files, "x = 1;\ny = 2;\nz = 3;\nw = 4;\ndisp(99);\ng()");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Error in aux \(line 5\)\nerror\('oops'\);\n/);
+});
+
+test("a private function edited and rehashed is read again, its persistent variables cleared", () => {
+  const tally = (k: number) => `function r = tally()\npersistent n\nif isempty(n), n = 0; end\nn = n + ${k};\nr = n;\nend\n`;
+  const lines = tally(10).trimEnd().split("\n").map((l) => `'${l}'`).join(",");
+  const main = `disp(g())\nfid = fopen('private/tally.m', 'w'); fprintf(fid, '%s\\n', ${lines}); fclose(fid);\nrehash; disp(g())`;
+  assert.deepEqual(ok({ "private/tally.m": tally(1), "g.m": "function r = g()\n  r = tally();\nend\n" }, main), ["1", "10"]);
+});
+
+test("an import comes before the private folder's function, for calls and for handles", () => {
+  const files = {
+    "private/pick.m": fnFile("pick", 33),
+    "+tools/pick.m": fnFile("pick", 55),
+    "g.m": "function r = g()\n  import tools.pick\n  h = @pick; r = [pick(1) h(1)];\nend\n",
+  };
+  assert.deepEqual(ok(files, "disp(g())"), ["55    55"]);
+});
+
+test("an anonymous function in the program's script sees its private folder", () => {
+  const files = { "private/pick.m": fnFile("pick", 33), "pick.m": fnFile("pick", 44) };
+  assert.deepEqual(ok(files, "h = @(x) pick(x); disp([pick(1) h(1)])"), ["33    33"]);
+});
+
+test("the program's local function is its own: another file beside a private folder gets the private function", () => {
+  const files = { "private/pick.m": fnFile("pick", 33), "g.m": "function r = g()\n  h = @pick; r = [pick(1) h(1)];\nend\n" };
+  assert.deepEqual(ok(files, "disp(g())\nfunction r = pick(varargin)\n  r = 55;\nend"), ["33    33"]);
+});
+
+test("private mfilename, exist, int64 and clear come before the current folder's and the built-ins", () => {
+  const files: Record<string, string> = {};
+  for (const n of ["mfilename", "exist", "int64"]) {
+    files[`private/${n}.m`] = fnFile(n, 33);
+    files[`${n}.m`] = fnFile(n, 44);
+  }
+  assert.deepEqual(ok(files, "disp([mfilename() exist('x') double(int64(2)) double(int64(2+0))])"), ["33    33    33    33"]);
+  const cl = { "private/clear.m": "function clear(varargin)\n  disp(33)\nend\n", "g.m": "function g()\n  x = 5; clear x; disp(x)\nend\n" };
+  assert.deepEqual(ok(cl, "g()"), ["33", "5"]);
+});
