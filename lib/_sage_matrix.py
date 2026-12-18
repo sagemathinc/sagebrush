@@ -4918,7 +4918,10 @@ def block_matrix(*args, **kwds):
                 heights[i] = total // len(w)
                 row_widths[i] = [heights[i] for _ in w]
             elif None in w:
-                # (the zero blocks fill the rest of the row: with several, how it is split leaves the same entries)
+                # (the zero blocks fill the rest of the row: with several, how it is split leaves the same entries;
+                # in rows of different lengths Sage refuses two unknown widths in one row)
+                if ragged and w.count(None) > 1:
+                    raise ValueError("insufficient information to determine submatrix widths")
                 rest = total - sum(x for x in w if x is not None)
                 if rest < 0:
                     raise ValueError("incompatible submatrix widths")
