@@ -4612,10 +4612,19 @@ def block_matrix(*args, **kwds):
     # block, across from a known size.  With subdivisions a failure there is
     # final; without them, Sage then builds each block row by itself, as for
     # rows of different lengths: [[A, 1], [1, 1]] with A 1 x 3 is 3 x 4)
-    heights0, by_rows, row_widths = list(heights), ragged, None
+    heights0, by_rows, row_widths, col_total = list(heights), ragged or not subdivide, None, None
     if not ragged:
         try:
             widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]) if grid else 0)]
+            if subdivide:
+                # (Sage refuses a matrix block that disagrees with its block column or row before it infers any size;
+                # one wrong both ways is reported as a width)
+                for i, r in enumerate(grid):
+                    for j, b in enumerate(r):
+                        if is_m(b) and b.ncols() != widths[j]:
+                            raise ValueError("incompatible submatrix widths")
+                        if is_m(b) and heights[i] is not None and b.nrows() != heights[i]:
+                            raise ValueError("incompatible submatrix heights")
             # (a nonzero scalar is a multiple of the identity, a square block: a
             # block row or column with no matrix takes its size from one, across
             # from a known size, as Sage sizes it; with none, Sage refuses)
@@ -4636,23 +4645,29 @@ def block_matrix(*args, **kwds):
             if any(not is_m(b) and b != 0 and heights[i] != widths[j] for i, r in enumerate(grid) for j, b in enumerate(r)):
                 # (a nonzero scalar so placed would not be square)
                 raise ValueError("incompatible submatrix widths")
+            col_total = sum(widths)
         except ValueError:
             if subdivide:
                 raise
-            by_rows, heights = True, heights0
+            # (without subdivisions: the sizes from the matrices alone)
+            heights, col_total = heights0, None
     if by_rows:
         if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
             raise ValueError("incompatible submatrix heights")
         # Without subdivisions (as Sage) each block row is built by itself.
         # In a row of known height a nonzero scalar is c times the square
-        # identity and a zero is the rest of its row's width (one per row),
-        # which the rows made only of known widths decide.  The scalars of a
+        # identity and the zeros fill the rest of its row's width, which the
+        # rows made only of known widths decide (else, with every block column
+        # sized, those columns' widths together).  The scalars of a
         # row of scalars alone are square blocks of one size, together as wide
         # as the other rows, and a zero among them leaves the size unknown (as
         # Sage, refused); an empty row is 0 high.
         row_widths = [[b.ncols() if is_m(b) else heights[i] if heights[i] is not None and b != 0 else None
                        for b in r] for i, r in enumerate(grid)]
         known = {sum(w) for w in row_widths if None not in w}
+        if not known and col_total is not None:
+            # (no block row of known widths: the block columns' inferred widths give the total, as in Sage)
+            known = {col_total}
         if len(known) != 1:
             raise ValueError("incompatible submatrix widths" if known else "insufficient information to determine submatrix widths")
         total = known.pop()
@@ -4668,12 +4683,13 @@ def block_matrix(*args, **kwds):
                 heights[i] = total // len(w)
                 row_widths[i] = [heights[i] for _ in w]
             elif None in w:
-                if w.count(None) > 1:
-                    raise ValueError("insufficient information to determine submatrix widths")
+                # (the zero blocks fill the rest of the row: with several, how it is split leaves the same entries)
                 rest = total - sum(x for x in w if x is not None)
                 if rest < 0:
                     raise ValueError("incompatible submatrix widths")
-                w[w.index(None)] = rest
+                for k, x in enumerate(w):
+                    if x is None:
+                        w[k], rest = rest, 0
         widths = [total]
     else:
         # (the sizes above come from the first matrix in each block row and
