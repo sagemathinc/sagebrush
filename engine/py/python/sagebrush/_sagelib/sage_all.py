@@ -2492,6 +2492,8 @@ def is_prime(n, proof=None):
         return True
     if n < 3317044064679887385961981:
         return all(_sprp(n, a) for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41) if a < n)
+    if not (_sprp(n, 2) and _lucas_prp(n)):
+        return False
     if proof:
         # (Pocklington's criterion first: unconditional, and fast when n - 1 factors far enough; otherwise
         # Miller's test under GRH, the engine's, which proves the prime or raises a resource error)
