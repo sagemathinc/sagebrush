@@ -495,7 +495,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let quitters = false;
   // Run Python, reporting an exception as a traceback on stderr; false if it raised.
   // (`count`: a cell's execution count, its own syntax error said as IPython says it, cellSyntaxError)
-  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}, count: number | null = null): boolean {
+  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}, count: number | null = null, reactive = false): boolean {
     try {
       R.loader.exec(src, ns, mode, filename, o);
       return true;
@@ -541,6 +541,20 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       try {
         evalue = String(R.str(exc));
       } catch {}
+      // Only a reactive notebook sends the list of cells above (even the first sends []). A private
+      // name such as _i2 may have had its cell prefix added by mangleLocals.
+      const missing = reactive && ty === R.T.NameError ? R.getattr(exc, "name") : null;
+      if (typeof missing === "string" && /^(?:Out|In|(?:_cell_[A-Za-z0-9]+)?_i?\d+)$/.test(missing)) {
+        const name = missing.replace(/^_cell_[A-Za-z0-9]+(?=_)/, "");
+        // A private _1 in a different cell is a scope error, not a request for output history.
+        const privateName = name.startsWith("_") && Object.keys(ns).some(k => k.endsWith(name) && /^_cell_[A-Za-z0-9]+_i?\d+$/.test(k));
+        const hint = "a reactive notebook has no Out[]/_N: give the value a name (x = ...) and use x";
+        evalue = evalue.replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "");
+        if (!privateName) {
+          text += hint + "\n";
+          evalue += "\n" + hint;
+        }
+      }
       tagged({ exception: { ename: typeName(exc), evalue } }, () => R.stderr.write(text));
       return false;
     }
@@ -782,7 +796,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(m.repl ? code : ipythonCleanup(code), !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform }, m.repl ? null : cellCount(m));
+        ok = run(ipythonSyntax(m.repl ? code : ipythonCleanup(code), !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
