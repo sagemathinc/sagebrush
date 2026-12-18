@@ -14,9 +14,12 @@ methods pandas has beyond these (overlaps, set operations, interval_range,
 cut), are not in the subset.
 """
 
+from decimal import Decimal
+
 import numpy as np
 
 from ._pd_column import Column
+from ._pd_datetime import Timestamp
 from ._pd_index import Index
 
 __all__ = ["Interval", "IntervalDtype", "IntervalIndex"]
@@ -38,9 +41,14 @@ class Interval(object):
     __slots__ = ("_pd_left", "_pd_right", "_pd_closed")
 
     def __init__(self, left, right, closed="right"):
+        # (pandas' order: the ends' types, then closed, then the ends' order)
+        # (pandas' own error for ends that are not numbers, Timestamps or Timedeltas: bools, strings, None, ...)
+        if not all(_number(v) or isinstance(v, Timestamp) for v in (left, right)):
+            raise ValueError("Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.")
         if closed not in _CLOSED:
             raise ValueError("invalid option for 'closed': %s" % (closed,))
         if not (_number(left) and _number(right)):
+            # (Timestamp ends are valid in pandas but not in the subset)
             raise _refuse("Interval of %s and %s ends (numbers only)" % (type(left).__name__, type(right).__name__))
         if not left <= right:
             raise ValueError("left side of interval must be <= right side")
@@ -78,10 +86,8 @@ class Interval(object):
 
     @property
     def mid(self):
-        try:
-            return 0.5 * (self._pd_left + self._pd_right)
-        except OverflowError:
-            return self._pd_left + 0.5 * (self._pd_right - self._pd_left)
+        # (as pandas: no fallback, so Python int ends past float's range raise its OverflowError)
+        return 0.5 * (self._pd_left + self._pd_right)
 
     @property
     def length(self):
@@ -92,11 +98,26 @@ class Interval(object):
         return self._pd_left == self._pd_right and self._pd_closed != "both"
 
     def __contains__(self, key):
-        if isinstance(key, Interval) or not _number(key):
-            raise TypeError("__contains__ not defined for two intervals")
-        lo = self._pd_left <= key if self.closed_left else self._pd_left < key
-        hi = key <= self._pd_right if self.closed_right else key < self._pd_right
-        return bool(lo and hi)
+        if isinstance(key, Interval):
+            # (an interval inside another, through the key's left, right and closed as a subclass may define them:
+            # each end inside, strictly only where this interval is open and the key closed, as pandas 3.1 tests it)
+            closed = key.closed
+            strict_left = self.open_left and closed in ("left", "both")
+            strict_right = self.open_right and closed in ("right", "both")
+            return bool((self._pd_left < key.left if strict_left else self._pd_left <= key.left)
+                        and (key.right < self._pd_right if strict_right else key.right <= self._pd_right))
+        if isinstance(key, np.ndarray) and key.ndim > 0 and key.size == 1:
+            # (pandas takes the truth of an array's comparison as a scalar's: an empty or longer array's is ambiguous)
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        # (a number, a bool as 0 or 1; anything else raises the comparison's TypeError, as in pandas; the right end
+        # compared only when the key is past the left one)
+        if not (self._pd_left <= key if self.closed_left else self._pd_left < key):
+            return False
+        if isinstance(key, Decimal) and isinstance(self._pd_right, np.integer):
+            # (CPython's Decimal compares with a Rational through its numerator, and refuses a NumPy integer's, which
+            # is not an int: pandas 3.1 raises this for `key <= right`)
+            raise TypeError("argument must be an integer")
+        return bool(key <= self._pd_right if self.closed_right else key < self._pd_right)
 
     def __eq__(self, other):
         if not isinstance(other, Interval):
@@ -246,6 +267,24 @@ class IntervalIndex(Index):
             return all(e[i][1] < e[i + 1][0] for i in r) or all(e[i][0] > e[i + 1][1] for i in r)
         return all(e[i][1] <= e[i + 1][0] for i in r) or all(e[i][0] >= e[i + 1][1] for i in r)
 
+    def _pd_positions(self, label):
+        """An Interval's position; a number's is that of the interval
+        holding it (pandas' get_loc), a list when several do."""
+        if isinstance(label, (bool, np.bool_)):
+            raise KeyError("%s: boolean label can not be used without a boolean index" % (label,))
+        if isinstance(label, (int, float, np.integer, np.floating)) and label == label:
+            at = [i for i, v in enumerate(self.tolist()) if isinstance(v, Interval) and label in v]
+            if not at:
+                raise KeyError(label)
+            return at[0] if len(at) == 1 else at
+        return Index._pd_positions(self, label)
+
+    def __contains__(self, key):
+        # (`in` is exact: an Interval of the index or a missing value, never a number inside one, as pandas')
+        if isinstance(key, (bool, np.bool_)) or (isinstance(key, (int, float, np.integer, np.floating)) and key == key):
+            return False
+        return Index.__contains__(self, key)
+
     def copy(self, name=None):
         return IntervalIndex._pd_new(self.tolist(), self._pd_closed, self._pd_name if name is None else name)
 
@@ -263,16 +302,9 @@ class IntervalIndex(Index):
         return isinstance(other, IntervalIndex) and self.tolist() == other.tolist() and self._pd_closed == other._pd_closed
 
     def __repr__(self):
-        from ._pd_repr import _opt
-        strs = ["NaN" if not isinstance(v, Interval) else str(v) for v in self.tolist()]
-        head = "IntervalIndex(["
-        attrs = "dtype='%s'" % self.dtype
-        if self._pd_name is not None:
-            attrs += ", name=%r" % (self._pd_name,)
-        body = head + ", ".join(strs) + "],"
-        width = _opt("width") or 80
-        if len(body) + 1 + len(attrs) + 1 <= width:
-            return body + " " + attrs + ")"
-        return body + "\n" + " " * len("IntervalIndex(") + attrs + ")"
+        # (pandas' Index repr: the Intervals padded to one width and wrapped at the display width, then dtype=, name=
+        # and length= past max_seq_items)
+        from ._pd_repr import index_repr
+        return index_repr(self)
 
     __str__ = __repr__

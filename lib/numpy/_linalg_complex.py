@@ -1,10 +1,11 @@
-"""numpy.linalg's eigvals for complex matrices (LAPACK's zlahqr algorithm) and lstsq (complex ones as an
+"""numpy.linalg's eig and eigvals for complex matrices (LAPACK's zlahqr algorithm) and lstsq (complex ones as an
 equivalent real problem). Its own module, imported by numpy.linalg on the first complex eigvals or the first
 lstsq, so that numpy's start doesn't load it."""
 
 import cmath as _cmath
 import math as _math
 
+import _numpy as _array_core
 import numpy as _np
 from numpy.linalg import LinAlgError, _float, _ldexp, _square, svd
 
@@ -28,6 +29,34 @@ def ceigvals(a):
     for i in range(flat.shape[0]):
         out[i] = _ceigvals1([[complex(z) for z in row] for row in flat[i].tolist()], n)
     return out.reshape(lead + (n,)).astype(t)
+
+
+def ceig(a):
+    """The eigenvalues and right eigenvectors of complex matrices (complex64 for complex64, as NumPy's), as LAPACK's
+    zgeev computes them with its eigenvectors: _ceigvals1's steps keeping their unitary transformations (the Schur
+    vectors), then ztrevc's back-substitution in the triangular Schur form, zgebak's undoing of the balancing, and
+    each vector scaled to unit 2-norm with its largest entry real."""
+    if a.ndim < 2:
+        raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
+    _square(a)
+    # (its typed buffers admitted before any is made, as numpy.linalg's other operations: the finiteness mask, a
+    # contiguous copy, the results in double precision and their casts, a matrix's eigenvectors as an array (none
+    # for an empty stack))
+    n = a.shape[-1]
+    _array_core._admit_work(a.size * 49 + 48 * (a.size // n if n else 0) + (32 * n * n if a.size else 0), "eig")
+    if not _np.all(_np.isfinite(a)):
+        raise LinAlgError("Array must not contain infs or NaNs")
+    t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
+    lead = a.shape[:-2]
+    if n == 0 or a.size == 0:
+        return _np.zeros(lead + (n,), dtype=t), _np.zeros(lead + (n, n), dtype=t)
+    flat = a.reshape((-1, n, n))
+    w = _np.empty((flat.shape[0], n), dtype=_np.complex128)
+    v = _np.empty((flat.shape[0], n, n), dtype=_np.complex128)
+    for i in range(flat.shape[0]):
+        w[i], vi = _ceigvals1([[complex(z) for z in row] for row in flat[i].tolist()], n, True)
+        v[i] = _np.array(vi, dtype=_np.complex128)
+    return w.reshape(lead + (n,)).astype(t), v.reshape(lead + (n, n)).astype(t)
 
 
 _SAFMIN, _ULP = 2.0 ** -1022, 2.0 ** -52
@@ -133,8 +162,13 @@ def _zlarfg(alpha, x):
     return complex(beta), tau, [z * scal for z in x]
 
 
-def _ceigvals1(H, n):
+def _ceigvals1(H, n, vectors=False):
+    """H's eigenvalues; with vectors, (the eigenvalues, the eigenvectors as a list of rows)"""
     abs1 = lambda z: abs(z.real) + abs(z.imag)
+    # (with vectors: Z the unitary transformations so far, H's Schur vectors at the end, as zgeev's; swaps the
+    # balancing's exchanges)
+    Z = [[complex(i == j) for j in range(n)] for i in range(n)] if vectors else None
+    swaps = []
     # (zgeev: a matrix whose largest entry is out of [2^-459, 2^459] scaled into it, its eigenvalues scaled back)
     # (the largest modulus by hypot, which is inf where abs() would raise, as LAPACK's zlange)
     anrm = max(_math.hypot(z.real, z.imag) for row in H for z in row)
@@ -144,6 +178,7 @@ def _ceigvals1(H, n):
     # zgebal: rows and columns isolating an eigenvalue moved out of the active block [lo, hi], then rows and
     # columns scaled by powers of 2 until their norms are near each other
     def exchange(i, j):
+        swaps.append((i, j))
         for row in H:
             row[i], row[j] = row[j], row[i]
         H[i], H[j] = H[j], H[i]
@@ -214,12 +249,17 @@ def _ceigvals1(H, n):
             sm = sum(H[r][i + 1 + k] * v[k] for k in range(m))
             for k in range(m):
                 H[r][i + 1 + k] -= tau * sm * v[k].conjugate()
+        for r in range(n if vectors else 0):
+            sm = sum(Z[r][i + 1 + k] * v[k] for k in range(m))
+            for k in range(m):
+                Z[r][i + 1 + k] -= tau * sm * v[k].conjugate()
         ct = tau.conjugate()
         for c in range(i + 1, n):
             sm = sum(v[k].conjugate() * H[i + 1 + k][c] for k in range(m))
             for k in range(m):
                 H[i + 1 + k][c] -= ct * v[k] * sm
-    # LAPACK's zlahqr (eigenvalues only: rows and columns of the active block)
+    # LAPACK's zlahqr (eigenvalues only: rows and columns of the active block; with vectors, the whole Schur form,
+    # its transformations accumulated in Z)
     w = [0j] * n
     for i in list(range(lo)) + list(range(hi + 1, n)):
         w[i] = H[i][i]
@@ -230,10 +270,12 @@ def _ceigvals1(H, n):
             sc = _rdiv(H[i][i - 1], abs1(H[i][i - 1]))
             sc = _rdiv(sc.conjugate(), abs(sc))
             H[i][i - 1] = complex(abs(H[i][i - 1]))
-            for j in range(i, ihi + 1):
+            for j in range(i, (n - 1 if vectors else ihi) + 1):
                 H[i][j] *= sc
-            for j in range(ilo, min(ihi, i + 1) + 1):
+            for j in range(0 if vectors else ilo, min(n - 1 if vectors else ihi, i + 1) + 1):
                 H[j][i] *= sc.conjugate()
+            for j in range(n if vectors else 0):
+                Z[j][i] *= sc.conjugate()
     ulp = 2.0 ** -52
     smlnum = 2.0 ** -1022 * ((ihi - ilo + 1) / ulp)
     itmax = 30 * max(10, ihi - ilo + 1)
@@ -268,7 +310,7 @@ def _ceigvals1(H, n):
             if l >= i:
                 break
             kdefl += 1
-            i1, i2 = l, i
+            i1, i2 = (0, n - 1) if vectors else (l, i)
             if kdefl % 20 == 0:
                 t = 0.75 * abs(H[i][i - 1].real) + H[i][i]
             elif kdefl % 10 == 0:
@@ -321,6 +363,10 @@ def _ceigvals1(H, n):
                     sm = t1 * H[j][k] + t2 * H[j][k + 1]
                     H[j][k] -= sm
                     H[j][k + 1] -= sm * v2.conjugate()
+                for j in range(n if vectors else 0):
+                    sm = t1 * Z[j][k] + t2 * Z[j][k + 1]
+                    Z[j][k] -= sm
+                    Z[j][k + 1] -= sm * v2.conjugate()
                 if k == m and m > l:
                     temp = 1 - t1
                     temp = _rdiv(temp, abs(temp))
@@ -333,6 +379,8 @@ def _ceigvals1(H, n):
                                 H[j][jj] *= temp
                             for jj in range(i1, j):
                                 H[jj][j] *= temp.conjugate()
+                            for jj in range(n if vectors else 0):
+                                Z[jj][j] *= temp.conjugate()
             temp = H[i][i - 1]
             if temp.imag != 0:
                 rtemp = abs(temp)
@@ -342,6 +390,8 @@ def _ceigvals1(H, n):
                     H[i][jj] *= temp.conjugate()
                 for jj in range(i1, i):
                     H[jj][i] *= temp
+                for jj in range(n if vectors else 0):
+                    Z[jj][i] *= temp
         else:
             raise LinAlgError("Eigenvalues did not converge")
         w[i] = H[i][i]
@@ -349,7 +399,58 @@ def _ceigvals1(H, n):
         i = l - 1
     if cscale is not None:
         _zlascl([w], cscale, anrm)
-    return w
+    if not vectors:
+        return w
+    # ztrevc: for each eigenvalue T[ki][ki] of the triangular T (H now), the solution of (T - T[ki][ki]) x = 0 with
+    # x[ki] = 1 by back-substitution (a diagonal entry smaller than smin replaced by smin), Z x, scaled to a
+    # largest entry (by |re| + |im|) of 1. x is scaled down only where it would overflow, as zlatrs scales its
+    # right-hand side: before a quotient that would exceed big (a tiny or replaced diagonal entry), and before an
+    # update whose growth (x[k] times its column's norm) would; otherwise its small entries would underflow
+    smlnum = _SAFMIN * (n / _ULP)
+    big = _ULP / _SAFMIN
+    V = [[0j] * n for _ in range(n)]
+    for ki in range(n - 1, -1, -1):
+        lam = H[ki][ki]
+        smin = max(_ULP * abs1(lam), smlnum)
+        x = [-H[k][ki] for k in range(ki)] + [1 + 0j]
+
+        def rescale(f):
+            for j in range(ki + 1):
+                x[j] = complex(x[j].real * f, x[j].imag * f)
+        for k in range(ki - 1, -1, -1):
+            d = H[k][k] - lam
+            if abs1(d) < smin:
+                d = complex(smin)
+            ad = abs1(d)
+            if ad < 1 and abs1(x[k]) > ad * big:
+                rescale(ad * big / abs1(x[k]))
+            x[k] = _zladiv(x[k], d)
+            xk, cn = abs1(x[k]), sum(abs1(H[j][k]) for j in range(k))
+            if k and xk * cn > big - max(abs1(x[j]) for j in range(k)):
+                rescale(0.5 / xk if xk > 1 else 0.5)
+            for j in range(k):
+                x[j] -= H[j][k] * x[k]
+        col = [sum(Z[r][k] * x[k] for k in range(ki + 1)) for r in range(n)]
+        emax = max(abs1(z) for z in col)
+        for r in range(n):
+            V[r][ki] = _rdiv(col[r], emax)
+    # zgebak: the balancing's scaling, then its exchanges in reverse order
+    for i in range(lo, hi + 1):
+        V[i] = [complex(z.real * scale[i], z.imag * scale[i]) for z in V[i]]
+    for i, j in reversed(swaps):
+        V[i], V[j] = V[j], V[i]
+    # zgeev: each vector scaled to unit 2-norm, then by the phase making its largest entry (the first) real
+    for c in range(n):
+        nrm = _nrm2([q for r in range(n) for q in (V[r][c].real, V[r][c].imag)])
+        for r in range(n):
+            V[r][c] = _rdiv(V[r][c], nrm)
+        sq = [V[r][c].real ** 2 + V[r][c].imag ** 2 for r in range(n)]
+        k = sq.index(max(sq))
+        ph = _rdiv(V[k][c].conjugate(), _math.sqrt(sq[k]))
+        for r in range(n):
+            V[r][c] *= ph
+        V[k][c] = complex(V[k][c].real)
+    return w, V
 
 
 def _inrange(m):

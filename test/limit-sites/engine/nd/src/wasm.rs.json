@@ -1,22 +1,22 @@
 {
  "engine/nd/src/wasm.rs :: nd_gemm_part :: max_len: isize::MAX as u64, #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "refuses nothing itself: passes Rust's slice-length bound (isize::MAX bytes) to the Wasm boundary check (engine/nd/src/boundary.rs); a soundness rule for any slice, not a policy cap"
  },
  "engine/nd/src/wasm.rs :: nd_pool_init :: let facts = Facts { mem: memory_bytes(), floor: addr_of!(__heap_base) as usize as u64, max_len: isize::MAX as u64, frame: 0 }; #0": {
   "class": "none",
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "refuses nothing itself: a test's overflowing size (u64::MAX), and Rust's slice-length bound (isize::MAX bytes) passed to the pool's layout check (engine/nd/src/boundary.rs); soundness rules, not policy caps"
  },
  "engine/nd/src/wasm.rs :: nd_potrf :: max_len: isize::MAX as u64, #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "refuses nothing itself: passes Rust's slice-length bound (isize::MAX bytes) to the Wasm Cholesky's boundary check (check_potrf) (engine/nd/src/boundary.rs); a soundness rule for any slice, not a policy cap"
  },
  "engine/nd/src/wasm.rs :: nd_solve :: max_len: isize::MAX as u64, #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "refuses nothing itself: passes Rust's slice-length bound (isize::MAX bytes) to the Wasm solve's boundary check (engine/nd/src/boundary.rs); a soundness rule for any slice, not a policy cap"
  }
 }

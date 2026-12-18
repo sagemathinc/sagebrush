@@ -558,6 +558,15 @@ try {
   await ev("(window.view = mountHostFiles(document.getElementById('box'), async () => { opens++; return { call: (v, p) => __call(v, p), close: () => { nClosed++; } }; }), 1)");
   await until(() => ev("rows().includes('/big.py')"));
 
+  // the heading names the machine, and follows its name once verified after the pane opened (retitle)
+  await ev("view.destroy()");
+  await ev("(window.machineName = '', window.view = mountHostFiles(document.getElementById('box'), async () => { opens++; return { call: (v, p) => __call(v, p), close: () => { nClosed++; } }; }, () => machineName), 1)");
+  await until(() => ev("rows().includes('/big.py')"));
+  const titleBefore = await ev("document.querySelector('.hf-head .hf-title')?.textContent");
+  await ev("(machineName = 'planb', view.retitle(), 1)");
+  const titleAfter = await ev("document.querySelector('.hf-head .hf-title')?.textContent");
+  check(titleBefore === "Files on this host" && titleAfter === "Files on planb", "the heading: 'this host' until the machine's name is known, then its name, at once: " + JSON.stringify([titleBefore, titleAfter]));
+
   // destroy closes the stream it opened
   const c0 = await ev("nClosed");
   await ev("view.destroy()");

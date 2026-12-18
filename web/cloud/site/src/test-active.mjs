@@ -39,7 +39,7 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
 // (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
 // route table they read)
-const EXTRA = ["cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts"];
+const EXTRA = ["cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts"];
 function build(subs = []) {
   const dir = mkdtempSync(join(tmpdir(), "sb-active-"));
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
