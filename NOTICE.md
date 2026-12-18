@@ -76,7 +76,7 @@ Copyright (c) 2001 Python Software Foundation. See
 - `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
   `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
 - `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C
-  module (`Modules/blake2module.c`); the algorithm is RFC 7693's.
+  module (`Modules/blake2module.c`); the algorithm is RFC 7693's. `lib/_blake2.py`: that module's names.
 - `lib/_pytime.py`: CPython 3.14's `time` module, a C module there
   (`Modules/timemodule.c` and the struct sequence of `Objects/structseq.c`:
   `struct_time`, `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
@@ -233,12 +233,16 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 `polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
 `numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
-`numpy/lib/_type_check_impl.py`; `r_` and `c_`, NumPy's `AxisConcatenator`, from
-`numpy/lib/_index_tricks_impl.py`, their complex-step points as `linspace` computes them
+`numpy/lib/_type_check_impl.py`; `mgrid` and `ogrid` from NumPy's `nd_grid`,
+and `r_` and `c_` from its `AxisConcatenator`, both in
+`numpy/lib/_index_tricks_impl.py`, the complex-step points of `r_` and `c_`
+as `linspace` computes them
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
-`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
+`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
+(`numpy/_core/src/umath/scalarmath.c.src`), and quotient, `cdiv32`, from its `CFLOAT` divide loop in
+`numpy/_core/src/umath/` (Smith's division); the complex reciprocal,
 `crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
 `numpy/_core/src/multiarray/number.c`; `arange`'s length and values, from
@@ -262,6 +266,17 @@ exactly. NumPy's random module is dual licensed by its authors under the
 University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
 Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
+
+`src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
+float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
+coefficients from `numpy/_core/src/umath/npy_simd_data.h`, step for step, so that float32 logs round
+as NumPy's.
+
+`lib/_scipy_stats_py.py`'s `_partition` and `_introselect` (the trimmed
+mean of `levene` and `fligner`) port `np.partition`'s selection with several
+kth, `introselect_` with its median-of-3 and median-of-medians pivots, from
+`numpy/_core/src/npysort/selection.cpp`, step for step, so that the
+elements are left in NumPy's order.
 
 ```
 Copyright (c) 2005-2025, NumPy Developers.
@@ -345,7 +360,9 @@ its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
-`trapezoid`, `cumulative_trapezoid` and `simpson`.
+`trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
+is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
+TypeScript, statement by statement, which `ode` runs by default.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
@@ -364,8 +381,26 @@ take precedence where SciPy's wrapper differs.
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
-resolution, poles and domains follow SciPy's behaviour. Two of its
+resolution, poles and domains follow SciPy's behaviour. Three of its
 functions are ported from xsf, SciPy's special-function library (below).
+
+`lib/_scipy_stats_py.py` follows SciPy 1.18's `scipy/stats`: the formulas
+and argument handling of its statistics functions (`_stats_py.py` and
+`_morestats.py`). `levene`, `bartlett` and `fligner` are ported step for
+step from `_morestats.py`, with `trim_mean` from `_stats_py.py`, under a
+port of the `_axis_nan_policy` decorator (`_axis_nan_policy.py`: sample
+promotion, `axis` as an int, a tuple or None, `nan_policy`, empty samples
+and `keepdims`). `fisher_exact` for 2x2 tables is ported from `_stats_py.py`,
+with its binary search from `_binomtest.py`. The hypergeometric distribution
+it uses is ported from Boost (below). `skew`, `kurtosis`, `sem`, `iqr`,
+`zscore` (with `_xp_mean`, `_xp_var`, `_demean` and `_moment`), `rankdata`,
+`pearsonr` (with its Fisher confidence interval), `spearmanr`, `kendalltau`
+(with `_kendall_dis` from `_stats.pyx`) and `linregress` are ported step for
+step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
+paired samples, `too_small` and its NaN-propagation override); `iqr`'s
+quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
+`kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -715,11 +750,14 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 ```
 
-### mpmath's mpf_mod (BSD 3-Clause), in lib/sympy
+### mpmath's mpf_mod and from_man_exp (BSD 3-Clause), in lib/sympy and src/runtime/mpcore.ts
 
 `lib/sympy`'s `%` of a Float below the normal range follows mpmath 1.3.0's `mpf_mod` (`mpmath/libmp/libmpf.py`), as
 SymPy uses it: the floor remainder of the exact values, rounded to 53 bits, and a positive dividend below 1/2 modulo an
 integer 0 left as it is.
+`src/runtime/mpcore.ts`'s `mpzOf` reads `from_man_exp`'s mantissa as mpmath 1.3.0's `MPZ(man)` does
+(`mpmath/libmp/libmpf.py`), and the overlay of `packages/pypi-mpmath` keeps mpmath's own cutoffs and
+conversions (see mpmath 1.3.0 below).
 
 ```
 Copyright (c) 2005-2021 Fredrik Johansson and mpmath contributors
@@ -753,10 +791,11 @@ DAMAGE.
 
 ### xsf (BSD 3-Clause, SciPy's special-function library)
 
-`lib/scipy/special.py` ports two functions of xsf
+`lib/scipy/special.py` ports three functions of xsf
 (github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
-(`include/xsf/binom.h`) and the integer-degree Legendre polynomial,
-`eval_legendre_l` (`include/xsf/orthogonal_eval.h`).
+(`include/xsf/binom.h`), the integer-degree Legendre polynomial,
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), and Cephes's `ndtri`
+with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
 
 `lib/_special_ibeta.py` (the incomplete beta function, its inverse and the
 incomplete gamma function's inverse): its power series and its two continued
@@ -799,6 +838,41 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Boost.Math (Boost Software License 1.0, as SciPy carries it)
+
+`lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
+`_hg_cdf`, for `fisher_exact`) port Boost.Math's
+`boost/math/distributions/detail/hypergeometric_pdf.hpp` (the factorial
+and prime-power evaluations) and `hypergeometric_cdf.hpp`, as SciPy 1.18.1
+carries them in `subprojects/boost_math`. Copyright 2008 Gautam Sewani and
+John Maddock.
+
+```
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 ### matplotlib (matplotlib License, PSF-based)
@@ -949,7 +1023,10 @@ is ported from its `_plotly_utils/basevalidators.py` (the number, boolean, strin
 color, data array and compound validators, their messages and the named colors) and
 `_plotly_utils/utils.py` (`levenshtein`, `find_closest_string`). The changes made: only the properties
 of a scatter3d trace that Sagebrush's plotly draws have validators, and per-point arrays are refused.
-The property names listed are plotly 7.1.0's.
+The property names listed are plotly 7.1.0's. `lib/plotly/_template_plotly.py` is plotly.py 7.1.0's default template
+(`plotly/package_data/templates/plotly.json`) as a Python literal, and `lib/plotly/io/__init__.py`'s `to_json` and
+`write_json` are ported from its `plotly/io/_json.py` (`to_json`, `to_json_plotly`, `write_json`, `_safe`): the json
+engine's output, compact or indented by 2, with `<`, `>` and `/` escaped.
 
 ```
 MIT License

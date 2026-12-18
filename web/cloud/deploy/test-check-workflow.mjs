@@ -84,6 +84,24 @@ test("the tick (cloud-dev-tick.yml, #5685): one job, actions: write only, no act
   tickRefuses(t1("--ref master", "--ref ${{ github.event.ref }}"), /the dispatch isn't exactly once|an event or input expression/);
   tickRefuses(t1("cloud-dev.yml --repo", "cloud-prod.yml --repo"), /the dispatch isn't exactly once/);
   tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          ${TICK_DISPATCH}\n`), /the dispatch isn't exactly once/);
+  // (nothing after the dispatch: a line appended to its script stays in the block scalar and sets the step's status,
+  // with or without a final newline, after a blank or whitespace line, or as a step of its own (#5843))
+  assert.ok(tick.endsWith(`          ${TICK_DISPATCH}\n`), "the dispatch is the tick's last line");
+  for (const tail of ["          false", "          false\n", "  \n          false\n", "\n          false\n", "          exit 1\n", "      - run: false\n", "        continue-on-error: true\n"]) tickRefuses(tick + tail, /something after the dispatch/);
+  // (U+00A0 is no blank to the shell: a line of it, or led by it before a #, is a command (exit 127), and after the
+  // dispatch an argument of it; an expression in a comment is substituted before the shell runs, and a value with a
+  // newline ends the comment's line)
+  for (const tail of ["           \n", "          # x\n"]) tickRefuses(tick + tail, /something after the dispatch/);
+  tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH} \n`), /the dispatch isn't exactly once/);
+  tickRefuses(tick + `          # debug \${{ toJSON(fromJSON('{"example":true}')) }}\n`, /an expression in a run: script/);
+  tickRefuses(t1("          set -euo pipefail\n", "          set -euo pipefail # ${{ toJSON(github) }}\n"), /an expression in a run: script/);
+  // (still clean: a YAML comment outside the script, expression and all (the parser drops it, Actions never sees it),
+  // and CRLF line breaks after or on the dispatch's line (YAML's line break, not content); a U+00A0 line before CRLF
+  // is still a command)
+  for (const tail of ["# The branch context expression is ${{ github.ref }}.\n", "\r\n", "  \r\n"]) assert.deepEqual(checkTick(tick + tail, { enabled: ENABLED }), [], JSON.stringify(tail));
+  assert.deepEqual(checkTick(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\r\n`), { enabled: ENABLED }), []);
+  tickRefuses(tick + "          \u00a0\r\n", /something after the dispatch/);
+  for (const tail of ["\n", "  \n", "\t\n", "\n          # a comment\n"]) assert.deepEqual(checkTick(tick + tail, { enabled: ENABLED }), [], JSON.stringify(tail));
   tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh run cancel 1\n`), /a gh call besides/);
   tickRefuses(t1(`          ${TICK_DISPATCH}\n`, `          ${TICK_DISPATCH}\n          gh api -X POST repos/x/dispatches\n`), /a gh call besides/);
   tickRefuses(t1("for s in queued in_progress waiting requested pending; do", "for s in in_progress; do"), /doesn't read cloud-dev\.yml's runs in every active status/);

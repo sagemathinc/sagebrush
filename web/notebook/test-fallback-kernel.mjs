@@ -5,13 +5,15 @@
 // cell; a remote interpreter doesn't take a fallback language's cells; the run's options (key, private names, cells
 // above, scoped names) reach the runtime; a restart (history replay) restarts the runtime and makes outputs stale;
 // Stop interrupts with variables kept, skips what was queued, restarts a run that doesn't stop, and ends a cell once;
-// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks.
+// choosing the language starts its runtime; output is capped; R's stale marks survive switching notebooks; GNU R's Run
+// all stops at a cell that fails.
 // The runtimes themselves (Pyodide, webR, from their CDNs): web/fallback/test-fallback-runtimes.mjs.
 //   CHROME=google-chrome bun web/notebook/test-fallback-kernel.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { devtoolsPort } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname, web = join(here, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,9 +37,8 @@ try {
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".css") ? "text/css" : "text/javascript" } }) : new Response(null, { status: 404 });
   } });
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
-  let port;
-  for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  if (!port) throw new Error("no DevTools port");
+  // (Chrome's port through devtoolsPort, which waits while the file is missing or empty, #13262)
+  const port = await devtoolsPort(profile, undefined, { child: chrome });
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await Promise.race([new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }), sleep(5000).then(() => { throw new Error("DevTools socket timeout"); })]);
@@ -54,6 +55,22 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  await ev("prepareTabs()");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  const cold = await ev("cold()");
+  check(J(cold) === J(["my_lo    ", 0]), "Tab before a run indents without starting a runtime", cold);
+  const tabs = await ev("tabs()");
+  check(tabs.name === "first\nmy_long_name", "Tab sends only the current line and inserts its match", tabs);
+  check(tabs.empty === "unknown", "a capable completer with no match leaves the input alone", tabs);
+  check(tabs.error === "error    " && tabs.timeout === "timeout    " && tabs.rejected === "reject    ", "failed, timed out and rejected questions indent", tabs);
+  check(tabs.changed === "changed", "a stale timeout never indents edited text", tabs);
+  check(tabs.busy === "my_lo    " && J(tabs.lines.slice(0, 4)) === J(["my_lo", "unknown", "timeout", "error"]), "a busy runtime is never asked", tabs);
+  check(tabs.pair === "pair", "a common prefix never ends in half a character (a surrogate pair kept whole)", J(tabs.pair));
+  check(tabs.wide === "wide_", "Tab inserts the common prefix of every match, not only of those listed (500 at most)", tabs.wide);
+  const tq = tabs.queue;
+  check(J(tq.second) === "{}" && tq.secondMs < 50 && J(tq.third) === "{}" && J(tq.fourth?.matches) === J(["my_long_name"]) && tq.firstTab === "timeout    " && J(tabs.lines.slice(4)) === J(["timeout", "my_lo", "wide", "pair"]), "a question while another is in the runtime (past its deadline too) is declined at once, never queued", tq);
+  check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
+  check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
@@ -62,6 +79,13 @@ try {
   const e = r?.errors;
   check(e?.failed === "failed" && e?.ok === "ok" && /ValueError/.test(e?.text), "errors: a run that raises fails its cell (not only stderr); one that succeeds is ok", e);
   check(e?.r === "failed", "…in R (GNU R) too", e);
+  check(J(e?.rMark) === "[true,true]" && J(e?.pyMark) === "[false,false]", "…GNU R's raised cell marked failed, its class and its metadata (sagebrush.failed); CPython's not so", e);
+  check(J(e?.rStopped) === "[false,false]", "…a GNU R run that is interrupted isn't marked failed", e);
+  const gr = r?.gnurRunAll;
+  check(J(gr?.staleKept) === J(["1", true, "stale"]), "…and a skipped cell below cells that ran again keeps its output, marked stale", gr);
+  const gq = r?.gnurQueued;
+  check(gq?.lang === "7" && /NameError/.test(gq?.inB) && gq?.inA === "42" && gq?.edited === "2" && J(gq?.blankTyped) === J(["[ ]", "7"]), "GNU R's Run all runs what it queued: in R though the page switched to Python, in its own notebook's runtime though another notebook was opened, as written though edited meanwhile, a blank cell typed into meanwhile not run", gq);
+  check(J(gr?.before) === J(["[2]1", "[3]1"]) && J(gr?.after) === J(gr?.before) && gr?.first === "failed", "GNU R's Run all stops at a cell that fails: the cells after it keep their outputs and counts", gr);
   check(J(r?.streams) === J(["prefix", "suffix"]), "streams: a partial line stays in its own run's cell", r?.streams);
   const m = r?.remote;
   check(m?.out === "7" && J(m?.inner) === J([]) && m?.state === "ok", "routing: with a remote interpreter selected, a fallback language's cells run in the browser's runtime, never sent to the remote one", m);
@@ -90,7 +114,10 @@ try {
   const page = readFileSync(join(web, "index.html"), "utf8");
   const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
   check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
-  check(/const makeFallback = \(\) => new FallbackKernel\(/.test(page) && /routeFallback\(k, makeFallback\)/.test(page), "the page: every interpreter given to the notebook is routed, each with a new fallback kernel");
+  const router = readFileSync(join(here, "fallback-kernel.js"), "utf8");
+  check(/nb\.setKernel = \(k, o\) => set\.call\(nb, routeNotebookKernel\(k, kernel, fallbackStores\), o\)/.test(page) &&
+    /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
+    "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
   check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
