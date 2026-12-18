@@ -136,6 +136,8 @@ for (const [name, body] of Object.entries(CASES)) {
   check(!ens.problems.length, "\\mbox{for \\ensuremath{x^2}}: the formula in the text drawn", kinds(ens));
   const tl = doc(TIKZ_LABEL);
   check(!tl.needMath && !tl.problems.length && /tikz/.test(html(tl)) && !/placeholder/.test(html(tl)), "with the fix-ups, a TikZ node's \\mathds{1}: drawn, nothing said", { need: tl.needMath, p: kinds(tl) });
+  const still = doc("\\begin{tikzpicture}\\node at (0,0) {$\\nosuchcommandxyz$};\\end{tikzpicture}");
+  check(!still.needMath && still.problems.filter((p) => p.kind === "not-rendered").length === 1 && /placeholder">\[tikzpicture: /.test(html(still)), "with the fix-ups, a TikZ node KaTeX still can't typeset: said once, a placeholder, and the fix-ups not asked for again", { need: still.needMath, p: kinds(still) });
   const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
   check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
   // (Codex on #18087, round 2: an \ensuremath in nested text commands, fixed once; a [ after a \cmidrule is the row's)

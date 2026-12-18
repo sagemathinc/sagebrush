@@ -5,7 +5,8 @@
 // case runs a fresh copy of the bundled worker in a folder of its own, its message handler called as the page calls
 // it; a chunk can be replaced by one whose import fails, as a 404 does:
 // - TikZ's problems are named through the chunk's boundary: a node's text width, an empty picture, an axis, a node's
-//   text KaTeX can't typeset (render.mjs's error, thrown from the main bundle into the chunk's drawing);
+//   text KaTeX can't typeset (render.mjs's error, thrown from the main bundle into the chunk's drawing; it asks for the
+//   math fix-ups' chunk, bundled here too, and one that still fails with them is said once, not asked for again: #18158);
 // - a picture a PythonTeX result makes is drawn by the first response (the figures' chunk after PythonTeX's pass);
 // - a chunk that failed keeps its notice and problem when another chunk's load renders again: beamer's under the
 //   figures', the figures' under PythonTeX's.
@@ -26,7 +27,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/mathfix.mjs", "sagebrush-latex-math.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -39,7 +40,7 @@ try {
   let n = 0;
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-math.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
     }
     const out = [];
@@ -66,7 +67,7 @@ try {
     for (const [name, body, why] of cases) {
       const rep = await ask({ text: doc("A " + body + " B", B) });
       const h = html(rep), ps = probs(rep).filter((p) => p.kind === "not-rendered" && /^tikzpicture/.test(p.name));
-      check("bundled-named-" + name, rep?.ok && ps.length === 1 && why.test(ps[0].name) && /class="placeholder">\[tikzpicture: /.test(h) && !/rendering failed|renderErrors/.test(h) && !rep.stats?.renderErrors, { problems: probs(rep), renderErrors: rep?.stats?.renderErrors, h: h.slice(0, 300) });
+      check("bundled-named-" + name, rep?.ok && ps.length === 1 && why.test(ps[0].name) && /class="placeholder">\[tikzpicture: /.test(h) && !/rendering failed|renderErrors|could not be loaded/.test(h) && !rep.stats?.renderErrors && !probs(rep).some((p) => p.kind === "mathfix"), { problems: probs(rep), renderErrors: rep?.stats?.renderErrors, h: h.slice(0, 300) });
     }
     const ok = await ask({ text: doc(pic("\\draw (0,0) -- (1,1);"), B) });
     check("bundled-drawn", ok?.ok && /class="tikz"/.test(html(ok)) && !probs(ok).some((p) => /tikz|figures/.test(p.kind + p.name)), probs(ok));
