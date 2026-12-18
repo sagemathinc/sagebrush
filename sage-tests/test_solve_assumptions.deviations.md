@@ -116,7 +116,7 @@ A condition that can't be decided stays on the root, exactly: a branch condition
 - Line 187 (`rfour187`), `assume(x,'real'); solve((abs(a)-a)*sin(x)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == pi*z62, x == r1 if -a + abs(a) == 0 and imag_part(r1) == 0]`.
 - Line 215 (`rfour215`), `assume(x,'real'); assume(a>0); solve(x**a==2,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == 2^(1/a) if (2^(1/a))^a == 2, 0 == x^a - 2]`.
 - Line 228 (`rfour228`), `assume(x,'real'); assume(a<0); solve(x==log(a)-I*pi,x)`: Sage 10.10 `[x == -I*pi + log(a)]`; Sagebrush `[x == log(a) - I*pi if imag_part(log(a) - I*pi) == 0]`.
-- Line 236 (`rfour236`), `assume(x,'real'); assume(a,'real'); solve(SR('x*arg(a)')==1,x)`: Sage 10.10 `[x == (1/arctan2(0, a))]`; Sagebrush `[x == 1/arg(a) if arg(a) != 0]`.
+- Line 236 (`rfour236`), `assume(x,'real'); assume(a,'real'); solve(SR('x*arg(a)')==1,x)`: Sage 10.10 `[x == (1/arctan2(0, a))]`; Sagebrush `[x == (1/arg(a)) if arg(a) != 0]`.
 - Line 244 (`rfour244`), `assume(x>0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z64 if pi*z64 > 0]`.
 - Line 246 (`rfour246`), `assume(x>0); solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[]`; Sagebrush `[{x: pi*z65} if z65 != 2 and pi*z65 > 0]`.
 - Line 249 (`rfour249`), `assume(x>0); solve(exp(x)==1,x)`: Sage 10.10 `[]`; Sagebrush `[x == 2*I*pi*z66 if 2*I*pi*z66 > 0]`.
@@ -136,7 +136,7 @@ A condition that can't be decided stays on the root, exactly: a branch condition
 - Line 306 (`rfour306`), `assume(x>a); solve(x**2==a**2,x)`: Sage 10.10 `[x == -a]`; Sagebrush `[x == -a if -a > a]`.
 - Line 307 (`rfour307`), `assume(x>a); solve(x==1,x)`: Sage 10.10 `[x == 1]`; Sagebrush `[x == 1 if 1 > a]`.
 - Line 313 (`rfour313`), `assume(a,'real'); solve(SR('x*arg(a)')==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if arg(a) == 0]`.
-- Line 319 (`rfour319`), `assume(a,'real'); solve(SR('x*arg(a)')==1,x)`: Sage 10.10 `[x == (1/arctan2(0, a))]`; Sagebrush `[x == 1/arg(a) if arg(a) != 0]`.
+- Line 319 (`rfour319`), `assume(a,'real'); solve(SR('x*arg(a)')==1,x)`: Sage 10.10 `[x == (1/arctan2(0, a))]`; Sagebrush `[x == (1/arg(a)) if arg(a) != 0]`.
 - Line 321 (`rfour321`), `assume(a>0); solve(x**a==2,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == 2^(1/a) if (2^(1/a))^a == 2, 0 == x^a - 2]`.
 - Line 323 (`rfour323`), `assume(x!=pi/2); solve(cos(x)==0,x,solution_dict=True)`: Sage 10.10 `[]`; Sagebrush `[{x: pi*z80 + 1/2*pi} if pi*z80 + 1/2*pi != 1/2*pi]`.
 - Line 324 (`rfour324`), `assume(x!=pi/2); solve(sin(x)==1,x)`: Sage 10.10 `[]`; Sagebrush `[x == 2*pi*z81 + 1/2*pi if 2*pi*z81 + 1/2*pi != 1/2*pi]`.
