@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   RUN: "dist/sagebrush-latex-run.js",
@@ -189,6 +190,9 @@ export const LATEX_LAZY_CAPS = {
   //  50,991 / 19,423: Dec 18, the Codex review's fixes (a TikzError known by its mark across the bundles): 50,927 /
   //  19,359 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 50991, gzip: 19423 },
+  // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
+  //  aastex or elsarticle (Dec 18 2026: 6,178 / 2,487 measured with bun 1.4.4 + 64; lazy: an article never pays for it)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 6242, gzip: 2551 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
