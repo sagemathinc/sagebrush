@@ -6,7 +6,7 @@ it: its own lazy group in the browser (web/lib-chunks.mts)."""
 import builtins as _builtins
 import itertools as _itertools
 
-from numpy import (_LOOP_CMP, _UFuncTypeError, _cast_report, _dtype_of, _f32_cast_flags, _fp_report, _int_out_of_bounds,
+from numpy import (_LOOP_CMP, _UFuncTypeError, _cast_report, _dtype_class, _dtype_of, _f32_cast_flags, _fp_report, _int_out_of_bounds,
                    _narrows, _scalar_cast, _stands_for_c, absolute, array, asarray, bool_, broadcast_shapes,
                    broadcast_to, copysign, equal, errstate, exp2, float16, float32, float64, floor, full, generic,
                    greater, greater_equal, iinfo, inf, isfinite, isinf, isnan, less, less_equal, log2, logical_and,
@@ -36,6 +36,7 @@ def _set_loops(names, nin, codes, out=None, extra=()):
 
 _set_loops("add multiply maximum minimum fmax fmin", 2, "?" + _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX + "O")
 _set_loops("subtract power", 2, _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX + "O")
+_set_loops("float_power", 2, "dgDG")
 _set_loops("true_divide", 2, _LOOP_FLOATS + _LOOP_COMPLEX + "O")
 _set_loops("floor_divide remainder", 2, _LOOP_INTS + _LOOP_FLOATS + "O")
 _set_loops("arctan2 hypot", 2, _LOOP_FLOATS + "O")
@@ -293,6 +294,38 @@ def _loop_checks(op, name, nin, codes, sig, loop, casting, out):
     if oc is not None and not _loop_cast_ok(loop[nin], oc, casting):
         raise _UFuncTypeError("Cannot cast ufunc '%s' output from dtype('%s') to dtype('%s') with casting rule '%s'"
                               % (name, _LOOP_NAMES[loop[nin]], _LOOP_NAMES[oc], casting))
+
+
+def _default_loop(op, name, args, uniform=False):
+    """The loop NumPy selects for a binary call of only its operands (no dtype=, signature= or out=), as type codes,
+    the inputs then the output; None where an operand has no numeric dtype (object, string). A Python scalar is weak
+    (NEP 50): beside an operand of its kind or a higher one it takes that operand's type (an int an int8 array's
+    int8), beside a lower one (an int beside a bool array, a float beside an int array) its default dtype, int64,
+    float64 or complex128, as two Python scalars do. The loop is the first to which every operand casts safely; or,
+    uniform (gcd's and lcm's), the loop of the type the operands promote to, as np.result_type promotes them, so
+    two bools have none. NumPy's TypeError (uniform: its UFuncTypeError naming the operands' DTypes) where there is
+    no loop (#14616, #14617)"""
+    codes = [_operand_code(x, 2) for x in args]
+    if None in codes:
+        return None
+    if uniform:
+        p = _loop_promote_operands(codes[0], codes[1])
+        loop = next((t for t in _LOOPS[op] if p is not None and t == p * 3), None)
+        if loop is None:
+            names = ["<class 'numpy.dtypes.%s'>" % {"pyb": "BoolDType", "pyi": "_PyLongDType", "pyf": "_PyFloatDType",
+                                                    "pyc": "_PyComplexDType"}[c] if c in _WEAK_TO else
+                     _dtype_class(_LOOP_NAMES[c]) for c in codes]
+            raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
+                                  % (name, ", ".join(names)))
+        return loop
+    strong = [c for c in codes if c not in _WEAK_TO]
+    codes = [c if c not in _WEAK_TO or _builtins.any(_LOOP_KIND[s] in _WEAK_TO[c] for s in strong) else _WEAK_DEFAULT[c]
+             for c in codes]
+    loop = next((t for t in _LOOPS[op] if _builtins.all(_loop_safe(c, t[i]) for i, c in enumerate(codes))), None)
+    if loop is None:
+        raise TypeError("ufunc '%s' not supported for the input types, and the inputs could not be safely coerced to any "
+                        "supported types according to the casting rule ''safe''" % name)
+    return loop
 
 
 def _round_half(a):

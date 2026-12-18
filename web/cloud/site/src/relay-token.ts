@@ -2,8 +2,8 @@
 // the allow-listed Wisp relay that gives Linux in a browser tab (unkernel) its network, so that Claude in the tab can
 // reach Anthropic (design/agent-in-tab.md in core). The relay accepts a connection only with one of these tokens.
 //
-// Who gets one: a POST with exactly this site's own Origin (and Sec-Fetch-Site same-origin where the browser sends
-// it), with a signed-in WorkOS session (core's sessionOf) whose identity has a VERIFIED email in RELAY_EMAIL_DOMAIN
+// Who gets one: a POST from this site or the configured Linux origin, with a signed-in WorkOS session
+// (core's sessionOf) whose identity has a VERIFIED email in RELAY_EMAIL_DOMAIN
 // (a reviewed domain in web/cloud/site/cloudflare.config.ts, not a secret). The email is the one core keeps on the session's
 // identity (identities.email): WorkOS's own server-side answer, set only when WorkOS says it's verified, lowercased,
 // and cleared by a refresh that no longer says so. A session with no such email (a DEV test sign-in) gets none.
@@ -17,17 +17,20 @@
 // Nothing is logged. The answer is never cached.
 
 import type { Ctx, ShareEnv } from "../../share/server.ts";
+import { assetKey, MAX_AGE, ticket } from "../../linux/src/ticket.ts";
 
 export interface RelayTokenEnv extends ShareEnv {
   /** base64 of the relay's HMAC key (32 bytes or more); a secret */
   RELAY_HMAC?: string;
   /** the email domain whose verified addresses may have a token, e.g. "example.com" (exactly that host, no subdomains) */
   RELAY_EMAIL_DOMAIN?: string;
+  LINUX_ORIGIN?: string;
+  LINUX_ASSET_HMAC?: string;
 }
 
 const PATH = "/api/relay/token";
 /** a token's life: 10 minutes (the relay's own ceiling is 15) */
-export const TTL_S = 600;
+export const TTL_S = MAX_AGE;
 const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 
 type Who = { id: string; session: string } | null;
@@ -62,12 +65,12 @@ export async function mint(key: Uint8Array, account: string, nowS: number): Prom
   return { token: `${account}.${expires}.${b64url}`, expires };
 }
 
-/** The relay's origin, as the page connects to it: in the token's answer, and in /linux/'s connect-src (./linux.ts). */
+/** The relay's origin, as the page connects to it: in the token's answer, and in /linux/'s connect-src. */
 export const RELAY = "wss://relay-dev.sagebrush.cloud";
 
 /**
  * Who may use the relay: the account, or the status that refuses this request (401 not signed in; 403 no verified
- * address at the domain; 503 a malformed domain setting). The gate of both the token route and /linux/ (./linux.ts).
+ * address at the domain; 503 a malformed domain setting).
  */
 export async function relayAccess(req: Request, env: RelayTokenEnv, ctx?: Ctx, deps: { sessionOf?: SessionOf; emailOf?: EmailOf } = {}): Promise<{ id: string } | 401 | 403 | 503> {
   const sessionOf = deps.sessionOf ?? ((await import("../../share/server.ts")).sessionOf as SessionOf);
@@ -88,21 +91,34 @@ export async function handleRelayToken(req: Request, env: RelayTokenEnv, ctx?: C
   const url = new URL(req.url);
   if (url.pathname !== PATH) return null;
   if (!env.RELAY_HMAC || !env.RELAY_EMAIL_DOMAIN) return null;
-  if (req.method !== "POST") return no(405, { allow: "POST" });
-  // (from this site's own pages only: the Origin, and the browser's own word for it where it sends one)
-  if (req.headers.get("origin") !== url.origin) return no(403);
+  const origin = req.headers.get("origin");
+  const linux = !!env.LINUX_ORIGIN && origin === env.LINUX_ORIGIN;
+  const cors: Record<string, string> = linux ? {
+    "access-control-allow-origin": origin,
+    "access-control-allow-credentials": "true",
+    vary: "Origin",
+  } : {};
+  if (req.method === "OPTIONS") {
+    return linux ? no(204, { ...cors, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" }) : no(403);
+  }
+  if (req.method !== "POST") return no(405, { ...cors, allow: "POST" });
+  if (!linux && origin !== url.origin) return no(403);
   const site = req.headers.get("sec-fetch-site");
-  if (site !== null && site !== "same-origin") return no(403);
+  if (site !== null && site !== (linux ? "same-site" : "same-origin")) return no(403, cors);
+  const passKey = linux ? await assetKey(env.LINUX_ASSET_HMAC) : null;
+  if (linux && !passKey) return no(503, cors);
   const who = await relayAccess(req, env, ctx, deps);
-  if (typeof who === "number") return no(who);
+  if (typeof who === "number") return no(who, cors);
+  if (linux && who.id === "proto") return no(403, cors);
   let key: Uint8Array;
   try {
     key = Uint8Array.from(atob(env.RELAY_HMAC.trim()), (c) => c.charCodeAt(0));
   } catch {
-    return no(503);
+    return no(503, cors);
   }
-  if (key.length < 32) return no(503);
+  if (key.length < 32) return no(503, cors);
   const nowS = deps.nowS?.() ?? Math.floor(Date.now() / 1000);
   const { token, expires } = await mint(key, who.id, nowS);
-  return Response.json({ token, expires, relay: `${RELAY}/` }, { headers: { "cache-control": "no-store" } });
+  const pass = passKey ? await ticket(passKey, "linux-pass-v1", who.id, expires) : undefined;
+  return Response.json({ token, expires, relay: `${RELAY}/`, pass }, { headers: { "cache-control": "no-store", ...cors } });
 }
