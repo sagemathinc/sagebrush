@@ -15,7 +15,7 @@
 // pins has one.
 //   pinsStateAt(git, rev) -> { state: "current" | "pending", reason? }
 //   git: { show(rev, path) (throws when absent), revParse(spec) ("-" when absent),
-//          ruleBlob() (this checkout's scripts/wasm-modules.mjs blob id, or null), coreSource(rev) (64 hex, or null) }
+//          ruleBlob() (this checkout's scripts/wasm-modules.mjs blob id, or null), coreSource(rev, pinsText) ({ state, source, unpinned }, or null) }
 import { createHash } from "node:crypto";
 
 const TAG = "wasm-source v1";
@@ -37,13 +37,16 @@ export function sourcePathsOf(text) {
 }
 
 // The source at rev as core's rule there has it: { source } or { reason }.
-export function sourceAt(git, rev) {
-  // (core's own code, when the commit's rule is this checkout's: exact by construction)
+export function sourceAt(git, rev, pinsText = "") {
+  // (core's own code, when the commit's rule is this checkout's: exact by construction; it also says whether the
+  //  commit's pins name every module of its MODULES, core's rule since #16163: pins omitting one are pending)
   const mine = git.ruleBlob?.() ?? null;
   const theirs = git.revParse(`${rev}:scripts/wasm-modules.mjs`);
   if (mine && theirs === mine) {
-    const s = git.coreSource?.(rev) ?? null;
-    return typeof s === "string" && /^[0-9a-f]{64}$/.test(s) ? { source: s } : { reason: "core's own sourceOf gave no source for it" };
+    const r = git.coreSource?.(rev, pinsText) ?? null;
+    if (!r) return { reason: "core's own pinsState gave no answer for it (its pins refused by core's parser, or no source)" };
+    // (core's own state is the answer, with the source for the reason: every rule core has holds here too)
+    return { source: r.source, state: r.state, unpinned: r.unpinned };
   }
   let rule;
   try {
@@ -76,9 +79,15 @@ export function pinsStateAt(git, rev) {
     return { state: "pending", reason: `wasm/pins.json isn't JSON: ${e.message}` };
   }
   if (typeof recorded !== "string" || !/^[0-9a-f]{64}$/.test(recorded)) return { state: "pending", reason: "wasm/pins.json records no source" };
-  const at = sourceAt(git, rev);
+  const at = sourceAt(git, rev, pinsText);
   if (!at.source) return { state: "pending", reason: at.reason };
   const source = at.source;
+  // (core's own verdict, where core computed it: "current" only when core says so (#16163's rule among them))
+  if (at.state) {
+    if (at.state === "current" && source === recorded) return { state: "current" };
+    if (at.unpinned?.length) return { state: "pending", reason: `its wasm/pins.json omits ${at.unpinned.join(", ")} (a module new in core's MODULES): master's pin is pending` };
+    if (source === recorded) return { state: "pending", reason: "core's own pinsState says pending for it" };
+  }
   return source === recorded
     ? { state: "current" }
     : { state: "pending", reason: `its wasm/pins.json records another source's build (${recorded.slice(0, 12)}, not ${source.slice(0, 12)}): master's pin is pending` };

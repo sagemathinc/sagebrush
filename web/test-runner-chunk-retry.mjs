@@ -75,7 +75,7 @@ try {
   at = "Sage, its first two source requests answered 503";
   await ev("(() => { window.confirm = () => true; const m = document.querySelector('#mode'); m.value = 'sage'; m.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()");
   await ev(`(() => { const c = [...document.querySelectorAll('.cell')].at(-1); const ta = c.querySelector('textarea'); ta.value = 'factor(2^32 + 1)'; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); return 1; })()`);
-  const settled = `(() => { const c = ${last}; return !!c && !c.classList.contains('running') && !c.classList.contains('queued') && /\\[(\\d+|!)\\]/.test(c.querySelector('.n').textContent); })()`;
+  const settled = `(() => { const c = ${last}; return !!c && !c.classList.contains('running') && !c.classList.contains('queued') && !!c.querySelector('.out').textContent; })()`;
   ok(await until(settled, 90000), "the run ends");
   const out = ((await ev(`${last}.querySelector('.out').textContent`, 5000)) ?? "").trim();
   ok(out === "641 * 6700417", `the Sage cell runs despite two 503s: ${JSON.stringify(out.slice(0, 300))}`);

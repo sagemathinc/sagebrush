@@ -135,7 +135,7 @@ class Patch:
         if isinstance(e, str) and re.fullmatch(r"C[0-9]+", e):
             e = to_rgba(e)
         elif e is not None and not isinstance(e, str):
-            e = tuple(e.tolist() if hasattr(e, "tolist") else e)
+            e = _frozen_color(e)
         self._edge_rc = e
 
     def _lw_rc_now(self):
@@ -624,6 +624,24 @@ def _patch_dashes(ls, lw):
     return ",".join(("%.2f" % (float(v) * float(lw) * PT)).rstrip("0").rstrip(".") for v in seq)
 
 
+def _frozen_color(c):
+    """A color sequence as matplotlib keeps it once set: copied whole, so a list it was made from (a (color, alpha)
+    pair's color too) changing after doesn't change it; a one-row array (rcParams' [[r, g, b]]) as its row."""
+    if hasattr(c, "tolist"):
+        c = c.tolist()
+    c = tuple(_frozen_color(x) if isinstance(x, (list, tuple)) or hasattr(x, "tolist") and not isinstance(x, str)
+              and getattr(x, "ndim", 0) else x for x in c)
+    if len(c) == 1 and isinstance(c[0], tuple) and len(c[0]) in (3, 4):
+        c = c[0]
+    # (a (color, alpha) pair's 'C<n>' read now, from the color cycle in force as the patch is made, as matplotlib
+    # resolves it then; its alpha kept apart)
+    import re
+    if len(c) == 2 and isinstance(c[0], str) and re.fullmatch(r"C[0-9]+", c[0]):
+        from matplotlib.colors import to_rgba
+        c = (to_rgba(c[0]), c[1])
+    return c
+
+
 def _plain_color(c):
     """A patch's stored color as annotate's arrowprops take it: a string, or an RGB(A) tuple of floats; None as is."""
     if c is None or isinstance(c, str):
@@ -771,6 +789,8 @@ class FancyArrowPatch(Patch):
     mutation_scale points across (matplotlib._annotations, annotate's arrows); its styles, colors, width, linestyle,
     visibility and clipping as matplotlib's, changes after it is added drawn. zorder 1 unless given."""
 
+    _edge_default = True  # (no edge given: rcParams' patch.edgecolor, black by default, filled or not, as matplotlib's)
+
     def __init__(self, posA=None, posB=None, *, path=None, arrowstyle="simple", connectionstyle="arc3", patchA=None,
                  patchB=None, shrinkA=2.0, shrinkB=2.0, mutation_scale=1.0, mutation_aspect=1.0, zorder=None, **kw):
         if path is not None or posA is None or posB is None:
@@ -800,8 +820,6 @@ class FancyArrowPatch(Patch):
         super().__init__(**kw)
         if color is not None:
             self._face = self._edge = _rgba_now(color)
-        if self._edge is None:
-            self._edge = "black"  # (a FancyArrowPatch's edge, black, as matplotlib's patch.edgecolor)
         if self._face is None:
             self._face = rcParams_get("patch.facecolor", "C0")  # (rcParams', 'C0' read now from the cycle)
         self._face, self._edge = _rgba_now(self._face), _rgba_now(self._edge)
@@ -843,6 +861,7 @@ class FancyArrowPatch(Patch):
 
     def set_color(self, c):
         self._face = self._edge = _rgba_now(c)
+        self._edge_rc_now()  # (set_color(None): the default edge as rcParams has it now, as matplotlib's)
         self._restyle()
 
     def set_linestyle(self, ls):
@@ -876,7 +895,16 @@ class FancyArrowPatch(Patch):
     def _arrowprops(self):
         props = {"arrowstyle": self._arrowstyle._spec, "connectionstyle": self._cs._spec, "shrinkA": self._shrink[0],
                  "shrinkB": self._shrink[1], "mutation_scale": float(self._ms)}
-        face, edge = _plain_color(self._face), _plain_color(self._edge)
+        face = _plain_color(self._face)
+        if self._edge is not None:
+            edge = _plain_color(self._edge)
+        elif self._lw == 0:
+            edge = "none"  # (no stroke drawn: the default is never read, as matplotlib draws none)
+        else:
+            # (no edge given: what get_edgecolor reads, rcParams' patch.edgecolor as it was when the edge, fill or
+            # alpha was last set, the patch's alpha over it; a transparent one ('none') drawn as none, #17541)
+            rgba = self.get_edgecolor()
+            edge = "none" if rgba[3] == 0 else _plain_color(rgba)
         if face is not None:
             props["facecolor"] = face
         if edge is not None:
