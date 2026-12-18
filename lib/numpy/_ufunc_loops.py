@@ -56,6 +56,8 @@ _set_loops("isnan isinf isfinite", 1, "?" + _LOOP_INTS + _LOOP_FLOATS + _LOOP_CO
 _set_loops("signbit", 1, _LOOP_FLOATS, "?")
 _set_loops("logical_not", 1, "?" + _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX, "?", ["OO"])
 _set_loops("invert", 1, "?" + _LOOP_INTS + "O")
+_set_loops("heaviside", 2, "efdg")
+_set_loops("gcd lcm", 2, _LOOP_INTS + "O")
 
 _LOOP_NAMES = {"?": "bool", "b": "int8", "B": "uint8", "h": "int16", "H": "uint16", "i": "int32", "I": "uint32",
                "l": "int64", "L": "uint64", "q": "int64", "Q": "uint64", "e": "float16", "f": "float32", "d": "float64", "g": "float128",

@@ -189,7 +189,9 @@ export const LATEX_LAZY_CAPS = {
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
   //  50,991 / 19,423: Dec 18, the Codex review's fixes (a TikzError known by its mark across the bundles): 50,927 /
   //  19,359 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 50991, gzip: 19423 },
+  //  51,032 / 19,406: Dec 18, \par skipped in a picture (50,968 / 19,342 as CI's web-artifacts measures it + 64)
+  //  51,514 / 19,602: Dec 18, use as bounding box (51,450 / 19,538 as CI's web-artifacts measures it + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 51514, gzip: 19602 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
