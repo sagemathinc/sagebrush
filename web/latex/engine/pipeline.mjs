@@ -41,6 +41,13 @@ export function declaresBeamer(text) {
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
+/** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every other chunk. */
+export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
+// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+//  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
+//  one render. A cheap look, not a parse: a match in a comment only fetches it early)
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|toprule|midrule|bottomrule)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 async function withChunk(r, what, kind, load, again) {
@@ -130,7 +137,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needMath: !!out.needMath, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

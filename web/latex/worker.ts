@@ -7,8 +7,8 @@
 //   pos: per group, the source offset where it begins (-1: none known), for keeping source and preview in sync.
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
-import { Engine, withBeamer, withPythontex, installPythontex, once, declaresBeamer } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer } from "./engine/render.mjs";
+import { Engine, withBeamer, withPythontex, withMath, installPythontex, once, declaresBeamer, declaresMath } from "./engine/pipeline.mjs";
+import { setKatex, installBeamer, installMathfix } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
@@ -26,6 +26,9 @@ const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
 //  makes the .bbl from it; a failed fetch leaves the placeholder, as with no .bib)
 const loadBib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-bib.js", self.location.href).href).then((m: any) => m.bblFor));
+// (the math fix-ups, engine/mathfix.mjs: a chunk of its own too, fetched with KaTeX's when the text uses what they are
+//  for (declaresMath), else when a render first has a formula KaTeX failed on or a command it doesn't know (needMath))
+const loadMath = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-math.js", self.location.href).href).then(installMathfix));
 const loadPythontex = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-pythontex.js", self.location.href).href).then(installPythontex));
 
 self.onmessage = async (e: MessageEvent) => {
@@ -34,7 +37,8 @@ self.onmessage = async (e: MessageEvent) => {
   try {
     // (a document that declares beamer: its chunk fetched with KaTeX's, before the first render, so that render is the
     //  only one; a failed fetch is withBeamer's below, the notice)
-    await Promise.all([ready, declaresBeamer(String(m.text ?? "")) && loadBeamer().catch(() => {})]);
+    const t0 = String(m.text ?? "");
+    await Promise.all([ready, declaresBeamer(t0) && loadBeamer().catch(() => {}), declaresMath(t0) && loadMath().catch(() => {})]);
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
     // (run: the page can run the code (its Run button), so a code item not run yet says how: sagetex.mjs RUN_HINT)
@@ -55,6 +59,8 @@ self.onmessage = async (e: MessageEvent) => {
     // (rendered again with beamer's code: the same text, so not expanded again)
     r = await withBeamer(r, loadBeamer, () => eng.update(text, opts));
     if (r.needPy) r = await withPythontex(r, loadPythontex, () => eng.update(text, opts));
+    // (the math fix-ups last: a formula the other chunks' code makes is fixed too)
+    r = await withMath(r, loadMath, () => eng.update(text, opts));
     (self as any).postMessage(Object.assign(echo, previewResult(r, text)));
   } catch (err: any) {
     eng = null;
