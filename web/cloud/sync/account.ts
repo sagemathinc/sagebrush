@@ -18,7 +18,7 @@ import {
 } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, floorResult, isStaleBuild, releaseOf } from "./floors.ts";
 import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, type FenceOut, type SessionIn, type SnapshotOut } from "./doc.ts";
-import { MAX_CK_HOLDS, RESERVE_MS } from "./checkpoint.ts";
+import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { agentOn, allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
@@ -2522,13 +2522,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private ensureCkHolds() {
     this.sql.exec(CK_HOLDS_DDL);
   }
-  /** Tests only: the reserve window (ms) for this object (the deployment's RESERVE_MS otherwise) */
+  /** Tests only: the reserve window (ms) for this object (the deployment's CK_RESERVE_MS otherwise) */
   private testReserve = 0;
   async testReserveMs(a: { ms: number }): Promise<void> {
     if (testMode(this.env)) this.testReserve = a.ms;
   }
   private reserveMs(): number {
-    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : RESERVE_MS;
+    return testMode(this.env) && this.testReserve > 0 ? this.testReserve : CK_RESERVE_MS;
   }
   /** Tests only: a document's snapshot pins, and the account's held bytes (BH-0 r9 §6.4's physical liability) */
   async testCkPins(a: { doc: string }): Promise<{ pins: Row[]; held: number } | null> {
