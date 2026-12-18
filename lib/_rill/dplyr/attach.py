@@ -19,7 +19,7 @@ from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, Sym, lgl
-from ..tibble import index_tbl_df, print_tbl_df
+from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
 from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
@@ -437,6 +437,8 @@ METHODS = {
     "print.tbl_df": print_tbl_df,
     "print.grouped_df": print_tbl_df,
     "[.tbl_df": index_tbl_df,
+    "head.tbl_df": head_tbl_df,
+    "tail.tbl_df": tail_tbl_df,
     "$.rlang_data_pronoun": pronoun_get,
     "[[.rlang_data_pronoun": pronoun_get,
 }
