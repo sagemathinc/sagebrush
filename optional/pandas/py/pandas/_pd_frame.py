@@ -458,7 +458,7 @@ class DataFrame(object):
             labels = [] if columns is None else list(ensure_index(columns).tolist())
             idx = default_index(0) if index is None else ensure_index(index)
             cols = [_missing_column(len(idx), want) for _ in labels]
-            self._pd_init(cols, Index(labels) if columns is not None else _empty_columns(), idx)
+            self._pd_init(cols, ensure_index(columns).copy() if columns is not None else _empty_columns(), idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:
@@ -468,9 +468,10 @@ class DataFrame(object):
             return
         if isinstance(data, Series):
             label = 0 if data.name is None else data.name
-            s = data if index is None else data._pd_reindex(ensure_index(index))
+            idx = data._pd_index if index is None else ensure_index(index)
+            s = data if index is None else aligned(data, idx)
             col = _astype(s._pd_col, want) if want else s._pd_col.copy()
-            self._pd_init([col], Index([label]), s._pd_index.copy())
+            self._pd_init([col], Index([label]), idx.copy())
             if columns is not None:
                 raise _unsupported("DataFrame(Series, columns=)")
             return
@@ -583,10 +584,9 @@ class DataFrame(object):
                 # (cast, then aligned: a label it lacks is missing in the cast dtype's way, so bool becomes object,
                 # int64 float64, and an int cast to str stays '1')
                 v = Series._pd_new(_astype(v._pd_col, want), v._pd_index, v._pd_name)
-                cols.append(v._pd_col if v.index.equals(idx) else v._pd_reindexed_column(idx))
+                cols.append(aligned(v, idx)._pd_col)
             elif isinstance(v, Series):
-                s = v if v.index.equals(idx) else v._pd_reindex(idx)
-                col = s._pd_col.copy()
+                col = aligned(v, idx)._pd_col.copy()
                 if not want and isinstance(data.get(k), dict) and col.dtype == "object":
                     # (a nested dict's values as selected by the index, as pandas infers them)
                     pending.append(col._pd_values)
@@ -1419,13 +1419,14 @@ class DataFrame(object):
         if axis not in (0, "index", "rows", 1, "columns"):
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))
         if len(self) == 0 or not self._pd_cols:
-            # (pandas' empty result: func of an empty float64 Series, whatever the columns' dtypes; a value is
+            # (pandas' empty result: probe a float64 Series, empty for columns, indexed for rows; a value is
             # broadcast over the other axis's labels (nan where there are none), a Series result gives a copy)
             agg = self._pd_columns if axis in (0, "index", "rows") else self._pd_index
             reduce = False
             state = _apply_state(self)
             try:
-                r = func(Series([], dtype="float64"), *args, **kwargs)
+                probe = Series([], dtype="float64") if axis in (0, "index", "rows") else Series(index=self._pd_columns, dtype="float64")
+                r = func(probe, *args, **kwargs)
                 reduce = not isinstance(r, Series)
             except Exception:
                 pass
@@ -1434,6 +1435,9 @@ class DataFrame(object):
                 return self.copy()
             if not len(agg):
                 return Series([], index=agg.copy(), dtype="float64")
+            # The inference result determines shape only. The reduction gets a fresh empty argument.
+            r = func(Series([], dtype="float64"), *args, **kwargs)
+            _apply_check(self, state)
             return Series(r, index=agg.copy())
         state = _apply_state(self)
         if axis in (0, "index", "rows"):
@@ -1542,7 +1546,11 @@ class DataFrame(object):
             if name in labels:
                 raise ValueError("cannot insert %s, already exists" % (name,))
             cols = [self._pd_index._pd_column().copy()] + cols
-            columns = Index([name] + labels)
+            # (pandas inserts the label into the columns' index: its name kept, and an object index with labels
+            # stays object; an empty one infers the label's dtype)
+            old = self._pd_columns
+            keep = labels and old._pd_column().dtype == "object"
+            columns = Index([name] + labels, dtype="object" if keep else None, name=old.name)
         else:
             columns = self._pd_columns.copy()
         out = DataFrame._pd_new(cols, columns, default_index(len(self)))
@@ -1778,13 +1786,21 @@ class DataFrame(object):
     def info(self, verbose=None, buf=None, max_cols=None, memory_usage=None, show_counts=None):
         return INF.frame_info(self, verbose, buf, max_cols, memory_usage, show_counts)
 
+    def clip(self, lower=None, upper=None, *, axis=None, inplace=False, **kwargs):
+        """The values bounded below by lower and above by upper, each column
+        (see _pd_clip)."""
+        from . import _pd_clip as CL
+        return CL.clip_frame(self, lower, upper, axis, inplace, kwargs)
+
     def __getattr__(self, name):
         if not name.startswith("_pd_") and not name.startswith("__"):
-            if name in self._pd_columns:
-                return self[name]
+            # (a pandas method or property comes before a column of that name, as pandas' class attributes do: a
+            # column named 'where' doesn't make df.where a Series)
             from ._pd_names import DATAFRAME
             if name in DATAFRAME:
                 raise unsupported_name("DataFrame.%s" % name)
+            if name in self._pd_columns:
+                return self[name]
         # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
         # AttributeError, with its name and obj, as pandas')
         if name.startswith("_") or type(self) is not DataFrame:
@@ -2123,8 +2139,9 @@ class DataFrame(object):
             rows = value.index.copy()
             col = value._pd_col.copy()
         elif isinstance(value, Series):
-            s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
-            col = s._pd_col.copy()
+            # (aligned as pandas' reindex aligns it: equal indexes by position, else the value's labels unique and
+            # each found as get_indexer finds it)
+            col = aligned(value, self._pd_index)._pd_col.copy()
         elif _is_scalar(value):
             refuse_complex([value])
             # (a numpy scalar keeps its dtype, as pandas' column of it; no rows: still the scalar's dtype)

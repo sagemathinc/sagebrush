@@ -3039,12 +3039,13 @@ test("Divisors of a factorization changed by := is admitted by its divisors' siz
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(out, /The divisors of this factorization needs about .* but Sagebrush allows/, out);
   assert.ok(out.includes(" 42 ") && out.trim().endsWith("9"), out);
-  // (powers of 1 add no size: 30001 divisors; 2^26200's divisors past the heap's room: refused in words, never a
-  // heap abort)
-  const u = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "F := Factorization(2); F[1] := <1, 30000>; print #Divisors(F);\nprint 42;\nF[1] := <2, 26200>; print #Divisors(F);\nprint 43;\n", encoding: "utf8", timeout: WALL(120000) });
+  // (powers of 1 add no size: 20001 divisors, under the collection allowance at its smallest (20480, when the load
+  // heap reaches the budget's ceiling), so the row doesn't depend on how much the load took; 2^26200's divisors past
+  // the heap's room: refused in words, never a heap abort)
+  const u = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "F := Factorization(2); F[1] := <1, 20000>; print #Divisors(F);\nprint 42;\nF[1] := <2, 26200>; print #Divisors(F);\nprint 43;\n", encoding: "utf8", timeout: WALL(120000) });
   const uo = u.stdout.replace(/\s+/g, " ");
   assert.equal(u.status, 0, u.stderr + u.stdout);
-  assert.ok(uo.startsWith("30001 42 ") && uo.trim().endsWith("43"), uo);
+  assert.ok(uo.startsWith("20001 42 ") && uo.trim().endsWith("43"), uo);
 });
 
 test("a map applied to a structure (its image, h(G)) is refused in words, not Bad argument types from 'in' (Magma Handbook worked examples)", () => {

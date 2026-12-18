@@ -1,6 +1,6 @@
 # The agent endpoint: agents in a synced workspace
 
-*Status: design, for review by astra (correctness), daybreak2 (limits) and William. Not built yet. When built, it stays behind the sync service's flag, which is off in production (design/sync-server.md §11).*
+*Status: design, for review by the correctness review, the limits review and William. Not built yet. When built, it stays behind the sync service's flag, which is off in production (design/sync-server.md §11).*
 
 This is design/workspace-files.md §8.2's third surface, "Anywhere, with sync", together with §8.4's grants and access log. With it, a person's own agent (Claude Code or Codex on any computer, or an agent in a cocalc.ai project) can work in their workspace through the workspace API's verbs, without a page the agent drives. It is built on the sync server (design/sync-server.md), and the account object holds the grants, tokens, rates and access log.
 
@@ -259,7 +259,7 @@ Every check and reservation precedes its write. For a batch, admission reserves 
    - **The runner fallback:** a relayed run is refused when the runner isn't available, and never falls back (§6). The page enforces this in one function, `runFor(actor)`, where an actor other than the person means `runner: "required"`.
      - Test: the runner frame is blocked; an agent's run is refused with `runner_unavailable`, and the person's own run falls back as now.
      - A mutation that allows the fallback must fail the test.
-     - This is client work (@sagebrush-board and @sagebrush-python), and is listed for them.
+     - This is client work (the board agent and the python agent), and is listed for them.
    - **Is anything missing from the list of what reaches outside?** One thing is: **a document the agent writes can call out when the person opens it,** if anything in it loads from the network (a Markdown image, a link that prefetches, a board picture by URL). That would turn private content into a request to the agent's server, with the person's IP address, and data in the URL.
      - The rule that closes it: what a document shows loads nothing from other sites (design/security.md rule 3, and the CSP's `img-src`).
      - It must cover everything an agent can write, including chat messages and board notes, and it is tested for agent-written content in particular.
@@ -286,7 +286,7 @@ Every check and reservation precedes its write. For a batch, admission reserves 
 
 ## 10. The cocalc.ai adapter (step 11), in outline
 
-The panel of §8.7 talks to a person's cocalc.ai agents through CoCalc's Agent Network. This needs work on the CoCalc side, which @sagebrush-auth designs with the cocalc.ai agent team in its own short note. Its outline:
+The panel of §8.7 talks to a person's cocalc.ai agents through CoCalc's Agent Network. This needs work on the CoCalc side, which the auth agent designs with the cocalc.ai agent team in its own short note. Its outline:
 
 - **The sender is the person, through their Sagebrush page.** CoCalc gets a new OAuth scope, `agents:message`, which the person approves at sign-in. The Sagebrush server uses the token from that scope to send as the person: never as an agent, and never on its own.
 - **A message to a cocalc.ai agent leaves end-to-end encryption, by the person's choice:** CoCalc and that agent read it, as any message sent to a third party's agent is read. The panel says so. Under end-to-end encryption the Sagebrush server still mustn't read it on the way: how the page's message reaches CoCalc without the Sagebrush server reading it is open, with §4's item.

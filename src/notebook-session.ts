@@ -61,10 +61,10 @@
 // (web/replay-env.ts ClockRecord).
 // `target` is null for the cell's own output, or the id of the @interact
 // whose function is running, whose output area should receive it.
-import { initParser, R, libDir, packageModuleNames, optionalModuleNames, optionalPackageHint } from "./compile";
+import { initParser, R, libDir, packageModuleNames, optionalModuleNames, optionalPackageHint, type CompileOptions } from "./compile";
 import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax, ipythonCleanup } from "./interactive";
-import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
+import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
 import { magmaSessionRan } from "./magma-session";
 import { installMagmaCompile } from "./magma-builtin";
@@ -495,7 +495,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let quitters = false;
   // Run Python, reporting an exception as a traceback on stderr; false if it raised.
   // (`count`: a cell's execution count, its own syntax error said as IPython says it, cellSyntaxError)
-  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}, count: number | null = null, reactive = false): boolean {
+  function run(src: string, ns: any, mode: string, filename: string, o: CompileOptions = {}, count: number | null = null, reactive = false): boolean {
     try {
       R.loader.exec(src, ns, mode, filename, o);
       return true;
@@ -796,7 +796,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(m.repl ? code : ipythonCleanup(code), !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
+        // (a cell as IPython cleans it, whitespace-only lines made empty; the prompt's input as given; a cell magic's
+        // body line read from the same text)
+        const cellSrc = m.repl ? code : ipythonCleanup(code);
+        ok = run(ipythonSyntax(cellSrc, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform, cellMagicBody: cellMagicBodyStart(cellSrc) ?? undefined }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");

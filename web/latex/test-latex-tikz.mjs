@@ -35,6 +35,15 @@ const named = (src) => { try { draw(src); return null; } catch (e) { return e in
   const plain = new Engine().update(doc("no picture"));
   check("figures-chunk-not-needed", plain.needFigures === false, plain.needFigures);
   check("figures-declared", declaresFigures(pic) && !declaresFigures(doc("\\tikz is not a picture")) && !declaresFigures("\\begin{tikzpicturex}x"), null);
+  // (#18030: a picture after a % on its line is a comment's, and fetches nothing; \% is a percent sign, \\% a line
+  //  break then a comment; a real picture on the next line, or later on a line after another, is declared)
+  const declared = { "% \\begin{tikzpicture}\nplain text": false, "a % b \\begin{tikzpicture}": false, "a \\\\% \\begin{tikzpicture}": false,
+    "50\\% \\begin{tikzpicture}": true, "% \\begin{tikzpicture}\n\\begin{tikzpicture}": true, "\\begin{tikzpicture} % \\begin{tikzpicture}": true,
+    "x % \\begin{tikzpicture} \\begin{tikzpicture}": false };
+  const wrong = Object.entries(declared).filter(([t, want]) => declaresFigures(doc(t)) !== want);
+  check("figures-declared-not-in-comments", wrong.length === 0, wrong);
+  { const long = "% " + "\\begin{tikzpicture}".repeat(200_000), t0 = performance.now(), d = declaresFigures(long);
+    check("figures-declared-linear", d === false && performance.now() - t0 < 500, performance.now() - t0); }
   let failed;
   withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
   await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
@@ -42,6 +51,11 @@ const named = (src) => { try { draw(src); return null; } catch (e) { return e in
   installFigures(figuresCode);
   const after = eng.update(pic), ah = after.chunks.join("");
   check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
+  // (#18057: what a picture paints outside its box is shown, not clipped: TeX paints it in full (an arrow's tip, a
+  //  label wider in the browser than KaTeX's metrics). The svg and every arrow marker are overflow:visible)
+  { const h = draw("\\draw[->] (0,0) -- (1,0) node[right] {$x$};");
+    const svgs = h.match(/<svg[^>]*>/g) || [], markers = h.match(/<marker[^>]*>/g) || [];
+    check("overflow-visible", svgs.length === 1 && /style="[^"]*overflow:visible/.test(svgs[0]) && markers.length > 0 && markers.every((m) => /overflow="visible"/.test(m)), { svgs, markers }); }
 }
 // a hostile case in its own process (tikz-case.mjs), killed at a real deadline: {why, ms}, ms the child's own time
 const CASE = new URL("./tikz-case.mjs", import.meta.url).pathname;
