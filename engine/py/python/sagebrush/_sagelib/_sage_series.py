@@ -765,6 +765,23 @@ def _latex_coeff(c):
 _SERIES_ENGINE_MIN = 32
 
 
+def _newton_reversion_base(B, c):
+    """Whether reverse() may use Newton's iteration over coefficients in B, for the linear
+    coefficient c: QQ, ZZ when c is 1 or -1, and exact fields (finite fields, number fields);
+    False when either is unknown."""
+    sa = _sa()
+    if B is sa.QQ:
+        return True
+    if B is sa.ZZ:
+        return c == 1 or c == -1
+    try:
+        if type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+            return B.is_field() is True
+        return B.is_exact() is True and B.is_field() is True
+    except Exception:
+        return False
+
+
 def _series_engine(B, a, b, n, k=None):
     """The first n coefficients of a * b (b None: of a^k) by the engine's
     series_mul (series_pow), coefficients in B; for B QQ or ZZ, n and each
@@ -2240,15 +2257,25 @@ class Series:
         if self._v != 1:
             raise ValueError("the series must have valuation 1")
         # (the requested precision, if less than the series' own: Sage's (x + O(x^3)).reverse(precision=2))
+        # (Sage's: a negative precision is refused; a precision of 0 means none, except that an
+        # exact series then has no precision to use)
+        if precision is not None and int(precision) < 0:
+            raise ValueError("prec (= %s) must be nonnegative" % int(precision))
+        if precision is not None and int(precision) == 0 and self._prec is None:
+            raise TypeError("an integer is required")
         p = self._prec if self._prec is not None else (precision or R._dp)
-        if precision is not None:
+        if precision:
             p = min(p, int(precision))
-        # Newton's iteration g <- g - (f(g) - x)/f'(g), which doubles the number of correct
-        # coefficients each step (f'(g) has the unit constant term of f's linear coefficient, so
-        # this holds over any base where that coefficient is invertible); f(g) and f'(g) by
-        # Horner's rule on f's coefficients below the working precision
         if p <= 1:
             return Series(R, 1, [], p)
+        if not _newton_reversion_base(R._base, self._c[0]):
+            return self._reverse_by_terms(p)
+        # Newton's iteration g <- g - (f(g) - x)/f'(g), which doubles the number of correct
+        # coefficients each step; f(g) and f'(g) by Horner's rule on f's coefficients below the
+        # working precision.  Only over exact bases where the linear coefficient is a unit
+        # (_newton_reversion_base): over other bases the term-by-term solution below keeps Sage's coefficients, precisions and
+        # parents (the division by f'(g) would need a fraction field over a polynomial ring,
+        # forming f' can overflow a floating-point coefficient, and it changes p-adic precisions)
         f = self if self._prec is not None and self._prec <= p else self.add_bigoh(p)
         df = f.derivative()
         x = R.gen()
@@ -2262,6 +2289,31 @@ class Series:
             g = Series(R, 1, [new._c[n - new._v] if 0 <= n - new._v < len(new._c) else R._zero()
                               for n in range(1, k)], None)
         return g.add_bigoh(p)
+
+    def _reverse_by_terms(self, p):
+        """reverse() to precision p by solving g(f) = x term by term."""
+        R = self._R
+        g = Series(R, 1, [R._div(1, self._c[0])], p)
+        for n in range(2, p):
+            comp = self._compose_into(g, p)
+            err = comp - R.gen()
+            e = err[n]
+            if not _is_zero(e):
+                g = g - Series(R, n, [R._div(e, self._c[0])], p)
+        return g
+
+    def _compose_into(self, g, p):
+        """self(g) to precision p (g of positive valuation)."""
+        R = self._R
+        res = Series(R, 0, [], p)
+        pw = Series(R, 0, [R._one()], p)
+        for k in range(0, p):
+            if k >= self._v:
+                c = self._coef(k)
+                if not _is_zero(c):
+                    res = res + pw * R._base(c)
+            pw = (pw * g).add_bigoh(p)
+        return res
 
     def _horner(self, g, k):
         """self(g) to precision k, by Horner's rule on self's coefficients of degree below k
