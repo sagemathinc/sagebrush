@@ -4,6 +4,11 @@ Only explicit decoration opts in. The dispatcher lowers Python (including prepar
 specializes by argument types. Refusals and failed guards call the original function. A deopt restores stores
 and MT19937 first. Set `NUMBA_DISABLE_JIT=1` before decoration or `SAGEBRUSH_NJIT=0` before startup to disable.
 
+The CLI links the compiler. In the web worker the first enabled positional call with matching arity loads
+the compiler synchronously. The worker checks the chunk's SHA-256 before evaluating it with its own runtime
+bindings. A failed load prints one warning on stderr and the session continues interpreted. Restart the worker
+to try again. The offline download for Other Python modules includes the compiler.
+
 ## Checks
 
 Build with `pnpm run build` and `node scripts/build-cli.mjs`. Run the fast tier with
@@ -14,6 +19,7 @@ Each generated case checks both the result and the expected execution path.
 
 | Requirement | Evidence |
 | --- | --- |
+| Lazy worker compiler, disabled calls, reuse, missing and corrupt chunks | After the web build, run `node web/test-jit-chunk.mjs`. The offline inventory and app frontend tests check inclusion and integrity. |
 | Scalar, tuple and array signatures, joins and guards | jit-ir, jit-emit and njit tests, including rebinding a nested callee |
 | Loops, branches, indexing, stores, views, reductions and random draws | njit tests and the NumPy suite's test_njit and test_resample_fast |
 | Refusal, store log, random stream and Stop | njit tests and the differential gate's rollback reasons, including a nested call across the snapshot threshold |

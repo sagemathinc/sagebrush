@@ -1,22 +1,14 @@
 // Only explicit decorators enter this compiler. Cache successes and refusals
 // alike. A direct compiled call borrows the outer invocation's Ctx and guards.
-import { analyze, type Scope } from "../scope";
-import { parse } from "../parse";
-import type { Expr, Module } from "../ast";
-import { R, scripts } from "../runtime/index";
+import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
-import { mathIntrinsics, newBuiltinModule, sysExtras } from "../runtime/modules";
-import { type Ty, tyKey } from "./ir";
-import { PYTHON } from "./contract-python";
-import { Refusal, refuse } from "./infer";
-import { type Compiled, emitJs, invoke } from "./emit-js";
-import { type Def, type Binding, lower } from "./python";
-import { bail, typeOf, unboxValue } from "./rt";
+import { newBuiltinModule, sysExtras } from "../runtime/modules";
+import { known, dispatchers, type Dispatcher } from "./state";
+import { loadCompiler } from "./load";
 
 // Capture identities at import, before a user can replace a module attribute.
 // A function already patched before the first compilation isn't an intrinsic.
-const known = new WeakMap<object, string>();
 for (const k of ["range", "abs", "len", "min", "max", "int", "float", "bool"]) {
   const v = R.builtins[k];
   if (v) known.set(v, k);
@@ -34,114 +26,12 @@ export function rememberNumpy(m: any, path: string | null) {
   }
 }
 
-const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
-function definition(f: any) {
-  let found: { def: Def; bound: Set<string> } | undefined;
-  if (f.$isGen || f.$isCoro) return refuse("generator or coroutine");
-  if (f.__qualname__ !== f.__name__ || !f.$globals) return refuse("not a module-level function");
-  for (const info of scripts.values()) {
-    if (info.globals?.deref() !== f.$globals) continue;
-    let entry = parsed.get(info);
-    if (!entry) {
-      const mod = parse(info.lines.join("\n"), info.filename, "exec", { sage: info.sage });
-      entry = { mod, scope: analyze(mod) };
-      parsed.set(info, entry);
-    }
-    for (const s of entry.mod.body) {
-      if (s.k !== "FunctionDef" || s.name !== f.__name__ || s.line !== f.$line) continue;
-      if (found) return refuse("ambiguous function source");
-      found = { def: s, bound: entry.scope.child(s).bound };
-    }
-  }
-  return found ?? refuse("function source unavailable");
-}
-
-type Guard = () => boolean;
-interface Spec {
-  types: Ty[];
-  guards: Guard[];
-  code?: Compiled;
-  reason?: string;
-}
-interface Dispatcher {
-  py: any;
-  specs: Map<string, Spec>;
-  jit: number;
-  python: number;
-  deopts: number;
-  bigints: number;
-  why: Map<string, number>;
-}
 const all = new Set<WeakRef<Dispatcher>>();
 const remove = new FinalizationRegistry<WeakRef<Dispatcher>>(ref => all.delete(ref));
-const active = new Set<Dispatcher>();
-const dispatchers = new WeakMap<object, Dispatcher>();
-function specialize(d: Dispatcher, types: Ty[]): Spec {
-  const key = types.map(tyKey).join(",");
-  const old = d.specs.get(key);
-  if (old && (old.code || old.guards.every(check => check()))) return old;
-  const guards: Guard[] = [], spec: Spec = { types, guards };
-  const dependencies: Guard[] = [];
-  const g = d.py.$globals;
-  function resolve(e: Expr, guard: boolean): Binding {
-    let get: () => any;
-    if (e.k === "Name") get = () => g[e.id] === undefined ? R.builtins[e.id] : g[e.id];
-    else if (e.k === "Attribute") {
-      const { value } = resolve(e.value, true);
-      if (Obj.typeOf(value) !== Obj.T.module) return refuse("attribute of a non-module");
-      get = () => value[e.attr];
-    } else return refuse("computed callable");
-    const value = get();
-    // A successful scalar read reloads its global. A refusal has no such
-    // read, so guard even missing and non-numeric bindings in that cache.
-    (guard ? guards : dependencies).push(() => Object.is(get(), value));
-    if (value === undefined) return refuse("unbound global or attribute");
-    const math = mathIntrinsics.get(value);
-    const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : "unknown");
-    return { kind, value };
-  }
-  const recursive = active.has(d);
-  try {
-    if (recursive) return refuse("recursion");
-    active.add(d);
-    const { def, bound } = definition(d.py);
-    const fn = lower(def, types, bound, {
-      lookup: e => resolve(e, true),
-      global(e) {
-        const { value } = resolve(e, e.k !== "Name");
-        const ty = typeOf(value) ?? refuse("non-numeric global");
-        if (ty.k !== "scalar") return refuse("non-scalar global");
-        let last = value;
-        // Scalar bindings are reloaded. Same type, new value needs no new code.
-        return { ty, read() {
-          const v = e.k === "Name" ? g[e.id] : value;
-          if (!Object.is(last, v)) {
-            const t = typeOf(v);
-            if (!t || tyKey(t) !== tyKey(ty)) return bail("global changed type");
-            last = v;
-          }
-          return unboxValue(ty, v);
-        } };
-      },
-      callee(f, ts) {
-        const s = specialize(dispatchers.get(f)!, ts);
-        guards.push(...s.guards);
-        if (!s.code) return refuse("callee: " + s.reason);
-        return { ty: s.code.fn.ret!, run: s.code.run };
-      },
-    });
-    spec.code = emitJs(fn, PYTHON, true);
-    if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
-  } catch (e) {
-    guards.push(...dependencies);
-    spec.reason = e instanceof Refusal ? e.message : "compiler: " + (e as Error).message;
-  } finally {
-    if (!recursive) active.delete(d);
-  }
-  if (!recursive) d.specs.set(key, spec);
-  return spec;
-}
 
+// undefined until the first eligible call. A failed load disables compilation
+// for the session, including calls through other decorators.
+let compiler: ReturnType<typeof loadCompiler> | undefined;
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_NJIT !== "0";
 // The shim already checks config.DISABLE_JIT. Also observe changes to
 // Python's environment between import and decoration, including jit_module.
@@ -160,16 +50,9 @@ function dispatcher(py: any) {
   remove.register(d, ref);
   const f: any = (...args: any[]) => {
     if (enabled && args.length === py.$sig?.args.length) {
-      const ts = args.map(typeOf);
-      if (ts.every((t): t is Ty => t !== null)) {
-        const s = specialize(d, ts);
-        if (s.code && s.guards.every(check => check())) {
-          const r = invoke(s.code, args, d);
-          if (r.ok) { d.jit++; return r.value; }
-          d.deopts++;
-          d.why.set(r.why, 1 + (d.why.get(r.why) ?? 0));
-        }
-      }
+      if (compiler === undefined) compiler = loadCompiler();
+      const result = compiler?.tryCall(d, args);
+      if (result) return result.value;
     }
     d.python++;
     return py(...args);
@@ -181,16 +64,8 @@ function dispatcher(py: any) {
   f.$attrs = new Map([["py_func", py], ["__wrapped__", py]]);
   return f;
 }
-function describe(t: Ty): string {
-  if (t.k === "arr") return `array(${describe(t.el).slice(3)}, ${t.rank}d)`;
-  if (t.k === "tuple") return "tuple(" + t.els.map(describe).join(", ") + ")";
-  if (t.k === "union") return t.members.map(describe).join(" | ");
-  return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64",
-    "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
-}
 const get = (f: any) => dispatchers.get(f) ?? Obj.raise(Obj.T.TypeError, "not an njit dispatcher");
-const signatures = (d: Dispatcher) => [...d.specs.values()].map(s =>
-  Obj.tuple([s.types.map(describe).join(", "), !!s.code, s.code ? describe(s.code.fn.ret!) : s.reason]));
+const signatures = (d: Dispatcher) => compiler?.signatures(d) ?? [];
 function report() {
   const lines: string[] = [];
   for (const ref of all) {
