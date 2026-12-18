@@ -59,6 +59,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 2 3\n[1] 3 5\n"
+  },
+  {
+   "id": "forwarded-missing-x-quantile",
+   "status": 1,
+   "stderr": "Error in quantile.default(...) : argument \"x\" is missing, with no default\nCalls: f -> quantile -> quantile.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-missing-x-median-named",
+   "status": 1,
+   "stderr": "Error in median.default(...) : argument \"x\" is missing, with no default\nCalls: f -> median -> median.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-missing-x-median-empty",
+   "status": 1,
+   "stderr": "Error in median.default(...) : argument \"x\" is missing, with no default\nCalls: f -> median -> median.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "direct-missing-x-quantile",
+   "status": 1,
+   "stderr": "Error in quantile.default(probs = 0.5) : \n  argument \"x\" is missing, with no default\nCalls: quantile -> quantile.default -> is.factor\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/errfmt/test_8.R",

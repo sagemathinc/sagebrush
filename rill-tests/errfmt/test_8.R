@@ -22,3 +22,11 @@ median(factor("a"))
 diff(1:3, lag = 0)
 #-- forwarded-ok
 f <- function(...) seq(...); f(1, 3); g <- function(...) diff(...); g(c(1, 4, 9))
+#-- forwarded-missing-x-quantile
+f <- function(...) quantile(...); f(probs = 0.5)
+#-- forwarded-missing-x-median-named
+f <- function(...) median(...); f(na.rm = TRUE)
+#-- forwarded-missing-x-median-empty
+f <- function(...) median(...); f()
+#-- direct-missing-x-quantile
+quantile(probs = 0.5)
