@@ -2684,20 +2684,6 @@ def late(names):
         b.f = _expanding(b)
 
 
-def late(names):
-    """a lazily loaded family's built-ins, registered after activate(): wrapped as activate() wraps the start's,
-    so that a family moved out of the start (_matlab._lazy_family) sees sparse arguments as it did there, on its
-    first call and after (Codex on #17162: eigs's sparse B meant one thing through the stub, another after)"""
-    if not _active[0]:
-        return
-    for name in names:
-        b = _m._B.get(name)
-        if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False):
-            continue
-        _FULL[name] = b.f
-        b.f = _expanding(b)
-
-
 def _register():
     _m._B["blkdiag"] = _m.Builtin(blkdiag_b, "blkdiag")
     for name, f in (("spfun", _spfun_b), ("spdiags", _spdiags_b), ("sprand", _sprand_b), ("sprandn", _sprandn_b),
