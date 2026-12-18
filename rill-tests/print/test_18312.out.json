@@ -3,8 +3,8 @@
   {
    "id": "fmtc-18312-fractional-width",
    "status": 0,
-   "stderr": "",
-   "stdout": "ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero \n[5] [ 5] [5 ] [a] \n"
+   "stderr": "Warning message:\nIn formatC(5L, width = 0.5, digits = 100) : 'digits' reduced to 50\nWarning message:\nIn formatC(5L, width = 0.5, format = \"f\", digits = 400) :\n  'digits' reduced to 324\n",
+   "stdout": "ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero \n[5] [ 5] [5 ] [a] \nERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero ERR: width cannot be zero [     5] \nERR: width cannot be zero ERR: width cannot be zero [  5] [  5] \nERR: width cannot be zero \nERR: width cannot be zero \n"
   },
   {
    "id": "fmtc-18312-negative-fractional-digits",
