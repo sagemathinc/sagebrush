@@ -185,3 +185,5 @@ block_matrix([[A5r,1],[1,1]], subdivide=False) | (3, 4) [1, 2, 3, 1, 1, 0, 1, 0,
 block_matrix([[A5r,1],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
 block_matrix([[A5r,1],[1,0]], subdivide=False) | (4, 4) [1, 2, 3, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
 block_matrix([[A5r,1],[1,0]], subdivide=True) | (4, 4) [1, 2, 3, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
+block_matrix([[A2,1],[B2,C3]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A2,1],[B2,C3]], subdivide=True) | ValueError | incompatible submatrix widths
