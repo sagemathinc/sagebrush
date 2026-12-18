@@ -121,6 +121,17 @@ class Lang:
         return "Lang(%r, %r)" % (self.fn, self.args)
 
 
+class ShownCall(Lang):
+    """A call a builtin makes to a function, evaluated as itself (fn, args) but named as R's own code makes it,
+    shown: lapply's call of a function is FUN(X[[i]], ...) in an error's header and its frame FUN on the "Calls:"
+    line (R 4.5.3, a black box: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")."""
+    __slots__ = ("shown",)
+
+    def __init__(self, fn, args, shown):
+        Lang.__init__(self, fn, args)
+        self.shown = shown
+
+
 def call(name, *args):
     return Lang(sym(name), [(None, a) for a in args])
 

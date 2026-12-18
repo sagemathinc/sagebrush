@@ -5,7 +5,7 @@ The page for people is https://sagebrush.space/agents/connect/: two choices, eac
 | Way | Where it works today | What you install | With a sandboxed Claude Code |
 |---|---|---|---|
 | 1. `sagebrush remote` | dev.sagebrush.space (testing). On sagebrush.space, Connect a computer says whether your account can use it | PyPI `sagebrush` 0.10.8 | Not an agent connection: Claude isn't involved |
-| 2. `sagebrush-agent` | The Agents page, /agents/ on sagebrush.space. Claude here; Codex only on a connected computer | `sagebrush-agent` 0.8.18 (a download, not on npm) | Works: it never uses your Claude Code session |
+| 2. `sagebrush-agent` | The Agents page, /agents/ on sagebrush.space. Claude here; Codex only on a connected computer | `sagebrush-agent` 0.9.0 (a download, not on npm) | Works: it never uses your Claude Code session |
 | 3. `sagebrush-mcp` | Math tools anywhere; your Sagebrush files from the notebook page, the LaTeX editor and boards | PyPI `sagebrush-mcp` 0.10.8 | Only if your Claude Code can load MCP servers |
 | 4. A cocalc.ai agent | Not yet | — | — |
 
@@ -40,7 +40,7 @@ There is also a relayed version, with a terminal on your computer: open [Connect
 
 ## 2. `sagebrush-agent`: Claude on your computer, the chat in your browser
 
-Needs `sagebrush-agent` 0.8.18 (below), Node 20 or later, and Claude Code logged in once with your Claude account. Reading Sagebrush's source needs Node 22.13 or later. Works with the [Agents page](https://sagebrush.space/agents/) on this site. Codex: not here, only on a [connected computer](https://sagebrush.space/remote/connect).
+Needs `sagebrush-agent` 0.9.0 (below), Node 20 or later, and Claude Code logged in once with your Claude account. Reading Sagebrush's source needs Node 22.13 or later. Works with the [Agents page](https://sagebrush.space/agents/) on this site. Codex: not here, only on a [connected computer](https://sagebrush.space/remote/connect).
 
 A small program on your computer runs Claude with your own Claude login. You chat with it in the Agents page, and it works in the files of your Sagebrush workspace in this browser, in the folders you allow.
 
@@ -49,16 +49,16 @@ A small program on your computer runs Claude with your own Claude login. You cha
 On sagebrush.space:
 
 ```
-npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.18.tgz
+npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz
 ```
 
 On dev.sagebrush.space, the testing site:
 
 ```
-npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.18.tgz --origin https://dev.sagebrush.space
+npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz --origin https://dev.sagebrush.space
 ```
 
-The sha256 of that file is `4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237`.
+The sha256 of that file is `b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da`.
 
 - It prints a link with a one-time code. Open it in Chrome or Firefox. Safari can't reach a program on your computer.
 - The browser asks once whether this site may reach apps on this computer; its wording depends on the browser's version. Click Allow, then Connect again if it asks.
@@ -96,6 +96,10 @@ claude mcp add --scope user sagebrush -- uvx sagebrush-mcp@latest
 ```
 
 `--scope user` makes it Claude Code's in every folder; without it, it is only in the folder you ran the command in. With `@latest`, uv checks for a newer sagebrush-mcp each time the agent starts it, and runs the newest. Added before 0.10.2? Run once: `claude mcp remove sagebrush`, then `claude mcp add --scope user sagebrush -- uvx sagebrush-mcp@latest`. If it runs a `sagebrush-mcp` you installed with pip, `pip install -U sagebrush` upgrades it.
+
+To pair with a page on dev.sagebrush.space, the testing site, start it with `SAGEBRUSH_MCP_DEV_ORIGIN=https://dev.sagebrush.space` in its environment: it then also accepts that site, and its pairing link opens there. Without it, the link opens sagebrush.space.
+
+The Python tool runs in the server's own Python, and `uvx sagebrush-mcp@latest` installs no numpy there. For numpy, use `uvx --with numpy sagebrush-mcp@latest` in the commands above.
 
 Other agents take a configuration like:
 

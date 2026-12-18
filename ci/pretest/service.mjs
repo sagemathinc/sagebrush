@@ -112,8 +112,9 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   const lanes = Number.isInteger(a.lanes) && a.lanes >= 1 ? a.lanes : 1;
   const active = new Set();
   let ran = 0, failed = null;
-  // (no new train either once a lane failed: Codex #1)
-  const stop = () => failed != null || deployWaiting(dirname(a.out), now);
+  // (no new train either once a lane failed: Codex #1); the answer is the reason, so the train's skip names the one that
+  //  applied (#6542: a lane's failure was logged as if a deploy might be waiting)
+  const stop = () => [failed != null && "a run failed", deployWaiting(dirname(a.out), now) && "a deploy is waiting"].filter(Boolean).join(", and ") || null;
   // (a failure looking at the trains is logged, never the end of the PRs' pass)
   const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: stop, beforeTrain: async () => { if (!active.size) return false; await Promise.allSettled([...active]); return true; } }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
   const room = async () => {
@@ -229,7 +230,9 @@ const asks = [];
 export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
 // (a branch never asked about is a moment ahead of one asked when it was first seen)
 const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
+// (waiting answers why no train may start now, a reason such as "a deploy is waiting", or nothing: the skip is logged with it)
 export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now, waiting = () => false, beforeTrain = null }) {
+  const held = () => { const w = waiting(); if (w) log(`service: no new train now: ${typeof w === "string" ? w : "a deploy is waiting, or a run failed"}`); return !!w; };
   const listed = await trains();
   // (branches gone since are forgotten)
   for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
@@ -254,13 +257,13 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
     }
     unguarded.delete(t.id);
     // (a deploy waiting: no train starts, as no PR does)
-    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+    if (held()) break;
     // (with lanes, a train runs alone: the PR runs in flight end first, and none starts while it runs, so it never holds
     //  a lane's shared steps while that lane's budget runs (Codex on #6431))
     // (beforeTrain answers true only when it waited for runs in flight: with none, the first answer is fresh and the
     //  rules API isn't asked twice (Codex's final round on #6537))
     if (beforeTrain && (await beforeTrain()) === true) {
-      if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+      if (held()) break;
       // (the guard asked again after the wait: a rule removed meanwhile means the train isn't run (Codex on #6537)); the
       //  second ask counts against the same hourly budget, and over it the train waits for a later look, unmarked
       while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
@@ -277,7 +280,7 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
         continue;
       }
     }
-    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+    if (held()) break;
     await measureTrain(t);
   }
 }
@@ -326,7 +329,10 @@ export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
 export const APP_FILE = new URL("./app.json", import.meta.url);
-export const MAX_LANES = 4;
+// (the most PRs app.json may run at once: with path-aware CI (#11957) a typical PR needs 1 or 2 shards, not 8, so
+//  MAX_WORKERS' 128 VMs hold 64 two-shard PRs; a lane only waits for free workers, never adds VMs, so the ceiling
+//  is no spend: app.json's lanes and workers, and the day's budget, still decide)
+export const MAX_LANES = 64;
 // (the most workers app.json may name: a 512 spot-vCPU quota / 4)
 export const MAX_WORKERS = 128;
 export function readApp(path = APP_FILE) {
@@ -351,7 +357,7 @@ export function readApp(path = APP_FILE) {
   if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
   if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
   if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
-  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of the workers)
+  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of the workers, its shards waiting for free ones)
   if (j.lanes !== undefined && !(num("lanes", MAX_LANES))) throw new Error(`ci/pretest/app.json: lanes isn't 1 to ${MAX_LANES}`);
   // (workers: the VMs at once, 1 to MAX_WORKERS (the project's spot-vCPU quota / 4 must hold them); absent: vm.mjs's 32)
   if (j.workers !== undefined && !(num("workers", MAX_WORKERS))) throw new Error(`ci/pretest/app.json: workers isn't 1 to ${MAX_WORKERS}`);
@@ -400,7 +406,7 @@ export async function gapWithTrains(a, deps, { sleep, gap, log }) {
     await sleep(Math.min(left, TRAIN_POLL_MS));
     if (deployWaiting(dirname(a.out))) continue;
     try {
-      await passTrains(readDone(a), { ...deps, log, waiting: () => deployWaiting(dirname(a.out)) });
+      await passTrains(readDone(a), { ...deps, log, waiting: () => deployWaiting(dirname(a.out)) && "a deploy is waiting" });
     } catch (e) {
       log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
       if (/refused a right/.test(String(e?.message ?? e))) return sleep(RIGHTS_GAP_MS);
@@ -495,11 +501,13 @@ export const REAP_CONFIRM_MS = 10_000;
 export async function reapOrphans(vm, { started, own = new Set(), log = console.log, record = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   if (!Number.isFinite(started)) throw new Error("reapOrphans needs the process's start time");
   const gone = [], deleted = [];
+  let candidates = 0;
   for (const v of await vm.live()) {
     const run = String(v.labels?.run ?? "");
     const shard = v.name.startsWith(`pretest-w-${run}-`) ? v.name.slice(`pretest-w-${run}-`.length) : "";
     if (!NAME.test(v.name) || v.labels?.purpose !== "pretest-worker" || !RUN_ID.test(run) || !SHARD.test(shard)) continue;
     if (own.has(run) || !Number.isFinite(v.created) || v.created >= started) continue;
+    candidates++;
     try {
       await vm.destroy(v.name);
       deleted.push({ name: v.name, run, created: v.created });
@@ -526,6 +534,9 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
     log(`reap: ${d.name} (run ${d.run}, created ${new Date(d.created).toISOString()}, before this process): deleted`);
     try { record({ v: 1, event: "reap", vm: d.name, run: d.run, created: new Date(d.created).toISOString(), at: new Date(now()).toISOString(), why: "left by an earlier process" }); } catch { /* (a record never costs the reap) */ }
   }
+  // (clean: the listing answered and every earlier process's worker is confirmed gone, so none of its heads can still be
+  //  running; a replay starts a cut-off head again only after a clean reap (Codex on #12059))
+  gone.clean = gone.length === candidates;
   return gone;
 }
 
@@ -567,7 +578,7 @@ export function readReplay(path) {
 // Runs one list: refused (and not marked done) unless the family's newest image is the header's; at most header.lanes
 // at once; no new head once the spend since the start reaches usd_cap (the day's ledger, as the workers' own cap reads
 // it). Each head through the controller with its pin; the lines go to runs.jsonl as usual, with replay.pins_sha256.
-export async function runReplay(a, d, file, { log = console.log } = {}) {
+export async function runReplay(a, d, file, { log = console.log, reapClean = false } = {}) {
   const { header, pins, sha256 } = readReplay(file);
   const done = join(dirname(a.out), REPLAY_DONE(sha256));
   if (existsSync(done)) return { skipped: "done" };
@@ -597,21 +608,85 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
   //  restart (a deploy) resumes after the heads already started, never starting one twice, and the window's spend is the
   //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (cx16
   //  on #9917))
+  // (and which heads ended (finished: a result or an error, either way its run is over). A head started but not ended
+  //  was cut off with its process (a crash, a kill, ctl-1 itself preempted). It is started again, once (requeued), only
+  //  when it has no result line in runs.jsonl for this list (a kill after the result was written is an end) and this
+  //  process's start reaped every earlier worker, confirmed gone (reapClean), so the old attempt can't still be running.
+  //  Otherwise, and for a head lost a second time, it ends with no result, so a head that takes its process down can't
+  //  loop the list's spend. A progress file from before "finished" keeps the old rule: every started head counts as
+  //  ended (coordinator, Dec 11; Codex on #12059))
   const progressFile = join(dirname(a.out), `replay-progress-${sha256}.json`);
-  let progress = { since: Date.now(), started: [] };
-  try { const p = JSON.parse(readFileSync(progressFile, "utf8")); if (Number.isFinite(p?.since) && Array.isArray(p?.started)) progress = p; } catch { /* (first start) */ }
+  let progress = { since: Date.now(), started: [], finished: [], requeued: [] };
+  try {
+    const p = JSON.parse(readFileSync(progressFile, "utf8"));
+    if (Number.isFinite(p?.since) && Array.isArray(p?.started)) {
+      progress = { ...p, finished: Array.isArray(p.finished) ? p.finished : [...p.started], requeued: Array.isArray(p.requeued) ? p.requeued : [] };
+    }
+  } catch { /* (first start) */ }
+  const unended = progress.started.filter((pr) => !progress.finished.includes(pr));
+  if (unended.length) {
+    // (the results read must be complete to trust a missing result: a runs file that can't be read (anything but ENOENT,
+    //  no file yet) or a line naming this list that doesn't parse (a torn write, with a result maybe joined to it)
+    //  starts nothing again (Codex on #12059))
+    const recorded = new Set();
+    let resultsRead = true;
+    try {
+      for (const l of readFileSync(a.out, "utf8").split("\n")) {
+        if (!l.includes(sha256)) continue;
+        try { const o = JSON.parse(l); if (o?.replay?.pins_sha256 === sha256 && Number.isInteger(o.pr)) recorded.add(o.pr); } catch { resultsRead = false; }
+      }
+    } catch (e) { if (e?.code !== "ENOENT") resultsRead = false; }
+    const lost = unended.filter((pr) => !recorded.has(pr) && !progress.requeued.includes(pr));
+    if (lost.length && reapClean && resultsRead) {
+      progress.requeued.push(...lost);
+      progress.started = progress.started.filter((pr) => !lost.includes(pr));
+      log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended (a process cut off): requeued once, to start again if the cap and the day's budget allow`);
+    } else if (lost.length) {
+      log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended, but ${reapClean ? "runs.jsonl couldn't be read whole" : "the earlier workers aren't confirmed gone"}: not started again`);
+    }
+    // (every head still started and not finished ends here: its result recorded, lost twice, or not safe to start again)
+    for (const pr of progress.started) if (!progress.finished.includes(pr)) progress.finished.push(pr);
+  }
   const saveProgress = () => writeWhole(progressFile, JSON.stringify(progress) + "\n");
   saveProgress();
   const todo = pins.filter((p) => !progress.started.includes(p.pr));
-  let next = 0, ran = 0, failed = 0, stopped = null;
+  let next = 0, ran = 0, failed = 0, stopped = null, active = 0;
+  // (a head's end wakes the lanes waiting for the day's budget to cover one more head)
+  let waiters = [], ends = 0;
+  const ended = () => { ends++; const w = waiters; waiters = []; for (const r of w) r(); };
   const lane = async () => {
     for (;;) {
       if (stopped) return;
       // (a spend or deploy read that fails stops new heads, never the lanes already running: the list waits for every
       //  started head before it returns, so the live pass never starts beside replay runs (cx16 on #9917))
+      // (the heads ended so far, before the reads: a head that ends while a read is pending frees its reserve but its spend
+      //  may not be in that read, so the reads are taken again (cx16 on #10395))
+      const endsBefore = ends;
       let spentNow, waiting;
       try { spentNow = await d.spentSince(progress.since); waiting = d.deployWaiting?.(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      // (a spend that isn't a finite number is a read that failed, never "nothing spent" (sec2 on #10395))
+      if (!Number.isFinite(spentNow)) { stopped ??= "a spend or deploy read failed: the spend isn't a number"; return; }
       if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
+      // (the heads in flight and the new one, each at its worst (RUN_RESERVE_USD, as a live lane reserves), must fit both
+      //  in what's left of usd_cap and in the day's budget left: the workers' own check only refuses once a day is spent,
+      //  so without this a wave of 16 heads could pass either cap by up to 16 heads' cost (Codex on #10395))
+      let dayLeft;
+      try { dayLeft = await d.budget(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      if (ends !== endsBefore) continue;
+      // (the reserve counted after the last await, with the heads in flight as they are now: no await between it and the
+      //  head's admission below, so two lanes can't both pass on the same count; and no head ended since the reads, so
+      //  every head not in flight is in the spend read)
+      const need = RUN_RESERVE_USD * (active + 1);
+      if (!(header.usd_cap - spentNow >= need)) {
+        if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
+        stopped ??= `the cap ($${header.usd_cap}) would be passed`; return;
+      }
+      if (!(dayLeft >= need)) {
+        // (heads in flight: wait for one to end (its reservation is freed), then read again; none: the day's budget is
+        //  spent, so the list stops, not marked done, and resumes at the next start)
+        if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
+        stopped ??= "the day's budget is spent"; return;
+      }
       // (a deploy waiting: no new head, as the live pass (Codex on #9917))
       if (waiting) { stopped ??= "a deploy of master is waiting"; return; }
       // (the shared stop checked again after the awaits: another lane's read may have failed or hit the cap meanwhile, and
@@ -622,12 +697,18 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       const p = todo[next++];
       progress.started.push(p.pr);
       saveProgress();
+      active++;
       try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+      // (the end is saved, but a write that fails (a full disk) never stops the lane or strands one waiting: the head is
+      //  over either way, and at a restart its result line marks it ended (Codex on #12059))
+      progress.finished.push(p.pr);
+      try { saveProgress(); } catch (e) { log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: its end couldn't be saved: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`); }
+      active--; ended();
     }
   };
   await Promise.allSettled(Array.from({ length: Math.max(1, Math.min(width, todo.length)) }, lane));
   // (a deploy that stopped it: not done, so the next start runs the rest of the list again)
-  if (stopped === "a deploy of master is waiting" || String(stopped ?? "").startsWith("a spend or deploy read failed")) {
+  if (stopped === "a deploy of master is waiting" || stopped === "the day's budget is spent" || String(stopped ?? "").startsWith("a spend or deploy read failed")) {
     log(`replay ${sha256.slice(0, 12)}: ${ran} run, stopped (${stopped}): not marked done, resumes at the next start`);
     return { ran, failed, stopped };
   }
@@ -671,7 +752,7 @@ export async function deps(a, { started = Date.now() } = {}) {
 
 // The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
 // (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
-export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log, now = Date.now } = {}) {
+export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log, now = Date.now, replayDir = REPLAY_DIR } = {}) {
   const started = now();
   const a = unitArgs(app(), resolve(state));
   log(`controller: the service, ${a.post ? `posting as App ${a.appId}${a.shadow ? " (shadow: neutral)" : " (gating: success or failure)"}` : "not posting (no ci/pretest/app.json)"}`);
@@ -681,14 +762,15 @@ export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app
   rmSync(join(dirname(a.out), BUSY_SINCE), { force: true });
   const d = await makeDeps(a, { started });
   // (the earlier process's workers, before this one starts any; a failed look is logged, never the end of the service)
+  let reapClean = false;
   if (d.reap) {
-    try { await d.reap(log); } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+    try { reapClean = (await d.reap(log))?.clean === true; } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
   }
   // (any replay list in ci/pretest/replay/ not yet done, before the passes; a list that can't be read or run is logged,
   //  never the end of the service)
   if (d.replayOne) {
-    for (const f of replayLists()) {
-      try { await runReplay(a, d, f, { log }); } catch (e) { log(`replay ${f}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+    for (const f of replayLists(replayDir)) {
+      try { await runReplay(a, d, f, { log, reapClean }); } catch (e) { log(`replay ${f}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
     }
   }
   await run(a, d, { sleep, log });

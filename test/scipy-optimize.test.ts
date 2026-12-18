@@ -14,8 +14,8 @@ import numpy as np
 from scipy.optimize import minimize
 f = lambda x: float(np.sum((x - 1.0) ** 2))
 cases = [
-    lambda: minimize(f, [0.0, 0.0], method="L-BFGS-B"),
-    lambda: minimize(f, [0.0, 0.0], bounds=[(0, 1), (0, 1)]),
+    lambda: minimize(f, [0.0, 0.0], method="TNC"),
+    lambda: minimize(f, [0.0, 0.0], method="SLSQP", bounds=[(0, 1), (0, 1)]),
     lambda: minimize(f, [0.0, 0.0], constraints=[{"type": "eq", "fun": lambda x: x[0] - x[1]}]),
     lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
@@ -30,8 +30,8 @@ for c in cases:
         print("NotImplementedError", str(e).split(" is not")[0])
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.optimize: minimize's method 'L-BFGS-B'",
-    "NotImplementedError scipy.optimize: minimize's method 'L-BFGS-B'",
+    "NotImplementedError scipy.optimize: minimize's method 'TNC'",
+    "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
     "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
@@ -62,6 +62,56 @@ for cb in (by_name, ByMethod().cb, ByCall(), classic, lambda xk, *a: got.append(
 print(sorted(set(got)))
 `);
   assert.equal(out, "[('call', 'OptimizeResult'), ('classic', 'ndarray'), ('def', 'OptimizeResult'), ('method', 'OptimizeResult'), ('varargs', 'ndarray')]\n");
+});
+
+// #6623: options={"workers": 1} is SciPy's builtin map (an int passed through
+// to be called raised TypeError). As SciPy 1.18.1 (#8642's review, black-box):
+// a false value (0, False, a callable whose bool is False) is the builtin map,
+// a callable is called, anything else is read with int() (1, "1", 1.5,
+// np.True_, a 0-d array are map; an n-d array is a TypeError, "bad" a
+// ValueError, -2 a RuntimeError), and only when a finite difference needs it:
+// with an analytic gradient a pool's worker count is never read. A pool (-1,
+// an int above 1) is refused, as Sagebrush has none.
+test("scipy.optimize: workers=1 is the builtin map, a pool is refused", () => {
+  const out = py(`
+import numpy as np
+from scipy.optimize import minimize
+from scipy import optimize
+f = lambda x: float(np.sum((x - 2.0) ** 2))
+jac = lambda x: 2 * (x - 2.0)
+used = []
+def mapper(fn, it):
+    used.append(m)
+    return map(fn, it)
+class Off:
+    def __bool__(self):
+        return False
+    def __call__(self, fn, it):
+        raise RuntimeError("mapper unavailable")
+def run(w, **kw):
+    try:
+        r = minimize(f, [0.0, 1.0], method=m, options={"workers": w}, **kw)
+        same = (r.nfev, r.njev, r.nit, r.x.tolist()) == (ref.nfev, ref.njev, ref.nit, ref.x.tolist())
+        return "same" if same else "differs %s" % np.round(r.x, 6).tolist()
+    except Exception as e:
+        return type(e).__name__
+for m in ("BFGS", "CG"):
+    ref = minimize(f, [0.0, 1.0], method=m)
+    print(m, *[run(w) for w in (1, np.int64(1), mapper, 0, False, np.int64(0), np.False_, Off(), np.True_, "1",
+                                1.5, np.array(1))])
+    print(m, *[run(w) for w in (np.array([1]), np.array([[1]]), np.array([1, 1]), -2, "bad", 2, -1)])
+    ref = minimize(f, [0.0, 1.0], method=m, jac=jac)
+    print(m, "jac", *[run(w, jac=jac) for w in (2, -1)])
+print(used.count("BFGS") > 0, used.count("CG") > 0)
+for w in (1, 0):
+    print(optimize.approx_derivative(f, [0.0, 1.0], workers=w).round(6).tolist())
+`);
+  const each = (m: string) => [
+    `${m}` + " same".repeat(12),
+    `${m} TypeError TypeError ValueError RuntimeError ValueError NotImplementedError NotImplementedError`,
+    `${m} jac same same`,
+  ];
+  assert.equal(out, [...each("BFGS"), ...each("CG"), "True True", "[-4.0, -2.0]", "[-4.0, -2.0]", ""].join("\n"));
 });
 
 // OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
@@ -105,6 +155,7 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
       "    '3-point one-sided 128 x 1': lambda: _dense_difference(first_sq, X128, F1, H128, SIDED, '3-point', map),",
       "    'BFGS': lambda: minimize(ros, X16, method='BFGS', options={'maxiter': 2}),",
       "    'Nelder-Mead': lambda: minimize(ros, X16, method='Nelder-Mead', options={'maxiter': 2}),",
+      "    'L-BFGS-B': lambda: minimize(ros, X16, method='L-BFGS-B', options={'maxiter': 2}),",
       "    'rosen_hess': lambda: rosen_hess(X16),",
       "}",
       "def attempt(name):",
@@ -126,6 +177,9 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     ["3-point one-sided 128 x 1", 8 * 128 * 1 + 16 * (16 * 128 + 8 * 1), "approx_derivative"],
     ["BFGS", 8 * 8 * 16 * 16, "BFGS's inverse Hessian"],
     ["Nelder-Mead", 8 * 5 * 17 * 16, "Nelder-Mead's simplex"],
+    // (L-BFGS-B's whole working memory, n = 16 and m = 10: the work lists and steps' temporaries at 32 bytes an
+    // element, the result's s, y and rho, 1024 bytes a variable and 16 KiB fixed; traced by test_optimize_lbfgsb_memory.py)
+    ["L-BFGS-B", 32 * (3 * 10 * 16 + 11 * 10 * 10 + 8 * 10) + 8 * (3 * 10 * 16 + 10) + 1024 * 16 + 16384, "L-BFGS-B's working memory"],
     ["rosen_hess", 8 * 4 * 16 * 16, "rosen_hess"],
   ];
   const saved = { ...np.ARRAY_LIMITS };
@@ -140,4 +194,24 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
   } finally {
     Object.assign(np.ARRAY_LIMITS, saved);
   }
+});
+
+test("scipy.optimize: L-BFGS-B's dnrm2 is correctly rounded at the ends of the double range, as BLAS's", () => {
+  // (SciPy's OpenBLAS dnrm2 values; the subnormal and overflowing ends take _lb_nrm2_exact's integer path)
+  const out = py(`
+from scipy.optimize import _lb_dnrm2 as nrm
+M = 1.7976931348623157e308
+for v in ([5e-324], [1e-320, 3e-320], [M, M], [1e-160, 3e-160], [3e300, 4e300], [0.0, -0.0], [1e-310, 1e300]):
+    print(nrm(len(v), v).hex())
+`);
+  assert.equal(out, [
+    "0x0.0000000000001p-1022",
+    "0x0.0000000001900p-1022",
+    "inf",
+    "0x1.1c894a6a87fdfp-530",
+    "0x1.ddd4baa009303p+998",
+    "0x0.0p+0",
+    "0x1.7e43c8800759cp+996",
+    "",
+  ].join("\n"));
 });

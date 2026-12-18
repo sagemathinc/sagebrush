@@ -1,12 +1,12 @@
 {
  "engine/nd/src/boundary.rs ::  :: pub max_len: u64, #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd Wasm boundary: Rust's slice-length bound (isize::MAX bytes) and its native test value (i32::MAX, wasm32's); a soundness rule for any slice, not a policy cap"
  },
  "engine/nd/src/boundary.rs :: check_potrf :: const L: Facts = Facts { mem: 1 << 32, floor: 1 << 20, max_len: i32::MAX as u64, frame: 5 << 20 }; #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
  },
  "engine/nd/src/boundary.rs :: layout :: pub const MAX_PARTICIPANTS: u64 = 16; #0": {
@@ -14,12 +14,12 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
  "engine/nd/src/boundary.rs :: pool_layouts :: refused(\"slot * participants overflowing\", Pool { slot: (u64::MAX / 2) & !15, ..POOL }); #0": {
   "class": "none",
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "refuses nothing itself: a test's overflowing size (u64::MAX), and Rust's slice-length bound (isize::MAX bytes) passed to the pool's layout check (engine/nd/src/boundary.rs); soundness rules, not policy caps"
  },
  "engine/nd/src/boundary.rs :: pool_regions :: if !(2..=MAX_PARTICIPANTS).contains(&p.participants) || p.ctl % 64 != 0 || p.stacks % 16 != 0 || p.slot == 0 || p.slot % 16 != 0 { #0": {
@@ -27,27 +27,27 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-python",
+  "owner": "python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
  "engine/nd/src/boundary.rs :: potrf_layouts :: refused(\"n overflowing\", 3, u32::MAX); #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
  },
  "engine/nd/src/boundary.rs :: region :: span(start, len, l, l.max_len) #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd Wasm boundary: Rust's slice-length bound (isize::MAX bytes) and its native test value (i32::MAX, wasm32's); a soundness rule for any slice, not a policy cap"
  },
  "engine/nd/src/boundary.rs :: solve_layouts :: refused(\"mode u32::MAX\", 12, u32::MAX); #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (usize::MAX, 1 << 33) that must be refused, and edge values (f64::MAX) for the square root; refuses no user work"
  },
  "engine/nd/src/boundary.rs :: solve_layouts :: refused(\"n overflowing\", 5, u32::MAX); #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
  }
 }

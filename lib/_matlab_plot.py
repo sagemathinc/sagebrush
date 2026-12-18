@@ -54,7 +54,10 @@ def _color(v):
         t = _m._text(v).strip().lower()
         if t in _NAMED:
             return tuple(float(x) for x in _NAMED[t])
-        if t.startswith("#") and len(t) == 7:
+        if t.startswith("#") and len(t) in (4, 7) and all(ch in "0123456789abcdef" for ch in t[1:]):
+            if len(t) == 4:
+                # (the short form, '#F00' = '#FF0000')
+                t = "#" + "".join(ch * 2 for ch in t[1:])
             return tuple(int(t[k:k + 2], 16) / 255 for k in (1, 3, 5))
         if t == "none":
             return "none"
@@ -178,10 +181,29 @@ class GObj(_m.HandleObj):
         self.props[k] = value
 
     def delete(self):
-        self.valid = False
+        _invalidate(self)
         if self.parent is not None and self in self.parent.children:
             self.parent.children.remove(self)
         self.touch()
+        _prune_links()
+
+
+def _invalidate(o):
+    """o and everything under it deleted: deleting (or closing) an object deletes its children"""
+    o.valid = False
+    for c in o.children:
+        _invalidate(c)
+    # (an axes' title, subtitle and labels are its own, not among its children: deleted with it, Codex final round on
+    # #8833)
+    for name in ("title", "subtitle", "xlabel", "ylabel", "zlabel"):
+        t = getattr(o, name, None)
+        if isinstance(t, GObj):
+            t.valid = False
+    # (its legend and colorbar too: closing a figure deletes them with their axes, Codex train review on #12733)
+    for name in ("legend", "colorbar"):
+        t = getattr(o, name, None)
+        if isinstance(t, GObj) and t is not o:
+            _invalidate(t)
 
 
 def _harr(objs):
@@ -278,6 +300,8 @@ class Axes(GObj):
         GObj.__init__(self, fig)
         self.grid = grid  # (m, n, [indices]) of subplot, or None
         self.color_index = 0
+        # (the next plotted line's series index: LineStyleOrder restyles a line by the index it was created with)
+        self.series_index = 0
         self.title = Text(None, FontWeight=_m.Char("bold"))  # (TitleFontWeight's documented default)
         self.xlabel = Text(None)
         self.ylabel = Text(None)
@@ -291,12 +315,13 @@ class Axes(GObj):
     def defaults(self):
         return {"XLim": np.array([[0.0], [1.0]]), "YLim": np.array([[0.0], [1.0]]), "ZLim": np.array([[-1.0], [1.0]]),
                 "XLimMode": _m.Char("auto"), "YLimMode": _m.Char("auto"), "ZLimMode": _m.Char("auto"),
+                "XLimitMethod": _m.Char("tickaligned"), "YLimitMethod": _m.Char("tickaligned"), "ZLimitMethod": _m.Char("tickaligned"),
                 "NextPlot": _m.Char("replace"), "XScale": _m.Char("linear"), "YScale": _m.Char("linear"), "ZScale": _m.Char("linear"),
                 "DataAspectRatio": np.array([[1.0], [1.0], [1.0]]), "ZTick": np.zeros((0, 0)), "ZTickMode": _m.Char("auto"),
                 "ZTickLabel": _m.Cell([], (0, 1)), "ZTickLabelMode": _m.Char("auto"),
                 "PlotBoxAspectRatio": np.array([[1.0], [1.0], [1.0]]), "PlotBoxAspectRatioMode": _m.Char("auto"),
                 "XGrid": _m.Char("off"), "YGrid": _m.Char("off"), "ZGrid": _m.Char("off"), "Box": _m.Char("on"),
-                "TickLabelInterpreter": _m.Char("tex"),
+                "TickLabelInterpreter": _m.Char("tex"), "LineStyleOrder": _m.Char("-"),
                 "FontSize": 10.0, "XTick": np.zeros((0, 0)), "YTick": np.zeros((0, 0)), "XTickMode": _m.Char("auto"),
                 "YTickMode": _m.Char("auto"), "XTickLabel": _m.Cell([], (0, 1)), "YTickLabel": _m.Cell([], (0, 1)),
                 "XTickLabelMode": _m.Char("auto"), "YTickLabelMode": _m.Char("auto"),
@@ -352,6 +377,12 @@ class Axes(GObj):
                 raise _m._err("Value must be a 2-element vector of increasing numeric values.")
             self.props[k] = np.array([[v[0]], [v[1]]])
             self.props[k + "Mode"] = _m.Char("manual")
+            if k != "CLim":
+                # (axes linked by linkaxes take the same limit)
+                for b in _linked(self, k):
+                    b.props[k] = np.array([[v[0]], [v[1]]])
+                    b.props[k + "Mode"] = _m.Char("manual")
+                    b.touch()
             return
         if k in ("XTick", "YTick", "ZTick"):
             self.props[k] = _m.cp(value)
@@ -364,7 +395,46 @@ class Axes(GObj):
         if k == "ColorOrderIndex":
             self.color_index = int(_f(value)) - 1
             return
+        if k == "LineStyleOrder":
+            # (validated before it is installed: a rejected order, an empty one included, leaves the previous one,
+            # Codex train review on #12733)
+            _line_styles(value)
+            self.props[k] = value
+            # (lines already drawn with automatic styles take the new ones as MATLAB cycles them: through the colors
+            # first, then the next line style, by each line's series index; a line given a style keeps it)
+            for ln in self.children:
+                if isinstance(ln, Line):
+                    self.restyle(ln)
+            self.touch()
+            return
+        if k in ("XLimMode", "YLimMode", "ZLimMode"):
+            if (_m._istext(value) and _m._text(value) == "manual" and _m._text(self.props[k]) == "auto"):
+                # (automatic to manual: the limits frozen at their current value, the one the axes shows (tight to the
+                # data under axis tight or image), not the stored default, MathWorks' xlim manual)
+                self.props[k[:4]] = self.auto_limits(k[0])
+            self.props[k] = value
+            # (automatic limits on a linked axes: the axes it is linked to go automatic too, and all take the limits
+            # of their data together, Codex train review on #12733)
+            if _m._istext(value) and _m._text(value) == "auto":
+                for b in _linked(self, k[:4]):
+                    b.props[k] = _m.Char("auto")
+                    b.touch()
+            return
         self.props[k] = value
+
+    def restyle(self, ln):
+        """a line drawn with an automatic style or marker: the LineStyleOrder entry for its series index (the styles
+        advance after the colors cycle); the line style and the marker each follow the order unless set on the line
+        itself, as their separate modes do, Codex final round on #8833"""
+        if not (ln.auto_style or ln.auto_marker):
+            return
+        styles = _line_styles(self.props["LineStyleOrder"])
+        ncol = max(1, _m._dims(self.props["ColorOrder"])[0]) if _m._numel(self.props["ColorOrder"]) >= 3 else len(COLOR_ORDER)
+        ls, mk = styles[(ln.series // ncol) % len(styles)]
+        if ln.auto_style:
+            ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
+        if ln.auto_marker:
+            ln.props["Marker"] = _m.Char(mk or "none")
 
     def figure_colormap(self):
         f = self.figure()
@@ -390,6 +460,7 @@ class Axes(GObj):
                 c.delete()
             self.children = []
             self.color_index = 0
+            self.series_index = 0
             # (the title and labels too: their defaults, the title bold)
             for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
                 t.props.update(t.defaults())
@@ -397,6 +468,11 @@ class Axes(GObj):
             self.legend = None
             for k in ("XLimMode", "YLimMode", "ZLimMode", "CLimMode", "XTickMode", "YTickMode", "XTickLabelMode", "YTickLabelMode"):
                 self.props[k] = _m.Char("auto")
+            for k in ("XLimitMethod", "YLimitMethod", "ZLimitMethod"):
+                self.props[k] = _m.Char("tickaligned")
+            # (and the plot box's shape, as axis square left it, to its default, as DataAspectRatioMode is)
+            self.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+            self.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
             self.props["XScale"] = _m.Char("linear")
             self.props["YScale"] = _m.Char("linear")
             self.props["XDir"] = _m.Char("normal")
@@ -406,6 +482,9 @@ class Axes(GObj):
             for k in ("XGrid", "YGrid", "ZGrid"):
                 self.props[k] = _m.Char("off")
         self.touch()
+
+    def tight_method(self, axis):
+        return _m._text(self.props.get(axis.upper() + "LimitMethod", _m.Char("tickaligned"))) == "tight"
 
     def data_range(self, axis):
         axis = axis.lower()
@@ -419,17 +498,26 @@ class Axes(GObj):
     def auto_limits(self, axis):
         """MATLAB's automatic limits: the data's range widened to tick marks
         (images, contours and surfaces: exactly their extent)"""
-        r = self.data_range(axis)
-        if r is None:
+        # (axes linked by linkaxes: the limits of all their data, the same on each, Codex train review on #12733)
+        group = [self] + _linked(self, axis.upper() + "Lim")
+        rs = [r for r in (a.data_range(axis) for a in group) if r is not None]
+        if not rs:
             return np.array([[0.0], [1.0]])
-        lo, hi = r
-        tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and self.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
-                    for c in self.children)
+        lo, hi = min(r[0] for r in rs), max(r[1] for r in rs)
+        # (each child judged by its own axes, so the group's decision, and its limits, are the same whichever linked
+        # axes is asked: TESTS on #8833, a 3-D surface linked with a 2-D line)
+        tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and a.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
+                    for a in group for c in a.children)
+        # (axis tight and axis image: the limit method 'tight', the limits still automatic, so they follow the data as
+        # it changes, MathWorks' XLimitMethod)
+        tight = tight or any(a.tight_method(axis) for a in group)
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         elif not tight:
-            lo, hi = _nice_limits(lo, hi, _m._text(self.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log",
-                                  3 if axis.upper() == "Z" and self.is3d() else 5)
+            # (log rounding when any linked axes is log, so the shared range is valid for every one of them: a log
+            # axes can't take 0, Codex check on #8833)
+            lo, hi = _nice_limits(lo, hi, any(_m._text(a.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log" for a in group),
+                                  3 if axis.upper() == "Z" and any(a.is3d() for a in group) else 5)
         return np.array([[float(lo)], [float(hi)]])
 
     def auto_clim(self):
@@ -443,6 +531,20 @@ class Axes(GObj):
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         return np.array([[lo], [hi]])
+
+
+def _line_styles(value):
+    """a LineStyleOrder value's (line style, marker) pairs; each element a line style and/or a marker, at least one"""
+    specs = [_m._text(e) for e in value.a] if type(value) is _m.Cell else [e for e in value.a] if type(value) is _m.StrArr else [_m._text(value)]
+    if not specs:
+        raise _m._err("Invalid LineStyleOrder value: specify at least one line style and/or marker, such as '-' or '--o'.")
+    styles = []
+    for t in specs:
+        c, ls, mk = _linespec(t) if t else (None, None, None)
+        if c is not None or not (ls or mk):
+            raise _m._err("Invalid LineStyleOrder value '%s': each element must be a line style and/or marker, such as '--' or ':o'." % t)
+        styles.append((ls, mk))
+    return styles
 
 
 def _nice_limits(lo, hi, log=False, ticint=5):
@@ -463,6 +565,17 @@ def _nice_limits(lo, hi, log=False, ticint=5):
 class Line(GObj):
     _mclass = "matlab.graphics.chart.primitive.Line"
     TYPE = "line"
+    # (plot's lines drawn without a line style or marker: LineStyleOrder restyles them, by their series index)
+    auto_style = False
+    auto_marker = False
+    series = 0
+
+    def set_prop(self, k, value):
+        if k == "LineStyle":
+            self.auto_style = False
+        elif k == "Marker":
+            self.auto_marker = False
+        GObj.set_prop(self, k, value)
 
     def defaults(self):
         return {"XData": np.zeros((0, 1)), "YData": np.zeros((0, 1)), "ZData": np.zeros((0, 0)), "Color": _rgb_value(COLOR_ORDER[0]),
@@ -721,20 +834,26 @@ class Image(GObj):
         return {"CData": np.zeros((0, 0)), "XData": np.array([[1.0], [1.0]]), "YData": np.array([[1.0], [1.0]]),
                 "CDataMapping": _m.Char("direct"), "AlphaData": 1.0}
 
+    def edges(self, axis):
+        """the image's outer pixel edges along axis ('x': the columns, 'y': the rows), first then last: MathWorks'
+        XData/YData are the first and last pixel centres (descending ones turn the image), a scalar the first centre
+        with the pixels 1 apart; each pixel reaches half the centres' spacing past its centre"""
+        d = _m._dims(self.props["CData"])
+        v = _vec(self.props["XData" if axis == "x" else "YData"])
+        n = d[1] if axis == "x" else d[0]
+        if not v:
+            v = [1.0]
+        a = v[0]
+        b = v[-1] if len(v) > 1 else a + max(n - 1, 0)
+        half = abs(b - a) / (n - 1) / 2 if n > 1 else 0.5
+        s = -1.0 if b < a else 1.0
+        return a - s * half, b + s * half
+
     def extent(self, axis):
-        C = self.props["CData"]
-        d = _m._dims(C)
-        if axis == "x":
-            v = _vec(self.props["XData"])
-            n = d[1]
-        elif axis == "y":
-            v = _vec(self.props["YData"])
-            n = d[0]
-        else:
+        if axis not in ("x", "y"):
             return None
-        a, b = v[0], v[-1]
-        half = (b - a) / (n - 1) / 2 if n > 1 else 0.5
-        return (min(a, b) - half, max(a, b) + half)
+        e = self.edges(axis)
+        return (min(e), max(e))
 
     def crange(self):
         if _m._text(self.props["CDataMapping"]) != "scaled":
@@ -992,6 +1111,11 @@ def _line_args(ax, args, cls=Line):
             c = color if color is not None else ax.next_color()
             ln = cls(ax, XData=_colvec(xs), YData=_colvec(ys), Color=_rgb_value(c),
                      LineStyle=_m.Char(ls if ls else ("none" if marker else "-")), Marker=_m.Char(marker or "none"))
+            ln.series = ax.series_index
+            ax.series_index += 1
+            ln.auto_style = ln.auto_marker = not ls and not marker
+            # (a new line with no style or marker given takes its LineStyleOrder entry, Codex train review on #12733)
+            ax.restyle(ln)
             _apply(ln, props)
             lines.append(ln)
     return lines
@@ -1218,12 +1342,16 @@ def cla_(nargout, args):
         raise _m._err("cla: the only option is 'reset'.")
     if args:
         ax.props["NextPlot"] = _m.Char("replace")
+        # (cla reset: the axes' properties to their defaults, LineStyleOrder's '-' among them, Codex check on #8833)
+        ax.props["LineStyleOrder"] = _m.Char("-")
         ax.newplot()
     else:
         for c in list(ax.children):
             c.delete()
         ax.children = []
         ax.color_index = 0
+        # (the line styles start again with the colors: the next line takes the order's first entry)
+        ax.series_index = 0
         ax.legend = None
     ax.figure().dirty = True
 
@@ -1246,13 +1374,14 @@ def close_(nargout, args):
                 ns = set(_vec(a))
                 targets.extend(f for f in _state["figs"] if _f(f.props["Number"]) in ns)
     for f in targets:
-        f.valid = False
+        _invalidate(f)
         if f in _state["figs"]:
             _state["figs"].remove(f)
         if f in _root.children:
             _root.children.remove(f)
     if _state["fig"] in targets:
         _state["fig"] = _state["figs"][-1] if _state["figs"] else None
+    _prune_links()
     if nargout:
         return True
 
@@ -1518,7 +1647,19 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     if limits is not None:
         a, b = limits
         if nbins is not None:
-            return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            # (equal bins: each edge is a + (b - a)*i/n correctly rounded, computed exactly on the limits' integer
+            # ratios, so an edge that is exactly representable is exact and no intermediate overflows near realmax;
+            # the scaled forms, b/2 - a/2 doubled back, rounded twice and moved 0 off q*[-117 26]'s 10th edge,
+            # Codex train review on #12256. Python's int / int is correctly rounded, and the edge lies between the
+            # finite limits, so it is finite)
+            if nbins < 1 or not (math.isfinite(a) and math.isfinite(b)):
+                return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            pa, qa = float(a).as_integer_ratio()
+            pb, qb = float(b).as_integer_ratio()
+            d = max(qa, qb)
+            ia, ib = pa * (d // qa), pb * (d // qb)
+            den = d * nbins
+            return [a] + [(ia * nbins + (ib - ia) * i) / den for i in range(1, nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:
@@ -2769,6 +2910,16 @@ _FUNCS["grid"] = _onoff("grid")
 _FUNCS["box"] = _onoff("box")
 
 
+def _axis_tight(ax):
+    """axis tight: the x and y limits automatic, with the limit method 'tight' (MathWorks' XLimitMethod): the data's
+    extent as it is when they are read or drawn (an image's to its pixels' outer edges), not a snapshot of it"""
+    # (z too: MathWorks' axis tight and axis image set all three limit methods)
+    for k in ("XLim", "YLim", "ZLim"):
+        for b in [ax] + _linked(ax, k):
+            b.props[k[0] + "LimitMethod"] = _m.Char("tight")
+        ax.set_prop(k + "Mode", _m.Char("auto"))
+
+
 @_fn("axis")
 def axis_(nargout, args):
     if args and type(args[0]) is _m.HandleArr:
@@ -2781,20 +2932,38 @@ def axis_(nargout, args):
     for a in args:
         if _m._istext(a):
             t = _m._text(a).lower()
-            if t in ("equal", "image", "square"):
+            if t in ("equal", "image"):
+                # (MathWorks: "the same length for the data units along each axis", DataAspectRatio [1 1 1])
                 ax.props["DataAspectRatioMode"] = _m.Char("manual")
+                ax.props["DataAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
                 if t == "image":
-                    ax.props["XLimMode"] = _m.Char("tight")
+                    # (MathWorks: axis image also "fit[s] the axes box tightly around the data": axis tight's limits,
+                    # the image's half pixel past its first and last centre included, and the plot box, not the
+                    # limits, takes their shape, _equal.  The limits were left at their stored [0 1] before, the
+                    # image drawn on the wrong x range, #15800)
+                    _axis_tight(ax)
+            elif t == "square":
+                # (MathWorks: "axis lines with equal lengths", the data units free: a square plot box, not equal units)
+                ax.props["PlotBoxAspectRatio"] = np.array([[1.0], [1.0], [1.0]])
+                ax.props["PlotBoxAspectRatioMode"] = _m.Char("manual")
             elif t == "tight":
-                for k in ("XLim", "YLim"):
-                    r = ax.data_range(k[0].lower())
-                    if r is not None and r[0] < r[1]:
-                        ax.props[k] = np.array([[r[0]], [r[1]]])
-                        ax.props[k + "Mode"] = _m.Char("manual")
+                _axis_tight(ax)
+            elif t == "manual":
+                # (MathWorks: axis manual freezes the limits at their current values (axis tight manual: the tight
+                # ones), so data added later leaves them)
+                for k in ("XLimMode", "YLimMode") + (("ZLimMode",) if ax.is3d() else ()):
+                    ax.set_prop(k, _m.Char("manual"))
             elif t in ("auto", "normal", "fill"):
-                ax.props["XLimMode"] = _m.Char("auto")
-                ax.props["YLimMode"] = _m.Char("auto")
+                # (all three axes: MathWorks' axis auto makes every limit automatic and tick-aligned, z too after
+                # axis tight manual on a 3-D plot)
+                for k in ("XLim", "YLim", "ZLim"):
+                    ax.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
+                    for b in _linked(ax, k):
+                        b.props[k[0] + "LimitMethod"] = _m.Char("tickaligned")
+                    ax.set_prop(k + "Mode", _m.Char("auto"))
                 ax.props["DataAspectRatioMode"] = _m.Char("auto")
+                if t != "auto":
+                    ax.props["PlotBoxAspectRatioMode"] = _m.Char("auto")
             elif t == "off":
                 ax.props["Visible"] = _m.Char("off")
             elif t == "on":
@@ -2818,7 +2987,7 @@ def _lim(prop):
         if not args:
             return ax.get_prop(prop)
         if _m._istext(args[0]):
-            ax.props[prop + "Mode"] = _m.Char(_m._text(args[0]))
+            ax.set_prop(prop + "Mode", _m.Char(_m._text(args[0])))
         else:
             ax.mset(prop, args[0])
         ax.touch()
@@ -3000,8 +3169,62 @@ def drawnow_(nargout, args):
     flush()
 
 
-for _k in ("rotate3d", "zoom", "pan", "linkaxes"):
+for _k in ("rotate3d", "zoom", "pan"):
     _FUNCS[_k] = lambda nargout, args: None
+
+# (linkaxes's links: each [axes, dim], the axes whose limit in dim ("x", "y" or "z") is shared)
+_links = []
+_LINK_OPTS = {"x", "y", "z", "xy", "xz", "yz", "xyz", "off"}
+
+
+def _prune_links():
+    """deleted axes leave their links; a link left with one axes is gone"""
+    for ln in _links:
+        ln[0][:] = [a for a in ln[0] if a.valid]
+    _links[:] = [ln for ln in _links if len(ln[0]) > 1]
+
+
+@_fn("linkaxes")
+def linkaxes_(nargout, args):
+    """linkaxes(ax, dims): the axes share their limits in dims ('xyz' by default; 'x', 'y', 'z', 'xy', 'xz', 'yz';
+    'off' unlinks them). Linking first sets each shared limit to one covering all the axes' current limits; then
+    setting one axes' limit sets the others' too. Linking in some dimensions leaves the axes' links in the others."""
+    axes = [a for a in _m._handles(args[0]) if isinstance(a, Axes) and a.valid] if args else []
+    opt = _m._text(args[1]).lower() if len(args) > 1 else "xyz"
+    if opt not in _LINK_OPTS:
+        raise _m._err("Invalid dimension; specify 'x', 'y', 'z', 'xy', 'xz', 'yz', 'xyz' or 'off'.")
+    dims = "xyz" if opt == "off" else opt
+    if opt == "off":
+        for ln in _links:
+            ln[0][:] = [a for a in ln[0] if not any(a is b for b in axes)]
+        _prune_links()
+        return None
+    _prune_links()
+    if len(axes) < 2:
+        return None
+    for d in dims:
+        # (a link in d that shares an axes with these joins them: earlier links are kept, linkaxes([a b],'x') then
+        # linkaxes([b c],'x') links all three, Codex final round on #8833)
+        group = list(axes)
+        for ln in [ln for ln in _links if ln[1] == d and any(a is b for a in ln[0] for b in axes)]:
+            group += [a for a in ln[0] if not any(a is b for b in group)]
+            _links.remove(ln)
+        axes_d = group
+        k = d.upper() + "Lim"
+        lims = [_vec(a.get_prop(k)) for a in axes_d]
+        lo, hi = min(l[0] for l in lims), max(l[1] for l in lims)
+        for a in axes_d:
+            a.props[k] = np.array([[lo], [hi]])
+            a.props[k + "Mode"] = _m.Char("manual")
+            a.touch()
+        _links.append([list(axes_d), d])
+    return None
+
+
+def _linked(ax, k):
+    """the other axes whose limit k (XLim, YLim, ZLim) is linked to ax's"""
+    d = k[0].lower()
+    return [b for ln in _links if ln[1] == d and any(a is ax for a in ln[0]) for b in ln[0] if b is not ax and b.valid]
 
 
 def _aspect(prop):
@@ -3143,7 +3366,12 @@ def findobj_(nargout, args):
             except _m.MatlabError:
                 ok = False
                 break
-            if _m._istext(v):
+            same = _same_color(k, have, v)
+            if same is not None:
+                # (a color property: any spelling of the same color matches, findobj('Color', 'red') a line whose
+                # Color is [1 0 0]; ordinary data, UserData = [1 0 0], is compared as data)
+                ok = same
+            elif _m._istext(v):
                 ok = _m._istext(have) and _m._text(have).lower() == _m._text(v).lower()
             else:
                 ok = have is v or bool(_m.isequal_(have, v))
@@ -3160,6 +3388,21 @@ def findobj_(nargout, args):
         else:
             walk(r)
     return _harr(out) if out else np.zeros((0, 1))
+
+
+def _same_color(k, have, v):
+    """for a color property k (Color, FaceColor, ...): whether have and v are the same color, whatever their spellings
+    (a name, short name, hex or triplet); None when k is not a color property or either value is not a color"""
+    if not k.lower().endswith("color"):
+        return None
+    try:
+        a, b = _color(have), _color(v)
+    except Exception:
+        return None
+    if a == "none" or b == "none":
+        return a == b
+    # (exactly: a stored [1 5e-13 0] is not [1 0 0], Codex final round on #8833)
+    return all(float(x) == float(y) for x, y in zip(a, b))
 
 
 @_fn("fplot")
@@ -3234,6 +3477,12 @@ def quiver_(nargout, args):
     return q
 
 
+def _bin_integer(x):
+    """floor(x + 0.5) without the rounding of the addition: the integer whose bin [k - 0.5, k + 0.5) holds x"""
+    f = math.floor(x)
+    return int(f) + (1 if x - f >= 0.5 else 0)
+
+
 def _hc_args(args, name="histcounts"):
     """histcounts' and discretize's data, and its edges (given, or chosen as histogram's)"""
     X = args[0]
@@ -3274,7 +3523,10 @@ def _hc_args(args, name="histcounts"):
         if not data:
             raise _m._err("%s: automatic bin edges are not supported for empty data; pass explicit edges." % name)
         lo, hi = min(data), max(data)
-        first, last = math.floor(lo + 0.5), math.floor(hi + 0.5)
+        # (the integer whose bin [k - 0.5, k + 0.5) holds the value, the bins closed on the left: floor(x + 0.5),
+        # taken exactly, as the addition rounds 0.5 - 2^-54 up to 1; -0.5 is 0's, as an edge's value is the bin to its
+        # right's, Codex round 1 on #9254)
+        first, last = _bin_integer(lo), _bin_integer(hi)
         if last - first + 1 > 65536:
             raise _m._err("%s: 'BinMethod', 'integers' over more than 65536 integers is not supported; pass explicit edges." % name)
         edges = [first - 0.5 + i for i in range(int(last - first) + 2)]
@@ -3398,11 +3650,30 @@ def render(fig):
     return mfig
 
 
-def _equal(mx):
-    """An equal aspect as MATLAB's axes keep it: the box stays, the ranges
-    widen to its shape (matplotlib's adjustable='box' would shrink the box)."""
+def _equal(mx, ax=None):
+    """An equal aspect as MATLAB's axes keep it: with a limit automatic (the
+    usual tick-aligned method), the box stays and the ranges widen to its shape
+    (matplotlib's adjustable='box' would shrink the box).  A 2-D axes ax whose
+    x and y limits are both fixed, set (xlim, ylim, axis([...])) or tight to the
+    data (axis image, axis tight), keeps them and its plot box shrinks to their
+    shape, centred where it was: MathWorks' axes with the limits and
+    DataAspectRatio both given adjust the plot box, and axis image "fit[s] the
+    axes box tightly around the data" (#15800)."""
+    if ax is not None and all(_m._text(ax.props[k + "LimMode"]) == "manual" or ax.tight_method(k) for k in "XY"):
+        mx.set_aspect("equal", adjustable="box")
+        return
     mx.set_aspect("equal")
     mx._opts["_adjustable"] = "_widen"
+
+
+def _plot_box(mx, ax, xl, yl):
+    """a 2-D axes' PlotBoxAspectRatio set (axis square, pbaspect): its box takes that shape, centred, the limits kept"""
+    pb = _vec(ax.props["PlotBoxAspectRatio"])
+    log = lambda k: _m._text(ax.props[k + "Scale"]) == "log"
+    span = lambda l, lg: abs(math.log10(l[1]) - math.log10(l[0])) if lg and l[0] > 0 and l[1] > 0 else abs(l[1] - l[0])
+    sx, sy = span(xl, log("X")), span(yl, log("Y"))
+    if len(pb) >= 2 and pb[0] > 0 and pb[1] > 0 and sx > 0 and sy > 0:
+        mx.set_aspect(pb[1] / pb[0] * sx / sy, adjustable="box")
 
 
 def _set_title(ax, mx):
@@ -3552,7 +3823,9 @@ def _draw_axes(ax, mx, mfig):
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.grid(True)
     if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
-        _equal(mx)
+        _equal(mx, ax)
+    elif _m._text(ax.props.get("PlotBoxAspectRatioMode", _m.Char("auto"))) == "manual":
+        _plot_box(mx, ax, xl, yl)
     if _m._text(ax.props["Visible"]) == "off":
         mx.axis("off")
     if ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on":
@@ -3851,11 +4124,7 @@ def _draw_image(c, mx, cmap, clim):
     from matplotlib.pyplot import _png_url
     C = c.props["CData"]
     d = _m._dims(C)
-    xs = _vec(c.props["XData"])
-    ys = _vec(c.props["YData"])
     nr, nc = d[0], d[1]
-    hx = (xs[-1] - xs[0]) / (nc - 1) / 2 if nc > 1 else 0.5
-    hy = (ys[-1] - ys[0]) / (nr - 1) / 2 if nr > 1 else 0.5
     A = _m._farr(C).real
     if len(d) == 3 and d[2] == 3:
         scale = 255.0 if _m.class_(C) == "uint8" else (65535.0 if _m.class_(C) == "uint16" else 1.0)
@@ -3878,9 +4147,12 @@ def _draw_image(c, mx, cmap, clim):
         for r in cmap.M:
             palette.append(tuple(max(0, min(255, int(round(float(v) * 255)))) for v in r) + (255,))
         url = _png_url(k, palette)
-    x0, x1 = xs[0] - hx, xs[-1] + hx
-    ytop, ybot = _fy(ys[0] - hy), _fy(ys[-1] + hy)
-    mx._add(GImage(url, x0, x1, min(ytop, ybot), max(ytop, ybot), what="image %d by %d" % (nr, nc), pixelated=True))
+    # (the first column at the first x edge and the first row at the first y edge, wherever the axes' directions put
+    # them: descending XData or YData turn the picture, and so does axis xy, row 1 then at the bottom)
+    x0, x1 = c.edges("x")
+    y0, y1 = (_fy(e) for e in c.edges("y"))
+    mx._add(GImage(url, min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), what="image %d by %d" % (nr, nc), pixelated=True,
+                   first_col_x=x0, first_row_y=y0))
 
 
 # ------------------------------------------------------------------ 3-D: MATLAB's view, drawn in 2-D
@@ -4928,17 +5200,44 @@ def nexttile_(nargout, args):
 @_fn("peaks")
 def peaks_(nargout, args):
     """MATLAB's sample function: z = 3(1-x)^2 e^{-x^2-(y+1)^2} - 10(x/5-x^3-y^5) e^{-x^2-y^2} - e^{-(x+1)^2-y^2}/3"""
+    out_xy = None
     if len(args) >= 2:
-        X, Y = _m._farr(args[0]), _m._farr(args[1])
+        # (X and Y of compatible sizes: both taken to the common size for Z and the surface, as the formula's implicit
+        # expansion gives; the X and Y returned are the inputs as given, Codex final round on #8833)
+        out_xy = [args[0], args[1]]
+        try:
+            X, Y = (np.array(t, dtype=float) for t in np.broadcast_arrays(_m._farr(args[0]), _m._farr(args[1])))
+        except ValueError:
+            raise _m._err("Arrays have incompatible sizes for this operation.", "MATLAB:sizeDimensionsMustMatch")
     else:
-        n = int(_f(args[0])) if args else 49
-        v = np.linspace(-3.0, 3.0, n) if n > 1 else np.array([-3.0])
+        # (the one input: a vector, or an integer scalar greater than 1; a matrix or a smaller count is refused,
+        # Codex train review on #12733)
+        if args and _m._numel(args[0]) > 1:
+            d = _m._dims(args[0])
+            if len(d) > 2 or min(d) != 1:
+                raise _m._err("peaks: the input must be a vector or an integer scalar greater than 1.")
+            # (a vector: the grid over its values, [X,Y] = meshgrid(v))
+            v = np.array(_vec(args[0]))
+            n = len(v)
+        else:
+            if args and (_m._numel(args[0]) != 1 or not (_f(args[0]) > 1 and _f(args[0]) == math.floor(_f(args[0])))):
+                raise _m._err("peaks: the input must be a vector or an integer scalar greater than 1.")
+            n = int(_f(args[0])) if args else 49
+            v = np.linspace(-3.0, 3.0, n) if n > 1 else np.array([-3.0])
         X = np.tile(v.reshape((1, -1)), (n, 1)).T.copy()
         Y = X.T.copy()
     Z = (3 * (1 - X) ** 2 * np.exp(-X ** 2 - (Y + 1) ** 2) - 10 * (X / 5 - X ** 3 - Y ** 5) * np.exp(-X ** 2 - Y ** 2)
          - np.exp(-(X + 1) ** 2 - Y ** 2) / 3)
+    if nargout == 0:
+        # (no output: the formula, as peaks's page prints it, and the surface drawn)
+        _m._write("z =  3*(1-x).^2.*exp(-(x.^2) - (y+1).^2) ... \n   - 10*(x/5 - x.^3 - y.^5).*exp(-x.^2-y.^2) ... \n"
+                  "   - 1/3*exp(-(x+1).^2 - y.^2) \n\n")
+        _surface([_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)], False)
+        return _m.NOVAL
     if nargout <= 1:
         return _m._box(Z)
+    if out_xy is not None:
+        return [_m.cp(out_xy[0]), _m.cp(out_xy[1]), _m._box(Z)][:nargout]
     return [_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)][:nargout]
 
 

@@ -1,5 +1,8 @@
-const L = require(process.env.SB_DIST + "/src/runtime/libm.js");
-const C = require(process.env.SB_DIST + "/src/runtime/crmath.js");
+// SB_DIST: the TypeScript build directory (default: this checkout's dist/); a relative one is taken from the cwd
+const path = require("path");
+const D = path.resolve(process.env.SB_DIST || path.join(__dirname, "../../dist"));
+const L = require(path.join(D, "src/runtime/libm.js"));
+const C = require(path.join(D, "src/runtime/crmath.js"));
 function b(label, f, iters = 2e6) {
   let s = 0; for (let i = 0; i < 2e5; i++) s += f(0.3 + i * 1e-7);
   let best = Infinity;

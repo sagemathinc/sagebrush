@@ -4,11 +4,13 @@
 // process, one that exits fails at once with its code and the tail of its stderr, one that can't be started fails at
 // once in words, a chatty one's stderr is drained and cut to its last CHROME_STDERR_TAIL bytes, and one that says its
 // port still gives it.  Each check against its own fake.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, startChrome } from "./test-port.mjs";
+import { dirname, join } from "node:path";
+import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
+import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, devtoolsTargets, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
 let failed = 0, passed = 0;
@@ -216,6 +218,110 @@ try {
     const r = await failure(devtoolsPort(profile, 30_000, { child }));
     check(r.port === 43210, "a Chrome that says its port gives it", r);
     child.kill("SIGKILL");
+  }
+  // (8) a port file still being written (#13411): its first line read only once complete, "43" of "43213" never taken
+  {
+    const { child, profile } = fake("half", `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); const f = process.argv[2] + "/DevToolsActivePort"; writeFileSync(f, "43"); setTimeout(() => writeFileSync(f, "43213\\n/devtools/browser/x\\n"), 400); setTimeout(() => {}, 60_000);`);
+    const r = await failure(devtoolsPort(profile, 30_000, { child }));
+    check(r.port === 43213, "a port file still being written gives the whole port, never the part written so far", r);
+    child.kill("SIGKILL");
+  }
+  // (9) devtoolsTargets (#13411): a listener not up yet is asked again until it lists a page; one that never lists a
+  // page, or answers after the bound, is refused within the bound. Each server listens on a port of its own choosing
+  // from the start (no port reserved and released for another to take): "not up" is a listener that drops connections.
+  {
+    // (a server on port 0; `answer(ms since start)` gives the reply: "drop", or [body, delay ms])
+    const serve = (answer) => new Promise((ready) => {
+      const t0 = Date.now();
+      const server = createServer((req, res) => {
+        const a = answer(Date.now() - t0);
+        if (a === "drop") return void req.socket.destroy();
+        setTimeout(() => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(a[0])); }, a[1]);
+      }).listen(0, "127.0.0.1", () => ready({ port: server.address().port, close: () => { server.closeAllConnections?.(); server.close(); } }));
+    });
+    const page = (port) => [{ type: "page", webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/x` }];
+    const timed = async (p) => { const t = Date.now(); const r = await p.then((v) => ({ ok: v }), (e) => ({ err: String(e?.message ?? e) })); return { ...r, ms: Date.now() - t }; };
+    {
+      let port = 0;
+      const s = await serve((t) => (t < 600 ? "drop" : [page(port), 0]));
+      port = s.port;
+      const r = await timed(devtoolsTargets(port, 20_000));
+      check(Array.isArray(r.ok) && r.ok[0]?.type === "page" && r.ms >= 500, "a listener that comes up late is asked again until it lists a page", r);
+      s.close();
+    }
+    {
+      const s = await serve(() => "drop");
+      const r = await timed(devtoolsTargets(s.port, 800));
+      check(/didn't list a page within 0\.8 s/.test(r.err ?? "") && r.ms < 1000, "a listener that never answers fails within its bound, in words", r);
+      s.close();
+    }
+    {
+      // (a 5 s bound, not 0.8 s: this row is about what an answer with no page does, so at least one answer must come
+      //  inside the bound. On a busy hosted runner a first request to this server took over 0.8 s, so the bound ran
+      //  out on an aborted request, and the reason named the abort instead (train #15748). How long the bound holds
+      //  is the next row's and the two rows above's to say. Each answer takes 105 ms, so the bound usually cuts a
+      //  request short at the end, as a busy runner's can; the reason is still the no-page answer, a Codex review.)
+      let asked = 0;
+      const s = await serve(() => (asked++, [[{ type: "service_worker", webSocketDebuggerUrl: "ws://x" }], 105]));
+      const r = await timed(devtoolsTargets(s.port, 5000));
+      check(r.ok === undefined && /didn't list a page within 5 s/.test(r.err ?? "") && /no page target yet/.test(r.err ?? "") && asked >= 1 && r.ms < 6000, "a target list with no page is not taken", { ...r, asked });
+      s.close();
+    }
+    {
+      // (Codex's witness: nothing for 600 ms, then a page that takes 350 ms to come: past the 800 ms bound, refused)
+      let port = 0;
+      const s = await serve((t) => (t < 600 ? [[], 0] : [page(port), 350]));
+      port = s.port;
+      const r = await timed(devtoolsTargets(port, 800));
+      check(!r.ok && /didn't list a page within 0\.8 s/.test(r.err ?? "") && r.ms < 1000, "an answer that would come after the bound is refused, within the bound", r);
+      s.close();
+    }
+  }
+  // (10) a port past 65535 is not a port: never given back
+  {
+    const { child, profile } = fake("wide", `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); writeFileSync(process.argv[2] + "/DevToolsActivePort", "70000\\n/devtools/browser/x\\n"); setTimeout(() => {}, 60_000);`);
+    const r = await failure(devtoolsPort(profile, 800, { child }));
+    check(r.port === undefined && /timed out/.test(r.message ?? ""), "a port past 65535 is never taken", r);
+    child.kill("SIGKILL");
+  }
+  // (#13262: Chrome makes DevToolsActivePort before it writes it, so the file can be there and empty: devtoolsPort waits
+  //  through that as through a missing file, never takes it as an answer or spins out its wait)
+  {
+    const profile = join(dir, "empty-first"); mkdirSync(profile);
+    writeFileSync(join(profile, "DevToolsActivePort"), "");
+    setTimeout(() => writeFileSync(join(profile, "DevToolsActivePort"), "43219\n/devtools/browser/x\n"), 300);
+    const t0 = Date.now(), r = await failure(devtoolsPort(profile, 10_000));
+    check(r.port === 43219 && Date.now() - t0 >= 250, "a DevToolsActivePort file that exists but is still empty is waited through (#13262)", { ...r, ms: Date.now() - t0 });
+  }
+  // (#13262: every browser test reads Chrome's port through devtoolsPort, never a loop of its own: ten such loops slept
+  //  only on a read that threw, so an empty file spun their 200 tries out in milliseconds. A script that reads or tests
+  //  for DevToolsActivePort itself, outside web/test-port.mjs, fails here; writing it (the fakes) is fine)
+  {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const files = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.mjs", "*.js", "*.ts", "*.cjs"], { encoding: "utf8" }).split("\0").filter(Boolean);
+    // (every line that names the file is a read unless it writes or removes it (the fakes, a fresh profile) or is a
+    //  comment: a read through a variable (`const f = join(profile, "DevToolsActivePort")`, then readFileSync(f)) or
+    //  Bun.file(...).text() is a read too, Codex review of #13276)
+    const reads = (text) => text.split("\n").flatMap((line, i) => line.includes("DevToolsActivePort") && !/^\s*(\/\/|\*|\/\*)/.test(line)
+      && !/writeFileSync|writeFile\(|rmSync|unlinkSync|>\s*"\$/.test(line) ? [i + 1] : []);
+    check(reads(`for (;;) { const p = (await Bun.file(join(profile, "DevToolsActivePort")).text()).split("\\n")[0]; }`).length === 1
+      && reads(`const f = join(profile, "DevToolsActivePort");\nport = readFileSync(f, "utf8");`).length === 1
+      && reads(`writeFileSync(join(d, "DevToolsActivePort"), "1\\n");\n// DevToolsActivePort\nrmSync(join(p, "DevToolsActivePort"), { force: true });`).length === 0,
+      "the guard: a Bun.file read and a read through a variable count; a write, a removal and a comment don't");
+    const own = [];
+    for (const f of files) {
+      // (the helper itself; this check; the portable package, sagebrush-portable, which ships apart and imports nothing
+      //  of web/'s tests: its three loops already sleep on every try without a port; src/, the CLIs' own code, not a
+      //  test (latex-cli's loop sleeps on every try and takes only a nonzero port); and the wasm-blas benchmark
+      //  driver, #13277)
+      if (f === "web/test-port.mjs" || f === "web/test-port-devtools.mjs" || f.includes("/portable/") || f.startsWith("src/")
+        || f === "bench/wasm-blas/driver.mjs") continue;
+      let text;
+      try { text = readFileSync(join(root, f), "utf8"); } catch { continue; }
+      if (!text.includes("DevToolsActivePort")) continue;
+      for (const n of reads(text)) own.push(`${f}:${n}`);
+    }
+    check(own.length === 0, "no script reads DevToolsActivePort itself: every one uses devtoolsPort (#13262)", own);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

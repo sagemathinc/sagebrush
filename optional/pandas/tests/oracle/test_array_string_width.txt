@@ -1,0 +1,54 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+width int8 True <U4 [['-4'], ['1']]
+assignment int8 1234
+width int8 False <U4 [['-4'], ['1']]
+assignment int8 1234
+width int32 True <U11 [['-4'], ['1']]
+assignment int32 12345678901
+width int32 False <U11 [['-4'], ['1']]
+assignment int32 12345678901
+width int64 True <U21 [['-4'], ['1']]
+assignment int64 1234567890123456789
+width int64 False <U21 [['-4'], ['1']]
+assignment int64 1234567890123456789
+width float32 True <U32 [['0.1'], ['nan']]
+assignment float32 1234567890123456789
+width float32 False <U32 [['0.1'], ['nan']]
+assignment float32 1234567890123456789
+width float64 True <U32 [['0.1'], ['nan']]
+assignment float64 1234567890123456789
+width float64 False <U32 [['0.1'], ['nan']]
+assignment float64 1234567890123456789
+width bool True <U5 [['True'], ['False']]
+assignment bool 12345
+width bool False <U5 [['True'], ['False']]
+assignment bool 12345
+mixed int32 None <U19 [['1', '0.10000000149011612'], ['0', 'nan']]
+mixed int32 3.5 <U19 [['1', '0.10000000149011612'], ['0', '3.5']]
+mixed int32 missing <U19 [['1', '0.10000000149011612'], ['0', 'missing']]
+mixed int64 None <U19 [['1', '0.10000000149011612'], ['0', 'nan']]
+mixed int64 3.5 <U19 [['1', '0.10000000149011612'], ['0', '3.5']]
+mixed int64 missing <U19 [['1', '0.10000000149011612'], ['0', 'missing']]
+mixed float64 None <U19 [['1.0', '0.10000000149011612'], ['0.0', 'nan']]
+mixed float64 3.5 <U19 [['1.0', '0.10000000149011612'], ['0.0', '3.5']]
+mixed float64 missing <U19 [['1.0', '0.10000000149011612'], ['0.0', 'missing']]
+mixed bool None <U19 [['True', '0.10000000149011612'], ['False', 'nan']]
+mixed bool 3.5 <U19 [['True', '0.10000000149011612'], ['False', '3.5']]
+mixed bool missing <U19 [['True', '0.10000000149011612'], ['False', 'missing']]

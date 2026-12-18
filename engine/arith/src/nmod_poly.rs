@@ -1444,6 +1444,26 @@ mod tests {
         assert_eq!(inv_series(&[1, 1], 3, &m), vec![1, 6, 1]);
     }
 
+    /// The table request of L22 (articles/lean/01-what-is-proved.md): 0
+    /// when a factor is below MUL_CUTOFF (or empty), so no table is built and
+    /// the product is schoolbook; otherwise a + b - 1, symmetric in a and b.
+    #[test]
+    fn mul_table_len_cutoff() {
+        assert_eq!(MUL_CUTOFF, 40);
+        for &(a, b) in &[(0, 0), (0, 40), (1, 1), (39, 40), (40, 39), (39, 1000), (39, 39)] {
+            assert_eq!(mul_table_len(a, b), 0, "({a}, {b})");
+        }
+        assert_eq!(mul_table_len(40, 40), 79);
+        assert_eq!(mul_table_len(40, 41), 80);
+        assert_eq!(mul_table_len(41, 40), 80);
+        assert_eq!(mul_table_len(40, 1000), 1039);
+        // a request of 0 still multiplies (schoolbook), at the cutoff and below
+        let m = Modulus::new(65537);
+        let a: Poly = (1..=39).collect();
+        let b: Poly = (1..=40).collect();
+        assert_eq!(mul(&a, &b, &m), mul_classical(&a, &b, &m));
+    }
+
     fn rng(seed: &mut u64) -> u64 {
         *seed ^= *seed << 13;
         *seed ^= *seed >> 7;
