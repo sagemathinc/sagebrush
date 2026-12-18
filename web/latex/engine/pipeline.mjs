@@ -41,6 +41,11 @@ export function declaresBeamer(text) {
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
+/** The same for the figures' code (engine/figures.mjs, TikZ's drawing): a result that needs it (needFigures). */
+export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(r, "TikZ's pictures", "figures", load, again) : r);
+// (a document whose text has a tikzpicture: the figures' chunk fetched before its first render, as a declared beamer
+//  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render)
+export const declaresFigures = (text) => text.includes("\\begin{tikzpicture}");
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 async function withChunk(r, what, kind, load, again) {
@@ -130,7 +135,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,
