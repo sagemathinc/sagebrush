@@ -1199,7 +1199,8 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
     return _FIELDS[key]
 
 
-class RealField_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
     EXAMPLES::
@@ -4345,7 +4346,7 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
     return ComplexField(prec)(*parts)
 
 
-class ComplexField_:
+class ComplexField_(_ParentMethods):
     """A complex field of a given precision.
 
     EXAMPLES::
@@ -4519,6 +4520,33 @@ def _cc_complex(z):
             raise NotImplementedError("a %s number beyond the double range with a 53-bit number is not available in sagebrush yet"
                                       % ("ComplexField(p)" if isinstance(z, ComplexNumberMP) else "RealField(p)"))
     return complex(z) if isinstance(z, ComplexNumberMP) else complex(float(z), 0.0)
+
+
+def _nearest_double(x, what="CC"):
+    """x, a RealNumberMP of any precision and rounding mode, as the double nearest to
+    it (mpfr_get_d with RNDN): for CC, whose numbers are doubles. A part that a
+    double can't hold at 53 bits (past 2^1024, or a subnormal that would lose bits)
+    is refused, not rounded off: Sage's CC holds it (MPFR's exponents)."""
+    if x._special:
+        return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[x._special]
+    if not x._m:
+        return -0.0 if x._neg else 0.0
+    lit = _lit_of(x)
+    if lit is not None:
+        # (a decimal literal of more than 15 digits rounds once, from its digits, as every
+        # conversion of it to another precision does: rounding its p-bit value again made
+        # CC(0.3333333333333333) the double below 1/3's)
+        q = _F(lit)
+        m, e = _round_q(q.numerator, q.denominator, 53, "RNDN")
+    else:
+        m, e = _round_int(x._m, x._e, 53, "RNDN")
+    if m:
+        while not m & 1:
+            m, e = m >> 1, e + 1   # (2^-1074 is a double: compare its least bit, not 53 bits' worth)
+    t = e + abs(m).bit_length()
+    if t > 1024 or e < -1074:
+        raise NotImplementedError("%s of a number beyond the range of doubles is not available in sagebrush yet" % what)
+    return math.ldexp(m, e)
 
 
 def _sgn(x):
@@ -5685,6 +5713,48 @@ def _simplify(v):
     return v
 
 
+def _certified_n(expr, prec):
+    """Round certified component bounds once, or return None for the base evaluator."""
+    import _sage_expr
+    from _sage_lang import _rr_from_mp, _rr_mp
+    R = _rr_mp() if prec == 53 else RealField(prec)
+    # The field's own precision ceiling also bounds the working integers.
+    limit = min(_EXACT_BITS, 64 * prec)
+    w = min(limit, prec + 24)
+    proof = ""
+    while True:
+        box = _sage_expr._call("enclose_ball", expr._s, str(w), proof)
+        if box[0] == "base":
+            return None
+        if box[0] == "complex_nan":
+            return ComplexField(prec)(float("nan"), float("nan"))
+        if box[0] in ("inf", "-inf", "nan"):
+            return RealField(prec)(box[0])
+        if box[0] != "retry":
+            # The exact dyadic endpoints must agree after rounding in
+            # *both* components. No midpoint or binary64 conversion.
+            ends = [_round_int(int(box[i], 16), int(box[i + 1]), prec, R._rnd)
+                    for i in range(0, 8, 2)]
+            if ends[0] == ends[1] and ends[2] == ends[3]:
+                re = RealNumberMP(R, *ends[0])
+                if ends[2][0]:
+                    z = ComplexNumberMP(_complex_mp_field(prec), re, RealNumberMP(R, *ends[2]))
+                    if prec != 53:
+                        return z
+                    try:
+                        return _cc_from_mp(z)
+                    except NotImplementedError:
+                        raise NotImplementedError("the value %s is past the range of CC's numbers, which are doubles in Sagebrush" % (z,))
+                return _rr_from_mp(re) if prec == 53 else re
+            # First refine. The next enclosure may already exclude zero,
+            # in which case the engine skips the proof for that part.
+            if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
+                proof = "proof"
+        if w == limit:
+            raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
+        w = min(limit, 2 * w)
+
+
 def _is_algebraic(x):
     """Whether x is an element of AA or QQbar (by its class, not its class's name: an int subclass named
     AlgebraicReal is an int; Codex review of #9255)."""
@@ -5696,6 +5766,12 @@ def _is_algebraic(x):
 
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
+
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
 
     EXAMPLES::
 
@@ -5719,7 +5795,10 @@ def N(x, prec=None, digits=None):
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:
-        v = evaluate(x, prec + 20)
+        v = _certified_n(x, prec)
+        if v is not None:
+            return v
+        v = evaluate(x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)

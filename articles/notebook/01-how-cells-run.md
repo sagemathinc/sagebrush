@@ -12,6 +12,14 @@ differences listed at the end. One guarantee follows from them:
 > **What you see is what the cells compute.** Every output is the result of
 > the cells as they are now, or it is visibly marked stale.
 
+The prompt `[3]` means the third code cell from the top. Empty code cells
+count. Markdown and raw cells have no number. Running a cell keeps its
+number. Adding, moving or deleting code cells updates the numbers, including
+the execution counts saved in an `.ipynb` file.
+
+To reuse a result, give it a name such as `x = 2 + 3` and use `x` in
+another cell. The notebook doesn't create `Out[3]`, `In[3]`, `_3` or `_i3`.
+
 ## 1. What a cell defines and reads
 
 The notebook reads each cell's code (without running it) and finds:

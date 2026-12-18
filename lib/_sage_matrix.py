@@ -1548,7 +1548,8 @@ class Matrix:
         """
         if not isinstance(right, Matrix):
             try:
-                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())])
+                # (one column, also of no rows: a vector of length 0 adds one)
+                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
             except ValueError:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
         if right.nrows() != self.nrows():
@@ -2110,6 +2111,244 @@ class Matrix:
             return _sage_matrix_sr.right_kernel(self)
         return _kernel(self, self._base)
 
+    def right_kernel_matrix(self):
+        """A matrix whose rows are a basis of the right kernel: over QQ the
+        echelon basis, as Sage's default.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 2, 4, [1, 0, 2, -1, 0, 1, 1, 1]).right_kernel_matrix()
+            [   1    0 -1/3  1/3]
+            [   0    1 -1/3 -2/3]
+        """
+        if self._base is not _sa().QQ:
+            # (Sage's default basis over ZZ is not the Hermite one the kernel prints)
+            raise NotImplementedError("right_kernel_matrix over %s is not available in sagebrush yet" % (self._base,))
+        return Matrix(self._base, [list(v) for v in _kernel(self, self._base).basis_matrix()._rows], self.ncols())
+
+    def row_space(self):
+        """The space spanned by the rows: over QQ with the echelon basis, over
+        ZZ the module with the Hermite basis.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 2, 3, [1, 2, 3, 4, 5, 6]).row_space()
+            Vector space of degree 3 and dimension 2 over Rational Field
+            Basis matrix:
+            [ 1  0 -1]
+            [ 0  1  2]
+        """
+        if self._base not in (_sa().QQ, _sa().ZZ):
+            raise NotImplementedError("row_space over %s is not available in sagebrush yet" % (self._base,))
+        rows = [list(r) for r in self.echelon_form()._rows if any(x != 0 for x in r)] if self.nrows() else []
+        return FreeModule_(self._base, self.ncols(), rows)
+
+    def column_space(self):
+        """The space spanned by the columns (the row space of the transpose).
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 3, [1, 2, 3, 2, 4, 6, 0, 1, 1]).column_space()
+            Vector space of degree 3 and dimension 2 over Rational Field
+            Basis matrix:
+            [1 2 0]
+            [0 0 1]
+            sage: matrix(ZZ, 2, [2, 4, 6, 8]).column_space()
+            Free module of degree 2 and rank 2 over Integer Ring
+            Echelon basis matrix:
+            [2 2]
+            [0 4]
+        """
+        return self.transpose().row_space()
+
+    def minpoly(self, var="x"):
+        """The minimal polynomial: the monic divisor of the characteristic
+        polynomial of least degree that annihilates the matrix, found by
+        lowering each factor's exponent while the product still does.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 3, [2, 0, 0, 0, 2, 0, 0, 0, 3]).minpoly()
+            x^2 - 5*x + 6
+            sage: matrix(QQ, 3, [2, 1, 0, 0, 2, 0, 0, 0, 3]).minimal_polynomial(), matrix(QQ, 2, [0, 0, 0, 0]).minpoly('t')
+            (x^3 - 7*x^2 + 16*x - 12, t)
+        """
+        if not self.is_square():
+            raise ArithmeticError("only valid for square matrix")
+        if self._base not in (_sa().QQ, _sa().ZZ):
+            raise NotImplementedError("minpoly over %s is not available in sagebrush yet" % (self._base,))
+        cp = self.charpoly(var)
+        factors = [(g, e) for g, e in cp.factor() if g.degree() > 0]
+        A = Matrix(_sa().QQ, self._rows, self._nc)
+
+        def kills(exps):
+            P = identity_matrix(_sa().QQ, A.nrows())
+            for (g, _), e in zip(factors, exps):
+                G = _poly_at(g, A)
+                for _ in range(e):
+                    P = P * G
+            return all(x == 0 for r in P._rows for x in r)
+
+        exps = [e for _, e in factors]
+        for i in range(len(exps)):
+            while exps[i] > 1 and kills(exps[:i] + [exps[i] - 1] + exps[i + 1:]):
+                exps[i] -= 1
+        m = cp.parent()(1)
+        for (g, _), e in zip(factors, exps):
+            m = m * g ** e
+        return m
+
+    minimal_polynomial = minpoly
+
+    def jordan_form(self, base_ring=None, sparse=False, subdivide=True, transformation=False, eigenvalues=None, check_input=True):
+        """The Jordan form, when every eigenvalue is in the base ring: the
+        eigenvalues in the order charpoly().roots() lists them, each one's
+        blocks largest first, subdivided between blocks.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 3, [2, 1, 0, 0, 2, 0, 0, 0, 3]).jordan_form()
+            [3|0 0]
+            [-+---]
+            [0|2 1]
+            [0|0 2]
+            sage: J = matrix(ZZ, 2, [1, 1, 0, 1]).jordan_form(); J
+            [1 1]
+            [0 1]
+            sage: J.base_ring(), matrix(ZZ, 1, [2]).jordan_form().base_ring()
+            (Rational Field, Integer Ring)
+        """
+        if not self.is_square():
+            raise ValueError("Jordan normal form not implemented for non-square matrices.")
+        if self._base not in (_sa().QQ, _sa().ZZ) or base_ring not in (None, _sa().QQ, _sa().ZZ) or eigenvalues is not None:
+            raise NotImplementedError("jordan_form over %s is not available in sagebrush yet" % (base_ring or self._base,))
+        if transformation:
+            raise NotImplementedError("jordan_form(transformation=True) is not available in sagebrush yet")
+        n = self.nrows()
+        roots = self.charpoly().roots()
+        if sum(m for _, m in roots) != n:
+            raise RuntimeError("Some eigenvalue does not exist in %s." % (self._base,))
+        A = Matrix(_sa().QQ, self._rows, self._nc)
+        I = identity_matrix(_sa().QQ, n)
+        blocks = []
+        for lam, m in roots:
+            N = A - lam * I
+            # (r_k the rank of N^k: r_(k-1) - r_k blocks have size >= k; the
+            # powers stop where the rank is n - m, the generalized eigenspace's)
+            ranks, P = [n], I
+            while ranks[-1] > n - m:
+                P = P * N
+                ranks.append(P.rank())
+            at_least = [ranks[k - 1] - ranks[k] for k in range(1, len(ranks))] + [0]
+            for k in range(len(at_least) - 1, 0, -1):
+                blocks += [(lam, k)] * (at_least[k - 1] - at_least[k])
+        J = [[0] * n for _ in range(n)]
+        i, lines = 0, []
+        for lam, size in blocks:
+            for t in range(size):
+                J[i + t][i + t] = lam
+                if t + 1 < size:
+                    J[i + t][i + t + 1] = 1
+            i += size
+            lines.append(i)
+        # (over the fraction field, as Sage's, but for a 0 x 0 or 1 x 1 matrix, which keeps its ring; an explicit
+        # base_ring, ZZ or QQ, doesn't change that, as in Sage)
+        B = self._base if n <= 1 else _sa().QQ
+        out = Matrix(B, J, n)
+        if subdivide and len(blocks) > 1:
+            out.subdivide(lines[:-1], lines[:-1])
+        return out
+
+    def LU(self, pivot=None):
+        """(P, L, U) with self = P*L*U: L unit lower triangular, U upper
+        triangular, P a permutation, by partial pivoting (in column k, among
+        rows k and below, the entry of largest absolute value, the first on a
+        tie; pivot='nonzero' the first nonzero one), over the fraction field.
+
+        EXAMPLES::
+
+            sage: P, L, U = matrix(QQ, 2, [1, 2, 3, 4]).LU(); P, L, U
+            (
+            [0 1]  [  1   0]  [  3   4]
+            [1 0], [1/3   1], [  0 2/3]
+            )
+            sage: P * L * U
+            [1 2]
+            [3 4]
+        """
+        if self._base not in (_sa().QQ, _sa().ZZ):
+            raise NotImplementedError("LU over %s is not available in sagebrush yet" % (self._base,))
+        if pivot not in (None, "partial", "nonzero"):
+            raise ValueError("pivot strategy must be None, 'partial' or 'nonzero', not %s" % (pivot,))
+        m, n = self.nrows(), self.ncols()
+        # (P and L are m x m: admitted, as any matrix of that shape, before either is built)
+        _shape(m, m)
+        U = [[_F(x) for x in r] for r in self._rows]
+        L = [[_F(int(i == j)) for j in range(m)] for i in range(m)]
+        perm = list(range(m))
+        # (as Sage's: column k's pivot is sought in rows k and below, k < min(m, n); a column with none is passed
+        # over, so U need not be in echelon form)
+        for k in range(min(m, n)):
+            p = None
+            for i in range(k, m):
+                if U[i][k] != 0 and (p is None or (pivot != "nonzero" and abs(U[i][k]) > abs(U[p][k]))):
+                    p = i
+            if p is None:
+                continue
+            if p != k:
+                U[k], U[p] = U[p], U[k]
+                perm[k], perm[p] = perm[p], perm[k]
+                for t in range(k):
+                    L[k][t], L[p][t] = L[p][t], L[k][t]
+            for i in range(k + 1, m):
+                f = U[i][k] / U[k][k]
+                if f:
+                    L[i][k] = f
+                    U[i] = [a - f * b for a, b in zip(U[i], U[k])]
+        QQ = _sa().QQ
+        P = [[int(perm[j] == i) for j in range(m)] for i in range(m)]
+        return (Matrix(QQ, P, m), Matrix(QQ, [[_norm(x) for x in r] for r in L], m),
+                Matrix(QQ, [[_norm(x) for x in r] for r in U], n))
+
+    def is_invertible(self):
+        """Whether the matrix has an inverse over its base ring: square, with
+        a determinant that is a unit there (nonzero over QQ, +-1 over ZZ).
+
+        EXAMPLES::
+
+            sage: matrix(ZZ, 2, [2, 1, 1, 1]).is_invertible(), matrix(ZZ, 2, [2, 0, 0, 1]).is_invertible()
+            (True, False)
+            sage: matrix(QQ, 2, [2, 0, 0, 1]).is_invertible(), matrix(QQ, 2, 3, range(6)).is_invertible()
+            (True, False)
+        """
+        if not self.is_square():
+            return False
+        d = self.det()
+        if self._base is _sa().ZZ:
+            return d in (1, -1)
+        return d != 0
+
+    def is_symmetric(self):
+        """Whether the matrix is square and equal to its transpose.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 2, [1, 2, 2, 1]).is_symmetric(), matrix(QQ, 2, [1, 2, 3, 1]).is_symmetric()
+            (True, False)
+        """
+        n = self.nrows()
+        return self.is_square() and all(self._rows[i][j] == self._rows[j][i] for i in range(n) for j in range(i + 1, n))
+
+    def is_zero(self):
+        """Whether every entry is zero.
+
+        EXAMPLES::
+
+            sage: zero_matrix(QQ, 2).is_zero(), identity_matrix(QQ, 2).is_zero()
+            (True, False)
+        """
+        return all(x == 0 for r in self._rows for x in r)
+
     def solve_right(self, B):
         """X with self X = B (B a matrix or a vector); a particular solution
         (free variables zero) when there are many.
@@ -2621,7 +2860,7 @@ class Matrix:
             else:
                 kb = _sage_qqbar._nf_eigen_kernel(a._rows, g)
                 for r in _sage_qqbar._roots_of(g):
-                    out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))
+                    out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))  # (a plain list here, as Sage's)
         return out
 
     def eigenvectors_right(self, other=None, extend=True):
@@ -3041,17 +3280,24 @@ class FreeModule_:
         if linalg.rank(self._basis + [v]) != len(self._basis):
             return False
         if self._base is _sa().ZZ:
-            return all(_F(x).denominator == 1 for x in v)
+            # (in the lattice: the coordinates on the basis, unique as the basis is independent, all integers; an
+            # integral vector of the span need not be in it, (1, 0) in the span of (2, 0), (0, 1))
+            c = Matrix(_sa().QQ, self._basis, self._degree).solve_left(Vector(_F(x) for x in v))
+            return all(_F(x).denominator == 1 for x in c)
         return True
 
 
 class _Sequence(list):
-    """A list printed by print() as Sage prints a Sequence: one element per
-    line."""
+    """A list whose repr (and print()) is a Sage Sequence's: one element per
+    line, also inside a tuple's or list's repr; displayed as a list
+    (sage_all._pretty_sequences), as Sage's display pretty-prints one."""
     _latex_container = True  # (latex() writes it as Sage's plain list: it stands in for one)
+    _display_as_list = True
 
-    def __str__(self):
-        return "[\n" + ",\n".join(str(x) for x in self) + "\n]"
+    def __repr__(self):
+        return "[\n" + ",\n".join(repr(x) for x in self) + "\n]"
+
+    __str__ = __repr__
 
 
 def _matrix_str(rows):
@@ -3308,6 +3554,16 @@ class _AmbientOther:
         return self._R
 
 
+def _poly_at(g, A):
+    """g(A) for a polynomial g over ZZ or QQ and a square matrix A over QQ, by Horner's rule."""
+    n = A.nrows()
+    P = Matrix(_sa().QQ, [[0] * n for _ in range(n)], n)
+    I = identity_matrix(_sa().QQ, n)
+    for c in reversed(g.list()):
+        P = P * A + _F(c) * I
+    return P
+
+
 def _kernel(a, base):
     """The right kernel of the matrix a over base."""
     from _sagebrush_lib import linalg
@@ -3452,8 +3708,20 @@ def _matrix_rows_read(rows, limit, loose):
     return out
 
 
+def _ring_scalar(e, base):
+    """(e, zero) for the scalar matrix of a ring element e (a polynomial or
+    series): converted into base when one is given (its refusal is the
+    caller's error), else in e's own ring, whose exact zero fills the rest
+    (e - e keeps a p-adic precision)."""
+    if base is not None:
+        return base(e), base(0)
+    P = e.parent()
+    return e, (P.zero() if hasattr(P, "zero") else P(0))
+
+
 def _is_matrix_row(x):
-    return (hasattr(x, "__iter__") and not isinstance(x, (str, bytes))
+    # (a ring element is an entry even when iterable: a polynomial or series, as in Sage)
+    return (hasattr(x, "__iter__") and not isinstance(x, (str, bytes)) and not getattr(x, "_sb_ring_element", False)
             or type(x).__name__ == "FFVector")
 
 
@@ -4141,6 +4409,16 @@ def matrix(*args, **kwds):
                 raise TypeError("nonzero scalar matrix must be square")
             _shape(r, c)
             rows = [[ent if i == j else 0 for j in range(c)] for i in range(r)]
+        elif getattr(ent, "_sb_ring_element", False):
+            # (a polynomial or series is a scalar, not a list of entries: matrix(2, 2, p^3)
+            # is p^3 times the identity, as Sage; its coefficients are never the entries)
+            # (with an explicit ring, converted into it first: matrix(QQ, 2, 2, x) over GF(5) is
+            # Sage's TypeError, never GF(5) entries under QQ)
+            ent, zero = _ring_scalar(ent, base)
+            if ent != zero and r != c:
+                raise TypeError("nonzero scalar matrix must be square")
+            _shape(r, c)
+            rows = [[ent if i == j else zero for j in range(c)] for i in range(r)]
         elif callable(ent) and not hasattr(ent, "__iter__") and not hasattr(ent, "__len__") and not hasattr(ent, "__getitem__"):
             # matrix(QQ, 2, 2, lambda i, j: i + j): the entries f(i, j), as
             # Sage (the shape is checked above, before any call).  Each value
@@ -4167,6 +4445,12 @@ def matrix(*args, **kwds):
                 rows.append(row)
         else:
             rows = _matrix_data(ent, r, c, _shape)
+    elif len(args) == 2 and isinstance(args[0], int) and getattr(args[1], "_sb_ring_element", False):
+        # matrix(n, p) with a polynomial or series p: p times the n x n identity, as Sage
+        r = _dim(args[0])
+        _shape(r, r)
+        e, zero = _ring_scalar(args[1], base)
+        rows = [[e if i == j else zero for j in range(r)] for i in range(r)]
     elif len(args) == 2 and isinstance(args[0], int) and not isinstance(args[1], int):
         # matrix(QQ, nrows, entries): the number of columns from the entries
         ent = _bounded_list(args[1])
@@ -5654,7 +5938,8 @@ _cc_predicates()
 
 
 
-class ComplexField_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 
     EXAMPLES::
@@ -5742,6 +6027,17 @@ class ComplexField_:
             Traceback (most recent call last):
             ...
             NotImplementedError: CC('1e-400j'): complex numbers beyond the range of doubles are not available in sagebrush yet
+
+        A number of RealField(p) or ComplexField(p) goes to the nearest double,
+        whatever its field's rounding mode; one a double can't hold at 53 bits is
+        refused (Sage's CC holds 1e-320 and 1e400)::
+
+            sage: float(CC(RealField(100, rnd='RNDD')('0.1')).real())
+            0.1
+            sage: CC(ComplexField(100)(3, RealField(100)('1e-320')))  # sagebrush only (Sage: 3.00000000000000 + 1.00000000000000e-320*I)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: CC of a number beyond the range of doubles is not available in sagebrush yet
         """
         if im is None and type(re).__name__ == "_WideComplex":
             from _sage_real import _WideComplex
@@ -5750,6 +6046,16 @@ class ComplexField_:
         one = im is None
         if one:
             im = 0
+        # (a number of RealField(p) or ComplexField(p): each part rounded to the nearest
+        # double, whatever its field's rounding mode, and refused past the doubles'
+        # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
+        import _sage_real as _sr
+        if isinstance(re, _sr.ComplexNumberMP):
+            re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
+        elif isinstance(re, _sr.RealNumberMP):
+            re = _sr._nearest_double(re)
+        if isinstance(im, _sr.RealNumberMP):
+            im = _sr._nearest_double(im)
         for x in (re, im):
             if isinstance(x, str) and "_" in x:
                 # (Python's complex() accepts digit separators, Sage does
