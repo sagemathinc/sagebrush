@@ -1,9 +1,9 @@
 // ci: web-runner order=320 runner=bun chrome
 // the correctness review's probes on 89685b0c (CORR-C05-2's array length and serialization hook, CORR-896-1), from
 // a review evidence folder, with history-chain cases of mine after hers in
-// the correctness review-896-cases.js:  CHROME=google-chrome bun web/workspace/test-workspace-896.mjs
+// astra-896-cases.js:  CHROME=google-chrome bun web/workspace/test-workspace-896.mjs
 // the correctness review's probes on 9d7ce2e6 (CORR-9D7-1/2), verbatim from a review evidence folder
-// with its cases in the correctness review-896-cases.js:  CHROME=google-chrome bun web/workspace/test-workspace-9d7.mjs
+// with its cases in astra-896-cases.js:  CHROME=google-chrome bun web/workspace/test-workspace-9d7.mjs
 // The workspace (web/workspace/: design/workspace-files.md §2, §8.2) in
 // headless Chromium, with real IndexedDB, localStorage, Web Locks and
 // BroadcastChannel: paths; making, reading and writing notebooks, boards and

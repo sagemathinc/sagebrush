@@ -1,6 +1,6 @@
 // ci: web-runner order=310 runner=bun chrome
 // the correctness review's probes on c05ffd53 (CORR-C05-1/2): the 9d7 runner (test-workspace-9d7.mjs) with its cases in
-// the correctness review-c05-cases.js:  CHROME=google-chrome bun web/workspace/test-workspace-c05.mjs
+// astra-c05-cases.js:  CHROME=google-chrome bun web/workspace/test-workspace-c05.mjs
 // The workspace (web/workspace/: design/workspace-files.md §2, §8.2) in
 // headless Chromium, with real IndexedDB, localStorage, Web Locks and
 // BroadcastChannel: paths; making, reading and writing notebooks, boards and

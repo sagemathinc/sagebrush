@@ -2045,7 +2045,7 @@ async function durabilityNotices() {
   check(box({ state: "ok" }).t === "", "nothing to say: nothing shown");
 }
 
-// the correctness review's eight Chromium probes on 2a4e53a8 (evidence/durability-detect-2a4-the correctness review/probes.patch), kept as regression tests
+// the correctness review's eight Chromium probes on 2a4e53a8 (a review evidence folder), kept as regression tests
 async function durabilityAstraProbes() {
   const report=(name,v)=>{
     const wanted={
@@ -2125,7 +2125,7 @@ async function durabilityAstraProbes() {
   }
 }
 
-// the correctness review's six Chromium probes on 99b71e36 (evidence/durability-detect-99b-the correctness review/probes.patch), kept as regression tests
+// the correctness review's six Chromium probes on 99b71e36 (a review evidence folder), kept as regression tests
 async function durabilityAstraProbes99(){
  const out=(ok,name,v)=>check(ok,name+': '+JSON.stringify(v));
  // Fresh at indexedDB.open is not fresh after a different opener initializes it.
@@ -2182,7 +2182,7 @@ async function durabilityAstraProbes99(){
  }
 }
 
-// the correctness review's eight Chromium probes on 0eefec71 (evidence/durability-detect-0ee-the correctness review/probes.patch), kept as
+// the correctness review's eight Chromium probes on 0eefec71 (a review evidence folder), kept as
 // regression tests; the board probe runs the wsSave of THIS head, extracted from board/page.ts by
 // test-workspace.mjs (WS_SAVE), where the correctness review pasted 0eefec71's, and a refusal it throws is recorded rather than
 // thrown out of the probe

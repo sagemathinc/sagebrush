@@ -1,7 +1,7 @@
 // ci: web-runner order=360 runner=bun chrome
 // the correctness review's controls on 529dc616 (CORR-529-1: a board edit while its history is reopened; a stale init, clear's
 // generation, a journal with no tail), from a review evidence folder, with
-// its cases in the correctness review-529-cases.js, verbatim:  CHROME=google-chrome bun web/workspace/test-workspace-529.mjs
+// its cases in astra-529-cases.js, verbatim:  CHROME=google-chrome bun web/workspace/test-workspace-529.mjs
 // The workspace (web/workspace/: design/workspace-files.md §2, §8.2) in
 // headless Chromium, with real IndexedDB, localStorage, Web Locks and
 // BroadcastChannel: paths; making, reading and writing notebooks, boards and
