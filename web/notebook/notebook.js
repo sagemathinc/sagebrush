@@ -1489,7 +1489,7 @@ export function createNotebook(root, opts = {}) {
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, doc: docAtStart, host: !!k?.remote });
             k.parked.get(cell.id).failed = rFailed(info);
             // Keep the live result for showParked (elapsed time and controls). R also saves it while away.
-            if (rRun && owner.left && owner.left.doc.id === docAtStart && attaching?.id !== docAtStart) saveParked(owner, cell, k.parked.get(cell.id));
+            if (rRun && owner.left && owner.left.doc.id === docAtStart) saveParked(owner, cell, k.parked.get(cell.id));
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(elsewhere ? { stopped: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
           // (a cell deleted while it ran: its run still counts, as a Jupyter kernel's does and as TimeTravel's replay of
@@ -1852,7 +1852,7 @@ export function createNotebook(root, opts = {}) {
   // (an R cell whose run ended in R's error (execCell): marked failed, and kept so in its metadata, sagebrush.failed, so
   //  that the mark is shown again when the notebook is (load); only exactly true marks it)
   function setFailed(cell, on) {
-    if (on) cell.el.classList.add("error");
+    if (on) cell.el?.classList.add("error");
     if (on === (cell.metadata?.sagebrush?.failed === true)) return;
     const sb = { ...sbOf(cell) };
     if (on) sb.failed = true;
@@ -2911,27 +2911,43 @@ export function createNotebook(root, opts = {}) {
     gateCfg = null;
     schedule();
   }
-  // A browser notebook left while a cell ran. Keep the snapshot taken on departure, replacing only the
-  // completed cell. The ordinary save queue orders this after the departure save and checks its revision.
+  // Keep the departure snapshot for recovery only. Each late write changes just the completed
+  // cell in the current record, preserving edits, other results and unrelated cell metadata.
   const lateSaves = new Map();
   function saveParked(mine, cell, result) {
     const { st, doc } = mine.left;
-    const i = doc.cells.findIndex((c) => c.id === cell.id && cellType(c) === "code");
-    if (i < 0 || discarded.has(mine)) return;
-    setFailed(cell, result.failed);
-    if (!result.interrupted) rememberTime(cell, result.ms);
-    const updated = { ...doc.cells[i], outputs: saveOutputs(cell.out, result.n), n: String(result.n) };
-    if (cell.ms != null) updated.ms = cell.ms;
-    if (cell.metadata) updated.metadata = cell.metadata;
-    else delete updated.metadata;
-    const next = mine.left.doc = { ...doc, cells: doc.cells.map((c, j) => j === i ? updated : c) };
-    const destination = { async save(value, opts) {
-      // A journal writer released on switch needs its lock and recovery again. Never recreate a deleted notebook.
-      if (!await st.loadRecord()) return "not saved: the notebook was removed";
+    if (discarded.has(mine)) return;
+    const before = doc.cells.find((c) => c.id === cell.id && cellType(c) === "code");
+    if (!before) return;
+    const outputs = saveOutputs(cell.out, result.n);
+    const merge = (current) => {
+      const i = current.cells.findIndex((c) => c.id === cell.id && cellType(c) === "code");
+      // Don't replace a newer run or apply the result to a different cell.
+      const target = current.cells[i];
+      if (!target || current.mode !== doc.mode || target.code !== before.code ||
+          (target.n ?? null) !== before.n || JSON.stringify(target.outputs ?? []) !== JSON.stringify(before.outputs)) return null;
+      const updated = { ...target, outputs, n: String(result.n) };
+      setFailed(updated, result.failed);
+      setHostOutputs(updated, result.host);
+      if (!updated.metadata) delete updated.metadata;
+      if (!result.interrupted) rememberTime(updated, result.ms);
+      return { ...current, cells: current.cells.map((c, j) => j === i ? updated : c) };
+    };
+    const next = merge(doc);
+    if (!next) return;
+    mine.left.doc = next;
+    // A reopen that actually shows the result saves it through showParked. If its read loses
+    // the race, wait for it to release its writer before resuming the detached save.
+    const opening = attaching?.store.id === doc.id ? attaching : null;
+    const destination = { async save() {
+      if (opening && await opening.done) return;
       const reopen = st.journaled && st.released;
       try {
-        if (reopen) { await st.draining; await st.load(); }
-        return await st.save(value, opts);
+        if (reopen) await st.draining;
+        const out = await st.updateExisting(merge, { patches: st.patches, recover: reopen ? () => st.load() : null });
+        if (out?.removed || out?.conflict) result.discarded = true;
+        else result.rev = out?.rev;
+        return out;
       } finally {
         if (reopen) await st.release();
       }
@@ -3221,6 +3237,8 @@ export function createNotebook(root, opts = {}) {
     for (const [id, r] of p) {
       if (r.doc !== null && r.doc !== (meta.id ?? null)) continue;
       p.delete(id);
+      // A later save may already have replaced this output. Trust the loaded record then.
+      if (r.discarded || (r.rev !== undefined && r.rev !== shown.synced?.rev)) continue;
       const c = cellById(id);
       if (!c) continue;
       forgetInteracts(c.out);
@@ -3739,19 +3757,27 @@ export function createNotebook(root, opts = {}) {
     async attach(s) {
       // (I3: an attach that a later one overtakes while it loads shows nothing: the later one decides what's shown)
       const my = ++attachSeq;
-      attaching = s;
+      let finish;
+      const opening = attaching = { store: s, done: new Promise((resolve) => { finish = resolve; }) };
       if (timer) flush();
       // A result already queued for this notebook must land before the read (and release its journal lock).
       if (lateSaves.has(s.id)) await lateSaves.get(s.id);
       // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
       //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
-      const doc = await s.load();
+      let doc;
+      try { doc = await s.load(); }
+      catch (e) {
+        if (attaching === opening) attaching = null;
+        finish(false);
+        throw e;
+      }
       // (an attach whose read is overtaken by a later attach or detach shows nothing and rejects: a slow read (a
       //  project file read again on reconnect) never replaces the notebook opened meanwhile, #6278)
       //  A journal's store overtaken so is let go (its writer lock, its history), as the page lets go a store it leaves
       //  (switchJournal): never shown, nothing else would; not when it is the store shown or attaching now
       if (my !== attachSeq) {
-        if (s.journaled && s !== store && s !== attaching) try { await s.release(); } catch {}
+        if (s.journaled && s !== store && s !== attaching?.store) try { await s.release(); } catch {}
+        finish(false);
         throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
       }
       attaching = null;
@@ -3761,6 +3787,7 @@ export function createNotebook(root, opts = {}) {
       store = null;
       load(doc);
       store = s;
+      finish(true);
       // (another document now shown, said even when no cell is active (no "active" event then): what follows a document
       //  (the CoCalc entry's "changed on disk" dialog) puts itself away or comes back, web/cocalc/entry-writes.js)
       emit("attached", s);
@@ -3820,7 +3847,7 @@ export function createNotebook(root, opts = {}) {
     detach() {
       attachSeq++; attaching = null;
       if (timer) flush();
-      if (store?.loadRecord && store.id === meta.id && [...runsUnderWay.values()].includes(store)) shown.left = { st: store, doc: snapshot() };
+      if (store?.updateExisting && store.id === meta.id && [...runsUnderWay.values()].includes(store)) shown.left = { st: store, doc: snapshot() };
       unsubscribe?.(); unsubscribe = null;
       if (store?.journaled) store.onremote = null;
       store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard();
