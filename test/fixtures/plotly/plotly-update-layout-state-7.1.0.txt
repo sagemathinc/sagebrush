@@ -1,0 +1,43 @@
+1a {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}, 'camera': {'eye': {'x': 1, 'y': 2}}}
+1b {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}, 'camera': {'eye': {'x': 1, 'y': 2}}}
+2a {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}}
+2b {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}, 'camera': {}}
+2c {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}
+2d {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}, 'camera': {}}
+2e {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {}, 'margin': {}}
+3x ValueError: Invalid value of type 'builtins.int' received for the 'x' property of layout.scene.aspectratio
+3y ValueError: Invalid value of type 'builtins.int' received for the 'y' property of layout.scene.aspectratio
+3z ValueError: Invalid value of type 'builtins.int' received for the 'z' property of layout.scene.aspectratio
+3z0 {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}, 'aspectratio': {'x': 0, 'y': 0, 'z': 0}}
+4 ('T', 'K', 'A', 'y', 3, None, None)
+4b (None, 'x', None)
+5 Decimal('0.25') ({'eye': {'x': 0.25}}, {'eye': {'x': Decimal('0.25')}})
+5 nan ({'eye': {'x': None}}, {'eye': {'x': nan}})
+5 inf ({'eye': {'x': None}}, {'eye': {'x': inf}})
+6a ("ValueError: Invalid value of type 'builtins.int' received for the 'height' property of layout", 300, None)
+6b ("ValueError: Invalid value of type 'builtins.int' received for the 'height' property of layout", 300, None)
+8a ValueError: Invalid value of type 'builtins.list' received for the 'eye' property of layout.scene.camera
+8b ValueError: Invalid value of type 'builtins.list' received for the 'title' property of layout
+8c ValueError: Invalid value of type 'builtins.list' received for the 'eye' property of layout.scene.camera
+9a TypeError: 'int' object is not iterable
+9b TypeError: 'int' object is not iterable
+bk {'eye': {'x': 3, 'y': 2, 'z': 1}}
+t1 {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}, 'title': {'text': 'B'}}
+t2 {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}, 'title': {}}
+m1 {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60, 'l': 1}}
+seq {'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'x'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}, 'width': 300}
+saved ((640, 'Track', 2, 2, 'x'), (None, 2, None))
+num ('2026', '1.5', '3')
+bool True
+b2 {'eye': {'x': 1}}
+b3 {'up': {'z': 1}}
+b4 500
+b5 2
+attr (640, 2, 640, {'eye': {'x': 2}})
+attr2 ({'scene': {'domain': {'x': [0.0, 1.0], 'y': [0.0, 1.0]}, 'xaxis': {'title': {'text': 'A'}}, 'yaxis': {'title': {'text': 'y'}}, 'zaxis': {'title': {'text': 'z'}}, 'camera': {'up': {'z': 1}}}, 'legend': {'tracegroupgap': 0}, 'margin': {'t': 60}, 'title': {'text': 'T'}, 'height': 400}, 'T', 400)
+attr_bad ValueError: Invalid value of type 'builtins.int' received for the 'width' property of layout
+attr_bad2 ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.camera.Eye: 'w'
+deep (None, 700, None, 3)
+deep2 (300, 300, 400)
+shallow (None, None, None, None, '', 640, 300, 2, False)
+shallow2 (500, 300)
