@@ -13,6 +13,7 @@ import "./struct";
 import "./zlib";
 import "./json";
 import "./memoryview";
+import "./templatelib";
 import "./re";
 import "./numpy";
 import "./numpy_random";
@@ -250,8 +251,12 @@ export function kwDone(names: any[], f?: any): void {
     // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
     // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
     const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
-    if (kt !== null && !strKeyOwn(kt)) names[i] = k.$v;
-    else raise(T.TypeError, "keywords must be strings");
+    // (the key object itself kept beside its name, names.$keys, for a callee's **kwargs dict, which holds it as
+    // CPython's does: f(**{np.str_('a'): 1}) gives back that np.str_)
+    if (kt !== null && !strKeyOwn(kt)) {
+      names[i] = k.$v;
+      ((names as any).$keys ??= [])[i] = k;
+    } else raise(T.TypeError, "keywords must be strings");
   }
 }
 
@@ -731,7 +736,8 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
-  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
+  // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, warned: src instanceof CodeObject });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
@@ -741,10 +747,10 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
   if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
-    M.loader.exec(text, ns, src.mode, filename, { sage });
+    M.loader.exec(text, ns, src.mode, filename, { sage, warned: true });
     return null;
   }
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
@@ -781,6 +787,11 @@ B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importM
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
 // (open(F, M).write(S) with plain operands checks open by this identity: file-once.ts)
 FO.setCanonicalOpen(B.builtins.open);
+// (an open(F, "w").write(S) site's truncation, counted by _pyjs_open once that module is loaded: before, no writer exists)
+FO.setTruncated((f: string): void => {
+  const m = Obj.dictGet(M.sysModules, "_pyjs_open");
+  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_truncated"), [f]);
+});
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");
 // Run interactive input (mode "single": expression values are displayed) in
@@ -832,7 +843,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v, true);
+    displayValue(v, "result");
   }
   return null;
 }, "displayhook");
@@ -1021,7 +1032,6 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
 }
-// Show v richly if the host can, else print its repr; true if shown richly.
 // A Python function's parameters as the compiler bound them, (args,
 // posonly count, vararg, kwonly, kwarg), for the notebook's IPython display
 // of a function (lib/_pyjs_pretty.py); None for anything else
@@ -1042,7 +1052,9 @@ export function displayText(v: any): string {
 
 // (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
 // through host.result), as Jupyter's execute_result)
-function displayValue(v: any, result = false): boolean {
+// Explicit display() publishes even text alone. The displayhook and show() keep their text fallback.
+function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
+  const result = kind === "result";
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
@@ -1052,10 +1064,10 @@ function displayValue(v: any, result = false): boolean {
     if (ipd !== null && formatterCall(ipd) !== FAILED) return true;
   }
   if (host?.display) {
-    const b = mimeBundle(v, true);
+    // None and types skip the formatters but still have a text representation.
+    const b = mimeBundle(v, true) ?? (kind === "display" ? { "text/plain": displayText(v) } : null);
     if (b !== null) {
-      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
-      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => kind === "display" || k !== "text/plain")) {
         B.stdout.flush();
         if (host.display(b, result)) {
           sayNote();
@@ -1073,7 +1085,7 @@ function displayValue(v: any, result = false): boolean {
   B.stdout.write(displayText(v) + "\n");
   return false;
 }
-B.builtins.__pyjs_display__ = Obj.builtin((v: any) => displayValue(v), "display");
+B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
 B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
   // (an own operation of the host, named by a string: never an inherited
   // JavaScript method like `constructor` or `toString`, design/security.md rule 6)
@@ -1136,7 +1148,7 @@ function introArgs(name: string, pos: any[], names: string[], values: any[]): an
   const args = [...pos];
   for (let i = 0; i < names.length; i++) {
     const at = params.indexOf(names[i]);
-    if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+    if (at < 1) Obj.unexpectedKeyword(name, names[i], params.slice(1));
     args[at] = values[i];
   }
   return args;
@@ -1221,7 +1233,7 @@ class ClassMap {
   // (a dict's store over a class namespace, str keys only. Once the class
   // is made a write through it is refused: CPython's raw writes to a
   // type's dict skip its attribute cache, which Sagebrush's own caches
-  // would not, so neither answer would be CPython's, astra CORR-2F0-2)
+  // would not, so neither answer would be CPython's, the correctness review CORR-2F0-2)
   constructor(public m: Map<string, any>, public cls: any) {}
   get size(): number {
     return this.m.size;
@@ -1697,7 +1709,7 @@ const getframemodulename = Obj.builtin((...a: any[]) => {
 getframemodulename.$argRange = [0, 1];
 getframemodulename.$kw = (pos: any[], names: string[], values: any[]) => {
   const bad = names.find((k) => k !== "depth");
-  if (bad !== undefined) raise(T.TypeError, `_getframemodulename() got an unexpected keyword argument '${bad}'`);
+  if (bad !== undefined) Obj.unexpectedKeyword("_getframemodulename", bad, ["depth"]);
   if (pos.length + names.length > 1) raise(T.TypeError, `_getframemodulename() takes at most 1 argument (${pos.length + names.length} given)`);
   return getframemodulename(...pos, ...values);
 };
@@ -1850,7 +1862,7 @@ const isPySpace = (c: string) => PY_SPACE_CODES.has(c.codePointAt(0)!);
 function syntaxErrorLines(e: any, stype: string): string[] {
   const out: string[] = [];
   // (an offset is any int, as CPython's isinstance(offset, int): a bool, an
-  // int subclass's value too; astra's CORR-PR54-1)
+  // int subclass's value too; the correctness review's CORR-PR54-1)
   const num = (v: any): number | null => (typeof v === "boolean" ? Number(v) : v !== null && v !== undefined && Obj.isinstance(v, T.int) ? Number(O.index(v)) : null);
   const strOf = (v: any): string | null => (typeof v === "string" ? v : v !== null && v !== undefined && Obj.isinstance(v, T.str) ? F.str(v) : null);
   let suffix = "";
@@ -2015,6 +2027,7 @@ export const R: any = {
   Ellipsis: Obj.Ellipsis,
   tuple,
   sumAcc: (start: any) => new B.SumAcc(start),
+  genStopped: O.genStopped,
   raise,
   raiseExc: Obj.raiseExc,
   toPyExc: Obj.toPyExc,
@@ -2138,7 +2151,7 @@ M.newBuiltinModule("traceback", (m) => {
     const extra: Record<string, any> = {};
     names.forEach((k, i) => {
       if (!params.includes(k) || params.indexOf(k) < posOnly) {
-        if (!kwargs) raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+        if (!kwargs) Obj.unexpectedKeyword(name, k, params.slice(posOnly));
         extra[k] = values[i];
         return;
       }
@@ -2154,7 +2167,7 @@ M.newBuiltinModule("traceback", (m) => {
   // between islice's stop (an integer 0 <= x <= sys.maxsize) and deque's
   // maxlen -limit (an int or int subclass, within ssize_t, non-negative),
   // with their errors; the
-  // exact integer checked before it becomes a JS number, astra's CORR-484-3)
+  // exact integer checked before it becomes a JS number, the correctness review's CORR-484-3)
   const MAXSIZE = 9223372036854775807n;
   // (an int or int subclass, by its payload, not its __index__ or __int__,
   // as PyLong_AsSsize_t reads it; null for anything else)
@@ -2198,7 +2211,7 @@ M.newBuiltinModule("traceback", (m) => {
   // format_exception(type(e), e, e.__traceback__), and with them the output
   // is CPython's. The deviation: a literal None for a raised exception also
   // prints its frames, where CPython prints only the exception's lines
-  // (@sagebrush's ruling A, narrowing astra's CORR-484-2). Any other tb
+  // (the coordinator's ruling A, narrowing the correctness review's CORR-484-2). Any other tb
   // can't be honored and is refused.)
   const target = (g: Record<string, any>) => {
     const hasV = Object.hasOwn(g, "value"), hasT = Object.hasOwn(g, "tb");

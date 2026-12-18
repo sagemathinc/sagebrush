@@ -627,10 +627,9 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/workspace/doc-sync.ts", "web/notebook/sync-rows.js", "web/notebook/db-merge3.ts", "web/board/syncdb.ts",
     "web/share/files.ts", "web/share-client/upload.ts", "web/csp.ts", "web/csp-policy.mts", "web/safe-html.ts",
     "web/cloud/share/server.ts", "web/cloud/share/migrations/0009_remotes.sql", "web/cloud/remote/relay.ts",
-    "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts", "web/cloud/portable/cli.ts", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "web/cloud/ci-portable.sh",
+    "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts", "web/cloud/portable/cli.ts", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "web/cloud/ci-portable.sh",
     "web/cloud/keys/allow.ts", "web/cloud/fleet/person.ts", "web/cocalc/store.js",
     "web/cocalc-entry-worker/worker.mjs", "web/cocalc-entry.mts", "web/test-cocalc-entry-page.mjs", "web/test-cocalc-blobs.mjs",
-    "web/workspace/agent-chat/mirror-format.ts",
     "web/workspace/export/run.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/workspace/migrate.ts", "web/board/export.ts",
     "web/latex/save.ts", "scripts/check-export-size.mjs",
     // (the LaTeX group's inputs: its ceiling is checked only in the full tier's web-artifacts)
@@ -731,7 +730,7 @@ test("examples: ci-paths finds the corpus beside it in a checkout whose path has
   const top = mkdtempSync(join(tmpdir(), "ci paths "));
   mkdirSync(join(top, "scripts"));
   // (ci-paths.mjs's imports and theirs: size-measure.mjs imports latex-group.mjs; ci-paths.mjs imports node-test-shards.mjs)
-  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
+  for (const f of ["ci-paths.mjs", "examples-lib.mjs", "size-measure.mjs", "latex-group.mjs", "build-inputs.mjs", "web-tests.mjs", "quarantine.mjs", "check-no-server-imports.mjs", "node-test-shards.mjs", "pin-policy.mjs", "wasm-modules.mjs"]) cpSync(join(__dirname, "..", "..", "scripts", f), join(top, "scripts", f));
   cpSync(join(__dirname, "..", "..", "test", "fixtures", "examples"), join(top, "examples"), { recursive: true });
   const list = join(top, "files.txt");
   writeFileSync(list, "examples/latex/article/main.tex\n");
@@ -1494,7 +1493,7 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
   assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
-  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);
   assert.equal(u.would_run, "all");
@@ -1651,4 +1650,24 @@ test("the browser cloud core's job runs on its own paths, light or fast, and on 
   assert.deepEqual([pinPush.pin_commit, pinPush.cloud_core], ["true", "false"], "a pin commit's push");
   const pinGroup = classify(["wasm/pins.json"], "", { GITHUB_EVENT_NAME: "merge_group" });
   assert.deepEqual([pinGroup.pin_group, pinGroup.cloud_core], ["true", "false"], "a pin group");
+});
+
+// A Sage-library change keeps engine-cpython, on a fast pull request and under the live plan: engine/py/test_audit.py
+// pins Sage behaviour of lib/_sage*.py and lib/sage_all.py, which only trains ran before (#6665 and #15515 each broke
+// two trains that way)
+test("a Sage-library change keeps engine-cpython (test_audit.py) on a fast pull request and in the live plan", () => {
+  const sw = join(dir, "pr-ci-fast-sage-audit");
+  writeFileSync(sw, "true\n");
+  const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master" };
+  for (const f of ["lib/_sage_mpoly.py", "lib/sage_all.py", "engine/py/test_audit.py"]) {
+    const o = classify([f], "", FAST);
+    assert.deepEqual([o.pr_fast, o.engine_cpython, o.engine_clippy], ["true", "true", "false"], f);
+    for (const env of [{ CI_PATH_AWARE: "true" }, { ...FAST, CI_PATH_AWARE: "true" }]) {
+      const p = classify([f], "", env);
+      assert.equal(p.engine_cpython, "true", `${f} ${JSON.stringify(env)}`);
+      assert.ok(!p.plan_skip.includes(",engine-cpython,"), `${f} ${JSON.stringify(env)}: ${p.plan_skip}`);
+    }
+  }
+  // (other library changes on a fast pull request still leave engine-cpython to the train)
+  for (const f of ["lib/_matlab.py", "lib/numpy/linalg.py", "src/compile.ts"]) assert.equal(classify([f], "", FAST).engine_cpython, "false", f);
 });

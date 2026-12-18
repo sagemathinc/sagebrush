@@ -19,8 +19,8 @@ WORKER_SHA=$(attr pretest-worker-sha)
 REPO=https://github.com/sagemathinc/sagebrush
 
 # ---- pinned versions (ci.yml's own pins where it has them) ----------------------------------------------------------
-NODE_VERSION=24.21.0          # ci.yml node-version
-NODE_SHA256=fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6  # node-v24.21.0-linux-x64.tar.xz, pinned
+NODE_VERSION=24.22.3          # ci.yml node-version
+NODE_SHA256=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb  # node-v24.22.3-linux-x64.tar.xz, pinned
 PNPM_VERSION=11.29.0          # pnpm/action-setup version 11: its newest 11.x, Dec 4 2026
 BUN_VERSION=1.4.4             # ci.yml bun-version
 DENO_VERSION=2.9.8            # setup-deno v2.0.5's default (v2.x): its newest, Dec 4 2026
@@ -224,7 +224,7 @@ rm -f /tmp/chrome.deb /etc/apt/sources.list.d/google-chrome.list /etc/apt/source
 # (the deb's postinst names it google-chrome through update-alternatives; made sure of here)
 command -v google-chrome >/dev/null || ln -sf /usr/bin/google-chrome-stable /usr/local/bin/google-chrome
 # (the deb's chrome-sandbox is setuid root: no new escalation surface where PR code runs as pr, and nothing needs it,
-#  every test starts Chrome with --no-sandbox. The bit dropped, the file kept (dpkg's): sec2 on #6413)
+#  every test starts Chrome with --no-sandbox. The bit dropped, the file kept (dpkg's): the security review on #6413)
 chmod 0755 /opt/google/chrome/chrome-sandbox
 pwchrome=$(find /opt/pretest/tools/ms-playwright -maxdepth 3 -path '*/chromium-*/chrome-linux*/chrome' -type f | sort | tail -1)
 [ -n "$pwchrome" ] && [ -x "$pwchrome" ]
