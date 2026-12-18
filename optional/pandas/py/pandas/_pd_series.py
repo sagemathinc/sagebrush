@@ -148,8 +148,8 @@ def _string_us(v):
         raise
     except (TypeError, ValueError):
         # (a string of a shape Sagebrush reads with a field out of range is no time to pandas either; one with no
-        # digit, which pandas may read ("Jan", "now", "today"), is no time only with a word in _NEVER)
-        if re.search(r"\d", v) is None and not _never_a_time(v):
+        # digit, which pandas may read ("Jan", "now", "today"), is no time only with a word in _NEVER or _NEVER_ALONE)
+        if re.search(r"\d", v) is None and not _never_a_time(v, _NEVER_ALONE):
             raise _subset("reading the time %r (only ISO dates and times, M/D/YYYY and YYYYMMDD are read)" % v[:60])
         return None
     # (a NaT string other than pandas' own, " NaT" say: not a time)
@@ -174,10 +174,17 @@ _NEVER = frozenset("""abc aest ago akst alpha apple avg b bad banana bar baz bc 
     weeks wet world x xyz y year years yes yesterday yr""".split())
 
 
-def _never_a_time(v):
-    # (whether the string holds a word in _NEVER: then pandas reads it as no time)
+# (and the words of pandas' parser that hold no time without a number, measured with the digit-free strings above
+# (none with one of them was read): am/pm, an hour, minute or second word, 'q' ('a', 'pm', 'jan a' are no time).
+# A month or weekday name, 'today' and 'now' are not here: pandas reads 'Jan', 'today' and 'now' alone, and a
+# digit-free string of date words refuses)
+_NEVER_ALONE = _NEVER | frozenset("""a am h hour hours minute minutes p pm q s second seconds""".split())
+
+
+def _never_a_time(v, words=_NEVER):
+    # (whether the string holds one of words: then pandas reads it as no time)
     import re
-    return any(w.lower() in _NEVER for w in re.findall(r"[^\W\d_]+", v))
+    return any(w.lower() in words for w in re.findall(r"[^\W\d_]+", v))
 
 
 def _keys_index(keys):
