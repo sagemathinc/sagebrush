@@ -3592,6 +3592,8 @@ def _arith(op, args, pos):
             if k is not None and (k[0] in ("N", "P", "F") or (k[0] == "M" and k[1] == k[2])):
                 raise MagmaError("Argument 1 must be an integer, rational", "'*'", True, pos)
     for a in args:
+        if isinstance(a, _MCoeffPoly):
+            raise MagmaError("arithmetic of polynomials over this ring is not supported yet", "'%s'" % o, True, pos)
         # (a vector is a list underneath, but has arithmetic: _MVector)
         if isinstance(a, _NOARITH) and not isinstance(a, _MVector):
             raise _bad_types(op, args, pos)
@@ -6527,7 +6529,7 @@ def _tuple_str(v, indent, col, tail, cont=None):
 def _extra(v):
     """Continuation indent of a wrapped value: polynomials and permutations
     (and tuples holding one) indent 4 more, as Magma's printers do."""
-    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MFunRatElt, _MPerm)):
+    if isinstance(v, (_sp.Polynomial, _MFFPoly, _MCoeffPoly, _MFunRatElt, _MPerm)):
         return 4
     if isinstance(v, MTuple):
         return max([_extra(x) for x in v] + [0])
@@ -7267,9 +7269,9 @@ def _type_name(x):
         return x._cat()
     if isinstance(x, _MResElt):
         return "RngIntResElt"
-    if isinstance(x, _MFFPoly):
+    if isinstance(x, (_MFFPoly, _MCoeffPoly)):
         return "RngUPolElt"
-    if isinstance(x, _MFFPolyRing):
+    if isinstance(x, (_MFFPolyRing, _MCoeffPolyRing)):
         return "RngUPol"
     if isinstance(x, _MFFMat):
         return "AlgMatElt" if x.is_square() else "ModMatFldElt"
@@ -8295,6 +8297,113 @@ class _MPolyRingZQ(_sp.PolynomialRing_):
         return "%s.1" % v if v is not None else "$.1"
 
 
+@_signature("Polynomial", "SeqEnum", ret="RngUPolElt")
+def _polynomial_seq(Q):
+    """Constant term first, over the sequence's universe, even when it has
+    been emptied. Only a null sequence lacks a coefficient ring."""
+    R = _ZZ if isinstance(Q, MRange) else _fixed_universe(Q)
+    if R is None:
+        w = _universe(Q, fixed=True)
+        if w is None:
+            raise _arg_error("Polynomial", "Argument 1 must be non-null")
+        # Integers in a mixed sequence need not have been lifted yet.
+        x = next((c for c in Q if c is not _UNDEF and not _num(c)), w[1])
+        if isinstance(x, (_MNFElt, _sp.Polynomial, _MFFPoly)) or _is_ff(x):
+            R = Parent(x)
+        elif _num(x):
+            R = _infer_from(Q) if Q else Parent(x)
+    return _polynomial_ring(R, Q)
+
+
+@_signature("Polynomial", "Rng", "SeqEnum", ret="RngUPolElt")
+def _polynomial_ring(R, Q):
+    """Polynomial(R, Q) uses R as the coefficient ring, even for R = Z[y]."""
+    if R is _ZZ or R is _QQ or isinstance(R, _MFinField):
+        P = PolynomialRing(R)
+    elif isinstance(R, (_MNumberField, _MPolyRingZQ, _MFFPolyRing)):
+        # As for a finite field, keep the one ring on the base itself.
+        P = getattr(R, "_polyring", None)
+        if P is None:
+            P = R._polyring = _MCoeffPolyRing(R)
+    else:
+        raise MagmaError("Polynomial over this coefficient ring is not supported yet", "'Polynomial'")
+    _admit_poly_ranges(Q)
+    try:
+        return _coerce(P, Q)
+    except MagmaError as e:
+        if e.where != "'!'" or "not supported yet" in str(e):
+            raise
+        raise _arg_error("Polynomial", "Argument 2 is not coercible to a polynomial over argument 1")
+
+
+def _admit_poly_ranges(Q):
+    # Coercion can materialize a range either as the whole list or as
+    # one coefficient (a numerator and denominator, for example).
+    for x in (Q,) if isinstance(Q, MRange) else Q:
+        if isinstance(x, MRange) and x.size() > _COLLECT_MAX:
+            raise _collect_refusal()
+
+
+class _MPolyVariable:
+    def _magma_names(self, names):
+        if names:
+            self.name = names[0]
+
+    def _var(self):
+        if self.name is not None:
+            return self.name
+        v = _global_name(self)
+        return "%s.1" % v if v is not None else "$.1"
+
+
+class _MCoeffPolyRing(_MPolyVariable):
+    """A univariate parent for coefficients which are themselves polynomials
+    or number field elements. Keep them in their own ring, without converting
+    through the integer or rational polynomial backend."""
+
+    def __init__(self, base):
+        self.base, self.name = base, None
+
+    def __repr__(self):
+        var = "" if self.name is None else " in " + self.name
+        return "Univariate Polynomial Ring%s over %s" % (var, _global_name(self.base) or repr(self.base))
+
+    def _magma_gen(self, i):
+        if i != 1:
+            raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True)
+        return self._magma_coerce(MSeq([0, 1]))
+
+    def _magma_coerce(self, x):
+        if isinstance(x, MRange):
+            _admit_poly_ranges(x)
+        cs = []
+        for c in x if isinstance(x, (MSeq, MRange)) else [x]:
+            v = _coerce_struct(c, self.base)
+            if v is _NOCOERCE or v is None:
+                raise MagmaError("Illegal coercion", "'!'")
+            cs.append(v)
+        while cs and cs[-1] == 0:
+            cs.pop()
+        return _MCoeffPoly(self, cs)
+
+
+class _MCoeffPoly:
+    def __init__(self, R, cs):
+        self.R, self.cs = R, cs
+
+    def _magma_parent(self):
+        return self.R
+
+    def _magma_degree(self):
+        return len(self.cs) - 1
+
+    def __repr__(self):
+        return _smod._poly_repr([repr(c) for c in self.cs], self.R._var(), atomic=False)
+
+    def __eq__(self, other):
+        return isinstance(other, _MCoeffPoly) and self.R is other.R and self.cs == other.cs
+
+
 # The procedure call being made with reference arguments (f(~x, y)), as the
 # translator emits it: (the callee, the positions passed by reference),
 # for the procedures that check them (AssignNames).
@@ -8432,6 +8541,8 @@ def _null_coefficients(f):
 
 
 def Coefficients(f):
+    if isinstance(f, _MCoeffPoly):
+        return MSeq(f.cs, f.R.base)
     if _cyc_elt(f):
         raise _bad_types("Coefficients", (f,))
     if isinstance(f, _MFFPoly):
@@ -8446,6 +8557,8 @@ def Coefficients(f):
 def Coefficient(f, i):
     if i < 0:
         raise _arg_error("Coefficient", "Argument 2 (%d) should be >= 0" % i)
+    if isinstance(f, _MCoeffPoly):
+        return f.cs[i] if i < len(f.cs) else _coerce(f.R.base, 0)
     if isinstance(f, _MFFPoly):
         return f.p._c[i] if i < len(f.p._c) else f.R.F.K(0)
     l = f.list()
@@ -8453,6 +8566,10 @@ def Coefficient(f, i):
 
 
 def LeadingCoefficient(f):
+    if isinstance(f, _MCoeffPoly):
+        if not f.cs:
+            raise _arg_error("LeadingCoefficient", "Argument 1 is not non-zero")
+        return f.cs[-1]
     if isinstance(f, _MFFPoly):
         if not f.p._c:
             raise _arg_error("LeadingCoefficient", "Argument 1 is not non-zero")
@@ -8823,7 +8940,7 @@ def _gf_name(F):
     return "GF(%d)" % F.p if F.n == 1 else "GF(%d^%d)" % (F.p, F.n)
 
 
-class _MFFPolyRing:
+class _MFFPolyRing(_MPolyVariable):
     """PolynomialRing(GF(q)) in Magma mode: Magma's names, printing and
     coercions over the polynomials of lib/_sage_ff.py, which do the
     arithmetic.  From Magma's documentation (Univariate Polynomial Rings)
@@ -8834,20 +8951,10 @@ class _MFFPolyRing:
         self.P = _sff.PolynomialRing_ff(F.K, "x")
         self.name = None
 
-    def _var(self):
-        if self.name is not None:
-            return self.name
-        v = _global_name(self)
-        return "%s.1" % v if v is not None else "$.1"
-
     def __repr__(self):
         if self.name is None:
             return "Univariate Polynomial Ring over %s" % _gf_name(self.F)
         return "Univariate Polynomial Ring in %s over %s" % (self.name, _gf_name(self.F))
-
-    def _magma_names(self, names):
-        if names:
-            self.name = names[0]
 
     def _magma_gen(self, i):
         if i != 1:
@@ -10253,7 +10360,7 @@ _CALL_POS_NAMES = frozenset((
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
-    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField"
+    "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
 
@@ -12031,7 +12138,7 @@ def _declared(s):
 
 
 def Eltseq(x):
-    if isinstance(x, _sp.Polynomial):
+    if isinstance(x, (_sp.Polynomial, _MCoeffPoly)):
         return Coefficients(x)
     if _is_ff(x):
         # coefficients on the power basis, in the prime field
@@ -13095,6 +13202,10 @@ def _base_ring(name, x):
         r = zq(x.base_ring())
     elif isinstance(x, _sp.Polynomial):
         r = zq(x.parent().base_ring())
+    elif isinstance(x, _MCoeffPolyRing):
+        r = x.base
+    elif isinstance(x, _MCoeffPoly):
+        r = x.R.base
     elif isinstance(x, (_MFFPolyRing, _MFFMat, _MFFMatSpace, _MFFVecSpace)):
         r = x.F
     elif isinstance(x, _MFFPoly):
@@ -14793,7 +14904,7 @@ for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMult
     # (of matrices Magma says its ring has no Gcd: refused in words)
     _FF_SIGS[_n] = lambda a: _ff_poly_or_scalars(a) or (None if any(isinstance(x, (_MFFPoly,) + _FFLIN) or
                                                                  (isinstance(x, MSeq) and _held(k) is not None) for k, x in enumerate(a)) else False)
-for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf"):
+for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf", "Polynomial"):
     _FF_SIGS[_n] = lambda a: True
 # (number-field intrinsics: a polynomial over a finite field is Magma's Bad argument types; MaximalOrder's own error
 # is said by _field)

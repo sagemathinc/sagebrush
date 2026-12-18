@@ -144,6 +144,7 @@ TABLE = {
     "Names": (["records"], "The field names of a record format or a record."),
     "Format": (["records"], "The format of a record."),
     # polynomials
+    "Polynomial": (["polynomials"], "A univariate polynomial from its coefficients, constant term first."),
     "PolynomialRing": (["polynomials"], "A polynomial ring over a ring."),
     "Degree": (["polynomials"], "The degree of a polynomial."),
     "Coefficients": (["polynomials"], "The coefficients of a polynomial, constant term first."),
@@ -718,6 +719,10 @@ true
 > r := rec< F | a := 1 >;
 > Names(Format(r));
 [ a, b ]""",
+    "Polynomial": """\
+> f := Polynomial([1,2,3]); f; Parent(f);
+3*$.1^2 + 2*$.1 + 1
+Univariate Polynomial Ring over Integer Ring""",
     "PolynomialRing": """\
 > P<t> := PolynomialRing(Rationals());
 > f := (t + 1)^3;
@@ -1240,6 +1245,12 @@ SIGNATURES = {
     },
     "Identity": {
         "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),
+    },
+    "Polynomial": {
+        "SeqEnum": ("The polynomial over the universe of Q with coefficients Q, constant term first.",
+                    "> Polynomial([GF(7)|1,2]);\n2*$.1 + 1"),
+        "Rng, SeqEnum": ("The polynomial over R with coefficients from Q, constant term first.",
+                         "> P<x> := PolynomialRing(Rationals());\n> g := Polynomial(Rationals(),[1,2,3]); g; Parent(g) eq P;\n3*x^2 + 2*x + 1\ntrue"),
     },
     "ChangeRing": {
         "RngUPol, Rng": ("The univariate polynomial ring over R (the integers, the rationals or a finite field), and the map to it.",
