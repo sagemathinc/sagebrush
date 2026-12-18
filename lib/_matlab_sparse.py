@@ -2181,8 +2181,9 @@ def _spdiags_b(nargout, *args):
         m, n = _m._scalar(args[2]), _m._scalar(args[3])
         if not all(0 <= v < _math.inf and v == _math.floor(v) for v in (m, n)):
             raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
-        if m * n > 2 ** 48 - 1:
-            # (the limit sparse(i, j, v, m, n) reports; 1e20 overflowed int() below)
+        if m * n > 2 ** 48 - 1 or max(m, n) > 2 ** 48 - 1:
+            # (the limit sparse(i, j, v, m, n) reports, on either dimension too, since 1e20-by-0 has no elements;
+            # 1e20 overflowed int() below)
             raise _err("Requested %.15gx%.15g sparse matrix exceeds the maximum allowed size." % (m, n))
         m, n = int(m), int(n)
         rows, cols, vals = [], [], []

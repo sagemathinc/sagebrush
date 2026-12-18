@@ -55,6 +55,7 @@ test("spdiags(B, d, m, n): complex and empty sizes refused, huge sizes beyond th
     "try, spdiags(1, 0, 3, 3+1i); disp('accepted'), catch e, disp(e.identifier), end",
     "try, spdiags(1, 0, 1e20, 3); disp('accepted'), catch e, disp(e.message), end",
     "try, spdiags(1, 0, 3, 1e20); disp('accepted'), catch e, disp(e.message), end",
+    "try, spdiags(1, 0, 1e20, 0); disp('accepted'), catch e, disp(e.message), end",
     "fprintf('%d %d\\n', size(spdiags(1, 0, 3, 4)));",
   ].join("\n"));
   assert.deepEqual(lines(out), [
@@ -63,6 +64,7 @@ test("spdiags(B, d, m, n): complex and empty sizes refused, huge sizes beyond th
     "MATLAB:spdiags:InvalidSize",
     "Requested 1e+20x3 sparse matrix exceeds the maximum allowed size.",
     "Requested 3x1e+20 sparse matrix exceeds the maximum allowed size.",
+    "Requested 1e+20x0 sparse matrix exceeds the maximum allowed size.",
     "3 4",
   ]);
 });
