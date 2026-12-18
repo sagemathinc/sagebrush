@@ -31,6 +31,8 @@ const PLAIN = doc("\\begin{longtable}{ll}\nA & B \\\\\nC & D \\\\\n\\end{longtab
     declaresTables("\\usepackage{booktabs,multirow}") && declaresTables("\\usepackage[para]{longtable}") && !declaresTables("\\usepackage{booktabs}") && !declaresTables("% \\usepackage{multirow}\n\\usepackage{amsmath}"), null);
   const open = rows(html(doc("\\begin{tabular}{ll}A&B\\\\\\cmidrule(l{1-2}C&D\\\\E&F\\\\\\end{tabular}")));
   check("the core: an unclosed \\cmidrule trim doesn't swallow the rows after it", open.includes("A B") && open.includes("E F"), open);
+  const wt = rows(html(doc("\\begin{tabular}{ll}X&Y\\\\\\cmidrule(r{.75em}){1-1}\\cmidrule(l{.5em}r){2-2} P&Q\\\\\\end{tabular}")));
+  check("the core: \\cmidrule trims with widths, (r{.75em}) and (l{.5em}r), read (TeX: 'X Y | P Q')", wt === "X Y | P Q |", wt);
   check("the core: \\cmidrule(lr){2-3}'s trim isn't text (TeX: 'X Y | P Q')", rows(html(doc("\\begin{tabular}{lc}\\toprule X & Y \\\\\\cmidrule[0.5pt](lr){1-2} \\cmidrule{2-2} P & Q \\\\\\bottomrule\\end{tabular}"))) === "X Y | P Q |", rows(html(doc("\\begin{tabular}{lc}\\toprule X & Y \\\\\\cmidrule[0.5pt](lr){1-2} \\cmidrule{2-2} P & Q \\\\\\bottomrule\\end{tabular}"))));
   check("the core: a longtable's \\caption is a Table's", html(LT).includes(">Table 1:<"), null);
 }

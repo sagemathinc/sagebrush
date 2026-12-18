@@ -1344,8 +1344,21 @@ class Renderer {
       // (booktabs' \cmidrule[width](trim){a-b}: its width and (lr) trim read and dropped with it)
       if (nm === "cline" || nm === "cmidrule") {
         let k1 = nm === "cmidrule" ? this.opt(kids, k)[1] : k;
-        // (a trim is a few letters in parentheses; one not closed within them is left as written, as TeX would stop there)
-        if (nm === "cmidrule") { let q = k1 + 1; while (q < kids.length && this.isSp(kids[q])) q++; if (kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "(") { let e = q + 1; while (e < kids.length && e - q <= 6 && kids[e].t === "x" && /^[a-z{}0-9.]$/.test(this.str([kids[e]]))) e++; if (kids[e] && kids[e].t === "x" && this.str([kids[e]]) === ")") k1 = e; } }
+        // (a trim: ( then l and r, each with an optional {width}, spaces allowed, then ); anything else leaves it as written,
+        //  as TeX would stop there, so an unclosed one doesn't swallow the rows after it)
+        if (nm === "cmidrule") {
+          let q = k1 + 1; while (q < kids.length && this.isSp(kids[q])) q++;
+          if (kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "(") {
+            let e = q + 1;
+            for (;;) {
+              while (e < kids.length && this.isSp(kids[e])) e++;
+              const c = kids[e] && kids[e].t === "x" ? this.str([kids[e]]) : "";
+              if (c === "l" || c === "r") { e++; if (kids[e] && kids[e].t === "g") e++; continue; }
+              break;
+            }
+            if (kids[e] && kids[e].t === "x" && this.str([kids[e]]) === ")") k1 = e;
+          }
+        }
         const [, k2] = this.arg(kids, k1); k = k2; continue;
       }
       rows[rows.length - 1].cells[rows[rows.length - 1].cells.length - 1].push(x);
