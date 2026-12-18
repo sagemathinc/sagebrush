@@ -196,8 +196,9 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
             if y == 0.0 && x > 0.0 {
                 return zero();
             }
-            // (a real NaN's argument stays unevaluated, as Sage's SR('arg(x)').subs(x=RR('nan')), arg(NaN))
-            if y == 0.0 && x.is_nan() {
+            // (an RR NaN's argument stays unevaluated, as Sage's SR('arg(x)').subs(x=RR('nan')), arg(NaN); RDF's,
+            // CDF's and CC's NaN give NaN, as Sage)
+            if y == 0.0 && x.is_nan() && k == crate::num::Fk::RR {
                 return raw(Kind::Fun(f, args));
             }
             // (a zero, as Sage: an RDF or CDF zero is itself, its parent and signs kept; a CC zero with a +0 real

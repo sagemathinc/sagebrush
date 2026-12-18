@@ -9,7 +9,8 @@ R = RealField(100)
 C = ComplexField(100)
 values = [('R(2)', R(2)), ('R(-2)', R(-2)), ('R(0)', R(0)), ('R(-0.0)', R(-0.0)),
           ('R(+oo)', R('inf')), ('R(-oo)', R('-inf')), ('C(2)', C(2)), ('C(-2)', C(-2)),
-          ('C(1, 1)', C(1, 1)), ('C(0)', C(0)), ('RR NaN', RR('nan')), ('RR(+oo)', RR('inf'))]
+          ('C(1, 1)', C(1, 1)), ('C(0)', C(0)), ('RR NaN', RR('nan')), ('RR(+oo)', RR('inf')),
+          ('RDF NaN', RDF('nan')), ('CDF(NaN, 0)', CDF(float('nan'), 0)), ('CC(NaN, 0)', CC(float('nan'), 0)), ('float NaN', float('nan'))]
 for name, v in values:
     try:
         r = e.subs(x=v)
