@@ -180,3 +180,18 @@ probe("probe marker x", [1, 2], [1, 2], dict(ec=("red", .4), marker="x"), svg=Fa
 drawn("probe linewidths", [1, 2], dict(linewidths=[1, 2], ec=("red", .4)))
 drawn("probe data clash", [1, 2], dict(ec="e", edgecolor="f", data={"e": ("red", .4), "f": "b"}))
 drawn("probe data clash faces", [1, 2], dict(facecolor="e", fc="f", data={"e": ("red", .4), "f": "b"}))
+
+# The examples of Codex's second HOLD on #18632, and the backlog items the same mask covers
+# Codex HOLD #18632 r2 item 1: a nonfinite width given as lw masks its point
+drawn("hold r2 1 lw nan, ec list", [1, 2], dict(ec=["red", .4], lw=[1, nan]))
+# (its neighbours: the tuple, linewidth=)
+drawn("hold r2 1 lw nan, ec pair", [1, 2], dict(ec=("red", .4), lw=[1, nan]))
+drawn("hold r2 1 linewidth nan, ec list", [1, 2], dict(ec=["red", .4], linewidth=[1, nan]))
+# Codex HOLD #18632 r2 item 2: a None mapped value is NaN, its point masked
+drawn("hold r2 2 c None, ec list", [1, 2], dict(c=[1, None], ec=["red", .4]))
+drawn("hold r2 2 c None first, ec pair", [1, 2], dict(c=[None, 1], ec=("red", .4)))
+# Codex HOLD #18632 r2 backlog: mapped values as a column, and with a bool
+drawn("hold r2 backlog c column nan, ec pair", [1, 2], dict(c=np.array([[1.], [nan]]), ec=("red", .4)))
+drawn("hold r2 backlog c bool nan, ec pair", [1, 2], dict(c=[True, nan], ec=("red", .4)))
+# (its neighbour: a column with nothing missing, no mask)
+drawn("hold r2 backlog c column, ec pair", [1, 2], dict(c=np.array([[1.], [2.]]), ec=("red", .4)))

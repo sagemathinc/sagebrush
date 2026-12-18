@@ -4371,10 +4371,14 @@ class Axes:
         pair = edgecolors if edgecolors is not None else None if hollow or c is not None else color
         if n == 2 and (_color_alpha_pair(pair) or _mixed_pair_list(pair)):
             # (a (color, alpha) pair as the edges of exactly two points, color='s too: an edge per point, as
-            # matplotlib's _combine_masks makes it an array; its points masked as there, plotnonfinite's mapped values
-            # not)
-            masked = _nonfinite_mask([xs, ys, s, kw.get("linewidths", kw.get("linewidth")),
-                                      None if kw.get("plotnonfinite") else c], n)
+            # matplotlib's _combine_masks makes it an array; its points masked as there, the mapped values as its
+            # float array (None NaN, a column flat, bools numbers), plotnonfinite's not)
+            import numpy as np
+            try:
+                mapped = None if kw.get("plotnonfinite") or isinstance(c, str) else np.asarray(c, dtype=float).ravel()
+            except (TypeError, ValueError):
+                mapped = None
+            masked = _nonfinite_mask([xs, ys, s, kw.get("linewidths", kw.get("linewidth", kw.get("lw"))), mapped], n)
             edgecolors = _two_point_pair_edges(pair, masked)
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
