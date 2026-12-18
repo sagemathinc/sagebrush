@@ -67,3 +67,15 @@ test("Polynomial checks lazy ranges before expanding coefficients", () => {
   assert.equal(out.match(/This computation is larger than Sagebrush allows/g)?.length, 2, out);
   assert.ok(out.endsWith("1\n"), out);
 });
+
+test("a set of polynomials over a number field or a polynomial ring is refused in words, not with Python's unhashable error", () => {
+  const out = session(`P<x> := PolynomialRing(Rationals()); R<y> := PolynomialRing(Integers());
+K<w> := NumberField(x^2+1);
+{Polynomial([w,1])};
+{Polynomial(R,[1,2])};
+1;
+`);
+  assert.equal(out.split("a set of polynomials over a number field or a polynomial ring (or of their rings) is not supported yet").length - 1, 2, out);
+  assert.doesNotMatch(out, /TypeError|unhashable/, out);
+  assert.ok(out.endsWith("1\n"), out);
+});
