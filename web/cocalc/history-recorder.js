@@ -138,26 +138,28 @@ export class HistoryRecorder {
     this.reset();
     this.finalPatches = [...this.history.patches()];
     const s = this.store;
-    let sealTimer, waitTimer, opened = false, open = null;
+    let sealTimer, waitTimer, finish;
     // (the page detaches the notebook right after this, and that flushes its last edit into a save, queued if another
     //  is out, synchronously: the store is looked at once that has happened, never before it (a Codex review). The
-    //  save allowance starts now, and the folder queue is held meanwhile, so what waits on it still sees the final seal)
+    //  save allowance starts now, and the folder queue's end is this retirement's, the final seal included, so what
+    //  waits on the queue still sees that seal)
     const saveDeadline = new Promise((resolve) => { waitTimer = this.env.setTimeout(resolve, this.env.retireWaitMs ?? 10_000); });
-    this.queue.done = this.queue.done.then(() => opened ? undefined : new Promise((resolve) => { open = resolve; }));
-    const gate = () => { opened = true; open?.(); };
+    const prior = this.queue.done;
+    this.queue.done = new Promise((resolve) => { finish = resolve; });
     try {
       await null;
-      if (saving(s)) { gate(); await this.waitForSave(saveDeadline); }
+      if (saving(s)) await this.waitForSave(saveDeadline);
       this.env.clearTimeout(waitTimer);
       if (this.writable() && !saving(s)) {
         const deadline = new Promise((resolve) => {
           sealTimer = this.env.setTimeout(resolve, this.env.historySealMs ?? 10_000);
         });
+        this.sealAfter = prior;
         const sealing = this.seal();
-        gate();
+        finish(sealing);
         await Promise.race([sealing, deadline]);
       }
-    } finally { gate(); this.env.clearTimeout(waitTimer); this.env.clearTimeout(sealTimer); this.close(); }
+    } finally { finish(prior); this.env.clearTimeout(waitTimer); this.env.clearTimeout(sealTimer); this.close(); }
   }
 
   // Recheck priority after asynchronous compression and before any project write.
@@ -202,6 +204,10 @@ export class HistoryRecorder {
       }
       if (!this.closed && before !== this.notice) this.onNotice(this.notice);
     };
+    // (a retirement's final seal follows the work queued before it, and is the queue's end itself: retire)
+    const after = this.sealAfter;
+    this.sealAfter = null;
+    if (after) return after.then(work);
     return this.queue.done = this.queue.done.then(work);
   }
 
