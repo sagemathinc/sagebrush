@@ -3605,6 +3605,9 @@ def _mp_call_value(c, sr):
     prec = vals[0].prec() if op[0] == "pow" and op[1] != "ce" and tags[0] == "mp" else min(v.prec() for v in mps)
     unavailable = NotImplementedError("%s of a real number of RealField(%d) in a symbolic expression is not "
                                       "available in sagebrush yet" % (name, prec))
+    if name == "arg" and len(vals) == 1 and mps and vals[0]._special in ("+inf", "-inf"):
+        # (Sage's symbolic arg of a RealField(p) infinity: the exact 0 at +oo, pi in the field at -oo)
+        return "n0/1;" if vals[0]._special == "+inf" else _mp_s(vals[0].parent().pi())
     if any(v._special in ("+inf", "-inf") for v in mps):
         # (Sage's values at an infinity are its symbolic ones, +Infinity,
         # NaN + NaN*I, or errors)
