@@ -3472,7 +3472,10 @@ export function createNotebook(root, opts = {}) {
     if (choice !== incoming) dirty = true;
     meta = { ...meta, ...rest };
     gateCfg = null;
-    if (meta.metadata?.sagebrush?.figures !== choice) meta = withFigures(meta, choice);
+    if (meta.metadata?.sagebrush?.figures !== choice) {
+      meta = withFigures(meta, choice);
+      gateCfg = null;
+    }
     if (!keepLocal) kernel?.remoteGate?.documentReplaced(); // (a revert replaces the document)
     if (m && m !== mode) setMode(m, false);
     const order = cells().map((c) => c.id);
