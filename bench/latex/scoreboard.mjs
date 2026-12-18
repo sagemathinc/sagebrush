@@ -56,19 +56,36 @@ const count = (s, re) => (s.match(re) ?? []).length;
 // from that body when it isn't there already), with \verb, verbatim and filecontents environments (written out, not
 // typeset) and comments dropped in one left-to-right pass, so whichever starts first wins: a % inside \verb isn't a
 // comment, and a commented \begin{verbatim} doesn't open one
-const LITERAL = /\\\\|\\%|\\verb\*?([^A-Za-z\s*])[^\n]*?\1|\\begin\{(verbatim|lstlisting|minted|Verbatim|filecontents)(\*?)\}[\s\S]*?\\end\{\2\3\}|%[^\n]*/g;
-const clean = (t) => t.replace(LITERAL, (m) => (m === "\\\\" || m === "\\%" ? m : " "));
-const GENERATED = /\\begin\{filecontents\*?\}(?:\[[^\]]*\])?\{([^}]+)\}\n?([\s\S]*?)\\end\{filecontents\*?\}/g;
+// One left-to-right pass over a file: an escaped backslash or percent stays, \verb and verbatim-like environments go,
+// a filecontents environment goes too but its name, options and raw body are kept (TeX writes them out), and a comment
+// goes; whichever starts first wins, so a % in \verb isn't a comment, a commented \begin{verbatim} opens nothing, and a
+// filecontents inside a verbatim example is only text
+const LITERAL = /\\\\|\\%|\\verb\*?([^A-Za-z\s*])[^\n]*?\1|\\begin\{(verbatim|lstlisting|minted|Verbatim)(\*?)\}[\s\S]*?\\end\{\2\3\}|\\begin\{filecontents(\*?)\}\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}[^\n]*\n?([\s\S]*?)\\end\{filecontents\4\}|%[^\n]*/g;
+function scan(t) {
+  const written = [];
+  const text = t.replace(LITERAL, (m, _v, _e, _s, _f, opt, name, body) => {
+    if (m === "\\\\" || m === "\\%") return m;
+    if (name !== undefined) written.push({ name: norm(name), body, overwrite: /\b(overwrite|force)\b/.test(opt ?? "") });
+    return " ";
+  });
+  return { text, written };
+}
+const clean = (t) => scan(t).text;
+// a file name as \input gives it: ./ and surrounding space dropped
+const norm = (n) => n.trim().replace(/^(\.\/)+/, "");
 function sourceText(dir, main) {
   const base = join(dir, dirname(main)), written = new Map();
   const read = (rel, depth) => {
     if (depth > 12) return "";
+    rel = norm(rel);
+    // (a filecontents body is what TeX reads when the file isn't on disk, or always with [overwrite]/[force])
+    const gen = [rel, rel + ".tex"].map((x) => written.get(x)).find(Boolean);
     const f = [rel, rel + ".tex"].map((x) => join(base, x)).find((x) => existsSync(x) && statSync(x).isFile());
-    const raw = f ? readFileSync(f, "utf8") : written.get(rel) ?? written.get(rel + ".tex");
+    const raw = gen?.overwrite ? gen.body : f ? readFileSync(f, "utf8") : gen?.body;
     if (raw == null) return "";
-    // (a filecontents body, outside comments: what TeX writes when the file isn't there)
-    for (const m of raw.replace(/(^|[^\\])((?:\\\\)*)%[^\n]*/g, "$1$2").matchAll(GENERATED)) if (!written.has(m[1].trim())) written.set(m[1].trim(), m[2]);
-    return clean(raw).replace(/\\(?:input|include|subfile)(?![A-Za-z])\s*(?:\{([^}]+)\}|"([^"\n]+)"|([^\s{}\\%"]+))/g, (m, x, y, z) => "\n" + read((x ?? y ?? z).trim(), depth + 1) + "\n");
+    const { text, written: w } = scan(raw);
+    for (const g of w) if (!written.has(g.name)) written.set(g.name, g);
+    return text.replace(/\\(?:input|include|subfile)(?![A-Za-z])\s*(?:\{\s*"([^"]+)"\s*\}|\{([^}]+)\}|"([^"\n]+)"|([^\s{}\\%"]+))/g, (m, a, b, c, d) => "\n" + read(a ?? b ?? c ?? d, depth + 1) + "\n");
   };
   return read(basename(main), 0);
 }
@@ -87,9 +104,16 @@ function sourceCounts(dir, main) {
 // the preview's text as scored: KaTeX's MathML copy (its <math>, with the TeX source as an annotation) is left out, so
 // a formula's text counts once, as drawn; and a formula KaTeX couldn't draw (katex-error, its source shown in red) adds
 // nothing, so it counts as missing rather than matching the PDF's tokens by its source
-const scoreText = (html) => htmlText(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " "));
-// the formulas drawn, of the formulas in the preview (drawn + red): null with none
-const mathScore = (html) => { const ok = count(html, /class="katex"/g), bad = count(html, /class="katex-error"/g); return ok + bad ? { score: ok / (ok + bad), drawn: ok, errors: bad } : { score: null, drawn: 0, errors: 0 }; };
+// (and a command KaTeX doesn't know, which it draws in red inside the formula: <span ... style="color:#cc0000;">\name)
+const RED_CMD = /<span class="mord" style="color:#cc0000;">[^<]*<\/span>/g;
+const scoreText = (html) => htmlText(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " "));
+// the formulas drawn, of the formulas in the preview: a formula KaTeX couldn't parse (katex-error) or drew with a
+// command in red is not drawn; null with none
+const mathScore = (html) => {
+  const parts = html.split('<span class="katex">').slice(1), red = parts.filter((p) => /<span class="mord" style="color:#cc0000;">/.test(p.split('<span class="katex-error"')[0])).length;
+  const bad = count(html, /class="katex-error"/g) + red, ok = parts.length - red;
+  return ok + bad ? { score: ok / (ok + bad), drawn: ok, errors: bad } : { score: null, drawn: 0, errors: 0 };
+};
 function previewCounts(html) {
   return {
     // (the contents' own heading isn't a section: the toc block is left out)
@@ -176,8 +200,12 @@ function checkProblems(chk) {
   try { j = JSON.parse(chk.out.slice(chk.out.indexOf("{"))); } catch (e) { return fail(e.message); }
   const ps = Array.isArray(j?.problems) ? j.problems : Array.isArray(j?.check?.problems) ? j.check.problems : null;
   if (!ps) return fail("no problems list");
-  const notOk = chk.rc === 1 || j?.ok === false || j?.check?.ok === false;
-  return notOk && !ps.length ? fail("ok: false with no problems") : { problems: ps, failed: null };
+  // (the CLI's contract: exit 0 with ok true, or exit 1 with ok false and the problems that made it so; any other
+  //  combination is an inconsistent answer, recorded as a failure)
+  const ok = j?.ok ?? j?.check?.ok;
+  if (chk.rc === 0 && ok === false) return fail("exit 0 with ok: false");
+  if (chk.rc === 1 && (ok !== false || !ps.length)) return fail(ok !== false ? "exit 1 without ok: false" : "ok: false with no problems");
+  return { problems: ps, failed: null };
 }
 
 // the pinned archive, unpacked as corpus-build.mjs does: an arXiv e-print is a gzipped tar or one gzipped .tex (main.tex);
@@ -218,6 +246,18 @@ if (process.argv.includes("--self-test")) {
     ok(sourceCounts(d, "c.tex").headings === 2, "a commented \\begin{verbatim} opens nothing; a quoted \\input name is read", sourceCounts(d, "c.tex"));
     writeFileSync(join(d, "g.tex"), "\\begin{filecontents*}{gen.tex}\n\\section{Generated}\n\\end{filecontents*}\n\\input gen.tex\n% \\begin{filecontents}{gen2.tex}\n");
     ok(sourceCounts(d, "g.tex").headings === 1, "a file filecontents writes, not there before, is read from its body where it's included", sourceCounts(d, "g.tex"));
+    // (the narrow on d40f389d: generated files named ./part or with a space before the brace, a % inside \verb in a
+    //  generated body, a filecontents shown inside verbatim, [overwrite] over a file on disk, a braced quoted name)
+    const hd = (name, src) => { writeFileSync(join(d, name), src); return sourceCounts(d, name).headings; };
+    ok(hd("g1.tex", "\\begin{filecontents*}{gen1.tex}\n\\section{A}\n\\end{filecontents*}\n\\input{./gen1}\n") === 1, "a generated file read as ./name", 0);
+    ok(hd("g2.tex", "\\begin{filecontents*} {gen2.tex}\n\\section{A}\n\\end{filecontents*}\n\\input{gen2}\n") === 1, "filecontents with a space before its name", 0);
+    ok(hd("g3.tex", "\\begin{filecontents*}{gen3.tex}\n\\verb|50%| \\section{Visible}\n\\end{filecontents*}\n\\input{gen3}\n") === 1, "a % inside \\verb in a generated body", 0);
+    ok(hd("g4.tex", "\\begin{verbatim}\n\\begin{filecontents*}{gen4.tex}\nnothing\n\\end{filecontents*}\n\\end{verbatim}\n\\begin{filecontents*}{gen4.tex}\n\\section{Real}\n\\end{filecontents*}\n\\input{gen4}\n") === 1, "a filecontents example inside verbatim doesn't mask the real one", 0);
+    writeFileSync(join(d, "gen5.tex"), "plain text\n");
+    ok(hd("g5.tex", "\\begin{filecontents*}[overwrite]{gen5.tex}\n\\section{New}\n\\end{filecontents*}\n\\input{gen5}\n") === 1, "[overwrite] replaces the file on disk", 0);
+    writeFileSync(join(d, "new part.tex"), "\\section{Included}\n");
+    ok(hd("p1.tex", "Rates rose 50\\% \\section{After}\n") === 1, "an escaped \\% isn't a comment (the TESTS backlog)", 0);
+    ok(hd("g6.tex", "\\input{\"new part.tex\"}\n") === 1, "a braced quoted name with a space", 0);
     // the pinned archive, unpacked fresh: a gzipped tar, one gzipped .tex, a talk's tarball with its top folder
     mkdirSync(join(d, "t", "top"), { recursive: true }); writeFileSync(join(d, "t", "top", "m.tex"), "x");
     spawnSync("tar", ["-czf", join(d, "x.eprint"), "-C", join(d, "t", "top"), "m.tex"]);
@@ -233,12 +273,15 @@ if (process.argv.includes("--self-test")) {
   ok(!cp(0, '{"check":{"problems":[]}}').failed, "an empty nested problems list is clean", cp(0, '{"check":{"problems":[]}}'));
   ok(cp(1, '{"ok":false,"error":"check failed"}').failed, "ok:false with exit 1 and no problems list is a failure", cp(1, '{"ok":false}'));
   ok(cp(0, '{"ok":false,"problems":[]}').failed, "ok:false with no problems is a failure even with exit 0", 0);
+  ok(cp(1, '{"ok":true,"problems":[{"kind":"mathcommand","name":"x"}]}').failed && cp(0, '{"ok":false,"problems":[{"kind":"nopkg","name":"x"}]}').failed, "an exit code that disagrees with ok is a failure (the narrow on d40f389d)", 0);
   ok(!cp(1, '{"ok":false,"problems":[{"kind":"nopkg","name":"x"}]}').failed && cp(1, '{"ok":false,"problems":[{"kind":"nopkg","name":"x"}]}').problems.length === 1, "exit 1 with ok:false and its problems is check's ordinary answer for an error: kept", 0);
   ok(cp(0, '{"ok":true,"diagnostics":[{"kind":"tikz"}]}').failed, "a renamed problems field is a failure", 0);
   ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
   ok(ratio(0, 0) === null && ratio(0, 2) === 0 && ratio(2, 1) === 0.5 && mean([null, 1, 0]) === 0.5, "a part with nothing to count on either side is left out of the mean", [ratio(0, 0), mean([null, 1, 0])]);
   const kx = '<p>Let <span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></span><span class="katex-html">x</span></span> and <span class="katex-error" title="ParseError">\\foo{y}</span> hold.</p>';
   ok(scoreText(kx).split(/\s+/).filter(Boolean).join(" ") === "Let x and hold.", "scored text: a formula's MathML copy and a red formula's source left out", scoreText(kx));
+  const kr = '<p>Price <span class="katex"><span class="katex-html"><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\mathdollar</span></span></span></span> today.</p>';
+  ok(mathScore(kr).score === 0 && mathScore(kr).errors === 1 && !scoreText(kr).includes("mathdollar"), "a formula with a command KaTeX drew in red isn't drawn, and its red text isn't scored", [mathScore(kr), scoreText(kr)]);
   ok(JSON.stringify(mathScore(kx)) === JSON.stringify({ score: 0.5, drawn: 1, errors: 1 }) && mathScore("<p>no math</p>").score === null, "math: formulas drawn of those in the preview", mathScore(kx));
   const pc = previewCounts('<div class="toc"><h2>Contents</h2></div><h2>Hello</h2><div class="tikz"><span class="tikz-n">A</span></div><span class="imgph">x</span>');
   ok(pc.headings === 1, "the contents heading isn't a section", pc);

@@ -104,32 +104,47 @@ async function recordsOf(set, from, until) {
 }
 
 // Populate the same directory layout that scoreboard.mjs consumes. Only inspect regular .tex files.
-export async function source(key, url, download, expected, talk = false) {
+// An archive unpacked into `into` (made empty): a gzipped tar (a talk's: its top folder stripped), or one gzipped .tex as
+// main.tex; false when it is neither (or a PDF).
+function unpack(file, buf, talk, into) {
+  const t = spawnSync("tar", ["-xzf", file, "-C", into, "--no-same-owner", "--no-same-permissions", ...(talk ? ["--strip-components=1"] : [])]);
+  if (t.error) throw t.error;
+  const empty = !readdirSync(into).length;
+  if (t.status === 0 && !empty) return true;
+  if (talk || !empty) return false;
+  let raw;
+  try { raw = gunzipSync(buf); } catch { return false; }
+  if (raw.subarray(0, 5).toString() === "%PDF-" || raw.includes(0)) return false;
+  writeFileSync(join(into, "main.tex"), raw);
+  return true;
+}
+
+// Populate the same directory layout that scoreboard.mjs consumes. Only inspect regular .tex files. With `fresh`
+// (--restore), the archive is unpacked into a new temporary folder (removed by done()), so a pin is verified against
+// the archive itself, never against an extracted copy left in the cache.
+export async function source(key, url, download, expected, talk = false, fresh = false) {
   mkdirSync(CACHE, { recursive: true });
   const dir = join(CACHE, key), file = dir + (talk ? ".tar.gz" : ".eprint");
   const cached = existsSync(file), buf = cached ? readFileSync(file) : await download(url);
   const hash = sha256(buf);
   if (expected && hash !== expected) throw new Error(`Checksum mismatch for ${key}`);
   if (!cached) writeFileSync(file, buf);
+  if (fresh) {
+    const tmp = mkdtempSync(dir + "-verify-");
+    const done = () => rmSync(tmp, { recursive: true, force: true });
+    try { if (!unpack(file, buf, talk, tmp)) { done(); return null; } } catch (e) { done(); throw e; }
+    return { dir: tmp, sha256: hash, done };
+  }
   if (!existsSync(dir)) {
     const tmp = mkdtempSync(dir + "-");
     try {
-      const t = spawnSync("tar", ["-xzf", file, "-C", tmp, "--no-same-owner", "--no-same-permissions", ...(talk ? ["--strip-components=1"] : [])]);
-      if (t.error) throw t.error;
-      const empty = !readdirSync(tmp).length;
-      if (t.status !== 0 || empty) {
-        if (talk || !empty) return null;
-        let raw;
-        try { raw = gunzipSync(buf); } catch { return null; }
-        if (raw.subarray(0, 5).toString() === "%PDF-" || raw.includes(0)) return null;
-        writeFileSync(join(tmp, "main.tex"), raw);
-      }
+      if (!unpack(file, buf, talk, tmp)) return null;
       renameSync(tmp, dir);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
   }
-  return { dir, sha256: hash };
+  return { dir, sha256: hash, done: () => {} };
 }
 
 function files(dir, rel = "") {
@@ -223,8 +238,10 @@ async function build() {
   const papers = corpus.docs.filter((d) => d.id.startsWith("A"));
   if (process.argv.includes("--restore")) {
     for (const d of papers) {
-      const src = await source(basename(d.archive.url), d.archive.url, polite, d.archive.sha256);
-      if (!src || !classify(src.dir, false, d.main)) throw new Error(`Missing main for ${d.id}`);
+      const src = await source(basename(d.archive.url), d.archive.url, polite, d.archive.sha256, false, true);
+      const ok = src && classify(src.dir, false, d.main);
+      src?.done();
+      if (!ok) throw new Error(`Missing main for ${d.id}`);
     }
     console.log(`Verified ${papers.length} paper archives and mains`);
     return;

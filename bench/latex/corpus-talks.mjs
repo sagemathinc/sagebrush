@@ -64,8 +64,10 @@ async function talk({ name, branch, license }) {
 const talks = corpus.docs.filter((d) => d.id.startsWith("B"));
 if (process.argv.includes("--restore")) {
   for (const d of talks) {
-    const src = await source(d.dir, d.archive.url, download, d.archive.sha256, true);
-    if (!src || !classify(src.dir, true, d.main)) throw new Error(`Missing beamer main for ${d.id}`);
+    const src = await source(d.dir, d.archive.url, download, d.archive.sha256, true, true);
+    const ok = src && classify(src.dir, true, d.main);
+    src?.done();
+    if (!ok) throw new Error(`Missing beamer main for ${d.id}`);
   }
   console.log(`Verified ${talks.length} talk archives and mains`);
 } else {
