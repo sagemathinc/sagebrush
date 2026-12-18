@@ -1,0 +1,75 @@
+# Series(dict, index=) without dtype (issue #15948): pandas makes the dict a Series on its keys, then reindexes it on
+# index, each label found as its get_indexer finds it; a date string matches a Timestamp key, a label it lacks is
+# missing.  With dtype= the values are cast first (the other branch), shown here for comparison.  Strings are read
+# as times all or none: one of only spaces, or one that isn't a time, leaves them all strings.  Other keys are
+# looked up as given.
+import datetime
+import math
+
+import numpy as np
+
+import pandas as pd
+from _cases import case
+
+TS = pd.Timestamp
+nan = float("nan")
+
+
+def vals(s):
+    return (str(s.dtype), [None if isinstance(v, float) and math.isnan(v) else v for v in s.tolist()])
+
+
+def ts_keys():
+    return {TS("2024-01-01"): 1, TS("2024-01-02"): 2}
+
+
+case("ts-keys date-strings", lambda: vals(pd.Series(ts_keys(), index=["2024-01-01", "2024-01-03"])))
+case("ts-keys date-strings all", lambda: vals(pd.Series(ts_keys(), index=["2024-01-02", "2024-01-01"])))
+case("ts-keys date-strings none", lambda: vals(pd.Series(ts_keys(), index=["2024-02-01", "2024-02-02"])))
+case("ts-keys timestamps", lambda: vals(pd.Series(ts_keys(), index=[TS("2024-01-02"), TS("2024-01-05")])))
+case("ts-keys dates", lambda: vals(pd.Series(ts_keys(), index=[datetime.date(2024, 1, 2)])))
+case("ts-keys float-values", lambda: vals(pd.Series({TS("2024-01-01"): 1.5}, index=["2024-01-01", "x"])))
+case("ts-keys str-values", lambda: vals(pd.Series({TS("2024-01-01"): "a"}, index=["2024-01-01", "2024-01-09"])))
+case("ts-keys dtype float", lambda: vals(pd.Series(ts_keys(), index=["2024-01-01", "2024-01-03"], dtype=float)))
+case("str-keys timestamps", lambda: vals(pd.Series({"2024-01-01": 1}, index=[TS("2024-01-01")])))
+case("str-keys", lambda: vals(pd.Series({"a": 1, "b": 2}, index=["b", "c", "a"])))
+case("str-keys bool-values", lambda: vals(pd.Series({"a": True, "b": False}, index=["b", "c"])))
+case("int-keys float-labels", lambda: vals(pd.Series({1: 10, 2: 20}, index=[1.0, 3.0])))
+case("empty dict", lambda: vals(pd.Series({}, index=["a", "b"])))
+case("ts-keys whitespace label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", " "])))
+case("ts-keys empty and NaT labels", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "", "NaT"])))
+case("ts-keys non-date label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "x"])))
+case("ts-keys padded label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=[" 2024-01-01"])))
+case("none-key nat-nan labels", lambda: vals(pd.Series({None: 1, "x": 2}, index=[pd.NaT, nan])))
+case("uint8 key", lambda: vals(pd.Series({np.uint8(1): 7, 2: 8}, index=[1, 2])))
+case("big value unselected", lambda: vals(pd.Series({"x": 7, "y": 2**53 + 1}, index=["x"])))
+case("big key missed", lambda: vals(pd.Series({2**53 + 1: 4}, index=[0])))
+case("ts-keys none label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", None])))
+case("ts-keys nan label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", nan])))
+case("ts-keys date and timestamp", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=[datetime.date(2024, 1, 1), TS("2024-01-01")])))
+case("ts-keys date and none", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=[datetime.date(2024, 1, 1), None])))
+case("ts-keys padded NaT", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "NaT "])))
+case("ts-keys digit label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "item1"])))
+case("ts-keys none value unselected", lambda: vals(pd.Series({TS("2024-01-01"): None, TS("2024-01-02"): 2}, index=["2024-01-01"])))
+case("ts-keys float value unselected", lambda: vals(pd.Series({TS("2024-01-01"): 1, TS("2024-01-02"): 1.5}, index=["2024-01-01"])))
+case("ts-keys repeated label", lambda: vals(pd.Series({TS("2024-01-01"): 1}, index=["2024-01-01", "2024-01-01"])))
+
+
+def two_days():
+    return {TS("2024-01-01"): 1.0, TS("2024-01-02"): 2.0}
+
+
+# (strings alongside NaT, a Timestamp or a date: pandas reads none of the strings as times)
+case("ts-keys NaT then string", lambda: vals(pd.Series(two_days(), index=[pd.NaT, "2024-01-01"])))
+case("ts-keys string then NaT", lambda: vals(pd.Series(two_days(), index=["2024-01-01", pd.NaT])))
+case("ts-keys NaT then string dtype float", lambda: vals(pd.Series(two_days(), index=[pd.NaT, "2024-01-01"], dtype="float64")))
+case("ts-keys string then NaT dtype float", lambda: vals(pd.Series(two_days(), index=["2024-01-01", pd.NaT], dtype="float64")))
+case("ts-keys timestamp and string", lambda: vals(pd.Series(two_days(), index=[TS("2024-01-01"), "2024-01-02"])))
+case("ts-keys date and string", lambda: vals(pd.Series(two_days(), index=[datetime.date(2024, 1, 1), "2024-01-02"])))
+case("ts-keys NaT and timestamp", lambda: vals(pd.Series(two_days(), index=[pd.NaT, TS("2024-01-01")])))
+case("ts-keys NaT and date", lambda: vals(pd.Series(two_days(), index=[pd.NaT, datetime.date(2024, 1, 1)])))
+case("ts-keys none then string", lambda: vals(pd.Series(two_days(), index=[None, "2024-01-01"])))
+case("ts-keys string then timestamp", lambda: vals(pd.Series(two_days(), index=["2024-01-01", TS("2024-01-02")])))
+# (the strings pandas reads as NaT beside dates; others of those letters aren't times)
+for nat_text in ("nat", "NAT", "nan", "NaN", "NAN", "Nat", "nAn", "nat "):
+    case("ts-keys label %r" % nat_text, lambda: vals(pd.Series(two_days(), index=["2024-01-01", nat_text])))

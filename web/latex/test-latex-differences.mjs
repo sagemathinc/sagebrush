@@ -116,7 +116,7 @@ const html2 = existsSync(join(dir, "bib2.html")) ? readFileSync(join(dir, "bib2.
 ok(!html2.includes("BibTeX is not run") && /\[\s*1\s*\]/.test(html2.replace(/<[^>]+>/g, "")) && /Literate programming, 1984/.test(html2), "a .bbl beside the .tex: its references shown, and \\cite numbered, as the page says", html2.length);
 ok(/\\bibliography reads the \.bbl BibTeX made beside the \.tex/.test(PAGE), "the page says a .bbl beside the .tex is read");
 
-// ---- PythonTeX's indented code (@sagebrush's ruling, #978): dedented and run here, where PythonTeX stops; the page says so
+// ---- PythonTeX's indented code (the coordinator's ruling, #978): dedented and run here, where PythonTeX stops; the page says so
 {
   const DEDENT = "Code in `pycode` or `pyblock` that is indented as a whole (every line by the same amount) is dedented first and runs; real PythonTeX stops there with an IndentationError.";
   writeFileSync(join(dir, "ind.tex"), "\\documentclass{article}\n\\begin{document}\n\\begin{pycode}\n    x = 6\n    print(x * 7)\n\\end{pycode}\n\\begin{pyblock}\n  print('B')\n\\end{pyblock}\n\\end{document}\n");

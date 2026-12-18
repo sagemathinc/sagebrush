@@ -76,12 +76,17 @@ export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPi
   //  old source change starts the clock when it reached master)
   const paths = [...new Set([...(rules?.paths ?? []), ...SOURCE_PATHS, ...PIN_RULES])];
   const cands = pendingAtLast ? [] : git(["log", "--first-parent", "--reverse", "--format=%H %ct", `${last}..HEAD`, "--", ...paths]).trim().split("\n").filter(Boolean);
+  // (the clock is the start of the CURRENT pending stretch: a later commit whose source is the pinned one again (a
+  //  change reverted) makes the pins current there, and the stretch restarts at the next change, the Codex review
+  //  of #18053 (#18065).  A rule change ends the walk: later commits' sources can't be compared by these rules)
   let next = null;
   for (const line of cands) {
     const [h, ct] = line.split(" ");
     const changed = git(["diff", "--name-only", `${h}^1`, h, "--", ...PIN_RULES]).trim();
+    if (changed) { next ??= ct; break; }
     const src = source(h, rules);
-    if (changed || src === null || src !== pinned) { next = ct; break; }
+    if (src !== null && src === pinned) next = null;
+    else next ??= ct;
   }
   const since = Number(next || git(["log", "-1", "--format=%ct", last]).trim()) * 1000;
   return { state: s, unpinned, hours: (now - since) / 3_600_000, since };
