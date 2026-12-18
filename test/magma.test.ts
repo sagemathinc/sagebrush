@@ -3307,6 +3307,8 @@ test("#17046: sequences of sequences: their elements need a common universe, int
     ["A := [1]; Remove(~A, 1); #[A, [true]];", "User error: Could not find a valid universe for the sequence"],
     ["S := [[], [1], [1/2]]; Append(~S, [true]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
     ["A := [[1..10000] : i in [1..200]]; #[A, [[1/2]]];", "a sequence of more than"],
+    // (Codex round 2: a row of no universe yet beside a nested float row, refused in Magma's words)
+    ["S := [[], [[1/2]]]; Append(~S, [[1.5]]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
   ];
   // [statement, its value]
   const vals = [
@@ -3321,6 +3323,10 @@ test("#17046: sequences of sequences: their elements need a common universe, int
     ["S := [[], [1], [1/2]]; Append(~S, [3]); Universe(S[4]);", "Rational Field"],
     ["#[[1..10^20]];", "1"],
     ["A := [[1] : i in [1..2000]]; #[A : j in [1..4000]];", "4000"],
+    // (Codex round 2: rows joined by cat, an integer one among them, made rational in a literal as written ones;
+    // shared empty rows read once)
+    ["A := [[1]] cat [[1/2]]; B := [A, [[2]]]; Universe(B[1][1]), Universe(B[1][2]), Universe(B[2][1]); B[1][1][1] := 1/3; B[1][1];", "Rational Field\nRational Field\nRational Field\n[ 1/3 ]"],
+    ["A := [[] : i in [1..2000]]; #[A : j in [1..4000]];", "4000"],
     ["S := [[1..2]]; Append(~S, [3, 4]); #S;", "2"],
     ["S := [[1..2]]; Append(~S, [3, 4]); S[2];", "[ 3, 4 ]"],
     ["#[[], [1/2], [1]];", "3"],

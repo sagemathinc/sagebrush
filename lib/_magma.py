@@ -1472,13 +1472,21 @@ def _usig(x, depth=1):
             y = getattr(x, "_wit", None)
     if not isinstance(y, (MSeq, MRange)):
         return ("seq", None if y is None else _usig(y, depth + 1))
-    e = None
+    e, gs, seen = None, [], set()
     for y in x:
-        e = _usig_meet(e, _usig(y, depth + 1))
+        if id(y) in seen:
+            continue  # (a row shared many times read once)
+        seen.add(id(y))
+        g = _usig(y, depth + 1)
+        e = _usig_meet(e, g)
         if e is _DEEP:
             return _DEEP
+        if y is not _UNDEF:
+            gs.append(g)
     r = ("seq", e)
-    if _usig_known(r):
+    # (kept only once decided and uniform, every row's universe the one they meet in: A := [[1]] cat [[1/2]]
+    # meets in the rationals with an integer row, which a literal holding A still makes rational)
+    if _usig_known(r) and all(g == e for g in gs):
         x._usig = r
     return r
 
@@ -1520,9 +1528,11 @@ def _usig_into(x, g, made):
     """The sequence x made one whose universe is g, a rational one (#17046): integer sequences, ranges and
     emptied ones as rational sequences, sequences of them made so the same way; a sequence already over g,
     or with a declared universe, as it is.  made[0] counts the elements made so far, bounded as one collection is."""
-    if x is _UNDEF or getattr(x, "universe", None) is not None or _usig(x) == g:
+    if x is _UNDEF or getattr(x, "universe", None) is not None:
         return x
     if g == ("seq", ("n", _QQ)):
+        if _usig(x) == g:
+            return x  # (a sequence of numbers: its fixed universe is all its elements')
         n = x.size() if isinstance(x, MRange) else len(x)
         made[0] += n
         if made[0] > _COLLECT_MAX:
@@ -1535,18 +1545,28 @@ def _usig_into(x, g, made):
         q._inf = _QQ
         return _like(q, x, _Refused)
     if g[0] == "seq" and g[1] is not None and g[1][0] == "seq" and isinstance(x, MSeq):
+        if getattr(x, "_usig", None) == g:
+            return x  # (kept only when every row is over g already)
         made[0] += len(x)
         if made[0] > _COLLECT_MAX:
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
-        out = [_usig_into(y, g[1], made) for y in x]
+        memo = {}
+        out = [_usig_into_once(y, g[1], made, memo) for y in x]
         if all(a is b for a, b in zip(x, out)):
             return x
         # (not the old first element's witness, kept for later writes: the new one stands for it)
         t = MSeq(out, None, getattr(x, "sample", None))
         t._inf = getattr(x, "_inf", None)
-        t._usig = g
         return t
     return x
+
+
+def _usig_into_once(x, g, made, memo):
+    """_usig_into, once for each value: a row shared many times made once (and the same made row shared)."""
+    k = id(x)
+    if k not in memo:
+        memo[k] = (x, _usig_into(x, g, made))
+    return memo[k][1]
 
 
 def _nested_universe(items, kind):
@@ -1557,9 +1577,12 @@ def _nested_universe(items, kind):
     seqs = [x for x in items if x is not _UNDEF]
     if len(seqs) < 2 or not all(isinstance(x, (MSeq, MRange)) for x in seqs):
         return items
-    g = None
+    g, seen = None, set()
     try:
         for x in seqs:
+            if id(x) in seen:
+                continue  # (one value given many times read once)
+            seen.add(id(x))
             g = _usig_meet(g, _usig(x))
             if g is _DEEP:
                 return items
@@ -1567,8 +1590,8 @@ def _nested_universe(items, kind):
         raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
     if not _usig_rational(g):
         return items
-    made = [0]
-    return [_usig_into(x, g, made) for x in items]
+    made, memo = [0], {}
+    return [_usig_into_once(x, g, made, memo) for x in items]
 
 
 def _seq(items, universe=None):
@@ -11995,7 +12018,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                             _usig_meet(g[1], _usig(y))
                             if _usig_rational(g[1]):
                                 y = _usig_into(y, g[1], [0])
-                    except _NoUniverse:
+                    except (_NoUniverse, _Refused):
                         ok = False
             elif not (kx in ("set", "mset") and ke in ("set", "mset")):
                 y = x
