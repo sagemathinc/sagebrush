@@ -4458,6 +4458,9 @@ def moveaxis(a, source, destination):
 
 
 def squeeze(a, axis=None):
+    # (a NumPy scalar by its own squeeze, as NumPy's: the scalar, never a 0-d array; its axis checked as a 0-d's)
+    if isinstance(a, generic):
+        return a.squeeze() if axis is None else a.squeeze(axis)
     if not isinstance(a, ndarray):
         a = asarray(a)
     if axis is None:
@@ -5757,7 +5760,8 @@ def _interp_remainder(v, period):
     infinity by any period not NaN is invalid, under np.errstate's mode (the one flag NumPy's float64 remainder
     raises here, measured over signed zeros, subnormals, huge values, infinities and NaN)"""
     r = v % period
-    if period == period and v.size and bool(isinf(v).any()):
+    # (a 0-d v's isinf is a NumPy bool, whose any() is refused under np.errstate's 'raise': the array's)
+    if period == period and v.size and bool(asarray(isinf(v)).any()):
         msg = "invalid value encountered in remainder"
         mode = geterr()["invalid"]
         if mode == "raise":
