@@ -207,8 +207,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   }
   // (an agent's runs of code (chat plan PR 4a): the page's run-holder.ts, only where the page offers them)
   const runVerbs = o.runVerbs;
-  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string }) =>
-    new AgentPairing(port, how, { verbsFor: (actor, host) => ws.forAgent(actor, host), ...(ws.branchHost && o.branches ? { gitBranch: { params: o.branches.gitBranchParams, problem: o.branches.gitBranchProblem, run: (a) => o.branches!.gitBranch(ws.branchHost!(a.actor), a) } } : {}), ...(ws.branchHost && o.branches?.gitServe ? { gitVerbs: o.branches.gitServe(ws as unknown as { branchHost(actor: string): GitHost }) } : {}), store: ws, trashEntry, page, ...(runVerbs ? { runVerbs } : {}), ...(o.notebookEdit ? { notebookEdit: o.notebookEdit } : {}), ...(o.egressTurn ? { egressTurn: true } : {}), ...(o.onCreated ? { onCreated: onlyCurrent(() => pairing, o.onCreated) } : {}), ...(o.reload ? { reload: { storage, scope: o.reload.scope, leaving: () => leaving } } : {}) });
+  const make = (port: number, how: { code: string } | { session: string; pairingId: string; agent: { name: string; client: string } } | { link: AgentLink; computer: string }, WebSocketImpl?: typeof WebSocket) =>
+    new AgentPairing(port, how, { ...(WebSocketImpl ? { WebSocketImpl } : {}), verbsFor: (actor, host) => ws.forAgent(actor, host), ...(ws.branchHost && o.branches ? { gitBranch: { params: o.branches.gitBranchParams, problem: o.branches.gitBranchProblem, run: (a) => o.branches!.gitBranch(ws.branchHost!(a.actor), a) } } : {}), ...(ws.branchHost && o.branches?.gitServe ? { gitVerbs: o.branches.gitServe(ws as unknown as { branchHost(actor: string): GitHost }) } : {}), store: ws, trashEntry, page, ...(runVerbs ? { runVerbs } : {}), ...(o.notebookEdit ? { notebookEdit: o.notebookEdit } : {}), ...(o.egressTurn ? { egressTurn: true } : {}), ...(o.onCreated ? { onCreated: onlyCurrent(() => pairing, o.onCreated) } : {}), ...(o.reload ? { reload: { storage, scope: o.reload.scope, leaving: () => leaving } } : {}) });
   // (the branches' records made right with their folders: now, and whenever the workspace changes; chat plan PR 3)
   // (`branches`: git_branch and its reconcile, on the pages that offer it (they import git-branch.ts), never in a
   //  pairing chunk of a page that doesn't, the LaTeX page's)
@@ -784,7 +784,19 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
   if (link) { if (o.reload) void takeReloadRecord(storage, o.reload.scope); connect(link.code, link.port); }
   // (in a microtask: the caller has this function's result before any restore state is said to it)
   else queueMicrotask(() => void restoreOnLoad());
-  return { connect, reconnectKept, remembered, release, releasable, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
+  // (another way to reach an agent: a socket the page makes itself (the /linux/ prototype's, over vsock to the agent in
+  //  the tab's own Linux), paired with the code the agent printed, then the grant dialog as after Connect)
+  async function connectVia(code: string, port: number, WebSocketImpl: typeof WebSocket): Promise<AgentPairing | null> {
+    if (pairing?.cleanup) { showBar(); return null; }
+    retryGen++;
+    const p = make(port, { code }, WebSocketImpl);
+    watch(p);
+    await p.paired();
+    if (pairing !== p) { p.drop(); return null; }
+    await grantDialog(p);
+    return p;
+  }
+  return { connect, connectVia, reconnectKept, remembered, release, releasable, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
     // (another way to connect, the page's own (the Agents page's Chat here): a pairing over its link, watched as any,
     //  and the grant dialog for it)
     adopt: (link: AgentLink, computer: string) => { if (pairing?.cleanup) throw new AgentError("busy", "Revoked; local cleanup pending."); retryGen++; const p = make(0, { link, computer }); watch(p); return p; }, grant: (p: AgentPairing) => { if (pairing?.cleanup) showBar(); else grantDialog(p); }, live: () => !pairing?.cleanup && pairingLive() };

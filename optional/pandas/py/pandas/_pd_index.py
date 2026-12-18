@@ -170,10 +170,11 @@ class Index(object):
             vals = col._pd_values
             is_list = isinstance(vals, list)
             times = col.dtype is DT
+            typed = col.dtype == "object"
             try:
                 for i in range(len(vals)):
                     v = vals[i] if is_list else (from_key(vals[i].item()) if times else vals[i].item())
-                    key = _key(v)
+                    key = _key(v, typed)
                     old = m.get(key)
                     if old is None:
                         if b is not None:
@@ -197,7 +198,7 @@ class Index(object):
                     b.release(charged)
                 raise
             self._pd_map = m
-        hit = self._pd_map.get(_key(label))
+        hit = self._pd_map.get(_key(label, self._pd_column().dtype == "object"))
         if hit is None:
             raise KeyError(label)
         return hit
@@ -217,7 +218,8 @@ class Index(object):
 
     @property
     def is_unique(self):
-        return len(set(_key(v) for v in self.tolist())) == len(self)
+        typed = self._pd_column().dtype == "object"
+        return len(set(_key(v, typed) for v in self.tolist())) == len(self)
 
     def _pd_take(self, positions):
         return Index(self._pd_column().take(positions), name=self._pd_name)
@@ -629,10 +631,11 @@ def _bound_us(label, side):
                     % (label, type(label).__name__))
 
 
-def _key(v):
-    # (NaN labels compare equal to each other in lookups, as pandas')
+def _key(v, typed=False):
+    # (NaN labels compare equal to each other in lookups, as pandas'; in an object index (typed), None, NaN and NaT
+    # are distinct labels, as in pandas' object hashtable)
     if is_missing(v):
-        return ("NaN",)
+        return ("NaN", float if isinstance(v, float) else type(v)) if typed else ("NaN",)
     return v
 
 
