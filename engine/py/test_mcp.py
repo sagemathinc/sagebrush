@@ -7,6 +7,8 @@ mcp), its client.
     python engine/py/test_mcp.py
 """
 import json
+import math
+import re
 import os
 import subprocess
 import sys
@@ -169,6 +171,24 @@ def structured():
         jsonschema = None
     rid = [10]
 
+    def erh_proven(a):
+        # (what ERH proves (lib/_erh.py unproven): GRH itself, and a probable prime below 2^128, which Miller's test
+        # to Bach's bound proves; this test's own check of the latter, not the server's)
+        m = re.fullmatch(r"(\d+) is prime \(Baillie-PSW\)", a)
+        if a == "GRH":
+            return True
+        if not m or int(m.group(1)) >= 2 ** 128:
+            return False
+        n = int(m.group(1))
+        d, s = n - 1, 0
+        while d % 2 == 0:
+            d, s = d // 2, s + 1
+        for b in range(2, min(int(2 * math.log(n) ** 2) + 1, n - 1) + 1):
+            x = pow(b, d, n)
+            if x not in (1, n - 1) and all((x := x * x % n) != n - 1 for _ in range(s - 1)):
+                return False
+        return True
+
     def call(name, args, error=None):
         rid[0] += 1
         r = rpc(p, rid[0], "tools/call", {"name": name, "arguments": args})["result"]
@@ -180,7 +200,7 @@ def structured():
         # (a status never says more than its assumptions allow)
         assert (sc["status"] == "proven") <= (not sc["assumes"]) and (sc["status"] == "conditional") <= bool(sc["assumes"]), sc
         if sc["assumes"]:
-            assert sc["status"] == ("proven (ERH)" if set(sc["assumes"]) == {"GRH"} else "heuristic"), sc
+            assert sc["status"] == ("proven (ERH)" if all(erh_proven(a) for a in sc["assumes"]) else "heuristic"), sc
         assert r["isError"] == (sc["error"] is not None), r
         if error is not None:
             assert r["isError"] and sc["error"]["type"] == error and sc["result"] is None, (error, sc)
@@ -204,7 +224,8 @@ def structured():
     assert sc["error"]["exception"] == "ZeroDivisionError" and "rational division by zero" in sc["error"]["message"] and "Traceback" in sc["error"]["traceback"], sc
     assert call("sage", {"code": "1 +"}, "syntax")["error"]["exception"] == "SyntaxError"
     assert call("sage", {"code": "is_prime(2^127 - 1, proof=True)"})["result"] == "True"
-    sc = call("sage", {"code": "raise NotImplementedError('not implemented')"}, "unimplemented")
+    # (a refusal Sage shares, so it stays unimplemented)
+    sc = call("sage", {"code": "QQ(3, 10)"}, "unimplemented")
     assert sc["error"]["exception"] == "NotImplementedError" and "not implemented" in sc["error"]["message"], sc
     sc = call("sage", {"code": "while True: pass", "run_deadline": 2}, "interrupted")
     assert sc["run"]["ended_by"] == "run_deadline" and sc["run"]["attribution"] == "correlated" and sc["runs"]["running"] == 0, sc

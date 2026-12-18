@@ -3,10 +3,11 @@
 // sagebrush.space's own pages, never in a frame, never once dismissed; and
 // put only in the site's pages, never in the board template (which the frame
 // CoCalc embeds and downloaded boards are made from), the runner, the
-// notebook component, or the page the CLI serves.
+// notebook component, or the page the CLI serves.  The examples gallery's
+// pages, which run no script, carry it as static markup instead.
 // Run after `bun web/build.ts` and `node scripts/build-cli.mjs`:
 //   node web/test-alpha-banner.mjs
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -92,6 +93,8 @@ function page({ framed = false, crossOrigin = false, dismissed = false, storage 
   ok(below >= 900, `the short form below ${below} px: the sentence and its link need about 880 px on one line at 15px bold, so a wider window never wraps it`);
   ok(/font:600 15px/.test(bar.style.cssText) && /padding:10px/.test(bar.style.cssText) && /border-top:2px/.test(bar.style.cssText), "large enough not to miss: 15px, bold, padded, with a strong edge");
   ok(/position:fixed/.test(bar.style.cssText) && /bottom:0/.test(bar.style.cssText), "fixed at the window's foot: it moves nothing on the page");
+  const printRule = bar.children.find((c) => /@media print/.test(c.textContent ?? ""));
+  ok(!!printRule && /#sb-alpha-banner\{display:none!important\}/.test(printRule.textContent) && /--sb-alpha-banner:0px!important/.test(printRule.textContent), "never printed: a page printed or saved as a PDF has no notice, and keeps no room for it");
   ok(p.vars.get("--sb-alpha-banner") === "22px", "and says its height (--sb-alpha-banner), so a page that fills the window keeps clear of it");
   const close = bar.children.find((c) => c.tag === "button");
   close.listeners.click();
@@ -168,7 +171,38 @@ console.log(JSON.stringify({ tag: ALPHA_BANNER_TAG, siteHas: has(site), once: ha
 const atlas = read(join(here, "atlas", "render.ts"));
 ok(atlas.includes(TAG), "the atlas's pages (rendered by its Worker) load the notice");
 ok(read(join(here, "build-articles.ts")).includes(TAG), "the articles' pages load the notice");
-ok(read(join(here, "build-examples.ts")).includes(`const ALPHA_BANNER = '${TAG}';`), "the examples gallery's pages load the notice");
+// the examples gallery's pages run no script (web/csp-policy.mts examplesPolicy): the notice is static markup there
+// (build-examples.ts ALPHA_NOTICE), the script's words and link, fixed at the window's foot, nothing to dismiss it;
+// on every page of the gallery built from the fixture corpus (and of a built site's), none loading the script
+{
+  const words = /text\.textContent = "([^"]+)";/.exec(script)?.[1], href = /more\.href = "([^"]+)";/.exec(script)?.[1];
+  const code = `import { buildExamplesInto, ALPHA_NOTICE } from ${JSON.stringify(join(here, "build-examples.ts"))};
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const out = mkdtempSync(join(tmpdir(), "alpha-examples-"));
+console.error = console.log = () => {};
+await buildExamplesInto(out, ${JSON.stringify(join(root, "test", "fixtures", "examples"))});
+const pages = readdirSync(join(out, "examples"), { recursive: true }).filter((p) => p.endsWith(".html")).map((p) => [p, readFileSync(join(out, "examples", p), "utf8")]);
+rmSync(out, { recursive: true, force: true });
+process.stdout.write(JSON.stringify({ notice: ALPHA_NOTICE, pages }));`;
+  const r = JSON.parse(execFileSync("bun", ["-e", code], { encoding: "utf8" }));
+  const n = r.notice;
+  ok(!!words && n.includes(`<span class="long">${words}</span>`) && n.includes(`<a href="${href}"`) && /SECURITY\.md$/.test(href), "the examples gallery's static notice: the script's words, and its link to the security page");
+  ok(/^<div id="sb-alpha-banner" role="note" style="position:fixed;left:0;right:0;bottom:0;/.test(n) && /font:600 15px/.test(n) && /border-top:2px/.test(n), "fixed at the window's foot, as large as the script's");
+  ok(!/<script|<button|\son[a-z]+=/i.test(n), "with no script, no button and no handler: nothing dismisses it");
+  const src = read(join(here, "build-examples.ts"));
+  ok(/@media print \{ #sb-alpha-banner \{ display: none !important; \}/.test(src) && /@media \(max-width: 900px\) \{ #sb-alpha-banner \.long \{ display: none; \} #sb-alpha-banner \.short \{ display: inline; \} \}/.test(src), "never printed, and its short form below 900 px (the page's CSS)");
+  const gallery = (pages, label) => {
+    // (a LaTeX document's preview.html is the rendered document its page frames: no notice, as before)
+    const shown = pages.filter(([p]) => !p.endsWith("preview.html"));
+    ok(shown.length > 0 && shown.every(([, h]) => h.split(n).length === 2), `${label}: every page (${shown.length}) carries the static notice, once`);
+    ok(pages.length > 0 && pages.every(([, h]) => !loads(h) && !h.includes("/alpha-banner.js")), `${label}: no page loads the notice's script`);
+  };
+  gallery(r.pages, "the examples gallery built from the fixture corpus");
+  const walk = (d, rel = "") => (existsSync(join(d, rel)) ? readdirSync(join(d, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(d, join(rel, e.name)) : e.name.endsWith(".html") ? [[join(rel, e.name), read(join(d, rel, e.name))]] : [])) : []);
+  for (const d of [join(dist, "examples"), join(here, "site", "public", "examples")]) if (existsSync(d)) gallery(walk(d), d.slice(here.length + 1));
+}
 const gen = read(join(root, "build", "cli", "web.gen.js"));
 if (gen) {
   const web = new Function(`const globalThis = {}; ${gen}; return globalThis.__SAGEBRUSH_WEB__;`)();

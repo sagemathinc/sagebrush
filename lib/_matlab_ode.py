@@ -587,3 +587,7 @@ def deval_(nargout, *args):
         Y, YP = Y[ii, :], YP[ii, :]
     out = [_m._unmat(Y), _m._unmat(YP)]
     return out[0] if nargout <= 1 else out[:nargout]
+
+
+# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
+_m._lazy_loaded(__name__)

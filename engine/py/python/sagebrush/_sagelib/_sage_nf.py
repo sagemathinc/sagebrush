@@ -19,6 +19,13 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 from fractions import Fraction as _F
 import functools as _ft
 from _erh import unproven as _unproven
+import sys as _sys
+
+
+def _is_nf_polynomial(x):
+    """Whether x is a polynomial over a number field (_sage_nfpoly, loaded on demand)."""
+    m = _sys.modules.get("_sage_nfpoly")
+    return m is not None and isinstance(x, m.Polynomial_nf)
 
 
 def _sa():
@@ -157,7 +164,8 @@ def _exact_int(x, what):
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
 
-class NumberField_absolute:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
 
@@ -262,6 +270,29 @@ class NumberField_absolute:
             sage: K.<a> = NumberField(x^2 - 2)
             sage: K(3), K([1, 2]), K(x^2 + x)
             (3, 2*a + 1, a + 2)
+
+        A real number converts through QQ, as in Sage (the simplest rational at its precision);
+        QQ's refusals stand, past its precision bound and for a decimal literal after x + 0 or
+        x * 1 whose two readings (as a literal, and as RR) differ::
+
+            sage: K.<a> = QuadraticField(2)
+            sage: K(0.1 + 0), K([0.5 * 1, 1])
+            (1/10, a + 1/2)
+
+        Where the two readings differ, QQ's refusal stands.  In Sage, x + int(0) (and sum([x]),
+        which starts from int 0) keeps x a RealLiteral, whose QQ is its literal reading, while
+        x + 0 with an Integer 0 is a RealNumber, whose QQ is its RR reading: for x = 1.23456789,
+        Sage 10.10 gives K(sum([x])) = 111246778/90109891 but K(x + 0) = 123456789/100000000.
+        Here an int and an Integer are one type, so the two cases are the same object::
+
+            sage: K(sum([1.23456789]))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string')
+            sage: K(RealField(16385)(1/3))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
@@ -274,13 +305,22 @@ class NumberField_absolute:
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
         if isinstance(x, (list, tuple)):
-            c = self._from_user([_F(a) for a in x])
+            c = self._from_user([_real_to_q(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
             return self._element_class(self, _reduce(c, self._f))
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial):
             return self(x.list())
-        return self._element_class(self, [_F(x)] + [_F(0)] * (self._n - 1))
+        if _is_nf_polynomial(x):
+            # (a polynomial over a number field converts when it is a
+            # constant, as Sage's K(R(2)); a polynomial over QQ above is read
+            # in the generator)
+            if x.degree() > 0:
+                raise TypeError("%s is not a constant polynomial" % (x,))
+            c = x[0]
+            # (from another field, through QQ: Sage's message names the rational)
+            return c if c._K is self else self(c._rational_())
+        return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
@@ -428,6 +468,16 @@ class NumberField_absolute:
         """
         return _sa().Integer(0)
 
+    def base_ring(self):
+        """QQ: an absolute number field is a vector space over QQ.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a').base_ring()
+            Rational Field
+        """
+        return _sa().QQ
+
     def is_field(self, proof=True):
         """True.
 
@@ -512,7 +562,12 @@ class NumberField_absolute:
             sage: x = polygen(QQ, 'x')
             sage: NumberField(x^2 - 5, 'a').discriminant(), NumberField(x^3 - 2, 'a').discriminant()
             (5, -108)
+            sage: CyclotomicField(12).discriminant(), CyclotomicField(9).discriminant()
+            (144, -19683)
         """
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None and n >= 1:
+            return _cyclotomic_disc(n)
         return self._nfdata()["disc"]
 
     disc = discriminant
@@ -646,6 +701,9 @@ class NumberField_absolute:
     def units(self, proof=None, *, unconditional=False):
         """The tuple of fundamental units, with the unit_group proof policy.
 
+        proof=True relies on ERH, which is a theorem: the proofs and their Lean
+        formalization are at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
+
         See lib/_erh.py for the default certificate.
         In rank zero the tuple is empty. In real quadratic fields choose
         the generator greater than one at the positive square root. As in
@@ -735,7 +793,8 @@ class NumberField_absolute:
         """Apply the proof policy once, including on cache hits (see lib/_erh.py)."""
         if not _proof_required(proof):
             return self._bnf_conditional()
-        order = self._nfdata().get("assumes", [])
+        # (a probable prime the maximal order assumes is proven by Miller's test under ERH where it can be: _erh.unproven)
+        order = _unproven(self._nfdata().get("assumes", []))
         if order:
             raise NotImplementedError("%s with proof=True needs more than ERH.\nThe maximal order assumes %s" % (what, "; ".join(order)))
         if unconditional:
@@ -813,6 +872,9 @@ class NumberField_absolute:
 
     def class_group(self, proof=None, names="c", *, unconditional=False):
         """The class group, proven by default (see lib/_erh.py).
+
+        proof=True relies on ERH, which is a theorem: the proofs and their Lean
+        formalization are at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
 
         proof=None follows proof.number_field(). With proof=True, require
         a certified result with no assumptions beyond ERH. Otherwise raise
@@ -897,7 +959,7 @@ class NumberField_absolute:
             # proof mode, without the class group, whose relation search a
             # low nf.relation_rounds stops; only the maximal order's own
             # assumptions still apply to a proof)
-            order = self._nfdata().get("assumes", [])
+            order = _unproven(self._nfdata().get("assumes", []))
             if _proof_required(proof) and order:
                 raise NotImplementedError("regulator with proof=True needs more than ERH.\nThe maximal order assumes %s" % "; ".join(order))
             return _sa().RR(1)
@@ -1070,6 +1132,40 @@ def _latex_name(K):
     return _latex_variable_name(K._name)
 
 
+def _real_to_q(a):
+    """a as a Fraction; a real number (a Python float, or an element of RR, RDF or a RealField)
+    through QQ, as Sage converts it: the simplest rational at its precision (QQ(0.1) is 1/10),
+    not its binary value.  QQ's refusals stand (a precision past its bound), except for a decimal
+    literal after x + 0 or x * 1, which Sage may read as the literal or as RR: when the two readings
+    agree (0.5 * 1 is 1/2 either way) that is the value, and otherwise QQ's refusal stands.
+
+    (Examples: NumberField_absolute.__call__.)
+    """
+    if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
+        sa = _sa()
+        try:
+            return _F(sa.QQ(a))
+        except (TypeError, ValueError):
+            pass
+        except NotImplementedError:
+            lit = getattr(a, "_lit_ambiguous", None)
+            if lit is None:
+                raise
+            # (QQ's two readings, each as QQ gives it: of the literal itself, a fresh one from its
+            # digits, and of the plain RR number; QQ of a literal is not its exact decimal value,
+            # QQ(1.23456789) is 111246778/90109891)
+            from _sage_lang import RealNumber
+            try:
+                q = _F(sa.QQ(RealNumber(str(lit).lstrip("+"))))
+                r = _F(sa.QQ(sa.RR(float(a))))
+            except (TypeError, ValueError, NotImplementedError):
+                q = r = None
+            if q is None or q != r:
+                raise
+            return q
+    return _F(a)
+
+
 def _refuse_inexact(a, b, op, rev=False):
     """_sage_ff.refuse_inexact: an RR, CC, ... number or a Python float with this
     number field (its element or polynomial) is refused as Sage refuses it."""
@@ -1117,6 +1213,20 @@ class NumberFieldElement:
         if any(c != 0 for c in self._c[1:]):
             raise TypeError("Unable to coerce %s to a rational" % (self,))
         return self._c[0]
+
+    def _integer_(self):
+        """The element as an integer, for ZZ(self) (refused unless it is one).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: ZZ(K(3)), ZZ(K['y'](-2))
+            (3, -2)
+        """
+        if any(c != 0 for c in self._c[1:]) or _F(self._c[0]).denominator != 1:
+            raise TypeError("Unable to coerce %s to an integer" % (self,))
+        return _sa().Integer(int(self._c[0]))
 
     def list(self):
         """The coordinates on the power basis 1, a, a^2, ...
@@ -1206,6 +1316,9 @@ class NumberFieldElement:
             if other._K is not self._K:
                 raise TypeError("no coercion between different number fields")
             return other
+        if _is_nf_polynomial(other):
+            # (K(f) converts a constant f, but arithmetic with f is in f's ring)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
         except Exception:
@@ -1387,12 +1500,28 @@ class NumberFieldElement:
             sage: (a^2).minpoly(), K(3).minpoly()
             (x^2 - 2, x - 3)
         """
-        f = self.charpoly(var)
-        for g, e in f.factor():
-            if hasattr(g, "degree") and g.degree() > 0:
-                if all(t == 0 for t in _eval_at(g, self)._c):
-                    return g / g.leading_coefficient() if g.leading_coefficient() != 1 else g
-        return f
+        # the first linear dependence among 1, self, self^2, ... over QQ (Krylov): the powers'
+        # coordinates are reduced against the earlier ones, and the combination that reaches
+        # zero is the monic minimal polynomial (no characteristic polynomial, no factoring)
+        n = self._K._n
+        rows = []       # (pivot, reduced coordinates, the combination of powers giving them)
+        x = NumberFieldElement(self._K, [1] + [0] * (n - 1))
+        for k in range(n + 1):
+            v = list(x._c) + [_F(0)] * (n - len(x._c))
+            comb = [_F(0)] * k + [_F(1)]
+            for piv, r, rc in rows:
+                f = v[piv]
+                if f:
+                    v = [vi - f * ri for vi, ri in zip(v, r)]
+                    for i, ci in enumerate(rc):
+                        comb[i] -= f * ci
+            piv = next((i for i, vi in enumerate(v) if vi), None)
+            if piv is None:
+                return _sa().QQ[var](comb)
+            f = v[piv]
+            rows.append((piv, [vi / f for vi in v], [ci / f for ci in comb]))
+            x = x * self
+        return self.charpoly(var)   # (unreachable: n + 1 vectors in dimension n are dependent)
 
     def norm(self):
         """The norm to QQ.
@@ -1434,13 +1563,6 @@ class NumberFieldElement:
 
 
 NumberField_absolute._element_class = NumberFieldElement
-
-
-def _eval_at(g, x):
-    r = x._K(0)
-    for c in reversed(g.list()):
-        r = r * x + c
-    return r
 
 
 def _zip_pad(a, b):
@@ -2124,11 +2246,41 @@ def CyclotomicField(n, name="zeta", names=None):
         sage: z^5, K.degree(), K.discriminant()
         (1, 4, 125)
     """
+    # (Sage's conversion: a TypeError for an order that is not an integer, as 7/2 or 3.5; and its
+    # refusal of a negative one; Sage's order 0, its universal cyclotomic field, is not this field)
+    n = int(_sa().ZZ(n))
+    if n < 0:
+        raise ValueError("n (=%s) must be a positive integer" % n)
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names
     K = NumberField_absolute(_cyclotomic(int(n)), str(name) + ("%d" % n if name == "zeta" else ""))
     K._cyclotomic_order = int(n)
     return _unique(K)
+
+
+def _cyclotomic_disc(n):
+    """The discriminant of Q(zeta_n), by its closed form: for m = n (or n/2 when n is 2 mod 4,
+    the same field) and phi = phi(m), (-1)^(phi/2) * m^phi / prod_{p | m} p^(phi/(p-1));
+    1 when phi is 1 (Washington, Introduction to Cyclotomic Fields, Proposition 2.7)."""
+    m = n // 2 if n % 4 == 2 else n
+    ps, k, p = [], m, 2
+    while p * p <= k:
+        if k % p == 0:
+            ps.append(p)
+            while k % p == 0:
+                k //= p
+        p += 1
+    if k > 1:
+        ps.append(k)
+    phi = m
+    for p in ps:
+        phi = phi // p * (p - 1)
+    if phi == 1:
+        return 1
+    d = m ** phi
+    for p in ps:
+        d //= p ** (phi // (p - 1))
+    return -d if (phi // 2) % 2 else d
 
 
 def _cyclotomic(n):

@@ -64,7 +64,7 @@ function setIn(node, leaf, shift) {
   }
   if (node instanceof Collision) {
     // a new key whose hash differs from the collision bucket's: split into a Node holding BOTH the
-    // whole collision bucket and the new leaf (no entry is lost; astra4 D4 r1 R3)
+    // whole collision bucket and the new leaf (no entry is lost; the correctness review D4 r1 R3)
     if (node.kh !== leaf.kh) return [mergeLeaves(node, leaf, shift), undefined];
     const ls = node.leaves.slice();
     for (let i = 0; i < ls.length; i++) if (ls[i].k === leaf.k) { const old = ls[i]; ls[i] = leaf; return [new Collision(node.kh, ls), old]; }

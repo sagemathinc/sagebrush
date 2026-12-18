@@ -366,7 +366,8 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
-class MPolynomialRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
 
     EXAMPLES::
@@ -771,18 +772,33 @@ class MPolynomialRing_:
                 return x
             return _map_vars(x, self, convert=True)
         if isinstance(x, dict):
-            # exponents nonnegative integers, coefficients in the base (an
-            # exponent -1 printed as x, 3/2 became 1, 1/2 entered ZZ[x, y]:
-            # the systematic review's MUL-F1, F2)
+            from _sage_poly import _dict_coefficient, _dict_int
+            from _sage_rpoly import is_inexact_field
+            inexact = is_inexact_field(self._base)
             d = {}
             for e, c in x.items():
-                e = tuple(e) if isinstance(e, (tuple, list)) else (e,)
-                if len(e) != self._n or any(_F(t).denominator != 1 or t < 0 for t in e):
-                    raise ValueError("exponents must be %d nonnegative integers: %r" % (self._n, e))
-                c = dom._conv(c)
-                if self._base is _sa().ZZ and _F(c).denominator != 1:
-                    raise TypeError("no conversion of this rational to integer")
-                d[tuple(int(t) for t in e)] = c
+                c = _dict_coefficient(self._base, c)
+                # Exact rings discard zero terms before reading the key.
+                # Inexact rings convert every component, even beyond ngens.
+                if not inexact and not c:
+                    continue
+                if not isinstance(e, tuple) or (not inexact and len(e) != self._n):
+                    raise TypeError("tuple key must have same length as ngens")
+                e = tuple(_dict_int(t) for t in e)
+                if inexact and len(e) != self._n:
+                    if not c:
+                        continue
+                    if any(e[self._n:]):
+                        raise IndexError("tuple index out of range")
+                    e = e[:self._n] + (0,) * (self._n - len(e))
+                if c and any(t < 0 for t in e):
+                    raise OverflowError("can't convert negative value to unsigned long")
+                # In exact rings, terms coinciding after truncation drop
+                # out in pairs, irrespective of their nonzero coefficients.
+                if not inexact and e in d:
+                    del d[e]
+                else:
+                    d[e] = c if dom.generic else dom._conv(c)
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)
@@ -910,9 +926,14 @@ def _coerces_into(S, R):
     if S is B or S == B:
         return True
     names = list(R._names) if hasattr(R, "_names") else [R._name]
+    # a power or Laurent series ring: its elements are not polynomials, whatever its variable
+    if callable(getattr(S, "default_prec", None)) and hasattr(S, "_laurent"):
+        return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
+    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
+    # GF(9, 'a'), QuadraticField(2, 'a'))
+    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
@@ -2530,6 +2551,10 @@ def _engine_try(R, op, *args):
         r = _mp(op, *[a if isinstance(a, str) else a._bytes() for a in args])
     except ValueError as e:
         m = str(e)
+        # The dense FGLM rows may not fit even for a sparse basis.
+        # Let the caller try Buchberger just as for a packing failure.
+        if m.startswith("FGLM:") and "do not fit" in m:
+            return None
         if "too large to pack" in m or "not in the engine" in m or "unsupported term order" in m or "no lucky" in m:
             return None
         raise

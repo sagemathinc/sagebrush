@@ -233,8 +233,10 @@ modes `w` and `a` and binary `wb` and `ab`, with a `str` path. Any other
 unclosed file is written when a notebook cell or the program ends. That
 includes one released by `del`, by rebinding or by a function's return, and a
 write inside a larger expression, such as `print(open(f, "w").write(s))`, or
-in a lambda. Opening the same path again doesn't write it first, as CPython
-doesn't. A held file writes its whole contents when flushed, not from its
+in a lambda. Before a file is opened for reading, its unclosed writers show
+what they hold, so `json.dump(x, open(p, "w"))` then `json.load(open(p))`
+reads `x` back, as in CPython. A file still held shows too, where CPython's
+buffer would hold a small write back (design/python-deviations.md). A held file writes its whole contents when flushed, not from its
 position. At an `open(f, m).write(s)` statement, a write error such as a full
 disk raises there, where CPython's small buffered write reports it only when
 the file is finalized. pyjs writes UTF-8 with `"\n"` newlines, CPython's
@@ -246,9 +248,12 @@ POSIX defaults.
   from other sites, and counting use do send data or make requests: see
   [What leaves this browser](https://sagebrush.space/docs/storage#leaves) and
   [web/README.md](web/README.md).
-- **Command line:** `npx sagebrush` (Node 22 or newer), or one self-contained
-  executable for Linux, macOS or Windows from the [releases
-  page](https://github.com/sagemathinc/sagebrush/releases); with Python,
+- **Command line:** one self-contained executable, no Node or Python needed
+  (Linux and macOS: `curl -fsSL https://get.sagebrush.space/install.sh | sh`,
+  which checks it against the release's SHA256SUMS and installs it in
+  `~/.local/bin`; Windows: the .zip on the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases)), or `npx sagebrush`
+  (Node 22 or newer). On a GPU pod, the installer first; with Python,
   `pip install sagebrush`.
 - **Sage mode** (`--sage`): Sage's preparser (`src/sagepre.ts`): `2^3 == 8`,
   `2/3` is an exact rational, `[1..10]`, `[1,3..99]`, `(1..)`, `1.5` prints
