@@ -105,12 +105,13 @@ function sourceCounts(dir, main) {
 // a formula's text counts once, as drawn; and a formula KaTeX couldn't draw (katex-error, its source shown in red) adds
 // nothing, so it counts as missing rather than matching the PDF's tokens by its source
 // (and a command KaTeX doesn't know, which it draws in red inside the formula: <span ... style="color:#cc0000;">\name)
-const RED_CMD = /<span class="mord" style="color:#cc0000;">[^<]*<\/span>/g;
+//  in any of its forms: mord, mord text, mtight in a sub/superscript, mathbf and the like)
+const RED_CMD = /<span class="mord[^"]*" style="color:#cc0000;">[^<]*<\/span>/g, RED_OPEN = /<span class="mord[^"]*" style="color:#cc0000;">/;
 const scoreText = (html) => htmlText(html.replace(/<math\b[\s\S]*?<\/math>/g, " ").replace(/<span class="katex-error"[^>]*>[^<]*<\/span>/g, " ").replace(RED_CMD, " "));
 // the formulas drawn, of the formulas in the preview: a formula KaTeX couldn't parse (katex-error) or drew with a
 // command in red is not drawn; null with none
 const mathScore = (html) => {
-  const parts = html.split('<span class="katex">').slice(1), red = parts.filter((p) => /<span class="mord" style="color:#cc0000;">/.test(p.split('<span class="katex-error"')[0])).length;
+  const parts = html.split('<span class="katex">').slice(1), red = parts.filter((p) => RED_OPEN.test(p.split('<span class="katex-error"')[0])).length;
   const bad = count(html, /class="katex-error"/g) + red, ok = parts.length - red;
   return ok + bad ? { score: ok / (ok + bad), drawn: ok, errors: bad } : { score: null, drawn: 0, errors: 0 };
 };
@@ -133,10 +134,10 @@ function previewCounts(html) {
 async function one(d) {
   const src = join(CACHE, d.dir ?? d.name.replace("/", "_") + /v\d+$/.exec(d.archive.url)[0]);
   const r = { id: d.id, name: d.name, field: d.field, cls: d.cls, tags: d.tags };
-  if (!existsSync(src)) return { ...r, error: "not in the cache (run corpus-build.mjs)", pass: false };
   // (the cached archive must be the pinned one: its sha256 against corpus-large.json's)
   const arch = [src + ".eprint", src + ".tar.gz", src + ".tgz"].find((f) => existsSync(f));
-  if (!arch) return { ...r, error: "the cached archive is missing, so its pin can't be checked", pass: false };
+  // (only the archive is needed: it is unpacked fresh below, so an extracted folder in the cache isn't)
+  if (!arch) return { ...r, error: "not in the cache (run corpus-build.mjs --restore)", pass: false };
   const got = createHash("sha256").update(readFileSync(arch)).digest("hex");
   if (got !== d.archive.sha256) return { ...r, error: `the cached archive's sha256 ${got.slice(0, 12)} isn't the pinned ${d.archive.sha256.slice(0, 12)}`, pass: false };
   const tmp = mkdtempSync(join(tmpdir(), "sb-score-"));
@@ -281,6 +282,7 @@ if (process.argv.includes("--self-test")) {
   const kx = '<p>Let <span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></span><span class="katex-html">x</span></span> and <span class="katex-error" title="ParseError">\\foo{y}</span> hold.</p>';
   ok(scoreText(kx).split(/\s+/).filter(Boolean).join(" ") === "Let x and hold.", "scored text: a formula's MathML copy and a red formula's source left out", scoreText(kx));
   const kr = '<p>Price <span class="katex"><span class="katex-html"><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\mathdollar</span></span></span></span> today.</p>';
+  for (const cls of ["mord mtight", "mord text mtight", "mord mathbf"]) { const k = '<span class="katex"><span class="katex-html"><span class="mfrac"><span class="' + cls + '" style="color:#cc0000;">\\mathdollar</span></span></span></span>'; ok(mathScore(k).score === 0 && !scoreText(k).includes("mathdollar"), "a red command inside a fraction, subscript or bold (" + cls + ") isn't drawn", mathScore(k)); }
   ok(mathScore(kr).score === 0 && mathScore(kr).errors === 1 && !scoreText(kr).includes("mathdollar"), "a formula with a command KaTeX drew in red isn't drawn, and its red text isn't scored", [mathScore(kr), scoreText(kr)]);
   ok(JSON.stringify(mathScore(kx)) === JSON.stringify({ score: 0.5, drawn: 1, errors: 1 }) && mathScore("<p>no math</p>").score === null, "math: formulas drawn of those in the preview", mathScore(kx));
   const pc = previewCounts('<div class="toc"><h2>Contents</h2></div><h2>Hello</h2><div class="tikz"><span class="tikz-n">A</span></div><span class="imgph">x</span>');
