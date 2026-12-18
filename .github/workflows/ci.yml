@@ -1583,7 +1583,14 @@ jobs:
         timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private": true}' > package.json
-          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit firefox
+          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          # (an install that fails on the preferred mirror tries once more on the runner's own list: kernel.org's
+          #  mirror answered the probe and then timed out mid-install, three trains on Dec 18)
+          if ! npx playwright install --with-deps webkit firefox; then
+            echo "::warning::the browser install failed; trying again on the runner's own apt mirrors"
+            "$GITHUB_WORKSPACE/scripts/ci-apt-mirror.sh" --restore
+            npx playwright install --with-deps webkit firefox
+          fi
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked
         id: debs-new
         if: ${{ !cancelled() && steps.debs-key.outcome == 'success' }}
