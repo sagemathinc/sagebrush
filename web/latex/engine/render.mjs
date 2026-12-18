@@ -1147,6 +1147,17 @@ class Renderer {
     }
     return parts.length ? parts.join(",") : null;
   }
+  // (a row's \tag{text} or \tag*{text}, at its top level: the text, as math source; null without one)
+  tagText(kids) {
+    for (let i = 0; i < kids.length; i++) {
+      if (this.csName(kids[i]) !== "tag") continue;
+      let j = i + 1;
+      while (j < kids.length && (this.isSp(kids[j]) || (kids[j].t === "x" && !isCs(kids[j].v) && codeOf(kids[j].v) === 42))) j++;
+      const g = kids[j];
+      return g && g.t === "g" ? this.mathStr(g.kids).trim() : null;
+    }
+    return null;
+  }
   mathEnv(n, ctx, flow) {
     const env = n.env, base = env.replace(/\*$/, ""), numbered = !env.endsWith("*") && env !== "displaymath" && env !== "math";
     if (env === "math") { flow.html(this.math(this.mathStr(n.kids), false), ctx.st); return; }
@@ -1154,7 +1165,10 @@ class Renderer {
       const row = {};
       const id = this.nid("eq");
       let num = null;
-      if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
+      // (a \tag{..}'s text is the label's, as amsmath's \eqref prints it: no number is taken)
+      const tag = this.tagText(n.kids);
+      if (tag !== null) this.setTarget(tag, id, "equation");
+      else if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(n.kids, row);
       if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
@@ -1172,7 +1186,9 @@ class Renderer {
       const row = {};
       let num = null;
       const empty = r.every((x) => this.isSp(x));
-      if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
+      const tag = this.tagText(r);
+      if (tag !== null) this.setTarget(tag, id, "equation");
+      else if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(r, row);
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }

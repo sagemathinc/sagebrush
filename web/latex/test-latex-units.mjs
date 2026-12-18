@@ -901,6 +901,9 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   check("cite-in-math-list-with-a-missing-key", /^x\[1,\s?\?\] and \[1,\s?\?\]/.test(pl), pl.slice(0, 80));
   const ck = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nSee $\\eqref{eq:x,y}$ and \\eqref{eq:x,y}.\n\\begin{equation}x=y\\label{eq:x,y}\\end{equation}\n\\end{document}\n").chunks.join(""));
   check("ref-in-math-key-with-a-comma", ck.startsWith("See (1) and (1)."), ck.slice(0, 80));
+  // (#16340: a \tag's text is its label's, as amsmath's \eqref and \ref print it, and takes no number)
+  const tg = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}a\\tag{Z}\\label{e}\\end{equation}\n\\begin{equation}b\\label{f}\\end{equation}\n\\begin{align}c&=d\\label{x}\\tag*{A1}\\\\g&=h\\label{y}\\end{align}\nSee \\eqref{e}, \\ref{e}, \\eqref{f}, \\eqref{x}, \\eqref{y}.\n\\end{document}\n").chunks.join(""));
+  check("eqref-of-a-tag", /See \(Z\), Z, \(1\), \(A1\), \(2\)\./.test(tg), tg.slice(tg.indexOf("See"), tg.indexOf("See") + 60));
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
