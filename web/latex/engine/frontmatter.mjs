@@ -106,8 +106,8 @@ export function install(proto, CMDS, deps) {
   // (\keywords: in the block (aastex's and AIP's always, APS's with showkeys only); after the block, where written)
   only("keywords", function (nodes, i, ctx, flow) {
     const [a, j] = this.arg(nodes, i), [h, keys] = cap(this, a, ctx);
-    // (APS's revtex prints keywords only with showkeys; AIP's prints them)
-    if (this.fm === "rev" && !hasOpt(this.clsOpt, "aip") && !hasOpt(this.clsOpt, "showkeys")) return j;
+    // (revtex prints keywords with showkeys, never with noshowkeys, else by its style: AIP's yes, APS's no)
+    if (this.fm === "rev" && (hasOpt(this.clsOpt, "noshowkeys") || (!hasOpt(this.clsOpt, "aip") && !hasOpt(this.clsOpt, "showkeys")))) return j;
     if (this.titleSeen) { flow.block('<div class="keywords"><i>Keywords:</i> ' + h + "</div>"); for (const k of keys) this.sageShown.add(k); }
     else { this.meta.keywords = h; fa(this).kwKeys = keys; }
     return j;
@@ -168,8 +168,11 @@ export function install(proto, CMDS, deps) {
       const affIndex = (x) => { let k = affs.findIndex((y) => y.h === x.h && y.key === x.key); if (k < 0) { affs.push({ h: x.h, key: x.key, notes: [], keys: [] }); k = affs.length - 1; } return k; };
       for (const x of F.items) {
         if (x.t === "a") { if (pending.length && pending.every((p) => p.affs.length)) pending = []; x.affs = []; pending.push(x); authors.push(x); continue; }
-        const k = affIndex(x); affs[k].notes.push(...(x.notes || [])); affs[k].keys.push(...(x.keys || []));
-        for (const p of pending) if (!p.affs.includes(k)) p.affs.push(k);
+        // (an affiliation given again: its first notes only, as TeX prints them)
+        const fresh = !affs.some((y) => y.h === x.h && y.key === x.key), k = affIndex(x);
+        if (fresh) affs[k].notes.push(...(x.notes || []));
+        affs[k].keys.push(...(x.keys || []));
+        for (const p of pending) { if (!p.affs.includes(k)) p.affs.push(k); p.run ??= F.items.indexOf(x); }
       }
       const keyed = this.fm === "els" && (authors.some((a) => a.labels.length) || affs.some((f) => f.key));
       if (keyed) { const byKey = new Map(affs.map((f, k) => [f.key, k])); for (const a of authors) a.affs = a.labels.map((l) => byKey.get(l)).filter((k) => k !== undefined); }
@@ -196,7 +199,8 @@ export function install(proto, CMDS, deps) {
         // (elsarticle without keys: the authors before an address together, "A, B", then that address; in the order
         //  written, an address given again printed again)
         const runs = [];
-        for (const a of authors) { const r = runs[runs.length - 1]; if (r && r.key === a.affs.join(",")) r.as.push(a); else runs.push({ key: a.affs.join(","), as: [a], affs: a.affs }); }
+        // (together: the authors one address follows, not those whose own addresses read the same)
+        for (const a of authors) { const r = runs[runs.length - 1]; if (r && a.run !== undefined && r.run === a.run) r.as.push(a); else runs.push({ run: a.run, as: [a], affs: a.affs }); }
         for (const r of runs) block += '<div class="author">' + r.as.map((a) => authorNames(a) + sup(corrMarks(a).join(","))).join(", ") + "</div>" + r.affs.map((k) => '<div class="institute">' + affText(k) + "</div>").join("");
       } else if (numbered) {
         // (numbered affiliations: aastex always, revtex with superscriptaddress or AIP's style (more than one); APS's revtex
