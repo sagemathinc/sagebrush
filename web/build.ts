@@ -382,6 +382,15 @@ const gitShims = { name: "gitpush-shims", setup(b: any) {
 const gitpushWorkerResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "gitpush", "git-worker.ts")], outdir: join(here, "dist"), naming: "sagebrush-gitpush-worker.js", target: "browser", format: "esm", minify: true, plugins: [gitShims] });
 // File > Examples… (U7, web/examples/panel.ts): the gallery's panel and its copy path, fetched only when chosen
 const examplesPanelResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "examples", "panel.ts")], outdir: join(here, "dist"), naming: "sagebrush-examples-panel.js", target: "browser", format: "esm", minify: true });
+// ...and the gallery itself, its catalog and pages (/examples/index.json, web/build-examples.ts), in every dist, as the
+// site and the app have them: Examples… works wherever a dist is served (a dev server, the CLI's page through its
+// sidecar). William, Dec 17 10:3x PM PST: "the latex editor and examples are always available. That's it. I have no idea
+// why one would want to hide either ever." Lazy content: never in the service worker's SHELL or LAZY lists below.
+{
+  const { buildExamplesInto } = await import("./build-examples.ts");
+  const pages = await buildExamplesInto(join(here, "dist"));
+  if (!pages.length) throw new Error("build: the examples corpus gave no examples for dist/examples/");
+}
 // File > Download > PDF for Gradescope… (web/notebook/gradescope/dialog.ts): the dialog, the measuring and the print
 // view, fetched only when chosen
 const gradescopeResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "gradescope", "dialog.ts")], outdir: join(here, "dist"), naming: "sagebrush-gradescope.js", target: "browser", format: "esm", minify: true });

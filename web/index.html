@@ -4258,7 +4258,10 @@ const fileMenu = $("#filemenu"), fileBtn = $("#filebtn");
 // stops here (wsShowFiles), and the early script before the page draws has the same test)
 const texEmbedded = (() => { const q = new URLSearchParams(location.search); return q.has("tex") && q.get("embed") === "1" && parent !== window; })();
 // (whether this page has the LaTeX editor: New ▸ LaTeX document in the File menu and the file panel, U0)
-const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__;
+// (the CLI's own page (sagebrush notebook, window.__SAGEBRUSH_LOCAL__): its server doesn't serve the editor's files yet;
+//  coming, #18145. Everywhere else a build with the editor has it on)
+const cliPage = !!LOCAL;
+const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && !cliPage;
 // (the editor's Run sandbox and Share on this page, for latexBoot and the app self-test's mount alike: no Share on the
 //  CLI's page or in the app, which can't publish (the editor's Share says why); no sandbox in the app, RUNNER)
 // (the desktop app has no runner frame: its LaTeX Run's interpreter is the app's engine, as its notebooks' is (#1540),
@@ -4744,7 +4747,7 @@ fileMenu.addEventListener("click", async (e) => {
     case "rename": nbName.focus(); nbName.select(); break;
     case "examples":
       // (the gallery's panel, the only list of examples; where this page can't reach it, said)
-      if (!(await openGallery(ws, (e) => openEntry(e), "notebook"))) announce(statusEl.textContent = "The examples aren't available here.");
+      if (!(await openGallery(ws, (e) => openEntry(e), "notebook"))) announce(statusEl.textContent = cliPage ? "Examples are coming to this page (#18145)." : "The examples aren't available here.");
       break;
     case "new": saveNow(); await openNew("Untitled", nb.mode, [""], true); cells()[0].ta.focus(); break;
     case "newlatex": if (ws) { saveNow(); await texNew(ws); } break;
@@ -6514,7 +6517,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // (the code page's hooks for the file panel and the preview first: on the LaTeX editor's page too, a code file opens
   //  on its own page (/?code=) as from a notebook, by this page's way out, which has the editor write its edit first)
   codeHooks((url, fromCodePage) => leaveTo(url, !fromCodePage));
-  if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && (await latexBoot(ws, texSandbox(), { share: texShare }))) return void dispatchEvent(new Event("sb-term-place"));
+  if (latexHere && (await latexBoot(ws, texSandbox(), { share: texShare }))) return void dispatchEvent(new Event("sb-term-place"));
+  // (a .tex on the CLI's page: one line, until its server serves the editor's files (#18145))
+  if (cliPage && editorQ.has("tex")) { const d = document.createElement("p"); d.textContent = "The LaTeX editor is coming to this page (#18145)."; document.body.prepend(d); }
   // (a code or text file's own page, /?code=<fid> (1a): web/code/boot.ts; its hooks for the file browser and the preview either way)
   if (await codeBoot(ws, (e, how) => openEntry(e, how), agentHere && ws ? codeAgent(ws) : null, (url, fromCodePage) => leaveTo(url, !fromCodePage))) {
     codePageUp = true;
