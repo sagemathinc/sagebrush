@@ -69,7 +69,8 @@ and runs on a runtime library with MATLAB's semantics:
     vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
     pair computed for Sagebrush from its definition; integral2 and
     integral3 iterate it;
-  - **lib/_matlab_eigs.py**: eigs, a direct (thick) Ritz-vector
+  - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
+    imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
     with the interface of its documentation page. The Arnoldi extension and
     the Ritz estimate follow Lehoucq and Sorensen (Rice CAAM TR94-13,
