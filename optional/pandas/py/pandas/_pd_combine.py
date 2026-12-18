@@ -117,7 +117,8 @@ def join_indexes(indexes):
         if r is not None:
             return RangeIndex(r[0], r[1], r[2], name=name)
         return Index(join_columns([ix._pd_column() for ix in indexes]), name=name)
-    col = join_columns([ix._pd_column() for ix in indexes])
+    # (an empty index adds no labels, nor its dtype, as pandas' concat_compat drops empty arrays)
+    col = join_columns([ix._pd_column() for ix in [ix for ix in indexes if len(ix)] or indexes])
     if isinstance(first, RangeIndex) and col.dtype in INTS and not col.dtype.startswith("u"):
         r = _as_range(col._pd_values.tolist(), first.step)
         if r is not None:
@@ -146,7 +147,8 @@ def join_labels(indexes, how, sort):
         labels = list(seen)
     if sort:
         try:
-            labels = sorted(labels)
+            # (NaT after every time, as pandas sorts times)
+            labels = sorted(labels, key=lambda v: (v is NaT, 0 if v is NaT else v))
         except TypeError:
             pass
     return Index(labels, name=_common_name(indexes))
