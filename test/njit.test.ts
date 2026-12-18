@@ -659,3 +659,27 @@ def rec(n):
 print(rec(3), _njit.stats(rec), _njit.signatures(rec))
 `), ["3 (0, 4, 0) [('int', False, 'callee: recursion')]"]);
 });
+
+test("recursive specialization at a global read falls back only for the inner call", async () => {
+  const C = await import("../src/compile");
+  await C.initParser();
+  const m = C.execModule(`
+import _njit
+scale = 3
+@_njit.dispatcher
+def product(x):
+    return x * scale
+`, "<reentry>", "reentry");
+  let entered = false, inner: unknown;
+  // Simulate a global lookup re-entering the dispatcher during inference.
+  Object.defineProperty(m, "scale", { get() {
+    if (!entered) {
+      entered = true;
+      inner = m.product(7);
+    }
+    return 3;
+  } });
+  assert.equal(m.product(2), 6);
+  assert.equal(inner, 21);
+  assert.deepEqual([...m._njit.stats(m.product)], [1, 1, 0]);
+});
