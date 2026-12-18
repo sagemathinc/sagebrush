@@ -1120,8 +1120,11 @@ export function createNotebook(root, opts = {}) {
       const old = it.ctls[name];
       // (the control where it is, shown or not yet (a rerun's output held in its buffer until it is swapped in))
       if (!old?.parentNode || !spec || typeof spec !== "object") continue;
+      // An earlier callback can redraw a control with a newer edit in flight.
+      // Keep the new input on the redrawn control until its own callback responds.
+      const edit = it.edits?.get(name);
       const w = h("div", "ctl");
-      drawControl(w, { ...spec, name }, it);
+      drawControl(w, { ...spec, name, value: edit && edit !== u.edit ? it.values[name] : spec.value }, it);
       // (a color picker open for the old control closes with it: the corrected value is what is shown)
       closePickerWithin(old);
       old.replaceWith(w);
@@ -1220,7 +1223,7 @@ export function createNotebook(root, opts = {}) {
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
-    const set = (v) => { it.values[c.name] = v; changed(it, c.kind === "button" ? null : c.name); };
+    const set = (v) => { it.values[c.name] = v; changed(it, [c.name], c.kind === "button"); };
     it.values[c.name] = c.value;
     // (a Password's value and an upload's bytes are never kept: not in the journal (worker-kernel.js interact), nor
     // in the text agents read)
@@ -1628,8 +1631,9 @@ export function createNotebook(root, opts = {}) {
     if (!last?.pending) return;
     const { it, pending } = last;
     if (it.gen === generation() && interacts.get(it.el.dataset.key) === it) it.enqueue(pending);
+    else it.edits.delete(last.name);
   }
-  function changed(it, name) {
+  function changed(it, names = [], click = false) {
     // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
     // queued while it ran, an upload read after)
     if (interacts.get(it.el?.dataset.key) !== it) {
@@ -1644,15 +1648,24 @@ export function createNotebook(root, opts = {}) {
       return;
     }
     const fb = fallbackOf(kernel);
+    let move;
     if (fb?.owns(it.iid)) {
+      // Only send this edit. A queued form would replay siblings that Python
+      // changed in the meantime (a link, or a button resetting a slider).
+      const name = !click && names.length === 1 ? names[0] : null;
+      const values = Object.fromEntries(names.map(n => [n, it.values[n]]));
+      const edit = { names }; // local identity for redraws, never sent to the frame
+      it.edits ??= new Map();
+      for (const n of names) it.edits.set(n, edit);
+      move = { values, edit };
       const last = lastMoves.get(fb);
       if (name != null && last?.it === it && last.name === name) {
-        last.pending = structuredClone(it.values);
+        last.pending = { values: structuredClone(values), edit };
         return;
       }
       flushMove(last);
       lastMoves.set(fb, { it, name });
-      if (it.busy) return it.enqueue(it.values);
+      if (it.busy) return it.enqueue(move);
     } else if (it.busy) {
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
@@ -1702,6 +1715,7 @@ export function createNotebook(root, opts = {}) {
       if (last?.it === it && (stopped || !queued)) {
         lastMoves.delete(fb);
         if (!stopped) flushMove(last);
+        else if (last.pending) it.edits.delete(last.name);
       }
       if (queued) {
         queued--;
@@ -1758,10 +1772,19 @@ export function createNotebook(root, opts = {}) {
       },
       stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(true); },
     };
-    if (fb?.owns(it.iid)) it.enqueue = (values) => {
-      queued++;
-      ik.interact(it.iid, values, { ...sink, start: undefined });
-    };
+    if (move) {
+      const send = ({ values, edit }, start) => {
+        const clear = () => {
+          for (const n of edit.names) if (it.edits.get(n) === edit) it.edits.delete(n);
+        };
+        ik.interact(it.iid, values, { ...sink, start, edit,
+          done(ms, info) { clear(); sink.done(ms, info); },
+          stopped(message) { clear(); sink.stopped(message); },
+        });
+      };
+      it.enqueue = (next) => { queued++; send(next, undefined); };
+      return send(move, sink.start);
+    }
     ik.interact(it.iid, it.values, sink, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
@@ -4400,9 +4423,12 @@ export function createNotebook(root, opts = {}) {
   async function setInteract(key, values) {
     const it = interacts.get(key);
     if (!it) return null;
-    const entries = Object.entries(values ?? {});
-    for (const [name, v] of entries) if (it.setters[name]) it.setters[name](v);
-    await new Promise((resolve) => { it.waiters.push(resolve); changed(it, entries.length === 1 ? entries[0][0] : undefined); });
+    const names = [];
+    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) {
+      it.setters[name](v);
+      names.push(name);
+    }
+    await new Promise((resolve) => { it.waiters.push(resolve); changed(it, names); });
     return it.out;
   }
 

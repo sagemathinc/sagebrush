@@ -187,6 +187,55 @@ Image(data=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
       await click(); await right(); await click();
     });
     ok(mixed === "[0, 1] 1", "CPython: Add, Right, Add sees both values: " + mixed);
+    // A queued change belongs to its source. Earlier callbacks can change its siblings.
+    const sliders = () => ev(`[...${cell}.querySelectorAll('input[type=range]')].map(s => +s.value).join(' ')`);
+    for (const kind of ["link", "dlink"]) {
+      const linked = await duringSleep(`s, t = w.IntSlider(), w.IntSlider()
+binding = w.${kind}((s, 'value'), (t, 'value'))
+display(w.HBox([s, t]))`, "print(s.value, t.value)", async () => {
+        await right(); await right();
+      });
+      const page = await sliders();
+      ok(linked === "2 2" && page === linked, `CPython: Right twice with ${kind}: ${linked}, page ${page}`);
+    }
+    const reset = `s = w.IntSlider(value=5)
+reset, add = w.Button(description='Reset'), w.Button(description='Add')
+saved, seen = [], []
+s.observe(lambda c: seen.append(c['new']), names='value')
+reset.on_click(lambda _: setattr(s, 'value', 0))
+add.on_click(lambda _: saved.append(s.value))
+display(w.HBox([s, reset, add]))`;
+    const resetAdd = await duringSleep(reset, "print(saved, s.value)", async () => {
+      await click();
+      await ev(`${cell}.querySelectorAll('.interact button:not(.play)')[1].click()`);
+    });
+    ok(resetAdd === "[0] 0" && await sliders() === "0", "CPython: Add reads the reset slider: " + resetAdd);
+    const movedAfterReset = await duringSleep(reset, "print(seen, s.value)", async () => {
+      await click(); await inputs([7]);
+    });
+    const resetPage = await sliders();
+    ok(movedAfterReset === "[0, 7] 7" && resetPage === "7", `CPython: move after Reset: ${movedAfterReset}, page ${resetPage}`);
+    const round = `s = w.IntSlider()
+seen = []
+s.observe(lambda c: seen.append(c['new']), names='value')
+s.observe(lambda c: setattr(s, 'value', c['new'] // 2 * 2), names='value')
+display(s)`;
+    for (const [last, expected] of [[8, "[5, 4, 8] 8"], [9, "[5, 4, 9, 8] 8"]]) {
+      const rounded = await duringSleep(round, "print(seen, s.value)", () => inputs([5, last]));
+      const page = await sliders();
+      ok(rounded === expected && page === "8", `CPython: 5 then ${last} with rounding: ${rounded}, page ${page}`);
+    }
+    // A function can mix live widgets with abbreviations. Each argument keeps its last value.
+    const args = await duringSleep(`s, t = w.IntSlider(), w.IntSlider()
+binding = w.link((s, 'value'), (t, 'value'))
+seen = []
+@w.interact(a=s, b=t, n=(0, 10), m=(0, 10))
+def record_args(a, b, n, m):
+    seen.append((a, b, n, m))`, "print(seen[-1])", () => ev(`(async () => {
+      const nb = sagebrush.notebook, key = ${cell}.querySelector('.interact').dataset.key;
+      await Promise.all([nb.setInteract(key, { a: 7 }), nb.setInteract(key, { n: 8 }), nb.setInteract(key, { m: 9 })]);
+    })()`));
+    ok(args === "(7, 7, 8, 9)", "CPython: interact keeps linked widgets and abbreviated arguments: " + args);
     const pair = "a, b = w.IntSlider(), w.IntSlider()\nseen = []\na.observe(lambda c: seen.append(('A', a.value)), names='value')\nb.observe(lambda c: seen.append(('B', b.value)), names='value')";
     const interleaved = await duringSleep(pair + "\ndisplay(w.HBox([a, b]))", "print(seen)", async () => {
       await right(); await right(1); await right();

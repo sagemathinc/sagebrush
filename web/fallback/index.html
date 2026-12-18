@@ -842,7 +842,7 @@ def moved(iid, values_json, changed):
     # Compare only after the whole chain has run, including any corrections back to the old value.
     w._moving = touched = {}
     try:
-        _interact._update(iid, values_json)
+        _interact._update(iid, values_json, partial=True)
     except KeyboardInterrupt:
         return None
     finally:

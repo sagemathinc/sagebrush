@@ -154,7 +154,7 @@ export class FallbackKernel {
     if (d.t === "clear") { dest?.clear?.(); return; }
     // (a widget changed from Python: its drawn controls redrawn (the notebook's interactUpdate), by the fallback's id)
     if (d.t === "update" && d.update && typeof d.update === "object" && Number.isSafeInteger(d.update.id)) {
-      this.interactUpdate?.({ id: f.prefix + d.update.id, controls: d.update.controls });
+      this.interactUpdate?.({ id: f.prefix + d.update.id, controls: d.update.controls, edit: sink.edit });
       return;
     }
     // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it;

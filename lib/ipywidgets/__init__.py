@@ -118,7 +118,7 @@ def interact(f=None, **controls):
             # (each argument read after the whole event is applied: a widget listed before the one whose observer
             # changes it (a dependent dropdown given first) gets its new value too)
             for n, w in given.items():
-                if n in kw:
+                if n in kw or n in current:
                     kw[n] = w.value
         finally:
             busy[0] = False
@@ -154,6 +154,7 @@ def interact(f=None, **controls):
         w.observe(rerun, names="value")
     # (f's own parameters and defaults, which g, taking any arguments, doesn't show)
     g.__sb_params__ = f
+    g.__sb_widgets__ = given
     _interact.interact(g, _abbrev=_abbrev, **controls)
     return f
 
@@ -352,7 +353,7 @@ def _show(widgets):
             if o not in linked:
                 linked.append(o)
     first = [True]
-    # (the controls' values the page holds, as the function gets them: an event carries every control's, and only the
+    # (the controls' values the page holds, as the function gets them: a full form can include unchanged controls. Only the
     # ones that differ from these were changed on the page; the others may be stale, Python having set them since)
     last = {}
     # (where these are shown: registered before the first run, which may already change them (interactive_output))
@@ -417,6 +418,7 @@ def _show(widgets):
                 o._run()
         return changed
 
+    widgets_changed.__sb_widgets__ = controls
     _interact.interact(widgets_changed, **controls)
 
 
