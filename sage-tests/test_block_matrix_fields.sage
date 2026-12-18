@@ -66,3 +66,7 @@ AQ = matrix(QQ, [[1, 2, 3]]); A5r = matrix(GF(5), [[1, 2, 3]])
 for name, grid in [("[[AQ,1],[1,1]]", [[AQ, 1], [1, 1]]), ("[[A5r,1],[1,1]]", [[A5r, 1], [1, 1]]), ("[[A5r,1],[1,0]]", [[A5r, 1], [1, 0]])]:
     for sd in [False, True]:
         show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
+# (#18706's grid: a nonzero scalar block that would be 2 x 3)
+A2 = matrix(ZZ, 2, [1, 2, 3, 4]); B2 = matrix(ZZ, 1, 2, [5, 6]); C3 = matrix(ZZ, 1, 3, [7, 8, 9])
+for sd in [False, True]:
+    show("block_matrix([[A2,1],[B2,C3]], subdivide=%s)" % sd, lambda: block_matrix([[A2, 1], [B2, C3]], subdivide=sd))
