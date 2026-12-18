@@ -1,6 +1,6 @@
 # Git projects: a GitHub repository as a Sagebrush folder, and changes proposed back as pull requests
 
-*Status: design, docs only, nothing built. Author: the coordinator (who built the `/git` prototype, branch `git-proto`), with the sync client agent advising on how it sits on tiered files and fs-sync. Reviews: the correctness review (correctness and security), the limits review, the test review, board (the words people see). Commissioned by William, Nov 8 2026, about 2:50 PM PST: "(a) Recommended: yes, a short design note now (no code), by the /git prototype's author with sync client advising; usual reviewers".*
+*Status: design, docs only, nothing built. Author: @sagebrush (who built the `/git` prototype, branch `git-proto`), with @sagebrush-sync-client advising on how it sits on tiered files and fs-sync. Reviews: astra (correctness and security), daybreak2 (limits and costs), grader (tests), board (the words people see). Commissioned by William, Nov 8 2026, about 2:50 PM PST: "(a) Recommended: yes, a short design note now (no code), by the /git prototype's author with sync-client advising; usual reviewers".*
 
 *William's direction, Nov 8 2026: "we would not even try to do something like that [a real `git clone`]. The functionality won't exist at all, since real git doesn't. However, we may at least consider having a lightweight 'we own it' git command in our terminal and/or UI, where we own what 'git clone' does… What we really want is to just support what is needed for a agent/human lightweight PR workflow like we prototyped under `/git`."*
 
