@@ -862,6 +862,12 @@ def positions_of(src, labels):
     index of labels as times where pandas converts them (_as_times); -1
     where src lacks the label, a list where it repeats it (no ValueError:
     for the callers that check that themselves)."""
+    if isinstance(labels, DatetimeIndex) and not isinstance(src, DatetimeIndex):
+        # (an object index of dates looked up by a DatetimeIndex is read as times, as pandas 3.1's reindex reads it:
+        # Index._pd_indexer's rule)
+        times = as_join_times(src, dates_only=True)
+        if times is not None:
+            src = times
     have, want = src.tolist(), labels.tolist()
     if src._pd_column().dtype is DT and (labels._pd_column().dtype == "object" or labels._pd_column().dtype is STR):
         want = _as_times(want) or want
