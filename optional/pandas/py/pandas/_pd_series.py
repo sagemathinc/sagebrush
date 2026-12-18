@@ -11,7 +11,7 @@ from ._pd_column import Column, column_from, set_values, check_hold, astype_colu
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
-from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
+from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index, appended
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -977,7 +977,7 @@ class Series(object):
         d = col.dtype
         if isinstance(col, CT.CatColumn) or d is DT:
             if isinstance(value, Series) or not _is_listlike(value) or len(value) != n:
-                self._pd_set_positions(positions, value, align=True)
+                self._pd_set_positions(positions, value, align=True, bracket=True)
                 return
             if len(positions) != n:
                 value = value[np.asarray(positions, dtype=np.int64)] if isinstance(value, np.ndarray) else \
@@ -992,7 +992,7 @@ class Series(object):
                 # (pandas can't align on duplicate labels: it sets the values by position, as .iloc)
                 self._pd_set_positions(positions, value)
                 return
-            new = _hold_value(aligned(value, self._pd_index))
+            new = _hold_value(aligned(value, self._pd_index, loc=False))
         elif isinstance(value, np.ndarray):
             new = value
         elif isinstance(value, Index):
@@ -1042,18 +1042,33 @@ class Series(object):
             refuse_complex([value])
         # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
         col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
+        datetime_label = False
+        if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
+            from ._pd_datetime import Timestamp
+            try:
+                parsed = Timestamp(label)
+                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
+                if parsed is not NaT or label == label.strip():
+                    label = parsed
+                    datetime_label = True
+            except (TypeError, ValueError):
+                pass
         self._pd_col = col
-        self._pd_index = appended(self._pd_index, label, "insert")
+        if datetime_label:
+            # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64)
+            self._pd_index = Index(column_from(self._pd_index.tolist() + [label], DT), name=self._pd_index.name)
+        else:
+            self._pd_index = appended(self._pd_index, label, "insert")
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
-    def _pd_set_positions(self, positions, value, align=False, scalar=False):
+    def _pd_set_positions(self, positions, value, align=False, scalar=False, bracket=False):
         from . import _pd_category as CT
         col = self._pd_col
         if align and isinstance(value, Series):
             if not scalar:
                 # (.loc aligns a Series on the labels set: a label it lacks is missing, as pandas' reindex)
-                value = aligned(value, self._pd_index._pd_take(positions))
+                value = aligned(value, self._pd_index._pd_take(positions), loc=not bracket)
             elif col.dtype != "object":
                 # (at one label, pandas aligns it on all the labels and takes the value at that one; a Series on
                 # exactly the Series' own labels is taken whole: a sequence, unless one value into a numpy dtype)
@@ -1843,7 +1858,7 @@ def _hold_value(value):
     return value
 
 
-def aligned(value, labels):
+def aligned(value, labels, loc=True):
     """The Series value on labels (an Index), as pandas' setting aligns one
     (its reindex): a label it lacks is missing (an int64 or bool Series
     becomes float64 or object, str, float and object keep their dtype); a
@@ -1860,12 +1875,26 @@ def aligned(value, labels):
                                                         d is STR or d is DT):
         return value._pd_reindex(labels)
     have = src.tolist()
-    positions = []
-    for lab in labels.tolist():
+    # (a NaT label missed by the lookup still matches a NaT label, as in pandas' get_indexer;
+    # a None or NaN label never matches NaT, nor a missing label of another kind)
+    nat_at = next((i for i, h in enumerate(have) if h is NaT), -1)
+    labs = labels.tolist()
+    if loc and isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
+        # (.loc reindexes the Series at the labels set, and pandas first parses string labels as dates on a
+        # DatetimeIndex: all of them or none, a missing one NaT, so it takes the value at NaT; s[mask] = value
+        # aligns without parsing)
         try:
-            p = src._pd_positions(lab)
+            labs = DatetimeIndex(labs).tolist()
+        except (TypeError, ValueError):
+            pass
+    # (s[mask] = value joins the two indexes as they are: a string label never matches a date)
+    strict = not loc and isinstance(src, DatetimeIndex)
+    positions = []
+    for lab in labs:
+        try:
+            p = -1 if strict and isinstance(lab, str) else src._pd_positions(lab)
         except KeyError:
-            p = -1
+            p = nat_at if lab is NaT else -1
         if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(lab, (bool, np.bool_)):
             p = -1
         positions.append(p)
