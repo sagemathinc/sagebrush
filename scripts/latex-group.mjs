@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   RUN: "dist/sagebrush-latex-run.js",
@@ -193,6 +194,10 @@ export const LATEX_LAZY_CAPS = {
   //  51,920 / 19,764: Dec 18, \par where a path reads its next operation, a blank line lexed as \par, an unbraced
   //  \foreach body's \par named (#18035; 51,856 / 19,700 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 51920, gzip: 19764 },
+  // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
+  //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
+  //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 8972, gzip: 3498 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
