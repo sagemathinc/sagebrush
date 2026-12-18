@@ -315,21 +315,30 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
     labels = CB.outer_join(lc, rc)
     if labels is None:
         labels = lc.copy()
+    from ._pd_series import Series, align_rows
+    from ._pd_index import DatetimeIndex
+    # (pandas' _align_frame: the rows' join (never the left one's own index in its place), each side's columns
+    # taken on it by the same alignment, a DatetimeIndex's with dates or times converted as a Series' are)
+    if f._pd_index.equals(g._pd_index):
+        index, lidx, ridx = f._pd_index.copy(), None, None
+    elif not len(labels) and isinstance(f._pd_index, DatetimeIndex) == isinstance(g._pd_index, DatetimeIndex):
+        # (no columns to take: the join's labels alone, repeated rows in any order)
+        index, lidx, ridx = _rows_join(f._pd_index, g._pd_index, owner), None, None
+    else:
+        index, lidx, ridx, _ = align_rows(f._pd_index, g._pd_index, owner, "frames")
     cols = []
-    index = None
     lpos = dict((lab, j) for j, lab in enumerate(lc.tolist()))
     rpos = dict((lab, j) for j, lab in enumerate(rc.tolist()))
     track = _Blocks()
     for lab in labels.tolist():
         left = _series_of(f, lpos[lab])
         right = _series_of(g, rpos[lab])
+        left = Series._pd_new(left._pd_taken(lidx), index, left._pd_name)
+        right = Series._pd_new(right._pd_taken(ridx), index, right._pd_name)
         # (with fill_value, pandas' _combine_frame fills and calls the op on the arrays: numpy's // and % by zero)
         s = track.run(lambda: left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None))
         cols.append(s._pd_col)
-        index = s._pd_index
     track.check(op, reflected)
-    # (pandas' _align_frame gives the frame the rows' join, never the left one's own index in its place)
-    index = _rows_join(f._pd_index, g._pd_index, owner)
     return _frame(cols, labels, index)
 
 

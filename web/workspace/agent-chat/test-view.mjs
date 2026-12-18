@@ -227,7 +227,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(other === "Error: Invalid API key · Fix external API key", "SI-3: any other error keeps its own text, after \"Error: \"", other);
   const proto = ["constructor", "__proto__", "toString"].map((c) => errorLine(c, "m"));
   check(proto.every((x) => x === "Error: m"), "SI-4: a code that is an Object property name is just another code", proto);
-  check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: a mirrored turn's error (its code only) says the same", null);
+  check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: an error given by its code only says the same", null);
 }
 
 // ---- #1789: a thinking block whose text isn't shown streams deltas with none: no "Thinking" disclosure until some
