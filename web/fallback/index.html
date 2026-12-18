@@ -80,7 +80,7 @@ out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "
   //    the reactive notebook, the last three values shown.
   // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
   const PY_HELPER = String.raw`
-import ast, builtins, re, sys, types, traceback
+import ast, builtins, importlib, re, sys, types, traceback
 from importlib import machinery
 from importlib.util import source_hash
 from pyodide.code import CodeRunner
@@ -90,56 +90,92 @@ recent = []
 keys = set()
 
 def setup():
-    import warnings
+    import warnings, IPython
     from IPython.core.inputtransformer2 import TransformerManager
     global transform, available
     available = set(available)
-    transform = TransformerManager().transform_cell
+    manager = TransformerManager()
+
+    # IPython strips leading blank lines before transforming magics.
+    def transform(code):
+        leading = re.match(r"(?:[^\S\n]*\n)*", code).group()
+        return leading + manager.transform_cell(code[len(leading):])
+
+    # Installed libraries probe for a full IPython shell (e.g. GUI events
+    # in matplotlib). Only offer our cell facade to notebook code.
+    original_shell = IPython.get_ipython
+
+    def get_ipython():
+        namespace = sys._getframe(1).f_globals
+        if namespace is G or isinstance(namespace.get("__loader__"), ProjectLoader):
+            return shell
+        return original_shell()
+
+    IPython.get_ipython = get_ipython
     G["get_ipython"] = lambda: shell
     builtins.input = no_input
-    warnings.filterwarnings("ignore", message="FigureCanvasAgg is non-interactive", category=UserWarning)
+    warnings.filterwarnings("ignore", message=r"FigureCanvasAgg is non-interactive, and thus cannot be shown$", category=UserWarning)
     builtins.__import__ = auto_import
+    importlib.import_module = auto_import_module
 
 def no_input(prompt="", /):
     raise RuntimeError("input() is unavailable in the CPython fallback: this notebook kernel has no stdin channel. Assign the value in a cell instead.")
 
-# Retry the failing import only, even inside a workspace module. Let installed
-# packages catch their optional imports first (pandas probes pyarrow, etc.).
-# If the error propagates to a workspace import we can load that dependency too.
+# Load a missing root before entering its loader. Never retry an import that
+# raised during initialization. Installed packages must still be able to
+# probe optional dependencies (pandas probes pyarrow, etc.).
 original_import = builtins.__import__
+original_import_module = importlib.import_module
+
+def prepare_import(name, namespace):
+    root = name.partition(".")[0]
+    if (root not in available or root in sys.modules or
+            str(namespace.get("__file__", "")).startswith(site_dir)):
+        return
+    from pyodide.ffi import can_run_sync, run_sync
+    if can_run_sync() and importlib.util.find_spec(root) is None:
+        run_sync(load_package(root))
 
 def auto_import(name, globals=None, locals=None, fromlist=(), level=0):
-    tried = ()
-    while True:
-        try:
-            return original_import(name, globals, locals, fromlist, level)
-        except ModuleNotFoundError as e:
-            if (e.name not in available or e.name in tried or
-                    str((globals or {}).get("__file__", "")).startswith(site_dir)):
-                raise
-            from pyodide.ffi import can_run_sync, run_sync
-            if not can_run_sync():
-                raise
-            tried += (e.name,)
-            run_sync(load_package(e.name))
+    if not level and isinstance(name, str):
+        prepare_import(name, globals or {})
+    return original_import(name, globals, locals, fromlist, level)
 
-# Browsers without WebAssembly stack switching cannot suspend an import.
-# Preload static imports from the cell and its workspace helpers there.
+def auto_import_module(name, package=None):
+    if isinstance(name, str):
+        prepare_import(name, sys._getframe(1).f_globals)
+    return original_import_module(name, package)
+
+# Without stack switching, scan the cell and workspace sources before
+# execution. Parsing bytes lets Python honor each module's encoding cookie.
+def imports(code):
+    for node in ast.walk(ast.parse(code)):
+        match node:
+            case ast.Import(names=names):
+                yield from (alias.name for alias in names)
+            case ast.ImportFrom(module=name, level=0):
+                yield name
+            case ast.Call(func=ast.Attribute(value=ast.Name(id="importlib"), attr="import_module"),
+                          args=[ast.Constant(value=str(name)), *_]):
+                yield name
+
 async def preload(code, seen):
     from pathlib import Path
-    from pyodide.code import find_imports
-    for name in find_imports(code):
+    for name in imports(code):
         name = name.partition(".")[0]
-        if name in seen or name in sys.modules:
+        if not name.isidentifier() or name in seen or name in sys.modules:
             continue
         seen.add(name)
-        module = Path(name + ".py")
+        package = Path(name) / "__init__.py"
+        module = package if package.is_file() else Path(name + ".py")
         if module.is_file():
-            await preload(module.read_text(), seen)
+            await preload(module.read_bytes(), seen)
         elif name in available:
             await load_package(name)
 
 class Shell:
+    private = {}
+
     @property
     def user_ns(self):
         return G
@@ -155,7 +191,18 @@ class Shell:
             return
         if name in ("pinfo", "pinfo2"):
             from IPython.core.oinspect import Inspector
-            obj = eval(arg, G)
+            import inspect
+            # Resolve dotted names without running property getters or
+            # arbitrary expressions supplied to %pinfo.
+            root, *attrs = arg.split(".")
+            key = self.private.get(root, root)
+            try:
+                obj = G[key] if key in G else vars(builtins)[key]
+                for attr in attrs:
+                    obj = inspect.getattr_static(obj, attr)
+            except (KeyError, AttributeError):
+                print(f"Object \x60{arg}\x60 not found.")
+                return
             info = Inspector(theme_name="nocolor").info(obj, arg, detail_level=int(name == "pinfo2"))
             for label, field in (("Signature", "definition"), ("Docstring", "docstring"), ("Source", "source"), ("Type", "type_name")):
                 if info.get(field):
@@ -590,7 +637,7 @@ async def run(code, key, mangle, above, scoped, seed):
         runner = CodeRunner(code, filename="<cell>", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
         if not can_run_sync():
             # Await IPython's top-level pip calls on browsers that cannot suspend Python.
-            for stmt in runner.ast.body:
+            for stmt in own(runner.ast.body):
                 match stmt:
                     case ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Call(func=ast.Name(id="get_ipython")), attr=method), args=args) as call):
                         if method == "system" or (method in ("run_line_magic", "run_cell_magic") and args and isinstance(args[0], ast.Constant) and args[0].value == "pip"):
@@ -600,6 +647,7 @@ async def run(code, key, mangle, above, scoped, seed):
             v = Names()
             v.visit(runner.ast)
             ren = {n: "_" + key + n for n in v.all if is_local(n) and not (is_output(n) and n not in v.bound)}
+            shell.private = ren
             if ren:
                 Rename(ren).run(runner.ast)
                 ast.fix_missing_locations(runner.ast)
@@ -621,6 +669,7 @@ async def run(code, key, mangle, above, scoped, seed):
             t = t.tb_next
         return ["error", unmangled("".join(traceback.format_exception(type(e), e, t)), disp)]
     finally:
+        shell.private = {}
         flush()
 
 def figures():
@@ -733,9 +782,50 @@ def forget(names):
               py.FS.writeFile(path, source + (file === "numba/__init__.py" ? `
 __doc__ = "Sagebrush compatibility shim for numba (pure Python, no JIT)"
 import sys as _nb_sys
-print("numba: this is Sagebrush's compatibility shim: plain Python, no JIT compilation, so decorated code runs unaccelerated.", file=_nb_sys.stderr)
+if "_nb_notified" not in globals():
+    _nb_notified = True
+    print("numba: this is Sagebrush's compatibility shim: plain Python, no JIT compilation, so decorated code runs unaccelerated.", file=_nb_sys.stderr)
+
+def _nb_loop(signature):
+    if isinstance(signature, str):
+        result, sep, args = signature.strip().partition("(")
+        if not sep or not args.endswith(")"):
+            raise TypeError("Expected a scalar vectorize signature")
+
+        def scalar(name):
+            t = getattr(types, name.strip(), None)
+            if not isinstance(t, types.Type):
+                raise TypeError("Unsupported vectorize type: " + name)
+            return t
+
+        signature = scalar(result)(*(scalar(name) for name in args[:-1].split(",")))
+    if not isinstance(signature, _nb_Signature):
+        raise TypeError("Expected a scalar vectorize signature")
+    return tuple(_nb_np.dtype(t.name) for t in signature.args), _nb_np.dtype(signature.return_type.name)
+
 def vectorize(signature=None, **kwargs):
-    return _nb_np.vectorize(signature) if callable(signature) else _nb_np.vectorize
+    if signature is None:
+        signature = kwargs.get("ftylist")
+    if callable(signature):
+        return _nb_np.vectorize(signature)
+    if not signature:
+        return _nb_np.vectorize
+    if isinstance(signature, (str, _nb_Signature)):
+        signature = [signature]
+    loops = [_nb_loop(sig) for sig in signature]
+    # As in a ufunc, take the first safe loop. Pass its output explicitly
+    # so that neither empty inputs nor the first element determine the type.
+    def decorate(func):
+        def apply(*args):
+            arrays = tuple(map(_nb_np.asarray, args))
+            for inputs, output in loops:
+                if len(inputs) == len(arrays) and all(_nb_np.can_cast(a.dtype, t) for a, t in zip(arrays, inputs)):
+                    cast = [a.astype(t, copy=False) for a, t in zip(arrays, inputs)]
+                    result = _nb_np.vectorize(func, otypes=[output])(*cast)
+                    return result[()] if result.ndim == 0 else result
+            raise TypeError("vectorize inputs cannot be safely cast to any declared signature")
+        return apply
+    return decorate
 ` : ""));
             }
           } else py.unpackArchive(bytes, "zip", { extractDir: site });

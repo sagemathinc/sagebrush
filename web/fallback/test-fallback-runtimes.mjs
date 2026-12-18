@@ -9,6 +9,7 @@
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
 //    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
+// Set NO_JSPI=1 to exercise browsers without WebAssembly stack switching.
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +29,16 @@ try {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   cpSync(join(dist, "_headers"), join(site, "_headers"));
+  if (process.env.NO_JSPI) {
+    // Hide the browser API before Pyodide starts, updating only the inline
+    // script hash in this temporary site's policy.
+    const { scriptHashes } = await import("../csp.ts");
+    const file = join(site, "fallback", "index.html"), headers = join(site, "_headers");
+    const src = readFileSync(file, "utf8");
+    const patched = src.replace("function pyWorker(PIN, PY_HELPER, withFiles) {", "$& delete WebAssembly.Suspending; delete WebAssembly.promising;");
+    writeFileSync(file, patched);
+    writeFileSync(headers, readFileSync(headers, "utf8").replace(scriptHashes(src)[0], scriptHashes(patched)[0]));
+  }
   writeFileSync(join(site, "entry.js"), [
     `export { routeNotebookKernel } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
     `export { fallbackFiles } from ${J(join(web, "notebook/fallback-files.js"))};`,
@@ -96,10 +107,31 @@ window.ready = true;
   const R = (code, o) => ev(`exec("gnur", ${J(code)}, ${J(o ?? {})})`);
 
   // ---- Python (CPython)
+  if (process.env.NO_JSPI) {
+    const sync = await py("from pyodide.ffi import can_run_sync; can_run_sync()");
+    check(sync.disp[0] === "False", "Python: stack switching is unavailable", sync);
+  }
   const a = await py('print("prefix", end="")'), b = await py('print("suffix")');
   check(a.out === "prefix" && b.out === "suffix\n", "Python: a partial line stays in its own run", [a, b]);
   const e = await py('x = 2\nraise ValueError("boom")');
   check(e.info?.error === true && /^\[err\]Traceback \(most recent call last\):\n  File "<cell>", line 2/.test(e.out) && !/_pyodide|_base\.py/.test(e.out), "Python: an error fails the run, its traceback from the cell on", e);
+  const shifted = await py("\n\n1/0");
+  check(shifted.info?.error && shifted.out.includes('File "<cell>", line 3'), "Python: leading blank lines count in a traceback", shifted);
+  const recordSource = "with open('rows.txt', 'a') as f: print('row', file=f)\nimport importlib\nparser = importlib.import_module('bs4')";
+  await ev(`store.create("/lesson/record.py", { content: ${J(recordSource)} }).then(() => true)`);
+  const record = await py("import record");
+  const rows = await ev('text("/lesson/rows.txt").catch(() => null)');
+  check(record.info?.error === false && rows === "row\n", "Python: one import saves exactly one row across a dynamic dependency", [record, rows]);
+  // A module can itself raise a named import error even when the dependency exists.
+  const brokenSource = "print('load once')\nraise ModuleNotFoundError('initialization failed', name='bs4')";
+  await ev(`store.create("/lesson/broken.py", { content: ${J(brokenSource)} }).then(() => true)`);
+  const broken = await py("import broken");
+  check(broken.info?.error && broken.out.startsWith("load once\n[err]") && broken.out.includes("ModuleNotFoundError: initialization failed"), "Python: a failing loader is never replayed", broken);
+  const dynamic = await py("import importlib; importlib.import_module('yaml').safe_load('42')");
+  check(dynamic.disp[0] === "42", "Python: dynamic import loads a locked package", dynamic);
+  const latin = await py("from pathlib import Path\nPath('latin.py').write_bytes('# coding: latin-1\\ns = \"é\"'.encode('latin-1'))");
+  const encoded = await py("from latin import s; s");
+  check(!latin.info?.error && encoded.disp[0] === "'é'", "Python: workspace source encoding is respected", [latin, encoded]);
   const g = await py('repr = "summary"\nglobals = {}\n__sb_v = 1\n42'), g2 = await py("__sb_v + 1");
   check(J(g.disp) === J(["42"]) && J(g2.disp) === J(["2"]), "Python: the person's globals rebind repr, globals and __sb_v without breaking a run", [g, g2]);
   await py("del repr, globals");
@@ -136,10 +168,19 @@ window.ready = true;
   check(inline.out === "", "Python: plt.show() is quiet", inline);
   const warning = await py("import warnings\nwarnings.warn('keep this warning', UserWarning)");
   check(warning.out.includes("UserWarning: keep this warning"), "Python: unrelated UserWarnings still reach stderr", warning);
+  const similar = await py("import warnings; warnings.warn('FigureCanvasAgg is non-interactive but I still need this', UserWarning)");
+  check(similar.out.includes("UserWarning: FigureCanvasAgg is non-interactive but I still need this"), "Python: preserve a warning sharing the Agg prefix", similar);
   const auto = await py("%load_ext autoreload\n%reload_ext autoreload\n%autoreload 2\n%matplotlib\n17");
   check(J(auto.disp) === J(["17"]), "Python: autoreload magics and bare %matplotlib", auto);
   const help = await py("len?"), more = await py("len??");
   check([help, more].every((r) => r.out.includes("Signature: len(obj, /)") && r.out.includes("Return the number of items in a container.") && !r.info?.error), "Python: IPython help and detailed help", [help, more]);
+  const getter = await py("events=[]\nclass A:\n    @property\n    def value(self):\n        \"\"\"Inspect the value.\"\"\"\n        events.append(42)\n        return 42\na=A()\na.value?");
+  const events = await py("events");
+  check(getter.out.includes("Type: property") && getter.out.includes("Inspect the value.") && events.disp[0] === "[]", "Python: property help leaves the getter untouched", [getter, events]);
+  const privateHelp = await py("_helper=len\n_helper?", { cell: "help", mangle: true, above: [] });
+  check(privateHelp.out.includes("Return the number of items in a container.") && !privateHelp.info?.error, "Python: help resolves a cell-private name", privateHelp);
+  const notFound = await py("x_undefined?");
+  check(notFound.out === "Object `x_undefined` not found.\n" && notFound.info?.error === false, "Python: missing help target succeeds with a message", notFound);
   const unknown = await py("%made_up 3"), block = await py("%%made_up\npass");
   check([unknown, block].every((r) => r.info?.error && /magic %%?made_up isn't available in this runtime/.test(r.out)), "Python: unsupported magics name the magic", [unknown, block]);
   const shell = await py("ip = get_ipython()\nip.run_line_magic('matplotlib', 'inline')\nip.run_cell_magic('matplotlib', 'inline', 'answer = 42')\nip.user_ns is globals(), answer");
@@ -147,6 +188,8 @@ window.ready = true;
   await ev('window.prompts = []; window.confirm = (msg) => { prompts.push(msg); return false; }; true');
   const denied = await py("!pip install snowballstemmer"), deniedMagic = await py("%pip install snowballstemmer");
   check([denied, deniedMagic].every((r) => r.info?.error && /confirm the Python install/.test(r.out) && !r.out.includes("SyntaxError")) && await ev('requests.length === 0 && prompts.length === 2 && prompts.every(m => m.includes("unreviewed code") && m.includes("snowballstemmer"))'), "Python: pip needs explicit approval and warns", [denied, deniedMagic]);
+  const conditional = await py("if True:\n    !pip install snowballstemmer\nprint('done')");
+  check(conditional.info?.error && conditional.out.includes("confirm the Python install") && !conditional.out.includes("done") && await ev("prompts.length === 3 && requests.length === 0"), "Python: conditional pip waits for the existing consent decision", conditional);
   await ev("window.confirm = () => true; true");
   const allowed = await py("!pip install snowballstemmer==3.2.1\nimport snowballstemmer\nsnowballstemmer.stemmer('english').stemWord('playing')");
   check(J(allowed.disp) === J(["'play'"]) && !allowed.info?.error && await ev('requests.some(u => u.endsWith(".whl"))'), "Python: confirmed pip install through micropip", allowed);
@@ -167,6 +210,18 @@ window.ready = true;
   check((shim.out.match(/no JIT compilation/g) ?? []).length === 1, "Python: the numba shim says once, on import, that it doesn't compile", shim.out);
   const numbaAgain = await py("import numba\nfrom numba import njit\n@njit\ndef one(): return 1\none()");
   check(!numbaAgain.out.includes("no JIT compilation") && J(numbaAgain.disp) === J(["1"]), "Python: …and says nothing on a later import or call", numbaAgain);
+  const reload = await py("import numba, importlib\nimportlib.reload(numba)");
+  check(reload.info?.error === false && !reload.out.includes("no JIT compilation"), "Python: explicit reload does not repeat the numba notice", reload);
+  const half = await py("@vectorize(['float64(int64)'])\ndef half(x): return 0 if x == 0 else x/2\nhalf([0,1,2]).tolist()");
+  check(half.disp[0] === "[0.0, 0.5, 1.0]", "Python: vectorize honors the declared output even after an integer zero", half);
+  const empty = await py("import numpy as np\ny = half(np.array([], dtype=np.int64))\ny.dtype.name, y.tolist()");
+  check(empty.disp[0] === "('float64', [])", "Python: vectorize knows the dtype of an empty result", empty);
+  const cast = await py("@vectorize(['float64(float64)'])\ndef increment(x): return x + 1\nincrement(np.array([2**53 + 1], dtype=np.int64)).tolist()");
+  check(cast.disp[0] === "[9007199254740992.0]", "Python: vectorize casts inputs before calling the function", cast);
+  const unsafe = await py("half([1.5])");
+  check(unsafe.info?.error && unsafe.out.includes("TypeError:"), "Python: vectorize refuses unsafe input casts", unsafe);
+  const overload = await py("from numba import float64, int64\n@vectorize([float64(float64), int64(int64)])\ndef identity(x): return x\nidentity([1]).dtype.name, half(1).item()");
+  check(overload.disp[0] === "('float64', 0.5)", "Python: vectorize selects the first safe signature and handles scalars", overload);
   check(await ev('!requests.some(u => u.endsWith(".whl"))'), "Python: neither plotting wheel loads before import");
   await ev("window.corrupt = true");
   const corrupt = await py("import seaborn");
@@ -180,6 +235,9 @@ window.ready = true;
   check(input.info?.error && /RuntimeError: input\(\) is unavailable.*no stdin channel/.test(input.out), "Python: input explains the missing stdin channel", input);
   const np = await py("import numpy as np\nimport matplotlib.pyplot as plt\nplt.plot(np.arange(4))\nint(np.arange(4).sum())");
   check(J(np.disp) === J(["6", "PNG"]) && !np.info?.error, "Python: NumPy, and a matplotlib figure as PNG", np);
+  const imported = await py("from IPython import get_ipython; get_ipython().user_ns is globals()");
+  const afterImport = await py("%matplotlib inline");
+  check(imported.disp[0] === "True" && !afterImport.info?.error, "Python: imported shell accessor shares the cell namespace", [imported, afterImport]);
   await py("kept = 7");
   const loop = ev('(async () => { const a = exec("cpython", "n = 0\\nwhile True:\\n    n += 1"), b = exec("cpython", "print(\\"queued\\")"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return [await a, await b]; })()');
   const [l1, l2] = await loop;
@@ -189,6 +247,9 @@ window.ready = true;
   const fresh = await py("'kept' in globals()");
   check(typeof slp.stopped === "string" && J(fresh.disp) === J(["False"]), "Python: a run Stop can't interrupt (time.sleep) is restarted 2 s later, the runtime fresh", [slp, fresh]);
 
+  await ev('store.create("/lesson/pkg/__init__.py", { content: "import scipy.special as sp; count=sp.factorial(5)" }).then(() => true)');
+  const pkg = await py("import pkg; pkg.count");
+  check(["120.0", "np.float64(120.0)"].includes(pkg.disp[0]), "Python: preload a workspace package initializer dependency", pkg);
   // ---- R (GNU R)
   const r1 = await R('print(1)\ncat("two\\n")\nstop("three")');
   check(r1.info?.error === true && r1.out === "[1] 1\ntwo\n[err]Error: three\n", "R: output before an error kept, the error failing the run", r1);
