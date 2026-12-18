@@ -681,7 +681,7 @@ Each journal record goes once, retired by its echo or its refusal (C1). A refusa
 - The replay of $(\text{scanned}, W_1]$ uses C1's rule for what goes up (`wireOf`): an op applied from the server (`origin: "server"`), `dropVersions`, or an op with no `after` (no identity yet) is passed over. The watermark still moves past it, as a scan page does.
 - Every eligible local intent is kept: a create, write, rename, move, remove or restore, from its `after`; a forget, discard or emptied Trash, as `gone` (its `after: null` tombstone).
 - So an identity changed only by the server since `scanned` gets no journal record, and its confirmed state stands. An identity with a local intent gets its local state as of that intent, ordered after the server's ops by the seq its reissued record receives (the reducer's "later wins"), as any queued op is.
-- Named test (the correctness review's trace, from the executable evidence in sagebrush-pr65-69ad3af2-delta-the correctness review.md):
+- Named test (the correctness review's trace, from the executable evidence for CORR-PR65-A4 on PR #65 at 69ad3af2):
   - scanned is 10; a remote rename /a to /b of Y is applied locally as seq 11, origin server;
   - the newer staging log has Y at /c;
   - $W_0 = 10$, $W_1 = 11$.

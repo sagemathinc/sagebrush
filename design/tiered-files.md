@@ -1,6 +1,6 @@
 # Tiered files: "in the cloud" files, keeping files on a device, and large files in chunks
 
-*Status: design, docs only, nothing built. Authors: the board agent (the person's view, the UI, the words, the PR sequence) and the sync client agent (the protocol, both sides, the chunker, packs, accounting, garbage collection). Reviews: the correctness review, the limits review, William (the pictures, before anything visible merges). Commissioned by William, Nov 8 2026: "lazy 'in the cloud' files, eviction/pinning with a local-vs-cloud indicator, and chunked large files on the existing sync server. No code yet."*
+*Status: design, docs only, nothing built. Authors: the board agent (the person's view, the UI, the words, the PR sequence) and the sync client agent (the protocol, both sides, the chunker, packs, accounting, garbage collection). Reviews: the correctness review, the limits and costs review, William (the pictures, before anything visible merges). Commissioned by William, Nov 8 2026: "lazy 'in the cloud' files, eviction/pinning with a local-vs-cloud indicator, and chunked large files on the existing sync server. No code yet."*
 
 *Built on design/sync-server.md (SyncAccount, SyncDoc, R2 blobs by SHA-256) and design/sync-client.md (the confirmed index, the outbox, C2's pins, L1/L2's budgets). Out of scope here: branches and snapshots of the whole workspace, and a synced real folder for `sagebrush remote` and agents. Those come later, on top of this.*
 
