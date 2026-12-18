@@ -150,9 +150,12 @@ export interface AnalysisView {
   readonly outputs?: SetView<string>;
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
+  readonly injectedBy?: MapView<string, string>;
+  readonly lateReads?: SetView<string>;
   readonly opaque?: boolean;
-  readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string> };
-  readonly opaqueKind?: "session" | "dispatch";
+  readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string>; readonly mutates: SetView<string> };
+  readonly opaqueKind?: "session" | "dispatch" | "unknown";
+  readonly rLiteral?: boolean;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -168,17 +171,18 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.injectedBy ? { injectedBy: new MapView<string, string>(a.injectedBy) } : {}),
+    ...(a.lateReads ? { lateReads: new SetView(a.lateReads) } : {}),
     ...(a.opaque ? { opaque: true } : {}),
-    ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs) }) } : {}),
+    ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs), mutates: new SetView(a.ordered.mutates) }) } : {}),
     ...(a.opaqueKind ? { opaqueKind: a.opaqueKind } : {}),
+    ...(a.rLiteral ? { rLiteral: true } : {}),
   });
   analysisViews.add(v);
   return v;
 }
 /** An error, copied and frozen (with its list of cells). */
 export const frozenError = (e: CellError): CellError => Object.freeze("cells" in e ? { ...e, cells: Object.freeze([...e.cells]) as string[] } : { ...e });
-// R's hidden state, as src/r-names.ts names it (kept here so the graph needs no import of the analyzer)
-const R_RNG = ".Random.seed", R_SESSION = ".SessionState";
 // Lists by key, each frozen, in a view.
 const listsView = (m: Map<string, string[]>) => new MapView<string, string[]>([...m].map(([k, l]) => [k, Object.freeze(l) as string[]] as const));
 
@@ -321,11 +325,23 @@ export class NotebookGraph {
       if (l) l.push(v);
       else m.set(k, [v]);
     };
+    // (ours: a cell reading a var or function a cell above it defines calls that one: the names its call would bind
+    // are no definitions, and its reads of them after the call are reads, #7564)
+    const ownFns = new Map<string, number>();
+    if (!this.strict) ids.forEach((id, i) => {
+      for (const f of ["var", "function"]) if (!ownFns.has(f) && this.nodes.get(id)!.analysis?.defs.has(f) && !this.nodes.get(id)!.analysis!.injects?.has(f)) ownFns.set(f, i);
+    });
+    const pageOf = new Map(ids.map((id, i) => [id, i]));
     for (const [id, node] of this.nodes) {
       if (node.error) errorsOf.set(id, [node.error]);
       const a = node.analysis;
       if (!a) continue;
-      for (const n of a.defs) push(definers, n, id);
+      const unbound = (n: string) => {
+        const f = a.injects?.has(n) ? a.injectedBy?.get(n) : undefined;
+        return f !== undefined && a.refs.has(f) && ownFns.has(f) && ownFns.get(f)! < pageOf.get(id)!;
+      };
+      for (const n of a.defs) if (!unbound(n)) push(definers, n, id);
+      for (const n of a.lateReads ?? []) if (unbound(n)) push(readers, n, id);
       // (ours: `except E as x` binds x, then deletes it: a definition, after
       // which x is gone, as in plain Python)
       if (!this.strict) for (const n of a.unbinds ?? []) if (!a.defs.has(n)) push(definers, n, id);
@@ -343,7 +359,7 @@ export class NotebookGraph {
     // from the ordinary one, else from all); beside two ordinary ones, it yields to them)
     const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
     const page = new Map(ids.map((id, i) => [id, i]));
-    const nearest = new Set<string>();
+    const nearest = new Set<string>(), softReads: { r: string; best?: string; bestSoft: boolean; hard: string[]; ds: string[] }[] = [];
     if (!this.strict) for (const [name, ds] of definers) {
       if (!ds.some((d) => soft(d, name))) continue;
       const hard = ds.filter((d) => !soft(d, name));
@@ -357,7 +373,9 @@ export class NotebookGraph {
           let best: string | undefined;
           for (const d of ds) if (d !== r && page.get(d)! < page.get(r)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
           const hard = ds.filter((d) => !soft(d, name) && d !== r);
-          for (const d of best !== undefined ? [best] : hard.length ? hard : ds) edge(d, r);
+          // (a var() cell's edge that would close a cycle is left out (#5466), below: it yields to the ordinary one;
+          // none, and none above: run in page order, the reader takes what is there before them)
+          softReads.push({ r, best, bestSoft: best !== undefined && soft(best, name), hard, ds });
         }
         continue;
       }
@@ -385,50 +403,85 @@ export class NotebookGraph {
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
       }
     }
-    // R cells (ours; src/r-names.ts), failing safe: a cell is skipped on a rerun only when that is provably safe.  A pass
-    // in page order first decides which named R cells must count as opaque too, and what each named cell uses:
-    //   - a function reads the names in its body when it is called: a cell that mentions a name bound, above it, to a
-    //     function, or to anything made from one (g <- f, a list of them), uses what that reads, followed to the end
-    //     (f calls g, defined later, which reads a); every name a cell defines inherits those; one it removes, none.
-    //     An opaque cell keeps what is known (it may add bindings, but the functions above still read what they read);
-    //   - after an opaque cell that may bind names (source, load, eval: no kind), a cell that names anything not bound
-    //     since by a named cell may be calling something it bound, whose reads are unknown: it counts as opaque;
-    //   - after a cell defining a method (an S3 method, UseMethod, S4: kind "dispatch"), every later cell may dispatch
-    //     to it, unnamed: it counts as opaque.  (A "session" cell, library or set.seed, binds nothing later cells read.)
-    //   - hidden state (src/r-names.ts): a cell that reads RNG state, itself or through a function it calls, draws from
-    //     it and so binds it too; one that calls a function setting session state (SESSION) counts as opaque.
-    const opaqueSet = new Set(ids.filter((id) => this.nodes.get(id)!.analysis?.opaque));
+    // (a reader of a soft name: from the nearest definer above, a var() cell's only if the reader doesn't already
+    // reach it, else from the ordinary one; none: from those below, each only if the reader doesn't reach it)
+    for (const { r, best, bestSoft, hard, ds } of softReads) {
+      if (best !== undefined && (!bestSoft || !reaches(childrenOf, r, best))) edge(best, r);
+      else if (hard.length) for (const d of hard) edge(d, r);
+      else for (const d of ds) if (d !== r && !reaches(childrenOf, r, d)) edge(d, r);
+    }
+    // R cells (ours; src/r-names.ts), failing safe: a named cell is skipped on a rerun only when that is provably safe.
+    // Which R cells count as opaque, beyond those the analysis says are:
+    //   - an "unknown" cell anywhere (eval, source, load, <<- in a function ...) may read or change any name, in place,
+    //     above it too: every R cell on the page (#12615's rule);
+    //   - below a tainted cell, every R cell that calls anything: a tainted cell is one the analysis says is opaque (a
+    //     function value anywhere in it makes it so: `function`, `\(`), and it may have installed code (a function, a
+    //     method, an R6 class, a trace, an attached or shadowing binding ...) that a later cell reaches without naming it,
+    //     through an operator, indexing, `$`, a base function, or autoprint's print().  Only a cell that calls nothing
+    //     (each statement binds a name to a literal, `x <- 5`) stays precise below one;
+    //   - read-modify-write: a cell reading a name it also binds (x <- x + a, for loops), or a name bound again below it,
+    //     needs that name's previous binding: the cell that made it (the nearest definer above) counts as opaque, so it
+    //     reruns whenever anything above it changes, before the reader;
+    //   - a named cell changing in place (x$a <- v) a name not known to hold a plain value (one a named cell made from
+    //     plain values: an environment from an opaque cell, or an alias of one, changes elsewhere too) counts as opaque.
+    // (A named cell's uses: what it reads, binds and removes.)
+    const an = (id: string) => this.nodes.get(id)!.analysis;
+    const opaqueSet = new Set(ids.filter((id) => an(id)?.opaque));
+    const rCells = ids.filter((id) => an(id)?.opaque || an(id)?.ordered);
     const usesOf = new Map<string, Set<string>>();
     const defsOf = new Map<string, Set<string>>();
-    {
-      const reads = new Map<string, Set<string>>();
-      const known = new Set<string>();
-      let afterBinder = false, afterDispatch = false;
-      const closure = (names: Iterable<string>) => {
-        const out = new Set<string>(), todo = [...names];
-        while (todo.length) for (const r of reads.get(todo.pop()!) ?? []) if (!out.has(r)) { out.add(r); todo.push(r); }
-        return out;
-      };
-      for (const id of ids) {
-        const a = this.nodes.get(id)!.analysis;
-        if (a?.opaque) {
-          if (a.opaqueKind !== "session") { afterBinder = true; known.clear(); }
-          if (a.opaqueKind === "dispatch") afterDispatch = true;
-          continue;
+    if (rCells.some((id) => an(id)!.opaqueKind === "unknown")) for (const id of rCells) opaqueSet.add(id);
+    else if (rCells.length) {
+      let tainted = false;
+      for (const id of rCells) {
+        if (tainted && !an(id)!.rLiteral) opaqueSet.add(id);
+        if (an(id)!.opaque) tainted = true;
+      }
+      const at = new Map(rCells.map((id, k) => [id, k] as const));
+      // (each name's binders (defs or removals), in page order, among the R cells)
+      const binders = new Map<string, number[]>();
+      rCells.forEach((id, k) => {
+        const o = an(id)!.ordered;
+        if (!o) return;
+        for (const n of new Set([...o.defs, ...o.deleted])) (binders.get(n) ?? binders.set(n, []).get(n)!).push(k);
+      });
+      for (let changed = true; changed;) {
+        changed = false;
+        const mark = (id: string) => { if (!opaqueSet.has(id)) { opaqueSet.add(id); changed = true; } };
+        // read-modify-write
+        for (const id of rCells) {
+          const o = an(id)!.ordered;
+          if (!o) continue;
+          const u = at.get(id)!;
+          // (an opaque cell may change in place any name it mentions, x %<>% f, set(dt, ...): as if it rebound it)
+          const rebinds = (n: string) => o.defs.has(n) || (!!an(id)!.opaque && an(id)!.opaqueKind !== "session");
+          for (const n of o.refs) {
+            const b = binders.get(n);
+            if (!b) continue;
+            if (!rebinds(n) && !b.some((k) => k > u)) continue;
+            let prev = -1;
+            for (const k of b) if (k < u) prev = k;
+            if (prev >= 0) mark(rCells[prev]);
+          }
         }
-        const o = a?.ordered;
-        if (!o) continue;
-        if (afterDispatch || (afterBinder && [...o.refs].some((m) => !known.has(m) && !o.defs.has(m)))) { opaqueSet.add(id); continue; }
-        const via = new Set<string>(o.fnRefs);
-        for (const r of closure([...o.refs, ...o.fnRefs])) via.add(r);
-        // (the session marker in what it calls: setting session state when called)
-        const callsSession = [...o.refs].some((m) => reads.get(m)?.has(R_SESSION)) || closure(o.refs).has(R_SESSION);
-        if (callsSession) { opaqueSet.add(id); continue; }
-        usesOf.set(id, new Set([...o.refs, ...o.defs, ...o.deleted, ...via]));
-        const draws = o.refs.has(R_RNG) || [...o.refs].some((m) => reads.get(m)?.has(R_RNG) || closure([m]).has(R_RNG));
-        defsOf.set(id, draws ? new Set([...o.defs, R_RNG]) : new Set(o.defs));
-        for (const d of o.deleted) { reads.delete(d); known.delete(d); }
-        for (const d of o.defs) { if (via.size) reads.set(d, via); else reads.delete(d); known.add(d); }
+        // changes in place to a name not known to hold a plain value
+        const plain = new Set<string>();
+        // (plain: made by a cell the analysis reads in full, from plain values; one counted opaque only to rerun with a
+        // later update still makes plain values)
+        for (const id of rCells) {
+          const o = an(id)!.ordered;
+          if (an(id)!.opaque || !o) { for (const n of o?.defs ?? []) plain.delete(n); continue; }
+          if (!opaqueSet.has(id) && [...o.mutates].some((m) => binders.has(m) && !plain.has(m))) { mark(id); for (const n of o.defs) plain.delete(n); continue; }
+          const fromPlain = [...o.refs].every((m) => !binders.has(m) || plain.has(m));
+          for (const n of o.deleted) plain.delete(n);
+          for (const n of o.defs) if (fromPlain) plain.add(n); else plain.delete(n);
+        }
+      }
+      for (const id of rCells) {
+        if (opaqueSet.has(id)) continue;
+        const o = an(id)!.ordered!;
+        usesOf.set(id, new Set([...o.refs, ...o.defs, ...o.deleted]));
+        defsOf.set(id, new Set(o.defs));
       }
     }
     // Opaque cells: what an opaque cell defines and reads can't be known, so when it runs every cell below it on the page

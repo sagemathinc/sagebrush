@@ -22,6 +22,7 @@ case("feature-names.dtype", lambda: Fits().fit(pd.DataFrame({"a": [1.0], "bc": [
 case("missing.svm", lambda: __import__("sklearn.svm", fromlist=["SVC"]).SVC)
 case("missing.utils", lambda: __import__("sklearn.utils", fromlist=["compute_class_weight"]).compute_class_weight)
 case("missing.unknown", lambda: __import__("sklearn.utils", fromlist=["no_such_name"]).no_such_name)
+case("missing.fetch", lambda: __import__("sklearn.datasets", fromlist=["fetch_openml"]).fetch_openml)
 case("missing.experimental", lambda: __import__("sklearn.experimental", fromlist=["enable_iterative_imputer"]).enable_iterative_imputer)
 
 # (step 3b: what the dummy estimators, the scaler and pipelines refuse)
@@ -59,6 +60,37 @@ case("onehot.infrequent", lambda: OneHotEncoder(min_frequency=2, sparse_output=F
 case("onehot.inverse-transform", lambda: OneHotEncoder(sparse_output=False).fit([["a"], ["b"]]).inverse_transform([[1.0, 0.0]]))
 case("onehot.structured-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=np.dtype([("a", "f8")])).fit([["a"], ["b"]]).transform([["a"]]))
 case("onehot.string-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=str).fit([["a"], ["b"]]).transform([["a"]]))
+
+# (copies and views of pandas input: a copy=False transform changes a DataFrame of one float dtype, as scikit-learn's,
+# but the array it returns is the frame's values written back, not a view of the frame: a later write to it stays
+# there. The repeated-label error is narwhals' DuplicateError by name and message, defined in sklearn.utils.validation)
+def frame_alias():
+    X = pd.DataFrame({"a": [1.0, 3.0]})
+    Y = StandardScaler(copy=False).fit_transform(X)
+    Y[0, 0] = 7.0
+    return X["a"].tolist()
+
+
+case("copy-false.frame-alias", frame_alias)
+
+
+def duplicate_module():
+    try:
+        check_array(pd.DataFrame([[1.0, 2.0]], columns=["a", "a"]))
+    except ValueError as e:
+        return type(e).__module__
+
+
+case("duplicate-columns.module", duplicate_module)
+
+
+def transform_output_pandas():
+    with sklearn.config_context(transform_output="pandas"):
+        return StandardScaler().fit_transform([[1.0], [3.0]])
+
+
+case("transform_output.pandas", transform_output_pandas)
+
 
 # (DecisionTreeRegressor: what is outside the subset, and the tree classes not ported yet)
 from sklearn.tree import DecisionTreeRegressor

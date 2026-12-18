@@ -311,7 +311,7 @@ const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
 // (a call that outlives the tests' 1 s pin (SYNC_TEST_PIN_MS), as one can under load, is refused "busy: this call
 // expired; send again" before anything is stored; as that answer asks, it is sent again, at most 5 times, and any other
 // answer is the answer.  The 4924 clear's loop does the same.  The pin itself stays 1 s, so expiry is still tested)
-const callExpired = (r) => r?.t === "error" && r.code === "busy" && /this call expired; send again/.test(r.detail?.message ?? "");
+const callExpired = (r) => r?.t === "error" && r.code === "busy" && r.detail?.message === "this call expired; send again";
 async function resendExpired(send, tries = 5) {
   let r;
   for (let i = 0; i < tries; i++) {
@@ -357,6 +357,11 @@ async function recountOf(d) {
   // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
+  // (#6156: nor that refusal with more text around it)
+  for (const m of ["this call expired; send again after reconnecting", "note: this call expired; send again"]) {
+    const e = script([{ t: "error", code: "busy", detail: { message: m } }, { t: "ack" }]);
+    ok((await resendExpired(e.send))?.code === "busy" && e.sent() === 1, `resendExpired: "${m}" is not that refusal word for word: the answer, sent once (${e.sent()})`);
+  }
   // (#6515: sharedResends' budget is shared: a claim and three clears answered expired every time make 4 + 2 sends, not 30)
   const FWD = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
   for (const always of [EXP, FWD]) {
@@ -1151,12 +1156,20 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const s = await socket(sa);
   await hello(s, dev1);
   ok((await s.ask(batch(docE, 1, [[1, pid(1, "clientSEEE"), [], "seed"]])))?.t === "ack", "(#5986: the document made)");
+  const [c0, r0] = await Promise.all([d.testCounts(), recountOf(d)]);
   await d.hold({ name: `claim:${E1}` });
   const n0 = s.claims.length;
   const b1P = s.ask(batch(docE, 1, [[1, pid(2, E1), [], "one"]]), { wait: 30_000 });
   await until(async () => (await d.testWaiting()).includes(`claim:${E1}`));
   await new Promise((r) => setTimeout(r, 1100));
+  // (#6511: the claim sent again is held too, so the document is read between the refusal and it: a refused claim
+  // that committed its row anyway, and was answered "send again" after, would leave clientEXP1's row here)
+  await d.hold({ name: `claim:${E1}` });
+  await d.open({ name: `claim:${E1}`, waiting: true });
+  await until(async () => s.claims.length > n0 && (await d.testWaiting()).includes(`claim:${E1}`));
+  const [c1, r1] = await Promise.all([d.testCounts(), recountOf(d)]);
   await d.open({ name: `claim:${E1}` });
+  ok(c1?.clients === c0?.clients && c1?.batches === c0?.batches && r1.total === r0.total && r1.do_bytes === r0.do_bytes, "#5986 (#6511): the refused claim left the document as it was, no clientEXP1 row and the same totals, until it was sent again: " + JSON.stringify({ c0, c1, r0, r1 }));
   const b1 = await b1P;
   const cl = s.claims.slice(n0);
   ok(cl.length === 2 && cl[0].answer?.t === "error" && cl[0].answer.code === "busy" && cl[0].answer.detail?.message === "this call expired; send again", "#5986: the claim held past its pin is refused, 'this call expired; send again': " + JSON.stringify(cl.map((c) => c.answer)));
@@ -1164,6 +1177,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(b1?.t === "ack" && b1.batch?.new === 1, "#5986: batch 1 stored after the claim was sent again: " + JSON.stringify(b1));
   const b2 = await s.ask(batch(docE, 1, [[2, pid(3, E1), [pid(2, E1)], "two"]]), { wait: 30_000 });
   ok(b2?.t === "ack" && b2.batch?.new === 1 && s.claims.length === n0 + 2, "#5986: batch 2 stored, no gap, no claim again: " + JSON.stringify(b2));
+  ok((await d.testCounts())?.clients === c0?.clients + 1, "#5986 (#6511): the claim sent again made clientEXP1's row (the reading above sees one)");
   s.ws.close();
 }
 
