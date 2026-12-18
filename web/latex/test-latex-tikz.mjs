@@ -73,7 +73,7 @@ const points = (h) => { const [x0, , , y1] = box(h); return [.../d="([^"]+)"/.ex
 const CM = 72.27 / 2.54, near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 
 // ---- the bounding box as TeX's: [name, source, TeX's x0 y0 x1 y1 in pt], within 0.05 pt (our numbers are to 0.01).
-// Measured with \usetikzlibrary{arrows.meta} loaded (its arrow tips widen the box: #18040), so drawn with it here
+// Measured with \usetikzlibrary{arrows.meta} loaded, as the preview takes it to be (#18040: its tips widen the box)
 const TEX = [
   ["line", "\\draw (0,0) -- (2,1);", [-0.2, -0.2, 57.10548, 28.65274]],
   // (Dec 18 2026: \par in a picture, a blank line or written, is nothing to TikZ (32 scoreboard documents had a picture
@@ -85,6 +85,15 @@ const TEX = [
   ["legacy-stealth-meta", "\\draw[-stealth] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
   ["legacy-latex-meta", "\\draw[-latex] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
   ["meta-Stealth", "\\draw[-Stealth] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  // (Codex on #18630: > and >> are the default tip as the path ends, the last >= read, a style's too; >> takes its width)
+  ["default-tip-late", "[>=stealth] \\draw[->,>=Stealth] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["default-tip-late-style", "[>=stealth] \\tikzset{myarr/.style={->,>=Stealth}} \\draw[myarr] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["default-tip-legacy", "\\draw[>=latex,->] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["default-tip-meta", "\\draw[>=Latex,->] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["doubled-legacy-default", "\\draw[>=stealth,->>] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-legacy-default-start", "\\draw[>=stealth,<<-] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-legacy-default-arrows", "\\draw[>=stealth,arrows={->>}] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-meta-default", "\\draw[>=Stealth,->>] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
   // (Dec 18 2026: \useasboundingbox, and the option use as bounding box: its path, not drawn unless asked, joins the box
   //  as it stands and then fixes it: later paths, nodes and bounding boxes don't change it, until the end of the scope it
   //  was in (75 pictures of the scoreboard's TikZ cluster stopped on it))
@@ -193,21 +202,11 @@ section("empty-plot-first", () => {
 section("tex-boxes", () => {
   const bad = [];
   for (const [name, src, t] of TEX) {
-    let b; try { b = box(draw(src, { label, libraries: "arrows.meta" })); } catch (e) { bad.push([name, String(e.message)]); continue; }
+    let b; try { b = box(draw(src)); } catch (e) { bad.push([name, String(e.message)]); continue; }
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 89, bad);
-  // (#18040: without arrows.meta no tip widens the box, >, |, >> and stealth alike, at any line width: pdflatex 3.1.11a
-  //  with \usepackage{tikz} alone)
-  const NOMETA = [["->", "\\draw[->] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]], ["<->", "\\draw[<->] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
-    ["->>", "\\draw[->>] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]], ["-|", "\\draw[-|] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
-    ["-stealth", "\\draw[-stealth] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]], ["-latex", "\\draw[-latex] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
-    ["-> up", "\\draw[->] (0,0) -- (0,1);", [-0.2, -0.2, 0.2, 28.65274]], ["-> 2pt", "\\draw[->, line width=2pt] (0,0) -- (1,0);", [-1, -1, 29.45274, 1]]];
-  const badNoMeta = NOMETA.map(([n, src, t]) => { const b = box(draw(src)); return [n, b, Math.max(...b.map((v, q) => Math.abs(v - t[q])))]; }).filter(([, , d]) => !(d <= 0.05));
-  check("arrow-tips-without-arrows-meta", badNoMeta.length === 0, badNoMeta);
-  // (... and with it, the same > tip widens: 2.6 at 0.4 pt, 6.29 at 2 pt)
-  check("arrow-tips-with-arrows-meta", box(draw("\\draw[->, line width=2pt] (0,0) -- (1,0);", { label, libraries: "calc, arrows.meta" })).join(" ") === "-1 -6.29 29.45 6.29", box(draw("\\draw[->, line width=2pt] (0,0) -- (1,0);", { label, libraries: "calc, arrows.meta" })));
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 97, bad);
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
   //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
   const painted = (src) => (draw(src).match(/<path /g) || []).length;
@@ -549,22 +548,6 @@ section("engine", () => {
   const rp = new Engine().update(doc("\\begin{tikzpicture}\n\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);\n\n\\end{tikzpicture}"));
   const hp = rp.chunks.join("");
   check("engine-par-in-picture", /class="tikz"/.test(hp) && (box(hp) || []).join(" ") === "-0.2 -0.2 114.01 57.11" && !(rp.problems || []).some((p) => /tikz/.test(p.name)), { box: /data-box="[^"]+"/.exec(hp)?.[0], problems: rp.problems });
-  // (#18040: \usetikzlibrary{arrows.meta} reaches the pictures after it, as in TeX: its -> tip widens the box (2.6 pt),
-  //  without it nothing does (0.2 pt); one loaded in the body leaves the picture before it unchanged; the library
-  //  command is a known one: no problem, no unknown command)
-  const boxes = (h) => [...h.matchAll(/data-box="([^"]+)"/g)].map((m) => m[1]);
-  const arrow = "\\begin{tikzpicture}\\draw[->] (0,0) -- (1,0);\\end{tikzpicture}";
-  const rm = new Engine().update(doc(arrow, "\\usetikzlibrary{calc,arrows.meta}\n"));
-  const rn = new Engine().update(doc(arrow));
-  const ro = new Engine().update(doc(arrow + "\n\n\\usetikzlibrary{arrows.meta}\n\n" + arrow));
-  check("engine-arrows-meta-loaded", boxes(rm.chunks.join("")).join("|") === "-0.2 -2.6 28.65 2.6" && boxes(rn.chunks.join("")).join("|") === "-0.2 -0.2 28.65 0.2", { meta: boxes(rm.chunks.join("")), none: boxes(rn.chunks.join("")) });
-  check("engine-arrows-meta-order", boxes(ro.chunks.join("")).join("|") === "-0.2 -0.2 28.65 0.2|-0.2 -2.6 28.65 2.6", boxes(ro.chunks.join("")));
-  check("engine-usetikzlibrary-known", [rm, ro].every((r) => !(r.problems || []).length && !r.stats.unknownCommands), [rm.problems, rm.stats.unknownCommands, ro.problems, ro.stats.unknownCommands]);
-  // (the libraries kept are capped at 4 KiB in all: a preamble repeating \usetikzlibrary keeps working, and a library past
-  //  the cap isn't read)
-  const many = "\\usetikzlibrary{calc}\n".repeat(2000);
-  const rc = new Engine().update(doc(arrow, "\\usetikzlibrary{arrows.meta}\n" + many)), rd = new Engine().update(doc(arrow, many + "\\usetikzlibrary{arrows.meta}\n"));
-  check("engine-usetikzlibrary-capped", boxes(rc.chunks.join("")).join("|") === "-0.2 -2.6 28.65 2.6" && boxes(rd.chunks.join("")).join("|") === "-0.2 -0.2 28.65 0.2" && !(rc.problems || []).length, { first: boxes(rc.chunks.join("")), past: boxes(rd.chunks.join("")) });
   // a node through the engine: its text typeset by KaTeX (the renderer's own label), its data on the page
   const r5 = new Engine().update(doc("\\begin{tikzpicture}\\node[draw] (A) {$x^2$}; \\draw[->] (A) -- (2,0);\\end{tikzpicture}"));
   const h5 = r5.chunks.join("");

@@ -190,8 +190,9 @@ export const LATEX_LAZY_CAPS = {
   //  19,359 measured + 64)
   //  51,032 / 19,406: Dec 18, \par skipped in a picture (50,968 / 19,342 as CI's web-artifacts measures it + 64)
   //  51,514 / 19,602: Dec 18, use as bounding box (51,450 / 19,538 as CI's web-artifacts measures it + 64)
-  //  51,810 / 19,746: Dec 18, arrows.meta's tips widen the box, legacy ones don't (#18040; 51,746 / 19,682 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 51810, gzip: 19746 },
+  //  51,723 / 19,696: Dec 18, legacy arrow tips never widen the box, the default tip read as the path is drawn
+  //  (#18040; 51,659 / ~19,632 + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 51723, gzip: 19696 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

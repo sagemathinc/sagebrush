@@ -204,11 +204,10 @@ function parseCss(css) {
 
 // arrow tips TikZ names: ">" (to), "<", "|", ">>", "Stealth", "Latex", "to", "latex", "stealth"
 const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to2", "<<": "to2", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "latex" };
-// (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: only arrows.meta's. Stealth, Latex and
-//  Triangle are always its; >, <, >>, << and | are its once \usetikzlibrary{arrows.meta} is loaded, before that the
-//  legacy ones; to, stealth and latex are always the legacy ones. A legacy tip adds nothing to the box, nor does any
-//  tip along the line)
-const META_TIPS = new Set(["Stealth", "Latex", "Triangle"]), META_IF_LOADED = new Set([">", "<", ">>", "<<", "|"]);
+// (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,
+//  and |, the default > and >> once arrows.meta is loaded, which the preview takes it to be), never the legacy ones (to,
+//  stealth, latex). > and >> are the default tip (>=), single or doubled, read when the path is drawn, as TikZ reads it)
+const LEGACY_TIPS = new Set(["to", "stealth", "latex"]);
 // an arrow spec "a-b": its tips' names, each "" or one of TIPS, or null when it isn't one
 function arrowSpec(o) {
   const m = /^([^-]*?)-([^-]*)$/.exec(o.replace(/\{([A-Za-z]+)(\[[^\]]*\])?\}/g, "$1"));
@@ -233,8 +232,6 @@ const rot = (deg) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Mat
 class Picture {
   constructor(R, opts) {
     this.R = R; this.opts = opts || {};
-    // (\usetikzlibrary{arrows.meta} loaded before this picture: render.mjs passes the libraries named so far)
-    this.meta = /(?:^|,)\s*arrows\.meta\s*(?:,|$)/.test(String(this.opts.libraries || ""));
     this.styles = new Map();          // name -> option text (.style)
     this.named = new Map();           // coordinate name -> canvas point
     this.paths = [];                  // drawn paths: {d: [[cmd, pts...]], st}
@@ -317,7 +314,7 @@ class Picture {
       if (Object.hasOwn(PLACES, key)) { this.place(st, key, null); return; }
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
       const a = arrowSpec(key);
-      if (a) { st.arrows = this.arrows(a, st); return; }
+      if (a) { st.arrows = this.arrows(a); return; }
       const c = colorRgb(key, this.R.colors);
       if (c) { st.color = c; return; }
       fail("an option the preview doesn't draw: " + key);
@@ -382,8 +379,8 @@ class Picture {
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
       case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(dim(PT_PER_CM)); st.step = [v, v]; } return; }
-      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; st.defaultWide = this.wide(t); return; }
-      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = this.arrows(a, st); return; }
+      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultName = t; return; }
+      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = this.arrows(a); return; }
       default:
         fail("an option the preview doesn't draw: " + key);
     }
@@ -1022,7 +1019,8 @@ class Picture {
     }
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
-    if (st.doDraw) for (const [tip, wide, at] of [[st.arrows.end, st.arrows.endWide, endTangent(segs, false)], [st.arrows.start, st.arrows.startWide, endTangent(segs, true)]]) {
+    if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
+      const [tip, wide] = this.tipOf(name, st);
       if (!tip || !wide || !at) continue;
       const E = apply(m, at[0]), B = apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
       if (!(len > 0)) continue;
@@ -1033,13 +1031,18 @@ class Picture {
     if (!st.bb?.frozen) this.addBox(bx);
     if (st.doDraw || st.doFill) this.paths.push({ d, st });
   }
-  // whether a tip by this name widens the box (META_TIPS above)
-  wide(name) { return META_TIPS.has(name) || (this.meta && META_IF_LOADED.has(name)); }
-  // an arrow spec's tips: each end's shape (> and < the default tip, >= its option) and whether it widens the box
-  arrows(a, st) {
-    const one = (n) => (n === "" ? [null, false] : n === ">" || n === "<" ? [st.defaultTip, st.defaultWide ?? this.meta] : [TIPS[n], this.wide(n)]);
-    const [start, startWide] = one(a.start), [end, endWide] = one(a.end);
-    return { start, end, startWide, endWide };
+  // an arrow spec's tips, kept by name until the path is drawn (the default tip, >=, is the path's last one, Codex on
+  //  #18630): its {start, end}, each a name or ""
+  arrows(a) { return { start: a.start || null, end: a.end || null }; }
+  // a tip's name at draw time: [its shape, whether it widens the box]. > and < are the default tip (>=, "to" unless set),
+  //  >> and << it doubled (its width, to2's shape when it's to)
+  tipOf(name, st) {
+    if (!name) return [null, false];
+    // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
+    const def = st.defaultName;
+    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true] : this.tipOf(def, { ...st, defaultName: null });
+    if (name === ">>" || name === "<<") { const [shape, wide] = this.tipOf(">", st); return [shape === "to" ? "to2" : shape, wide]; }
+    return [TIPS[name], !LEGACY_TIPS.has(name)];
   }
   marker(tip, color, lw) {
     const key = tip + "|" + color + "|" + fmtNum(lw);
@@ -1065,8 +1068,9 @@ class Picture {
         if (st.dash) a += ' stroke-dasharray="' + st.dash.map((v) => fmtNum(v === "lw" ? Math.max(st.lw, 0.01) : v)).join(" ") + '"';
         if (st.cap) a += ' stroke-linecap="' + st.cap + '"';
         if (st.join) a += ' stroke-linejoin="' + st.join + '"';
-        if (st.arrows.end) a += ' marker-end="url(#' + this.marker(st.arrows.end, stroke, st.lw) + ')"';
-        if (st.arrows.start) a += ' marker-start="url(#' + this.marker(st.arrows.start, stroke, st.lw) + ')"';
+        const endTip = this.tipOf(st.arrows.end, st)[0], startTip = this.tipOf(st.arrows.start, st)[0];
+        if (endTip) a += ' marker-end="url(#' + this.marker(endTip, stroke, st.lw) + ')"';
+        if (startTip) a += ' marker-start="url(#' + this.marker(startTip, stroke, st.lw) + ')"';
       }
       const dop = st.dop ?? st.op, fop = st.fop ?? st.op;
       if (dop < 1 && st.doDraw) a += ' stroke-opacity="' + fmtNum(dop) + '"';
