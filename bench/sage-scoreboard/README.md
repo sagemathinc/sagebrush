@@ -58,6 +58,7 @@ recorded under its ruling below.
 | `GF(5)(3)^GF(5)(3)` (sage-issues 38403); `GF(7)(2)^GF(5)(2)` (sage-issues 15709, Sage: 4) | `2` | `TypeError` (use an integer exponent: `a^ZZ(e)` or `a^e.lift()`) | when the base is in Z/nZ or a finite field, an exponent from Z/nZ or a finite field has no integer value: powers repeat with the multiplicative order, not with n (in GF(5), 2^3 = 3 but 2^8 = 1) | `lib/_sage_ff.py` doctest, `sage-tests/test_pcimc_quickwins3` S10 |
 | `2^GF(5)(3)`, `prod(c^x for c, x in zip(cs, v))` with v over GF(2) | `8` | `8` (as Sage) | an integer, rational or real base keeps Sage's lift to the canonical representative: the result lives outside Z/nZ and the idiom (products over a GF(2) kernel vector) has only this reading | `sage-tests/test_pcimc_quickwins3` S01-S09, S11, S26-S29 |
 | `primes(start=25)` (sage-issues 31544) | `2, 3, 5, 7, 11, ...` (start read as a stop) | `29, 31, 37, 41, 43, ...` | a keyword `start` is a start; with no `stop` the iterator runs on. `primes(n)`, `primes(a, b)` and `primes(stop=n)` are unchanged | `lib/sage_all.py` doctest |
+| `((1 + x^2)/x^2).subs({x^2: 42})` (sage-issues 21071); `((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})` | `43/x^2`; `((y + 1)^2000 + 1)/x^2` | `43/42`; `((y + 1)^2000 + 1)/(y + 1)^2000` | substituting `x^2` also replaces its reciprocal `x^(-2)` where it occurs, when the value is proved nonzero by its structure (a bounded proof; undecided leaves Sage's result) | `lib/_sage_expr.py` `Expression.subs` doctest |
 
 ## Rulings and agent trials
 
