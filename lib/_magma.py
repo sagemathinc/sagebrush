@@ -1973,6 +1973,140 @@ def _keep_wit(t, s):
     return t
 
 
+# The collections running for statements iterate over, innermost last: [the collection, the ids of the
+# writable containers in it, found at the first write any loop body makes, else None]. _assign_path copies such a
+# container before writing into it (_cow), so the loop goes on seeing the value it started with.
+_ACTIVE = []
+# Universes whose elements are never containers: their sequences' elements need no look.
+_PLAIN_UNIVERSES = ()
+_WRITABLE = ()  # (MSeq, MList, MRec): the containers _assign_path writes into in place
+
+
+# How many containers a loop's collection lists for _cow, at most: the levels of the collection are listed whole,
+# outermost first, while they fit. A deeper level is not, so a write reaching one of its containers by another
+# name is seen by the loop (a collection of more than this many writable containers below its first levels).
+_WRITABLE_BUDGET = 1 << 14
+
+
+def _parts_to_look_at(x):
+    """The containers directly in x that _writable_in looks into: none in a sequence over a ring of numbers or a
+    finite field, and no pair of plain values (checked in place: not even a temporary record for each)."""
+    if isinstance(x, MSeq) and _PLAIN_UNIVERSES and isinstance(x.universe, _PLAIN_UNIVERSES):
+        return
+    for y in _copied_parts(x):
+        if not _is_copied(y):
+            continue
+        if isinstance(y, MTuple) and len(y) == 2 and not _is_copied(y[0]) and not _is_copied(y[1]):
+            continue
+        yield y
+
+
+def _writable_in(v):
+    """The ids of the sequences, lists and records in v (v too), each shared one looked into once, level by level
+    from v while a whole level fits _WRITABLE_BUDGET (its containers counted first, none recorded past the
+    budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write
+    goes into them in place."""
+    # Use the visited set itself for the result. On a large level, a separate result and another set
+    # for the next level can exhaust a small heap while the previous collection's listing is still cached.
+    seen, skip, level = {id(v)}, [], [v]
+    while level:
+        room = _WRITABLE_BUDGET - len(seen)
+        nxt = []
+        for x in level:
+            if not isinstance(x, _WRITABLE):
+                skip.append(id(x))
+        for x in level:
+            for y in _parts_to_look_at(x):
+                key = id(y)
+                if key not in seen:
+                    if len(nxt) == room:
+                        # This level does not fit. Undo just its additions, leaving all earlier levels intact.
+                        seen.difference_update(skip, (id(z) for z in nxt))
+                        return seen
+                    seen.add(key)
+                    nxt.append(y)
+        level = nxt
+    seen.difference_update(skip)
+    return seen
+
+
+def _loop_iter(s):
+    """A for statement sees the collection's value at loop entry: the collection is held until the loop ends (by
+    its end, a break or an error), and a write into a container in it copies that container first (_cow). Nothing
+    is looked at or copied until a write."""
+    if not _is_copied(s):
+        yield from _iter(s)
+        return
+    entry = [s, None]
+    _ACTIVE.append(entry)
+    try:
+        yield from _iter(s)
+    finally:
+        for k in range(len(_ACTIVE) - 1, -1, -1):
+            if _ACTIVE[k] is entry:
+                del _ACTIVE[k]
+                break
+
+
+# The last collection listed by _writable_in, as [its id, its writable ids], or nothing. A loop entered again over
+# the same collection (an inner loop, each pass of an outer one) reuses its list. It goes when a write lands in
+# place in one of its listed containers (_listed_write), the only way what it lists can change, and before another
+# collection is listed: no more than one listing is ever held, the one being made included.
+_LISTED = []
+
+
+def _listing(v):
+    """_writable_in(v), from _LISTED when v was the last collection listed and nothing listed in it has been written
+    into since."""
+    # The runtime gives objects monotonically increasing ids (src/runtime/ops.ts). Holding v itself here
+    # would keep whole temporary collections alive after their loops. Elsewhere ids may be reused.
+    if _sys.implementation.name != "pyjs":
+        return _writable_in(v)
+    key = id(v)
+    if _LISTED and _LISTED[0][0] == key:
+        return _LISTED[0][1]
+    _LISTED.clear()  # (before the new listing is made: one at a time)
+    ids = _writable_in(v)
+    _LISTED.append([key, ids])
+    return ids
+
+
+def _listed_write(obj):
+    """obj is about to be written into in place: forget the listings that list it."""
+    if _LISTED:
+        k = id(obj)
+        _LISTED[:] = [e for e in _LISTED if k not in e[1]]
+
+
+def _cow(obj):
+    """obj, or a copy of it to write into when a running loop's collection holds it (_loop_iter): a sequence or
+    list part by part, sharing its elements (each copied in turn if written into); a record whole. (The ids stay
+    valid: the collection, never written into itself, keeps every container in it alive.)"""
+    if not isinstance(obj, _WRITABLE):
+        return obj
+    if not _ACTIVE:
+        _listed_write(obj)
+        return obj
+    for entry in _ACTIVE:
+        if entry[1] is None:
+            entry[1] = _listing(entry[0])
+        if id(obj) in entry[1]:
+            break
+    else:
+        _listed_write(obj)
+        return obj
+    if isinstance(obj, MList):
+        return MList(list(obj))
+    if isinstance(obj, MSeq):
+        t = MSeq(list(obj), obj.universe, getattr(obj, "sample", None))
+        _keep_inf(t, obj, obj[0] if len(obj) else _UNDEF)
+        copy = getattr(type(obj), "_table_copy", None)
+        return copy(obj, t) if copy is not None else t
+    if isinstance(obj, MRec):
+        return _own(obj)
+    return obj
+
+
 def _iter(s):
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
@@ -2448,6 +2582,7 @@ def _assign_path(obj, path, val):
     if kind == "midx" and not isinstance(obj, (_smat.Matrix, _MFFMat)):
         # S[i, j] := v is S[i][j] := v (a matrix takes the indices together)
         return _assign_path(obj, [("idx", j, pos) for j in i] + list(path[1:]), val)
+    obj = _cow(obj)
     if kind == "attr":
         if isinstance(obj, MRec):
             if len(path) == 1:
@@ -11357,6 +11492,10 @@ class _MFinField:
         return powers()
 
 
+# (the universes whose sequences hold no containers: _writable_in doesn't look into them)
+_PLAIN_UNIVERSES = (_IntegerRing, _RationalField, RealField_, _MFinField)
+
+
 def _ffwrap(K):
     w = _FF.get(id(K))
     if w is None:
@@ -12269,10 +12408,12 @@ class MList(list):
         return _str(self)
 
 
+# (the containers _assign_path writes into in place: _cow copies one a running loop holds)
+_WRITABLE = (MSeq, MList, MRec)
+
+
 def _list(items):
-    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
-    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
-    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    """Like sequences, lists are copied when assigned, passed or used in a for statement."""
     return MList(items)
 
 

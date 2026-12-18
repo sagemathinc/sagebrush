@@ -114,6 +114,11 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py ::  :: _WRITABLE_BUDGET = 1 << 14 #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
  "lib/_magma.py :: DihedralGroup :: if n > _SYM_MAX: #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -722,6 +727,21 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py :: _writable_in :: budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
+ "lib/_magma.py :: _writable_in :: from v while a whole level fits _WRITABLE_BUDGET (its containers counted first, none recorded past the #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
+ },
+ "lib/_magma.py :: _writable_in :: room = _WRITABLE_BUDGET - len(seen) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
  },
  "lib/_magma.py :: _zq_power :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
   "class": "2",
