@@ -2652,6 +2652,9 @@ def _expanding(b):
             args = [full(a) if type(a) is Sparse else a for a in args]
         return f(nargout, *args)
     g._expanding = True
+    # (the built-in's documentation stays its own: the documentation search reads the built-in's function, which is
+    # this wrapper once sparse matrices are active; #17190)
+    g.__doc__ = f.__doc__
     return g
 
 
@@ -2661,7 +2664,10 @@ def activate():
         return
     _active[0] = True
     for name, b in list(_m._B.items()):
-        if name in _NATIVE or name in _PASS:
+        if name in _NATIVE or name in _PASS or getattr(b.f, "_lazy_family", False):
+            # a lazy family's stub stays as it is: its first call imports the family, whose real built-ins late()
+            # wraps, so the real built-in's argument counts are checked before sparse arguments are expanded, as
+            # when the family is loaded first (Codex on #17202: optimget(sparse(1e6,1e5)) must be MATLAB:minrhs)
             continue
         _FULL[name] = b.f
         b.f = _expanding(b)
