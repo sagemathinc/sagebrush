@@ -44,8 +44,31 @@ export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r,
 /** The same for the figures' code (engine/figures.mjs, TikZ's drawing): a result that needs it (needFigures). */
 export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(r, "TikZ's pictures", "figures", load, again) : r);
 // (a document whose text has a tikzpicture: the figures' chunk fetched before its first render, as a declared beamer
-//  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render)
-export const declaresFigures = (text) => text.includes("\\begin{tikzpicture}");
+//  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render.  Not one
+//  after a % on its line, a comment's (#18030: a commented-out picture fetched the chunk for nothing); \% is a percent
+//  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
+//  Each line is scanned once, however many pictures it has)
+const BEGIN_PICTURE = "\\begin{tikzpicture}";
+export function declaresFigures(text) {
+  let start = 0, end = -1, scanned = 0, slashes = 0;
+  for (let i = text.indexOf(BEGIN_PICTURE); i >= 0; ) {
+    if (i > end) { // (a picture on a new line: that line's bounds, its scan from its start)
+      start = text.lastIndexOf("\n", i - 1) + 1;
+      end = text.indexOf("\n", i);
+      if (end < 0) end = text.length;
+      scanned = start; slashes = 0;
+    }
+    let comment = false;
+    for (; scanned < i; scanned++) {
+      const c = text.charCodeAt(scanned);
+      if (c === 37 && slashes % 2 === 0) { comment = true; break; } // an unescaped %
+      slashes = c === 92 ? slashes + 1 : 0;
+    }
+    if (!comment) return true;
+    i = text.indexOf(BEGIN_PICTURE, end); // (the rest of this line is the comment's)
+  }
+  return false;
+}
 /** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every other chunk. */
 export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
 // (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
