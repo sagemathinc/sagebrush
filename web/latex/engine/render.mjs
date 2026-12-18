@@ -358,8 +358,8 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
   }
   let tree;
-  // (laid out as texMath drew it: with the math fix-ups, when installed, as there)
-  try { tree = renderToHTMLTree(mathfix ? mathfix.fix(braceAccentFonts(src), macros) : src, { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: Object.assign({}, mathfix?.MACROS, macros) }); }
+  // (laid out as texMath drew it: the same source and macros, mathSrc's and mathMacros')
+  try { tree = renderToHTMLTree(mathSrc(src, macros), { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: mathMacros(macros) }); }
   catch { throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60)); }
   return { html, w: 10 * treeWidth(tree), h: 10 * Math.max(0, tree.height), d: 10 * Math.max(0, tree.depth) };
 }
@@ -461,22 +461,26 @@ const macroHash = (t) => {
 //  its name in errorColor without a katex-error (pdfLaTeX: "! Undefined control sequence."); named from the ParseError
 //  of a render with throwOnError: true, the formula then rendered as before. A katex-error: KaTeX can't typeset it)
 export const UNDEF_MAX = 8;
+// (a formula's source and macros as KaTeX gets them, the one way for drawing (texMath) and for a TikZ node's layout
+//  (tikzLabel): accents' fonts braced, and the math fix-ups when installed (installMathfix): the source made one KaTeX
+//  reads, their macros under the document's own)
+const mathSrc = (src, macros) => (mathfix ? mathfix.fix(braceAccentFonts(src), macros) : braceAccentFonts(src));
+const mathMacros = (macros) => Object.assign({}, mathfix?.MACROS, macros);
 function texMath(src, display, macros, macroSig, stats) {
-  src = braceAccentFonts(src);
-  // (with the math fix-ups (installMathfix): the source made one KaTeX reads, and the key marked, so a formula cached
-  //  before they came is drawn again; their macros go under the document's own where KaTeX's copy of them is made, on a
-  //  miss only, so a definition made in the body after the signature is still seen)
-  if (mathfix) src = mathfix.fix(src, macros);
+  src = mathSrc(src, macros);
+  // (with the math fix-ups the key is marked, so a formula cached before they came is drawn again; the macros are
+  //  merged where KaTeX's copy of them is made, on a miss only, so a definition made in the body after the signature
+  //  is still seen)
   const key = (mathfix ? "M" : "") + (display ? "D" : "I") + macroSig + "\u0000" + src;
   let hit = KCACHE.get(key);
   if (hit === undefined) {
     let warnings = 0, html, undef = [];
     const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
-      strict: () => { warnings++; return "ignore"; }, macros: Object.assign({}, mathfix?.MACROS, macros), output: "htmlAndMathml" });
+      strict: () => { warnings++; return "ignore"; }, macros: mathMacros(macros), output: "htmlAndMathml" });
     try { html = renderToString(src, opts(true)); }
     catch (e0) {
       // (the others after the first: each named in turn, made known as KaTeX shows it, text, at most UNDEF_MAX)
-      const found = [], more = Object.assign({}, mathfix?.MACROS, macros), U = "Undefined control sequence: ";
+      const found = [], more = mathMacros(macros), U = "Undefined control sequence: ";
       for (let e = e0; e && String(e.rawMessage).startsWith(U) && found.length < UNDEF_MAX; ) {
         const u = String(e.rawMessage).slice(U.length); found.push(u); more[u] = "\\text{}"; e = null;
         try { renderToString(src, { ...opts(true), macros: Object.assign({}, more) }); } catch (e1) { e = e1; }
