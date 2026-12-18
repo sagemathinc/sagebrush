@@ -2651,6 +2651,7 @@ def _expanding(b):
         if _has_sparse(args):
             args = [full(a) if type(a) is Sparse else a for a in args]
         return f(nargout, *args)
+    g._expanding = True
     return g
 
 
@@ -2661,6 +2662,20 @@ def activate():
     _active[0] = True
     for name, b in list(_m._B.items()):
         if name in _NATIVE or name in _PASS:
+            continue
+        _FULL[name] = b.f
+        b.f = _expanding(b)
+
+
+def late(names):
+    """a lazily loaded family's built-ins, registered after activate(): wrapped as activate() wraps the start's,
+    so that a family moved out of the start (_matlab._lazy_family) sees sparse arguments as it did there, on its
+    first call and after (Codex on #17162: eigs's sparse B meant one thing through the stub, another after)"""
+    if not _active[0]:
+        return
+    for name in names:
+        b = _m._B.get(name)
+        if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False):
             continue
         _FULL[name] = b.f
         b.f = _expanding(b)
