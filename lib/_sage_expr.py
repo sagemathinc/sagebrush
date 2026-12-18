@@ -1187,7 +1187,7 @@ class Expression:
         if tag.startswith("rel:"):
             return {"Eq": o.eq, "Ne": o.ne, "Lt": o.lt, "Le": o.le, "Gt": o.gt, "Ge": o.ge}[tag[4:]]
         if tag.startswith("fun:"):
-            return _functions.get(tag[4:]) or function(tag[4:])
+            return _OPERATORS.get(tag[4:]) or _functions.get(tag[4:]) or function(tag[4:])
         return None
 
     def operands(self):
@@ -5574,11 +5574,13 @@ def arg(*args, **kwds):
     # (*args, **kwds: the signature the Core API recorded for the registered function; an
     # element of RDF answers in RDF by its sign, -0.0 giving 0.0, as Sage's RDF(-0.0).arg())
     if len(args) == 1 and not kwds:
-        from _sage_rdf import RealDoubleElement, ComplexDoubleElement
         z = args[0]
-        if isinstance(z, RealDoubleElement) and z == z:
+        # (an element of RDF or CDF exists only once _sage_rdf is loaded: not imported
+        # here, so a plain arg(x) doesn't fetch that module)
+        rdf = _sys.modules.get("_sage_rdf")
+        if rdf is not None and isinstance(z, rdf.RealDoubleElement) and z == z:
             return z.parent()(_m.pi if z < 0 else 0.0)
-        if isinstance(z, ComplexDoubleElement):
+        if rdf is not None and isinstance(z, rdf.ComplexDoubleElement):
             return z.arg()
         if type(z) is complex and z == 0:
             # (a Python complex zero's argument is 0.0 whatever its signs, as Sage's)
@@ -5592,6 +5594,12 @@ def arg(*args, **kwds):
 
 
 arg.__doc__ = _arg_sym.__doc__
+
+
+# (the built-in functions that operator() returns but function(name) does not:
+# arg(x).operator() is arg, so terms match by their operator, while
+# function('arg') stays a new undefined function, as in Sage)
+_OPERATORS = {"arg": arg}
 
 
 def _dirac_float(t):

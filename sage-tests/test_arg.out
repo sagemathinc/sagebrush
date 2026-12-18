@@ -39,4 +39,6 @@ product | x*arg(a) + 1
 relation | x*arg(a) == 0
 subs a | pi*x
 sum | 3/2*pi
+operator match | [arg(a), arg(x)]
+operator equal | True
 function(arg) | ()

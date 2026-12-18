@@ -27,6 +27,8 @@ cases = [
     ('n of arg(pi)', lambda: n(arg(pi))), ('n of arg(-pi), 100 bits', lambda: arg(-pi).n(100)),
     ('product', lambda: arg(a)*x + 1), ('relation', lambda: arg(a)*x == 0),
     ('subs a', lambda: (arg(a)*x).subs(a=-3)), ('sum', lambda: arg(I) + arg(-1)),
+    ('operator match', lambda: [t for t in (arg(x) + arg(a)).operands() if t.operator() == arg]),
+    ('operator equal', lambda: arg(x).operator() == arg(a).operator()),
     # (last: function('arg') makes a new undefined function, and binds it as arg)
     ('function(arg)', lambda: function('arg')(1.0).variables()),
 ]
