@@ -1888,6 +1888,16 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("env-ended-in-an-argument-leaves-the-outer-list-open", /class="dlabel">(<span class="sz-small">)?Cat</.test(o2) && /class="dlabel">(<span class="sz-small">)?Dog</.test(o2) && /<span class="sz-small">Spot</.test(o2) && o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").includes("Spot"), o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
 }
 
+// (#10927: a formula whose text says "katex-error" is no KaTeX error; a real one still is)
+{
+  const { default: katex } = await import("katex");
+  setKatex((src, o) => katex.renderToString(src, o), katex.__renderToHTMLTree);
+  const lit = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\texttt{katex-error}$ and $x$.\n\\end{document}\n");
+  check("math-literal-katex-error-text-is-no-error", !lit.problems.some((p) => p.kind === "math") && lit.chunks.join("").includes("katex-error"), lit.problems);
+  const bad = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\left( x$ more.\n\\end{document}\n");
+  check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

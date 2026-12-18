@@ -5938,7 +5938,8 @@ _cc_predicates()
 
 
 
-class ComplexField_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 
     EXAMPLES::
@@ -6026,6 +6027,17 @@ class ComplexField_:
             Traceback (most recent call last):
             ...
             NotImplementedError: CC('1e-400j'): complex numbers beyond the range of doubles are not available in sagebrush yet
+
+        A number of RealField(p) or ComplexField(p) goes to the nearest double,
+        whatever its field's rounding mode; one a double can't hold at 53 bits is
+        refused (Sage's CC holds 1e-320 and 1e400)::
+
+            sage: float(CC(RealField(100, rnd='RNDD')('0.1')).real())
+            0.1
+            sage: CC(ComplexField(100)(3, RealField(100)('1e-320')))  # sagebrush only (Sage: 3.00000000000000 + 1.00000000000000e-320*I)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: CC of a number beyond the range of doubles is not available in sagebrush yet
         """
         if im is None and type(re).__name__ == "_WideComplex":
             from _sage_real import _WideComplex
@@ -6034,6 +6046,16 @@ class ComplexField_:
         one = im is None
         if one:
             im = 0
+        # (a number of RealField(p) or ComplexField(p): each part rounded to the nearest
+        # double, whatever its field's rounding mode, and refused past the doubles'
+        # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
+        import _sage_real as _sr
+        if isinstance(re, _sr.ComplexNumberMP):
+            re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
+        elif isinstance(re, _sr.RealNumberMP):
+            re = _sr._nearest_double(re)
+        if isinstance(im, _sr.RealNumberMP):
+            im = _sr._nearest_double(im)
         for x in (re, im):
             if isinstance(x, str) and "_" in x:
                 # (Python's complex() accepts digit separators, Sage does
