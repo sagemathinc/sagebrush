@@ -26,7 +26,6 @@ import _graphics
 from . import fmt
 from .args import match
 from .eval import NotSupported, RError, MISSING
-from .mat import dimnames, dims
 from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
@@ -239,7 +238,7 @@ def _colour(v, fn, call_text, frames):
         if k < 0:
             raise _error("numerical color values must be >= 0, found %d" % k, call_text, frames)
         # (0 is the background, transparent on R's default device: drawn in it, nothing shows)
-        return "none" if k == 0 else _PALETTE[(k - 1) % 8]
+        return _BACKGROUND if k == 0 else _PALETTE[(k - 1) % 8]
     if v.type != "character":
         raise NotSupported("%s(col =) of this kind of value" % fn)
     s = c.strip()
@@ -441,8 +440,8 @@ def _columns(x, fn, where):
         dn = x.attrs.get("dimnames")
         cn = dn.data[1] if isinstance(dn, RList) and len(dn.data) == 2 else NULL
         if isinstance(cn, RVector) and cn.type == "character" and len(cn.data) >= 2:
-            if None in cn.data[:2]:
-                raise NotSupported("%s() of a matrix with an NA column name" % fn)
+            # (an NA name (None) is refused only where it would label an axis, in plot(): an xlab or ylab given
+            # instead is drawn)
             return vals[:n], vals[n:2 * n], (cn.data[0], cn.data[1], False)
         return vals[:n], vals[n:2 * n], ("[,1]", "[,2]", True)
     return None
@@ -643,6 +642,8 @@ def plot(sess, call, args):
         if suffix:
             base = _label(call, "x", sig)
             xl, yl = base + xl, base + yl
+        if (xlab is None and xl is None) or (ylab is None and yl is None):
+            raise NotSupported("plot() of a matrix with an NA column name")
         xlab = xl if xlab is None else xlab
         ylab = yl if ylab is None else ylab
     if xlab is None:
@@ -683,7 +684,7 @@ def _low_level(sess, call, args, fn, default_type):
     _open(sess)
     page = _page(sess)
     _check_dots(args, ("x", "y", "type"), fn)
-    xs, ys, _, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
+    xs, ys, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     t = _type(args, default_type, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     style = _style(args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     _check_marker_lwd(style, t, fn)
@@ -837,7 +838,7 @@ def _panel(page):
     x0, x1, y0, y1 = usr
     prims = []
     for item in page.items:
-        if item[-1]["col"] == _BACKGROUND:
+        if isinstance(item[-1], dict) and item[-1].get("col") == _BACKGROUND:
             # (in the background colour: invisible, so the page is the one without it, as R's)
             continue
         if item[0] == "xy":

@@ -77,7 +77,7 @@ out["arrows"] = re.findall(r'(\\d+ arrows?|\\d+ segments)', desc)
 svg, desc = one('plot(1:5, type = "n"); rect(1, 1, 2, 2, border = "red"); rect(3, 3, 4, 4, col = "blue", border = NA); polygon(c(1, 2, 2, NA, 4, 5, 5), c(1, 1, 2, NA, 1, 1, 2), col = "red", border = FALSE)')
 out["border"] = ['stroke="#FF0000"' in svg, len(re.findall(r'<rect[^>]*fill="#0000FF"[^>]*stroke=', svg)), desc.count("filled region")]
 svg, desc = one('plot(1:4); text(2:3, 2:3, c(11, NA)); text(3, 3, "HIDE", col = 0)')
-out["text"] = ['>NA<' in svg, bool(re.search(r'fill="none"[^>]*>HIDE<', svg))]
+out["text"] = ['>NA<' in svg, bool(re.search(r'fill="transparent"[^>]*>HIDE<', svg))]
 svg, desc = one('plot(1:4, type = "n"); mtext("LINE", line = 1); plot(1:5, xlab = "xOLD"); title(xlab = "xNEW")')
 ys = [float(y) for y in re.findall(r'<text x="[^"]*" y="([^"]*)"[^>]*>LINE<', figures('plot(1:4, type = "n"); mtext("LINE", line = 1)')[0][0])]
 out["margins"] = [0 < ys[0] < 61, "xOLD" in svg and "xNEW" in svg]
