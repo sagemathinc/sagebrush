@@ -2027,6 +2027,7 @@ export const R: any = {
   Ellipsis: Obj.Ellipsis,
   tuple,
   sumAcc: (start: any) => new B.SumAcc(start),
+  genStopped: O.genStopped,
   raise,
   raiseExc: Obj.raiseExc,
   toPyExc: Obj.toPyExc,
