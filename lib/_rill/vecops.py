@@ -152,6 +152,45 @@ def _is_factor_value(v):
     return is_factor(v)
 
 
+def _range_recursive(call, args):
+    """range()'s recursive = (#16688, #18758; R 4.5.3, black box). range.default hands its values to
+    c(..., recursive = TRUE), so a caller's recursive = repeats that formal: "repeated formal argument
+    'recursive'" in .rangeNum, whatever its value. A recursive = NULL is dropped first unless it is the first of
+    the arguments other than na.rm and finite (use.names counts): range(3:4, recursive = NULL) is 3 4,
+    range(na.rm = TRUE, recursive = NULL, 3:4) the error. The method is that first argument's, recursive's own
+    value included: an unordered factor keeps Summary.factor's error (factor_summaries); a Date, a difftime, an
+    ordered factor, a data frame or any other classed value first is refused (R's text or frames differ), as is
+    a factor elsewhere. The arguments, NULL recursive = dropped."""
+    from .factors import is_factor
+    if not any(name == "recursive" for name, _ in args):
+        return args
+    head = [v for name, v in args if name not in ("na.rm", "finite")]
+    if head and is_factor(head[0]) and not has_class(head[0], "ordered"):
+        # (an unordered factor first is Summary.factor's error, recursive = NULL kept in its call:
+        # Summary.factor(1L, recursive = NULL, na.rm = FALSE))
+        return args
+    out, k = [], 0
+    for name, v in args:
+        if name in ("na.rm", "finite"):
+            out.append((name, v))
+            continue
+        if name == "recursive" and v is NULL and k > 0:
+            continue
+        out.append((name, v))
+        k += 1
+    if not any(name == "recursive" for name, _ in out):
+        return out
+    firsts = [v for name, v in out if name not in ("na.rm", "finite")]
+    first = firsts[0]
+    if (isinstance(first, (RVector, RList)) and first.attrs and "class" in first.attrs) or \
+            any(is_factor(v) for v in firsts[1:]):
+        raise NotSupported("range() with recursive = and a classed value")
+    from .parse import parse
+    err = RError("repeated formal argument 'recursive'", parse("c(..., recursive = TRUE)")[0])
+    err.frames = ["range", ".rangeNum"]
+    raise err
+
+
 def range_(sess, call, args):
     """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
     then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
@@ -159,6 +198,7 @@ def range_(sess, call, args):
     from .base import combine
     from .summary import factor_summaries, max_, min_
     from .factors import is_factor
+    args = _range_recursive(call, args)
 
     def classed(v):
         return has_class(v, "Date") or has_class(v, "difftime") or is_factor(v)
@@ -187,21 +227,6 @@ def range_(sess, call, args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
             return f
-    # (a recursive = NULL after the first argument is dropped before range.default sees it, R 4.5.3:
-    # range(3:4, recursive = NULL) is 3 4; first, or alone, it is still the repeated argument; #18758)
-    args = [a for i, a in enumerate(args) if not (i > 0 and a[0] == "recursive" and a[1] is NULL)]
-    if any(name == "recursive" for name, _ in args):
-        # (range.default hands its values to c(..., recursive = TRUE), which a recursive = of its own repeats,
-        # R 4.5.3: range(3:4, recursive = TRUE) is "repeated formal argument 'recursive'" in .rangeNum, whatever
-        # its value or place; Rill took it as one more value, 1. A Date's c.Date says something else: refused;
-        # #16688)
-        firsts = [v for name, v in args if name not in ("na.rm", "finite", "recursive")]
-        if firsts and (has_class(firsts[0], "Date") or has_class(firsts[0], "difftime")):
-            raise NotSupported("range() of a Date or difftime with recursive =")
-        from .parse import parse
-        err = RError("repeated formal argument 'recursive'", parse("c(..., recursive = TRUE)")[0])
-        err.frames = ["range", ".rangeNum"]
-        raise err
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
         from . import dates
         if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:

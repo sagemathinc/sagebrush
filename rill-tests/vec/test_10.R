@@ -17,3 +17,13 @@ range(3:4, recursive = NULL); range(3:4, recursive = c()); x <- NULL; range(3:4,
 f <- function(e) tryCatch(e, error = function(c) cat(conditionMessage(c), "\n"))
 f(range(recursive = NULL)); f(range(recursive = NULL, 3:4)); f(range(3:4, recursive = list())); f(range(3:4, recursive = logical(0)))
 range(factor("a"), recursive = NULL)
+#-- range-recursive-null-position-counts-other-than-na-rm-and-finite
+# (#18758: the first of the arguments other than na.rm and finite decides; use.names counts)
+range(use.names = TRUE, recursive = NULL, 3:4); range(na.rm = TRUE, 3:4, recursive = NULL); range(NULL, recursive = NULL, 3:4)
+f <- function(e) tryCatch(e, error = function(c) cat(conditionMessage(c), "\n"))
+f(range(na.rm = TRUE, recursive = NULL, 3:4)); f(range(finite = TRUE, recursive = NULL, 3:4))
+#-- range-recursive-dispatch-follows-the-first-argument
+# (#18758: recursive's own value counts when it comes first: TRUE first, then a Date, is the plain error)
+range(recursive = TRUE, as.Date(4))
+#-- range-factor-keeps-recursive-null-in-its-call
+range(factor("a"), recursive = NULL)
