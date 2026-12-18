@@ -215,17 +215,32 @@ await row("focus, cursor jumps only, visibility and run error lines", async () =
   assert.deepEqual(t.events(), [[0, "focus"], [0, "cursor", "c0", 0], [0, "insertText", "c0", 1],
     [0, "cursor", "c0", 0], [0, "blur"], [0, "hidden"], [0, "visible"], [0, "run", "c0", [2, 10]], [0, "run", "c0", []]]);
 });
-await row("#16225 run error lines come from location lines only, never from message or output text", async () => {
+await row("#16225 run error lines come from the error's own locations, never from text that looks like one", async () => {
   const t = await setup(), cell = t.ta.closest().cell;
-  const out = (sbKind, textContent) => ({ querySelectorAll: () => [{ sbKind, textContent, querySelector: () => sbKind === "stderr" }] });
-  for (const [kind, text] of [
-    ["error", 'Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: bad data (line 99)'],
-    ["stderr", "bad data (line 99)"],
-    ["error", "Error using f\nboom\nError in f (line 7)\nError in script (line 12)"],
-    ["error", ">> x =\n     ^\nUser error: bad syntax: unexpected end (line 3)"],
-  ]) { cell.out = out(kind, text); t.input.run(cell, true); }
+  // (a raised error's <pre> (sbKind "error", its message in sbError.evalue), or other error text, stderr, in a span.e)
+  const raised = (textContent, evalue) => ({ sbKind: "error", textContent, sbError: evalue == null ? undefined : { evalue }, querySelector: () => null });
+  const stderr = (textContent) => ({ sbKind: undefined, textContent, querySelector: () => ({}) });
+  const cases = [
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: bad data (line 99)\n', "bad data (line 99)"), [1]],
+    [stderr("bad data (line 99)\n"), []],
+    // (Codex: IPython's header as IPython prints it, indented)
+    [raised("  Cell In[9], line 2\n    b =\n       ^\nSyntaxError: invalid syntax\n", "invalid syntax"), [2]],
+    // (Codex: prose on stderr, in a location's words)
+    [stderr("Error in data.csv (line 99)\n"), []],
+    [stderr("Cell B7, line 99 contains a typo\n"), []],
+    // (Codex: location-like text inside the error's own message)
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: bad data:\nError in data.csv (line 99)\n', "bad data:\nError in data.csv (line 99)"), [1]],
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: see\n  File "x.py", line 99\n', 'see\n  File "x.py", line 99'), [1]],
+    [raised("Error using f\nError in data.csv (line 99)\n\nError in f (line 3)\n", "Error in data.csv (line 99)"), [3]],
+    [stderr("Error using f\nError in data.csv (line 99)\n\nError in f (line 3)\n"), [3]],
+    // (MATLAB's stack and a Magma syntax error, as the runtimes write them)
+    [raised("Error using f\nboom\n\nError in f (line 7)\n\nError in script (line 12)\n"), [7, 12]],
+    [stderr("\n>> x =\n     ^\nUser error: bad syntax: unexpected end (line 3)\n"), [3]],
+    [stderr("User error: bad syntax: x (line 99)\n"), []],
+  ];
+  for (const [el] of cases) { cell.out = { querySelectorAll: () => [el] }; t.input.run(cell, true); }
   t.input.flush();
-  assert.deepEqual(t.events(), [[0, "run", "c0", [1]], [0, "run", "c0", []], [0, "run", "c0", [7, 12]], [0, "run", "c0", [3]]]);
+  assert.deepEqual(t.events(), cases.map(([, want]) => [0, "run", "c0", want]));
 });
 await row("H-40 20,000 keystrokes in real gzip segments", async () => {
   const t = await setup();
