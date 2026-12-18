@@ -1,0 +1,275 @@
+#!/usr/bin/env node
+// The LaTeX preview's fidelity scoreboard: each document of a corpus (corpus-large.json by default) typeset by TeX
+// Live (latexmk) and previewed by Sagebrush's CLI (`sagebrush latex render` and `check --json`), once each, and scored:
+//
+//   renders  the preview rendered: the CLI exited 0 with an HTML file, within its time limit
+//   text     the PDF's words against the preview's (fidelity.mjs: tokens, compare), Dice similarity
+//   struct   counts that should agree, from the source and the preview: headings, numbered displays, figures and
+//            tables (their captions), list items, and for beamer the frames; each a ratio min/max, then their mean
+//   visual   the pictures: TikZ pictures (the source's tikzpicture against the preview's SVGs) and included graphics
+//            (the PDF's images, pdfimages -list, against the preview's <img>); a ratio min/max, then their mean
+//
+// A document passes when it renders, text >= 0.85, struct >= 0.9 and visual >= 0.8 (a part with nothing to count
+// scores 1). The failures are grouped into clusters (clusters.md): check's problems by kind and name (a missing
+// package, an unknown command, math KaTeX can't typeset, a TikZ feature), render failures by their message, and the
+// scores below their bar by what is short.
+//
+//   node bench/latex/scoreboard.mjs [--corpus corpus-large.json] [--cache DIR] [--out DIR] [--jobs N] [--docs A001,...]
+//
+// Writes OUT/scoreboard.json (every document's numbers), OUT/scoreboard.md and OUT/clusters.md. Heavy: run it on a
+// spot VM (README.md), not on a shared machine.
+
+import { spawnSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir, cpus } from "node:os";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { basename, dirname, join } from "node:path";
+import { tokens, compare, htmlText } from "./fidelity.mjs";
+
+const here = new URL(".", import.meta.url).pathname, root = join(here, "..", "..");
+const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i > 0 ? process.argv[i + 1] : dflt; };
+const CORPUS = JSON.parse(readFileSync(join(here, arg("corpus", "corpus-large.json")), "utf8")).docs;
+const want = arg("docs", null)?.split(",");
+const DOCS = want ? CORPUS.filter((d) => want.includes(d.id)) : CORPUS;
+const CACHE = arg("cache", join(here, "corpus-cache", "arxiv"));
+const OUT = arg("out", join(here, "results", new Date().toISOString().slice(0, 10) + "-scoreboard"));
+const JOBS = Number(arg("jobs", String(Math.max(1, Math.floor(cpus().length * 0.75)))));
+const CLI = process.env.CLI ?? join(root, "build", "cli", "pyjs.cjs");
+const TEX_S = Number(process.env.SCOREBOARD_TEX_S ?? 300), CLI_S = Number(process.env.SCOREBOARD_CLI_S ?? 120);
+const BAR = { text: 0.85, struct: 0.9, visual: 0.8 };
+
+const run = (cmd, args, cwd, secs) => new Promise((res) => {
+  const t = Date.now(), p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  let out = "";
+  p.stdout.on("data", (b) => { if (out.length < 4 << 20) out += b; }); p.stderr.on("data", (b) => { if (out.length < 4 << 20) out += b; });
+  const k = setTimeout(() => { try { process.kill(-p.pid, "SIGKILL"); } catch {} }, secs * 1000);
+  p.on("close", (rc, sig) => { clearTimeout(k); res({ rc, timeout: sig === "SIGKILL", ms: Date.now() - t, out }); });
+});
+const files = (dir, rel = "") => readdirSync(join(dir, rel)).flatMap((n) => statSync(join(dir, rel, n)).isDirectory() ? files(dir, join(rel, n)) : [join(rel, n)]);
+const ratio = (a, b) => (a === 0 && b === 0 ? null : Math.min(a, b) / Math.max(a, b));
+const mean = (xs) => { const v = xs.filter((x) => x !== null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 1; };
+const count = (s, re) => (s.match(re) ?? []).length;
+
+// the source's own counts: the main file and what it \input's or \include's (recursively, as TeX reads them, relative to
+// the main file's folder; braced or not; each time it's read), with \verb, verbatim and filecontents environments (written out, not typeset)
+// and comments dropped (in that order, so a % inside \verb isn't a comment); a folder's other examples aren't read
+const clean = (t) => t.replace(/\\verb\*?([^A-Za-z\s*])[^\n]*?\1/g, " ").replace(/\\begin\{(verbatim|lstlisting|minted|Verbatim|filecontents)\*?\}[\s\S]*?\\end\{\1\*?\}/g, " ").replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2");
+function sourceText(dir, main) {
+  const base = join(dir, dirname(main));
+  const read = (rel, depth) => {
+    const f = [rel, rel + ".tex"].map((x) => join(base, x)).find((x) => existsSync(x) && statSync(x).isFile());
+    if (!f || depth > 12) return "";
+    return clean(readFileSync(f, "utf8")).replace(/\\(?:input|include|subfile)(?![A-Za-z])\s*(?:\{([^}]+)\}|([^\s{}\\%]+))/g, (m, x, y) => "\n" + read((x ?? y).trim(), depth + 1) + "\n");
+  };
+  return read(basename(main), 0);
+}
+function sourceCounts(dir, main) {
+  const t = sourceText(dir, main);
+  return {
+    headings: count(t, /\\(chapter|section|subsection|subsubsection)\*?\s*(\[[^\]]*\])?\s*\{/g),
+    displays: count(t, /\\begin\{(equation|align|gather|multline|eqnarray|displaymath|flalign|alignat)\*?\}/g) + count(t, /(^|[^\\])\\\[/g) + Math.floor(count(t, /\$\$/g) / 2),
+    captions: count(t, /\\caption\s*(\[[^\]]*\])?\s*\{/g),
+    items: count(t, /\\item\b/g),
+    frames: count(t, /\\begin\{frame\}/g) + count(t, /\\frame(?![A-Za-z])\s*(<[^>]*>)?\s*(\[[^\]]*\]\s*)*\{/g),
+    tikz: count(t, /\\begin\{tikzpicture\}/g) + count(t, /\\tikz\b(?!set|style|library)/g),
+    graphics: count(t, /\\includegraphics\b/g),
+  };
+}
+function previewCounts(html) {
+  return {
+    // (the contents' own heading isn't a section: the toc block is left out)
+    headings: count(html.replace(/<div class="toc"><h2>Contents<\/h2>/g, ""), /<h[1-4]\b(?![^>]*class="(bibhead|titleblock)")/g),
+    displays: count(html, /class="dmath\b/g),
+    captions: count(html, /class="caption\b/g),
+    items: count(html, /<li\b(?![^>]*id="bib-)/g),
+    frames: count(html, /<section [^>]*data-frame="/g),
+    // (a picture is the tikz element itself; its nodes are tikz-n, not pictures)
+    tikz: count(html, /class="tikz"/g),
+    // (an image the CLI doesn't load is a placeholder, class imgph: counted as there, and apart, as "placeholders")
+    graphics: count(html, /<img\b/g) + count(html, /class="imgph\b/g),
+    placeholders: count(html, /class="imgph\b/g),
+  };
+}
+
+async function one(d) {
+  const src = join(CACHE, d.dir ?? d.name.replace("/", "_") + /v\d+$/.exec(d.archive.url)[0]);
+  const r = { id: d.id, name: d.name, field: d.field, cls: d.cls, tags: d.tags };
+  if (!existsSync(src)) return { ...r, error: "not in the cache (run corpus-build.mjs)", pass: false };
+  // (the cached archive must be the pinned one: its sha256 against corpus-large.json's)
+  const arch = [src + ".eprint", src + ".tgz"].find((f) => existsSync(f));
+  if (!arch) return { ...r, error: "the cached archive is missing, so its pin can't be checked", pass: false };
+  const got = createHash("sha256").update(readFileSync(arch)).digest("hex");
+  if (got !== d.archive.sha256) return { ...r, error: `the cached archive's sha256 ${got.slice(0, 12)} isn't the pinned ${d.archive.sha256.slice(0, 12)}`, pass: false };
+  const tmp = mkdtempSync(join(tmpdir(), "sb-score-"));
+  try {
+    // ---- the source scored is a fresh unpacking of the verified archive, not the cache's extracted folder
+    const fresh = join(tmp, "src"), why = unpackArchive(arch, fresh);
+    if (why) return { ...r, error: why, pass: false };
+    // ---- TeX Live
+    const tdir = join(tmp, "tex"); cpSync(fresh, tdir, { recursive: true });
+    const cwd = join(tdir, dirname(d.main)), file = basename(d.main), pdf = file.replace(/\.tex$/i, ".pdf");
+    // (only the output PDF a previous run left beside the main file; an asset of the same name elsewhere is kept)
+    rmSync(join(cwd, pdf), { force: true });
+    const tex = await run("latexmk", [d.engine === "xelatex" ? "-xelatex" : "-pdf", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S);
+    // (usable: a PDF made by this run, which didn't time out; a nonzero exit with a PDF is kept and counted apart)
+    r.tex = { ms: tex.ms, rc: tex.rc, timeout: tex.timeout, pdf: !tex.timeout && existsSync(join(cwd, pdf)) };
+    let pdfText = "", pdfImages = 0;
+    if (r.tex.pdf) {
+      pdfText = spawnSync("pdftotext", ["-enc", "UTF-8", pdf, "-"], { cwd, encoding: "utf8", maxBuffer: 256 << 20 }).stdout ?? "";
+      r.tex.pages = Number(/Pages:\s+(\d+)/.exec(spawnSync("pdfinfo", [pdf], { cwd, encoding: "utf8" }).stdout ?? "")?.[1] ?? 0);
+      pdfImages = Math.max(0, (spawnSync("pdfimages", ["-list", pdf], { cwd, encoding: "utf8", maxBuffer: 64 << 20 }).stdout ?? "").split("\n").filter((l) => /^\s*\d+\s+\d+\s+image\b/.test(l)).length);
+    }
+    // ---- the preview
+    const pdir = join(tmp, "sb"); cpSync(fresh, pdir, { recursive: true });
+    const pcwd = join(pdir, dirname(d.main));
+    const ren = await run(process.execPath, [CLI, "latex", "render", file, "-o", "sb-score.html"], pcwd, CLI_S);
+    const html = existsSync(join(pcwd, "sb-score.html")) ? readFileSync(join(pcwd, "sb-score.html"), "utf8") : "";
+    r.preview = { ms: ren.ms, rc: ren.rc, timeout: ren.timeout, bytes: html.length, message: ren.rc === 0 ? undefined : ren.out.trim().split("\n").slice(-3).join(" ").slice(0, 300) };
+    const chk = await run(process.execPath, [CLI, "latex", "check", "--json", file], pcwd, CLI_S);
+    const { problems, failed } = checkProblems(chk);
+    if (failed) r.checkFailed = failed;
+    r.problems = problems.map((p) => ({ kind: p.kind, name: String(p.name ?? "").slice(0, 80) }));
+    writeFileSync(join(OUT, "docs", d.id + ".check.json"), chk.out);
+    // ---- the scores
+    r.renders = ren.rc === 0 && !ren.timeout && html.length > 0;
+    if (r.renders && r.tex.pdf) {
+      const c = compare(tokens(pdfText), tokens(htmlText(html)));
+      r.text = { dice: c.dice, recall: c.recall, precision: c.precision, missing: c.missing.slice(0, 8) };
+      const s = sourceCounts(fresh, d.main), p = previewCounts(html);
+      r.counts = { source: s, preview: p, pdf_images: pdfImages };
+      const structParts = { headings: ratio(s.headings, p.headings), displays: ratio(s.displays, p.displays), captions: ratio(s.captions, p.captions), items: ratio(s.items, p.items) };
+      if (d.cls === "beamer") structParts.frames = ratio(s.frames, p.frames);
+      const visualParts = { tikz: ratio(s.tikz, p.tikz), graphics: ratio(Math.max(pdfImages ? Math.min(pdfImages, s.graphics || pdfImages) : 0, s.graphics), p.graphics) };
+      r.struct = { score: mean(Object.values(structParts)), parts: structParts };
+      r.visual = { score: mean(Object.values(visualParts)), parts: visualParts };
+      r.pass = r.text.dice >= BAR.text && r.struct.score >= BAR.struct && r.visual.score >= BAR.visual;
+    } else r.pass = false;
+    writeFileSync(join(OUT, "docs", d.id + ".html"), html);
+    return r;
+  } catch (e) {
+    return { ...r, error: String(e?.stack ?? e).slice(0, 400), pass: false };
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// check --json's problems; a run that failed, timed out, said ok:false or has no problems list is a failure, never "none"
+function checkProblems(chk) {
+  const fail = (why) => ({ problems: [], failed: `check --json: rc ${chk.rc}${chk.timeout ? ", timeout" : ""}, ${String(why).slice(0, 80)}` });
+  if (chk.timeout || chk.rc !== 0) return fail("the run failed");
+  let j;
+  try { j = JSON.parse(chk.out.slice(chk.out.indexOf("{"))); } catch (e) { return fail(e.message); }
+  if (j?.ok === false || j?.check?.ok === false) return fail("ok: false");
+  const ps = Array.isArray(j?.problems) ? j.problems : Array.isArray(j?.check?.problems) ? j.check.problems : null;
+  return ps ? { problems: ps, failed: null } : fail("no problems list");
+}
+
+// the pinned archive, unpacked as corpus-build.mjs does: an arXiv e-print is a gzipped tar or one gzipped .tex (main.tex);
+// a talk's GitHub tarball has one top folder, stripped
+function unpackArchive(arch, dir) {
+  mkdirSync(dir, { recursive: true });
+  const talk = !arch.endsWith(".eprint");
+  const t = spawnSync("tar", ["-xzf", arch, "-C", dir, "--no-same-owner", "--no-same-permissions", ...(talk ? ["--strip-components=1"] : [])], { encoding: "utf8" });
+  if (t.status === 0 && readdirSync(dir).length) return null;
+  if (talk) return `the pinned archive didn't unpack: ${(t.stderr ?? "").trim().slice(0, 120)}`;
+  let raw; try { raw = gunzipSync(readFileSync(arch)); } catch (e) { return `the pinned archive didn't unpack: ${e.message}`; }
+  writeFileSync(join(dir, "main.tex"), raw);
+  return null;
+}
+
+const med = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b), m = v.length >> 1; return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null; };
+
+// ---- --self-test: the counting rules on small cases (the reviews on #17894)
+if (process.argv.includes("--self-test")) {
+  let n = 0; const fails = [], ok = (c, what, got) => { n++; if (!c) fails.push(what + " " + JSON.stringify(got)); };
+  const d = mkdtempSync(join(tmpdir(), "sb-score-test-"));
+  try {
+    writeFileSync(join(d, "main.tex"), "\\documentclass{beamer}\\begin{document}\\frame{One}\\frame[t]{Two}\\begin{frame}Three\\end{frame}\n\\input{part}\n% \\section{Commented}\n\\verb|\\item| \\verb|\\includegraphics|\n\\end{document}\n");
+    writeFileSync(join(d, "part.tex"), "\\section{Included}\n");
+    writeFileSync(join(d, "other.tex"), "\\documentclass{article}\\begin{document}\\section{Unrelated}\\section{Two}\\end{document}\n");
+    const sc = sourceCounts(d, "main.tex");
+    ok(sc.frames === 3, "frames: command and environment forms", sc);
+    ok(sc.headings === 1, "headings: the \\input file's, not a comment's or another document's", sc);
+    ok(sc.items === 0 && sc.graphics === 0, "\\verb text isn't an item or a graphic", sc);
+    // (Codex's round 2: an unbraced \input, a repeated one, a % inside \verb)
+    writeFileSync(join(d, "f.tex"), "\\begin{filecontents*}{part.tex}\n\\section{Included}\n\\end{filecontents*}\n\\include{part}\n");
+    ok(sourceCounts(d, "f.tex").headings === 1, "a filecontents body is written out, not typeset: counted once, where it's included", sourceCounts(d, "f.tex"));
+    writeFileSync(join(d, "a.tex"), "\\documentclass{article}\\begin{document}Words.\n\\input part.tex\n\\input{part}\\input{part}\n\\verb|50%| \\section{Methods}\n\\end{document}\n");
+    const sa = sourceCounts(d, "a.tex");
+    ok(sa.headings === 4, "headings: unbraced and repeated inclusions, and a % inside \\verb isn't a comment", sa);
+    // the pinned archive, unpacked fresh: a gzipped tar, one gzipped .tex, a talk's tarball with its top folder
+    mkdirSync(join(d, "t", "top"), { recursive: true }); writeFileSync(join(d, "t", "top", "m.tex"), "x");
+    spawnSync("tar", ["-czf", join(d, "x.eprint"), "-C", join(d, "t", "top"), "m.tex"]);
+    spawnSync("tar", ["-czf", join(d, "x.tgz"), "-C", join(d, "t"), "top"]);
+    writeFileSync(join(d, "y.eprint"), gzipSync("\\section{Pinned}"));
+    ok(unpackArchive(join(d, "x.eprint"), join(d, "u1")) === null && existsSync(join(d, "u1", "m.tex")), "an e-print tar unpacks", readdirSync(join(d, "u1")));
+    ok(unpackArchive(join(d, "x.tgz"), join(d, "u2")) === null && existsSync(join(d, "u2", "m.tex")), "a talk's tarball unpacks without its top folder", readdirSync(join(d, "u2")));
+    ok(unpackArchive(join(d, "y.eprint"), join(d, "u3")) === null && readFileSync(join(d, "u3", "main.tex"), "utf8") === "\\section{Pinned}", "a gzipped .tex unpacks as main.tex", readdirSync(join(d, "u3")));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+  // check --json: only a clean run with a problems list counts; anything else is a recorded failure
+  const cp = (rc, out, timeout = false) => checkProblems({ rc, out, timeout });
+  ok(!cp(0, '{"ok":true,"problems":[{"kind":"tikz","name":"x"}]}').failed && cp(0, '{"ok":true,"problems":[{"kind":"tikz","name":"x"}]}').problems.length === 1, "a problems list is read", cp(0, '{"problems":[1]}'));
+  ok(!cp(0, '{"check":{"problems":[]}}').failed, "an empty nested problems list is clean", cp(0, '{"check":{"problems":[]}}'));
+  ok(cp(1, '{"ok":false,"error":"check failed"}').failed, "ok:false with exit 1 is a failure", cp(1, '{"ok":false}'));
+  ok(cp(0, '{"ok":false,"problems":[]}').failed, "ok:false is a failure even with exit 0", 0);
+  ok(cp(0, '{"ok":true,"diagnostics":[{"kind":"tikz"}]}').failed, "a renamed problems field is a failure", 0);
+  ok(cp(0, "").failed && cp(0, '{"problems":[]}', true).failed && cp(2, '{"problems":[]}').failed, "no output, a timeout, a nonzero exit are failures", 0);
+  const pc = previewCounts('<div class="toc"><h2>Contents</h2></div><h2>Hello</h2><div class="tikz"><span class="tikz-n">A</span></div><span class="imgph">x</span>');
+  ok(pc.headings === 1, "the contents heading isn't a section", pc);
+  ok(pc.tikz === 1, "a picture's node isn't a picture", pc);
+  ok(pc.graphics === 1 && pc.placeholders === 1, "an image placeholder is a graphic, counted apart", pc);
+  ok(med([0, 0, 1, 1]) === 0.5 && med([1, 2, 3]) === 2 && med([]) === null, "the median of an even group is its middle pair's mean", [med([0, 0, 1, 1]), med([1, 2, 3])]);
+  console.log(fails.length ? "FAIL: " + fails.join("; ") : `ok: the scoreboard's counting rules, ${n} checks`);
+  process.exit(fails.length ? 1 : 0);
+}
+
+// ---- the pool
+mkdirSync(join(OUT, "docs"), { recursive: true });
+const results = []; let next = 0;
+const t0 = Date.now();
+await Promise.all(Array.from({ length: Math.min(JOBS, DOCS.length) }, async () => {
+  while (next < DOCS.length) {
+    const d = DOCS[next++];
+    const r = await one(d);
+    results.push(r);
+    console.error(`${String(results.length).padStart(3)}/${DOCS.length} ${d.id} ${d.name} ${r.pass ? "PASS" : "fail"}${r.renders === false ? " (no render)" : ""} text ${r.text?.dice?.toFixed(2) ?? "-"} struct ${r.struct?.score?.toFixed(2) ?? "-"} visual ${r.visual?.score?.toFixed(2) ?? "-"}`);
+  }
+}));
+results.sort((a, b) => a.id.localeCompare(b.id));
+const host = { cpus: cpus().length, cpu: cpus()[0]?.model, node: process.version, tex: spawnSync("pdflatex", ["--version"], { encoding: "utf8" }).stdout?.split("\n")[0], commit: spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim() };
+writeFileSync(join(OUT, "scoreboard.json"), JSON.stringify({ started: new Date(t0).toISOString(), minutes: (Date.now() - t0) / 60000, host, bar: BAR, results }, null, 1) + "\n");
+
+// ---- the scoreboard
+const typeset = results.filter((r) => r.tex?.pdf);
+const pct = (n, d) => (d ? ((100 * n) / d).toFixed(1) + "%" : "-");
+const f2 = (x) => (x == null ? "-" : x.toFixed(2));
+const line = (label, rs) => `| ${label} | ${rs.length} | ${pct(rs.filter((r) => r.pass).length, rs.length)} | ${pct(rs.filter((r) => r.renders).length, rs.length)} | ${f2(med(rs.map((r) => r.text?.dice)))} | ${f2(med(rs.map((r) => r.struct?.score)))} | ${f2(med(rs.map((r) => r.visual?.score)))} |`;
+const groups = (k) => [...new Set(typeset.map(k))].sort().map((g) => line(g, typeset.filter((r) => k(r) === g)));
+const md = [
+  `# LaTeX preview scoreboard (${new Date(t0).toISOString().slice(0, 10)})`, "",
+  `${DOCS.length} documents; TeX Live typeset ${typeset.length} (the others are left out of the rates: ${results.filter((r) => r.tex?.timeout).length} timed out, ${results.filter((r) => r.error).length} not run (${[...new Set(results.filter((r) => r.error).map((r) => r.error.split(":")[0]))].join("; ") || "none"})); ${typeset.filter((r) => r.tex.rc !== 0).length} of the typeset ones with a nonzero TeX exit. Commit ${host.commit?.slice(0, 10)}, ${host.tex}.`,
+  `A document passes when the preview renders, text Dice >= ${BAR.text}, structure >= ${BAR.struct} and visual >= ${BAR.visual}. Medians below.`, "",
+  "| group | docs | pass | renders | text | struct | visual |", "|---|---|---|---|---|---|---|",
+  line("**all**", typeset), ...groups((r) => r.field), ...["beamer", "tikz", "pgfplots", "xelatex"].map((t) => line("tag: " + t, typeset.filter((r) => r.tags?.includes(t)))), "",
+  "## Every document", "", "| id | arXiv | field | class | pass | renders | text | struct | visual | problems |", "|---|---|---|---|---|---|---|---|---|---|",
+  ...results.map((r) => `| ${r.id} | ${r.name} | ${r.field} | ${r.cls} | ${r.pass ? "yes" : "no"} | ${r.tex?.pdf ? (r.renders ? "yes" : "**no**") : "(TeX failed)"} | ${f2(r.text?.dice)} | ${f2(r.struct?.score)} | ${f2(r.visual?.score)} | ${r.problems?.length ?? "-"} |`),
+];
+writeFileSync(join(OUT, "scoreboard.md"), md.join("\n") + "\n");
+
+// ---- the clusters: what the failing documents have in common
+const fails = typeset.filter((r) => !r.pass);
+const cl = new Map();
+const add = (key, r, note) => { const c = cl.get(key) ?? { docs: new Set(), notes: [] }; c.docs.add(r.id); if (note && c.notes.length < 4) c.notes.push(`${r.id}: ${note}`); cl.set(key, c); };
+for (const r of fails) {
+  if (r.checkFailed) add("check failed", r, r.checkFailed);
+  if (!r.renders) add("render failure: " + (r.preview?.timeout ? "timeout" : (r.preview?.message ?? r.error ?? "?").replace(/\d+/g, "N").slice(0, 80)), r);
+  for (const p of r.problems ?? []) add(`${p.kind}: ${p.kind === "math" ? "(KaTeX)" : p.name}`, r, p.kind === "math" ? p.name.slice(0, 60) : null);
+  if (r.text && r.text.dice < BAR.text) add("text below bar", r, `dice ${f2(r.text.dice)}, missing ${r.text.missing.slice(0, 5).map(([w]) => w).join(" ")}`);
+  for (const [k, v] of Object.entries(r.struct?.parts ?? {})) if (v !== null && v < BAR.struct) add("struct: " + k, r, `${r.counts.source[k]} in the source, ${r.counts.preview[k]} in the preview`);
+  for (const [k, v] of Object.entries(r.visual?.parts ?? {})) if (v !== null && v < BAR.visual) add("visual: " + k, r, `${k === "graphics" ? r.counts.source.graphics + " graphics (" + r.counts.pdf_images + " PDF images)" : r.counts.source.tikz + " pictures"}, ${r.counts.preview[k]} in the preview`);
+}
+const sorted = [...cl.entries()].sort((a, b) => b[1].docs.size - a[1].docs.size);
+const cmd = [`# Failure clusters (${new Date(t0).toISOString().slice(0, 10)})`, "", `${fails.length} of ${typeset.length} typeset documents fail. Each cluster: how many failing documents have it, and a few examples. A document is in several.`, "",
+  "| cluster | failing docs | examples |", "|---|---|---|",
+  ...sorted.map(([k, c]) => `| ${k.replace(/\|/g, "\\|")} | ${c.docs.size} | ${(c.notes.length ? c.notes : [...c.docs].slice(0, 4)).join("; ").replace(/\|/g, "\\|")} |`)];
+writeFileSync(join(OUT, "clusters.md"), cmd.join("\n") + "\n");
+console.log(`${typeset.length} typeset, ${typeset.filter((r) => r.pass).length} pass (${pct(typeset.filter((r) => r.pass).length, typeset.length)}), ${typeset.filter((r) => r.renders).length} render; ${((Date.now() - t0) / 60000).toFixed(1)} min. ${OUT}`);

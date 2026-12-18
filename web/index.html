@@ -145,6 +145,29 @@
   /* the workspace's file browser (web/workspace/browser.ts): a sidebar on the left; on a phone, a sheet over the page */
   #wssidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 272px; border-right: 1px solid var(--line); z-index: 20; }
   #wssidebar[hidden] { display: none; }
+  #wssidebar { display: flex; flex-direction: column; background: var(--side, #f4f2ec); padding: 10px; gap: 8px; box-sizing: border-box; }
+  #wssidebar .side-sec { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+  #wssidebar .sec-h { all: unset; cursor: pointer; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6b6b6b); padding: 4px 6px; display: flex; align-items: center; gap: 6px; }
+  #wssidebar .sec-h::before { content: "▾"; font-size: 10px; }
+  #wssidebar .side-sec:not(.open) .sec-h::before { transform: rotate(-90deg); }
+  #wssidebar .side-sec:not(.open) .sec-b { display: none; }
+  #wssidebar .sec-b { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+  #wssidebar #side-agents.open { flex: 0 1 auto; max-height: 45%; }
+  #wssidebar #side-agents .sec-b { overflow: auto; }
+  #wssidebar #side-files.open { flex: 1 1 auto; }
+  #wssidebar #ws-files-body { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card, #fff); }
+  #wssidebar #ws-files-body > * { flex: 1; min-height: 0; }
+  #wssidebar .ws-new { border: 1px solid var(--line); background: var(--card, #fff); border-radius: 8px; padding: 7px 10px; text-align: left; cursor: pointer; font: inherit; }
+  #wssidebar .ws-threads { display: flex; flex-direction: column; gap: 2px; }
+  #wssidebar .ws-threads .thread { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wssidebar .ws-threads .thread:hover { background: rgba(0,0,0,.05); }
+  #wssidebar .ws-threads .tgroup { font-size: 12px; color: var(--muted, #6b6b6b); padding: 8px 10px 2px; }
+  /* (the file browser's header row, with the page's name and the Files | Agents switch, is the sidebar's top row, as the
+     Agents page's brand row is: lifted out of the Files section to the top, the sections below it) */
+  #wssidebar { padding-top: 46px; }
+  #wssidebar #side-files, #wssidebar #ws-files-body { position: static; }
+  #wssidebar #ws-files-body .fh { position: absolute; top: 0; left: 0; right: 0; }
+  #wssidebar .fagents { display: none; } /* (the Agents section above is the way to the chats) */
   #hostfiles { position: fixed; left: 0; top: 0; bottom: 0; width: min(420px, 100vw); border-right: 1px solid var(--line); z-index: 21; background: var(--bg, #fff); overflow: auto; }
   #hostfiles[hidden] { display: none; }
   body.wsfiles { padding-left: 272px; }
@@ -844,7 +867,8 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
-import { FallbackKernel, FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
+import { fallbackFiles } from "./notebook/fallback-files.js";
+import { FALLBACK_MODES, FALLBACK_TITLES, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -946,7 +970,7 @@ const MODE_TITLE = {
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = fallbackMenus();
 // (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
-const makeFallback = () => new FallbackKernel({ src: "/fallback/" });
+const fallbackStores = new WeakMap();
 const offerFallbacks = () => {
   for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
 };
@@ -1176,6 +1200,7 @@ function makeKernel(owner) {
   };
   // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
   const projectAt = new Map(); // worker -> its channel
+  const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
   // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
   const pendingAt = new Map();
   const askProject = (ev) => { ev.preventDefault(); ev.returnValue = ""; };
@@ -1260,8 +1285,6 @@ function makeKernel(owner) {
       if (pf) {
         for (const [ow, a] of projectAt) if (ow !== w) { projectAt.delete(ow); void a.close(); }
         const name = (p) => p.slice(p.lastIndexOf("/") + 1);
-        // (where its files are, as the prompt says it: the project's, not this browser's workspace)
-        const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
         projectAt.set(w, attachProjectFiles(w, {
           files: pf, gen: gens.get(w), folder,
           // (refused: a PermissionError, and the prompt for that path, for the document shown, as a refusal the
@@ -1385,6 +1408,34 @@ function makeKernel(owner) {
       return true;
     },
   });
+  // Bind the folder and authority to this notebook, never to whichever document happens
+  // to be showing when a frame answers. A project session cannot fall back to local files.
+  if (owner !== null && !LOCAL && !TAURI) {
+    const project = projectFiles();
+    fallbackStores.set(k, async (running) => {
+      const w = k.worker;
+      const live = () => running() && !entryGone && w && w === k.worker && kernels.get(owner)?.kernel === k && projectFiles() === project;
+      if (String(owner).startsWith("cocalc:") && !project) throw new Error("Project files unavailable");
+      if (fileDraining) await fileDraining;
+      const workspace = await wsNow();
+      if (!live()) throw new Error("Notebook session changed");
+      if (!workspace && !String(owner).startsWith("cocalc:")) throw new Error("Workspace unavailable");
+      return fallbackFiles({
+        workspace, project, owner, live,
+        allowed(path) {
+          if (!fsCanon(path) || replaying || /^\/(tmp|\$pyjs)(\/|$)/.test(path)) return false;
+          if (admit(w, path)) return true;
+          if (owner === current.id) filesPrompt(owner, gens.get(w), path, false, "write", null, project ? inProject : whereIs);
+          return false;
+        },
+        wrote(path, bytes) {
+          if (!project) tellOthers(null, path, bytes);
+          wsBrowser?.refresh();
+        },
+      });
+    });
+    k.on("restart", () => restartFallbacks(k));
+  }
   // (This browser's interpreter speaks on the status line only while it is where code runs: with a machine of the fleet
   //  chosen, the machine's state is said there, and a "ready" from this interpreter would say the opposite)
   k.on("status", (text) => { if (k === kernel && !kernelPick.value.startsWith("host:")) statusEl.textContent = text; });
@@ -2005,8 +2056,8 @@ const handover = writerHandover({
   notApplied: (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); },
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
-  shownDoc: () => (nb.store ? nb.snapshot() : null),
-  replaceDoc: (doc) => nb.replace(doc),
+  shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
+  replaceDoc: (doc) => nb.replace(doc, { stored: true }),
 });
 // Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
 // person's own exclusive create; only a workspace notebook has a place for them. Read back from the workspace to be
@@ -2050,7 +2101,10 @@ const readImageFile = async (path) => {
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
 // (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
-{ const set = nb.setKernel; nb.setKernel = (k, o) => set.call(nb, routeFallback(k, makeFallback), o); }
+{
+  const set = nb.setKernel;
+  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores), o);
+}
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
@@ -5345,6 +5399,10 @@ $("#docinsert").onclick = () => {
 // ------------------------------------------------------------ WebMCP
 // Tools for AI agents in the browser (https://developer.chrome.com/docs/ai/webmcp).
 const result = async (box) => ({ content: [{ type: "text", text: nb.outputText(box) || "(no output)" }, ...(await nb.pictures(box))] });
+// Run reports refer to cells by stable id. Supply their current prompt numbers alongside those ids.
+function promptNumbers() {
+  return nb.reactiveOn ? { cell_numbers: Object.fromEntries(cells().filter(c => c.type === "code").map(c => [c.id, c.position])) } : {};
+}
 const tools = [
   {
     name: "search_docs",
@@ -5403,10 +5461,10 @@ const tools = [
   },
   {
     name: "read_notebook",
-    description: "Return the notebook's cells as JSON: code cells with their id and output, and Markdown (text) cells.",
+    description: "Return the notebook's cells as JSON: code cells with id, output and reactive prompt number (n), and Markdown or raw text cells.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type === "markdown" ? { id: c.id, type: "markdown", text: c.ta.value } : { id: c.id, code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
     },
   },
   {
@@ -5436,12 +5494,12 @@ const tools = [
     },
     async execute({ set, insert, remove, budget_ms }) {
       const r = await nb.applyEdits({ set, insert, remove }, { budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
-      return { content: [{ type: "text", text: JSON.stringify(r) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ ...r, ...promptNumbers() }) }] };
     },
   },
   {
     name: "notebook_graph",
-    description: "The notebook's dependency graph: for each code cell its id, position, state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
+    description: "The notebook's dependency graph: for each code cell its id, document index (zero-based), reactive prompt number (n), state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
       return { content: [{ type: "text", text: JSON.stringify(nb.graph()) }] };
@@ -5453,7 +5511,7 @@ const tools = [
     inputSchema: { type: "object", properties: {} },
     async execute() {
       const r = await nb.verify();
-      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
     },
   },
   {
@@ -5549,7 +5607,7 @@ async function selftest(path) {
     if (kernel.worker instanceof NativeWorker && kernel.worker.native)
       console.log("engine backend: " + (await new Promise((resolve) => { let t = ""; kernel.execute("import sagebrush\nprint(sagebrush.engine_info()['backend'])", { mode: nb.mode }, { start() {}, out(x) { t += x; }, display() {}, interact() {}, clear() {}, done() { resolve(t.trim()); }, stopped(m) { resolve("(stopped) " + (t + (m || "")).trim()); }, skipped() { resolve("(not run)"); } }); })));
     await nb.runAll();
-    await until(() => !cells().some((c) => /\*/.test(c.n.textContent)), 120000);
+    await until(() => !cells().some((c) => c.el.matches(".queued, .running")), 120000);
     const out = cells().map((c) => c.out.textContent).join("\n");
     check("ran it: Sage and the engines", out.includes("274177 * 67280421310721"), JSON.stringify(out.slice(0, 300)));
     check("Python read a file in the notebook's folder", out.includes("from-disk 5,6"));
@@ -6179,7 +6237,7 @@ function agentPageRun(ref, path, gone) {
       const w = here() ? await wsNow() : null;
       const r = w ? await w.read(path).catch(() => null) : null;
       const outs = (d) => JSON.stringify((d?.cells ?? []).filter((c) => (c.type ?? "code") === "code").map((c) => [c.id, String(c.code ?? ""), c.outputs ?? []]));
-      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.snapshot());
+      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.storeSnapshot());
     },
     // (the cell running, in the notebook shown, or in its own interpreter if another is shown now)
     stop: () => { if (here()) nb.interrupt(); else kernels.get(ref)?.kernel?.interrupt?.(); },
@@ -6223,6 +6281,42 @@ function wsTrackCurrent() { wsBrowser?.refresh(); }
 // the account, right of Share: Sign in, or your initial and its menu, whose Sync and storage opens the files' Storage
 // panel (web/workspace/account.ts); hidden for any other answer
 mountAccount($("#acctslot"), { status: shareFirst, storage: () => { if (!ws) return; wsShowFiles(true); wsBrowser?.storage(); } });
+// (the sidebar's two sections, as the Agents page has them: Agents (its chats, from this browser's chat store; a chat
+//  opens on the Agents page) and Files (the file browser), each folding to its heading, kept in this browser alike)
+function wsSections() {
+  const have = wsSidebar.querySelector("#ws-files-body");
+  if (have) return have;
+  const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids); return e; };
+  const section = (id, title) => {
+    const h = el("button", { className: "sec-h", type: "button", textContent: title }), body = el("div", { className: "sec-b" });
+    const sec = el("section", { className: "side-sec open", id }, h, body);
+    const key = `sb-side-${id}`;
+    const set = (open) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
+    // (on the Files page its own Files section is always open: it holds the file browser and the Files/Agents switch)
+    if (id === "side-files") { sec.classList.add("open"); h.setAttribute("aria-expanded", "true"); h.disabled = true; return [sec, body]; }
+    try { set(localStorage.getItem(key) !== "0"); } catch { set(true); }
+    h.onclick = () => set(!sec.classList.contains("open"));
+    return [sec, body];
+  };
+  const [agents, ab] = section("side-agents", "Agents"), [files, fb] = section("side-files", "Files");
+  fb.id = "ws-files-body";
+  // (the apps (desktop, phone) have no Agents page: their sidebar is the Files section alone, as before)
+  if (TAURI) { wsSidebar.append(files); return fb; }
+  const go = (q) => { saveNow(); void toBoard(`/agents/${q}`, "the agents page"); };
+  ab.append(el("button", { className: "ws-new", type: "button", textContent: "＋ New chat", onclick: () => go("?new") }));
+  let threads = [];
+  try { threads = JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1") ?? "{}").threads ?? []; } catch {}
+  const list = el("div", { className: "ws-threads" });
+  // (Pinned, then Recent, as the Agents page lists them)
+  const ok = threads.filter((t) => t && typeof t.id === "string").reverse(), pins = ok.filter((t) => t.pinned === true), rest = ok.filter((t) => t.pinned !== true);
+  const rowOf = (t) => el("button", { className: "thread", type: "button", textContent: String(t.title ?? "Chat").slice(0, 80), onclick: () => go(`?chat=${encodeURIComponent(t.id)}`) });
+  if (pins.length) { list.append(el("div", { className: "tgroup", textContent: "Pinned" }), ...pins.map(rowOf), el("div", { className: "tgroup", textContent: "Recent" })); }
+  list.append(...rest.slice(0, 40).map(rowOf));
+  ab.append(list);
+  // (appended: the sidebar keeps what it has (its resize grip))
+  wsSidebar.append(agents, files);
+  return fb;
+}
 function wsShowFiles(on) {
   if (on && texEmbedded) return;
   wsSidebar.hidden = !on;
@@ -6246,7 +6340,7 @@ function wsShowFiles(on) {
       // (by this page's way out: the LaTeX editor's edit written first, if its page is up; the disk in the app)
       else { saveNow(); void leaveTo(url); }
     };
-    wsBrowser = mountBrowser(wsSidebar, {
+    wsBrowser = mountBrowser(wsSections(), {
       ws,
       windows: !!(TAURI && desktopApp()),
       // (Agents…: the agents page once this notebook is saved, as the board is opened; not saved, it stays, saying why.

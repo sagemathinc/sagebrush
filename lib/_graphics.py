@@ -880,6 +880,9 @@ class Points(Primitive):
         if self._refresh is not None:
             self._refresh()
         o = self.options
+        if o.get("late") is not None:
+            # (colors read when drawn: scatter's alpha per point, from a buffer that may change before)
+            o = dict(o, **o["late"]())
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
             raise o["later"][0](*o["later"][1:])
@@ -919,8 +922,10 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
     many = isinstance(color, list)
     if marker != "," and sizes is None and isinstance(r, (int, float)) and not math.isfinite(r):
         return ""  # (markers of a NaN or infinite size: not drawn, as matplotlib draws none)
-    edges = isinstance(edge, list)
-    plain = not many and not edges and not widths and sizes is None and marker in (
+    # (an edge color per point, scatter's edgecolors as a list: each marker drawn on its own, cycling them; an empty
+    # list no edge)
+    edges = edge if isinstance(edge, list) else None
+    plain = not many and edges is None and not widths and sizes is None and marker in (
         ",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
@@ -980,8 +985,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge[i % len(edge)] if edges else edge,
-                               ew[i % len(ew)] if widths else ew, line_stroke))
+            e = (edges[i % len(edges)] if edges else None) if edges is not None else edge
+            out.append(_marker(marker, p[0], p[1], rr, c, e, ew[i % len(ew)] if widths else ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))

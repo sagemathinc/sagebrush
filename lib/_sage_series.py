@@ -765,6 +765,23 @@ def _latex_coeff(c):
 _SERIES_ENGINE_MIN = 32
 
 
+def _newton_reversion_base(B, c):
+    """Whether reverse() may use Newton's iteration over coefficients in B, for the linear
+    coefficient c: QQ, ZZ when c is 1 or -1, and exact fields (finite fields, number fields);
+    False when either is unknown."""
+    sa = _sa()
+    if B is sa.QQ:
+        return True
+    if B is sa.ZZ:
+        return c == 1 or c == -1
+    try:
+        if type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+            return B.is_field() is True
+        return B.is_exact() is True and B.is_field() is True
+    except Exception:
+        return False
+
+
 def _series_engine(B, a, b, n, k=None):
     """The first n coefficients of a * b (b None: of a^k) by the engine's
     series_mul (series_pow), coefficients in B; for B QQ or ZZ, n and each
@@ -827,6 +844,8 @@ class Series:
         (True, True, True)
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
     __slots__ = ("_R", "_v", "_c", "_prec")
 
     def __init__(self, R, v, c, prec):
@@ -949,6 +968,27 @@ class Series:
         if not self._c:
             return _sa().Integer(-1)
         return _sa().Integer(self._v + len(self._c) - 1)
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the precision is 0).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; list(1 + 2*t + t^3 + O(t^5))
+            [1, 2, 0, 1]
+
+        A deliberate divergence (a coordinator ruling): equal series give
+        equal lists, the coefficients up to the last nonzero one. Sage 10.10
+        lists a p-adic series' explicit trailing zeros, so its two equal
+        series below give [1 + O(3^5), 0, 0] and 0 in each is True::
+
+            sage: R.<t> = PowerSeriesRing(Qp(3, 5))  # sagebrush only
+            sage: [(list(f), 0 in f) for f in (R([1, 0, 0]), (1 + t^3).add_bigoh(3))]  # sagebrush only
+            [([1 + O(3^5)], False), ([1 + O(3^5)], False)]
+        """
+        start = self._v if (self._R._laurent or self._v < 0) and self._c else 0
+        return (self[start + k] for k in range(len(self.list())))
 
     def list(self):
         """The coefficients from x^0 (power series) or x^valuation.
@@ -2240,10 +2280,42 @@ class Series:
         if self._v != 1:
             raise ValueError("the series must have valuation 1")
         # (the requested precision, if less than the series' own: Sage's (x + O(x^3)).reverse(precision=2))
+        # (Sage's: a negative precision is refused; a precision of 0 means none, except that an
+        # exact series then has no precision to use)
+        if precision is not None and int(precision) < 0:
+            raise ValueError("prec (= %s) must be nonnegative" % int(precision))
+        if precision is not None and int(precision) == 0 and self._prec is None:
+            raise TypeError("an integer is required")
         p = self._prec if self._prec is not None else (precision or R._dp)
-        if precision is not None:
+        if precision:
             p = min(p, int(precision))
-        # Newton-free: solve g(f) = x term by term
+        if p <= 1:
+            return Series(R, 1, [], p)
+        if not _newton_reversion_base(R._base, self._c[0]):
+            return self._reverse_by_terms(p)
+        # Newton's iteration g <- g - (f(g) - x)/f'(g), which doubles the number of correct
+        # coefficients each step; f(g) and f'(g) by Horner's rule on f's coefficients below the
+        # working precision.  Only over exact bases where the linear coefficient is a unit
+        # (_newton_reversion_base): over other bases the term-by-term solution below keeps Sage's coefficients, precisions and
+        # parents (the division by f'(g) would need a fraction field over a polynomial ring,
+        # forming f' can overflow a floating-point coefficient, and it changes p-adic precisions)
+        f = self if self._prec is not None and self._prec <= p else self.add_bigoh(p)
+        df = f.derivative()
+        x = R.gen()
+        # (g is kept exact, its coefficients below the working precision k: add_bigoh only
+        # lowers a precision, so an approximation carrying O(x^k) could not be refined)
+        g = Series(R, 1, [R._div(1, self._c[0])], None)
+        k = min(2, p)
+        while k < p:
+            k = min(2 * k, p)
+            new = g - (f._horner(g, k) - x) / df._horner(g, k)
+            g = Series(R, 1, [new._c[n - new._v] if 0 <= n - new._v < len(new._c) else R._zero()
+                              for n in range(1, k)], None)
+        return g.add_bigoh(p)
+
+    def _reverse_by_terms(self, p):
+        """reverse() to precision p by solving g(f) = x term by term."""
+        R = self._R
         g = Series(R, 1, [R._div(1, self._c[0])], p)
         for n in range(2, p):
             comp = self._compose_into(g, p)
@@ -2264,6 +2336,20 @@ class Series:
                 if not _is_zero(c):
                     res = res + pw * R._base(c)
             pw = (pw * g).add_bigoh(p)
+        return res
+
+    def _horner(self, g, k):
+        """self(g) to precision k, by Horner's rule on self's coefficients of degree below k
+        (self of valuation at least 0, g of valuation at least 1)."""
+        R = self._R
+        top = min(self._v + len(self._c), k) - 1
+        res = Series(R, 0, [], k)
+        for n in range(top, -1, -1):
+            res = (res * g).add_bigoh(k)
+            i = n - self._v
+            c = self._c[i] if 0 <= i < len(self._c) else None
+            if c is not None and not _is_zero(c):
+                res = res + Series(R, 0, [c], k)
         return res
 
     def __call__(self, x):
