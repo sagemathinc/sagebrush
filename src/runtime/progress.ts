@@ -420,7 +420,7 @@ export const DEEP_REASON = "nested deeper than 32 engine calls: no counts";
  *  the engine gives an identity (a frame's or an overflow pair's serial).
  *  A call deeper than that has none, so a replaced one could not be told
  *  from the call it replaced: it is counted in the engine's depth and not
- *  listed (astra2's CORR-PR124-2). */
+ *  listed (the correctness review's CORR-PR124-2). */
 const DEPTH_LISTED = FRAMES + OVERFLOW;
 let engineCalls: { serial: number; call: Call }[] = [];
 let lastEpoch = -1;
