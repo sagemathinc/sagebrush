@@ -1471,6 +1471,10 @@ def _usig(x, depth=1):
         if y is None:
             y = getattr(x, "_wit", None)
     if not isinstance(y, (MSeq, MRange)):
+        if inf is _NOINF and isinstance(y, (int, _Fraction)) and not isinstance(y, bool):
+            # (numbers that aren't all integers or rationals, [0, 1.5]: their universe is another ring, whatever
+            # the first one is)
+            return ("seq", ("o",))
         return ("seq", None if y is None else _usig(y, depth + 1))
     e, gs, seen = None, [], set()
     for y in x:
@@ -1524,7 +1528,7 @@ def _usig_rational(g):
     return g is not None and g[0] == "n" and g[1] is _QQ
 
 
-def _usig_into(x, g, made):
+def _usig_into(x, g, made, strict=False):
     """The sequence x made one whose universe is g, a rational one (#17046): integer sequences, ranges and
     emptied ones as rational sequences, sequences of them made so the same way; a sequence already over g,
     or with a declared universe, as it is.  made[0] counts the elements made so far, bounded as one collection is."""
@@ -1543,7 +1547,12 @@ def _usig_into(x, g, made):
             return t
         q = MSeq([])
         q._inf = _QQ
-        return _like(q, x, _Refused)
+        try:
+            return _like(q, x, _Refused)
+        except _Refused:
+            if strict:
+                raise  # (Append's: refused in its words)
+            return x  # (an element that doesn't go into the rationals: the row as it is, never the name)
     if g[0] == "seq" and g[1] is not None and g[1][0] == "seq" and isinstance(x, MSeq):
         if getattr(x, "_usig", None) == g:
             return x  # (kept only when every row is over g already)
@@ -1551,7 +1560,7 @@ def _usig_into(x, g, made):
         if made[0] > _COLLECT_MAX:
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
         memo = {}
-        out = [_usig_into_once(y, g[1], made, memo) for y in x]
+        out = [_usig_into_once(y, g[1], made, memo, strict) for y in x]
         if all(a is b for a, b in zip(x, out)):
             return x
         # (not the old first element's witness, kept for later writes: the new one stands for it)
@@ -1561,11 +1570,11 @@ def _usig_into(x, g, made):
     return x
 
 
-def _usig_into_once(x, g, made, memo):
+def _usig_into_once(x, g, made, memo, strict=False):
     """_usig_into, once for each value: a row shared many times made once (and the same made row shared)."""
     k = id(x)
     if k not in memo:
-        memo[k] = (x, _usig_into(x, g, made))
+        memo[k] = (x, _usig_into(x, g, made, strict))
     return memo[k][1]
 
 
@@ -12017,7 +12026,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                         if g is not _DEEP and g[1] is not _DEEP:
                             _usig_meet(g[1], _usig(y))
                             if _usig_rational(g[1]):
-                                y = _usig_into(y, g[1], [0])
+                                y = _usig_into(y, g[1], [0], True)
                     except (_NoUniverse, _Refused):
                         ok = False
             elif not (kx in ("set", "mset") and ke in ("set", "mset")):

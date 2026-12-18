@@ -3327,6 +3327,9 @@ test("#17046: sequences of sequences: their elements need a common universe, int
     // shared empty rows read once)
     ["A := [[1]] cat [[1/2]]; B := [A, [[2]]]; Universe(B[1][1]), Universe(B[1][2]), Universe(B[2][1]); B[1][1][1] := 1/3; B[1][1];", "Rational Field\nRational Field\nRational Field\n[ 1/3 ]"],
     ["A := [[] : i in [1..2000]]; #[A : j in [1..4000]];", "4000"],
+    // (Codex narrow on 1e466bdc: rows of reals whose first element is an integer are no integer rows)
+    ["A := [[0, 1.5]] cat [[1/2, 2]]; #[A, A];", "2"],
+    ["#[[0, 1.5], [1/2]];", "2"],
     ["S := [[1..2]]; Append(~S, [3, 4]); #S;", "2"],
     ["S := [[1..2]]; Append(~S, [3, 4]); S[2];", "[ 3, 4 ]"],
     ["#[[], [1/2], [1]];", "3"],
