@@ -1283,9 +1283,8 @@ def _scatter_c(c, n, mappable=True):
                                  % (c,)) from None
         c = c.tolist()
     if _color_alpha_pair(c):
-        # (one color with its own alpha, matplotlib's (color, alpha))
-        _rgba_list(c)
-        return False, [c] * n
+        # (one color with its own alpha, matplotlib's (color, alpha); ('none', alpha) no color)
+        return False, [c] * n if _rgba_list(c) else []
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
     if not strings and mappable:
@@ -1327,6 +1326,22 @@ def _color_alpha_pair(c):
     """matplotlib's (color, alpha) tuple: one color with its own alpha"""
     import numbers
     return isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], numbers.Real) and not isinstance(c[0], numbers.Real)
+
+
+def _pair_rgba(v):
+    """a (color, alpha) pair as matplotlib's to_rgba_array reads it when its color is itself a pair (the inner color
+    at the outer alpha, 'none' transparent black) or its alpha a Decimal (no Real number, which its to_rgba still
+    takes; a Decimal outer alpha of a pair in a pair refused): one RGBA color, in a list; anything else as given"""
+    import numbers
+    from decimal import Decimal
+    if not (isinstance(v, tuple) and len(v) == 2 and isinstance(v[1], (numbers.Real, Decimal))):
+        return v
+    inner = isinstance(v[0], tuple) and len(v[0]) == 2
+    if inner and isinstance(v[1], numbers.Real):
+        return [_to_rgba(v[0][0], float(v[1]))]
+    if not inner and isinstance(v[1], Decimal):
+        return [_to_rgba(v[0], float(v[1]))]
+    return v
 
 
 def _one_none(c, n):
@@ -1446,6 +1461,8 @@ def _rgba_list(c):
     if isinstance(c, str):
         return [_to_rgba(c)]
     if _color_alpha_pair(c):
+        if isinstance(c[0], str) and c[0].lower() == "none":
+            return []  # (('none', alpha): no color, as matplotlib's to_rgba_array, the alpha never painting it)
         r = _to_rgba(c[0] if isinstance(c[0], str) else tuple(c[0]))
         return [(r[0], r[1], r[2], float(c[1]))]
     if _string_array(c):
@@ -1470,7 +1487,7 @@ def _rgba_list(c):
             return []
         else:
             raise ValueError("Invalid RGBA argument: %r" % (c,))
-        if any(not 0 <= v <= 1 for r in rows for v in r):
+        if any(v < 0 or v > 1 for r in rows for v in r):  # (a NaN passes, as matplotlib's check lets it)
             raise ValueError("RGBA values should be within 0-1 range")
         return [_to_rgba(r) for r in rows]
     return [_to_rgba(v if isinstance(v, str) else tuple(v)) for v in c]
@@ -4095,6 +4112,11 @@ class Axes:
         facecolors = kw.pop("facecolor", kw.pop("facecolors", None))
         given_edgecolors = edgecolors if edgecolors is not None else kw.get("edgecolor")
         edgecolors = kw.pop("edgecolor", edgecolors)
+        # (a pair in a pair, a Decimal alpha: one color; color= and edges for two points as given, which matplotlib
+        # reads as a color per point)
+        c = _pair_rgba(c)
+        if n != 2:
+            color, edgecolors = _pair_rgba(color), _pair_rgba(edgecolors)
         if color is not None and c is not None:
             raise ValueError("Supply a 'c' argument or a 'color' kwarg but not both; they differ but their "
                              "functionalities overlap.")
@@ -4316,7 +4338,9 @@ class Axes:
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=per_point_edges if per_point_edges is not None else (
                        [None if e is None else _opaque(e) for e in edge0] if isinstance(edge0, list) and alpha is not None
-                       else edge0 if isinstance(edge0, list) else _scatter_edge(edgecolors, alpha, n)),
+                       # (no alpha: a transparent edge in the list, a 'none', is no stroke, as matplotlib's)
+                       else [None if isinstance(e, str) and e.replace(" ", "").endswith(",0)") else e for e in edge0]
+                       if isinstance(edge0, list) else _scatter_edge(edgecolors, alpha, n)),
                    late=late,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         if clim is None:
