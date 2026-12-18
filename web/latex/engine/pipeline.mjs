@@ -41,6 +41,11 @@ export function declaresBeamer(text) {
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
+/** The same for the figures' code (engine/figures.mjs, TikZ's drawing): a result that needs it (needFigures). */
+export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(r, "TikZ's pictures", "figures", load, again) : r);
+// (a document whose text has a tikzpicture: the figures' chunk fetched before its first render, as a declared beamer
+//  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render)
+export const declaresFigures = (text) => text.includes("\\begin{tikzpicture}");
 /** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every other chunk. */
 export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
 // (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
@@ -50,14 +55,35 @@ const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|interte
 export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
+// (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
+//  same update renders again after it, another chunk's rerender included (Codex on #18025: a figures' rerender lost a
+//  failed beamer's notice; a PythonTeX one, a failed figures' notice))
+function noteFailed(r, f) {
+  if (r.problems.some((p) => p.kind === f.kind && p.at === -1)) return r;
+  r.chunks.unshift(f.html); r.chunkPos.unshift(-1); r.problems.push({ kind: f.kind, name: f.why, at: -1 });
+  return r;
+}
 async function withChunk(r, what, kind, load, again) {
+  const failed = r.failed || [];
   try { await load(); } catch (e) {
     const why = String((e && e.message) || e).slice(0, 200);
-    r.chunks.unshift('<div class="bounderr">' + what + " could not be loaded (" + escHtml(why) + "); reload the page to try again. The preview shows the document without them.</div>");
-    r.chunkPos.unshift(-1); r.problems.push({ kind, name: why, at: -1 });
-    return r;
+    const f = { kind, why, html: '<div class="bounderr">' + what + " could not be loaded (" + escHtml(why) + "); reload the page to try again. The preview shows the document without them.</div>" };
+    r.failed = [...failed, f];
+    return noteFailed(r, f);
   }
-  return again();
+  const r2 = again();
+  if (r2 && typeof r2 === "object" && failed.length) { r2.failed = failed; for (const f of failed) noteFailed(r2, f); }
+  return r2;
+}
+/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
+ *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
+ *  a class), then the math fix-ups'. Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
+export async function withChunks(r, { beamer, pythontex, figures, math }, again) {
+  r = await withBeamer(r, beamer, again);
+  if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  if (r && r.needFigures) r = await withFigures(r, figures, again);
+  // (the math fix-ups last: a formula another chunk's code makes is fixed too, and they make nothing the others need)
+  return r && r.needMath && math ? withMath(r, math, again) : r;
 }
 
 // PythonTeX (a): the results pass, a lazy chunk (engine/pythontex.mjs), installed by the host; until it is, a
@@ -137,7 +163,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needMath: !!out.needMath, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needMath: !!out.needMath, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,
