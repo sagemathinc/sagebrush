@@ -108,12 +108,14 @@ const git = (cwd, ...args) => {
     process.env.FAKE_LS = "tree";
     err = null;
     rmSync(kid, { force: true });
-    try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 300 }); } catch (e) { err = e; }
+    // (3 s, not 300 ms: under CI load the fake git sometimes hadn't spawned its helper and written its pid by 300 ms, so the
+    //  timeout killed git first and the row saw pid 0 -- #9197 run 50102915838.  The row tests the kill, not the delay)
+    try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 3000 }); } catch (e) { err = e; }
     const pid = await kidPid(performance.now() + 5000);
     const gone = pid > 0 && (await ended(pid, performance.now() + 10_000));
     // (a helper the timeout failed to end is a failed row, and is ended here so it doesn't outlive the test)
     if (pid > 0 && !gone) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
-    ok(err?.message === "ls-remote failed: no answer in 300 ms" && gone, `at the timeout, git's descendants are killed with it (pid ${pid})`);
+    ok(err?.message === "ls-remote failed: no answer in 3000 ms" && gone, `at the timeout, git's descendants are killed with it (pid ${pid})`);
     // (an output past the bound is said so, whatever stderr holds)
     process.env.FAKE_LS = "bigout";
     err = null;

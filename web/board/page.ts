@@ -1815,10 +1815,13 @@ export { mountBoard, host, mounted };
 // (for a host whose documents are kept elsewhere: a copy in this browser first; the tests' fake remote)
 export { cachedStore, IdbDocCache, merge3, docHash } from "./cached";
 
+// (?embed=1 in a frame of this site's own: the Agents page's pane beside a chat, which has its own file browser: no
+//  sidebar and no Files button here, as the LaTeX editor's embed (William, Dec 15: the board "appears all wrong" there))
+const inPane = q.get("embed") === "1" && window.parent !== window;
 // The file browser (design §4): a sidebar on the left, over the board's
 // left edge (which moves aside), shown and hidden by Files in the window's top-left corner (workspace/files-toggle.ts),
 // remembered with the notebook page's; on every board the workspace is open for, this browser's or not
-if (ws) {
+if (ws && !inPane) {
   const side = document.createElement("div");
   side.id = "wssidebar";
   side.style.cssText = "position:fixed;left:0;top:0;bottom:0;width:272px;border-right:1px solid #d4d4cb;z-index:30";
