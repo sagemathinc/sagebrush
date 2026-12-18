@@ -12,7 +12,7 @@
 // the app exits 0 with "all passed"; the report passes the report judge
 // (android-report.py, the same closed grammar the Android and iOS legs use:
 // every REQUIRED key, the Terminal's three included, exactly once and ok)
-// with --engine fixed by THIS platform, never by the report (the grader's
+// with --engine fixed by THIS platform, never by the report (the review's
 // condition: {win32: chromium (WebView2), darwin: webkit (WKWebView), linux:
 // webkit (WebKitGTK)}, any other platform a FAIL), so check 3's engine and its
 // rule are judged from outside the page; and the app's own log (its stderr,
