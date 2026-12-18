@@ -3208,7 +3208,9 @@ class MMap:
                 at = _CALLPOS[-1][0] if _CALLPOS else None
                 if _is_perm_group(x) and _is_perm_group(self.dom) and _perm_subgroup(x, self.dom):
                     raise MagmaError("the image of a GrpPerm under a map is not supported yet", "map application", True, at)
-                raise MagmaError("Element is not in the domain of the map", "map application", True, at)
+                # (an inverse map is applied to the codomain of the map it inverts: Magma names that)
+                where = "codomain" if self.inverse_of is not None else "domain"
+                raise MagmaError("Element is not in the %s of the map" % where, "map application", True, at)
         if self.parts is not None:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:

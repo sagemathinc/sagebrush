@@ -44,12 +44,13 @@ test("a range rule and its inverse reject structures without taking the range le
   const calls = [
     "g := map< [1..10] -> Integers() | x :-> x >; g(F);",
     "s := map< [1..2^63] -> Integers() | x :-> x >; s(F);",
-    "i := Inverse(r); i(F);",
   ];
-  const input = ["F := GF(7);", "r := map< Integers() -> [1..2^63] | x :-> x, y :-> y >;", ...calls, "g(7);"].join("\n") + "\n";
+  // (an inverse is applied to the codomain of the map it inverts, and Magma 2.18-5 names it so)
+  const inverse = "i := Inverse(r); i(F);";
+  const input = ["F := GF(7);", "r := map< Integers() -> [1..2^63] | x :-> x, y :-> y >;", ...calls, inverse, "g(7);"].join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, calls.map(domainError).join("") + "7\n");
+  assert.equal(r.stdout, calls.map(domainError).join("") + mapError(inverse, "Element is not in the codomain of the map") + "7\n");
 });
 
 test("a residue ring map rejects a curve and its torsion group at the call", () => {
