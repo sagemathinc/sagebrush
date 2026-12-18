@@ -3288,3 +3288,36 @@ test("#2961: a collection with no valid universe is Magma's User error; LCM with
   assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
   assert.match(out, /\nend\n$/);
 });
+
+test("#17046: sequences of sequences: their elements need a common universe, integer ones are rational beside rational ones, a range takes an integer sequence", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // [statement, what it prints]: inner elements of no common universe, one level down or more (as the
+  // sequence literal's own elements)
+  const errs = [
+    ["#[[true], [1]];", "User error: Could not find a valid universe for the sequence"],
+    ['#[[1], ["a"]];', "User error: Could not find a valid universe for the sequence"],
+    ["[[[true]], [[1]]];", "User error: Could not find a valid universe for the sequence"],
+    ["V := [[1..2]]; Append(~V, [1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["Y := [[1, 2], [3]]; Y[1][1] := 1/2;", "Runtime error in :=: Sequence mutation failed"],
+  ];
+  // [statement, its value]
+  const vals = [
+    ["S := [[1], [1/2]]; S[1][1] := 1/3; S;", "[\n    [ 1/3 ],\n    [ 1/2 ]\n]"],
+    ["S := [[[1]], [[1/2]]]; S[1][1][1] := 1/3; S[1];", "[\n    [ 1/3 ]\n]"],
+    ["S := [[1..2], [1/2]]; S[1][1] := 1/5; S[1];", "[ 1/5, 2 ]"],
+    ["A := [1]; S := [A, [1/2]]; S[1][1] := 1/3; A;", "[ 1 ]"],
+    ["S := [[1..2]]; Append(~S, [3, 4]); #S;", "2"],
+    ["S := [[1..2]]; Append(~S, [3, 4]); S[2];", "[ 3, 4 ]"],
+    ["#[[], [1/2], [1]];", "3"],
+    ["[[GF(5)!1], [GF(5)!2]];", "[\n    [ 1 ],\n    [ 2 ]\n]"],
+  ];
+  const src = [...errs, ...vals].map((c) => `${c[0]}\n"--";`).join("\n") + '\n"end";\n';
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const parts = out.split(/\n--\n/);
+  assert.equal(parts.length, errs.length + vals.length + 1, out);
+  errs.forEach(([stmt, said], i) => assert.ok(parts[i].replace(/\s+/g, " ").includes(said), `${stmt}\n${parts[i]}`));
+  vals.forEach(([stmt, v], i) => assert.equal(parts[errs.length + i].trim(), v, `${stmt}\n${parts[errs.length + i]}`));
+  assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
+  assert.match(out, /\nend\n$/);
+});

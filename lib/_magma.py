@@ -1408,18 +1408,76 @@ def _no_common_universe(items, kind):
     categories, booleans and sequences (ranges among them) coerce into
     nothing else, so one of them beside an element of another kind has no
     universe ([3, "4"], [3, true], [3, [4]], [3, [4..5]], ["a", Type(3)])."""
-    seen = None
-    for x in items:
-        if x is _UNDEF:
-            continue
-        # (a range is a sequence of integers, SeqEnum[RngIntElt] as Magma has it; a category, Type(3), is no
-        # string, though Sagebrush keeps its name as one)
-        f = ("str" if type(x) is str else "cat" if isinstance(x, _Cat) else "bool" if isinstance(x, bool)
-             else "seq" if isinstance(x, (MSeq, MRange)) else "other")
-        if seen is None:
-            seen = f
-        elif f != seen:
-            raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
+    while True:
+        seen = None
+        for x in items:
+            if x is _UNDEF:
+                continue
+            # (a range is a sequence of integers, SeqEnum[RngIntElt] as Magma has it; a category, Type(3), is
+            # no string, though Sagebrush keeps its name as one)
+            f = ("str" if type(x) is str else "cat" if isinstance(x, _Cat) else "bool" if isinstance(x, bool)
+                 else "seq" if isinstance(x, (MSeq, MRange)) else "other")
+            if seen is None:
+                seen = f
+            elif f != seen:
+                raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
+        if seen != "seq":
+            return
+        # (sequences of sequences: their elements need a common universe too, one level down and so on, as
+        # [[true], [1]] has none (#17046); each sequence's elements already share one, so its first defined
+        # element speaks for it, a range's being an integer; a level at a time, not recursively)
+        reps = []
+        for x in items:
+            if isinstance(x, MRange):
+                if len(x):
+                    reps.append(x.a)
+            elif x is not _UNDEF and getattr(x, "universe", None) is None:
+                y = _first_defined(x) if len(x) else None
+                if y is not None:
+                    reps.append(y)
+        if len(reps) < 2:
+            return
+        items = reps
+
+
+def _nested_rationals(items, depth=2):
+    """The sequences among a sequence literal's elements over the common universe of their elements, as Magma
+    makes them (#17046): with integer and rational sequences, the integer ones rational sequences
+    ([[1], [1/2]]: S[1][1] := 1/3 goes in), one level down and so on; else items unchanged.  Only sequences
+    with no declared universe; a range among them is an integer sequence."""
+    seqs = [x for x in items if x is not _UNDEF]
+    if (not seqs or depth > _LIKE_DEPTH_MAX
+            or not all(isinstance(x, (MSeq, MRange)) and getattr(x, "universe", None) is None for x in seqs)):
+        return items
+    inf = lambda x: _ZZ if isinstance(x, MRange) else getattr(x, "_inf", None)
+    infs = {inf(x) for x in seqs if len(x)}
+    if infs == {_ZZ, _QQ}:
+        q = MSeq([])
+        q._inf = _QQ
+        return [x if x is _UNDEF or not len(x) or inf(x) is _QQ else _like(q, x, _Refused, depth) for x in items]
+    if (infs and infs <= {None, _NOINF} and all(isinstance(x, MSeq) for x in seqs)
+            and all(isinstance(_first_defined(x), (MSeq, MRange)) for x in seqs if len(x))):
+        # (sequences of sequences: the inner ones' elements together, one level down)
+        flat = [y for x in seqs for y in x]
+        new = _nested_rationals(flat, depth + 1)
+        if all(a is b for a, b in zip(flat, new)):
+            return items
+        out, k = [], 0
+        for x in items:
+            if x is _UNDEF:
+                out.append(x)
+                continue
+            part, k = new[k:k + len(x)], k + len(x)
+            if all(a is b for a, b in zip(x, part)):
+                out.append(x)
+                continue
+            t = MSeq(part, None, getattr(x, "sample", None))
+            for a in ("_inf", "_wit"):
+                if getattr(x, a, None) is not None:
+                    setattr(t, a, getattr(x, a))
+            out.append(t)
+        return out
+    return items
 
 
 def _seq(items, universe=None):
@@ -1427,6 +1485,7 @@ def _seq(items, universe=None):
     if universe is None:
         _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
+        items = _nested_rationals(items)
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
     if universe is None:
@@ -2348,6 +2407,11 @@ def _like(c, val, refuse, depth=2):
     host's recursion limit, whatever bounds the caller has (HARD-934-1)."""
     if depth > _LIKE_DEPTH_MAX and isinstance(val, (MSeq, MSet, MTuple, MRange)):
         raise MagmaError("a value nested more than %d deep is not supported yet" % _LIKE_DEPTH_MAX)
+    if isinstance(c, MRange):
+        # (a range is a sequence of integers: what goes in beside it is made an integer sequence, as
+        # Append(~S, [3, 4]) after S := [[1..2]], #17046)
+        c = MSeq([])
+        c._inf = _ZZ
     if isinstance(c, (MSeq, MSet)):
         if not isinstance(val, (MSeq, MRange) if isinstance(c, MSeq) else MSet):
             raise refuse()

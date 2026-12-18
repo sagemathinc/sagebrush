@@ -698,6 +698,16 @@
   "class": "none",
   "owner": "memory guards' message (item D)"
  },
+ "lib/_magma.py :: _nested_rationals :: if (not seqs or depth > _LIKE_DEPTH_MAX #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "sequences of sequences made rational level by level: the nesting bound _like keeps (as deep as a value is made like another), past which the literal's elements stay as they are, before the host's recursion limit"
+ },
  "lib/_magma.py :: _order_tuple :: \"\"\"Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds #0": {
   "class": "none",
   "owner": "Magma compatibility/printing",
