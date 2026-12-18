@@ -233,12 +233,50 @@ print(json.dumps({"pins": pins, "unpinned": ns["unpinned"](start, pins), "unread
     g(T0, "add", "-A");
     g(T0, "commit", "-qm", "the pins commit");
     ok(Math.abs(pendingAge({ root: ages, state: pending, now: hours(5) }).hours - 5) < 1e-9, "pending age: nothing after the pins' change -> since that change (5 h)");
-    writeFileSync(join(ages, "README"), "y\n");
-    g(T0 + 2 * 3600, "commit", "-qam", "a source change 2 h later");
-    writeFileSync(join(ages, "README"), "z\n");
+    writeFileSync(join(ages, "engine"), "y\n");
+    g(T0 + 2 * 3600, "add", "-A");
+    g(T0 + 2 * 3600, "commit", "-qm", "a source change 2 h later");
+    writeFileSync(join(ages, "engine"), "z\n");
     g(T0 + 10 * 3600, "commit", "-qam", "another, 10 h later");
     const a23 = pendingAge({ root: ages, state: pending, now: hours(25) }), a27 = pendingAge({ root: ages, state: pending, now: hours(27) });
     ok(Math.abs(a23.hours - 23) < 1e-9 && Math.abs(a27.hours - 25) < 1e-9 && a27.unpinned[0] === NEW, "pending age: from the FIRST commit after the pins' change (23 h, then 25 h: past 24), naming the omitted module");
+  }
+
+  // the Codex review of #18022: the clock starts at the first commit after the pins' change that touches a pinned
+  // module's inputs (sourcePathspecs), never at a README's: a README change 36 h ago, then an engine change 1 h ago, is
+  // 1 h; and a side branch's old engine change merged later counts from the merge (first-parent, at its own time)
+  {
+    const T0 = 1_900_000_000, H = 3600;
+    const at = (s) => ({ ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_AUTHOR_DATE: `@${s} +0000`, GIT_COMMITTER_DATE: `@${s} +0000` });
+    const pending = () => ({ state: "pending", unpinned: [NEW] });
+    const mk = (name) => { const r = join(dir, name); mkdirSync(join(r, "wasm"), { recursive: true }); return [r, (s, ...a) => execFileSync("git", ["-C", r, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: at(s) })]; };
+    const [rd, g] = mk("age-readme-then-engine");
+    g(T0, "init", "-q", "-b", "master");
+    writeFileSync(join(rd, "wasm", "pins.json"), "{}\n"); writeFileSync(join(rd, "engine"), "0\n");
+    g(T0, "add", "-A"); g(T0, "commit", "-qm", "pins");
+    writeFileSync(join(rd, "README"), "x\n");
+    g(T0 + 1 * H, "add", "-A"); g(T0 + 1 * H, "commit", "-qm", "README only, 36 h before now");
+    writeFileSync(join(rd, "engine"), "1\n");
+    g(T0 + 36 * H, "commit", "-qam", "an engine change, 1 h before now");
+    const a1 = pendingAge({ root: rd, state: pending, now: (T0 + 37 * H) * 1000 });
+    ok(Math.abs(a1.hours - 1) < 1e-9, `pending age: a README change 36 h ago, then an engine change 1 h ago, is 1 h, not 36 (${a1.hours} h)`);
+    let threw = null; try { pendingAgeVerdict({ argv: [], age: () => a1 }); } catch (e) { threw = e; }
+    ok(threw === null, "...so the nightly check passes (under 24 h)");
+    const [sd, h] = mk("age-old-merged-branch");
+    h(T0, "init", "-q", "-b", "master");
+    writeFileSync(join(sd, "engine"), "0\n"); writeFileSync(join(sd, "README"), "0\n");
+    h(T0, "add", "-A"); h(T0, "commit", "-qm", "root");
+    h(T0 + 1 * H, "checkout", "-qb", "side");
+    writeFileSync(join(sd, "engine"), "side\n");
+    h(T0 + 1 * H, "commit", "-qam", "an engine change on a side branch, 100 h before now");
+    h(T0 + 2 * H, "checkout", "-q", "master");
+    writeFileSync(join(sd, "wasm", "pins.json"), "{}\n");
+    h(T0 + 2 * H, "add", "-A"); h(T0 + 2 * H, "commit", "-qm", "pins");
+    writeFileSync(join(sd, "README"), "1\n");
+    h(T0 + 40 * H, "commit", "-qam", "README only, 61 h before now");
+    h(T0 + 71 * H, "merge", "-q", "--no-ff", "-m", "merge the side branch, 30 h before now", "side");
+    const a2 = pendingAge({ root: sd, state: pending, now: (T0 + 101 * H) * 1000 });
+    ok(Math.abs(a2.hours - 30) < 1e-9, `pending age: an old side branch's engine change merged 30 h ago is 30 h: the merge's time, not the side commit's (100 h) or the README's (61 h) (${a2.hours} h)`);
   }
 
   // the Codex review of #16728: a shallow history's boundary commit shows every file added, wasm/pins.json too, so it

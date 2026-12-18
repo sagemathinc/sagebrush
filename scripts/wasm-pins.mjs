@@ -21,20 +21,21 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar, readPins } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, sourcePathspecs, writeSidecar, readPins } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
 import { masterSync } from "./core-api-stamp.mjs";
 
-// How long this checkout's pins have been pending (#16692): since the first commit after wasm/pins.json last changed (a
-// pins commit is current when it lands, so pending starts with the next source change), or since that change itself
-// when nothing follows it.  Current pins: 0.  Only the first-parent line counts (master's own history: a merged side
+// How long this checkout's pins have been pending (#16692): since the first commit after wasm/pins.json last changed
+// that touches the pinned modules' inputs (wasm-modules.mjs sourcePathspecs: what sourceOf hashes; a pins commit is
+// current when it lands, so pending starts with the next source change, never with a README's: the Codex review of
+// #18022), or since that change itself when no such commit follows it.  Current pins: 0.  Only the first-parent line counts (master's own history: a merged side
 // branch's commits can predate the pins' change).  A history that can't show the pins' last change is at least as old
 // as it reaches: Infinity, past any limit.  That is a history without one, and a shallow one whose boundary commit is
 // the change found (a boundary shows every file added, so it proves nothing; --shallow-since or --depth alike).
 // `state` stands in for readPins (a test's).
-export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root),
+export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPins(root), pathspecs = () => sourcePathspecs(root),
   git = (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) } = {}) {
   const { state: s, unpinned } = state();
   if (s === "current") return { state: s, unpinned: [], hours: 0, since: null };
@@ -46,7 +47,9 @@ export function pendingAge({ root = ROOT, now = Date.now(), state = () => readPi
     const boundary = existsSync(file) ? readFileSync(file, "utf8").split("\n").map((l) => l.trim()) : [];
     if (boundary.includes(last)) return unknown;
   }
-  const next = git(["log", "--first-parent", "--reverse", "--format=%ct", `${last}..HEAD`]).trim().split("\n")[0];
+  // (first-parent with paths: a merge counts by its diff with its first parent, at the merge's own time, so a merged side
+  //  branch's old source change starts the clock when it reached master)
+  const next = git(["log", "--first-parent", "--reverse", "--format=%ct", `${last}..HEAD`, "--", ...pathspecs()]).trim().split("\n")[0];
   const since = Number(next || git(["log", "-1", "--format=%ct", last]).trim()) * 1000;
   return { state: s, unpinned, hours: (now - since) / 3_600_000, since };
 }
