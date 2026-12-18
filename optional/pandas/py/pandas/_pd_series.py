@@ -103,6 +103,35 @@ def _missing_kinds(labels):
     return {"None" if v is None else "NaT" if v is NaT else "NaN" for v in labels if is_missing(v)}
 
 
+def align_rows(a, b, owner, kind):
+    """Two unequal indexes aligned as pandas 3.1 aligns an operation's rows:
+    (join, lidx, ridx, own), lidx and ridx each side's positions (-1 where it
+    has no row) or None for its rows as they are; join is the rows' join, own
+    the index a Series result keeps (a itself where the join takes its rows
+    whole). A frame's rows are the join, from this same alignment as its
+    values (kind names the operands in a refusal)."""
+    from ._pd_index import DatetimeIndex, as_join_times, exact_join, empty_join
+    if isinstance(a, DatetimeIndex) != isinstance(b, DatetimeIndex):
+        # (a DatetimeIndex with another index, as pandas 3.1 joins them unequal: first the other converted to
+        # times where pandas infers it as dates (no None or NaN among them))
+        if not a.is_unique or not b.is_unique:
+            raise _unsupported("%s of %s with a DatetimeIndex and another index, repeated labels" % (owner, kind))
+        ta, tb = as_join_times(a, True), as_join_times(b, True)
+        if ta is not None and tb is not None:
+            if ta.equals(tb):
+                return ta.copy(), None, None, ta.copy()
+            return align_rows(ta, tb, owner, kind)
+        # (an empty operand has no labels to join, its type none either: the other's index is the result, as
+        # pandas' join with an empty index; else both kept as objects, a NaT never meeting a None or NaN)
+        labels, pa, pb = empty_join(a, b) or exact_join(a, b)
+        return (labels, [-1 if p is None else p for p in pa], [-1 if p is None else p for p in pb], labels)
+    # (pandas' join with its indexers: each side's rows taken, missing where it has none; repeated labels too)
+    labels, lidx, ridx = CB.join_outer(a, b)
+    # (where the join takes a's rows whole, pandas' _reindex_indexer leaves a Series as it is, its own index too: a
+    # bool index joined with an int one stays bool)
+    return labels, lidx, ridx, (a.copy() if lidx is None else labels)
+
+
 class Series(object):
     """A one-dimensional labelled array."""
 
@@ -537,13 +566,7 @@ class Series(object):
         name = self._pd_name if self._pd_name == other._pd_name else None
         if self._pd_index.equals(other._pd_index):
             return self._pd_col, other._pd_col, self._pd_index.copy(), name
-        from . import _pd_combine as CB
-        # (pandas' join with its indexers: each side's rows taken, missing where it has none; repeated labels too)
-        labels, lidx, ridx = CB.join_outer(self._pd_index, other._pd_index)
-        if lidx is None:
-            # (pandas' _reindex_indexer leaves this Series as it is, its own index too, where the join takes its rows
-            # whole: a bool index joined with an int one stays bool)
-            labels = self._pd_index.copy()
+        _, lidx, ridx, labels = align_rows(self._pd_index, other._pd_index, owner, "Series")
         return self._pd_taken(lidx), other._pd_taken(ridx), labels, name
 
     def _pd_taken(self, positions):
@@ -781,12 +804,21 @@ class Series(object):
     def _pd_take_rows(self, positions):
         return self._pd_take(positions)
 
-    def _pd_reindex(self, index):
+    def _pd_reindex(self, index, found=None):
+        """This Series at index's labels, missing where it has none; found:
+        each label's position here (None for none), when the caller has them.
+        Repeated labels here are pandas' ValueError, unless index is this
+        very index."""
+        from ._pd_index import exact_unique
+        if found is None and not exact_unique(self._pd_index):
+            # (pandas 3.1 refuses before looking any label up; a None, a NaN and a NaT are three labels there)
+            if not self._pd_index.equals(index):
+                raise ValueError("cannot reindex on an axis with duplicate labels")
+            found = list(range(len(self)))
         positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
+        # (the index's own lookup of index's labels: a DatetimeIndex converts them as pandas' reindex does)
+        for p in self._pd_index._pd_indexer(index) if found is None else found:
+            if p is None:
                 positions.append(-1)
                 continue
             if isinstance(p, list):
