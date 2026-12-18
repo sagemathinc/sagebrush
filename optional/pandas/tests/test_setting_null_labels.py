@@ -413,10 +413,15 @@ DICT_T = {
     "nat-x": lambda: O(NaT, "x"), "list-x-none": lambda: ["x", None], "none-x-y": lambda: O(None, "x", "y"),
     "none": lambda: [None],
 }
-DICT_DT = [float, object, "int64", "float32", "bool", "str", "category", "datetime64[ns]"]
+def dvals(d, dt):
+    # (a datetime dtype's values Timestamps: 5 and 6 as 2024-01-05 and 2024-01-06)
+    return {k: pd.Timestamp("2024-01-%02d" % v) for k, v in d.items()} if dt == "datetime64[us]" else d
+
+
+DICT_DT = [float, object, "int64", "float32", "bool", "str", "category", "datetime64[us]"]
 case("dict.review", lambda: dshow(S({None: 5., "x": 6.}, index=O(None, "x"), dtype=float)))
 for k in DICT_K:
     for t in DICT_T:
         for dt in DICT_DT:
             case("dict.%s.%s.%s" % (k, t, getattr(dt, "__name__", dt)),
-                 lambda k=k, t=t, dt=dt: dshow(S(DICT_K[k](), index=DICT_T[t](), dtype=dt)))
+                 lambda k=k, t=t, dt=dt: dshow(S(dvals(DICT_K[k](), dt), index=DICT_T[t](), dtype=dt)))

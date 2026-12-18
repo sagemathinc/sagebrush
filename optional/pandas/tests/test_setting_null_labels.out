@@ -1092,8 +1092,8 @@
 'str None:5 x:6'
 == dict.none-x.none-x.category
 'category None:5 x:6'
-== dict.none-x.none-x.datetime64[ns]
-'datetime64[ns] None:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.none-x.none-x.datetime64[us]
+'datetime64[us] None:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.none-x.nan-x.float
 'float64 nan:5.0 x:6.0'
 == dict.none-x.nan-x.object
@@ -1108,8 +1108,8 @@
 'str nan:5 x:6'
 == dict.none-x.nan-x.category
 'category nan:5 x:6'
-== dict.none-x.nan-x.datetime64[ns]
-'datetime64[ns] nan:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.none-x.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.none-x.f64-x.float
 'float64 nan:5.0 x:6.0'
 == dict.none-x.f64-x.object
@@ -1124,8 +1124,8 @@
 'str nan:5 x:6'
 == dict.none-x.f64-x.category
 'category nan:5 x:6'
-== dict.none-x.f64-x.datetime64[ns]
-'datetime64[ns] nan:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.none-x.f64-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.none-x.nat-x.float
 'float64 NaT:nan x:6.0'
 == dict.none-x.nat-x.object
@@ -1140,8 +1140,8 @@
 'str NaT:nan x:6'
 == dict.none-x.nat-x.category
 'category NaT:nan x:6'
-== dict.none-x.nat-x.datetime64[ns]
-'datetime64[ns] NaT:NaT x:1970-01-01 00:00:00.000000006'
+== dict.none-x.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-06 00:00:00'
 == dict.none-x.list-x-none.float
 'float64 x:6.0 nan:5.0'
 == dict.none-x.list-x-none.object
@@ -1156,8 +1156,8 @@
 'str x:6 nan:5'
 == dict.none-x.list-x-none.category
 'category x:6 nan:5'
-== dict.none-x.list-x-none.datetime64[ns]
-'datetime64[ns] x:1970-01-01 00:00:00.000000006 nan:1970-01-01 00:00:00.000000005'
+== dict.none-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:2024-01-05 00:00:00'
 == dict.none-x.none-x-y.float
 'float64 None:nan x:6.0 y:nan'
 == dict.none-x.none-x-y.object
@@ -1172,8 +1172,8 @@
 'str None:nan x:6 y:nan'
 == dict.none-x.none-x-y.category
 'category None:nan x:6 y:nan'
-== dict.none-x.none-x-y.datetime64[ns]
-'datetime64[ns] None:NaT x:1970-01-01 00:00:00.000000006 y:NaT'
+== dict.none-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
 == dict.none-x.none.float
 'float64 None:nan'
 == dict.none-x.none.object
@@ -1188,8 +1188,8 @@
 'str None:nan'
 == dict.none-x.none.category
 'category None:nan'
-== dict.none-x.none.datetime64[ns]
-'datetime64[ns] None:NaT'
+== dict.none-x.none.datetime64[us]
+'datetime64[us] None:NaT'
 == dict.nan-x.none-x.float
 'float64 None:5.0 x:6.0'
 == dict.nan-x.none-x.object
@@ -1204,8 +1204,8 @@
 'str None:5 x:6'
 == dict.nan-x.none-x.category
 'category None:5 x:6'
-== dict.nan-x.none-x.datetime64[ns]
-'datetime64[ns] None:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.nan-x.none-x.datetime64[us]
+'datetime64[us] None:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.nan-x.nan-x.float
 'float64 nan:5.0 x:6.0'
 == dict.nan-x.nan-x.object
@@ -1220,8 +1220,8 @@
 'str nan:5 x:6'
 == dict.nan-x.nan-x.category
 'category nan:5 x:6'
-== dict.nan-x.nan-x.datetime64[ns]
-'datetime64[ns] nan:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.nan-x.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.nan-x.f64-x.float
 'float64 nan:5.0 x:6.0'
 == dict.nan-x.f64-x.object
@@ -1236,8 +1236,8 @@
 'str nan:5 x:6'
 == dict.nan-x.f64-x.category
 'category nan:5 x:6'
-== dict.nan-x.f64-x.datetime64[ns]
-'datetime64[ns] nan:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.nan-x.f64-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.nan-x.nat-x.float
 'float64 NaT:nan x:6.0'
 == dict.nan-x.nat-x.object
@@ -1252,8 +1252,8 @@
 'str NaT:nan x:6'
 == dict.nan-x.nat-x.category
 'category NaT:nan x:6'
-== dict.nan-x.nat-x.datetime64[ns]
-'datetime64[ns] NaT:NaT x:1970-01-01 00:00:00.000000006'
+== dict.nan-x.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-06 00:00:00'
 == dict.nan-x.list-x-none.float
 'float64 x:6.0 nan:5.0'
 == dict.nan-x.list-x-none.object
@@ -1268,8 +1268,8 @@
 'str x:6 nan:5'
 == dict.nan-x.list-x-none.category
 'category x:6 nan:5'
-== dict.nan-x.list-x-none.datetime64[ns]
-'datetime64[ns] x:1970-01-01 00:00:00.000000006 nan:1970-01-01 00:00:00.000000005'
+== dict.nan-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:2024-01-05 00:00:00'
 == dict.nan-x.none-x-y.float
 'float64 None:nan x:6.0 y:nan'
 == dict.nan-x.none-x-y.object
@@ -1284,8 +1284,8 @@
 'str None:nan x:6 y:nan'
 == dict.nan-x.none-x-y.category
 'category None:nan x:6 y:nan'
-== dict.nan-x.none-x-y.datetime64[ns]
-'datetime64[ns] None:NaT x:1970-01-01 00:00:00.000000006 y:NaT'
+== dict.nan-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
 == dict.nan-x.none.float
 'float64 None:nan'
 == dict.nan-x.none.object
@@ -1300,8 +1300,8 @@
 'str None:nan'
 == dict.nan-x.none.category
 'category None:nan'
-== dict.nan-x.none.datetime64[ns]
-'datetime64[ns] None:NaT'
+== dict.nan-x.none.datetime64[us]
+'datetime64[us] None:NaT'
 == dict.f64-x.none-x.float
 'float64 None:5.0 x:6.0'
 == dict.f64-x.none-x.object
@@ -1316,8 +1316,8 @@
 'str None:5 x:6'
 == dict.f64-x.none-x.category
 'category None:5 x:6'
-== dict.f64-x.none-x.datetime64[ns]
-'datetime64[ns] None:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.f64-x.none-x.datetime64[us]
+'datetime64[us] None:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.f64-x.nan-x.float
 'float64 nan:5.0 x:6.0'
 == dict.f64-x.nan-x.object
@@ -1332,8 +1332,8 @@
 'str nan:5 x:6'
 == dict.f64-x.nan-x.category
 'category nan:5 x:6'
-== dict.f64-x.nan-x.datetime64[ns]
-'datetime64[ns] nan:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.f64-x.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.f64-x.f64-x.float
 'float64 nan:5.0 x:6.0'
 == dict.f64-x.f64-x.object
@@ -1348,8 +1348,8 @@
 'str nan:5 x:6'
 == dict.f64-x.f64-x.category
 'category nan:5 x:6'
-== dict.f64-x.f64-x.datetime64[ns]
-'datetime64[ns] nan:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.f64-x.f64-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.f64-x.nat-x.float
 'float64 NaT:nan x:6.0'
 == dict.f64-x.nat-x.object
@@ -1364,8 +1364,8 @@
 'str NaT:nan x:6'
 == dict.f64-x.nat-x.category
 'category NaT:nan x:6'
-== dict.f64-x.nat-x.datetime64[ns]
-'datetime64[ns] NaT:NaT x:1970-01-01 00:00:00.000000006'
+== dict.f64-x.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-06 00:00:00'
 == dict.f64-x.list-x-none.float
 'float64 x:6.0 nan:5.0'
 == dict.f64-x.list-x-none.object
@@ -1380,8 +1380,8 @@
 'str x:6 nan:5'
 == dict.f64-x.list-x-none.category
 'category x:6 nan:5'
-== dict.f64-x.list-x-none.datetime64[ns]
-'datetime64[ns] x:1970-01-01 00:00:00.000000006 nan:1970-01-01 00:00:00.000000005'
+== dict.f64-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:2024-01-05 00:00:00'
 == dict.f64-x.none-x-y.float
 'float64 None:nan x:6.0 y:nan'
 == dict.f64-x.none-x-y.object
@@ -1396,8 +1396,8 @@
 'str None:nan x:6 y:nan'
 == dict.f64-x.none-x-y.category
 'category None:nan x:6 y:nan'
-== dict.f64-x.none-x-y.datetime64[ns]
-'datetime64[ns] None:NaT x:1970-01-01 00:00:00.000000006 y:NaT'
+== dict.f64-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
 == dict.f64-x.none.float
 'float64 None:nan'
 == dict.f64-x.none.object
@@ -1412,8 +1412,8 @@
 'str None:nan'
 == dict.f64-x.none.category
 'category None:nan'
-== dict.f64-x.none.datetime64[ns]
-'datetime64[ns] None:NaT'
+== dict.f64-x.none.datetime64[us]
+'datetime64[us] None:NaT'
 == dict.nat-x.none-x.float
 'float64 None:nan x:6.0'
 == dict.nat-x.none-x.object
@@ -1428,8 +1428,8 @@
 'str None:nan x:6'
 == dict.nat-x.none-x.category
 'category None:nan x:6'
-== dict.nat-x.none-x.datetime64[ns]
-'datetime64[ns] None:NaT x:1970-01-01 00:00:00.000000006'
+== dict.nat-x.none-x.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00'
 == dict.nat-x.nan-x.float
 'float64 nan:nan x:6.0'
 == dict.nat-x.nan-x.object
@@ -1444,8 +1444,8 @@
 'str nan:nan x:6'
 == dict.nat-x.nan-x.category
 'category nan:nan x:6'
-== dict.nat-x.nan-x.datetime64[ns]
-'datetime64[ns] nan:NaT x:1970-01-01 00:00:00.000000006'
+== dict.nat-x.nan-x.datetime64[us]
+'datetime64[us] nan:NaT x:2024-01-06 00:00:00'
 == dict.nat-x.f64-x.float
 'float64 nan:nan x:6.0'
 == dict.nat-x.f64-x.object
@@ -1460,8 +1460,8 @@
 'str nan:nan x:6'
 == dict.nat-x.f64-x.category
 'category nan:nan x:6'
-== dict.nat-x.f64-x.datetime64[ns]
-'datetime64[ns] nan:NaT x:1970-01-01 00:00:00.000000006'
+== dict.nat-x.f64-x.datetime64[us]
+'datetime64[us] nan:NaT x:2024-01-06 00:00:00'
 == dict.nat-x.nat-x.float
 'float64 NaT:5.0 x:6.0'
 == dict.nat-x.nat-x.object
@@ -1476,8 +1476,8 @@
 'str NaT:5 x:6'
 == dict.nat-x.nat-x.category
 'category NaT:5 x:6'
-== dict.nat-x.nat-x.datetime64[ns]
-'datetime64[ns] NaT:1970-01-01 00:00:00.000000005 x:1970-01-01 00:00:00.000000006'
+== dict.nat-x.nat-x.datetime64[us]
+'datetime64[us] NaT:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
 == dict.nat-x.list-x-none.float
 'float64 x:6.0 nan:nan'
 == dict.nat-x.list-x-none.object
@@ -1492,8 +1492,8 @@
 'str x:6 nan:nan'
 == dict.nat-x.list-x-none.category
 'category x:6 nan:nan'
-== dict.nat-x.list-x-none.datetime64[ns]
-'datetime64[ns] x:1970-01-01 00:00:00.000000006 nan:NaT'
+== dict.nat-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:NaT'
 == dict.nat-x.none-x-y.float
 'float64 None:nan x:6.0 y:nan'
 == dict.nat-x.none-x-y.object
@@ -1508,8 +1508,8 @@
 'str None:nan x:6 y:nan'
 == dict.nat-x.none-x-y.category
 'category None:nan x:6 y:nan'
-== dict.nat-x.none-x-y.datetime64[ns]
-'datetime64[ns] None:NaT x:1970-01-01 00:00:00.000000006 y:NaT'
+== dict.nat-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
 == dict.nat-x.none.float
 'float64 None:nan'
 == dict.nat-x.none.object
@@ -1524,8 +1524,8 @@
 'str None:nan'
 == dict.nat-x.none.category
 'category None:nan'
-== dict.nat-x.none.datetime64[ns]
-'datetime64[ns] None:NaT'
+== dict.nat-x.none.datetime64[us]
+'datetime64[us] None:NaT'
 == dict.none-nan.none-x.float
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.none-x.object
@@ -1540,7 +1540,7 @@
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.none-x.category
 !! ValueError: cannot reindex on an axis with duplicate labels
-== dict.none-nan.none-x.datetime64[ns]
+== dict.none-nan.none-x.datetime64[us]
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.nan-x.float
 !! ValueError: cannot reindex on an axis with duplicate labels
@@ -1556,7 +1556,7 @@
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.nan-x.category
 !! ValueError: cannot reindex on an axis with duplicate labels
-== dict.none-nan.nan-x.datetime64[ns]
+== dict.none-nan.nan-x.datetime64[us]
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.f64-x.float
 !! ValueError: cannot reindex on an axis with duplicate labels
@@ -1572,7 +1572,7 @@
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.f64-x.category
 !! ValueError: cannot reindex on an axis with duplicate labels
-== dict.none-nan.f64-x.datetime64[ns]
+== dict.none-nan.f64-x.datetime64[us]
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.nat-x.float
 !! ValueError: cannot reindex on an axis with duplicate labels
@@ -1588,7 +1588,7 @@
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.nat-x.category
 !! ValueError: cannot reindex on an axis with duplicate labels
-== dict.none-nan.nat-x.datetime64[ns]
+== dict.none-nan.nat-x.datetime64[us]
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.list-x-none.float
 !! ValueError: cannot reindex on an axis with duplicate labels
@@ -1604,7 +1604,7 @@
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.list-x-none.category
 !! ValueError: cannot reindex on an axis with duplicate labels
-== dict.none-nan.list-x-none.datetime64[ns]
+== dict.none-nan.list-x-none.datetime64[us]
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.none-x-y.float
 !! ValueError: cannot reindex on an axis with duplicate labels
@@ -1620,7 +1620,7 @@
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.none-x-y.category
 !! ValueError: cannot reindex on an axis with duplicate labels
-== dict.none-nan.none-x-y.datetime64[ns]
+== dict.none-nan.none-x-y.datetime64[us]
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.none.float
 !! ValueError: cannot reindex on an axis with duplicate labels
@@ -1636,7 +1636,7 @@
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.none-nan.none.category
 !! ValueError: cannot reindex on an axis with duplicate labels
-== dict.none-nan.none.datetime64[ns]
+== dict.none-nan.none.datetime64[us]
 !! ValueError: cannot reindex on an axis with duplicate labels
 == dict.x-none.none-x.float
 'float64 None:nan x:5.0'
@@ -1652,8 +1652,8 @@
 'str None:nan x:5'
 == dict.x-none.none-x.category
 'category None:nan x:5'
-== dict.x-none.none-x.datetime64[ns]
-'datetime64[ns] None:NaT x:1970-01-01 00:00:00.000000005'
+== dict.x-none.none-x.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-05 00:00:00'
 == dict.x-none.nan-x.float
 'float64 nan:6.0 x:5.0'
 == dict.x-none.nan-x.object
@@ -1668,8 +1668,8 @@
 'str nan:6 x:5'
 == dict.x-none.nan-x.category
 'category nan:6 x:5'
-== dict.x-none.nan-x.datetime64[ns]
-'datetime64[ns] nan:1970-01-01 00:00:00.000000006 x:1970-01-01 00:00:00.000000005'
+== dict.x-none.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-06 00:00:00 x:2024-01-05 00:00:00'
 == dict.x-none.f64-x.float
 'float64 nan:nan x:5.0'
 == dict.x-none.f64-x.object
@@ -1684,8 +1684,8 @@
 'str nan:nan x:5'
 == dict.x-none.f64-x.category
 'category nan:nan x:5'
-== dict.x-none.f64-x.datetime64[ns]
-'datetime64[ns] nan:NaT x:1970-01-01 00:00:00.000000005'
+== dict.x-none.f64-x.datetime64[us]
+'datetime64[us] nan:NaT x:2024-01-05 00:00:00'
 == dict.x-none.nat-x.float
 'float64 NaT:nan x:5.0'
 == dict.x-none.nat-x.object
@@ -1700,8 +1700,8 @@
 'str NaT:nan x:5'
 == dict.x-none.nat-x.category
 'category NaT:nan x:5'
-== dict.x-none.nat-x.datetime64[ns]
-'datetime64[ns] NaT:NaT x:1970-01-01 00:00:00.000000005'
+== dict.x-none.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-05 00:00:00'
 == dict.x-none.list-x-none.float
 'float64 x:5.0 nan:6.0'
 == dict.x-none.list-x-none.object
@@ -1716,8 +1716,8 @@
 'str x:5 nan:6'
 == dict.x-none.list-x-none.category
 'category x:5 nan:6'
-== dict.x-none.list-x-none.datetime64[ns]
-'datetime64[ns] x:1970-01-01 00:00:00.000000005 nan:1970-01-01 00:00:00.000000006'
+== dict.x-none.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-05 00:00:00 nan:2024-01-06 00:00:00'
 == dict.x-none.none-x-y.float
 'float64 None:nan x:5.0 y:nan'
 == dict.x-none.none-x-y.object
@@ -1732,8 +1732,8 @@
 'str None:nan x:5 y:nan'
 == dict.x-none.none-x-y.category
 'category None:nan x:5 y:nan'
-== dict.x-none.none-x-y.datetime64[ns]
-'datetime64[ns] None:NaT x:1970-01-01 00:00:00.000000005 y:NaT'
+== dict.x-none.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-05 00:00:00 y:NaT'
 == dict.x-none.none.float
 'float64 None:nan'
 == dict.x-none.none.object
@@ -1748,5 +1748,5 @@
 'str None:nan'
 == dict.x-none.none.category
 'category None:nan'
-== dict.x-none.none.datetime64[ns]
-'datetime64[ns] None:NaT'
+== dict.x-none.none.datetime64[us]
+'datetime64[us] None:NaT'
