@@ -130,6 +130,7 @@
   #landing .lhead { font-size: 24px; line-height: 1.3; margin: 10px 0 6px; letter-spacing: -0.01em; }
   #landing .lhead span { color: var(--accent); }
   #landing .ltag { color: var(--muted); margin: 0 0 10px; }
+  #landing .ltm { color: var(--muted); font-size: 0.75rem; }
   #landing .start { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 4px; }
   #landing .start button { font-size: 15px; padding: 8px 16px; }
   #landing footer { padding: 18px 0 0; }
@@ -610,6 +611,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   </div>
   <footer>
   <p>Developed on <a href="https://cocalc.ai">CoCalc.ai</a> · a project of <a href="https://sagemath.com">SageMath, Inc.</a> · <a href="https://github.com/sagemathinc/sagebrush">GitHub</a> · <a href="/blog/">Blog</a> · <a href="/articles/">Articles</a> · <a href="/llms.txt">llms.txt</a> · <a href="/THIRD-PARTY-NOTICES.txt">Licenses</a></p>
+  <p class="ltm">Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.</p>
   <p class="sbver" id="sbversion" hidden></p>
   </footer>
 </section>
@@ -906,7 +908,7 @@ import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIM
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
-import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
+import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
 import { desktopApp } from "./desktop-app.ts";
 import { phoneOpenFilters } from "./open-filters.ts";
@@ -4258,7 +4260,10 @@ const fileMenu = $("#filemenu"), fileBtn = $("#filebtn");
 // stops here (wsShowFiles), and the early script before the page draws has the same test)
 const texEmbedded = (() => { const q = new URLSearchParams(location.search); return q.has("tex") && q.get("embed") === "1" && parent !== window; })();
 // (whether this page has the LaTeX editor: New ▸ LaTeX document in the File menu and the file panel, U0)
-const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && latexHereFor(location.hostname, desktopApp());
+// (the CLI's own page (sagebrush notebook, window.__SAGEBRUSH_LOCAL__): its server doesn't serve the editor's files yet;
+//  coming, #18145. Everywhere else a build with the editor has it on)
+const cliPage = !!LOCAL;
+const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && !cliPage;
 // (the editor's Run sandbox and Share on this page, for latexBoot and the app self-test's mount alike: no Share on the
 //  CLI's page or in the app, which can't publish (the editor's Share says why); no sandbox in the app, RUNNER)
 // (the desktop app has no runner frame: its LaTeX Run's interpreter is the app's engine, as its notebooks' is (#1540),
@@ -4285,7 +4290,8 @@ function drawFileMenu() {
     keys: { newNotebook: "new", newBoard: "whiteboard", newLatex: "newlatex", newFolder: "newfolder", fromExample: "examples", open: "open", upload: "import", saveCopy: "duplicate", rename: "rename", print: "print", share: "share", delete: "delete" },
     // (the examples are the gallery's, which `sagebrush notebook`'s page doesn't carry: disabled there, saying where they are)
     disabled: { newFolder: none, fromExample: none || !!LOCAL, share: !!TAURI },
-    why: LOCAL || TAURI ? { ...(LOCAL ? { fromExample: "The examples are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
+    // (both entries, From an example… and Examples…, show it: coming to this page, #18145)
+    why: LOCAL || TAURI ? { ...(LOCAL ? { fromExample: "The examples are coming to this page (#18145); meanwhile they are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
     downloads: [
       { key: "ipynb", label: ".ipynb" },
       { key: "py", label: ".py" },
@@ -6514,7 +6520,13 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // (the code page's hooks for the file panel and the preview first: on the LaTeX editor's page too, a code file opens
   //  on its own page (/?code=) as from a notebook, by this page's way out, which has the editor write its edit first)
   codeHooks((url, fromCodePage) => leaveTo(url, !fromCodePage));
-  if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && (await latexBoot(ws, texSandbox(), { share: texShare }))) return void dispatchEvent(new Event("sb-term-place"));
+  if (latexHere && (await latexBoot(ws, texSandbox(), { share: texShare, agent: agentHere }))) return void dispatchEvent(new Event("sb-term-place"));
+  // (a .tex on the CLI's page: one line, until its server serves the editor's files (#18145))
+  if (cliPage && editorQ.has("tex")) {
+    const d = document.createElement("p"), a = Object.assign(document.createElement("a"), { href: "https://github.com/sagemathinc/sagebrush/pull/18145", target: "_blank", rel: "noopener noreferrer", textContent: "#18145" });
+    d.append("The LaTeX editor is coming to this page (", a, ").");
+    document.body.prepend(d);
+  }
   // (a code or text file's own page, /?code=<fid> (1a): web/code/boot.ts; its hooks for the file browser and the preview either way)
   if (await codeBoot(ws, (e, how) => openEntry(e, how), agentHere && ws ? codeAgent(ws) : null, (url, fromCodePage) => leaveTo(url, !fromCodePage))) {
     codePageUp = true;
@@ -6757,7 +6769,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     doc: () => { if (!current.id) return null; const s = nb.snapshot(); return { mode: s.mode ?? nb.mode, codes: s.cells.filter((c) => !c.type).map((c) => c.code ?? "") }; },
     // the LaTeX editor's two files, where the editor is on here and the workspace has a .tex (latexExtra)
     extra: () => latexExtra({
-      latex: typeof __SB_LATEX__ !== "undefined" && !!__SB_LATEX__ && !!ws, hosts: typeof __SB_LATEX_HOSTS__ === "undefined" ? [] : __SB_LATEX_HOSTS__, host: location.hostname,
+      latex: typeof __SB_LATEX__ !== "undefined" && !!__SB_LATEX__ && !!ws,
       hasTex: async () => (await ws.list("/", { recursive: true })).some((e) => /\.tex$/i.test(e.path)), base: location.href,
     }),
     // the notebook's optional package set (pandas, plan-modular-packages-r4), after the library's files: the one its

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-// (the producers' invariant, over the sources (design r4 §6, daybreak3): only the journal's rows (web/journal/rows.js)
+// (the producers' invariant, over the sources (design r4 §6, the hardening review): only the journal's rows (web/journal/rows.js)
 // write a save's intent (a "p" row), only the journal asks for one, and every other writer of the notebooks' history
 // (Resume's copy in index.html, an import's keepBundle) writes rows of {nb, time, env} alone)
 const J = JSON.stringify;

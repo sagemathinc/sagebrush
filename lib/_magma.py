@@ -7217,7 +7217,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
-               "GrpAb GrpPC GrpFP GrpGPC").split()
+               "GrpAb GrpPC GrpFP GrpGPC RngCyc").split()
 for _c in _CATEGORIES:
     globals()[_c] = _Cat(_c)
 
@@ -7256,7 +7256,7 @@ def _type_name(x):
     if isinstance(x, _MNumberField):
         return "FldQuad" if x._quadratic else "FldNum"
     if isinstance(x, _MOrder):
-        return "RngQuad" if x.K._quadratic else "RngOrd"
+        return "RngQuad" if x.K._quadratic else "RngCyc" if isinstance(x.K, _MCycField) else "RngOrd"
     if isinstance(x, _MNFElt):
         if isinstance(x.parent(), _MCycField):
             return "FldCycElt"
@@ -7416,6 +7416,8 @@ def _ext_type(x):
         return "%s[RngInt]" % _type_name(x)  # (RngOrd[RngInt], RngQuad[RngInt])
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
+    if isinstance(x, _MOrder):
+        return "%s[RngInt]" % _type_name(x)  # (a number field's ring of integers, over the integers: RngOrd[RngInt])
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
@@ -7473,6 +7475,10 @@ def _elt_type(s):
         return "RngIntElt"
     if u is _QQ:
         return "FldRatElt"
+    if isinstance(s, MSeq) and not s:
+        base = _vector_universe_base(u)
+        if base is not None:
+            return "%sElt[%s]" % (u._cat(), "FldFin" if isinstance(base, _MFinField) else _ring_cat(base))
     types = []
     seen = set()
     for y in _iter(s):
@@ -7541,7 +7547,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "Map": "Str",
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
     "FldNum": "FldAlg Fld Rng Str", "FldQuad": "FldNum FldAlg Fld Rng Str", "FldFunRat": "Fld Rng Str",
-    "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngUPol": "Rng Str",
+    "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngCyc": "RngOrd Rng Str", "RngUPol": "Rng Str",
 }.items()}
 # (every type the table names: ISA of another is not known here)
 _ISA_KNOWN = frozenset(_ISA_UP) | frozenset().union(*_ISA_UP.values()) | {"Any"}
@@ -10251,7 +10257,8 @@ _CALL_POS_NAMES = frozenset((
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
-    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField").split())
+    "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate NumberField"
+    " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
 
 
@@ -12757,12 +12764,26 @@ class _MOrder:
         return self.K._magma_discriminant() if self.K._quadratic else self.K.discriminant()
 
 
-def _field(x):
+def _field(x, name, args=None):
+    """The number field of x (a number field or its maximal order) for the
+    intrinsic `name`; for anything else Magma's errors (checked against
+    Magma 2.18): an integer or a polynomial is Bad argument types, except
+    where Magma has a signature for it (MaximalOrder(f), the equation
+    order's; ClassNumber(n)), refused in words, as is the rest."""
     if isinstance(x, _MOrder):
         return x.K
     if isinstance(x, _snf.NumberField_absolute):
         return x
-    raise MagmaError("Bad argument types: a number field or its maximal order is expected")
+    args = (x,) if args is None else args
+    poly = isinstance(x, (_sp.Polynomial, _MFFPoly))
+    if isinstance(x, _MFFPoly) and name == "MaximalOrder":
+        # (a polynomial over a finite field: Magma's own words for it)
+        raise MagmaError("Argument 1 must be a monic irreducible integer polynomial", "'MaximalOrder'", True, _located("MaximalOrder"))
+    if (name == "MaximalOrder" and poly) or (name == "ClassNumber" and _int(x)):
+        raise MagmaError("%s of %s is not supported yet" % (name, "a polynomial" if poly else "an integer"), "'%s'" % name)
+    if poly or _int(x) or isinstance(x, (bool, str)):
+        raise _bad_types(name, args, _located(name))  # (ClassGroup(true), ClassGroup("five"): Magma's)
+    raise MagmaError("%s of a %s is not supported yet" % (name, _type_of(x)), "'%s'" % name)
 
 
 def NumberField(f, *, Check=True):
@@ -13148,21 +13169,21 @@ def Basis(K):
 def MaximalOrder(K):
     if isinstance(K, _MOrder):
         return K
-    return _field(K)._maximal_order()
+    return _field(K, "MaximalOrder")._maximal_order()
 
 
 RingOfIntegers = IntegerRing_ = MaximalOrder
 
 
 def Signature(K):
-    r1, r2 = _field(K).signature()
+    r1, r2 = _field(K, "Signature").signature()
     return _multi([r1, r2])
 
 
 def IntegralBasis(K):
     """Magma's integral basis: lower triangular over 1, a, a^2, ... (the
     denominators at the high powers)."""
-    F = _field(K)
+    F = _field(K, "IntegralBasis")
     d = F._nfdata()
     rows = d["basis"]
     from _sagebrush_lib import nf as _nfm
@@ -13173,7 +13194,7 @@ def IntegralBasis(K):
 
 
 def ClassNumber(K):
-    return _field(K).class_number(proof=True)
+    return _field(K, "ClassNumber").class_number(proof=True)
 
 
 class _ClassGroupMap:
@@ -13188,12 +13209,12 @@ class _ClassGroupMap:
 
 
 def ClassGroup(K, *, Bound=None, Proof=None):
+    F = _field(K, "ClassGroup")  # (the argument first: ClassGroup(5 : Bound := 100) is Magma's Bad argument types)
     if isinstance(Proof, str) and Proof.lower() not in ("full", "grh", "bound", "subgroup", "current"):
         raise MagmaError("Bad value for parameter 'Proof' (%s)\nArgument types given: %s" % (Proof, _ext_type(K)), "'ClassGroup'")
     if Bound is not None:
         # Magma's bound for the generators isn't modelled
         raise MagmaError("ClassGroup with the parameter Bound is not supported yet")
-    F = _field(K)
     # The default, true, Full and Bound all use the analytic proof
     # (see lib/_erh.py). No unconditional switch in Magma mode.
     G = _AbGroup(list(F.class_group(proof=True).invariants()))
@@ -13201,7 +13222,7 @@ def ClassGroup(K, *, Bound=None, Proof=None):
 
 
 def UnitGroup(K):
-    F = _field(K)
+    F = _field(K, "UnitGroup")
     U = F.unit_group(proof=True)
     G = _AbGroup([U.torsion_generator_order()] + [0] * U.rank())
     return _multi([G, _ClassGroupMap(G, F._maximal_order(), ideals=False)])
@@ -13210,7 +13231,7 @@ def UnitGroup(K):
 def Regulator(K):
     # the regulator as a decimal string; printed to the digits it has, less
     # two kept back for its rounding
-    F = _field(K)
+    F = _field(K, "Regulator")
     # (rank zero: 1 exactly, without the class group, as Sage mode's
     # regulator; the order's assumptions still refuse a proof)
     s = (F.regulator(proof=True) and "1") if F.unit_rank() == 0 else str(F._bnf_checked(True, "regulator")["regulator"])
@@ -13219,7 +13240,7 @@ def Regulator(K):
 
 
 def UnitRank(K):
-    return _field(K).unit_rank()
+    return _field(K, "UnitRank").unit_rank()
 
 
 class _MPrime:
@@ -13239,8 +13260,11 @@ def _vec_str(v):
     return "[" + ", ".join(repr(x) for x in v) + "]"
 
 
-def Decomposition(O, p):
-    F = _field(O)
+def Decomposition(*args):
+    if len(args) != 2:
+        raise _bad_types("Decomposition", args, _located("Decomposition"))  # (Decomposition(5): Magma's)
+    O, p = args
+    F = _field(O, "Decomposition", (O, p))
     return MSeq(MTuple([_MPrime(P, F._maximal_order()), P.ramification_index()]) for P in F.primes_above(int(p)))
 
 
@@ -13770,6 +13794,31 @@ def _ff_fits(F, x):
         return False
 
 
+def _vector_universe_base(V):
+    if isinstance(V, _MFFVecSpace):
+        return V.F
+    return V.base if isinstance(V, (_MVectorSpace, _MSubspace)) else None
+
+
+def _matrix_vector_base(Q):
+    """The common base of a sequence of vector rows, or None for other inputs."""
+    if not isinstance(Q, MSeq):
+        return None
+    if not Q:
+        return _vector_universe_base(Q.universe)
+    if isinstance(Q[0], _MFFVec):
+        F = Q[0].F
+        return F if all(isinstance(r, _MFFVec) and r.F is F for r in Q) else None
+    # Integral entries still have a rational base if any row does.
+    base = _sa.ZZ
+    for r in Q:
+        if not isinstance(r, _MVector):
+            return None
+        if r._base is _sa.QQ:
+            base = _sa.QQ
+    return base
+
+
 def _matrix_entries(m, n, ent, err, fits=None):
     """Matrix(R, m, n, Q)'s Q in Magma's other documented forms, as a flat
     list of m*n entries: a sequence of m rows of length n ([[1, 2], [3,
@@ -13782,6 +13831,13 @@ def _matrix_entries(m, n, ent, err, fits=None):
         return ent
     size = lambda r: r.size() if isinstance(r, MRange) else len(r)
     items = list(ent)
+    # With a supplied ring (fits), check the vector count before treating
+    # the vectors as lists of entries (Magma 2.18-5).
+    if fits is not None and _matrix_vector_base(ent) is not None:
+        if len(items) != m:
+            raise err("Length of argument 4 is not %d" % m)
+        if items and isinstance(items[0], _MFFVec):
+            items = [r.v for r in items]
     if items and all(isinstance(t, MTuple) and len(t) == 3 for t in items):
         if any(isinstance(t[2], (MSeq, MRange, MSet, MTuple, list)) for t in items):
             # (a collection as an entry: the triples' universe isn't one,
@@ -13817,8 +13873,10 @@ def _matrix_fits(R, x):
 
 def Matrix(*args):
     R = None
-    if len(args) == 1 and isinstance(args[0], MSeq) and args[0] and isinstance(args[0][0], _MFFVec):
-        return _ffm_matrix(args[0][0].F, args)
+    # Vector rows need both dimensions unless all three parameters are inferred.
+    if len(args) == 2 or (len(args) == 3 and _is_ring(args[0])):
+        if _matrix_vector_base(args[-1]) is not None:
+            raise _bad_types("Matrix", args)
     if args and isinstance(args[0], _MFinField):
         return _ffm_matrix(args[0], args[1:])
     if args and args[0] in (_ZZ, _QQ):
@@ -13839,12 +13897,18 @@ def Matrix(*args):
             # (rows and columns bounded too: a matrix with no columns has no
             # entries but still a row for each, HARD-DE1-1)
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        if R is None:
+            base = _matrix_vector_base(ent)
+            # Count vectors before stripping their ring and treating them as lists.
+            if base is not None and len(ent) != m:
+                raise err("Length of argument 3 is not %d" % m)
+            if isinstance(base, _MFinField):
+                return _ffm_matrix(base, (m, n, [r.v for r in ent]))
         ent = _matrix_entries(m, n, ent, err, None if R is None else (lambda x: _matrix_fits(R, x)))
         k = size(ent)
         if k == 0:
-            # (an empty sequence: with a ring, the zero matrix; without
-            # one, Magma's null sequence error)
-            if R is None:
+            # An empty vector sequence supplies its ring even without rows.
+            if base is None:
                 raise err("Illegal null sequence")
             ent = [0] * (m * n)
         elif k != m * n:
@@ -13860,6 +13924,12 @@ def Matrix(*args):
         Q = args[0]
         if len(Q) > _COLLECT_MAX:
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        if R is None:
+            base = _matrix_vector_base(Q)
+            if isinstance(base, _MFinField):
+                return _ffm_matrix(base, ([r.v for r in Q],))
+            if not Q and base is not None:
+                return _MMatrix(base, [], Q.universe.n)
         if any(not isinstance(r, (MSeq, MRange, list)) for r in Q):
             raise _bad_types("Matrix", ((R,) if R is not None else ()) + tuple(args))
         w = size(Q[0]) if len(Q) else 0
@@ -14342,10 +14412,6 @@ def _ffm_matrix(F, args):
     """Matrix(F, m, n, Q) and Matrix(F, Q) (Q a sequence of rows), F a
     finite field: each entry coerced into F, as Magma's (its words)."""
     err = lambda msg: MagmaError(msg, "'Matrix'", True)
-    # The argument guard admits vector rows only as a sequence of
-    # vectors. Share their entry lists until the shape has been checked.
-    if args and isinstance(args[-1], MSeq) and args[-1] and isinstance(args[-1][0], _MFFVec):
-        args = args[:-1] + ([r.v for r in args[-1]],)
     if F.n > 1 and F.q > _FF_POWERS_MAX:
         # (Magma prints their entries as polynomials in the generator, in
         # widths not modelled)
@@ -14722,13 +14788,17 @@ def _ff_collection(args):
 
 def _ff_matrix_sig(args):
     # Magma 2.18-5 takes vector rows with both dimensions or with
-    # the field and dimensions all inferred, but not with just the field.
-    if not args or not isinstance(args[-1], MSeq) or not all(isinstance(r, _MFFVec) for r in args[-1]):
+    # the field and dimensions all inferred.
+    if not args or not isinstance(_matrix_vector_base(args[-1]), _MFinField):
         return None
     if len(args) == 1:
         return True
-    if len(args) in (2, 4) and isinstance(args[0], _MFinField) and all(_int(k) for k in args[1:-1]):
-        return len(args) == 4
+    if len(args) == 2:
+        return False
+    if len(args) == 3:
+        return _int(args[0]) and _int(args[1])
+    if len(args) == 4 and isinstance(args[0], _MFinField) and all(_int(k) for k in args[1:-1]):
+        return True
     return None
 
 
@@ -14775,6 +14845,11 @@ for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMult
                                                                  (isinstance(x, MSeq) and _held(k) is not None) for k, x in enumerate(a)) else False)
 for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf"):
     _FF_SIGS[_n] = lambda a: True
+# (number-field intrinsics: a polynomial over a finite field is Magma's Bad argument types; MaximalOrder's own error
+# is said by _field)
+for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
+    _FF_SIGS[_n] = lambda a: False
+_FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 for _n in ("BaseRing", "CoefficientRing"):
     _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace, _MFFVecSpace))
 for _n in ("Basis", "Zero"):
@@ -15665,6 +15740,13 @@ def _check_params(name, f, args, kw):
             raise MagmaError("Bad type for parameter '%s'\nArgument types given: %s" % (p, types), "'%s'" % name)
 
 
+# Intrinsics whose argument Magma checks before its parameters: the check,
+# run first when parameters are given (each raises Magma's error, or returns)
+_ARGS_BEFORE_PARAMS = {
+    "ClassGroup": lambda args: _field(args[0], "ClassGroup") if len(args) == 1 else None,
+}
+
+
 # The arguments an intrinsic with parameters takes, checked before a
 # parameter's type (Magma reports a wrong argument first)
 _ARGS_FIRST = {
@@ -15682,6 +15764,9 @@ def _guarded(name, f):
     ints = _INT_ARGS.get(name, ())
 
     def intrinsic(*args, **kw):
+        pre = _ARGS_BEFORE_PARAMS.get(name)
+        if pre is not None and kw:
+            pre(args)  # (its argument's error first, as Magma's: ClassGroup(5 : Proof := 3))
         if name not in _FF_PLAIN:
             try:
                 held = _ff_scan(args)

@@ -13,9 +13,13 @@ current order, and a descending key keeps equal values in their current
 order too, as pandas does.
 """
 
+from collections.abc import Iterable, Sequence
+
+import numpy as np
+
 from ._pd_datetime import DT
 
-__all__ = ["sort_positions", "check_na_position", "check_ascending"]
+__all__ = ["sort_positions", "check_na_position", "check_ascending", "series_ascending"]
 
 _KINDS = ("quicksort", "mergesort", "heapsort", "stable")
 
@@ -26,12 +30,36 @@ def check_na_position(na_position):
 
 
 def check_ascending(ascending):
-    """ascending as a list of bools (pandas' validate_ascending)."""
-    flags = list(ascending) if isinstance(ascending, (list, tuple)) else [ascending]
-    for a in flags:
-        if not isinstance(a, bool) and not (isinstance(a, int) and a in (0, 1)):
-            raise ValueError('For argument "ascending" expected type bool, received type %s.' % type(a).__name__)
-    return [bool(a) for a in flags]
+    """ascending as a list of bools (pandas' validate_ascending: a sequence,
+    a range too, item by item)."""
+    flags = list(ascending) if is_sequence(ascending) else [ascending]
+    return [_ascending_flag(a) for a in flags]
+
+
+def is_sequence(ascending):
+    # (a list, a tuple or a range: one flag per key)
+    return isinstance(ascending, Sequence) and not isinstance(ascending, (str, bytes))
+
+
+def series_ascending(ascending):
+    """A Series' ascending (sort_values, value_counts) as one bool, as pandas
+    3.1 takes it: a list-like (an array, an Index or a Series too) must have
+    length 1, then its item [0] is the flag."""
+    if not isinstance(ascending, (str, bytes)) and isinstance(ascending, Iterable) and \
+            not (isinstance(ascending, np.ndarray) and ascending.ndim == 0):
+        if len(ascending) != 1:
+            raise ValueError("Length of ascending (%d) must be 1 for Series" % len(ascending))
+        ascending = ascending[0]
+    return _ascending_flag(ascending)
+
+
+def _ascending_flag(a):
+    # (pandas takes a bool, NumPy's bool, a Python int (any, by its truth) and bytes; anything else, a NumPy integer
+    # too, is refused, a str by the name str)
+    if isinstance(a, (bool, np.bool_, bytes, bytearray)) or (isinstance(a, int) and not isinstance(a, np.integer)):
+        return bool(a)
+    raise ValueError('For argument "ascending" expected type bool, received type %s.'
+                     % ("str" if isinstance(a, str) else type(a).__name__))
 
 
 def check_kind(kind):
