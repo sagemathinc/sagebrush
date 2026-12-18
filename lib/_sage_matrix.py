@@ -4607,7 +4607,40 @@ def block_matrix(*args, **kwds):
     if ragged and subdivide:
         # (rows of different numbers of blocks have no common columns to subdivide)
         raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
-    if ragged:
+    # (Sage sizes the blocks by their block rows and columns: a row or column
+    # with no matrix takes its size from a nonzero scalar in it, a square
+    # block, across from a known size.  With subdivisions a failure there is
+    # final; without them, Sage then builds each block row by itself, as for
+    # rows of different lengths: [[A, 1], [1, 1]] with A 1 x 3 is 3 x 4)
+    heights0, by_rows, row_widths = list(heights), ragged, None
+    if not ragged:
+        try:
+            widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]) if grid else 0)]
+            # (a nonzero scalar is a multiple of the identity, a square block: a
+            # block row or column with no matrix takes its size from one, across
+            # from a known size, as Sage sizes it; with none, Sage refuses)
+            grown = True
+            while grown:
+                grown = False
+                for i, r in enumerate(grid):
+                    for j, b in enumerate(r):
+                        if is_m(b) or b == 0 or (heights[i] is None) == (widths[j] is None):
+                            continue
+                        if heights[i] is None:
+                            heights[i] = widths[j]
+                        else:
+                            widths[j] = heights[i]
+                        grown = True
+            if None in heights or None in widths:
+                raise ValueError("insufficient information to determine dimensions.")
+            if any(not is_m(b) and b != 0 and heights[i] != widths[j] for i, r in enumerate(grid) for j, b in enumerate(r)):
+                # (a nonzero scalar so placed would not be square)
+                raise ValueError("incompatible submatrix widths")
+        except ValueError:
+            if subdivide:
+                raise
+            by_rows, heights = True, heights0
+    if by_rows:
         if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
             raise ValueError("incompatible submatrix heights")
         # Without subdivisions (as Sage) each block row is built by itself.
@@ -4643,28 +4676,6 @@ def block_matrix(*args, **kwds):
                 w[w.index(None)] = rest
         widths = [total]
     else:
-        row_widths = None
-        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]) if grid else 0)]
-        # (a nonzero scalar is a multiple of the identity, a square block: a
-        # block row or column with no matrix takes its size from one, across
-        # from a known size, as Sage sizes it; with none, Sage refuses)
-        grown = True
-        while grown:
-            grown = False
-            for i, r in enumerate(grid):
-                for j, b in enumerate(r):
-                    if is_m(b) or b == 0 or (heights[i] is None) == (widths[j] is None):
-                        continue
-                    if heights[i] is None:
-                        heights[i] = widths[j]
-                    else:
-                        widths[j] = heights[i]
-                    grown = True
-        if None in heights or None in widths:
-            # (Sage's words for it: with subdivisions, the dimensions; without,
-            # the widths when one is unknown, else the heights)
-            raise ValueError("insufficient information to determine dimensions." if subdivide else
-                             "insufficient information to determine submatrix %s" % ("widths" if None in widths else "heights"))
         # (the sizes above come from the first matrix in each block row and
         # column.  As in Sage, even when the shared dimension is 0: every matrix
         # block has its row's height; with subdivide, every matrix block also
