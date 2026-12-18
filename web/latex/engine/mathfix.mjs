@@ -95,10 +95,10 @@ const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|t
 export function fix(src, macros = {}) {
   const own = (name) => Object.hasOwn(macros, "\\" + name);
   // (booktabs: a rule's [width] dropped, as \hline takes none; \addlinespace[w]: none; \cmidrule[w](trim){a-b}, a
-  //  partial rule: none. Only a command, not the letters after a \\, and not one the document defines)
+  //  partial rule: none (\\relax, so a [ after it is the row's text, not a row spacing). Only a command, not the letters after a \\, and not one the document defines)
   if (src.includes("rule") || src.includes("addlinespace")) {
     src = src.replace(/\\(toprule|midrule|bottomrule|addlinespace)(?![A-Za-z@])(\s*\[[^\]]*\])?/g, (m, name, opt, at, s) => (!opt || !cs(s, at) || own(name) ? m : "\\" + name + " "))
-      .replace(/\\cmidrule(?![A-Za-z@])\s*(\[[^\]]*\]\s*)?(\([^)]*\)\s*)?\{[^{}]*\}/g, (m, w, t, at, s) => (!cs(s, at) || own("cmidrule") ? m : ""));
+      .replace(/\\cmidrule(?![A-Za-z@])\s*(\[[^\]]*\]\s*)?(\([^)]*\)\s*)?\{[^{}]*\}/g, (m, w, t, at, s) => (!cs(s, at) || own("cmidrule") ? m : "\\relax "));
   }
   // (dsfont's and bbm's double-struck digit, \mathds{1} the indicator function: Unicode's double-struck digit, as
   //  \mathbb has no digits)
@@ -107,7 +107,8 @@ export function fix(src, macros = {}) {
   }
   // (\ensuremath{x} in a text argument, outside its $...$: $x$, a formula in the text)
   if (src.includes("\\ensuremath") && !own("ensuremath")) {
-    const edits = [];
+    // (each \ensuremath once, however many text commands hold it: \text{\textbf{... \ensuremath{x} ...}})
+    const edits = new Map();
     for (let m; (m = TEXT_CMD.exec(src)); ) {
       const open = m.index + m[0].length - 1, end = close(src, open);
       if (!cs(src, m.index) || end < 0) continue;
@@ -118,12 +119,12 @@ export function fix(src, macros = {}) {
         if (c < 0 || c > end || !cs(src, e.index)) continue;
         let dollars = 0;
         for (let q = open + 1; q < e.index; q++) if (src[q] === "$" && cs(src, q)) dollars++;
-        if (dollars % 2 === 0) edits.push([e.index, c + 1, "$" + src.slice(o + 1, c) + "$"]);
+        if (dollars % 2 === 0 && !edits.has(e.index)) edits.set(e.index, [e.index, c + 1, "$" + src.slice(o + 1, c) + "$"]);
         re.lastIndex = c + 1;
       }
     }
     TEXT_CMD.lastIndex = 0;
-    for (const [a, b, t] of edits.sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
+    for (const [a, b, t] of [...edits.values()].sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
   }
   if (!src.includes("{array}") && !src.includes("{darray}") && !src.includes("{subarray}")) return src;
   // (an array's column specification: made one KaTeX reads, or left as written; its [t]/[b] position, which KaTeX

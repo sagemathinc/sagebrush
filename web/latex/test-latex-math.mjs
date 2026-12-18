@@ -86,7 +86,7 @@ for (const [name, body] of Object.entries(CASES)) {
   // (Codex on #18087, round 1: what would change the formula, or grow without bound, is left as written)
   check(mathfix.colspec("c@{=}c") === null && mathfix.colspec("c@{\\,+\\,}c") === null && mathfix.colspec(">{\\bfseries}c") === null && mathfix.colspec("p{2cm}l") === null, "colspec(): an insert that prints (@{=}, @{+}), a cell's font, a text column: not made (null), so KaTeX says it", [mathfix.colspec("c@{=}c"), mathfix.colspec("p{2cm}l")]);
   check(mathfix.colspec("*{64}{*{64}{*{64}{c}}}") === null && mathfix.colspec("*{256}{c}").length === 256 && mathfix.colspec("*{257}{c}") === null, "colspec(): a written-out specification at most COLS_MAX (256) columns, nested repeats included", mathfix.colspec("*{257}{c}"));
-  check(mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule[1pt](lr){1-2} c & d \\\\ \\addlinespace[2pt] e & f \\end{array}") === "\\begin{array}{cc} \\toprule  a & b \\\\  c & d \\\\ \\addlinespace  e & f \\end{array}", "fix(): a booktabs rule's [width] and \\addlinespace's dropped, \\cmidrule[w](trim){a-b} none", mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule[1pt](lr){1-2} c & d \\\\ \\addlinespace[2pt] e & f \\end{array}"));
+  check(mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule[1pt](lr){1-2} c & d \\\\ \\addlinespace[2pt] e & f \\end{array}") === "\\begin{array}{cc} \\toprule  a & b \\\\ \\relax  c & d \\\\ \\addlinespace  e & f \\end{array}", "fix(): a booktabs rule's [width] and \\addlinespace's dropped, \\cmidrule[w](trim){a-b} a \\relax", mathfix.fix("\\begin{array}{cc} \\toprule[1pt] a & b \\\\ \\cmidrule[1pt](lr){1-2} c & d \\\\ \\addlinespace[2pt] e & f \\end{array}"));
   check(mathfix.fix("a\\\\toprule[4]c \\\\cmidrule{42}d") === "a\\\\toprule[4]c \\\\cmidrule{42}d", "fix(): the letters after a \\\\ are not a command", mathfix.fix("a\\\\toprule[4]c \\\\cmidrule{42}d"));
   check(mathfix.fix("a+\\cmidrule{x}+\\toprule[2]", { "\\cmidrule": "\\operatorname{avg}", "\\toprule": "t" }) === "a+\\cmidrule{x}+\\toprule[2]", "fix(): a command the document defines is its own", mathfix.fix("a+\\cmidrule{x}+\\toprule[2]", { "\\cmidrule": "x" }));
   check(mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}") === "\\begin{array}{cr}1&2\\end{array}", "fix(): an array's [t] position dropped (KaTeX takes none)", mathfix.fix("\\begin{array}[t]{c@{}r}1&2\\end{array}"));
@@ -127,6 +127,13 @@ for (const [name, body] of Object.entries(CASES)) {
   check(!ens.problems.length, "\\mbox{for \\ensuremath{x^2}}: the formula in the text drawn", kinds(ens));
   const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
   check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
+  // (Codex on #18087, round 2: an \ensuremath in nested text commands, fixed once; a [ after a \cmidrule is the row's)
+  const cases2 = doc("\\[ f(x)=\\begin{cases} 1 & \\text{\\textbf{if \\ensuremath{x} is positive}} \\\\ -1 & \\text{\\textbf{if \\ensuremath{x} is negative}} \\end{cases} \\]", "\\usepackage{amsmath}\n");
+  const cv = vis(html(cases2)).replace(/\s+/g, " ");
+  check(!cases2.problems.length && /if\s*x\s*is positive/.test(cv) && /if\s*x\s*is negative/.test(cv), "\\text{\\textbf{if \\ensuremath{x} is positive}}: the whole condition drawn", cv.slice(0, 300));
+  check(mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}") === "\\text{\\textbf{if $x$ is}}", "fix(): an \\ensuremath in nested text commands made $...$ once", mathfix.fix("\\text{\\textbf{if \\ensuremath{x} is}}"));
+  const br = vis(html(doc("$\\begin{array}{cc}a&b\\\\\\cmidrule[1pt](lr){1-2}[2pt]c&d\\end{array}$ and $\\begin{array}{cc}a&b\\\\\\cmidrule(lr){1-2}[x]c&d\\end{array}$")));
+  check(/\[2pt\]c/.test(br) && /\[x\]c/.test(br), "a [ after a \\cmidrule: the row's text, not a row spacing", br.slice(0, 300));
   // (the document's own definition wins over the fix-ups' macro)
   const own = doc("Words. $\\mathds{1}$ more.", "\\newcommand{\\mathds}[1]{\\mathbf{#1}}\n");
   check(/mathbf/.test(html(own)) && !/mathbb/.test(html(own)), "a document's own \\mathds is its own, not the fix-ups'", html(own).slice(0, 300));
