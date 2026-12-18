@@ -4464,7 +4464,8 @@ def sqrt(x):
         return x.sqrt()
     if hasattr(x, "sqrt") and not isinstance(x, (int, _Fraction, _Expr)):
         return x.sqrt()
-    r = _expr(x) ** _Fraction(1, 2)
+    # (Expression.sqrt: of a relation it stays sqrt(x == 4), as Sage)
+    r = x.sqrt() if isinstance(x, _Expr) else _expr(x) ** _Fraction(1, 2)
     if not isinstance(x, _Expr):
         v = _py_number(r._s)
         if v is not None:
