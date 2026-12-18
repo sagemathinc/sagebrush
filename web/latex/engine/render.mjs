@@ -12,7 +12,7 @@ let renderToString = null, renderToHTMLTree = null;
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
 import { CAT, isCs, catOf, codeOf, depthOf } from "./demo-machine.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
-import { TikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
+import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
@@ -1087,7 +1087,7 @@ class Renderer {
         if (!figures) { this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
         try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
         catch (e) {
-          if (!(e instanceof TikzError)) throw e;
+          if (!isTikzError(e)) throw e;
           this.problem("not-rendered", "tikzpicture (" + e.why + ")");
           flow.block('<div class="placeholder">[tikzpicture: ' + esc(e.why) + "]</div>");
         }

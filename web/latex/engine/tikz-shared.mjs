@@ -28,7 +28,10 @@ export const TIKZ_LIMITS = {
 };
 
 /** A named failure: what the picture uses that the preview doesn't draw (or can't), shown in its placeholder. */
-export class TikzError extends Error { constructor(why) { super(why); this.why = why; } }
+export class TikzError extends Error { constructor(why) { super(why); this.why = why; this.tikzError = true; } }
+/** Whether e is a TikzError, by its mark, not its class: the worker and the figures' chunk are bundled apart, each with
+ *  its own copy of this module, so one's TikzError isn't an instance of the other's (Codex on #18025). */
+export const isTikzError = (e) => e != null && e.tikzError === true && typeof e.why === "string";
 
 /** A string's length in UTF-8 bytes, counted (never encoded): an unpaired surrogate as U+FFFD's 3. */
 export function utf8Len(s) {
