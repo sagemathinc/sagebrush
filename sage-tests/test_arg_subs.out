@@ -1,26 +1,26 @@
-2.0 | 0 | exact
--2.0 | 3.14159265358979 | inexact
-RDF(2) | 0 | exact
-RDF(-2) | 3.141592653589793 | inexact
-RDF(-0.0) | -0.0 | inexact
-RDF(0.0) | 0.0 | inexact
--0.0 | 3.14159265358979 | inexact
-RR(0) | 0.000000000000000 | inexact
-CDF(1, 1) | 0.7853981633974483 | inexact
-CDF(-1, -0.0) | -3.141592653589793 | inexact
-CDF(1, 0) | 0 | exact
-CDF(1, -0.0) | 0 | exact
-CDF(0, 0) | 0.0 | inexact
-CDF(-0.0, 0) | 0.0 | inexact
-CC(1, 0) | 0 | exact
-CC(0, 0) | 0.000000000000000 | inexact
-CC(-1, 0) | 3.14159265358979 | inexact
-RR(+oo) | 0 | exact
-RDF(+oo) | 0 | exact
-RDF(-oo) | 3.141592653589793 | inexact
-2 | 0 | exact
--2 | pi | exact
-1/2 | 0 | exact
+2.0 | 0 | exact integer
+-2.0 | 3.14159265358979 | -
+RDF(2) | 0 | exact integer
+RDF(-2) | 3.141592653589793 | -
+RDF(-0.0) | -0.0 | -
+RDF(0.0) | 0.0 | -
+-0.0 | 3.14159265358979 | -
+RR(0) | 0.000000000000000 | -
+CDF(1, 1) | 0.7853981633974483 | -
+CDF(-1, -0.0) | -3.141592653589793 | -
+CDF(1, 0) | 0 | exact integer
+CDF(1, -0.0) | 0 | exact integer
+CDF(0, 0) | 0.0 | -
+CDF(-0.0, 0) | 0.0 | -
+CC(1, 0) | 0 | exact integer
+CC(0, 0) | 0.000000000000000 | -
+CC(-1, 0) | 3.14159265358979 | -
+RR(+oo) | 0 | exact integer
+RDF(+oo) | 0 | exact integer
+RDF(-oo) | 3.141592653589793 | -
+2 | 0 | exact integer
+-2 | pi | -
+1/2 | 0 | exact integer
 SR arg(2.5) | 0
 SR arg(-2.5) | 3.14159265358979
 product | 0

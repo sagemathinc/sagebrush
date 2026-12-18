@@ -1,6 +1,7 @@
 # The symbolic arg of a number reached by substitution, as Sage 10.10 gives
 # it: the exact 0 on the positive real axis, pi in the field for a negative
-# real, an RDF zero itself, a complex zero 0.0 (backlog #18357, #18358).
+# real, an RDF zero itself, a complex zero 0.0 (backlog #18357, #18358);
+# is_integer() tells the exact 0 from a float zero.
 x = var('x')
 e = SR('arg(x)')
 values = [('2.0', 2.0), ('-2.0', -2.0), ('RDF(2)', RDF(2)), ('RDF(-2)', RDF(-2)),
@@ -13,7 +14,7 @@ values = [('2.0', 2.0), ('-2.0', -2.0), ('RDF(2)', RDF(2)), ('RDF(-2)', RDF(-2))
 for name, v in values:
     try:
         r = e.subs(x=v)
-        print(name, '|', r, '|', type(r.pyobject()).__name__ in ('Integer', 'Pi') and 'exact' or 'inexact')
+        print(name, '|', r, '|', 'exact integer' if r.is_integer() else '-')
     except Exception as ex:
         print(name, '|', type(ex).__name__)
 for name, f in [('SR arg(2.5)', lambda: SR('arg(2.5)')), ('SR arg(-2.5)', lambda: SR('arg(-2.5)')),
