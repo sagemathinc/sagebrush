@@ -193,7 +193,9 @@ export const LATEX_LAZY_CAPS = {
   //  51,514 / 19,602: Dec 18, use as bounding box (51,450 / 19,538 as CI's web-artifacts measures it + 64)
   //  51,920 / 19,764: Dec 18, \par where a path reads its next operation, a blank line lexed as \par, an unbraced
   //  \foreach body's \par named (#18035; 51,856 / 19,700 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 51920, gzip: 19764 },
+  //  52,139 / 19,876: Dec 18, legacy arrow tips never widen the box, the default tip read as the path is drawn
+  //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 52139, gzip: 19876 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
