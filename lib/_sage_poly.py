@@ -1128,6 +1128,8 @@ class Polynomial:
         (3, 9/2, Univariate Polynomial Ring in x over Rational Field)
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
     __slots__ = ("_ring", "_c")
 
     def __init__(self, ring, coeffs):
