@@ -345,6 +345,9 @@ class Picture {
       case "minimum height": st.minh = Math.max(0, dim(1)); return;
       case "minimum size": st.minw = st.minh = Math.max(0, dim(1)); return;
       case "shape": if (!SHAPES.has(val)) fail("a node shape the preview doesn't draw: " + val); st.shape = val; return;
+      // (shapes.geometric's regular polygon: its sides, 3 or more, 5 unless set; its rotation in degrees, 0 unless set)
+      case "regular polygon sides": { const n = Math.round(num(val)); if (!(n >= 3 && n <= TIKZ_LIMITS.ITEMS)) fail("a regular polygon's sides the preview doesn't draw: " + val); st.polySides = n; return; }
+      case "regular polygon rotate": st.polyRot = num(val); return;
       case "font": Object.assign(st, fontOf(val)); return;
       case "text": { const c = colorRgb(val, this.R.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.text = c; return; }
       case "align": if (!/^(?:flush )?(left|right|center)$/.test(val)) fail("a node alignment the preview doesn't know: " + val); st.align = val.replace("flush ", ""); return;
@@ -949,6 +952,14 @@ class Picture {
     if (nd.shape === "rectangle") { nd.hw = Math.max(tw / 2 + isx, minw / 2); nd.hh = Math.max((th + td) / 2 + isy, minh / 2); }
     else if (nd.shape === "circle") nd.r = Math.max(Math.hypot(tw / 2 + isx, (th + td) / 2 + isy), Math.max(minw, minh) / 2);
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
+    else if (nd.shape === "regular polygon") {
+      // (pdflatex 3.1.11a, measured: the polygon circumscribes the circle of radius sqrt 2 times the larger half side of
+      //  the text box with its inner sep; its circumradius at least half the larger minimum size. Corner 1 points up
+      //  for an odd count of sides, a side lies at the bottom for an even one; regular polygon rotate turns it)
+      nd.n = st.polySides ?? 5;
+      nd.r = Math.max((Math.SQRT2 * Math.max(tw / 2 + isx, (th + td) / 2 + isy)) / Math.cos(Math.PI / nd.n), Math.max(minw, minh) / 2);
+      nd.start = (nd.n % 2 ? 90 : 90 + 180 / nd.n) + (st.polyRot ?? 0);
+    }
     // where it goes: a point and the anchor put there; or right=of A (positioning) or right of=A (the old form)
     let p;
     const po = st.placeOf;
@@ -985,6 +996,7 @@ class Picture {
       // (a rectangle from the middle of its bottom edge, so each of its four corners joins two lines: rounded corners
       //  round all four, as TikZ's do)
       if (nd.shape === "rectangle") segs = [["M", [cx, cy - nd.hh]], ["L", [cx + nd.hw, cy - nd.hh]], ["L", [cx + nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy - nd.hh]], ["L", [cx, cy - nd.hh]], ["Z"]];
+      else if (nd.shape === "regular polygon") segs = polyCorners(nd, nd.r).map((q, k) => [k ? "L" : "M", [cx + q[0], cy + q[1]]]).concat([["Z"]]);
       else {
         const rx = nd.shape === "circle" ? nd.r : nd.rx, ry = nd.shape === "circle" ? nd.r : nd.ry;
         segs = ellipseArc(nd.c, rx, ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : ["C", sg[0], sg[1], sg[2]])).concat([["Z"]]);
@@ -1131,7 +1143,7 @@ class Picture {
 
 // ------------------------------------------------------------------ nodes' helpers
 const INNER_SEP = 3.333;    // 0.3333em of TeX's 10pt
-const SHAPES = new Set(["rectangle", "circle", "ellipse", "coordinate"]);
+const SHAPES = new Set(["rectangle", "circle", "ellipse", "coordinate", "regular polygon"]);
 // (above=..., right=of A: the direction, the anchor put at the point, and, for "of", the other node's anchor it starts from)
 const PLACES = { above: [0, 1], below: [0, -1], left: [-1, 0], right: [1, 0], "above left": [-1, 1], "above right": [1, 1], "below left": [-1, -1], "below right": [1, -1] };
 const OPPOSITE = { above: "south", below: "north", left: "east", right: "west", "above left": "south east", "above right": "south west", "below left": "north east", "below right": "north west" };
@@ -1183,6 +1195,7 @@ function anchorVec(nd, a) {
   if (Object.hasOwn(COMPASS, a)) {
     const [ux, uy] = COMPASS[a];
     if (nd.shape === "rectangle") return [ux * (nd.hw + nd.os), uy * (nd.hh + nd.os)];
+    if (nd.shape === "regular polygon") return borderDir(nd, [ux / Math.hypot(ux, uy), uy / Math.hypot(ux, uy)]);
     const t = Math.atan2(uy, ux), rx = (nd.shape === "circle" ? nd.r : nd.rx) + nd.os, ry = (nd.shape === "circle" ? nd.r : nd.ry) + nd.os;
     return [rx * Math.cos(t), ry * Math.sin(t)];
   }
@@ -1197,12 +1210,29 @@ function borderDir(nd, u) {
     const k = Math.min(Math.abs(u[0]) > 1e-12 ? W / Math.abs(u[0]) : Infinity, Math.abs(u[1]) > 1e-12 ? H / Math.abs(u[1]) : Infinity);
     return [u[0] * k, u[1] * k];
   }
+  if (nd.shape === "regular polygon") {
+    // (the polygon pushed out by the outer sep: its corners at r + os / cos(pi / n); the ray's first side crossed)
+    const P = polyCorners(nd, nd.r + nd.os / Math.cos(Math.PI / nd.n));
+    let k = Infinity;
+    for (let j = 0; j < P.length; j++) {
+      const p = P[j], q = P[(j + 1) % P.length], ex = q[0] - p[0], ey = q[1] - p[1], den = u[0] * ey - u[1] * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (p[0] * ey - p[1] * ex) / den, w = (p[0] * u[1] - p[1] * u[0]) / den;
+      if (t > 0 && w >= -1e-9 && w <= 1 + 1e-9) k = Math.min(k, t);
+    }
+    return Number.isFinite(k) ? [u[0] * k, u[1] * k] : [0, 0];
+  }
   const rx = (nd.shape === "circle" ? nd.r : nd.rx) + nd.os, ry = (nd.shape === "circle" ? nd.r : nd.ry) + nd.os;
   const k = 1 / Math.hypot(u[0] / rx, u[1] / ry);
   return [u[0] * k, u[1] * k];
 }
+// (a regular polygon's corners at circumradius R, from its centre, corner 1 first, counter-clockwise)
+function polyCorners(nd, R) {
+  return Array.from({ length: nd.n }, (_, j) => { const a = ((nd.start + (360 * j) / nd.n) * Math.PI) / 180; return [R * Math.cos(a), R * Math.sin(a)]; });
+}
 // (its border's box, without the outer sep: what TeX's bounding box takes from a node not drawn)
 function borderBox(nd) {
+  if (nd.shape === "regular polygon") { const P = polyCorners(nd, nd.r), xs = P.map((q) => nd.c[0] + q[0]), ys = P.map((q) => nd.c[1] + q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
   const [cx, cy] = nd.c, w = nd.shape === "rectangle" ? nd.hw : nd.shape === "circle" ? nd.r : nd.rx, h = nd.shape === "rectangle" ? nd.hh : nd.shape === "circle" ? nd.r : nd.ry;
   return [cx - w, cy - h, cx + w, cy + h];
 }

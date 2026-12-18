@@ -194,7 +194,8 @@ export const LATEX_LAZY_CAPS = {
   //  \foreach body's \par named (#18035; 51,856 / 19,700 measured + 64)
   //  52,139 / 19,876: Dec 18, legacy arrow tips never widen the box, the default tip read as the path is drawn
   //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 52139, gzip: 19876 },
+  //  53,412 / 20,278: Dec 18, regular polygon nodes (shapes.geometric; 53,348 / ~20,214 + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 53412, gzip: 20278 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
