@@ -323,7 +323,7 @@ test("an order of a non-real expression with QQbar is QQbar's; a Gaussian ration
     " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
     "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
   assert.equal(cli("--sage", "-c", src),
-    "True True 1/5 < 1/2 x < 1/2\nTrue True True\nTrue True True\nTrue\n");
+    "True True (1/5) < (1/2) x < (1/2)\nTrue True True\nTrue True True\nTrue\n");
 });
 
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {
