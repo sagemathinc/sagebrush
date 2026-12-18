@@ -98,3 +98,14 @@ for name, kind in (("UserList", collections.UserList), ("deque", collections.deq
     print("points left out, %s" % name, rows(m.get_edgecolors()))
     fig.canvas.draw()
     print("points left out, %s, drawn" % name, rows(m.get_edgecolors()))
+# Codex HOLD #18607 item 5: a width not finite masks the named edge of its point, under plotnonfinite too
+for label, kw in (("widths", dict(c=[1, 2], linewidths=[nan, 1], edgecolors=["r", "b"])),
+                  ("widths, plotnonfinite", dict(c=[1, 2], linewidths=[nan, 1], edgecolors=["r", "b"],
+                                                 plotnonfinite=True))):
+    fig, ax = plt.subplots()
+    said("points left out, %s" % label, lambda: rows(ax.scatter([0, 1], [0, 1], **kw).get_edgecolors()))
+# Codex HOLD #18607 item 6: the edge entries of points left out are never read, so '' or None there is accepted
+for label, e in (("''", ["", "b"]), ("None", [None, "b"])):
+    fig, ax = plt.subplots()
+    said("points left out, %s edge" % label, lambda: rows(ax.scatter([0, 1], [0, 1], c=[nan, 1], edgecolors=e)
+                                                          .get_edgecolors()))
