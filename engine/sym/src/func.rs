@@ -188,6 +188,24 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
                 return e;
             }
         }
+        // Sage's symbolic arg of a number: the exact 0 on the positive real axis
+        // (SR('arg(x)').subs(x=2.0) is 0 in ZZ, also for +oo and CDF(1, 0));
+        // an RDF zero is itself (subs(x=RDF(-0.0)) is -0.0), a complex zero
+        // 0.0 whatever its signs (subs(x=CDF(-0.0, 0)) is 0.0); negatives and
+        // RR's zeros keep atan2's value below (pi; RR(-0.0)'s pi)
+        if f == Fun::Arg {
+            let (x, y) = v[0];
+            if y == 0.0 && x > 0.0 {
+                return zero();
+            }
+            if x == 0.0 && y == 0.0 {
+                match k {
+                    crate::num::Fk::RDF => return args[0].clone(),
+                    crate::num::Fk::CDF | crate::num::Fk::CC => return num(Num::fl(0.0, 0.0, k.to_real())),
+                    crate::num::Fk::RR => {}
+                }
+            }
+        }
         // (a real-valued function is over the real parent: abs(SR(CDF(3, 4))) is RDF's 5.0)
         let k = if matches!(f, Fun::Abs | Fun::RealPart | Fun::ImagPart | Fun::Arg) { k.to_real() } else { k };
         if let Some((re, im)) = float_eval(&f, &v) {
