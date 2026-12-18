@@ -180,10 +180,16 @@ from sagebrush import nf
 p = ZZ(2**127 - 1)
 assert p.is_prime() and p.is_prime(proof=False) and p.is_pseudoprime()
 assert not is_prime(3317044064679887385961981, proof=True)
+# (2^127 - 1 is proved by Pocklington's criterion, n - 1 factoring in full, which the work limit doesn't bound;
+# a prime Pocklington can't prove, n - 1 = 174 q r with q and r of 101 and 102 bits, needs Miller's test under GRH,
+# and that is refused past the limit)
+assert p.is_prime(proof=True) is True
+q = ZZ(559214439402128615888602808274787300496943708407782643850777127)
+assert q.is_prime(proof=False)
 try:
-    p.is_prime(proof=True)
+    q.is_prime(proof=True)
 except ValueError as e:
-    assert str(e).startswith("is_prime: resource limit exceeded (work")
+    assert str(e).startswith("is_prime: resource limit exceeded (work"), str(e)
 else:
     raise AssertionError("probable prime accepted as proven")
 assert nf.nf_data([-p, 0, 1])["assumes"] == ["%s is prime (Baillie-PSW)" % p]
