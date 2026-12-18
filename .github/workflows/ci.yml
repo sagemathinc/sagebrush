@@ -543,6 +543,13 @@ jobs:
           bun-version: "1.4.4"
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
+      # (master's pins pending past 24 h: the pin commit never landed, and the pending-pin skips (optional-wasm.mjs)
+      # would hide it; the schedule's failure goes to the nightly-red issue with this step's log, #16692)
+      - name: master's pins aren't pending past 24 h (scripts/wasm-pins.mjs --pending-age)
+        if: github.event_name == 'schedule'
+        run: |
+          git fetch --quiet --shallow-since="8 days ago" origin master
+          node scripts/wasm-pins.mjs --pending-age --max-hours 24
       - name: security, bundles, generated files and web assets
         env:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
