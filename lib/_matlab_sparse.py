@@ -2172,10 +2172,18 @@ def _spdiags_b(nargout, *args):
         drop = np.isin(_cols(A) - A.ir, np.array(ds, dtype=_I))
         rows, cols, vals = [A.ir[~drop]], [_cols(A)[~drop]], [_fvals(A)[~drop]]
     else:
-        # (checked as given, before int(): int(-0.5) is 0, which would pass a check made after it)
+        # (checked as given, before int(): int(-0.5) is 0, which would pass a check made after it; a size is one real
+        # number, so an empty or complex one is refused too rather than read as its real part or an index error, #16736)
+        for a in (args[2], args[3]):
+            v = _m._arr(full(a) if type(a) is Sparse else a)
+            if v.size != 1 or v.dtype.kind == "c" or _m._istext(a):
+                raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
         m, n = _m._scalar(args[2]), _m._scalar(args[3])
         if not all(0 <= v < _math.inf and v == _math.floor(v) for v in (m, n)):
             raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+        if m * n > 2 ** 48 - 1:
+            # (the limit sparse(i, j, v, m, n) reports; 1e20 overflowed int() below)
+            raise _err("Requested %.15gx%.15g sparse matrix exceeds the maximum allowed size." % (m, n))
         m, n = int(m), int(n)
         rows, cols, vals = [], [], []
     if B.ndim == 1:
