@@ -2903,13 +2903,27 @@ def _scatter_pairs_refused(edgecolors, n):
     if _seq_not_str(edgecolors) and n and len(edgecolors) == n and all(
             isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], str) for v in edgecolors):
         raise ValueError("RGBA sequence should have length 3 or 4")
+    if _seq_not_str(edgecolors) and n and len(edgecolors) == n and any(v is None for v in edgecolors):
+        raise ValueError("Invalid RGBA argument: None")  # (a None among them, as its to_rgba_array refuses it)
+
+
+def _scatter_lw_each(v, n):
+    # (widths one per point, as matplotlib's _combine_masks reads them for its mask: a sequence of n numbers, one
+    # point's too; None for anything else)
+    if v is None or isinstance(v, (str, bytes, int, float)):
+        return None
+    try:
+        ws = [float(w) for w in (v.tolist() if hasattr(v, "tolist") else v)]
+    except (TypeError, ValueError):
+        return None
+    return ws if len(ws) == n else None
 
 
 def _scatter_named_edges(edgecolors, n):
     # (edge names one per point, as matplotlib's _combine_masks masks them on mapped faces: in a sequence container or
     # a 1-D string array; 3 or 4 points unmasked again, as if one RGB(A) color)
     import numpy as np
-    return n not in (3, 4) and (_seq_not_str(edgecolors) and any(isinstance(v, str) for v in edgecolors)
+    return n not in (3, 4) and (_seq_not_str(edgecolors) and any(isinstance(v, str) or v is None for v in edgecolors)
                                 or _string_array(edgecolors) and np.ndim(edgecolors) == 1) and len(edgecolors) == n
 
 
@@ -3005,6 +3019,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
         if sz is not None and not plotnonfinite:
             dropped |= np.array([not math.isfinite(float(v)) for v in sz], dtype=bool)
+        if isinstance(lw, list) and len(lw) == len(vals0) and not plotnonfinite:
+            dropped |= np.array([not math.isfinite(v) for v in lw], dtype=bool)
     # (edge names one per point on mapped faces: matplotlib's _combine_masks masks those of the points left out, and
     # unmasks them again for 3 or 4 points, as if one RGB(A) color)
     out_edges = None
@@ -4375,13 +4391,16 @@ class Axes:
                         for a, b, v in zip(xs, ys, carr.tolist())]
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
+                # (a width not finite leaves its point out too, as matplotlib's _combine_masks masks it with the sizes)
+                lw_m = _scatter_lw_each(kw.get("linewidths", kw.get("linewidth", kw.get("lw"))), n)
+                if lw_m is not None:
+                    keep = [k and math.isfinite(v) for k, v in zip(keep, lw_m)]
                 if not _unfilled(marker if marker is not None else rcParams["scatter.marker"]) and \
                         _scatter_named_edges(edgecolors, n):
                     # (edge names of the points matplotlib's _combine_masks masks never read, as its to_rgba_array
                     # never sees them: transparent, which the getters report as its masked rows)
                     sz_m = _list(s) if s is not None and not isinstance(s, (int, float)) else None
-                    out_m = _scatter_edges_out(list(zip(xs, ys)), sz_m, carr, _scatter_lw(
-                        kw.get("linewidths", kw.get("linewidth", kw.get("lw")))), pnf)
+                    out_m = _scatter_edges_out(list(zip(xs, ys)), sz_m, carr, lw_m, pnf)
                     if out_m.any():
                         edgecolors = ["none" if o else v for v, o in zip(edgecolors, out_m.tolist())]
                 # (a point left out stays in its place, at no position, so that every per-point sequence (sizes, colors,
@@ -4449,6 +4468,7 @@ class Axes:
                 # against the colors: 'none' is none of them, a string array its names or gray levels one by one)
                 from numbers import Real
                 if alpha is not None and not isinstance(alpha, Real):
+                    _scatter_pairs_refused(edgecolors, n)  # (the edges are taken before the alpha, as matplotlib's)
                     a_n = np.asarray(_alpha_checked(alpha)).size
                     k = 0 if isinstance(c, str) and c.lower() == "none" else len(_rgba_list(c))
                     if k != 1 and a_n != k:
@@ -4597,7 +4617,7 @@ class Axes:
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
                          bool(kw.get("plotnonfinite", False)), flat_s, clear,
-                         _scatter_lw(kw.get("linewidths", kw.get("linewidth", kw.get("lw")))))
+                         _scatter_lw_each(kw.get("linewidths", kw.get("linewidth", kw.get("lw"))), n))
         _scatter_watch(p, art, drawn)
         # (one size that isn't finite or is negative: refused when drawn, as Matplotlib 3.11's drawing refuses it, only
         # for a circle ('o', '.') of one face color, one edge color (the getters' counts: its own or the face's) and one

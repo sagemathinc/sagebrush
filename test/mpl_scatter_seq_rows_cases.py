@@ -109,3 +109,27 @@ for label, e in (("''", ["", "b"]), ("None", [None, "b"])):
     fig, ax = plt.subplots()
     said("points left out, %s edge" % label, lambda: rows(ax.scatter([0, 1], [0, 1], c=[nan, 1], edgecolors=e)
                                                           .get_edgecolors()))
+# Codex HOLD #18607 r2: a width not finite leaves its whole point out of a mapped scatter, as Matplotlib's
+# _combine_masks masks it: out of the norm (its limits), its face transparent once drawn, out of the data limits; its
+# edge entry (None, NaN) never read. Under plotnonfinite the value stays in the norm and the face is drawn
+for label, kw in (("width and None edge", dict(edgecolors=[None, "b", "b", "b", "b"])),
+                  ("width and NaN edge", dict(edgecolors=[nan, "b", "b", "b", "b"])),
+                  ("width and None edge, plotnonfinite", dict(edgecolors=[None, "b", "b", "b", "b"], plotnonfinite=True)),
+                  ("width only", dict()),
+                  ("width last", dict(linewidths=[1, 1, 1, 1, nan]))):
+    def r2(kw=kw):
+        fig, ax = plt.subplots()
+        x = [0, 1, 2, 3, 4]
+        m = ax.scatter(x, x, c=x, **dict(dict(linewidths=[nan, 1, 1, 1, 1]), **kw))
+        clim = tuple(float(v) for v in m.get_clim())
+        fig.canvas.draw()
+        return clim, rows(m.get_facecolors()[:2]), rows(m.get_edgecolors()[:2]), [round(float(v), 6) for v in ax.get_xlim()]
+    said("r2 %s" % label, r2)
+# Codex HOLD #18607 r2: backlog rows of the same code: one point's width sequence, every edge entry None and every point
+# left out, a None edge entry read (refused), the pairs refused before an alpha per point is checked
+fig, ax = plt.subplots()
+said("r2 one point's width", lambda: rows(ax.scatter([0], [0], c=[2], linewidths=[nan], edgecolors=["r"]).get_edgecolors()))
+said("r2 None edges, all left out", lambda: rows(ax.scatter([0, 1], [0, 1], c=[nan, nan], edgecolors=[None, None])
+                                                 .get_edgecolors()))
+said("r2 None edge read", lambda: ax.scatter([0, 1], [0, 1], c=[nan, 1], edgecolors=["b", None]))
+said("r2 pairs before alpha", lambda: ax.scatter([0, 1], [0, 1], c=["r", "b"], edgecolors=p, alpha=[-1, 1]))
