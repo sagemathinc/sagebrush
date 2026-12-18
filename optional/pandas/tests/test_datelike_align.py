@@ -147,7 +147,7 @@ for sn, d in SRC.items():
                      lambda c=c, d=d, t=t, f=f: out(c(d, t, f)))
 
 # strings a DatetimeIndex's target holds beside a date string: pandas' NaT strings, blanks, junk, a day first (a
-# format Sagebrush can't read yet, "Jan 1 2024", "2024-01" or "junk1", is refused: test_unsupported.py)
+# format Sagebrush can't read yet, "Jan 1 2024" or "2024-01", is refused: test_unsupported.py)
 NATTED = pd.Series([1, 2], index=pd.DatetimeIndex([A, None]))
 for st in ["NaT", "nat", "NAT", "NaN", "nan", "NAN", "Nan", "", " ", "x", "None", "null", "NA", "31/01/2024",
            "13/01/2024", "01/02/2024", "20240101"]:
@@ -293,3 +293,40 @@ def object_index_grid():
 
 
 object_index_grid()
+
+
+def equal_day_grid():
+    # the master merge after #17833 (#15967): a nested dict's keys are matched by equality alone even where the index
+    # equals the target as Index.equals has it (a Timestamp key on a date label, a date key on a DatetimeIndex), and
+    # an object index of dates is read as times only by a Series, not by a nested dict, on a DatetimeIndex; a target
+    # string with a word no date holds is no time (none of the strings is read)
+    day = (2024, 3, 5)
+    keys = {"ts": pd.Timestamp(*day), "datetime": dt.datetime(*day), "date": dt.date(*day)}
+    tgts = {"date": [dt.date(*day)], "ts": [pd.Timestamp(*day)], "dtindex": pd.DatetimeIndex([pd.Timestamp(*day)]),
+            "datetime": [dt.datetime(*day)]}
+    for kn, k in keys.items():
+        for tn, t in tgts.items():
+            for f in [None, float]:
+                case("equal-day/frame-dict%s/%s-on-%s" % ("-float" if f else "", kn, tn),
+                     lambda k=k, t=t, f=f: frame_of(pd.DataFrame({"x": {k: 7}}, index=t, dtype=f)))
+                case("equal-day/frame-series%s/%s-on-%s" % ("-float" if f else "", kn, tn),
+                     lambda k=k, t=t, f=f: frame_of(pd.DataFrame({"x": pd.Series([7], index=[k])}, index=t, dtype=f)))
+    two = pd.DatetimeIndex(["2024-01-01", "2024-01-02"])
+    dates = [dt.date(2024, 1, 2), dt.date(2024, 1, 1)]
+    for f in [None, float]:
+        sfx = "-float" if f else ""
+        case("dates-on-times/frame-dict%s" % sfx,
+             lambda f=f: frame_of(pd.DataFrame({"x": dict(zip(dates, [1.5, 7]))}, index=two, dtype=f)))
+        case("dates-on-times/frame-series%s" % sfx,
+             lambda f=f: frame_of(pd.DataFrame({"x": pd.Series([1.5, 7], index=dates)}, index=two, dtype=f)))
+        case("dates-on-times/series-dict%s" % sfx, lambda f=f: series_of(pd.Series(dict(zip(dates, [1.5, 7])), index=two, dtype=f)))
+        case("dates-on-times/series-series%s" % sfx,
+             lambda f=f: series_of(pd.Series(pd.Series([1.5, 7], index=dates), index=two, dtype=f)))
+    on_time = pd.Series([1], index=pd.DatetimeIndex(["2024-01-01"]))
+    for st in ["junk1", "item", "noon", "tomorrow", "1 jan 2024 xyz", "2024-01-01 foo", "Jan 1 2024 EST", "NaT ", " nat"]:
+        case("foreign-word/series-series/%r" % st, lambda st=st: out(pd.Series(on_time, index=["2024-01-01", st])))
+        case("foreign-word/series-dict/%r" % st,
+             lambda st=st: out(pd.Series({pd.Timestamp("2024-01-01"): 1}, index=["2024-01-01", st])))
+
+
+equal_day_grid()

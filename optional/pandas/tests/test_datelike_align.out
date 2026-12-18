@@ -19370,3 +19370,151 @@
 ([1.0, nan], 'float64')
 == review/numeric nested non-iso with nan
 ([1.0, nan], 'float64')
+== equal-day/frame-dict/ts-on-date
+([nan], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-series/ts-on-date
+([7], 'int64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-dict-float/ts-on-date
+([nan], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-series-float/ts-on-date
+([7.0], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-dict/ts-on-ts
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/ts-on-ts
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/ts-on-ts
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/ts-on-ts
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/ts-on-dtindex
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/ts-on-dtindex
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/ts-on-dtindex
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/ts-on-dtindex
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/ts-on-datetime
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/ts-on-datetime
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/ts-on-datetime
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/ts-on-datetime
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/datetime-on-date
+([nan], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-series/datetime-on-date
+([7], 'int64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-dict-float/datetime-on-date
+([nan], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-series-float/datetime-on-date
+([7.0], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-dict/datetime-on-ts
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/datetime-on-ts
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/datetime-on-ts
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/datetime-on-ts
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/datetime-on-dtindex
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/datetime-on-dtindex
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/datetime-on-dtindex
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/datetime-on-dtindex
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/datetime-on-datetime
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/datetime-on-datetime
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/datetime-on-datetime
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/datetime-on-datetime
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/date-on-date
+([7], 'int64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-series/date-on-date
+([7], 'int64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-dict-float/date-on-date
+([7.0], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-series-float/date-on-date
+([7.0], 'float64', 'object', ['datetime.date(2024, 3, 5)'])
+== equal-day/frame-dict/date-on-ts
+([nan], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/date-on-ts
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/date-on-ts
+([nan], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/date-on-ts
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/date-on-dtindex
+([nan], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/date-on-dtindex
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/date-on-dtindex
+([nan], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/date-on-dtindex
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict/date-on-datetime
+([nan], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series/date-on-datetime
+([7], 'int64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-dict-float/date-on-datetime
+([nan], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== equal-day/frame-series-float/date-on-datetime
+([7.0], 'float64', 'datetime64[us]', ["Timestamp('2024-03-05 00:00:00')"])
+== dates-on-times/frame-dict
+([nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== dates-on-times/frame-series
+([7.0, 1.5], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== dates-on-times/series-dict
+([7.0, 1.5], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== dates-on-times/series-series
+([7.0, 1.5], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== dates-on-times/frame-dict-float
+([nan, nan], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== dates-on-times/frame-series-float
+([7.0, 1.5], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== dates-on-times/series-dict-float
+([7.0, 1.5], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== dates-on-times/series-series-float
+([7.0, 1.5], 'float64', 'datetime64[us]', ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== foreign-word/series-series/'junk1'
+([nan, nan], 'float64')
+== foreign-word/series-dict/'junk1'
+([nan, nan], 'float64')
+== foreign-word/series-series/'item'
+([nan, nan], 'float64')
+== foreign-word/series-dict/'item'
+([nan, nan], 'float64')
+== foreign-word/series-series/'noon'
+([nan, nan], 'float64')
+== foreign-word/series-dict/'noon'
+([nan, nan], 'float64')
+== foreign-word/series-series/'tomorrow'
+([nan, nan], 'float64')
+== foreign-word/series-dict/'tomorrow'
+([nan, nan], 'float64')
+== foreign-word/series-series/'1 jan 2024 xyz'
+([nan, nan], 'float64')
+== foreign-word/series-dict/'1 jan 2024 xyz'
+([nan, nan], 'float64')
+== foreign-word/series-series/'2024-01-01 foo'
+([nan, nan], 'float64')
+== foreign-word/series-dict/'2024-01-01 foo'
+([nan, nan], 'float64')
+== foreign-word/series-series/'Jan 1 2024 EST'
+([nan, nan], 'float64')
+== foreign-word/series-dict/'Jan 1 2024 EST'
+([nan, nan], 'float64')
+== foreign-word/series-series/'NaT '
+([nan, nan], 'float64')
+== foreign-word/series-dict/'NaT '
+([nan, nan], 'float64')
+== foreign-word/series-series/' nat'
+([nan, nan], 'float64')
+== foreign-word/series-dict/' nat'
+([nan, nan], 'float64')

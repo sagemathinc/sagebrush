@@ -815,6 +815,19 @@ class Rational(_Fraction):
         sage: import math; q = QQ(2^53 + 1)
         sage: math.floor(q) == math.ceil(q) == q.floor() == 2^53 + 1
         True
+
+    Python's format() of a rational formats its exact value, as Python's
+    Fraction does. Known difference from Sage, by ruling (agents expect
+    Python's format to work on a rational): Sage 10.10 raises TypeError::
+
+        sage: format(3/7, '.3f'), f"{-2/3:.2%}"  # sagebrush only
+        ('0.429', '-66.67%')
+
+    The exact value rounds half to even, as Python's Fraction does (1/40 is
+    exactly 0.025)::
+
+        sage: format(1/40, '.2f'), format(3/40, '.2f')  # sagebrush only
+        ('0.02', '0.08')
     """
 
     __slots__ = ()
@@ -2209,6 +2222,12 @@ def n(x, prec=None, digits=None, algorithm=None):
     """The numerical approximation of x: an element of RR, or of
     RealField(prec) / ComplexField(prec) for prec bits or digits decimal
     digits.
+
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
 
     EXAMPLES::
 
@@ -4458,7 +4477,8 @@ def sqrt(x):
         return x.sqrt()
     if hasattr(x, "sqrt") and not isinstance(x, (int, _Fraction, _Expr)):
         return x.sqrt()
-    r = _expr(x) ** _Fraction(1, 2)
+    # (Expression.sqrt: of a relation it stays sqrt(x == 4), as Sage)
+    r = x.sqrt() if isinstance(x, _Expr) else _expr(x) ** _Fraction(1, 2)
     if not isinstance(x, _Expr):
         v = _py_number(r._s)
         if v is not None:
@@ -5102,24 +5122,37 @@ if isinstance(Integer, type):
 #   [0 1 0]  [1 0]
 #   [0 0 1], [0 1]
 #   )
-def _has_sequence(v, depth=0):
-    # (a Sage sequence, one that prints one item per line, inside lists and
-    # tuples: lib/_sage_ffmat_more.py's _Sequence marks itself)
+def _has_sequence(v, depth=0, seen=()):
+    # (a Sage sequence, one that prints one item per line, inside lists,
+    # tuples and dict values: lib/_sage_ffmat_more.py's _Sequence marks
+    # itself; a container inside itself is looked into once)
     if getattr(v, "_display_as_list", False):
         return True
-    if type(v) in (list, tuple) and depth < 8:
-        return any(_has_sequence(x, depth + 1) for x in v)
+    if type(v) in (list, tuple, dict) and depth < 8 and id(v) not in seen:
+        seen = seen + (id(v),)
+        return any(_has_sequence(x, depth + 1, seen) for x in (v.values() if type(v) is dict else v))
     return False
 
 
-def _pretty(v, indent):
-    # IPython's pretty printing, as Sage's display: a list or tuple on one
-    # line when it fits in 79 columns and its items are one line each, else
-    # one item per line, indented by the nesting depth
+def _pretty(v, indent, seen=()):
+    # IPython's pretty printing, as Sage's display: a list, tuple or dict
+    # (its keys sorted) on one line when it fits in 79 columns and its items
+    # are one line each, else one item per line, indented by the nesting
+    # depth; one inside itself as [...], (...) or {...}, as IPython shows it
     seq = getattr(v, "_display_as_list", False)
-    if seq or type(v) in (list, tuple):
-        o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-        parts = [_pretty(x, indent + 1) for x in v]
+    if seq or type(v) in (list, tuple, dict):
+        o, c = ("(", ")") if type(v) is tuple else ("{", "}") if type(v) is dict else ("[", "]")
+        if id(v) in seen:
+            return o + "..." + c
+        seen = seen + (id(v),)
+        if type(v) is dict:
+            try:
+                keys = sorted(v)
+            except TypeError:
+                keys = list(v)
+            parts = ["%r: %s" % (k, _pretty(v[k], indent + 1, seen)) for k in keys]
+        else:
+            parts = [_pretty(x, indent + 1, seen) for x in v]
         tail = "," if type(v) is tuple and len(v) == 1 else ""
         flat = o + ", ".join(parts) + tail + c
         if "\n" not in flat and indent + len(flat) <= 79:

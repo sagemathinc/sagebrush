@@ -308,11 +308,12 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
-# past the labels, pandas' results depend on its internals)
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols by position, a label as index_col or
+# a position past the labels, pandas' results depend on its internals)
 case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
 case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
-case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
+case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=[1]))
+case("csv.implicit-index-usecols-empty", lambda: rc("a,b\n1,2,3\n", usecols=[]))
 case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, dtype={"a": "object"}))
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
@@ -561,12 +562,11 @@ case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
 # a DatetimeIndex's target of strings with one in a format Sagebrush doesn't read yet (#15967): pandas reads them all
-# as times (1, 1 below) or, for "junk1", none of them (nan, nan); Sagebrush can't tell which, so it refuses rather
-# than match nothing
+# as times (1, 1 below); a string with a word no date holds ("junk1") is none (test_dict_series_labels' "item1"), so
+# only these refuse rather than match nothing
 _on_time = pd.Series([1], index=[pd.Timestamp("2024-01-01")])
 case("align.str-target-month-name", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan 1 2024"]))
 case("align.str-target-year-month", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01"]))
-case("align.str-target-junk", lambda: pd.Series({pd.Timestamp("2024-01-01"): 1}, index=["2024-01-01", "junk1"]))
 
 
 # (a Series set through .loc across the columns of a frame derived from another: pandas' answer depends on its

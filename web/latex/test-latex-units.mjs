@@ -19,9 +19,13 @@ import { EXAMPLES } from "../../scripts/latex-examples.mjs";
 import { makeAnchor, locate } from "./comments.ts";
 import { Engine, withBeamer, once, declaresBeamer } from "./engine/pipeline.mjs";
 import { coldRun, incremental } from "./engine/incremental-demo.mjs";
-import { setKatex, render, installBeamer, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
+import { setKatex, render, installBeamer, installFigures, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes, NAME_MAX, NAME_TOTAL } from "./engine/render.mjs";
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
+import * as figuresCode from "./engine/figures.mjs";
+// (TikZ's drawing, a lazy chunk in the browser: installed here from the start, as the CLI does; its laziness is
+//  test-latex-tikz.mjs's)
+installFigures(figuresCode);
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 600)); };
@@ -1882,6 +1886,16 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("env-begun-in-an-overlay-argument-keeps-its-items", /class="dlabel">Cat</.test(o1) && /class="dlabel">Dog</.test(o1), o1.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
   const o2 = B("\\begin{frame}Intro.\n{\\small\\begin{description}\n\\item[Cat] Fluffy\\begin{center}Mid\\only<1>{\\end{center}}\n\\item[Dog] Spot\\end{description}} After.\n\\end{frame}");
   check("env-ended-in-an-argument-leaves-the-outer-list-open", /class="dlabel">(<span class="sz-small">)?Cat</.test(o2) && /class="dlabel">(<span class="sz-small">)?Dog</.test(o2) && /<span class="sz-small">Spot</.test(o2) && o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").includes("Spot"), o2.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200));
+}
+
+// (#10927: a formula whose text says "katex-error" is no KaTeX error; a real one still is)
+{
+  const { default: katex } = await import("katex");
+  setKatex((src, o) => katex.renderToString(src, o), katex.__renderToHTMLTree);
+  const lit = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\texttt{katex-error}$ and $x$.\n\\end{document}\n");
+  check("math-literal-katex-error-text-is-no-error", !lit.problems.some((p) => p.kind === "math") && lit.chunks.join("").includes("katex-error"), lit.problems);
+  const bad = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\left( x$ more.\n\\end{document}\n");
+  check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
