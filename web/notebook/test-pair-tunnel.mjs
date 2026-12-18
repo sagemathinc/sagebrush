@@ -178,7 +178,7 @@ const json = (id, status, body, headers = {}) => ({ id, status, headers: { "cont
   check(ws.requests().length === 8, "8 requests open");
   const ninth = await within(client.request("POST", "/bindings/b1/complete", { epoch: 1, op_id: "o9", code: "x", cursor_pos: 1 }));
   check(ninth.e instanceof NotSentError && ws.requests().length === 8, "a 9th is NotSent, at once");
-  // (o0's own frame, whatever order the 8 reached the socket in (grader's :179 flake): the rest stay in flight)
+  // (o0's own frame, whatever order the 8 reached the socket in (the test review's :179 flake): the rest stay in flight)
   const f0 = ws.requests().find((f) => JSON.parse(f.body).op_id === "o0");
   ws.deliver(json(f0.id, 200, { matches: [] }));
   await tick(20);
@@ -212,7 +212,7 @@ for (const [what, m, code] of [
   ["an answer with an extra member", { id: "t1", status: 200, headers: {}, body: "{}", x: 1 }, 4002],
   ["a status out of range", { id: "t1", status: 700, headers: {}, body: "{}" }, 4002],
   ["a header not a string", { id: "t1", status: 200, headers: { a: 1 }, body: "{}" }, 4002],
-  // (astra's PROTO-1: answers fetch's Response refuses, each closing rather than leaving the request unsettled)
+  // (the correctness review's PROTO-1: answers fetch's Response refuses, each closing rather than leaving the request unsettled)
   ["a 204 with a body", { id: "t1", status: 204, headers: {}, body: "x" }, 4002],
   ["a 205 with a body", { id: "t1", status: 205, headers: {}, body: "x" }, 4002],
   ["a 304 with a body", { id: "t1", status: 304, headers: {}, body: "x" }, 4002],
@@ -382,7 +382,7 @@ for (const [what, m, code] of [
   rp.close();
 }
 
-// ================= astra's RETRY-2: a code that may have reached the runner is never sent again
+// ================= the correctness review's RETRY-2: a code that may have reached the runner is never sent again
 {
   const { pairedStarter } = await import("./remote-ui.js");
   const CODE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -437,7 +437,7 @@ for (const [what, m, code] of [
 
 // ================= the runner's version: reported, compared, a too-old runner refused before anything is bound
 {
-  // (one table for both sides: test_remote_pair.py reads the same file (daybreak3's VERSION-1 parity))
+  // (one table for both sides: test_remote_pair.py reads the same file (the hardening review's VERSION-1 parity))
   const table = JSON.parse(await Bun.file(new URL("./version-cases.json", import.meta.url)).text()).cases;
   check(table.length > 15 && table.every(([v, n, want]) => versionAtLeast(v, n) === want), `the version compare, a release gate (${table.filter(([v, n, w]) => versionAtLeast(v, n) !== w).map(([v, n]) => JSON.stringify(v) + " vs " + JSON.stringify(n)).join(", ") || "all as expected"})`);
   check(RUNNER_MIN === "0.9.0", "the minimum: 0.9.0, the release that first ships sagebrush remote");
@@ -466,7 +466,7 @@ for (const [what, m, code] of [
     `a too-old runner: refused, said, the socket closed; the hello said what it needs (${a.r.e?.message})`);
   a = await answer({ ...RESULT, version: "0.9.0" }, "0.9.0");
   check(a.r.v instanceof Tunnel, "a new-enough runner pairs");
-  // (astra's VERSION-2: a version outside the whole grammar is never paired with, minimum or not)
+  // (the correctness review's VERSION-2: a version outside the whole grammar is never paired with, minimum or not)
   for (const bad of ["0.9.0+", "0.9.0.post1junk", "0.9.1-old", "0.9.0RC1", "v1.0"]) {
     const x = await answer({ ...RESULT, version: bad }, "0.9.0");
     const y = await answer({ ...RESULT, version: bad });
@@ -474,7 +474,7 @@ for (const [what, m, code] of [
   }
   a = await answer({ ...RESULT, version: "0.9.0rc1" }, "0.9.0");
   check(a.r.e?.kind === "old", "a pre-release of the minimum is too old");
-  // (daybreak3's VERSION-3: a page whose own minimum is malformed accepts no runner, a checkout's "dev" included)
+  // (the hardening review's VERSION-3: a page whose own minimum is malformed accepts no runner, a checkout's "dev" included)
   // (VERSION-4: every configured minimum is checked, the empty one and other types included; only null is "none")
   for (const badMin of ["0.9.0rc1", "0.9.0\n", "v1", "", false, 0, 9, {}]) {
     const z = await answerMin({ ...RESULT, version: "dev" }, badMin);
@@ -491,7 +491,7 @@ for (const [what, m, code] of [
     check(pairs ? x.r.v instanceof Tunnel : x.r.e?.kind === "old", `with the page's own minimum (${RUNNER_MIN}), a ${version} runner ${pairs ? "pairs" : "is refused as old"} (${x.r.e?.kind ?? "paired"})`);
   }
   a = await answer({ ...RESULT, version: "dev" });
-  // (the default is the page's own: a call without `min` sends RUNNER_MIN as needs, none while it is null (grader's
+  // (the default is the page's own: a call without `min` sends RUNNER_MIN as needs, none while it is null (the test review's
   // r782 J22 note))
   check(RUNNER_MIN === null ? !("needs" in a.hello.params) : a.hello.params.needs === RUNNER_MIN, `a call without min sends RUNNER_MIN (${RUNNER_MIN}) as needs`);
   const { pairedStarter, PAIRED, PAIR_SHEET } = await import("./remote-ui.js");
@@ -521,7 +521,7 @@ for (const [what, m, code] of [
   check(strings.length >= 5 && bare.length === 0, `every message naming the command says uvx sagebrush@latest remote --loopback (${strings.length} strings; bare: ${JSON.stringify(bare)})`);
 }
 
-// ================= grader's #778 pins (r778 at 67a59056)
+// ================= the test review's #778 pins (r778 at 67a59056)
 {
   const B = SYNTHETIC_BASE;
   const H = { Authorization: "DPoP x", DPoP: "y" };

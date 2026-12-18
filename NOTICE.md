@@ -649,6 +649,8 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ### seaborn (BSD 3-Clause)
 
+The CPython fallback distributes the unmodified seaborn 0.13.2 wheel (BSD 3-Clause).
+
 `lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
 has: its histogram bins (`seaborn/_stats/counting.py`), its KDE settings
 (`seaborn/_statistics.py`), its categorical plots' widths, jitter and
@@ -1024,6 +1026,8 @@ Agreement.
 ```
 
 ### plotly.py 7.1.0 (MIT)
+
+The CPython fallback distributes the unmodified plotly 7.2.0 wheel (MIT).
 
 `lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
 `BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
@@ -1546,7 +1550,7 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
 
 ## Data
 
-- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 from John
+- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 and (in `lib/_sage_ec_qq.py`) twist tie choices through conductor 9999 from John
   Cremona's ecdata (github.com/JohnCremona/ecdata), Artistic License 2.0
   ([LICENSE-Artistic-2.0.txt](LICENSE-Artistic-2.0.txt), ecdata's own
   LICENSE file). It is in the Python package and the `sagebrush` npm

@@ -9,6 +9,7 @@ import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
 import { checkCloudCoreDefine } from "./cloud-core-define.mts";
 
@@ -578,6 +579,17 @@ copyFileSync(join(here, "runner", "index.html"), join(here, "dist", "runner", "i
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's "Python (CPython)" and "R (GNU R)")
 mkdirSync(join(here, "dist", "fallback"), { recursive: true });
 copyFileSync(join(here, "fallback", "index.html"), join(here, "dist", "fallback", "index.html"));
+// Fetched by the notebook only on import. Keep these out of the offline catalog and the initial bundles.
+const fallbackFiles = ["fallback/numba.json"];
+for (const { file, sha256 } of Object.values(wheels)) {
+  const bytes = readFileSync(join(here, "vendor", "python", file));
+  if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== sha256) throw new Error(`fallback: wrong wheel for ${file}`);
+  writeFileSync(join(here, "dist", "fallback", file), bytes);
+  fallbackFiles.push("fallback/" + file);
+}
+const shim = join(here, "..", "optional", "numba", "py");
+const modules = [...new Bun.Glob("numba/**/*.py").scanSync({ cwd: shim })].sort();
+writeFileSync(join(here, "dist", "fallback", "numba.json"), JSON.stringify(Object.fromEntries(modules.map((f) => [f, readFileSync(join(shim, f), "utf8")]))));
 const { scriptHashes } = await import("./csp.ts");
 const MIME: Record<string, string> = { tzif: "application/octet-stream", bin: "application/octet-stream", html: "text/html; charset=utf-8", js: "text/javascript", json: "application/json", wasm: "application/wasm", css: "text/css", woff2: "font/woff2", png: "image/png", svg: "image/svg+xml", webmanifest: "application/manifest+json" };
 // The engine, by its content (design/engines.md): what runs code, published
@@ -1055,7 +1067,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // the GitHub push were, until Nov 2).
 // (the 3D view's workspace module, in a build with it only; kept out of the list literal below, which tests read)
 const SPACE_FILES = SPACE ? ["sagebrush-space3d.js"] : [];
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {
