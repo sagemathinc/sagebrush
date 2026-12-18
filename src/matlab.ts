@@ -1905,6 +1905,19 @@ class Emitter {
     return this.pv ? `, pv=${this.pv}` : "";
   }
 
+  /** beside a private folder, the code's import list for a lookup at run time (_m.capf, _m.handle), which comes before
+   * the private folder's functions; "" elsewhere, where the lookup is as it was */
+  impArg(scope: Scope): string {
+    return this.pv && scope.imports ? `, imports=(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
+  }
+
+  /** a captured name's lookup (_m.capf) beside a private folder: the code's import list, or at the top level the
+   * workspace's (import statements there are run, _m._base_imports), which come before the private folder's functions */
+  capImp(scope: Scope): string {
+    if (!this.pv) return "";
+    return scope.imports ? this.impArg(scope) : scope.fn ? "" : ", top=True";
+  }
+
   /** a name that is not a known variable: the value it names when the code runs */
   lookup(name: string, scope: Scope): string {
     const nf = scope.nfns?.get(name);
@@ -1958,7 +1971,7 @@ class Emitter {
       case "num": return numLit(e.v);
       case "str": return e.dq ? `_m.Str(${JSON.stringify(e.v)})` : `_m.Char(${JSON.stringify(e.v)})`;
       case "id": {
-        if (scope.caps?.has(e.name)) return `_m.val(_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}))`;
+        if (scope.caps?.has(e.name)) return `_m.val(_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}${this.capImp(scope)}))`;
         if (this.isVar(e.name, scope)) {
           // (at the top level, a variable that clear removed: the function of that name
           // again, as MATLAB's, so upper = 7; clear; upper('abc') works)
@@ -2036,7 +2049,7 @@ class Emitter {
         if (this.isFn(e.name, scope)) return `_m.Handle(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)})`;
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
-        const himp = this.pv && scope.imports ? `, imports=(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
+        const himp = this.impArg(scope);
         return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }
@@ -2048,7 +2061,7 @@ class Emitter {
     if (e.k === "id" && !this.isVar(e.name, scope) && !(scope.caps?.has(e.name)) && !(scope.fn && (e.name === "nargin" || e.name === "nargout"))) return this.lookup(e.name, scope);
     // (a name an anonymous function captured, before a dot: its value, or the function it names, uncalled, which
     // field() calls unless it is a class, Name.x a static member, never an object made)
-    if (e.k === "id" && scope.caps?.has(e.name)) return `_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()})`;
+    if (e.k === "id" && scope.caps?.has(e.name)) return `_m.capf(${pyName(e.name)}, ${JSON.stringify(e.name)}${this.pvArg()}${this.capImp(scope)})`;
     // (at the top level, a variable that clear may have removed: the function or namespace of that name again)
     if (e.k === "id" && this.clearable(e.name, scope)) {
       const py = pyName(e.name);
@@ -2154,7 +2167,7 @@ class Emitter {
         return `_m.paren_r(${this.argList(e.args, scope)}, ${base}, ${nargout})`;
       }
     } else if (f.k === "id" && scope.caps?.has(f.name)) {
-      base = `_m.capf(${pyName(f.name)}, ${JSON.stringify(f.name)}${this.pvArg()})`;
+      base = `_m.capf(${pyName(f.name)}, ${JSON.stringify(f.name)}${this.pvArg()}${this.capImp(scope)})`;
       e.frame.fn = true;
       // (as a named function's call above: its arguments first)
       e.frame.code = base;

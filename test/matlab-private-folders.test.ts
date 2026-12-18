@@ -146,3 +146,12 @@ test("private mfilename, exist, int64 and clear come before the current folder's
   const cl = { "private/clear.m": "function clear(varargin)\n  disp(33)\nend\n", "g.m": "function g()\n  x = 5; clear x; disp(x)\nend\n" };
   assert.deepEqual(ok(cl, "g()"), ["33", "5"]);
 });
+
+test("an anonymous function's captured name takes an import before the private folder's function (Codex final round on #18631)", () => {
+  const files = {
+    "+tools/score.m": "function r = score(x)\n  r = 2*x;\nend\n",
+    "private/score.m": "function r = score(x)\n  r = x + 1;\nend\n",
+    "g.m": "function r = g()\n  import tools.score\n  f = @(x) score(x);\n  r = [score(5) f(5)];\nend\n",
+  };
+  assert.deepEqual(ok(files, "import tools.score\nf = @(x) score(x);\ndisp([score(5) f(5)])\ndisp(g())"), ["10    10", "10    10"]);
+});

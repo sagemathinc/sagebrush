@@ -2591,11 +2591,14 @@ def val(v):
     return v
 
 
-def capf(v, name, pv=None):
+def capf(v, name, pv=None, imports=None, top=False):
     """a name an anonymous function captured: a value, or (NOVAR) a function (pv: the private folder of the code
-    making it)"""
+    making it, and imports its import list, which comes first, or with top, the workspace's, Codex final round on
+    #18631)"""
     if v is NOVAR:
-        return fn(name, pv=pv)
+        if pv is not None and imports is None and top:
+            imports = _base_imports
+        return fn(name, False, imports, pv=pv)
     return v
 
 
