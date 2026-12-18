@@ -514,6 +514,17 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
     return res
 
 
+def _complex_svals(A):
+    """The singular values of a complex matrix (or stack), largest first, as matrix_rank reads them: those of its real
+    embedding [[Re, -Im], [Im, Re]], whose singular values are A's, each twice; float32 for complex64, as NumPy's"""
+    t = _np.float32 if A.dtype == _np.complex64 else _np.float64
+    re, im = A.real.astype(_np.float64), A.imag.astype(_np.float64)
+    top = _np.concatenate([re, -im], axis=-1)
+    bottom = _np.concatenate([im, re], axis=-1)
+    S = _svd(_np.concatenate([top, bottom], axis=-2), False, False)
+    return _to(S[..., ::2], t)
+
+
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     """As NumPy 2.5's: singular values above tol (or rtol, default max(M, N) eps of the singular values' dtype, times
     the largest), tol and rtol broadcast against the stack ([..., newaxis])."""
@@ -522,7 +533,10 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     A = _np.asarray(A)
     if A.ndim < 2:
         return int(not _np.all(A == 0))
-    S = _to(_svd(A, False, False, hermitian), _real_t(A))
+    if A.dtype.kind == "c":
+        S = _complex_svals(A)
+    else:
+        S = _to(_svd(A, False, False, hermitian), _real_t(A))
     if tol is None:
         if rtol is None:
             rtol = max(A.shape[-2:]) * _np.finfo(S.dtype).eps
