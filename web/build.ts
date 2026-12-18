@@ -174,7 +174,7 @@ let outputShellScriptHashes: string[] = [];
     if (r.success) assertNoCloudInputs(Object.keys(r.metafile?.inputs ?? {}), String(o.entrypoints?.[0] ?? "a bundle"));
     if (r.success) {
       const name = typeof o.naming === "string" ? o.naming : o.naming?.entry ?? relative(here, o.entrypoints[0]);
-      await checkCloudCoreDefine(name, Object.keys(r.metafile?.inputs ?? {}), r.outputs, cloudCoreSha256);
+      await checkCloudCoreDefine(name, Object.keys(r.metafile?.inputs ?? {}), r.outputs, cloudCoreSha256, o.define);
     }
     return r;
   };
