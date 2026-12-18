@@ -178,6 +178,10 @@ fn unary(f: &Fun, x: CBall, p: u64) -> Result<CBall, Miss> {
             CBall::real(if *f == Fun::Gamma { a.exp(p).ok_or(Retry)? } else { a })
         }
         Fun::Psi if real && x.re.is_positive() => CBall::real(sagebrush_ball::digamma(&x.re, p).ok_or(Retry)?),
+        // A real argument whose enclosure straddles zero (cancellation, as
+        // in 1 - cos(10^-12)) is not yet known to be a pole: refine. A
+        // later enclosure that proves it positive takes the arms above.
+        Fun::Gamma | Fun::LogGamma | Fun::Psi if real && x.re.contains_zero() && !zero(&x.re) => return Err(Retry),
         _ => return Err(Base),
     };
     Ok(z)

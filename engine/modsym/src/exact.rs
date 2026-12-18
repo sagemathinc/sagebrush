@@ -55,6 +55,12 @@ fn kronecker_minus(d: i64, p: u64) -> i64 {
     }
 }
 
+pub(crate) fn elliptic(n: u64, f: &[(u64, u32)]) -> (i64, i64) {
+    let nu2: i64 = if n % 4 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-1, p)).product() };
+    let nu3: i64 = if n % 9 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-3, p)).product() };
+    (nu2, nu3)
+}
+
 /// Level data for X0(N): (psi(N), genus, cusps, Eisenstein dimension of the
 /// sign +1 space, dimension of the sign +1 space).  N >= 1: at N = 0 the
 /// cusp count is 0 and `orbits - 1` wraps, so callers taking N from a user
@@ -62,8 +68,7 @@ fn kronecker_minus(d: i64, p: u64) -> i64 {
 pub fn level_data(n: u64) -> (u64, u64, u64, u64, u64) {
     let f = factor(n);
     let psi = f.iter().fold(n, |acc, &(p, _)| acc / p * (p + 1));
-    let nu2: i64 = if n % 4 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-1, p)).product() };
-    let nu3: i64 = if n % 9 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-3, p)).product() };
+    let (nu2, nu3) = elliptic(n, &f);
     // Cusps over d | N: phi(gcd(d, N/d)) of them, paired by x -> -x when
     // gcd(d, N/d) > 2.
     let (mut cusps, mut orbits) = (0u64, 0u64);
