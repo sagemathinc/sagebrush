@@ -2758,6 +2758,16 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         a_min = kw["min"]
     if a_max is None and "max" in kw:
         a_max = kw["max"]
+    # (NumPy's _wrapfunc: an object with its own clip method, such as a pandas Series or DataFrame, clips itself,
+    # its labels lined up, the other keywords passed on; a TypeError from it falls back to the array's clip)
+    if not isinstance(a, (ndarray, generic)):
+        bound = getattr(a, "clip", None)
+        if bound is not None:
+            rest = dict((k, v) for k, v in kw.items() if k not in ("min", "max"))
+            try:
+                return bound(a_min, a_max, out=out, **rest)
+            except TypeError:
+                pass
     casting = kw.get("casting", "same_kind")
     if casting not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
@@ -4642,6 +4652,11 @@ def stack(arrays, axis=0, out=None):
 
 
 def vstack(tup, *, dtype=None):
+    if dtype is None:
+        # (float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
+        r = _np._stack_f64(tup, True)
+        if r is not None:
+            return r
     return concatenate([atleast_2d(a) for a in tup], axis=0, dtype=dtype)
 
 
@@ -4649,8 +4664,14 @@ row_stack = _removed_alias(vstack, "row_stack", "np.vstack")
 
 
 def hstack(tup, *, dtype=None):
+    if dtype is None:
+        # (1-d float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
+        r = _np._stack_f64(tup, False)
+        if r is not None:
+            return r
     arrs = [atleast_1d(a) for a in tup]
-    return concatenate(arrs, axis=0 if arrs[0].ndim == 1 else 1, dtype=dtype)
+    # (no arrays: concatenate's own ValueError, as NumPy's)
+    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1, dtype=dtype)
 
 
 def dstack(tup):
@@ -5223,7 +5244,10 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
         ax = _normalize_axis_index(axis, ar.ndim)
         if ar.ndim != 1:
             return _unique_axis(ar, ax, return_index, return_inverse, return_counts)
-    if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c":
+    # (the runtime's plain path merges NaNs, so equal_nan=False on a float array, each NaN kept, takes the path below;
+    # other dtypes have no NaN and stay on the plain path, which needs no sort indices)
+    if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c" \
+            and (equal_nan or asarray(ar).dtype.kind != "f"):
         return _np.unique1d(ar)
     a = asarray(ar).ravel()
     # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
