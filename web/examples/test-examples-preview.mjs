@@ -125,26 +125,38 @@ const directives = (csp) => csp.split(";").map((d) => d.trim()).filter(Boolean);
   check(shown.length > 0 && shown.every(([, h]) => /<div id="sb-alpha-banner" role="note" style="position:fixed;[^"]*bottom:0;/.test(h) && /Early alpha, pre-launch: Sagebrush is not yet security-hardened\. Don't store anything sensitive here\./.test(h) && h.includes('href="https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md"')), `every gallery page (${shown.length}) carries the static early-alpha notice: ${shown.filter(([, h]) => !h.includes('id="sb-alpha-banner"')).map(([p]) => p).join(", ")}`);
   check(galleryPages.every((p) => !readFileSync(join(out, "examples", p), "utf8").includes("/alpha-banner.js")), "and no gallery page loads its script");
 }
-// ---- web/serve.py (web/dist's local server) on these files and _headers: the gallery's JSON and ZIPs typed as such,
-// never as HTML, nosniff, and their policy. (The preview's Worker: web/preview/test-preview.mjs; production's host
-// types a static file by its extension, which nothing here defines)
+// ---- web/serve.py (web/dist's local server) on these files and _headers, applying them as the host does: every
+// gallery URL with its one policy and exactly one nosniff (each gallery rule detaches the site-wide /* one, "! Name",
+// and sets its own: never "nosniff, nosniff"), its JSON and ZIPs typed as such, never as HTML; and the other rule
+// that detaches a header, /agents/fleet/*, its own COOP alone. (The preview's Worker: web/preview/test-preview.mjs;
+// production's host types a static file by its extension, which nothing here defines)
 writeFileSync(join(out, "_headers"), headersText);
+mkdirSync(join(out, "agents", "fleet"), { recursive: true });
+writeFileSync(join(out, "agents", "fleet", "index.html"), "<!doctype html><title>fleet</title>");
 {
   const { child, port: served } = startServe(() => spawn("python3", [join(web, "serve.py"), "0"], { env: { ...process.env, SB_DIST: out }, stdio: ["ignore", "pipe", "pipe"] }));
   try {
     const sp = await served, got = [];
-    for (const u of ["/examples/index.json", "/examples/notebook/hello-python/files.json", "/examples/notebook/hello-python/hello-python.zip", "/examples/latex/article/files.json", "/examples/latex/article/article.zip"]) {
-      const r = await fetch(`http://127.0.0.1:${sp}${u}`);
+    const get = async (u) => {
+      const r = await fetch(`http://127.0.0.1:${sp}${u}`, { redirect: "manual" });
       await r.arrayBuffer();
-      got.push({ u, status: r.status, type: r.headers.get("content-type"), sniff: r.headers.get("x-content-type-options"), csp: r.headers.get("content-security-policy") });
-    }
+      return { u, status: r.status, type: r.headers.get("content-type"), sniff: r.headers.get("x-content-type-options"), csp: r.headers.get("content-security-policy"), coop: r.headers.get("cross-origin-opener-policy"), coep: r.headers.get("cross-origin-embedder-policy") };
+    };
+    // (the URLs serve.py has a file for: a directory's, an .html's, a JSON's or ZIP's)
+    for (const u of [...galleryPages.flatMap(urlsOf).filter((u) => /(\/|\.html)$/.test(u)), ...galleryFiles.map((f) => `/examples/${f}`)]) got.push(await get(u));
+    const wrong = got.filter((g) => g.status !== 200 || g.sniff !== "nosniff" || g.csp !== cspsOf(g.u)[0] || g.coop !== "same-origin" || g.coep !== "require-corp");
+    check(got.length >= 30 && wrong.length === 0, `web/serve.py: every gallery URL (${got.length}) has exactly X-Content-Type-Options: nosniff, its one policy, and the site's COOP and COEP once: ` + JSON.stringify(wrong.slice(0, 4)));
+    const files = got.filter((g) => /\.(json|zip)$/.test(g.u));
     const typed = (g) => (g.u.endsWith(".json") ? /^application\/json\b/.test(g.type ?? "") : /^application\/(zip|octet-stream)\b/.test(g.type ?? ""));
-    check(got.every((g) => g.status === 200 && typed(g) && !/html/i.test(g.type ?? "")), "web/serve.py sends the gallery's JSON as application/json and its ZIPs as application/zip, never as HTML: " + JSON.stringify(got.map((g) => [g.u, g.status, g.type])));
-    check(got.every((g) => /\bnosniff\b/.test(g.sniff ?? "") && /^sandbox\b/.test(g.csp ?? "") && /default-src 'none'/.test(g.csp ?? "")), "with nosniff and a sandboxed, default-src 'none' policy: " + JSON.stringify(got.map((g) => [g.u, g.sniff, g.csp])));
+    check(files.length >= 7 && files.every((g) => typed(g) && !/html/i.test(g.type ?? "")), "web/serve.py sends the gallery's JSON as application/json and its ZIPs as application/zip, never as HTML: " + JSON.stringify(files.map((g) => [g.u, g.type])));
+    check(files.every((g) => /^sandbox\b/.test(g.csp ?? "") && /default-src 'none'/.test(g.csp ?? "")), "and with a sandboxed, default-src 'none' policy: " + JSON.stringify(files.map((g) => [g.u, g.csp])));
+    const fleet = await get("/agents/fleet/");
+    check(fleet.coop === "same-origin-allow-popups" && fleet.coep === "require-corp" && fleet.sniff === "nosniff", "web/serve.py: /agents/fleet/ has its own COOP alone (the site-wide one detached), the site's COEP and nosniff: " + JSON.stringify(fleet));
   } finally {
     child.kill();
   }
 }
+rmSync(join(out, "agents"), { recursive: true, force: true });
 // (the probes, written after the headers, which they would fail: a page of each kind, with a script of the site's
 // own and an inline one; each marks the page if it runs)
 writeFileSync(join(out, "probe.js"), `document.documentElement.dataset.ran = "1";`);

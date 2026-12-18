@@ -1,7 +1,7 @@
 import { constants, openSync, closeSync, fstatSync, readSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { MIME } from '../../web/preview/worker.mjs';
+import { FILE_POLICY, MIME } from '../../web/preview/worker.mjs';
 import { installPreviewNotice } from '../../web/preview/notice.js';
 
 // (the site's framed runtime pages, which web/csp.ts gives a policy of their own (runnerPolicy, framePolicy,
@@ -142,7 +142,8 @@ export function prepare(dir, host, mocks, source = { branch: 'unknown', commit: 
   }
   const changed = new Map();
   for (const [path] of [...files]) {
-    if (!path.endsWith('.html') && path !== 'shell/worker-boot.js') continue;
+    // (and the gallery's JSON and ZIPs, whose sandboxed policy the Worker sends from it: FILE_POLICY)
+    if (!path.endsWith('.html') && path !== 'shell/worker-boot.js' && !FILE_POLICY.test(path)) continue;
     const url = '/' + path;
     const policies = rules.filter(r => r.csp && matchesRule(r.pattern, url));
     if (policies.length !== 1) throw new Error('Preview HTML/script lacks exactly one built CSP');

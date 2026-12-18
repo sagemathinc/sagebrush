@@ -20,7 +20,8 @@ DIST = os.path.abspath(os.environ.get("SB_DIST") or os.path.join(os.path.dirname
 
 def rules():
     """The rules of web/dist/_headers: [(path pattern, [(header, value)])],
-    one per path, the last given (as Cloudflare keeps them)."""
+    one per path, the last given (as Cloudflare keeps them); a "! Name" line,
+    which detaches a header, as ("!", name)."""
     out, cur = [], None
     try:
         lines = open(os.path.join(DIST, "_headers")).read().splitlines()
@@ -32,6 +33,8 @@ def rules():
         if not line[0].isspace():
             cur = (line.strip(), [])
             out.append(cur)
+        elif cur and line.strip().startswith("! "):
+            cur[1].append(("!", line.strip()[2:].strip()))
         elif cur and ":" in line:
             k, v = line.strip().split(":", 1)
             cur[1].append((k.strip(), v.strip()))
@@ -52,10 +55,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # no spelling of a path, /%66rame/ say, escapes its rules; HARD-A75-4)
         raw = urllib.parse.unquote(self.path.split("?")[0].split("#")[0])
         path = posixpath.normpath(raw) + ("/" if raw.endswith("/") and raw != "/" else "")
+        # (every matching rule in order, as Cloudflare does: its "! Name" lines first, which take away that header
+        # as the rules before it gave it (the site-wide /* rule's), then its headers, added to what is left)
+        sent = []
         for pattern, headers in rules():
             if matches(pattern, path):
-                for k, v in headers:
-                    self.send_header(k, v)
+                gone = {v.lower() for k, v in headers if k == "!"}
+                sent = [(k, v) for k, v in sent if k.lower() not in gone] + [(k, v) for k, v in headers if k != "!"]
+        for k, v in sent:
+            self.send_header(k, v)
         super().end_headers()
 
     def log_message(self, *a):

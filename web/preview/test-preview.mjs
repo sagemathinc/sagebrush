@@ -12,7 +12,7 @@ import worker, { route, ghPolicy, MIME, DEFAULT_CACHE_CONTROL as WORKER_DEFAULT 
 import * as deployEntry from './entry.mjs';
 import { mockEnabled } from './mock.js';
 import { checkNoticeBrowser } from './browser-notice.mjs';
-import { prepare, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAULT_CACHE_CONTROL, NO_STORE } from '../../scripts/preview/prepare.mjs';
+import { prepare, matchesRule, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAULT_CACHE_CONTROL, NO_STORE } from '../../scripts/preview/prepare.mjs';
 import { R2, MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES, ATTEMPTS } from '../../scripts/preview/r2.mjs';
 import { upload, UPLOAD_CONCURRENCY, RELEASE_TARBALL } from '../../scripts/preview/upload.mjs';
 import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/preview/releases.mjs';
@@ -1037,21 +1037,40 @@ test("the examples gallery is in a preview: built into the output with the site'
       assert.equal(cspOf(f), /^examples\/latex\/[^/]+\/index\.html$/.test(f) ? examplesDocumentPolicy() : examplesPolicy(), f);
     }
     // (its JSON and ZIPs, as the publisher types them and the Worker sends them: their own types, never HTML, nosniff,
-    // and no document policy)
+    // and each the policy production's _headers gives it, sandboxed: the catalog's and a LaTeX document's exactly
+    // examplesFilePolicy, a notebook's or board's its kind's gallery rule)
     const objects = {};
     for (const [f, file] of out.files) objects[`ui/${f}`] = file.bytes;
     const env = { PREVIEWS: { async get(key) { const b = objects[key]; return b ? { body: new Response(b).body, size: b.length, httpEtag: '"x"', json: async () => JSON.parse(b) } : null; } } };
-    const zipName = latex.split('/')[1];
-    for (const [f, type] of [['examples/index.json', 'application/json'], [`examples/${latex}/files.json`, 'application/json'], [`examples/${latex}/${zipName}.zip`, 'application/octet-stream'], [`examples/${notebook}/${notebook.split('/')[1]}.zip`, 'application/octet-stream']]) {
+    const built = [];
+    for (const line of readFileSync(join(dir, '_headers'), 'utf8').split('\n')) {
+      if (/^\//.test(line)) built.push([line.trim(), null]);
+      else if (/^\s+Content-Security-Policy: /.test(line) && built.length) built.at(-1)[1] = line.replace(/^\s+Content-Security-Policy: /, '').trim();
+    }
+    const productionCsp = (f) => built.filter(([p, c]) => c && matchesRule(p, '/' + f)).map(([, c]) => c);
+    const dataFiles = [...out.files.keys()].filter(f => /^examples\/.*\.(json|zip)$/.test(f));
+    assert.ok(dataFiles.length > 60, `${dataFiles.length} JSON and ZIP files`);
+    const sent = {};
+    for (const f of dataFiles) {
+      const type = f.endsWith('.json') ? 'application/json' : 'application/octet-stream';
       assert.equal(out.files.get(f)?.type, type, f);
       const r = await worker.fetch(new Request(`https://ui.sagebrush.cloud/${f}`), env);
       await r.arrayBuffer();
       assert.equal(r.status, 200, f);
       assert.equal(r.headers.get('content-type'), type, f);
       assert.equal(r.headers.get('x-content-type-options'), 'nosniff', f);
-      assert.match(r.headers.get('content-security-policy'), /^default-src 'none'/, f);
+      const want = productionCsp(f);
+      assert.equal(want.length, 1, f);
+      assert.equal(r.headers.get('content-security-policy'), want[0], f);
+      sent[f] = r.headers.get('content-security-policy');
     }
-    assert.ok(examplesFilePolicy().startsWith('sandbox'));
+    const zipName = latex.split('/')[1];
+    for (const f of ['examples/index.json', `examples/${latex}/files.json`, `examples/${latex}/${zipName}.zip`]) assert.equal(sent[f], examplesFilePolicy(), f);
+    const board = catalog.examples.find(e => e.kind === 'board').id;
+    for (const id of [notebook, board]) for (const f of [`examples/${id}/files.json`, `examples/${id}/${id.split('/')[1]}.zip`]) assert.equal(sent[f], examplesPolicy(), f);
+    // (and fails closed, as a page does: a gallery file whose policy is missing is never served with another)
+    delete objects['ui/.preview/headers/examples/index.json.json'];
+    assert.equal((await worker.fetch(new Request('https://ui.sagebrush.cloud/examples/index.json'), env)).status, 503);
     // (twice is refused: one rule for the gallery)
     assert.throws(() => execFileSync('bun', [join(import.meta.dirname, '..', '..', 'scripts', 'preview', 'examples.ts'), dir], { stdio: 'pipe' }));
   } finally { rmSync(dir, { recursive: true, force: true }); }
