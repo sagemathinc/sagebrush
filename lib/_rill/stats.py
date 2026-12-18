@@ -120,7 +120,8 @@ def _inner(text):
 
 
 def _method(call, name):
-    return Lang(sym(name), call.args)
+    from .values import written_args
+    return Lang(sym(name), written_args(call))
 
 
 # ---------------------------------------------------------------- rounding
