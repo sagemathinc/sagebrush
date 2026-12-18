@@ -23,6 +23,8 @@ const REV = doc("[aps,prb]{revtex4-2}", "\\title{A Sample Title}\n\\author{Alice
 const AAS = doc("{aastex701}", "\\title{A Sample Title}\n\\author[0000-0000-0000-0001]{Alice One}\n\\affiliation{First Institute, Some City}\n\\email{alice@example.org}\n\\author{Bob Two}\n\\email{bob@example.org}\n\\affiliation{First Institute, Some City}\n\\affiliation{Second Lab, Other Town}\n\\correspondingauthor{Alice One}\n\\begin{abstract}\nShort abstract text here.\n\\end{abstract}\n\\keywords{Stars (1) --- Galaxies (2)}",
   "\\section{Intro}\nBody text.\n\\begin{acknowledgments}\nWe thank the reviewers.\n\\end{acknowledgments}");
 const ELS = doc("[preprint]{elsarticle}", "\\begin{frontmatter}\n\\title{A Sample Title}\n\\author[inst1]{Alice One\\corref{cor1}}\n\\ead{alice@example.org}\n\\cortext[cor1]{Corresponding author}\n\\author[inst1,inst2]{Bob Two}\n\\affiliation[inst1]{organization={First Institute},city={Some City},country={Nowhere}}\n\\address[inst2]{Second Lab, Other Town}\n\\begin{abstract}\nShort abstract text here.\n\\end{abstract}\n\\begin{keyword}\nalpha \\sep beta \\sep gamma\n\\end{keyword}\n\\end{frontmatter}", "\\section{Intro}\nBody text.");
+// (an article using the journal classes' commands and environments: unknown to the article, here and in TeX alike)
+const ART2 = doc("{article}", "\\title{T}\\author{A\\corref{c1}}\\ead{a@x.org}\\cortext[c1]{Note}\\affiliation[k]{Place}\\altaffiliation{Else}\\correspondingauthor{A}\\email{e}\\keywords{K1}\n\\maketitle\n\\begin{frontmatter}F\\end{frontmatter}\n\\begin{keyword}x \\sep y\\end{keyword}\n\\begin{acknowledgments}Thanks.\\end{acknowledgments}");
 const ART = doc("{article}", "\\title{T}\\author{A}\\author{B}\\date{D}\n\\begin{abstract}Abs.\\end{abstract}\n\\maketitle\n\\begin{acknowledgments}X\\end{acknowledgments}");
 
 // ---- before the chunk: a journal class asks for it; an article doesn't; the text declares it for the preload
@@ -32,7 +34,7 @@ const ART = doc("{article}", "\\title{T}\\author{A}\\author{B}\\date{D}\n\\begin
   check("before install: unchanged, the article's title block (only the last author) and \\affiliation unknown", r.problems.some((p) => p.kind === "command" && p.name === "affiliation"), r.problems);
   check("the preload sees the class in the text, with options and spaces", declaresFrontmatter("\\documentclass[aps, prl]{ revtex4-2 }") && declaresFrontmatter("\\documentclass{aastex631}") && declaresFrontmatter("\\documentclass[preprint,12pt]{elsarticle}") && !declaresFrontmatter("\\documentclass{article}") && !declaresFrontmatter("\\documentclass{revtex4}"), null);
 }
-const artBefore = html(ART);
+const artBefore = html(ART), art2Before = html(ART2), art2Problems = JSON.stringify(new Engine().update(ART2).problems);
 installFrontmatter(frontmatterCode);
 
 // ---- revtex4-2
@@ -84,6 +86,8 @@ installFrontmatter(frontmatterCode);
 {
   const e = new Engine(); html(REV, e);
   const after = html(ART, e), fresh = html(ART);
+  const a2 = new Engine(); html(REV, a2);
+  check("installed: an article using \\affiliation, \\ead, \\sep, keyword... renders byte for byte as before, its problems the same", html(ART2, a2) === art2Before && JSON.stringify(new Engine().update(ART2).problems) === art2Problems, { after: html(ART2).slice(0, 400), before: art2Before.slice(0, 400) });
   check("installed: an article after a revtex document in the same engine renders as without the chunk", after === artBefore && fresh === artBefore, { after: after.slice(0, 300), before: artBefore.slice(0, 300) });
 }
 
