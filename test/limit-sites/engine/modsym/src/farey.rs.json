@@ -1,0 +1,27 @@
+{
+ "engine/modsym/src/farey.rs :: farey_coordinates :: if index >= u32::MAX as u64 || index * 384 > usize::MAX as u64 { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-ledger-memory"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "The index must fit the projective line table and the storage must fit the target address space."
+ },
+ "engine/modsym/src/farey.rs :: farey_coordinates :: if n > u32::MAX as u64 { #0": {
+  "class": "coverage",
+  "owner": "modular symbols",
+  "reason": "P1List stores the residues and divisor positions as u32."
+ },
+ "engine/modsym/src/farey.rs :: farey_hecke :: if bytes > usize::MAX as u64 { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-ledger-memory"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "The index must fit the projective line table and the storage must fit the target address space."
+ }
+}

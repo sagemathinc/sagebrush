@@ -8,7 +8,7 @@ const cli = (...args: string[]) =>
   execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8", maxBuffer: 1 << 24 });
 
 test("modular symbols: signed relations, rational coordinates and proven polynomials", () => {
-  // Sage 10.10. T_3 at level 13 needs denominators. At level 2, U_2
+  // Sage 10.10. T_3 at level 13 needs denominators and is immutable. At level 2, U_2
   // must not use the good-prime Eisenstein factor.
   const code = [
     "m = ModularSymbols(7, 6, sign=-1)",
@@ -17,7 +17,11 @@ test("modular symbols: signed relations, rational coordinates and proven polynom
     "m = ModularSymbols(13, 4, sign=-1)",
     "a = m.hecke_matrix(3)",
     "print(a.list())",
-    "a[0, 2] = 0",
+    // Immutable, as in Sage: assignment raises and the matrix hashes.
+    "try:",
+    "    a[0, 2] = 0",
+    "except ValueError:",
+    "    print('immutable', a.is_immutable(), hash(a) == hash(m.hecke_matrix(3)), m.cuspidal_submodule().hecke_matrix(3).is_immutable(), m.T(3).matrix().is_immutable())",
     "print(m.hecke_matrix(3)[0, 2])",
     // A failed proof must not populate the polynomial cache.
     "from _sagebrush_lib import modsym",
@@ -41,6 +45,7 @@ test("modular symbols: signed relations, rational coordinates and proven polynom
     "([X^4,(1,1)], [X^4,(1,4)], [X^4,(1,5)])",
     "[10, 16, 0, -8, -1, -7, -20, -16, -10]",
     "[17, -32, 37/2, 18, -31, 31/2, 24, -32, 12]",
+    "immutable True True True True",
     "37/2",
     "refused False",
     "[0, 0, -12, -8, 1, 1]",
@@ -77,5 +82,126 @@ test("modular symbols: first basis, cached basis, matrix and characteristic poly
     assert.ok(Number(first) < basisMs, `dim ${dim} first basis() took ${first} ms`);
     assert.ok(Number(again) < 10, `dim ${dim} repeated basis() took ${again} ms`);
     assert.ok(Number(matrix) < matrixMs, `dim ${dim} hecke_matrix(2) took ${matrix} ms`);
+  }
+});
+
+test("plus boundary, new and old forms, and a nongenerating Hecke vector", () => {
+  // Sage 10.10. At 37 the first single symbol misses an eigenspace.
+  // Check the retry without letting the trace fallback hide a failure.
+  const code = [
+    "import _sage_modular as md, _sage_modsym as ms",
+    "saved = md._mf.newforms",
+    "def no_trace(*args, **kw):",
+    "    raise AssertionError('unexpected trace fallback')",
+    "md._mf.newforms = no_trace",
+    "print([str(f) for f in CuspForms(37).q_expansion_basis(8)])",
+    // Old forms present: take the symbol route at any orbit size.
+    "md._SYMBOL_ORBIT = 1",
+    "print([str(f) for f in CuspForms(25,4).new_subspace().q_expansion_basis(8)])",
+    "print([str(f) for f in CuspForms(54).new_subspace().q_expansion_basis(8)])",
+    "md._SYMBOL_ORBIT = 9",
+    "md._mf.newforms = saved",
+    "print([str(f) for f in CuspForms(54).q_expansion_basis(8)])",
+    "print(ModularSymbols(33, sign=1).cuspidal_submodule().hecke_matrix(2).list())",
+    "print(ModularSymbols(1,24,sign=1).cuspidal_submodule().hecke_matrix(2).list())",
+    // Refuse before allocating the images.
+    "ch = ms._Charge('test')",
+    "sp = ms.Space(43, 2, 1)",
+    "ch.limit = ch.used + 1",
+    "with ms._Charging(ch):",
+    "    try:",
+    "        ms._merel_images(sp, {1: ms._Fr(1)}, 100)",
+    "    except MemoryError as e:",
+    "        print(type(e).__name__, e.need_bytes > e.limit_bytes)",
+    // Force both attempts to have rank zero. The fallback must be exact.
+    "saved = ms._merel_images",
+    "ms._merel_images = lambda sp, v, p: [[ms._Fr(0)]*sp.dimension() for j in range(p-1)]",
+    "print(CuspForms(43).q_expansion_basis(8)[1])",
+    "ms._merel_images = saved",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "['q + q^3 - 2*q^4 - q^7 + O(q^8)', 'q^2 + 2*q^3 - 2*q^4 + q^5 - 3*q^6 + O(q^8)']",
+    "['q - 7*q^4 + 7*q^6 + O(q^8)', 'q^2 + 7/2*q^4 - 7/2*q^6 - q^7 + O(q^8)', 'q^3 - 1/2*q^4 + 1/2*q^6 + q^7 + O(q^8)']",
+    "['q + q^4 - q^7 + O(q^8)', 'q^2 - 3*q^5 + O(q^8)']",
+    "['q - q^7 + O(q^8)', 'q^2 + O(q^8)', 'q^4 + O(q^8)', 'q^5 + O(q^8)']",
+    "[-1, 0, 2, 1, -2, 2, 1, 0, 0]",
+    "[717504, 1416492/19, -6894720, -716424]",
+    "SagebrushMemoryError True",
+    "q^2 - 1/2*q^4 + q^5 - 3/2*q^6 + O(q^8)",
+  ]);
+});
+
+test("composite and large levels stay within a 512 MB allowance", () => {
+  // Sage 10.10. Repeated denominators in a row count once, through their
+  // LCM: summing them reserved 4.4 GB at level 778.
+  const code = [
+    "import _sage_modsym as ms",
+    "ch = ms._Charge('test')",
+    "ch.limit = ch.used + 512 * 2**20",
+    "with ms._Charging(ch):",
+    "    for N in [778, 997]:",
+    "        b = CuspForms(N).q_expansion_basis(6)",
+    "        print(N, len(b), b[4], b[5])",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "778 96 q^5 + O(q^6) O(q^6)",
+    "997 82 q^5 + O(q^6) O(q^6)",
+  ]);
+});
+
+test("levels with old forms are no slower than the trace route", () => {
+  // The trace route alone is the previous algorithm. Best of two runs
+  // each, on fresh caches; allow 10% and 0.1 s of noise.
+  const code = [
+    "import time, _sage_modular as md, _sage_modsym as ms",
+    "sb = ms._symbol_basis",
+    "def best(N, sym):",
+    "    out = []",
+    "    for i in range(2):",
+    "        md._NEWROWS.clear(); md._QBASIS.clear()",
+    "        ms._symbol_basis = sb if sym else (lambda *a, **kw: None)",
+    "        t = time.time(); b = CuspForms(N).q_expansion_basis(6); out.append(time.time() - t)",
+    "    ms._symbol_basis = sb",
+    "    return min(out), len(b)",
+    "for N in [390, 512]:",
+    "    (a, n), (b, _) = best(N, True), best(N, False)",
+    "    print(N, n, a, b)",
+  ].join("\n");
+  const rows = cli("--sage", "-c", code).trim().split("\n");
+  for (const [row, [level, dim]] of rows.map((r, i) => [r, [[390, 77], [512, 49]][i]] as const)) {
+    const [n, d, now, before] = row.split(" ").map(Number);
+    assert.deepEqual([n, d], [level, dim]);
+    assert.ok(now <= 1.1 * before + 0.1, `level ${level}: ${now} s against ${before} s on the trace route`);
+  }
+});
+
+test("first cusp bases, expansions and plus cuspidal submodule", () => {
+  const code = [
+    "import time",
+    "CuspForms(17).basis(); CuspForms(17).q_expansion_basis(10)",
+    "ModularSymbols(17, sign=1).cuspidal_submodule(); CuspForms(17).hecke_polynomial(3)",
+    "def measure(f):",
+    "    t = time.time(); x = f(); print(round(1000*(time.time()-t), 3)); return x",
+    "a = measure(lambda: CuspForms(389).basis())",
+    "b = measure(lambda: CuspForms(1,24).basis())",
+    "q = measure(lambda: CuspForms(11).q_expansion_basis(300))[0]",
+    "d = measure(lambda: ModularSymbols(389,sign=1).cuspidal_submodule().dimension())",
+    "h = measure(lambda: CuspForms(Gamma0(100),2).hecke_polynomial(3))",
+    "r = measure(lambda: a[0].q_expansion(34))",
+    "s = measure(lambda: b[1].q_expansion(6))",
+    "print(len(a), len(b), d, [q[j] for j in [11,97,121,289,299]])",
+    "print(h); print(r); print(s)",
+  ].join("\n");
+  const rows = cli("--sage", "-c", code).trim().split("\n");
+  const times = rows.splice(0, 7).map(Number);
+  assert.deepEqual(rows, [
+    "32 2 32 [1, -7, 1, -13, -4]",
+    "x^7 + 2*x^6 - 6*x^5 - 12*x^4 + 9*x^3 + 18*x^2 - 4*x - 8",
+    "q + 244669604/490148617*q^33 + O(q^34)",
+    "q^2 - 48*q^3 + 1080*q^4 - 15040*q^5 + O(q^6)",
+  ]);
+  const labels = ["basis 389", "basis weight 24", "precision 300", "cuspidal 389", "T3", "expand 389", "expand weight 24"];
+  for (const [i, limit] of [45, 6, 150, 120, 180, 750, 45].entries()) {
+    assert.ok(times[i] < limit, `${labels[i]} took ${times[i]} ms`);
   }
 });
