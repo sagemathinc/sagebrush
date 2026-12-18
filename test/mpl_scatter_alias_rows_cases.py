@@ -98,3 +98,85 @@ drawn("color pair fc two points", [1, 2], dict(fc="orange", color=("red", 0.4)))
 drawn("color pair facecolors two points", [1, 2], dict(facecolors="orange", color=("blue", 0.75)))
 drawn("color pair alone two points", [1, 2], dict(color=("red", 0.4)))
 drawn("color pair fc three points", [1, 2, 3], dict(fc="orange", color=("red", 0.4)))
+
+def probe(label, x, y, kw, svg=True):
+    # (drawn's line for points at x, y; svg=False the getters only, where matplotlib draws a size per point as paths,
+    # which strokes() doesn't read)
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            s = ax.scatter(x, y, **kw)
+            b = io.StringIO()
+            fig.savefig(b, format="svg")
+            out = [rows(s.get_facecolors()), rows(s.get_edgecolors())] + ([strokes(b.getvalue())] if svg else [])
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, [str(m.message) for m in w])
+
+
+# The examples of Codex's HOLD on #18632 (nan = float('nan')): a pair as the edges of two points is an array to
+# matplotlib's _combine_masks, so a point masked there (a nonfinite coordinate, size, width or mapped value) has no
+# edge, and its entry is never read; the array is two strings only for a name and a Python or NumPy number
+from fractions import Fraction
+nan = float("nan")
+# Codex HOLD #18632 item 1: a masked point's edge entry is skipped, not validated
+drawn("hold 1 c nan, ec nan pair", [1, 2], dict(c=[1, nan], ec=("red", nan)))
+drawn("hold 1 x nan, ec nan pair", [1, nan], dict(ec=("red", nan)))
+probe("hold 1 s nan, ec nan pair", [1, 2], [1, 2], dict(s=[36, nan], ec=("red", nan)), svg=False)
+# Codex HOLD #18632 item 2: a masked point's edge is transparent black
+drawn("hold 2 c nan, ec pair", [1, 2], dict(c=[1, nan], ec=("red", .4)))
+drawn("hold 2 x nan, color pair fc", [1, nan], dict(color=("red", .4), fc="orange"))
+# (its neighbours: under an alpha, a nonfinite width, plotnonfinite's mapped value no mask)
+drawn("hold 2 c nan, ec pair alpha", [1, 2], dict(c=[1, nan], ec=("red", .4), alpha=.5))
+drawn("hold 2 linewidths nan, ec pair", [1, 2], dict(linewidths=[1, nan], ec=("red", .4)))
+# (the getters: Sagebrush doesn't stroke plotnonfinite's nonfinite points yet)
+probe("hold 2 plotnonfinite, ec pair", [1, 2], [1, 2], dict(c=[1, nan], ec=("red", .4), plotnonfinite=True),
+      svg=False)
+# Codex HOLD #18632 item 3: an alpha numpy keeps as an object is no color
+drawn("hold 3 ec Fraction pair", [1, 2], dict(ec=("red", Fraction(1, 1))))
+# (its neighbours: the Fraction's point masked, the other point masked)
+drawn("hold 3 ec Fraction pair masked", [1, 2], dict(c=[1, nan], ec=("red", Fraction(1, 1))))
+drawn("hold 3 ec Fraction pair first masked", [1, 2], dict(c=[nan, 1], ec=("red", Fraction(1, 1))))
+drawn("hold 3 ec numpy float32 pair", [1, 2], dict(ec=("red", np.float32(.4))))
+drawn("hold 3 ec int pair", [1, 2], dict(ec=("red", 0)))
+# Codex HOLD #18632 item 4: an RGB color with an alpha as the edges of two points: its alpha no color
+drawn("hold 4 ec rgb pair", [1, 2], dict(ec=((1, 0, 0), .4)))
+drawn("hold 4 color rgb pair", [1, 2], dict(color=((1, 0, 0), .4)))
+# (the getters: Sagebrush doesn't draw the default face-colored outlines yet)
+probe("hold 4 c rgb pair", [1, 2], [1, 2], dict(c=((1, 0, 0), .4)), svg=False)
+# (its neighbours: the alpha's point masked, a pair in a pair)
+drawn("hold 4 ec rgb pair masked", [1, 2], dict(c=[1, nan], ec=((1, 0, 0), .4)))
+drawn("hold 4 ec pair in a pair", [1, 2], dict(ec=(("red", .3), .25)))
+
+# The TESTS reviewer's probes of #18632's HOLD fix
+# TESTS probe #18632: a size per point (the getters: matplotlib draws the markers as paths)
+probe("probe s per point", [1, 2], [1, 2], dict(ec=("red", .4), s=[1, 2]), svg=False)
+# TESTS probe #18632: x alone nonfinite masks its point's edge
+probe("probe x nan", [1, nan], [1, 2], dict(ec=("red", .4)))
+# TESTS probe #18632: an alpha out of range, NaN or a bool, a name that is no color: NumPy's strings refused
+drawn("probe alpha 1.5", [1, 2], dict(ec=("red", 1.5)))
+drawn("probe alpha -0.1", [1, 2], dict(ec=("red", -0.1)))
+drawn("probe alpha nan", [1, 2], dict(ec=("red", nan)))
+drawn("probe alpha True", [1, 2], dict(ec=("red", True)))
+drawn("probe name face", [1, 2], dict(ec=("face", .4)))
+# TESTS probe #18632: a list of a name and an alpha, as the tuple; an RGB color with an alpha
+drawn("probe list", [1, 2], dict(ec=["red", .4]))
+drawn("probe list masked", [1, 2], dict(ec=["red", .4], c=[1, nan]))
+drawn("probe rgb green pair", [1, 2], dict(ec=((0, 1, 0), .4)))
+# TESTS probe #18632: kept as they were: NumPy and tiny alphas, a hex color, a NumPy string name, arrays, no points
+drawn("probe alpha float64", [1, 2], dict(ec=("red", np.float64(.4))))
+drawn("probe alpha 1e-7", [1, 2], dict(ec=("red", 1e-7)))
+drawn("probe hex", [1, 2], dict(ec=("#00ff00", .4)))
+drawn("probe np.str_ name", [1, 2], dict(ec=(np.str_("red"), .4)))
+probe("probe ndarray x", np.array([1., 2.]), np.array([1., 2.]), dict(ec=("red", .4)))
+probe("probe empty", [], [], dict(ec=("red", .4)))
+# TESTS probe #18632: kept as they were: c= with a color= pair, no faces, a marker of lines, widths, alias clashes
+drawn("probe c and color pair", [1, 2], dict(c=[1, 2], color=("red", .4)))
+drawn("probe facecolors none", [1, 2], dict(facecolors="none", ec=("red", .4)))
+probe("probe marker x", [1, 2], [1, 2], dict(ec=("red", .4), marker="x"), svg=False)
+drawn("probe linewidths", [1, 2], dict(linewidths=[1, 2], ec=("red", .4)))
+drawn("probe data clash", [1, 2], dict(ec="e", edgecolor="f", data={"e": ("red", .4), "f": "b"}))
+drawn("probe data clash faces", [1, 2], dict(facecolor="e", fc="f", data={"e": ("red", .4), "f": "b"}))

@@ -1488,6 +1488,65 @@ def _scatter_edge(edgecolors, alpha, n):
     return _opaque(css) if alpha is not None else css
 
 
+def _nonfinite_mask(values, n):
+    """the points matplotlib 3.11.1's cbook._combine_masks masks: a nonfinite entry in any of the values that is a
+    sequence of n numbers (strings, colors and anything else not numbers never masking)"""
+    import math
+    import numbers
+    mask = [False] * n
+    for v in values:
+        if v is None or isinstance(v, (str, bytes)):
+            continue
+        try:
+            items = list(v.tolist() if hasattr(v, "tolist") else v)
+        except TypeError:
+            continue
+        if len(items) != n or not all(isinstance(e, numbers.Real) and not isinstance(e, bool) for e in items):
+            continue
+        mask = [m or not math.isfinite(float(e)) for m, e in zip(mask, items)]
+    return mask
+
+
+def _mixed_pair_list(c):
+    """a list of two entries, a number among them and not only numbers (['red', 0.4]): an array of the two to
+    matplotlib's _combine_masks for two points, as a (color, alpha) pair is"""
+    import numbers
+    return isinstance(c, list) and len(c) == 2 and any(isinstance(v, numbers.Number) for v in c) \
+        and not all(isinstance(v, numbers.Number) for v in c)
+
+
+def _two_point_pair_edges(pair, masked):
+    """a (color, alpha) pair as the edges of exactly two points, as matplotlib 3.11.1's _combine_masks makes it an
+    array and to_rgba_array reads it: two strings when its entries are names and Python or NumPy numbers (the alpha a
+    gray level, each checked with NumPy's string in the error), the two objects otherwise, a number among them no
+    color (Invalid RGBA argument); a masked point's entry 'none' (no edge), never read"""
+    import numbers
+    import numpy as np
+    strings = all(isinstance(v, (str, int, float, np.generic)) for v in pair)
+    out = []
+    for v, m in zip(pair, masked):
+        if m:
+            out.append("none")
+        elif strings:
+            v = str(v)
+            try:
+                gray = float(v)
+            except ValueError:
+                try:
+                    _to_rgba(v)
+                except (TypeError, ValueError):
+                    raise ValueError("Invalid RGBA argument: np.str_(%r)" % v) from None
+            else:
+                if not 0 <= gray <= 1:
+                    raise ValueError("Invalid string grayscale value np.str_(%r). Value must be within 0-1 range" % v)
+            out.append(v)
+        elif isinstance(v, numbers.Number):
+            raise ValueError("Invalid RGBA argument: %r" % (v,))
+        else:
+            out.append(v)
+    return out
+
+
 def _scatter_one_edge(edgecolors, alpha, n, clear, rows):
     """scatter's one edge color as drawn: a transparent one (clear: kept so under an alpha) a stroke of no opacity, or
     none when the edges given are several rows, as matplotlib draws them"""
@@ -4310,10 +4369,13 @@ class Axes:
         if isinstance(edgecolors, str) and edgecolors.lower() in ("face", "none"):
             edgecolors = edgecolors.lower()
         pair = edgecolors if edgecolors is not None else None if hollow or c is not None else color
-        if n == 2 and _color_alpha_pair(pair) and isinstance(pair[0], str):
-            # (a (name, alpha) pair as the edges of exactly two points, color='s too: a color per point, the alpha a
-            # gray level, as matplotlib's _combine_masks makes it an array of two strings)
-            edgecolors = [pair[0], str(pair[1])]
+        if n == 2 and (_color_alpha_pair(pair) or _mixed_pair_list(pair)):
+            # (a (color, alpha) pair as the edges of exactly two points, color='s too: an edge per point, as
+            # matplotlib's _combine_masks makes it an array; its points masked as there, plotnonfinite's mapped values
+            # not)
+            masked = _nonfinite_mask([xs, ys, s, kw.get("linewidths", kw.get("linewidth")),
+                                      None if kw.get("plotnonfinite") else c], n)
+            edgecolors = _two_point_pair_edges(pair, masked)
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
