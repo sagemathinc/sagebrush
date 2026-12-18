@@ -1,5 +1,40 @@
-// Magma rows: maps applied with @ and their type names in errors (x @ n of a number, maps of maps, long chains).
+// Magma rows: map application and type names in errors (x @ n of a number, maps of maps, long chains).
 import { test, assert, WALL, CLI } from "./_shared";
+
+test("a map applied to a residue ring or vector space points at the call and still maps elements", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5, including the two calls after the errors.
+  const ring = "Z7 := Integers(7); f := hom< Z7 -> Z7 | x :-> x >; f(Z7);";
+  const space = "V := VectorSpace(Rationals(), 2); g := hom< V -> V | x :-> x >; g(V);";
+  const input = [ring, space, "f(Z7!3);", "g(V![1,2]);"].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, domainError(ring) + domainError(space) + "3\n(1 2)\n");
+});
+
+function domainError(line: string) {
+  return "\n>> " + line + "\n" + " ".repeat(3 + line.lastIndexOf("(")) +
+    "^\nRuntime error in map application: Element is not in the domain of the map\n\n";
+}
+
+test("a map applied to a field, polynomial ring, order, vector subspace or matrix space gives the domain error", () => {
+  const { spawnSync } = require("node:child_process");
+  const rows = [
+    ["F", "F := GF(7);"],
+    ["P", "P<t> := PolynomialRing(F);"],
+    ["S", "S, i := Kernel(Matrix(F, 2, 1, [0,1]));"],
+    ["W", "W := Codomain(i);"],
+    ["M", "A := Matrix(Rationals(), 1, 2, [1,2]); M := Parent(A);"],
+    ["N", "N := Parent(Matrix(F, 1, 2, [1,2]));"],
+    ["L", "L := Parent(A*Transpose(A));"],
+    ["O", "O := MaximalOrder(QuadraticField(5));"],
+  ];
+  const calls = rows.map(([d]) => `f := hom< ${d} -> ${d} | x :-> x >; f(${d});`);
+  const input = [...rows.map(([, setup]) => setup), ...calls, "h := hom< {F} -> Integers() | x :-> 1 >; h(F);"].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, calls.map(domainError).join("") + "1\n");
+});
 
 test("x @ n of a number is Magma's error at the @ without running a later map, and names nested maps in one pass", () => {
   const { spawnSync } = require("node:child_process");

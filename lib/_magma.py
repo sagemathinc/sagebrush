@@ -3184,9 +3184,12 @@ class MMap:
             return self.inverse_of._preimage(x, "map application")
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
-        if _is_perm_group(x) or _is_struct(x):
+        if _is_perm_group(x) or _is_ring(x) or isinstance(x, (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace,
+                                                              _MVectorSpace, _MFFVecSpace, _MSubspace)):
+            # Only a collection can contain the structure itself. Some parents
+            # (matrix spaces, for example) have no membership test.
             try:
-                element = _in(x, self.dom)
+                element = isinstance(self.dom, (MSet, MSeq, MRange)) and _in(x, self.dom)
             except MagmaError:
                 element = False
             if not element:
