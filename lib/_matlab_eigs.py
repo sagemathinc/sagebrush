@@ -705,3 +705,7 @@ def _output_order(lam, kind, k):
         # (a numeric sigma: the order the iteration found them, nearest first)
         return idx
     return idx[np.argsort(key, kind="stable")]
+
+
+# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
+_m._lazy_loaded(__name__)
