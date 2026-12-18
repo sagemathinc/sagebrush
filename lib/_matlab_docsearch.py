@@ -11,8 +11,9 @@ is the docstring of the Python function behind it, where it has one.
 import json as _json
 import sys as _sys
 
-# (the modules whose functions are MATLAB's built-ins: _matlab imports the others)
-MODULES = ["_matlab", "_matlab_numeric", "_matlab_data", "_matlab_sparse", "_matlab_plot", "_matlab_mat", "_matlab_files", "_matlab_extra", "_matlab_signal", "_matlab_optim", "_matlab_ode_stiff"]
+# (the modules whose functions are MATLAB's built-ins: _matlab imports the others; a module moved to a lazy
+# chunk, whose built-ins _matlab only stubs, must be listed here, or its documentation drops out of the index)
+MODULES = ["_matlab", "_matlab_numeric", "_matlab_data", "_matlab_funfun", "_matlab_eigs", "_matlab_ode", "_matlab_sparse", "_matlab_plot", "_matlab_mat", "_matlab_files", "_matlab_extra", "_matlab_signal", "_matlab_optim", "_matlab_ode_stiff"]
 
 
 def _clean(doc):
