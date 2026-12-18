@@ -117,7 +117,8 @@ def join_indexes(indexes):
         if r is not None:
             return RangeIndex(r[0], r[1], r[2], name=name)
         return Index(join_columns([ix._pd_column() for ix in indexes]), name=name)
-    col = join_columns([ix._pd_column() for ix in indexes])
+    # (an empty index adds no labels, nor its dtype, as pandas' concat_compat drops empty arrays)
+    col = join_columns([ix._pd_column() for ix in [ix for ix in indexes if len(ix)] or indexes])
     if isinstance(first, RangeIndex) and col.dtype in INTS and not col.dtype.startswith("u"):
         r = _as_range(col._pd_values.tolist(), first.step)
         if r is not None:
@@ -125,11 +126,15 @@ def join_indexes(indexes):
     return Index(col, name=name)
 
 
-def join_labels(indexes, how, sort):
+def join_labels(indexes, how, sort, align=False):
     """The labels of the other axis: the union of indexes in order of first
-    appearance (how='outer') or the labels every index has, in the first
-    one's order (how='inner'); sorted if sort and they differ. None when all
-    are equal (the first is kept as it is)."""
+    appearance (how='outer'; the NaNs one label, None and NaT others) or the labels every
+    index has, in the first one's order (how='inner'); sorted if sort and
+    they differ (safe_sorted). None when all are equal (the first is kept as
+    it is). A dtype the indexes share (int8, float32) is kept; align (an
+    arithmetic's alignment, pandas' Index.union) keeps an object index's
+    dtype, where concat infers one (pandas' union_indexes appends: None
+    labels of a str inference become NaN)."""
     from ._pd_index import Index
     first = indexes[0]
     if all(ix.equals(first) for ix in indexes[1:]):
@@ -141,15 +146,49 @@ def join_labels(indexes, how, sort):
         seen = {}
         for ix in indexes:
             for lab in ix.tolist():
-                if lab not in seen:
-                    seen[lab] = True
-        labels = list(seen)
+                key = _missing_key(lab) if is_missing(lab) else lab
+                if key not in seen:
+                    seen[key] = lab
+        labels = list(seen.values())
     if sort:
-        try:
-            labels = sorted(labels)
-        except TypeError:
-            pass
-    return Index(labels, name=_common_name(indexes))
+        labels = safe_sorted(labels)
+    # (an empty index takes the other's dtype, as pandas' union)
+    if align and any(len(ix) and ix._pd_column().dtype == "object" for ix in indexes):
+        return Index(Column("object", labels), name=_common_name(indexes))
+    return labels_index(labels, shared_dtype(indexes), _common_name(indexes))
+
+
+def labels_index(labels, dtype, name):
+    """An Index of labels, of dtype when it isn't None (a numeric one the
+    joined indexes share), else inferred."""
+    from ._pd_index import Index
+    if dtype is None:
+        return Index(labels, name=name)
+    return Index(Column(dtype, np.array(labels, dtype=dtype)), name=name)
+
+
+def _missing_key(lab):
+    # (pandas' object hashtable: every float NaN one label, but None, NaN and NaT distinct ones)
+    return (_MISSING, float if isinstance(lab, float) else type(lab))
+
+
+_MISSING = object()
+
+
+def join_name(left, right):
+    """The name of an outer join of two indexes, as pandas' align gives it:
+    the left one's, or the right one's when only the left one is empty."""
+    return right.name if len(left) == 0 and len(right) else left.name
+
+
+def shared_dtype(indexes):
+    """The numeric dtype every index has, other than the int64 and float64
+    inference makes (None otherwise)."""
+    ds = [ix._pd_column().dtype for ix in indexes]
+    d = ds[0]
+    if isinstance(d, str) and d in INTS + FLOATS and d not in ("int64", "float64") and all(x == d for x in ds):
+        return d
+    return None
 
 
 def _keys(index):
@@ -201,7 +240,12 @@ def _monotonic(labels):
 
 
 def _unique(labels):
-    return len(set(("NaN",) if is_missing(v) else v for v in labels)) == len(labels)
+    # (pandas' hashtable: every float NaN one label, None and NaT others)
+    return len(set(_label_key(v) for v in labels)) == len(labels)
+
+
+def _label_key(v):
+    return _missing_key(v) if is_missing(v) else v
 
 
 def _argsort(labels, dtype):
@@ -326,9 +370,8 @@ def _union_sorted(la, lb, dtype):
     # labels numpy's argsort by < (a NaN where it falls) unless integers come with labels that aren't numbers)
     seen = {}
     for lab in la + lb:
-        if lab not in seen:
-            seen[lab] = True
-    labels = list(seen)
+        seen.setdefault(_label_key(lab), lab)
+    labels = list(seen.values())
     if _increasing(la) and _increasing(lb):
         try:
             return sorted(labels)
@@ -377,7 +420,7 @@ def _cast(labels, d):
     return labels
 
 
-def join_outer(a, b):
+def join_outer(a, b, labels_only=False):
     """pandas 3.1's Index.join(other, how='outer', return_indexers=True) for
     two unequal indexes: (index, lidx, ridx), lidx and ridx lists of
     positions (-1 where that side has no row) or None where the index is
@@ -395,8 +438,13 @@ def join_outer(a, b):
       the product of both sides', in safe_sort's order, missing labels last;
       a str label from the right side makes its missing ones NaN, as pandas'
       putmask infers them);
-    - unique labels otherwise: the sorted union.
-    The index has a's name except where it is b's own (an empty a)."""
+    - unique labels otherwise: the sorted union (None, NaN and NaT
+      different labels, as in pandas' object hashtable).
+    The index has a's name except where it is b's own (an empty a), and a
+    narrow numeric dtype both share (int8, float32) is kept. labels_only:
+    the caller takes the index alone (a zero-column frame's rows, or a
+    frame whose repeated rows refuse any reindexing), so the order of the
+    rows of a repeated label doesn't matter and isn't refused."""
     from ._pd_index import Index
     la, lb = a.tolist(), b.tolist()
     da, db = a._pd_column().dtype, b._pd_column().dtype
@@ -408,7 +456,8 @@ def join_outer(a, b):
             pass
         else:
             sd = db if lb else da
-            if order is not None and not _unique(src) and not ((sd is STR or sd == "object") and len(src) <= 16):
+            if order is not None and not labels_only and not _unique(src) and not (
+                    (sd is STR or sd == "object") and len(src) <= 16):
                 # (their rows come in argsort's order: numpy's SIMD sort for numbers, not stable and machine-dependent;
                 # for object and str labels numpy's introsort, whose insertion sort of up to 16 labels is stable)
                 raise NotImplementedError("pandas: aligning with an empty index labels that repeat out of order "
@@ -426,6 +475,9 @@ def join_outer(a, b):
     keep = d if d in ("object", "bool") + INTS + FLOATS else None
 
     def made(labels):
+        if keep in INTS + FLOATS and keep not in ("int64", "float64"):
+            # (a narrow numeric dtype both sides share: int8 stays int8)
+            return labels_index(labels, keep, a.name)
         return Index(labels, dtype=keep, name=a.name)
 
     ua, ub = _unique(la), _unique(lb)
@@ -449,9 +501,9 @@ def join_outer(a, b):
             return made(out), li, ri
     if ua and ub:
         labels = _union_sorted(la, lb, d)
-        lpos = dict((("NaN",) if is_missing(v) else v, p) for p, v in enumerate(la))
-        rpos = dict((("NaN",) if is_missing(v) else v, p) for p, v in enumerate(lb))
-        keys = [("NaN",) if is_missing(v) else v for v in labels]
+        lpos = dict((_label_key(v), p) for p, v in enumerate(la))
+        rpos = dict((_label_key(v), p) for p, v in enumerate(lb))
+        keys = [_label_key(v) for v in labels]
         return made(labels), [lpos.get(k, -1) for k in keys], [rpos.get(k, -1) for k in keys]
     li, ri = _non_unique_outer(la, lb)
     if not la and -1 in li:

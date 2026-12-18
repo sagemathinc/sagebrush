@@ -736,7 +736,8 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
-  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
+  // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, warned: src instanceof CodeObject });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
@@ -746,10 +747,10 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
   if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
-    M.loader.exec(text, ns, src.mode, filename, { sage });
+    M.loader.exec(text, ns, src.mode, filename, { sage, warned: true });
     return null;
   }
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
@@ -1147,7 +1148,7 @@ function introArgs(name: string, pos: any[], names: string[], values: any[]): an
   const args = [...pos];
   for (let i = 0; i < names.length; i++) {
     const at = params.indexOf(names[i]);
-    if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+    if (at < 1) Obj.unexpectedKeyword(name, names[i], params.slice(1));
     args[at] = values[i];
   }
   return args;
@@ -1708,7 +1709,7 @@ const getframemodulename = Obj.builtin((...a: any[]) => {
 getframemodulename.$argRange = [0, 1];
 getframemodulename.$kw = (pos: any[], names: string[], values: any[]) => {
   const bad = names.find((k) => k !== "depth");
-  if (bad !== undefined) raise(T.TypeError, `_getframemodulename() got an unexpected keyword argument '${bad}'`);
+  if (bad !== undefined) Obj.unexpectedKeyword("_getframemodulename", bad, ["depth"]);
   if (pos.length + names.length > 1) raise(T.TypeError, `_getframemodulename() takes at most 1 argument (${pos.length + names.length} given)`);
   return getframemodulename(...pos, ...values);
 };
@@ -2149,7 +2150,7 @@ M.newBuiltinModule("traceback", (m) => {
     const extra: Record<string, any> = {};
     names.forEach((k, i) => {
       if (!params.includes(k) || params.indexOf(k) < posOnly) {
-        if (!kwargs) raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+        if (!kwargs) Obj.unexpectedKeyword(name, k, params.slice(posOnly));
         extra[k] = values[i];
         return;
       }

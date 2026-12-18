@@ -861,19 +861,19 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     //  (RUN-BOUND-3); bounded() still decides the whole)
     let resultLeft = RUN_LIMITS.result, resultCut = 0;
     let fileOut: Awaited<ReturnType<typeof exec>> | null = null;
-    const ran = new Map<string, any[]>();
+    const ran = new Map<number, any[]>();
     if (doc) {
       const mode = typeof doc.mode === "string" ? doc.mode : "python";
       let failed = false;
-      (doc.cells ?? []).forEach((c: any, i: number) => { if ((c?.type ?? "code") === "code") cellsOut.push({ index: i, status: "skipped", c }); });
+      (doc.cells ?? []).forEach((c: any, i: number) => { if ((c?.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", c }); });
       for (const co of cellsOut) {
         if (phase !== "open" || failed) break;
         const r = await exec(String(co.c.code ?? ""), mode, co.c.id);
         if (phase !== "open") break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, status: co.status, out: o, images: r.images })).length;
+        const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
-        if (saving) ran.set(String(co.c.id ?? co.index), r.saved);
+        if (saving) ran.set(co.index, r.saved);
         if (r.status === "error") failed = true;
       }
       if (phase === "open") cause = failed ? "error" : "done";
@@ -893,10 +893,13 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     let saved: string | undefined;
     if (doc) saved = root ? "conflict" : "not saved: main";
     if (finished && !stopped && doc && root && ctx.live()) {
-      const cells = (doc.cells ?? []).map((c: any) => {
-        const o = ran.get(String(c?.id ?? ""));
-        return o ? { ...c, outputs: o } : c;
-      });
+      const cells = [...(doc.cells ?? [])];
+      for (const { index, n, c } of cellsOut) {
+        // Skipped cells keep their outputs, but their positions change just as for cells that ran.
+        const outputs = ran.get(index) ?? c.outputs?.map((o: any) =>
+          o.output_type === "execute_result" ? { ...o, execution_count: n } : o);
+        cells[index] = { ...c, n: String(n), outputs };
+      }
       await host.hold?.("save");
       try {
         if (stopped) throw new RunError("fenced", "the run ended");
@@ -1013,7 +1016,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       const hash = await inputHash([{ view: real, kind: "notebook", sha256: await sha(notebookInputs(doc)) }]);
       await host.hold?.("page");
       const cellsOut: any[] = [];
-      doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, status: "skipped", id: c.id }); });
+      doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", id: c.id }); });
       let failed = false, resultLeft = RUN_LIMITS.result, resultCut = 0;
       for (const co of cellsOut) {
         lapsed();
@@ -1024,7 +1027,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
         lapsed();
         if (stopped || !r) break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, status: co.status, out: o, images: r.images })).length;
+        const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
         if (r.status !== "ok") failed = true;
       }
