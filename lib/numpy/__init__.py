@@ -971,7 +971,7 @@ def empty(shape, dtype=float, order="C", *, like=None):
 def _fits_dims(vs, dims):
     # (whether an array of shape vs broadcasts to dims: no more axes, each one 1 or dims' own, aligned from the right)
     vs, ds = tuple(vs), tuple(dims)
-    return len(vs) <= len(ds) and all(a == 1 or a == b for a, b in zip(vs[::-1], ds[::-1]))
+    return len(vs) <= len(ds) and _builtins.all(a == 1 or a == b for a, b in zip(vs[::-1], ds[::-1]))
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
@@ -1026,7 +1026,9 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         if many and v.dtype == object and dtype != object:
             # (the shapes checked first, as NumPy's copyto: a fill that doesn't broadcast to dims is its broadcast
             # ValueError, raised by the list path, before any item is cast)
-            v = v.astype(dtype) if (explicit and _fits_dims(v.shape, dims)) or (held and dtype.kind in ("U", "S")) else v.tolist()
+            if explicit and not _fits_dims(v.shape, dims):
+                raise ValueError("could not broadcast input array from shape %s into shape %s" % (v.shape, tuple(dims)))
+            v = v.astype(dtype) if explicit or (held and dtype.kind in ("U", "S")) else v.tolist()
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:
