@@ -593,11 +593,14 @@ try {
   })()`);
   await ev(`until(() => events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).length >= 2)`);
   const end = await ev(`sc.scrollHeight`);
-  // (each scroll step waits for what it shows: every area in view committed, not a fixed delay, so a busy runner scrolling
-  //  slowly or fast tests the same thing; then the end state, polled with a generous deadline)
+  // (each scroll step dwells at least as long as before (120 ms; 500/800 ms at the turns), so the live-frame sampler sees
+  //  any over-cap remount just as often, AND waits for what it shows: every area in view committed, so a busy runner
+  //  that commits slowly doesn't fail the rows; then the end state, polled with a generous deadline)
   await ev(`(window.inViewCommitted = () => { const v = sc.getBoundingClientRect(); const done = new Set(events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).map((e) => e.area)); return EB.every((b, i) => { const r = b.getBoundingClientRect(); return r.bottom <= v.top || r.top >= v.bottom || done.has("e" + i); }); }, 1)`);
-  for (let y = 0; y <= end; y += 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await ev(`until(inViewCommitted, 10000).then(() => 1, () => 0)`); }
-  for (let y = end; y >= 0; y -= 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await ev(`until(inViewCommitted, 10000).then(() => 1, () => 0)`); }
+  for (let y = 0; y <= end; y += 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await sleep(120); await ev(`until(inViewCommitted, 10000).then(() => 1, () => 0)`); }
+  await sleep(500);
+  for (let y = end; y >= 0; y -= 300) { await ev(`(sc.scrollTop = ${y}, 1)`); await sleep(120); await ev(`until(inViewCommitted, 10000).then(() => 1, () => 0)`); }
+  await sleep(800);
   await ev(`until(() => new Set(events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).map((e) => e.area)).size === 12 && sc.querySelectorAll(".sb-out-placeholder").length >= 9, 15000).then(() => 1, () => 0)`);
   const evx = await ev(`({ max: maxLive, live: E.counts().live, ports: E.counts().ports, committed: new Set(events.filter((e) => e.type === "committed" && /^e\\d/.test(e.area)).map((e) => e.area)).size, holders: [...sc.querySelectorAll(".sb-out-placeholder")].map((p) => p.style.height) })`);
   ok(evx.max <= 3 && evx.live <= 3 && evx.ports <= 3, "never more live frames than the cap (3), ports alike: " + JSON.stringify([evx.max, evx.live, evx.ports]));
