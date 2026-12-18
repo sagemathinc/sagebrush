@@ -14,6 +14,7 @@ import * as O from "../runtime/ops";
 import { NDArray, admitWork, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
 import { INTR } from "../runtime/interrupt";
+import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from "./infer";
 import { type ScalarTy, type Ty, tyKey } from "./ir";
 
 const NS = jitSupport(), D = NS.D;
@@ -77,10 +78,13 @@ export const LOG_LIMIT = 65536;
 /**
  * An interpreter value's IR type, or null where compiled code does not take it.  The scalars and arrays the Python
  * contract models (src/jit/contract-python.ts): int, float, bool; np.int64, np.float64, np.bool_; numpy.ndarray of
- * float64, int64 or bool, rank 1-3, writable, numpy.ndarray itself (no subclass).  A float NaN
+ * float64, int64 or bool, rank 1-2, writable, numpy.ndarray itself (no subclass).  A float NaN
  * with a payload deopts in unbox, before any arithmetic.
  */
 export function typeOf(x: any): Ty | null {
+  return classify(x, 0);
+}
+function classify(x: any, depth: number): Ty | null {
   switch (typeof x) {
     case "bigint": return PY_INT;
     case "number":
@@ -90,16 +94,17 @@ export function typeOf(x: any): Ty | null {
     case "object": {
       if (x === null) return { k: "none" };
       if (Array.isArray(x) && (x as any).$t && Obj.typeOf(x) === Obj.T.tuple) {
-        const els = x.map(typeOf);
+        if (depth >= MAX_TUPLE_DEPTH || x.length > MAX_TUPLE_WIDTH) return null;
+        const els = x.map(e => classify(e, depth + 1));
         return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
       }
       if (x instanceof NDArray) {
         if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
         const nd = x.shape.length;
-        if (nd < 1 || nd > 3) return null;
+        if (nd < 1 || nd > 2) return null;
         const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
         // (the layout is a hint to the code generator; loads and stores always use the strides)
-        return el === null ? null : { k: "arr", el, rank: nd as 1 | 2 | 3, layout: "C" };
+        return el === null ? null : { k: "arr", el, rank: nd as 1 | 2, layout: "C" };
       }
       if (x instanceof Obj.FloatBox) return PY_FLOAT;
       const c = x.constructor;

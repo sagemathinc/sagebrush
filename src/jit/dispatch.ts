@@ -145,7 +145,7 @@ function dispatcher(py: any) {
   const f: any = (...args: any[]) => {
     if (enabled && args.length === py.$sig?.args.length) {
       const ts = args.map(typeOf);
-      if (ts.every((t): t is Ty => t !== null && !(t.k === "arr" && t.rank > 2))) {
+      if (ts.every((t): t is Ty => t !== null)) {
         const s = specialize(d, ts);
         if (s.code && s.guards.every(check => check())) {
           const r = invoke(s.code, args, d);

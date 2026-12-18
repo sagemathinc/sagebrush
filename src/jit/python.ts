@@ -48,12 +48,13 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   const locals = new Set([...bound, ...env.keys()]);
   const constant = (n: number) => b.const(n, PY_INT);
   const none = () => b.const(null, NONE);
-  const resolve = (e: Expr) => {
+  const checkGlobal = (e: Expr) => {
     let x = e;
     while (x.k === "Attribute") x = x.value;
     if (x.k !== "Name" || locals.has(x.id)) return refuse("an indirect call");
-    return scope.lookup(e);
+    return e;
   };
+  const resolve = (e: Expr) => scope.lookup(checkGlobal(e));
   // A subscript might be an item, a load, a view or a gather. Resolve these
   // overloads and callee signatures by the same fixed point as arithmetic.
   const rules = new Map<Inst, Rule>();
@@ -137,13 +138,16 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
           else args.push(expr(x));
           return x.k === "Slice";
         });
-        return defer(args, ts => pythonIndex(args, ts, slices));
+        return defer(args, ts => {
+          if (ts[0].k === "tuple" && e.index.k === "Tuple") return refuse("tuple index");
+          return pythonIndex(args, ts, slices);
+        });
       }
       default: return refuse("the expression " + e.k);
     }
   }
   function global(e: Expr) {
-    const { ty, read } = scope.global(e);
+    const { ty, read } = scope.global(checkGlobal(e));
     return b.emit("callRuntime", [], { ty, imm: read });
   }
   function call(e: Extract<Expr, { k: "Call" }>): Value {
@@ -163,7 +167,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       const dims = shape.k === "Tuple" ? shape.elts.map(expr) : [expr(shape)];
       if (dims.length !== 1 && dims.length !== 2) refuse("array rank");
       return defer(dims, ts => {
-        const ds = ts.length === 1 && ts[0].k === "tuple" ? ts[0].els : ts;
+        const ds = shape.k !== "Tuple" && ts[0].k === "tuple" ? ts[0].els : ts;
         ints(ds);
         if (ds.length !== 1 && ds.length !== 2) return refuse("shape rank");
         return { ty: arr(el, ds.length), imm: kind };
