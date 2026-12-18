@@ -150,14 +150,12 @@ const fullTierPaths = [
   /^web\/share\//, /^web\/share-client\//, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/safe-(?:html|preview|markup)\.ts$/, /^web\/safe-svg(?:-values)?\.js$/,
   // (the account at the top right, which reads the share dialog's first check: the share dialog's suite, below)
   /^web\/workspace\/account\.ts$/,
-  // (the hosted service's sharing, remotes, log mirror, LTI tool, support Worker, sync server, site and files Worker, fund ledger,
-  // MS-RSL: their suites run only in web-sync's full-tier shards; and the mirror's format, which its Worker validates
-  // uploads with)
-  /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
+  // (the hosted service's sharing, remotes, LTI tool, support Worker, sync server, site and files Worker, fund ledger,
+  // MS-RSL: their suites run only in web-sync's full-tier shards)
+  /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
   /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
   // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
   /^web\/cloud\/(?:keys|fleet)\//,
-  /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // (the CoCalc session client: its tokens, re-auth, kill switch and file sync; the entry Worker and page that serve its
   // session page; and their suites)
   /^web\/cocalc\//, /^web\/cocalc-entry-worker\//, /^web\/cocalc-entry\.mts$/, /^web\/test-cocalc-[^/]*\.mjs$/,

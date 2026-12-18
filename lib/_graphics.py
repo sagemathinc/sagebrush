@@ -880,6 +880,9 @@ class Points(Primitive):
         if self._refresh is not None:
             self._refresh()
         o = self.options
+        if o.get("late") is not None:
+            # (colors read when drawn: scatter's alpha per point, from a buffer that may change before)
+            o = dict(o, **o["late"]())
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
             raise o["later"][0](*o["later"][1:])
@@ -888,7 +891,8 @@ class Points(Primitive):
         face, edge = _marker_colors(o, to_color(o.get("color"), "#1f77b4"))
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or face, o.get("alpha"),
-                        o.get("sizes"), edge or to_color(o.get("edgecolor")),
+                        o.get("sizes"), edge or (o["edgecolor"] if isinstance(o.get("edgecolor"), list)
+                                                 else to_color(o.get("edgecolor"))),
                         o.get("marker_edge_width", o.get("linewidth")), _line_stroke(o, edge))
 
     def describe(self):
@@ -901,7 +905,11 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
     ew = 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
-    plain = not many and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    if marker != "," and sizes is None and isinstance(r, (int, float)) and not math.isfinite(r):
+        return ""  # (markers of a NaN or infinite size: not drawn, as matplotlib draws none)
+    # (an edge color per point, scatter's edgecolors as a list: each marker drawn on its own, cycling them)
+    edges = edge if isinstance(edge, list) else None
+    plain = not many and edges is None and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
     pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -954,10 +962,13 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             if p is None:
                 continue
             rr = sizes[i] if sizes is not None else r
+            if marker != "," and isinstance(rr, (int, float)) and not math.isfinite(rr):
+                continue  # (a NaN or infinite size: not drawn)
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew, line_stroke))
+            e = (edges[i % len(edges)] if edges else None) if edges is not None else edge
+            out.append(_marker(marker, p[0], p[1], rr, c, e, ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
