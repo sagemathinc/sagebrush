@@ -79,6 +79,14 @@ const TEX = [
   //  the preview stopped on for it))
   ["par-blank-line", "\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);", [-0.2, -0.2, 114.01097, 57.10548]],
   ["par-written", "\\par\\draw (0,0) -- (1,1);\\par\\par", [-0.2, -0.2, 28.65274, 28.65274]],
+  // (#18035: \par or a blank line where the path reads its next operation: after a point, between operations, before
+  //  a node or the ;, after the options. pdflatex 3.1.11a's boxes)
+  ["par-in-path", "\\draw (0,0) \\par -- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-blank-line", "\\draw (0,0)\n\n-- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-between", "\\draw (0,0) -- (1,1) \\par -- (2,0) \\par\\par -- (2,2);", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["par-in-path-before-end", "\\draw (0,0) -- (1,1) \\par;", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-after-options", "\\draw[thick] \\par\\par (0,0) circle (1);", [-28.85274, -28.85274, 28.85274, 28.85274]],
+  ["par-in-path-before-node", "\\draw (0,0) rectangle (1,1) \\par node[above] {x};", [-0.2, -0.2, 34.42462, 39.62424]],
   // (Dec 18 2026: \useasboundingbox, and the option use as bounding box: its path, not drawn unless asked, joins the box
   //  as it stands and then fixes it: later paths, nodes and bounding boxes don't change it, until the end of the scope it
   //  was in (75 pictures of the scoreboard's TikZ cluster stopped on it))
@@ -191,7 +199,10 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 85, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 91, bad);
+  // (#18035: a \par inside an operation, after -- before its point, is TeX's error ("Cannot parse this coordinate"):
+  //  named, not drawn)
+  check("par-inside-operation-named", typeof named("\\draw (0,0) -- \\par (1,1);") === "string", named("\\draw (0,0) -- \\par (1,1);"));
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
   //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
   const painted = (src) => (draw(src).match(/<path /g) || []).length;

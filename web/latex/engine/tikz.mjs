@@ -663,6 +663,9 @@ class Picture {
     };
     while (i < toks.length) {
       const tk = toks[i];
+      // (\par, a blank line, where the path reads its next operation: skipped, as TikZ's own parser does (#18035).
+      //  Not inside an operation: after -- or controls TeX wants the point, and the preview names the path unread)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       const c = coordAt(i);
       if (c) { move(c[0], c[3]); settle(c[0], c[2]); i = c[1]; continue; }
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
