@@ -44,6 +44,7 @@ type __SbWalk<T, D extends unknown[], P extends unknown[] = []> = __SbOn<T, P> e
     | (T extends ReadonlyMap<infer K, infer V> ? __SbWalk<K, R, [T, ...P]> | __SbWalk<V, R, [T, ...P]> : never)
     | (T extends ReadonlySet<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends WeakMap<infer K, infer V> ? __SbWalk<K, R, [T, ...P]> | __SbWalk<V, R, [T, ...P]> : never)
+    | (T extends WeakSet<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends WeakRef<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends MapIterator<infer E> | SetIterator<infer E> | ArrayIterator<infer E> | IterableIterator<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
     | (T extends ReadableStream<infer E> | ReadableStreamDefaultReader<infer E> ? __SbWalk<E, R, [T, ...P]> : never)
