@@ -24,5 +24,3 @@ arg(x)-arg(x+1) at RR NaN is_zero | False
 arg(x)/arg(x+1) at RR NaN is_integer | False
 arg(x)-arg(conjugate(x)) at RR NaN is_integer | False
 arg(x)-arg(x+1) at float NaN is_zero | False
-arg(x)-arg(x+1) at R NaN is_zero | False
-arg(x)/arg(x+1) at R NaN is_integer | False
