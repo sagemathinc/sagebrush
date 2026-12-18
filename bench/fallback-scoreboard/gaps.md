@@ -2,6 +2,8 @@
 
 Ranked by impact on a notebook user. [Table](results/2026-12-17/table.md) · [Inputs](rows/python/) · [Native outputs](rows/python/ORACLE.json) · [Browser outputs](results/2026-12-17/python.json)
 
+Gaps to turning the fallback runtimes on by default (load failures, offline caching, size budget, classroom flows) are ranked separately in [gaps-default-on.md](gaps-default-on.md).
+
 Sagebrush ships Pyodide unmodified. The repeat downloads and oversized allocation error below document limits of that fallback configuration.
 
 ## 1. Writes can appear successful and then disappear
