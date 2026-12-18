@@ -3633,10 +3633,11 @@ def _mp_call_value(c, sr):
             # arg is 0 or pi in the field, factorial is gamma(x + 1) there)
             x = vals[0]
             if name == "arg" and x._special is not None:
-                # (Sage's symbolic arg of a RealField(p) special: arg(NaN) unevaluated, arg(-oo) pi in the field,
-                # arg(+oo) the exact 0)
+                # (Sage's symbolic arg of a RealField(p) special: arg(-oo) pi in the field, arg(+oo) the exact 0)
                 if x._special == "nan":
-                    raise unavailable
+                    # (its NaN, as before: an unevaluated arg(NaN) would cancel against arg(NaN + 1), which the
+                    # engine folds to the same term; Sage's printed arg(NaN) is a known difference, #18399)
+                    return _mp_s(x)
                 return _mp_s(x.parent().pi()) if x._special == "-inf" else "n0/1;"
             if x._special is not None or (name == "heaviside" and x == 0):
                 raise unavailable

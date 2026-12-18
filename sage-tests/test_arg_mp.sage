@@ -27,7 +27,9 @@ for name, f in [('arg(conjugate(x)) at RR(-2)', lambda: SR('arg(conjugate(x))').
                 ('arg(x)-arg(x+1) at RR NaN is_zero', lambda: SR('arg(x)-arg(x+1)').subs(x=RR('nan')).is_zero()),
                 ('arg(x)/arg(x+1) at RR NaN is_integer', lambda: SR('arg(x)/arg(x+1)').subs(x=RR('nan')).is_integer()),
                 ('arg(x)-arg(conjugate(x)) at RR NaN is_integer', lambda: SR('arg(x)-arg(conjugate(x))').subs(x=RR('nan')).is_integer()),
-                ('arg(x)-arg(x+1) at float NaN is_zero', lambda: SR('arg(x)-arg(x+1)').subs(x=float('nan')).is_zero())]:
+                ('arg(x)-arg(x+1) at float NaN is_zero', lambda: SR('arg(x)-arg(x+1)').subs(x=float('nan')).is_zero()),
+                ('arg(x)-arg(x+1) at R NaN is_zero', lambda: SR('arg(x)-arg(x+1)').subs(x=R('nan')).is_zero()),
+                ('arg(x)/arg(x+1) at R NaN is_integer', lambda: SR('arg(x)/arg(x+1)').subs(x=R('nan')).is_integer())]:
     try:
         print(name, '|', f())
     except Exception as ex:
