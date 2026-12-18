@@ -133,3 +133,17 @@ said("r2 None edges, all left out", lambda: rows(ax.scatter([0, 1], [0, 1], c=[n
                                                  .get_edgecolors()))
 said("r2 None edge read", lambda: ax.scatter([0, 1], [0, 1], c=[nan, 1], edgecolors=["b", None]))
 said("r2 pairs before alpha", lambda: ax.scatter([0, 1], [0, 1], c=["r", "b"], edgecolors=p, alpha=[-1, 1]))
+# TESTS HOLD #18607: a (name, number) pair as the edges of 2 points of a mapped scatter, a point left out: Matplotlib
+# reads it as one entry per point (the number a gray level), the left-out point's edge transparent; the first point
+# or the second, by a size or a width, under an alpha
+for label, kw in (("size, first", dict(s=[nan, 4], edgecolors=("red", .4))),
+                  ("width, first", dict(linewidths=[nan, 1], edgecolors=("red", .4))),
+                  ("size, first, k", dict(s=[nan, 4], edgecolors=("k", .5))),
+                  ("size, second", dict(s=[4, nan], edgecolors=("red", .4))),
+                  ("size, first, alpha", dict(s=[nan, 4], edgecolors=("red", .4), alpha=.5))):
+    def pair2(kw=kw):
+        fig, ax = plt.subplots()
+        m = ax.scatter([1, 2], [1, 2], c=[1, 5], **kw)
+        fig.canvas.draw()
+        return rows(m.get_edgecolors()), rows(m.get_facecolors())
+    said("pair edges of 2 points, %s" % label, pair2)

@@ -4402,7 +4402,9 @@ class Axes:
                     sz_m = _list(s) if s is not None and not isinstance(s, (int, float)) else None
                     out_m = _scatter_edges_out(list(zip(xs, ys)), sz_m, carr, lw_m, pnf)
                     if out_m.any():
-                        edgecolors = ["none" if o else v for v, o in zip(edgecolors, out_m.tolist())]
+                        # (a number among them a gray level, as the string array matplotlib makes of them reads it)
+                        edgecolors = ["none" if o else str(v) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                      else v for v, o in zip(edgecolors, out_m.tolist())]
                 # (a point left out stays in its place, at no position, so that every per-point sequence (sizes, colors,
                 # alphas, edge colors, widths) is read at the point's own index, as matplotlib masks it: the kept ones'
                 # indices, for the values the norm and colormap see, and the rows a write through the offsets redraws)
