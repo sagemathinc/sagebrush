@@ -187,6 +187,9 @@ def range_(sess, call, args):
         f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
             return f
+    # (a recursive = NULL after the first argument is dropped before range.default sees it, R 4.5.3:
+    # range(3:4, recursive = NULL) is 3 4; first, or alone, it is still the repeated argument; #18758)
+    args = [a for i, a in enumerate(args) if not (i > 0 and a[0] == "recursive" and a[1] is NULL)]
     if any(name == "recursive" for name, _ in args):
         # (range.default hands its values to c(..., recursive = TRUE), which a recursive = of its own repeats,
         # R 4.5.3: range(3:4, recursive = TRUE) is "repeated formal argument 'recursive'" in .rangeNum, whatever

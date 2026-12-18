@@ -10,3 +10,10 @@ range(3:4, recursive = TRUE)
 range(3:4, rec = TRUE)
 #-- range-factor-recursive-is-summary-factor
 range(factor("a"), recursive = TRUE)
+#-- range-recursive-null-after-the-first-is-dropped
+# (#18758: a recursive = NULL after the first argument is dropped before range.default sees it; first or alone,
+# or any other value, it is still the repeated argument)
+range(3:4, recursive = NULL); range(3:4, recursive = c()); x <- NULL; range(3:4, recursive = x); range("b", recursive = NULL)
+f <- function(e) tryCatch(e, error = function(c) cat(conditionMessage(c), "\n"))
+f(range(recursive = NULL)); f(range(recursive = NULL, 3:4)); f(range(3:4, recursive = list())); f(range(3:4, recursive = logical(0)))
+range(factor("a"), recursive = NULL)

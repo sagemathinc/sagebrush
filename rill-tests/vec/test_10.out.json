@@ -17,6 +17,12 @@
    "status": 1,
    "stderr": "Error in Summary.factor(1L, recursive = TRUE, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "range-recursive-null-after-the-first-is-dropped",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, recursive = NULL, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": "[1] 3 4\n[1] 3 4\n[1] 3 4\n[1] \"b\" \"b\"\nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \nrepeated formal argument 'recursive' \n"
   }
  ],
  "file": "rill-tests/vec/test_10.R",
