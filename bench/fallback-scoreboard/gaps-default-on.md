@@ -1,9 +1,11 @@
 # Fallback runtimes: what turning them on by default needs · 2026-12-18
 
 This audit asks one question: what has to change before the `?fallback-runtimes` gate can be removed, so that the
-notebook and board language menus offer "Python (CPython)", "R (GNU R)" and "MATLAB (GNU Octave)" to everyone.
-Parity of the runtimes themselves (file I/O, error types, rich display) is ranked in [gaps.md](gaps.md); this file
-covers everything around them.
+notebook and board language menus offer the fallback runtimes to everyone. It covers the two runtimes implemented on
+master, "Python (CPython)" and "R (GNU R)". GNU Octave ("MATLAB (GNU Octave)") is not yet integrated at the cited
+master, so its integration is a separate prerequisite, outside this audit. Parity of the runtimes themselves (file
+I/O, error types, rich display) is ranked separately in the CPython scoreboard's parity list (`gaps.md`, which lands
+with the scoreboard and is not yet on master); this file covers everything around them.
 
 **Given** (decisions, not re-opened here): the runtimes stay *explicit*. A person chooses one in the menu, and nothing
 switches to one by itself. Runtimes are pinned and hash-checked. Wrong-but-silent output is never acceptable.
@@ -22,16 +24,16 @@ Code references are to master at `5b7d6fe3` (2026-12-18).
 
 | # | Gap | Who hits it | Impact | Owner | Effort |
 |---|---|---|---|---|---|
-| 1 | No offline use: the runtimes always come from third-party CDNs and the service worker never keeps them | Anyone offline, on a train or in a lab with a flaky network, after having used the runtime before | Cells fail on a repeat visit that worked yesterday | offline + runtimes | L |
+| 1 | No offline use: the runtimes always come from third-party CDNs, and nothing the service worker keeps reaches the sandboxed runtime frame | Anyone offline, on a train or in a lab with a flaky network, after having used the runtime before | Cells fail on a repeat visit that worked yesterday | offline + runtimes | L |
 | 2 | Blocked CDN gives a raw error and no way forward | Schools and companies that filter `cdn.jsdelivr.net` or `webr.r-wasm.org` | Every cell fails with a URL and an HTTP or network error | runtimes | M (after #1: S) |
-| 3 | A failed load sticks until a restart or reload, and the message doesn't say so | Anyone whose first load hit a transient network error | Every later run repeats "couldn't start" | runtimes | S |
-| 4 | A stalled download waits forever | Slow or filtering networks that accept the connection and never finish | The cell shows "loading …" indefinitely, with no time-out and no progress | runtimes | S |
+| 3 | A failed load sticks until an interrupt (`i i`), a restart or a reload, and the message doesn't say so | Anyone whose first load hit a transient network error | Every later run repeats "couldn't start"; the toolbar Stop button that would clear it is hidden while idle | runtimes | S |
+| 4 | A stalled download waits forever | Slow or filtering networks that accept the connection and never finish | The cell's timer keeps counting ("running… 0.3 s" and up) with no time-out, and nothing says a download is stuck | runtimes | S |
 | 5 | Out-of-memory isn't recognised | Large arrays or data frames, small devices (phones, Chromebooks) | The runtime dies or raises a non-`MemoryError` error; no message says what happened or what to do | runtimes | M |
-| 6 | Two "Python"s and two "R"s in one menu with no guidance | Every new user, especially students | People pick the wrong one, then hit missing features or slow loads | product (naming) + runtimes (UI) | S to M |
+| 6 | The notebook menu shows two "Python"s and two "R"s with no guidance before choosing | Every new user, especially students | People pick the wrong one, then hit missing features or slow loads | product (naming) + runtimes (UI) | S to M |
 | 7 | The desktop and mobile apps don't ship the runtimes | App users | Once on by default, the menu would offer languages whose cells fail "available on the website only" | runtimes + apps | S (hide) / L (ship) |
-| 8 | Embedded use (LMS / LTI iframe) is probably not cross-origin isolated | Courses that embed notebooks in an LMS | Stop can't interrupt CPython and R falls back to a much slower channel (unmeasured) | classroom (measure) + runtimes | M |
-| 9 | Downloads are outside the size budget | Everyone on metered or slow connections | Unbudgeted cold cost: about 6.5 MB for CPython before any package, more for packages, R and Octave | offline | S to M |
-| 10 | Loading isn't announced to assistive technology | Screen-reader users | The only progress is the text "loading …" in each waiting cell's time slot, not announced | runtimes | S |
+| 8 | Embedded use (LMS / LTI iframe): the runtime frame refuses to load under another site | Courses that embed notebooks in an LMS | The runtime never starts ("couldn't start: its page didn't answer"); once that is fixed, Stop and R's start time may still suffer without cross-origin isolation | runtimes + classroom (measure) | M |
+| 9 | Downloads are outside the size budget | Everyone on metered or slow connections | Unbudgeted cold cost: about 6.5 MB for CPython before any package (pending on master), more for packages and R | offline | S to M |
+| 10 | Loading isn't announced to assistive technology | Screen-reader users | Download progress isn't announced: the cell's time slot shows a loading label or a running timer, and neither is a live region | runtimes | S |
 | 11 | Classroom handouts and grading are unverified with a fallback mode | Instructors and students | Unknown: a handout saved in CPython mode should reopen in it, but the read-only share viewer and any autograding path haven't been checked | classroom | M |
 
 ### 1. No offline use
@@ -39,13 +41,20 @@ Code references are to master at `5b7d6fe3` (2026-12-18).
 The frame fetches each runtime from its CDN at a pinned version (`web/fallback/index.html`, `PIN`;
 `web/csp-policy.mts` `FALLBACK_SOURCES`). The service worker handles same-origin requests only
 (`web/sw.js`: `if (url.origin !== scope.origin) return;`), and the frame is an opaque origin, so nothing of a runtime
-is ever kept for offline use. The scoreboard already measures a repeat visit re-downloading about 6.5 MB
-([gaps.md](gaps.md) §4). Offline, the first cell fails.
+is ever kept for offline use. The CPython scoreboard measures a repeat visit re-downloading about 6.5 MB (pending
+on master, with the scoreboard). Offline, the first cell fails.
 
-*Fix:* the Dec 13 decision, self-hosting under `/vendor/<runtime>/<version>/`, each file checked at build time. The
-runtime files then become same-origin and can go into the service worker's cache. They should be cached on demand,
-once a person chooses the language, not in the shell, so people who never use them don't pay for them. This also
-closes the gap of runtime files fetched without a hash: every file is then checked.
+Self-hosting alone does not fix this. The runtime frame is sandboxed without `allow-same-origin`, so its requests
+are not served by the page's service worker: with a self-hosted file in the cache and the network returning 503, the
+page and an ordinary iframe get the cached copy (200), while the sandboxed frame reaches the network and gets the 503.
+The frame page itself has the same problem.
+
+*Fix:* self-host under `/vendor/<runtime>/<version>/` (the Dec 13 decision), each file checked at build time, which
+also closes the gap of runtime files fetched without a hash. *And* add a delivery path that crosses the sandbox
+boundary: the page, which the service worker does serve, reads the frame page and the runtime files from its cache and
+hands their bytes to the frame (the frame already imports its entry module from checked bytes through a `blob:` URL),
+or an equivalent mechanism chosen by the runtimes and offline owners. Cache the files on demand, once a person chooses
+the language, not in the shell, so people who never use them don't pay for them.
 
 ### 2. Blocked CDN
 
@@ -61,10 +70,11 @@ most of this case, since the files then come from the same host as the page.
 ### 3. A failed load sticks
 
 Once a frame has failed, `f.failed` is set and every later run prints the same failure (`fallback-kernel.js`,
-`run`). Stop doesn't clear it: `interrupt()` only acts on frames that have runs, and a failed frame has none. Only
-a kernel restart (`restart()`: the notebook's restart command, a history recompute, an evicted interpreter) or a page
-reload drops the frame. A transient network error therefore looks permanent, and nothing tells the person that a
-restart retries.
+`run`). Running a cell again reuses the failed frame. What clears it: the notebook's interrupt (`i i` in command
+mode), which restarts the idle interpreter underneath and drops the fallback frame; a kernel restart (`restart()`:
+the notebook's restart command, a history recompute, an evicted interpreter); or a page reload. The toolbar's Stop
+button, the obvious thing to try, is hidden while nothing runs. A transient network error therefore looks permanent,
+and nothing tells the person how to retry.
 
 *Fix:* on the next run after a failure, drop the failed frame and try again (at most once per run), or add a
 "Retry" action to the failure message.
@@ -72,29 +82,31 @@ restart retries.
 ### 4. A stalled download waits forever
 
 The kernel's only timer is `silentMs` (15 s), which waits for the frame page's *first* message. The first
-`loading` message clears it, and after that nothing limits how long the download may take. A connection that stays
-open without finishing leaves the cell at "loading …" indefinitely, and the text shows no progress (bytes or
-percentage).
+`loading` message clears it, and after that nothing limits how long the download may take. With a connection that
+stays open without finishing, a cell on a cold start switches to `running… 0.3 s` and keeps counting; after the
+language has been warmed up, the loading label may not appear at all. Either way nothing says that a download is
+stuck, and there is no progress (bytes or percentage).
 
 *Fix:* a per-stage time-out with a clear failure (which then feeds #3's retry), and progress in the loading text.
 
 ### 5. Out-of-memory
 
 Neither the frame nor the kernel recognises memory exhaustion. In the scoreboard, a too-large array raises
-`ValueError` where CPython raises `MemoryError` ([gaps.md](gaps.md) §5). When the WebAssembly heap can't grow, the
+`ValueError` where CPython raises `MemoryError` (pending on master, with the scoreboard). When the WebAssembly heap can't grow, the
 runtime may abort or the tab may crash, and nothing says that memory was the cause. Phones and low-end
 Chromebooks reach this limit far sooner than a desktop.
 
 *Fix:* catch WebAssembly allocation failures and runtime aborts in the frame and report *"ran out of memory in this
-browser tab"*. Restart the runtime cleanly afterwards, as a Stop that times out does, and mark outputs stale. Measure the practical
-limits on a phone and a Chromebook and state them in the docs.
+browser tab"*. Restart the runtime cleanly afterwards, as a Stop that times out
+does, and mark outputs stale. Measure the practical limits on a phone and a Chromebook and state them in the docs.
 
 ### 6. Naming and choosing
 
-The menu would show "Python" next to "Python (CPython)" and "R" next to "R (GNU R)". The long titles
-(`FALLBACK_TITLES`) explain the difference, but only on hover and only after a choice is made. A student told to
-"use Python" has no way to know which one, and nothing explains the cost of choosing CPython: the download, a slower
-first run, and the gaps in [gaps.md](gaps.md).
+The two menus differ. The notebook's language menu would show "Python" next to "Python (CPython)" and "R" next to
+"R (GNU R)", and its long titles (`FALLBACK_TITLES`) appear as the select's tooltip only for the language already
+chosen. The board's language buttons already carry explanatory tooltips on the unselected CPython and GNU R buttons,
+and the board has no separate native R option. In the notebook, a student told to "use Python" has no way to know
+which one, and nothing explains the cost of choosing CPython: the download, a slower first run, and the parity gaps.
 
 *Fix (needs a product ruling on the wording):* group the fallback languages under a visible separator such as
 "Standard runtimes (downloaded when chosen)", with a one-line description. Show a one-time note when one is first
@@ -112,29 +124,35 @@ fallback mode would then still need its existing failure message, reworded for t
 
 ### 8. Embedded use
 
-Pyodide's Stop uses a shared-memory interrupt buffer, and webR's fast channel needs `SharedArrayBuffer`. Both need
-the frame to be cross-origin isolated (`web/fallback/index.html`: `self.crossOriginIsolated`, `ChannelType`).
-When Sagebrush runs inside another site's iframe, as an LMS launch typically does, the embedding page is usually not
-isolated. In that case Stop may be unable to interrupt CPython, and R falls back to its PostMessage channel, which the
-code comment says takes "a minute and more" to start. This has not been measured in an embedded launch.
+The first problem comes before any channel choice. The frame's response policy has `frame-ancestors 'self'`
+(`web/csp-policy.mts`, the fallback policy). Under a cross-origin ancestor, as in an LMS launch, Chromium refuses to
+load the frame, and the notebook reports "couldn't start: its page didn't answer". So in an embedded launch neither
+runtime starts at all.
 
-*Next step (classroom):* run both runtimes inside the LTI launch path. Record whether the frame is isolated, Stop's
-latency, and R's start time; then decide with the runtimes owner.
+Once the frame can load there, a second problem is likely. Pyodide's Stop uses a shared-memory interrupt buffer, and
+webR's fast channel needs `SharedArrayBuffer`; both need the frame to be cross-origin isolated
+(`web/fallback/index.html`: `self.crossOriginIsolated`, `ChannelType`). An embedding LMS page is usually not isolated,
+so Stop may be unable to interrupt CPython, and R would fall back to its PostMessage channel, which the code comment
+says takes "a minute and more" to start. This part has not been measured.
+
+*Fix and next step:* the runtimes owner decides which ancestors the frame may load under, for the LTI launch path.
+Then classroom runs both runtimes inside that path and records whether the frame is isolated, Stop's latency and R's
+start time.
 
 ### 9. Size budget
 
 `size-budget.json` has no entry for the fallback frame or the runtime downloads, because they come from CDNs. Measured
-cold cost for CPython is about 6.5 MB before any package ([gaps.md](gaps.md) §4); packages such as numpy and pandas
-add more, and R and Octave have not been measured here.
+cold cost for CPython is about 6.5 MB before any package (pending on master, with the scoreboard); packages such as
+numpy and pandas add more, and R has not been measured here.
 
 *Fix:* once the files are vendored (#1), budget them as their own lazy group, outside the shell and loaded on demand.
-That way the gate catches a version bump that doubles the download. Record the cold sizes of all three runtimes next
-to the scoreboard's timings.
+That way the gate catches a version bump that doubles the download. Record the cold sizes of both runtimes, and of Octave once it is
+integrated, next to the scoreboard's timings.
 
 ### 10. Accessibility
 
-Loading shows as `loading <runtime>…` in each queued cell's time element (`web/notebook/notebook.js`,
-`k.on("loading")`), which isn't a live region. The page's polite `#announce` region exists but isn't used for
+Loading shows in each waiting cell's time element (`web/notebook/notebook.js`, `k.on("loading")`): a
+`loading <runtime>…` label, or a `running… N s` timer (see #4). That element isn't a live region. The page's polite `#announce` region exists but isn't used for
 loading, ready or failure. A screen-reader user hears nothing during a download that can take several seconds or
 more.
 
