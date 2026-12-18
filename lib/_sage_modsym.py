@@ -1233,7 +1233,9 @@ class _ModularSymbolsSubspace:
         # (T stays pinned in the cache while it is used; the basis is live)
         with sp.work("T_%d on a subspace of dimension %d of %r" % (n, len(self._B), self._A),
                      pin=(n,), live=[sum(ms._row_bytes(r) for r in self._B)]):
-            return _qq_matrix(ms._restrict(self._B, T))
+            M = _qq_matrix(ms._restrict(self._B, T))
+        M.set_immutable()
+        return M
 
     def hecke_polynomial(self, n, var="x"):
         """The characteristic polynomial of T_n on the subspace."""
@@ -1510,11 +1512,23 @@ class ModularSymbolsMethods:
             [ 3  2 -2]
             [ 0 -2  0]
             [ 0 -2  0]
+
+        As in Sage, the matrix is immutable::
+
+            sage: H = ModularSymbols(11, 2).hecke_matrix(2)
+            sage: H.is_immutable(), hash(H) == hash(ModularSymbols(11, 2).hecke_matrix(2))
+            (True, True)
+            sage: H[0, 0] = 5
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
         """
         n = int(n)
         if n <= 0:
             raise IndexError("n must be positive.")
-        return _qq_matrix(self._exact().hecke_matrix(n))
+        M = _qq_matrix(self._exact().hecke_matrix(n))
+        M.set_immutable()
+        return M
 
     def basis(self):
         """The basis, as Sage's: Manin symbols.
