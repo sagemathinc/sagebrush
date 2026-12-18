@@ -148,6 +148,8 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  64,259 above), + 64)
 // (177,310 / 64,661: Dec 17 2026, PR #15106 (reactive notebooks numbered by position) merged with master 0aa95005 after
 //  #10220 above: 177,246 / 64,597 measured by CI on the shipped build (checks job 154117439703), + 64)
+// (177,404 / 64,703: Dec 18 2026, #18185 (the LaTeX editor on the CLI's notebook page: its URLs on that page's own
+//  path, web/latex/boot.ts): 177,340 / 64,639 measured by CI on the shipped build (checks job 155015524242), + 64)
 // (178,291 / 65,276: Dec 7 2026, how unsupported things fail (William): the source's own marks and gutter for a missing
 //  or unsupported package and an undefined control sequence in the page module (diags.ts, the editor), their messages
 //  in the tools chunk: 178,227 / 65,212 measured on the shipped build of its merge with master 99e5fdfd (after R0; +4,330 /
@@ -169,7 +171,10 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // (181,877 / 66,520: Dec 18 2026, #5837 merged with master after #15106: CI measured 181,696 / 66,400 at 1e1fef6d
 //  (checks job 154816909900), plus #15106's own +117 / +56 in sagebrush-agent-run.js (a file #5837 doesn't touch, so
 //  the sums add): 181,813 / 66,456, + 64)
-const AGG_RAW = 181877, AGG_GZIP = 66520;
+// (181,994 / 66,574: Dec 18 2026, #5837 merged with master after #18185: CI measured 181,836 / 66,468 at 5154989d
+//  (run 50371861434), plus #18185's own +94 / +42 (177,246 / 64,597 to 177,340 / 64,639 on master, in files #5837
+//  doesn't touch): 181,930 / 66,510, + 64; to be confirmed by CI at this merge)
+const AGG_RAW = 181994, AGG_GZIP = 66574;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

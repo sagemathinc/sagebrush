@@ -33,6 +33,11 @@ export function texSandboxFor<K, W, A>(o: { runner: boolean; desktop: boolean },
 const PAGE = "/sagebrush-latex.js";
 const g: any = globalThis;
 const isTex = (e: Entry) => /\.tex$/i.test(e.path);
+// (the editor's address for a .tex: the notebook page's /?tex=<fid>; on the CLI's page (sagebrush notebook,
+//  window.__SAGEBRUSH_LOCAL__), whose server serves the notebook page at /nb/<file>/ and a listing at /, this page's own
+//  path, #18145)
+const pageAt = () => (g.__SAGEBRUSH_LOCAL__ ? location.pathname : "/");
+const texUrl = (fid: string) => pageAt() + "?tex=" + fid;
 // (to another page once the editor's edit is written: page.ts's leaveThen, once the editor is up)
 const leave = (url: string) => (g.__sbLeaveTo ? void g.__sbLeaveTo(url) : (g.__sbTexLeave ?? ((go: () => void) => go()))(() => location.assign(url)));
 /** New ▸ LaTeX document in `folder`: "Untitled.tex" (or "Untitled (2).tex", ...) there, opened in the editor. */
@@ -42,7 +47,7 @@ export const texNew = (ws: Workspace, folder = "/") => import(PAGE).then((x) => 
  * at mount (its host's `fileMenu`). `print`: the editor's own Print or save as PDF; `close`: the menu closed. */
 function texFileMenu(ws: Workspace, menu: HTMLElement, o: { print(): void; close(): void; fid: string; text?(): string | null; save?(): Promise<void>; share?: TexShare | null }) {
   const go = (e: Entry, how: "here" | "tab" = "here") => {
-    const url = e.kind === "board" ? "/board/?doc=local:" + e.ref : e.kind === "notebook" ? "/?nb=" + encodeURIComponent(e.ref!) : isTex(e) && e.fid ? "/?tex=" + e.fid : null;
+    const url = e.kind === "board" ? "/board/?doc=local:" + e.ref : e.kind === "notebook" ? pageAt() + "?nb=" + encodeURIComponent(e.ref!) : isTex(e) && e.fid ? texUrl(e.fid) : null;
     if (url) how === "tab" ? open(url, "_blank", "noopener") : leave(url);
   };
   const top = async (base: string, ext: string) => { const at = new Set((await ws.list("/")).map((e) => e.path)); const p = freePath("/", base, ext, (x) => at.has(x)); if (!p) throw new Error("no free name"); return p; };
@@ -112,7 +117,7 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   g.__sbTex = (e: Entry, tab?: boolean) => {
     // (a fid is hex: nothing to encode)
     if (!isTex(e) || !e.fid) return false;
-    const url = "/?tex=" + e.fid;
+    const url = texUrl(e.fid);
     // (in this tab by the page's way out: the notebook's save, the disk in the app, index.html leaveTo)
     if (tab) open(url, "_blank", "noopener");
     else if (g.__sbLeaveTo) void g.__sbLeaveTo(url);
@@ -147,5 +152,5 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
  * way (web/notebook/selftest-latex.js). In the desktop app (`desktop`): no Agent, as on its notebook page; Run runs in
  * the app's engine (`sandbox`, index.html texSandbox), and only without one says why it doesn't (`app`). */
 export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false, noAgent = false) {
-  await (await import(PAGE)).mount(root, { ws, fid, back: () => leave("/"), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
+  await (await import(PAGE)).mount(root, { ws, fid, back: () => leave(pageAt()), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
 }
