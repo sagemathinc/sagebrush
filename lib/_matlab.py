@@ -2407,7 +2407,9 @@ def fn(name, top=False, imports=None, cls=None, pv=None):
     script can run (it sees the workspace); imports: the import list of the code naming it (a
     function's or a script's, src/matlab.ts), else at the top level the workspace's; pv: the private folder the
     code naming it sees (the one beside its file), whose name.m comes after the imports and before class methods,
-    the current folder and the path, as MATLAB's function precedence order puts private functions"""
+    the current folder and the path, as MATLAB's function precedence order puts private functions. top is True for
+    the workspace's code, whose imports are the workspace's (import statements run there), and 2 for a script file's,
+    whose own imports the translator passes, never the caller's (src/matlab.ts topLit, #18654)"""
     if pv is not None:
         # (code beside a private folder: an import first, then the folder's function, before the workspace's
         # functions, which are another file's local functions, file-scoped in MATLAB, Codex round 1 on #18631)
@@ -2418,7 +2420,7 @@ def fn(name, top=False, imports=None, cls=None, pv=None):
     v = ws.get(name)
     if type(v) is Function:
         return v
-    if imports is None and top and _base_imports:
+    if imports is None and top is True and _base_imports:
         imports = _base_imports
     if imports:
         host = _path_files()
@@ -2474,7 +2476,7 @@ def _own_private(pv, name):
 def _imported_or_private(name, top, imports, pv):
     """for code beside a private folder: the function its imports give the name (an explicit ns.name, then ns.*),
     else the private folder's, else None, in MATLAB's function precedence order"""
-    if imports is None and top and _base_imports:
+    if imports is None and top is True and _base_imports:
         imports = _base_imports
     if imports:
         host = _path_files()

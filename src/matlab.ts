@@ -1327,6 +1327,10 @@ class Emitter {
   privFile: string | null = null;
   // (the program's own file, whose top-level imports are the workspace's at run time (_m._base_imports))
   ownTop = false;
+  // (a top-level lookup's top argument: True, or 2 in a script file the program calls, which is top-level code (a
+  // script it names may run) whose imports are its own, its statements' import list, never the workspace's, the
+  // caller's (_m.fn: top is True), Codex narrow and TESTS review on #18631, #18654)
+  topLit = "True";
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
@@ -1939,7 +1943,7 @@ class Emitter {
     if (scope.fn) return found ?? `_m.fn(${JSON.stringify(name)}${imp}${this.pvArg()})`;
     const py = pyName(name);
     // (True: named at the top level, where a script found on the path can run)
-    return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || ", True"}${this.pvArg()})`})`;
+    return `(${py} if ${inWorkspace(py)} else ${found ?? `_m.fn(${JSON.stringify(name)}${imp || `, ${this.topLit}`}${this.pvArg()})`})`;
   }
 
   // -------- expressions
@@ -1981,7 +1985,7 @@ class Emitter {
           // again, as MATLAB's, so upper = 7; clear; upper('abc') works)
           if (this.mayClear && !scope.fn && !scope.anon && !scope.globals.has(e.name) && !this.isFn(e.name, scope)) {
             const py = pyName(e.name);
-            return `(${py} if ${inWorkspace(py)} else _m.val(_m.fn(${JSON.stringify(e.name)}, True${this.pvArg()})))`;
+            return `(${py} if ${inWorkspace(py)} else _m.val(_m.fn(${JSON.stringify(e.name)}, ${this.topLit}${this.pvArg()})))`;
           }
           return this.varRead(e.name, scope);
         }
@@ -2070,8 +2074,8 @@ class Emitter {
     if (e.k === "id" && this.clearable(e.name, scope)) {
       const py = pyName(e.name);
       if (this.clearRoot === "var") return py;
-      if (this.clearRoot === "fn") return `_m.fn(${JSON.stringify(e.name)}, True${this.pvArg()})`;
-      return `(${py} if ${inWorkspace(py)} else _m.fn(${JSON.stringify(e.name)}, True${this.pvArg()}))`;
+      if (this.clearRoot === "fn") return `_m.fn(${JSON.stringify(e.name)}, ${this.topLit}${this.pvArg()})`;
+      return `(${py} if ${inWorkspace(py)} else _m.fn(${JSON.stringify(e.name)}, ${this.topLit}${this.pvArg()}))`;
     }
     // (a chain on a name that is not a variable, a.b.c: each step dot-indexes the one before, so a namespace's
     // namespace, a.b, is indexed, not called)
@@ -2552,6 +2556,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
   const em = new Emitter(p.functions, name);
   em.mfile = JSON.stringify(path);
   if (priv) em.pv = privateOf(path);
+  em.topLit = "2";
   return ["#script", ...p.functions.map((f) => pyName(f.name))].join(" ") + "\n" + checkPython(em.scriptFile(stmts, src, name));
 }
 

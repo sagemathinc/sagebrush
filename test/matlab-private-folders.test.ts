@@ -162,11 +162,21 @@ test("a handle made in the program's script takes the script's imports before th
   assert.deepEqual(ok(files, "import pk.foo\nh = @foo;\ndisp([foo(1) h(1)])"), ["77    77"]);
 });
 
-test("a script the program calls has its own imports, never the caller's: its handles and anonymous functions get the private function (Codex narrow on #18631)", () => {
+test("a script the program calls has its own imports, never the caller's: its calls, handles and anonymous functions get the private function (Codex narrow and TESTS review on #18631)", () => {
   const files = {
     "+pk/foo.m": fnFile("foo", 77),
     "private/foo.m": fnFile("foo", 33),
-    "runner.m": "h = @foo; f = @(x) foo(x);\ndisp([h(1) f(1)])\n",
+    "runner.m": "h = @foo; f = @(x) foo(x);\ndisp([h(1) f(1) foo(1)])\n",
   };
-  assert.deepEqual(ok(files, "import pk.foo\nrunner\nh = @foo; f = @(x) foo(x); disp([h(1) f(1) foo(1)])"), ["33    33", "77    77    77"]);
+  assert.deepEqual(ok(files, "import pk.foo\nrunner\nh = @foo; f = @(x) foo(x); disp([h(1) f(1) foo(1)])"), ["33    33    33", "77    77    77"]);
+  // (and with import pk.*, the TESTS review's case)
+  assert.deepEqual(ok(files, "import pk.*\nrunner\ndisp(foo(1))"), ["33    33    33", "77"]);
+});
+
+test("a called script's imports are its own with no private folder too: the caller's import doesn't reach it, its own does (#18654)", () => {
+  const files = { "+pk/foo.m": fnFile("foo", 77), "runner.m": "disp(foo(1))\n", "runner2.m": "import pk.foo\ndisp(foo(1))\n" };
+  const r = run(files, "import pk.foo\nrunner");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Unrecognized function or variable 'foo'/);
+  assert.deepEqual(ok(files, "runner2\ndisp(exist('foo'))"), ["77", "0"]);
 });
