@@ -1822,6 +1822,31 @@
       "reason": "#15967: a digit-free string of date words refuses: pandas doesn't read a weekday name alone (Series(s, index=['2024-01-01', 'Monday']) gives [nan, nan]), but a weekday is a word of its parser and only the words measured to hold no time without a number (_pd_series._NEVER_ALONE) count as no time, so this is a refusal where pandas gives no match, never a silent miss"
     },
     {
+      "case": "align.str-target-day-first-time",
+      "message": "pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex round 3): pandas reads a day-first date with a time ('13/01/2024 12:00', as dateutil's fallback reads it; Series(s, index=['13/01/2024 12:00', '14/01/2024']) gives [7, 8]); Sagebrush's parser reads D/M/YYYY day first only without a time, and a date-like string (digits on both sides of a date or time separator) the parser fails on refuses whatever its words rather than match nothing"
+    },
+    {
+      "case": "align.str-target-day-first-dict",
+      "message": "pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex round 3): as align.str-target-day-first-time, from a dict of Timestamps: pandas finds 7 at '13/01/2024 12:00'; Sagebrush refuses rather than give NaN"
+    },
+    {
+      "case": "align.str-target-day-first-frame",
+      "message": "pandas: reading the time '13/01/2024 12:00' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex round 3): as align.str-target-day-first-time, a Series column of a DataFrame with dtype=float on the target reversed: pandas gives [8.0, 7.0]; Sagebrush refuses rather than give NaN"
+    },
+    {
+      "case": "align.str-target-date-like-word",
+      "message": "pandas: reading the time '2024-01-01 junk' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex round 3 ruling: a parser failure on a digit-bearing date-like string refuses, never NaN, whatever its letter runs): pandas reads no time in '2024-01-01 junk' and gives [1, nan]; Sagebrush refuses anyway, a safe false refusal, since its parser can't tell this date-like string from one pandas reads"
+    },
+    {
+      "case": "align.str-target-date-like-word-dict",
+      "message": "pandas: reading the time '2024-01-01 12:00 EST' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
+      "reason": "#15967 (Codex round 3 ruling): as align.str-target-date-like-word, from a dict: pandas reads no time in '2024-01-01 12:00 EST' (a timezone word it doesn't take here) and gives [nan, 1]; Sagebrush refuses rather than decide by the word"
+    },
+    {
       "case": "setting.layout-deep-copy",
       "message": "pandas.DataFrame.loc[...] = a Series across the columns of a frame derived from another (pandas' result depends on its internal block layout, which Sagebrush knows only for a frame as the constructor built it, then columns set by df[label] = value) is not in Sagebrush's pandas 0.x subset",
       "reason": "a deep copy of a frame with a column added, then .loc[:] = a Series across its columns: pandas' answer depends on its internal block layout (one block takes the Series as one row per position, several align it in each column), which Sagebrush proves only for a frame as the constructor built it, then columns set by df[label] = value; it raises before any write (the full layout model is backlog)"

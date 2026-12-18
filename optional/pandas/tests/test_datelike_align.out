@@ -19502,10 +19502,6 @@
 ([nan, nan], 'float64')
 == foreign-word/series-dict/'1 jan 2024 xyz'
 ([nan, nan], 'float64')
-== foreign-word/series-series/'2024-01-01 foo'
-([nan, nan], 'float64')
-== foreign-word/series-dict/'2024-01-01 foo'
-([nan, nan], 'float64')
 == foreign-word/series-series/'Jan 1 2024 EST'
 ([nan, nan], 'float64')
 == foreign-word/series-dict/'Jan 1 2024 EST'
@@ -19938,12 +19934,6 @@
 ([nan, nan], 'float64')
 == never-a-time/frame-dict-float/'item 2024'
 ([nan, nan], 'float64', 'str', ["'2024-01-01'", "'item 2024'"])
-== never-a-time/series-series/'2024-01-01 junk'
-([nan, nan], 'float64')
-== never-a-time/series-dict/'2024-01-01 junk'
-([nan, nan], 'float64')
-== never-a-time/frame-dict-float/'2024-01-01 junk'
-([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 junk'"])
 == never-a-time/series-series/'2024Q1 item'
 ([nan, nan], 'float64')
 == never-a-time/series-dict/'2024Q1 item'
@@ -20022,12 +20012,6 @@
 ([nan, nan], 'float64')
 == never-a-time/frame-dict-float/'1 day'
 ([nan, nan], 'float64', 'str', ["'2024-01-01'", "'1 day'"])
-== never-a-time/series-series/'2024-01-01 1 day'
-([nan, nan], 'float64')
-== never-a-time/series-dict/'2024-01-01 1 day'
-([nan, nan], 'float64')
-== never-a-time/frame-dict-float/'2024-01-01 1 day'
-([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 day'"])
 == never-a-time/series-series/'1 week'
 ([nan, nan], 'float64')
 == never-a-time/series-dict/'1 week'
@@ -20046,9 +20030,11 @@
 ([nan, nan], 'float64')
 == never-a-time/frame-dict-float/'2024 EST'
 ([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024 EST'"])
-== never-a-time/series-series/'2024-01-01 12:00 EST'
-([nan, nan], 'float64')
-== never-a-time/series-dict/'2024-01-01 12:00 EST'
-([nan, nan], 'float64')
+== never-a-time/frame-dict-float/'2024-01-01 foo'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 foo'"])
+== never-a-time/frame-dict-float/'2024-01-01 junk'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 junk'"])
+== never-a-time/frame-dict-float/'2024-01-01 1 day'
+([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 1 day'"])
 == never-a-time/frame-dict-float/'2024-01-01 12:00 EST'
 ([nan, nan], 'float64', 'str', ["'2024-01-01'", "'2024-01-01 12:00 EST'"])

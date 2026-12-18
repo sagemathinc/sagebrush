@@ -576,6 +576,17 @@ case("align.str-target-now", lambda: pd.Series(_on_time, index=["2024-01-01", "n
 case("align.str-target-month-alone", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan"]))
 case("align.str-target-month-year", lambda: pd.Series(_on_time, index=["January 2024"]))
 case("align.str-target-weekday", lambda: pd.Series(_on_time, index=["2024-01-01", "Monday"]))
+# (a date-like string, digits on both sides of a date or time separator, that the parser fails on refuses whatever
+# its words, #15967 Codex round 3: pandas reads day-first dates with a time, which Sagebrush doesn't yet)
+_day_first = pd.Series([7, 8], index=pd.DatetimeIndex(["2024-01-13 12:00", "2024-01-14 00:00"]))
+case("align.str-target-day-first-time", lambda: pd.Series(_day_first, index=["13/01/2024 12:00", "14/01/2024"]))
+case("align.str-target-day-first-dict",
+     lambda: pd.Series(dict(zip(_day_first.index, [7, 8])), index=["13/01/2024 12:00", "2024-01-14"]))
+case("align.str-target-day-first-frame",
+     lambda: pd.DataFrame({"x": _day_first}, index=["14/01/2024", "13/01/2024 12:00"], dtype=float))
+case("align.str-target-date-like-word", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 junk"]))
+case("align.str-target-date-like-word-dict",
+     lambda: pd.Series({pd.Timestamp("2024-01-01"): 1}, index=["2024-01-01 12:00 EST", "2024-01-01"]))
 
 
 def _hold_strings():

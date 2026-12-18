@@ -323,7 +323,7 @@ def equal_day_grid():
         case("dates-on-times/series-series%s" % sfx,
              lambda f=f: series_of(pd.Series(pd.Series([1.5, 7], index=dates), index=two, dtype=f)))
     on_time = pd.Series([1], index=pd.DatetimeIndex(["2024-01-01"]))
-    for st in ["junk1", "item", "noon", "tomorrow", "1 jan 2024 xyz", "2024-01-01 foo", "Jan 1 2024 EST", "NaT ", " nat"]:
+    for st in ["junk1", "item", "noon", "tomorrow", "1 jan 2024 xyz", "Jan 1 2024 EST", "NaT ", " nat"]:
         case("foreign-word/series-series/%r" % st, lambda st=st: out(pd.Series(on_time, index=["2024-01-01", st])))
         case("foreign-word/series-dict/%r" % st,
              lambda st=st: out(pd.Series({pd.Timestamp("2024-01-01"): 1}, index=["2024-01-01", st])))
@@ -353,12 +353,18 @@ def parser_words_grid():
              lambda st=st: out(pd.Series({pd.Timestamp("2024-01-01"): 7}, index=["item1", st, "2024-01-01"])))
         case("parser-word/frame-series-float/%r-x1" % st,
              lambda st=st: frame_of(pd.DataFrame({"x": on_time}, index=["2024-01-01", st, "x1"], dtype=float)))
-    for st in ["item1", "junk", "junk1", "x1", "x", "a", "pm", "hour", "Q", "v2", "abc", "item 2024", "2024-01-01 junk", "2024Q1 item",
+    for st in ["item1", "junk", "junk1", "x1", "x", "a", "pm", "hour", "Q", "v2", "abc", "item 2024", "2024Q1 item",
                "12 a.m. junk", "1hour x", "Jan 1 2024 foo", "None", "null", "NA", "Nan", "tomorrow", "yesterday", "noon",
-               "midnight", "1 day", "2024-01-01 1 day", "1 week", "1 year", "2024 EST", "2024-01-01 12:00 EST"]:
+               "midnight", "1 day", "1 week", "1 year", "2024 EST"]:
         case("never-a-time/series-series/%r" % st, lambda st=st: out(pd.Series(on_time, index=["2024-01-01", st])))
         case("never-a-time/series-dict/%r" % st,
              lambda st=st: out(pd.Series({pd.Timestamp("2024-01-01"): 7}, index=[st, "2024-01-01"])))
+        case("never-a-time/frame-dict-float/%r" % st,
+             lambda st=st: frame_of(pd.DataFrame({"x": {pd.Timestamp("2024-01-01"): 7}}, index=["2024-01-01", st],
+                                                 dtype=float)))
+    # (a date-like string with such a word: the constructors from a Series or dict refuse (test_unsupported's
+    # align.str-target-date-like-word, #15967 Codex round 3), a frame's dict column finds no time either)
+    for st in ["2024-01-01 foo", "2024-01-01 junk", "2024-01-01 1 day", "2024-01-01 12:00 EST"]:
         case("never-a-time/frame-dict-float/%r" % st,
              lambda st=st: frame_of(pd.DataFrame({"x": {pd.Timestamp("2024-01-01"): 7}}, index=["2024-01-01", st],
                                                  dtype=float)))

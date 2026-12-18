@@ -121,7 +121,8 @@ def _string_us(v):
     its microseconds, NAT_INT for one of pandas' NaT strings, or None
     when it isn't a time (blank, a padded NaT string, a date or time out
     of range, or one the parser rejects that holds a word no string pandas
-    reads holds, _never_a_time; a D/M/YYYY whose day can't be a month is
+    reads holds, _never_a_time, and has no digits on both sides of a date
+    or time separator; a D/M/YYYY whose day can't be a month is
     read day first, a YYYY/MM/DD as ISO).  Any other string Sagebrush
     doesn't read ("Jan 1 2024", "2024-01", "2024Q1", "12 a.m.", "1hour",
     "today") is its NotImplementedError: pandas may read it, and counting
@@ -140,16 +141,21 @@ def _string_us(v):
     if m:
         # (YYYY/MM/DD, which pandas reads, as ISO)
         v = "%s-%02d-%02d" % (m.group(1), int(m.group(2)), int(m.group(3)))
+    # (a date-like string, digits on both sides of a date or time separator, that the parser fails on refuses
+    # whatever its words: pandas reads shapes Sagebrush doesn't, '13/01/2024 12:00' day first say, and counting it
+    # as no time would silently match nothing; #15967 Codex round 3)
+    dated = re.search(r"\d\s*[/\-:.]\s*\d", v) is not None
     try:
         us = _label_us(v)
     except NotImplementedError:
-        if _never_a_time(v):
+        if _never_a_time(v) and not dated:
             return None
         raise
     except (TypeError, ValueError):
-        # (a string of a shape Sagebrush reads with a field out of range is no time to pandas either; one with no
-        # digit, which pandas may read ("Jan", "now", "today"), is no time only with a word in _NEVER or _NEVER_ALONE)
-        if re.search(r"\d", v) is None and not _never_a_time(v, _NEVER_ALONE):
+        # (a string the parser fails on is no time only with a word in _NEVER ('item1', 'x1'), or with no digit
+        # ("Jan", "now" and "today" pandas reads) one in _NEVER or _NEVER_ALONE, and never when date-like)
+        digit = re.search(r"\d", v) is not None
+        if dated or not _never_a_time(v, _NEVER if digit else _NEVER_ALONE):
             raise _subset("reading the time %r (only ISO dates and times, M/D/YYYY and YYYYMMDD are read)" % v[:60])
         return None
     # (a NaT string other than pandas' own, " NaT" say: not a time)
