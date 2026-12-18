@@ -21,6 +21,16 @@ RDF(-oo) | 3.141592653589793 | -
 2 | 0 | exact integer
 -2 | pi | -
 1/2 | 0 | exact integer
+zero RDF(-0.0) | -0.0 | True | (-0+0j)
+zero RDF(0.0) | 0.0 | True | 0j
+zero CDF(0.0, 0.0) | 0.0 | True | 0j
+zero CDF(0.0, -0.0) | 0.0 | True | -0j
+zero CDF(-0.0, 0.0) | 0.0 | True | (-0+0j)
+zero CDF(-0.0, -0.0) | 0.0 | True | (-0-0j)
+zero CC(0.0, 0.0) | 0.000000000000000 | True | 0j
+zero CC(0.0, -0.0) | 0.000000000000000 | True | -0j
+zero CC(-0.0, 0.0) | 3.14159265358979 | False | (3.141592653589793+0j)
+zero CC(-0.0, -0.0) | -3.14159265358979 | False | (-3.141592653589793+0j)
 SR arg(2.5) | 0
 SR arg(-2.5) | 3.14159265358979
 product | 0
