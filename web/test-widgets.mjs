@@ -139,34 +139,63 @@ Image(data=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
     await move(7);
     const fortyNine = await result(), color = await ev(`${cell}.querySelector('.colorpick input[type=text]')?.value`);
     ok(nine === "9" && fortyNine === "49" && color === "#00ff00", "CPython 1: interact return and ColorPicker: " + J([nine, fortyNine, color]));
-    // ipywidgets 8.1.8: each event reaches Python even when the first is still queued behind another cell.
-    const queueCells = [
-      "clicks, moves = [], []\nb = w.Button()\nb.on_click(lambda _: clicks.append(1))\ns = w.IntSlider()\ns.observe(lambda c: moves.append(c['new']), names='value')\ndisplay(b, s)",
-      "import time\nprint('busy', flush=True)\ntime.sleep(1.5)",
-      "print(clicks)\nprint(moves)",
-    ];
-    await ev(`(async () => {
-      const nb = sagebrush.notebook;
-      nb.load({ mode: "cpython", cells: ${J(queueCells.map((code, i) => ({ id: "q" + i, code })))} });
-      await nb.run(nb.cells()[0]);
-      void nb.run(nb.cells()[1]);
-    })()`);
-    await until("sagebrush.notebook.cells()[1].out.textContent.includes('busy') && sagebrush.notebook.cells()[1].el.classList.contains('running')");
-    await ev(`(() => {
-      const button = ${cell}.querySelector('.interact button:not(.play)');
+    // ipywidgets 8.1.8: callbacks see the values at their place in the page's event order.
+    const duringSleep = async (setup, read, actions) => {
+      const codes = [setup, "import time\nprint('busy', flush=True)\ntime.sleep(1.5)", read];
+      await ev(`(async () => {
+        const nb = sagebrush.notebook;
+        nb.load({ mode: "cpython", cells: ${J(codes.map((code, i) => ({ id: "q" + i, code })))} });
+        await nb.run(nb.cells()[0]);
+        void nb.run(nb.cells()[1]);
+      })()`);
+      await until("sagebrush.notebook.cells()[1].out.textContent.includes('busy') && sagebrush.notebook.cells()[1].el.classList.contains('running')");
+      await actions();
+      await until("[...sagebrush.notebook.interacts.values()].every(it => !it.busy)");
+      return ev(`(async () => {
+        const nb = sagebrush.notebook, reader = nb.cells()[2];
+        await nb.run(reader);
+        return reader.out.textContent.trim();
+      })()`);
+    };
+    const inputs = (values) => ev(`(() => {
       const slider = ${cell}.querySelector('input[type=range]');
-      button.click();
-      button.click();
-      for (const value of [4, 7]) { slider.value = value; slider.dispatchEvent(new Event('input')); }
+      for (const value of ${J(values)}) { slider.value = value; slider.dispatchEvent(new Event('input')); }
     })()`);
-    await until("[...sagebrush.notebook.interacts.values()].every(it => !it.busy)");
-    const [clicks, moves] = await ev(`(async () => {
-      const nb = sagebrush.notebook, reader = nb.cells()[2];
-      await nb.run(reader);
-      return reader.out.textContent.trim().split("\\n");
-    })()`);
+    const record = "clicks, moves = [], []\nb = w.Button()\nb.on_click(lambda _: clicks.append(1))\ns = w.IntSlider()\ns.observe(lambda c: moves.append(c['new']), names='value')\ndisplay(b, s)";
+    const click = () => ev(`${cell}.querySelector('.interact button:not(.play)').click()`);
+    const [clicks, moves] = (await duringSleep(record, "print(clicks)\nprint(moves)", async () => {
+      await click();
+      await click();
+      await inputs([4, 7]);
+    })).split("\n");
     ok(clicks === "[1, 1]", "CPython: both clicks queued during sleep: " + clicks);
     ok(moves === "[4, 7]", "CPython: both slider moves queued during sleep, in order: " + moves);
+    const burst = await duringSleep(record, "print(moves)", () => inputs([4, 5, 6, 7]));
+    ok(burst === "[4, 7]", "CPython: a busy slider keeps the first and last move: " + burst);
+    const repeated = await duringSleep(record, "print(moves)", () => inputs([4, 4]));
+    ok(repeated === "[4]", "CPython: repeating the value fires one observer: " + repeated);
+    const add = "s = w.IntSlider(value=0)\nbutton = w.Button(description='Add')\nsaved = []\nbutton.on_click(lambda _: saved.append(s.value))\ndisplay(s, button)";
+    const right = async (index = 0) => {
+      await ev(`${cell}.querySelectorAll('input[type=range]')[${index}].focus()`);
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+    };
+    const saved = await duringSleep(add, "print(saved, s.value)", async () => {
+      await right(); await sleep(275); await right(); await sleep(275); await click();
+    });
+    ok(saved === "[2] 2", "CPython: Right, Right, Add saves the visible value: " + saved);
+    const mixed = await duringSleep(add, "print(saved, s.value)", async () => {
+      await click(); await right(); await click();
+    });
+    ok(mixed === "[0, 1] 1", "CPython: Add, Right, Add sees both values: " + mixed);
+    const pair = "a, b = w.IntSlider(), w.IntSlider()\nseen = []\na.observe(lambda c: seen.append(('A', a.value)), names='value')\nb.observe(lambda c: seen.append(('B', b.value)), names='value')";
+    const interleaved = await duringSleep(pair + "\ndisplay(w.HBox([a, b]))", "print(seen)", async () => {
+      await right(); await right(1); await right();
+    });
+    ok(interleaved === "[('A', 1), ('B', 1), ('A', 2)]", "CPython: A, B, A in one box stays in order: " + interleaved);
+    const switched = await duringSleep(pair + "\ndisplay(a, b)", "print(seen)", async () => {
+      await right(); await right(1); await right(); await right(); await right(1);
+    });
+    ok(switched === "[('A', 1), ('B', 1), ('A', 2), ('A', 3), ('B', 2)]", "CPython: switching back to a busy slider starts a new burst: " + switched);
     await run("@w.interact(n=(1,10))\ndef partial(n=3): print(n,end='!')");
     const partial = await move(7);
     const [initial] = await run("@w.interact(n=(1,10))\ndef outer(n=3):\n    print(n,end='!')\n    display(w.IntSlider())\n    print('after',n)");

@@ -27,6 +27,7 @@ import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./o
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
+import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
@@ -1219,7 +1220,7 @@ export function createNotebook(root, opts = {}) {
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
-    const set = (v) => { it.values[c.name] = v; changed(it); };
+    const set = (v) => { it.values[c.name] = v; changed(it, c.kind === "button" ? null : c.name); };
     it.values[c.name] = c.value;
     // (a Password's value and an upload's bytes are never kept: not in the journal (worker-kernel.js interact), nor
     // in the text agents read)
@@ -1619,7 +1620,16 @@ export function createNotebook(root, opts = {}) {
       it.setters[c.name] = (x) => { inp.value = x; kept = String(x); it.values[c.name] = String(x); };
     }
   }
-  function changed(it) {
+  // One trailing move per fallback interpreter. Only consecutive changes to the same
+  // control can replace it, even when several controls share an interact.
+  // Clicks and multi-control changes have no coalescing key.
+  const lastMoves = new WeakMap();
+  function flushMove(last) {
+    if (!last?.pending) return;
+    const { it, pending } = last;
+    if (it.gen === generation() && interacts.get(it.el.dataset.key) === it) it.enqueue(pending);
+  }
+  function changed(it, name) {
     // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
     // queued while it ran, an upload read after)
     if (interacts.get(it.el?.dataset.key) !== it) {
@@ -1633,7 +1643,17 @@ export function createNotebook(root, opts = {}) {
       for (const w of it.waiters.splice(0)) w();
       return;
     }
-    if (it.busy) {
+    const fb = fallbackOf(kernel);
+    if (fb?.owns(it.iid)) {
+      const last = lastMoves.get(fb);
+      if (name != null && last?.it === it && last.name === name) {
+        last.pending = structuredClone(it.values);
+        return;
+      }
+      flushMove(last);
+      lastMoves.set(fb, { it, name });
+      if (it.busy) return it.enqueue(it.values);
+    } else if (it.busy) {
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
       // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else)
@@ -1645,19 +1665,25 @@ export function createNotebook(root, opts = {}) {
       }
       return;
     }
-    it.busy = true;
-    it.buffer = document.createElement("div");
-    it.buffer.sbBufferOf = it;
-    // (the cell showing it, unless the cell itself is being run)
-    const cell = it.out.closest(".cell")?.cell;
-    const own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
-    if (own) {
-      it.cell = own;
-      own.interactRun = it;
-      own.el.classList.add("queued");
-      runBegan(own);
-      armStop(own);
-    }
+    // A flushed move joins the kernel queue immediately. Callbacks on this
+    // interact share a sink, each taking over its buffer and timer in turn.
+    let own, queued = 0;
+    const begin = () => {
+      it.busy = true;
+      it.buffer = document.createElement("div");
+      it.buffer.sbBufferOf = it;
+      // (the cell showing it, unless the cell itself is being run)
+      const cell = it.out.closest(".cell")?.cell;
+      own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
+      if (own) {
+        it.cell = own;
+        own.interactRun = it;
+        own.el.classList.add("queued");
+        runBegan(own);
+        armStop(own);
+      }
+    };
+    begin();
     let swap = 0;
     const ours = () => own && own.interactRun === it;
     // (the run is over: the cell shows its time, or nothing if it didn't finish)
@@ -1669,16 +1695,27 @@ export function createNotebook(root, opts = {}) {
       own.time.title = "";
       own.time.textContent = ms == null ? "" : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
     };
-    const finish = () => {
+    const finish = (stopped = false) => {
       it.busy = false;
       it.streaming = false;
+      const last = fb && lastMoves.get(fb);
+      if (last?.it === it && (stopped || !queued)) {
+        lastMoves.delete(fb);
+        if (!stopped) flushMove(last);
+      }
+      if (queued) {
+        queued--;
+        begin();
+        return sink.start();
+      }
+      it.enqueue = null;
       if (it.dirty) { it.dirty = false; return changed(it); }
       for (const w of it.waiters.splice(0)) w();
     };
     // (where its output goes now: the buffer until it is shown, then the interact's own output)
     const box = () => it.buffer ?? it.out;
     const ik = kernel;
-    ik.interact(it.iid, it.values, {
+    const sink = {
       start() {
         const t0 = performance.now();
         if (ours()) {
@@ -1717,10 +1754,15 @@ export function createNotebook(root, opts = {}) {
           const owner = it.out.closest(".cell")?.cell;
           kernel.reactive.namesChanged(info.names, owner ? [owner.id] : []);
         }
-        finish();
+        finish(info?.interrupted);
       },
-      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(); },
-    }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
+      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(true); },
+    };
+    if (fb?.owns(it.iid)) it.enqueue = (values) => {
+      queued++;
+      ik.interact(it.iid, values, { ...sink, start: undefined });
+    };
+    ik.interact(it.iid, it.values, sink, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
@@ -4358,8 +4400,9 @@ export function createNotebook(root, opts = {}) {
   async function setInteract(key, values) {
     const it = interacts.get(key);
     if (!it) return null;
-    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) it.setters[name](v);
-    await new Promise((resolve) => { it.waiters.push(resolve); changed(it); });
+    const entries = Object.entries(values ?? {});
+    for (const [name, v] of entries) if (it.setters[name]) it.setters[name](v);
+    await new Promise((resolve) => { it.waiters.push(resolve); changed(it, entries.length === 1 ? entries[0][0] : undefined); });
     return it.out;
   }
 
