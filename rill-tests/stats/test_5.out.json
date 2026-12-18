@@ -143,6 +143,60 @@
    "status": 0,
    "stderr": "",
    "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n      1       2       3       4       5       6 \n 1.8392 -2.2713  0.3804 -0.9678  0.6839  0.3357 \n\nCoefficients:\n             Estimate Std. Error   t value Pr(>|t|)    \n(Intercept) 1.000e+15  1.487e+00 6.726e+14  < 2e-16 ***\nx           2.348e+00  3.818e-01 6.151e+00  0.00354 ** \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.597 on 4 degrees of freedom\nMultiple R-squared:  0.9126,\tAdjusted R-squared:  0.8908 \nF-statistic: 41.79 on 1 and 4 DF,  p-value: 0.00295\n\n"
+  },
+  {
+   "id": "complex-nan-part-median-var-sd",
+   "status": 0,
+   "stderr": "Warning message:\nIn var(z) : imaginary parts discarded in coercion\nWarning message:\nIn var(z, na.rm = TRUE) : imaginary parts discarded in coercion\nWarning message:\nIn var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) :\n  imaginary parts discarded in coercion\n",
+   "stdout": "[1] NA\n[1] 2.5+0.5i\n[1] NA\n[1] 0.5\n[1] 0.7071068\n[1] NA\n"
+  },
+  {
+   "id": "mad-infinite-and-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] FALSE\n[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "fivenum-empty-and-kept-na-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"logical\"\n[1] \"logical\"\n[1] \"logical\"\n[1] NA NA NA NA NA\n"
+  },
+  {
+   "id": "mad-low-and-high-odd-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.4826\n[1] 5.9304\n"
+  },
+  {
+   "id": "mad-low-and-high-even-length",
+   "status": 1,
+   "stderr": "Error in mad(1:4, low = TRUE, high = TRUE) : \n  'low' and 'high' cannot be both TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mad-low-high-nan-deviations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] NaN\n"
+  },
+  {
+   "id": "mad-high-partial-out-of-bounds",
+   "status": 1,
+   "stderr": "Error in sort.int(x, na.last = na.last, decreasing = decreasing, ...) : \n  'partial' index 2 outside bounds\nCalls: mad -> sort -> sort.default -> sort.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mad-low-partial-out-of-bounds",
+   "status": 1,
+   "stderr": "Error in sort.int(x, na.last = na.last, decreasing = decreasing, ...) : \n  'partial' index 1 outside bounds\nCalls: mad -> sort -> sort.default -> sort.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-nan-imaginary-no-warning",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5\n[1] 0.7071068\n"
   }
  ],
  "file": "rill-tests/stats/test_5.R",

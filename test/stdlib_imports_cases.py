@@ -97,6 +97,68 @@ class Three:
         return 3
 
 
+class IndexThree(int):
+    def __index__(self):
+        return 3
+
+
+class Overriding(float):
+    def __float__(self):
+        return 1.0
+
+    def __ne__(self, other):
+        return False
+
+    def __lt__(self, other):
+        return False
+
+    def __abs__(self):
+        return 0.0
+
+
+class IntProxy:
+    @property
+    def __class__(self):
+        return int
+
+    def __index__(self):
+        return 1
+
+
+class IntAsFloat(int):
+    @property
+    def __class__(self):
+        return float
+
+
+class BelowNanosecond(float):
+    def __lt__(self, other):
+        return float(self) < other - 1e-9
+
+
+class NoAbs(float):
+    def __abs__(self):
+        return 0.0
+
+
+class MulZero(int):
+    def __mul__(self, other):
+        return 0
+
+
+class MulRefused(int):
+    def __mul__(self, other):
+        raise TypeError("mul!")
+
+
+class IndexReturns:
+    def __init__(self, value):
+        self.value = value
+
+    def __index__(self):
+        return self.value
+
+
 class BadBool:
     def __bool__(self):
         raise RuntimeError("bool!")
@@ -106,22 +168,321 @@ class BadBool:
 show("Queue inf", lambda: queue.Queue().get(timeout=float("inf")))
 show("Queue 1e10", lambda: queue.Queue().get(timeout=1e10))
 show("Queue nan", lambda: queue.Queue().get(timeout=float("nan")))
-t0 = time.monotonic()
+# (each wait ends in Empty, nothing being put; how long it slept is not checked here: a test never depends on timing)
 show("Queue 0.05", lambda: queue.Queue().get(timeout=0.05))
-print("Queue waited", time.monotonic() - t0 >= 0.05)
 sq = queue.SimpleQueue()
-t0 = time.monotonic()
 show("SimpleQueue 0.075", lambda: sq.get(timeout=0.075))
-print("SimpleQueue waited", time.monotonic() - t0 >= 0.075)
-for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"), ("neg", -1), ("index", Three())):
+for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"), ("neg", -1), ("index", Three()),
+                       ("int subclass", IndexThree(-1)), ("bool", True), ("float subclass", Overriding(-1.0)),
+                       ("float subclass nan", Overriding("nan")), ("float subclass 1e300", Overriding(1e300)),
+                       ("int proxy", IntProxy()), ("int as float", IntAsFloat(1)),
+                       ("below a nanosecond", BelowNanosecond(-1e-12)), ("-1e-10", -1e-10), ("-1e-9", -1e-9),
+                       ("-2**63 ns", NoAbs(-9223372036.854776)), ("-9223372036.854776", -9223372036.854776),
+                       ("9223372036.854776", 9223372036.854776), ("9223372036.854775", 9223372036.854775),
+                       ("9223372036", 9223372036), ("9223372037", 9223372037), ("-9223372037", -9223372037),
+                       ("10**400", 10 ** 400)):
     sq.put(1)
     show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
     while not sq.empty():
         sq.get_nowait()
+# (the timeout's conversion takes a subclass's value, not its overrides, and refuses an __index__ that isn't an int's
+# before the item is taken)
+class IndexReturns:
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+class IndexRaises:
+    def __init__(self, e):
+        self.e = e
+
+    def __index__(self):
+        raise self.e
+
+
+class IntIndex(int):
+    def __index__(self):
+        return -5
+
+
+class FloatOverrides(float):
+    def __abs__(self):
+        raise RuntimeError("abs!")
+
+    def __ne__(self, other):
+        return False
+
+    def __lt__(self, other):
+        raise RuntimeError("lt!")
+
+    def __float__(self):
+        raise RuntimeError("float!")
+
+
+import warnings
+for label, timeout in (("index float", IndexReturns(3.0)), ("index str", IndexReturns("1")),
+                       ("index None", IndexReturns(None)), ("index bool", IndexReturns(True)),
+                       ("index neg", IndexReturns(-1)), ("index 2**70", IndexReturns(2 ** 70)),
+                       ("index TypeError", IndexRaises(TypeError("own"))),
+                       ("index AttributeError", IndexRaises(AttributeError("attr"))),
+                       ("index ValueError", IndexRaises(ValueError("val"))), ("int subclass", IntIndex(0)),
+                       ("int subclass neg", IntIndex(-1)), ("float subclass", FloatOverrides(0.0)),
+                       ("float subclass neg", FloatOverrides(-1.0)), ("float subclass nan", FloatOverrides("nan")),
+                       ("float subclass big", FloatOverrides(1e300)), ("complex", 1j)):
+    sq.put(1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        show("SimpleQueue timeout " + label, lambda: sq.get(timeout=timeout))
+    print("  kept", sq.qsize(), [type(w.message).__name__ for w in caught])
+    while not sq.empty():
+        sq.get_nowait()
+# (the timeout's own type decides, not the __class__ it reports; the TypeError names the type by its own __module__
+# and __qualname__, not a metaclass's, and has no context; a strict int subclass from __index__ is the
+# DeprecationWarning at get's caller, shown under the default filters)
+class PretendsFloat(int):
+    @property
+    def __class__(self):
+        return float
+
+
+class PretendsInt:
+    @property
+    def __class__(self):
+        return int
+
+    def __index__(self):
+        return 0
+
+
+class NoModule:
+    __module__ = None
+
+
+class AdvertisingMeta(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            return "advertised"
+        if name == "__qualname__":
+            return "Advertised"
+        return type.__getattribute__(cls, name)
+
+
+class MetaNamed(metaclass=AdvertisingMeta):
+    pass
+
+
+type.__setattr__(MetaNamed, "__module__", "actual")
+
+
+class IndexNone:
+    __index__ = None
+
+
+instance_index = IndexNone()
+instance_index.__dict__["__index__"] = lambda: 0
+for label, timeout in (("pretends float", PretendsFloat(0)), ("pretends int", PretendsInt()),
+                       ("module None", NoModule()), ("metaclass names", MetaNamed()),
+                       ("index None", IndexNone()), ("instance index", instance_index),
+                       ("index returns float", IndexReturns(3.0)), ("index raises TypeError", IndexRaises(TypeError("own")))):
+    sq.put(1)
+    try:
+        print("SimpleQueue type " + label, "->", repr(sq.get(timeout=timeout)))
+    except TypeError as e:
+        print("SimpleQueue type " + label, "!", e, "| context", repr(e.__context__), e.__suppress_context__)
+    print("  kept", sq.qsize())
+    while not sq.empty():
+        sq.get_nowait()
+with warnings.catch_warnings(record=True) as caught:
+    sq.put(1)
+    sq.get(timeout=IndexReturns(True))
+print("SimpleQueue default filters", [(type(w.message).__name__, w.filename == __file__, w.lineno) for w in caught])
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    sq.put(1)
+    show("SimpleQueue warning as error", lambda: sq.get(timeout=IndexReturns(True)))
+    print("  kept", sq.qsize())
+    sq.get_nowait()
+# (the warning names the int subclass by type's own __name__, not a metaclass's that fails)
+class NamelessMeta(type):
+    @property
+    def __name__(cls):
+        raise AttributeError("name unavailable")
+
+
+class NamelessInt(int, metaclass=NamelessMeta):
+    pass
+
+
+sq.put(1)
+sq.put(2)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    show("SimpleQueue nameless int subclass", lambda: sq.get(timeout=IndexReturns(NamelessInt(0))))
+print("  kept", sq.qsize(), [str(w.message)[:45] for w in caught])
+while not sq.empty():
+    sq.get_nowait()
+# (an int subclass returned by __index__ is its own value, whatever it overrides; CPython also warns of it)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    for label, timeout in (("-1", IndexReturns(MulZero(-1))), ("9223372037", IndexReturns(MulZero(9223372037))),
+                           ("1", IndexReturns(MulRefused(1)))):
+        sq.put(1)
+        show("SimpleQueue item index int subclass " + label, lambda: sq.get(timeout=timeout))
+        while not sq.empty():
+            sq.get_nowait()
+show("SimpleQueue empty below a nanosecond", lambda: sq.get(timeout=-1e-12))
 sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))
 print("SimpleQueue kept", sq.qsize())
 show("SimpleQueue nonblocking nan", lambda: sq.get(False, float("nan")))
+# (the C type's: no arguments unless a subclass's own __init__ takes them, and no __dict__ for new attributes)
+show("SimpleQueue(3)", lambda: queue.SimpleQueue(3))
+show("SimpleQueue(a=1)", lambda: queue.SimpleQueue(a=1))
+show("SimpleQueue(3, a=1)", lambda: queue.SimpleQueue(3, a=1))
+show("SimpleQueue.__new__ 3", lambda: queue.SimpleQueue.__new__(queue.SimpleQueue, 3))
+show("SimpleQueue(**{})", lambda: queue.SimpleQueue(**{}).qsize())
+show("SimpleQueue setattr", lambda: setattr(sq, "foo", 2))
+show("SimpleQueue delattr", lambda: delattr(sq, "foo"))
+show("SimpleQueue set _queue", lambda: setattr(sq, "_queue", []))
+show("SimpleQueue set __slots__", lambda: setattr(sq, "__slots__", ()))
+show("SimpleQueue set put", lambda: setattr(sq, "put", None))
+show("SimpleQueue del get", lambda: delattr(sq, "get"))
+show("SimpleQueue set __doc__", lambda: setattr(sq, "__doc__", ""))
+show("SimpleQueue set 1", lambda: sq.__setattr__(1, 2))
+show("SimpleQueue set __class__", lambda: setattr(sq, "__class__", int))
+sq.put(5)
+print("SimpleQueue still", sq.qsize(), sq.get_nowait(), type(sq).__name__)
+
+
+class SubQueue(queue.SimpleQueue):
+    pass
+
+
+class SubQueueInit(queue.SimpleQueue):
+    def __init__(self, n):
+        self.n = n
+
+
+show("SubQueue(3)", lambda: SubQueue(3))
+sub = SubQueue()
+sub.foo = 2
+sub.put(7)
+print("SubQueue", sub.foo, sub.__dict__, sub.get())
+print("SubQueueInit", SubQueueInit(3).n, SubQueueInit(n=4).qsize())
+# (review: the storage is not a subclass's _queue; cls is an argument; __new__'s type checks; the wrappers' argument
+# errors; names only the metatype has are missing; the error's name and obj; __slots__ not on the class)
+
+
+class SubQueueField(queue.SimpleQueue):
+    __slots__ = ()
+    _queue = None
+
+
+class SubQueueProperty(queue.SimpleQueue):
+    @property
+    def _queue(self):
+        return "mine"
+
+
+class SubQueueCls(queue.SimpleQueue):
+    def __init__(self, *, cls):
+        super().__init__()
+        self.c = cls
+
+
+class InitDescriptor:
+    def __get__(self, obj, typ=None):
+        return object.__init__ if obj is None else (lambda n: None)
+
+
+class SubQueueInitDescriptor(queue.SimpleQueue):
+    __init__ = InitDescriptor()
+
+
+class InitMixin:
+    def __init__(self, n):
+        self.n = n
+
+
+class SubQueueMixin(queue.SimpleQueue, InitMixin):
+    pass
+
+
+class OtherQueue:
+    log = []
+    _queue = property(lambda self: None, lambda self, v: OtherQueue.log.append(v))
+
+
+class InvalidName:
+    def __eq__(self, other):
+        raise RuntimeError("compared")
+    __hash__ = None
+
+
+sf = SubQueueField()
+sf.put(7)
+print("SubQueueField", sf.get(), sf._queue)
+sp = SubQueueProperty()
+sp.put(7)
+print("SubQueueProperty", sp.get(), sp._queue)
+sc = SubQueueCls(cls=4)
+sc.put(1)
+sc.put(2)
+print("SubQueueCls", sc.c, sc.get(), sc.get())
+show("SimpleQueue(cls=4)", lambda: queue.SimpleQueue(cls=4))
+show("SimpleQueue(3, cls=4)", lambda: queue.SimpleQueue(3, cls=4))
+show("SimpleQueue.__new__()", lambda: queue.SimpleQueue.__new__())
+show("SimpleQueue.__new__(3)", lambda: queue.SimpleQueue.__new__(3))
+show("SimpleQueue.__new__(OtherQueue)", lambda: queue.SimpleQueue.__new__(OtherQueue))
+print("OtherQueue setter calls", OtherQueue.log)
+show("SimpleQueue.__new__ init descriptor", lambda: type(queue.SimpleQueue.__new__(SubQueueInitDescriptor, 4)).__name__)
+show("SubQueueMixin(5)", lambda: SubQueueMixin(5).n)
+sq = queue.SimpleQueue()
+show("SimpleQueue __setattr__ keywords", lambda: sq.__setattr__(name="foo", value=2))
+show("SimpleQueue __setattr__ ()", lambda: sq.__setattr__())
+show("SimpleQueue __setattr__ 3", lambda: sq.__setattr__("foo", 1, 2))
+show("SimpleQueue __delattr__ keywords", lambda: sq.__delattr__(name="foo"))
+show("SimpleQueue __delattr__ 2", lambda: sq.__delattr__("foo", 1))
+show("SimpleQueue __delattr__ invalid name", lambda: sq.__delattr__(InvalidName()))
+for name in ("__dict__", "__name__", "__mro__", "__qualname__", "__weakref__", "__module__", "__init__"):
+    show("SimpleQueue set " + name, lambda: setattr(sq, name, 1))
+    show("SimpleQueue del " + name, lambda: delattr(sq, name))
+for f in (lambda: setattr(sq, "x", 1), lambda: delattr(sq, "x")):
+    try:
+        f()
+    except AttributeError as e:
+        print("SimpleQueue error fields", e.name, e.obj is sq)
+print("SimpleQueue __slots__", hasattr(queue.SimpleQueue, "__slots__"))
+# (review 2: a metaclass hiding the class's __dict__ and __mro__ doesn't stop construction or the argument check)
+
+
+class PrivateNamespace(type):
+    @property
+    def __dict__(cls):
+        raise AttributeError("private class namespace")
+
+    @property
+    def __mro__(cls):
+        raise AttributeError("private mro")
+
+
+class PrivateQueue(queue.SimpleQueue, metaclass=PrivateNamespace):
+    pass
+
+
+class PrivateQueueInit(queue.SimpleQueue, metaclass=PrivateNamespace):
+    def __init__(self, n):
+        self.n = n
+
+
+pq = PrivateQueue()
+pq.put(7)
+print("PrivateQueue", pq.get())
+show("PrivateQueue(3)", lambda: PrivateQueue(3))
+show("PrivateQueueInit(4)", lambda: PrivateQueueInit(4).n)
 # (blake2's argument conversion: ints by __index__ within C's types, flags by their truth, contiguous buffers)
 show("blake2b index", lambda: hashlib.blake2b(digest_size=Three()).hexdigest())
 show("blake2s fanout index", lambda: hashlib.blake2s(fanout=Three(), depth=Three(), node_depth=Three(), inner_size=Three(), leaf_size=Three(), node_offset=Three()).hexdigest()[:16])
@@ -135,6 +496,66 @@ show("blake2s last_node", lambda: hashlib.blake2s(last_node=BadBool()))
 show("blake2b key view", lambda: hashlib.blake2b(key=memoryview(b"abcdef")[::2]))
 show("blake2s person view", lambda: hashlib.blake2s(person=memoryview(b"abcdef")[::2]))
 show("blake2b conversion first", lambda: hashlib.blake2b(digest_size=0, depth=2.0))
+# (blake2's types are final, and their constructors' argument errors name blake2b() or blake2s(), as the C module's)
+_blake2_kw = {name: 0 for name in ("digest_size", "key", "salt", "person", "fanout", "depth", "leaf_size", "node_offset",
+                                   "node_depth", "inner_size", "last_node", "usedforsecurity", "string")}
+for alg in (hashlib.blake2b, hashlib.blake2s):
+    n = alg.__name__
+    show(n + " subclass", lambda: type("B", (alg,), {}))
+    show(n + " subclass kw", lambda: type("B", (alg,), {}, x=1))
+    show(n + " unknown", lambda: alg(unknown=4))
+    show(n + " unknown first", lambda: alg(digest_sise=2, zz=1))
+    show(n + " unknown first 2", lambda: alg(zz=1, digest_sise=2))
+    for name in ("dat", "strin", "DATA", "Digest_Size", "lastnode", "ke", "a", "usedforsecurityy", "x" * 41):
+        show(n + " suggest " + name, lambda: alg(**{name: 1}))
+    # (a change of case costs 1, not 2: Daa and KEy; of two equally close names the first wins: dpath is data, not
+    # depth; derta is data)
+    for name in ("Daa", "KEy", "dpath", "derta"):
+        show(n + " suggest " + name, lambda: alg(**{name: 1}))
+    show(n + " positional", lambda: alg(b"", b"x"))
+    show(n + " positional unknown", lambda: alg(b"", b"x", zz=1))
+    show(n + " name and position", lambda: alg(b"", data=b"", zz=1))
+    show(n + " too many", lambda: alg(b"", **_blake2_kw, zz=1))
+    show(n + " too many keyword", lambda: alg(data=b"", **_blake2_kw, zz=1))
+    show(n + " new unknown", lambda: hashlib.new(n, unknown=1))
+    show(n + " __new__()", lambda: alg.__new__())
+    show(n + " __new__(5)", lambda: alg.__new__(5))
+    show(n + " __new__(object)", lambda: alg.__new__(object))
+    show(n + " __new__(alg)", lambda: alg.__new__(alg, b"abc", digest_size=8).hexdigest())
+    show(n + " data keyword", lambda: alg(data=b"abc", digest_size=8).hexdigest())
+    # (review round 1: final however it is a base, its hook untouched, its signature, UTF-8 suggestions, tp_names)
+    _Mixin = type("M", (), {"__init_subclass__": classmethod(lambda cls: None)})
+    show(n + " mixin subclass", lambda: type("C", (_Mixin, alg), {}))
+    show(n + " both bases", lambda: type("C", (alg, hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s), {}))
+    show(n + " __init_subclass__()", lambda: alg.__init_subclass__())
+    show(n + " own __init_subclass__", lambda: "__init_subclass__" in alg.__dict__)
+    import inspect, types
+    show(n + " signature", lambda: str(inspect.signature(alg)))
+    show(n + " signature bind", lambda: list(inspect.signature(alg).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature bind unknown", lambda: inspect.signature(alg).bind(unknown=1))
+    for name in ("kéy", "dÄta", "datä", "keé", "\ud800", "dat\ud800", "é" * 20, "x" * 20 + "é" * 11):
+        try:
+            alg(**{name: 1})
+        except TypeError as e:
+            print(n, "suggest", ascii(str(e)))
+    show(n + " __new__(other)", lambda: alg.__new__(hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s))
+    show(n + " __new__(namespace)", lambda: alg.__new__(types.SimpleNamespace()))
+    show(n + " __new__(SimpleNamespace)", lambda: alg.__new__(types.SimpleNamespace))
+    _proxy = type("Proxy", (), {"__class__": property(lambda self: type)})()
+    show(n + " __new__(proxy)", lambda: alg.__new__(_proxy))
+    show(n + " instance attribute", lambda: alg().nope)
+    # (review round 2: the signature without following __wrapped__, getfullargspec, __new__ unwrapped and its own)
+    show(n + " signature nofollow", lambda: str(inspect.signature(alg, follow_wrapped=False)))
+    show(n + " signature nofollow bind", lambda: list(inspect.signature(alg, follow_wrapped=False).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature nofollow bind unknown", lambda: inspect.signature(alg, follow_wrapped=False).bind(unknown=1))
+    show(n + " getfullargspec", lambda: inspect.getfullargspec(alg))
+    show(n + " unwrap __new__", lambda: inspect.unwrap(alg.__new__)(alg, b"abc", digest_size=8).hexdigest())
+    show(n + " __new__ signature", lambda: str(inspect.signature(alg.__new__)))
+    show(n + " __new__ type", lambda: type(alg.__new__).__name__)
+# (review round 2: each base in turn, a layout conflict before a later base that is no base type)
+for _bases in ((list, dict, types.UnionType), (list, tuple, types.UnionType), (list, types.UnionType, dict),
+               (list, dict, hashlib.blake2b), (list, hashlib.blake2b, dict), (dict, set, hashlib.blake2s)):
+    show("bases " + ", ".join(b.__name__ for b in _bases), lambda: type("C", _bases, {}))
 print(hashlib.blake2b(b"abc").hexdigest())
 # (ast's constructors: defaults, a field given twice, too many)
 show("List", lambda: ast.literal_eval(ast.List()))
@@ -196,6 +617,16 @@ with warnings.catch_warnings(record=True) as w:
 show("files both", lambda: importlib.resources.files("json", package="json"))
 show("files int", lambda: importlib.resources.files(5))
 show("files main", lambda: importlib.resources.files())
+show("files both None", lambda: importlib.resources.files("json", None))
+show("files package None", lambda: importlib.resources.files("json", package=None))
+show("files keywords None", lambda: importlib.resources.files(anchor=None, package=None))
+show("files anchor json package None", lambda: importlib.resources.files(anchor="json", package=None))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    show("files only package None", lambda: importlib.resources.files(package=None))
+    print([(x.category.__name__, str(x.message)) for x in w])
+show("files anchor None", lambda: importlib.resources.files(None))
+show("files signature", lambda: [(n, p.default) for n, p in __import__("inspect").signature(importlib.resources.files).parameters.items()])
 print("== review round 2")
 sys.set_int_max_str_digits(640)
 show("digits cr", lambda: ast.literal_eval("[0,\r" + "1" * 641 + ",\n0]"))

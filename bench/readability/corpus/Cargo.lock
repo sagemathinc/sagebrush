@@ -17,8 +17,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "dashu-base"
 version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "861a614e79388a4c72aa66b0bdabc91e3a4f30d53e0c8d962953e207d75884d0"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
 dependencies = [
  "num-modular",
 ]
@@ -26,8 +25,7 @@ dependencies = [
 [[package]]
 name = "dashu-int"
 version = "0.6.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "64a0490b40a6a3f6427970035f17f76fd59c01d3cd9f9140809672863a0d64c8"
+source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
 dependencies = [
  "cfg-if",
  "dashu-base",
@@ -141,6 +139,7 @@ dependencies = [
  "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-par",
 ]
 
 [[package]]
@@ -150,8 +149,11 @@ dependencies = [
  "dashu-int",
  "num-integer",
  "num-traits",
+ "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-par",
+ "sagebrush-wire",
 ]
 
 [[package]]
@@ -182,9 +184,11 @@ version = "0.1.0"
 dependencies = [
  "num-integer",
  "num-traits",
+ "sagebrush-arith",
  "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-poly",
 ]
 
@@ -208,6 +212,7 @@ dependencies = [
  "num-traits",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
 ]
 
 [[package]]
@@ -219,6 +224,7 @@ dependencies = [
  "sagebrush-arith",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-par",
  "sagebrush-poly",
 ]
 
@@ -230,12 +236,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-ledger"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-modsym"
 version = "0.1.0"
 dependencies = [
+ "num-integer",
  "num-traits",
+ "sagebrush-arith",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-par",
  "sagebrush-poly",
 ]
 
@@ -248,7 +261,16 @@ dependencies = [
  "sagebrush-arith",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
+ "sagebrush-par",
  "sagebrush-poly",
+]
+
+[[package]]
+name = "sagebrush-par"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ledger",
 ]
 
 [[package]]
@@ -257,7 +279,15 @@ version = "0.1.0"
 dependencies = [
  "num-integer",
  "num-traits",
+ "sagebrush-arith",
  "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-primes"
+version = "0.1.0"
+dependencies = [
  "sagebrush-interrupt",
 ]
 
@@ -285,12 +315,20 @@ dependencies = [
  "sagebrush-group",
  "sagebrush-hmf",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-modsym",
  "sagebrush-mpoly",
  "sagebrush-poly",
+ "sagebrush-primes",
  "sagebrush-sym",
+ "sagebrush-wire",
+ "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "sagebrush-wire"
+version = "0.1.0"
 
 [[package]]
 name = "serde"

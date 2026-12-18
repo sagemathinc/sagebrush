@@ -11,7 +11,7 @@ the rest of plotly isn't here; its other names raise an AttributeError that says
 
 __version__ = "7.1.0"
 
-__all__ = ["express", "colors"]
+__all__ = ["express", "colors", "io"]
 
 try:
     from _not_yet import missing as _missing
@@ -21,11 +21,19 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
 
 
 def __getattr__(name):
+    # (plotly.colors and plotly.io are among the submodules plotly's __init__ loads lazily on first access, so they are
+    # there right after `import plotly`; plotly.express is not one of them and stays an AttributeError until it is imported)
+    if name in ("colors", "io"):
+        # (by __import__ and sys.modules: this file also runs under CPython with lib/ on sys.path, where lib/'s own
+        # importlib needs Sagebrush's runtime)
+        import sys
+        __import__(__name__ + "." + name)
+        return sys.modules[__name__ + "." + name]
     # (plotly's own message, its name quoted as repr() does; a public name says it is not in Sagebrush yet)
     raise _missing("module 'plotly' has no attribute %r" % (name,), name, __name__)
 
 
 try:
-    __import__("_not_yet").install(__name__, "express", "colors")
+    __import__("_not_yet").install(__name__, "express", "colors", "io")
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass

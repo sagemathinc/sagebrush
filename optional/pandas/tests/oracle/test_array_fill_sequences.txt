@@ -1,0 +1,440 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+all-missing empty-bytes False <U2 (1, 2) [['', '']] AB True
+all-missing empty-bytes True <U2 (1, 2) [['', '']] AB True
+all-missing empty-str False <U2 (1, 2) [['', '']] AB True
+all-missing empty-str True <U2 (1, 2) [['', '']] AB True
+all-missing bytes-x False <U1 (1, 2) [['x', 'x']] A True
+all-missing bytes-x True <U1 (1, 2) [['x', 'x']] A True
+all-missing list2 False <U1 (1, 2) [['1', '2']] A True
+all-missing list2 True <U1 (1, 2) [['1', '2']] A True
+all-missing array2 False <U1 (1, 2) [['1', '2']] A True
+all-missing array2 True <U1 (1, 2) [['1', '2']] A True
+all-missing list1 False <U1 (1, 2) [['7', '7']] A True
+all-missing list1 True <U1 (1, 2) [['7', '7']] A True
+all-missing array0 False <U3 (1, 2) [['3.5', '3.5']] ABC True
+all-missing array0 True <U3 (1, 2) [['3.5', '3.5']] ABC True
+all-missing array32 False <U19 (1, 2) [['0.10000000149011612', '0.10000000149011612']] ABCD True
+all-missing array32 True <U19 (1, 2) [['0.10000000149011612', '0.10000000149011612']] ABCD True
+all-missing tuple2 False <U1 (1, 2) [['1', '2']] A True
+all-missing tuple2 True <U1 (1, 2) [['1', '2']] A True
+all-missing range1 False <U1 (1, 2) [['7', '7']] A True
+all-missing range1 True <U1 (1, 2) [['7', '7']] A True
+all-missing array-floats False <U19 (1, 2) [['0.10000000149011612', '2.5']] ABCD True
+all-missing array-floats True <U19 (1, 2) [['0.10000000149011612', '2.5']] ABCD True
+all-missing listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+all-missing empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+one-missing empty-bytes False <U1 (1, 2) [['1', '']] A True
+one-missing empty-bytes True <U1 (1, 2) [['1', '']] A True
+one-missing empty-str False <U1 (1, 2) [['1', '']] A True
+one-missing empty-str True <U1 (1, 2) [['1', '']] A True
+one-missing bytes-x False <U1 (1, 2) [['1', 'x']] A True
+one-missing bytes-x True <U1 (1, 2) [['1', 'x']] A True
+one-missing list2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing list2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing array2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing array2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing list1 False <U1 (1, 2) [['1', '7']] A True
+one-missing list1 True <U1 (1, 2) [['1', '7']] A True
+one-missing array0 False <U3 (1, 2) [['1', '3.5']] ABC True
+one-missing array0 True <U3 (1, 2) [['1', '3.5']] ABC True
+one-missing array32 False <U19 (1, 2) [['1', '0.10000000149011612']] ABCD True
+one-missing array32 True <U19 (1, 2) [['1', '0.10000000149011612']] ABCD True
+one-missing tuple2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing tuple2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing range1 False <U1 (1, 2) [['1', '7']] A True
+one-missing range1 True <U1 (1, 2) [['1', '7']] A True
+one-missing array-floats False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing array-floats True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 1 output values where the mask is true
+one-missing empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 1 output values where the mask is true
+two-rows empty-bytes False <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows empty-bytes True <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows empty-str False <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows empty-str True <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows bytes-x False <U1 (2, 2) [['x', 'x'], ['x', 'x']] A True
+two-rows bytes-x True <U1 (2, 2) [['x', 'x'], ['x', 'x']] A True
+two-rows list2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows list2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows array2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows array2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows list1 False <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows list1 True <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows array0 False <U3 (2, 2) [['3.5', '3.5'], ['3.5', '3.5']] ABC True
+two-rows array0 True <U3 (2, 2) [['3.5', '3.5'], ['3.5', '3.5']] ABC True
+two-rows array32 False <U19 (2, 2) [['0.10000000149011612', '0.10000000149011612'], ['0.10000000149011612', '0.10000000149011612']] ABCD True
+two-rows array32 True <U19 (2, 2) [['0.10000000149011612', '0.10000000149011612'], ['0.10000000149011612', '0.10000000149011612']] ABCD True
+two-rows tuple2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows tuple2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows range1 False <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows range1 True <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows array-floats False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows array-floats True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 4 output values where the mask is true
+two-rows empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 4 output values where the mask is true
+staggered empty-bytes False <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered empty-bytes True <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered empty-str False <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered empty-str True <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered bytes-x False <U3 (2, 2) [['x', '2.5'], ['1.0', 'x']] ABC True
+staggered bytes-x True <U3 (2, 2) [['x', '2.5'], ['1.0', 'x']] ABC True
+staggered list2 False <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered list2 True <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered array2 False <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered array2 True <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered list1 False <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered list1 True <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered array0 False <U3 (2, 2) [['3.5', '2.5'], ['1.0', '3.5']] ABC True
+staggered array0 True <U3 (2, 2) [['3.5', '2.5'], ['1.0', '3.5']] ABC True
+staggered array32 False <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '0.10000000149011612']] ABCD True
+staggered array32 True <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '0.10000000149011612']] ABCD True
+staggered tuple2 False <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered tuple2 True <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered range1 False <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered range1 True <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered array-floats False <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '2.5']] ABCD True
+staggered array-floats True <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '2.5']] ABCD True
+staggered listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+staggered empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+ragged-list False ValueError
+ragged-list True ValueError
+ragged-reversed False ValueError
+ragged-reversed True ValueError
+ragged-tuple False ValueError
+ragged-tuple True ValueError
+ragged-deep False TypeError
+ragged-deep True TypeError
+zero-d-list False <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-list True <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-tuple False <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-tuple True <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-32 False <U3 (1, 2) [['0.1', '2.5']] ABC
+zero-d-32 True <U3 (1, 2) [['0.1', '2.5']] ABC
+zero-d-mixed False <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-mixed True <U3 (1, 2) [['3.5', '2.5']] ABC
+array-elements False TypeError
+array-elements True TypeError
+cube False TypeError
+cube True TypeError
+empty-nested False TypeError
+empty-nested True TypeError
+scalar-bytes b'' False <U2 (1, 2) [['', '']] AB
+scalar-bytes b'' True <U2 (1, 2) [['', '']] AB
+scalar-bytes b'xy' False <U2 (1, 2) [['xy', 'xy']] AB
+scalar-bytes b'xy' True <U2 (1, 2) [['xy', 'xy']] AB
+scalar-bytes b'\xff' False UnicodeDecodeError
+scalar-bytes b'\xff' True UnicodeDecodeError
+element str False <U2 (1, 2) [['xy', 'xy']] AB
+element str True <U2 (1, 2) [['xy', 'xy']] AB
+element bool False <U4 (1, 2) [['True', 'True']] ABCD
+element bool True <U4 (1, 2) [['True', 'True']] ABCD
+element complex False <U6 (1, 2) [['(1+2j)', '(1+2j)']] ABCD
+element complex True <U6 (1, 2) [['(1+2j)', '(1+2j)']] ABCD
+element none False <U4 (1, 2) [['None', 'None']] ABCD
+element none True <U4 (1, 2) [['None', 'None']] ABCD
+order all-missing-two-rows list False <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows list True <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows tuple False <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows tuple True <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows array False <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows array True <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows range False <U1 (2, 2) [['0', '2'], ['1', '3']] A
+order all-missing-two-rows range True <U1 (2, 2) [['0', '2'], ['1', '3']] A
+order crossed list False <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed list True <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed tuple False <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed tuple True <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed array False <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed array True <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed range False <U3 (2, 2) [['1.0', '1'], ['0', '2.5']] ABC
+order crossed range True <U3 (2, 2) [['1.0', '1'], ['0', '2.5']] ABC
+order three-columns list False <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns list True <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns tuple False <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns tuple True <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns array False <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns array True <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns range False <U3 (3, 3) [['0', '2.0', '4'], ['1.0', '2', '5'], ['1', '3', '3.0']] ABC
+order three-columns range True <U3 (3, 3) [['0', '2.0', '4'], ['1.0', '2', '5'], ['1', '3', '3.0']] ABC
+codex nested-ranges False TypeError
+codex nested-ranges True TypeError
+codex scalar-array-singleton False <U1 (1, 2) [['1', '1']]
+codex scalar-array-singleton True <U1 (1, 2) [['1', '1']]
+codex mixed-ragged False ValueError
+codex mixed-ragged True ValueError
+object-scalar zero-d False <U1 (1, 2) [['1', '1']] A
+object-scalar zero-d True <U1 (1, 2) [['1', '1']] A
+object-scalar one-d False ValueError
+object-scalar one-d True ValueError
+object-scalar list False ValueError
+object-scalar list True ValueError
+scalar-array-order False <U1 (2, 2) [['1', '3'], ['2', '4']]
+scalar-array-order True <U1 (2, 2) [['1', '3'], ['2', '4']]
+complex64-elements 0 0 False <U2 (1, 2) [['0j', '0j']] AB
+complex64-elements 0 0 True <U2 (1, 2) [['0j', '0j']] AB
+complex64-elements 0 1 False <U3 (1, 2) [['-0j', '-0j']] ABC
+complex64-elements 0 1 True <U3 (1, 2) [['-0j', '-0j']] ABC
+complex64-elements 0 2 False <U4 (1, 2) [['0.1j', '0.1j']] ABCD
+complex64-elements 0 2 True <U4 (1, 2) [['0.1j', '0.1j']] ABCD
+complex64-elements 0 3 False <U4 (1, 2) [['1.5j', '1.5j']] ABCD
+complex64-elements 0 3 True <U4 (1, 2) [['1.5j', '1.5j']] ABCD
+complex64-elements 0 4 False <U5 (1, 2) [['-1.5j', '-1.5j']] ABCDE
+complex64-elements 0 4 True <U5 (1, 2) [['-1.5j', '-1.5j']] ABCDE
+complex64-elements 0 5 False <U6 (1, 2) [['1e-09j', '1e-09j']] ABCDEF
+complex64-elements 0 5 True <U6 (1, 2) [['1e-09j', '1e-09j']] ABCDEF
+complex64-elements 0 6 False <U4 (1, 2) [['infj', 'infj']] ABCD
+complex64-elements 0 6 True <U4 (1, 2) [['infj', 'infj']] ABCD
+complex64-elements 0 7 False <U5 (1, 2) [['-infj', '-infj']] ABCDE
+complex64-elements 0 7 True <U5 (1, 2) [['-infj', '-infj']] ABCDE
+complex64-elements 0 8 False <U4 (1, 2) [['nanj', 'nanj']] ABCD
+complex64-elements 0 8 True <U4 (1, 2) [['nanj', 'nanj']] ABCD
+complex64-elements 1 0 False <U7 (1, 2) [['(-0+0j)', '(-0+0j)']] ABCDEFG
+complex64-elements 1 0 True <U7 (1, 2) [['(-0+0j)', '(-0+0j)']] ABCDEFG
+complex64-elements 1 1 False <U7 (1, 2) [['(-0-0j)', '(-0-0j)']] ABCDEFG
+complex64-elements 1 1 True <U7 (1, 2) [['(-0-0j)', '(-0-0j)']] ABCDEFG
+complex64-elements 1 2 False <U9 (1, 2) [['(-0+0.1j)', '(-0+0.1j)']] ABCDEFGHI
+complex64-elements 1 2 True <U9 (1, 2) [['(-0+0.1j)', '(-0+0.1j)']] ABCDEFGHI
+complex64-elements 1 3 False <U9 (1, 2) [['(-0+1.5j)', '(-0+1.5j)']] ABCDEFGHI
+complex64-elements 1 3 True <U9 (1, 2) [['(-0+1.5j)', '(-0+1.5j)']] ABCDEFGHI
+complex64-elements 1 4 False <U9 (1, 2) [['(-0-1.5j)', '(-0-1.5j)']] ABCDEFGHI
+complex64-elements 1 4 True <U9 (1, 2) [['(-0-1.5j)', '(-0-1.5j)']] ABCDEFGHI
+complex64-elements 1 5 False <U11 (1, 2) [['(-0+1e-09j)', '(-0+1e-09j)']] ABCDEFGHIJK
+complex64-elements 1 5 True <U11 (1, 2) [['(-0+1e-09j)', '(-0+1e-09j)']] ABCDEFGHIJK
+complex64-elements 1 6 False <U9 (1, 2) [['(-0+infj)', '(-0+infj)']] ABCDEFGHI
+complex64-elements 1 6 True <U9 (1, 2) [['(-0+infj)', '(-0+infj)']] ABCDEFGHI
+complex64-elements 1 7 False <U9 (1, 2) [['(-0-infj)', '(-0-infj)']] ABCDEFGHI
+complex64-elements 1 7 True <U9 (1, 2) [['(-0-infj)', '(-0-infj)']] ABCDEFGHI
+complex64-elements 1 8 False <U9 (1, 2) [['(-0+nanj)', '(-0+nanj)']] ABCDEFGHI
+complex64-elements 1 8 True <U9 (1, 2) [['(-0+nanj)', '(-0+nanj)']] ABCDEFGHI
+complex64-elements 2 0 False <U8 (1, 2) [['(0.1+0j)', '(0.1+0j)']] ABCDEFGH
+complex64-elements 2 0 True <U8 (1, 2) [['(0.1+0j)', '(0.1+0j)']] ABCDEFGH
+complex64-elements 2 1 False <U8 (1, 2) [['(0.1-0j)', '(0.1-0j)']] ABCDEFGH
+complex64-elements 2 1 True <U8 (1, 2) [['(0.1-0j)', '(0.1-0j)']] ABCDEFGH
+complex64-elements 2 2 False <U10 (1, 2) [['(0.1+0.1j)', '(0.1+0.1j)']] ABCDEFGHIJ
+complex64-elements 2 2 True <U10 (1, 2) [['(0.1+0.1j)', '(0.1+0.1j)']] ABCDEFGHIJ
+complex64-elements 2 3 False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+complex64-elements 2 3 True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+complex64-elements 2 4 False <U10 (1, 2) [['(0.1-1.5j)', '(0.1-1.5j)']] ABCDEFGHIJ
+complex64-elements 2 4 True <U10 (1, 2) [['(0.1-1.5j)', '(0.1-1.5j)']] ABCDEFGHIJ
+complex64-elements 2 5 False <U12 (1, 2) [['(0.1+1e-09j)', '(0.1+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 2 5 True <U12 (1, 2) [['(0.1+1e-09j)', '(0.1+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 2 6 False <U10 (1, 2) [['(0.1+infj)', '(0.1+infj)']] ABCDEFGHIJ
+complex64-elements 2 6 True <U10 (1, 2) [['(0.1+infj)', '(0.1+infj)']] ABCDEFGHIJ
+complex64-elements 2 7 False <U10 (1, 2) [['(0.1-infj)', '(0.1-infj)']] ABCDEFGHIJ
+complex64-elements 2 7 True <U10 (1, 2) [['(0.1-infj)', '(0.1-infj)']] ABCDEFGHIJ
+complex64-elements 2 8 False <U10 (1, 2) [['(0.1+nanj)', '(0.1+nanj)']] ABCDEFGHIJ
+complex64-elements 2 8 True <U10 (1, 2) [['(0.1+nanj)', '(0.1+nanj)']] ABCDEFGHIJ
+complex64-elements 3 0 False <U9 (1, 2) [['(-0.1+0j)', '(-0.1+0j)']] ABCDEFGHI
+complex64-elements 3 0 True <U9 (1, 2) [['(-0.1+0j)', '(-0.1+0j)']] ABCDEFGHI
+complex64-elements 3 1 False <U9 (1, 2) [['(-0.1-0j)', '(-0.1-0j)']] ABCDEFGHI
+complex64-elements 3 1 True <U9 (1, 2) [['(-0.1-0j)', '(-0.1-0j)']] ABCDEFGHI
+complex64-elements 3 2 False <U11 (1, 2) [['(-0.1+0.1j)', '(-0.1+0.1j)']] ABCDEFGHIJK
+complex64-elements 3 2 True <U11 (1, 2) [['(-0.1+0.1j)', '(-0.1+0.1j)']] ABCDEFGHIJK
+complex64-elements 3 3 False <U11 (1, 2) [['(-0.1+1.5j)', '(-0.1+1.5j)']] ABCDEFGHIJK
+complex64-elements 3 3 True <U11 (1, 2) [['(-0.1+1.5j)', '(-0.1+1.5j)']] ABCDEFGHIJK
+complex64-elements 3 4 False <U11 (1, 2) [['(-0.1-1.5j)', '(-0.1-1.5j)']] ABCDEFGHIJK
+complex64-elements 3 4 True <U11 (1, 2) [['(-0.1-1.5j)', '(-0.1-1.5j)']] ABCDEFGHIJK
+complex64-elements 3 5 False <U13 (1, 2) [['(-0.1+1e-09j)', '(-0.1+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 3 5 True <U13 (1, 2) [['(-0.1+1e-09j)', '(-0.1+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 3 6 False <U11 (1, 2) [['(-0.1+infj)', '(-0.1+infj)']] ABCDEFGHIJK
+complex64-elements 3 6 True <U11 (1, 2) [['(-0.1+infj)', '(-0.1+infj)']] ABCDEFGHIJK
+complex64-elements 3 7 False <U11 (1, 2) [['(-0.1-infj)', '(-0.1-infj)']] ABCDEFGHIJK
+complex64-elements 3 7 True <U11 (1, 2) [['(-0.1-infj)', '(-0.1-infj)']] ABCDEFGHIJK
+complex64-elements 3 8 False <U11 (1, 2) [['(-0.1+nanj)', '(-0.1+nanj)']] ABCDEFGHIJK
+complex64-elements 3 8 True <U11 (1, 2) [['(-0.1+nanj)', '(-0.1+nanj)']] ABCDEFGHIJK
+complex64-elements 4 0 False <U6 (1, 2) [['(1+0j)', '(1+0j)']] ABCDEF
+complex64-elements 4 0 True <U6 (1, 2) [['(1+0j)', '(1+0j)']] ABCDEF
+complex64-elements 4 1 False <U6 (1, 2) [['(1-0j)', '(1-0j)']] ABCDEF
+complex64-elements 4 1 True <U6 (1, 2) [['(1-0j)', '(1-0j)']] ABCDEF
+complex64-elements 4 2 False <U8 (1, 2) [['(1+0.1j)', '(1+0.1j)']] ABCDEFGH
+complex64-elements 4 2 True <U8 (1, 2) [['(1+0.1j)', '(1+0.1j)']] ABCDEFGH
+complex64-elements 4 3 False <U8 (1, 2) [['(1+1.5j)', '(1+1.5j)']] ABCDEFGH
+complex64-elements 4 3 True <U8 (1, 2) [['(1+1.5j)', '(1+1.5j)']] ABCDEFGH
+complex64-elements 4 4 False <U8 (1, 2) [['(1-1.5j)', '(1-1.5j)']] ABCDEFGH
+complex64-elements 4 4 True <U8 (1, 2) [['(1-1.5j)', '(1-1.5j)']] ABCDEFGH
+complex64-elements 4 5 False <U10 (1, 2) [['(1+1e-09j)', '(1+1e-09j)']] ABCDEFGHIJ
+complex64-elements 4 5 True <U10 (1, 2) [['(1+1e-09j)', '(1+1e-09j)']] ABCDEFGHIJ
+complex64-elements 4 6 False <U8 (1, 2) [['(1+infj)', '(1+infj)']] ABCDEFGH
+complex64-elements 4 6 True <U8 (1, 2) [['(1+infj)', '(1+infj)']] ABCDEFGH
+complex64-elements 4 7 False <U8 (1, 2) [['(1-infj)', '(1-infj)']] ABCDEFGH
+complex64-elements 4 7 True <U8 (1, 2) [['(1-infj)', '(1-infj)']] ABCDEFGH
+complex64-elements 4 8 False <U8 (1, 2) [['(1+nanj)', '(1+nanj)']] ABCDEFGH
+complex64-elements 4 8 True <U8 (1, 2) [['(1+nanj)', '(1+nanj)']] ABCDEFGH
+complex64-elements 5 0 False <U10 (1, 2) [['(1e-09+0j)', '(1e-09+0j)']] ABCDEFGHIJ
+complex64-elements 5 0 True <U10 (1, 2) [['(1e-09+0j)', '(1e-09+0j)']] ABCDEFGHIJ
+complex64-elements 5 1 False <U10 (1, 2) [['(1e-09-0j)', '(1e-09-0j)']] ABCDEFGHIJ
+complex64-elements 5 1 True <U10 (1, 2) [['(1e-09-0j)', '(1e-09-0j)']] ABCDEFGHIJ
+complex64-elements 5 2 False <U12 (1, 2) [['(1e-09+0.1j)', '(1e-09+0.1j)']] ABCDEFGHIJKL
+complex64-elements 5 2 True <U12 (1, 2) [['(1e-09+0.1j)', '(1e-09+0.1j)']] ABCDEFGHIJKL
+complex64-elements 5 3 False <U12 (1, 2) [['(1e-09+1.5j)', '(1e-09+1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 3 True <U12 (1, 2) [['(1e-09+1.5j)', '(1e-09+1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 4 False <U12 (1, 2) [['(1e-09-1.5j)', '(1e-09-1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 4 True <U12 (1, 2) [['(1e-09-1.5j)', '(1e-09-1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 5 False <U14 (1, 2) [['(1e-09+1e-09j)', '(1e-09+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 5 5 True <U14 (1, 2) [['(1e-09+1e-09j)', '(1e-09+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 5 6 False <U12 (1, 2) [['(1e-09+infj)', '(1e-09+infj)']] ABCDEFGHIJKL
+complex64-elements 5 6 True <U12 (1, 2) [['(1e-09+infj)', '(1e-09+infj)']] ABCDEFGHIJKL
+complex64-elements 5 7 False <U12 (1, 2) [['(1e-09-infj)', '(1e-09-infj)']] ABCDEFGHIJKL
+complex64-elements 5 7 True <U12 (1, 2) [['(1e-09-infj)', '(1e-09-infj)']] ABCDEFGHIJKL
+complex64-elements 5 8 False <U12 (1, 2) [['(1e-09+nanj)', '(1e-09+nanj)']] ABCDEFGHIJKL
+complex64-elements 5 8 True <U12 (1, 2) [['(1e-09+nanj)', '(1e-09+nanj)']] ABCDEFGHIJKL
+complex64-elements 6 0 False <U10 (1, 2) [['(1e+10+0j)', '(1e+10+0j)']] ABCDEFGHIJ
+complex64-elements 6 0 True <U10 (1, 2) [['(1e+10+0j)', '(1e+10+0j)']] ABCDEFGHIJ
+complex64-elements 6 1 False <U10 (1, 2) [['(1e+10-0j)', '(1e+10-0j)']] ABCDEFGHIJ
+complex64-elements 6 1 True <U10 (1, 2) [['(1e+10-0j)', '(1e+10-0j)']] ABCDEFGHIJ
+complex64-elements 6 2 False <U12 (1, 2) [['(1e+10+0.1j)', '(1e+10+0.1j)']] ABCDEFGHIJKL
+complex64-elements 6 2 True <U12 (1, 2) [['(1e+10+0.1j)', '(1e+10+0.1j)']] ABCDEFGHIJKL
+complex64-elements 6 3 False <U12 (1, 2) [['(1e+10+1.5j)', '(1e+10+1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 3 True <U12 (1, 2) [['(1e+10+1.5j)', '(1e+10+1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 4 False <U12 (1, 2) [['(1e+10-1.5j)', '(1e+10-1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 4 True <U12 (1, 2) [['(1e+10-1.5j)', '(1e+10-1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 5 False <U14 (1, 2) [['(1e+10+1e-09j)', '(1e+10+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 6 5 True <U14 (1, 2) [['(1e+10+1e-09j)', '(1e+10+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 6 6 False <U12 (1, 2) [['(1e+10+infj)', '(1e+10+infj)']] ABCDEFGHIJKL
+complex64-elements 6 6 True <U12 (1, 2) [['(1e+10+infj)', '(1e+10+infj)']] ABCDEFGHIJKL
+complex64-elements 6 7 False <U12 (1, 2) [['(1e+10-infj)', '(1e+10-infj)']] ABCDEFGHIJKL
+complex64-elements 6 7 True <U12 (1, 2) [['(1e+10-infj)', '(1e+10-infj)']] ABCDEFGHIJKL
+complex64-elements 6 8 False <U12 (1, 2) [['(1e+10+nanj)', '(1e+10+nanj)']] ABCDEFGHIJKL
+complex64-elements 6 8 True <U12 (1, 2) [['(1e+10+nanj)', '(1e+10+nanj)']] ABCDEFGHIJKL
+complex64-elements 7 0 False <U10 (1, 2) [['(1e+20+0j)', '(1e+20+0j)']] ABCDEFGHIJ
+complex64-elements 7 0 True <U10 (1, 2) [['(1e+20+0j)', '(1e+20+0j)']] ABCDEFGHIJ
+complex64-elements 7 1 False <U10 (1, 2) [['(1e+20-0j)', '(1e+20-0j)']] ABCDEFGHIJ
+complex64-elements 7 1 True <U10 (1, 2) [['(1e+20-0j)', '(1e+20-0j)']] ABCDEFGHIJ
+complex64-elements 7 2 False <U12 (1, 2) [['(1e+20+0.1j)', '(1e+20+0.1j)']] ABCDEFGHIJKL
+complex64-elements 7 2 True <U12 (1, 2) [['(1e+20+0.1j)', '(1e+20+0.1j)']] ABCDEFGHIJKL
+complex64-elements 7 3 False <U12 (1, 2) [['(1e+20+1.5j)', '(1e+20+1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 3 True <U12 (1, 2) [['(1e+20+1.5j)', '(1e+20+1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 4 False <U12 (1, 2) [['(1e+20-1.5j)', '(1e+20-1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 4 True <U12 (1, 2) [['(1e+20-1.5j)', '(1e+20-1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 5 False <U14 (1, 2) [['(1e+20+1e-09j)', '(1e+20+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 7 5 True <U14 (1, 2) [['(1e+20+1e-09j)', '(1e+20+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 7 6 False <U12 (1, 2) [['(1e+20+infj)', '(1e+20+infj)']] ABCDEFGHIJKL
+complex64-elements 7 6 True <U12 (1, 2) [['(1e+20+infj)', '(1e+20+infj)']] ABCDEFGHIJKL
+complex64-elements 7 7 False <U12 (1, 2) [['(1e+20-infj)', '(1e+20-infj)']] ABCDEFGHIJKL
+complex64-elements 7 7 True <U12 (1, 2) [['(1e+20-infj)', '(1e+20-infj)']] ABCDEFGHIJKL
+complex64-elements 7 8 False <U12 (1, 2) [['(1e+20+nanj)', '(1e+20+nanj)']] ABCDEFGHIJKL
+complex64-elements 7 8 True <U12 (1, 2) [['(1e+20+nanj)', '(1e+20+nanj)']] ABCDEFGHIJKL
+complex64-elements 8 0 False <U18 (1, 2) [['(3.4028235e+38+0j)', '(3.4028235e+38+0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 0 True <U18 (1, 2) [['(3.4028235e+38+0j)', '(3.4028235e+38+0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 1 False <U18 (1, 2) [['(3.4028235e+38-0j)', '(3.4028235e+38-0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 1 True <U18 (1, 2) [['(3.4028235e+38-0j)', '(3.4028235e+38-0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 2 False <U20 (1, 2) [['(3.4028235e+38+0.1j)', '(3.4028235e+38+0.1j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 2 True <U20 (1, 2) [['(3.4028235e+38+0.1j)', '(3.4028235e+38+0.1j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 3 False <U20 (1, 2) [['(3.4028235e+38+1.5j)', '(3.4028235e+38+1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 3 True <U20 (1, 2) [['(3.4028235e+38+1.5j)', '(3.4028235e+38+1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 4 False <U20 (1, 2) [['(3.4028235e+38-1.5j)', '(3.4028235e+38-1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 4 True <U20 (1, 2) [['(3.4028235e+38-1.5j)', '(3.4028235e+38-1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 5 False <U22 (1, 2) [['(3.4028235e+38+1e-09j)', '(3.4028235e+38+1e-09j)']] ABCDEFGHIJKLMNOPQRSTUV
+complex64-elements 8 5 True <U22 (1, 2) [['(3.4028235e+38+1e-09j)', '(3.4028235e+38+1e-09j)']] ABCDEFGHIJKLMNOPQRSTUV
+complex64-elements 8 6 False <U20 (1, 2) [['(3.4028235e+38+infj)', '(3.4028235e+38+infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 6 True <U20 (1, 2) [['(3.4028235e+38+infj)', '(3.4028235e+38+infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 7 False <U20 (1, 2) [['(3.4028235e+38-infj)', '(3.4028235e+38-infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 7 True <U20 (1, 2) [['(3.4028235e+38-infj)', '(3.4028235e+38-infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 8 False <U20 (1, 2) [['(3.4028235e+38+nanj)', '(3.4028235e+38+nanj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 8 True <U20 (1, 2) [['(3.4028235e+38+nanj)', '(3.4028235e+38+nanj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 9 0 False <U8 (1, 2) [['(inf+0j)', '(inf+0j)']] ABCDEFGH
+complex64-elements 9 0 True <U8 (1, 2) [['(inf+0j)', '(inf+0j)']] ABCDEFGH
+complex64-elements 9 1 False <U8 (1, 2) [['(inf-0j)', '(inf-0j)']] ABCDEFGH
+complex64-elements 9 1 True <U8 (1, 2) [['(inf-0j)', '(inf-0j)']] ABCDEFGH
+complex64-elements 9 2 False <U10 (1, 2) [['(inf+0.1j)', '(inf+0.1j)']] ABCDEFGHIJ
+complex64-elements 9 2 True <U10 (1, 2) [['(inf+0.1j)', '(inf+0.1j)']] ABCDEFGHIJ
+complex64-elements 9 3 False <U10 (1, 2) [['(inf+1.5j)', '(inf+1.5j)']] ABCDEFGHIJ
+complex64-elements 9 3 True <U10 (1, 2) [['(inf+1.5j)', '(inf+1.5j)']] ABCDEFGHIJ
+complex64-elements 9 4 False <U10 (1, 2) [['(inf-1.5j)', '(inf-1.5j)']] ABCDEFGHIJ
+complex64-elements 9 4 True <U10 (1, 2) [['(inf-1.5j)', '(inf-1.5j)']] ABCDEFGHIJ
+complex64-elements 9 5 False <U12 (1, 2) [['(inf+1e-09j)', '(inf+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 9 5 True <U12 (1, 2) [['(inf+1e-09j)', '(inf+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 9 6 False <U10 (1, 2) [['(inf+infj)', '(inf+infj)']] ABCDEFGHIJ
+complex64-elements 9 6 True <U10 (1, 2) [['(inf+infj)', '(inf+infj)']] ABCDEFGHIJ
+complex64-elements 9 7 False <U10 (1, 2) [['(inf-infj)', '(inf-infj)']] ABCDEFGHIJ
+complex64-elements 9 7 True <U10 (1, 2) [['(inf-infj)', '(inf-infj)']] ABCDEFGHIJ
+complex64-elements 9 8 False <U10 (1, 2) [['(inf+nanj)', '(inf+nanj)']] ABCDEFGHIJ
+complex64-elements 9 8 True <U10 (1, 2) [['(inf+nanj)', '(inf+nanj)']] ABCDEFGHIJ
+complex64-elements 10 0 False <U9 (1, 2) [['(-inf+0j)', '(-inf+0j)']] ABCDEFGHI
+complex64-elements 10 0 True <U9 (1, 2) [['(-inf+0j)', '(-inf+0j)']] ABCDEFGHI
+complex64-elements 10 1 False <U9 (1, 2) [['(-inf-0j)', '(-inf-0j)']] ABCDEFGHI
+complex64-elements 10 1 True <U9 (1, 2) [['(-inf-0j)', '(-inf-0j)']] ABCDEFGHI
+complex64-elements 10 2 False <U11 (1, 2) [['(-inf+0.1j)', '(-inf+0.1j)']] ABCDEFGHIJK
+complex64-elements 10 2 True <U11 (1, 2) [['(-inf+0.1j)', '(-inf+0.1j)']] ABCDEFGHIJK
+complex64-elements 10 3 False <U11 (1, 2) [['(-inf+1.5j)', '(-inf+1.5j)']] ABCDEFGHIJK
+complex64-elements 10 3 True <U11 (1, 2) [['(-inf+1.5j)', '(-inf+1.5j)']] ABCDEFGHIJK
+complex64-elements 10 4 False <U11 (1, 2) [['(-inf-1.5j)', '(-inf-1.5j)']] ABCDEFGHIJK
+complex64-elements 10 4 True <U11 (1, 2) [['(-inf-1.5j)', '(-inf-1.5j)']] ABCDEFGHIJK
+complex64-elements 10 5 False <U13 (1, 2) [['(-inf+1e-09j)', '(-inf+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 10 5 True <U13 (1, 2) [['(-inf+1e-09j)', '(-inf+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 10 6 False <U11 (1, 2) [['(-inf+infj)', '(-inf+infj)']] ABCDEFGHIJK
+complex64-elements 10 6 True <U11 (1, 2) [['(-inf+infj)', '(-inf+infj)']] ABCDEFGHIJK
+complex64-elements 10 7 False <U11 (1, 2) [['(-inf-infj)', '(-inf-infj)']] ABCDEFGHIJK
+complex64-elements 10 7 True <U11 (1, 2) [['(-inf-infj)', '(-inf-infj)']] ABCDEFGHIJK
+complex64-elements 10 8 False <U11 (1, 2) [['(-inf+nanj)', '(-inf+nanj)']] ABCDEFGHIJK
+complex64-elements 10 8 True <U11 (1, 2) [['(-inf+nanj)', '(-inf+nanj)']] ABCDEFGHIJK
+complex64-elements 11 0 False <U8 (1, 2) [['(nan+0j)', '(nan+0j)']] ABCDEFGH
+complex64-elements 11 0 True <U8 (1, 2) [['(nan+0j)', '(nan+0j)']] ABCDEFGH
+complex64-elements 11 1 False <U8 (1, 2) [['(nan-0j)', '(nan-0j)']] ABCDEFGH
+complex64-elements 11 1 True <U8 (1, 2) [['(nan-0j)', '(nan-0j)']] ABCDEFGH
+complex64-elements 11 2 False <U10 (1, 2) [['(nan+0.1j)', '(nan+0.1j)']] ABCDEFGHIJ
+complex64-elements 11 2 True <U10 (1, 2) [['(nan+0.1j)', '(nan+0.1j)']] ABCDEFGHIJ
+complex64-elements 11 3 False <U10 (1, 2) [['(nan+1.5j)', '(nan+1.5j)']] ABCDEFGHIJ
+complex64-elements 11 3 True <U10 (1, 2) [['(nan+1.5j)', '(nan+1.5j)']] ABCDEFGHIJ
+complex64-elements 11 4 False <U10 (1, 2) [['(nan-1.5j)', '(nan-1.5j)']] ABCDEFGHIJ
+complex64-elements 11 4 True <U10 (1, 2) [['(nan-1.5j)', '(nan-1.5j)']] ABCDEFGHIJ
+complex64-elements 11 5 False <U12 (1, 2) [['(nan+1e-09j)', '(nan+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 11 5 True <U12 (1, 2) [['(nan+1e-09j)', '(nan+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 11 6 False <U10 (1, 2) [['(nan+infj)', '(nan+infj)']] ABCDEFGHIJ
+complex64-elements 11 6 True <U10 (1, 2) [['(nan+infj)', '(nan+infj)']] ABCDEFGHIJ
+complex64-elements 11 7 False <U10 (1, 2) [['(nan-infj)', '(nan-infj)']] ABCDEFGHIJ
+complex64-elements 11 7 True <U10 (1, 2) [['(nan-infj)', '(nan-infj)']] ABCDEFGHIJ
+complex64-elements 11 8 False <U10 (1, 2) [['(nan+nanj)', '(nan+nanj)']] ABCDEFGHIJ
+complex64-elements 11 8 True <U10 (1, 2) [['(nan+nanj)', '(nan+nanj)']] ABCDEFGHIJ
+complex64-scalar False <U26 (1, 2) [['(0.10000000149011612+1.5j)', '(0.10000000149011612+1.5j)']]
+complex64-scalar True <U26 (1, 2) [['(0.10000000149011612+1.5j)', '(0.10000000149011612+1.5j)']]
+nested-object scalar 1 False False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 1 False True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 1 True False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 1 True True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 False False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 False True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 True False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 True True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object vector 1 False False ValueError
+nested-object vector 1 False True ValueError
+nested-object vector 1 True False ValueError
+nested-object vector 1 True True ValueError
+nested-object vector 2 False False ValueError
+nested-object vector 2 False True ValueError
+nested-object vector 2 True False ValueError
+nested-object vector 2 True True ValueError
+complex64-object-elements False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']]
+complex64-object-elements True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']]

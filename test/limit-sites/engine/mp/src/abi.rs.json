@@ -1,7 +1,7 @@
 {
  "engine/mp/src/abi.rs ::  :: const MAX_FACTORIAL_CACHE: i64 = 1000; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/abi.rs ::  :: pub const LIMIT: i32 = -1; #0": {
@@ -11,12 +11,12 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/abi.rs :: a_matrix_frame_is_read_exactly_and_refused_whole :: (vec![u64::MAX, 0, 2, 3], 1, 4), #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/abi.rs :: fail :: Fail::Limit { limbs } => { #0": {
@@ -26,7 +26,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/abi.rs :: fail :: code::LIMIT #0": {
@@ -36,12 +36,12 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  },
  "engine/mp/src/abi.rs :: ifac :: self.ifac_len = len.max(m.min(MAX_FACTORIAL_CACHE) + 1); #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
  },
  "engine/mp/src/abi.rs :: io_nat :: let src = self.io.get(at..at + n).ok_or(Fail::Limit { limbs: n as u64 })?; #0": {
@@ -51,7 +51,7 @@
     "route": "mp-limb-limit"
    }
   },
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
  }
 }

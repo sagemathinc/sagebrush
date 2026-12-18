@@ -123,3 +123,41 @@ def rc_str_subclass(ax):
 
 
 case("rc str subclass", rc_str_subclass)
+
+
+# an unhashable rc value (a list, a bytearray, an array of the location) is refused at assignment with
+# Matplotlib's TypeError from its dict lookup, nothing set; for the arrays, only the exception type is checked here
+def rc_unhashable(ax):
+    out = []
+    with matplotlib.rc_context():
+        for v in (["right"], bytearray(b"right"), np.array(["right"]), np.array(["right", "left"]), np.array("right")):
+            try:
+                matplotlib.rcParams["axes.titlelocation"] = v
+                out.append("stored")
+            except TypeError as e:
+                out.append(str(e) if not isinstance(v, np.ndarray) else "TypeError")
+        out.append(matplotlib.rcParams["axes.titlelocation"])
+    return out
+
+
+case("rc unhashable", rc_unhashable)
+
+
+# a value whose hash fails: an unhashable slice or read-only view of a bytearray is the TypeError of the dict lookup;
+# a writable or released memoryview's ValueError is the key's, as any of the validator's; nothing set
+def rc_hash_errors(ax):
+    out = []
+    released = memoryview(b"right")
+    released.release()
+    with matplotlib.rc_context():
+        for v in (slice([], 2), memoryview(bytearray(b"right")).toreadonly(), memoryview(bytearray(b"right")), released):
+            try:
+                matplotlib.rcParams["axes.titlelocation"] = v
+                out.append("stored")
+            except (TypeError, ValueError) as e:
+                out.append("%s: %s" % (type(e).__name__, e))
+        out.append(matplotlib.rcParams["axes.titlelocation"])
+    return out
+
+
+case("rc hash errors", rc_hash_errors)

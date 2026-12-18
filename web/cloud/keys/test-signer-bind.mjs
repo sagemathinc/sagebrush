@@ -59,7 +59,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { cert: readFile
   if (page) return new Response(page[0], { headers: { "content-security-policy": PAGE_CSP, "x-frame-options": "DENY", "cache-control": "no-store", "content-type": page[1] } });
   if (url.pathname === "/blank") return new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
   switch (url.pathname) {
-    case "/api/fleet/v1/session": if (S.sessionFailOnce) { S.sessionFailOnce = false; return json(503, {}); } if (S.signedOut) return json(401, { error: "unauthenticated" }); return json(200, { account: ACCOUNT, reauth_ms: S.reauthAt ?? (S.reauthAge > 60_000 ? Date.now() - S.reauthAge : S.signedInAt), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
+    case "/api/fleet/v1/session": if (S.sessionFailOnce) { S.sessionFailOnce = false; return json(503, {}); } if (S.signedOut) return json(401, { error: "unauthenticated" }); return json(200, { account: S.account ?? ACCOUNT, reauth_ms: S.reauthAt ?? (S.reauthAge > 60_000 ? Date.now() - S.reauthAge : S.signedInAt), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
     case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
@@ -271,6 +271,19 @@ try {
     await W.until(`heard.some((m) => m.type === "sagebrush.bind.done")`, 10000);
     S.reauthAt = undefined;
     ok(chainPosts() === before + 1 && (await doneMatchesShown(Q)), "B-16: a browser clock 280 s behind the service's: after signing in again, the end is shown anew once, then Allow binds (no loop)");
+  }
+  // ---- #6802: signed in with another account between the Allow screen and the click: nothing signed or sent, and the
+  // site hears "refused"
+  {
+    const Q = await openAllow();
+    const before = chainPosts();
+    S.account = "acct-test-2";
+    await Q.ev(`(() => { if (!window.__signCount) { const o = SubtleCrypto.prototype.sign; window.__signs = 0; SubtleCrypto.prototype.sign = function (...a) { window.__signs++; return o.apply(this, a); }; window.__signCount = true; } window.__signs = 0; return true; })()`);
+    await Q.click("Allow");
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.refused")`);
+    const r = (await W.ev(`heard`)).find((m) => m.type === "sagebrush.bind.refused");
+    ok(chainPosts() === before && (await Q.ev(`window.__signs`)) === 0 && r?.reason === "failed" && /no longer signed in/.test(await Q.ev(`document.getElementById("status").textContent`)), "B-18/#6802: another account at the Allow click: nothing signed (no signing call) or sent; the site hears refused", { r });
+    S.account = undefined;
   }
   // ---- "Don't allow": refused, nothing sent
   await closePopups();
