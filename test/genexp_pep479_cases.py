@@ -1,0 +1,46 @@
+# PEP 479 for generator expressions that a consumer runs eagerly (tuple, list, set, frozenset, sum, any, all,
+# sorted, min, max, str.join): a StopIteration from the element, a condition or an inner iterable leaves the
+# expression as RuntimeError("generator raised StopIteration") with the StopIteration as __cause__, as CPython
+# 3.14.10's generator does; one from the first iterable (evaluated outside) propagates as it is.
+# test/genexp_pep479_cases.out is CPython 3.14.10's stdout.
+
+def stop(*a):
+    raise StopIteration("inner")
+
+def run(label, f):
+    try:
+        r = f()
+        print(label, "->", repr(r))
+    except BaseException as e:
+        c = e.__cause__
+        print(label, "->", type(e).__name__, str(e), "| cause:", type(c).__name__ if c is not None else None, repr(str(c)) if c is not None else "")
+
+cases = [
+    ("tuple", lambda: tuple(stop() for _ in range(2))),
+    ("list", lambda: list(stop() for _ in range(2))),
+    ("set", lambda: set(stop() for _ in range(2))),
+    ("frozenset", lambda: frozenset(stop() for _ in range(2))),
+    ("sum", lambda: sum(stop() for _ in range(2))),
+    ("any", lambda: any(stop() for _ in range(2))),
+    ("all", lambda: all(stop() for _ in range(2))),
+    ("sorted", lambda: sorted(stop() for _ in range(2))),
+    ("min", lambda: min(stop() for _ in range(2))),
+    ("max", lambda: max(stop() for _ in range(2))),
+    ("join", lambda: ",".join(stop() for _ in range(2))),
+    ("next on empty", lambda: tuple(next(iter([])) for _ in range(2))),
+    ("in a condition", lambda: list(x for x in range(3) if stop())),
+    ("inner iterable", lambda: list(y for x in range(2) for y in stop())),
+    ("after some items", lambda: list(x if x < 2 else stop() for x in range(5))),
+    # map would stop early on a StopIteration; the RuntimeError stops that
+    ("under map", lambda: list(map(lambda v: tuple(stop() for _ in range(2)), [1, 2]))),
+    # the first iterable is evaluated outside the generator expression: its StopIteration is not converted
+    ("first iterable", lambda: tuple(x for x in stop())),
+    # an iterator's own StopIteration only ends the loop
+    ("normal end", lambda: tuple(x for x in iter([1, 2]))),
+    ("join normal", lambda: "-".join(s for s in iter(["a", "b"]))),
+]
+for label, f in cases:
+    run(label, f)
+
+# a KeyError or other exception is unchanged
+run("other exception", lambda: tuple({}[k] for k in [1]))

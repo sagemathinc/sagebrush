@@ -1033,7 +1033,10 @@ export class Emitter {
       const decls2 = [...locals, ...this.fn.temps].filter((x) => x !== "$it0");
       const inner2 = `${decls2.length ? `let ${decls2.join(", ")}; ` : ""}${start}${loops.join(" ")} ${body} ${closes.reverse().join(" ")} ${fin[eager]}`;
       this.fn = saved;
-      return `(function $genexpr$$($it0) { ${inner2} })(${first})`;
+      // (PEP 479: a StopIteration from the element, a condition or an inner iterable leaves the generator
+      // expression as RuntimeError, as it would leave the generator it stands for; the first iterable is
+      // evaluated outside, as CPython's is)
+      return `(function $genexpr$$($it0) { try { ${inner2} } catch ($e) { throw R.genStopped($e); } })(${first})`;
     }
     const inner = `${decls.length ? `let ${decls.join(", ")}; ` : ""}${e.kind === "gen" ? "" : `const ${r} = ${e.kind === "list" ? "[]" : e.kind === "set" ? "newSet()" : "newDict()"}; `}${loops.join(" ")} ${body} ${closes.reverse().join(" ")}${e.kind === "gen" ? "" : ` return ${r};`}`;
     this.fn = saved;
