@@ -1,8 +1,11 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, assert, WALL, CLI } from "./_shared";
 
-function session(input: string) {
-  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+function session(input: string, node: string[] = [], args: string[] = []) {
+  const r = spawnSync(process.execPath, [...node, CLI, "--magma", ...args], { input, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
@@ -73,9 +76,101 @@ test("a set of polynomials over a number field or a polynomial ring is refused i
 K<w> := NumberField(x^2+1);
 {Polynomial([w,1])};
 {Polynomial(R,[1,2])};
+{Parent(Polynomial(R,[1,2]))};
 1;
 `);
-  assert.equal(out.split("a set of polynomials over a number field or a polynomial ring (or of their rings) is not supported yet").length - 1, 2, out);
+  assert.equal(out.replace(/\s+/g, " ").split("a set of polynomials over a number field or a polynomial ring (or of their rings) is not supported yet").length - 1, 3, out);
   assert.doesNotMatch(out, /TypeError|unhashable/, out);
   assert.ok(out.endsWith("1\n"), out);
+});
+
+test("Polynomial predicates and parent coercion over polynomial rings and number fields (Magma 2.18-5)", () => {
+  assert.equal(session(`R<y> := PolynomialRing(Integers()); a := Polynomial(R,[0,0]); b := Polynomial(R,[1,0]); IsZero(a), IsOne(b), IsUnit(b);
+b := Polynomial(R,[1]); A := Parent(b); b eq 1; b in A; A!b;
+P<x> := PolynomialRing(Rationals()); K<w> := NumberField(x^2+1); IsZero(Polynomial([K|0])), IsOne(Polynomial([K|1]));
+`), "true true true\ntrue\ntrue\n1\ntrue true\n");
+});
+
+test("Polynomial uses the original universe after Remove, including an emptied sequence (Magma 2.18-5)", () => {
+  const ring = "Univariate Polynomial Ring in y over Integer Ring\n";
+  assert.equal(session(`R<y> := PolynomialRing(Integers());
+Q := [y,1]; Remove(~Q,1); Universe(Q); BaseRing(Polynomial(Q)); Remove(~Q,1); BaseRing(Polynomial(Q));
+Q := [1,y]; Remove(~Q,2); Append(~Q,y); Q eq [1,y], Universe(Q) eq R, Parent(Q[1]) eq R;
+P<x> := PolynomialRing(Rationals()); U := [y] cat [x]; U eq [x,x], Universe(U) eq P;
+F<a> := GF(4); Q := [1,a]; Remove(~Q,2); Universe(Q) eq F, BaseRing(Polynomial(Q)) eq F; Remove(~Q,1); BaseRing(Polynomial(Q)) eq F;
+C<z> := CyclotomicField(5); Q := [1,z]; Remove(~Q,2); Universe(Q) eq C, BaseRing(Polynomial(Q)) eq C; Remove(~Q,1); BaseRing(Polynomial(Q)) eq C;
+`), ring.repeat(3) + "true true true\ntrue true\n" + "true true\ntrue\n".repeat(2));
+});
+
+test("Polynomial accepts explicit cyclotomic and quadratic fields (Magma 2.18-5)", () => {
+  assert.equal(session(`C<z> := CyclotomicField(5); Polynomial([z,1]); Polynomial(C,[z,1]);
+D := Parent(Polynomial(C,[])); IsZero(D!0), IsUnit(D!z), z eq (D!z), (D!z) ne 0, z in D;
+L<u> := QuadraticField(2); Polynomial(L,[u,1]) eq Polynomial([u,1]);
+`), "$.1 + z\n$.1 + z\ntrue true true true true\ntrue\n");
+});
+
+test("outer polynomials compare as constants and keep their units, coefficients and parents", () => {
+  assert.equal(session(`R<y> := PolynomialRing(Integers()); A := Parent(Polynomial(R,[])); f := A![y,1,0];
+IsMinusOne(A!(-1)), IsOne(A!1), IsZero(A![]), IsUnit(A!(-1)), IsUnit(A!2), IsUnit(A!y), IsUnit(f);
+(A!y) eq y, y eq (A!y), (A!1) eq 1, 1 eq (A!1), (A!1) ne 2, y ne f, f eq (A!f), 1 in A, y in A, f in A;
+Degree(f), Degree(A!0), LeadingCoefficient(f) eq 1, Coefficient(f,0) eq y, Coefficient(f,9) eq 0;
+Coefficients(f) eq [y,1], Eltseq(f) eq [y,1], Parent(f) eq A, BaseRing(A) eq R, BaseRing(f) eq R, Universe(Coefficients(A!0)) eq R;
+P<x> := PolynomialRing(Rationals()); K<w> := NumberField(x^2+1); B := Parent(Polynomial([w,1]));
+IsUnit(B!w), IsOne(B!1), IsMinusOne(B!(-1)), IsUnit(B!0), IsUnit(B![1,1]), w in B, w eq (B!w), (B!w) ne 1;
+S<t> := PolynomialRing(GF(7)); H := Parent(Polynomial(S,[]));
+IsZero(H!7), IsOne(H!8), IsMinusOne(H!6), IsUnit(H!3), IsUnit(H!t), t in H, (H!t) eq t, t ne (H!1), (H!7) eq 0;
+h := H![t,2,0]; LeadingCoefficient(h) eq S!2, Polynomial(Coefficients(h)) eq h, Universe(Eltseq(h)) eq S;
+R1 := Parent(Polynomial(P,[])); IsUnit(R1!2), IsUnit(R1!x);
+`), [
+    "true true true true false false false",
+    "true true true true true true true true true true",
+    "1 -1 true true true",
+    "true true true true true true",
+    "true true true false false true true true",
+    "true true true true false true true true true",
+    "true true true",
+    "true false",
+    "",
+  ].join("\n"));
+});
+
+test("unsupported operations on outer polynomials and their parents refuse in words", () => {
+  const ops = ["Evaluate(f,2)", "f+f", "f-1", "1*f", "f^2", "-f", "Derivative(f)", "Roots(f)", "Factorization(f)"];
+  const rings = ["IsZero(A)", "IsOne(A)", "IsMinusOne(A)", "IsUnit(A)", "Degree(A)", "LeadingCoefficient(A)",
+    "Coefficients(A)", "Coefficient(A,1)", "Eltseq(A)", "Parent(A)", "A+1", "A-1", "A*2", "A^2", "-A",
+    "Evaluate(A,1)", "Derivative(A)", "Roots(A)", "Factorization(A)"];
+  const out = session("R<y> := PolynomialRing(Integers()); f := Polynomial(R,[y,1]); A := Parent(f);\n" +
+    [...ops, ...rings].join(";\n") + ";\n1;\n");
+  assert.equal(out.replace(/\s+/g, " ").match(/is not supported yet/g)?.length, ops.length + rings.length, out);
+  assert.doesNotMatch(out, /TypeError|AttributeError|Bad argument types/, out);
+  assert.ok(out.endsWith("1\n"), out);
+});
+
+test("Polynomial and parent coercion admit all nested ranges before expansion at 96 MiB", () => {
+  const out = session(`S<t> := PolynomialRing(GF(7)); A := Parent(Polynomial(S,[]));
+Polynomial(S,[[1..33000]]); Degree(Coefficient(A![[1..33000]],0));
+Degree(S![1..33000]); Polynomial(S,[[[1..33000]]]); A![[[1..33000]]];
+Degree(Coefficient(A![[1..3]],0));
+`, ["--max-old-space-size=96"]);
+  assert.equal(out.replace(/\s+/g, " ").match(/A collection of more than 28672 elements/g)?.length, 5, out);
+  assert.ok(out.endsWith("2\n"), out);
+});
+
+test("Polynomial and parent coercion share one finite-field budget across coefficients and nested lists", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-poly-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "limits.json");
+  function run(limits: Record<string, number>) {
+    writeFileSync(file, JSON.stringify(limits));
+    return session(`F<a> := GF(4); G<b> := GF(2,10); Polynomial(F,[b^341,b^682]);
+[F | b^341,b^682]; T := PolynomialRing(F); T![b^341,b^682];
+A := Parent(Polynomial(T,[])); A![[b^341],[b^682]]; Polynomial(T,[[b^341],[b^682]]);
+`, [], ["--limits", file]).replace(/\s+/g, " ").trim();
+  }
+  // Each descent costs 96096. A new construction starts with a fresh budget.
+  const short = run({ "ff.work": 192191 });
+  assert.equal(short.match(/within a bounded amount of work/g)?.length, 5, short);
+  assert.equal(run({ "ff.work": 192192 }), "a^2*$.1 + a [ a, a^2 ] a^2*T.1 + a a^2*A.1 + a a^2*A.1 + a");
+  const small = run({ "ff.embed_max": 256 });
+  assert.equal(small.match(/fields of at most 2\^8 elements/g)?.length, 5, small);
 });

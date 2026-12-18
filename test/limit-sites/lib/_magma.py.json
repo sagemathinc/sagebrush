@@ -373,7 +373,7 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
- "lib/_magma.py :: _admit_poly_ranges :: if isinstance(x, MRange) and x.size() > _COLLECT_MAX: #0": {
+ "lib/_magma.py :: _admit_poly_ranges :: left, fields = _COLLECT_MAX, [] #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -382,6 +382,11 @@
   },
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _admit_poly_ranges :: return _ff_collection_budget(F, fields, \"'!'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
  "lib/_magma.py :: _alt :: if n > _COLLECT_MAX: #0": {
   "class": "2",
@@ -470,6 +475,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "_ext's docstring: the word budget describes GF's existing bound, not a new limit"
+ },
+ "lib/_magma.py :: _ff_collection_budget :: def _ff_collection_budget(U, items, where): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
  "lib/_magma.py :: _ff_into :: def _ff_into(U, x, budget=None, where=\"'!'\"): #0": {
   "class": "none",
@@ -698,6 +708,11 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py :: _into_universe :: paid = _ff_collection_budget(universe, items, _UNIVERSE_FAIL[kind]) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
  "lib/_magma.py :: _like :: host's recursion limit, whatever bounds the caller has (HARD-934-1).\"\"\" #0": {
   "class": "1+2",
