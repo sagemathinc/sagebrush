@@ -149,8 +149,9 @@ def _target(sess, value, call, formal="FUN", expr=MISSING):
     value = yield from _force(value, call)
     name = None
     if isinstance(value, RVector) and value.type == "character" and len(value) == 1:
-        name = value.data[0]
-        if name is None or name == "":
+        # (NA is looked up as the name "NA", R 4.5.3: `NA` <- function(x) 17; sapply(1, NA_character_) is 17)
+        name = "NA" if value.data[0] is None else value.data[0]
+        if name == "":
             _not_found(call, name)
     elif isinstance(value, Sym):
         # match.fun looks a symbol up as a function's name (R 4.5.3: lapply(1:2, quote(sum)) calls sum,
@@ -359,8 +360,15 @@ def _multi(sess, call, args, map_only, callback=None):
     formal = "f" if map_only else "FUN"
     target = yield from _target(sess, vals[formal], call, formal, _written(call, formal) if map_only else MISSING)
     vectors = []
+    written = callback.frame_call if map_only and callback is not None else None
+    if written is not None:
+        # (Map's arguments are forced by its mapply(FUN = f, ..., SIMPLIFY = FALSE), R 4.5.3: Map(sum, stop("x")) is
+        # "Error in mapply(FUN = f, ..., SIMPLIFY = FALSE) : x")
+        callback.frame_call = Lang(sym("mapply"), [("FUN", sym("f")), (None, sym("...")), ("SIMPLIFY", lgl([False]))])
     for tag, v in rest:
         vectors.append((tag, _data((yield from _force(v, call)), name)))
+    if written is not None:
+        callback.frame_call = written
     sizes = [len(v) for _, v in vectors]
     more = _data((yield from _force(vals.get("MoreArgs", NULL), call)), name)
     if not isinstance(more, RList):
@@ -436,8 +444,9 @@ def _do_call(sess, call, vals):
     arguments = vals["args"]
     if not isinstance(arguments, RList):
         raise RError("second argument must be a list", call)
-    if isinstance(what, RVector) and what.type == "character" and len(what) == 1 and what.data[0] is not None:
-        target = sym(what.data[0])
+    if isinstance(what, RVector) and what.type == "character" and len(what) == 1:
+        # (do.call's own lookup, not match.fun's: do.call(NA_character_, list(1)) is 'could not find function "NA"')
+        target = sym("NA" if what.data[0] is None else what.data[0])
     elif not isinstance(what, (RClosure, RBuiltin)) and not (isinstance(what, RVector) and what.type == "character"
                                                              and len(what) == 1):
         # (R 4.5.3: lapply(list(1), do.call, list(1)) is "Error in FUN(X[[i]], ...) : 'what' must be a function or
@@ -467,12 +476,17 @@ def do_call(sess, call, args):
 
 
 def _reduce(sess, call, vals):
+    # (R 4.5.3's order: x; an empty x is init, or NULL, before f is looked up (Reduce(3, list()) is NULL); then f,
+    # accumulate, right and init)
+    x = _data((yield from _force(vals["x"], call)), "Reduce")
+    if not len(x):
+        return (yield from _force(vals["init"], call)) if "init" in vals else NULL
     target = yield from _target(sess, vals["f"], call, "f", _written(call, "f"))
-    x = _data(vals["x"], "Reduce")
+    for formal in ("accumulate", "right", "init"):
+        if formal in vals:
+            vals[formal] = yield from _force(vals[formal], call)
     right = _flag(vals, "right", False, call)
     accumulate = _flag(vals, "accumulate", False, call)
-    if not len(x):
-        return vals.get("init", NULL)
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
     total = vals["init"] if "init" in vals else _element(x, next(positions))
     with mem.reserve(len(x) + ("init" in vals) if accumulate else 0, "list"):
@@ -507,12 +521,19 @@ def _reduce(sess, call, vals):
 
 
 def Reduce(sess, call, args):
-    return Callback(_reduce(sess, call, dict(args)))
+    # (an error forcing an argument is under Reduce's call, R 4.5.3: Reduce(sum, stop("x")) is "Error in
+    # Reduce(sum, stop("x")) : x")
+    return Callback(_reduce(sess, call, dict(args)), frame_call=call)
 
 
-def _filter(sess, call, vals):
+def _filter(sess, call, vals, callback):
     target = yield from _target(sess, vals["f"], call, "f", _written(call, "f"))
-    x = vals["x"]
+    # (x is forced by Filter's unlist(lapply(x, f)), R 4.5.3: Filter(sum, stop("x")) is "Error in lapply(x, f) : x",
+    # "Calls: Filter -> unlist -> lapply")
+    callback.frame_call = Lang(sym("lapply"), [(None, sym("x")), (None, sym("f"))])
+    callback.frame_names = ("Filter", "unlist", "lapply")
+    x = yield from _force(vals["x"], call)
+    callback.frame_call = callback.frame_names = None
     values = _data(x, "Filter")
     if x is NULL:
         return NULL
@@ -534,7 +555,9 @@ def _filter(sess, call, vals):
 
 
 def Filter(sess, call, args):
-    return Callback(_filter(sess, call, dict(args)))
+    callback = Callback(None)
+    callback.steps = _filter(sess, call, dict(args), callback)
+    return callback
 
 
 def _apply(sess, call, vals, extra):
