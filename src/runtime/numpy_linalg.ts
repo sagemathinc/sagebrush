@@ -43,16 +43,16 @@ function out(data: Float64Array | number[], shape: number[]): NDArray {
 // (upper_inverse's columns by its own loops in this session, for the tests: _upper_inverse_columns)
 let upperInverseColumns = 0;
 // The smallest n at which cholesky runs on engine/nd, where that runs: below it the TypeScript loop is faster
-// (the public call, Node: n = 40 0.026 vs 0.028 ms, n = 48 0.038 vs 0.035; daybreak2's VM1 PERF, n = 16 slower on
-// engine/nd; /scratch/matlab-speed/chol1b-xover). Per input, so a given matrix always takes the same path.
+// (the public call, Node: n = 40 0.026 vs 0.028 ms, n = 48 0.038 vs 0.035; the hardening review's VM1 PERF, n = 16 slower on
+// engine/nd; a local benchmark). Per input, so a given matrix always takes the same path.
 const CHOL_ND_MIN = 48;
 // The smallest n at which solve, det, slogdet and inv run on engine/nd's LU, where that runs; below it, and for an
 // A or B with an Inf or NaN (which the module doesn't compute), lu() and luSolve() run, as before. Steady calls win
 // from n = 32 (solve) and 64 (det, slogdet, inv), but a session's first call there also pays the module's loading,
-// about 2 ms: first calls are slower until about n = 256 and clearly faster from 512 (daybreak4's cold PERF on #684;
-// @sagebrush's ruling: one threshold, never slower cold). The notebook worker's compile-ahead (src/runtime/nd.ts
+// about 2 ms: first calls are slower until about n = 256 and clearly faster from 512 (the hardening review's cold PERF on #684;
+// the coordinator's ruling: one threshold, never slower cold). The notebook worker's compile-ahead (src/runtime/nd.ts
 // ndWarm) removes the compile but not the memory and instance, so first calls there are still slower below 256
-// (daybreak4's PERF on #703): the threshold comes down only after a full idle preparation, in its own PR.
+// (the hardening review's PERF on #703): the threshold comes down only after a full idle preparation, in its own PR.
 const LU_ND_MIN = 256;
 
 // A 2-D float64 matrix's elements, row-major: its own data when contiguous float64, else a copy
@@ -2455,7 +2455,7 @@ newBuiltinModule("_nplinalg", (m) => {
   // MATLAB's lu, det, rcond and eigs' shift-invert (lib/_matlab.py _lu_engine): the m x n real A's factors as
   // luMatlab forms them (with `divide` and `stop` as there), (LU, perm, sign, info, blocked). With `blocked` (lu
   // itself), a finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the same pivot rule; the blocked
-  // schedule rounds differently, within about n*eps*growth: @sagebrush's ruling, Dec 8), `blocked` true in the
+  // schedule rounds differently, within about n*eps*growth: the coordinator's ruling, Dec 8), `blocked` true in the
   // result; det, rcond and eigs keep their own elimination at every size.
   fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false, diagOnly = false) => {
     const [m, n] = dims(a);
@@ -2609,14 +2609,14 @@ newBuiltinModule("_nplinalg", (m) => {
   // > 0, NaN included (real MATLAB R2026b: chol of a NaN pivot is MATLAB:posdef, an Inf pivot passes)
   fn("cholesky", (a: NDArray, reportFailure = false, nanPivots = false) => {
     // (square and 2-D before anything is admitted or the module loaded: np.linalg.cholesky checks this, but this
-    // backend function can be called directly; astra ND657-ADMIT-2)
+    // backend function can be called directly; the correctness review ND657-ADMIT-2)
     if (a.ndim !== 2) raise(T.ValueError ?? T.TypeError, `${a.ndim}-dimensional array given. Array must be two-dimensional`);
     if (a.shape[0] !== a.shape[1]) linalgError("Last 2 dimensions of the array must be square");
     const [r0, c0] = dims(a);
     // engine/nd's blocked Cholesky, where it runs in this session (src/runtime/nd.ts: decided at the first call,
     // then fixed); else the loop below. Either way 5 n^2 (and on engine/nd its scratch): the loop's are mat's two
     // copies, L and the output; engine/nd's are A as contiguous float64 (a copy only when it isn't one already),
-    // A and the work in the module's memory, L and the output (astra ND657-ADMIT-1). Below CHOL_ND_MIN rows the
+    // A and the work in the module's memory, L and the output (the correctness review ND657-ADMIT-1). Below CHOL_ND_MIN rows the
     // loop is faster than the module's fixed cost, so it runs there, without loading the module.
     // The status-reporting call needs the completed leading factor on failure,
     // which engine/nd does not return. Keep that internal call on the loop.
@@ -2632,7 +2632,7 @@ newBuiltinModule("_nplinalg", (m) => {
         if (typeof F !== "number") return out(F, [n, n]);
         // (engine/nd refuses a NaN pivot; NumPy's rule passes it: the loop below then gives OpenBLAS's NaN pattern, the
         // trailing triangle from that pivot. Only a refused matrix with a NaN in it takes this path. An indexed loop,
-        // not .some: a callback per element costs about 10x on this refusal path, daybreak4 PERF-P1)
+        // not .some: a callback per element costs about 10x on this refusal path, the hardening review PERF-P1)
         let nan = false;
         if (nanPivots) for (let i = 0, d = c.data, m = n * n; i < m; i++) if (d[i] !== d[i]) { nan = true; break; }
         if (!nan) linalgError("Matrix is not positive definite");
