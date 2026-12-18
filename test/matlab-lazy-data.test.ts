@@ -33,12 +33,16 @@ test("matlab-data: _matlab's stubs are exactly the built-ins _matlab_data regist
   // (a built-in the module registers without a stub would be unknown until another one's first call)
   const r = spawnSync(process.execPath, [CLI, "-c", [
     "import _matlab as m",
-    "stubs = {k for k, v in m._B.items() if getattr(v.f, '__qualname__', '').startswith('_lazy_builtin')}",
+    // (#17090, and the Codex review of #18219: the names _lazy_family declared for this module, the stubs for it
+    // actually in _B before the import, and what the import registers must be the same set; each difference, in both
+    // directions, is a stub filed under another family, a declared name left without a stub, or one the module lacks)
+    "fam = set(m._LAZY_FAMILIES['_matlab_data'])",
+    "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_data'}",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_data",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
-    "print(sorted(real - stubs), len(real & stubs), len(real))",
+    "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] 29 29");
+  assert.equal(r.stdout.trim(), "[] [] 29");
 });
