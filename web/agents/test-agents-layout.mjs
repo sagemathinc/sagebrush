@@ -54,9 +54,11 @@ try {
   await send("Page.enable");
 
   /** A fresh page at `width`: chats and the stored layout cleared, then `stored` (a raw string) put back if given. */
-  const fresh = async (width, { stored = null, query = "" } = {}) => {
+  // (speed: the scripted preview's pace; 20 by default, so its replies are over at once; a case that needs a turn still
+  //  running when it looks gives a slower one)
+  const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
     await size(width);
-    const url = `${origin}/agents/?speed=20${query}`;
+    const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
@@ -579,9 +581,10 @@ try {
     ok("N-new-first", first.threads === 1 && first.stored <= 1 && first.plain && again === 1 && exceptions.length === 0, "?new on a first visit: one chat (shown, stored, and after a reload), the address made plain", { first, again, exceptions });
   }
   // ---- #16907's narrow: Escape that closes the send menu doesn't stop the running turn; renaming a chat while a reply
-  //      streams keeps the typing until Enter
+  //      streams keeps the typing until Enter. (The scripted reply at its own pace, seconds long: at speed 20 it could
+  //      end before the checks looked, #18026.)
   {
-    await fresh(1400);
+    await fresh(1400, { speed: 1 });
     const at = await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
     await send("Input.insertText", { text: "plot a Fourier series" });
@@ -606,6 +609,10 @@ try {
     await sleep(300);
     const named = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
     ok("R-rename-enter", !named.input && named.titles.includes("Fourier chat"), "…and Enter commits the whole name", named);
+    // (and the turn Escape left alone ends as it would have: done, never Interrupted)
+    await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
+    const end = await ev(`({ running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
+    ok("E-escape-menu-end", !end.running && !end.interrupted, "…and that turn ends as it would have, never Interrupted", end);
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
