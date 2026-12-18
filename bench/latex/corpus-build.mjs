@@ -82,7 +82,11 @@ function snapshot(dir) {
   if (!snap) {
     const meta = JSON.parse(readFileSync(join(dir, "snapshot.json"), "utf8"));
     if (!/^https:\/\/huggingface\.co\/datasets\//.test(meta.source) || !/^[0-9a-f]{40}$/.test(meta.revision) || meta.license !== "CC0 1.0") throw new Error("Unexpected snapshot provenance");
-    const rows = readFileSync(join(dir, "snapshot.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    // (the list must be the one its provenance names: snapshot-filter.py records the list's sha256 and line count)
+    const raw = readFileSync(join(dir, "snapshot.jsonl"));
+    const lines = raw.toString("utf8").split("\n").filter(Boolean);
+    if (!meta.list || sha256(raw) !== meta.list.sha256 || lines.length !== meta.list.lines) throw new Error("snapshot.jsonl is not the list snapshot.json describes: run snapshot-filter.py again");
+    const rows = lines.map((l) => JSON.parse(l));
     snap = { meta, rows };
   }
   return snap;

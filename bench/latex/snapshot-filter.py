@@ -21,16 +21,32 @@ LICENSES = {
 UA = "sagebrush-latex-bench/1.0 (LaTeX preview fidelity benchmark)"
 
 
+def latest(versions):
+    """The highest version by number: the snapshot sometimes lists them as text sorts them (v1, v10, ..., v16, v2, ... v9)."""
+    return max((v["version"] for v in versions), key=lambda v: int(v[1:]))
+
+
+def self_test():
+    assert latest([{"version": v} for v in ["v1", "v10", "v16", "v2", "v9"]]) == "v16"
+    assert latest([{"version": "v3"}, {"version": "v1"}]) == "v3"
+    print("ok: snapshot-filter self-test")
+
+
 def get(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=600)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
+    ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--revision", default=REVISION)
     ap.add_argument("--since", default="2024-01-01")
     a = ap.parse_args()
+    if a.self_test:
+        return self_test()
+    if not a.out:
+        sys.exit("--out is required")
     import pyarrow.parquet as pq
     os.makedirs(a.out, exist_ok=True)
     tree = json.load(get(f"https://huggingface.co/api/datasets/{REPO}/tree/{a.revision}/data"))
@@ -38,7 +54,13 @@ def main():
     if not files:
         sys.exit("no parquet files at that revision")
     kept, provenance = 0, []
-    with open(os.path.join(a.out, "snapshot.jsonl"), "w") as out:
+    lst, prov = os.path.join(a.out, "snapshot.jsonl"), os.path.join(a.out, "snapshot.json")
+    # (written to temporary names and renamed only when both are complete: an interrupted refresh leaves the old pair;
+    #  the provenance names the list's own sha256 and line count, which corpus-build checks before reading it)
+    for f in (lst, prov):
+        if os.path.exists(f):
+            os.remove(f)
+    with open(lst + ".tmp", "w") as out:
         for path, oid, size in files:
             local = os.path.join(a.out, os.path.basename(path))
             if not os.path.exists(local) or os.path.getsize(local) != size:
@@ -59,15 +81,22 @@ def main():
                 day = row["update_date"].strftime("%Y-%m-%d") if row["update_date"] else ""
                 if lic not in LICENSES or field not in FIELDS or day < a.since or not row["versions"]:
                     continue
-                version = row["versions"][-1]["version"]
+                version = latest(row["versions"])
                 out.write(json.dumps({"id": row["id"], "version": version, "field": field, "license": lic, "title": " ".join((row["title"] or "").split()),
                                       "authors": " ".join((row["authors"] or "").split()), "updated": day}) + "\n")
                 kept += 1
     date = json.load(get(f"https://huggingface.co/api/datasets/{REPO}/revision/{a.revision}")).get("lastModified", "")[:10]
     meta = {"source": f"https://huggingface.co/datasets/{REPO}", "revision": a.revision, "date": date, "license": "CC0 1.0",
             "files": provenance, "since": a.since, "kept": kept}
-    with open(os.path.join(a.out, "snapshot.json"), "w") as f:
+    h = hashlib.sha256()
+    with open(lst + ".tmp", "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    meta["list"] = {"sha256": h.hexdigest(), "lines": kept}
+    with open(prov + ".tmp", "w") as f:
         json.dump(meta, f, indent=1)
+    os.replace(lst + ".tmp", lst)
+    os.replace(prov + ".tmp", prov)
     print(kept, "papers kept")
 
 
