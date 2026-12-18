@@ -1,20 +1,28 @@
 // ci: web-sync.10 order=15 test
 // node --test web/cloud/sync/test-reservations.mjs
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
-import ts from "typescript-api";
 import { buildEntry } from "./test-harness.mjs";
 
 test("account.ts has no duplicate module bindings", () => {
-  // Keep the imports intact. Bundling can silently merge an import with a local declaration.
+  // A name both imported and declared at the top level is a SyntaxError in standard ESM, though a bundler can
+  // quietly keep only one of them (that is how checkpoint holds ran on the upload window). Read the source as written.
   const source = readFileSync(new URL("./account.ts", import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true },
-  });
-  execFileSync(process.execPath, ["--input-type=module", "--check"], { input: outputText });
+  const imported = new Set();
+  for (const [, what] of source.matchAll(/^import\s+(?!type\b)([\s\S]*?)\s+from\s+["'][^"']+["'];?$/gm)) {
+    const named = what.match(/\{([\s\S]*)\}/)?.[1] ?? "";
+    for (const part of named.split(",").map((x) => x.trim()).filter(Boolean)) {
+      if (/^type\s/.test(part)) continue;
+      imported.add(part.split(/\s+as\s+/).pop().trim());
+    }
+    const dflt = what.replace(/\{[\s\S]*\}/, "").replace(/,/g, " ").trim().split(/\s+/)[0];
+    if (dflt && dflt !== "*") imported.add(dflt);
+  }
+  assert.ok(imported.has("MAX_CK_HOLDS"), "the import scan found checkpoint.ts's imports");
+  const declared = [...source.matchAll(/^(?:export\s+)?(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  assert.deepEqual(declared.filter((name) => imported.has(name)), [], "names both imported and declared at the top level");
 });
 
 test("deployed checkpoint and upload reservation windows (r9 §6.4, §5.4)", async (t) => {
