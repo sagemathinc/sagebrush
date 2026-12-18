@@ -144,10 +144,17 @@ function fileMerge(f: DiffFile, base: string | null, theirs: string | null, mine
     const T = parse(path, theirs);
     const r = mergeNotebooks(parse(path, base), parse(path, mine.text), T);
     const fromThem = new Set(T.cells);
-    const pos = (id: string) => r.order.indexOf(id) + 1;
+    // A conflict takes the place of the person's cell, or the proposal's if the person deleted it.
+    const byId = new Map([...T.cells, ...r.merged.cells].map((c) => [c.id, c]));
+    const labels = new Map<string, string>();
+    let n = 0;
+    for (const id of r.order) {
+      const c = byId.get(id);
+      if (c) labels.set(id, c.type === "markdown" ? "Markdown cell" : c.type === "raw" ? "Raw cell" : MERGE_TEXT.cell(++n));
+    }
     const code = (c: Cell | null) => (c ? short(String(c.code ?? "")) : MERGE_TEXT.removed);
     const conflicts = r.conflicts.map((c): Conflict => (c.kind === "cell"
-      ? { id: c.id, label: MERGE_TEXT.cell(pos(c.cell)), mine: code(c.mine), theirs: code(c.theirs) }
+      ? { id: c.id, label: labels.get(c.cell)!, mine: code(c.mine), theirs: code(c.theirs) }
       : { id: c.id, label: MERGE_TEXT.field(c.key), mine: short(JSON.stringify(c.mine) ?? MERGE_TEXT.removed), theirs: short(JSON.stringify(c.theirs) ?? MERGE_TEXT.removed) }));
     return { ...head, conflicts, result: (p) => notebookText(resolveNotebook(r, p), (c) => fromThem.has(c)) };
   }

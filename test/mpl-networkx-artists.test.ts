@@ -52,3 +52,58 @@ test("Codex final round 2: an arrow's 'none' and RGBA colors as drawn (fill, str
   // (each arrow path's paint, read from the SVG and normalized the same way for both: matplotlib's verbatim)
   assert.equal(run("import io, re\nimport matplotlib.pyplot as plt\nimport matplotlib.colors as mc\nfrom matplotlib.patches import FancyArrowPatch\ndef paint(s):\n    # (each of the arrow's two paths as its paint: fill, stroke and their opacities, SVG's default fill black)\n    out = []\n    for p in s:\n        d = {}\n        for k, v in p:\n            if k in (\"fill\", \"fill-opacity\", \"stroke\", \"stroke-opacity\", \"opacity\"):\n                d[k] = v.lower()\n        d.setdefault(\"fill\", \"#000000\")\n        out.append(\",\".join(\"%s:%s\" % kv for kv in sorted(d.items())))\n    return out\ndef arrow(fig):\n    b = io.StringIO(); fig.savefig(b, format=\"svg\"); s = b.getvalue()\n    g = re.search(r'<g id=\"patch_3\">(.*?)</g>', s, re.S)\n    if g:  # (matplotlib's: style attributes)\n        return [[tuple(kv.split(\":\", 1)) for kv in st.replace(\" \", \"\").split(\";\") if \":\" in kv] for st in re.findall(r'style=\"([^\"]*)\"', g.group(1))]\n    return [re.findall(r'\\b(fill|fill-opacity|stroke|stroke-opacity|opacity)=\"([^\"]*)\"', p) for p in re.findall(r'<path d=\"M[^\"]*\"[^>]*>', s)[-2:]]\nrows = [dict(facecolor=\"none\"), dict(color=\"none\"), dict(color=(1, 0, 0, .5)), dict(color=(0, 0, 0, 0), alpha=.5), dict(color=\"red\", alpha=.5)]\n# (networkx's directed edges: each arrow's color a row of to_rgba_array(edge_color, alpha))\nrows += [dict(color=tuple(float(v) for v in c)) for c in mc.to_rgba_array([\"none\", \"red\"], .5)]\nfor kw in rows:\n    fig, ax = plt.subplots(); ax.add_patch(FancyArrowPatch((.2, .2), (.8, .8), arrowstyle=\"-|>\", mutation_scale=20, **kw))\n    print(kw, paint(arrow(fig)))\n    plt.close(fig)\n"), "{'facecolor': 'none'} ['fill:none,stroke:#000000', 'fill:none,stroke:#000000']\n{'color': 'none'} ['fill:none', 'fill:none']\n{'color': (1, 0, 0, 0.5)} ['fill:none,stroke:#ff0000,stroke-opacity:0.5', 'fill:#ff0000,fill-opacity:0.5,stroke:#ff0000,stroke-opacity:0.5']\n{'color': (0, 0, 0, 0), 'alpha': 0.5} ['fill:none,opacity:0.5,stroke:#000000', 'fill:#000000,opacity:0.5,stroke:#000000']\n{'color': 'red', 'alpha': 0.5} ['fill:none,opacity:0.5,stroke:#ff0000', 'fill:#ff0000,opacity:0.5,stroke:#ff0000']\n{'color': (0.0, 0.0, 0.0, 0.0)} ['fill:none', 'fill:none']\n{'color': (1.0, 0.0, 0.0, 0.5)} ['fill:none,stroke:#ff0000,stroke-opacity:0.5', 'fill:#ff0000,fill-opacity:0.5,stroke:#ff0000,stroke-opacity:0.5']\n");
 });
+
+test("#17541: a FancyArrowPatch with no edge given draws in rcParams' patch.edgecolor (force_edgecolor, set_edgecolor(None)), as its getter and legend say, as matplotlib 3.11's", () => {
+  // (the arrow's strokes with the axes off and no legend: matplotlib 3.11.1 saves only '#ff0000'; the legend
+  // swatch's edge apart, red as matplotlib's legend handle's get_edgecolor())
+  assert.equal(run([
+    "import io, re",
+    "import matplotlib as mpl, matplotlib.pyplot as plt",
+    "from matplotlib.patches import FancyArrowPatch",
+    "fig, ax = plt.subplots(); ax.set_axis_off()",
+    "with mpl.rc_context({'patch.force_edgecolor': True, 'patch.edgecolor': 'red'}):",
+    "    a = FancyArrowPatch((.2, .5), (.8, .5), arrowstyle='-', fill=False, label='link')",
+    "    ax.add_patch(a)",
+    "    a.set_edgecolor(None)",
+    "print(a.get_edgecolor())",
+    "buf = io.StringIO(); fig.savefig(buf, format='svg')",
+    "print(sorted(set(re.findall(r'stroke\\W{1,2}(#[0-9a-f]{6})', buf.getvalue()))))",
+    "ax.legend(); print(a._prim.options.get('legend_edge'))",
+    "plt.close('all')",
+    // (no edge given: patch.edgecolor as it is when made, filled or not, as matplotlib's _edge_default)
+    "print(FancyArrowPatch((0, 0), (1, 1)).get_edgecolor())",
+    "with mpl.rc_context({'patch.edgecolor': 'blue'}):",
+    "    c = FancyArrowPatch((0, 0), (1, 1))",
+    "print(c.get_edgecolor())",
+    "d = FancyArrowPatch((0, 0), (1, 1), edgecolor='g'); d.set_edgecolor(None); print(d.get_edgecolor())",
+  ].join("\n")), "(1.0, 0.0, 0.0, 1.0)\n['#ff0000']\n#ff0000\n(0.0, 0.0, 0.0, 1.0)\n(0.0, 0.0, 1.0, 1.0)\n(0.0, 0.0, 0.0, 1.0)\n");
+});
+
+test("#17541 Codex round 1: the default edge resolved once, as matplotlib's setters: a one-row array, an unused edge, set_color(None), 'none' under alpha, a (color, alpha) pair read when made", () => {
+  // (each arrow's strokes and opacities with the axes off, as matplotlib 3.11.1 saves them)
+  assert.equal(run([
+    "import io, re",
+    "import numpy as np",
+    "import matplotlib as mpl, matplotlib.pyplot as plt",
+    "from matplotlib.patches import FancyArrowPatch as F",
+    "def drawn(label, rc, after=None, **kw):",
+    "    fig, ax = plt.subplots(); ax.set_axis_off()",
+    "    with mpl.rc_context(rc):",
+    "        a = F((.2, .5), (.8, .5), arrowstyle='-', fill=False, **kw)",
+    "    if after: after(a)",
+    "    ax.add_patch(a)",
+    "    buf = io.StringIO(); fig.savefig(buf, format='svg'); s = buf.getvalue()",
+    "    print(label, sorted(set(re.findall(r'stroke\\W{1,2}(#[0-9a-f]{6}|none)', s))), sorted(set(re.findall(r'(?:stroke-)?opacity\\W{1,2}([0-9.]+)', s))))",
+    "    plt.close('all')",
+    "drawn('np-row', {'patch.edgecolor': np.array([[0., 0., 0.]])})",
+    "drawn('unused', {'patch.edgecolor': 'xkcd:sky blue'}, linewidth=0)",
+    "drawn('set_color(None)', {'patch.edgecolor': 'red'}, after=lambda a: a.set_color(None))",
+    "drawn('none-alpha', {'patch.edgecolor': 'none'}, alpha=.5)",
+    "with mpl.rc_context({'axes.prop_cycle': mpl.cycler(color=['magenta'])}):",
+    "    drawn('C0-pair', {'patch.edgecolor': ('C0', .3)})",
+    // (Codex final round: the cycle set in the same context as the pair, drawn after leaving it: still magenta)
+    "drawn('C0-pair-ctx', {'axes.prop_cycle': mpl.cycler(color=['magenta']), 'patch.edgecolor': ('C0', .3)})",
+    "rgb = [1., 0., 0.]",
+    "drawn('list-pair', {'patch.edgecolor': (rgb, .4)}, after=lambda a: rgb.__setitem__(0, 0.))",
+  ].join("\n")), "np-row ['#000000'] []\nunused [] []\nset_color(None) ['#000000'] []\nnone-alpha [] ['0.5']\nC0-pair ['#ff00ff'] ['0.3']\nC0-pair-ctx ['#ff00ff'] ['0.3']\nlist-pair ['#ff0000'] ['0.4']\n");
+});
