@@ -1176,7 +1176,7 @@ class Renderer {
         for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
         tex = src.slice(m.index + m[0].length, k - 1).trim();
       }
-      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation" }));
+      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation", ckind: "equation" }));
     }
     this.target = before;
   }

@@ -931,6 +931,12 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       ["label-in-an-item-is-the-item", "\\begin{enumerate}\\item X\\item Y\\label{s}\\end{enumerate}\nSee \\ref{s}.", "See 2.", "it"],
     ];
     for (const [name, body, text, link] of rows) { const [t, l] = see(body); check(name, t === text && l === link, [t, l]); }
+    // (with no section before it: pdfLaTeX "See eq. (A)."; the type was the empty one inherited, and the name dropped)
+    // (\cref to a tagged starred display after a numbered one: pdfLaTeX "See eq. (A)." with a section before it and
+    //  without one; the tag's label kept the type inherited from the target ("section (A)", or none: "(A)"))
+    const tagged = (sec, env) => { const h = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\\usepackage{hyperref}\\usepackage{cleveref}\n\\begin{document}\n" + sec + "\\begin{equation}x\\end{equation}\\begin{" + env + "}y\\tag{A}\\label{t}\\end{" + env + "}\nSee \\cref{t}.\n\\end{document}\n").chunks.join(""); const t = h.replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " "); const i = t.indexOf("See "); return t.slice(i, i + 12); };
+    check("cref-to-a-tagged-starred-display-after-a-numbered-one", tagged("\\section{A}\n", "equation*") === "See eq. (A).", tagged("\\section{A}\n", "equation*"));
+    check("cref-to-a-tagged-align-star-with-no-section", tagged("", "align*") === "See eq. (A).", tagged("", "align*"));
   }
   const tc = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}x\\cite{b}\\tag{Y\\cite{a}}\\end{equation}\n\\end{document}\n");
   check("a-tag-keeps-the-citation-order", JSON.stringify(tc.cites?.keys) === '["b","a"]', tc.cites);
