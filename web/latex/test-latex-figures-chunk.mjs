@@ -69,6 +69,10 @@ try {
       const h = html(rep), ps = probs(rep).filter((p) => p.kind === "not-rendered" && /^tikzpicture/.test(p.name));
       check("bundled-named-" + name, rep?.ok && ps.length === 1 && why.test(ps[0].name) && /class="placeholder">\[tikzpicture: /.test(h) && !/rendering failed|renderErrors|could not be loaded/.test(h) && !rep.stats?.renderErrors && !probs(rep).some((p) => p.kind === "mathfix"), { problems: probs(rep), renderErrors: rep?.stats?.renderErrors, h: h.slice(0, 300) });
     }
+    // (#18158: a node's text only the math fix-ups repair, \mbox{abc}, and nothing in the text that fetches them early: the
+    //  label asks for their chunk, the worker loads it, and the picture is drawn, nothing said)
+    const fx = await ask({ text: doc("A " + pic("\\node at (0,0) {$\\mbox{abc}$};") + " B", B) });
+    check("bundled-label-math-fixups", fx?.ok && /class="tikz"/.test(html(fx)) && !/class="placeholder"/.test(html(fx)) && /abc/.test(html(fx)) && !probs(fx).length, { problems: probs(fx), h: html(fx).slice(0, 300) });
     const ok = await ask({ text: doc(pic("\\draw (0,0) -- (1,1);"), B) });
     check("bundled-drawn", ok?.ok && /class="tikz"/.test(html(ok)) && !probs(ok).some((p) => /tikz|figures/.test(p.kind + p.name)), probs(ok));
   }
