@@ -445,6 +445,66 @@ export function tooManyPositional(qual: string, argcount: number, defcount: numb
   const kw = kwonlyGiven ? ` positional argument${given !== 1 ? "s" : ""} (and ${kwonlyGiven} keyword-only argument${kwonlyGiven !== 1 ? "s" : ""})` : "";
   raise(T.TypeError, `${qual}() takes ${sig} positional argument${plural ? "s" : ""} but ${given}${kw} ${given === 1 && !kwonlyGiven ? "was" : "were"} given`);
 }
+// (CPython's keyword-typo hint, Python/suggestions.c: the nearest of `candidates` to `name` by its Levenshtein distance,
+// a move costing 2 and a case change 1, within (len(name) + len(candidate) + 3) * 2 / 6; "" when none is)
+function kwSuggestion(name: string, candidates: string[]): string {
+  const MOVE = 2, CASE = 1, MAX = 40;
+  // (Py_TOLOWER: an ASCII letter's case only)
+  const lower = (ch: string): string => (ch >= "A" && ch <= "Z" ? String.fromCharCode(ch.charCodeAt(0) + 32) : ch);
+  const dist = (a: string, b: string, maxCost: number): number => {
+    if (a === b) return 0;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    a = a.slice(i); b = b.slice(i);
+    let j = 0;
+    while (j < a.length && j < b.length && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    a = a.slice(0, a.length - j); b = b.slice(0, b.length - j);
+    if (!a.length || !b.length) return (a.length + b.length) * MOVE;
+    if (a.length > MAX || b.length > MAX) return maxCost + 1;
+    if (a.length > b.length) [a, b] = [b, a];
+    if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1;
+    const row = Array.from({ length: a.length }, (_, k) => (k + 1) * MOVE);
+    let result = 0;
+    for (let bi = 0; bi < b.length; bi++) {
+      let distance = (result = bi * MOVE), minimum = Infinity;
+      for (let ai = 0; ai < a.length; ai++) {
+        const sub = a[ai] === b[bi] ? 0 : lower(a[ai]) === lower(b[bi]) ? CASE : MOVE;
+        const viaSub = distance + sub;
+        distance = row[ai];
+        result = Math.min(result + MOVE, distance + MOVE, viaSub);
+        row[ai] = result;
+        if (result < minimum) minimum = result;
+      }
+      if (minimum > maxCost) return maxCost + 1;
+    }
+    return result;
+  };
+  // (over the names' UTF-8 bytes, as suggestions.c reads them, an ASCII letter's case changed by its tolower)
+  // (a byte at a time: a long name's bytes as one call's arguments would overflow the stack)
+  const utf8 = (x: string): string => {
+    let out = "";
+    for (const b of new TextEncoder().encode(x)) out += String.fromCharCode(b);
+    return out;
+  };
+  const nb = utf8(name);
+  let best = "", bestDistance = Infinity;
+  for (const c of candidates) {
+    if (c === name) continue;
+    const cb = utf8(c);
+    const maxDistance = Math.min(Math.floor(((nb.length + cb.length + 3) * MOVE) / 6), bestDistance - 1);
+    const d = dist(nb, cb, maxDistance);
+    if (d > maxDistance) continue;
+    best = c;
+    bestDistance = d;
+  }
+  return best;
+}
+// (CPython's error for a keyword `name` doesn't take, with its hint: the nearest of `candidates`, the names it takes
+// by keyword, as ceval's and the argument clinic's)
+export function unexpectedKeyword(name: string, k: string, candidates: string[]): never {
+  const hint = kwSuggestion(k, candidates);
+  raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'${hint ? `. Did you mean '${hint}'?` : ""}`);
+}
 const defaultsOf = (fn: any): number => (fn.__defaults__ ? fn.__defaults__.length : 0);
 
 // Lay out positional and keyword arguments as the implementation function's
@@ -477,13 +537,14 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
+    // (a str subclass key from a ** mapping kept as it was: kwDone's $keys)
+    if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else {
       // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
       // the parameters' order, whichever keyword it met first; only where there are none, this one)
       const posonly = s.args.slice(0, s.posonly).filter((x) => names.includes(x));
       if (posonly.length) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${posonly.join(", ")}'`);
-      raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+      unexpectedKeyword(name, k, [...s.args.slice(s.posonly), ...s.kwonly]);
     }
   }
   if (fn !== undefined) {
@@ -718,9 +779,26 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
   return o;
 }
 
-export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+function checkObjectInit(self: any, excess: boolean): null {
+  if (self === undefined) raise(T.TypeError, "descriptor '__init__' of 'object' object needs an argument");
+  if (excess) {
+    const cls = typeOf(self);
+    const init = dunderOf(lookupType(cls, "__init__"));
+    const nw = tpNew(cls);
+    // (as CPython's object_init: object's own name for an overridden __init__, else the class's)
+    if (init !== objectInit) noArgs(cls, T.object);
+    // (a builtin type object.__new__ refuses ($ctor null: CPython's has its own tp_new, or none, as
+    // string.templatelib.TemplateIter's) is not one whose tp_new is object_new)
+    if ((nw === undefined || nw === objectNew) && cls.$ctor !== null) noArgs(cls, cls);
+  }
   return null;
+}
+
+export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+  return checkObjectInit(self, args.length !== 0);
 }, "__init__");
+objectInit.$kw = (pos: any[], names: string[]) => checkObjectInit(pos[0], pos.length > 1 || names.length !== 0);
+objectInit.$kwPos = true;
 // (an abstract class, one whose own __abstractmethods__ is set and true (type's getset sets $abstract), is not
 // instantiated, as CPython's object_new: Py_TPFLAGS_IS_ABSTRACT; `excess`, arguments object_new refuses (its class's
 // __new__ not object's own, or its __init__ object's), refused first, as object_new's order)
@@ -1185,7 +1263,7 @@ export function unboundFunction(d: any): any {
 // vectorcall_method: a function (or a builtin type's method) with self
 // first; another object with a __get__ (staticmethod, classmethod, a
 // descriptor) bound by it to self and owner, then called with the rest; any
-// other callable with the rest (astra CORR-96B-1)
+// other callable with the rest (the correctness review CORR-96B-1)
 function callSpecial(f: any, self: any, owner: any, args: any[]): any {
   if (typeof f === "function" && !isType(f) && f.$self === undefined && (typeOf(f) === T.function || f.$builtinMethod === true)) return f(self, ...args);
   const get = lookupType(typeOf(f), "__get__");
@@ -1262,7 +1340,7 @@ export function notForType(o: any, fn: string): void {
   if (isType(o)) raise(T.TypeError, `can't apply this ${fn} to ${typeName(o)} object`);
 }
 // (a slot wrapper's arguments, as CPython's: the receiver, then exactly n
-// more, checked before anything is read or changed, astra CORR-96B-2)
+// more, checked before anything is read or changed, the correctness review CORR-96B-2)
 export function slotArgs(fn: string, owner: string, a: ArrayLike<any>, n: number, receiver?: (x: any) => void): void {
   if (a.length === 0) raise(T.TypeError, `descriptor '${fn}' of '${owner}' object needs an argument`);
   receiver?.(a[0]);
@@ -1921,6 +1999,9 @@ export class PyDict {
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
   $nidx: Map<number, any[]> | null = null;
   $hasNum = false;
+  // (the keys deleted since the dict was made, cleared or copied compactly:
+  // CPython's deleted entries, which dict.copy counts, ops.ts's dictCopy)
+  $dead = 0;
   // (what its iterators need, made by the first one, or by a Map shared
   // with something else: until then, no change to the dict counts anything)
   $it: DictMeta | null = null;
@@ -2211,7 +2292,7 @@ function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, 
 
 // A dict over a class namespace (index.ts's ClassMap) takes str keys
 // only: any other is refused here, before its hash, its __eq__ or any of
-// the dict's own state is touched (daybreak2's HARD-E4A-1)
+// the dict's own state is touched (the hardening review's HARD-E4A-1)
 function strOnly(d: PyDict, k: any): void {
   if ((d as any).$strOnly === true && typeof k !== "string") raise(T.NotImplementedError, "a key other than a str in a class's __classdict__ is not supported yet");
 }
@@ -2226,10 +2307,11 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
-// (a str key not stored as such may be stored as a str subclass key with its own __hash__ and __eq__ that hashes
-// and compares as it: S('x') is found by 'x', as CPython's lookup compares them)
-export function strBucket(d: PyDict, k: string): any {
-  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
+// (a str key, or one that is the key of its str (k, s by default), not stored as such: a key held by its hash (a str
+// subclass with its own __eq__ or __hash__) that hashes as it and compares equal to it, as CPython's lookup compares
+// any key of the same hash: S('x') is found by 'x', and K('ab') whose __eq__ declines by 'ab' through str's reflected ==)
+export function strBucket(d: PyDict, s: string, k: any = s): any {
+  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(s));
 }
 
 export function dictGet(d: PyDict, k: any, kh?: number): any {
@@ -2246,7 +2328,7 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
   if (p !== undefined) {
     const v = d.$m.get(p);
     if (v !== undefined || d.$buckets === null || p === null) return v;
-    const e = bucketEntry(d, k, false);
+    const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
   const h = kh ?? keyHash(d, k); // (unhashable keys raise even on a miss)
@@ -2293,7 +2375,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   const p = primitiveKey(k);
   if (p !== undefined) {
     if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
-      const e = bucketEntry(d, k, false);
+      const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
@@ -2351,9 +2433,19 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     d.$orig?.delete(p);
     if (d.$m.delete(p)) {
       d.$nidx = null;
+      d.$dead++;
       return true;
     }
     if (p === null || d.$buckets === null) return false;
+    if (typeof p === "string") {
+      const e = strBucket(d, p, k);
+      if (e === undefined) return false;
+      // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: restarted, as below)
+      const list = d.$buckets?.get(e.h);
+      if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
+      list.splice(list.indexOf(e), 1);
+      return d.$m.delete(e);
+    }
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
@@ -2362,7 +2454,9 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     if (a !== undefined) {
       d.$orig?.delete(a);
       d.$nidx = null;
-      return d.$m.delete(a);
+      const gone = d.$m.delete(a);
+      if (gone) d.$dead++;
+      return gone;
     }
     return false;
   }
@@ -2371,6 +2465,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   const list = d.$buckets?.get(e.h);
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
+  d.$dead++;
   return d.$m.delete(e);
 }
 
@@ -2411,6 +2506,7 @@ export function dictClear(d: PyDict) {
   }
   d.$orig = null;
   d.$buckets = null;
+  d.$dead = 0;
 }
 
 // bytes and bytearray share a byte buffer; only bytearray's length changes.

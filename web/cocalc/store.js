@@ -16,7 +16,7 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
-import { accountOf, HistoryRecorder } from "./history-recorder.js";
+import { accountOf, HistoryRecorder, saving } from "./history-recorder.js";
 import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
 
@@ -173,10 +173,10 @@ export class CocalcProjectStore {
       if (strict) {
         this.env.clearTimeout(timer);
         timeout = deadline(this.env.historySealMs ?? 10_000);
-      } else if (this.pending || this.inflight) {
+      } else if (saving(this)) {
         if (!recorder.writable()) return;
         await recorder.waitForSave(timeout);
-        if (!recorder.writable() || this.pending || this.inflight) return;
+        if (!recorder.writable() || saving(this)) return;
       }
       await Promise.race([recorder.seal(), timeout]);
     } catch { return unsaved(); }
@@ -312,12 +312,18 @@ export class CocalcProjectStore {
     // This snapshot supersedes the refusal, including an explicit Overwrite.
     this.refusedDoc = null;
     // (the queued document's save is here, or a newer one's: it isn't held apart any more)
-    if (this.queuedDoc != null && this.queuedStamp <= st) this.queuedDoc = null;
+    const dequeued = this.queuedDoc != null && this.queuedStamp <= st;
+    if (dequeued) this.queuedDoc = null;
     const text = toIpynb(doc);
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
-    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) return Promise.resolve("saved");
+    // (a queued duplicate answered so is still news: a listener waiting for the queue to clear hears it (history-recorder
+    //  waitForSave, Codex reviews), even while the page is asked about the disk, when the state itself doesn't change)
+    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) {
+      if (dequeued) { if (this.asking && this.state === this.asking) this.emitState(); else this.restoreState(); }
+      return Promise.resolve("saved");
+    }
     this.keepDraft(doc);
     this.pending = { doc, text, gen: this.lastDocGen };
     // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and
@@ -1206,6 +1212,9 @@ export class CocalcProjectStore {
     if (this.asking) { if (this.state !== this.asking) this.setState(this.asking, this.askProblem, this.lastDisk ?? undefined); return; }
     this.setState(this.session?.caps?.write === false ? "readOnly" : this.hasUnsaved() ? "dirty" : "clean", notice ?? null);
   }
+
+  // (every state listener told of the state as it stands: a change that moves no state, as a queued save answered)
+  emitState() { for (const cb of [...this.stateListeners]) cb({ state: this.state, problem: this.problem }); }
 
   setState(state, problem = null, disk) {
     // (a draft that can't be kept stays said, beside whatever else is said, until one is kept again: a plan review finding)

@@ -635,6 +635,15 @@ jobs:
         run: |
           python3 -m pip install nbclient==0.11.0
           python3 bench/notebooks/test_score.py
+      # (master's pins pending past 24 h: the pin commit never landed, and the pending-pin skips (optional-wasm.mjs)
+      # would hide it; the schedule's failure goes to the nightly-red issue with this step's log, #16692. Last in the
+      # job and run whatever the steps above did, so a red alarm never skips another check; master's whole history,
+      # so neither an old pin commit nor an idle master runs past a shallow boundary, Codex #18022 r1 2 and 3)
+      - name: master's pins aren't pending past 24 h (scripts/wasm-pins.mjs --pending-age)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: |
+          git fetch --quiet --unshallow origin master || git fetch --quiet origin master
+          node scripts/wasm-pins.mjs --pending-age --max-hours 24
 
   # The tested base's size record (plan-growth-budget-r5 §1.1, §1.5): the
   # base's own push record when one is usable, else the base rebuilt once, in
@@ -1502,7 +1511,7 @@ jobs:
     # install stalled on the apt mirror past the old 15-minute job limit,
     # so the install and the test each have their own, and a stall names
     # its step)
-    timeout-minutes: 18
+    timeout-minutes: 23
     env:
       PLAYWRIGHT_VERSION: "1.57.0"
     steps:
@@ -1563,15 +1572,25 @@ jobs:
           if [ "$restored" -gt 0 ] && echo "$out" | grep -q '^kept 0,'; then echo "::warning::no restored .deb matched the apt index: the cache is doing nothing"; fi
           (cd ~/sb-webkit-debs && ls | grep '\.deb$' || true) > "$RUNNER_TEMP/debs-restored"
           mkdir -p ~/sb-webkit-debs/partial  # (after the check, which leaves only verified .debs)
-          printf 'Dir::Cache::Archives "%s/";\nAcquire::Retries "5";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
+          # (a fetch that stalls gives up after 30 s and is retried, moving on to the list's next mirror, instead of holding
+          #  the install step to its timeout: Playwright's own apt-get update hung for 10 minutes after the InRelease files,
+          #  runs on 5696d72f 23:03Z and d72d8dea 00:09Z, Dec 17; Translation files aren't read at all)
+          printf 'Dir::Cache::Archives "%s/";\nAcquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Languages "none";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
       # (WebKit and Firefox in one install, so apt reads its lists once and Firefox's packages are cached with
       # WebKit's: a second install read them again, uncached, and stalled on a mirror for its whole 10 minutes,
       # run 46642781460, Dec 1)
       - name: "Playwright's WebKit and Firefox, pinned"
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private": true}' > package.json
-          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit firefox
+          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          # (an install that fails on the preferred mirror tries once more on the runner's own list: kernel.org's
+          #  mirror answered the probe and then timed out mid-install, three trains on Dec 18)
+          if ! npx playwright install --with-deps webkit firefox; then
+            echo "::warning::the browser install failed; trying again on the runner's own apt mirrors"
+            "$GITHUB_WORKSPACE/scripts/ci-apt-mirror.sh" --restore
+            npx playwright install --with-deps webkit firefox
+          fi
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked
         id: debs-new
         if: ${{ !cancelled() && steps.debs-key.outcome == 'success' }}

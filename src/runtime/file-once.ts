@@ -59,7 +59,7 @@ const nodeOps = (fs: any): FileOps => ({
 // The web build's in-memory fs has no descriptors: its onceOpen returns a
 // handle on the file itself (web/shims/fs.ts), not its path, so a rename, an
 // unlink or a new file at the path while S is evaluated leaves the write
-// where a descriptor's would go (astra2's CORR-FV-R3-1); onceWrite writes at
+// where a descriptor's would go (the correctness review's CORR-FV-R3-1); onceWrite writes at
 // the handle's position, or at the end when appending
 const shimOps = (fs: any): FileOps => {
   const open = new Map<number, any>();

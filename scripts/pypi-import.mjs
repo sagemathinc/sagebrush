@@ -6,7 +6,10 @@
 // and this script re-derives the committed tree from that wheel: --check
 // fails if anything differs (CI).
 //
-//   node scripts/pypi-import.mjs PROJECT VERSION [SPDX]   import (or re-import) one, from PyPI
+//   node scripts/pypi-import.mjs PROJECT VERSION [SPDX] [--exclude=tests/,path,...]   import (or re-import) one,
+//   from PyPI; --exclude leaves out every directory of a name ("tests/": an upstream test suite) or one file (a data
+//   file the package can't carry), and "!path" keeps one file a directory pattern would leave out (a module an entry
+//   point names); recorded in its sagebrush.json
 //   (SPDX: its license, when PyPI's metadata does not say it exactly; the
 //   license file is read before it is given)
 //   node scripts/pypi-import.mjs --check           re-derive every packages/pypi-*/ and compare
@@ -292,11 +295,26 @@ export function derive(source, wheel, patch = null) {
   const tops = (text(`${di}/top_level.txt`) ?? "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   const top = tops.length ? tops : [...new Set(others.map((n) => n.split("/")[0].replace(/\.py$/, "")))];
   for (const t of top) if (!IDENT.test(t)) throw new Error(`${source.filename}: top-level name ${JSON.stringify(t)}`);
+  // (what the package leaves out of the wheel, recorded in its sagebrush.json: "name/" every directory of that name
+  // (an upstream test suite: "tests/"), else one file by its path; each pattern must leave out something)
+  // ("!path": one file kept that a "dir/" pattern would leave out, a module an entry point names)
+  const exclude = source.exclude ?? [];
+  if (!Array.isArray(exclude) || exclude.some((e) => typeof e !== "string" || !e || e.replace(/^!/, "").startsWith("/") || e.includes("..") || e === "!" || (e.startsWith("!") && e.endsWith("/")))) throw new Error(`${source.project}: exclude must be a list of "dir/" names, file paths and "!file" paths kept`);
+  const keep = new Set(exclude.filter((e) => e.startsWith("!")).map((e) => e.slice(1)));
+  const leaves = (e, n) => (e.endsWith("/") ? ("/" + n).includes("/" + e) : n === e);
+  const matched = (n) => exclude.some((e) => !e.startsWith("!") && leaves(e, n));
+  const excluded = (n) => matched(n) && !keep.has(n);
+  for (const e of exclude) {
+    if (e.startsWith("!")) {
+      if (!others.includes(e.slice(1)) || !matched(e.slice(1))) throw new Error(`${source.project}: exclude ${JSON.stringify(e)} keeps no file a pattern leaves out`);
+    } else if (!others.some((n) => excluded(n) && leaves(e, n))) throw new Error(`${source.project}: exclude ${JSON.stringify(e)} leaves out nothing`);
+  }
   const files = new Map(), skipped = [];
   for (const n of others.sort()) {
     const t = n.split("/")[0].replace(/\.py$/, "");
     if (!top.includes(t)) throw new Error(`${source.filename}: ${n} is outside its top-level names (${top.join(", ")})`);
     if (/\.pyi$|(^|\/)py\.typed$/.test(n)) { skipped.push(n); continue; }
+    if (excluded(n)) continue;
     if (!n.endsWith(".py")) throw new Error(`${source.filename}: ${n} is not Python source (only .py files are supported)`);
     files.set("py/" + n, z.get(n));
   }
@@ -319,6 +337,8 @@ export function derive(source, wheel, patch = null) {
     overlay = { patch: OVERLAY, sha256: sha256(patch), files: touched };
     for (const [f, b] of applied.files) files.set(f, b);
   }
+  // (its entry points, entry_points.txt's text, which importlib.metadata.entry_points() reads)
+  const entryPoints = text(`${di}/entry_points.txt`)?.replace(/\r\n/g, "\n") ?? null;
   if (!/^\d+\.\d+\.\d+$/.test(source.version)) throw new Error(`${source.project} ${source.version}: a version MAJOR.MINOR.PATCH is needed`);
   const manifest = {
     name: `@sagebrush/${dir}`,
@@ -329,7 +349,7 @@ export function derive(source, wheel, patch = null) {
     files: Object.fromEntries([...files].filter(([p]) => p.startsWith("py/")).map(([p, b]) => [p, sha256(b)])),
     requires: [],
     catalog: null,
-    source: { pypi: { project: source.project, version: source.version, filename: source.filename, url: source.url, sha256: source.sha256, license: source.license, ...(skipped.length ? { skipped } : {}), ...(overlay ? { overlay } : {}) } },
+    source: { pypi: { project: source.project, version: source.version, filename: source.filename, url: source.url, sha256: source.sha256, license: source.license, ...(exclude.length ? { exclude } : {}), ...(skipped.length ? { skipped } : {}), ...(entryPoints !== null ? { entry_points: entryPoints } : {}), ...(overlay ? { overlay } : {}) } },
   };
   const licText = licenseFiles.map((n) => z.get(n).toString("utf8").replace(/\r\n/g, "\n").trimEnd()).join("\n\n");
   const notice = `### ${source.project} ${source.version} (${source.license}), from PyPI\n\n` +
@@ -452,15 +472,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       writeFileSync(join(root, "NOTICE.md"), noticeWith(sections));
       console.log(`packages/${d}: ${OVERLAY} applied to ${src.project} ${src.version}'s wheel, ${Object.keys(manifest.source.pypi.overlay.files).length} files; now run node scripts/packages.mjs`);
     } else {
-      const [project, version, spdx] = args;
-      if (!project || !version) throw new Error("usage: node scripts/pypi-import.mjs PROJECT VERSION | --check");
+      const exclude = args.filter((a) => a.startsWith("--exclude=")).flatMap((a) => a.slice(10).split(",").filter(Boolean));
+      const [project, version, spdx] = args.filter((a) => !a.startsWith("--exclude="));
+      if (!project || !version) throw new Error("usage: node scripts/pypi-import.mjs PROJECT VERSION [SPDX] [--exclude=tests/,path,...] | --check");
       const info = JSON.parse((await fetchBounded(`https://pypi.org/pypi/${encodeURIComponent(project)}/${encodeURIComponent(version)}/json`, LIMITS.jsonBytes)).toString("utf8"));
       const whl = (info.urls ?? []).filter((u) => u.packagetype === "bdist_wheel" && /-none-any\.whl$/.test(u.filename));
       if (whl.length !== 1) throw new Error(`${project} ${version}: ${whl.length} pure-Python wheels on PyPI`);
       const lic = info.info.license_expression || info.info.license || "";
       // (only unambiguous names; anything else needs SPDX, chosen by reading the license file)
       const license = spdx ?? { "Apache 2.0": "Apache-2.0", "Apache-2.0": "Apache-2.0", "Apache License 2.0": "Apache-2.0", MIT: "MIT", "MIT License": "MIT" }[lic.trim()] ?? lic.trim();
-      const source = { project: info.info.name, version, filename: whl[0].filename, url: whl[0].url, sha256: whl[0].digests.sha256, license };
+      const source = { project: info.info.name, version, filename: whl[0].filename, url: whl[0].url, sha256: whl[0].digests.sha256, license, ...(exclude.length ? { exclude } : {}) };
       const pd = "pypi-" + normalize(source.project);
       const old = pypiDirs().includes(pd) ? sourceOf(pd) : null;
       if (old?.overlay && old.version !== version) throw new Error(`packages/${pd} carries ${OVERLAY} for ${old.version}: a new version needs the patch reviewed again (remove it and its record, import, then --overlay)`);
