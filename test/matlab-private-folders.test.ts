@@ -161,3 +161,12 @@ test("a handle made in the program's script takes the script's imports before th
   assert.deepEqual(ok(files, "import pk.*\nh = @foo;\ndisp([foo(1) h(1)])"), ["77    77"]);
   assert.deepEqual(ok(files, "import pk.foo\nh = @foo;\ndisp([foo(1) h(1)])"), ["77    77"]);
 });
+
+test("a script the program calls has its own imports, never the caller's: its handles and anonymous functions get the private function (Codex narrow on #18631)", () => {
+  const files = {
+    "+pk/foo.m": fnFile("foo", 77),
+    "private/foo.m": fnFile("foo", 33),
+    "runner.m": "h = @foo; f = @(x) foo(x);\ndisp([h(1) f(1)])\n",
+  };
+  assert.deepEqual(ok(files, "import pk.foo\nrunner\nh = @foo; f = @(x) foo(x); disp([h(1) f(1) foo(1)])"), ["33    33", "77    77    77"]);
+});

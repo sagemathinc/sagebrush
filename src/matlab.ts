@@ -1325,6 +1325,8 @@ class Emitter {
   pv: string | null = null;
   // (the path of a file in a private folder, a Python string literal: its functions' frames quote its own lines)
   privFile: string | null = null;
+  // (the program's own file, whose top-level imports are the workspace's at run time (_m._base_imports))
+  ownTop = false;
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
@@ -1915,7 +1917,9 @@ class Emitter {
    * workspace's (import statements there are run, _m._base_imports), which come before the private folder's functions */
   capImp(scope: Scope): string {
     if (!this.pv) return "";
-    return scope.imports ? this.impArg(scope) : scope.fn ? "" : ", top=True";
+    // (top=True only in the program's own file, whose import statements run into the workspace's list: a script
+    // file it calls has its own imports, its statements' import list, never the caller's, Codex narrow on #18631)
+    return scope.imports ? this.impArg(scope) : scope.fn || !this.ownTop ? "" : ", top=True";
   }
 
   /** a name that is not a known variable: the value it names when the code runs */
@@ -2377,7 +2381,10 @@ export function matlabToPython(src: string, filename = "<matlab>", opts: { cell?
   const em = new Emitter(p.functions, filename, !!opts.cell);
   if (opts.cell) em.mfile = '""';
   // (privateFolder: the program's file has a private folder beside it, which the host checked)
-  else if (opts.privateFolder) em.pv = "_m._prog_pv[0]";
+  else if (opts.privateFolder) {
+    em.pv = "_m._prog_pv[0]";
+    em.ownTop = true;
+  }
   return checkPython(em.program(stmts, src));
 }
 
