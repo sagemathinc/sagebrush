@@ -12,7 +12,7 @@ from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, re
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
-    unique_labels, all_tuples
+    unique_labels, all_tuples, inferred_index, as_times, NAT_STRINGS
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -169,25 +169,23 @@ class Series(object):
                 idx = ensure_index(index)
                 col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
             else:
-                idx = ensure_index(index)
+                idx = ensure_index(index) if isinstance(index, Index) or not isinstance(index, (list, tuple)) else \
+                    inferred_index(list(index))
                 times = _dated_labels(keys, idx.tolist())
-                src = _dict_keys_index(keys) if times is None else None
-                whole = None
-                if src is not None:
-                    try:
-                        whole = Series._pd_new(column_from(list(data.values()), dtype), src)
-                    except NotImplementedError:
-                        # (values Sagebrush can't hold together, an int beyond 2**53 say: each label looked up as a
-                        # key, as before, so the values selected may still be held)
-                        pass
+                whole = _dict_series(keys, list(data.values())) if times is None else None
                 if times is None and whole is None:
                     vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                     col = column_from(vals, dtype)
                 elif times is None:
-                    # (pandas infers the dtype from all of the dict's values, then aligns them on index as its reindex
-                    # does, as with dtype= above (_pd_reindexed_column): equal indexes by position, else the keys
-                    # unique and each label found as get_indexer finds it, a None, a NaN and a NaT apart; #17987)
-                    col = whole._pd_reindexed_column(_reindex_target(idx, index))
+                    # (pandas builds the Series of the dict, on Index(keys) as it infers that, then reindexes it on
+                    # index (aligned, as Series(Series, index=)): equal indexes by position, else the keys unique, and
+                    # each label found as get_indexer finds it; #17987.  Its reindex returns the Series as it is where
+                    # the indexes are identical (equal, of one type, dtype and name): the keys' index then kept, a
+                    # None key over a NaN label)
+                    s = aligned(whole, idx)
+                    col = s._pd_col
+                    if s is whole and _identical_index(whole._pd_index, idx):
+                        idx = whole._pd_index
                 else:
                     # (pandas infers the dtype from all of the dict's values, then reindexes them on the times)
                     at = {k: i for i, k in enumerate(keys)}
@@ -1916,12 +1914,15 @@ def aligned(value, labels):
         # otherwise take the equal-index shortcut and set the repeated values silently)
         raise ValueError("cannot reindex on an axis with duplicate labels")
     if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
-        # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none, a missing
-        # one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned)
-        try:
-            look = DatetimeIndex(labels.tolist())
-        except (TypeError, ValueError):
-            pass
+        # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none (as_times: ' '
+        # is none), a missing one NaT, so it takes the value at NaT; s[mask] = value joins without parsing,
+        # _mask_aligned)
+        strs = [v for v in labels.tolist() if isinstance(v, str)]
+        if not strs or as_times(strs) is not None:
+            try:
+                look = DatetimeIndex(labels.tolist())
+            except (TypeError, ValueError):
+                pass
     positions = reindexer(src, look)
     if positions is None:
         return value if look is labels else _values_at(value, list(range(len(src))), labels)
@@ -1964,33 +1965,28 @@ def _mask_aligned(value, labels, partial):
     return _values_at(value, [r[0] if r else -1 for r in rows], labels)
 
 
-# (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
-_NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
-
-
-def _dict_keys_index(keys):
-    """The index Series(dict, index=) without dtype= reindexes the dict's
-    values from (#17987), or None where it looks each label up as a key:
-    no keys; keys all Timestamps (_dated_labels: labels it doesn't read as
-    times are looked up as given, so none is found); keys whose index
-    Sagebrush doesn't hold (a uint8 among ints: a uint64 column)."""
+def _dict_series(keys, values):
+    """The Series Series(dict, index=) without dtype= reindexes on index
+    (#17987): the values, their dtype inferred from all of them, on
+    Index(keys) as pandas infers it (inferred_index: None and NaT keys
+    alone a DatetimeIndex of NaTs); None where it looks each label up as
+    a key: no keys; keys all Timestamps (_dated_labels: labels it doesn't
+    read as times are looked up as given, so none is found); keys whose
+    index or values Sagebrush doesn't hold together (a uint8 among ints,
+    an int beyond 2**53 among them: the values selected may still be
+    held)."""
     from ._pd_datetime import Timestamp
     if not keys or all(isinstance(k, Timestamp) and k is not NaT for k in keys):
         return None
     try:
-        return Index(keys)
+        return Series._pd_new(column_from(values), inferred_index(keys))
     except NotImplementedError:
         return None
 
 
-def _reindex_target(idx, index):
-    # (index= given as a list of missing labels only, a NaT among them: pandas makes it datetime64, each label NaT,
-    # which finds only a NaT key)
-    from ._pd_datetime import NAT_INT
-    labels = idx.tolist()
-    if not isinstance(index, Index) and labels and all(is_missing(v) for v in labels) and any(v is NaT for v in labels):
-        return Index(Column(DT, np.full(len(labels), NAT_INT, dtype=np.int64)))
-    return idx
+def _identical_index(a, b):
+    # (pandas' a.identical(b) of two equal indexes (same_labels): of one type, dtype and name)
+    return type(a) is type(b) and a._pd_column().dtype == b._pd_column().dtype and a.name == b.name
 
 
 def _dated_labels(keys, labels):
@@ -2020,7 +2016,7 @@ def _dated_labels(keys, labels):
         elif isinstance(lab, datetime.date):
             out.append(Timestamp(lab))
         elif isinstance(lab, str):
-            if lab in _NAT_STRINGS:
+            if lab in NAT_STRINGS:
                 out.append(NaT)
                 continue
             try:
