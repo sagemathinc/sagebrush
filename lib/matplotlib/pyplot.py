@@ -4248,7 +4248,10 @@ class Axes:
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)
-                    colors = [None if edgecolors in (None, "face", "none") else "none"] * len(xs)
+                    # (edgecolors an array (an empty selection's colors with edges given): compared as a string
+                    # only, as matplotlib's)
+                    colors = [None if edgecolors is None or (isinstance(edgecolors, str) and edgecolors in ("face", "none"))
+                              else "none"] * len(xs)
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:

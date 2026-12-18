@@ -148,3 +148,7 @@ drawn("['fc']", [1, 2], dict(fc=("none", 0.4)))
 drawn("['ec', 'fc'] face none pair", [1, 2], dict(fc=("none", 0.4), ec="red"))
 # from #7074 (test/mpl_scatter_alias_strokes_cases.py row ['ec', 'fc'], the edge a none pair)
 drawn("['ec', 'fc'] edge none pair", [1, 2, 3], dict(ec=("none", 0.4), fc="green"))
+
+# 5. no face colors (an empty selection's) with edge colors as an array: the markers outlined, unfilled
+# from #7081 (test/mpl_scatter_color_sequences.py row 'empty color array edges')
+drawn("empty color array edges", [1, 2], dict(color=[], edgecolors=np.array(["r", "b"])))
