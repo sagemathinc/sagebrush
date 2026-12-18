@@ -312,12 +312,18 @@ export class CocalcProjectStore {
     // This snapshot supersedes the refusal, including an explicit Overwrite.
     this.refusedDoc = null;
     // (the queued document's save is here, or a newer one's: it isn't held apart any more)
-    if (this.queuedDoc != null && this.queuedStamp <= st) this.queuedDoc = null;
+    const dequeued = this.queuedDoc != null && this.queuedStamp <= st;
+    if (dequeued) this.queuedDoc = null;
     const text = toIpynb(doc);
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
     //  saves one after another, so edits made while a write was out are counted before their document is asked for)
-    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) return Promise.resolve("saved");
+    // (a queued duplicate answered so is still news: a listener waiting for the queue to clear hears it (history-recorder
+    //  waitForSave, a Codex review))
+    if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) {
+      if (dequeued) this.restoreState();
+      return Promise.resolve("saved");
+    }
     this.keepDraft(doc);
     this.pending = { doc, text, gen: this.lastDocGen };
     // (already asking or held: the edit is kept, and the answer is at once the same question; the file gone: kept, and

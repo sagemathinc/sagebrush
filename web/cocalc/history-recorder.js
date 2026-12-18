@@ -140,6 +140,9 @@ export class HistoryRecorder {
     const s = this.store;
     let sealTimer;
     try {
+      // (the page detaches the notebook right after this, and that flushes its last edit into a save, queued if another
+      //  is out, synchronously: looked at once that has happened, never before it, a Codex review)
+      await null;
       if (saving(s)) await this.waitForSave();
       if (this.writable() && !saving(s)) {
         const deadline = new Promise((resolve) => {
@@ -154,9 +157,9 @@ export class HistoryRecorder {
   // A pending save can span the five-second write gap. Resume as soon as it lands.
   available() {
     if (!this.writable()) return false;
-    if (!this.store?.pending && !this.store?.inflight) return true;
+    if (!saving(this.store)) return true;
     this.afterSave ??= this.store.onState?.(() => {
-      if (this.store.pending || this.store.inflight) return;
+      if (saving(this.store)) return;
       this.afterSave?.();
       this.afterSave = null;
       this.changed();

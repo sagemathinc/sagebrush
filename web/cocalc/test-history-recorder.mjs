@@ -440,6 +440,47 @@ await row("#16381 a confirmed discard never seals ahead of a save still queued",
   assert.equal(seals, 0);
   store.close();
 });
+// (the real store: a queued duplicate answered with nothing to send still tells its listeners, a Codex review)
+await row("#16381 a queued save answered with nothing to send settles waitForSave", async () => {
+  const f = fakeSession(), env = clock();
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+  store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  const doc = { name: "a", mode: "python", cells: [{ id: "c1", type: "code", code: "x = 1" }] };
+  store.noteQueued(doc, store.stamp());
+  let settled = false;
+  r.waitForSave(new Promise(() => {})).then(() => { settled = true; });
+  assert.equal(await store.save(doc), "saved");
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(store.queuedDoc, null);
+  assert.equal(settled, true);
+  store.close();
+});
+// (the page's order: detachHistory, then the notebook's detach, whose flush queues the last edit behind a save still
+//  out: the final seal waits for it, a Codex review)
+await row("#16381 a switch seals after the edit the notebook's detach queues", async () => {
+  const f = fakeSession(), env = clock();
+  const store = new CocalcProjectStore({ ...f, env, path, writes: true });
+  store.attachHistory(Promise.resolve(historyOf(envelope(0))));
+  await store.historyReady;
+  await env.advance(0);
+  const r = store.recorder;
+  let seals = 0;
+  const seal = r.seal.bind(r);
+  r.seal = () => { seals++; return seal(); };
+  const doc = { name: "a", mode: "python", cells: [{ id: "c1", type: "code", code: "x = 1" }] };
+  store.detachHistory();
+  store.noteQueued(doc, store.stamp()); // (the notebook's detach: flush -> queueSave -> noteQueued)
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  await env.advance(10);
+  assert.equal(seals, 0);
+  await store.save(doc); // (the queued save, answered)
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(seals, 1);
+  store.close();
+});
 await row("retire gives up a stuck pending save and releases its listener", async () => {
   const listeners = new Set();
   const store = { pending: {}, onState(f) { listeners.add(f); return () => listeners.delete(f); } };
