@@ -36,6 +36,7 @@ def _set_loops(names, nin, codes, out=None, extra=()):
 
 _set_loops("add multiply maximum minimum fmax fmin", 2, "?" + _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX + "O")
 _set_loops("subtract power", 2, _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX + "O")
+_set_loops("float_power", 2, "dgDG")
 _set_loops("true_divide", 2, _LOOP_FLOATS + _LOOP_COMPLEX + "O")
 _set_loops("floor_divide remainder", 2, _LOOP_INTS + _LOOP_FLOATS + "O")
 _set_loops("arctan2 hypot", 2, _LOOP_FLOATS + "O")

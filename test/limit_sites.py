@@ -108,7 +108,7 @@ def owner_ok(owner):
 # and the 3D view's notebook rooms (web/space/src/nbroom.ts): their cells and code admitted before any is parsed: class 1)
 WEB = {"web/workspace/sync-ledger.ts", "web/notebook/text-overlap.ts", "web/stall-fetch.js", "web/workspace/checkpoint.ts", "web/latex/run-core.mjs",
        "web/latex/results-check.mjs", "web/output-shell/protocol.js", "web/output-shell/shell.js", "web/notebook/output-frames.js",
-       "web/sync/entries.ts", "web/latex/engine/tikz.mjs", "web/sync/e2e-chain.ts",
+       "web/sync/entries.ts", "web/latex/engine/tikz.mjs", "web/latex/engine/tikz-shared.mjs", "web/sync/e2e-chain.ts",
        "web/space/src/pyroom.ts", "web/workspace/space3d.ts", "web/space/src/nbroom.ts"}
 
 

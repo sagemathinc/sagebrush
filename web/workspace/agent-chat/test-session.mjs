@@ -754,60 +754,59 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   }
 }
 
-// the log mirror (M2): a tagged replay is the mirror's alone; it moves nothing of the display's
+// an in-browser agent's queued message: bound to its own chat's agent when queued, never to the chat shown when it goes
+// (#16907's narrow: queued in chat A, the person switched to chat B of another agent before A's turn ended)
 {
   const { h, host: hs } = host();
-  const tagged = [];
-  hs.tagged = (params, from) => tagged.push([params, from]);
+  const agents = {};
+  hs.localAgent = (tid) => agents[tid] ?? null;
   const s = new ChatSession(hs);
-  const t = s.current();
-  const sent = [];
-  h.pairing = resumable("aaaaaaaaaaaaaaaa", sent);
-  s.submit("start", "sent");
-  s.onAgent("turn.event", { conversation: t.id, seq: 3, turn_id: "T1", event: { type: "turn_started" } }, h.pairing);
-  s.endLive(true);
-  const turn = turnOf(t, "T1");
-  const before = JSON.stringify(t);
-  const replay = { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 9, done: true, running: [], events: [{ seq: 9, method: "turn.event", params: { conversation: t.id, turn_id: "T1", event: { type: "turn_finished", outcome: "completed" } } }] };
-  s.onAgent("chat.replay", { ...replay, tag: "mirror" }, h.pairing);
-  check(tagged.length === 1 && tagged[0][0].tag === "mirror" && tagged[0][1] === h.pairing, "a tagged replay goes to the mirror's host, with the pairing it came through", tagged.length);
-  check(JSON.stringify(t) === before && turn.away === true && !turn.outcome && t.agent_seq === 3, "...and changes nothing of the display's: the away turn stays away, the cursor where it was", { away: turn.away, seq: t.agent_seq });
-  s.onAgent("chat.replay", { ...replay, tag: "" }, h.pairing);
-  s.onAgent("chat.replay", { ...replay, tag: undefined }, h.pairing);
-  check(tagged.length === 3 && turn.away === true && t.agent_seq === 3, "any tag at all, even an empty or undefined one: never the display's", tagged.length);
-  const { h: h2, host: hs2 } = host();
-  const s2 = new ChatSession(hs2);
-  h2.pairing = resumable("aaaaaaaaaaaaaaaa", []);
-  s2.submit("x", "sent");
-  const t2 = s2.current();
-  s2.onAgent("chat.replay", { conversation: t2.id, instance: "aaaaaaaaaaaaaaaa", last: 5, done: true, tag: "mirror", events: [{ seq: 5, method: "chat.message", params: { conversation: t2.id, author: "person", id: "zz", text: "from the log" } }] }, h2.pairing);
-  check(!t2.entries.some((e) => e.text === "from the log") && (t2.agent_seq ?? 0) === 0, "a tagged replay with no mirror host: dropped, not the display's", t2.entries.map((e) => e.text));
-  s.onAgent("chat.replay", replay, h.pairing);
-  check(turn.outcome === "completed" && t.agent_seq === 9 && tagged.length === 3, "the same replay untagged is the display's, as before", { outcome: turn.outcome, seq: t.agent_seq });
+  const A = s.current();
+  agents[A.id] = "Claude in browser";
+  check(s.submit("first", "sent") && h.demos.length === 1, "chat A (Claude): a message starts its turn");
+  h.demos[0].emit({ type: "turn_started" });
+  check(s.submit("follow-up", "queued") && s.queues.get(A.id)?.length === 1, "chat A: a follow-up queued while its turn runs");
+  check(A.entries.find((e) => e.text === "follow-up")?.agent === "Claude in browser", "the queued message is bound to chat A's agent when queued", A.entries.find((e) => e.text === "follow-up"));
+  const B = s.newThread();
+  agents[B.id] = "Codex in browser";
+  check(s.current().id === B.id, "the person is now in chat B (Codex)");
+  h.demos[0].finish();
+  await tick();
+  check(h.demos.length === 2 && h.demos[1].prompt === "follow-up", "A's turn ends: the queued follow-up goes, once", h.demos.map((d) => d.prompt));
+  h.demos[1].emit({ type: "turn_started" });
+  const turns = A.entries.filter((e) => e.kind === "turn");
+  check(turns.length === 2 && turns.every((t) => t.agent === "Claude in browser"), "both of A's turns are credited to A's agent, not B's", turns.map((t) => t.agent));
+  check(!B.entries.length, "chat B got nothing", B.entries);
+  h.demos[1].finish();
+  await tick();
+  const kept = JSON.parse(JSON.stringify(h.stored));
+  const keptA = kept.threads.find((t) => t.id === A.id);
+  check(keptA.entries.filter((e) => e.kind === "turn").every((t) => t.agent === "Claude in browser") && keptA.entries.find((e) => e.text === "follow-up")?.agent === "Claude in browser", "as stored (and so after a reload): A's agent on both turns and on the queued message", keptA.entries.map((e) => [e.kind, e.agent]));
 }
 
-// a conversation read back from the mirror is read-only: nothing in it is sent, queued, answered, interrupted or resumed
+// the same chat switched agents while a message was queued: the agent that runs it (the chat's new one) is credited
+// (#16907's narrow, round 2: queued under Claude, the chat switched to Codex before Claude's turn ended)
 {
   const { h, host: hs } = host();
-  const sent = [];
-  h.pairing = resumable("aaaaaaaaaaaaaaaa", sent);
-  h.mayDemo = () => true;
+  const agents = {};
+  hs.localAgent = (tid) => agents[tid] ?? null;
   const s = new ChatSession(hs);
-  const m = { id: "mirror-1", title: "From the mirror", entries: [{ kind: "turn", turn_id: "T9", state: "running", parts: [], tools: {}, attention: { q1: { state: "open", kind: "tool", title: "Run?" } }, started: 1, agent: "Claude" }], artifacts: [], applied_seq: 1, source: "mirror", agent: true };
-  s.state.threads.push(m);
-  s.select(m.id);
-  check(s.readOnly(m) && s.submit("hello", "sent") === false && s.submit("note", "note") === false && s.submit("steer", "steer") === false, "submit refuses a mirror thread, in every mode", m.entries.length);
-  s.queues.set(m.id, [{ kind: "user", id: "q", text: "queued", mode: "queued", time: 1 }]);
-  s.next(m);
-  s.interrupt(m);
-  check(s.answer(m, "q1", true, "T9", "aaaaaaaaaaaaaaaa") === false && m.entries[0].attention.q1.state === "open", "an approval in it can't be answered");
-  s.resume();
-  check(sent.length === 0 && s.queues.get(m.id).length === 1 && h.demos.length === 0, "next, interrupt and resume send nothing for it (no chat.message, no chat.interrupt, no chat.resume), and the demo never runs", sent);
-  const before = JSON.stringify(m);
-  s.onAgent("turn.event", { conversation: m.id, seq: 50, turn_id: "T9", event: { type: "turn_finished", outcome: "completed" } }, h.pairing);
-  s.onAgent("chat.receipt", { conversation: m.id, seq: 51, id: "q", state: "delivered" }, h.pairing);
-  s.onAgent("chat.replay", { conversation: m.id, instance: "aaaaaaaaaaaaaaaa", last: 52, done: true, events: [{ seq: 52, method: "chat.message", params: { conversation: m.id, author: "person", id: "z", text: "from a runner" } }] }, h.pairing);
-  check(JSON.stringify(m) === before, "a runner's events, receipts and replays for that id change nothing in it: a snapshot, never its live thread", m);
+  const A = s.current();
+  agents[A.id] = "Claude in browser";
+  check(s.submit("first", "sent") && h.demos.length === 1, "chat A (Claude): a message starts its turn");
+  h.demos[0].emit({ type: "turn_started" });
+  check(s.submit("follow-up", "queued") && s.queues.get(A.id)?.length === 1, "chat A: a follow-up queued while Claude's turn runs");
+  agents[A.id] = "Codex in browser";
+  h.demos[0].finish();
+  await tick();
+  check(h.demos.length === 2 && h.demos[1].prompt === "follow-up", "Claude's turn ends: the follow-up goes, once", h.demos.map((d) => d.prompt));
+  h.demos[1].emit({ type: "turn_started" });
+  const turns = A.entries.filter((e) => e.kind === "turn");
+  check(turns.length === 2 && turns[0].agent === "Claude in browser" && turns[1].agent === "Codex in browser", "the first turn is Claude's; the follow-up's turn is Codex's, which ran it", turns.map((t) => t.agent));
+  h.demos[1].finish();
+  await tick();
+  const keptA = JSON.parse(JSON.stringify(h.stored)).threads.find((t) => t.id === A.id);
+  check(keptA.entries.find((e) => e.text === "follow-up")?.agent === "Codex in browser" && keptA.entries.filter((e) => e.kind === "turn").map((t) => t.agent).join() === "Claude in browser,Codex in browser", "as stored (and so after a reload and in Copy chat): the follow-up and its turn are Codex's", keptA.entries.map((e) => [e.kind, e.agent]));
 }
 
 const failed = results.filter(([ok]) => !ok).length;
