@@ -1590,6 +1590,27 @@ def _parse(R, s, base=10):
     return _to_real(R, q)
 
 
+def _simplest_real(x):
+    """Search at the field's precision, even outside the double range."""
+    v = x if isinstance(x, RealNumberMP) else x._as_mp()
+    if v._special:
+        raise ValueError("cannot convert NaN or infinity to rational number")
+    if not v._m:
+        return _sa().QQ(0)
+    # Admit the endpoints and continued fraction workspace before making
+    # the power of two, as for conversion to a p-adic in sage_all.
+    import _capacity
+    p = v._R._prec
+    # Directed underflow can leave a one-bit significand after rescaling.
+    m, e = v._normal()
+    need = 48 * ((p + abs(e) + 7) // 8)
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard("simplest_rational", need, allowance, "one number")
+    return _sa()._simplest_dyadic(m, e, p, v._R._rnd, _lit_of(x))
+
+
 class RealNumberMP:
     """A real number of a RealField(prec).
 
@@ -1705,6 +1726,19 @@ class RealNumberMP:
         """
         from _sage_poly import _norm
         return _norm(self._q())
+
+    def simplest_rational(self):
+        """Return the rational rounding to this value with the smallest
+        denominator, breaking ties by the smallest absolute numerator.
+
+        EXAMPLES::
+
+            sage: RealField(2)(8).simplest_rational()
+            7
+            sage: RealField(5, rnd='RNDU')(31/32).simplest_rational()
+            16/17
+        """
+        return _simplest_real(self)
 
     def is_zero(self):
         """Whether 0.
@@ -3996,17 +4030,19 @@ def _cc_mp():
     return _CCMP
 
 
-def _cc_from_mp(v):
+def _cc_from_mp(v, allow_wide=False):
     """The element of CC with the value of v (a number of _cc_mp()): a
     ComplexNumber when each part is exactly a double (a zero, an infinity,
     NaN, a normal double, a subnormal one with no bits under 2^-1074), else
     NotImplementedError (a part past the doubles, which Sage's CC holds and
-    a ComplexNumber doesn't)."""
+    a ComplexNumber doesn't). With allow_wide keep those parts in MP."""
     import _sage_matrix
     fs = []
     for x in (v._re, v._im):
         f = float(x)
         if not (x._special or not x._m or (abs(f) < math.inf and f != 0 and x._cmpq(f) == 0)):
+            if allow_wide:
+                return _WideComplex(v._C, v._re, v._im)
             raise NotImplementedError("%s in CC, past the double range, is not available in sagebrush yet (CC holds doubles)" % (v,))
         fs.append(f)
     return _sage_matrix.ComplexNumber(*fs)
@@ -4913,6 +4949,10 @@ class ComplexNumberMP:
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
             return False
+        if type(o).__name__ == "Expression" and isinstance(o, _sage_expr_type()):
+            equal = o._mp_log_equal(self)
+            if equal is not None:
+                return equal
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5371,6 +5411,26 @@ class ComplexNumberMP:
         return self._re.is_NaN() or self._im.is_NaN()
 
 
+class _WideComplex(ComplexNumberMP):
+    """An element of CC whose components need the MP exponent range."""
+    __slots__ = ()
+
+    def parent(self):
+        return _sa().CC
+
+    def real(self):
+        from _sage_lang import _rr_from_mp
+        return _rr_from_mp(self._re)
+
+    real_part = real
+
+    def imag(self):
+        from _sage_lang import _rr_from_mp
+        return _rr_from_mp(self._im)
+
+    imag_part = imag
+
+
 # (ComplexNumberMP._double's answer for self past the doubles against a
 # 53-bit number: the operation is done in CC's 53-bit field, _cc_wide)
 _CC_WIDE = object()
@@ -5625,6 +5685,48 @@ def _simplify(v):
     return v
 
 
+def _certified_n(expr, prec):
+    """Round certified component bounds once, or return None for the base evaluator."""
+    import _sage_expr
+    from _sage_lang import _rr_from_mp, _rr_mp
+    R = _rr_mp() if prec == 53 else RealField(prec)
+    # The field's own precision ceiling also bounds the working integers.
+    limit = min(_EXACT_BITS, 64 * prec)
+    w = min(limit, prec + 24)
+    proof = ""
+    while True:
+        box = _sage_expr._call("enclose_ball", expr._s, str(w), proof)
+        if box[0] == "base":
+            return None
+        if box[0] == "complex_nan":
+            return ComplexField(prec)(float("nan"), float("nan"))
+        if box[0] in ("inf", "-inf", "nan"):
+            return RealField(prec)(box[0])
+        if box[0] != "retry":
+            # The exact dyadic endpoints must agree after rounding in
+            # *both* components. No midpoint or binary64 conversion.
+            ends = [_round_int(int(box[i], 16), int(box[i + 1]), prec, R._rnd)
+                    for i in range(0, 8, 2)]
+            if ends[0] == ends[1] and ends[2] == ends[3]:
+                re = RealNumberMP(R, *ends[0])
+                if ends[2][0]:
+                    z = ComplexNumberMP(_complex_mp_field(prec), re, RealNumberMP(R, *ends[2]))
+                    if prec != 53:
+                        return z
+                    try:
+                        return _cc_from_mp(z)
+                    except NotImplementedError:
+                        raise NotImplementedError("the value %s is past the range of CC's numbers, which are doubles in Sagebrush" % (z,))
+                return _rr_from_mp(re) if prec == 53 else re
+            # First refine. The next enclosure may already exclude zero,
+            # in which case the engine skips the proof for that part.
+            if any(ends[i] != ends[i + 1] and ends[i][0] <= 0 <= ends[i + 1][0] for i in (0, 2)):
+                proof = "proof"
+        if w == limit:
+            raise NotImplementedError("cannot certify numerical approximation to %s bits at %s working bits" % (prec, w))
+        w = min(limit, 2 * w)
+
+
 def _is_algebraic(x):
     """Whether x is an element of AA or QQbar (by its class, not its class's name: an int subclass named
     AlgebraicReal is an int; Codex review of #9255)."""
@@ -5636,6 +5738,12 @@ def _is_algebraic(x):
 
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
+
+    For constant symbolic expressions built from supported ball operations,
+    N certifies rounding in each component or raises if refinement fails.
+    If any function lacks an enclosure (for example erf or zeta), N uses
+    the original numerical evaluator for the entire expression. Its digits
+    have no rounding guarantee.
 
     EXAMPLES::
 
@@ -5659,7 +5767,10 @@ def N(x, prec=None, digits=None):
     prec = _prec_int(prec)
     s = getattr(x, "_s", None)
     if s is not None:
-        v = evaluate(x, prec + 20)
+        v = _certified_n(x, prec)
+        if v is not None:
+            return v
+        v = evaluate(x._base_conjugates(), prec + 20)
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)
