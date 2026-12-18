@@ -277,8 +277,11 @@ class NumberField_absolute:
             sage: K(0.1 + 0), K([0.5 * 1, 1])
             (1/10, a + 1/2)
 
-        Where the two readings differ, QQ's refusal stands (Sage 10.10 gives the literal's,
-        111246778/90109891 here)::
+        Where the two readings differ, QQ's refusal stands.  In Sage, x + int(0) (and sum([x]),
+        which starts from int 0) keeps x a RealLiteral, whose QQ is its literal reading, while
+        x + 0 with an Integer 0 is a RealNumber, whose QQ is its RR reading: for x = 1.23456789,
+        Sage 10.10 gives K(sum([x])) = 111246778/90109891 but K(x + 0) = 123456789/100000000.
+        Here an int and an Integer are one type, so the two cases are the same object::
 
             sage: K(sum([1.23456789]))  # sagebrush only
             Traceback (most recent call last):
@@ -1134,13 +1137,16 @@ def _real_to_q(a):
             lit = getattr(a, "_lit_ambiguous", None)
             if lit is None:
                 raise
-            # (the literal's decimal value, exactly, against the simplest rational of its double)
-            q = _F(str(lit).lstrip("+"))
+            # (QQ's two readings, each as QQ gives it: of the literal itself, a fresh one from its
+            # digits, and of the plain RR number; QQ of a literal is not its exact decimal value,
+            # QQ(1.23456789) is 111246778/90109891)
+            from _sage_lang import RealNumber
             try:
+                q = _F(sa.QQ(RealNumber(str(lit).lstrip("+"))))
                 r = _F(sa.QQ(sa.RR(float(a))))
             except (TypeError, ValueError, NotImplementedError):
-                r = None
-            if q != r:
+                q = r = None
+            if q is None or q != r:
                 raise
             return q
     return _F(a)
