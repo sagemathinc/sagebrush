@@ -906,6 +906,14 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   // (Codex round 1: a \label after a tagged display is the section's again; the display's own citations keep their order)
   const ts = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\section{S}\n\\begin{equation*}a\\tag{Z}\\end{equation*}\\label{s}\n\\begin{align*}b\\tag{W}\\end{align*}\\label{t}\nSee \\ref{s}, \\ref{t}.\n\\end{document}\n").chunks.join(""));
   check("label-after-a-tagged-display-is-the-section", /See 1, 1\./.test(ts), ts.slice(ts.indexOf("See"), ts.indexOf("See") + 30));
+  // (#18285: a display is a group, and LaTeX restores \@currentlabel at its end: a \label after a numbered display refers
+  //  to its section, as pdfLaTeX prints "See 3, 3, 1, 3." here (it was "See 1, 2, 1, 2.": the displays' last numbers))
+  {
+    const src = "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\section{One}\\section{Two}\\section{Three}\n\\begin{align}a&=b\\label{a}\\end{align}\\label{s}\n\\begin{equation}c\\end{equation}\\label{t}\n\\begin{equation*}d\\end{equation*}\\label{u}\nSee \\ref{s}, \\ref{t}, \\ref{a}, \\ref{u}.\n\\end{document}\n";
+    const h = new Engine().update(src).chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    const see = h.slice(h.indexOf("See"), h.indexOf("See") + 20);
+    check("label-after-a-numbered-display-is-the-section", see.startsWith("See 3, 3, 1, 3."), see);
+  }
   const tc = new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\begin{equation}x\\cite{b}\\tag{Y\\cite{a}}\\end{equation}\n\\end{document}\n");
   check("a-tag-keeps-the-citation-order", JSON.stringify(tc.cites?.keys) === '["b","a"]', tc.cites);
   // (Codex round 2: a tag's text typeset in the reference as the tag is; one-token and empty tags; an equation's

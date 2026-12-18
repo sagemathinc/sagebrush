@@ -1182,6 +1182,9 @@ class Renderer {
   mathEnv(n, ctx, flow) {
     const env = n.env, base = env.replace(/\*$/, ""), numbered = !env.endsWith("*") && env !== "displaymath" && env !== "math";
     if (env === "math") { flow.html(this.math(this.mathStr(n.kids), false), ctx.st); return; }
+    // (a display is a group: LaTeX restores \@currentlabel at its end, so a \label after a numbered display refers to
+    //  what came before it (its section), not to the display's last number)
+    const outer = this.target;
     if (base === "equation" || base === "displaymath" || base === "multline") {
       const row = {};
       const id = this.nid("eq");
@@ -1197,6 +1200,7 @@ class Renderer {
       flow.par();
       flow.block('<div class="dmath" id="' + id + '">' + this.math(src + (num ? "\\tag{" + num + "}" : ""), true) + "</div>");
       flow.noindent = true; flow.afterDisplay = true;
+      this.target = outer;
       return;
     }
     // multi-row: split at top-level \\ ; each numbered row gets \tag
@@ -1222,6 +1226,7 @@ class Renderer {
     flow.par();
     flow.block('<div class="dmath" id="' + id + '">' + this.math("\\begin{" + envName + "}" + body + "\\end{" + envName + "}", true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
+    this.target = outer;
   }
   list(n, ctx, flow) {
     const env = n.env;
