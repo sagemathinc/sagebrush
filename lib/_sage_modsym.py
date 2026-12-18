@@ -1677,11 +1677,14 @@ class _ModularSymbolsSubspace:
             raise IndexError("n must be positive.")
         import _sage_modsym as ms
         sp = self._A._exact()
+        # (a deferred basis is made first: making it may trim the cache,
+        # which must not drop T while T is in use)
+        B = self._B
         T = sp.hecke_matrix(n)
         # (T stays pinned in the cache while it is used; the basis is live)
-        with sp.work("T_%d on a subspace of dimension %d of %r" % (n, len(self._B), self._A),
-                     pin=(n,), live=[sum(ms._row_bytes(r) for r in self._B)]):
-            M = _qq_matrix(ms._restrict(self._B, T))
+        with sp.work("T_%d on a subspace of dimension %d of %r" % (n, len(B), self._A),
+                     pin=(n,), live=[sum(ms._row_bytes(r) for r in B)]):
+            M = _qq_matrix(ms._restrict(B, T))
         M.set_immutable()
         return M
 

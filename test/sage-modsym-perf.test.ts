@@ -271,3 +271,29 @@ test("weight two defaults to the ordered Farey generators, without the Sage basi
     "True 3 3", "True 4 4", "True",
   ]);
 });
+
+test("a deferred cuspidal basis does not evict the Hecke matrix it is used with", () => {
+  // Sage 10.10's polynomial. The basis and T_2 are both live while T_2 is
+  // restricted, so a call is charged the same each time: at 4 * 75264
+  // bytes both calls are refused (dropping T_2 from the ledger let the
+  // first through and refused the second), and with room both succeed.
+  const code = [
+    "import sys",
+    "def twice(limit):",
+    "    sys._sagebrush_heap_limit = limit",
+    "    C = ModularSymbols(65, 2, 1).cuspidal_submodule()",
+    "    out = []",
+    "    for i in range(2):",
+    "        try:",
+    "            out.append(str(C.hecke_matrix(2).charpoly()))",
+    "        except MemoryError:",
+    "            out.append('refused')",
+    "    return out",
+    "print(twice(4 * 75264))",
+    "print(twice(4 * 10**6))",
+  ].join("\n");
+  assert.deepEqual(cli("--sage", "-c", code).trim().split("\n"), [
+    "['refused', 'refused']",
+    "['x^5 + 3*x^4 - 2*x^3 - 10*x^2 - 3*x + 3', 'x^5 + 3*x^4 - 2*x^3 - 10*x^2 - 3*x + 3']",
+  ]);
+});

@@ -15,19 +15,29 @@ def _level(n):
 
 
 def _integer(x):
-    """x converted as Sage converts to an Integer: an exact integer, or an
-    integral float or rational; refused otherwise, with Sage's message."""
+    """x converted as Sage converts to an Integer, with Sage's errors: an
+    exact integer, or an integral float, real number or rational; a real
+    number's integrality is tested exactly, at its own precision."""
     try:
         return operator.index(x)
     except TypeError:
         pass
-    if isinstance(x, float):
-        if not x.is_integer() and x == x and abs(x) != float("inf"):
+    if type(x) is float:
+        # int() raises OverflowError for infinities and ValueError for NaN
+        if x == x and abs(x) != float("inf") and not x.is_integer():
             raise TypeError("cannot convert non-integral float to integer")
         return int(x)
+    from fractions import Fraction
+    if isinstance(x, Fraction):
+        raise TypeError("unable to coerce %r to an integer" % (Fraction,))
     if hasattr(x, "is_integer") and not hasattr(x, "denominator"):
-        if float(x).is_integer():
-            return int(x)
+        try:
+            n = int(x)
+            exact = x == n and x.is_integer()
+        except (OverflowError, ValueError, TypeError):
+            exact = False
+        if exact:
+            return n
         raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
     den = getattr(x, "denominator", None)
     if den is not None:
