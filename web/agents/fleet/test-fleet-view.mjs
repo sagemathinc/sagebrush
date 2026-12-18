@@ -66,12 +66,18 @@ for (const [raw, what] of [[null, "no answer"], [undefined, "undefined"], ["ok",
     [null, "running", null], ["staging", "stopped", W.restoring], ["staged", "stopped", W.restoring], ["filling", "stopped", W.restoring],
     ["published", "stopped", W.checking], ["validated", "stopped", W.waiting], ["validated", "provisioned", W.waiting], ["validated", "paused", W.waiting],
     ["validated", "running", W.resumed], ["validated", "unknown", "unknown"], ["not_fitting", "stopped", W.notFitting], ["failed", "running", W.failed], ["unknown", "running", "unknown"],
+    // (the producer's files_validated and abandoned: their own words, not unknown)
+    ["files_validated", "stopped", W.filesChecked], ["abandoned", "stopped", W.abandoned], ["abandoned", "running", W.abandoned],
     // (after an unknown outcome of resume-restored: run running, but the restore fence still holds the agent stopped)
     ["validated", "running", W.waiting, ["restore"]], ["validated", "running", W.waiting, ["agent", "restore"]], ["validated", "running", "unknown", ["unknown"]],
     ["validated", "unknown", W.waiting, ["restore"]], ["validated", "running", W.resumed, ["agent"]],
   ];
   const bad = rows.filter(([r, run, want, fences = []]) => V.restoreWords(r, run, fences) !== want);
   ok(bad.length === 0, `restore words: all ${rows.length} rows (validated: "waiting to resume" while the restore fence is up, whatever run says; "restored and resumed" only for running with no restore fence; an unknown fence or run, unknown)`, bad);
+  // files_validated can stay there (an importer missing leaves the import unstarted): its words say pending, not progressing
+  ok(W.filesChecked === "restore files checked, further validation pending", "files_validated: \"restore files checked, further validation pending\" (it can be blocked, so it never says the rest is being checked)", W.filesChecked);
+  ok(V.RESTORE_STATES.join() === "staging,staged,filling,published,files_validated,validated,not_fitting,failed,abandoned", "the restore states in the producer's order (with files_validated and abandoned)", V.RESTORE_STATES);
+  ok(V.RESTORE_STATES.every((s) => { const w = V.restoreWords(s, "stopped", []); return typeof w === "string" && w.length > 0 && w !== "unknown"; }), "every restore state has its own words", V.RESTORE_STATES.map((s) => [s, V.restoreWords(s, "stopped", [])]));
   ok(V.FENCES.every((f) => typeof V.fenceWords(f) === "string" && V.fenceWords(f).length > 0) && V.fenceWords("unknown") === "unknown", "every fence has its words; an unknown fence says unknown");
 }
 // ---- "applied" only from verified facts

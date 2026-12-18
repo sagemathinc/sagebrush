@@ -2893,7 +2893,7 @@ class EllipticCurve_rational_field:
         """
         from sage_all import QQ
         c4, _ = self.c_invariants()
-        return QQ(c4 ** 3, self.discriminant())
+        return QQ((c4 ** 3, self.discriminant()))
 
     def _cremona_entry(self):
         if self._label is not None:
@@ -4473,7 +4473,7 @@ class _LSeries:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r] is not a rational with denominator dividing %d" % (float(xlo), float(xhi), D))
         if len(ks) > 1:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r]: the enclosure is too wide to identify it" % (float(xlo), float(xhi)))
-        return QQ(ks[0], D)
+        return QQ((ks[0], D))
 
 
 class _Sha:
@@ -4524,7 +4524,7 @@ class _Sha:
         if q == 0:
             raise NotImplementedError("Sha.an() in analytic rank >= 2 is not implemented")
         s = Fraction(int(q.numerator()), int(q.denominator())) * T * T / E.tamagawa_product()
-        return Integer(s.numerator) if s.denominator == 1 else QQ(s.numerator, s.denominator)
+        return Integer(s.numerator) if s.denominator == 1 else QQ((s.numerator, s.denominator))
 
     def an_interval(self):
         """(lo, hi): exact Fractions enclosing the BSD quotient
@@ -4827,7 +4827,7 @@ class EllipticCurvePoint:
 
     def _coord(self, t):
         from sage_all import QQ
-        return QQ(t.numerator, t.denominator)
+        return QQ((t.numerator, t.denominator))
 
     def xy(self):
         """The affine coordinates (x, y).
@@ -4872,8 +4872,9 @@ class EllipticCurvePoint:
         x, y = self._affine()
         return "(%s : %s : 1)" % (x, y)
 
-    def order(self):
+    def order(self, algorithm=None):
         """The order of the point (+Infinity for a point of infinite order).
+        ``algorithm`` is one of Sage's names (see the points over GF(p)).
 
         EXAMPLES::
 
@@ -4883,7 +4884,9 @@ class EllipticCurvePoint:
             +Infinity
         """
         import _sage_ec as _ec
+        from _sage_ec_ff import _check_order_algorithm
         from sage_all import Integer
+        _check_order_algorithm(algorithm)
         if self._P is None:
             return Integer(1)
         n = _ec.point_order(self._E._a, self._P)

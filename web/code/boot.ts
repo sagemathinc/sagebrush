@@ -1,6 +1,6 @@
 // The code page's entry from the notebook page (index.html), in the page's own script and so kept small (1a). It
 // installs the two hooks the file browser and the preview call: __sbCode (a .py, .sage, .m, .mag, .js, .json or .txt
-// row with a fid opens /?code=<fid>, true if it took the file) and __sbCodeP (the preview's "Open" button); and, for
+// row with a fid opens /?code=<fid>, true if it took the file; any file, with anyText) and __sbCodeP (the preview's "Open" button); and, for
 // /?code=<fid>, fetches the page module (dist/sagebrush-code.js, a lazy chunk) and mounts it.
 import type { Workspace, Entry } from "../workspace/api";
 import { langOf } from "./langs";
@@ -16,8 +16,10 @@ const isCode = (e: Entry) => e.kind === "file" && langOf(e.path) !== null;
  * that page's way out (its edit written first). `navigate`: as codeBoot's. */
 export function codeHooks(navigate: (to: string, fromCodePage: boolean) => Promise<boolean>) {
   const g: any = globalThis;
-  g.__sbCode = (e: Entry, tab?: boolean) => {
-    if (!isCode(e) || !e.fid) return false;
+  // (anyText: any file, opened as plain text when its extension isn't a language the page knows: the file panel's
+  //  New ▸ File…, whose name can be anything)
+  g.__sbCode = (e: Entry, tab?: boolean, anyText?: boolean) => {
+    if (!(anyText ? e.kind === "file" : isCode(e)) || !e.fid) return false;
     // (from the code page, in this tab: through its leave path, which saves first; a new tab leaves nothing)
     if (tab) window.open(codeUrl(e.fid), "_blank", "noopener");
     else if (g.__sbCodeLeave) void g.__sbCodeLeave(codeUrl(e.fid));

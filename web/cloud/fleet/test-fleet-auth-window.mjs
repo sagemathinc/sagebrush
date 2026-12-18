@@ -43,9 +43,11 @@ for (const file of ["workspace/fleet/core/chain.mjs", "workspace/fleet/core/veri
   ok(!/\bAUTH_MS\b|\bAUTH_FRESH_MS\b/.test(src), `A-1: ${file}: no AUTH_MS or AUTH_FRESH_MS`);
   ok(!/\+ AUTH_MAX_AGE_MS\b/.test(src), `A-1: ${file}: AUTH_MAX_AGE_MS never bounds the future side`);
 }
-for (const file of ["cloud/fleet/person.ts", "cloud/fleet/pairing.ts"]) {
-  ok(/import \{[^}]*\bAUTH_MAX_AGE_MS, AUTH_SKEW_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read(file)), `A-1: ${file} takes both from writers.ts`);
-}
+ok(/import \{[^}]*\bAUTH_MAX_AGE_MS, AUTH_SKEW_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read("cloud/fleet/person.ts")), "A-1: cloud/fleet/person.ts takes both from writers.ts");
+// (fresh-auth 1a: the pairing claim checks the approving session's own grant through person.ts reauthCovers, and an
+//  approval's own claim window, never a window of its own for the sign-in)
+const pairing = read("cloud/fleet/pairing.ts");
+ok(/reauthCovers\(reauthMs, freshUntil, a\.auth_time_ms, tc\)/.test(pairing) && /tc > a\.at_ms \+ APPROVAL_CLAIM_MS/.test(pairing) && !/AUTH_MAX_AGE_MS/.test(pairing), "A-1: pairing.ts checks the session's grant (reauthCovers) and the approval's 15-minute claim window, and no sign-in age of its own");
 
 // A-1b: an entry's own time (at_ms) has the service's tighter limit, ENTRY_SKEW_MS (5 minutes), checked the same in the
 // browser verifier before an entry is shown (fleet-verify.ts checkEntry: entry_time), and the agents page's age warning
@@ -60,7 +62,8 @@ const page = read("cloud/keys/page/fleet.ts");
 ok(/^const fresh = \(s: Session\) => s\.reauth_ms !== null && s\.now_ms - s\.reauth_ms < s\.fresh_ms - 30_000;$/m.test(page), "A-2: the page's fresh() is the served fresh_ms less 30 s");
 ok(!/\b(300_000|900_000|5 \* 60_000|15 \* 60_000)\b/.test(page), "A-2: the page states no window of its own");
 // A-3: what the service serves as fresh_ms is the age
-ok(/fresh_ms: AUTH_MAX_AGE_MS \}/.test(read("cloud/fleet/person.ts")), "A-3: person.ts serves fresh_ms: AUTH_MAX_AGE_MS");
+// (fresh-auth 1a: the session's own grant, fresh_until - reauth_ms, and the default without one)
+ok(/fresh_ms: r === null \? AUTH_MAX_AGE_MS : f !== null \? f - r : 0, fresh_until: f \}/.test(read("cloud/fleet/person.ts")), "A-3: person.ts serves fresh_ms as the session's own grant, 0 for a re-authentication without one, AUTH_MAX_AGE_MS for none");
 
 console.log(`${count - failures}/${count} auth-window checks passed`);
 if (failures) process.exit(1);

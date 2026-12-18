@@ -1,0 +1,12 @@
+{
+  "sagebrush-more-accurate": {
+    "ops": ["power"],
+    "dtypes": ["complex64", "complex128"],
+    "branches": {"power": {"negative_real_axis": "copysign(pi, imag)"}},
+    "reason": "Compare each component to the signed-branch result at 256 bits. Sagebrush can be closer than the wheel."
+  },
+  "blas-order": {
+    "ops": ["matmul", "@", "@="],
+    "reason": "The Sandybridge kernel sums products without Haswell FMA rounding."
+  }
+}

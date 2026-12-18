@@ -1,0 +1,26 @@
+2 own getitem, no backslash: literal 'litlit'
+2 plain subclass '[a]b'
+3 buffer export b'a'
+3 bytes subclass: its own storage b'zzbc'
+3 bytes subclass with groups: its own storage b'<a>bc'
+3 plain bytearray b'[a]b'
+3 exports released (b'<a>', [0, 'release', 284, 'release'])
+3 simple export fails: the full one (b'<a>', [0, 284])
+3 non-memoryview TypeError __buffer__ returned non-memoryview object
+3 non-memoryview log [0, 284]
+3 literal read at each match (b'L2L3L4', [0, 0, 0, 0])
+3 strided export (b'aceace', [0, 284])
+3 escaped bytes subclass: its own storage b'\n'
+1 empty groups ((b'', 10000), ('', 10000))
+ok ('ba', ('aaaa', 2))
+2 metaclass blocks class lookup '<a>'
+3 callback results exported at the join b'22'
+3 super().__buffer__ (b'<a>', b'<a>')
+3 join exports held together (b'12', 0)
+3 refused simple export not released (b'aceace', [0, 284, 'release'])
+3 shared mutable exports b'22'
+3 bytearray release (False, 'operation forbidden on released memoryview object')
+3 caller-owned view kept (b'x', True)
+3 export released during acquisition b'xx'
+3 sliced own export released (False, 'operation forbidden on released memoryview object', b'z')
+3 exporter's kept view not ended (b'x', True, 120, True, 120)

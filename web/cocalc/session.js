@@ -24,9 +24,18 @@ export const RENEW_RETRY_MS = [1000, 5000, 15_000, 60_000]; // (a renew that got
 export const REAUTH_QUEUE_MAX = 8; // (codes waiting in one attempt; more are dropped, so a flood can't grow it)
 export const REAUTH_WAIT_MS = 10 * 60_000; // (a re-auth with no code by then is given up; Reconnect starts a new one)
 const STORE_KEY = "sb-cocalc-session";
-// (this origin's record of the project's last sign-out, in its shared storage (localStorage): a tab that was asleep when
-//  the sign-out was broadcast finds it when it wakes, and a session that began before it is signed out too, #6318)
-const OUT_KEY = (projectId) => `sb-cocalc-signed-out:${projectId}`;
+// (this origin's record of an account's last sign-out of the project, in its shared storage (localStorage): a tab of that
+//  account that was asleep when the sign-out was broadcast finds it when it wakes, and a session of it that began before
+//  it is signed out too, #6318.  Per account: on a shared browser, one account's sign-out never ends another's session
+//  (a Codex review).  The project-wide key an earlier version wrote is still read, for every account.)
+const OUT_KEY = (projectId, accountId) => `sb-cocalc-signed-out:${projectId}:${encodeURIComponent(accountId ?? "unknown")}`;
+const LEGACY_OUT_KEY = (projectId) => `sb-cocalc-signed-out:${projectId}`;
+// (any account's last sign-out of the project: read only by a session with no account id, which no account's sign-out
+//  may leave signed in (it can't be told apart from the account that signed out): a SEC review)
+const ANY_OUT_KEY = (projectId) => `sb-cocalc-signed-out-any:${projectId}`;
+// (the last sign-out of every tab of the project (a sign-out storage couldn't record per account): read by every tab,
+//  written only by such a sign-out, so no later sign-out of another account hides it (#12902))
+const ALL_OUT_KEY = (projectId) => `sb-cocalc-signed-out-all:${projectId}`;
 
 // (the reason a lapse is shown with: the wire's reason, or ARCHIVED for an archived project, whose refusal is the code
 //  ARCHIVED with no reason of its own, so the trust bar offers its own way out, not Reconnect)
@@ -86,16 +95,25 @@ export function makeVerifier(c = globalThis.crypto) {
 /**
  * Lands the page and opens its session. o: { hub (cocalc.ai's origin), location, history, storage (sessionStorage),
  * fetch, channel (name -> a BroadcastChannel), connect ({host, token: () => string, projectId}) -> the service's
- * methods and close(), openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto, shared (this
+ * methods and close(), openWindow (url -> a window or null), now (ms), elapsed (a monotonic ms clock for the calls'
+ * deadlines, which a wall-clock step must not move; default: now when given, else performance.now), setTimer/clearTimer, crypto, shared (this
  * origin's storage shared by its tabs, localStorage: where a sign-out is recorded for tabs that missed it; optional) }.
  */
 export async function openSession(o) {
   const now = o.now ?? (() => Date.now());
+  const elapsed = o.elapsed ?? o.now ?? (() => globalThis.performance?.now?.() ?? Date.now());
   const setTimer = o.setTimer ?? ((f, ms) => setTimeout(f, ms));
   const clearTimer = o.clearTimer ?? ((t) => clearTimeout(t));
   const hub = o.hub ?? "https://cocalc.ai";
   // (when the project was last signed out of in this origin, ms; 0: never, or no shared storage)
-  const outAt = (projectId) => { try { return Number(o.shared?.getItem(OUT_KEY(projectId))) || 0; } catch { return 0; } };
+  const outAt = (projectId, accountId) => {
+    const at = (k) => { try { return Number(o.shared?.getItem(k)) || 0; } catch { return 0; } };
+    // (the project-wide record: this version writes it too, with the same time as the any-account record, so an earlier
+    //  version's tab that missed the broadcast ends as before; read here only when an earlier version wrote it (its time
+    //  isn't the any-account record's), since this version's own sign-out is in the per-account record)
+    const legacy = at(LEGACY_OUT_KEY(projectId)), any = at(ANY_OUT_KEY(projectId));
+    return Math.max(legacy !== any ? legacy : 0, at(OUT_KEY(projectId, accountId)), at(ALL_OUT_KEY(projectId)), accountId == null ? any : 0);
+  };
   // (the token goes to whatever host the hub names, so only an https host under the hub's own domain is accepted)
   const hubHost = new URL(hub).hostname;
   const hostOk = (h) => {
@@ -137,18 +155,28 @@ export async function openSession(o) {
   })(), CALL_TIMEOUT_MS, path);
 
   // (what one exchange or renew gives; the token itself only in `cur` and sessionStorage)
-  let cur = null; // {token, exp_ms, sid, project, account, host, path}
-  const adopt = (r, first) => {
+  let cur = null; // {token, exp_ms, sid, project, account, host, path, caps}
+  // (the host the last adopt that stored reported: when storing threw (a quota error) after `cur` had changed, the
+  //  next adopt that stores reports the move, and its caller reconnects and emits placementChanged; a move there and
+  //  back before then is none: a Codex review of #10113 (a store waits for that event before a read confirms a recovery
+  //  copy))
+  let reported = null, hasReported = false;
+  // (exchanged: the answer is an exchange's (the first, or a re-auth's), a new session whose caps are its own)
+  const adopt = (r, first, exchanged = first) => {
     if (!r || typeof r.token !== "string" || !Number.isFinite(r.exp)) throw fault("OFFLINE", "malformed answer");
     if (r.host !== undefined && !hostOk(r.host)) throw fault("OFFLINE", "a host outside the hub's domain", { reason: "HOST_REFUSED" });
     // (exp is ms since the epoch; a renew answers only token, exp and host, so the rest carries over)
     const next = { token: r.token, exp_ms: r.exp, sid: r.sid ?? cur?.sid, project: r.project ?? cur?.project,
       account: r.account ?? cur?.account, host: r.host ?? cur?.host, path: first ? r.path ?? frag?.path ?? "" : cur?.path,
+      // (the exchange's capabilities, {write}: kept, so a renew (which doesn't answer them) and a reload keep them too;
+      //  an exchange naming none starts afresh, never inheriting the previous session's)
+      caps: r.caps && typeof r.caps === "object" ? { write: r.caps.write } : exchanged ? undefined : cur?.caps,
       // (when this session began: a sign-out recorded after it ends it, in whichever tab)
       since: first ? now() : cur?.since ?? 0 };
-    const hostMoved = cur && next.host?.id !== cur.host?.id;
+    const hostMoved = !!cur && next.host?.id !== (hasReported ? reported : cur.host?.id);
     cur = next;
     o.storage.setItem(STORE_KEY, JSON.stringify(cur));
+    reported = cur.host?.id; hasReported = true;
     return hostMoved;
   };
 
@@ -160,7 +188,7 @@ export async function openSession(o) {
     try { saved = JSON.parse(o.storage.getItem(STORE_KEY) ?? "null"); } catch { /* (unreadable: none) */ }
     if (!saved?.token) throw fault("AUTH_LAPSED", "no code and no session in this tab");
     // (signed out in another tab since this session began, while this one slept or was closed: gone here too)
-    const out = outAt(saved.project?.id);
+    const out = outAt(saved.project?.id, saved.account?.account_id);
     if (out > 0 && (saved.since ?? 0) <= out) {
       o.storage.removeItem(STORE_KEY);
       throw fault("AUTH_LAPSED", "signed out of Sagebrush in another tab", { reason: "SIGNED_OUT" });
@@ -196,10 +224,15 @@ export async function openSession(o) {
     if (elsewhere) emit("signedOut", { elsewhere: true });
   };
   // (a sign-out recorded by another tab since this session began, found on the way to the hub or the host)
-  const outElsewhere = () => !signedOut && outAt(projectId) >= (cur?.since ?? 0) && outAt(projectId) > 0 && (endHere(true), true);
-  // (the project's other tabs: a sign-out in one signs every one out, #6318; nothing else is taken from the channel)
+  const outElsewhere = () => { const out = outAt(projectId, accountId); return !signedOut && out >= (cur?.since ?? 0) && out > 0 && (endHere(true), true); };
+  // (the project's other tabs of the same account: a sign-out in one signs every one out, #6318; another account's
+  //  sign-out leaves this session as it is; a message naming no account (an earlier version's) signs out every tab, and a
+  //  session with no account id ends on any sign-out (a SEC review); nothing else is taken from the channel)
   const peers = o.channel(`sb-cocalc:${projectId}`);
-  peers.onmessage = (m) => { const d = m?.data; if (d?.kind === "signed-out" && d.project === projectId) endHere(true); };
+  peers.onmessage = (m) => {
+    const d = m?.data;
+    if (d?.kind === "signed-out" && d.project === projectId && (accountId == null || !("account" in d) || d.account === accountId)) endHere(true);
+  };
 
   // (the person must act: a dead sid, no longer a collaborator, exam mode, archived; `reason` says which)
   const lapse = (reason) => {
@@ -218,13 +251,22 @@ export async function openSession(o) {
   //  lands after a sign-out or a re-auth is dropped)
   let renewing = null;
   const refresh = () => (renewing ??= (async () => {
+    const g = gen; // (the generation it was queued under, taken before the await below)
     await null; // (so the finally below runs after `renewing` is assigned, even when the first check throws)
-    const g = gen;
     try {
+      // (a sign-out or re-auth between this renew's queueing and its request: nothing sent (after a sign-out it would go
+      //  without a bearer), superseded)
+      if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
       if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
       let r;
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
-        if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
+        // (the kill switch is the service's, not a session's: it pauses renewing whichever token heard it)
+        if (e.reason === "SAGEBRUSH_OFF") { pausedUntil = now() + KILL_SWITCH_RETRY_MS; throw e; }
+        // (so is a rate limit: its retry delay holds whichever token was refused, so it isn't superseded)
+        if (e.code === "RATE_LIMITED") throw e;
+        // (any other refusal for an older generation's token says nothing about the current session: superseded, never
+        //  a lapse)
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
         throw e;
       }
       if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
@@ -239,7 +281,9 @@ export async function openSession(o) {
     if (signedOut || lapsed || outElsewhere()) return;
     const g = gen;
     try { await refresh(); } catch (e) {
-      if (e.superseded || !live(g) || lapsed) return;
+      if (!live(g) || lapsed) return;
+      // (the timer's renew joined one begun under an older generation: renew again at once, for the current session)
+      if (e.superseded) { if (timer) clearTimer(timer); timer = setTimer(renewNow, 0); return; } // (one schedule, not two)
       if (needsPerson(e)) return lapse(lapseReasonOf(e));
       // (no answer, rate-limited, moving or switched off: try again later)
       const wait = e.retryMs ?? RENEW_RETRY_MS[Math.min(retry++, RENEW_RETRY_MS.length - 1)];
@@ -259,7 +303,11 @@ export async function openSession(o) {
   const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
   const call = (name, args) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
+    // (the clock decides, not only the timeout's callback: a refusal or a renew landing after the deadline but before
+    //  that callback has run sends nothing more either, #6209; a monotonic clock, so a wall-clock step doesn't cut it short)
     let over = false;
+    // (and the old renew's own timeout firing at the deadline, before the call's, mustn't let a renew or retry out after it)
+    const end = elapsed() + CALL_TIMEOUT_MS, past = () => over || elapsed() >= end;
     return bounded((async () => {
     const g = gen;
     try {
@@ -267,9 +315,18 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        await refresh();
+        if (past()) throw fault("OFFLINE", "past the call's deadline"); // (nor after the caller saw OFFLINE, #6209)
+        // (a renew begun before a re-auth and joined here is superseded: renew again, for the current session, once;
+        //  not when the session has lapsed or been signed out meanwhile, here or in another tab (refused as attempt()
+        //  refuses), and not past the deadline)
+        try { await refresh(); } catch (r) {
+          if (!r.superseded || !live(g)) throw r;
+          if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
+          if (past()) throw fault("OFFLINE", "past the call's deadline");
+          await refresh();
+        }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
-        if (over) throw fault("OFFLINE", "past the call's deadline");
+        if (past()) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
         try { return await attempt(name, args); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
@@ -287,6 +344,7 @@ export async function openSession(o) {
   };
   const conflict = (r) => { if (r?.ok === false) throw fault("CONFLICT", undefined, { version: r.conflict?.version ?? null }); return r; };
   const files = {
+    projectId,
     read: (path) => call("read", [path]),
     versions: (paths) => call("versions", [paths]),
     async writeIfUnchanged(path, bytes, baseSha) { const r = conflict(await call("writeIfUnchanged", [path, bytes, baseSha])); return { version: r.version, sha256: r.sha256 }; },
@@ -324,7 +382,7 @@ export async function openSession(o) {
       const id = r?.account?.account_id;
       if (r?.project?.id !== projectId || typeof id !== "string" || id !== accountId)
         return endAttempt(a, fault("AUTH_LAPSED", "another project or account"));
-      const moved = adopt(r, false);
+      const moved = adopt(r, false, true);
       gen++; // (a renew begun before this answer is dropped when it lands)
       lapsed = false; lapseReason = null; retry = 0;
       connectNow(); schedule(); // (connected before anyone hears of the move)
@@ -370,7 +428,9 @@ export async function openSession(o) {
     projectId,
     project: { id: projectId, title: cur.project.title },
     account: cur.account,
-    caps: { write: cur.caps?.write ?? true },
+    // (as the last exchange answered: a re-auth may change them; a session whose exchange named none is writable, as
+    //  in the fake)
+    get caps() { return { write: cur?.caps?.write !== false }; },
     placementRevision: () => cur?.host?.id ?? null,
     on(event, cb) {
       if (!listeners[event]) throw fault("BAD_PATH", `no event ${event}`);
@@ -383,8 +443,31 @@ export async function openSession(o) {
       // (recorded for tabs that miss the broadcast (asleep, discarded, closed and restored), then broadcast to the
       //  project's other tabs, then gone here: every tab of the project is signed out, #6318)
       if (!signedOut) {
-        try { o.shared?.setItem(OUT_KEY(projectId), String(now())); } catch {}
-        try { peers.postMessage({ kind: "signed-out", project: projectId }); } catch {}
+        const t = String(now());
+        // (a record written: false when storage refuses it (a full quota) or throws)
+        const put = (k, v = t) => { try { return o.shared?.setItem(k, v) !== false; } catch { return false; } };
+        const drop = (k) => { try { o.shared?.removeItem?.(k); } catch {} };
+        const read = (k) => { try { return Number(o.shared?.getItem(k)) || 0; } catch { return 0; } };
+        // (an every-tab sign-out the project-wide record still holds (its time isn't the any-account record's: an
+        //  earlier quota fallback whose every-tab record didn't fit, or an earlier version's sign-out) is carried into
+        //  the every-tab record before anything is overwritten, so this sign-out never hides it (#12902, a Codex
+        //  review); refused, this sign-out falls back to every tab too, which keeps it in the project-wide record)
+        const pending = read(LEGACY_OUT_KEY(projectId));
+        const carried = !(pending > 0 && pending !== read(ANY_OUT_KEY(projectId)) && pending > read(ALL_OUT_KEY(projectId))) || put(ALL_OUT_KEY(projectId), String(pending));
+        // (first the project-wide record an earlier version reads (an overwrite of a small key, so the likeliest to fit),
+        //  then this account's and the any-account record; a sign-out is never lost to a full storage (a coordinator
+        //  check): if any of them is refused, it's a sign-out of every tab of the project: the per-account and
+        //  any-account records go (room freed, and every tab then honors the project-wide record, its time no longer
+        //  the any-account one's), the project-wide record is written again (first: it reaches tabs of either version),
+        //  then the every-tab record (so a later sign-out of another account, which makes the project-wide and
+        //  any-account times equal again, never hides this one: #12902), and the broadcast names no account)
+        const everywhere = !(carried && put(LEGACY_OUT_KEY(projectId)) && put(OUT_KEY(projectId, accountId)) && put(ANY_OUT_KEY(projectId)));
+        if (everywhere) {
+          drop(ANY_OUT_KEY(projectId)); drop(OUT_KEY(projectId, accountId));
+          put(LEGACY_OUT_KEY(projectId));
+          put(ALL_OUT_KEY(projectId));
+        }
+        try { peers.postMessage(everywhere ? { kind: "signed-out", project: projectId } : { kind: "signed-out", project: projectId, account: accountId ?? "unknown" }); } catch {}
       }
       endHere(false);
     },

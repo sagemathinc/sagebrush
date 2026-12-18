@@ -46,6 +46,9 @@ ok(preloadBlocked({ onLine: true, connection: { saveData: true, effectiveType: "
 for (const t of ["slow-2g", "2g", "3g"]) ok(preloadBlocked({ onLine: true, connection: { effectiveType: t } }, vis) === "slow", `${t}: skipped`);
 ok(preloadBlocked({ onLine: false }, vis) === "offline", "offline: skipped");
 ok(preloadBlocked({ onLine: true }, hid) === "hidden", "a hidden tab: skipped");
+// (the page's own shapes: Save-Data present and false, and a hidden tab that does have connection info)
+ok(preloadBlocked({ onLine: true, connection: { saveData: false, effectiveType: "3g" } }, vis) === "slow", "3g with Save-Data off: skipped as slow");
+ok(preloadBlocked({ onLine: true, connection: { saveData: false, effectiveType: "4g" } }, hid) === "hidden", "a hidden tab on 4g with Save-Data off: skipped as hidden");
 
 // storage: at least 4x the plan's bytes left of the quota (unknown: yes)
 const est = (quota, usage) => ({ storage: { estimate: async () => ({ quota, usage }) } });

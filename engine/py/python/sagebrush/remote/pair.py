@@ -739,7 +739,7 @@ async def run_loopback(port=0, dev_origin=None, out=None, err=None, cwd=None):
     return 0
 
 
-USAGE = ("usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND]\n"
+USAGE = ("usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND] [--allow-agent-endpoint]\n"
          "       sagebrush remote login [--origin URL] [--name NAME] [--force]\n"
          "       sagebrush remote --loopback [--port N]\n"
          "       sagebrush remote --relay-fd N\n"
@@ -747,6 +747,9 @@ USAGE = ("usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-c
          "   cloud relay, enrolling it first if needed; login: enroll it again; --loopback: a paired\n"
          "   page's runner, over 127.0.0.1; --serve-agents: pages can also chat with your own agent, which\n"
          "   --agent-cmd starts: its command, split like a shell's words, never run through a shell;\n"
+         "   --allow-agent-endpoint: with --serve-agents, let the agent use a provider endpoint set in this\n"
+         "   terminal (ANTHROPIC_BASE_URL, OPENAI_BASE_URL and the like); without it, a runner serving agents\n"
+         "   won't start with one set;\n"
          "   --relay-fd: the host daemon's runner, over the connected Unix socket it passed down as fd N,\n"
          "   with no other option; --jupyter: notebooks run on this computer's Jupyter kernel KERNEL,\n"
          "   python3 when not given, with its packages and magics)\n")
