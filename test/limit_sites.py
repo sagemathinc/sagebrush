@@ -117,7 +117,7 @@ def short(key):
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
-# (nested library packages in the census, by prefix: Sprig's (design/sprig-mvp.md §5.2, daybreak2's LIMITS ruling).
+# (nested library packages in the census, by prefix: Sprig's (design/sprig-mvp.md §5.2, the hardening review's LIMITS ruling).
 # The other nested directories of lib/ are excluded, as stated: the stand-ins and vendored pieces of other libraries
 # (matplotlib, numpy, scipy, IPython, json, zoneinfo, urllib, xml, pathlib, importlib, html, encodings and the
 # like, whose limits are their originals'), sagebrush/ (the package's API, audited with its modules), and lib/_rill/,
