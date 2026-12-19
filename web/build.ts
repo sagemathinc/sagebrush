@@ -116,6 +116,12 @@ const { libChunks } = await import("./lib-chunks.mts");
 const { libFiles } = await import("../scripts/build-id.mjs");
 const { readPackages } = await import("../scripts/packages.mjs");
 const { manifest: libManifest, chunks: libChunkFiles } = libChunks(libFiles(join(here, "..")), recordings, buildId, readPackages(join(here, "..")));
+// Include the JIT in the broker allowlist, engine, app and offline lists
+// through the same file map as library chunks, outside all mode starts.
+const { jitChunk } = await import("./jit-chunk.mts");
+const jit = await jitChunk();
+libManifest.jit = jit.ref;
+libChunkFiles.set(jit.ref.file, jit.bytes);
 rmSync(join(here, "dist", "lib"), { recursive: true, force: true });
 mkdirSync(join(here, "dist", "lib"), { recursive: true });
 for (const [f, bytes] of libChunkFiles) writeFileSync(join(here, "dist", f), bytes);
@@ -238,11 +244,17 @@ const result = await Bun.build(<any>{
       name: "node-shims",
       setup(build) {
         build.onResolve({ filter: /^(node:)?(fs|vm|path|os|crypto)$/ }, (args) => ({ path: join(here, "shims", shims[args.path.replace(/^node:/, "")]) }));
+        build.onResolve({ filter: /^\.\/load$/ }, (args) => {
+          if (args.importer.endsWith("/jit/dispatch.ts")) return { path: join(here, "jit-load.ts") };
+        });
         build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
       },
     },
   ],
 });
+for (const f of Object.keys(result.metafile.inputs)) {
+  if (/(^|\/)jit\/(?!dispatch\.ts$|state\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
+}
 // The console (xterm.js), loaded only when it is opened.
 const consoleResult = await Bun.build(<any>{
   metafile: true,

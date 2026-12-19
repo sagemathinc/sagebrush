@@ -1,0 +1,46 @@
+# Python JIT handover
+
+Only explicit decoration opts in. The dispatcher lowers Python (including preparsed Sage) to typed SSA and
+specializes by argument types. Refusals and failed guards call the original function. A deopt restores stores
+and MT19937 first. Set `NUMBA_DISABLE_JIT=1` before decoration or `SAGEBRUSH_NJIT=0` before startup to disable.
+
+The CLI links the compiler. In the web worker the first enabled positional call with matching arity loads
+the compiler synchronously. The worker checks the chunk's SHA-256 before evaluating it with its own runtime
+bindings. A failed load prints one warning on stderr and the session continues interpreted. Restart the worker
+to try again. The offline download for Other Python modules includes the compiler.
+
+## Checks
+
+Build with `pnpm run build` and `node scripts/build-cli.mjs`. Run the fast tier with
+`node --test --test-concurrency=2 dist/test/jit-*.test.js dist/test/njit.test.js`.
+Run `JIT_LONG=1 node --test dist/test/jit-differential.test.js` for 10,000 generated cases.
+The summary counts successful specializations, refused signatures and deopts separately.
+Each generated case checks both the result and the expected execution path.
+
+| Requirement | Evidence |
+| --- | --- |
+| Lazy worker compiler, disabled calls, reuse, missing and corrupt chunks | After the web build, run `node web/test-jit-chunk.mjs`. The offline inventory and app frontend tests check inclusion and integrity. |
+| Scalar, tuple and array signatures, joins and guards | jit-ir, jit-emit and njit tests, including rebinding a nested callee |
+| Loops, branches, indexing, stores, views, reductions and random draws | njit tests and the NumPy suite's test_njit and test_resample_fast |
+| Refusal, store log, random stream and Stop | njit tests and the differential gate's rollback reasons, including a nested call across the snapshot threshold |
+| njit, jit, jit_module and config | optional numba tests test_api, test_jit and test_module |
+| Checked integers, floor, modulo, power and canonical boxing | njit overflow test and differential edge cases. The small loop records zero wide operations. The crossing loop requires wide operations and zero deopts. |
+| Result bits, representations, output, errors, arrays, RNG and aliasing | jit-differential compares both executions and writes through every returned element. Includes a tail view and two overlapping views of a private copy. |
+| Wide integers and NumPy promotion | njit and jit-differential cover division after a join, changing exponents, wide comparisons, shifts, pairwise means and boolean sums. |
+| Argument identity and nested arrays | jit-differential compares references within the return and back to the inputs. Generated tuple arguments exercise array ranks 0 through 3. |
+| Dispatcher lifetime and fallback | njit counts weakly held captures after five collections and checks shadowing, recursion, changed bindings, range registration and decoration after import. |
+| Random programs and prototype cases | jit-differential reuses the NumPy corpus and generates 300 programs by default, seeded with `0x1a51`. |
+
+## Paired resampling benchmark
+
+Build both CLI bundles and a numba package set for each. Pass the two pairs of files to
+`node bench/njit/run.mjs PROTOTYPE_CLI PROTOTYPE_SET CANDIDATE_CLI CANDIDATE_SET`.
+The runner alternates order, checks each pair's checksum and reports the median of seven processes per build.
+Each process warms up for 200 iterations and takes the best of three runs of 20,000 iterations.
+
+Linux, 8 vCPUs, Xeon at 2.80 GHz, Node 24.21.0. Times in microseconds per iteration.
+
+| Variant | Prototype 6a799ec52 | Typed IR |
+| --- | ---: | ---: |
+| jit-loop | 3.78 | 3.09 |
+| jit-loop-sort | 11.34 | 9.97 |
