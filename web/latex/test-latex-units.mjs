@@ -1339,6 +1339,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const h = r.chunks.join("");
     check("own-mathchardef-is-kept", /a\\foo b/.test(h) && r.problems.some((p) => p.kind === "command" && p.name === "foo"), [h.replace(/<[^>]+>/g, "").trim(), r.problems.map((p) => p.kind + ":" + p.name)]);
   }
+  // (Codex round 1 of #19506, each line pdflatex's: \ifx sees a \mathchardef as the kernel's number of the same value; \the
+  //  reaches its argument (its name, a counter-class key, was read where it wasn't installed), and \mathchardef's target
+  //  is read after spaces)
+  {
+    const one = (pre, b) => new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true });
+    const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    for (const [name, pre, b, want] of [["mathchardef-ifx-equals-the-kernels", "\\makeatletter\\mathchardef\\foo=1000", "\\ifx\\foo\\@m YES\\else NO\\fi. \\ifx\\foo\\@M YES\\else NO\\fi.", "YES. NO."], ["the-of-the-kernels-numbers", "\\makeatletter", "\\the\\@m/\\the\\@M/\\the\\@MM.", "1000/10000/20000."], ["the-of-a-mathchardef-in-ifnum", "\\makeatletter\\mathchardef\\foo=1000", "\\ifnum\\the\\foo=1000 YES\\else NO\\fi.", "YES."], ["mathchardef-target-after-spaces", "\\makeatletter", "\\def\\declare#1{\\mathchardef#1=42\\relax}\\declare{ \\foo}\\number\\foo.", "42."], ["the-of-a-counter-register", "\\makeatletter", "\\newcounter{q}\\setcounter{q}{5}[\\the\\c@q].", "[5]."]]) { const r = one(pre, b); check(name, txt(r) === want && !r.problems.length, [txt(r), r.problems.map((p) => p.kind + ":" + p.name)]); }
+    // (and a read of \spacefactor, which TeX sets after every character and the preview doesn't follow, is said where it
+    //  is, never a silently chosen branch, and never an assignment that takes the text after it)
+    const a = one("\\makeatletter", "a\\the\\spacefactor 42."), b = one("\\makeatletter", "a.\\ifnum\\spacefactor>\\@m YES\\else NO\\fi.");
+    check("spacefactor-reads-are-said", /42\.$/.test(txt(a)) && a.problems.some((p) => p.name === "spacefactor") && b.problems.some((p) => p.name === "spacefactor"), [txt(a), txt(b)]);
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");
