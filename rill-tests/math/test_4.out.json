@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "trig-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 1\n[1] 0\n[1] 0.7853982\n[1] 0\n[1] 0.5235988\n"
+  },
+  {
+   "id": "trig-named-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         a          b          c          d          e \n 0.0000000  0.8414710 -0.5984721         NA        NaN \n         a          b          c          d          e \n 1.0000000  0.5403023 -0.8011436         NA        NaN \n        a         b         c         d         e \n0.0000000 1.5574077 0.7470223        NA       NaN \n"
+  },
+  {
+   "id": "trig-integer-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1]       [,2]\n[1,] 0.8414710  0.1411200\n[2,] 0.9092974 -0.7568025\n           [,1]       [,2]\n[1,]  0.5403023 -0.9899925\n[2,] -0.4161468 -0.6536436\n          [,1]     [,2]\n[1,] 0.7853982 1.249046\n[2,] 1.1071487 1.325818\n"
+  },
+  {
+   "id": "trig-inverse-domain",
+   "status": 0,
+   "stderr": "Warning message:\nIn asin(c(0, 0.5, 2)) : NaNs produced\nWarning message:\nIn acos(c(1, -1, 2)) : NaNs produced\n",
+   "stdout": "[1] 0.0000000 0.5235988       NaN\n[1] 0.000000 3.141593      NaN\n[1]  0.7853982 -1.5707963         NA\n"
+  },
+  {
+   "id": "trig-inf-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn sin(Inf) : NaNs produced\nWarning message:\nIn cos(-Inf) : NaNs produced\nWarning message:\nIn tan(Inf) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "trig-pi-multiples",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1.0000000  0.0000000 -1.0000000  0.0000000 -1.0000000  0.7071068 -1.0000000\n[1]  0.0000000 -1.0000000  0.0000000  1.0000000  0.7071068\n[1]  0  1  0 -1 -1\n"
+  },
+  {
+   "id": "trig-pi-zeros-positive",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf Inf Inf Inf Inf\n[1] Inf Inf Inf\n[1] Inf Inf Inf\n"
+  },
+  {
+   "id": "trig-pi-nan",
+   "status": 0,
+   "stderr": "Warning message:\nIn sinpi(Inf) : NaNs produced\nWarning message:\nIn cospi(-Inf) : NaNs produced\nWarning message:\nIn tanpi(0.5) : NaNs produced\nWarning message:\nIn tanpi(c(-0.5, 1.5)) : NaNs produced\n",
+   "stdout": "[1] NaN\n[1] NaN\n[1] NaN\n[1] NaN NaN\n"
+  },
+  {
+   "id": "trig-pi-vs-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3090169943749474\"  \"0.3090169943749474\"  \"0.58778525229247314\"\n[4] \"1.3763819204711738\"  \"1.3763819204711734\" \n"
+  },
+  {
+   "id": "sign-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  -1   0   1  NA NaN\n[1] Inf\n"
+  },
+  {
+   "id": "sign-integer-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1  0  1 NA\n[1] \"double\"\n[1] 1\n[1] \"double\"\n"
+  },
+  {
+   "id": "sign-attrs",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b \n-1  1 \n     [,1] [,2]\n[1,]   -1    1\n[2,]    0   -1\n"
+  },
+  {
+   "id": "trig-errors",
+   "status": 1,
+   "stderr": "Error in sin(\"a\") : non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "trig-sign-factor",
+   "status": 1,
+   "stderr": "Error in Math.factor(factor(\"a\")) : ‘sign’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "trig-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n        a         b \n0.8414710 0.9092974 \n\na b \n1 1 \n"
+  }
+ ],
+ "file": "rill-tests/math/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

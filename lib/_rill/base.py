@@ -2310,6 +2310,10 @@ BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
 BUILTINS["round"] = round_
 BUILTINS["signif"] = signif_
+# (plan80 family 2, the elementary functions: mathfn.py)
+for _f in ('sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinpi', 'cospi', 'tanpi', 'sign'):
+    BUILTINS[_f] = _lazy("mathfn", _f)
+    FORMALS[_f] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
@@ -2553,7 +2557,8 @@ TABLE_BUILTINS = frozenset((
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)
