@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  MATH: "dist/sagebrush-latex-math.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   NAMES: "dist/sagebrush-latex-names.js",
@@ -206,6 +207,14 @@ export const LATEX_LAZY_CAPS = {
   //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
+  // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
+  //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
+  //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
+  //  3,313 / 1,489: Dec 18, the Codex review's fixes (only what keeps a formula's meaning, bounded repeats, the
+  //  document's own commands, \ensuremath in text, the double-struck digits): 3,249 / 1,425 measured + 64)
+  //  3,363 / 1,511: Dec 18, Codex round 2 (an \ensuremath in nested text once; \cmidrule a \relax): 3,299 / 1,447
+  //  measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 3363, gzip: 1511 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
