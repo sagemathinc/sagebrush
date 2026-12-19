@@ -11,7 +11,6 @@
 // kernel (one per notebook's interpreter: notebooks never share a runtime's variables), everything else to
 // Sagebrush's own, unchanged.
 
-import { lex, octaveName } from "../../src/matlab.ts";
 import { version, files } from "../vendor/octave/manifest.json";
 
 export const OCTAVE_BASE = "/vendor/octave/" + version + "/";
@@ -30,11 +29,17 @@ async function octaveFiles(signal) {
   return Object.fromEntries(entries);
 }
 
+// The notebook page supplies the lexer. Boards share this kernel for
+// CPython and GNU R and build their declarations from web/ alone.
+let octaveNames;
+export function setOctaveNames(names) { octaveNames = names; }
+
 // The renamer has reserved each ASCII spelling against all notebook
 // identifiers. Only replace lexer spans, never a matching string or comment.
 function octaveCode(code) {
   const scoped = Object.create(null);
   if (!code.includes("ʹ")) return { code, scoped };
+  const { lex, octaveName } = octaveNames;
   const parts = [];
   let tokens;
   try { tokens = lex(code, true); }
@@ -260,14 +265,20 @@ export class FallbackKernel {
   executeNow(code, opts, sink) {
     const mode = FALLBACK_MODES[opts?.mode];
     if (!mode) { sink.out(`not a fallback language: ${opts?.mode}\n`, true); sink.done(0); return; }
-    const f = this.frame(mode.runtime);
-    sink.start?.();
-    if (f.failed) { sink.out(`${mode.label} couldn't start: ${f.failed}\n`, true); sink.done(0, { error: true }); return; }
     // (the reactive notebook's forget: names a rerun no longer defines, removed from the runtime's globals first. Every
     //  run carries the list, often empty; a forget alone comes as a run with no code)
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
+    if (mode.runtime === "octave" && !octaveNames && (code.includes("ʹ") || forget.some((name) => name.includes("ʹ")))) {
+      sink.start?.();
+      sink.out("GNU Octave: renaming scoped identifiers is unavailable.\n", true);
+      sink.done(0, { error: true });
+      return;
+    }
+    const f = this.frame(mode.runtime);
+    sink.start?.();
+    if (f.failed) { sink.out(`${mode.label} couldn't start: ${f.failed}\n`, true); sink.done(0, { error: true }); return; }
     const forgetId = forget.length ? ++this.n : null;
-    const forgetNames = mode.runtime === "octave" ? forget.map(octaveName) : forget;
+    const forgetNames = mode.runtime === "octave" && octaveNames ? forget.map(octaveNames.octaveName) : forget;
     const id = ++this.n;
     // (and what Sagebrush's own kernel is given to run a reactive cell: its key, private names, the cells above for
     //  _, __ and ___, page-order scoping's names)

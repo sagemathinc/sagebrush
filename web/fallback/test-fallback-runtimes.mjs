@@ -56,6 +56,7 @@ try {
     writeFileSync(headers, readFileSync(headers, "utf8").replace(scriptHashes(src)[0], scriptHashes(patched)[0]));
   }
   writeFileSync(join(site, "entry.js"), [
+    `import ${J(join(web, "notebook/octave-names.js"))};`,
     `export { routeNotebookKernel } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
     `export { fallbackFiles } from ${J(join(web, "notebook/fallback-files.js"))};`,
     `export { Workspace } from ${J(join(web, "workspace/api.ts"))};`,
