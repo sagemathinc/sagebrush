@@ -13,6 +13,7 @@ directories below (and from blob: URLs this page makes of bytes it has checked),
 and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
 Unlike stock R, library(), require(), pkg::name and pkg:::name first install missing packages listed there, with a
 "Downloading webR package: <name>" message per download. They share one attempt per package until Restart.
+Namespace operators in notebook expressions include arguments forced by package code. Package lookups stay stock.
 Explicit library paths, probes (requireNamespace, loadNamespace), absent packages and offline sessions keep R's usual behavior.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
@@ -1358,7 +1359,7 @@ def vectorize(signature=None, **kwargs):
   }
 
   function webr(port, say, t0) {
-    let R = null, through = 0, current = null;
+    let R = null, prepareLookup, resumeLookup = false, through = 0, current = null;
     let chain = (async () => {
       const { WebR, ChannelType } = await load(PIN.webr, say);
       say("starting R (GNU R)");
@@ -1370,7 +1371,7 @@ def vectorize(signature=None, **kwargs):
       // webR 0.6.1 resolves binary dependencies itself and signals a
       // missing package or inaccessible repository with a warning. Fail inside R, even under
       // suppressWarnings() or an indirect call, so tryCatch and Run all see the same failure.
-      await R.evalRVoid(`
+      prepareLookup = await R.evalR(`
         local({
           repo <- "https://repo.r-wasm.org/"
           options(repos = c(CRAN = repo), webr_pkg_repos = repo)
@@ -1546,13 +1547,57 @@ def vectorize(signature=None, **kwargs):
                 !identical(call[[1L]], quote(loadNamespace)) || !identical(call[[2L]], quote(x))) return()
             pkg <- parent.frame()$package
             if (is.symbol(pkg)) pkg <- as.character(pkg)
-            if (needs.install(pkg) && tryCatch(notebook.lookup(k), error = function(e) FALSE))
+            if (needs.install(pkg) && tryCatch(notebook.lookup(k), error = function(e) FALSE)) {
               auto.install(pkg)
+              tryCatch(refresh(), error = function(e) NULL)
+            }
           }
           suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
                                  tracer = as.call(list(lookup))))
-          attach(list(install.packages = install.packages, library = wrap(base::library),
-                      require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
+          loaders <- attach(list(install.packages = install.packages, library = wrap(base::library),
+                                 require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
+
+          # A package forcing a promise and the same package ignoring it and
+          # doing its own lookup can have identical stacks. Let lexical lookup
+          # distinguish them. Only the notebook finds these bindings. Give
+          # the primitive an explicit eval frame in the actual caller so the
+          # trace above can see where the expression runs, even through S4.
+          forward <- function(op) {
+            force(op)
+            function(...) {
+              call <- sys.call()
+              call[[1L]] <- op
+              eval(call, parent.frame())
+            }
+          }
+          operators <- list("::" = forward(get("::")), ":::" = forward(get(":::")))
+          # Keep loaded namespaces on the primitive fast path. Remember cold
+          # references across cells (a closure or promise may run later).
+          # Parse only to decide when to expose the bindings. No expression
+          # is evaluated here and only the trace can authorize a download.
+          pending <- character()
+          refresh <- function(pkgs = character()) {
+            cold <- setdiff(union(pending, pkgs), c(loadedNamespaces(), attempted))
+            if (is.matrix(index)) cold <- intersect(cold, rownames(index))
+            pending <<- cold[vapply(cold, needs.install, logical(1))]
+            # An unused reference must not slow later cells that only
+            # name installed packages. Resume for a deferred call like f().
+            pause <- length(pending) && length(pkgs) && !any(pkgs %in% pending)
+            if (length(pending) && !pause) list2env(operators, loaders)
+            else if (exists("::", loaders, inherits = FALSE))
+              rm(list = names(operators), envir = loaders)
+            pause
+          }
+          prepare <- function(code) {
+            if (!nzchar(code)) return(refresh())
+            data <- utils::getParseData(parse(text = code, keep.source = TRUE))
+            terminal <- data$terminal & data$token != "COMMENT"
+            ops <- which(data$token[terminal] %in% c("NS_GET", "NS_GET_INT"))
+            tokens <- unique(data$text[terminal][ops - 1L])
+            pkgs <- vapply(tokens, function(token) as.character(parse(text = token)[[1L]]), "")
+            refresh(pkgs)
+          }
+          function(code) tryCatch(prepare(code), warning = function(w) FALSE, error = function(e) FALSE)
         }, envir = new.env(parent = baseenv()))
       `);
       // An implicit graphics device must not open Rplots.pdf in the notebook.
@@ -1600,6 +1645,9 @@ def vectorize(signature=None, **kwargs):
       try {
         // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
         if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
+        const lookupCode = code.includes("::") ? code : "";
+        if (lookupCode || resumeLookup)
+          resumeLookup = await R.evalRBoolean("prepare(code)", { env: { prepare: prepareLookup, code: lookupCode } });
         const since = performance.timeOrigin + performance.now();
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {

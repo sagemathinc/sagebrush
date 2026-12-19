@@ -975,6 +975,71 @@ await asyncio.Future()`, 5000);
   // installed namespace. Loaders and lookups in package code stay stock.
   await freshR();
   const nsAbsent = pkg => "[err]Error in loadNamespace(x): there is no package called ‘" + pkg + "’\n";
+  // Each expression runs first inside a namespace, with an unused copy in
+  // the notebook, then in a fresh session as a notebook expression.
+  const forwarded = [
+    ["palmerpenguins::penguins |> stats::na.omit() |> nrow()", "palmerpenguins", "[1] 333\n"],
+    ["x <- glue::glue('hi') |> toupper(); x", "glue", "HI\n"],
+    ["invisible(methods::show(as.character(glue::glue('hi'))))", "glue", '[1] "hi"\n',
+      "[err]Error: error in evaluating the argument 'object' in selecting a method for function 'show': there is no package called ‘glue’\n"],
+    ["cat(glue::glue('hi'))", "glue", "hi\n"],
+    ["nrow(subset(palmerpenguins::penguins, species == 'Adelie'))", "palmerpenguins", "[1] 152\n"],
+    ["do.call(R6::is.R6, list(1))", "R6", "[1] FALSE\n"],
+    ["Map(function(x) magrittr::add(x, 1), 1)[[1]]", "magrittr", "[1] 2\n"],
+    ["mapply(magrittr::add, 1, 2)", "magrittr", "[1] 3\n"],
+    ["Reduce(magrittr::add, 1:3)", "magrittr", "[1] 6\n"],
+    ["Filter(function(x) magrittr::is_greater_than(x, 1), 1:2)", "magrittr", "[1] 2\n"],
+    ["data.frame(label = glue::glue('hi'))", "glue", "  label\n1    hi\n"],
+    ["unname(sapply(c('hi', 'bye'), glue::glue))", "glue", "[1] \"hi\"  \"bye\"\n"],
+    ["lapply('hi', glue:::glue)[[1]]", "glue", "hi\n"],
+    ["Map(glue::glue, 'hi')[[1]]", "glue", "hi\n"],
+  ];
+  for (const [code, pkg, , expected = nsAbsent(pkg)] of forwarded) {
+    const result = await R(`f <- function(x) { ${code} }; environment(f) <- asNamespace("stats"); f(if(FALSE) { ${code} })`);
+    check(result.info?.error === true && result.out === expected && await requests() === "[1] 0\n",
+      "R: no install from namespace code for " + code, result);
+  }
+  for (const [code, pkg, out] of forwarded) {
+    await freshR();
+    const result = await R(code);
+    check(result.info?.error === false && result.out === `[err]Downloading webR package: ${pkg}\n` + out &&
+      await requests("PACKAGES") === "[1] 1\n" && await requests(".tgz") === "[1] 1\n" && await requests() === "[1] 2\n",
+      "R: notebook lookup installs once for " + code, result);
+  }
+  await freshR();
+  const borrowed = await R(`if(FALSE) glue::glue("hi")
+    f <- function(op) op(glue, glue)("hi")
+    environment(f) <- asNamespace("stats")
+    f(get("::"))`);
+  check(borrowed.out === nsAbsent("glue") && await requests() === "[1] 0\n",
+    "R: a namespace calling the notebook operator still cannot install", borrowed);
+  // Same function, call and argument. Stack shape alone cannot tell which lookup ran.
+  const ownLookup = await R(`f <- function(x) if (getOption("use.x")) x else glue::glue("hi")
+    environment(f) <- asNamespace("stats")
+    options(use.x=FALSE)
+    f(glue::glue("hi"))`);
+  check(ownLookup.out === nsAbsent("glue") && await requests() === "[1] 0\n",
+    "R: an unused identical argument cannot authorize a package lookup", ownLookup);
+  const argument = await R('options(use.x=TRUE); f(glue::glue("hi"))');
+  check(argument.out === note + "hi\n" && await requests() === "[1] 2\n",
+    "R: the same namespace function can force a notebook argument", argument);
+  await freshR();
+  // A deferred argument can outlive the cell that created it.
+  await R(`delayedAssign("later", glue:::glue("hi"))
+    f <- function(x) force(x); environment(f) <- asNamespace("stats")`);
+  const intervening = await R('is.primitive(get("::")) && stats::median(1:3) == 2');
+  check(intervening.out === "[1] TRUE\n" && await requests() === "[1] 0\n",
+    "R: a delayed lookup leaves an installed-only cell on the primitive path", intervening);
+  const delayed = await R("f(later)");
+  const restored = await R('is.primitive(get(paste0(":", ":"))) && is.primitive(get(strrep(":", 3)))');
+  check(delayed.out === note + "hi\n" && await requests() === "[1] 2\n",
+    "R: a notebook promise can be forced in a later cell", delayed);
+  check(restored.out === "[1] TRUE\n" && await requests() === "[1] 2\n",
+    "R: the last pending lookup restores both primitives", restored);
+  await freshR();
+  const hot = await R('is.primitive(get("::")) && is.primitive(get(":::")) && stats::median(1:3) == 2');
+  check(hot.out === "[1] TRUE\n" && await requests() === "[1] 0\n",
+    "R: loaded namespaces keep the primitive operators", hot);
   // A namespace lookup in a function body stays there even when an unused
   // notebook argument names the same package. Check both the printed error
   // and the condition available to handlers in stock webR 0.6.1.
