@@ -778,6 +778,56 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py :: _usig :: if depth > _NEST_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "a sequence of sequences' universe read level by level: past the nesting bound the equality walks keep, nothing is decided here and the walks after refuse in words, before the host's recursion limit"
+ },
+ "lib/_magma.py :: _usig_into :: if made[0] > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "sequences made rational beside rational ones: the elements made, all together, bounded as one collection is, before they are made"
+ },
+ "lib/_magma.py :: _usig_into :: if made[0] > _COLLECT_MAX: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "sequences made rational beside rational ones: the elements made, all together, bounded as one collection is, before they are made"
+ },
+ "lib/_magma.py :: _usig_into :: raise MagmaError(\"a sequence of more than %d elements is not supported yet\" % _COLLECT_MAX) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "the collection bound's words, as _like's for a range made a sequence"
+ },
+ "lib/_magma.py :: _usig_into :: raise MagmaError(\"a sequence of more than %d elements is not supported yet\" % _COLLECT_MAX) #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility",
+  "reason": "the collection bound's words, as _like's for a range made a sequence"
+ },
  "lib/_magma.py :: _writable_in :: budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write #0": {
   "class": "none",
   "owner": "Magma compatibility",
