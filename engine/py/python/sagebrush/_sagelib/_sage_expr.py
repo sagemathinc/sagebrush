@@ -977,7 +977,7 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_display_s", "__weakref__")
 
     def __init__(self, s):
         if _SPECIAL_RE.search(s) and _FLOAT_RE.search(s):
@@ -1015,6 +1015,10 @@ class Expression:
             if r is not None:
                 return r
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
+        if hasattr(self, "_display_s") or (isinstance(other, Expression) and hasattr(other, "_display_s")):
+            a = getattr(self, "_display_s", self._s)
+            b = getattr(other, "_display_s", o) if isinstance(other, Expression) else o
+            r._display_s = _call(op, b, a)[0] if rev else _call(op, a, b)[0]
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
             # engine's arithmetic gives NaN
@@ -1048,7 +1052,10 @@ class Expression:
     def __neg__(self):
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
-        return _one("neg", self._s)
+        r = _one("neg", self._s)
+        if hasattr(self, "_display_s"):
+            r._display_s = _call("neg", self._display_s)[0]
+        return r
     def __pos__(self): return self
     def __abs__(self):
         r = _one("fun", "abs", self._s)
@@ -1088,6 +1095,10 @@ class Expression:
                     return equal == (op == "==")
             return NotImplemented
         relation = _one("rel", op, self._s, o)
+        if hasattr(self, "_display_s") or (isinstance(other, Expression) and hasattr(other, "_display_s")):
+            a = getattr(self, "_display_s", self._s)
+            b = getattr(other, "_display_s", o) if isinstance(other, Expression) else o
+            relation._display_s = _call("rel", op, a, b)[0]
         if op in ("==", "!="):
             # Keep the actual keys, including any cached hash from before
             # a change in the available number-field budget.
@@ -1374,7 +1385,7 @@ class Expression:
     # --- printing
     def __repr__(self):
         if self._repr is None:
-            self._repr = _call("str", self._s)[0]
+            self._repr = _call("str", getattr(self, "_display_s", self._s))[0]
         return self._repr
 
     __str__ = __repr__
@@ -6342,6 +6353,10 @@ e = Expression("ce")
 I = Expression(_call("const", "I")[0])
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
+# Retain the name for display, while the engine evaluates the exact
+# logarithm at the precision of the target field.
+log2 = _one("fun", "log", _rat_s(2))
+log2._display_s = _sym_s("log2")
 x = Expression(_sym_s("x"))
 
 
