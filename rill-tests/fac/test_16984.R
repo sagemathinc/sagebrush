@@ -20,6 +20,15 @@ f(factor(100000:100001, levels = c(100000, 100000, 100001), labels = c("a", "b",
 f(factor(0:1, levels = c(FALSE, FALSE, TRUE), labels = c("a", "b", "c")))
 f(factor(c(TRUE, NA), levels = c(TRUE, TRUE), labels = "t"))
 f(factor(c(1.5, 2), levels = c(1.5, 1.5, 2L), labels = c("p", "q", "r")))
+#-- fac-16984-duplicated-levels-doubles-by-text
+f <- function(e) tryCatch({print(e); print(as.integer(e)); print(levels(e))}, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+f(factor(0.1 + 0.2, levels = c(0.3, 0.3), labels = "x"))
+print(table(factor(c(.1 + .2, .3), c(.3, .3), labels = "x")))
+print(as.integer(factor(c(0, 1), c(FALSE, FALSE, TRUE), labels = "x")))
+print(as.integer(factor(100000, c(100000L, 100000L, 1L), labels = "x")))
+f(factor(c(0, 1), c(0L, 0L, 1L), labels = "y"))
+f(factor(1:2, c("1", "1", "2"), labels = "x"))
+f(factor(1, c(1, 1, NaN), labels = "x"))
 #-- fac-16984-duplicated-levels-error-ordered
 ordered(1, c(1, 1))
 #-- fac-16984-duplicated-levels-error-in-function

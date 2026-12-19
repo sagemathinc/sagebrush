@@ -181,21 +181,19 @@ def factor(sess, call, args, force_ordered=False):
             e.frames = ("ordered", "factor") if force_ordered else ("factor",)
             raise e
         if duplicated:
-            # (R matches the values with the levels by value, not by their text: distinct numbers can share a text
-            # and equal ones differ in it, R 4.5.3, factor(1L, levels = c(1 + 1e-15, 1 + 1e-15, 1), labels =
-            # c("a", "b", "c")) is "c", factor(100000L, levels = c(100000, 100000), labels = "x") is "x1")
-            numeric = ("integer", "double", "logical")
+            # (R matches integer and logical values with numeric or logical levels by value, and doubles, strings
+            # and mixed kinds by their text, R 4.5.3: factor(1L, levels = c(1 + 1e-15, 1 + 1e-15, 1), labels =
+            # c("a", "b", "c")) is "c", factor(0.1 + 0.2, levels = c(0.3, 0.3), labels = "x") is "x1", and
+            # factor(100000, levels = c(100000L, 100000L), labels = "x") is NA ("1e+05" against "100000"))
             if was_factor or not isinstance(lv, RVector) or lv.attrs:
                 raise NotSupported("factor() with duplicated levels of this kind")
-            if x.type in numeric and lv.type in numeric:
+            if x.type in ("integer", "logical") and lv.type in ("integer", "double", "logical"):
                 if any(v is None or v != v for v in lv.data):
                     raise NotSupported("factor() with duplicated levels and NaN among them")
                 at = {}
                 for k, v in enumerate(lv.data):
                     at.setdefault(float(v), k + 1)
-                codes = [None if v is None or v != v else at.get(float(v)) for v in x.data]
-            elif not (x.type == "character" and lv.type == "character"):
-                raise NotSupported("factor() with duplicated levels of another type than the values")
+                codes = [None if v is None else at.get(float(v)) for v in x.data]
         if lab is not MISSING:
             labels = _strings(lab, "factor(labels =)")
             k = len(levels)
