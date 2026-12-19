@@ -115,6 +115,13 @@ try {
   const coming = await until(`/LaTeX editor is coming to this page/.test(document.body.innerText) && !!document.querySelector('a[href$="/pull/18145"]')`, 30000).then(() => true, () => false);
   ok(coming && !(await ev(`!!document.querySelector(".tex-page")`)) && !(await ev(`!!document.querySelector('.tex-head .tex-sharebtn')`)), "under LOCAL (the CLI's page): no editor and no Share; its ?tex= says the editor is coming (#18145, linked)");
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s });
+  // ---- LOCAL with its sidecar (extras: the CLI serves the editor, #18145): the editor, and no Share
+  const s2 = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SAGEBRUSH_LOCAL__ = { path: "/tmp/sb-talk-entry.ipynb", name: "sb-talk-entry.ipynb", extras: true };` })).identifier;
+  await openEditor(fid);
+  const b = await item();
+  ok(b && b.disabled === true && b.title === WHY, "under LOCAL with its sidecar (the CLI's page, editor on): File ▸ Share… is disabled, saying why (" + J(b) + ")");
+  ok(await ev("document.querySelector('.tex-head .tex-sharebtn').hidden"), "…and the top bar's Share isn't shown");
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s2 });
 } catch (e) {
   ok(false, "the test failed: " + (e?.stack ?? e));
 } finally {

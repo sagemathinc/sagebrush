@@ -1656,7 +1656,7 @@ def _real_qq(x):
         return QQ(mp.exact_rational())
     if _real_kind(x) in ("float", "rdf"):
         # (the double itself, whatever a subclass's __float__ or
-        # as_integer_ratio say: astra's CORR-28E-1)
+        # as_integer_ratio say: the correctness review's CORR-28E-1)
         f = float.__float__(x)
         if not math.isfinite(f):
             raise ValueError("cannot convert NaN or infinity to rational number")
@@ -1793,7 +1793,7 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
     lit = None
     if literal and rnd == "RNDN":
         # (checked first: an integral value must not slip past them,
-        # astra's CORR-28E-3a)
+        # the correctness review's CORR-28E-3a)
         if getattr(x, "_lit_ambiguous", None) is not None:
             raise NotImplementedError("QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal "
                                       "when 0 or 1 is a Python int and not when it is an Integer, which are one type here; "
@@ -2071,11 +2071,11 @@ def _integral_real(x):
         if r is None or r.denominator != 1:
             raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
         return int(r.numerator)
-    # (the double itself: a subclass's __float__ is not consulted, astra's
+    # (the double itself: a subclass's __float__ is not consulted, the correctness review's
     # CORR-28E-1)
     f = float.__float__(x)
     # __int__ is called once, as Sage does, and its answer must be the
-    # double's own integral value (astra's CORR-28E-1)
+    # double's own integral value (the correctness review's CORR-28E-1)
     n = int(x)
     if not (_math.isfinite(f) and f.is_integer()) or n != int(f):
         raise TypeError("cannot convert non-integral float to integer")
@@ -4959,7 +4959,7 @@ def prod(x, z=None, recursion_cutoff=5):
         True
     """
     cutoff = _operator.index(recursion_cutoff)
-    # (a Py_ssize_t, as Sage's, before x is looked at: astra's CORR-663-2)
+    # (a Py_ssize_t, as Sage's, before x is looked at: the correctness review's CORR-663-2)
     if not -9223372036854775808 <= cutoff <= 9223372036854775807:
         raise OverflowError("Python int too large to convert to C ssize_t")
     # (an x with its own prod(), else its own mul(), gives the product
@@ -4975,7 +4975,7 @@ def prod(x, z=None, recursion_cutoff=5):
         pass
     # (sized as Sage tells it: len(x), through the type's length protocol,
     # before x is iterated; a TypeError from it streams, any other error
-    # is raised; astra's CORR-663-1)
+    # is raised; the correctness review's CORR-663-1)
     try:
         len(x)
     except TypeError:
@@ -5104,13 +5104,13 @@ def continued_fraction(x, nterms=20):
     return _ContinuedFraction(out)
 
 
-# limits of an infinite continued fraction (daybreak2's HARD-1D1-1..3):
+# limits of an infinite continued fraction (the hardening review's HARD-1D1-1..3):
 # indices of convergents and slices, quadratic period length, and digits of
 # a certified enclosure
 _CF_MAX_INDEX = 100000
 _CF_MAX_PERIOD = 100000
 _CF_MAX_DIGITS = 100000
-# sizes, not just counts (daybreak2's HARD-58E-1): a convergent's numerator
+# sizes, not just counts (the hardening review's HARD-58E-1): a convergent's numerator
 # or denominator, all the convergents of a slice together, and a quadratic
 # irrational's discriminant (its period states and quotients grow with it)
 _CF_MAX_BITS = 10**6
