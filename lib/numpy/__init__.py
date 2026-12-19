@@ -954,15 +954,48 @@ def can_cast(from_, to, casting="safe"):
 
 # ------------------------------------------------------------------ creation
 
+def _copy_order(order, default="K"):
+    # (np.array's, asarray's and astype's order as NumPy reads it: C, F, A or K in either case, as str or bytes;
+    # None the default; anything else refused)
+    if order is None:
+        return default
+    if not isinstance(order, (str, bytes)):
+        raise TypeError("order must be str, not %s" % type(order).__name__)
+    o = order.decode("latin-1") if isinstance(order, bytes) else order
+    if o.upper() not in ("C", "F", "A", "K"):
+        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (order,))
+    return o.upper()
+
+
+def _copy_flag(copy):
+    # (copy=: True, False or None, NumPy's PyArray_CopyConverter: a string refused, never taken by its truth)
+    if isinstance(copy, str):
+        raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
+    return copy
+
+
+def _ndmin(n):
+    # (ndmin as NumPy reads it: an integer, a NumPy one too, by __index__; a float refused in NumPy's words)
+    if isinstance(n, float):
+        raise TypeError("integer argument expected, got float")
+    return _operator.index(n)
+
+
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    return _np.array(object, dtype, copy, ndmin)
+    # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
+    # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
+    # no ndarray subclasses here)
+    return _np.array(object, dtype, _copy_flag(copy), _ndmin(ndmin) if ndmin.__class__ is not int else ndmin, _copy_order(order))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype)
+    if order is None and copy is None:
+        return _np.asarray(a, dtype)
+    return _np.array(a, dtype, _copy_flag(copy), 0, _copy_order(order))
 
 
-asanyarray = asarray
+def asanyarray(a, dtype=None, order=None, *, copy=None, like=None):
+    return asarray(a, dtype, order, copy=copy)
 
 
 def _asfarray(a, dtype="float64"):
@@ -1024,7 +1057,7 @@ def asfortranarray(a, dtype=None, *, like=None):
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a, order)
+    return _np.copy(a, _copy_order(order))
 
 
 def _shape(shape):
@@ -7462,7 +7495,9 @@ def spacing(x, *args, out=_NoValue, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    return _np.astype(self, dtype, order)
+    # (copy=False: self where its dtype is the one asked for and its layout satisfies the order, as NumPy's, never
+    # an error; copy taken by its truth, as NumPy's astype takes it; order None is K)
+    return _np.astype(self, dtype, _copy_order(order), copy)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
