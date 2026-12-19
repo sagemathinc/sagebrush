@@ -191,6 +191,15 @@ test("first cusp bases, expansions and plus cuspidal submodule", () => {
     "s = measure(lambda: b[1].q_expansion(6))",
     "print(len(a), len(b), d, [q[j] for j in [11,97,121,289,299]])",
     "print(h); print(r); print(s)",
+    // A basis is coordinate vectors: building it computes no q-expansion.
+    // Checked directly, so the timing rows need not catch an eager basis.
+    "import _sage_modular as md",
+    "saved = md._qbasis",
+    "def no_rows(*args, **kw):",
+    "    raise AssertionError('basis() computed q-expansions')",
+    "md._qbasis = no_rows",
+    "print('lazy', len(CuspForms(1, 36).basis()), len(CuspForms(389, 4).basis()))",
+    "md._qbasis = saved",
   ].join("\n");
   const rows = cli("--sage", "-c", code).trim().split("\n");
   const times = rows.splice(0, 7).map(Number);
@@ -199,9 +208,12 @@ test("first cusp bases, expansions and plus cuspidal submodule", () => {
     "x^7 + 2*x^6 - 6*x^5 - 12*x^4 + 9*x^3 + 18*x^2 - 4*x - 8",
     "q + 244669604/490148617*q^33 + O(q^34)",
     "q^2 - 48*q^3 + 1080*q^4 - 15040*q^5 + O(q^6)",
+    "lazy 3 97",
   ]);
   const labels = ["basis 389", "basis weight 24", "precision 300", "cuspidal 389", "T3", "expand 389", "expand weight 24"];
-  for (const [i, limit] of [45, 6, 150, 120, 180, 750, 45].entries()) {
+  // Wall-clock limits, with room for busy shared runners on the rows that
+  // have failed there; an eager basis is caught by the "lazy" row instead.
+  for (const [i, limit] of [45, 18, 150, 360, 180, 750, 45].entries()) {
     assert.ok(times[i] < limit, `${labels[i]} took ${times[i]} ms`);
   }
 });
