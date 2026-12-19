@@ -133,7 +133,7 @@ def join_indexes(indexes):
     return Index(col, name=name)
 
 
-def join_labels(indexes, how, sort, align=False, series=False):
+def join_labels(indexes, how, sort, align=False, series=False, rows=False):
     """The labels of the other axis: the union of indexes in order of first
     appearance (how='outer'; the NaNs one label, None and NaT others) or the labels every
     index has, in the first one's order (how='inner'); sorted if sort and
@@ -152,16 +152,38 @@ def join_labels(indexes, how, sort, align=False, series=False):
     intersection).  Indexes of the very same repeated labels still join:
     pandas refuses those unless they are one object, and Sagebrush copies an
     index into each Series or frame, so it can't tell them apart.  A sorted
-    concat keeps the joins below."""
+    concat of equal indexes keeps them, by position, where the sort leaves
+    their order; where it moves labels that include strings (pandas'
+    sort_mixed order, which safe_sorted follows: numbers, strings, missing
+    labels last), the first's labels sorted, an object index's None kept;
+    else the joins below.
+
+    rows (concat's row labels, axis=1): unequal DatetimeIndexes join as
+    pandas' union of times, each label as often as the index that has it
+    most and sorted, NaT last; an inner join of them with a repeated label
+    refuses it (pandas' reindex)."""
     from ._pd_index import Index
     first = indexes[0]
-    if not align and not sort and all(first.equals(ix) for ix in indexes[1:]):
+    if not align and all(first.equals(ix) for ix in indexes[1:]):
         if how == "inner" and not all(_same_labels(ix, first) for ix in indexes[1:]) and not first.is_unique:
             if series:
                 raise ValueError("cannot reindex on an axis with duplicate labels")
             from .errors import InvalidIndexError
             raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
-        return None
+        if not sort:
+            return None
+        labels = first.tolist()
+        ordered = safe_sorted(labels)
+        if len(ordered) == len(labels) and all(x is y for x, y in zip(ordered, labels)):
+            return None
+        if first._pd_column().dtype == "object" and any(isinstance(lab, str) for lab in labels):
+            return Index(Column("object", ordered), name=_common_name(indexes))
+    if rows and not align:
+        from ._pd_index import DatetimeIndex
+        if all(isinstance(ix, DatetimeIndex) for ix in indexes) and not all(first.equals(ix) for ix in indexes[1:]):
+            union = _time_rows(indexes, how)
+            if union is not None:
+                return union
     # (the same labels by ==, not Index.equals: pandas' None-matches-NaN there would skip the joins below, and with
     # them its refusal of repeated labels in an inner or sorted concat)
     if all(_same_labels(ix, first) for ix in indexes[1:]):
@@ -216,6 +238,38 @@ def shared_dtype(indexes):
     if isinstance(d, str) and d in INTS + FLOATS and d not in ("int64", "float64") and all(x == d for x in ds):
         return d
     return None
+
+
+def _time_rows(indexes, how):
+    # (concat's row labels from unequal DatetimeIndexes, as pandas' union of times: each label as often as the index
+    # that has it most, sorted, NaT last; an inner join with a repeated label is refused as pandas' reindex refuses
+    # it; None for the inner join otherwise, the joins of join_labels)
+    from ._pd_index import DatetimeIndex
+    from ._pd_datetime import NaT
+    if how == "inner":
+        if any(not ix.is_unique for ix in indexes):
+            raise ValueError("cannot reindex on an axis with duplicate labels")
+        return None
+    # (an empty index adds nothing: pandas' union with one returns the other as it is, unsorted)
+    full = [ix for ix in indexes if len(ix)]
+    if len(full) < 2:
+        return None
+    most = {}
+    for ix in full:
+        seen = {}
+        for v in ix.tolist():
+            k = _NAT_KEY if v is NaT else v
+            seen[k] = seen.get(k, 0) + 1
+        for k, n in seen.items():
+            most[k] = max(most.get(k, 0), n)
+    labels = []
+    for k in sorted(k for k in most if k is not _NAT_KEY):
+        labels.extend([k] * most[k])
+    labels.extend([NaT] * most.get(_NAT_KEY, 0))
+    return DatetimeIndex(labels, name=_common_name(indexes))
+
+
+_NAT_KEY = object()
 
 
 def _same_labels(a, b):

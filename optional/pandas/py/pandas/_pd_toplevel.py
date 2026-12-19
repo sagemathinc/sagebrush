@@ -156,9 +156,9 @@ def _concat_rows(objs, join, ignore_index, sort):
 def _concat_columns(objs, join, ignore_index, sort):
     from ._pd_frame import DataFrame
     from ._pd_series import Series
-    from ._pd_index import Index, default_index
+    from ._pd_index import Index, DatetimeIndex, default_index
     from . import _pd_combine as CB
-    rows = CB.join_labels([o.index for o in objs], join, sort, series=all(isinstance(o, Series) for o in objs))
+    rows = CB.join_labels([o.index for o in objs], join, sort, series=all(isinstance(o, Series) for o in objs), rows=True)
     # (equal indexes: the first one's labels, named as all of them, pandas' common name)
     index = objs[0].index.copy() if rows is None else rows
     if rows is None:
@@ -176,7 +176,10 @@ def _concat_columns(objs, join, ignore_index, sort):
             pieces = [(lab, o._pd_col)]
         for lab, c in pieces:
             labels.append(lab)
-            cols.append(c.copy() if rows is None else _aligned(c, o.index, index))
+            # (pandas reindexes only a piece whose index isn't the result's: a union of times keeps an equal one's
+            # rows as they are, its repeated NaTs too)
+            same = rows is None or (isinstance(index, DatetimeIndex) and o.index.equals(index))
+            cols.append(c.copy() if same else _aligned(c, o.index, index))
     columns = default_index(len(cols)) if ignore_index else Index(labels)
     return DataFrame._pd_new(cols, columns, index)
 
@@ -196,6 +199,10 @@ def _aligned(col, old, new):
                 p = p[0] if len(p) == 1 else old._pd_positions(lab)
             else:
                 p = old._pd_positions(lab)
+                if (lab is None or (isinstance(lab, float) and lab != lab)) and not isinstance(p, list) \
+                        and not isinstance(old, DatetimeIndex) and not _same_missing(lab, old[p]):
+                    # (pandas' object hashtable keeps None and NaN apart: a None finds no NaN, nor a NaN a None)
+                    raise KeyError(lab)
         except KeyError:
             positions.append(None)
             continue
@@ -205,9 +212,17 @@ def _aligned(col, old, new):
         positions.append(p)
     if all(p is not None for p in positions):
         return col.take(positions)
-    # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
+    # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's; an object one
+    # stays object, its values as they were, as pandas' reindex keeps them)
     from ._pd_dtypes import FLOATS
-    return column_from(col.reindexed(positions), col.dtype if col.dtype in FLOATS else None)
+    return column_from(col.reindexed(positions), col.dtype if col.dtype in FLOATS or col.dtype == "object" else None)
+
+
+def _same_missing(x, y):
+    # (two missing labels of one kind: None and None, or two float NaNs)
+    if x is None or y is None:
+        return x is None and y is None
+    return isinstance(y, float) and y != y
 
 
 def melt(frame, id_vars=None, value_vars=None, var_name=None, value_name="value", col_level=None, ignore_index=True):
