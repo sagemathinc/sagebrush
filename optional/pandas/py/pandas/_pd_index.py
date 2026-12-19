@@ -294,18 +294,19 @@ class Index(object):
     __hash__ = None
 
 
-def _null_label(v):
-    # (a label pandas' array_equivalent counts as null beside another: None or a float NaN (not NaT, not a Decimal))
-    return v is None or (isinstance(v, (float, np.floating)) and v != v)
-
-
 def _same_label(x, y):
-    # (two labels at the same position of equal indexes, as array_equivalent compares them)
-    if x is NaT or y is NaT:
-        return x is y
-    if _null_label(x) or _null_label(y):
-        return _null_label(x) and _null_label(y)
-    return bool(x == y)
+    # (two labels at the same position of equal indexes, as array_equivalent compares them: the same object always
+    # (a Decimal or complex NaN, an array); missing ones as _na_equal pairs them (None and a float NaN of any width,
+    # None to the left of a complex NaN, NaT only NaT, a Decimal NaN another); others by ==, one that can't compare
+    # (an array, a signaling NaN) unequal)
+    if x is y:
+        return True
+    if is_missing(x) or is_missing(y):
+        return is_missing(x) and is_missing(y) and _na_equal(x, y)
+    try:
+        return bool(x == y)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
 
 
 def _is_times(data, dtype):

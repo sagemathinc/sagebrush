@@ -7585,6 +7585,38 @@ Index([0], dtype='int64', name='r')
 (True, True)
 == index-equals-decimal-none
 (False, False)
+== self-labels-decimal-nan-equals
+True
+== self-labels-decimal-nan-sub
+[0, 0]
+== self-labels-complex-nan-equals
+True
+== self-labels-complex-nan-sub
+[0, 0]
+== self-labels-array-equals
+True
+== self-labels-array-sub
+[0, 0]
+== self-labels-snan-equals
+True
+== self-labels-snan-sub
+[0, 0]
+== apart-labels-decimal-nan-equals
+True
+== apart-labels-decimal-nan-sub
+[1, 4]
+== apart-labels-complex-nan-equals
+True
+== apart-labels-complex-nan-sub
+[1, 4]
+== none-complex-nan-equals
+(True, False)
+== none-complex-nan-sub
+[-58]
+== concat-equal-repeated-inner
+'InvalidIndexError'
+== concat-equal-repeated-sort
+'InvalidIndexError'
 == object-missing-rpow-1
 ('object', [('nan', 'float'), ('nan', 'float')])
 == object-missing-op-rpow-1
