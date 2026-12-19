@@ -100,6 +100,14 @@ def _sorted_unique(x, skey=collate.key):
 
 # ---------------------------------------------------------------- factor and ordered
 
+_NUMERIC = ("integer", "double", "logical")
+
+
+def _value_key(v):
+    """A number's or logical's key for matching by value: NaN matches NaN (R's match), -0 matches 0."""
+    return "NaN" if v != v else float(v)
+
+
 def factor(sess, call, args, force_ordered=False):
     """factor(x = character(), levels, labels = levels, exclude = NA, ordered = is.ordered(x)); ordered() is
     factor() with ordered TRUE, whatever x is (R 4.5.3: ordered(factor("x")) is ordered)."""
@@ -149,6 +157,22 @@ def factor(sess, call, args, force_ordered=False):
             levels = _strings(lv, "factor(levels =)")
             if any(l is None for l in levels):
                 raise NotSupported("factor() with NA among the levels")
+        # (integers and logicals meet numeric and logical levels by value, not by their text: R 4.5.3,
+        # factor(100000L, levels = 100000) is code 1 though the level's text is "1e+05", factor(1L, levels =
+        # c(1 + 1e-15, 2)) is NA though both read "1", and FALSE is 0; doubles, strings and mixed kinds meet by
+        # their text, factor(0.1 + 0.2, levels = 0.3) is code 1 and factor(100000, levels = 100000L) is NA)
+        by_value = x.type in ("integer", "logical") and not was_factor and (
+            lv is MISSING or (isinstance(lv, RVector) and lv.type in _NUMERIC and not is_factor(lv)))
+        keys = None
+        if by_value:
+            if lv is MISSING:
+                first = {}
+                for s, v in zip(values, x.data):
+                    if s is not None:
+                        first.setdefault(s, v)
+                keys = [_value_key(first[l]) for l in levels]
+            else:
+                keys = [_value_key(v) for v in lv.data]
         ex = _arg(args, "exclude")
         if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (len(ex.data) == 1 and list(ex.data) == [None])):
             excluded = _strings(ex, "factor(exclude =)")
@@ -156,12 +180,25 @@ def factor(sess, call, args, force_ordered=False):
                 # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
                 # refused, never a level lost)
                 raise NotSupported("factor() whose exclude = keeps NA as a level")
-            drop = set(s for s in excluded if s is not None)
-            levels = [l for l in levels if l not in drop]
+            if by_value and lv is not MISSING and isinstance(ex, RVector) and ex.type in _NUMERIC and not is_factor(ex):
+                # (given levels by value too: R 4.5.3, factor(0:2, levels = 0:2, exclude = FALSE) drops the level 0;
+                # the values' own levels keep the text, factor(c(1e5, 2), exclude = 100000L) keeps 1e+05)
+                drop = {_value_key(v) for v in ex.data if v is not None}
+                kept = [k for k, key in enumerate(keys) if key not in drop]
+            else:
+                drop = set(s for s in excluded if s is not None)
+                kept = [k for k, l in enumerate(levels) if l not in drop]
+            levels = [levels[k] for k in kept]
+            if keys is not None:
+                keys = [keys[k] for k in kept]
         if len(set(levels)) != len(levels):
             raise NotSupported("factor() with duplicated levels")
-        where = {l: k + 1 for k, l in enumerate(levels)}
-        codes = [None if s is None else where.get(s) for s in values]
+        if by_value:
+            at = {key: k + 1 for k, key in enumerate(keys)}
+            codes = [None if v is None else at.get(_value_key(v)) for v in x.data]
+        else:
+            where = {l: k + 1 for k, l in enumerate(levels)}
+            codes = [None if s is None else where.get(s) for s in values]
         lab = _arg(args, "labels")
         if lab is not MISSING:
             labels = _strings(lab, "factor(labels =)")
