@@ -12,8 +12,11 @@ Clean room: only the user-visible input (the `sage:` lines) and the reported beh
 is reduced to its exception type: traceback lines quote Sage's source, which is never read or stored. Linked PRs,
 comments and diffs are never fetched (see fetch.py).
 """
-import json, os, re, sys
+import io, json, os, re, sys, tokenize
 
+if sys.version_info < (3, 12):
+    # (code_lines relies on the tokenizer's f-string rules, which changed in Python 3.12)
+    sys.exit("extract.py needs Python 3.12 or newer")
 CACHE = os.environ.get("SAGE_ISSUES_CACHE", os.path.expanduser("~/.cache/sagebrush-sage-issues"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,8 +53,8 @@ UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choi
                     # (external programs: not self-contained)
                     r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
                     r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
-                    r"^\s*%|\bid\(|__import__|\b(exec|eval|compile)\b(?!\s*=[^=])|"
-                    r"\bpari\s*\(\s*[rRbBfFuU]*['\"]|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
+                    r"^\s*%|\?\s*$|\bid\(|__import__|\b(exec|eval|compile)\b(?!\s*=[^=])|"
+                    r"\bpari\s*\((?!\s*[-+\d.])|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
                     r"\bpreparse\b|"
                     r"\._")
 NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
@@ -128,8 +131,8 @@ def reported_value(rep):
             if m:
                 return "!" + m.group(1)
         return None
-    if len(rep) > 40:
-        return None
+    if len(rep) > 40 or all(re.fullmatch(r"\s*(\.\.\.|…)\s*", l) for l in rep):
+        return None  # (too long, or elided: "...")
     text = "\n".join(rep)
     # (a crash dump, an IPython or tokenizer error, or a local path: not a value a row can compare)
     if re.search(r"^(ERROR:|;;;|\*\*\*)|/home/|/Users/|site-packages|Segmentation fault|Unhandled SIG", text, re.M):
@@ -159,6 +162,35 @@ def split_comment(line):
     return line, ""
 
 
+def code_lines(prompt):
+    """The prompt's lines with comments removed, as Python's tokenizer finds them (it knows f-strings and every
+    quoting rule), or None when it can't tokenize them. Strings and all other tokens are kept."""
+    lines = prompt.split("\n")
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(prompt + "\n").readline):
+            if t.type == tokenize.ERRORTOKEN and t.string.strip():
+                return None  # (e.g. IPython's "obj?" help syntax: not Python)
+            if t.type == tokenize.COMMENT:
+                row, col = t.start
+                lines[row - 1] = lines[row - 1][:col]
+    except (tokenize.TokenError, SyntaxError):
+        return None
+    return lines
+
+
+FSTRING = re.compile(r"(?<![\w.])[rRbB]?[fF][rRbB]?['\"]")
+
+
+def unsafe(prompt):
+    """Whether a prompt is refused: it can't be tokenized, or its code (comments aside) matches UNSAFE. A line
+    holding both an f-string and a "#" is matched whole, comment included."""
+    lines = code_lines(prompt)
+    if lines is None:
+        return True
+    raw = prompt.split("\n")
+    return any(UNSAFE.search(raw[i] if FSTRING.search(raw[i]) and "#" in raw[i] else l) for i, l in enumerate(lines))
+
+
 def raised(output):
     """Whether a step's reported output is an exception (fetch.py reduces a traceback to its type's name)."""
     lines = [l.strip() for l in output if l.strip()]
@@ -183,8 +215,7 @@ def case_of(steps):
         return None
     if "\n" in final or not final or NOT_EXPR.match(final) or final.endswith(";") or final.endswith(":"):
         return None
-    # (comments are not run: a refused word in one doesn't refuse the case)
-    if any(UNSAFE.search(split_comment(l)[0]) for p in prompts for l in p.split("\n")):
+    if any(unsafe(p) for p in prompts):
         return None
     if any(l.rstrip().endswith("\\") or '"""' in l or "'''" in l for p in prompts for l in p.split("\n")):
         return None

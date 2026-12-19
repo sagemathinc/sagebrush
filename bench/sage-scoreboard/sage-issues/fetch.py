@@ -41,7 +41,7 @@ TB_FRAME = re.compile(r'^\s*File "[^"]*", line \d+|^\s*File \S+:\d+, in |^\s*-+>
 STRAY_FRAME = re.compile(r"\S\.pyx?\s+in\s+[\w.<>]+\(|\(build/cythonized/|\.pyx?:\d+\)?\s*$")
 TB_END = re.compile(r"^\s*" + EXC_NAME + r"(:|\s*$)")
 # a traceback never continues past a code fence or a new prompt (those always survive)
-TB_STOP = re.compile(r"^\s*(```|~~~|\{\{\{|\}\}\}|sage:|>>>)")
+TB_STOP = re.compile(r"^\s*(```|~~~|\{\{\{|\}\}\}|sage:|>>>|In \[\d*\]:)")
 
 
 STRAY_LOOKAHEAD = 30
@@ -60,15 +60,18 @@ def stray_end(lines, start):
 def sanitize(body):
     """The body with every traceback reduced to its exception type's name, and nothing else changed.
 
-    A traceback starts at a "Traceback (most recent ...)" header, an IPython separator line immediately
-    followed by such a header, a 'File "...", line N' frame, a "---->" marker or an ipython-input frame. Its lines
-    (they quote source) are dropped up to its exception line, which is kept as the type's name alone; it also stops,
-    with nothing kept, at a code fence or a prompt, so it never swallows a following session. A stray frame line
-    outside a traceback (a snipped one) starts one when its exception line follows within STRAY_LOOKAHEAD lines
-    (before a fence or a prompt); otherwise it is dropped on its own. Ordinary text, including a Markdown heading
-    underlined with hyphens and prose that mentions a .py file, is kept as is."""
+    A traceback starts at a "Traceback (most recent ...)" header, or an IPython separator line immediately followed
+    by one. Its lines (they quote source) are dropped up to its exception line, which is kept as the type's name
+    alone; it also stops, with nothing kept, at a code fence or a prompt (sage:, >>>, In [n]:), so it never swallows
+    a following session.
+    A frame line with no header ('File "x.py", line N', 'File x.py:N, in f', a "---->" marker, an ipython-input
+    frame, or "x.py in f(": a snipped traceback) starts one only when an exception line follows within
+    STRAY_LOOKAHEAD lines, before a fence or a prompt. Otherwise the frame line and the indented source lines under
+    it are dropped, and the first unindented line after them is kept.
+    Ordinary text, including a Markdown heading underlined with hyphens and prose that mentions a .py file, is kept
+    as is."""
     lines = body.replace("\r\n", "\n").split("\n")
-    out, inside = [], False
+    out, inside, frame_indent = [], False, None
     for i, line in enumerate(lines):
         if inside:
             m = TB_END.match(line)
@@ -79,15 +82,20 @@ def sanitize(body):
                 out.append(line)
                 inside = False
             continue
+        if frame_indent is not None:
+            # (the source lines under a frame with no exception line: indented deeper than the frame)
+            if line.strip() and len(line) - len(line.lstrip()) > frame_indent and not TB_STOP.match(line):
+                continue
+            frame_indent = None
         nxt = lines[i + 1] if i + 1 < len(lines) else ""
-        if TB_HEADER.search(line) or TB_FRAME.search(line) or (TB_SEPARATOR.match(line) and TB_HEADER.search(nxt)):
+        if TB_HEADER.search(line) or (TB_SEPARATOR.match(line) and TB_HEADER.search(nxt)):
             inside = True
             continue
-        if STRAY_FRAME.search(line):
-            # a snipped traceback starting at a frame line: if its exception line follows (before a fence, a prompt
-            # or STRAY_LOOKAHEAD lines), everything up to it is traceback text; otherwise only this line is dropped
+        if TB_FRAME.search(line) or STRAY_FRAME.search(line):
             if stray_end(lines, i + 1) is not None:
                 inside = True
+            else:
+                frame_indent = len(line) - len(line.lstrip())
             continue
         out.append(line)
     return "\n".join(out)

@@ -35,7 +35,7 @@ fixed-in-Sage cases with a plain value go to candidates.sage: NOT rows. Their sc
 which may itself be wrong (row_reject marks those). Both files are re-parsed with the scoreboard's own parser and must
 round-trip exactly.
 """
-import concurrent.futures as cf, hashlib, importlib.util, json, os, re, subprocess, sys
+import concurrent.futures as cf, hashlib, importlib.util, json, os, re, shlex, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.environ.get("SAGE_ISSUES_CACHE", os.path.expanduser("~/.cache/sagebrush-sage-issues"))
@@ -142,7 +142,10 @@ def absolute(path, cwd=None):
     normalized when it has no ".." component (lexically dropping "dir/.." is wrong when dir is a symlink)."""
     if not os.path.isabs(path):
         path = os.path.join(cwd or os.getcwd(), path)
-    return path if ".." in path.split(os.sep) else os.path.normpath(path)
+    if ".." in path.split(os.sep):
+        return path
+    # (a trailing slash is kept: "file/" must still fail as the kernel fails it)
+    return os.path.normpath(path) + (os.sep if path.endswith(os.sep) else "")
 
 
 def resolve_args(args, cwd=None):
@@ -169,7 +172,7 @@ def resolve_env(cwd=None):
 
 def sagebrush_cmd():
     resolve_env()
-    return ["node", run.CLI, "--sage"] + resolve_args(os.environ.get("SAGE_ISSUES_SAGEBRUSH_ARGS", "").split())
+    return ["node", run.CLI, "--sage"] + resolve_args(shlex.split(os.environ.get("SAGE_ISSUES_SAGEBRUSH_ARGS", "")))
 
 
 def runtime_id(system, cmd=None):
@@ -402,7 +405,7 @@ def score_rows():
 
 
 CREDENTIAL_ENV = re.compile(r"^(GH_|GITHUB_|AWS_|GOOGLE_|GCLOUD|CLOUDSDK_|CLOUDFLARE_|CF_API|AZURE_|SBCLOUD_)|"
-                            r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|PRIVATE_KEY", re.I)
+                            r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|(^|_)KEYS?(_|$)|CREDENTIAL|PRIVATE_KEY", re.I)
 SSH_OK = {"authorized_keys", "known_hosts", "known_hosts.old", "config", "environment"}
 CREDENTIAL_PATHS = (".config/gh", ".config/gcloud", ".aws", ".azure", ".docker/config.json", ".netrc",
                     ".git-credentials", ".config/rclone", ".kube")

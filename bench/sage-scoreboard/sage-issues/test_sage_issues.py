@@ -204,6 +204,49 @@ def test_13_codex_19111_witnesses():
     assert fetch.sanitize("File example.py:42, in f(x)\n    marker()\nValueError: oops") == "ValueError"
 
 
+def test_14_codex_19111_round_2_witnesses():
+    # 2: the lookahead stops at an IPython prompt
+    clean = fetch.sanitize("sage: 2^3\n1\nSee example.py:12\n\nIn [2]: 1/0\nZeroDivisionError: detail")
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "1"
+    # 4: pari on anything but a number literal is refused (a string variable evaluates as GP code)
+    assert extract.case_of([["s='1+1'", []], ["pari(s)", ["2"]]]) is None
+    assert extract.case_of([["pari(-1) * 2", ["-2"]]])
+    # 5: key-named variables are credentials
+    for k in ("SIGNING_KEY", "ACCESS_KEY", "AWS_ACCESS_KEY_ID", "KEY"):
+        assert ri.credential_findings({k: "v"}, "/nonexistent", metadata=False) == ["$" + k], k
+    assert ri.credential_findings({"KEYBOARD": "us", "MONKEY_PATCH": "1"}, "/nonexistent", metadata=False) == []
+    # backlog: a headerless frame with no exception line drops its source lines, not the text after them
+    assert fetch.sanitize('  File "example.py", line 1\n    src()\nordinary text\nsage: 1\n1') == \
+        "ordinary text\nsage: 1\n1"
+    # backlog: a limits path with spaces stays one argument; a trailing slash is kept
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "my limits.json"), "w").write("{}")
+        here, saved = os.getcwd(), os.environ.get("SAGE_ISSUES_SAGEBRUSH_ARGS")
+        os.chdir(d)
+        try:
+            os.environ["SAGE_ISSUES_SAGEBRUSH_ARGS"] = "'--limits=my limits.json'"
+            cmd = ri.sagebrush_cmd()
+        finally:
+            os.chdir(here)
+            if saved is None:
+                os.environ.pop("SAGE_ISSUES_SAGEBRUSH_ARGS", None)
+            else:
+                os.environ["SAGE_ISSUES_SAGEBRUSH_ARGS"] = saved
+        i = cmd.index("--limits")
+        assert os.path.isfile(cmd[i + 1]) and len(cmd) == i + 2, cmd
+        assert ri.absolute("limits.json/", d).endswith(os.sep)
+
+
+def test_15_comments_are_found_by_the_tokenizer():
+    # a refused word in a real comment doesn't refuse the case
+    assert extract.case_of([["2^3 # with preparse", ["1"]]])["final"] == "2^3"
+    # a "#" inside an f-string's replacement field is not a comment: the code after it is checked
+    assert extract.case_of([["x = {'}': 1}", []], ["f\"{x[\"}#\"]}\"; eval('1')", ["1"]]]) is None
+    assert extract.case_of([["f\"{1}\" # eval", ["1"]]]) is None  # (f-string and "#" on one line: matched whole)
+    # what the tokenizer can't read is refused
+    assert extract.case_of([["'unterminated", ["1"]]]) is None
+
+
 def test_4b_dynamic_code_is_refused():
     for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
                   "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",
