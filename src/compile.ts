@@ -22,6 +22,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { rememberNumpy } from "./jit/dispatch";
 import { intDigits } from "./runtime/format";
 import { sourceText } from "./runtime/source-coding";
 
@@ -482,7 +483,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true });
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -492,6 +493,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     throw e;
   }
   libraryModuleRan(m, libRelPath(filename));
+  if (name === "numpy" || name === "numpy.random") rememberNumpy(m, libRelPath(filename));
   // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
   // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
   // (under the key it was registered as: the library's own modules are registered under their private name first)
@@ -626,7 +628,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns) });
+  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage });
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
 };
 

@@ -1,0 +1,362 @@
+// Python adapter for the JIT differential gate. Both calls use the same
+// runtime. The first has compilation disabled, including inside callees.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as C from "../src/compile";
+import * as Obj from "../src/runtime/object";
+import { floatBits } from "../src/runtime/ops";
+import { NDArray } from "../src/runtime/numpy";
+
+const header = `
+import numpy as np, math, sys, io, _njit
+from _njit import dispatcher as njit
+def run(f, args, on):
+    _njit.enable(on)
+    np.random.seed(17)
+    np.random.standard_normal()
+    stream = np.random._global._g
+    if f.__name__ == "other_stream":
+        np.random._global._g = np.random.default_rng(7)._g
+    old = sys.stdout
+    capture = io.StringIO()
+    sys.stdout = capture
+    try:
+        value, err = f(*args), None
+    except Exception as e:
+        value, err = None, (type(e).__name__, str(e))
+    finally:
+        np.random._global._g = stream
+        sys.stdout = old
+        _njit.enable(True)
+    return value, err, capture.getvalue(), np.random.get_state()
+cases = []
+`;
+let seq = 0;
+function moduleOf(code: string) {
+  const id = "differential_" + ++seq;
+  return C.execModule(header + code, "<" + id + ">", id);
+}
+
+function positions(a: NDArray) {
+  const out: number[] = [];
+  function visit(d: number, p: number) {
+    if (d === a.shape.length) out.push(p);
+    else for (let i = 0; i < a.shape[d]; i++) visit(d + 1, p + i * a.strides[d]);
+  }
+  visit(0, a.offset);
+  return out;
+}
+function arrays(x: any): NDArray[] {
+  return x instanceof NDArray ? [x] : Array.isArray(x) ? x.flatMap(arrays) : [];
+}
+function snapshot(x: any): unknown {
+  if (x instanceof NDArray) {
+    const bytes = Buffer.from(x.data.buffer, x.data.byteOffset, x.data.byteLength);
+    const w = x.data.BYTES_PER_ELEMENT;
+    return [Obj.typeName(x), x.dt.name, x.shape, positions(x).map(i => bytes.toString("hex", w * i, w * (i + 1))).join("")];
+  }
+  if (Array.isArray(x)) return [Obj.typeName(x), x.map(snapshot)];
+  if (x instanceof Obj.FloatBox) return ["FloatBox", floatBits(x, x.v)];
+  if (typeof x === "number") return ["number", floatBits(x, x)];
+  if (x !== null && typeof x === "object" && "$v" in x) return [Obj.typeName(x), snapshot(x.$v)];
+  return [typeof x, x];
+}
+
+// Observe every overlap, including two views of a private copy where no
+// argument aliases either view. Reset the argument storage between runs.
+function observe(m: any, f: any, args: any[], on: boolean) {
+  const inputs = arrays(args);
+  const saved = inputs.map(a => a.data.slice());
+  try {
+    const [r, error, output, rng] = m.run(f, args, on);
+    const results = arrays(r);
+    const state = () => [...results, ...inputs].map(snapshot);
+    // Compare aliases within the result and back to arguments, including
+    // immutable tuples. Object numbers are local to this execution.
+    const ids = new Map<object, number>();
+    function aliases(x: any): unknown {
+      if (x === null || typeof x !== "object") return null;
+      if (!ids.has(x)) ids.set(x, ids.size);
+      return Array.isArray(x) ? [ids.get(x), x.map(aliases)] : ids.get(x);
+    }
+    const before = [aliases(args), aliases(r), snapshot(r), snapshot(error), output, snapshot(args), snapshot(rng)];
+    const writes: unknown[] = [];
+    for (const a of results) for (const i of positions(a)) {
+      a.data[i] = a.dt.kind === "b" ? +!a.data[i] : a.data[i] === 9 ? 8 : 9;
+      writes.push(state());
+    }
+    return { before, writes };
+  } finally {
+    inputs.forEach((a, i) => a.data.set(saved[i]));
+  }
+}
+let compiled = 0, deopts = 0, refused = 0, wide = 0;
+function compare(m: any, f: any, args: any[], expect = "compile") {
+  const stats = () => m._njit.stats(f);
+  const start = stats(), prev = m._njit.bigints(f);
+  const plain = observe(m, f, args, false);
+  const actual = observe(m, f, args, true);
+  const label = f.__name__;
+  assert.deepStrictEqual(actual, plain, label);
+  const end = stats();
+  const hit = end[0] - start[0], undo = end[2] - start[2];
+  compiled += hit;
+  deopts += undo;
+  refused += 1 - hit - undo;
+  const count = m._njit.bigints(f) - prev;
+  if (count) wide++;
+  if (expect === "corpus") return;
+  if (expect === "refuse") assert.equal(hit + undo, 0, label);
+  else if (expect === "undo") assert.equal(undo, 1, label);
+  else {
+    assert.equal(hit, 1, label + " " + JSON.stringify(m._njit.signatures(f)));
+    if (expect === "wide" || expect === "small") assert.equal(count > 0, expect === "wide", label);
+  }
+}
+
+type Row = [body: string, args: string, expect?: string];
+function batch(rows: Row[]) {
+  const code = rows.map(([body, args], i) =>
+    `@njit\ndef f${i}(a, x, y):\n    ${body.replaceAll("\n", "\n    ")}\ncases.append((f${i}, (${args})))\n`).join("");
+  const m = moduleOf(code);
+  for (const [i, [f, args]] of m.cases.entries()) {
+    try {
+      compare(m, f, args, rows[i][2]);
+      // NumPy 2.5.1 on x86-64. Warm calls must preserve the sign of
+      // the invalid quotient, even on two successive interpreter runs.
+      if (/return np\.(mean|median)\(x\)$/.test(rows[i][0]) && args[1].size === 0) {
+        for (const on of [false, true]) {
+          const [r] = m.run(f, args, on);
+          assert.equal(floatBits(r.$v, Number(r.$v)), 0xfff8000000000000n);
+        }
+      }
+    }
+    catch (e) { console.error(rows[i]); throw e; }
+  }
+}
+function edges(): Row[] {
+  const rows: Row[] = [];
+  for (const x of ["2**53-1", "2**53", "-2**53", "-2**53+1", "0"]) for (const y of [3, -3]) {
+    rows.push(["return x+y, x-y, x*y, x//y, x%y, x-x, float(x*0)", `np.zeros(0), ${x}, ${y}`]);
+  }
+  rows.push(
+    ["return x, -y, x+y, x*y, x//y, x%y", "np.zeros(0), -0.0, 1.0"],
+    ["return x, x != x, y", "np.zeros(0), float('nan'), -0.0"],
+    ["return a[1:]", "np.arange(4.), 0, 0"],
+    ["return np.median(a[0][0])", "((np.arange(8., dtype=np.float32),),), 0, 0", "refuse"],
+    ["return np.median(a[0][0])", "((np.arange(1.,9.).reshape(2,2,2),),), 0, 0", "refuse"],
+    ["return np.median(a[0][0])", "((np.arange(1.,9.)[::-2],),), 0, 0"],
+    ["return a[::-1], a[1:]", "np.array([True,False,True]), 0, 0"],
+    ["b = a.copy()\nreturn b[:2], b[1:]", "np.arange(1,4), 0, 0"],
+    ["b = a.copy()\nreturn b[:2,1:], b[1:,:2]", "np.arange(1.,10.).reshape(3,3), 0, 0"],
+    ["for v in a:\n    x += v\nreturn x", "np.zeros(0), 1, 1"],
+    ["for i in range(y):\n    x *= 3\nreturn x", "np.zeros(0), 1, 0", "small"],
+    ["for i in range(y):\n    x *= 3\nreturn x", "np.zeros(0), 1, 20", "small"],
+    ["for i in range(y):\n    x *= 3\nreturn x", "np.zeros(0), 1, 40", "wide"],
+    ["for i in range(len(a)):\n    x *= 3\n    a[i] = x\nreturn x, a", "np.zeros(4), 2**52, 0", "wide"],
+    ["for i in range(y):\n    x *= 3\nreturn x, x / 2., -x, abs(x), bool(x)", "np.zeros(0), -2**52, 5", "wide"],
+    ["print(x, y)\nreturn x", "np.zeros(0), 1, 2", "refuse"],
+  );
+  // Every failing operation follows a visible store and a draw. Compare
+  // exceptions too, including the argument state at the point of failure.
+  const prefix = "a[0] += 1.0\nr = np.random.random()\n";
+  const risks = [
+    ["return x + y", "np.arange(2.), np.arange(3.)"],
+    ["return x[np.random.randint(2, 2, 3)]", "np.arange(2.), 0"],
+    ["return x[np.random.randint(0, 2, -1)]", "np.arange(2.), 0"],
+    ["return np.median(x[np.random.randint(0,1,3)])", "np.array([np.nan]), 0"],
+    ["return float(x)", "2**1100, 0"],
+    ["return x << y", "2**52, 2"],
+    ["return x >> y", "2**70+3, 64"],
+    ["return x | y", "2**70, 3"],
+    ["return x == y", "2**53+1, np.float64(2**53)"],
+    ["return x == y", "10**400, float('inf')"],
+    ["return x.sum()", "np.frombuffer(bytearray([2,4]),dtype=bool), 0"],
+    ["return ~x", "2**53-1, 0"],
+    ["return x + y", "np.int64(2**52), 2**52"],
+    ["return np.abs(x)", "True, 0"],
+    ["return math.frexp(x)", "1.5, 0"],
+    ["return a[x]", "9, 0"], ["raise ValueError('bad')", "0, 0"],
+    ["for i in range(0, 5, y):\n    pass\nreturn x", "1, 0"],
+    ["return np.zeros(x)", "-1, 3"], ["return np.random.randint(x, y)", "4, 2"],
+    ["return np.median(x)", "np.array([]), 0"], ["return np.median(x)", "np.array([np.nan]), 0"],
+    ["return np.median(x)", "np.array([0.]), 0"], ["return np.median(x)", "np.array([0.,1.]), 0"],
+    ["return np.mean(x)", "np.array([]), 0"], ["return np.mean(x)", "np.arange(0), 0"],
+    ["return np.sum(x)", "np.arange(5.)[::2], 0"], ["return np.sum(x)", "np.arange(5)[::2], 0"],
+    ["return np.sum(x)", "np.array([2**52, 2**52]), 0"], ["return x[0]", "np.array([2**53]), 0"],
+    ["return math.sqrt(x)", "-1., 0"], ["return int(x)", "float('inf'), 0"],
+    ["return int(x)", "1e40, 0"], ["return x & y", "2**40, 1"],
+    ["return x << y", "1, -1"], ["return x >> y", "1, -1"], ["return x << y", "1, 54"],
+    ["return x ** y", "float('inf'), 2."], ["return x ** y", "0., -1."],
+    ["return x ** y", "-1., 0.5"], ["return x ** y", "1e200, 2."],
+    ["return x ** y", "np.float64(-1.), 0.5"], ["return x ** y", "np.float64(0.), -1."],
+    ["return x * y", "np.float64(1e300), 1e300"], ["return np.log(x)", "-1., 0"],
+  ];
+  for (const op of ["/", "//", "%"]) for (const x of ["5", "2**54", "5.", "np.float64(5.)"])
+    risks.push([`return x ${op} y`, `${x}, 0`]);
+  for (const [body, xy] of risks) rows.push([prefix + body, "np.ones(2), " + xy, "undo"]);
+  return rows;
+}
+
+function generate(n: number): Row[] {
+  let seed = 0x1a51;
+  const pick = <T>(xs: T[]) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return xs[Math.floor(seed * xs.length / 2 ** 32)];
+  };
+  return Array.from({ length: n }, (_, k) => {
+    // Cycle through the boundary cases even in the short tier. Randomize
+    // values, branch, operator and shape independently of the loop programs.
+    const family = k % 24;
+    const wide = pick(["2**53+1", "-2**53-1", "2**54+1"]);
+    if (family < 4) {
+      const op = ["/", "//", "%", "**"][family];
+      return [`return (x if a else 1.0) ${op} ${op === "**" ? "2" : "y"}`,
+        `${pick(["True", "False"])}, ${wide}, ${pick([3, -3, 7])}`, op === "/" ? "compile" : "refuse"];
+    }
+    if (family === 4) return [
+      "for i in range(2):\n    z = x**y\n    if i: return z\n    y = 0.5\nreturn 0",
+      `None, ${pick([-1, -4, 4, 9])}, ${pick([1, 2, 3])}`, "refuse"];
+    if (family === 5) {
+      const op = pick(["==", "!=", "<", "<=", ">", ">="]);
+      return [`return x ${op} y, y ${op} x`, `None, ${wide}, np.float64(${wide})`, "undo"];
+    }
+    if (family < 10) {
+      const rank = family - 6;
+      const offset = pick([1, 2, 7, 11]);
+      const shape = ["", "8", "2,4", "2,2,2"][rank];
+      const a = rank ? `np.arange(${offset}.,${offset+8}.).reshape(${shape})${pick(["", "[::-1]"])}` : `np.array(${offset}.)`;
+      return ["return np.median(a[0])", `(${a},), 0, 0`, rank === 1 || rank === 2 ? "compile" : "refuse"];
+    }
+    if (family === 10) return ["return a, a", `(${wide}, (${pick([1,2,3])},)), 0, 0`];
+    const start = pick(["1", "-7", "2**52", "-2**53 + 1", "2**53", "10**30"]);
+    const size = pick([1, 2, 5, 7, 12]);
+    const operand = () => pick(["i", "x", "y", "i+3", "7", "-2", "17"]);
+    let term = operand();
+    for (let j = 0, depth = pick([1, 2, 3, 4]); j < depth; j++) {
+      const op = pick(["+", "-", "*", "//", "%"]);
+      term = `(${term}) ${op} (${op === "//" || op === "%" ? pick(["3", "-11", "y"]) : operand()})`;
+    }
+    const idx = pick(["i", "-i-1", "(i+1)%len(a)"]);
+    const step = pick(["+=", "-=", "*="]);
+    const body = [
+      "s = 0.0", `for i in range(${pick(["len(a)", "1, len(a)", "len(a)-1, -1, -1"])}):`,
+      `    if (i + ${k}) % ${pick([2, 3, 5])} == 0:`, `        x ${step} ${term}`,
+      "    else:", `        x = x * ${pick([2, -3, 5])} - i`,
+      `    a[${idx}] += float(x % 103) * ${pick(["0.5", "-0.25", "1.125"])}`,
+      `    s += a[${idx}] ${pick(["+", "-", "*"])} ${pick(["i", "0.1", "y"])}`,
+      "return x, s, x // y, x % y, a[::2]",
+    ].join("\n");
+    return [body, `np.arange(${size}.), ${start}, ${pick([-13, 3, -2, 5])}`];
+  });
+}
+
+test("Python differential gate", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const hits = compiled, undos = deopts, skips = refused;
+  const source = readFileSync("numpy-tests/test_njit.py", "utf8");
+  const corpus = moduleOf(source.slice(0, source.indexOf("def run(f, args)")) +
+    "def same(f, *args): cases.append((f, args))\n" + source.slice(source.indexOf("np.random.seed(12345)")));
+  for (const [f, args] of corpus.cases) compare(corpus, f, args, "corpus");
+  console.log(`corpus ${corpus.cases.length}: compiled ${compiled - hits}, deopts ${deopts - undos}, fallbacks ${refused - skips}`);
+  assert.equal(corpus.cases.length, 69);
+  assert.equal(compiled - hits, 67);
+  assert.equal(deopts - undos, 1);
+  assert.equal(refused - skips, 1);
+  const rows = edges();
+  batch(rows);
+  console.log(`edges ${rows.length}, cumulative deopts ${deopts}, fallbacks ${refused}`);
+  const nested = moduleOf(`
+@njit
+def touch(a):
+    for i in range(len(a)):
+        a[i] += 1.0
+    return np.random.randint(10)
+@njit
+def outer(a):
+    v = touch(a)
+    return a[len(a)] + v
+@njit
+def identity(x):
+    return x
+@njit
+def other_stream(a):
+    a[0] += 1
+    return np.random.random()
+big = np.int64(2**53)
+short = np.ones(1)
+a = np.arange(65538.)
+`);
+  compare(nested, nested.outer, [nested.a], "undo");
+  compare(nested, nested.other_stream, [nested.short], "undo");
+  compare(nested, nested.identity, [nested.big], "undo");
+  const nan = new Obj.FloatBox(NaN, 0x7ff8000000000042n);
+  compare(nested, nested.identity, [nan], "undo");
+  const scalar = Obj.callObj(nested.np.float64, [1.5]);
+  scalar.$v = nan;
+  compare(nested, nested.identity, [scalar], "undo");
+  const changed = moduleOf(`
+scale = 2.0
+@njit
+def scaled(a):
+    a[0] += np.random.random()
+    return scale * a[0]
+a = np.ones(1)
+`);
+  compare(changed, changed.scaled, [changed.a]);
+  changed.scale = 3;
+  compare(changed, changed.scaled, [changed.a], "undo");
+  const reasons = new Set([...String(changed._njit.report()).matchAll(/deopt x\d+: (.+)/g)].map(m => m[1]));
+  assert.deepEqual([...reasons].sort(), [
+    "NaN in a median",
+    "a bitwise operation past 32 bits",
+    "a complex power",
+    "a float NaN with a payload",
+    "a float power out of range",
+    "a negative shift count",
+    "a non-finite float power",
+    "a strided sum",
+    "an np.float64 NaN with a payload",
+    "an np.float64 power that is NaN",
+    "an np.float64 power the interpreter answers",
+    "an np.int64 past 2**53",
+    "empty or boolean median",
+    "expected MT19937",
+    "float division by zero",
+    "float floor division by zero",
+    "float modulo by zero",
+    "global changed type",
+    "index out of range",
+    "int past 2**53",
+    "int too large for float",
+    "int() of a non-finite float",
+    "int64 sum past 2**53",
+    "int64 value past 2**53",
+    "integer division by zero",
+    "integer modulo by zero",
+    "mean of an empty array",
+    "negative dimensions",
+    "noncanonical boolean sum",
+    "np.float64 division by zero",
+    "np.float64 floor division by zero",
+    "np.float64 modulo by zero",
+    "np.float64 result not finite",
+    "possible ufunc warning",
+    "raise",
+    "randint bounds",
+    "shapes that do not broadcast",
+    "sqrt of a negative number or NaN",
+    "unexpected runtime result",
+    "wide integer comparison",
+    "zero median element",
+    "zero range step",
+    "zero to a negative power",
+  ]);
+  console.log(`rollback reasons reached and checked: ${reasons.size}`);
+  const total = process.env.JIT_LONG ? 10000 : 300;
+  const programs = generate(total), before = deopts, firstWide = wide, ran = compiled, skipped = refused;
+  for (let i = 0; i < total; i += 100) batch(programs.slice(i, i + 100));
+  console.log(`seed 0x1a51, ${total}/${total} identical, ${compiled - ran} compiled, ${refused - skipped} refused, ${wide - firstWide} used BigInt, ${deopts - before} deopts`);
+});
