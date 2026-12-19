@@ -1,6 +1,6 @@
 // ci: web-browser/board-unit.1 order=100 runner=bun
 // The store that opens from a copy first (cached.ts cachedStore) and its
-// merge, deterministically (daybreak's repros, 3d21f26): edits kept in the
+// merge, deterministically (the hardening review's repros, 3d21f26): edits kept in the
 // order made, whatever order their hashes finish in, and the first sync
 // pushes the newest (CORR-3D2-1); a change made elsewhere during the first,
 // uncached load is shown after it (CORR-3D2-2); merge3(d, d, d) is d, for

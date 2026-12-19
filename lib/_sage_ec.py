@@ -15,7 +15,7 @@ import cmath as _cm
 from fractions import Fraction as _F
 # (the local data, minimal models and torsion live in _sage_ec_local, a smaller
 # module the cheap calls load alone; their names stay importable from here)
-from _sage_ec_local import (_add, _b, _c, _change, _cubic_roots_mod, _disc, _factor_int, _int_roots_cubic, _inv, _legendre, _nl_torsion, _quadratic, _v, add, local_data, minimal_model, tate, torsion_order)
+from _sage_ec_local import (_add, _b, _c, _change, _cubic_roots_mod, _disc, _factor_int, _int_roots_cubic, _inv, _legendre, _nl_torsion, _quadratic, _v, add, from_j, integral_scale, local_data, minimal_model, reduced_model, tate, torsion_order)
 
 
 # ------------------------------------------------------------------ helpers
@@ -115,6 +115,95 @@ def _real_roots_fixed(coeffs):
 def _fx(X):
     """X / 2^K as a float."""
     return X / (1 << _K) if abs(X) < (1 << 900) else float(_F(X, 1 << _K))
+
+
+def period_basis(a, bits=200):
+    """Enclose both periods by bisection and the arithmetic-geometric mean.
+
+    Completing the square and translating gives y^2 = x^3 + A*x + B
+    with the same differential. Set x = u^2 X, y = u^3 Y with u = 2^m
+    so |A/u^4| < 16 and |B/u^6| < 64. All roots now have modulus < 16.
+    Work with outward-rounded integer intervals in units of 2^-bits.
+    Only return a period when both bounds round to the same 53 bits.
+    """
+    from sage_all import RR
+    c4, c6 = _c(a)
+    A, B = -_F(c4)/48, -_F(c6)/864
+    m = max((v.numerator.bit_length()-v.denominator.bit_length()) // w
+            for v, w in ((A, 4), (B, 6)) if v)
+    u = _F(2)**m
+    A, B = A/u**4, B/u**6
+    S = 1 << bits
+    # floor(pi * 2^200), from the hexadecimal expansion of pi.
+    pi = 0x3243f6a8885a308d313198a2e03707344a4093822299f31d008
+    den = _m.lcm(A.denominator, B.denominator)
+    ax, bx = int(A*den)*S*S, int(B*den)*S**3
+
+    def sign(x):
+        return (den*x*x + ax)*x + bx
+
+    def root(lo, hi):
+        left = sign(lo)
+        if left * sign(hi) >= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        while hi-lo > 1:
+            mid = (hi+lo)//2
+            value = sign(mid)
+            if not value:
+                return mid, mid
+            if (value < 0) == (left < 0):
+                lo = mid
+            else:
+                hi = mid
+        return lo, hi
+
+    def sqrt(lo, hi):
+        if lo <= 0:
+            raise ArithmeticError("insufficient separation of the cubic roots")
+        return _m.isqrt(lo*S), _m.isqrt(hi*S)+1
+
+    def period(a, b, half=False):
+        # AGM lies between the geometric and arithmetic iterates.
+        lo, hi = min(a[0], b[0]), max(a[1], b[1])
+        x, y = a
+        v, w = b
+        for _ in range(32):
+            x, v = (x+v)//2, _m.isqrt(x*v)
+            y, w = (y+w+1)//2, _m.isqrt(y*w)+1
+            lo, hi = max(lo, min(x, v)), min(hi, max(y, w))
+            if hi-lo < 64:
+                break
+        # The differential scales by 1/u. Divide exactly before rounding.
+        # The enclosure of pi stays at 200 bits. The AGM bounds have
+        # bits fractional bits, including on higher-precision retries.
+        scale = u * (2 if half else 1) / (1 << (bits-200))
+        lower = RR(_F(pi, hi)/scale)
+        upper = RR(_F(pi+1, lo)/scale)
+        if lower != upper or not lower:
+            raise ArithmeticError("unable to round period at 53 bits")
+        return lower
+
+    if _disc(a) > 0:
+        t = _m.isqrt(-ax//(3*den))
+        z, y, x = root(-16*S, -t), root(-t, t), root(t, 16*S)
+
+        def gap(a, b):
+            return sqrt(a[0]-b[1], a[1]-b[0])
+
+        b = gap(x, z)
+        return period(gap(x, y), b), period(gap(y, z), b)
+
+    # One real root e. The other two have real part -e/2 and
+    # distance r = sqrt(3e^2 + A) from e. One AGM step on the
+    # conjugate square roots gives sqrt((r+3e/2)/2) and sqrt(r).
+    x, y = root(-16*S, 16*S)
+    lo = 0 if x <= 0 <= y else min(x*x, y*y)
+    hi = max(x*x, y*y)
+    r, t = sqrt((3*lo + ax//den)//S, (3*hi + ax//den)//S+2)
+    h = sqrt((2*r+3*x)//4, (2*t+3*y)//4+1)
+    g = sqrt((2*r-3*y)//4, (2*t-3*x)//4+1)
+    b = sqrt(r, t)
+    return period(h, b), period(g, b, True)
 
 
 def real_period(a):
@@ -1338,7 +1427,9 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     algorithm "quartic": the BSD quartics, found by a search that visits
     about |Delta|^(1/2) candidates (1e10 takes seconds); "cubic": the
     2-Selmer group from S-units of the cubic field Q[x]/(f)
-    (_sage_ec_cubic.py), with points from a search on E only.  By default
+    (_sage_ec_cubic.py), with points from a search on E only.
+    In either case 'assumes' lists what remains unproven about the
+    upper bound. Only the cubic field can certify the count. By default
     the quartics, and the cubic field beyond max_candidates."""
     from _sagebrush_lib._engine import call
     if algorithm == "cubic":
@@ -1406,7 +1497,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     lower = len(span).bit_length() - 1
     out = dict(selmer=s, rank_bounds=(lower, upper), points=gens, closed=closed,
                undecided=undecided, quartics=len(qs), work=res["work"], cost=res["cost"],
-               algorithm="quartic", grh=False)
+               algorithm="quartic")
     # (also when the quartic algorithm was asked for: its classes come from
     # floating point, and it returned Selmer order 2 for 9709b3, whose rank
     # is 2, with closed=True: the systematic review's EC-F9)
@@ -1415,7 +1506,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     # point (covariants, the resolvent's roots), which lose their digits when
     # |j| is huge: 9709b3 (|j| ~ 4e20) misses half the Selmer group, 1342c3
     # (|j| ~ 1e26) splits the trivial class in two.  The cubic field's count
-    # is exact assuming GRH (its class group), and decides when they differ.
+    # decides when they differ, subject to its class group's assumptions.
     # The quartic count alone is not certified (floating-point classes), and
     # agreeing with the cubic count does not certify it: the upper bound then
     # rests on the cubic field's class group, with what that assumes; without
@@ -1426,15 +1517,14 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
         sel_c = cd.selmer(a)
         sc = sel_c["dim"]
     except (ArithmeticError, NotImplementedError, ValueError, RuntimeError):
-        out.update(grh=True, certified=False, assumes=["the quartic descent's Selmer classes (floating point, without the cubic field's cross-check)"])
+        out.update(certified=False, assumes=["the quartic descent's Selmer classes (floating point, without the cubic field's cross-check)"])
         return out
-    out.update(grh=True, assumes=sel_c.get("assumes", ["GRH"]), certified=sel_c.get("certified", False))
+    out.update(assumes=sel_c["assumes"], certified=sel_c["certified"])
     sq = (s - 1).bit_length() if closed and s & (s - 1) == 0 else None
     if sq != sc:
         bad = [p for p, _ in _factor_int(D)]
         pts = independent_points(a, list(gens) + point_search_engine(a, 10.0, limit=20000), bad, sc)
-        out.update(selmer=2 ** sc, rank_bounds=(max(lower, len(pts)), sc), points=pts, grh=True, quartic_selmer=s,
-                   assumes=sel_c.get("assumes", ["GRH"]), certified=sel_c.get("certified", False))
+        out.update(selmer=2 ** sc, rank_bounds=(max(lower, len(pts)), sc), points=pts, quartic_selmer=s)
     return out
 
 
@@ -1480,9 +1570,9 @@ def _det_float(G):
 
 
 def two_descent_cubic(a, heights=(8.0, 10.0, 12.0)):
-    """two_descent by the cubic field: the 2-Selmer group exactly (the rank
-    is at most its dimension), and independent points from searches on E
-    up to the given naive heights, until there are as many."""
+    """two_descent by the cubic field: the 2-Selmer group subject to the
+    returned assumptions, and independent points from searches on E
+    up to the given naive heights, stopping when the bounds meet."""
     import _sage_ec_cubic as cd
     sel = cd.selmer(a)
     s = sel["dim"]
@@ -1493,8 +1583,8 @@ def two_descent_cubic(a, heights=(8.0, 10.0, 12.0)):
             break
         pts = independent_points(a, point_search_engine(a, H, limit=20000), bad, s)
     return dict(selmer=2 ** s, rank_bounds=(len(pts), s), points=pts, closed=True,
-                undecided=0, quartics=None, work=None, cost=None, algorithm="cubic", grh=True,
-                assumes=sel.get("assumes", ["GRH"]), certified=sel.get("certified", False))
+                undecided=0, quartics=None, work=None, cost=None, algorithm="cubic",
+                assumes=sel["assumes"], certified=sel["certified"])
 
 
 # ------------------------------------------------------------------ saturation
