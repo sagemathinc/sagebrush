@@ -160,7 +160,8 @@ def join_labels(indexes, how, sort, align=False, series=False):
     if not align and all(first.equals(ix) for ix in indexes[1:]):
         # (a sorted concat too, where the sort leaves the first index's order: pandas sorts it, then reindexes no piece
         # whose index equals it, so the values stay by position; a sort that moves labels keeps the joins below)
-        unsorted = sort and _same_order(safe_sorted(first.tolist()), first.tolist())
+        labels = first.tolist()
+        unsorted = sort and _same_order(safe_sorted(labels), labels)
         if not sort or unsorted:
             if how == "inner" and not all(_same_labels(ix, first) for ix in indexes[1:]) and not first.is_unique:
                 if series:
@@ -225,7 +226,8 @@ def shared_dtype(indexes):
 
 
 def _same_order(xs, ys):
-    # (the same labels at each position, each the same object: a sort that moved none of them)
+    # (the same labels at each position, each the same object: a sort that moved none of them; both lists from one
+    # tolist(), whose numbers are new objects at each call)
     return len(xs) == len(ys) and all(x is y for x, y in zip(xs, ys))
 
 

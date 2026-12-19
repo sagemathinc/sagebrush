@@ -149,3 +149,10 @@ case("sorted-equal-a-none-a-nan", sorted_pair(O(["a", None]), O(["a", np.nan])))
 case("sorted-equal-1-none-1-nan", sorted_pair(O([1, None]), O([1, np.nan])))
 case("sorted-equal-frames-columns", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=O(["a", None])),
                                                        pd.DataFrame([[3, 4]], columns=O(["a", np.nan]))], sort=True).to_numpy().tolist())
+# (the same check on numbers: [1, nan] inferred float against object [1, None])
+case("sorted-equal-float-object", lambda: (lambda r: (r.index.tolist(), r.to_numpy().tolist()))(
+    pd.concat([pd.Series([1, 2], index=[1, np.nan]), pd.Series([3, 4], index=O([1, None]))], axis=1, sort=True)))
+case("sorted-equal-float-object-inner", lambda: (lambda r: (r.index.tolist(), r.to_numpy().tolist()))(
+    pd.concat([pd.Series([1, 2], index=[1, np.nan]), pd.Series([3, 4], index=O([1, None]))], axis=1, sort=True, join="inner")))
+case("sorted-equal-float-object-axis0", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=[1, np.nan]),
+                                                          pd.DataFrame([[3, 4]], columns=O([1, None]))], sort=True).to_numpy().tolist())
