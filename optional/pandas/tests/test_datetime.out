@@ -449,9 +449,7 @@ DatetimeIndex(['2068-01-01', '1969-01-01'], dtype='datetime64[us]', freq=None)
 'KeyError'
 == nat-loc.frame
 [1, 2]
-== nat-drop.repeated
-([1, 2], [1, 2])
-== nat-drop.unique
-([1], [1])
-== nat-drop.none-label
+== nat-drop.none-subset
+'KeyError'
+== nat-melt.none
 'KeyError'
