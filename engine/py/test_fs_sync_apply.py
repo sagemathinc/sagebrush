@@ -1437,7 +1437,7 @@ def test_install_failure_after_the_move_keeps_held():
 
 
 def test_holding_folder_not_prepared():
-    # (board S3) any other error setting up the run folder: worded, the run folder removed
+    # (the copy review's S3) any other error setting up the run folder: worded, the run folder removed
     p = Pair({"a": b"a"})
     try:
         p.sync()
@@ -1541,7 +1541,7 @@ def conflicted():
 
 
 def test_journal_of_for_restore_by_run_id_alone():
-    # (sync-client #895 N1) --restore <run id> names no folder: the journal gives the pair, without making anything
+    # (the sync client review's #895 N1) --restore <run id> names no folder: the journal gives the pair, without making anything
     p = Pair({"a": b"a"})
     try:
         p.sync()
@@ -1783,7 +1783,7 @@ def test_conflict_upload_refused_undoes_the_rename():
 
 
 def test_conflict_copy_kept_when_its_name_is_taken():
-    # (sync-client N1, board's words) the rename can't be undone: a newcomer took the name meanwhile
+    # (the sync client review's N1, the copy review's words) the rename can't be undone: a newcomer took the name meanwhile
     copy = "main (conflict, laptop).tex"
     p = conflicted()
     try:

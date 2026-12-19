@@ -264,7 +264,7 @@ def test_admission_counts_files_and_new_folders():
 
 
 def test_an_entry_not_yours_names_its_path():
-    # (board, #895 note) "an entry in it isn't yours (<path>)", the entry's full path, in §2.4's measuring line
+    # (the copy review, #895 note) "an entry in it isn't yours (<path>)", the entry's full path, in §2.4's measuring line
     d, s = state()
     try:
         trash = os.path.join(s, "trash")
@@ -312,7 +312,7 @@ def test_an_entry_not_yours_is_home_shortened():
 
 
 def test_errors_as_a_person_reads_them():
-    # (board #895 S2, N1) an OSError's message and the path the walk was reading: never "[Errno N]" or a class name
+    # (the copy review's #895 S2, N1) an OSError's message and the path the walk was reading: never "[Errno N]" or a class name
     assert H.strerror(OSError(errno.EACCES, "Permission denied", "x")) == "Permission denied"
     e = OSError()
     assert H.strerror(e) == "an unexpected error"
@@ -334,7 +334,7 @@ def test_errors_as_a_person_reads_them():
 
 
 def test_the_words():
-    # (board, design §2.4) word for word, with the product's numbers
+    # (the copy review, design §2.4) word for word, with the product's numbers
     local, trash = "~/thesis", "~/.local/state/sagebrush/fs-sync/trash"
     assert H.not_applied(H.Admission(False, "busy"), local, trash) == (
         "Not applied: deleting or replacing files in ~/thesis, while another fs-sync moves files into the holding "
@@ -434,7 +434,7 @@ def test_cleanup():
         assert sorted(os.listdir(trash)) == sorted([young, edge, "odd", H.run_id_at(NOW - 50 * DAY)])
         assert os.listdir(outside) == ["keep.txt"]
         assert H.usage(s)[1] == 7                                      # "odd" kept, and counted (with the link)
-        # (board S2) a removal stopped part way: the run folder keeps its name (rmtree removes it last), the lock is
+        # (the copy review's S2) a removal stopped part way: the run folder keeps its name (rmtree removes it last), the lock is
         # released, and the next cleanup removes the rest
         stopped = H.run_id_at(NOW - 45 * DAY)
         put(os.path.join(trash, stopped, "a.txt"), b"a")

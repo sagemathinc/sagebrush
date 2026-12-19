@@ -204,7 +204,7 @@ def test_bounds():
                     S._home_short(os.path.realpath(root)), word), e.message
         # at the bounds exactly: no stop (4 files, 7 entries)
         S.scan(S.refuse_overlap(root, []), limits={"files": 4, "entries": 7})
-        # thousands separators (board S1): "1,000", as §1.2 writes "200,000"
+        # thousands separators (the copy review's S1): "1,000", as §1.2 writes "200,000"
         many = tmp()
         try:
             tree(many, {"m/f%04d" % i: b"" for i in range(1001)})
@@ -221,7 +221,7 @@ def test_bounds():
 
 
 def test_one_handle_per_level():
-    # (sync-client F1) a folder with many subfolders: open handles stay one per level of the current path, so a low
+    # (the sync client review's F1) a folder with many subfolders: open handles stay one per level of the current path, so a low
     # descriptor limit doesn't make subfolders unreadable
     root = tmp()
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
@@ -690,7 +690,7 @@ def test_nfc_clash_folders():
 
 
 def test_listing_fails_partway():
-    # (sync-client S-a) a folder whose listing fails after some entries is skipped whole: nothing under it in files,
+    # (the sync client review's S-a) a folder whose listing fails after some entries is skipped whole: nothing under it in files,
     # listed once as "folder/"; the root's listing failing stops the run
     root = tmp()
     real = os.scandir

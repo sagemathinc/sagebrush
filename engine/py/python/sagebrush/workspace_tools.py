@@ -51,7 +51,7 @@ NOT_GRANTED_TEXT = ("The person's Sagebrush page is connected but hasn't allowed
 
 
 _SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "workspace_schema.json")
-#: the verbs, their parameters and the protocol's limits: board's
+#: the verbs, their parameters and the protocol's limits, from
 #: web/workspace/schema.json (written by web/workspace/verbs.ts), copied here
 #: by scripts/sync-python-package.sh, whose --check fails when they differ
 #: the JSON Schema keywords _check enforces, and those that only describe;
