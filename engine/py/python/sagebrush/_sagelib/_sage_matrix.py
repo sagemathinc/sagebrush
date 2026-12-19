@@ -720,6 +720,19 @@ class MatrixSpace_:
         """
         return matrix(self._base, self._nrows, self._ncols, entries)
 
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        if R is not self._base and not R.has_coerce_map_from(self._base):
+            raise TypeError("no base extension defined")
+        return self.change_ring(R)
+
+    def change_ring(self, R):
+        """The same dimensions over R."""
+        return _sa().MatrixSpace(R, self._nrows, self._ncols)
+
+    def list(self):
+        raise NotImplementedError("cannot list an infinite set")
+
     def basis(self):
         """The matrices with one entry 1, a family indexed by (i, j).
 
@@ -1477,7 +1490,7 @@ class Matrix:
             return "%d x %d dense matrix over %r (use the '.str()' method to see the entries)" % (self.nrows(), self.ncols(), self._base)
         return self.str()
 
-    def str(self):
+    def str(self, rep_mapping=None):
         """The entries, as Sage prints a matrix (also for large matrices).
 
         EXAMPLES::
@@ -1486,20 +1499,7 @@ class Matrix:
             [1 2]
             [3 4]
         """
-        if not self._rows or not self._rows[0]:
-            return "[]"
-        # one width for every entry, as Sage pads
-        cells = [[repr(x) for x in r] for r in self._rows]
-        w = max(len(c) for r in cells for c in r)
-        rc, cc = self._subdiv or ([], [])
-        cuts = [0] + list(cc) + [self.ncols()]
-        segs = [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
-        lines = []
-        for i, r in enumerate(cells):
-            if i in rc:
-                lines.append("[" + "+".join("-" * max(0, (b - a) * (w + 1) - 1) for a, b in segs) + "]")
-            lines.append("[" + "|".join(" ".join(c.rjust(w) for c in r[a:b]) for a, b in segs) + "]")
-        return "\n".join(lines)
+        return _ffmat().FFMatrix.str(self, rep_mapping)
 
     def subdivide(self, row_lines=None, col_lines=None):
         """Divide the matrix into blocks (printed with | and -+- lines).
@@ -1605,6 +1605,51 @@ class Matrix:
         return Matrix(self._base, self._raw_columns(), self.nrows())
 
     T = property(transpose)
+
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        if R is not self._base and not R.has_coerce_map_from(self._base):
+            raise TypeError("no base extension defined")
+        return self.change_ring(R)
+
+    def matrix_from_rows_and_columns(self, rows, columns):
+        """Select rows and columns in the given orders, retaining repeats."""
+        ri, ci = _bounded_list(rows), _bounded_list(columns)
+        _shape(len(ri), len(ci))
+        if any(i < 0 or i >= self.nrows() for i in ri):
+            raise IndexError("row index out of range")
+        if any(i < 0 or i >= self._nc for i in ci):
+            raise IndexError("column index out of range")
+        return Matrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
+
+    def maxspin(self, v):
+        """The independent initial segment of v, v A, v A^2, ..."""
+        return _maxspin(self, v)
+
+    def integer_kernel(self):
+        """The saturated left kernel over ZZ. Clear denominators column
+        by column, which preserves all relations between rows."""
+        if self._base not in (_sa().ZZ, _sa().QQ):
+            raise TypeError("denominator not defined for elements of the base ring")
+        m, n = self.dimensions()
+        _shape(m, n + m)
+        if self._base is _sa().ZZ:
+            return self.kernel()
+        rows = [[] for _ in range(m)]
+        room = _allocation_allowance()
+        need = m * _ROW_BYTES
+        for j in range(n):
+            col = [_F(r[j]) for r in self._rows]
+            d = 1
+            for x in col:
+                d = _math.lcm(d, x.denominator)
+                need += _SLOT_BYTES + x.numerator.bit_length() // 8
+                _check_allocation("Clearing matrix denominators", need + m * (d.bit_length() // 8),
+                                  room, "one matrix")
+            need += m * (d.bit_length() // 8)
+            for r, x in zip(rows, col):
+                r.append(x.numerator * (d // x.denominator))
+        return Matrix(_sa().ZZ, rows, n).kernel()
 
     def change_ring(self, R):
         """The matrix with its entries converted to the ring R.
@@ -2317,7 +2362,7 @@ class Matrix:
             return self.transpose().solve_right(B.transpose()).transpose()
         return self.transpose().solve_right(B)
 
-    def echelon_form(self):
+    def echelon_form(self, transformation=False):
         """Over ZZ the Hermite form; over QQ the reduced row echelon form
         (an empty matrix keeps its shape: the review's SAGE-940-2).
 
@@ -2331,7 +2376,7 @@ class Matrix:
             [0 2]
         """
         if self._base is _sa().ZZ:
-            return self.hermite_form()
+            return self.hermite_form(transformation=transformation)
         if self._base is _sa().SR:
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
@@ -2663,6 +2708,21 @@ class Matrix:
             ([1, 1], [5])
         """
         ZZ, QQ = _sa().ZZ, _sa().QQ
+        # Products such as x*I - A can carry QQ[x] entries in a QQ
+        # matrix. Reduce over their polynomial parent before asking for rank.
+        from _sage_poly import Polynomial
+        poly = next((x for row in self._rows for x in row if isinstance(x, Polynomial)), None)
+        if poly is not None:
+            if poly.base_ring() is not QQ:
+                raise NotImplementedError("polynomial elementary divisors require QQ coefficients")
+            from _sage_matrix_more import polynomial_divisors
+            import _limits
+            R = poly.parent()
+            budget = _limits.finalize()["poly.work"]
+            _check_allocation("Polynomial Smith workspace", self.nrows() * self.ncols() * 4 * _SLOT_BYTES,
+                              _allocation_allowance(), "one matrix")
+            rows = [[R(x) for x in row] for row in self._rows]
+            return polynomial_divisors(rows, R, self.ncols(), budget)
         if self._base is QQ:
             r, c = self.nrows(), self.ncols()
             if r == 1 and c == 1:
@@ -3003,6 +3063,8 @@ class Matrix:
         P = [list(v) for v in vecs]
         if side == "right":
             P = [list(r) for r in zip(*P)]
+        if isinstance(self, _sage_ffmat.FFMatrix):
+            return _sage_ffmat.FFMatrix(self._base, D), _sage_ffmat.FFMatrix(self._base, P)
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
@@ -4268,10 +4330,10 @@ class _HnfPairsAdmit:
     updated by a step's two rows, against a quarter of the heap
     (_capacity.heap_figure, the guards' figure)."""
 
-    def __init__(self, M):
+    def __init__(self, M, shape=None):
         import _capacity
         self.limit = _capacity.heap_figure() // 4
-        self.shape = (len(M), len(M[0]) - len(M) if M else 0)
+        self.shape = shape or (len(M), len(M[0]) - len(M) if M else 0)
         self.need = sum(_hnf_row_bytes(r) for r in M)
         self.check()
 
@@ -4329,6 +4391,53 @@ def _identity_rows(K, m):
     return [[K(1) if i == j else K(0) for j in range(m)] for i in range(m)]
 
 
+def _maxspin(A, v):
+    # Incremental Gaussian elimination for independence only. Keep the
+    # actual Krylov vectors (not their reductions) in the answer.
+    import _sage_ffmat as ff
+    if not isinstance(v, (Vector, ff.FFVector)):
+        raise TypeError("v must be a FreeModuleElement")
+    n = A.nrows()
+    if not A.is_square() or len(v) != n:
+        raise TypeError("incompatible dimensions for maxspin")
+    R = ff._vector_pushout(A.base_ring(), v.base_ring())
+    if R is None:
+        raise TypeError("no common base ring")
+    if R is _sa().ZZ:
+        R = _sa().QQ
+    if R is _sa().QQ:
+        A._pow_admit(n)
+        _shape(2 * n, n)
+    else:
+        ff._admit_size(R, n, n, 2)
+    ff._check_field_work(R, 2 * n**3, "maxspin")
+    charge = ff._entry_charge(R)
+    room, used = _allocation_allowance(), 0
+    basis, out = [], []
+    for _ in range(n):
+        r = [R(x) for x in v]
+        for j, b in basis:
+            if r[j]:
+                c = r[j] / b[j]
+                r = [x - c * y for x, y in zip(r, b)]
+        pivot = next((i for i, x in enumerate(r) if x), None)
+        if pivot is None:
+            break
+        if charge is not None:
+            charge.row(r)
+            charge.row([R(x) for x in v])
+        if R is _sa().QQ:
+            for x in r + list(v):
+                q = _F(x)
+                used += 2 * _SLOT_BYTES + (q.numerator.bit_length() + q.denominator.bit_length()) // 8
+            _check_allocation("Krylov basis entries", used, room, "one matrix")
+        basis.append((pivot, r))
+        out.append(v)
+        if len(out) < n:
+            v = v * A
+    return out
+
+
 def _smith_field_shapes(m, n):
     """The field Smith form's allocations, checked before any is made (as
     _smith_uv's): the transforms, m x m and n x n, and the augmented
@@ -4343,12 +4452,9 @@ def _smith_field_shapes(m, n):
 
 def _smith_uv(a, n=None):
     """Smith form with transforms over ZZ: (D, U, V), U a V = D (a has n
-    columns), by the engine (sagebrush.linalg; the transforms come from one
-    exact inverse when the matrix is square and nonsingular, and otherwise,
-    singular or rectangular, from Hermite forms of both sides around a
-    nonsingular core: valid transforms, but not the ones the classical
-    elimination gave before, and much smaller).  D does not depend on the
-    route."""
+    columns). Use column Hermite reduction for a diagonalizable
+    Hermite core, otherwise the engine's general Smith reduction.
+    The diagonal is unique, the transformations need not be."""
     m, n = len(a), (len(a[0]) if a else 0) if n is None else n
     # (the transforms are m x m and n x n: a 2^22 x 1 matrix would ask
     # for 2^44 entries)
@@ -4361,7 +4467,18 @@ def _smith_uv(a, n=None):
         V = [[int(i == j) for j in range(n)] for i in range(n)]
     else:
         from _sagebrush_lib import linalg
-        D, U, V, _ = linalg._smith_form([[int(x) for x in r] for r in a])
+        # Keep the engine route for large inputs: the direct column
+        # reduction needs an n x (m+n) augmentation and cubic work.
+        direct = None
+        side = max(m, n)
+        workspace = (m + n) * (_ROW_BYTES + (m + n) * _SLOT_BYTES)
+        if max(side**3 * _SLOT_BYTES, workspace) <= _allocation_allowance():
+            from _sage_matrix_more import smith_from_columns
+            direct = smith_from_columns(a)
+        if direct is None:
+            D, U, V, _ = linalg._smith_form(a)
+        else:
+            D, U, V = direct
     return Matrix(ZZ, D, n), Matrix(ZZ, U, m), Matrix(ZZ, V, n)
 
 
@@ -4918,6 +5035,19 @@ def block_matrix(*args, **kwds):
         L = _bounded_list(args[0], what="blocks")
         if L and isinstance(L[0], (list, tuple)):
             grid = _bounded_rows(L)
+        elif "ncols" in kwds or "nrows" in kwds:
+            nc = _dim(kwds["ncols"], "columns") if "ncols" in kwds else None
+            nr = _dim(kwds["nrows"]) if "nrows" in kwds else None
+            if nc == 0 or nr == 0:
+                raise ValueError("block dimensions must be positive")
+            if nc is None:
+                nc = len(L) // nr
+            if nr is None:
+                nr = len(L) // nc
+            if nr * nc != len(L):
+                raise ValueError("invalid number of blocks")
+            _shape(nr, nc)
+            grid = [L[i * nc:(i + 1) * nc] for i in range(nr)]
         else:
             k = int(round(len(L) ** 0.5))
             if k * k != len(L):
@@ -5123,6 +5253,11 @@ def column_matrix(*args):
         [3 6 9]
     """
     return matrix(*args).transpose()
+
+
+def transpose(x):
+    """Return the transpose of x."""
+    return x.transpose()
 
 
 def kernel(A):
