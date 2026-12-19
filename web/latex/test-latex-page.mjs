@@ -185,18 +185,20 @@ try {
       "phone: File > New offers LaTeX document, in the file panel's order (U0), File and the item in view and not covered", { fb, items, mr });
     await mark(); await ev(`([...document.querySelectorAll('.fmgroup[aria-label="New"] button')].find((b) => b.textContent === "LaTeX document").click(), true)`);
     check(await madeAs("/Untitled (2).tex"), "phone: File > New > LaTeX document: /Untitled (2).tex made and opened in the editor");
-    // the editor's File > New > From an example… on a phone, on a site without the examples gallery (this test's
-    // server: web/examples/open.ts finds no catalog): the item fits and is reachable; chosen, an alert says the examples
-    // aren't available here, and no list of the editor's own is shown (the gallery's panel is the only one)
+    // the editor's File > New > From an example… on a phone (the gallery in every dist since #18147, so this test's
+    // server has its catalog): the item fits and is reachable; chosen, the gallery's panel opens, no alert, and no list
+    // of the editor's own is shown (the gallery's panel is the only one)
     await ev(`(document.querySelector(".tex-filebtn").click(), true)`);
     await until(`!!document.querySelector('.tex-filemenu .fmgroup[aria-label="New"]')`, 10000);
     await ev(`(document.querySelector('.tex-filemenu button[data-group="new"]').click(), true)`);
     const exItem = await reach('.tex-filemenu .fmgroup[aria-label="New"] button', "Examples…");
     const d0 = dialogText.length;
     await ev(`(document.querySelector('.tex-filemenu [data-item="fromExample"]').click(), true)`);
-    const said = await (async () => { for (let i = 0; i < 100 && dialogText.length === d0; i++) await sleep(100); return dialogText.slice(d0); })();
-    check(exItem.found && exItem.inView && exItem.top && said.length === 1 && said[0] === "The examples aren't available here." && !(await ev(`!!document.querySelector("dialog.sb-tex-examples, dialog.sb-examples[open]")`)),
-      "phone: the editor's File > New > From an example… without the gallery: the item reachable; an alert says the examples aren't available here, no list", { exItem, said });
+    const panel = await until(`!!document.querySelector("dialog.sb-examples[open]") && document.querySelectorAll("dialog.sb-examples li button[data-id]").length > 0`, 20000).catch(() => false);
+    const said = dialogText.slice(d0);
+    check(exItem.found && exItem.inView && exItem.top && panel && said.length === 0 && !(await ev(`!!document.querySelector("dialog.sb-tex-examples")`)),
+      "phone: the editor's File > New > From an example…: the item reachable; the gallery's panel opens with its examples, no alert, no list of its own", { exItem, panel, said });
+    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
     await ev(`localStorage.removeItem("sagebrush-files-sidebar"); true`);
     await send("Emulation.clearDeviceMetricsOverride");
   }
@@ -319,12 +321,15 @@ try {
     await ev(`localStorage.setItem("sagebrush-files-sidebar", "1"); true`);
     await open(fa);
     await until(`document.querySelector(".tex-preview").textContent.includes("File A here.")`, 20000);
+    const d1 = dialogText.length;
     const nm = await ev(`(async () => { document.querySelector(".tex-filebtn").click(); await new Promise((r) => setTimeout(r, 50)); document.querySelector('.tex-filemenu button[data-group="new"]').click();
       const items = [...document.querySelectorAll('.tex-filemenu .fmgroup[aria-label="New"] button')].map((b) => b.dataset.item);
       document.querySelector('.tex-filemenu [data-item="fromExample"]').click(); await new Promise((r) => setTimeout(r, 300));
       return { items, closed: document.querySelector(".tex-filemenu").hidden }; })()`);
-    nm.said = dialogText.at(-1);
-    check(JSON.stringify(nm.items) === JSON.stringify(["newNotebook", "newBoard", "newLatex", "newFolder", "fromExample"]) && nm.said === "The examples aren't available here." && nm.closed, "B1 + U0: from a LaTeX file, File > New has every editor's items in the file panel's order, and From an example… goes to the gallery (here, without one: said)", nm);
+    nm.panel = await until(`!!document.querySelector("dialog.sb-examples[open]") && document.querySelectorAll("dialog.sb-examples li button[data-id]").length > 0`, 20000);
+    nm.said = dialogText.slice(d1);
+    check(JSON.stringify(nm.items) === JSON.stringify(["newNotebook", "newBoard", "newLatex", "newFolder", "fromExample"]) && nm.panel && nm.said.length === 0 && nm.closed, "B1 + U0: from a LaTeX file, File > New has every editor's items in the file panel's order, and From an example… goes to the gallery (its panel, with its examples)", nm);
+    await ev(`(() => { [...document.querySelectorAll("dialog.sb-examples button")].find((b) => b.textContent === "Close")?.click(); return 1; })()`);
     const sel = (p) => JSON.stringify(`.frow[data-path="${p}"]`);
     await until(`!!document.querySelector(${sel("/sw/b.tex")}) || (document.querySelector('.frow[data-path="/sw"]')?.click(), false)`, 20000);
     const sw = await ev(`(async () => {

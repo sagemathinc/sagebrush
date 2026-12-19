@@ -3605,6 +3605,9 @@ def _mp_call_value(c, sr):
     prec = vals[0].prec() if op[0] == "pow" and op[1] != "ce" and tags[0] == "mp" else min(v.prec() for v in mps)
     unavailable = NotImplementedError("%s of a real number of RealField(%d) in a symbolic expression is not "
                                       "available in sagebrush yet" % (name, prec))
+    if name == "arg" and len(vals) == 1 and mps and vals[0]._special in ("+inf", "-inf"):
+        # (Sage's symbolic arg of a RealField(p) infinity: the exact 0 at +oo, pi in the field at -oo)
+        return "n0/1;" if vals[0]._special == "+inf" else _mp_s(vals[0].parent().pi())
     if any(v._special in ("+inf", "-inf") for v in mps):
         # (Sage's values at an infinity are its symbolic ones, +Infinity,
         # NaN + NaN*I, or errors)
@@ -3630,9 +3633,12 @@ def _mp_call_value(c, sr):
             # arg is 0 or pi in the field, factorial is gamma(x + 1) there)
             x = vals[0]
             if name == "arg" and x._special is not None:
-                # (Sage's RealField: arg(NaN) is NaN, arg(-oo) pi, arg(+oo) 0)
-                R = x.parent()
-                return _mp_s(x if x._special == "nan" else (R.pi() if x._special == "-inf" else R(0)))
+                # (Sage's symbolic arg of a RealField(p) special: arg(-oo) pi in the field, arg(+oo) the exact 0)
+                if x._special == "nan":
+                    # (its NaN, as before: an unevaluated arg(NaN) would cancel against arg(NaN + 1), which the
+                    # engine folds to the same term; Sage's printed arg(NaN) is a known difference, #18399)
+                    return _mp_s(x)
+                return _mp_s(x.parent().pi()) if x._special == "-inf" else "n0/1;"
             if x._special is not None or (name == "heaviside" and x == 0):
                 raise unavailable
             return _MP_EXACT[name](x, x.parent())
@@ -3763,6 +3769,9 @@ def _mpc_call_value(op, args, tags, name, sr):
             elif name in _MPC_HYPERBOLIC:
                 E, F = sr._cexp_cr(z), sr._cexp_cr(-z)
                 v = _MPC_HYPERBOLIC[name](E, F)
+            elif name == "arg" and z._im == 0 and z._re > 0:
+                # (a positive real in ComplexField(p): Sage's symbolic arg is the exact 0)
+                return "n0/1;"
             elif name in ("abs", "arg"):
                 v = getattr(z, name)()
             elif name == "sqrt":
@@ -3810,7 +3819,9 @@ _MP_EXACT = {
     "floor": lambda x, R: _rat_s(int(x.floor())),
     "ceil": lambda x, R: _rat_s(int(x.ceil())),
     "heaviside": lambda x, R: _rat_s(1 if x > 0 else 0),
-    "arg": lambda x, R: _mp_s(R.pi() if x._signbit() else R(0)),   # (-0.0: pi, as Sage's RealField)
+    # (Sage's symbolic arg in RealField(p): the exact 0 for a positive x, pi for a negative sign, -0.0 included, and
+    # a +0 zero in the field)
+    "arg": lambda x, R: "n0/1;" if x > 0 else _mp_s(R.pi() if x._signbit() else R(0)),
     "factorial": lambda x, R: _mp_s((x + 1).gamma()),
 }
 
@@ -5050,10 +5061,56 @@ def _cc_function(name, args, r):
     return _sage_real._cc_from_mp(v)
 
 
+# the keywords of Sage's BuiltinFunction.__call__ (hold is not acted on yet: #18359)
+_CALL_KEYWORDS = frozenset(("hold", "coerce", "dont_call_method_on_arg"))
+
+
+def _check_keywords(kw):
+    for k in kw:
+        if k not in _CALL_KEYWORDS:
+            raise TypeError("__call__() got an unexpected keyword argument '%s'" % k)
+
+
+def _nargs(name):
+    return 2 if name == "arctan2" else 1
+
+
+def _check_call(name, args, kw):
+    """Sage's TypeError for an unknown keyword or a wrong number of arguments
+    (sin(1, 2), exp(1, 2), sin(1, foo=True) are refused, as in Sage)."""
+    _check_keywords(kw)
+    n = _nargs(name)
+    if len(args) != n:
+        raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (name, n, len(args)))
+
+
+def _floor_ceil_bind(which, args, kw):
+    """The argument of floor or ceil as Sage's Function_floor.__call__(self, x,
+    **kwds) binds it: x by position or by keyword, any other keyword taken,
+    Python's TypeError for a clash or a wrong count (floor(x=3/2) is 1,
+    floor(3, x=2) is refused), the same through floor(x).operator()."""
+    pre = "Function_%s.__call__()" % which
+    given = len(args) + 1
+    for k in kw:
+        if k == "self" or (k == "x" and given >= 2):
+            raise TypeError("%s got multiple values for argument '%s'" % (pre, k))
+    if given > 2:
+        raise TypeError("%s takes 2 positional arguments but %d were given" % (pre, given))
+    if args:
+        return args[0]
+    if "x" in kw:
+        return kw["x"]
+    raise TypeError("%s missing 1 required positional argument: 'x'" % pre)
+
+
 def _function(name, numeric=None, cnumeric=None):
     """A Sage function: numerical on floats, exact or symbolic otherwise
     (sin(0) = 0, sin(pi/6) = 1/2, sin(1) stays sin(1))."""
     def f(*args, **kw):
+        if name in ("floor", "ceil"):
+            args, kw = (_floor_ceil_bind(name, args, kw),), {}
+        else:
+            _check_call(name, args, kw)
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
             if numeric is not None and not any(isinstance(a, complex) for a in args):
                 # RR's elements past the doubles (an _RealBig), and values
@@ -5116,6 +5173,8 @@ def _function(name, numeric=None, cnumeric=None):
                 return v
         return r
     f.__name__ = name
+    # (floor and ceil bind as Function_floor: function('floor') is the registered one)
+    f._sage_nargs = None if name in ("floor", "ceil") else _nargs(name)
     return f
 
 
@@ -5761,7 +5820,8 @@ def floor(*args, **kwds):
         y
         floor(y)
     """
-    # (*args, **kwds: the signature the Core API recorded for the registered function)
+    # (*args, **kwds: the signature the Core API recorded for the registered function; the
+    # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 
@@ -5776,7 +5836,8 @@ def ceil(*args, **kwds):
         y
         ceil(y + 1)
     """
-    # (*args, **kwds: the signature the Core API recorded for the registered function)
+    # (*args, **kwds: the signature the Core API recorded for the registered function; the
+    # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
     return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 
@@ -6187,6 +6248,36 @@ def _zero_base(b):
 ln = log
 
 
+class _NamedFunction:
+    """function('exp') for a registered name: the registered function, but a new
+    function of that name for another count of arguments, as Sage's
+    function('exp')(x, x) is exp(x, x). Equal to the registered function, so
+    an expression's operator() compares equal to it (collecting the terms of
+    psi = function('psi'), Codex on #18806)."""
+    def __init__(self, name, b):
+        self._name, self._b, self.__doc__, self.__name__ = name, b, b.__doc__, b.__name__
+
+    def __call__(self, *args, **kw):
+        if len(args) != self._b._sage_nargs:
+            _check_keywords(kw)
+            return _one("fun", self._name, *[_expr(a)._s for a in args])
+        return self._b(*args, **kw)
+
+    def __eq__(self, other):
+        if isinstance(other, _NamedFunction):
+            other = other._b
+        return other is self._b
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(self._b)
+
+    def __repr__(self):
+        return repr(self._b)
+
+
 def function(name, *, nargs=None, latex_name=None, **kwds):
     """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
     variables; function('f g') gives a tuple of them.
@@ -6211,7 +6302,8 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     out = []
     for n in names:
         if n in _functions:
-            f = _functions[n]
+            b = _functions[n]
+            f = _NamedFunction(n, b) if getattr(b, "_sage_nargs", None) else b
         else:
             def f(*args, _n=n):
                 return _one("fun", _n, *[_expr(a)._s for a in args])

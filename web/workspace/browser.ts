@@ -856,8 +856,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (the document open here, or a folder it is in: the page saves it and opens another in its place first, so what
     // goes to Trash is what was last seen, and Undo opens it again; a page that can't, says so and moves nothing)
     const wasOpen = cur && at && within(at, e.path) ? cur : null;
-    // (the page's own condition for the move, checked by the workspace holding its lock (astra's R2 on #447), and its
-    // navigation held from then until the move settles, told here once it has, whatever happened (astra3's
+    // (the page's own condition for the move, checked by the workspace holding its lock (the correctness review's R2 on #447), and its
+    // navigation held from then until the move settles, told here once it has, whatever happened (the correctness review's
     // B1-R4-CODE-1, #447 r5c))
     let gate: TrashGate | undefined, moved: Entry | undefined;
     if (wasOpen) {
@@ -897,7 +897,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     }
     try {
       // (by its identity: whatever is at that path now, if not the entry chosen (replaced meanwhile, as across the
-      // trashing hook's waits), is refused, astra's R1 on #447)
+      // trashing hook's waits), is refused, the correctness review's R1 on #447)
       const t = await w.remove(e.path, e, undefined, gate ?? {});
       done(t);
       // (Undo: that entry, put in Trash that time, if it is still there: CORR-0B0-3)

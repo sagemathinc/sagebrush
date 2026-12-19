@@ -48,7 +48,7 @@ export const OUTBOX = {
  * outbox, and every read of what to send, is made only under the current lease, checked in its own
  * transaction; a switch of namespace (another account, another generation) or a new connection starts a new
  * generation, so nothing taken under an older one, mid-flight across the switch, is ever sent or changes
- * anything (@sagebrush's (4)). */
+ * anything (the coordinator's (4)). */
 export type Lease = { ns: string; gen: number };
 export class Fenced extends Error {
   constructor(lease: Lease) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
@@ -66,7 +66,7 @@ export type OutboxRecord = { ns: string; dseq: number; lseq: number; id: string;
 export const ownedSeq = (r: OutboxRecord): number | undefined => r.heldSeq !== undefined ? (r.heldSeq > 0 ? r.heldSeq : undefined) : r.lseq > 0 ? r.lseq : undefined;
 /** The outbox's totals: `bytes`, what its records hold now; `charged`, what they may come to hold, each at its
  * largest (accepted with the largest seq there is: chargeOf), the sum the bound is kept on, so accepting never
- * takes `bytes` past it (daybreak2's LIMIT-855-1); `full`: when a scan last stopped at a bound, until one goes on
+ * takes `bytes` past it (the hardening review's LIMIT-855-1); `full`: when a scan last stopped at a bound, until one goes on
  * (shown: status()). */
 type Totals = { count: number; bytes: number; charged: number; full?: { at: number; count: number; bytes: number } };
 const NONE: Totals = { count: 0, bytes: 0, charged: 0 };
@@ -151,7 +151,7 @@ export function wireOf(o: Op, dseq: number): WireOp | null {
 export async function switchTo(w: Workspace, ns: string): Promise<Lease> {
   return (await switchToIf(w, ns))!;
 }
-/** switchTo, and with `expect` only as a compare-and-set (step 5, astra3's CORR-PR130-1): if this browser's lifecycle is
+/** switchTo, and with `expect` only as a compare-and-set (step 5, the correctness review's CORR-PR130-1): if this browser's lifecycle is
  * still the one the action saw, in the same transaction; otherwise nothing is written and null is returned (a late
  * enable never replaces a newer lifecycle).  EXACT-ONLY: refused (OldSyncError, nothing written) where this browser
  * holds sync state from a build before the cutover (sync-old.ts), read afresh; the lease written with this build's
@@ -251,7 +251,7 @@ export class Outbox {
 
   /** The watermark, the next dseq, and the outbox's totals, with `full` when a scan last stopped at a bound (and
    * nothing has gone on since): what the foot and the Sync panel show ("too many changes waiting to sync", §5),
-   * so a full outbox is never a silent stall (@sagebrush's (3)).  Readable under any lease. */
+   * so a full outbox is never a silent stall (the coordinator's (3)).  Readable under any lease. */
   async status(): Promise<{ scanned: number | undefined; nextDseq: number } & Totals> {
     return inTx(this.w.ws, "meta", "readonly", async (tx) => {
       const meta = tx.objectStore("meta");
@@ -262,7 +262,7 @@ export class Outbox {
     });
   }
 
-  /** One scan page, in ONE transaction (@sagebrush's (1)): the lease checked; records made for the ops past the
+  /** One scan page, in ONE transaction (the coordinator's (1)): the lease checked; records made for the ops past the
    * watermark, with the next dseqs; the watermark advanced past every op looked at (made or not sent); the
    * next dseq and the totals written; the bounds kept.  A crash at any point of it leaves all of it or none.
    * `full`: it stopped at a bound (said in status() until a page goes on); `more`: ops may remain. */
@@ -279,7 +279,7 @@ export class Outbox {
       cut(1);
       if (scanned === undefined) throw new Error(`sync: ${this.ns} has no scan watermark yet (begin)`);
       // (a committed journal still draining: the scanner waits, so the journal's records come before any made for ops
-      // after W1 (C3, astra's (b)))
+      // after W1 (C3, the correctness review's (b)))
       if ((await req(meta.get(JOURNAL(this.ns)))) !== undefined) return { made: 0, full: false, more: false };
       let dseq = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
       cut(2);
@@ -379,10 +379,10 @@ export class Outbox {
         at = o.seq!;
       }
       // (then, once this page has read every op logged (caught up, in this transaction), held identities'
-      // successors whose records were decided: each the identity's current state, while there is room (C2, astra's
+      // successors whose records were decided: each the identity's current state, while there is room (C2, the correctness review's
       // schedules 1, 2 and 5).  Only then: every op before it, of the identity and of the folders it is in (a
       // mkdir, a rename, a move, a removal), already has its record, so the successor comes after all of them,
-      // with the state and place they left (astra's CORR-E5C-1).  One in Trash (itself, or a folder it is in)
+      // with the state and place they left (the correctness review's CORR-E5C-1).  One in Trash (itself, or a folder it is in)
       // waits there: a write would bring it back, and its removal stands (no resurrection, CORR-E5C-2); it goes
       // once restored, or ends as gone if it is deleted for good)
       const succKey = key(this.ns, "successors");
@@ -465,7 +465,7 @@ export class Outbox {
       if (!jp) return { made: 0, full: false, more: false };
       const posKey = JOURNAL(this.ns) + ":at";
       // (the position is the journal's own: one recorded for another generation (an earlier journal a rebuild
-      // replaced) never applies, astra's CORR-PR65-IMPL-1; the installer also clears it with the switch)
+      // replaced) never applies, the correctness review's CORR-PR65-IMPL-1; the installer also clears it with the switch)
       const fresh = { jp, round: 0, key: "", progress: false, gone: false };
       const saved = (await req(meta.get(posKey))) as typeof fresh | undefined;
       const pos = saved && saved.jp === jp ? saved : fresh;

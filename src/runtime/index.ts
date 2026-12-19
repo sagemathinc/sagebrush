@@ -30,6 +30,7 @@ import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { admitHeap } from "./heap";
 import { decodeSource, sourceCoding } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
@@ -251,23 +252,12 @@ export function kwDone(names: any[], f?: any): void {
     // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
     // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
     const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
-    // (the key object itself kept beside its name, names.$keys, for a callee's **kwargs dict, which holds it as
-    // CPython's does: f(**{np.str_('a'): 1}) gives back that np.str_)
-    if (kt !== null && !strKeyOwn(kt)) {
-      names[i] = k.$v;
-      ((names as any).$keys ??= [])[i] = k;
-    } else raise(T.TypeError, "keywords must be strings");
+    if (kt === null) raise(T.TypeError, "keywords must be strings");
+    // (a str subclass is a keyword, matched by its str, and kept as it was for a **kwargs dict ($keys), as CPython's
+    // call passes the mapping's own key objects)
+    ((names as any).$keys ??= [])[i] = k;
+    names[i] = k.$v;
   }
-}
-
-// (whether a str subclass defines __hash__ or __eq__ of its own, in a class of its MRO before str)
-function strKeyOwn(t: any): boolean {
-  for (const c of t.$mro) {
-    if (c === T.str) return false;
-    if (c.$hidden) continue; // (a str subclass's layout proxy, not in its __mro__, carries str's own)
-    if (c.$dict.has("__hash__") || c.$dict.has("__eq__")) return true;
-  }
-  return false;
 }
 
 // A lone *iterable argument, made the call's positional arguments when the call is made (after its keywords), as
@@ -277,6 +267,10 @@ export function starArgs(x: any, f: any): any[] {
     raise(T.TypeError, `${funcStr(f)} argument after * must be an iterable, not ${typeName(x)}`);
   }
   return O.toArray(x);
+}
+// The call's check of the merged keywords' names (see kwMerge).
+export function kwCheck(names: string[]): void {
+  if ((names as any).$nonString === true) raise(T.TypeError, "keywords must be strings");
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {

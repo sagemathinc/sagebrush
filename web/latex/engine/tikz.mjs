@@ -57,6 +57,13 @@ function lex(src) {
   while (i < n) {
     const c = src[i];
     if (c === "%") { while (i < n && src[i] !== "\n") i++; continue; }
+    // (a blank line, an end of line then a line of only spaces or tabs, is TeX's \par: Codex on #18562, a blank line in
+    //  an unbraced \foreach body stops TeX as a written \par does)
+    if (c === "\n") {
+      let j = i + 1;
+      while (j < n && (src[j] === " " || src[j] === "\t" || src[j] === "\r")) j++;
+      if (src[j] === "\n") { out.push({ t: "cs", v: "par" }); i = j; continue; }
+    }
     if (/\s/.test(c)) { i++; continue; }
     if (c === "\\") {
       const m = /^\\([A-Za-z@]+|.)/.exec(src.slice(i, i + 64));
@@ -204,12 +211,16 @@ function parseCss(css) {
 
 // arrow tips TikZ names: ">" (to), "<", "|", ">>", "Stealth", "Latex", "to", "latex", "stealth"
 const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to2", "<<": "to2", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "latex" };
+// (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,
+//  and |, the default > and >> once arrows.meta is loaded, which the preview takes it to be), never the legacy ones (to,
+//  stealth, latex). > and >> are the default tip (>=), single or doubled, read when the path is drawn, as TikZ reads it)
+const LEGACY_TIPS = new Set(["to", "stealth", "latex"]);
+// an arrow spec "a-b": its tips' names, each "" or one of TIPS, or null when it isn't one
 function arrowSpec(o) {
   const m = /^([^-]*?)-([^-]*)$/.exec(o.replace(/\{([A-Za-z]+)(\[[^\]]*\])?\}/g, "$1"));
   if (!m) return null;
-  const tip = (t, end) => (t === "" ? null : Object.hasOwn(TIPS, t) ? TIPS[t] : fail("an arrow tip the preview doesn't draw: " + t));
   if (!(m[1] === "" || Object.hasOwn(TIPS, m[1])) || !(m[2] === "" || Object.hasOwn(TIPS, m[2]))) return null;
-  return { start: tip(m[1], 0), end: tip(m[2], 1) };
+  return { start: m[1], end: m[2] };
 }
 
 // ------------------------------------------------------------------ affine transforms [a b c d e f]: (x,y) -> (ax+cy+e, bx+dy+f)
@@ -310,7 +321,7 @@ class Picture {
       if (Object.hasOwn(PLACES, key)) { this.place(st, key, null); return; }
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
       const a = arrowSpec(key);
-      if (a) { st.arrows = { start: a.start && (a.start === "to" ? st.defaultTip : a.start), end: a.end && (a.end === "to" ? st.defaultTip : a.end) }; return; }
+      if (a) { st.arrows = this.arrows(a); return; }
       const c = colorRgb(key, this.R.colors);
       if (c) { st.color = c; return; }
       fail("an option the preview doesn't draw: " + key);
@@ -375,8 +386,8 @@ class Picture {
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
       case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(dim(PT_PER_CM)); st.step = [v, v]; } return; }
-      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; return; }
-      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = a; return; }
+      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultName = t; return; }
+      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = this.arrows(a); return; }
       default:
         fail("an option the preview doesn't draw: " + key);
     }
@@ -523,7 +534,13 @@ class Picture {
     i++;
     let body, next;
     if (toks[i]?.t === "g") { body = toks[i].v; next = i + 1; }
-    else { const end = bodyEnd(toks, i, hi); body = srcOf(toks.slice(i, end + 1)); next = end + 1; }
+    else {
+      const end = bodyEnd(toks, i, hi);
+      // (an unbraced body is \pgffor@next's argument, which can't hold a paragraph: TeX stops at a \par or a blank line in
+      //  it, "Paragraph ended before \pgffor@next was complete" (Codex on #18562); in braces it may)
+      for (let k = i; k <= end; k++) if (toks[k].t === "cs" && toks[k].v === "par") fail("a paragraph (\\par or a blank line) inside an unbraced \\foreach body, which TeX stops at: put the body in braces");
+      body = srcOf(toks.slice(i, end + 1)); next = end + 1;
+    }
     const res = vars.map((v) => new RegExp("\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
     const varBytes = vars.map((v) => utf8Len("\\" + v));
     for (const item of list) {
@@ -564,7 +581,10 @@ class Picture {
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
     let i = 0;
-    while (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; }
+    // (the path's option groups, with any \par between them: skipped, as TikZ does, Codex on #18562)
+    for (;;) {
+      if (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; } else if (toks[i]?.t === "cs" && toks[i].v === "par") i++; else break;
+    }
     const segs = [];         // [["M", p], ["L", p], ["C", c1, c2, p], ["Z"]] in user space
     let cur = null, ref = null, start = null, lastSeg = null, curNode = null;
     // (vnode: the segment whose end is a node's name, (A), to that node: its line is cut at the node's border;
@@ -663,6 +683,9 @@ class Picture {
     };
     while (i < toks.length) {
       const tk = toks[i];
+      // (\par, a blank line, where the path reads its next operation: skipped, as TikZ's own parser does (#18035).
+      //  Not inside an operation: after -- or controls TeX wants the point, and the preview names the path unread)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       const c = coordAt(i);
       if (c) { move(c[0], c[3]); settle(c[0], c[2]); i = c[1]; continue; }
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
@@ -1015,16 +1038,31 @@ class Picture {
     }
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
-    if (st.doDraw) for (const [tip, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
-      if (!tip || !at) continue;
+    if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
+      const [tip, wide, size] = this.tipOf(name, st);
+      if (!tip || !wide || !at) continue;
       const E = apply(m, at[0]), B = apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
       if (!(len > 0)) continue;
-      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(tip, st.lw);
+      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(size, st.lw);
       for (const sgn of [1, -1]) { const q = [E[0] - ux * back - sgn * uy * (hw + st.lw / 2), E[1] - uy * back + sgn * ux * (hw + st.lw / 2)]; bx = [Math.min(bx[0], q[0]), Math.min(bx[1], q[1]), Math.max(bx[2], q[0]), Math.max(bx[3], q[1])]; }
     }
     // (a fixed box takes nothing more; the path is painted only if drawn or filled)
     if (!st.bb?.frozen) this.addBox(bx);
     if (st.doDraw || st.doFill) this.paths.push({ d, st });
+  }
+  // an arrow spec's tips, kept by name until the path is drawn (the default tip, >=, is the path's last one, Codex on
+  //  #18630): its {start, end}, each a name or ""
+  arrows(a) { return { start: a.start || null, end: a.end || null }; }
+  // a tip's name at draw time: [the shape painted, whether it widens the box, the shape whose size the box takes]. > and <
+  //  are the default tip (>=, "to" unless set); >> and << it doubled: painted as two heads (to2, as before, Codex on
+  //  #18630), the box as wide as the default tip
+  tipOf(name, st) {
+    if (!name) return [null, false, null];
+    // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
+    const def = st.defaultName;
+    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true, "to"] : this.tipOf(def, { ...st, defaultName: null });
+    if (name === ">>" || name === "<<") { const [, wide, size] = this.tipOf(">", st); return ["to2", wide, size]; }
+    return [TIPS[name], !LEGACY_TIPS.has(name), TIPS[name]];
   }
   marker(tip, color, lw) {
     const key = tip + "|" + color + "|" + fmtNum(lw);
@@ -1050,8 +1088,9 @@ class Picture {
         if (st.dash) a += ' stroke-dasharray="' + st.dash.map((v) => fmtNum(v === "lw" ? Math.max(st.lw, 0.01) : v)).join(" ") + '"';
         if (st.cap) a += ' stroke-linecap="' + st.cap + '"';
         if (st.join) a += ' stroke-linejoin="' + st.join + '"';
-        if (st.arrows.end) a += ' marker-end="url(#' + this.marker(st.arrows.end, stroke, st.lw) + ')"';
-        if (st.arrows.start) a += ' marker-start="url(#' + this.marker(st.arrows.start, stroke, st.lw) + ')"';
+        const endTip = this.tipOf(st.arrows.end, st)[0], startTip = this.tipOf(st.arrows.start, st)[0];
+        if (endTip) a += ' marker-end="url(#' + this.marker(endTip, stroke, st.lw) + ')"';
+        if (startTip) a += ' marker-start="url(#' + this.marker(startTip, stroke, st.lw) + ')"';
       }
       const dop = st.dop ?? st.op, fop = st.fop ?? st.op;
       if (dop < 1 && st.doDraw) a += ' stroke-opacity="' + fmtNum(dop) + '"';
