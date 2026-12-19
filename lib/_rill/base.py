@@ -1858,6 +1858,7 @@ signif_ = _lazy("mathfn", "signif")
 isTRUE_ = _lazy("equal", "isTRUE")
 isFALSE_ = _lazy("equal", "isFALSE")
 all_equal_ = _lazy("equal", "all.equal")
+identical_ = _lazy("equal", "identical")
 ls_ = _lazy("workspace", "ls")
 rm_ = _lazy("workspace", "rm")
 exists_ = _lazy("workspace", "exists")
@@ -2125,6 +2126,8 @@ FORMALS["Re"] = Primitive("z")
 FORMALS["isTRUE"] = Closure("x", required=("x",))
 FORMALS["isFALSE"] = Closure("x", required=("x",))
 FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
+FORMALS["identical"] = Closure("x", "y", "num.eq", "single.NA", "attrib.as.set", "ignore.bytecode", "ignore.environment",
+                               "ignore.srcref", "extptr.as.ref", required=("x", "y"))
 FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
 FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
 FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
@@ -2209,6 +2212,7 @@ BUILTINS["Re"] = Re_
 BUILTINS["isTRUE"] = isTRUE_
 BUILTINS["isFALSE"] = isFALSE_
 BUILTINS["all.equal"] = all_equal_
+BUILTINS["identical"] = identical_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
