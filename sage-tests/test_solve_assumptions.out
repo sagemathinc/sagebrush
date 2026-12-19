@@ -55,12 +55,12 @@ intparam54 [x == pi*a]
 intparam55 []
 intparam56 [x == -sqrt(a^2 + 1), x == sqrt(a^2 + 1)]
 intparam57 []
-coef58 NameError
-coef59 NameError
+coef58 [x == 0, x == r1 if arg(a) == 0]
+coef59 [x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1 if arg(a) == 0]
 coef60 NotImplementedError
 coef61 NotImplementedError
-coefreal62 NameError
-coefreal63 NameError
+coefreal62 [x == 0, x == r1 if arg(a) == 0 and imag_part(r1) == 0]
+coefreal63 [x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(-1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1 if arg(a) == 0]
 coefreal64 [x == 0, x == r1 if sin(a) == 0 and imag_part(r1) == 0]
 coord65 []
 coord66 []
@@ -116,8 +116,8 @@ rfour115 [x == a^2 if -1/2*pi < arg(a) <= 1/2*pi]
 rfour116 [x == (1/a)]
 rfour117 [x == 2^(1/a) if (2^(1/a))^a == 2, 0 == x^a - 2]
 rfour118 [x == 1, 0 == x^a - 1]
-rfour119 NameError
-rfour120 NameError
+rfour119 [x == 0, x == r1 if arg(a) == 0]
+rfour120 [x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1 if arg(a) == 0]
 rfour121 NotImplementedError
 rfour122 NotImplementedError
 rfour123 [x == 0, x == r1 if real_part(a) == 0]
@@ -129,8 +129,8 @@ rfour128 [x == pi*z18, x == r1 if arg(-a + b) == 0]
 rfour129 [x == 0, x == r1 if arg(-a + b) == 0]
 rfour130 [{x: 0}, {x: r1} if arg(-a + b) == 0]
 rfour131 [0 == e^(2*x) + e^x]
-rfour132 NameError
-rfour133 NameError
+rfour132 [x == 0, x == r1 if arg(a) == 0 and imag_part(r1) == 0]
+rfour133 [x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(-1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1 if arg(a) == 0]
 rfour134 [x == 0, x == r1 if sin(a) == 0 and imag_part(r1) == 0]
 rfour135 [x == pi*z20]
 rfour136 [x == a if imag_part(a) == 0]
