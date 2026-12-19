@@ -4,14 +4,49 @@
   "owner": "number fields",
   "reason": "a maximal order's probable prime is proven by Miller's test to Bach's bound under ERH below 2^128; above it there is no fast enough primality proof yet (2^521 - 1 takes 150 s under CPython), so the assumption stays and proof=True refuses, saying which prime"
  },
- "lib/_erh.py :: unproven :: if m and int(m.group(1)) < MILLER_DISCHARGE_LIMIT and miller_proves_prime(int(m.group(1))): #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a maximal order's probable prime is proven by Miller's test to Bach's bound under ERH below 2^128; above it there is no fast enough primality proof yet (2^521 - 1 takes 150 s under CPython), so the assumption stays and proof=True refuses, saying which prime"
- },
- "lib/_erh.py :: unproven :: proves, GRH itself and a probable prime below MILLER_DISCHARGE_LIMIT that #0": {
+ "lib/_erh.py :: miller_proves_prime :: the one the primality proofs and maximal orders share, within the session's #0": {
   "class": "none",
-  "owner": "number fields",
-  "reason": "the docstring of unproven, which names the limit"
+  "owner": "number theory",
+  "reason": "Primality documentation (miller_proves_prime's docstring names the work allowance), not a site"
+ },
+ "lib/_erh.py :: unproven :: allowance here would spend the limit twice.)\"\"\" #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
+ },
+ "lib/_erh.py :: unproven :: bound proves prime (miller_proves_prime). (Under a finite limit the #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
+ },
+ "lib/_erh.py :: unproven :: discharge = _limits.finalize()[\"poly.work\"] == float(\"inf\") #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
+ },
+ "lib/_erh.py :: unproven :: engine's own proof within it, a maximal order's, is the answer: a fresh #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
+ },
+ "lib/_erh.py :: unproven :: if discharge and m and int(m.group(1)) < MILLER_DISCHARGE_LIMIT and miller_proves_prime(int(m.group(1))): #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
+ },
+ "lib/_erh.py :: unproven :: import _limits #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
+ },
+ "lib/_erh.py :: unproven :: probable prime below MILLER_DISCHARGE_LIMIT that Miller's test to Bach's #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
+ },
+ "lib/_erh.py :: unproven :: proves, GRH itself and, with no finite work limit in the session, a #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "unproven() discharges a probable prime only with no finite poly.work limit (the engine's own budgeted proof is the answer under one); reads the limit, caps nothing"
  }
 }

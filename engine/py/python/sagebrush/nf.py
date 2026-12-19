@@ -49,7 +49,9 @@ def nf_data(f):
     """The maximal order of Q[x]/(f): dict with degree, r1, r2, disc,
     index [O_K : Z[x]], basis (rows over the power basis) and den (the
     basis is rows/den), w (the number of roots of unity) and w_proven
-    (whether w is proven, else a lower bound)."""
+    (whether w is proven, else a lower bound). Miller's test under GRH
+    proves large discriminant factors. assumes lists those left unproven
+    by work or memory limits. poly.work is unlimited by default."""
     r = call("nf_data", f=_ints(f))
     r["disc"] = int(r["disc"])
     r["index"] = int(r["index"])
@@ -78,7 +80,7 @@ def bnf(f):
     by placing h* R* below twice a proven lower bound for h R (Belabas and
     Friedman). An uncertified result also assumes the stopping estimate.
     Even when certified, assumes can additionally record incomplete roots
-    of unity and probable-prime assumptions in the maximal order."""
+    of unity and any unproven factors reported by nf_data."""
     r = call("bnf", f=_ints(f))
     r["h"] = int(r["h"])
     r["disc"] = int(r["disc"])
@@ -87,10 +89,11 @@ def bnf(f):
 
 
 def bnf_certify(f, norm_max=None, index_max=None):
-    """Class group and regulator of Q[x]/(f) proven without GRH (the
-    independent certificate selected by proof=True, unconditional=True
-    in Sage mode, see lib/_erh.py and engine/classgroup/src/nf/proof.rs).
-    The caller must separately check the maximal order for probable primes.
+    """Class group and regulator of Q[x]/(f) by the independent certificate
+    selected by proof=True, unconditional=True in Sage mode (see
+    lib/_erh.py and engine/classgroup/src/nf/proof.rs). The maximal order
+    still uses Miller's test under GRH and the certificate refuses if work
+    or memory limits leave a required prime unproven.
     Returns a dict with h, cyc, regulator, w, r1, r2, disc and what the proof used
     (norm_bound and norm_bound_kind, Minkowski's or Zimmert's; fb_bound,
     primes_shown, reg_lower, index_bound, unit_primes, class_primes).
