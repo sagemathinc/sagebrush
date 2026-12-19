@@ -82,6 +82,51 @@ const LETTER = [614.295, 794.96999], A4 = [597.50787, 845.04684];
   check("\\geometry in the body: not the page's (geometry's is the preamble's)", near(late.textwidth, LETTER[0] - 2 * 30 * MM, 0.01), late);
 }
 
+// ---- the review's rows (TeX Live's output for each, the same in 2023 and 2025): the class's sides, the AMS classes'
+//  papers and sides, Booleans with values, a later option over an earlier, over-specified sides, scales, single
+//  values, text height against total height, the head, foot and marginal notes included, length forms, a global paper
+{
+  const rows = [
+    ["two-sided article, no geometry", "article", "twoside", "", 614.295, 794.96999, 345.0, 550.0, 35.0, 53.0],
+    ["one-sided book", "book", "oneside", "", 614.295, 794.96999, 345.0, 550.0, 62.0, 52.06749],
+    ["two-sided report", "report", "twoside", "", 614.295, 794.96999, 345.0, 550.0, 35.0, 53.0],
+    ["amsart two-sided under geometry: left alone", "amsart", "a4paper", "\\usepackage[left=2cm]{geometry}", 597.50787, 845.04684, 468.90071, 591.5302, -15.36449, 29.13666],
+    ["amsproc with geometry, no options", "amsproc", "", "\\usepackage{geometry}", 614.295, 794.96999, 430.00462, 556.47656, 1.44614, 23.12738],
+    ["amsart ignores a5paper", "amsart", "a5paper", "", 614.295, 794.96999, 360.0, 584.0, 54.8775, 44.215],
+    ["amsart ignores legalpaper", "amsart", "legalpaper", "", 614.295, 794.96999, 360.0, 584.0, 54.8775, 44.215],
+    ["landscape=true", "article", "", "\\usepackage[a4paper,landscape=true,margin=2cm]{geometry}", 845.04684, 597.50787, 731.23584, 483.69687, -15.36449, -15.36449],
+    ["pass=false", "article", "", "\\usepackage[pass=false,margin=2cm]{geometry}", 614.295, 794.96999, 500.484, 681.15898, -15.36449, -15.36449],
+    ["book with twoside=false", "book", "", "\\usepackage[twoside=false]{geometry}", 614.295, 794.96999, 430.00462, 556.47656, 19.8752, 23.12738],
+    ["a later \\geometry{margin} over an earlier left", "article", "", "\\usepackage[left=3cm]{geometry}\\geometry{margin=2cm}", 614.295, 794.96999, 500.484, 681.15898, -15.36449, -15.36449],
+    ["margin after left in one list", "article", "", "\\usepackage[left=3cm,margin=2cm]{geometry}", 614.295, 794.96999, 500.484, 681.15898, -15.36449, -15.36449],
+    ["margins over a textwidth also given", "article", "", "\\usepackage[margin=2cm,textwidth=12cm]{geometry}", 614.295, 794.96999, 500.484, 681.15898, -15.36449, -15.36449],
+    ["scale and one margin", "article", "", "\\usepackage[scale=0.8,left=1cm]{geometry}", 614.295, 794.96999, 491.43787, 635.97841, -43.81725, -8.67337],
+    ["vscale and top", "article", "", "\\usepackage[vscale=0.8,top=2cm]{geometry}", 614.295, 794.96999, 430.00462, 635.97841, 19.8752, -15.36449],
+    ["scale={h,v}", "article", "", "\\usepackage[scale={0.8,0.6}]{geometry}", 614.295, 794.96999, 491.43787, 476.98683, -10.84143, 54.92325],
+    ["papersize, one value for both", "article", "", "\\usepackage[papersize=15cm]{geometry}", 426.79134, 426.79134, 298.75262, 298.75262, -8.25064, -21.0545],
+    ["total, one value for both", "article", "", "\\usepackage[total=10cm]{geometry}", 614.295, 794.96999, 284.52756, 284.52756, 92.61372, 131.90698],
+    ["body, one value for both", "article", "", "\\usepackage[body=10cm]{geometry}", 614.295, 794.96999, 284.52756, 284.52756, 92.61372, 131.90698],
+    ["textheight the text's, the head outside it", "article", "", "\\usepackage[textheight=18cm,includehead]{geometry}", 614.295, 794.96999, 430.00462, 512.1496, 19.8752, 63.05817],
+    ["body={w,h} with includefoot", "article", "", "\\usepackage[body={12cm,18cm},includefoot]{geometry}", 614.295, 794.96999, 341.43306, 512.1496, 64.16098, 28.85815],
+    ["book's head and foot included", "book", "", "\\usepackage[margin=2cm,includeheadfoot]{geometry}", 614.295, 794.96999, 500.484, 625.79655, -15.36449, 14.703],
+    ["includeall: the marginal notes inside", "article", "", "\\usepackage[margin=2cm,includeall]{geometry}", 614.295, 794.96999, 424.484, 614.15898, -15.36449, 21.63551],
+    ["a unit in capitals", "article", "", "\\usepackage[margin=2CM]{geometry}", 614.295, 794.96999, 500.484, 681.15898, -15.36449, -15.36449],
+    ["a sign", "article", "", "\\usepackage[margin=+2cm]{geometry}", 614.295, 794.96999, 500.484, 681.15898, -15.36449, -15.36449],
+    ["ex at 12pt", "article", "12pt", "\\usepackage[margin=10ex]{geometry}", 614.295, 794.96999, 510.96156, 691.63655, -20.60327, -20.60327],
+    ["a class option geometry knows (a3paper)", "article", "a3paper", "\\usepackage{geometry}", 845.04684, 1195.01575, 591.5302, 836.50737, 54.48833, 71.13336],
+    ["ex at 11pt, includemp", "article", "11pt", "\\usepackage[margin=10ex,includemp]{geometry}", 614.295, 794.96999, 451.00362, 700.6786, -25.1243, -25.1243],
+    ["geometry's paper, the class's marginal notes", "report", "a4paper,twoside", "\\usepackage[includemp,paper=letterpaper]{geometry}", 614.295, 794.96999, 308.00462, 556.47656, 1.44614, 23.12738],
+  ];
+  for (const [what, cls, opt, pre, pw, ph, tw, th, osm, top] of rows) {
+    const p = page(pre, cls, opt);
+    check(`${what} (TeX: \\textwidth ${tw}pt, \\oddsidemargin ${osm}pt)`, tex(p, { pw, ph, tw, left: IN + osm, top: IN + top, th }), p);
+  }
+  // (a document's own \geometry, without the package, its own: TeX shows "Type: Euclidean")
+  const own = new Engine().update("\\documentclass{article}\\newcommand{\\geometry}[1]{Type: #1}\\begin{document}\\geometry{Euclidean}\\end{document}");
+  check("a document's own \\geometry, without the package: its own command", own.chunks.join("").includes("Type: Euclidean") && near(own.page.textwidth, 345), own.chunks.join("").slice(0, 300));
+  check("an option geometry doesn't know: paper=a4 (not a4paper) is no paper", near(page("\\usepackage[paper=a4]{geometry}").paper[0], 215.9), null);
+}
+
 // ---- the result: in the reply, null for beamer, and what the page's width is drawn from
 {
   check("beamer: no page (its slides are its own)", page("", "beamer") === null, null);
