@@ -48,6 +48,9 @@ PRELUDES = {"python": "_python_examples:PRELUDE"}
 # how a mode finds the object a name names, "module:function" (None: none),
 # for the entry's link to its source (source_url)
 SOURCES = {"python": "_python_docsearch:resolve"}
+# Generated constants have no code object. Link their public names to the
+# top-level assignments in the data file that the module re-exports.
+CONSTANT_SOURCES = {"python": {"scipy.constants": "scipy/constants/_data.py"}}
 REPO = "https://github.com/sagemathinc/sagebrush"
 
 # the public names of a mode, "module:function" returning them: each must have
@@ -355,6 +358,21 @@ def source_url(obj, ref):
     return "%s/blob/%s/%s#L%d-L%d" % (REPO, ref, rel, first, _span(lines, first))
 
 
+def _constant_sources(mode, ref):
+    urls = {}
+    for module, rel in CONSTANT_SOURCES.get(mode, {}).items():
+        lines = (_lib_text(rel) or "").split("\n")
+        for first, line in enumerate(lines, 1):
+            name, sep, value = line.partition(" = ")
+            if not sep or name.startswith("_") or not name.isidentifier():
+                continue
+            last = _span(lines, first)
+            if value == "{" and last < len(lines) and lines[last] == "}":
+                last += 1
+            urls[module + "." + name] = "%s/blob/%s/lib/%s#L%d-L%d" % (REPO, ref, rel, first, last)
+    return urls
+
+
 def _module(name, group):
     return name.rsplit(".", 1)[0] if "." in name else group
 
@@ -366,11 +384,12 @@ def index(mode, base=None):
     prelude = _prelude(mode)
     ref = source_ref()
     resolve = _call(SOURCES, mode) if ref else None
+    constants = _constant_sources(mode, ref) if ref else {}
     for group, e in load(mode, base):
         d = {k: e[k] for k in FIELDS if k in e}
         if "source" not in d and resolve is not None:
             try:
-                url = source_url(resolve(e["name"]), ref)
+                url = constants.get(e["name"]) or source_url(resolve(e["name"]), ref)
             except Exception:
                 url = None
             if url:
