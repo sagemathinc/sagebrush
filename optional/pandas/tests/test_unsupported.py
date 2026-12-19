@@ -5,6 +5,7 @@
 import builtins
 import io
 import math
+from decimal import Decimal
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -51,6 +52,10 @@ case("dt.format-year-0", lambda: pd.to_datetime("0000-01-01", format="%Y-%m-%d")
 case("c3.series-str-to_numpy-object", lambda: ss.to_numpy(dtype=object))
 case("c3.series-object-to_numpy", lambda: so.to_numpy())
 case("c3.series-object-values", lambda: so.values)
+# (a Decimal or complex NaN in an object column is missing in pandas, not in the subset's isna: a frame export with
+# na_value would keep it, so it is refused, as before)
+case("c3.frame-object-decimal-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([Decimal("NaN")], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
+case("c3.frame-object-complex-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([complex(float("nan"), 1)], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
 case("c3.frame-str-to_numpy", lambda: dfs.to_numpy())
 case("c3.frame-str-values", lambda: dfs.values)
 case("c3.frame-numeric-to_numpy-object", lambda: df.to_numpy(dtype=object))
@@ -808,3 +813,33 @@ for _fname, _first in _UP:
         _run, _after = _derived(_upcast(_first), _write)
         case("setting.upcast-%s.%s" % (_fname, _nname), _run)
         case("setting.upcast-%s.%s.state" % (_fname, _nname), _after)
+# A Series on a DatetimeIndex aligned on string labels in a date format Sagebrush doesn't parse ('2024-01',
+# '2024/01/01'): pandas parses them and finds the dates; Sagebrush refuses, never looks them up as strings (which
+# would set NaN silently, #18463 Codex round 2), and .loc[:] = keeps the target's values (the .state rows)
+_ALIGN_DT = lambda: pd.Series([10, 20], index=pd.DatetimeIndex(["2024-01-01", "2024-02-01"]))
+for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/01", "2024/02/01"])]:
+    def _aloc(_alabels=_alabels, _keep=None):
+        d = pd.Series([1., 2.], index=_alabels)
+        try:
+            d.loc[:] = _ALIGN_DT()
+        finally:
+            if _keep is not None:
+                _keep.append(d.tolist())
+        return d.tolist()
+
+    def _astate(_aloc=_aloc):
+        kept = []
+        try:
+            _aloc(_keep=kept)
+        except NotImplementedError:
+            pass
+        return kept
+
+    def _adf(_alabels=_alabels):
+        df = pd.DataFrame({"a": [1., 2.]}, index=_alabels)
+        df["b"] = _ALIGN_DT()
+        return df["b"].tolist()
+    case("align.dates-format-%s.loc" % _aname, _aloc)
+    case("align.dates-format-%s.loc.state" % _aname, _astate)
+    case("align.dates-format-%s.ctor" % _aname, lambda _alabels=_alabels: pd.Series(_ALIGN_DT(), index=_alabels).tolist())
+    case("align.dates-format-%s.column" % _aname, _adf)

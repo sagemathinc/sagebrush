@@ -537,7 +537,7 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    // (a str subclass's key as the call was given it, index.ts's kwDone)
+    // (a str subclass key from a ** mapping kept as it was: kwDone's $keys)
     if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else {
       // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
@@ -779,9 +779,26 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
   return o;
 }
 
-export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+function checkObjectInit(self: any, excess: boolean): null {
+  if (self === undefined) raise(T.TypeError, "descriptor '__init__' of 'object' object needs an argument");
+  if (excess) {
+    const cls = typeOf(self);
+    const init = dunderOf(lookupType(cls, "__init__"));
+    const nw = tpNew(cls);
+    // (as CPython's object_init: object's own name for an overridden __init__, else the class's)
+    if (init !== objectInit) noArgs(cls, T.object);
+    // (a builtin type object.__new__ refuses ($ctor null: CPython's has its own tp_new, or none, as
+    // string.templatelib.TemplateIter's) is not one whose tp_new is object_new)
+    if ((nw === undefined || nw === objectNew) && cls.$ctor !== null) noArgs(cls, cls);
+  }
   return null;
+}
+
+export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+  return checkObjectInit(self, args.length !== 0);
 }, "__init__");
+objectInit.$kw = (pos: any[], names: string[]) => checkObjectInit(pos[0], pos.length > 1 || names.length !== 0);
+objectInit.$kwPos = true;
 // (an abstract class, one whose own __abstractmethods__ is set and true (type's getset sets $abstract), is not
 // instantiated, as CPython's object_new: Py_TPFLAGS_IS_ABSTRACT; `excess`, arguments object_new refuses (its class's
 // __new__ not object's own, or its __init__ object's), refused first, as object_new's order)
@@ -1513,11 +1530,12 @@ function getattrMiss(o: any, name: string, S: any): any {
           S.val = d;
           return d;
         }
-      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner)) {
+      } else if ((cls as any).$slotted === true && d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true) {
         // A __slots__ member of the class (member_descriptor is a builtin type: its __get__ never changes): the
         // value is the instance's own property under the member's key. Cached only for an object with its
         // class's own layout, as above; a version bump (a class attribute set over the name) drops it, and an
-        // unset slot takes the slow path, for the AttributeError or __getattr__.
+        // unset slot takes the slow path, for the AttributeError or __getattr__. Never a read-only one (types.ts's
+        // cTypeMember): a site that reads and stores it shares this cache, and its store must raise.
         if (Object.getPrototypeOf(o) === instanceProto(cls)) {
           S.mc = cls;
           S.mv = cls.$ver;
@@ -1548,7 +1566,7 @@ function setattrMiss(o: any, name: string, v: any, S: any): void {
     }
     if ((cls as any).$slotted === true && !cls.$customSet && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
-      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && d.readOnly !== true && Object.getPrototypeOf(o) === instanceProto(cls)) {
         S.mc = cls;
         S.mv = cls.$ver;
         S.mk = d.key;
@@ -1982,6 +2000,9 @@ export class PyDict {
   // equal to a number (e.g. mpmath's mpf(1) == 1) finds its entry.
   $nidx: Map<number, any[]> | null = null;
   $hasNum = false;
+  // (the keys deleted since the dict was made, cleared or copied compactly:
+  // CPython's deleted entries, which dict.copy counts, ops.ts's dictCopy)
+  $dead = 0;
   // (what its iterators need, made by the first one, or by a Map shared
   // with something else: until then, no change to the dict counts anything)
   $it: DictMeta | null = null;
@@ -2413,6 +2434,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     d.$orig?.delete(p);
     if (d.$m.delete(p)) {
       d.$nidx = null;
+      d.$dead++;
       return true;
     }
     if (p === null || d.$buckets === null) return false;
@@ -2433,7 +2455,9 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     if (a !== undefined) {
       d.$orig?.delete(a);
       d.$nidx = null;
-      return d.$m.delete(a);
+      const gone = d.$m.delete(a);
+      if (gone) d.$dead++;
+      return gone;
     }
     return false;
   }
@@ -2442,6 +2466,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   const list = d.$buckets?.get(e.h);
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
+  d.$dead++;
   return d.$m.delete(e);
 }
 
@@ -2482,6 +2507,7 @@ export function dictClear(d: PyDict) {
   }
   d.$orig = null;
   d.$buckets = null;
+  d.$dead = 0;
 }
 
 // bytes and bytearray share a byte buffer; only bytearray's length changes.
