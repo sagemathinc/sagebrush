@@ -181,3 +181,49 @@ test("maximal order membership and matrix coercion into map domains and codomain
     "\n>> Inverse(g2)(Matrix(Q,2,2,[1,2,3,4]));\n   ^\n" +
     "Runtime error in map application: Element is not in the codomain of the map\n\n");
 });
+
+test("map rules and inverse rules return matrices and refuse maximal order images", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5 gives false for both order queries. Until order elements exist, refuse both.
+  // The inverse matrix follows from the same scalar conversion as the forward rule.
+  const src = [
+    "K<a> := QuadraticField(5); O := MaximalOrder(K);",
+    "j := map<Integers() -> O | n :-> K!n>;",
+    "Type(j(2)) eq Type(K!2);",
+    "IsUnit(j(2));",
+    "j(2);",
+    "j({});",
+    "k := map<O -> Integers() | x :-> 2, y :-> K!y>;",
+    "Inverse(k)(2);",
+    "F := GF(7);",
+    "M := Parent(Matrix(F,2,2,[1,0,0,1]));",
+    "f := map<Integers() -> M | n :-> n>;",
+    "f(3) eq f(10);",
+    "f(3);",
+    "Parent(f(3)) eq M;",
+    "Q := Rationals(); MQ := Parent(Matrix(Q,2,2,[1,2,3,4]));",
+    "e := map<Integers() -> MQ | n :-> n/2>; e(3);",
+    "g := map<M -> M | x :-> x, y :-> 3>; Inverse(g)(M!1);",
+    "Inverse(g)(Matrix(F,2,2,[1,0,0,1]));",
+    "c := map<Integers() -> M | n :-> Matrix(Integers(),2,2,[n,8,9,10])>;",
+    "c(11);",
+    "N := Parent(Matrix(Q,1,2,[1,2]));",
+    "d := map<Integers() -> N | n :-> n>;",
+    "d(3);",
+    "b := map<N -> M | n :-> Transpose(n), y :-> y>;",
+    "Inverse(b)(M!1);",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const order = "Runtime error in map application: a map into a maximal order is not supported \nyet\n\n";
+  const codomain = "Runtime error in map application: Element is not in the codomain of the map\n\n";
+  assert.equal(r.stdout,
+    "\n>> Type(j(2)) eq Type(K!2);\n   ^\n" + order +
+    "\n>> IsUnit(j(2));\n   ^\n" + order +
+    "\n>> j(2);\n   ^\n" + order +
+    "\n>> j({});\n   ^\n" + order +
+    "\n>> Inverse(k)(2);\n   ^\n" + order +
+    "true\n[3 0]\n[0 3]\ntrue\n[3/2   0]\n[  0 3/2]\n[3 0]\n[0 3]\n[3 0]\n[0 3]\n[4 1]\n[2 3]\n" +
+    "\n>> d(3);\n   ^\n" + codomain +
+    "\n>> Inverse(b)(M!1);\n   ^\n" + codomain);
+});

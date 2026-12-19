@@ -398,6 +398,11 @@
   "owner": "Magma compatibility/runtime memory",
   "reason": "cat into a finite field: the entries made (integers and other fields' elements going in) refused past the collection bound through _collect_refusal (the memory guard), before any is made"
  },
+ "lib/_magma.py :: _check_map_codomain :: raise MagmaError(\"a map into a maximal order is not supported yet\", where) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "Maps into maximal orders require order elements, which Magma mode does not support."
+ },
  "lib/_magma.py :: _check_map_domain :: raise MagmaError(\"application of a map on a maximal order is not supported yet\", where) #0": {
   "class": "coverage",
   "owner": "Magma compatibility",
