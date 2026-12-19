@@ -75,7 +75,7 @@ function resolve(path, spec) {
   return posix.normalize(spec.startsWith("/") ? posix.join("web", spec) : posix.join(posix.dirname(path), spec));
 }
 
-// The license fence's supported forms (William, Nov 8 2026; astra C1/C2, daybreak3 E1/E2).  Outside web/cloud/:
+// The license fence's supported forms (William, Nov 8 2026; the correctness review C1/C2, the hardening review E1/E2).  Outside web/cloud/:
 // - no import of a module in it (static, dynamic, require, type-only, re-export, HTML script), resolved;
 // - no `cloud` path segment in code: a string, template or regex in a .js/.ts file with its comments removed, any
 //   text of an .html file outside its comments (inline scripts and attributes), or the text of a package.json,

@@ -10,7 +10,7 @@
 //   node scripts/packages.mjs --check   fail if a package is malformed or the registry is out of date
 //
 // sagebrush.json:
-//   name       "@sagebrush/<its directory's name>"
+//   name       "the coordinator/<its directory's name>"
 //   version    "MAJOR.MINOR.PATCH"
 //   sagebrush  the Sagebrush versions it is for (a range, as npm's)
 //   modes      the modes it serves: "python", "sage", "matlab", "magma"
@@ -35,7 +35,7 @@ const safePath = (p) => typeof p === "string" && p !== "" && !p.startsWith("/") 
 
 // A package's files, by path in it.  A symbolic link anywhere is refused,
 // looked at before it is followed: it could pin a file outside the package,
-// lead out of it, or loop (daybreak2's HARD-40C-1).
+// lead out of it, or loop (the hardening review's HARD-40C-1).
 function walk(dir, bad, base = dir, out = []) {
   for (const f of readdirSync(dir).sort()) {
     const p = join(dir, f), st = lstatSync(p);

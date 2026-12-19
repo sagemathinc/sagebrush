@@ -83,7 +83,7 @@ const lazyGz = lazyNames.length ? gzipLib(lazyLib) : null;
 const families = Object.fromEntries(Object.keys(familyLibs).sort().map((k) => [k, [gzipLib(familyLibs[k]), Object.keys(familyLibs[k])]]));
 const famArg = Object.keys(families).length ? `, ${JSON.stringify(families)}` : "";
 const lazyArgs = lazyGz === null ? (famArg ? `, undefined, undefined${famArg}` : "") : `, ${JSON.stringify(lazyGz)}, ${JSON.stringify(lazyNames)}${famArg}`;
-// (the split, for the size marker's reason: daybreak2's P3a requirement)
+// (the split, for the size marker's reason: the hardening review's P3a requirement)
 const srcBytes = (files) => Object.values(files).reduce((n, t) => n + Buffer.byteLength(t, "utf8"), 0);
 console.log(`lib.gen.js: eager ${Object.keys(eagerLib).length} files, ${libGz.length} B base64; lazy ${lazyNames.length} files, ${lazyGz?.length ?? 0} B base64 (${srcBytes(lazyLib)} B of source), names list ${JSON.stringify(lazyNames).length} B`);
 for (const [k, [gz, names]] of Object.entries(families)) console.log(`lib.gen.js: family ${k}: ${names.length} files, ${gz.length} B base64 (${srcBytes(familyLibs[k])} B of source)`);

@@ -5,7 +5,7 @@
 //   node scripts/native-packages.mjs [--version V] --addon linux-x64-gnu=PATH [--addon linux-arm64-gnu=PATH ...]
 //                                    [--glibc 2.17] [--out DIR] [--wire] [--publish]
 //
-// For each addon: DIR/native-<platform>/ with package.json (@sagebrush/native-<platform>@V, os/cpu/libc so npm installs
+// For each addon: DIR/native-<platform>/ with package.json (the coordinator/native-<platform>@V, os/cpu/libc so npm installs
 // only the matching one), sagebrush.node (mode 0644), and the sagebrush package's LICENSE-MIT, LICENSE-APACHE and
 // THIRD-PARTY-NOTICES.txt (which covers the addon's crates, sagebrush-node's). Then packages/sagebrush/native-pins.json:
 // {<platform>: {sha256, glibc?, version}}, the hashes the launcher hands to the runtime's verified loader. Nothing is
