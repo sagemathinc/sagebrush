@@ -108,7 +108,7 @@ const loading = new Set<string>();
 let cacheChanged = false;
 let imports = new Set<string>(), roots = new Set<string>(), namespaceDirs: string[] = [];
 
-// THE IMPORT RULE (sec2's ruling on PR #15107). A file appearing or changing in
+// THE IMPORT RULE (the security review's ruling on PR #15107). A file appearing or changing in
 // the workspace must never make workspace code run by itself: only a run the
 // person started (Run, Run stale, Run all, an agent's explicit run) may.
 // - An AUTOMATIC run (any other trigger: a data or file change, an upstream

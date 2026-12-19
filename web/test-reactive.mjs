@@ -610,7 +610,7 @@ try {
   await set(["import goods\nfrom facade import Item as Product\nproduct = Product()", "from goods.factory import Item, revision", "print(revision, isinstance(product, Item))"]);
   await editFactory("/goods/factory.py", "from . import Item\nrevision = 2", "1 True", "2 True");
 
-  // ---- the import rule (sec2's ruling, round 6b; web/worker.ts): a file appearing or changing in the workspace never
+  // ---- the import rule (the security review's ruling, round 6b; web/worker.ts): a file appearing or changing in the workspace never
   // runs workspace code by itself. An automatic run (a data change's) may run a workspace module file only if a run the
   // person started loaded that very (name, path, sha256); else ImportError before any of it runs, and the cell stale.
   // Every payload prints PAYLOAD and writes a marker file: both must stay absent.
