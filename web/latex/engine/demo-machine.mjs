@@ -192,8 +192,22 @@ export class Machine extends CoreMachine {
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   // (a conditional in the document's body on a name the preview gives no meaning to (\ifdefined\item, \ifx\pdfoutput
-  //  \undefined): LaTeX may take the other branch, so from here on an \end is not compared either (#19368's review))
-  condUnsure() { if (this.inBody && !this.getS("sb:envoff")) this.setS("sb:envoff", 1, true); }
+  //  \undefined): LaTeX may take the other branch. Inside it, no \end is compared; at its \fi, if the branch taken left
+  //  the environments open other than it found them, or the branch skipped has \begin's and \end's that don't pair, no
+  //  \end is compared from there on. One that leaves them as they were (\ifdefined\showsolutions Answer.\fi, or a whole
+  //  environment in a branch) changes nothing after it (#19368's review). unsureAt: the depth of the outermost such
+  //  conditional while it is open; unsureEnv, the environments open at its start; unsureSkip, the skipped \begin's less
+  //  \end's)
+  envDepth() { let n = 0; for (const g of this.groups) if (g.kind === "env") n++; return n; }
+  condUnsure() { if (this.inBody && this.unsureAt === undefined) { this.unsureAt = this.conds.length; this.unsureEnv = this.envDepth(); this.unsureSkip = 0; } }
+  condPopped() {
+    if (this.unsureAt === undefined || this.conds.length > this.unsureAt) return;
+    if (this.envDepth() !== this.unsureEnv || this.unsureSkip !== 0) this.envUnsure();
+    this.unsureAt = undefined;
+  }
+  inUnsure() { return this.unsureAt !== undefined && this.conds.length > this.unsureAt; }
+  envUnsure() { if (!this.getS("sb:envoff")) this.setS("sb:envoff", 1, true); }
+  skipSaw(t) { if (this.inUnsure()) { const n = this.intern.name(t); if (n === "begin") this.unsureSkip++; else if (n === "end") this.unsureSkip--; } }
   // (an environment's group closed by a brace, or a brace group by an \end: the preview's groups no longer follow
   //  LaTeX's (a verbatim argument it reads as code, \jverb{\begin{frame}}; beamer's \only<1>{\begin{x}}), so from here
   //  on an \end is not compared with the open environment (#19368): kept in the state, so a checkpoint carries it)
@@ -213,7 +227,7 @@ export class Machine extends CoreMachine {
   //  unless a line at or after it is marked, so the highest line marked is that of the highest offset counted. Not the
   //  outer reader's place: after the main file read itself, that is behind lines already marked (the correctness review POS-A4-1))
   restore(ck, files, delta = 0) {
-    super.restore(ck, files, delta); this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
+    super.restore(ck, files, delta); this.unsureAt = undefined; this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
     this.akH = this.srcSeen.get(this.mainPath); this.rt = 0; this.dd = 0;
     const seen = this.srcSeen.get(this.mainPath), text = files.get(this.mainPath);
     this.posFrontier = seen === undefined || typeof text !== "string" ? -1 : seen <= 0 ? 0 : text.lastIndexOf("\n", seen - 1) + 1;
@@ -484,7 +498,7 @@ export class Machine extends CoreMachine {
       //  \begingroup or brace group)
       const open = (g) => g?.kind === "env" && g.env !== "document";
       const say = (g, end) => this.mark({ k: "err", code: "envend", name: g.raw ?? g.env, text: end, ...(g.bm ? { bm: g.bm } : {}) });
-      if (this.getS("sb:envoff")) { /* (the groups no longer LaTeX's: nothing compared) */ }
+      if (this.getS("sb:envoff") || this.inUnsure()) { /* (the groups no longer LaTeX's, or a branch LaTeX may not take: nothing compared) */ }
       else if (env === "document") { for (let i = this.groups.length - 1; i >= 0 && this.groups[i].env !== "document"; i--) if (open(this.groups[i])) say(this.groups[i], "document"); }
       else if (this.getS("m:end" + env) === undefined) { const g = this.groups[this.groups.length - 1]; if (open(g) && (g.raw ?? g.env) !== raw) say(g, raw); }
       this.pushArg(env);

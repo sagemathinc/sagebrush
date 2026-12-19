@@ -535,10 +535,11 @@ export class Machine {
       const t = this.nextRaw();
       if (t === null) { this.d("E-INCOMPLETE-IF"); return "eof"; }
       if (!isCs(t)) continue;
+      this.skipSaw?.(t);
       const m = this.mean(t);
       if (!m || m.type !== "xprim") continue;
       if (m.cond) { depth++; continue; }
-      if (m.name === "fi") { if (depth === 0) { this.conds.pop(); return "fi"; } depth--; continue; }
+      if (m.name === "fi") { if (depth === 0) { this.conds.pop(); this.condPopped?.(); return "fi"; } depth--; continue; }
       if (depth === 0 && m.name === "else" && stopAtElse) return "else";
       if (depth === 0 && m.name === "or" && orCount !== undefined) { if (--orCount.n === 0) return "or"; }
     }
@@ -784,7 +785,7 @@ export class Machine {
     });
     P.xprim("else", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-ELSE"); return; } this.skipBranch(false); });
     P.xprim("or", function () { const top = this.conds[this.conds.length - 1]; if (!top) { this.d("E-EXTRA-OR"); return; } this.skipBranch(false); });
-    P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); });
+    P.xprim("fi", function () { if (!this.conds.length) { this.d("E-EXTRA-FI"); return; } this.conds.pop(); this.condPopped?.(); });
     // --- unexpandable
     P.prim("relax", function () {});
     P.prim("par", function (t) { this.emit(t); });

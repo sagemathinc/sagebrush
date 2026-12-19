@@ -197,6 +197,12 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     ["\\begin{itemize}\\item a\\ifdefined\\item\\end{itemize}\\fi", "", "\\ifdefined on a name LaTeX defines: not compared after it"],
     ["\\begin{itemize}\\item a\\ifx\\pdfoutput\\undefined\\else\\end{itemize}\\fi", "", "\\ifx on such a name: not compared after it"],
   ]) { const r = ended(said(body, pre)); check(eq(r, []), what, r); }
+  // (round 2: such a conditional that neither begins nor ends an environment changes nothing after it)
+  for (const [cond, what] of [["\\ifdefined\\showsolutions Answer: 42.\\fi", "\\ifdefined"], ["\\ifx\\showsolutions\\undefined\\else Answer.\\fi", "\\ifx"],
+    ["\\ifcsname showsolutions\\endcsname Answer.\\fi", "\\ifcsname"], ["\\ifdefined\\showsolutions \\begin{center}A\\end{center}\\fi", "a whole environment in the branch"]]) {
+    const r = ended(said(cond + "\n\\section{Exercises}\n\\begin{itemize}\n\\item A\n\\end{enumerate}"));
+    check(eq(r.map((p) => [p[0], p[2].split(":")[0]]), [[7, "\\begin{itemize} on line 5 ended by \\end{enumerate}"]]), `after a finished ${what} conditional that leaves the environments as they were: a later mismatch still said`, r);
+  }
   const eqx = said("\\begin{equation}x=1\\end{equationx}");
   check(eq(ended(eqx).map((p) => p[2]), ["\\begin{equation} on line 3 ended by \\end{equationx}: LaTeX stops here (\\end{equation} expected)"]), "in an equation (the walk draws it from its source): said", eqx);
   const pic = said("\\begin{itemize}\\item a\\begin{picture}(1,1)");
