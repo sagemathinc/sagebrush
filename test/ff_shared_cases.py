@@ -13,7 +13,7 @@ def t(label, f):
         print(label, type(e).__name__, str(e).split(" (subfields")[0])
 
 
-# astra CORR-FFSHARED-1: the cached image of GF(4)'s generator is
+# the correctness review CORR-FFSHARED-1: the cached image of GF(4)'s generator is
 # parent-neutral, made an element of each target on use
 F, U, V = s.GF(4, "a"), s.GF(16, "b"), s.GF(16, "c")
 sub.IMAGES.clear()
@@ -77,7 +77,7 @@ t("common field past 2^20", lambda: Z11.gen() + Z10.gen())
 t("embedding past 2^20", lambda: Z21(Z3.gen()))
 t("GF(2^21) itself", lambda: Z21.order())
 
-# subfields: one shared admission before anything is made (daybreak2
+# subfields: one shared admission before anything is made (the hardening review
 # LIMIT-PR53-1): the parent's size first (prime degree too), then the
 # degrees, then the aggregate work; a refusal leaves every cache as it was
 made = [0]

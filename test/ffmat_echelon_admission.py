@@ -472,7 +472,7 @@ def case_mem_W():
             base = sys._sagebrush_heap_used()
         pk = measure(lambda: FM._engine_echelon(rows, F, c, p, True))
         m = pk.value[0]
-        del pk.value  # (only the rows stay alive: astra2's note)
+        del pk.value  # (only the rows stay alive: the correctness review's note)
         if PYJS:
             held = sys._sagebrush_heap_used()
             del m
