@@ -362,3 +362,55 @@ None
 ([], 'object', [])
 == float-numbers-none-inner-axis0
 ([], 'object', (2, 0))
+== missing-float32-nans
+([], 'object', (0, 2))
+== missing-float32-nans-axis0
+([], 'object', (2, 0))
+== missing-float64-nan-objects
+([], 'object', (0, 2))
+== missing-float64-nan-objects-axis0
+([], 'object', (2, 0))
+== missing-three-way-none-nan
+(['None'], 'object', [[10.0, 20.0, 30.0]])
+== missing-three-way-none-nan-axis0
+(['None'], 'object', [[10.0], [20.0], [30.0]])
+== missing-three-way-none-nan-sort
+(['None'], 'object', [[10.0, 20.0, 30.0]])
+== missing-three-way-none-nan-sort-axis0
+(['None'], 'object', [[10.0], [20.0], [30.0]])
+== missing-none-nan-with-float-nan
+(['None', 'nan'], 'object', [[10.0, nan], [11.0, 20.0]])
+== missing-none-nan-with-float-nan-axis0
+(['None', 'nan'], 'object', [[10.0, 11.0], [nan, 20.0]])
+== missing-equal-object-sorted
+(['1', 'None', 'nan'], 'object', [[12.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== missing-equal-object-sorted-axis0
+(['1', 'None', 'nan'], 'object', [[12.0, 10.0, 11.0], [20.0, 21.0, 22.0]])
+== missing-empty-float-intersection
+([], 'float64', (0, 2))
+== missing-empty-float-intersection-axis0
+([], 'float64', (2, 0))
+== missing-object-nan-intersection
+(['nan'], 'object', [[10.0, 20.0]])
+== missing-object-nan-intersection-axis0
+(['nan'], 'object', [[10.0], [20.0]])
+== missing-str-nan-intersection
+(['nan'], 'str', [[10.0, 20.0]])
+== missing-str-nan-intersection-axis0
+(['nan'], 'str', [[10.0], [20.0]])
+== missing-equal-sorted-keeps-dtype
+(['1.0', 'nan'], 'float64', [[11.0, 21.0], [10.0, 20.0]])
+== missing-equal-sorted-keeps-dtype-axis0
+(['1.0', 'nan'], 'float64', [[11.0, 10.0], [21.0, 20.0]])
+== missing-object-argsort
+(['1', '2', 'nan'], 'object', [[11.0, 21.0], [10.0, 20.0], [12.0, 22.0]])
+== missing-object-argsort-axis0
+(['1', '2', 'nan'], 'object', [[11.0, 10.0, 12.0], [21.0, 20.0, 22.0]])
+== missing-object-argsort-nan-first
+(['nan', '1.0'], 'object', [[10.0, 20.0], [11.0, 21.0]])
+== missing-object-argsort-nan-first-axis0
+(['nan', '1.0'], 'object', [[10.0, 11.0], [20.0, 21.0]])
+== nat-columns-sorted
+[[11, 10]]
+== nat-columns-sorted-inner
+[[11, 10]]
