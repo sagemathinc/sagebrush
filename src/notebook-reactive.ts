@@ -48,6 +48,7 @@
 //     (x, xʹ2, xʹ3, ...: SCOPE_SEP), so each definition is its own variable
 //     and the graph stays exact; the page shows the code as written.
 import { NotebookGraph, MapView, analysisView, frozenError, type AnalysisView, type CellError, type GraphCell } from "./notebook-graph";
+import { affectedRoots, type CachedModule } from "./notebook-modules";
 import type { CellAnalysis } from "./dataflow";
 import type { WaveDecision, WaveEntryPolicy, WavePolicy, WaveParent } from "./wave-policy";
 
@@ -67,7 +68,7 @@ export type CellState =
   | { state: "queued" }
   | { state: "running" }
   | { state: "done"; ok: boolean; ms: number }
-  | { state: "stale"; why: "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval"; note?: string }
+  | { state: "stale"; why: "module" | "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval"; note?: string }
   | { state: "cancelled"; by: string; why: "exception" | "error" | "interrupted" }
   // (submitted: the cell was just run, so a syntax error can be shown by running it)
   | { state: "error"; errors: CellError[]; submitted?: boolean };
@@ -80,9 +81,12 @@ export interface ReactiveHost {
   /**
    * Run a cell's code after deleting the global names `forget`; `ok` false
    * if it raised, `stopped` if it was interrupted or the interpreter
-   * restarted.
+   * restarted.  `run.explicit`: the person (or an agent) asked for this run (a
+   * root of their action, a stale cell it needs, Run all); without it the run is
+   * automatic, and the kernel refuses to run a workspace module that no explicit
+   * run loaded (web/worker.ts's import rule).
    */
-  execute(id: string, code: string, forget: string[], scoped?: Record<string, string>): Promise<ExecResult>;
+  execute(id: string, code: string, forget: string[], scoped?: Record<string, string>, run?: { explicit: true; evict?: string[] }): Promise<ExecResult>;
   /** delete global names now (a cell deleted or broken); `cells`: the cells that defined them */
   forget(names: string[], cells?: string[]): Promise<void>;
   /** a cell's state changed */
@@ -190,7 +194,9 @@ export interface ExecResult {
   ms: number;
   stopped?: boolean;
   interrupted?: boolean;
-  files?: { reads: string[]; writes: string[] };
+  // (refused: the workspace module files an automatic run was refused, web/worker.ts's import rule)
+  // (sets: the packages whose module state (attributes) the run set, web/worker.ts noteSets)
+  files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[]; refused?: string[]; mods?: string[]; loaded?: [string, string[]][]; evicted?: string[] };
   /** whether it showed a value (its last expression's): undefined when the kernel doesn't say (a remote one) */
   shown?: boolean;
   notRun?: "skip" | "wait";
@@ -267,7 +273,20 @@ export class Reactive {
   /** page-order scoping's names in the code that runs, and the names as written (xʹ2 -> x): replaced, never written */
   private scoped = new Map<string, string>();
   /** the files each cell read and wrote in its last run */
-  files = new Map<string, { reads: string[]; writes: string[] }>();
+  files = new Map<string, NonNullable<ExecResult["files"]>>();
+  private moduleCache: CachedModule[] = [];
+  private moduleStale = new Map<string, Set<string>>();
+  // Module freshness (THE RULE, moduleVerdict): a run sequence, each package's generation, each workspace module's
+  // current loading (the run it was loaded in, its generation), for each cell the module loadings its last run used,
+  // and the execution log: every run that used a workspace module, in run order, with the code it ran.
+  private seq = 0;
+  private loadIds = 0;
+  private gens = new Map<string, number>();
+  private loads = new Map<string, { id: number; seq: number; gen: number }>();
+  private views = new Map<string, { seq: number; mods: Map<string, number> }>();
+  private runLog: { seq: number; cell: string; key: string; mods: Set<string> }[] = [];
+  // (Run stale's action in progress: the only cells it may run (mutateAndRun's plan); null otherwise)
+  private refreshOnly: Set<string> | null = null;
   /** the cells that showed a value in their last run (the output names' edges) */
   shown = new Set<string>();
   /** ms of automatic runs allowed after an action; Infinity = autorun, 0 = lazy */
@@ -428,6 +447,11 @@ export class Reactive {
       this.stale.clear();
       this.outcome.clear();
       this.files.clear();
+      this.moduleCache = [];
+      this.moduleStale.clear();
+      this.views.clear();
+      this.loads.clear();
+      this.runLog = [];
       this.shown.clear();
       this.widgetDriven.clear();
       this.graph = new NotebookGraph();
@@ -450,6 +474,10 @@ export class Reactive {
   /** The interpreter restarted: every cell is stale. */
   restarted(): void {
     this.session++;
+    this.moduleCache = [];
+    this.views.clear();
+    this.loads.clear();
+    this.runLog = [];
     this.outcome.clear();
     this.widgetDriven.clear();
     this.cancelledBy.clear();
@@ -463,8 +491,8 @@ export class Reactive {
    * budget.  `budget` overrides the notebook's for this action (an agent
    * wanting everything up to date: Infinity).
    */
-  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[] } = {}): Promise<RunReport> {
-    return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? []));
+  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; stale?: boolean } = {}): Promise<RunReport> {
+    return this.serial(() => this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], !!opts.stale));
   }
 
   /**
@@ -507,8 +535,8 @@ export class Reactive {
     const queue = [...ids];
     while (queue.length) {
       const id = queue.shift()!;
-      for (const n of an.get(id)?.refs ?? []) {
-        const d = resolve(n, at.get(id)!);
+      const names = [...(an.get(id)?.refs ?? [])].map((n) => resolve(n, at.get(id)!));
+      for (const d of names) {
         if (d === undefined || seen.has(d)) continue;
         seen.add(d);
         if (pend.has(d)) outPending.add(d);
@@ -547,13 +575,226 @@ export class Reactive {
     return this.serial(() => this.mutateAndRun([], [], this.budget, false));
   }
 
-  /** Files changed outside the cells (an upload): the cells that read them rerun, within the budget. */
-  filesChanged(paths: string[]): Promise<RunReport> {
+  // A module appearing, changing or disappearing must never run a cell. Hold
+  // its importers for an explicit run, even if the same change also touched
+  // data they read. Their descendants keep their last output, marked stale.
+  private modulesChanged(changed: Set<string>): string[] {
+    const roots = affectedRoots(this.moduleCache, changed);
+    // (a new generation for every package the change reaches, across packages: affectedRoots follows their users)
+    for (const r of roots) this.gens.set(r, (this.gens.get(r) ?? 0) + 1);
+    const hold = (id: string, affected: Iterable<string>) => {
+      const pending = this.moduleStale.get(id) ?? new Set<string>();
+      for (const root of affected) pending.add(root);
+      this.moduleStale.set(id, pending);
+    };
+    const importers: string[] = [];
+    for (const [id, io] of this.files) {
+      const affected = io.roots?.filter((r) => roots.has(r)) ?? [];
+      if (!affected.length && !io.imports?.some((p) => changed.has(p))) continue;
+      hold(id, affected);
+      importers.push(id);
+    }
+    if (!importers.length) {
+      const more = new Set<string>();
+      this.recheckModules(more);
+      return [...more];
+    }
+    const stale = [...this.graph.closure(importers)].filter((id) => !this.errors.has(id));
+    // A separate cell can configure the module, even through an alias.
+    // Follow bindings to their updaters. Ordinary readers stay downstream.
+    const bindings = new Map<string, Set<string>>();
+    for (const id of this.graph.order(stale)) {
+      const a = this.registered.get(id)?.analysis;
+      const used = new Set(this.moduleStale.get(id));
+      for (const n of a?.refs ?? []) for (const d of this.graph.definers.get(n) ?? []) {
+        const from = bindings.get(d);
+        if (!from) continue;
+        for (const root of from) used.add(root);
+        if (a?.mutations?.has(n)) hold(id, from);
+      }
+      if (used.size) bindings.set(id, used);
+    }
+    for (const id of stale) {
+      const changedRoots = [...(this.moduleStale.get(id) ?? [])];
+      this.markStale(id, "module", changedRoots.length ? `${changedRoots.join(", ")} changed since this cell ran` : undefined);
+    }
+    const all = new Set(stale);
+    this.recheckModules(all);
+    return [...all];
+  }
+
+  // THE RULE (rounds 15-16, the coordinator's ruling): a cell is FRESH only if the package state it ran against is exactly
+  // the state Run all would have built at it:
+  //   (a) every workspace module it used (by name, with the ones their loading used, and those of the cells whose
+  //       names it reads) is still the loading it saw, of the current generation: a module that changes gives its
+  //       package, and every package that imports it, a new generation (modulesChanged);
+  //   (b) for each of those modules, the execution log of its current loading (every run that used it since it was
+  //       loaded, in run order, each with its identity: the code it ran and the runs of the cells it read names
+  //       from), up to and including this cell's run, is exactly: every cell
+  //       before it in Run all's order (page order; a name's definer and the cells changing its object in place before
+  //       the cells reading it) that uses the module (as last run), in that order, each as it would run now (its code
+  //       now, the last runs of the cells it reads from), then this cell. A cell below run before one above, a cell run
+  //       twice, edited, or fed a new value by name (`s.rate = rate`, rate defined again) and run again, deleted or
+  //       moved: each breaks it, and only loading the module afresh (Run all) mends it;
+  //   (c) each run before it in those logs that is still its cell's last run is of a cell that is fresh.
+  // Recomputed for every cell after every run, deletion, move and module change (recheckModules), in that order.
+  // Nothing here runs a cell. Run all loads every workspace module afresh and runs every cell (execute). A Run on a
+  // cell runs it, and its name dependencies as always, never another cell for package state. Run stale may only
+  // APPEND to the logs: it runs stale cells that aren't manual, and only those whose runs, in the order they run,
+  // leave each of them fresh by (b) and (c) (refreshPlan); never a current or a manual cell, whatever adds it
+  // (execute enforces the plan on the final set).
+  private moduleVerdict(id: string, fresh: Map<string, boolean>, order: string[], cells: CellInfo[]): string | null {
+    const v = this.views.get(id);
+    if (!v?.mods.size) return null;
+    for (const [n, l] of v.mods) {
+      const cur = this.loads.get(n);
+      if (!cur || cur.id !== l) return `${n} was loaded afresh since this cell ran`;
+      if (cur.gen !== this.genOf(n)) return `${n} changed since this cell ran`;
+    }
+    // ((b), then (c))
+    for (const n of v.mods.keys()) {
+      const why = this.prefixMismatch(n, id, this.logOf(n).filter((e) => e.seq <= v.seq), order, cells, false);
+      if (why) return why;
+    }
+    for (const n of v.mods.keys()) for (const e of this.logOf(n)) {
+      if (e.seq >= v.seq) break;
+      if (this.views.get(e.cell)?.seq === e.seq && fresh.get(e.cell) === false) return this.mustRunFirst(e.cell, cells);
+    }
+    return null;
+  }
+  // (the execution log of module n's current loading: the runs that used it since it was loaded, in run order)
+  private logOf(n: string): { seq: number; cell: string; key: string }[] {
+    const l = this.loads.get(n);
+    return l ? this.runLog.filter((e) => e.seq >= l.seq && e.mods.has(n)) : [];
+  }
+  // A run's identity: everything that decides what it did, its code and the values it read by name (each cell it reads
+  // from, by that cell's last run); the cell's identity now is what a run of it now would be.
+  private keyOf(id: string): string {
+    const inputs = [...this.graph.parents(id)].sort().map((p) => `${p}:${this.views.get(p)?.seq ?? "-"}`);
+    return `${this.registered.get(id)?.source ?? ""}\u0000${inputs.join(",")}`;
+  }
+  // (b) for module n and cell id: why `log` (the runs up to and including id's) isn't exactly Run all's (every cell before
+  // id in Run all's order `order` that uses n, in that order, with the code it has now, then id), or null. (planning: Run stale's
+  // plan, id not yet run: a stale cell above that doesn't run now must run first)
+  private prefixMismatch(n: string, id: string, log: { cell: string; key: string }[], order: string[], cells: CellInfo[], planning: boolean): string | null {
+    const want = [...order.slice(0, order.indexOf(id)).filter((u) => this.views.get(u)?.mods.has(n)), id];
+    const no = (u: string) => cells.findIndex((c) => c.id === u) + 1;
+    const name = (u: string) => (u === id ? "this cell" : no(u) ? `cell ${no(u)}` : "a deleted cell");
+    for (let i = 0; i < Math.max(log.length, want.length); i++) {
+      const e = log[i], u = want[i];
+      if (e && e.cell === u && e.key === this.keyOf(u)) continue;
+      let what: string;
+      if (u !== undefined && !log.some((x) => x.cell === u)) {
+        if (planning && this.stale.has(u)) return this.mustRunFirst(u, cells);
+        what = `${name(u)} hadn't run with ${n} before it`;
+      } else if (e && e.cell === u) what = e.key.split("\u0000")[0] !== (this.registered.get(u)?.source ?? "") ? `${name(u)} was edited since it ran with ${n}` : `what ${name(u)} reads changed since it ran with ${n}`;
+      else if (e && !want.includes(e.cell)) what = `${name(e.cell)} ran with ${n} before it${no(e.cell) && !this.views.get(e.cell)?.mods.has(n) ? " (and no longer uses it)" : ""}`;
+      else what = `${name(e!.cell)} ran with ${n} out of order`;
+      return `${what}; package state must be rebuilt: use Run all`;
+    }
+    return null;
+  }
+  private mustRunFirst(u: string, cells: CellInfo[]): string {
+    const c = cells.findIndex((x) => x.id === u);
+    return `cell ${c + 1} ${cells[c]?.manual ? "runs only by hand and " : ""}must run first (run it yourself, or Run all)`;
+  }
+  private genOf(name: string): number {
+    return this.gens.get(name.split(".")[0]) ?? 0;
+  }
+  // (after every action: every cell's verdict, in Run all's order; a cell found not fresh is marked stale, saying why; a
+  // cell reading its names shares its modules (noteModules), and so its verdict)
+  // (later: cells still to run in this action, left to it; planned: Run stale's reasons for the cells it left, kept)
+  private planned = new Map<string, string>();
+  private recheckModules(stale: Set<string>, later: Set<string> = new Set()) {
+    const cells = this.host.cells(), order = this.graph.order(this.graph.ids), fresh = new Map<string, boolean>();
+    for (const id of order) {
+      const why = this.errors.has(id) ? null : this.moduleVerdict(id, fresh, order, cells);
+      fresh.set(id, why === null && !this.stale.has(id));
+      if (why === null || later.has(id) || this.planned.has(id) || (this.stale.has(id) && !this.moduleStale.has(id))) continue;
+      stale.add(id);
+      this.moduleStale.set(id, new Set([...(this.moduleStale.get(id) ?? []), ...[...this.views.get(id)!.mods.keys()].map((n) => n.split(".")[0])]));
+      this.markStale(id, "module", why);
+    }
+  }
+  // What a run used, after it: the modules it loaded and evicted, the loadings it saw; logged if it used any.
+  private noteModules(id: string, io: ExecResult["files"]) {
+    const at = ++this.seq, key = this.keyOf(id);
+    this.planned.delete(id);
+    for (const n of io?.evicted ?? []) this.loads.delete(n);
+    for (const [n] of io?.loaded ?? []) this.loads.set(n, { id: ++this.loadIds, seq: at, gen: this.genOf(n) });
+    const mods = new Map<string, number>();
+    for (const n of io?.mods ?? []) mods.set(n, this.loads.get(n)?.id ?? -1);
+    // (and what the cells whose names it reads ran against)
+    for (const p of this.graph.parents(id)) for (const [n, l] of this.views.get(p)?.mods ?? []) if (!mods.has(n)) mods.set(n, l);
+    this.views.set(id, { seq: at, mods });
+    if (mods.size) this.runLog.push({ seq: at, cell: id, key, mods: new Set(mods.keys()) });
+    // (runs before every current loading are in no module's log)
+    let first = Infinity;
+    for (const l of this.loads.values()) first = Math.min(first, l.seq);
+    if (this.runLog.length && this.runLog[0].seq < first) this.runLog = this.runLog.filter((e) => e.seq >= first);
+  }
+  // A cell's mutation family (withFamilies): the definer and every updater of each name it changes in place or whose
+  // deletion it reads, that must run with it.
+  private familyOf(id: string): Set<string> {
+    const out = new Set<string>();
+    const a = this.registered.get(id)?.analysis;
+    const deleted = [...(a?.refs ?? []), ...(a?.deleted ?? []), ...(a?.unbinds ?? [])].filter((n) => (this.graph.deletersOf.get(n) ?? []).some((x) => !this.errors.has(x)));
+    for (const n of [...(a?.mutations ?? []), ...deleted]) {
+      const ds = (this.graph.definers.get(n) ?? []).filter((d) => !this.errors.has(d));
+      if (ds.length !== 1) continue;
+      for (const f of [ds[0], ...(this.graph.updatersOf.get(n) ?? [])]) if (!this.errors.has(f)) out.add(f);
+    }
+    return out;
+  }
+  // Run stale's plan (THE RULE): of `want` (stale cells that aren't manual), the ones that run. A cell runs only with
+  // everything it needs by name (its mutation family, its stale parents) running too, and only if appending its run, in
+  // the order the cells run, to each of its modules' logs leaves it fresh by (b) and (c): a module of an older
+  // generation is loaded afresh by the action's first run, its log empty. The others stay stale, saying why.
+  private refreshPlan(want: Set<string>, cells: CellInfo[]): { run: Set<string>; why: Map<string, string> } {
+    const run = new Set(want), why = new Map<string, string>();
+    const order = this.graph.order(this.graph.ids);
+    const manual = new Set(cells.filter((c) => c.manual).map((c) => c.id)), no = (u: string) => cells.findIndex((c) => c.id === u) + 1;
+    for (let changed = true; changed; ) {
+      changed = false;
+      const drop = (id: string, w: string) => { run.delete(id); why.set(id, w); changed = true; };
+      for (const id of [...run]) {
+        const b = [...this.familyOf(id), ...[...this.graph.parents(id)].filter((p) => this.stale.has(p))].find((u) => u !== id && !run.has(u) && !this.errors.has(u));
+        if (b === undefined) continue;
+        drop(id, this.stale.has(b) || manual.has(b) ? this.mustRunFirst(b, cells) : `cell ${no(b)} must run again first, and Run stale never reruns a current cell (run it yourself, or Run all)`);
+      }
+      if (changed) continue;
+      const appended = new Map<string, { cell: string; key: string }[]>();
+      for (const id of this.graph.order([...run])) {
+        let w: string | null = null;
+        const mods = [...(this.views.get(id)?.mods.keys() ?? [])];
+        for (const n of mods) {
+          const cur = this.loads.get(n);
+          const base = cur && cur.gen === this.genOf(n) ? this.logOf(n) : [];
+          if (base.some((e) => e.cell === id)) w = `this cell already ran with ${n} as now loaded; package state must be rebuilt: use Run all`;
+          else w = this.prefixMismatch(n, id, [...base, ...(appended.get(n) ?? []), { cell: id, key: this.keyOf(id) }], order, cells, true);
+          for (const e of base) if (!w && this.views.get(e.cell)?.seq === e.seq && this.stale.has(e.cell) && !run.has(e.cell)) w = this.mustRunFirst(e.cell, cells);
+          if (w) break;
+        }
+        if (w) {
+          drop(id, w);
+          break;
+        }
+        for (const n of mods) (appended.get(n) ?? appended.set(n, []).get(n)!).push({ cell: id, key: this.keyOf(id) });
+      }
+    }
+    return { run, why };
+  }
+
+  /** External file changes rerun data readers within budget, unless the notebook is parked. */
+  filesChanged(paths: string[], parked = false): Promise<RunReport> {
     return this.serial(async () => {
+      const stale = this.modulesChanged(new Set(paths));
       const readers = new Set(paths.flatMap((p) => this.graph.readersOf(p)).filter((id) => !this.errors.has(id)));
-      if (!readers.size) return this.report([], [], [], []);
       const optional = [...this.graph.closure(readers)].filter((id) => !this.errors.has(id));
-      return this.execute(new Set(), optional, this.budget, false);
+      if (parked) for (const id of optional) this.staleFromElsewhere(id);
+      if (parked || !optional.length) return this.report([], [...new Set([...stale, ...optional])], [], []);
+      const r = await this.execute(new Set(), optional, this.budget, false);
+      return { ...r, stale: [...new Set([...stale, ...r.stale])] };
     });
   }
 
@@ -755,7 +996,8 @@ export class Reactive {
     return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors) };
   }
 
-  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> {
+  // (refresh: Run stale's action, the person's "run everything stale")
+  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], refresh = false): Promise<RunReport> {
     if (this.actionSession !== this.session) return this.report([], [], [], []);
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
@@ -819,6 +1061,8 @@ export class Reactive {
       this.times.delete(id);
       this.outcome.delete(id);
       this.files.delete(id);
+      this.moduleStale.delete(id);
+      this.views.delete(id);
       this.shown.delete(id);
       // (and its run record: put back with the same ID, whether it shows a value is unknown until it runs again, #5603)
       this.graph.forgetRan(id);
@@ -904,13 +1148,36 @@ export class Reactive {
 
     // what runs: the roots and their stale ancestors; then, automatically,
     // everything downstream of them and of `auto`
-    const required = new Set(roots);
-    for (const a of this.graph.closure(roots, { children: false, inclusive: false })) {
-      if (this.stale.has(a) && !errors.has(a)) required.add(a);
+    const required = new Set(roots), ancestors = new Set(roots);
+    for (const id of ancestors) {
+      for (const p of this.graph.parents(id)) ancestors.add(p);
+      if (this.stale.has(id) && !errors.has(id)) required.add(id);
+    }
+    // THE RULE for Run stale (refresh): it runs only STALE cells that aren't manual, NEVER a current or a manual cell,
+    // and of those only the ones refreshPlan finds it may (each one fresh once run, by appending to the logs); the
+    // others stay stale, saying why. execute holds the final set to the plan, whatever adds to it.
+    this.planned = new Map();
+    if (refresh) {
+      const manualCells = new Set(cells.filter((c) => c.manual).map((c) => c.id)), want = new Set<string>();
+      for (const id of required) {
+        if (!manualCells.has(id) && this.stale.has(id)) want.add(id);
+        // (a manual one stays stale, said again: the page shows it queued until a cell's state comes back)
+        else if (manualCells.has(id) && this.stale.has(id)) this.markStale(id, "manual");
+      }
+      const plan = this.refreshPlan(want, cells);
+      for (const [id, w] of plan.why) this.markStale(id, "module", w);
+      this.planned = plan.why;
+      required.clear();
+      for (const id of plan.run) required.add(id);
+      this.refreshOnly = plan.run;
     }
     const downstreamAll = this.graph.closure([...required, ...auto]);
     const optional = [...downstreamAll].filter((id) => !required.has(id) && !errors.has(id));
-    return this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null);
+    try {
+      return await this.execute(required, optional, budget, all, false, this.host.executeWave ? initialForget : null);
+    } finally {
+      this.refreshOnly = null;
+    }
   }
 
   // `initialForget` (a host that sends waves only): the names to delete before anything runs, deferred to here so
@@ -928,6 +1195,22 @@ export class Reactive {
     // (the cells the action asked for: those withFamilies adds to them are brought in, and wait as automatic ones do)
     const own = new Set(required);
     optional = this.withFamilies(required, optional);
+    // (Run stale: only the cells its plan allows run, never a current or a manual cell, whatever added it here (a
+    // mutation family, a name dependency, a reader downstream); a cell whose family can't all run doesn't either; the
+    // cells left out that it would have run are stale)
+    const left: string[] = [];
+    if (this.refreshOnly && !followAgain) {
+      const only = this.refreshOnly, out = new Set([...required, ...optional].filter((id) => !only.has(id)));
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const id of required) if (!out.has(id) && [...this.familyOf(id)].some((f) => out.has(f))) { out.add(id); grew = true; }
+      }
+      for (const id of out) {
+        required.delete(id);
+        if (!this.errors.has(id)) left.push(id);
+      }
+      optional = optional.filter((id) => !out.has(id));
+    }
     // (a later follow-up (after the action's first one, as followUps has it: a reader that ran before a writer reruns in
     // the first): the families it brings in run no cell already run in the action either; those are left stale, with
     // what depends on them and doesn't run now)
@@ -945,7 +1228,7 @@ export class Reactive {
     const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
     // optional cells not run: manual ones, and everything downstream of them
     const held = new Set<string>();
-    for (const id of optional) if (manual.has(id) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
+    for (const id of optional) if ((manual.has(id) || this.moduleStale.has(id)) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
     // and those downstream of a stale cell not run now (a manual one left stale before, one over the budget): run, they
     // would use its old values, and look current
     const running = new Set([...required, ...optional.filter((id) => !held.has(id))]);
@@ -956,9 +1239,13 @@ export class Reactive {
     const order = this.graph.order([...required, ...auto]);
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
     const stale = new Set<string>(dropped);
+    for (const id of left) {
+      stale.add(id);
+      if (!this.stale.has(id)) this.markStale(id, manual.has(id) ? "manual" : "ancestor");
+    }
     for (const id of held) {
       stale.add(id);
-      this.markStale(id, manual.has(id) ? "manual" : "ancestor");
+      this.markStale(id, this.moduleStale.has(id) ? "module" : manual.has(id) ? "manual" : "ancestor");
     }
     for (const id of order) this.host.status(id, { state: "queued" });
     // remote approval: the action's plan, before anything runs (the precount; the person's consent)
@@ -1010,6 +1297,7 @@ export class Reactive {
     // not waits, stale, with the cells below it (budget 0, lazy: none run)
     let autoMs = 0;
     let stopped = false;
+    let reload = all && !followAgain;
     const forgetLater: string[] = [];
     const forgetLaterCells: string[] = [];
     const followUp = new Set<string>();
@@ -1082,7 +1370,10 @@ export class Reactive {
       }
       this.host.status(id, { state: "running" });
       const spec = this.runSpec(id)!;
-      const r = await this.host.execute(id, spec.code, spec.forget, spec.scoped);
+      // (Run all: its first run loads every workspace module afresh, so that what it builds is Run all's from nothing)
+      const explicit = !isAuto || all, evict = explicit && reload ? ["*"] : null;
+      reload = false;
+      const r = await this.host.execute(id, spec.code, spec.forget, spec.scoped, ...(explicit ? [{ explicit: true as const, ...(evict ? { evict } : {}) }] : []));
       if (this.actionSession !== this.session) return this.report(ran, [...stale], failed, cancelled);
       // not sent at all (remote approval): stale, not run, not an error; what reads it waits too
       if (r.notRun) {
@@ -1092,19 +1383,9 @@ export class Reactive {
       }
       ran.push(id);
       this.stale.delete(id);
-      // files: what it read and wrote this time; a file it wrote, read by
-      // cells not in this run, makes them run after it (within the budget)
-      const io = r.files ?? { reads: [], writes: [] };
-      const prevIo = this.files.get(id);
-      if (io.reads.length || io.writes.length || prevIo) {
-        if (io.reads.length || io.writes.length) this.files.set(id, io);
-        else this.files.delete(id);
-        this.graph.setFiles(this.files);
-        // (a reader that ran before this write, in this run, read the old file: it reruns too)
-        for (const f of io.writes) for (const reader of this.graph.readersOf(f)) {
-          if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
-        }
-      }
+      // (what it ran against first: rememberFiles's own checks see it)
+      this.noteModules(id, r.files);
+      this.rememberFiles(id, r.files, order, ran, followUp);
       this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
@@ -1123,6 +1404,9 @@ export class Reactive {
       }
       this.outcome.set(id, r.ok ? "ok" : "exception");
       this.host.status(id, { state: "done", ok: r.ok, ms: r.ms });
+      if (this.refusedModules(id, r, stale)) continue;
+      // (checked at once, so that what depends on a cell that isn't fresh waits)
+      this.recheckModules(stale, new Set(order.slice(order.indexOf(id) + 1)));
       if (!r.ok) {
         failed.push(id);
         if (this.stopAtFailure && this.graph.invalidates(id).size) raisedOpaque.add(id);
@@ -1131,13 +1415,14 @@ export class Reactive {
     }
     if (forgetLater.length && this.actionSession === this.session) await this.host.forget(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
-    const more = this.followUps(followUp, outFollow, followAgain, stale);
+    const more = this.refreshFollowUps(this.followUps(followUp, outFollow, followAgain, stale), stale);
     if (more.length && !stopped) {
       // (the first round: every reader; later ones: only cells not yet run in the action, so it ends: followUps)
       this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
+    this.recheckModules(stale);
     return this.report(ran, [...stale], failed, cancelled);
   }
 
@@ -1231,16 +1516,9 @@ export class Reactive {
       const r = w.results[k] ?? { ok: false, ms: 0, stopped: true };
       ran.push(id);
       this.stale.delete(id);
-      const io = r.files ?? { reads: [], writes: [] };
-      const prevIo = this.files.get(id);
-      if (io.reads.length || io.writes.length || prevIo) {
-        if (io.reads.length || io.writes.length) this.files.set(id, io);
-        else this.files.delete(id);
-        this.graph.setFiles(this.files);
-        for (const f of io.writes) for (const reader of this.graph.readersOf(f)) {
-          if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
-        }
-      }
+      // (what it ran against first: rememberFiles's own checks see it)
+      this.noteModules(id, r.files);
+      this.rememberFiles(id, r.files, order, ran, followUp);
       this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
@@ -1256,16 +1534,54 @@ export class Reactive {
       }
       this.outcome.set(id, r.ok ? "ok" : "exception");
       this.host.status(id, { state: "done", ok: r.ok, ms: r.ms });
+      if (this.refusedModules(id, r, stale)) continue;
+      // (checked at once, so that what depends on a cell that isn't fresh waits)
+      this.recheckModules(stale, new Set(order.slice(order.indexOf(id) + 1)));
       if (!r.ok) failed.push(id);
     }
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
-    const more = this.followUps(followUp, outFollow, followAgain, stale);
+    const more = this.refreshFollowUps(this.followUps(followUp, outFollow, followAgain, stale), stale);
     if (more.length && !stopped) {
       this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
+    this.recheckModules(stale);
     return this.report(ran, [...stale], failed, cancelled);
+  }
+
+  // An automatic run the kernel refused a workspace module (web/worker.ts's import rule): the cell is stale, kind
+  // "module", until the person runs it, even if it caught the ImportError; what depends on it doesn't run on its
+  // partial state (stale too, as below a stale cell), and no automatic run takes it up again.
+  private refusedModules(id: string, r: ExecResult, stale: Set<string>): boolean {
+    const paths = r.files?.refused;
+    if (!paths?.length) return false;
+    this.moduleStale.set(id, new Set(this.moduleStale.get(id)));
+    stale.add(id);
+    this.markStale(id, "module", `run it yourself to load ${paths.join(", ")}`);
+    return true;
+  }
+
+  // Import searches stay out of the graph's writer-to-reader edges.
+  private rememberFiles(id: string, io: ExecResult["files"], order: string[], ran: string[], followUp: Set<string>) {
+    this.moduleStale.delete(id);
+    // The cache belongs to the interpreter, even if the cell that loaded
+    // a module has since been deleted. Keep only the latest snapshot.
+    if (io?.moduleCache) {
+      const { moduleCache, ...cell } = io;
+      this.moduleCache = moduleCache;
+      io = cell;
+    }
+    const prev = this.files.get(id);
+    if (io?.reads.length || io?.writes.length || io?.imports?.length || io?.roots?.length) this.files.set(id, io);
+    else this.files.delete(id);
+    if (io?.reads.length || io?.writes.length || prev?.reads.length || prev?.writes.length) this.graph.setFiles(this.files);
+    if (!io?.writes.length) return;
+    this.modulesChanged(new Set(io.writes));
+    // A reader that ran before this write read the old file: it reruns too.
+    for (const f of io.writes) for (const reader of this.graph.readersOf(f)) {
+      if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
+    }
   }
 
   // Mutation tracking: an updater in a run runs with its family, however it
@@ -1297,6 +1613,16 @@ export class Reactive {
       }
     }
     return [...inRun].filter((id) => !required.has(id) && !this.errors.has(id));
+  }
+
+  // (Run stale: a follow-up would run cells its plan didn't (current ones): none run; they are stale)
+  private refreshFollowUps(more: string[], stale: Set<string>): string[] {
+    if (!this.refreshOnly) return more;
+    for (const id of more) {
+      stale.add(id);
+      this.markStale(id, "ancestor");
+    }
+    return [];
   }
 
   // Whether a cell with an error is the only definer of a name `id` reads

@@ -86,13 +86,13 @@ export type Installed = "installed" | "stale";
  */
 export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Uint8Array): Promise<Installed> {
   if (bytes.byteLength !== it.size) throw new Error("sync: install given bytes of another length than the item's");
-  return w.locked(async () =>
-    inTx(w.ws, ["entries", "fileBytes", "meta", "ops", ...HIST_STORES], "readwrite", async (tx) => {
+  return w.locked(async () => {
+    const installed = await inTx(w.ws, ["entries", "fileBytes", "meta", "ops", ...HIST_STORES], "readwrite", async (tx) => {
       const v = await fenceCheck(tx, []);
       const st = tx.objectStore("entries");
       const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
       tx.objectStore("meta").delete(urlKey(ns, it.fid));
-      if (!e || e.kind !== "file" || e.fid !== it.fid || !e.remote || e.sha256 !== it.sha256 || (e.rev ?? 0) !== it.rev) return "stale";
+      if (!e || e.kind !== "file" || e.fid !== it.fid || !e.remote || e.sha256 !== it.sha256 || (e.rev ?? 0) !== it.rev) return undefined;
       tx.objectStore("fileBytes").put(bytes, it.fid);
       const n: Entry = { ...e };
       delete n.remote;
@@ -102,11 +102,15 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
       // (the bytes now here are a change a version needs (stage A: exports are always hydrated): history's token, in
       // this transaction (web/history/tokens.ts; inert until history is turned on: one read), at the index's generation
       // (A1.1: no op is logged here), its place read through the logical view, as a large move may have its row elsewhere)
+      const at = v.logical(n).path;
       if (await historyActive(tx)) {
-        const at = v.logical(n).path;
         await noteToken(tx, { ident: it.fid, rev: await indexGeneration(tx), kind: "file", chain: () => chainOf(at, !!n.trashed || at === TRASH || at.startsWith(TRASH + "/"), (p) => v.get(p), parentOf) });
       }
-      return "installed";
-    }),
-  );
+      return at;
+    });
+    if (!installed) return "stale";
+    // The server op announced the entry before its bytes were here. Tell open pages once they are.
+    w.tell({ ops: [], installed });
+    return "installed";
+  });
 }
