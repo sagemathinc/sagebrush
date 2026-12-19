@@ -763,6 +763,16 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
+ "lib/_magma.py :: _quadratic_field :: _ffsub.charge(budget, cost, refuse) #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "charges the quadratic nonresidue search against the existing ff.work budget"
+ },
+ "lib/_magma.py :: _quadratic_field :: budget = [_ffsub.WORK] #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "charges the quadratic nonresidue search against the existing ff.work budget"
+ },
  "lib/_magma.py :: _squarefree_part :: raise MagmaError(\"QuadraticField: the squarefree part of %d was not found within the limit (its prime factors above %d are not known); this is not supported yet\" % (d, _SQUAREFREE_TRIAL), \"'QuadraticField'\") #0": {
   "class": "3",
   "owner": "Magma compatibility",
