@@ -1662,6 +1662,8 @@ def _lazy(module, name):
             from .withdata import ENTRIES
         elif module == "rowcol":
             from .rowcol import ENTRIES
+        elif module == "messages":
+            from .messages import ENTRIES
         elif module == "mathfn":
             from .mathfn import ENTRIES
         elif module == "equal":
@@ -1723,6 +1725,8 @@ aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 transform_ = _lazy("withdata", "transform")
+# (messages.py, loaded at the first call: message)
+message_ = _lazy("messages", "message")
 # (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
 col_sums_ = _lazy("rowcol", "colSums")
 col_means_ = _lazy("rowcol", "colMeans")
@@ -2030,6 +2034,7 @@ FORMALS = {
     "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
+    "message": Closure(DOTS, "domain", "appendLF"),
     "colSums": Closure("x", "na.rm", "dims", required=("x",)),
     "colMeans": Closure("x", "na.rm", "dims", required=("x",)),
     "rowSums": Closure("x", "na.rm", "dims", required=("x",)),
@@ -2276,6 +2281,7 @@ BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["transform"] = transform_
+BUILTINS["message"] = message_
 BUILTINS["colSums"] = col_sums_
 BUILTINS["colMeans"] = col_means_
 BUILTINS["rowSums"] = row_sums_
