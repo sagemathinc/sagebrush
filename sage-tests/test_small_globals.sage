@@ -42,3 +42,4 @@ print(Sequence([2/3, pi]).universe(), Sequence([1, 2/3], check=False)[0].parent(
 B = basis(QQ^2)
 print(type(B), B.universe(), B.is_immutable(), list(B))
 print(basis(QQ^0).universe(), basis(GF(5)^2).universe())
+print(latex(Sequence([1, 2/3])), latex(basis(QQ^2)))

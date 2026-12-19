@@ -43,3 +43,4 @@ print(Sequence([_sage_const_2 /_sage_const_3 , pi]).universe(), Sequence([_sage_
 B = basis(QQ**_sage_const_2 )
 print(type(B), B.universe(), B.is_immutable(), list(B))
 print(basis(QQ**_sage_const_0 ).universe(), basis(GF(_sage_const_5 )**_sage_const_2 ).universe())
+print(latex(Sequence([_sage_const_1 , _sage_const_2 /_sage_const_3 ])), latex(basis(QQ**_sage_const_2 )))

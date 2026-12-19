@@ -57,6 +57,8 @@ def Sequence(x, universe=None, check=True, immutable=False, cr=False, cr_str=Non
 
 class Sequence_generic(list):
     __module__ = "sage.structure.sequence"
+    # (latex() reads this from the type: it writes the sequence as Sage's plain list)
+    _latex_container = True
 
     def __init__(self, items, universe, check, immutable, cr, cr_str):
         self._universe = universe
@@ -64,7 +66,6 @@ class Sequence_generic(list):
         self._cr = cr
         # The class itself is also a displayable value, never a list.
         self._display_as_list = True
-        self._latex_container = True
         self._cr_str = cr if cr_str is None else cr_str
         list.__init__(self, [universe(x) for x in items] if check else items)
 

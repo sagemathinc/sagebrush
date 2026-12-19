@@ -26,3 +26,4 @@ Real Field with 53 bits of precision True
 Symbolic Ring Rational Field
 <class 'sage.structure.sequence.Sequence_generic'> Vector space of dimension 2 over Rational Field True [(1, 0), (0, 1)]
 Vector space of dimension 0 over Rational Field Vector space of dimension 2 over Finite Field of size 5
+\left[1, \frac{2}{3}\right] \left[\left(1,\,0\right), \left(0,\,1\right)\right]
