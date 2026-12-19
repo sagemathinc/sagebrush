@@ -20,7 +20,7 @@
 //!   (hecke_bound, fpoly::coefficient_bits and fpoly::pairs_needed: bit
 //!   lengths of integer bounds, and moduli above 2^61), and a request
 //!   needing more than fpoly::MAX_BITS bits per coefficient is refused
-//!   before any modular work (daybreak HARD-DDD-1 and PROOF-DDD-2); so is
+//!   before any modular work (the hardening review HARD-DDD-1 and PROOF-DDD-2); so is
 //!   a space of dimension above MAX_DIMENSION. A space of dimension 0 has
 //!   characteristic polynomial 1 without any bound.
 //! * A separating operator T (its new characteristic polynomial squarefree

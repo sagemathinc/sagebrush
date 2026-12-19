@@ -54,7 +54,7 @@ export class Toolbar {
     // under the pointer nor taking it; the browser's title tooltip, which some
     // Linux desktops open under the pointer, ends the hover and starts it
     // again: a flicker, William Oct 17.  Kept within the board, the first and
-    // last buttons' too on a narrow screen, astra's UI-158-1)
+    // last buttons' too on a narrow screen, the correctness review's UI-158-1)
     this.tip.className = "board-tip";
     this.tip.setAttribute("aria-hidden", "true");
     this.tip.hidden = true;

@@ -8774,7 +8774,7 @@ def chol_(nargout, x, *args):
         try:
             L = np.linalg._chol(M, False, False)
         except np.linalg.LinAlgError as e:
-            # (MATLAB's words and identifier, real MATLAB R2026b, /scratch/matlab-tmp/o20 rows 1 and 6)
+            # (MATLAB's words and identifier, real MATLAB R2026b, a local run's rows 1 and 6)
             if "not positive definite" not in str(e):
                 raise
             raise _err("Matrix must be positive definite.", "MATLAB:posdef")

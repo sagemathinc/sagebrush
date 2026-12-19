@@ -1,4 +1,4 @@
-// EXACT-ONLY's old-sync detector (plan-exact-only-delta-r1 §5, §5A r2; @sagebrush's Option A): a browser that synced
+// EXACT-ONLY's old-sync detector (plan-exact-only-delta-r1 §5, §5A r2; the coordinator's Option A): a browser that synced
 // with a build before the cutover keeps that sync state (nothing deletes it); it is detected, sync stays off there, and
 // the page says to clear the site's data by hand.  Read-only: it never writes, deletes or makes a database.
 //
@@ -28,7 +28,7 @@ export const SIGNAL_META = ["b:d:"] as const;
 export const LOCAL_META = ["d:", "n", "b:m:", "b:p:"] as const;
 /** Both history databases: notebooks' and boards'. */
 export const HISTORY_DBS = ["sagebrush-history", "sagebrush-board-history"] as const;
-/** A synced history's key: `<id>:s<n>`.  (N-DET-1, accepted by @sagebrush: a never-synced document whose own id ends so,
+/** A synced history's key: `<id>:s<n>`.  (N-DET-1, accepted by the coordinator: a never-synced document whose own id ends so,
  * a notebook file named like "draft:s2", reads as old too: a false positive that fails closed, pinned by its case.) */
 const SYNCED_NB = /:s\d+$/;
 
@@ -100,7 +100,7 @@ async function historySignal(name: string): Promise<string | null> {
   try {
     // (a database that exists has the shape stores.js makes it with: one store, "history", keyed [nb, time]; any other
     // shape isn't one a build wrote, so it isn't read as clean but as unreadable (fail closed, no clear-data advice):
-    // astra3's note, @sagebrush's ruling)
+    // the correctness review's note, the coordinator's ruling)
     if (!db.objectStoreNames.contains("history")) throw new SchemaError(`${name}: no history store`);
     const st = db.transaction("history", "readonly").objectStore("history");
     if (JSON.stringify(st.keyPath) !== JSON.stringify(["nb", "time"])) throw new SchemaError(`${name}: history keyed ${JSON.stringify(st.keyPath)}`);

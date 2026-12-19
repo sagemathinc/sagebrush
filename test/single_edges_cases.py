@@ -1,6 +1,6 @@
 # compile(..., 'single') after decorated and inline compound statements, against
-# CPython: astra's probe for CORR-50F-2 (test/coverage-fixes.test.ts).
-# (astra's match block is left out: match is not supported yet, an older gap)
+# CPython: the correctness review's probe for CORR-50F-2 (test/coverage-fixes.test.ts).
+# (the correctness review's match block is left out: match is not supported yet, an older gap)
 def check(label,s):
     try:
         compile(s,'p.py','single')

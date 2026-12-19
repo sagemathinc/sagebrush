@@ -1,7 +1,7 @@
 // ci: web-runner order=460 runner=bun chrome solo
 // The migrator moving the largest file a page can have kept the old way
 // (200 MB: maxFileBytes) without freezing the page (design/capabilities.md
-// §2b; daybreak2's requirement): a workspace as version 1 made it, with one
+// §2b; the hardening review's requirement): a workspace as version 1 made it, with one
 // such file, opened by this version and migrated, while the page measures
 // its longest task (PerformanceObserver "longtask") and how late a 10 ms
 // timer fires.  Each must stay under its limit: MAX_MS (1000 ms), or, on a

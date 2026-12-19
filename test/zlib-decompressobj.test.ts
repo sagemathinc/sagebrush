@@ -76,7 +76,7 @@ test("zlib.decompressobj: max_length stops, the array limit refuses, the tail is
     const refused = await run(`d = zlib.decompressobj()\ntry:\n    d.decompress(B)\nexcept zlib.error as e:\n    print(e)`);
     assert.equal(refused, `Error -5 while decompressing data: output exceeds Sagebrush's limit of ${M - 1} bytes\n`);
     assert.ok(counter.largest <= M - 1, `the refused call made a buffer of ${counter.largest} bytes, past the limit`);
-    // the one-shot functions take the same limit (astra's ZLIB687-CAP-1): zlib, raw and gzip (zlib.decompress's and
+    // the one-shot functions take the same limit (the correctness review's ZLIB687-CAP-1): zlib, raw and gzip (zlib.decompress's and
     // _gzip_member's, the gzip reader's), refused at M-1, no buffer past it
     await run(`G = base64.b64decode("${GZBOMB}")\nR = base64.b64decode("${RAWBOMB}")`);
     counter.largest = 0;

@@ -57,7 +57,7 @@ export type UploadOptions = {
   /** At most this many bytes a data file or a `.sbreplay` (said before it is read; a `.sbreplay`
    * unpacked is bounded by its reader, bundle.js BUNDLE_LIMITS). */
   maxBytes: number;
-  /** At most this many bytes an `.ipynb` or `.board.json`, which are read whole and parsed (daybreak2's LIMIT-4B3-2). */
+  /** At most this many bytes an `.ipynb` or `.board.json`, which are read whole and parsed (the hardening review's LIMIT-4B3-2). */
   docMaxBytes: number;
   /** The language of a notebook whose file doesn't say (a script). */
   mode: string;
@@ -79,7 +79,7 @@ export type UploadResult = {
 const message = (e: unknown) => String((e as Error)?.message ?? e);
 
 /** A board opened from a file the person brought in (an upload, a drop, Open as…): its code waits for
- * them, "Run this board's code" (an interim, until design/capabilities.md's gate; @sagebrush, on astra's
+ * them, "Run this board's code" (an interim, until design/capabilities.md's gate; the coordinator, on the correctness review's
  * CORR-4B3-1).  Kept for this tab, until they run it. */
 export const PAUSED = "sagebrush-board-paused:";
 export function pauseBoard(ref: string) { try { sessionStorage.setItem(PAUSED + ref, "1"); } catch {} }

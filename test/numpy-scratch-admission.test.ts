@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-// LIMIT-PR55-3 (daybreak2): an operation's outputs and scratch are admitted
+// LIMIT-PR55-3 (the hardening review): an operation's outputs and scratch are admitted
 // together at its start (admitWork), before any is allocated. A spy counts
 // the typed buffers the runtime allocates (each typed-array class replaced,
 // in this process, before the runtime loads, by a subclass that adds up the
@@ -108,7 +108,7 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["cholesky", () => call("L", "cholesky", [g("SPD")])],
     // (an int64 matrix, converted, and a reversed transposed view, copied contiguous; large enough that n^2
     // dominates the module's scratch, and the int64 one larger than any before, so that engine/nd's memory grows,
-    // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
+    // which is counted too, below: the correctness review ND657-ADMIT-1, at the correctness review's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
     ["upper_inverse", () => call("L", "upper_inverse", [g("UT")])],
@@ -146,7 +146,7 @@ test("each widening operation is refused one byte under the typed buffers it all
         const n = { cholesky: 40, "cholesky int64": 1024, "cholesky of a view": 900 }[name]!, grew = nd.ndMemoryBytes() - w0;
         assert.ok(name !== "cholesky int64" || grew > 0, `${name}: the module's memory grew`);
         assert.ok(A + grew <= 8 * (5 * n * n + nd.ndScratch()), `${name}: ${A} typed + ${grew} grown > admitted ${8 * (5 * n * n + nd.ndScratch())}`);
-        // (the admitted figure exactly, the scratch included: refused one byte under it, run at it; grader N11)
+        // (the admitted figure exactly, the scratch included: refused one byte under it, run at it; the test review N11)
         if (n >= 48) {
           const exact = 8 * (5 * n * n + nd.ndScratch());
           np.ARRAY_LIMITS.bytes = exact - 1;
@@ -185,7 +185,7 @@ test("each widening operation is refused one byte under the typed buffers it all
   }
 });
 
-// LIMIT-PR56-2 (daybreak2): the tables the FFT keeps between transforms count
+// LIMIT-PR56-2 (the hardening review): the tables the FFT keeps between transforms count
 // against the cap with each transform's own need. Twenty distinct Bluestein
 // lengths under a 1.5 MB cap: their chirps and twiddles together (about 1.4
 // MB) and a transform's need (up to about 0.6 MB) would not fit, so the
