@@ -793,7 +793,7 @@ def _define_top(g, name, f):
 class MSeq(list):
     """A Magma sequence: 1-based, printed [ 1, 2, 3 ]."""
 
-    __slots__ = ("universe", "sample", "_inf", "_wit", "_null")
+    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig")
 
     def __init__(self, it=(), universe=None, sample=None):
         list.__init__(self, it)
@@ -1422,11 +1422,193 @@ def _no_common_universe(items, kind):
             raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
 
 
+_DEEP = ("deep",)
+
+
+class _NoUniverse(Exception):
+    pass
+
+
+def _usig(x, depth=1):
+    """What the universe of the value x is, as far as a sequence of sequences needs it (#17046): ("n", _ZZ) or
+    ("n", _QQ) for a number, ("bool",), ("str",), ("cat",), ("o",) for any other element or value, ("seq", e)
+    for a sequence whose elements' is e (None while it has none: empty, no universe yet); _DEEP past
+    the nesting bound (then nothing is decided).  A sequence's elements share one universe already, so a
+    sequence of scalars is read from its fixed universe and first element, never scanned; a sequence of
+    sequences is merged once over its elements and kept (Magma fixes the universe as it is made)."""
+    if x is _UNDEF:
+        return None
+    if isinstance(x, bool):
+        return ("bool",)
+    if type(x) is str:
+        return ("str",)
+    if isinstance(x, _Cat):
+        return ("cat",)
+    if isinstance(x, int):
+        return ("n", _ZZ)
+    if isinstance(x, _Fraction):
+        return ("n", _QQ)
+    if isinstance(x, MRange):
+        return ("seq", ("n", _ZZ))  # (a range is a sequence of integers, empty or not; never its length)
+    if not isinstance(x, MSeq):
+        return ("o",)
+    if depth > _NEST_MAX:
+        return _DEEP
+    u = getattr(x, "universe", None)
+    if u is not None:
+        return ("seq", ("n", u) if u is _ZZ or u is _QQ else ("o",))
+    kept = getattr(x, "_usig", None)
+    if kept is not None:
+        return kept
+    inf = getattr(x, "_inf", None)
+    if inf is None and len(x):
+        inf = _inferred(x, x)
+    if inf is _ZZ or inf is _QQ:
+        return ("seq", ("n", inf))
+    y = _first_defined(x) if len(x) else None
+    if y is None:
+        y = getattr(x, "sample", None)
+        if y is None:
+            y = getattr(x, "_wit", None)
+    if not isinstance(y, (MSeq, MRange)):
+        if inf is _NOINF and isinstance(y, (int, _Fraction)) and not isinstance(y, bool):
+            # (numbers that aren't all integers or rationals, [0, 1.5]: their universe is another ring, whatever
+            # the first one is)
+            return ("seq", ("o",))
+        return ("seq", None if y is None else _usig(y, depth + 1))
+    e, gs, seen = None, [], set()
+    for y in x:
+        if id(y) in seen:
+            continue  # (a row shared many times read once)
+        seen.add(id(y))
+        g = _usig(y, depth + 1)
+        e = _usig_meet(e, g)
+        if e is _DEEP:
+            return _DEEP
+        if y is not _UNDEF:
+            gs.append(g)
+    r = ("seq", e)
+    # (kept only once decided and uniform, every row's universe the one they meet in: A := [[1]] cat [[1/2]]
+    # meets in the rationals with an integer row, which a literal holding A still makes rational)
+    if _usig_known(r) and all(g == e for g in gs):
+        x._usig = r
+    return r
+
+
+def _usig_known(g):
+    """Whether g decides its universe all the way down (no empty sequence of no universe in it)."""
+    while g is not None and g[0] == "seq":
+        g = g[1]
+    return g is not None and g is not _DEEP
+
+
+def _usig_meet(a, b):
+    """The universe two values' universes meet in, or _NoUniverse: numbers in the rationals with a rational
+    among them, sequences element-wise, an empty sequence of no universe beside any sequence."""
+    if a is None or b is _DEEP:
+        return b
+    if b is None or a is _DEEP:
+        return a
+    if a[0] != b[0]:
+        if {a[0], b[0]} <= {"n", "o"}:
+            return ("o",)  # (numbers beside other elements: their coercions decide, as before)
+        raise _NoUniverse()
+    if a[0] == "seq":
+        e = _usig_meet(a[1], b[1])
+        return a if e is a[1] else b if e is b[1] else ("seq", e)
+    if a[0] == "n":
+        return a if a[1] is _QQ else b
+    return a
+
+
+def _usig_rational(g):
+    """Whether g has rationals at its numbers (sequences of sequences of rationals, all the way down)."""
+    while g is not None and g[0] == "seq":
+        g = g[1]
+    return g is not None and g[0] == "n" and g[1] is _QQ
+
+
+def _usig_into(x, g, made, strict=False):
+    """The sequence x made one whose universe is g, a rational one (#17046): integer sequences, ranges and
+    emptied ones as rational sequences, sequences of them made so the same way; a sequence already over g,
+    or with a declared universe, as it is.  made[0] counts the elements made so far, bounded as one collection is."""
+    if x is _UNDEF or getattr(x, "universe", None) is not None:
+        return x
+    if g == ("seq", ("n", _QQ)):
+        if _usig(x) == g:
+            return x  # (a sequence of numbers: its fixed universe is all its elements')
+        n = x.size() if isinstance(x, MRange) else len(x)
+        made[0] += n
+        if made[0] > _COLLECT_MAX:
+            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
+        if not n:
+            t = MSeq([], None, getattr(x, "sample", None))
+            t._inf = _QQ
+            return t
+        q = MSeq([])
+        q._inf = _QQ
+        try:
+            return _like(q, x, _Refused)
+        except _Refused:
+            if strict:
+                raise  # (Append's: refused in its words)
+            return x  # (an element that doesn't go into the rationals: the row as it is, never the name)
+    if g[0] == "seq" and g[1] is not None and g[1][0] == "seq" and isinstance(x, MSeq):
+        if getattr(x, "_usig", None) == g:
+            return x  # (kept only when every row is over g already)
+        made[0] += len(x)
+        if made[0] > _COLLECT_MAX:
+            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
+        memo = {}
+        out = [_usig_into_once(y, g[1], made, memo, strict) for y in x]
+        if all(a is b for a, b in zip(x, out)):
+            return x
+        # (not the old first element's witness, kept for later writes: the new one stands for it)
+        t = MSeq(out, None, getattr(x, "sample", None))
+        t._inf = getattr(x, "_inf", None)
+        return t
+    return x
+
+
+def _usig_into_once(x, g, made, memo, strict=False):
+    """_usig_into, once for each value: a row shared many times made once (and the same made row shared)."""
+    k = id(x)
+    if k not in memo:
+        memo[k] = (x, _usig_into(x, g, made, strict))
+    return memo[k][1]
+
+
+def _nested_universe(items, kind):
+    """A sequence literal's sequences given their common universe (#17046): refused, as Magma's, when their
+    elements have none ([[true], [1]], one level down or more); with integer and rational ones, the integer
+    ones made rational ([[1], [1/2]]: S[1][1] := 1/3 goes in).  Items unchanged otherwise, or past the nesting
+    bound (then the walks after decide)."""
+    seqs = [x for x in items if x is not _UNDEF]
+    if len(seqs) < 2 or not all(isinstance(x, (MSeq, MRange)) for x in seqs):
+        return items
+    g, seen = None, set()
+    try:
+        for x in seqs:
+            if id(x) in seen:
+                continue  # (one value given many times read once)
+            seen.add(id(x))
+            g = _usig_meet(g, _usig(x))
+            if g is _DEEP:
+                return items
+    except _NoUniverse:
+        raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
+    if not _usig_rational(g):
+        return items
+    made, memo = [0], {}
+    return [_usig_into_once(x, g, made, memo) for x in items]
+
+
 def _seq(items, universe=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
+        items = _nested_universe(items, "sequence")
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
     if universe is None:
@@ -2356,6 +2538,11 @@ def _like(c, val, refuse, depth=2):
     host's recursion limit, whatever bounds the caller has (HARD-934-1)."""
     if depth > _LIKE_DEPTH_MAX and isinstance(val, (MSeq, MSet, MTuple, MRange)):
         raise MagmaError("a value nested more than %d deep is not supported yet" % _LIKE_DEPTH_MAX)
+    if isinstance(c, MRange):
+        # (a range is a sequence of integers: what goes in beside it is made an integer sequence, as
+        # Append(~S, [3, 4]) after S := [[1..2]], #17046)
+        c = MSeq([])
+        c._inf = _ZZ
     if isinstance(c, (MSeq, MSet)):
         if not isinstance(val, (MSeq, MRange) if isinstance(c, MSeq) else MSet):
             raise refuse()
@@ -8447,6 +8634,15 @@ def _null_coefficients(f):
         return MSeq([])
 
 
+def _coefficient_list(f, where, i=None):
+    # A scalar has the same coordinates in every power basis. An index
+    # beyond the degree likewise gives zero regardless of the generator.
+    coeffs = f.list()
+    if _is_ff(f) and (i is None or i < len(coeffs)) and any(coeffs[1:]):
+        _ffwrap(f.parent())._require_basis(where)
+    return coeffs
+
+
 def Coefficients(f):
     if _cyc_elt(f):
         raise _bad_types("Coefficients", (f,))
@@ -8456,7 +8652,8 @@ def Coefficients(f):
         # (the zero polynomial's are [], in its coefficient ring, as Magma's:
         # Universe(Coefficients(P!0)) is that ring, never a null sequence)
         return _null_coefficients(f)
-    return MSeq((_poly_coeff(f, c) for c in f.list()), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
+    coeffs = _coefficient_list(f, "'Coefficients'")
+    return MSeq((_poly_coeff(f, c) for c in coeffs), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
 
 
 def Coefficient(f, i):
@@ -8464,7 +8661,7 @@ def Coefficient(f, i):
         raise _arg_error("Coefficient", "Argument 2 (%d) should be >= 0" % i)
     if isinstance(f, _MFFPoly):
         return f.p._c[i] if i < len(f.p._c) else f.R.F.K(0)
-    l = f.list()
+    l = _coefficient_list(f, "'Coefficient'", i)
     return _poly_coeff(f, l[i] if i < len(l) else 0)
 
 
@@ -10232,6 +10429,7 @@ def _ff_sqrt(x):
     if F.p == 2:
         return x.sqrt()
     if F.n > 1:
+        F._require_basis("'Sqrt'")
         r = x.sqrt()
         return min((r, -r), key=lambda y: int(y.log(F.K.gen())))
     if F.p % 4 == 3:
@@ -10648,6 +10846,7 @@ def Generator(F, sub=None):
         raise _fferr("Generator of this argument is not supported yet", "Generator")
     if sub is not None and not _ffsub.is_subfield(sub.K, F.K):
         raise _fferr("Argument 2 is not a subfield of argument 1", "Generator")
+    F._require_basis("'Generator'")
     return F.K(1) if F.n == 1 else F.K.gen()
 
 
@@ -10673,6 +10872,7 @@ def DefiningPolynomial(F, sub=None):
         raise _fferr("Argument 2 is not a subfield of argument 1", "DefiningPolynomial")
     if F.n == 1:
         return _ff_poly(P if sub is None else sub.K, [F.p - 1, 1])
+    F._require_basis("'DefiningPolynomial'")
     if sub is None or sub.n == 1:
         return _ff_poly(P if sub is None else sub.K, F.K._f)
     return _ff_relative("MinimalPolynomial", F.K.gen(), sub, "DefiningPolynomial")
@@ -10845,6 +11045,8 @@ def Exp(x):
 
 
 def Log(x, b=None):
+    if any(_is_ff(v) and not _ffsub.conway_ok(v.parent()) for v in (x, b)):
+        raise MagmaError("Log in this finite field is not supported yet", "'Log'")
     if _is_ff(x):
         # Log(x): to the primitive element; Log(b, x): to the base b
         base, y = (x, b) if b is not None else (PrimitiveElement(_ffwrap(x.parent())), x)
@@ -11399,13 +11601,21 @@ class _MFinField:
         v = _global_name(self)
         return "%s.1" % v if v is not None else "$.1"
 
+    def _require_basis(self, where):
+        # A private quadratic modulus gives the right arithmetic, but its
+        # root need not be Magma's generator, or even primitive.
+        if not _ffsub.conway_ok(self.K):
+            raise MagmaError("the choice of generator for this field is not supported yet", where)
+
     def _magma_names(self, names):
         if names:
+            self._require_basis("'AssignNames'")
             self.name = names[0]
 
     def _magma_gen(self, i):
         if i != 1:
             raise MagmaError("Bad argument types", "'.'")
+        self._require_basis("'.'")
         return self.K.gen()
 
     def _magma_card(self):
@@ -11485,6 +11695,9 @@ class _MFinField:
             coeff = lambda c: (isinstance(c, int) and not isinstance(c, bool)) or (_is_ff(c) and _ffwrap(c.parent()).n == 1 and _ffwrap(c.parent()).p == self.p)
             if v and all(coeff(c) for c in v) and (self.n > 1 or len(v) == 1):
                 if len(v) == self.n or self.n == 1:
+                    if self.n > 1 and not any(int(c) % self.p for c in v[1:]):
+                        return self.K(int(v[0]))
+                    self._require_basis("'!'")
                     return sum((self.K(int(c)) * self.K.gen() ** i for i, c in enumerate(v)), self.K(0))
                 raise MagmaError("coercion of a sequence of %d coefficients into a field of degree %d is not supported yet" % (len(v), self.n), "'!'", False)
             if v and any(_is_ff(c) for c in v) and all(_is_ff(c) or (isinstance(c, int) and not isinstance(c, bool)) for c in v):
@@ -11502,6 +11715,7 @@ class _MFinField:
         if self.n == 1:
             # (lazily: the first elements without all p (HARD-581-2))
             return (self.K(i) for i in range(self.p))
+        self._require_basis("'in'")
         def powers():
             g, x = self.K.gen(), self.K(1)
             for _ in range(self.q - 1):
@@ -11565,9 +11779,23 @@ def _ff_promote(xs, what, where, pos=None):
     return out, _ffwrap(U)
 
 
+def _quadratic_field(p):
+    """Outside the Conway search, use X^2 - d for a nonsquare d.
+    Euler's criterion certifies irreducibility without factoring p^2 - 1."""
+    e, d = (p - 1) // 2, 2
+    budget = [_ffsub.WORK]
+    cost = _ffsub.prime_pow_cost(e, p)
+    refuse = lambda: MagmaError("finding a quadratic nonresidue in this field is not supported yet (work)", "'GF'")
+    while True:
+        _ffsub.charge(budget, cost, refuse)
+        if pow(d, e, p) == p - 1:
+            return _sff.GF(p * p, modulus=[-d, 0, 1])
+        d += 1
+
+
 def GF(q, n=None):
-    """GF(q) or GF(p, n): the finite field with q = p^n elements, defined
-    (as in Magma) by the Conway polynomial."""
+    """GF(q) or GF(p, n): the finite field with q = p^n elements, using
+    the Conway polynomial when available."""
     _gf_args("GF", q, n)
     q = _coerce_int(q)
     if n is None and q < 2:
@@ -11586,13 +11814,15 @@ def GF(q, n=None):
         # the power is computed (HARD-581-1)
         if n > _FF_BITS or n * (q.bit_length() - 1) >= _FF_BITS:
             raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, "'GF'")
+        pn = (q, n)
         q = q ** n
     if q.bit_length() > _FF_BITS:
         raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, "'GF'")
-    if q < 2 or _sff._is_prime_power(q) is None:
-        raise MagmaError("Argument 1 (%d) is not a prime power" % q, "'GF'")
-    try:
+    if n is None:
         pn = _sff._is_prime_power(q)
+        if pn is None:
+            raise MagmaError("Argument 1 (%d) is not a prime power" % q, "'GF'")
+    try:
         if pn[1] > 1:
             # (the cold search's work bounded by CONWAY_WORK, before GF(q)
             # is made; a cache hit is free)
@@ -11601,8 +11831,9 @@ def GF(q, n=None):
     except _sff.ConwayBudgetExceeded:
         raise MagmaError("GF(%d): the search for its Conway polynomial is beyond the work allowed here, and is not supported yet" % q, "'GF'")
     except NotImplementedError:
-        # Magma uses other polynomials beyond its tables: not known yet
-        raise MagmaError("GF(%d): the defining polynomial of this field is not supported yet" % q, "'GF'")
+        if pn[1] != 2:
+            raise MagmaError("GF(%d): the defining polynomial of this field is not supported yet" % q, "'GF'")
+        K = _quadratic_field(pn[0])
     return _ffwrap(K)
 
 
@@ -11639,6 +11870,7 @@ def _ff_str(x):
     c = [int(a) for a in x.list()]
     if not any(c[1:]):
         return str(c[0])
+    F._require_basis("'Sprint'")
     name = F._gen_name()
     if F.q <= _FF_POWERS_MAX:
         k = int(x.log(F.K.gen()))
@@ -11676,6 +11908,7 @@ def PrimitiveElement(F):
     """A generator of the multiplicative group of a finite field (for
     GF(p^n): its generator, a root of the Conway polynomial)."""
     F = _ff_field(F, "PrimitiveElement")
+    F._require_basis("'PrimitiveElement'")
     return F.K.multiplicative_generator()
 
 
@@ -11847,6 +12080,17 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                     ok = True
                 except _Refused:
                     ok = False
+                if ok and kx == ke == "seq" and isinstance(s, MSeq) and not _usig_known(_usig(e)):
+                    # (a first element of no universe yet, [] in [[], [1], [1/2]]: the sequence's own elements'
+                    # universe decides, all of them read once, #17046)
+                    g = _usig(s)
+                    try:
+                        if g is not _DEEP and g[1] is not _DEEP:
+                            _usig_meet(g[1], _usig(y))
+                            if _usig_rational(g[1]):
+                                y = _usig_into(y, g[1], [0], True)
+                    except (_NoUniverse, _Refused):
+                        ok = False
             elif not (kx in ("set", "mset") and ke in ("set", "mset")):
                 y = x
             if not ok:
@@ -11961,6 +12205,8 @@ def Sort(s, f=None):
 
 
 def _index_of(name, s, x):
+    if isinstance(s, _MFinField):
+        s._require_basis("'%s'" % name)
     if isinstance(s, str):
         # in a string: where the substring x first starts (0: nowhere)
         if not isinstance(x, str):
@@ -12054,8 +12300,7 @@ def Eltseq(x):
         F = _ffwrap(x.parent())
         if F.n == 1:
             return MSeq([x])
-        P = _sff.GF(F.p)
-        return MSeq([P(int(c)) for c in x.list()])
+        return MSeq(_coefficient_list(x, "'Eltseq'"))
     if isinstance(x, _MNFElt):
         # (its rational coefficients on 1, a, ..., a^(d-1), in the
         # rationals as Magma's)
@@ -12504,7 +12749,9 @@ def EllipticCurve(a, b=None):
     if isinstance(a, (MSeq, MRange)):
         bad = next((c for c in a if not (isinstance(c, (int, _Fraction)) and not isinstance(c, bool))), None)
         if bad is not None:
-            # (over the rationals only, so far)
+            if b is None and _is_ff(bad) and len(a) in (2, 5):
+                import _magma_classes
+                return _magma_classes.finite_curve(Universe(a), a)
             raise MagmaError("EllipticCurve with a coefficient in a %s is not supported yet" % _type_of(bad), "'EllipticCurve'")
         if any(isinstance(c, _Fraction) and c.denominator != 1 for c in a):
             # (a curve with a non-integral coefficient: not a Python TypeError)
@@ -12517,8 +12764,7 @@ def EllipticCurve(a, b=None):
 
 @_signature("ChangeRing", "CrvEll", "FldFin", ret="Crv")
 def _change_ring_curve(E, F):
-    """An elliptic curve over the rationals with its coefficients mapped
-    into GF(q) (lib/_magma_classes.py, loaded when first used)."""
+    """Map a curve over the rationals or a subfield into GF(q)."""
     import _magma_classes
     return _magma_classes.change_ring_curve(E, F)
 
