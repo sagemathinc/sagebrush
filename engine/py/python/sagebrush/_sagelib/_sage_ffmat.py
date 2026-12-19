@@ -2014,10 +2014,8 @@ class FFMatrix:
         return FFVector(self._base, self._rows[_read_key(ij)])
 
     def __setitem__(self, ij, v):
-        if getattr(self, "_immutable", False):
-            raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
-        i, j = ij
-        self._rows[i][j] = self._base(v)
+        from _sage_matrix import _set_matrix_entries
+        _set_matrix_entries(self, ij, v, self._base)
 
     def set_immutable(self):
         """Make the matrix immutable (an entry can no longer be set), as Sage's.

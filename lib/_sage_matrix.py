@@ -921,13 +921,13 @@ def _read_key(k):
     return k
 
 
-def _select(k, n, err="matrix index out of range"):
+def _select(k, n, err="matrix index out of range", count=None):
     """The rows (or columns) of n that an index k selects, and whether k
     was a single index: an integer (negative from the end), a slice, or a
     list or tuple of integers."""
     import operator
     if isinstance(k, slice):
-        return list(range(n))[k], False
+        return range(n)[k], False
 
     def one(i):
         # (a bool is the integer 0 or 1, as in Sage: CORR-552-2)
@@ -938,19 +938,99 @@ def _select(k, n, err="matrix index out of range"):
             raise IndexError(err)
         return i % n if n else i
     if isinstance(k, (list, tuple)):
-        if type(k) in (list, tuple):
+        if count is None and type(k) in (list, tuple):
             return [one(i) for i in k], False
         # a subclass's len() may not be its length: read at most len(k) + 1
         # items, the length the block's shape was checked with, and refuse
         # a list that yields more or fewer (the hardening review's HARD-552-1: one that
         # claimed 1 and yielded 4.3 million indices passed the shape check)
         import itertools
-        m = len(k)
+        m = len(k) if count is None else count
         out = [one(i) for i in itertools.islice(iter(k), m + 1)]
         if len(out) != m:
             raise ValueError("an index list yielded %s items but has length %d" % ("more" if len(out) > m else len(out), m))
         return out, False
     return [one(k)], True
+
+
+def _set_matrix_entries(M, ij, v, entry):
+    """Assign through the destination's entry conversion, for Matrix and FFMatrix."""
+    if getattr(M, "_immutable", False):
+        raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
+    pair = isinstance(ij, tuple)
+    if pair:
+        if len(ij) != 2:
+            raise IndexError("a matrix index is a row and a column")
+        i, j = ij
+    else:
+        i, j = ij, slice(None)
+    # Ordinary entry writes need no block allocation or field size estimate.
+    if isinstance(i, int) and isinstance(j, int):
+        if not -M.nrows() <= i < M.nrows() or not -M.ncols() <= j < M.ncols():
+            raise IndexError("index out of range")
+        M._rows[i][j] = entry(v)
+        return
+
+    import _sage_ffmat as ff
+    # Repeated indices can select a block larger than the matrix itself.
+    nr, nc = _shape(_count(i, M.nrows()), _count(j, M.ncols()))
+    if not nr and isinstance(j, (list, tuple)):
+        _admit_plain_vector(nc)  # the column indices alone, absent from a zero-row block
+    charge = None
+    if isinstance(M, ff.FFMatrix):
+        ff._admit_size(M._base, nr, nc)
+        charge = ff._entry_charge(M._base)
+    rs, r1 = _select(i, M.nrows(), "index out of range", nr)
+    cs, c1 = _select(j, M.ncols(), "index out of range", nc)
+    if len(rs) != nr or len(cs) != nc:
+        raise ValueError("matrix indices changed during assignment")
+    if r1 and c1:
+        M._rows[rs[0]][cs[0]] = entry(v)
+        return
+    if not rs or not cs:
+        return
+
+    if isinstance(v, (Matrix, ff.FFMatrix)):
+        if v.nrows() != nr:
+            raise IndexError("value does not have the right number of rows")
+        if v.ncols() != nc:
+            raise IndexError("value does not have the right number of columns")
+        # A[::-1] = A reads the original rows throughout.
+        values = [row[:] for row in v._rows] if v is M else v._rows
+    elif isinstance(v, (Vector, ff.FFVector)) or (not pair and r1 and isinstance(v, (list, tuple))):
+        # A vector needs a scalar index, even if a slice selects only one row.
+        if r1:
+            if len(v) != nc:
+                raise IndexError("value does not have the right number of columns")
+            values = [v]
+        elif c1:
+            if len(v) != nr:
+                raise IndexError("value does not have the right number of rows")
+            values = [[v[a]] for a in range(nr)]
+        else:
+            raise IndexError("value does not have the right dimensions")
+    elif isinstance(v, (list, tuple)):
+        # A[i, :] takes a list of rows, unlike A[i]. Check all widths first.
+        if len(v) != nr:
+            raise IndexError("value does not have the right number of rows")
+        if any(len(v[a]) != nc for a in range(nr)):
+            raise IndexError("value does not have the right number of columns")
+        values = v
+    else:
+        x = entry(v)
+        for i in rs:
+            row = M._rows[i]
+            for j in cs:
+                row[j] = x
+        return
+    # With dimensions checked, convert in write order. A conversion error
+    # leaves earlier entries set, as in Sage.
+    for a, i in enumerate(rs):
+        row, src = M._rows[i], values[a]
+        if charge is not None:
+            src = charge.row([entry(src[b]) for b in range(nc)])
+        for b, j in enumerate(cs):
+            row[j] = entry(src[b]) if charge is None else src[b]
 
 
 def _no_generalized(m, other):
@@ -1294,8 +1374,8 @@ class Matrix:
 
     def __setitem__(self, ij, v):
         """M[i, j] = x, M[i] = row, and a block: rows and columns selected
-        as by M[...], given a matrix of the block's shape, a vector for a
-        single row or column, or a scalar for every entry (as in Sage).
+        as by M[...], given a matrix or list of rows of the block's shape,
+        a vector for a row or column, or a scalar for every entry.
         Entries are converted to the base ring.
 
         EXAMPLES::
@@ -1313,50 +1393,7 @@ class Matrix:
             ...
             IndexError: value does not have the right number of rows
         """
-        if getattr(self, "_immutable", False):
-            raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
-        if isinstance(ij, tuple):
-            if len(ij) != 2:
-                raise IndexError("a matrix index is a row and a column")
-            _shape(_count(ij[0], self.nrows()), _count(ij[1], self.ncols()))
-            rs, r1 = _select(ij[0], self.nrows(), "index out of range")
-            cs, c1 = _select(ij[1], self.ncols(), "index out of range")
-        else:
-            _shape(_count(ij, self.nrows()), self.ncols())
-            rs, r1 = _select(ij, self.nrows(), "index out of range")
-            cs, c1 = list(range(self.ncols())), False
-            if r1 and isinstance(v, (list, tuple)):
-                v = Vector(v)
-        if r1 and c1:
-            self._rows[rs[0]][cs[0]] = self._entry(v)
-            return
-        if not rs or not cs:
-            return  # (no entry selected: nothing is converted, as in Sage)
-        if isinstance(v, Matrix):
-            if v.nrows() != len(rs):
-                raise IndexError("value does not have the right number of rows")
-            if v.ncols() != len(cs):
-                raise IndexError("value does not have the right number of columns")
-            vals = [[self._entry(v._rows[a][b]) for b in range(len(cs))] for a in range(len(rs))]
-        elif isinstance(v, Vector) and (r1 or c1 or len(rs) == 1 or len(cs) == 1):
-            # a vector fills a single row or a single column
-            if len(rs) == 1:
-                if len(v) != len(cs):
-                    raise IndexError("value does not have the right number of columns")
-                vals = [[self._entry(x) for x in v]]
-            else:
-                if len(v) != len(rs):
-                    raise IndexError("value does not have the right number of rows")
-                vals = [[self._entry(x)] for x in v]
-        elif isinstance(v, (list, tuple, Vector)):
-            raise TypeError("a block of a matrix takes a matrix, a vector for one row or column, or a scalar")
-        else:
-            x = self._entry(v)
-            vals = [[x] * len(cs) for _ in rs]
-        for a, i in enumerate(rs):
-            row = self._rows[i]
-            for b, j in enumerate(cs):
-                row[j] = vals[a][b]
+        _set_matrix_entries(self, ij, v, self._entry)
 
     def _entry(self, x):
         """x as an entry: converted to the base ring for ZZ and QQ (1.5
