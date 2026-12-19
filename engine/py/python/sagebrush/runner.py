@@ -171,7 +171,7 @@ class Runner:
                     try:
                         handle = self.store.new_handle()
                     except OSError as e:
-                        # (no run, no session: a slot taken for it goes back, daybreak2 PR120-FIX4-1)
+                        # (no run, no session: a slot taken for it goes back, the hardening review PR120-FIX4-1)
                         if took and sess is None:
                             self.store.slot_release(self._slot(name))
                         raise Refused("storage", "the run couldn't be recorded: %s" % e)
@@ -199,7 +199,7 @@ class Runner:
                     gen, q, rid = sess.submit(code, mode=mode)
                 except Exception as e:
                     # (the session couldn't start: the run settles at once,
-                    # and a slot taken for it goes back, daybreak2 PR120-FIX3-2)
+                    # and a slot taken for it goes back, the hardening review PR120-FIX3-2)
                     q = None
                     if took and self.sessions.get(name) is None:
                         self.store.slot_release(self._slot(name))
@@ -315,7 +315,7 @@ class Runner:
             restart = [x for x in rec["requests"] if x.get("result") == "restarted"]
             if self.closing:
                 # (the session ended because the server is exiting: whichever
-                # thread sees it first, the same answer, astra PR120-SEM-5)
+                # thread sees it first, the same answer, the correctness review PR120-SEM-5)
                 rec["state"], rec["ended_by"] = "killed", "server_exit"
             elif restart:
                 rec["state"], rec["ended_by"] = "killed", "restart"
@@ -570,7 +570,7 @@ class Runner:
             except Exception:
                 pass
             # (the slot goes back only once the worker's exit is confirmed: a
-            # session that couldn't be closed keeps it, astra PR120-SEM-7)
+            # session that couldn't be closed keeps it, the correctness review PR120-SEM-7)
             try:
                 gone = not s.alive()
             except Exception:

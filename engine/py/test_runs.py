@@ -219,7 +219,7 @@ def test_other_owner_unknown():
     assert sm["running"] == 0 and sm["unknown"] == 1 and sm["handles"] == [h], sm
     r = runner(s)
     r.ceiling = 1
-    # (and it keeps its slot: with a ceiling of 1, no session can start here, daybreak2 PR120-2)
+    # (and it keeps its slot: with a ceiling of 1, no session can start here, the hardening review PR120-2)
     e = refused("capacity", r.start, "auto:1", "sage")
     assert e.extra["unknown"] == [h] and e.extra["limit"] == 1, e.extra
     r.ceiling = 2
@@ -589,7 +589,7 @@ def test_admission_boundaries():
             pass
     assert h not in s.index()
     # an atomic replacement needs room for the whole new file, not its net
-    # growth (daybreak2 PR120-FIX-1): a same-size rewrite at the floor is refused ...
+    # growth (the hardening review PR120-FIX-1): a same-size rewrite at the floor is refused ...
     free_total[0] = 10 ** 15
     s.write_file(h, "run.json", b"r" * 3000)
     free_total[0] = R.GiB + 4095
