@@ -166,6 +166,25 @@ def test_10_sanitizing_keeps_ordinary_text():
     assert "src()" not in clean and "sage: 3\n3" in clean
 
 
+def test_10b_a_snipped_traceback_keeps_only_its_type():
+    # starts at a stray frame line, a marker and source follow, then the exception line (Codex backlog)
+    t = "```\nsage: f()\n...\nexample.py in foo()\n    marker()\nZeroDivisionError: oops\n```\nafter"
+    clean = fetch.sanitize(t)
+    for bad in ("marker", "oops", "example.py"):
+        assert bad not in clean, bad
+    assert "ZeroDivisionError" in clean and "after" in clean
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "!ZeroDivisionError"
+    # with no exception line before the fence, only the frame line goes: the following text is kept
+    t = "a/b.py in foo(\nordinary text\n```\nsage: 1\n1\n```"
+    assert fetch.sanitize(t) == "ordinary text\n```\nsage: 1\n1\n```"
+
+
+def test_4b_dynamic_code_is_refused():
+    for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')"):
+        assert extract.case_of([[final, ["2"]]]) is None, final
+    assert extract.case_of([["1+1", ["2"]]])["reported"] == "2"
+
+
 def test_11_a_relative_limits_path_works_and_keys_by_content():
     # a fake CLI that refuses to run without its --limits file, as a real one fails to read it: a relative path
     # must reach the child resolved (cases run in temporary directories), and be keyed by the file's content
@@ -180,9 +199,11 @@ def test_11_a_relative_limits_path_works_and_keys_by_content():
                              "runpy.run_path(a[2], run_name='__main__')\n")
         args = ri.resolve_args(["--limits", "limits.json"], cwd=d)
         assert os.path.isabs(args[1]) and os.path.exists(args[1])
-        assert ri.resolve_args(["--limits=limits.json"], cwd=d) == ["--limits=" + args[1]]
-        r = run_cases([case("l", [], "1+1")], [sys.executable, cli] + args, "py")["results"]
-        assert list(r.values()) == ["2"]  # not ?crash
+        # --limits=FILE reaches the CLI in the two-argument form, the only one it accepts (Codex backlog)
+        assert ri.resolve_args(["--limits=limits.json"], cwd=d) == args
+        for form in (args, ri.resolve_args(["--limits=limits.json"], cwd=d)):
+            r = run_cases([case("l", [], "1+1")], [sys.executable, cli] + form, "py")["results"]
+            assert list(r.values()) == ["2"]  # not ?crash
         # keyed by content: the same file named relatively or absolutely gives the same digest; edits change it
         here = os.getcwd()
         os.chdir(d)
@@ -194,6 +215,30 @@ def test_11_a_relative_limits_path_works_and_keys_by_content():
         finally:
             os.chdir(here)
         assert rel == ab != edited
+
+
+def test_11b_a_symlink_then_dotdot_names_the_file_the_kernel_would():
+    # link -> d/sub/inner; "link/../limits.json" is d/sub/limits.json to the kernel, not d/limits.json (Codex backlog)
+    with tempfile.TemporaryDirectory() as d:
+        d = os.path.realpath(d)
+        os.makedirs(os.path.join(d, "sub", "inner"))
+        os.symlink(os.path.join(d, "sub", "inner"), os.path.join(d, "link"))
+        open(os.path.join(d, "limits.json"), "w").write("unlimited")
+        open(os.path.join(d, "sub", "limits.json"), "w").write("restrictive")
+        p = ri.resolve_args(["--limits", "link/../limits.json"], cwd=d)[1]
+        assert os.path.isabs(p) and open(p).read() == "restrictive"
+        here, saved = os.getcwd(), os.environ.get("SAGEBRUSH_LIMITS")
+        os.chdir(d)
+        try:
+            os.environ["SAGEBRUSH_LIMITS"] = "link/../limits.json"
+            ri.resolve_env()
+            assert open(os.environ["SAGEBRUSH_LIMITS"]).read() == "restrictive"
+        finally:
+            os.chdir(here)
+            if saved is None:
+                os.environ.pop("SAGEBRUSH_LIMITS", None)
+            else:
+                os.environ["SAGEBRUSH_LIMITS"] = saved
 
 
 def test_1b_configuration_changes_the_runtime():

@@ -43,6 +43,19 @@ TB_END = re.compile(r"^" + EXC_NAME + r"(:|\s*$)")
 TB_STOP = re.compile(r"^\s*(```|\{\{\{|\}\}\}|sage:|>>>)")
 
 
+STRAY_LOOKAHEAD = 30
+
+
+def stray_end(lines, start):
+    """The index of the exception line ending a snipped traceback whose frame line precedes start, or None."""
+    for j in range(start, min(len(lines), start + STRAY_LOOKAHEAD)):
+        if TB_END.match(lines[j]):
+            return j
+        if TB_STOP.match(lines[j]):
+            return None
+    return None
+
+
 def sanitize(body):
     """The body with every traceback reduced to its exception type's name, and nothing else changed.
 
@@ -50,7 +63,8 @@ def sanitize(body):
     followed by such a header, a 'File "...", line N' frame, a "---->" marker or an ipython-input frame. Its lines
     (they quote source) are dropped up to its exception line, which is kept as the type's name alone; it also stops,
     with nothing kept, at a code fence or a prompt, so it never swallows a following session. A stray frame line
-    outside a traceback (a snipped one) is dropped on its own. Ordinary text, including a Markdown heading underlined
+    outside a traceback (a snipped one) starts one when its exception line follows within STRAY_LOOKAHEAD lines
+    (before a fence or a prompt); otherwise it is dropped on its own. Ordinary text, including a Markdown heading underlined
     with hyphens and prose that mentions a .py file, is kept as is."""
     lines = body.replace("\r\n", "\n").split("\n")
     out, inside = [], False
@@ -69,6 +83,10 @@ def sanitize(body):
             inside = True
             continue
         if STRAY_FRAME.search(line):
+            # a snipped traceback starting at a frame line: if its exception line follows (before a fence, a prompt
+            # or STRAY_LOOKAHEAD lines), everything up to it is traceback text; otherwise only this line is dropped
+            if stray_end(lines, i + 1) is not None:
+                inside = True
             continue
         out.append(line)
     return "\n".join(out)

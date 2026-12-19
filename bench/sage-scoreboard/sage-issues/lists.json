@@ -5747,13 +5747,6 @@
 "sage": "!NameError"
 },
 {
-"issue": 11436,
-"id": "i11436_1",
-"key": "eb27c0d7fe7d3714",
-"area": "other",
-"sage": "?setup:ModuleNotFoundError"
-},
-{
 "issue": 11493,
 "id": "i11493_1",
 "key": "405b0f5f6157e268",
@@ -7439,13 +7432,6 @@
 "key": "f2731fa1efbf1898",
 "area": "symbolic",
 "sage": "?crash"
-},
-{
-"issue": 34378,
-"id": "i34378_1",
-"key": "2c13ad2754959002",
-"area": "other",
-"sage": "!ModuleNotFoundError"
 },
 {
 "issue": 34438,

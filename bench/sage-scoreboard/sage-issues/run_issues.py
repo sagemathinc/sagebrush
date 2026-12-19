@@ -137,16 +137,24 @@ def config_digest(cmd):
     return h.hexdigest()[:20]
 
 
+def absolute(path, cwd=None):
+    """path made absolute against cwd as the kernel would resolve it: a relative path is joined to cwd, and only
+    normalized when it has no ".." component (lexically dropping "dir/.." is wrong when dir is a symlink)."""
+    if not os.path.isabs(path):
+        path = os.path.join(cwd or os.getcwd(), path)
+    return path if ".." in path.split(os.sep) else os.path.normpath(path)
+
+
 def resolve_args(args, cwd=None):
     """Arguments with every --limits path made absolute against the caller's directory: each case program runs in its
-    own temporary directory, where a relative path would name nothing (Codex #11)."""
-    cwd = cwd or os.getcwd()
+    own temporary directory, where a relative path would name nothing (Codex #11). --limits=FILE becomes the
+    two-argument form --limits FILE, the only spelling the CLI accepts."""
     out, it = [], iter(args)
     for a in it:
         if a == "--limits":
-            out += [a, os.path.abspath(os.path.join(cwd, next(it, "")))]
+            out += [a, absolute(next(it, ""), cwd)]
         elif a.startswith("--limits="):
-            out.append("--limits=" + os.path.abspath(os.path.join(cwd, a.split("=", 1)[1])))
+            out += ["--limits", absolute(a.split("=", 1)[1], cwd)]
         else:
             out.append(a)
     return out
@@ -156,7 +164,7 @@ def resolve_env(cwd=None):
     """SAGEBRUSH_LIMITS made absolute in this process's environment (the children inherit it)."""
     v = os.environ.get("SAGEBRUSH_LIMITS")
     if v and not os.path.isabs(v):
-        os.environ["SAGEBRUSH_LIMITS"] = os.path.abspath(os.path.join(cwd or os.getcwd(), v))
+        os.environ["SAGEBRUSH_LIMITS"] = absolute(v, cwd)
 
 
 def sagebrush_cmd():
