@@ -1,6 +1,6 @@
 // ci: none (not run by CI before test discovery, Nov 2 2026: a wiring candidate)
 // The terminal panel's main-thread gates (plan-bash-shell r8c E5.5, kept unchanged for the Terminal on xterm: plan-term-
-// xterm r2.7, daybreak4 P1), in headless Chromium against web/dist: from "the command finished" (its outcome in) to the
+// xterm r2.7, the hardening review P1), in headless Chromium against web/dist: from "the command finished" (its outcome in) to the
 // first and the last paint (the animation frame after the first 8 KiB drawn, and after all of it), over 20 runs of each
 // control, with no Long Task over 50 ms and every write (one 64 KiB piece, to xterm's callback) <= 50 ms.
 //   C1: 1 MiB of alternating recognised SGR styles
