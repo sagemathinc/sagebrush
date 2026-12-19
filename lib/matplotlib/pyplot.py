@@ -3772,6 +3772,9 @@ class Axes:
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
+        # (matplotlib's sharex sets the joiner's limits with set_xlim, which reads the joiner's viewLim: an autoscale
+        # pending on its other axis is used up now, by every Axes sharing that axis, not left for a later join, #16313)
+        self._ylim() if a == "x" else self._xlim()
 
     def _joined_view(self, a, v, own, was_log):
         """the view other showed, as the joiner takes it (matplotlib's sharex: set_xlim(other's limits, emit=False)):
