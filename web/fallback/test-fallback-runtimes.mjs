@@ -1286,6 +1286,40 @@ await asyncio.Future()`, 5000);
     await requests(".tgz") === "[1] 1\n",
     "R: an explicit install counts its failed dependency too", [failedDependency, afterDependency, missingDependency]);
 
+  // Stock webR 0.6.1: unblocking the network does not make g() retry evaluate.
+  // Keep the explicit installer's diagnostic even when there is no progress note.
+  for (const [install, error] of [
+    ['install.packages("knitr", quiet=TRUE)'],
+    ['suppressMessages(install.packages("knitr"))'],
+    ["suppressMessages(h())", nsAbsent("knitr")],
+  ]) {
+    await freshR(".tgz");
+    await R('g <- function() invisible(evaluate::evaluate("1")); h <- function() knitr::knit()');
+    const failed = await R(install);
+    const after = await R(primitives);
+    await R(`invisible(webr::eval_js('globalThis.blockDownload = ""; 0'))`);
+    const later = await R('g(); cat("ok")');
+    const url = await R(`cat(webr::eval_js('downloads.find(u => u.includes(".tgz"))'))`);
+    const expected = error ??
+      `[err]Error: URL ${url.out.trim()}: Download failed. See the Javascript console for further information\n`;
+    check(failed.info?.error === true && failed.out === expected && url.out.includes("/evaluate_") &&
+      after.out === "[1] TRUE TRUE\n" && later.info?.error === true && later.out === nsAbsent("evaluate") &&
+      await requests(".tgz") === "[1] 1\n",
+      "R: no dependency retry after " + install, [failed, after, later, url]);
+  }
+
+  await freshR();
+  const quietInstall = await R('install.packages("knitr", quiet=TRUE)');
+  const installed = await R('length(find.package("knitr", quiet=TRUE))');
+  check(quietInstall.info?.error === false && quietInstall.out === "" && installed.out === "[1] 1\n",
+    "R: a successful quiet install with dependencies stays silent", [quietInstall, installed]);
+  const beforeRemoval = await requests(".tgz");
+  const removed = await R('remove.packages("knitr", lib=.libPaths()[1])');
+  const afterRemoval = await R("invisible(knitr::knit())");
+  check(removed.info?.error === false && afterRemoval.info?.error === true && afterRemoval.out === nsAbsent("knitr") &&
+    await requests(".tgz") === beforeRemoval,
+    "R: no automatic reinstall after removing a quietly installed package", [removed, afterRemoval]);
+
   await freshR();
   const missingInternal = "[err]Error: object 'noSuchInternal' not found\n";
   for (const prefix of [note, ""]) {

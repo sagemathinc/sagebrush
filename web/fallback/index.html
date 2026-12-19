@@ -1399,10 +1399,23 @@ def vectorize(signature=None, **kwargs):
           repo <- "https://repo.r-wasm.org/"
           options(repos = c(CRAN = repo), webr_pkg_repos = repo)
           attempted <- character()
+          # Share the binary index for this R version with automatic installs.
+          # Explicit installs can retry an offline index or name another repository.
+          index <- NULL
+          binary.index <- function(repos) {
+            if (is.null(repos)) repos <- getOption("webr_pkg_repos", repo)
+            default <- identical(unname(repos), repo)
+            if (default && is.matrix(index)) return(index)
+            url <- paste0(sub("/+$", "", repos), "/bin/emscripten/contrib/", getRversion()[, 1:2], recycle0 = TRUE)
+            db <- utils::available.packages(contriburl = url)
+            if (default) index <<- db
+            db
+          }
           # webR only provides binaries. Always unpack them, even for the default library:
           # .libPaths() can put it in the notebook, where a mount prevents the next reset.
           installer <- function(automatic) function(pkgs, lib = NULL, repos = getOption("repos"),
-                                                   dependencies = NA, ..., type = "binary", mount = FALSE) {
+                                                   dependencies = NA, ..., type = "binary", mount = FALSE,
+                                                   info = NULL) {
             on.exit(settle())
             force(pkgs)
             # The rule: one automatic install attempt per package per session,
@@ -1413,19 +1426,18 @@ def vectorize(signature=None, **kwargs):
             if (is.character(pkgs)) attempted <<- union(attempted, pkgs)
             force(lib)
             force(repos)
-            # webR signals each download before fetching, dependencies included.
-            remember <- function(m) {
-              prefix <- "Downloading webR package: "
-              text <- conditionMessage(m)
-              if (!startsWith(text, prefix)) return()
-              dep <- trimws(substring(text, nchar(prefix) + 1L))
-              if (dep %in% pkgs) return()
-              if (automatic && dep %in% attempted) stop("already attempted", call. = FALSE)
-              attempted <<- union(attempted, dep)
-            }
-            result <- tryCatch(withCallingHandlers(
-              webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, ...), message = remember),
-              warning = function(w) stop(conditionMessage(w), call. = FALSE))
+            result <- tryCatch({
+              # Count missing dependencies too, even on failure. Use the same
+              # index as webR: quiet installs emit no download messages. If
+              # the index fails, only the requested names above are known.
+              if (is.null(info)) info <- binary.index(repos)
+              deps <- tools::package_dependencies(pkgs, db = info, recursive = TRUE)
+              deps <- unique(unlist(deps, use.names = FALSE))
+              deps <- deps[vapply(deps, needs.install, logical(1))]
+              if (automatic && any(deps %in% attempted)) stop("already attempted", call. = FALSE)
+              attempted <<- union(attempted, deps)
+              webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, info = info, ...)
+            }, warning = function(w) stop(conditionMessage(w), call. = FALSE))
             # webR can silently skip a package already installed in another library.
             target <- if (is.null(lib)) .libPaths()[1L] else lib
             for (pkg in pkgs) {
@@ -1434,8 +1446,6 @@ def vectorize(signature=None, **kwargs):
             }
             invisible(result)
           }
-          # The binary index for this R version. Remember an offline result too, until Restart.
-          index <- NULL
           needs.install <- function(pkg) {
             is.character(pkg) && length(pkg) == 1L && !is.na(pkg) &&
               grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", pkg) &&
@@ -1445,9 +1455,7 @@ def vectorize(signature=None, **kwargs):
           auto.install <- function(pkg) {
             if (pkg %in% attempted) return()
             if (is.null(index)) {
-              url <- paste0(repo, "bin/emscripten/contrib/", getRversion()[, 1:2])
-              index <<- tryCatch(utils::available.packages(contriburl = url),
-                                 warning = function(w) FALSE, error = function(e) FALSE)
+              index <<- tryCatch(binary.index(repo), warning = function(w) FALSE, error = function(e) FALSE)
             }
             if (!is.matrix(index) || !pkg %in% rownames(index)) return(settle())
             tryCatch(install.from.index(pkg, repos = repo, info = index),
