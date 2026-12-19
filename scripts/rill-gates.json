@@ -1050,6 +1050,10 @@
    "decision": "internal",
    "why": "a data frame's named values evaluated in an environment of its columns, as with(); binds only there"
   },
+  "builtin:try": {
+   "decision": "internal",
+   "why": "evaluates an expression in the caller's frame under tryCatch() and turns an R error into a try-error value; R values only"
+  },
   "builtin:colSums": {
    "decision": "internal",
    "why": "sums of a matrix's or data frame's columns, computed in R values only"

@@ -64,7 +64,7 @@ LAZY_DOTS = {"outer", "rm", "with", "transform", "det", "aggregate", "plot"} | C
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "curve", "data", "local", "delayedAssign",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "try"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -140,10 +140,12 @@ class _InEnvironment:
 
 
 class _ErrorCondition:
-    __slots__ = ("message",)
+    """An R error as tryCatch()'s handler gets it: its message and its call (None when it has none)."""
+    __slots__ = ("message", "call")
 
-    def __init__(self, message):
+    def __init__(self, message, call=None):
         self.message = message
+        self.call = call
 
 
 class Callback:
@@ -928,7 +930,7 @@ class Session:
             self.visible = False
             return "return", None, NULL
         if handler is not None:
-            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
+            return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message, signal.call))]), None
         raise signal
 
     def _discard(self, konts, stop):
