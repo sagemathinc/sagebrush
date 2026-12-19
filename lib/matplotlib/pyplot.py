@@ -3746,7 +3746,31 @@ class Axes:
                         not g._opts.get("_" + a + "fixed"):
                     g._opts.pop("_" + a + "view", None)
         pending = other._pending(a)
+        # (whether other's read below sets the limits, as matplotlib's autoscale_view calls set_xbound: when it
+        # autoscales the axis and the group has finite data on it, or its view is still the initial one (0 to 1);
+        # with no data and a view set, handle_single_axis returns and nothing is set)
+        lims = (other._opts.get(a + "min"), other._opts.get(a + "max"))
+        view = lims if None not in lims else other._opts.get("_" + a + "view")
+        sets = pending and other._autoscale_on(a) and (other._has_data(a) or view is None
+                                                       or tuple(sorted(view)) == (0.0, 1.0))
+        if not pending:
+            # (nothing pending: the others of the group with no view or limits of their own keep the view they showed,
+            # as matplotlib's sharex sets only the joiner's; held before other's read, which the joiner's data would
+            # widen, and with an Axes whose autoscaling alone is off would autoscale over the joined group's data)
+            for g in other._group(a):
+                if g is not self and id(g) in shown and g._opts.get("_" + a + "view") is None \
+                        and g._opts.get(a + "min") is None and g._opts.get(a + "max") is None:
+                    v = shown[id(g)]
+                    g._opts["_" + a + "view"] = (min(v), max(v))
+                    g._opts["_" + a + "view_settled"] = (min(v), max(v))
+                    g._opts.pop("_" + a + "view_auto", None)
         settled = other._xlim() if a == "x" else other._ylim()
+        if sets:
+            # (that read set the limits: its set_xbound sets them on each Axes sharing it, emit=True, and each one's
+            # _set_lim reads its own viewLim, using up the autoscale pending on its other axis)
+            for g in list(other._group(a)):
+                if g is not other and g is not self:
+                    g._limits_set_read("y" if a == "x" else "x")
         if other._opts.get(a + "min") is None and other._opts.get(a + "max") is None:
             # (held by this Axes, and by those of the group with no view or limits of their own: one kept by an Axes
             # (set with emit=False) stays its own, as matplotlib's sharex sets only the joiner's)
@@ -3762,16 +3786,29 @@ class Axes:
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
-        elif not pending:
-            # (other's limits set: the others of the group with no view or limits of their own keep the view they
-            # showed, which the joiner's data doesn't widen, as matplotlib's sharex sets only the joiner's)
-            for g in other._group(a):
-                if g is not self and id(g) in shown and g._opts.get("_" + a + "view") is None \
-                        and g._opts.get(a + "min") is None and g._opts.get(a + "max") is None:
-                    v = shown[id(g)]
-                    g._opts["_" + a + "view"] = (min(v), max(v))
-                    g._opts["_" + a + "view_settled"] = (min(v), max(v))
-                    g._opts.pop("_" + a + "view_auto", None)
+        # (matplotlib's sharex sets the joiner's limits with set_xlim, which reads the joiner's viewLim: an autoscale
+        # pending on its other axis is used up now, by every Axes sharing that axis, not left for a later join, #16313)
+        self._limits_set_read("y" if a == "x" else "x")
+
+    def _limits_set_read(self, o):
+        """the read of this Axes' viewLim that matplotlib's Axis._set_lim makes when it sets limits on its other axis:
+        the autoscale pending on axis o is used up by every Axes sharing it, and made by this one if it autoscales o"""
+        if self._opts.get("_" + o + "stale") and self._opts.get("_" + o + "fixed") and self._autoscale_on(o):
+            # (that read's autoscale_view goes by this Axes' own flag: a peer's limits set with emit=False don't stop
+            # it, and its set_xbound gives the peers the new limits)
+            from matplotlib._axes_geometry import _autoscale_now
+            for g in self._group(o):
+                g._opts.pop("_" + o + "stale", None)
+            _autoscale_now(self, o)
+            # (a peer that doesn't autoscale the axis holds those limits as its own, as matplotlib's _set_lim sets
+            # them on it: later data doesn't move them)
+            lim = self._xlim() if o == "x" else self._ylim()
+            for g in self._group(o):
+                if g is not self and not g._autoscale_on(o):
+                    g._opts[o + "min"], g._opts[o + "max"] = lim
+                    g._opts.pop("_" + o + "view", None)
+                    g._opts.pop(o + "invert", None)
+        self._xlim() if o == "x" else self._ylim()
 
     def _joined_view(self, a, v, own, was_log):
         """the view other showed, as the joiner takes it (matplotlib's sharex: set_xlim(other's limits, emit=False)):
@@ -6768,6 +6805,10 @@ class Axes:
         if lo is not None and hi is not None:
             self._opts[a + "min"], self._opts[a + "max"] = hi, lo
         else:
+            if self._opts.get("_" + a + "view") is None and not self._has_data(a):
+                # (no finite data: the view as it is now held, a view set, as matplotlib's set_inverted sets it; it
+                # stays when the scale changes, and data asks it to autoscale again)
+                self._opts["_" + a + "view"] = tuple(sorted(self._xlim() if a == "x" else self._ylim()))
             self._opts[a + "invert"] = not self._opts.get(a + "invert", False)
             # (a view held: in increasing order, the invert flag giving its direction)
             if self._opts.get("_" + a + "view") is not None:
@@ -7285,6 +7326,8 @@ class Axes:
         if self._opts.pop("_axis_off", False) and not self._opts.get("_frame_off"):
             self._opts.pop("axes", None)
 
+    _axis_names = ("x", "y")
+
     def axis(self, arg=None, /, *, emit=True, **kwargs):
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
@@ -7297,6 +7340,8 @@ class Axes:
                 self.set_axis_on()
             elif arg == "off":
                 self.set_axis_off()
+            elif arg in ("auto", "tight") and len(self._axis_names) == 3:
+                self._axis3_auto(arg == "tight")  # (a 3-D Axes' own autoscaling, its three axes)
             elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
                 from matplotlib._axes_geometry import set_aspect
                 self.autoscale(True)
@@ -7320,13 +7365,15 @@ class Axes:
             else:
                 raise ValueError("Unrecognized string %r to axis; try 'on' or 'off'" % (arg,))
         else:
+            # (the Axes' axes, as matplotlib's _axis_names: x, y and z on a 3-D Axes)
+            names = self._axis_names
             if arg is not None:
-                if len(arg) != 4:
-                    raise TypeError("The first argument to axis() must be an iterable of the form "
-                                    "[xmin, xmax, ymin, ymax]")
-                limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
+                if len(arg) != 2 * len(names):
+                    raise TypeError("The first argument to axis() must be an iterable of the form [%s]"
+                                    % ", ".join("%smin, %smax" % (a, a) for a in names))
+                limits = {a: tuple(arg[2 * i:2 * i + 2]) for i, a in enumerate(names)}
             else:
-                limits = {a: (kwargs.pop(a + "min", None), kwargs.pop(a + "max", None)) for a in ("x", "y")}
+                limits = {a: (kwargs.pop(a + "min", None), kwargs.pop(a + "max", None)) for a in names}
             # (a text limit refused by set_ylim after set_xlim took its limits: every Axes sharing either axis put
             # back as it was, so the refusal changes neither axis; set_xlim and set_ylim themselves are called, as
             # matplotlib's, so a subclass's own may convert such limits)
@@ -7337,7 +7384,7 @@ class Axes:
                     # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves the axis
                     # as it is, autoscaling on with the Axes sharing it)
                     if lo is not None or hi is not None:
-                        (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
+                        getattr(self, "set_%slim" % a)(lo, hi, emit=emit, auto=False)
             except NotImplementedError:
                 for ax, d, o in saved:
                     ax.__dict__.clear()
@@ -7347,6 +7394,10 @@ class Axes:
                 raise
         if kwargs:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kwargs)))
+        if len(self._axis_names) == 3:
+            # (a 3-D Axes' six limits, numpy floats as Matplotlib's 3-D getters give them)
+            import numpy as np
+            return tuple(np.float64(v) for a in self._axis_names for v in getattr(self, "get_%slim" % a)())
         # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
         # with its own + still gives (xmin, xmax, ymin, ymax))
         return (*self.get_xlim(), *self.get_ylim())
