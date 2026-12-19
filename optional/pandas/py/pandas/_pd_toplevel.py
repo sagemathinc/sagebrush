@@ -92,6 +92,9 @@ def concat(objs, *, axis=0, join="outer", ignore_index=False, keys=None, levels=
         if verify_integrity:
             _verify(out.index)
         return out
+    if verify_integrity and not ignore_index:
+        # (pandas checks the columns for overlaps before it joins the rows)
+        _verify(_side_labels(objs))
     out = _concat_columns(objs, join, ignore_index, sort, time_sort)
     if isinstance(out, DataFrame) and len(objs) > 1:
         # (pandas puts the pieces side by side without consolidating them: each piece's blocks kept, a Series a
@@ -105,6 +108,22 @@ def concat(objs, *, axis=0, join="outer", ignore_index=False, keys=None, levels=
     if verify_integrity:
         _verify(out.columns)
     return out
+
+
+def _side_labels(objs):
+    # (the columns a side-by-side concat makes: a frame's own, a Series' name, or 0, 1, ... for unnamed ones)
+    from ._pd_frame import DataFrame
+    from ._pd_index import Index
+    labels, unnamed = [], 0
+    for o in objs:
+        if isinstance(o, DataFrame):
+            labels.extend(o.columns.tolist())
+        elif o.name is None:
+            labels.append(unnamed)
+            unnamed += 1
+        else:
+            labels.append(o.name)
+    return Index(labels)
 
 
 def _verify(index):
@@ -173,6 +192,11 @@ def _concat_columns(objs, join, ignore_index, sort, time_sort=None):
         index = objs[0].index.copy() if rows is None else rows
         if rows is None:
             index._pd_name = CB.common_name([o.index for o in objs])
+    if times is not None:
+        # (a piece to reindex with a repeated label is refused before any column, a frame without columns too)
+        for o in objs:
+            if not o.index.equals(index) and not o.index.is_unique:
+                _refuse_repeats(series)
     cols, labels = [], []
     unnamed = 0
     for o in objs:
@@ -190,8 +214,6 @@ def _concat_columns(objs, join, ignore_index, sort, time_sort=None):
                 # (a piece whose index is the result's keeps its rows by position, pandas reindexing none)
                 cols.append(c.copy())
                 continue
-            if times is not None and not o.index.is_unique:
-                _refuse_repeats(series)
             cols.append(_aligned(c, o.index, index))
     columns = default_index(len(cols)) if ignore_index else Index(labels)
     return DataFrame._pd_new(cols, columns, index)
@@ -213,10 +235,10 @@ def _time_rows(indexes, how, time_sort, series):
       else a repeated label anywhere is refused (ValueError for Series,
       InvalidIndexError for frames), and otherwise the general joins;
     - outer: the non-empty indexes (an empty one adds nothing) all equal:
-      the first's labels; else its labels, then each other's labels it
-      lacks, as often as that index has them more;
+      the first's labels; else pandas' union of each in turn (_union_times);
     - sorted, NaT last, when sort=True, or when sort isn't given and the
-      indexes differ; sort=False keeps that order."""
+      indexes differ with no empty one between two others; sort=False
+      keeps that order."""
     from ._pd_index import DatetimeIndex
     from ._pd_datetime import NaT
     from . import _pd_combine as CB
@@ -230,23 +252,45 @@ def _time_rows(indexes, how, time_sort, series):
             if any(not ix.is_unique for ix in indexes):
                 _refuse_repeats(series)
             return None
-    key = lambda v: _NAT_KEY if v is NaT else v
     labels = list(first.tolist())
     if not equal:
-        have = {}
-        for v in labels:
-            have[key(v)] = have.get(key(v), 0) + 1
         for ix in full[1:]:
-            seen = {}
-            for v in ix.tolist():
-                k = key(v)
-                seen[k] = seen.get(k, 0) + 1
-                if seen[k] > have.get(k, 0):
-                    labels.append(v)
-                    have[k] = seen[k]
-    if time_sort or (time_sort is None and not equal):
+            labels = _union_times(labels, ix.tolist())
+    # (pandas leaves the union unsorted where sort isn't given and an empty index lies between two others, the later
+    # unions taking its fast path; NaT among them aside, which this keeps unsorted too, as before)
+    lengths = [len(ix) for ix in indexes]
+    starts, ends = lengths.index(next(n for n in lengths if n)), len(lengths) - 1 - lengths[::-1].index(next(n for n in lengths[::-1] if n))
+    gap = any(n == 0 for n in lengths[starts:ends + 1])
+    if time_sort or (time_sort is None and not equal and not gap):
         labels = sorted(v for v in labels if v is not NaT) + [v for v in labels if v is NaT]
     return DatetimeIndex(labels, name=CB.common_name(indexes))
+
+
+def _union_times(left, right):
+    # (pandas' Index._union of two indexes' labels, unsorted: where the right one repeats a label, union_with_duplicates
+    # (each label in order of first appearance, left then right, as often as the side that has it most, together);
+    # else the left's labels, then the right's it lacks)
+    from ._pd_datetime import NaT
+    key = lambda v: _NAT_KEY if v is NaT else v
+    rkeys = [key(v) for v in right]
+    if rkeys == [key(v) for v in left]:
+        # (equal indexes: the left one as it is, Index.union's first check)
+        return list(left)
+    if len(set(rkeys)) < len(rkeys):
+        order, first, most = [], {}, {}
+        for side in (left, right):
+            count = {}
+            for v in side:
+                k = key(v)
+                count[k] = count.get(k, 0) + 1
+                if k not in first:
+                    first[k] = v
+                    order.append(k)
+            for k, n in count.items():
+                most[k] = max(most.get(k, 0), n)
+        return [first[k] for k in order for _ in range(most[k])]
+    have = set(key(v) for v in left)
+    return list(left) + [v for v in right if key(v) not in have]
 
 
 _NAT_KEY = object()

@@ -166,3 +166,35 @@ for name, shapes, kw in [
         ("repeats-in-place", [[NT, TT, NT], [TT]], {"sort": False}), ("repeats-sort-true-empty", [[NT, TT, NT], []], {"sort": True})]:
     case("times-%s" % name, times_concat(shapes, **kw))
     case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
+# (the union is pandas' Index.union of each index in turn: where the next repeats a label, each label together as
+# often as the side that has it most, in order of first appearance; an empty index between two others leaves the
+# union unsorted; a frame without columns is checked for repeats too; verify_integrity's columns come first)
+for name, shapes, kw in [
+        ("grouped-repeat-sort-false", [[TT, TU], [TT, TT, TU]], {"sort": False}),
+        ("interleaved-repeat-sort-false", [[TT, TU], [TT, TU, TT]], {"sort": False}),
+        ("equal-third-sort-false", [[TT, TU, TT], [TT], [TT, TU, TT]], {"sort": False}),
+        ("empty-between", [[TU, TT], [], [TT]], {}), ("empty-between-new", [[TU, TT], [], ["2024-01-03"]], {}),
+        ("empty-last", [[TU, TT], [TT], []], {}), ("empty-first", [[], [TU, TT], [TT]], {})]:
+    case("times-%s" % name, times_concat(shapes, **kw))
+    case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
+
+
+def _no_columns_repeats():
+    try:
+        r = pd.concat([pd.DataFrame(index=pd.DatetimeIndex([TT, TT])), pd.DataFrame({"y": [20.0, 21.0]}, index=pd.DatetimeIndex([TT, TU]))], axis=1)
+        return [str(v) for v in r.index], r.to_numpy().tolist()
+    except Exception as ex:
+        return type(ex).__name__
+
+
+def _integrity_first():
+    try:
+        pd.concat([pd.DataFrame({"x": [1, 2]}, index=pd.DatetimeIndex([TT, TT])), pd.DataFrame({"x": [3]}, index=pd.DatetimeIndex([TU]))],
+                  axis=1, join="inner", verify_integrity=True)
+        return "joined"
+    except Exception as ex:
+        return type(ex).__name__, str(ex).split(":")[0]
+
+
+case("times-no-columns-repeats", _no_columns_repeats)
+case("times-integrity-before-rows", _integrity_first)

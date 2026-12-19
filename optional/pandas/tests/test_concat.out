@@ -402,3 +402,35 @@ None
 'ValueError'
 == times-repeats-sort-true-empty-frames
 'InvalidIndexError'
+== times-grouped-repeat-sort-false
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[10.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== times-grouped-repeat-sort-false-frames
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[10.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== times-interleaved-repeat-sort-false
+'ValueError'
+== times-interleaved-repeat-sort-false-frames
+'InvalidIndexError'
+== times-equal-third-sort-false
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, 30.0], [11.0, nan, 31.0], [12.0, 20.0, 32.0]])
+== times-equal-third-sort-false-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, 30.0], [11.0, nan, 31.0], [12.0, 20.0, 32.0]])
+== times-empty-between
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan], [11.0, nan, 30.0]])
+== times-empty-between-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan], [11.0, nan, 30.0]])
+== times-empty-between-new
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[10.0, nan, nan], [11.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-new-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[10.0, nan, nan], [11.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-last
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0, nan], [10.0, nan, nan]])
+== times-empty-last-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0, nan], [10.0, nan, nan]])
+== times-empty-first
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
+== times-empty-first-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
+== times-no-columns-repeats
+'InvalidIndexError'
+== times-integrity-before-rows
+('ValueError', 'Indexes have overlapping values')
