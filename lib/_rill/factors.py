@@ -158,11 +158,22 @@ def factor(sess, call, args, force_ordered=False):
                 raise NotSupported("factor() whose exclude = keeps NA as a level")
             drop = set(s for s in excluded if s is not None)
             levels = [l for l in levels if l not in drop]
-        if len(set(levels)) != len(levels):
-            raise NotSupported("factor() with duplicated levels")
-        where = {l: k + 1 for k, l in enumerate(levels)}
+        # (a value takes its level's first place; a level given again matches nothing, R 4.5.3:
+        # factor(1:3, levels = c(1, 2, 2), labels = c("a", "b", "c")) has levels "a" "b" "c" and codes 1 2 NA)
+        where = {}
+        for k, l in enumerate(levels):
+            where.setdefault(l, k + 1)
         codes = [None if s is None else where.get(s) for s in values]
         lab = _arg(args, "labels")
+        if lab is MISSING and len(where) != len(levels):
+            # (without labels, R's own error from levels<-, at the first level given again, R 4.5.3:
+            # factor(1:3, levels = c(1, 2, 2)) is "factor level [3] is duplicated")
+            first = next(k for k, l in enumerate(levels) if where[l] != k + 1)
+            e = RError("factor level [%d] is duplicated" % (first + 1),
+                       Lang(sym("levels<-"), [(None, sym("*tmp*")),
+                                              ("value", Lang(sym("as.character"), [(None, sym("levels"))]))]))
+            e.frames = ("factor",)
+            raise e
         if lab is not MISSING:
             labels = _strings(lab, "factor(labels =)")
             k = len(levels)
@@ -403,13 +414,20 @@ def cut(sess, call, args):
             levels = None
         else:
             levels = _strings(lab, "cut(labels =)")
-            if len(levels) != k or len(set(levels)) != k or any(l is None for l in levels):
+            if len(levels) != k or any(l is None for l in levels):
                 raise NotSupported("cut() with these labels")
         codes = []
         for e in xs:
             codes.append(None if e is None else _interval(e, breaks, right, lowest))
         if levels is None:
             return RVector("integer", codes)
+        merged = list(dict.fromkeys(levels))
+        if len(merged) != len(levels):
+            # (a label given twice merges its intervals into one level, at the first's place, R 4.5.3:
+            # cut(1:3, breaks = 0:3, labels = c("a", "b", "a")) has levels "a" "b" and codes 1 2 1)
+            at = {l: i + 1 for i, l in enumerate(merged)}
+            codes = [None if c is None else at[levels[c - 1]] for c in codes]
+            levels = merged
         return make(codes, levels, ordered)
 
 
