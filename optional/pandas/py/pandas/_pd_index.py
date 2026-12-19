@@ -338,6 +338,13 @@ class DatetimeIndex(Index):
             raise TypeError("DatetimeIndex needs times, got %s" % (self._pd_col.dtype,))
 
     def _pd_positions(self, label):
+        if label is None or label is NaT or (isinstance(label, (float, np.floating)) and label != label):
+            # (a missing label finds the NaTs, as pandas' get_loc of times reads None and NaN as NaT: the map keeps
+            # them under one missing key)
+            try:
+                return Index._pd_positions(self, NaT)
+            except KeyError:
+                raise KeyError(label) from None
         try:
             us = _label_us(label)
             return Index._pd_positions(self, from_key(us))

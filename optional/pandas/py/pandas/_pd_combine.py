@@ -567,6 +567,11 @@ def keep_positions(index, labels, errors):
             if not index.isna().any():
                 missing.append(lab)
             continue
+        if isinstance(index, DatetimeIndex) and (lab is None or (isinstance(lab, float) and lab != lab)):
+            # (a None or NaN label stays missing here, as before: pandas' drop reads it as NaT only where the
+            # labels convert to times as a whole, which these rules don't model; a DatetimeIndex lookup finds NaTs)
+            missing.append(lab)
+            continue
         try:
             p = index._pd_positions(lab)
         except KeyError:
