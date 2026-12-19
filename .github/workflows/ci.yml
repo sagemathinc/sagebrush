@@ -713,6 +713,8 @@ jobs:
         # the base's source and require every resulting sha256 and byte count to equal its pins.)
         run: |
           if [ -f wasm/pins.json ]; then timeout 8m node "$GITHUB_WORKSPACE/scripts/wasm-fetch-or-build.mjs" --root "$RUNNER_TEMP/size-base"; fi
+          # (the head's offline caps apply to the base's build: scripts/size-base-offline-caps.mjs)
+          node "$GITHUB_WORKSPACE/scripts/size-base-offline-caps.mjs" "$GITHUB_WORKSPACE/web/offline-inventory.mts"
           timeout 8m sh -c 'pnpm run build && node scripts/build-cli.mjs && bun web/build.ts && node scripts/build-cli.mjs'
       - name: record (the base)
         if: steps.resolve.outputs.need_new == 'true'
@@ -740,6 +742,8 @@ jobs:
         working-directory: ${{ runner.temp }}/size-side
         run: |
           if [ -f wasm/pins.json ]; then timeout 8m node "$GITHUB_WORKSPACE/scripts/wasm-fetch-or-build.mjs" --root "$RUNNER_TEMP/size-side"; fi
+          # (the head's offline caps apply to the base's build: scripts/size-base-offline-caps.mjs)
+          node "$GITHUB_WORKSPACE/scripts/size-base-offline-caps.mjs" "$GITHUB_WORKSPACE/web/offline-inventory.mts"
           timeout 8m sh -c 'pnpm run build && node scripts/build-cli.mjs && bun web/build.ts && node scripts/build-cli.mjs'
       - name: record (the master side)
         if: steps.resolve.outputs.side != ''
