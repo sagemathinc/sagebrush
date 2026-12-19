@@ -79,9 +79,12 @@ export function runFile(file: string): Record<string, Outcome> {
   }
 }
 
-/** One case through `--rill -c`, in a process of its own (the host's path, not run_cases). */
+/** One case through `--rill -c`, in a process of its own (the host's path, not run_cases).  Its figures aren't shown
+ * (SAGEBRUSH_RILL_FIGURES=off), as run_cases' sessions show none: the command line's figure lines ("Plot: ...", "Saved
+ * <temporary file>") are the host's, not R's output, and are tested on their own (test/rill.test.ts). */
 export function runAlone(src: string): Outcome {
-  const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000 });
+  const env = { ...process.env, SAGEBRUSH_RILL_FIGURES: "off" };
+  const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 600000, env });
   return { stdout: r.stdout, stderr: r.stderr, status: r.status ?? -1 };
 }
 

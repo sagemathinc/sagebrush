@@ -61,7 +61,7 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign"} | HELP_FORMS
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "curve", "data", "local", "delayedAssign"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
