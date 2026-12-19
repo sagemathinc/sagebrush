@@ -403,6 +403,21 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _admit_poly_ranges :: left, fields = _COLLECT_MAX, [] #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _admit_poly_ranges :: return _ff_collection_budget(F, fields, \"'!'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
+ },
  "lib/_magma.py :: _alt :: if n > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
@@ -427,6 +442,16 @@
   },
   "owner": "Magma compatibility/runtime memory",
   "reason": "cat into a finite field: the entries made (integers and other fields' elements going in) refused past the collection bound through _collect_refusal (the memory guard), before any is made"
+ },
+ "lib/_magma.py :: _cat :: for s in (a, b)) > _COLLECT_MAX: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "cat into a polynomial ring: count new polynomials against the collection bound before expanding ranges or coercing entries"
  },
  "lib/_magma.py :: _collect :: _COLLECT_MAX of them, before the collection is built (HARD-FCC-1).\"\"\" #0": {
   "class": "1+2",
@@ -490,6 +515,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "_ext's docstring: the word budget describes GF's existing bound, not a new limit"
+ },
+ "lib/_magma.py :: _ff_collection_budget :: def _ff_collection_budget(U, items, where): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
  "lib/_magma.py :: _ff_into :: def _ff_into(U, x, budget=None, where=\"'!'\"): #0": {
   "class": "none",
@@ -733,6 +763,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"
+ },
+ "lib/_magma.py :: _into_universe :: paid = _ff_collection_budget(universe, items, _UNIVERSE_FAIL[kind]) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "shares the existing ff.work reservation across a collection of coefficients"
  },
  "lib/_magma.py :: _like :: host's recursion limit, whatever bounds the caller has (HARD-934-1).\"\"\" #0": {
   "class": "1+2",
