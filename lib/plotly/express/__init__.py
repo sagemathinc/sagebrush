@@ -497,9 +497,13 @@ _LAYOUT = {
     "legend": {"*": False, "/": "layout.Legend", "title": _title("layout.legend"),
                "x": _v.Number("x", "layout.legend"), "y": _v.Number("y", "layout.legend")},
     "scene": {"*": False, "/": "layout.Scene",
-              "camera": {"*": False, "/": "layout.scene.Camera",
+              # (every Camera property is here, so an unknown name is plotly's ValueError, #16301)
+              "camera": {"*": True, "/": "layout.scene.Camera",
                          "eye": _xyz("layout.scene.camera", "Eye"), "center": _xyz("layout.scene.camera", "Center"),
-                         "up": _xyz("layout.scene.camera", "Up")},
+                         "up": _xyz("layout.scene.camera", "Up"),
+                         "projection": {"*": True, "/": "layout.scene.camera.Projection",
+                                        "type": _v.Enumerated("type", "layout.scene.camera.projection",
+                                                              ["perspective", "orthographic"])}},
               "aspectratio": _xyz("layout.scene", "Aspectratio", min=0),
               "xaxis": _axis("xaxis"), "yaxis": _axis("yaxis"), "zaxis": _axis("zaxis")},
 }
@@ -770,8 +774,8 @@ class Figure:
         """plotly's Figure.update_layout: dict1's properties, then the keywords' (scene_camera_eye_x is
         scene.camera.eye.x), each part's paths checked first, then each property set in turn (a dict merged into the
         compound there, unless overwrite; None removes a value); returns the figure. The layout properties kept are
-        the title, width, height, showlegend, margin, the legend's title and position, and the scene's camera, aspect
-        ratio and axis titles; others are not in Sagebrush's plotly yet."""
+        the title, width, height, showlegend, margin, the legend's title and position, and the scene's camera (its
+        projection too), aspect ratio and axis titles; others are not in Sagebrush's plotly yet."""
         if self._lay is None:
             self._lay = self._px_layout()
         batch = _LayoutBatch(self)
@@ -869,17 +873,10 @@ class Figure:
                 if getattr(t, key, None) is not None:
                     trace[key] = _json_value(getattr(t, key))
             data.append(trace)
-        scene = {key: dict(title=dict(text=text)) for key, text in
-                 zip(("xaxis", "yaxis", "zaxis"), self._axis_titles)}
-        layout = dict(scene=scene)
-        if self._title is not None:
-            layout["title"] = dict(text=self._title)
-        if self._legend_title is not None:
-            layout["legend"] = dict(title=dict(text=self._legend_title))
-        if self._lay is not None:
-            # (the layout update_layout made, so the notebook's Plotly.js draws with it: the camera, the size, ...;
-            # a Decimal or a non-finite number as plotly's JSON writes it)
-            layout = _layout_json(self._lay)
+        # (plotly express's layout, or the one update_layout made, so the notebook's Plotly.js draws with it: the
+        # camera, the size, an untitled figure's top margin (#16301); a Decimal or a non-finite number as plotly's
+        # JSON writes it)
+        layout = _layout_json(self._lay if self._lay is not None else self._px_layout())
         return dict(data=data, layout=layout, config=dict(responsive=True))
 
     def _px_layout(self):

@@ -28,7 +28,7 @@ check("R2 regression: red", err == ["REGRESSION: expected to pass, failed: b/thr
 # R3: a new pass is reported and stays green
 err, new = R.judge(M, E, M, {"a/one.m": True, "a/two.m": True, "b/three.m": True})
 check("R3 new pass: reported, green", err == [] and new == ["a/two.m"], f"{err} {new}")
-# R4: a FAILING script dropped from the run (the grader's mutant): red
+# R4: a FAILING script dropped from the run (the test review's mutant): red
 err, new = R.judge(M, E, M, {"a/one.m": True, "b/three.m": True})
 check("R4 dropped failing script: red", err == ["no result (dropped from the run): a/two.m"], str(err))
 # R5: an expected script dropped from the run: red too

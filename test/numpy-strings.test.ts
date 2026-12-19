@@ -82,7 +82,7 @@ test("np.dtypes is reachable after only `import numpy as np`", () => {
 });
 
 // A write to a noncontiguous array's .flat reaches the array, in C order, as NumPy's flatiter writes it (#14643;
-// grader's U30)
+// the test review's U30)
 test("a write to a noncontiguous string array's flat writes the array's element in C order", () => {
   const got = run([
     "import numpy as np",

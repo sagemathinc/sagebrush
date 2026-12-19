@@ -989,7 +989,7 @@ def _literal_identity(x, o, unit):
     lit = getattr(x, "_lit", None)
     amb = getattr(x, "_lit_ambiguous", None)
     # (the stored value, int.__int__: no comparison or conversion hook of an
-    # int subclass is called, astra's CORR-29F-1)
+    # int subclass is called, the correctness review's CORR-29F-1)
     if (lit is None and amb is None) or not isinstance(o, int) or int.__int__(o) != unit:
         return None
     import sage_all
@@ -1507,7 +1507,7 @@ def _rr_edge(name, x, a, r):
             return RealNumber(r)
         elif r == 0:
             # (o's zero tested on its stored value: an int subclass's __eq__
-            # is not called, as in Sage, astra's follow-up to CORR-29F-1)
+            # is not called, as in Sage, the correctness review's follow-up to CORR-29F-1)
             if (name in ("__mul__", "__rmul__") and (xf == 0 or _stored_zero(o))) or \
                     (name == "__truediv__" and (xf == 0 or of in (_INF, -_INF))) or \
                     (name == "__rtruediv__" and (_stored_zero(o) or xf in (_INF, -_INF))) or \

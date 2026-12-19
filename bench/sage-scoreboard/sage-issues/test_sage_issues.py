@@ -41,7 +41,7 @@ def run_cases(cases, cmd, runtime, fresh=False):
     with tempfile.TemporaryDirectory() as d:
         ri.CACHE = d
         json.dump(cases, open(os.path.join(d, "cases.json"), "w"))
-        ri.collect(cmd, "out.json", runtime, 1, 60, 30, fresh)
+        ri.collect(cmd, "out.json", runtime, 1, 60, 30, fresh, _credential_check=False)
         return ri.load("out.json")
 
 
@@ -56,7 +56,7 @@ def test_3_rows_are_isolated_from_each_other():
     with tempfile.TemporaryDirectory() as d:
         ri.CACHE = d
         json.dump([a, b], open(os.path.join(d, "cases.json"), "w"))
-        ri.collect([sys.executable], "o.json", "py", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "py", 1, 60, 30, False, _credential_check=False)
         r = ri.load("o.json")["results"]
     assert r[ri.key(a)] == "5" and r[ri.key(b)] == "!NameError"
 
@@ -74,13 +74,13 @@ def test_1_a_new_runtime_discards_cached_results():
     with tempfile.TemporaryDirectory() as d:
         ri.CACHE = d
         json.dump([c], open(os.path.join(d, "cases.json"), "w"))
-        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False, _credential_check=False)
         stored = ri.load("o.json")
         stored["results"][ri.key(c)] = "a cached pass from build A"
         json.dump(stored, open(os.path.join(d, "o.json"), "w"))
-        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False, _credential_check=False)
         assert ri.load("o.json")["results"][ri.key(c)] == "a cached pass from build A"  # same runtime: reused
-        ri.collect([sys.executable], "o.json", "build-B", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "build-B", 1, 60, 30, False, _credential_check=False)
         assert ri.load("o.json")["results"][ri.key(c)] == "2"  # another runtime: rerun
     # the Sagebrush runtime identity changes with the content of its build
     with tempfile.TemporaryDirectory() as d:
@@ -166,6 +166,187 @@ def test_10_sanitizing_keeps_ordinary_text():
     assert "src()" not in clean and "sage: 3\n3" in clean
 
 
+def test_10b_a_snipped_traceback_keeps_only_its_type():
+    # starts at a stray frame line, a marker and source follow, then the exception line (Codex backlog)
+    t = "```\nsage: f()\n...\nexample.py in foo()\n    marker()\nZeroDivisionError: oops\n```\nafter"
+    clean = fetch.sanitize(t)
+    for bad in ("marker", "oops", "example.py"):
+        assert bad not in clean, bad
+    assert "ZeroDivisionError" in clean and "after" in clean
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "!ZeroDivisionError"
+    # with no exception line before the fence, only the frame line goes: the following text is kept
+    t = "a/b.py in foo(\nordinary text\n```\nsage: 1\n1\n```"
+    assert fetch.sanitize(t) == "ordinary text\n```\nsage: 1\n1\n```"
+
+
+def test_13_codex_19111_witnesses():
+    # 1: a refused word in a comment doesn't refuse the case (comments are not run)
+    c = extract.case_of(extract.sessions(fetch.sanitize("```\nsage: 2^3 # same as eval('2^3')\n1\n```"))[0])
+    assert c and c["final"] == "2^3" and c["reported"] == "1"
+    # 2: a snipped-traceback lookahead stops at a ~~~ fence; ~~~ fences delimit sessions
+    clean = fetch.sanitize("sage: 2^3\n1\nSee example.py:42\n\n~~~text\nValueError: invalid value\n~~~")
+    assert "~~~text\nValueError: invalid value\n~~~" in clean
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "1"
+    # 3: a bare "Exception" (and an indented exception line) ends a traceback, keeping only the type
+    body = "sage: def f(): raise Exception('oops')\nsage: f()\nexample.py in f()\n    marker()\nException: oops"
+    clean = fetch.sanitize(body)
+    assert "marker" not in clean and "oops')" in clean and not clean.endswith("oops")
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "!Exception"
+    clean = fetch.sanitize("example.py in f()\n    marker()\n    ValueError: bad")
+    assert "marker" not in clean and "bad" not in clean and clean.strip() == "ValueError"
+    # 4: spaced calls, eval passed as a function, exec in setup
+    for steps in ([["eval ('2+3')", ["5"]]], [["list(map(eval, ['2+3', '2*3']))", ["[5, 6]"]]],
+                  [["ns = {}; exec ('n=2', ns)", []], ["ns['n']", ["2"]]], [["compile ('1', 'f', 'eval')", ["x"]]]):
+        assert extract.case_of(steps) is None, steps
+    # (a keyword argument named eval, and a method named eval on an object, are not dynamic code)
+    assert extract.case_of([["SemistandardTableaux(shape=[2], eval=[1,1]).cardinality()", ["1"]]])
+    # backlog: IPython 8 frame syntax
+    assert fetch.sanitize("File example.py:42, in f(x)\n    marker()\nValueError: oops") == "ValueError"
+
+
+def test_14_codex_19111_round_2_witnesses():
+    # 2: the lookahead stops at an IPython prompt
+    clean = fetch.sanitize("sage: 2^3\n1\nSee example.py:12\n\nIn [2]: 1/0\nZeroDivisionError: detail")
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "1"
+    # 4: pari on anything but a number literal is refused (a string variable evaluates as GP code)
+    assert extract.case_of([["s='1+1'", []], ["pari(s)", ["2"]]]) is None
+    assert extract.case_of([["pari(-1) * 2", ["-2"]]])
+    # 5: key-named variables are credentials
+    for k in ("SIGNING_KEY", "ACCESS_KEY", "AWS_ACCESS_KEY_ID", "KEY"):
+        assert ri.credential_findings({k: "v"}, "/nonexistent", metadata=False) == ["$" + k], k
+    assert ri.credential_findings({"KEYBOARD": "us", "MONKEY_PATCH": "1"}, "/nonexistent", metadata=False) == []
+    # backlog: a headerless frame with no exception line drops its source lines, not the text after them
+    assert fetch.sanitize('  File "example.py", line 1\n    src()\nordinary text\nsage: 1\n1') == \
+        "ordinary text\nsage: 1\n1"
+    # backlog: a limits path with spaces stays one argument; a trailing slash is kept
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "my limits.json"), "w").write("{}")
+        here, saved = os.getcwd(), os.environ.get("SAGE_ISSUES_SAGEBRUSH_ARGS")
+        os.chdir(d)
+        try:
+            os.environ["SAGE_ISSUES_SAGEBRUSH_ARGS"] = "'--limits=my limits.json'"
+            cmd = ri.sagebrush_cmd()
+        finally:
+            os.chdir(here)
+            if saved is None:
+                os.environ.pop("SAGE_ISSUES_SAGEBRUSH_ARGS", None)
+            else:
+                os.environ["SAGE_ISSUES_SAGEBRUSH_ARGS"] = saved
+        i = cmd.index("--limits")
+        assert os.path.isfile(cmd[i + 1]) and len(cmd) == i + 2, cmd
+        assert ri.absolute("limits.json/", d).endswith(os.sep)
+
+
+def test_15_comments_are_found_by_the_tokenizer():
+    # a refused word in a real comment doesn't refuse the case
+    assert extract.case_of([["2^3 # with preparse", ["1"]]])["final"] == "2^3"
+    # a "#" inside an f-string's replacement field is not a comment: the code after it is checked
+    assert extract.case_of([["x = {'}': 1}", []], ["f\"{x[\"}#\"]}\"; eval('1')", ["1"]]]) is None
+    assert extract.case_of([["f\"{1}\" # eval", ["1"]]]) is None  # (f-string and "#" on one line: matched whole)
+    # what the tokenizer can't read is refused
+    assert extract.case_of([["'unterminated", ["1"]]]) is None
+
+
+def test_16_codex_19111_round_3_witnesses():
+    # 4: a Python 3.11+ traceback marker ("    ~~~~~^^^^") is not a fence
+    body = ("sage: items = [1, 2, 3]\nsage: items[-1]\nTraceback (most recent call last):\n"
+            "  File \"example.py\", line 2, in <module>\n    items[-1]\n    ~~~~~^^^^\n"
+            "IndexError: list index out of range")
+    assert extract.case_of(extract.sessions(fetch.sanitize(body))[0])["reported"] == "!IndexError"
+    assert extract.sessions("~~~\nsage: 1\n1\n~~~") == [[["1", ["1"]]]]  # (a real ~~~ fence still is one)
+    # 6: a lone word the prompt names is its output, not an exception
+    c = extract.case_of(extract.sessions(fetch.sanitize("sage: var('Error')\nError\nsage: diff(Error^2, Error)\n0"))[0])
+    assert c["setup"] == ["var('Error')"] and c["reported"] == "0"
+    assert extract.case_of([["Error", ["Error"]]])["reported"] == "Error"
+    assert extract.case_of([["1/0", ["ZeroDivisionError"]]])["reported"] == "!ZeroDivisionError"
+
+
+def test_17_codex_19111_round_4_witnesses():
+    # an f-string prefix inside a comment doesn't make the comment count
+    assert extract.case_of([["diff(x^2,x) # is this f'(x)?", ["0"]]])["final"] == "diff(x^2,x)"
+    # pari( takes one number literal only
+    for final in ("pari(2*'1+2')", "pari(1 and '1+1')", "pari(0 or '1+1')", "pari(x)"):
+        assert extract.case_of([[final, ["2"]]]) is None, final
+    for final in ("pari(5)", "pari(-3.5)", "pari( 7 )"):
+        assert extract.case_of([[final, ["5"]]]), final
+    # "file/." keeps its trailing component, as "file/" does
+    assert ri.absolute("limits.json/.", "/d") == "/d/limits.json/."
+
+
+def test_18_follow_up_backlog():
+    # an IPython prompt inside the same fence ends the sage: session before it
+    body = "```\nsage: 2^3\n1\nIn [2]: 1/0\nZeroDivisionError\n```"
+    assert extract.case_of(extract.sessions(fetch.sanitize(body))[0])["reported"] == "1"
+    # a "#" inside an f-string's replacement field doesn't truncate the expression
+    c = extract.case_of([['x = {"#": 1}', []], ['f"{x["#"]}"', ["'1'"]]])
+    assert c and c["final"] == 'f"{x["#"]}"', c
+    # a multi-line final prompt is still refused (a comment on a later line doesn't cut it short)
+    assert extract.case_of([["for i in range(2):\n    i  # c", ["0"]]]) is None
+    # the credential check runs inside collect, not only from the command line
+    import unittest.mock
+    with unittest.mock.patch.object(ri, "refuse_credentials", side_effect=SystemExit("refused")):
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                ri.CACHE = d
+                json.dump([], open(os.path.join(d, "cases.json"), "w"))
+                ri.collect([sys.executable], "o.json", "py", 1, 60, 30, False)
+            raise AssertionError("collect ran without the credential check")
+        except SystemExit as e:
+            assert str(e) == "refused"
+
+
+def test_19_codex_19111_round_5_witnesses():
+    def case(body):
+        return extract.case_of(extract.sessions(fetch.sanitize(body))[0])
+    # 1: a name in a guard or a call's string is not the prompt's value
+    c = case("sage: if 1/2 not in ZZ: raise ValueError('not integral')\nTraceback (most recent call last):\n"
+             "ValueError: not integral\nsage: ceil(1/2)\n0")
+    assert c["setup"] == [] and c["reported"] == "0", c
+    c = case("sage: int('ValueError', 36)\nTraceback (most recent call last):\nValueError: invalid literal")
+    assert c["reported"] == "!ValueError", c
+    assert case("sage: var('Error')\nError\nsage: diff(Error^2, Error)\n0")["setup"] == ["var('Error')"]
+    # 2: a blank line inside a truncated frame's source doesn't end it
+    body = ("sage: s = '1_000'\nsage: int(s)\n  File \"example.py\", line 3, in sample\n    return int(\n    \n"
+            "        s\n    )\nsage: int(s, 10)\nValueError: invalid literal")
+    clean = fetch.sanitize(body)
+    assert "return int(" not in clean and "        s" not in clean, clean
+    c = case(body)
+    assert c["setup"][0] == "s = '1_000'" and c["final"] == "int(s, 10)", c
+    # 3: an indented ~~~ (a nested list fence) is a fence; a ~^ marker is not
+    assert case("sage: 2^3\n1\nSee example.py:42\n\n- Another example\n\n    ~~~text\n    ValueError: bad\n    ~~~")["reported"] == "1"
+    # adjacent IPython prompt
+    assert case("sage: 2^3\n1\nSee example.py:12\nIn [2]: 1/0\nZeroDivisionError: detail")["reported"] == "1"
+
+
+def test_20_codex_19288_round_1_witnesses():
+    def case(body):
+        return extract.case_of(extract.sessions(fetch.sanitize(body))[0])
+    # 1: var() with more arguments, or a space before its parenthesis, declares the name
+    for decl in ("var('Error', domain='real')", "var ('MyError')"):
+        name = "MyError" if "MyError" in decl else "Error"
+        c = case("sage: %s\n%s\nsage: diff(%s^2, %s)\n0" % (decl, name, name, name))
+        assert c["setup"] == [decl], c
+    # 2: pari takes one signed number token of any Python spelling, and nothing else
+    for final in ("pari(1e-5).type()", "pari(.5).type()", "pari(1_000)", "pari(0x10)", "pari(-2)"):
+        assert extract.case_of([[final, ["x"]]]), final
+    for final in ("pari(1.2.3)", "pari(2*'1+2')", "pari(s)", "pari(1 and '1+1')"):
+        assert extract.case_of([[final, ["x"]]]) is None, final
+    # 3: an ordinary string is not an f-string
+    c = case("sage: f = function('f') # plot this later\nsage: diff(f(x), x)\n0")
+    assert c and c["setup"] == ["f = function('f') # plot this later"], c
+    # backlog: a multi-line final expression is refused, not cut at its first comment
+    assert extract.case_of([["(1 + # first\n2)", ["3"]]]) is None
+
+
+def test_4b_dynamic_code_is_refused():
+    for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
+                  "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",
+                  "(1).__getattribute__('real')", "preparse('1+1')"):
+        assert extract.case_of([[final, ["2"]]]) is None, final
+    assert extract.case_of([["1+1", ["2"]]])["reported"] == "2"
+    assert extract.case_of([["pari(2) + 1", ["3"]]])["reported"] == "3"  # pari on a value is fine
+
+
 def test_11_a_relative_limits_path_works_and_keys_by_content():
     # a fake CLI that refuses to run without its --limits file, as a real one fails to read it: a relative path
     # must reach the child resolved (cases run in temporary directories), and be keyed by the file's content
@@ -180,9 +361,11 @@ def test_11_a_relative_limits_path_works_and_keys_by_content():
                              "runpy.run_path(a[2], run_name='__main__')\n")
         args = ri.resolve_args(["--limits", "limits.json"], cwd=d)
         assert os.path.isabs(args[1]) and os.path.exists(args[1])
-        assert ri.resolve_args(["--limits=limits.json"], cwd=d) == ["--limits=" + args[1]]
-        r = run_cases([case("l", [], "1+1")], [sys.executable, cli] + args, "py")["results"]
-        assert list(r.values()) == ["2"]  # not ?crash
+        # --limits=FILE reaches the CLI in the two-argument form, the only one it accepts (Codex backlog)
+        assert ri.resolve_args(["--limits=limits.json"], cwd=d) == args
+        for form in (args, ri.resolve_args(["--limits=limits.json"], cwd=d)):
+            r = run_cases([case("l", [], "1+1")], [sys.executable, cli] + form, "py")["results"]
+            assert list(r.values()) == ["2"]  # not ?crash
         # keyed by content: the same file named relatively or absolutely gives the same digest; edits change it
         here = os.getcwd()
         os.chdir(d)
@@ -194,6 +377,49 @@ def test_11_a_relative_limits_path_works_and_keys_by_content():
         finally:
             os.chdir(here)
         assert rel == ab != edited
+
+
+def test_11b_a_symlink_then_dotdot_names_the_file_the_kernel_would():
+    # link -> d/sub/inner; "link/../limits.json" is d/sub/limits.json to the kernel, not d/limits.json (Codex backlog)
+    with tempfile.TemporaryDirectory() as d:
+        d = os.path.realpath(d)
+        os.makedirs(os.path.join(d, "sub", "inner"))
+        os.symlink(os.path.join(d, "sub", "inner"), os.path.join(d, "link"))
+        open(os.path.join(d, "limits.json"), "w").write("unlimited")
+        open(os.path.join(d, "sub", "limits.json"), "w").write("restrictive")
+        p = ri.resolve_args(["--limits", "link/../limits.json"], cwd=d)[1]
+        assert os.path.isabs(p) and open(p).read() == "restrictive"
+        here, saved = os.getcwd(), os.environ.get("SAGEBRUSH_LIMITS")
+        os.chdir(d)
+        try:
+            os.environ["SAGEBRUSH_LIMITS"] = "link/../limits.json"
+            ri.resolve_env()
+            assert open(os.environ["SAGEBRUSH_LIMITS"]).read() == "restrictive"
+        finally:
+            os.chdir(here)
+            if saved is None:
+                os.environ.pop("SAGEBRUSH_LIMITS", None)
+            else:
+                os.environ["SAGEBRUSH_LIMITS"] = saved
+
+
+def test_12_the_runner_refuses_a_machine_with_credentials():
+    with tempfile.TemporaryDirectory() as home:
+        os.makedirs(os.path.join(home, ".ssh"))
+        for n in ("authorized_keys", "known_hosts", "id_ed25519.pub"):
+            open(os.path.join(home, ".ssh", n), "w").close()
+        clean = {"PATH": "/usr/bin", "HOME": home, "SAGE_ISSUES_JOBS": "2"}
+        assert ri.credential_findings(clean, home, metadata=False) == []
+        for k in ("GH_TOKEN", "GITHUB_TOKEN", "AWS_ACCESS_KEY_ID", "GOOGLE_APPLICATION_CREDENTIALS",
+                  "CLOUDFLARE_API_TOKEN", "SBCLOUD_PASSWORD", "SOME_SECRET_TOKEN", "X_API_KEY"):
+            assert ri.credential_findings(dict(clean, **{k: "v"}), home, metadata=False) == ["$" + k], k
+        open(os.path.join(home, ".ssh", "id_ed25519"), "w").close()
+        assert ri.credential_findings(clean, home, metadata=False) == ["~/.ssh/id_ed25519"]
+        os.remove(os.path.join(home, ".ssh", "id_ed25519"))
+        os.makedirs(os.path.join(home, ".config", "gh"))
+        assert ri.credential_findings(clean, home, metadata=False) == ["~/.config/gh"]
+        # findings are names only: a value never appears
+        assert "hunter2" not in repr(ri.credential_findings({"GH_TOKEN": "hunter2"}, home, metadata=False))
 
 
 def test_1b_configuration_changes_the_runtime():

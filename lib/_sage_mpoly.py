@@ -4264,7 +4264,7 @@ class MPolynomialIdeal:
         """
         if isinstance(base, MPolynomialRing_):
             # the target ring itself (it was taken as the coefficient ring:
-            # a nested ring in the old term order; astra's HUNT-E4A-1)
+            # a nested ring in the old term order; the correctness review's HUNT-E4A-1)
             return MPolynomialIdeal(base, [base(g) for g in self._gens])
         if "PolynomialRing" in type(base).__name__ or "olynomial" in str(base):
             raise NotImplementedError("change_ring of an ideal to %s is not available in sagebrush yet" % (base,))
@@ -4601,7 +4601,7 @@ class MPolynomialIdeal:
         if ring is not None and any("NumberField" in c.__name__ for c in type(ring).__mro__):
             # (the roots of each univariate step in a number field were not
             # found, so J.variety(QuadraticField(2)) was [], a wrong answer;
-            # astra's hunt at e4a9ce94)
+            # the correctness review's hunt at e4a9ce94)
             raise NotImplementedError("variety over %s is not available in sagebrush yet (over QQbar or AA, the points are exact)" % (ring,))
         if ring is not None and _algebraic_target(ring):
             # (numerical fields gave wrong points: the floating values of one
@@ -4664,7 +4664,7 @@ class MPolynomialIdeal:
         if R._base is not sa.QQ and R._base is not sa.ZZ:
             raise NotImplementedError("variety over %r of an ideal over %r is not available in sagebrush yet" % (ring, R._base))
         I = self if R._base is sa.QQ else MPolynomialIdeal(self._field_ring(), [self._field_ring()(g) for g in self._gens])
-        # (each cap is checked before the work it bounds: daybreak2's
+        # (each cap is checked before the work it bounds: the hardening review's
         # HARD-11A-1, where ideal([x^1000000 - 1, y]).variety(RR) took 8 s and
         # 1 GB before the point count was read)
         refuse = "variety over %r of an ideal with more than %d points is not available in sagebrush yet" % (ring, _VARIETY_MAX_POINTS)
@@ -4852,7 +4852,7 @@ def _numeric_points(g, rems, ring, kind):
     sa = _sa()
     gi = [int(x) for x in qb._primitive(g)]
     prec = int(ring.prec()) if hasattr(ring, "prec") else 53
-    # (checked before 2^-(prec+10) is built: daybreak2's HARD-11A-2)
+    # (checked before 2^-(prec+10) is built: the hardening review's HARD-11A-2)
     if prec * 30103 // 100000 + 20 > 20000:
         raise NotImplementedError("variety over %r: the points could not be evaluated to its precision within 20000 digits" % (ring,))
     eps = _F(1, 2 ** (prec + 10))
@@ -5176,7 +5176,7 @@ class QuotientRing_:
             return None
         # (a small cache on self only: at most _PUSHOUT_CACHE pairs, oldest
         # dropped first; an unbounded one on both parents kept every peer
-        # and every pushout alive, daybreak2's HARD-ACE-1)
+        # and every pushout alive, the hardening review's HARD-ACE-1)
         cache = self.__dict__.setdefault("_pushouts", {})
         hit = cache.get(id(Q))
         if hit is not None and hit[0] is Q:
@@ -5191,7 +5191,7 @@ class QuotientRing_:
             P = None
         else:
             # (with the names both quotients share: R/(x^2) and R/(y^2) named
-            # u, v meet in R/(x^2, y^2) named u, v, astra's CORR-3D3-1)
+            # u, v meet in R/(x^2, y^2) named u, v, the correctness review's CORR-3D3-1)
             P = QuotientRing_(R, J, list(self._show._names))
         while len(cache) >= _PUSHOUT_CACHE:
             del cache[next(iter(cache))]

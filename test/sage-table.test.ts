@@ -34,7 +34,7 @@ test("table is Sage mode's only: a Python script has no such name", () => {
   }
 });
 
-// Each form's details (grader's r789 survivors T2-T34): a case's output, as real Sage 10.10 gives it (its HTML's
+// Each form's details (the test review's r789 survivors T2-T34): a case's output, as real Sage 10.10 gives it (its HTML's
 // one slip aside), and the Markdown form, Sagebrush's own; an error as "ERR <type>: <message>"
 const CASES: [string, string, string | null][] = [
   ["T2_html_math", "table([['$x$ and $y^2$', 1]])._html_()", "<div class=\"notruncate\">\n<table  class=\"table_form\">\n<tbody>\n<tr class =\"row-a\">\n<td style=\"text-align:left\">\\(x\\) and \\(y^2\\)</td>\n<td style=\"text-align:left\">\\(1\\)</td>\n</tr>\n</tbody>\n</table>\n</div>"],
