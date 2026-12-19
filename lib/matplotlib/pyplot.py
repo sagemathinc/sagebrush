@@ -3746,7 +3746,24 @@ class Axes:
                         not g._opts.get("_" + a + "fixed"):
                     g._opts.pop("_" + a + "view", None)
         pending = other._pending(a)
+        if not pending:
+            # (nothing pending: the others of the group with no view or limits of their own keep the view they showed,
+            # as matplotlib's sharex sets only the joiner's; held before other's read, which the joiner's data would
+            # widen, and with an Axes whose autoscaling alone is off would autoscale over the joined group's data)
+            for g in other._group(a):
+                if g is not self and id(g) in shown and g._opts.get("_" + a + "view") is None \
+                        and g._opts.get(a + "min") is None and g._opts.get(a + "max") is None:
+                    v = shown[id(g)]
+                    g._opts["_" + a + "view"] = (min(v), max(v))
+                    g._opts["_" + a + "view_settled"] = (min(v), max(v))
+                    g._opts.pop("_" + a + "view_auto", None)
         settled = other._xlim() if a == "x" else other._ylim()
+        if pending and other._autoscale_on(a):
+            # (that read autoscaled the axis: its set_xbound sets the limits on each Axes sharing it, emit=True, and
+            # each one's _set_lim reads its own viewLim, using up the autoscale pending on its other axis)
+            for g in list(other._group(a)):
+                if g is not other and g is not self:
+                    g._limits_set_read("y" if a == "x" else "x")
         if other._opts.get(a + "min") is None and other._opts.get(a + "max") is None:
             # (held by this Axes, and by those of the group with no view or limits of their own: one kept by an Axes
             # (set with emit=False) stays its own, as matplotlib's sharex sets only the joiner's)
@@ -3762,19 +3779,21 @@ class Axes:
                     g._opts["_" + a + "view"] = (min(v), max(v))
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
-        elif not pending:
-            # (other's limits set: the others of the group with no view or limits of their own keep the view they
-            # showed, which the joiner's data doesn't widen, as matplotlib's sharex sets only the joiner's)
-            for g in other._group(a):
-                if g is not self and id(g) in shown and g._opts.get("_" + a + "view") is None \
-                        and g._opts.get(a + "min") is None and g._opts.get(a + "max") is None:
-                    v = shown[id(g)]
-                    g._opts["_" + a + "view"] = (min(v), max(v))
-                    g._opts["_" + a + "view_settled"] = (min(v), max(v))
-                    g._opts.pop("_" + a + "view_auto", None)
         # (matplotlib's sharex sets the joiner's limits with set_xlim, which reads the joiner's viewLim: an autoscale
         # pending on its other axis is used up now, by every Axes sharing that axis, not left for a later join, #16313)
-        self._ylim() if a == "x" else self._xlim()
+        self._limits_set_read("y" if a == "x" else "x")
+
+    def _limits_set_read(self, o):
+        """the read of this Axes' viewLim that matplotlib's Axis._set_lim makes when it sets limits on its other axis:
+        the autoscale pending on axis o is used up by every Axes sharing it, and made by this one if it autoscales o"""
+        if self._opts.get("_" + o + "stale") and self._opts.get("_" + o + "fixed") and self._autoscale_on(o):
+            # (that read's autoscale_view goes by this Axes' own flag: a peer's limits set with emit=False don't stop
+            # it, and its set_xbound gives the peers the new limits)
+            from matplotlib._axes_geometry import _autoscale_now
+            for g in self._group(o):
+                g._opts.pop("_" + o + "stale", None)
+            _autoscale_now(self, o)
+        self._xlim() if o == "x" else self._ylim()
 
     def _joined_view(self, a, v, own, was_log):
         """the view other showed, as the joiner takes it (matplotlib's sharex: set_xlim(other's limits, emit=False)):

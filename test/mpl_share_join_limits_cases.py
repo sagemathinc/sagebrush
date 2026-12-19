@@ -5,8 +5,9 @@
 # which reads the joiner's viewLim and so uses up every autoscale pending on both its axes. (2) #16407: an empty
 # joiner (no finite data) with an autoscale pending must keep the target's explicit limits, as Matplotlib's
 # autoscale_view keeps limits set when the shared axis has no data (seen on a head of #16267; master already gives
-# Matplotlib's, guarded here). Each case names its issue. test/mpl-share-join-limits.test.ts compares the output with
-# Matplotlib 3.11.1's.
+# Matplotlib's, guarded here). (3) Codex's HOLD on #19324: Axes already sharing the joiner's other axis, with limits set
+# apart or autoscaling off, get the limits that read's autoscale sets, and the target keeps its view. Each case names
+# its issue. test/mpl-share-join-limits.test.ts compares the output with Matplotlib 3.11.1's.
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -107,3 +108,61 @@ show("16407 both joins", a, b)
 f, (a, b, c) = plt.subplots(3); a.set_xlim(10, 20, auto=True); b.sharex(a); c.plot([], []); c.autoscale(axis="y")
 c.sharex(a)
 show("16407 three, empty last", a, b, c)
+
+# --- Codex HOLD #19324: peers already sharing the joiner's other axis
+# Codex HOLD #19324 item 1: a peer with limits set apart (emit=False) takes the autoscale the joiner's read makes
+f, (a, b, c) = plt.subplots(3); a.plot([2, 6], [3, 9]); c.sharex(b); c.set_xlim(3, 12, emit=False)
+b.plot([2, 6], [3, 9]); b.sharey(a); b.sharex(a)
+show("hold 1 peer emit=False x", a, b, c)
+# Codex HOLD #19324 item 1: the same on y
+f, (a, b, c) = plt.subplots(3); a.plot([2, 6], [3, 9]); c.sharey(b); c.set_ylim(3, 12, emit=False)
+b.plot([2, 6], [3, 9]); b.sharex(a); b.sharey(a)
+show("hold 1 peer emit=False y", a, b, c)
+# Codex HOLD #19324 item 1: the reverse join order
+f, (a, b, c) = plt.subplots(3); a.plot([2, 6], [3, 9]); c.sharex(b); c.set_xlim(3, 12, emit=False)
+b.plot([2, 6], [3, 9]); b.sharex(a); b.sharey(a)
+show("hold 1 peer emit=False x, reverse", a, b, c)
+# Codex HOLD #19324 item 1: the target without data
+f, (a, b, c) = plt.subplots(3); c.sharex(b); c.set_xlim(3, 12, emit=False); b.plot([2, 6], [3, 9]); b.sharey(a)
+b.sharex(a)
+show("hold 1 peer emit=False, target empty", a, b, c)
+# Codex HOLD #19324 item 1: the peer's limits set with emit (the group's limits)
+f, (a, b, c) = plt.subplots(3); a.plot([2, 6], [3, 9]); c.sharex(b); c.set_xlim(3, 12); b.plot([2, 6], [3, 9])
+b.sharey(a); b.sharex(a)
+show("hold 1 peer limits with emit", a, b, c)
+# Codex HOLD #19324 item 1: four Axes, two peers with limits set apart
+f, (a, b, c, d) = plt.subplots(4); a.plot([2, 6], [3, 9]); c.sharex(b); d.sharex(b); c.set_xlim(3, 12, emit=False)
+d.set_xlim(-4, 4, emit=False); b.plot([2, 6], [3, 9]); b.sharey(a); b.sharex(a)
+show("hold 1 four, two peers apart", a, b, c, d)
+# Codex HOLD #19324 item 2: a peer with autoscaling off on x
+f, (a, b, c) = plt.subplots(3); c.sharex(b); c.autoscale(False, axis="x"); b.plot([2, 6], [3, 9]); b.sharey(a)
+b.sharex(a)
+show("hold 2 peer autoscale off x", a, b, c)
+# Codex HOLD #19324 item 2: the same on y
+f, (a, b, c) = plt.subplots(3); c.sharey(b); c.autoscale(False, axis="y"); b.plot([2, 6], [3, 9]); b.sharex(a)
+b.sharey(a)
+show("hold 2 peer autoscale off y", a, b, c)
+# Codex HOLD #19324 item 2: the reverse join order
+f, (a, b, c) = plt.subplots(3); c.sharex(b); c.autoscale(False, axis="x"); b.plot([2, 6], [3, 9]); b.sharex(a)
+b.sharey(a)
+show("hold 2 peer autoscale off x, reverse", a, b, c)
+# Codex HOLD #19324 item 2: the peer's autoscaling off on both axes
+f, (a, b, c) = plt.subplots(3); c.sharex(b); c.autoscale(False); b.plot([2, 6], [3, 9]); b.sharey(a); b.sharex(a)
+show("hold 2 peer autoscale off both", a, b, c)
+# Codex HOLD #19324 item 2: the target with data
+f, (a, b, c) = plt.subplots(3); a.plot([0, 1], [0, 1]); c.sharex(b); c.autoscale(False, axis="x")
+b.plot([2, 6], [3, 9]); b.sharey(a); b.sharex(a)
+show("hold 2 peer autoscale off, target data", a, b, c)
+# Codex HOLD #19324 item 2: four Axes, one peer autoscale off, one with limits set apart
+f, (a, b, c, d) = plt.subplots(4); c.sharex(b); d.sharex(b); c.autoscale(False, axis="x")
+d.set_xlim(3, 12, emit=False); b.plot([2, 6], [3, 9]); b.sharey(a); b.sharex(a)
+show("hold 2 four, off and apart", a, b, c, d)
+# Codex HOLD #19324 item 2: four Axes, the joined target sharing y with a fourth
+f, (a, b, c, d) = plt.subplots(4); d.sharey(a); c.sharex(b); c.autoscale(False, axis="x"); b.plot([2, 6], [3, 9])
+b.sharey(a); b.sharex(a)
+show("hold 2 four, target group", a, b, c, d)
+# Codex HOLD #19324 item 1: the target's autoscale sets a peer's limits, and that peer's read autoscales its other
+# axis for an Axes joining with autoscaling off
+f, (a, b, c) = plt.subplots(3); c.sharex(a); a.plot([0, 1], [0, 1]); c.set_xlim(3, 12, emit=False); b.sharey(c)
+c.set_xlim(-1, 4); c.autoscale(); a.sharey(b); c.set_ylim(3, 12, emit=False)
+show("hold 1 peer read by the target's autoscale", a, b, c)
