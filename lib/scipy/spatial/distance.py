@@ -200,20 +200,6 @@ def yule(u, v, w=None):
     return float(2 * h / (tt * ff + h)) if h else 0.0
 
 
-# Compatibility names retired upstream before SciPy 1.18.
-def sokalmichener(u, v, w=None):
-    """Sokal-Michener dissimilarity, equivalent to Rogers-Tanimoto."""
-    return rogerstanimoto(u, v, w)
-
-
-def kulczynski1(u, v, w=None):
-    """Ratio of joint presences to mismatches."""
-    _, ft, tf, tt = _counts(u, v, w)
-    if not (tf + ft):
-        return np.float64(np.inf if tt else np.nan)
-    return np.float64(tt / (tf + ft))
-
-
 _DEFAULT = object()
 
 
@@ -366,14 +352,12 @@ def _binary(name, x, y, weights, weighted):
         return diff / union if union else 0.
     if name == "dice":
         return diff / (2 * tt + diff) if 2 * tt + diff else math.nan
-    if name in ("rogerstanimoto", "sokalmichener"):
+    if name == "rogerstanimoto":
         return 2 * diff / (n + diff)
     if name == "russellrao":
         return (n - tt) / n
     if name == "sokalsneath":
         return 2 * diff / (2 * diff + tt) if union else math.nan
-    if name == "kulczynski1":
-        return tt / diff if diff else (math.inf if tt else math.nan)
     return 2 * (tf * ft) / (tt * ff + tf * ft) if tf * ft else 0.
 
 
@@ -427,8 +411,8 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
 
 _METRICS = {f.__name__: f for f in (
     braycurtis, canberra, chebyshev, cityblock, correlation, cosine, dice, euclidean,
-    hamming, jaccard, jensenshannon, kulczynski1, mahalanobis, minkowski, rogerstanimoto,
-    russellrao, seuclidean, sokalmichener, sokalsneath, sqeuclidean, yule)}
+    hamming, jaccard, jensenshannon, mahalanobis, minkowski, rogerstanimoto,
+    russellrao, seuclidean, sokalsneath, sqeuclidean, yule)}
 _ALIASES = {alias: name for name, aliases in {
     "chebyshev": "cheb chebychev cheby ch", "cityblock": "c cblock cb",
     "correlation": "co", "cosine": "cos", "euclidean": "eu e euclid",

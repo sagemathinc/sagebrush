@@ -346,17 +346,12 @@ row(lambda: squareform([[1, 3], [4, 5]], checks=False, force="tovector"))
 row(lambda: is_valid_dm([[.01, 1], [1.01, 0]], tol=.02))
 row(lambda: is_valid_y([1, 2], warning=True))
 
-# The two retired names are defined in terms of 1.18 metrics on binary inputs.
-if scipy.__version__ == "0.0.sagebrush":
-    row(lambda: distance.sokalmichener(bits[0], bits[1]))
-    row(lambda: distance.kulczynski1(bits[0], bits[1]))
-    row(lambda: pdist(bits, "sokalmichener"))
-    row(lambda: pdist(bits, "kulczynski1"))
-else:
-    row(lambda: distance.rogerstanimoto(bits[0], bits[1]))
-    row(lambda: (1 - distance.jaccard(bits[0], bits[1])) / distance.jaccard(bits[0], bits[1]))
-    row(lambda: pdist(bits, "rogerstanimoto"))
-    row(lambda: 1 / pdist(bits, "jaccard") - 1)
+# SciPy 1.18.1 has neither kulczynski1 nor sokalmichener.
+for name in ("kulczynski1", "sokalmichener"):
+    row(lambda: hasattr(distance, name))
+    row(lambda: getattr(distance, name))
+    row(lambda: pdist(bits, name))
+    row(lambda: cdist(bits, bits, name))
 
 for case in [
     lambda: pdist([1, 2]), lambda: cdist(a, [1]), lambda: cdist(a, points),

@@ -79,7 +79,7 @@
       }
     ],
     "differs": [
-      "Real and boolean inputs. The two retired names kulczynski1 and sokalmichener are also accepted.",
+      "Real and boolean inputs.",
       "The last bit can differ for estimated inverse covariance and callable metrics."
     ],
     "status": "partial",
@@ -266,23 +266,6 @@
     "upstream_version": "SciPy 1.18.1"
   },
   {
-    "name": "scipy.spatial.distance.kulczynski1",
-    "kind": "function",
-    "signature": "(u, v, w=None)",
-    "summary": "Ratio of joint presences to mismatches.",
-    "examples": [
-      {
-        "code": "from scipy.spatial.distance import kulczynski1\nkulczynski1([1, 1, 0], [0, 1, 1])",
-        "expected": "np.float64(0.5)\n"
-      }
-    ],
-    "differs": [
-      "Compatibility extension. SciPy 1.18.1 has removed this metric."
-    ],
-    "status": "partial",
-    "upstream_version": "SciPy 1.18.1"
-  },
-  {
     "name": "scipy.spatial.distance.mahalanobis",
     "kind": "function",
     "signature": "(u, v, VI)",
@@ -356,7 +339,7 @@
       }
     ],
     "differs": [
-      "Real and boolean inputs. The two retired names kulczynski1 and sokalmichener are also accepted.",
+      "Real and boolean inputs.",
       "The last bit can differ for estimated inverse covariance and callable metrics."
     ],
     "status": "partial",
@@ -405,23 +388,6 @@
     ],
     "differs": [],
     "status": "full",
-    "upstream_version": "SciPy 1.18.1"
-  },
-  {
-    "name": "scipy.spatial.distance.sokalmichener",
-    "kind": "function",
-    "signature": "(u, v, w=None)",
-    "summary": "Sokal-Michener dissimilarity, equivalent to Rogers-Tanimoto.",
-    "examples": [
-      {
-        "code": "from scipy.spatial.distance import sokalmichener\nsokalmichener([1, 1, 0], [0, 1, 1])",
-        "expected": "0.8\n"
-      }
-    ],
-    "differs": [
-      "Compatibility extension. SciPy 1.18.1 has removed this metric."
-    ],
-    "status": "partial",
     "upstream_version": "SciPy 1.18.1"
   },
   {
