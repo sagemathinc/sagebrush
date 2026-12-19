@@ -117,7 +117,7 @@ export class FallbackKernel {
   frame(runtime) {
     const have = this.frames.get(runtime);
     if (have) return have;
-    const f = { port: null, close: null, runs: new Map(), questions: new Map(), asking: 0, failed: null, ready: false, loading: "", silent: null };
+    const f = { port: null, close: null, runs: new Map(), forgets: new Map(), questions: new Map(), asking: null, failed: null, ready: false, loading: "", silent: null };
     this.frames.set(runtime, f);
     // (the page answers at once; one that doesn't (no /fallback/ page here, as in the desktop app, or one blocked)
     //  fails its cells, said, never leaves them running)
@@ -135,10 +135,11 @@ export class FallbackKernel {
     if (!d || typeof d !== "object") return;
     clearTimeout(f.silent);
     if (d.t === "complete") {
-      if (f.asking === d.id) f.asking = 0;
+      if (f.asking?.id === d.id) f.asking = null;
       f.questions.get(d.id)?.(d);
       return;
     }
+    if (d.t === "done" && f.forgets.delete(d.id)) return;
     const sink = d.id !== undefined ? f.runs.get(d.id) : undefined;
     if (d.t === "loading") { f.loading = String(d.text ?? ""); this.emit("status", `loading ${runtime}: ${f.loading}`); return; }
     // (Stop reached a run its runtime can't interrupt (webR): restarted now, not after the wait)
@@ -151,9 +152,19 @@ export class FallbackKernel {
     if (d.t === "fatal") {
       if (this.frames.get(runtime) !== f) return;
       const why = String(d.text ?? "unknown error");
-      if (sink) { f.runs.delete(d.id); sink.stopped(`R (webR) stopped with an error: ${why}. The R session was restarted; run the cells again.\n`); }
-      this.drop(runtime, "Stopped: the runtime restarted after an error in an earlier cell");
+      const message = `R (webR) stopped with an error: ${why}. The R session was restarted; run the cells again.\n`;
+      const title = "The R session was restarted after an error. Run the cells you need again.";
+      // A preliminary forget belongs to the following run. During startup
+      // there is no command id yet. Tab has its own cell, even past its deadline.
+      const id = d.id === null && !f.ready ? f.runs.keys().next().value : f.forgets.get(d.id) ?? d.id;
+      const run = f.runs.get(id);
+      const tab = run ? null : f.asking;
+      if (run) { f.runs.delete(id); run.stopped(message, title); }
+      if (tab) f.questions.get(tab.id)?.({ prefix: "", matches: [] });
+      this.drop(runtime, "Stopped: the runtime restarted after an error in an earlier cell", title, tab?.runs);
       this.emit("restart");
+      // Settle even the asking cell's own runs first. Tab supplies their one explanation.
+      tab?.onFatal?.(message);
       return;
     }
     if (d.t === "ready") { f.ready = true; this.emit("loading", null); this.emit("status", `${runtime} ready (${d.ms} ms)`); this.emit("ready", runtime, d.ms); return; }
@@ -203,7 +214,7 @@ export class FallbackKernel {
       this.executeNow(code, opts, {
         ...sink,
         done: (ms, info) => { sink.done(ms, info); settled(!info?.error && !info?.interrupted); },
-        stopped: (message) => { sink.stopped(message); settled(false); },
+        stopped: (message, title) => { sink.stopped(message, title); settled(false); },
       });
     }));
     this.groups.set(group, next);
@@ -218,16 +229,20 @@ export class FallbackKernel {
     // (the reactive notebook's forget: names a rerun no longer defines, removed from the runtime's globals first. Every
     //  run carries the list, often empty; a forget alone comes as a run with no code)
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
-    const forgetId = forget.length ? ++this.n : null;
+    const forgetId = forget.length && code.trim() ? ++this.n : null;
     const id = ++this.n;
+    if (f.asking?.onFatal && f.asking.cell != null && f.asking.cell === opts.cell && f.asking.doc === opts.doc) f.asking.runs.add(id);
     // (and what Sagebrush's own kernel is given to run a reactive cell: its key, private names, the cells above for
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     const scoped = opts.scoped && typeof opts.scoped === "object" ? Object.fromEntries(Object.entries(opts.scoped).map(([k, v]) => [String(k), String(v)])) : null;
     const msg = { op: "run", id, code, key, seed: opts.seed, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped };
     const send = (snapshot) => {
-      if (forgetId) f.port.postMessage({ op: "forget", id: forgetId, names: forget });
-      if (!code.trim()) { f.port.postMessage({ op: "forget", id, names: [] }); return; }
+      if (!code.trim()) { f.port.postMessage({ op: "forget", id, names: forget }); return; }
+      if (forgetId) {
+        f.forgets.set(forgetId, id);
+        f.port.postMessage({ op: "forget", id: forgetId, names: forget });
+      }
       if (snapshot) f.port.postMessage({ op: "files", id, ...snapshot.message });
       f.port.postMessage(msg);
     };
@@ -244,7 +259,7 @@ export class FallbackKernel {
     };
     const run = {
       ...sink, queued: true,
-      stopped(m) { release(); sink.stopped(m); },
+      stopped(m, title) { release(); sink.stopped(m, title); },
       done(ms, info) { release(); sink.done(ms, info); },
       async finish(d) {
         let error = d.error === true;
@@ -283,7 +298,7 @@ export class FallbackKernel {
     const line = msg?.complete;
     if (typeof line !== "string" || !f?.ready || f.failed || f.runs.size || f.asking) return fallback;
     const id = ++this.n;
-    f.asking = id;
+    f.asking = { id, cell: msg.cell, doc: msg.doc, onFatal: msg.onFatal, runs: new Set() };
     const key = String(msg.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     return new Promise((resolve) => {
       const finish = (d = null) => {
@@ -300,7 +315,7 @@ export class FallbackKernel {
       f.questions.set(id, finish);
       try {
         f.port.postMessage({ op: "complete", id, line, key, mangle: !!msg.mangle && !!key, above: Array.isArray(msg.above) ? msg.above.map(String) : null });
-      } catch { f.asking = 0; finish(); }
+      } catch { f.asking = null; finish(); }
     });
   }
   /** Stop, as Sagebrush's own kernel does it: the run going is interrupted (Python's KeyboardInterrupt, R's interrupt),
@@ -329,14 +344,14 @@ export class FallbackKernel {
     for (const runtime of [...this.frames.keys()]) this.drop(runtime, message);
     this.emit("restart");
   }
-  drop(runtime, message) {
+  drop(runtime, message, title, silent) {
     const f = this.frames.get(runtime);
     if (!f) return;
     this.frames.delete(runtime);
     clearTimeout(f.silent);
     f.failed ??= "stopped"; // (and nothing more is heard from it)
     for (const finish of f.questions.values()) finish();
-    for (const s of f.runs.values()) s.stopped(message);
+    for (const [id, s] of f.runs) s.stopped(silent?.has(id) ? "" : message, title);
     f.runs.clear();
     // (its runtime ended first (the worker that runs it), then its page: a run that never stops never outlives it)
     try { f.port.postMessage({ op: "close" }); } catch { /* (closed) */ }
