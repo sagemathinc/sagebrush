@@ -460,6 +460,17 @@ __all__ += [
     "symiirorder1", "symiirorder2",
 ]
 
+from ._systems import (
+    StateSpace, TransferFunction, ZerosPolesGain, abcd_normalize, bode, cont2discrete, dbode, dfreqresp,
+    dimpulse, dlsim, dlti, dstep, freqresp, impulse, lsim, lti, ss2tf, ss2zpk, step, tf2ss, zpk2ss,
+)
+
+__all__ += [
+    "StateSpace", "TransferFunction", "ZerosPolesGain", "abcd_normalize", "bode", "cont2discrete",
+    "dbode", "dfreqresp", "dimpulse", "dlsim", "dlti", "dstep", "freqresp", "impulse", "lsim", "lti",
+    "ss2tf", "ss2zpk", "step", "tf2ss", "zpk2ss",
+]
+
 try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
