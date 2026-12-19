@@ -54,7 +54,7 @@ UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choi
                     r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
                     r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
                     r"^\s*%|\?\s*$|\bid\(|__import__|\b(exec|eval|compile)\b(?!\s*=[^=])|"
-                    r"\bpari\s*\((?!\s*[-+\d.])|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
+                    r"\bpari\s*\((?!\s*[-+]?\d[\d.]*\s*\))|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
                     r"\bpreparse\b|"
                     r"\._")
 NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
@@ -90,6 +90,11 @@ def sessions(body):
             if cur:
                 blocks.append(cur)
             cur, fenced = [], not fenced
+        elif re.match(r"\s*(In \[\d*\]:|>>>)", line):
+            # (an IPython or Python prompt: another session; the sage: block before it ends here)
+            if cur:
+                blocks.append(cur)
+            cur = []
         elif not fenced and not line.strip():
             if cur:
                 blocks.append(cur)
@@ -117,8 +122,13 @@ def sessions(body):
 
 
 def names_in(prompt):
-    """The identifiers a prompt mentions (outside comments), e.g. Error in var('Error')."""
-    return set(re.findall(r"\w+", split_comment(prompt)[0]))
+    """The names whose value the prompt is, as a whole: the prompt is that bare name, or declares it with var()
+    (var('Error') prints Error). A name inside a guard, a call's arguments or a string elsewhere doesn't count."""
+    code = split_code_comment(prompt.strip())[0].strip()
+    if re.fullmatch(r"\w+", code):
+        return {code}
+    m = re.fullmatch(r"(?:\w+\s*=\s*)?(?:SR\.)?var\(\s*(['\"])(\w+)\1\s*\)", code)
+    return {m.group(2)} if m else set()
 
 
 def reported_value(rep, prompt=""):
@@ -146,6 +156,22 @@ def reported_value(rep, prompt=""):
     if re.search(r"^(ERROR:|;;;|\*\*\*)|/home/|/Users/|site-packages|Segmentation fault|Unhandled SIG", text, re.M):
         return None
     return "\n".join(l.rstrip() for l in rep)
+
+
+def split_code_comment(line):
+    """(code, comment) of one line, with the comment found by Python's tokenizer (it knows f-strings, where a "#"
+    inside a replacement field is code); split_comment's quote scan when the line can't be tokenized."""
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(line + "\n").readline):
+            if t.type == tokenize.COMMENT:
+                # (only a comment on the first line splits it: a multi-line prompt keeps its later lines, and is
+                # refused as a final expression anyway)
+                if t.start[0] == 1:
+                    return line[:t.start[1]].rstrip(), t.string[1:].strip()
+                return line, ""
+    except (tokenize.TokenError, SyntaxError):
+        return split_comment(line)
+    return line, ""
 
 
 def split_comment(line):
@@ -186,20 +212,20 @@ def code_lines(prompt):
     return lines
 
 
-# a fence: ``` anywhere, or ~~~ indented at most 3 spaces (Python 3.11+ traceback markers such as "    ~~~~^^^" are
-# indented source annotations, not fences)
-FENCE = re.compile(r"^\s*```| {0,3}~~~")
+# a fence: ``` or ~~~ at any indent (nested list fences are indented), except a Python 3.11+ traceback marker: a
+# line of only ~ and ^ with at least one ^ ("    ~~~~^^^^"), which annotates the source line above it
+FENCE = re.compile(r"^\s*```|^\s*~~~(?![~^]*\^[~^]*\s*$)")
 FSTRING = re.compile(r"(?<![\w.])[rRbB]?[fF][rRbB]?['\"]")
 
 
 def unsafe(prompt):
     """Whether a prompt is refused: it can't be tokenized, or its code (comments aside) matches UNSAFE. A line
-    holding both an f-string and a "#" is matched whole, comment included."""
+    whose code holds an f-string, and which holds a "#", is matched whole, comment included."""
     lines = code_lines(prompt)
     if lines is None:
         return True
     raw = prompt.split("\n")
-    return any(UNSAFE.search(raw[i] if FSTRING.search(raw[i]) and "#" in raw[i] else l) for i, l in enumerate(lines))
+    return any(UNSAFE.search(raw[i] if FSTRING.search(l) and "#" in raw[i] else l) for i, l in enumerate(lines))
 
 
 def raised(output, prompt=""):
@@ -225,7 +251,7 @@ def case_of(steps):
     rep = steps[-1][1]
     if not prompts or len(prompts) > 25:
         return None
-    final, comment = split_comment(prompts[-1].strip())
+    final, comment = split_code_comment(prompts[-1].strip())
     if re.search(r"\b(correct|right|expected|works|fine|ok|good)\b", comment, re.I) and not re.search(
             r"\b(incorrect|wrong|not|bug|should)\b", comment, re.I):
         return None

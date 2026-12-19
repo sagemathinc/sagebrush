@@ -41,7 +41,7 @@ def run_cases(cases, cmd, runtime, fresh=False):
     with tempfile.TemporaryDirectory() as d:
         ri.CACHE = d
         json.dump(cases, open(os.path.join(d, "cases.json"), "w"))
-        ri.collect(cmd, "out.json", runtime, 1, 60, 30, fresh)
+        ri.collect(cmd, "out.json", runtime, 1, 60, 30, fresh, _credential_check=False)
         return ri.load("out.json")
 
 
@@ -56,7 +56,7 @@ def test_3_rows_are_isolated_from_each_other():
     with tempfile.TemporaryDirectory() as d:
         ri.CACHE = d
         json.dump([a, b], open(os.path.join(d, "cases.json"), "w"))
-        ri.collect([sys.executable], "o.json", "py", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "py", 1, 60, 30, False, _credential_check=False)
         r = ri.load("o.json")["results"]
     assert r[ri.key(a)] == "5" and r[ri.key(b)] == "!NameError"
 
@@ -74,13 +74,13 @@ def test_1_a_new_runtime_discards_cached_results():
     with tempfile.TemporaryDirectory() as d:
         ri.CACHE = d
         json.dump([c], open(os.path.join(d, "cases.json"), "w"))
-        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False, _credential_check=False)
         stored = ri.load("o.json")
         stored["results"][ri.key(c)] = "a cached pass from build A"
         json.dump(stored, open(os.path.join(d, "o.json"), "w"))
-        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False, _credential_check=False)
         assert ri.load("o.json")["results"][ri.key(c)] == "a cached pass from build A"  # same runtime: reused
-        ri.collect([sys.executable], "o.json", "build-B", 1, 60, 30, False)
+        ri.collect([sys.executable], "o.json", "build-B", 1, 60, 30, False, _credential_check=False)
         assert ri.load("o.json")["results"][ri.key(c)] == "2"  # another runtime: rerun
     # the Sagebrush runtime identity changes with the content of its build
     with tempfile.TemporaryDirectory() as d:
@@ -259,6 +259,63 @@ def test_16_codex_19111_round_3_witnesses():
     assert c["setup"] == ["var('Error')"] and c["reported"] == "0"
     assert extract.case_of([["Error", ["Error"]]])["reported"] == "Error"
     assert extract.case_of([["1/0", ["ZeroDivisionError"]]])["reported"] == "!ZeroDivisionError"
+
+
+def test_17_codex_19111_round_4_witnesses():
+    # an f-string prefix inside a comment doesn't make the comment count
+    assert extract.case_of([["diff(x^2,x) # is this f'(x)?", ["0"]]])["final"] == "diff(x^2,x)"
+    # pari( takes one number literal only
+    for final in ("pari(2*'1+2')", "pari(1 and '1+1')", "pari(0 or '1+1')", "pari(x)"):
+        assert extract.case_of([[final, ["2"]]]) is None, final
+    for final in ("pari(5)", "pari(-3.5)", "pari( 7 )"):
+        assert extract.case_of([[final, ["5"]]]), final
+    # "file/." keeps its trailing component, as "file/" does
+    assert ri.absolute("limits.json/.", "/d") == "/d/limits.json/."
+
+
+def test_18_follow_up_backlog():
+    # an IPython prompt inside the same fence ends the sage: session before it
+    body = "```\nsage: 2^3\n1\nIn [2]: 1/0\nZeroDivisionError\n```"
+    assert extract.case_of(extract.sessions(fetch.sanitize(body))[0])["reported"] == "1"
+    # a "#" inside an f-string's replacement field doesn't truncate the expression
+    c = extract.case_of([['x = {"#": 1}', []], ['f"{x["#"]}"', ["'1'"]]])
+    assert c and c["final"] == 'f"{x["#"]}"', c
+    # a multi-line final prompt is still refused (a comment on a later line doesn't cut it short)
+    assert extract.case_of([["for i in range(2):\n    i  # c", ["0"]]]) is None
+    # the credential check runs inside collect, not only from the command line
+    import unittest.mock
+    with unittest.mock.patch.object(ri, "refuse_credentials", side_effect=SystemExit("refused")):
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                ri.CACHE = d
+                json.dump([], open(os.path.join(d, "cases.json"), "w"))
+                ri.collect([sys.executable], "o.json", "py", 1, 60, 30, False)
+            raise AssertionError("collect ran without the credential check")
+        except SystemExit as e:
+            assert str(e) == "refused"
+
+
+def test_19_codex_19111_round_5_witnesses():
+    def case(body):
+        return extract.case_of(extract.sessions(fetch.sanitize(body))[0])
+    # 1: a name in a guard or a call's string is not the prompt's value
+    c = case("sage: if 1/2 not in ZZ: raise ValueError('not integral')\nTraceback (most recent call last):\n"
+             "ValueError: not integral\nsage: ceil(1/2)\n0")
+    assert c["setup"] == [] and c["reported"] == "0", c
+    c = case("sage: int('ValueError', 36)\nTraceback (most recent call last):\nValueError: invalid literal")
+    assert c["reported"] == "!ValueError", c
+    assert case("sage: var('Error')\nError\nsage: diff(Error^2, Error)\n0")["setup"] == ["var('Error')"]
+    # 2: a blank line inside a truncated frame's source doesn't end it
+    body = ("sage: s = '1_000'\nsage: int(s)\n  File \"example.py\", line 3, in sample\n    return int(\n    \n"
+            "        s\n    )\nsage: int(s, 10)\nValueError: invalid literal")
+    clean = fetch.sanitize(body)
+    assert "return int(" not in clean and "        s" not in clean, clean
+    c = case(body)
+    assert c["setup"][0] == "s = '1_000'" and c["final"] == "int(s, 10)", c
+    # 3: an indented ~~~ (a nested list fence) is a fence; a ~^ marker is not
+    assert case("sage: 2^3\n1\nSee example.py:42\n\n- Another example\n\n    ~~~text\n    ValueError: bad\n    ~~~")["reported"] == "1"
+    # adjacent IPython prompt
+    assert case("sage: 2^3\n1\nSee example.py:12\nIn [2]: 1/0\nZeroDivisionError: detail")["reported"] == "1"
 
 
 def test_4b_dynamic_code_is_refused():

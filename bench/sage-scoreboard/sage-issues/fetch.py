@@ -41,8 +41,8 @@ TB_FRAME = re.compile(r'^\s*File "[^"]*", line \d+|^\s*File \S+:\d+, in |^\s*-+>
 STRAY_FRAME = re.compile(r"\S\.pyx?\s+in\s+[\w.<>]+\(|\(build/cythonized/|\.pyx?:\d+\)?\s*$")
 TB_END = re.compile(r"^\s*" + EXC_NAME + r"(:|\s*$)")
 # a traceback never continues past a code fence or a new prompt (those always survive)
-# (~~~ is a fence only when indented at most 3 spaces: "    ~~~~^^^^" is a Python 3.11+ traceback marker)
-TB_STOP = re.compile(r"^(\s*```| {0,3}~~~|\s*(\{\{\{|\}\}\}|sage:|>>>|In \[\d*\]:))")
+# (~~~ at any indent is a fence, unless the line is only ~ and ^ with a ^: a Python 3.11+ traceback marker)
+TB_STOP = re.compile(r"^\s*(```|~~~(?![~^]*\^[~^]*\s*$)|\{\{\{|\}\}\}|sage:|>>>|In \[\d*\]:)")
 
 
 STRAY_LOOKAHEAD = 30
@@ -87,6 +87,11 @@ def sanitize(body):
             # (the source lines under a frame with no exception line: indented deeper than the frame)
             if line.strip() and len(line) - len(line.lstrip()) > frame_indent and not TB_STOP.match(line):
                 continue
+            if not line.strip():
+                # (a blank line inside the frame's source: the frame goes on if the next line is still under it)
+                nxt_line = next((l for l in lines[i + 1:] if l.strip()), "")
+                if len(nxt_line) - len(nxt_line.lstrip()) > frame_indent and not TB_STOP.match(nxt_line):
+                    continue
             frame_indent = None
         nxt = lines[i + 1] if i + 1 < len(lines) else ""
         if TB_HEADER.search(line) or (TB_SEPARATOR.match(line) and TB_HEADER.search(nxt)):
