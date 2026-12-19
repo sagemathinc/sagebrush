@@ -437,6 +437,29 @@ __all__ += [
     "sos2tf", "sos2zpk", "sosfreqz", "tf2sos", "tf2zpk", "zpk2sos", "zpk2tf",
 ]
 
+from ._filter import (
+    choose_conv_method, convolve, convolve2d, correlate, correlate2d, decimate, detrend, fftconvolve,
+    filtfilt, hilbert, lfilter, lfilter_zi, lfiltic, medfilt, oaconvolve, resample, resample_poly,
+    savgol_coeffs, savgol_filter, sosfilt, sosfilt_zi, sosfiltfilt, upfirdn, wiener,
+)
+
+__all__ += [
+    "choose_conv_method", "convolve", "convolve2d", "correlate", "correlate2d", "decimate", "detrend",
+    "fftconvolve", "filtfilt", "hilbert", "lfilter", "lfilter_zi", "lfiltic", "medfilt", "oaconvolve",
+    "resample", "resample_poly", "savgol_coeffs", "savgol_filter", "sosfilt", "sosfilt_zi", "sosfiltfilt",
+    "upfirdn", "wiener",
+]
+
+from ._splines import (
+    cspline1d, cspline1d_eval, cspline2d, qspline1d, qspline1d_eval, qspline2d, sepfir2d, symiirorder1,
+    symiirorder2,
+)
+
+__all__ += [
+    "cspline1d", "cspline1d_eval", "cspline2d", "qspline1d", "qspline1d_eval", "qspline2d", "sepfir2d",
+    "symiirorder1", "symiirorder2",
+]
+
 try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
