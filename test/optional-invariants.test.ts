@@ -50,7 +50,7 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   const api = loadApi(repo);
   const pkg = (files: Record<string, string>, extra: any = {}) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture"] }, private_prefix: "_fx_", ...extra }, files, declarations: extra.declarations ?? [] });
   const flagged: [string, string][] = [
-    // astra's three probes, verbatim
+    // the correctness review's three probes, verbatim
     ["computed private import", "import importlib\nname = ''.join(['_', 'sb', '_check'])\nm = importlib.import_module(name)\nprint(m is not None)\n"],
     ["computed internal builtin", "import builtins\nlookup = getattr\nname = ''.join(['__', 'pyjs_package', '_registry__'])\nf = lookup(builtins, name)\nprint(callable(f))\n"],
     ["computed core write", "import math\nput = setattr\nput(math, 'modular_probe', 7)\nprint(math.modular_probe)\ndelattr(math, 'modular_probe')\n"],
@@ -318,7 +318,7 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(useLevel(withDefaults, { target: "m.g", bound: null }), 1, "a bare reference");
 
   // through lintPackage: an alias, a reference passed or stored, and a
-  // declared dynamic target with and without its call form (astra's CORR-PR68-2)
+  // declared dynamic target with and without its call form (the correctness review's CORR-PR68-2)
   const { lintPackage } = await esm("scripts/optional-packages.mjs");
   const pkg = (src: string, declarations: any[] = []) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture"] }, private_prefix: "_fx_" }, files: { "py/fixture.py": src }, declarations });
   const level = (src: string, declarations: any[] = []) => {
@@ -332,7 +332,7 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(level("from m import f\nxs = list(map(f, [1]))\n"), 2, "passed as an argument");
   assert.equal(level("from m import f\nfs = [f]\n"), 2, "stored in a container");
   assert.equal(level("from m import f\nf(1)\nf = 2\n"), 1, "a name stored to doesn't escape");
-  // an escaping MODULE takes the highest level reachable from it (astra's
+  // an escaping MODULE takes the highest level reachable from it (the correctness review's
   // CORR-PR68-2 on c6580f48): aliased, passed or stored
   assert.equal(level("import m\nn = m\nn.f(1, extra=True)\n"), 2, "a module alias");
   assert.equal(level("import m\ndef g(mod):\n    return mod.f(1)\ng(m)\n"), 2, "a module passed");
@@ -360,7 +360,7 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   // (the declaration covers only its own line: the same module escaping on another line still charges it)
   assert.equal(level("import m\nr = getattr(m, 'f')(1)\nn = m\n", dyn({ call: [] })), 2, "a module escaping elsewhere still takes its maximum");
   // the declaration covers only its own call's arguments, not every reference on its line
-  // (astra's CORR-PR68-2 on 18a26195: an independent escape on the same line)
+  // (the correctness review's CORR-PR68-2 on 18a26195: an independent escape on the same line)
   assert.equal(level("import m\ng = m.f; r = getattr(m, 'f')(1)\ng(1, extra=True)\n", dyn({ call: [] })), 2, "an escape before the declared call, on its line");
   assert.equal(level("import m\nr = getattr(m, 'f')(1); g = m.f\ng(1, extra=True)\n", dyn({ call: [] })), 2, "an escape after the declared call, on its line");
   assert.equal(level("import m\nr = getattr(m, 'f')(1); n = m\n", dyn({ call: [] })), 2, "the same module escaping on the declared line");
