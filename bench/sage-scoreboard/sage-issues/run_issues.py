@@ -298,7 +298,7 @@ def lists():
         if triage:
             f.write("## Owner triage (triage.json, by case content)\n\n")
             for k, t in sorted(triage.items(), key=lambda kv: (kv[1].get("issue", 0), kv[1].get("id", ""))):
-                f.write("- %s (#%s): %s (%s)%s\n" % (t.get("id", k), t.get("issue", "?"), t["verdict"], t["owner"],
+                f.write("- %s (#%s): %s (%s)%s\n" % (t.get("id", k), t.get("issue", "?"), t["verdict"], t.get("owner", "area owner"),
                                                      ": " + t["note"] if t.get("note") else ""))
             f.write("\n")
     for k, v in out.items():
