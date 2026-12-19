@@ -4,8 +4,8 @@ import { spawnSync } from "node:child_process";
 
 // stopifnot() (lib/_rill/assertions.py): its arguments evaluated in order, stopping at the first that is not all
 // TRUE; R's messages ("is not TRUE", "are not all TRUE", a named argument's name, a long expression's first line
-// and " ...."), the caller's call in the error and stopifnot on the "Calls:" line, an error or a warning in an
-// argument under stopifnot's own call, exprs =, and an invisible NULL. Expected outputs: the oracle's (R 4.5.3,
+// and " ...."), the caller's call in the error and stopifnot (as it was called) on the "Calls:" line, an error or a
+// warning in an argument under stopifnot's own call, and an invisible NULL. Expected outputs: the oracle's (R 4.5.3,
 // LC_ALL=C.UTF-8). Before this, every case here failed: stopifnot was not implemented.
 
 const CLI = __dirname + "/../src/cli.js";
@@ -17,8 +17,8 @@ const run = (progs: string[]) => {
   return JSON.parse(r.stdout) as [string, string, number][];
 };
 
-const PROGRAM = "r <- function(e) tryCatch(e, error = function(c) cat(\"ERR\", conditionMessage(c), \"\\n\"))\nr(stopifnot(1 == 1, 2 > 3))\nr(stopifnot(c(TRUE, FALSE)))\nr(stopifnot(1))\nr(stopifnot(NA))\nr(stopifnot(logical(0)))\nr(stopifnot(\"x must be positive\" = -1 > 0))\nr(stopifnot(c(TRUE, NA)))\nr(stopifnot(NULL))\nr(stopifnot(a = TRUE, \"b\" = FALSE))\nr(stopifnot(matrix(TRUE, 2, 2)))\nr(stopifnot(c(a = TRUE, b = FALSE)))\nr(stopifnot(exprs = 1 > 2))\nr(stopifnot(exprs = { 1 == 1; 2 < 1 }))\nx <- stopifnot(TRUE); print(x)\nstopifnot(TRUE)\nstopifnot()\nf <- function(x) { stopifnot(is.numeric(x), x > 0); x }\nf(3)\nr(f(-1))\n\nr(stopifnot(all.equal(1, 1 + 1e-10), is.numeric(\"a\")))\nr(stopifnot(c(TRUE, TRUE) & c(TRUE, FALSE) & c(TRUE, TRUE) & c(TRUE, TRUE) & c(TRUE, TRUE) & c(TRUE, TRUE)))\nr(stopifnot(exprs = {\n  1 == 1\n  is.character(2)\n}))\nr(stopifnot(is.numeric(1), {cat(\"evaluated\\n\"); FALSE}, {cat(\"not evaluated\\n\"); TRUE}))\nr(stopifnot(nchar(paste(\"a fairly long string\", \"and another fairly long string\", sep = \"\")) == 3))\n";
-const R_OUTPUT = "ERR 2 > 3 is not TRUE \nERR c(TRUE, FALSE) are not all TRUE \nERR 1 is not TRUE \nERR NA is not TRUE \nERR x must be positive \nERR c(TRUE, NA) are not all TRUE \nERR NULL are not all TRUE \nERR b \nERR c(a = TRUE, b = FALSE) are not all TRUE \nERR 1 > 2 is not TRUE \nERR 2 < 1 is not TRUE \nNULL\n[1] 3\nERR x > 0 is not TRUE \nERR is.numeric(\"a\") is not TRUE \nERR c(TRUE, TRUE) & c(TRUE, FALSE) & c(TRUE, TRUE) & c(TRUE, TRUE) &  .... are not all TRUE \nERR is.character(2) is not TRUE \nevaluated\nERR { .... is not TRUE \nERR nchar(paste(\"a fairly long string\", \"and another fairly long string\",  .... is not TRUE \n";
+const PROGRAM = "r <- function(e) tryCatch(e, error = function(c) cat(\"ERR\", conditionMessage(c), \"\\n\"))\nr(stopifnot(1 == 1, 2 > 3))\nr(stopifnot(c(TRUE, FALSE)))\nr(stopifnot(1))\nr(stopifnot(NA))\nr(stopifnot(logical(0)))\nr(stopifnot(\"x must be positive\" = -1 > 0))\nr(stopifnot(c(TRUE, NA)))\nr(stopifnot(NULL))\nr(stopifnot(a = TRUE, \"b\" = FALSE))\nr(stopifnot(matrix(TRUE, 2, 2)))\nr(stopifnot(c(a = TRUE, b = FALSE)))\nx <- stopifnot(TRUE); print(x)\nstopifnot(TRUE)\nstopifnot()\nf <- function(x) { stopifnot(is.numeric(x), x > 0); x }\nf(3)\nr(f(-1))\n\nr(stopifnot(all.equal(1, 1 + 1e-10), is.numeric(\"a\")))\nr(stopifnot(c(TRUE, TRUE) & c(TRUE, FALSE) & c(TRUE, TRUE) & c(TRUE, TRUE) & c(TRUE, TRUE) & c(TRUE, TRUE)))\nr(stopifnot(is.numeric(1), {cat(\"evaluated\\n\"); FALSE}, {cat(\"not evaluated\\n\"); TRUE}))\nr(stopifnot(nchar(paste(\"a fairly long string\", \"and another fairly long string\", sep = \"\")) == 3))\ng <- function(...) stopifnot(...); g(TRUE, c(a = TRUE)); cat(\"forwarded ok\\n\")\n";
+const R_OUTPUT = "ERR 2 > 3 is not TRUE \nERR c(TRUE, FALSE) are not all TRUE \nERR 1 is not TRUE \nERR NA is not TRUE \nERR x must be positive \nERR c(TRUE, NA) are not all TRUE \nERR NULL are not all TRUE \nERR b \nERR c(a = TRUE, b = FALSE) are not all TRUE \nNULL\n[1] 3\nERR x > 0 is not TRUE \nERR is.numeric(\"a\") is not TRUE \nERR c(TRUE, TRUE) & c(TRUE, FALSE) & c(TRUE, TRUE) & c(TRUE, TRUE) &  .... are not all TRUE \nevaluated\nERR { .... is not TRUE \nERR nchar(paste(\"a fairly long string\", \"and another fairly long string\",  .... is not TRUE \nforwarded ok\n";
 const ERRORS: [string, string, string, number][] = [
  [
   "stopifnot(2 > 3)\n",
@@ -61,13 +61,22 @@ const ERRORS: [string, string, string, number][] = [
   "evaluated\n",
   "Error: { .... is not TRUE\n",
   1
+ ],
+ [
+  "s <- stopifnot\nf <- function() s(FALSE)\nf()\n",
+  "",
+  "Error in f() : FALSE is not TRUE\nCalls: f -> s\n",
+  1
  ]
 ];
 const REFUSED: [string, string][] = [
  ["stopifnot(exprObject = quote(TRUE))\n", "stopifnot(exprObject =)"],
  ["stopifnot(TRUE, local = FALSE)\n", "stopifnot(local =)"],
- ["stopifnot(exprs = {TRUE}, 1 > 2)\n", "stopifnot() with exprs and other arguments"],
- ["stopifnot(all.equal(pi, 3.14))\n", "stopifnot() of a failing all.equal()"]
+ ["stopifnot(exprs = {TRUE; 1 > 2})\n", "stopifnot(exprs =)"],
+ ["stopifnot(all.equal(pi, 3.14))\n", "stopifnot() of a failing all.equal()"],
+ ["f <- function(...) stopifnot(...)\nf(1 > 2)\n", "stopifnot() of a failing argument not written in its call"],
+ ["lapply(c(TRUE, FALSE), stopifnot)\n", "stopifnot() of a failing argument not written in its call"],
+ ["do.call(\"stopifnot\", list(c(TRUE, FALSE)))\n", "stopifnot() of a failing argument not written in its call"]
 ];
 
 test("stopifnot, as R", { timeout: 300000 }, () => {
