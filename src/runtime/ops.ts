@@ -480,8 +480,7 @@ export function binaryDunder(a: any, b: any, op: string): any {
   }
   // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
   if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
-  // (each type by its tp_name, as CPython's: a C type's with its module, 'decimal.Decimal', c_name)
-  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${(ta as any).$tpName ?? ta.$name}' and '${(tb as any).$tpName ?? tb.$name}'`);
+  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
@@ -1233,9 +1232,7 @@ function imulSlow(a: any, b: any): any {
   if (seqRepeats(a)) return seqRepeat(a, b);
   // A heap type's inplace slot does not fall back to repeating the right sequence.
   if (seqRepeats(b) && (typeOf(a) as any).$heap !== true) return seqRepeat(b, a);
-  // (each type by its tp_name, as binaryDunder's refusal: x *= 0.5 for a Decimal x names 'decimal.Decimal')
-  const ta: any = typeOf(a), tb: any = typeOf(b);
-  raise(T.TypeError, `unsupported operand type(s) for *=: '${ta.$tpName ?? ta.$name}' and '${tb.$tpName ?? tb.$name}'`);
+  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeName(a)}' and '${typeName(b)}'`);
 }
 export const itruediv = (a: any, b: any) => inplace(a, b, "truediv", "__itruediv__");
 export const ifloordiv = (a: any, b: any) => (typeof a === "number" && typeof b === "number" ? floordiv(a, b) : inplace(a, b, "floordiv", "__ifloordiv__"));
