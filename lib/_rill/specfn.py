@@ -4,10 +4,11 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
 
 - gamma(x) takes logical, integer or double values and gives doubles, keeping attributes, with mathfn.py's argument
   checks.  At zero (either sign), a negative integer and -Inf it is NaN with "NaNs produced" in its own call; Inf
-  gives Inf, and beyond 171.62 the result overflows to Inf with no warning.  R's values differ from the correctly
-  rounded gamma by up to 2e-13 relatively (gamma(24) is an ulp off 23!); Rill uses Python's, within an ulp or so of
-  the correctly rounded value, so the two agree to 12 significant digits (a documented deviation, design/rill.md
-  section 14).  Below -170.5674972726612 R gives +0, and so does Rill (Python's gamma is subnormal there).  Above 0
+  gives Inf, and beyond 171.62 the result overflows to Inf with no warning.  At an integer x Rill gives (x - 1)!
+  rounded once, which is R's value for x up to 28 (and 37 of the integers above); R's others are an ulp or so off.
+  Elsewhere R's values differ from the correctly rounded gamma by up to 2e-13 relatively; Rill uses Python's, within
+  an ulp or so of the correctly rounded value, so the two agree to 12 significant digits (a documented deviation,
+  design/rill.md section 14).  Below -170.5674972726612 R gives +0, and so does Rill (Python's gamma is subnormal there).  Above 0
   and below 2.25e-308 R gives Inf with a "value out of range" warning; Rill refuses those.
 - factorial(x) is gamma(x + 1): a non-numeric x is x + 1's error, and the NaN warning names gamma(x + 1).
 - choose(n, k) recycles n and k (no warning for unequal lengths) and keeps the attributes of the argument as long as
@@ -58,6 +59,9 @@ def _gamma1(e):
         raise NotSupported("gamma() of a positive number below 2.25e-308 (R's 'value out of range')")
     if e < GAMMA_ZERO_BELOW:
         return 0.0, False
+    if e == math.floor(e) and e <= 171:
+        # (an integer's factorial, rounded once: R's for 1 to 28 and many above)
+        return float(math.factorial(int(e) - 1)), False
     try:
         return math.gamma(e), False
     except OverflowError:
