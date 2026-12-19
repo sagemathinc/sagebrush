@@ -20,7 +20,8 @@ writeFileSync(script, helper.replaceAll('/etc/apt/apt-mirrors.txt', mirrors).rep
 assert.ok(!readFileSync(script, 'utf8').includes('/etc/apt/'), 'no system apt path is left in the script under test');
 mkdirSync(bin);
 mkdirSync(confd);
-writeFileSync(join(bin, 'curl'), '#!/bin/sh\nexit "${PROBE_EXIT:-0}"\n', { mode: 0o755 });
+const probeArgs = join(dir, 'curl-args');
+writeFileSync(join(bin, 'curl'), `#!/bin/sh\necho "$*" > "${probeArgs}"\nexit "\${PROBE_EXIT:-0}"\n`, { mode: 0o755 });
 writeFileSync(join(bin, 'sudo'), '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
 const run = (probe = '0', ...args) => {
   const r = spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: bin + ':' + process.env.PATH, PROBE_EXIT: probe } });
@@ -52,6 +53,10 @@ try {
   writeFileSync(mirrors, original);
   run('1');
   assert.equal(readFileSync(mirrors, 'utf8'), original, 'a failed health probe leaves the mirror list alone');
+  // The probe also fails a mirror that answers but crawls (curl exits 28 below 100 kB/s for 5 s), not only one that is down.
+  assert.match(readFileSync(probeArgs, 'utf8'), /--speed-limit 100000 --speed-time 5 /, 'the probe has a speed floor');
+  run('28');
+  assert.equal(readFileSync(mirrors, 'utf8'), original, 'a slow mirror (curl exit 28) leaves the mirror list alone');
   const net = readFileSync(join(confd, '98sb-ci-net'), 'utf8');
   for (const line of ['Acquire::Retries "5";', 'Acquire::http::Timeout "30";', 'Acquire::https::Timeout "30";', 'Acquire::ForceIPv4 "true";'])
     assert.ok(net.split('\n').includes(line), `the hosted runner's apt settings have ${line}`);

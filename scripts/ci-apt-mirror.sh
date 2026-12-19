@@ -40,13 +40,13 @@ fi
 printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::ForceIPv4 "true";\n' | sudo tee "$conf" > /dev/null
 # (the runner's own list, kept once, for --restore)
 [ -f "$f.orig" ] || sudo cp "$f" "$f.orig"
-# kernel.org's mirror can be down too (Nov 12). Put it first only if it answers
-# now; otherwise leave the runner's list as it is, so apt doesn't spend each
-# step waiting on a mirror that is gone.
+# kernel.org's mirror can be down too (Nov 12), or answer but crawl (Dec 19: 39 kB/s, three app runs in a row stalled
+# on it). Put it first only if it serves its release file (a few hundred KB) at 100 kB/s or more now; otherwise leave
+# the runner's list as it is, so apt doesn't spend each step waiting on a mirror that is gone or slow.
 codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
-if ! curl -fsS --connect-timeout 5 --max-time 10 -o /dev/null \
+if ! curl -fsS --connect-timeout 5 --max-time 10 --speed-limit 100000 --speed-time 5 -o /dev/null \
     http://mirrors.edge.kernel.org/ubuntu/dists/$codename/InRelease; then
-  echo "kernel.org's Ubuntu mirror doesn't answer: apt mirrors left as they are"
+  echo "kernel.org's Ubuntu mirror doesn't answer, or answers slowly: apt mirrors left as they are"
   cat "$f"
   exit 0
 fi
