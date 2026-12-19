@@ -2047,6 +2047,11 @@
       "case": "value-counts.memory-error",
       "where": "value_counts (and anything counting an object column's values) where a value's ==, the truth test of its result, or its hash raises MemoryError: pandas' hash table clears it and takes the values as unequal (counts [1, 1] there); Sagebrush lets the MemoryError propagate. tests/test_value_counts_divergences.py pins Sagebrush's behaviour",
       "reason": "Sagebrush's memory guards refuse an allocation with a MemoryError (SagebrushMemoryError), which can surface inside that == or hash call; clearing it would hide the refusal and let the computation go on past the guard, so it propagates, as KeyboardInterrupt does (ruled a documented divergence)"
+    },
+    {
+      "case": "concat.object-none-nan",
+      "where": "pd.concat (both axes, outer or inner, any sort) where an object index has a None label and another index a float NaN, or two object indexes each a None the union would infer as NaN (Index([None, 1], dtype=object) with Index([2, None], dtype=object)); tests/test_concat_divergences.py pins Sagebrush's labels, dtypes and values",
+      "reason": "pandas' union can make both missing labels NaN (float64 or str) and then reindex the piece with the None by its NaN, which that piece doesn't find, so its value at None is lost (both pieces' values at None for [None, 1] with [2, None]). Sagebrush keeps the union's labels objects, None and NaN apart, so each piece finds its own label: no value pandas keeps is lost, but the labels (None for a NaN), the dtype (object) or an extra row holding the value pandas drops differ (ruled a documented divergence: never lose a value pandas keeps). Float64 indexes with NaN labels match pandas"
     }
   ]
 }
