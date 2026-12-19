@@ -131,7 +131,7 @@ MISSING_FRAMES = {"quantile": (("quantile", "quantile.default", "is.factor"), "q
                   "summary": (("summary", "summary.default", "is.factor"), "summary.default"),
                   "var": (("var", "is.data.frame"), None), "sd": (("sd", "var", "is.data.frame"), None),
                   "IQR": (("IQR", "diff", "quantile"), None), "with": (("with", "with.default", "eval"), "with.default"),
-                  "cut": (("cut", "cut.default"), "cut.default"), "identical": (("identical",), None)}
+                  "cut": (("cut", "cut.default"), "cut.default")}
 
 
 def check_required(call, sig, plan):

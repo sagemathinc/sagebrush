@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 
 // identical() (lib/_rill/equal.py): one type and length, the same elements and attributes (as a set), lists element
 // by element; 1 and 1L differ, NA and NaN differ, NaN and NaN, 0 and -0 don't; a data frame's automatic row names
-// are 1..n; two environments are identical when they are the same one; the flags at their defaults. Expected
+// are 1..n; two environments are identical when they are the same one; the flags at their defaults; x forced before
+// y whatever the call's order; deep and shared lists; arrays and tables. Expected
 // outputs: the oracle's (R 4.5.3, LC_ALL=C.UTF-8). Before this, every case here failed: identical was not implemented.
 
 const CLI = __dirname + "/../src/cli.js";
@@ -16,8 +17,8 @@ const run = (progs: string[]) => {
   return JSON.parse(r.stdout) as [string, string, number][];
 };
 
-const PROGRAM = "identical(data.frame(a=1:2), data.frame(a=1:2, row.names=1:2))\nidentical(data.frame(a=1:3)[2:3,,drop=FALSE], data.frame(a=2:3, row.names=2:3))\nidentical(data.frame(a=1:2), data.frame(a=1:2))\nidentical(head(data.frame(a=1:3), 2), data.frame(a=1:2))\nidentical(c(a=1,b=2), c(a=1,b=2)); identical(c(a=1,b=2), c(b=1,a=2))\nidentical(NA, NA_real_); identical(NA_real_, NaN); identical(NaN, 0/0); identical(NA_real_, NA_real_)\nidentical(list(1, \"a\"), list(1, \"a\")); identical(list(1), list(1L))\nidentical(factor(c(\"a\",\"b\")), factor(c(\"a\",\"b\"))); identical(factor(\"a\"), \"a\")\nidentical(matrix(1:4,2), matrix(1:4,2)); identical(matrix(1:4,2), 1:4)\nidentical(NULL, NULL); identical(NULL, list()); identical(character(0), NULL)\nidentical(as.Date(\"2020-01-01\"), as.Date(\"2020-01-01\"))\nidentical(.GlobalEnv, environment())\nidentical(1, 1, num.eq = TRUE)\nx <- 1:3; y <- x; y[2] <- 2L; identical(x, y)\nidentical(c(1, 2), c(1, 2, 3))\nidentical(\"a\", \"a\"); identical(TRUE, 1)\nf <- function(a) identical(a, 2); f(2); f(3)\nidentical(list(a=1, b=list(c=\"x\")), list(a=1, b=list(c=\"x\"))); identical(list(a=1), list(b=1))\nidentical(c(x=NA), c(x=NA)); identical(letters, letters[1:26]); identical(seq(1, 3), 1:3); identical(seq(1, 3, by = 1), c(1, 2, 3))\nidentical(1, 1, num.eq = TRUE, ignore.environment = FALSE)\nif (identical(names(c(a = 1)), \"a\")) cat(\"named\\n\")\n";
-const R_OUTPUT = "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\nnamed\n";
+const PROGRAM = "identical(data.frame(a=1:2), data.frame(a=1:2, row.names=1:2))\nidentical(data.frame(a=1:3)[2:3,,drop=FALSE], data.frame(a=2:3, row.names=2:3))\nidentical(data.frame(a=1:2), data.frame(a=1:2))\nidentical(head(data.frame(a=1:3), 2), data.frame(a=1:2))\nidentical(c(a=1,b=2), c(a=1,b=2)); identical(c(a=1,b=2), c(b=1,a=2))\nidentical(NA, NA_real_); identical(NA_real_, NaN); identical(NaN, 0/0); identical(NA_real_, NA_real_)\nidentical(list(1, \"a\"), list(1, \"a\")); identical(list(1), list(1L))\nidentical(factor(c(\"a\",\"b\")), factor(c(\"a\",\"b\"))); identical(factor(\"a\"), \"a\")\nidentical(matrix(1:4,2), matrix(1:4,2)); identical(matrix(1:4,2), 1:4)\nidentical(NULL, NULL); identical(NULL, list()); identical(character(0), NULL)\nidentical(as.Date(\"2020-01-01\"), as.Date(\"2020-01-01\"))\nidentical(.GlobalEnv, environment())\nidentical(1, 1, num.eq = TRUE)\nx <- 1:3; y <- x; y[2] <- 2L; identical(x, y)\nidentical(c(1, 2), c(1, 2, 3))\nidentical(\"a\", \"a\"); identical(TRUE, 1)\nf <- function(a) identical(a, 2); f(2); f(3)\nidentical(list(a=1, b=list(c=\"x\")), list(a=1, b=list(c=\"x\"))); identical(list(a=1), list(b=1))\nidentical(c(x=NA), c(x=NA)); identical(letters, letters[1:26]); identical(seq(1, 3), 1:3); identical(seq(1, 3, by = 1), c(1, 2, 3))\nidentical(1, 1, num.eq = TRUE, ignore.environment = FALSE)\nif (identical(names(c(a = 1)), \"a\")) cat(\"named\\n\")\na <- 1; identical(y = {a <- 2; 1}, x = a)\nx <- y <- 1; for (i in 1:2000) { x <- list(x); y <- list(y) }; identical(x, y)\ns <- 1; for (i in 1:25) s <- list(s, s); identical(s, s)\narr <- array(1:8, c(2, 2, 2)); identical(arr, arr); tb <- table(c(1, 1, 2)); identical(tb, table(c(2, 1, 1)))\nx <- 1:3; identical(x, x[1:3]); identical(letters[1:3], c(\"a\", \"b\", \"c\"))\n";
+const R_OUTPUT = "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\nnamed\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n";
 const ERRORS: [string, string, string, number][] = [
  [
   "identical(1)\n",
@@ -29,6 +30,24 @@ const ERRORS: [string, string, string, number][] = [
   "g <- function(v) identical(v)\ng(1)\n",
   "",
   "Error in identical(v) : argument \"y\" is missing, with no default\nCalls: g -> identical\n",
+  1
+ ],
+ [
+  "identical(print(1))\n",
+  "[1] 1\n",
+  "Error in identical(print(1)) : argument \"y\" is missing, with no default\n",
+  1
+ ],
+ [
+  "g <- function(x) identical(x, 1)\ng()\n",
+  "",
+  "Error in g() : argument \"x\" is missing, with no default\nCalls: g -> identical\n",
+  1
+ ],
+ [
+  "identical(stop(\"boom\"))\n",
+  "",
+  "Error in identical(stop(\"boom\")) : boom\n",
   1
  ]
 ];
