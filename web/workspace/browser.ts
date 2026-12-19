@@ -336,6 +336,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const remote = (w as ProjectFiles).project === true ? (w as ProjectFiles) : null;
   const ws = remote ? null : (w as Workspace);
   const writable = remote ? remote.writable : true;
+  // (each write the browser offers: all of them on this browser's workspace; on a project's files only those its tree
+  //  says it can do (project-files.ts `can`: New folder, Rename and Move, Move to Trash), so nothing is offered that
+  //  would only be refused)
+  type Write = "mkdir" | "rename" | "trash" | "create" | "upload" | "duplicate" | "restore" | "emptyTrash";
+  const can = (v: Write) => !remote || (remote.can as ReadonlySet<string>).has(v);
   let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;
   const open = new Set<string>(JSON.parse((() => { try { return localStorage.getItem(OPEN_KEY) ?? "[]"; } catch { return "[]"; } })()));
   const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open].slice(-500))); } catch {} };
@@ -355,7 +360,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   upBtn.setAttribute("aria-label", "Upload");
   moreBtn.setAttribute("aria-label", "More");
   head.append(newBtn, upBtn, moreBtn);
-  newBtn.hidden = upBtn.hidden = !writable;
+  newBtn.hidden = !can("create") && !can("mkdir");
+  upBtn.hidden = !can("upload");
   // (⋯ offers Trash and Storage (this browser's workspace), else only what the page adds: none, no button)
   moreBtn.hidden = !ws && !writable && !host.reveal && !host.exportUrl;
   // (the page's side panel: the Files | Agents switch where its ✕ was; the corner toggle hides the panel, William Nov 12.
@@ -554,7 +560,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (selected.has(e.path)) r.classList.add("picked");
       r.append(cb);
     }
-    if (selectable && writable) {
+    if (selectable && can("rename")) {
       // (U4: a row dragged onto a folder moves there; a selected row carries the whole selection)
       r.draggable = true;
       r.addEventListener("dragstart", (ev) => {
@@ -603,8 +609,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     r.onkeydown = (ev) => {
       if (ev.target !== r) return;
       if (ev.key === "Enter") r.click();
-      else if (ev.key === "F2" && !trashView && writable) startRename(r, e);
-      else if (ev.key === "Delete" && !trashView && writable) toTrash(e);
+      else if (ev.key === "F2" && !trashView && can("rename")) startRename(r, e);
+      else if (ev.key === "Delete" && !trashView && can("trash")) toTrash(e);
       else if (ev.key === " " && selectable) { ev.preventDefault(); pick1(e.path, !selected.has(e.path), ev.shiftKey); }
       else if (ev.key === "Escape" && selected.size) clearSel();
       else if (ev.key === "ArrowRight" && e.kind === "folder" && !open.has(e.path)) toggle(e.path);
@@ -617,7 +623,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     };
     r.oncontextmenu = (ev) => { ev.preventDefault(); rowMenu(r, e); };
     more.onclick = (ev) => { ev.stopPropagation(); rowMenu(more, e); };
-    if (e.kind === "folder" && !trashView && writable) dropTarget(r, e.path);
+    if (e.kind === "folder" && !trashView && (can("rename") || can("upload"))) dropTarget(r, e.path);
     return r;
   }
 
@@ -741,7 +747,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       walk("/", 0);
       tree.append(frag);
       if (more) tree.append(h("div", { className: "fempty", textContent: `${more} more not shown${q ? ": search for more of the name" : ": close some folders, or search"}` }));
-      if (!entries.length && !writable) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
+      if (!entries.length && !can("create") && !can("upload")) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
       else if (!entries.length) {
         const empty = h("div", { className: "fempty", textContent: "Nothing here yet: New makes a notebook or a board, Upload (or a drop) brings files." });
         // (on a phone, where the panel's own buttons may be out of reach: a LaTeX document and the examples here too)
@@ -756,7 +762,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (Trash, where things can go to it: a read-only project's has nothing to do there)
     foot.append(...(writable ? [trashLink] : []), syncEl, h("span", { className: "sp" }));
     paintIcons();
-    if (trashView && children(TRASH).length) {
+    if (trashView && children(TRASH).length && can("emptyTrash")) {
       const empty = h("button", { className: "ib", textContent: "Empty Trash…", style: "font-size:12px;color:#b3261e" });
       empty.onclick = emptyAll;
       foot.append(empty);
@@ -792,15 +798,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
 
   async function rowMenu(at: HTMLElement, e: Entry) {
     if (trashView) {
-      if (!writable) return;
-      popup(at, [
-        ["Restore", () => w.restore(e.path).then((x) => say(`Restored to ${x.path}`)).catch(fail).then(refresh)],
-        "-",
-        ["Delete for good…", () => {
-          if (!confirm(`Delete "${nameOf(e.path)}" for good? This can't be undone.`)) return;
-          w.emptyTrash([e.path]).then(() => say(`"${nameOf(e.path)}" deleted for good`)).catch(fail).then(refresh);
-        }, "danger"],
-      ]);
+      // (a project's Trash: only what its tree can do (no Restore or Delete for good yet, M2b: nothing offered))
+      const items: ([string, () => void, string?] | "-")[] = [];
+      if (can("restore")) items.push(["Restore", () => w.restore(e.path).then((x) => say(`Restored to ${x.path}`)).catch(fail).then(refresh)]);
+      if (can("emptyTrash")) items.push(...(items.length ? ["-" as const] : []), ["Delete for good…", () => {
+        if (!confirm(`Delete "${nameOf(e.path)}" for good? This can't be undone.`)) return;
+        w.emptyTrash([e.path]).then(() => say(`"${nameOf(e.path)}" deleted for good`)).catch(fail).then(refresh);
+      }, "danger"]);
+      if (!writable || !items.length) return;
+      popup(at, items);
       return;
     }
     const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`) ?? at;
@@ -811,9 +817,16 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const as = e.kind === "file" && host.openAs && ws ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(ws, e.path, LIMITS.maxBoardBytes) : null) : null;
     if (as) items.push([as === "notebook" ? "Open as a notebook" : "Open as a board", () => void Promise.resolve(host.openAs!(e, as)).then((m) => { if (m) say(m); }, fail)]);
     if (e.kind === "file" && ws) items.push(["Preview and versions", () => preview(e)], "-");
-    if (e.kind === "folder" && writable) items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New file here…", () => makeFile(e.path)], ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
-    if (writable) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
-    if (e.kind !== "folder" && writable) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
+    if (e.kind === "folder") {
+      const made: Item[] = [
+        ...(can("create") ? [["New notebook", () => make(e.path, "notebook")] as Item, ["New board", () => make(e.path, "board")] as Item, ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New file here…", () => makeFile(e.path)] as Item] : []),
+        ...(can("mkdir") ? [["New folder here", () => make(e.path, "folder")] as Item] : []),
+        ...(can("upload") ? [["Upload here…", () => pick(e.path)] as Item] : []),
+      ];
+      if (made.length) items.push(...made, "-");
+    }
+    if (can("rename")) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
+    if (e.kind !== "folder" && can("duplicate")) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
     if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && !trashView && e.kind === "file" && /\.space\.json$/i.test(e.path) && spaceOffered())
@@ -824,7 +837,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (host.reveal) items.push(["Show in folder", () => reveal(e.path)]);
     // (only a person deletes old versions, §2.5)
     if (e.kind === "folder" && ws && ws.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(ws, e.path, { say, fail }).then(() => meter())]);
-    if (writable) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
+    if (can("trash")) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
     popup(at, items);
   }
 
@@ -909,7 +922,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         if (back) host.open(back, "here");
       };
       // (Undo: back where it was, the document open again, and the focus on its row)
-      say(`"${nameOf(e.path)}" moved to Trash`, async () => {
+      if (!can("restore")) say(`"${nameOf(e.path)}" moved to Trash`);
+      else say(`"${nameOf(e.path)}" moved to Trash`, async () => {
         let back: Entry | undefined;
         try { back = await w.restore(t.path, t); await reopen(); } catch (err) { fail(err); }
         await refresh();
@@ -1104,13 +1118,19 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         return;
       }
       if (!ev.dataTransfer?.files.length) return;
+      if (!can("upload")) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        el.classList.remove("drop");
+        return say("Files can't be uploaded into this project here yet: upload them in CoCalc");
+      }
       ev.preventDefault();
       ev.stopPropagation();
       el.classList.remove("drop");
       upload([...ev.dataTransfer.files], at(ev));
     });
   }
-  if (writable) dropTarget(tree, (ev) => {
+  if (can("rename") || can("upload")) dropTarget(tree, (ev) => {
     const r = (ev.target as Element | null)?.closest?.<HTMLElement>(".frow[data-path]");
     return r ? parentOf(r.dataset.path!) : "/";
   });
@@ -1165,8 +1185,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (File…: any name and extension, a plain file, before Folder: William Dec 9, "no way to create an arbitrary file
   //  like test.py". Only the file panel's New has it so far; the editors' File ▸ New keep U0's list)
   newBtn.onclick = () => popup(newBtn, NEW_ITEMS.flatMap((id): Item[] => {
+    // (on a project's files, only what its tree can make: a folder, M2)
+    if (!(id === "newFolder" ? can("mkdir") : can("create"))) return [];
     const go = id === "newNotebook" ? () => make("/", "notebook") : id === "newBoard" ? () => make("/", "board") : id === "newFolder" ? () => make("/", "folder") : id === "newLatex" ? host.newLatex && (() => host.newLatex!("/")) : host.fromExample;
-    return [...(id === "newFolder" ? [[NEW_FILE, () => makeFile("/")] as Item] : []), ...(go ? [[fileLabel(id), go] as Item] : [])];
+    return [...(id === "newFolder" && can("create") ? [[NEW_FILE, () => makeFile("/")] as Item] : []), ...(go ? [[fileLabel(id), go] as Item] : [])];
   }));
   upBtn.onclick = () => pick("/");
   // (Download everything: the Storage panel's export, offered here too, where a person looks for it)

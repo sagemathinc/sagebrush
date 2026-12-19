@@ -18,9 +18,13 @@
 //   50 list() calls a second across the cluster, a third of the plan's versions() budget.)
 // - Trash is the project's .local/share/sagebrush/trash/ (plan §3: delete is a move there), listed as /Trash only when
 //   /Trash itself is asked for (the browser's Trash); a folder of the project's own named Trash is an ordinary folder.
-// - Write access is off until the write verbs land (milestone M2): every write is refused, and the browser offers none.
+// - Writes (milestone M2, S7's first set): New folder, Rename and Move, and Move to Trash, through the session's mkdir,
+//   rename and trash, only when the session can write (caps.write) and gives those verbs (`can`). Rename and Trash carry
+//   the version the browser's latest listing showed (ifVersion), so a file or folder changed elsewhere since is never
+//   moved: the service refuses it (CONFLICT) and the browser says so and reads the folder again. Every refusal is said in
+//   words (said). New file, Upload, Duplicate, Restore and Empty Trash stay refused, and the browser offers none of them.
 import { WorkspaceError, type Entry } from "./api";
-import { TRASH, parentOf } from "./paths";
+import { TRASH, nameOf, parentOf } from "./paths";
 
 /** The project's files as the page's session gives them (S2's `files`, web/cocalc/session.js, over the file-sync
  * service `files.project-<id>`, plan §2.6): paths relative to the project's home, "" its top; `version` opaque, compared
@@ -32,13 +36,16 @@ export type CocalcFiles = {
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<{ version: string; sha256: string }>;
   create(path: string, bytes: Uint8Array): Promise<{ version: string; sha256: string }>;
   list(dir: string): Promise<{ name: string; isDir: boolean; size: number; version: string }[]>;
-  rename(from: string, to: string): Promise<void>;
-  trash(path: string): Promise<{ trashedAs: string }>;
+  rename(from: string, to: string, opts?: { ifVersion?: string }): Promise<void>;
+  trash(path: string, opts?: { ifVersion?: string }): Promise<{ trashedAs: string }>;
   mkdir(path: string): Promise<void>;
   unlink(path: string): Promise<void>;
 };
-/** What the read-only tree reads of them (milestone M1). */
-export type FileSync = Pick<CocalcFiles, "list" | "read">;
+/** What the tree reads of them (M1), and the write verbs it uses where the session gives them (M2). */
+export type FileSync = Pick<CocalcFiles, "list" | "read"> & Partial<Pick<CocalcFiles, "mkdir" | "rename" | "trash">>;
+/** The writes the browser may offer on a project's files (S7's first set). */
+export type ProjectWrite = "mkdir" | "rename" | "trash";
+const WRITES: readonly ProjectWrite[] = ["mkdir", "rename", "trash"];
 
 /** Where Trash is in the project (plan §3). */
 export const PROJECT_TRASH = ".local/share/sagebrush/trash";
@@ -52,7 +59,31 @@ export const PROJECT_POLL = { visible: 60_000, hidden: 300_000 };
 export const toProject = (p: string) => (p === "/" ? "" : p.slice(1));
 
 type Listed = Awaited<ReturnType<FileSync["list"]>>[number];
-const readOnly = () => Promise.reject(new WorkspaceError("invalid", "Files in this project can't be changed here yet: open the project in CoCalc to change them"));
+const notHere = () => new WorkspaceError("invalid", "Files in this project can't be changed here yet: open the project in CoCalc to change them");
+const readOnly = () => Promise.reject(notHere());
+
+/** A refusal from the project's file service (S2's codes) as the browser's error, in words, beginning with `what` (the
+ * item, as the person knows it). A WorkspaceError passes as it is. */
+export function said(e: unknown, what: string): WorkspaceError {
+  if (e instanceof WorkspaceError) return e;
+  const code = (e as { code?: string } | null)?.code, retry = (e as { retryMs?: number } | null)?.retryMs;
+  const later = typeof retry === "number" && retry > 0 ? `try again in ${Math.max(1, Math.ceil(retry / 1000))} s` : "try again in a moment";
+  switch (code) {
+    case "CONFLICT": return new WorkspaceError("conflict", `${what} was changed elsewhere since this list was read: nothing was changed, and the list is read again`);
+    case "EEXIST": return new WorkspaceError("exists", `${what}: that name is already taken there`);
+    case "NOT_FOUND": return new WorkspaceError("missing", `${what} is no longer there: moved or deleted elsewhere`);
+    case "OFFLINE": return new WorkspaceError("busy", `${what}: the project can't be reached (offline); try again once you're connected`);
+    case "AUTH_LAPSED": return new WorkspaceError("busy", `${what}: your CoCalc sign-in has lapsed; sign in again, then try again`);
+    case "PROJECT_MOVING": case "PROJECT_NOT_RESIDENT": return new WorkspaceError("busy", `${what}: the project is starting or moving; ${later}`);
+    case "RATE_LIMITED": return new WorkspaceError("busy", `${what}: too many changes at once; ${later}`);
+    case "ARCHIVED": return new WorkspaceError("busy", `${what}: the project is archived; open it in CoCalc to restore it`);
+    case "DISK_FULL": return new WorkspaceError("storage", `${what}: the project's disk is full`);
+    case "SYMLINK": return new WorkspaceError("invalid", `${what} is a link (symlink), which can't be changed here; change it in CoCalc`);
+    case "BAD_PATH": return new WorkspaceError("invalid", `${what}: that name can't be used here`);
+    case "TOO_LARGE": return new WorkspaceError("limit", `${what} is too large`);
+    default: return new WorkspaceError("busy", `${what}: ${String((e as Error | null)?.message ?? e ?? "the project refused")}`);
+  }
+}
 // (what a folder shows: no dot-names, what the service lets through under .local being Sagebrush's own, shown as Trash)
 const shownOf = (got: Listed[]) => got.filter((x) => !x.name.startsWith(".") && !x.name.includes("/"));
 const sigOf = (shown: Listed[]) => shown.map((x) => `${x.name}\0${x.isDir ? 1 : 0}\0${x.version}`).sort().join("\n");
@@ -65,8 +96,10 @@ export class ProjectFiles {
   readonly project = true;
   /** Who acts: the person at the page (agents come through the page, plan §3 S11). */
   readonly actor = "person";
-  /** Whether the browser offers its write verbs (none yet: M2). */
-  readonly writable = false;
+  /** The writes the browser may offer: those the session gives, when it can write (opts.write, the session's caps.write). */
+  readonly can: ReadonlySet<ProjectWrite>;
+  /** Whether the browser offers any write at all (then only those in `can`). */
+  get writable(): boolean { return this.can.size > 0; }
   // (each folder's record, by the service's path: the number of the read it came from, its signature (UNREAD if that
   //  read failed) and what it shows; the folders shown, which the change check reads; when each folder was last closed;
   //  the counter reads and closes are numbered on)
@@ -79,7 +112,9 @@ export class ProjectFiles {
   // (hidden: the next check at the hidden pace; shown again: a check at once)
   private onVisibility = () => { if (document.hidden) this.schedule(); else void this.poll(); };
 
-  constructor(private fs: FileSync, private opts: { poll?: typeof PROJECT_POLL; limits?: typeof PROJECT_LIMITS } = {}) {}
+  constructor(private fs: FileSync, private opts: { poll?: typeof PROJECT_POLL; limits?: typeof PROJECT_LIMITS; write?: boolean } = {}) {
+    this.can = new Set(opts.write === true ? WRITES.filter((v) => typeof fs[v] === "function") : []);
+  }
 
   private entry(dir: string, x: Listed): Entry {
     const path = dir === "/" ? "/" + x.name : dir + "/" + x.name;
@@ -199,7 +234,7 @@ export class ProjectFiles {
   async stat(p: string): Promise<Entry | undefined> {
     if (p === "/") return undefined;
     const dir = parentOf(p);
-    const got = shownOf(await this.fs.list(toProject(dir)).catch((e) => { if ((e as any)?.code === "NOT_FOUND") return []; throw e; }));
+    const got = shownOf(await this.fs.list(dir === TRASH ? PROJECT_TRASH : toProject(dir)).catch((e) => { if ((e as any)?.code === "NOT_FOUND") return []; throw e; }));
     const x = got.find((y) => y.name === p.slice(p.lastIndexOf("/") + 1));
     return x && this.entry(dir, x);
   }
@@ -264,13 +299,62 @@ export class ProjectFiles {
     return changed;
   }
 
-  // (the write verbs: refused until write access lands, M2; the browser offers none while `writable` is false)
-  rename(..._: unknown[]): Promise<Entry> { return readOnly(); }
-  mkdir(..._: unknown[]): Promise<Entry> { return readOnly(); }
+  // (a folder's entries as the service lists them now, dot-names hidden; a folder that isn't there has none)
+  private async listedNow(folder: string): Promise<Listed[]> {
+    try { return shownOf(await this.fs.list(toProject(folder))); } catch (e) { if ((e as any)?.code === "NOT_FOUND") return []; throw e; }
+  }
+
+  // (the version of `p` the person saw: the browser's latest listing of its folder, or, when that folder isn't recorded,
+  //  read now; gone: refused, nothing changed)
+  private async seenVersion(p: string): Promise<string> {
+    const name = nameOf(p);
+    const x = this.records.get(toProject(parentOf(p)))?.shown.find((y) => y.name === name) ?? (await this.listedNow(parentOf(p))).find((y) => y.name === name);
+    if (!x) throw new WorkspaceError("missing", `\u201c${name}\u201d is no longer there: moved or deleted elsewhere`);
+    return x.version;
+  }
+
+  private need(v: ProjectWrite) { if (!this.can.has(v)) throw notHere(); }
+
+  /** A new folder at `p` (New folder): refused if anything has that name there already (the service's mkdir accepts an
+   * existing folder, so the name is checked first). */
+  async mkdir(p: string): Promise<Entry> {
+    this.need("mkdir");
+    const name = nameOf(p), what = `Folder \u201c${name}\u201d`;
+    try {
+      if ((await this.listedNow(parentOf(p))).some((x) => x.name === name)) throw new WorkspaceError("exists", `${what}: that name is already taken there`);
+      await this.fs.mkdir!(toProject(p));
+    } catch (e) { throw said(e, what); }
+    return (await this.stat(p).catch(() => undefined)) ?? this.entry(parentOf(p), { name, isDir: true, size: 0, version: "" });
+  }
+
+  /** Rename or move `from` to `to` (Rename, Move to…, a drag): only the version the person saw (ifVersion); a name
+   * already taken at `to` is refused, never written over. */
+  async rename(from: string, to: string, _opts?: unknown): Promise<Entry> {
+    this.need("rename");
+    const what = `\u201c${nameOf(from)}\u201d`;
+    try {
+      const ifVersion = await this.seenVersion(from);
+      if ((await this.listedNow(parentOf(to))).some((x) => x.name === nameOf(to))) throw new WorkspaceError("exists", `${what}: \u201c${nameOf(to)}\u201d is already taken there`);
+      await this.fs.rename!(toProject(from), toProject(to), { ifVersion });
+    } catch (e) { throw said(e, what); }
+    return (await this.stat(to).catch(() => undefined)) ?? this.entry(parentOf(to), { name: nameOf(to), isDir: false, size: 0, version: "" });
+  }
+
+  /** Move `p` to the project's Trash (only the version the person saw); the entry as it is in Trash now. */
+  async remove(p: string, ..._: unknown[]): Promise<Entry> {
+    this.need("trash");
+    const what = `\u201c${nameOf(p)}\u201d`;
+    let trashedAs: string;
+    try { ({ trashedAs } = await this.fs.trash!(toProject(p), { ifVersion: await this.seenVersion(p) })); } catch (e) { throw said(e, what); }
+    const rest = trashedAs.startsWith(PROJECT_TRASH + "/") ? trashedAs.slice(PROJECT_TRASH.length + 1) : nameOf("/" + trashedAs);
+    const at = TRASH + "/" + rest;
+    return (await this.stat(at).catch(() => undefined)) ?? this.entry(TRASH, { name: rest, isDir: false, size: 0, version: "" });
+  }
+
+  // (the writes not offered on a project's files yet (M2b): refused, and the browser offers none of them)
   createByPerson(..._: unknown[]): Promise<Entry> { return readOnly(); }
   putFile(..._: unknown[]): Promise<Entry> { return readOnly(); }
   duplicate(..._: unknown[]): Promise<Entry & { picturesLeft?: number }> { return readOnly(); }
-  remove(..._: unknown[]): Promise<Entry> { return readOnly(); }
   restore(..._: unknown[]): Promise<Entry> { return readOnly(); }
   discard(..._: unknown[]): Promise<void> { return readOnly(); }
   emptyTrash(..._: unknown[]): Promise<number> { return readOnly(); }
