@@ -46,5 +46,10 @@ order(I(c(2i, 1i)), method = "radix"); order(I(c(2i, NA, 1i)), method = "radix",
 order(1i, 1:2, method = "radix")
 #-- order-radix-null-first
 order(1i, NULL, method = "radix")
+#-- order-radix-function-key
+order(rank, method = "radix")
+#-- order-non-vector-keys
+f <- function(e) tryCatch(e, error = conditionMessage)
+f(order(sum)); f(order(1:2, sum)); f(order(quote(x))); f(order(environment())); f(order(rank, method = "shell"))
 #-- order-radix-list
 order(list(1), method = "radix")

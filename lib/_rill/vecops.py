@@ -918,13 +918,15 @@ def order(sess, call, args):
         # (no keys: NULL, R 4.5.3)
         return NULL
     for k, v in enumerate(keys):
-        if v is NULL:
+        # (NULL or no vector at all, a function, symbol or environment, R 4.5.3: order(rank) with no rank column)
+        if v is NULL or not isinstance(v, (RVector, RList)):
             raise RError("argument %d is not a vector" % (k + 1), call)
     # (R 4.5.3's radix sort takes no unclassed list or complex first key, checked after a NULL key and before or
     # after the lengths: order(list(1), method = "radix"), order(1i, method = "radix"); a classed one, I(1i) or a
     # data frame, goes by its class)
-    radix_bad = method == "radix" and not (keys[0].attrs or {}).get("class") and (
-        isinstance(keys[0], RList) or isinstance(keys[0], RVector) and keys[0].type == "complex")
+    k0 = keys[0]
+    radix_bad = method == "radix" and isinstance(k0, (RList, RVector)) and not (k0.attrs or {}).get("class") and (
+        isinstance(k0, RList) or k0.type == "complex")
     if radix_bad and isinstance(keys[0], RList):
         raise RError("First arg is type 'list', not yet supported", call)
     vs = [_vec(v, "order") for v in keys]

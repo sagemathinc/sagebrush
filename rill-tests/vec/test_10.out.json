@@ -115,6 +115,18 @@
    "stdout": ""
   },
   {
+   "id": "order-radix-function-key",
+   "status": 1,
+   "stderr": "Error in order(rank, method = \"radix\") : argument 1 is not a vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-non-vector-keys",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument 1 is not a vector\"\n[1] \"argument 2 is not a vector\"\n[1] \"argument 1 is not a vector\"\n[1] \"argument 1 is not a vector\"\n[1] \"argument 1 is not a vector\"\n"
+  },
+  {
    "id": "order-radix-list",
    "status": 1,
    "stderr": "Error in order(list(1), method = \"radix\") : \n  First arg is type 'list', not yet supported\nExecution halted\n",
