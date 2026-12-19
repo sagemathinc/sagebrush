@@ -180,6 +180,8 @@ async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFi
  * holding only `css` and the copy, so neither this page's own styles nor the editor's (loaded or not) move them. */
 async function measured(el: HTMLElement, css: string, w: number): Promise<{ h: number; cuts: [number, number][]; ink: [number, number][] }> {
   const f = document.createElement("iframe");
+  // (sandboxed: no script runs in it, whatever the copy holds; same-origin only so this page can write and measure it)
+  f.setAttribute("sandbox", "allow-same-origin");
   f.style.cssText = `position:fixed;left:-30000px;top:0;width:${w}px;height:200px;border:0;visibility:hidden`;
   document.body.appendChild(f);
   try {
