@@ -275,6 +275,89 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   // (the skin tones centered: their line starts where four emoji, 59.9 px, centered in the stadium's 104 start)
   const tx = boardSvg({ nodes: [{ id: "tones", shape: "stadium", w: 104, h: 38, text: "```\n" + "\u{1F3FF}".repeat(4) + "\n```" }] }).svg.match(/<text x="([\d.]+)"/)[1];
   check(Math.abs(Number(tx) - (52 - 59.9 / 2)) < 0.2, "four lone skin tones centered at their drawn width: " + tx);
+  // (#13963: mixed Hangul, as Chrome draws it: a precomposed syllable puts the run in the Korean fallback font,
+  //  which composes the conjoining jamo after it into syllables of 0.92 em, so "한글: " and three of them fit one
+  //  line of a 147 × 62 stadium, in code and in text alike; at a cell a jamo both wrapped early. Jamo on their
+  //  own, above, stay a cell each)
+  const mixedHangul = "한글: " + "\u1112\u1161\u11AB".repeat(3);
+  const mh = boardSvg({ nodes: [
+    { id: "code", shape: "stadium", w: 147, h: 62, text: "```\n" + mixedHangul + "\n```" },
+    { id: "text", shape: "stadium", w: 147, h: 62, text: mixedHangul },
+  ] });
+  const drawnLines = (svg) => [...svg.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+  const mhd = drawnLines(mh.svg);
+  check(JSON.stringify(mhd) === JSON.stringify([mixedHangul, mixedHangul]) && !mh.overflow.length, "mixed precomposed and conjoining-jamo Hangul on one line, not said to be cut: " + JSON.stringify({ mhd, overflow: mh.overflow }));
+
+  // (without a precomposed syllable on their line, a cell a jamo in text too; the filename, once wrapped
+  //  away from "파일: ", needs two lines of its own for the extension to show)
+  const korean = "한국어입니다".normalize("NFD"), filename = "졸업증명서.pdf".normalize("NFD");
+  const plain = boardSvg({ nodes: [{ id: "plain", shape: "stadium", w: 130, h: 85, text: korean }] });
+  const words = drawnLines(plain.svg);
+  check(words.length > 1 && words.join("") === korean && !plain.overflow.length, "jamo alone wrap in text: " + JSON.stringify({ words, overflow: plain.overflow }));
+  const file = boardSvg({ nodes: [{ id: "file", shape: "stadium", w: 147, h: 85, text: "```\n파일: " + filename + "\n```" }] });
+  const parts = drawnLines(file.svg);
+  check(parts.length > 2 && parts[0] === "파일:" && parts.slice(1).join("") === filename && parts.at(-1).endsWith(".pdf") && !file.overflow.length, "wrapped jamo filename keeps its extension: " + JSON.stringify({ parts, overflow: file.overflow }));
+
+  const stadium = (text, w, h = 85) => {
+    const { svg, overflow } = boardSvg({ nodes: [{ id: "jamo", shape: "stadium", w, h, text }] });
+    return { lines: drawnLines(svg), overflow };
+  };
+  const inlineFile = stadium("파일: `" + filename + "`", 195);
+  check(inlineFile.lines.length === 2 && inlineFile.lines[0] === "파일:" && inlineFile.lines[1] === filename && !inlineFile.overflow.length, "inline code starts a new font run: " + JSON.stringify(inlineFile));
+
+  const spaced = Array.from("ᄀᄂᄃᄅᄆᄇᄉᄋ").join(" ");
+  for (const text of [spaced, "```\n" + spaced + "\n```"]) {
+    const result = stadium(text, 147);
+    check(result.lines.length === 2 && result.lines.join(" ") === spaced && result.lines.every((l) => l.split(" ").length <= 6) && !result.overflow.length, "standalone consonants wrap within the note: " + JSON.stringify(result));
+  }
+  const leads = "ᄀᄂᄃᄅᄆᄇᄉᄋᄌᄎᄏᄐᄑᄒ";
+  const consecutive = stadium("```\n" + leads + "\n```", 165);
+  check(consecutive.lines.length === 2 && consecutive.lines.join("") === leads && !consecutive.overflow.length, "consecutive leading jamo wrap in code: " + JSON.stringify(consecutive));
+
+  // (Chrome measures each code row at 102.78px in the 110px available)
+  const rows = ["자음: ᄀᄂᄃᄅᄆᄇᄉ", "자음: ᄋᄌᄎᄏᄐᄑᄒ"];
+  const mixedLists = stadium("```\n" + rows.join("\n") + "\n```", 160, 62);
+  check(JSON.stringify(mixedLists.lines) === JSON.stringify(rows) && !mixedLists.overflow.length, "each Hangul consonant list fits on its own line: " + JSON.stringify(mixedLists));
+
+  const dotted = stadium("```\n자음· ᄀᄂᄃᄅᄆᄇᄉ\n```", 160, 62);
+  check(dotted.lines.length === 2 && dotted.lines[0] === "자음·" && dotted.lines[1] === "ᄀᄂᄃᄅᄆᄇᄉ" && !dotted.overflow.length, "a middle dot still separates consonants in code: " + JSON.stringify(dotted));
+
+  const consonants = "ᄀᄁᄂᄃᄄᄅᄆᄇᄈᄉᄊᄋᄌᄍᄎᄏᄐᄑᄒ";
+  const note = boardSvg({ nodes: [{ id: "alphabet", w: 300, h: 85, text: consonants + " (19)" }] });
+  const annotated = drawnLines(note.svg);
+  check(annotated.length === 2 && annotated[0] === consonants && annotated[1] === "(19)" && !note.overflow.length, "standalone consonants wrap their annotation: " + JSON.stringify(annotated));
+
+  for (const label of ["자음 ·", "자음 •", "자음 /", "자음:"]) {
+    const { svg, overflow } = boardSvg({ nodes: [{ id: "alphabet", w: 300, h: 85, text: label + " " + consonants }] });
+    const lines = drawnLines(svg);
+    check(lines.length === 2 && lines[0] === label && lines[1] === consonants && !overflow.length, "19 consonants wrap whole after " + label + " " + JSON.stringify({ lines, overflow }));
+  }
+
+  // (without a space next to the jamo, the separator itself must end the narrower advance)
+  for (const separator of ["", "·", "7"]) {
+    const word = "자음" + separator + consonants;
+    const { svg, overflow } = boardSvg({ nodes: [{ id: "alphabet", w: 300, h: 85, text: word }] });
+    const lines = drawnLines(svg);
+    check(lines.length === (separator ? 2 : 1) && lines.join("") === word && !overflow.length, "only adjacent consonants fit after 자음" + separator + " " + JSON.stringify({ lines, overflow }));
+  }
+
+  const alphabet = "자음: ᄀ ᄁ ᄂ ᄃ ᄄ ᄅ ᄆ ᄇ ᄈ ᄉ ᄊ ᄋ ᄌ ᄍ ᄎ ᄏ ᄐ ᄑ ᄒ";
+  const list = stadium(alphabet, 366);
+  check(list.lines.length === 2 && list.lines[0].endsWith("ᄏ") && list.lines.join(" ") === alphabet && !list.overflow.length, "spaced consonants after a Hangul label wrap after ᄏ: " + JSON.stringify(list));
+
+  for (const [label, w] of [["자음 (Consonants):", 330], ["자음 A:", 250], ["자음 (子音):", 275]]) {
+    const result = stadium(label + " " + leads, w);
+    check(result.lines.length === 2 && result.lines[0] === label && result.lines[1] === leads && !result.overflow.length, "consonants after Latin or Han text wrap whole inside the note: " + JSON.stringify(result));
+  }
+
+  for (const label of ["자음 🔊", "자음 ➡️"]) {
+    const result = stadium(label + " " + leads, 250);
+    check(result.lines.length === 2 && result.lines[0] === label && result.lines[1] === leads && !result.overflow.length, "consonants after an emoji wrap whole inside the note: " + JSON.stringify(result));
+  }
+
+  const input = "한국어입력방법".normalize("NFD");
+  const table = stadium("|A|B|\n|---|---|\n|한 " + input + "|A good book for you|", 270, 125);
+  check(table.lines.length <= 6 && table.lines.slice(2, -2).join("").replaceAll(" ", "") === "한" + input && table.lines.slice(-2).join(" ") === "A good book for you" && !table.overflow.length, "mixed Hangul leaves room for the second column: " + JSON.stringify(table));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------

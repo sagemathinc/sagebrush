@@ -201,7 +201,7 @@ def test_key_file_refusals():
     with TmpHome() as h:
         path = keys.save(enrolled())
         d = os.path.dirname(path)
-        for mode in (0o644, 0o640, 0o604, 0o610):  # (others, or the group alone: grader's K3)
+        for mode in (0o644, 0o640, 0o604, 0o610):  # (others, or the group alone: the test review's K3)
             os.chmod(path, mode)
             assert "others" in refused(), oct(mode)
             try:
@@ -231,11 +231,11 @@ def test_key_file_refusals():
         os.replace(real, path)
         keys.load()
         good = open(path, "rb").read()
-        # (a valid key padded past 8192 bytes: refused for its length, not parsed (grader's K8))
+        # (a valid key padded past 8192 bytes: refused for its length, not parsed (the test review's K8))
         with open(path, "wb") as f:
             f.write(good.rstrip(b"\n") + b" " * (8193 - len(good.rstrip(b"\n"))))
         assert json.loads(open(path, "rb").read())["d"] and "too long" in refused()
-        # (key.json a directory: refused as not a regular file, never read (grader's K5))
+        # (key.json a directory: refused as not a regular file, never read (the test review's K5))
         os.replace(path, real)
         os.mkdir(path, 0o700)
         assert "isn't a regular file" in refused()
@@ -270,7 +270,7 @@ def test_key_file_refusals():
         except keys.KeyFileError:
             pass
         os.chmod(d, 0o700)
-        # saving where the key's directory is a symlink (even to a private directory) is refused (grader's K12)
+        # saving where the key's directory is a symlink (even to a private directory) is refused (the test review's K12)
         private = os.path.join(h.dir, "private")
         os.mkdir(private, 0o700)
         os.replace(path, os.path.join(private, "key.json"))
@@ -535,7 +535,7 @@ def test_cli_against_http():
             sys.stderr = io.StringIO()
             assert main(["login", "--origin", "http://example.com"]) == 1
             assert main(["login", "--bogus"]) == 2
-            # a name over 64 characters is sent cut to 64 (grader's E15)
+            # a name over 64 characters is sent cut to 64 (the test review's E15)
             Handler.inert = False
             sys.stderr = io.StringIO()
             assert main(["login", "--force", "--name", "n" * 100]) == 0, sys.stderr.getvalue()

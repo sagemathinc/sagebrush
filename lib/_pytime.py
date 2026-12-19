@@ -757,7 +757,7 @@ def sleep(seconds, /):
 Delay execution for a given number of seconds.  The argument may be
 a floating-point number for subsecond precision."""
     # (as CPython 3.14.8's _PyTime_FromSecondsObject: the seconds as int64
-    # nanoseconds, checked before anything waits, then the sign: daybreak2's
+    # nanoseconds, checked before anything waits, then the sign: the hardening review's
     # HARD-DCB-1, a huge request never reaches the host's wait)
     if issubclass(type(seconds), float):
         seconds = float.__float__(seconds)
