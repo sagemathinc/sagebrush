@@ -54,6 +54,11 @@
    "where": "src/runtime/types.ts::toBytes"
   },
   {
+   "id": "qhull-footprint",
+   "kind": "memory",
+   "where": "src/runtime/qhull.ts::workspace"
+  },
+  {
    "id": "skltree-footprint",
    "kind": "memory",
    "where": "src/runtime/skltree.ts::check"

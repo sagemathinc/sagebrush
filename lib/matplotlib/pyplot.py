@@ -3998,6 +3998,22 @@ class Axes:
             if ncx > 1 and ncy > 1 and ncx != ncy:
                 refused(k, "x has %d columns but y has %d columns" % (ncx, ncy))
 
+    def triplot(self, x, y, triangles=None, **kw):
+        """Draw the edges of an explicit triangulation."""
+        import numpy as np
+        if triangles is None or kw:
+            raise NotImplementedError("triplot: only explicit triangles without styling")
+        edges = set()
+        for a, b, c in np.asarray(triangles).tolist():
+            for i, j in ((a, b), (b, c), (c, a)):
+                edges.add((max(i, j), min(i, j)))
+        # A single path with breaks between edges and a separate marker artist.
+        xx, yy = [], []
+        for i, j in sorted(edges):
+            xx.extend([x[i], x[j], np.nan])
+            yy.extend([y[i], y[j], np.nan])
+        return self.plot(xx, yy) + self.plot([], [], linestyle="None")
+
     def plot(self, *args, **kw):
         # (an alias given with its name is matplotlib's TypeError, before anything is made)
         if "color" in kw and "c" in kw:
@@ -9672,7 +9688,7 @@ def _forward(name):
     return f
 
 
-for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar", "step", "stem", "quiver",
+for _name in ("plot", "triplot", "bar", "barh", "hist", "fill_between", "fill", "errorbar", "step", "stem", "quiver",
               "axhline", "axvline", "hlines", "vlines", "text", "annotate", "pie", "grid", "legend", "axis", "arrow",
               "table",
               "semilogx", "semilogy", "loglog"):

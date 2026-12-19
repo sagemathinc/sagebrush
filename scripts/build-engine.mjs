@@ -9,6 +9,7 @@ import { installWasm, namesLocalCargoHome, relaunchUnderTargetLock, remappedRust
 import { buildNd } from "./build-nd.mjs";
 import { buildRaster } from "./build-raster.mjs";
 import { buildMp } from "./build-mp.mjs";
+import { buildQhull } from "./build-qhull.mjs";
 import { buildSkltree } from "./build-skltree.mjs";
 import { buildCloudCore } from "./build-cloud-core.mjs";
 import { dirname, join } from "node:path";
@@ -39,10 +40,11 @@ console.log(`raster: ${buildRaster(join(target, "raster"))} bytes`);
 console.log(`mp: ${buildMp(join(target, "mp"))} bytes`);
 // (and the decision-tree kernel, engine/skltree, likewise held to its source)
 console.log(`skltree: ${buildSkltree(join(target, "skltree"))} bytes`);
+console.log(`qhull: ${buildQhull(join(target, "qhull"))} bytes`);
 // (and the browser cloud core, cloud-core/, its own crate with the same pinned toolchain, likewise held to its source)
 console.log(`cloud-core: ${buildCloudCore(join(target, "cloud-core"))} bytes`);
 // (a module that still names this machine's Cargo home wasn't remapped, and can't equal its pin: refused)
-for (const name of ["sagebrush-engine.wasm", "sagebrush-nd.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"]) {
+for (const name of ["sagebrush-engine.wasm", "sagebrush-nd.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-qhull.wasm", "sagebrush-cloud-core.wasm"]) {
   if (namesLocalCargoHome(readFileSync(join(root, "wasm", name)))) {
     console.error(`wasm/${name} names this machine's Cargo home: its build didn't remap it to CI's (--remap-path-prefix)`);
     process.exit(1);

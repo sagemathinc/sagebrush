@@ -353,7 +353,19 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### Qhull (Qhull license)
+
+`engine/qhull/libqhull_r` contains unmodified files of Qhull 2020.2 as
+distributed in SciPy 1.18.1. Original sources are available from
+www.qhull.org. See `engine/qhull/libqhull_r/COPYING.txt`, reproduced in
+the distributed notices. The WebAssembly module also links the WASI C
+library from Zig 0.14.1 (see `engine/qhull/WASI-NOTICES.txt`).
+
 ### SciPy (BSD 3-Clause)
+
+`engine/qhull/bridge.c` and `lib/scipy/spatial` adapt SciPy 1.18.1's
+`spatial/_qhull.pyx`, `qhull_misc.c` and `_plotutils.py` to Qhull in
+an isolated WebAssembly instance and Sagebrush's NumPy and matplotlib.
 
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
 SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting

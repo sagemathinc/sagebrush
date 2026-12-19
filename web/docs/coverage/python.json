@@ -241,6 +241,20 @@
       "search": "scipy.optimize"
     },
     {
+      "id": "spatial",
+      "title": "Triangulations, hulls and Voronoi diagrams (scipy.spatial)",
+      "catalog": {
+        "files": [
+          "scipy-spatial.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "test/scipy_spatial_cases.py"
+      ],
+      "search": "scipy.spatial"
+    },
+    {
       "id": "scipy-linear-algebra",
       "title": "Linear algebra (scipy.linalg)",
       "catalog": {

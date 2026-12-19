@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
+const cases = __dirname + "/../../test/scipy_spatial_cases";
+const run = (...args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+
+test("scipy.spatial: SciPy 1.18.1 guide, examples, ordered geometry and plots", () => {
+  assert.equal(run(cases + ".py"), readFileSync(cases + ".expected", "utf8"));
+});
+
+test("scipy.spatial: unsupported options and incremental construction fail explicitly", () => {
+  assert.equal(run("-c", `
+from scipy.spatial import Delaunay, Voronoi
+for f, opt in [(Delaunay, dict(incremental=True)), (Voronoi, dict(qhull_options="Qw"))]:
+    try:
+        f([[0,0],[1,0],[0,1]], **opt)
+    except NotImplementedError as e:
+        print(str(e))
+`), "scipy.spatial Qhull: incremental=True\nscipy.spatial qhull_options: Qw\n");
+});
+
+test("Qhull: the array allowance bounds Wasm creation and growth, and a refusal is recoverable", () => {
+  const c = require("../src/compile");
+  const { ARRAY_LIMITS } = require("../src/runtime/numpy");
+  c.R.importModule("sys").path.push(c.libDir());
+  const saved = ARRAY_LIMITS.bytes;
+  const exec = (source: string) => c.execModule(source, "<spatial>", "__main__");
+  const refused = `
+import numpy as np
+from scipy.spatial import Delaunay
+try:
+    Delaunay(np.random.default_rng(42).random((10000, 2)))
+except MemoryError as e:
+    assert e.allowance_for == "Qhull" and e.need_bytes > e.limit_bytes
+else:
+    raise AssertionError("Qhull exceeded its memory allowance")
+`;
+  try {
+    ARRAY_LIMITS.bytes = 2 ** 20;
+    exec(refused);
+    ARRAY_LIMITS.bytes = 2 ** 21;
+    exec(refused);
+  } catch (e) {
+    throw new Error(c.R.formatException(e));
+  } finally {
+    ARRAY_LIMITS.bytes = saved;
+  }
+  exec("from scipy.spatial import Delaunay\nassert Delaunay([[0,0],[0,1],[1,0]]).nsimplex == 1");
+});

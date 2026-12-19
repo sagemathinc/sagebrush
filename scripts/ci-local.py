@@ -747,7 +747,7 @@ def set_subreaper():
 # (the six modules engine-wasm's build-engine.mjs writes; wasm/pins.json pins each, but pending pins may omit one just
 # added to MODULES, design/wasm-artifacts.md section 13 "Adding a module": its pin reads None, and there is no pin to
 # restore it to)
-MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm"]
+MODULES = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm", "sagebrush-qhull.wasm", "sagebrush-cloud-core.wasm"]
 
 
 def module_shas():
