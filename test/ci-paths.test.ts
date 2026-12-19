@@ -1341,7 +1341,11 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "app_build"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
-  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.node_tests_shards], ["true", off.wasm_build, "true", "true", "[1]"]);
+  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census], ["true", off.wasm_build, "true", "true"]);
+  // (shard 1, plus the shards test/node-test-paths.json maps these paths to: src/ and web/ sources select the scoped census
+  //  parity check's shard, #18511; the exact shards per mapped path are pinned in node-test-shards.test.ts)
+  const onShards = JSON.parse(on.node_tests_shards);
+  assert.ok(onShards.includes(1) && onShards.length < 5, on.node_tests_shards);
   assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
   // (a change touching R runs every shard: R's tests, the conf-r-001 module-hash test among them, are spread over all
   // five, and a shard-1 run let a Rill module change pass alone and fail in each train: #10798, #8234)
@@ -1352,7 +1356,7 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
     }
   }
   for (const f of ["lib/_rillx.py", "lib/_matlab.py", "test/conformance/python/x.json", "test/rill/x.ts", "web/rill-tests/x.ts", "src/rillx.ts", "src/rill.tsx", "scripts/rillgates.mjs", "catalog/rillx/a.json"])
-    assert.equal(classify([f], "", FAST).node_tests_shards, "[1]", f);
+    assert.notEqual(classify([f], "", FAST).node_tests_shards, "[1,2,3,4,5]", f);
   // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
   for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
