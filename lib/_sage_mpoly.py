@@ -3234,9 +3234,17 @@ def _factor_nf(f):
 
     rS = lift(rad)
     a = K.gen()
-    tries = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]
+    # (only finitely many shifts leave the norm non-squarefree: Trager's
+    # lemma, so the search ends)
+    def tries():
+        yield 0
+        k = 1
+        while True:
+            yield k
+            yield -k
+            k += 1
     N = None
-    for k in tries:
+    for k in tries():
         shift = [k * (j + 1) if j in vs else 0 for j in range(n)]
         G = rS(*([Sg[j] - shift[j] * t for j in range(n)] + [t]))
         Nk = m.resultant(G, t)
@@ -3244,8 +3252,6 @@ def _factor_nf(f):
         if not Nt.is_constant() and Nt.is_squarefree():
             N = Nt
             break
-    if N is None:
-        raise NotImplementedError("factorization over %s: no squarefree norm found" % K)
     back = [gens[j] + shift[j] * a for j in range(n)]
     irr = []
     for h, _ in N.factor():
