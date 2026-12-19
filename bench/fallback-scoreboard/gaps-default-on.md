@@ -44,12 +44,12 @@ The frame fetches each runtime from its CDN at a pinned version (`web/fallback/i
 is ever kept for offline use. The CPython scoreboard measures a repeat visit re-downloading about 6.5 MB (pending
 on master, with the scoreboard). Offline, the first cell fails.
 
-Self-hosting alone does not fix this. The runtime frame is sandboxed without `allow-same-origin`, so its requests
-are not served by the page's service worker: with a self-hosted file in the cache and the network returning 503, the
+Serving the files from our own origin alone does not fix this. The runtime frame is sandboxed without `allow-same-origin`, so its requests
+are not served by the page's service worker: with such a file in the cache and the network returning 503, the
 page and an ordinary iframe get the cached copy (200), while the sandboxed frame reaches the network and gets the 503.
 The frame page itself has the same problem.
 
-*Fix:* self-host under `/vendor/<runtime>/<version>/` (the Dec 13 decision), each file checked at build time, which
+*Fix:* serve them from `/vendor/<runtime>/<version>/` on our own origin (the Dec 13 decision), each file checked at build time, which
 also closes the gap of runtime files fetched without a hash. *And* add a delivery path that crosses the sandbox
 boundary: the page, which the service worker does serve, reads the frame page and the runtime files from its cache and
 hands their bytes to the frame (the frame already imports its entry module from checked bytes through a `blob:` URL),
@@ -64,7 +64,7 @@ kernel prints `"Python (CPython) couldn't start: <that text>"` in every waiting 
 or what still works: Sagebrush's own Python and R don't need the download.
 
 *Fix:* map network-level failures to one plain message, for example: *"Python (CPython) is downloaded from
-cdn.jsdelivr.net, which this network blocked. Sagebrush's own Python mode works without it."* Self-hosting (#1) removes
+cdn.jsdelivr.net, which this network blocked. Sagebrush's own Python mode works without it."* Serving the files from our own origin (#1) removes
 most of this case, since the files then come from the same host as the page.
 
 ### 3. A failed load sticks
@@ -185,8 +185,8 @@ Not yet checked:
 
 ## Already tracked elsewhere
 
-- Pyodide's `pyodide.asm.wasm` and `python_stdlib.zip` are fetched without a hash (security). Self-hosting (#1)
-  closes it.
+- Pyodide's `pyodide.asm.wasm` and `python_stdlib.zip` are fetched without a hash (security). Serving the files from our
+  own origin (#1) closes it.
 - The consent prompt for free-form `pip` installs, and its hardening.
 - webR packages come from repo.r-wasm.org, unpinned by decision.
 - Interpreters that are evicted already clean up their frames (verified on master).
