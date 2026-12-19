@@ -197,6 +197,28 @@ test("tuple concatenation promotes each coordinate separately (Magma 2.18-5)", (
   ]);
 });
 
+test("tuple concatenation retains the product fixed by the first write (Magma 2.18-5)", () => {
+  productRows([
+    ["F:=GF(7); A:=Append([],<9,F!1>); A[1][2]:=9; B:=Append([],<F!1,10>); T:=A cat B; print T,Parent(T[1][2]);",
+      "[ <2, 2>, <1, 3> ]\nFinite field of size 7\n"],
+    ["A:=[]; A[3]:=<9,F!1>; A[3][2]:=9; B:=[]; B[1]:=<F!1,10>; T:=A cat B; print T[3],T[4],Parent(T[3][2]);",
+      "<2, 2> <1, 3> Finite field of size 7\n"],
+  ]);
+});
+
+test("product equality compares coordinate parents and arity (Magma 2.18-5)", () => {
+  productRows([
+    ["A:=[<1,2>]; B:=[<1.5,3>]; P:=A cat B; Q:=B cat A; print Parent(P[1][1]) eq Parent(Q[1][1]), Parent(P[1][2]) eq Parent(Q[1][2]), Universe(P) eq Universe(Q);",
+      "true true true\n"],
+    ["Universe(A cat B) eq Universe(A cat B);", "true\n"],
+    ["U:=Universe(P); V:=Universe(Q); print U ne V, U ne Universe(A), Universe(A) ne Universe([<1,2,3>]);", "false true true\n"],
+    ["M:=Parent(Matrix(Rationals(),2,2,[1,0,0,1])); B:=[<M!1,3>]; P:=A cat B; Q:=B cat A;", ""],
+    ["U:=Universe(P); V:=Universe(Q); print U eq V, U ne V;", "true false\n"],
+    ["print Universe(P cat Q) eq U, Universe(Append(P,Q[1])) eq V, Universe(Include(P,Q[1])) eq V;", "true true true\n"],
+    ["print U in {V}, #Include({U},V), #Append([U],V), #Include([U],V);", "true 1 2 1\n"],
+  ]);
+});
+
 test("root concatenation finds a common product even with empty operands (Magma 2.18-5)", () => {
   productRows([
     ["Z<y> := PolynomialRing(Integers()); Q<x> := PolynomialRing(Rationals());", ""],

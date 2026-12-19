@@ -851,7 +851,19 @@ class _MPairUniverse:
 
     def __eq__(self, other):
         return (isinstance(other, _MPairUniverse) and len(self.rings) == len(other.rings)
-                and all(R is S for R, S in zip(self.rings, other.rings)))
+                and all(R is S or _cmpeq(R, S) for R, S in zip(self.rings, other.rings)))
+
+    def __hash__(self):
+        # Match parent equality even for separately made matrix spaces,
+        # polynomial rings and quadratic fields.
+        def key(R):
+            if isinstance(R, _snf.NumberField_absolute) and getattr(R, "_quadratic", False):
+                return tuple(R._f)
+            if isinstance(R, RealField_):
+                return R.prec
+            return _udesc(R) or R
+
+        return hash(tuple(key(R) for R in self.rings))
 
     def coerce(self, x, budget=None):
         if not isinstance(x, MTuple) or len(x) != len(self.rings):
@@ -2537,6 +2549,12 @@ def _settle(s):
     if getattr(s, "_inf", None) is None:
         s._inf = _infer_from(s.items if isinstance(s, MSet) else s)
     if s._inf is not None and getattr(s, "_null", False) is True:
+        # Fix the product at the first defined tuple, just as for a
+        # literal. A nested write can later replace any coordinate.
+        if isinstance(s, MSeq) and s._inf is _NOINF and s.universe is None:
+            first = next((x for x in s if x is not _UNDEF), None)
+            if isinstance(first, MTuple):
+                s.universe, _ = _tuple_product([first], cat=True)
         s._null = False  # (its elements fixed a universe: no longer null)
     # (a field's mark stays: an integer put in doesn't make it the
     # integers', astra2 on 0f235472; Gcd and Lcm refuse it)
@@ -5760,7 +5778,7 @@ def _admit_field_cat(n, replacing=0):
 
 
 def _cat_product(s, pos):
-    # Indexed assignment and Append can leave the product implicit.
+    # Some literals (e.g. real or matrix coordinates) leave the product implicit.
     # An emptied sequence still has its sample or inferred universe.
     if isinstance(s, MRange):
         return _ZZ
@@ -12253,6 +12271,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
         else:
             kx, ke = _eq_kind(x), _eq_kind(e)
             ok = ((kx == ke == "struct" and _struct_cat(x) == _struct_cat(e))
+                  or (isinstance(e, _MPairUniverse) and e == x)
                   or (kx in ("set", "mset") and ke in ("set", "mset") and not (kx == "mset" and ke == "set"))
                   or (kx == ke == "map") or (kx == ke == "grp")
                   or (kx == ke == "tup" and len(x) == len(e)))
