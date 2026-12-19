@@ -247,6 +247,20 @@ def test_15_comments_are_found_by_the_tokenizer():
     assert extract.case_of([["'unterminated", ["1"]]]) is None
 
 
+def test_16_codex_19111_round_3_witnesses():
+    # 4: a Python 3.11+ traceback marker ("    ~~~~~^^^^") is not a fence
+    body = ("sage: items = [1, 2, 3]\nsage: items[-1]\nTraceback (most recent call last):\n"
+            "  File \"example.py\", line 2, in <module>\n    items[-1]\n    ~~~~~^^^^\n"
+            "IndexError: list index out of range")
+    assert extract.case_of(extract.sessions(fetch.sanitize(body))[0])["reported"] == "!IndexError"
+    assert extract.sessions("~~~\nsage: 1\n1\n~~~") == [[["1", ["1"]]]]  # (a real ~~~ fence still is one)
+    # 6: a lone word the prompt names is its output, not an exception
+    c = extract.case_of(extract.sessions(fetch.sanitize("sage: var('Error')\nError\nsage: diff(Error^2, Error)\n0"))[0])
+    assert c["setup"] == ["var('Error')"] and c["reported"] == "0"
+    assert extract.case_of([["Error", ["Error"]]])["reported"] == "Error"
+    assert extract.case_of([["1/0", ["ZeroDivisionError"]]])["reported"] == "!ZeroDivisionError"
+
+
 def test_4b_dynamic_code_is_refused():
     for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
                   "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",

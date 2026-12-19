@@ -86,7 +86,7 @@ def sessions(body):
     Continuation lines (....:) join their prompt. The session's case ends at its LAST prompt that shows output."""
     blocks, cur, fenced = [], [], False
     for line in body.replace("\r\n", "\n").split("\n"):
-        if line.strip().startswith(("```", "~~~")) or line.strip() in ("{{{", "}}}"):
+        if FENCE.match(line) or line.strip() in ("{{{", "}}}"):
             if cur:
                 blocks.append(cur)
             cur, fenced = [], not fenced
@@ -116,12 +116,20 @@ def sessions(body):
     return out
 
 
-def reported_value(rep):
-    """The reported output of the final prompt: a traceback becomes '!<Type>' (its lines quote source: dropped)."""
+def names_in(prompt):
+    """The identifiers a prompt mentions (outside comments), e.g. Error in var('Error')."""
+    return set(re.findall(r"\w+", split_comment(prompt)[0]))
+
+
+def reported_value(rep, prompt=""):
+    """The reported output of the final prompt: a traceback becomes '!<Type>' (its lines quote source: dropped). A
+    lone word the prompt itself names (var('Error') prints Error) is a value, not an exception."""
     rep = [l for l in rep if l.strip()]
     if not rep:
         return None
     tail = EXC.match(rep[-1].strip())
+    if tail and len(rep) == 1 and rep[0].strip() == tail.group(1) and tail.group(1) in names_in(prompt):
+        tail = None
     if tail and (len(rep) > 1 or ":" in rep[-1] or rep[-1].strip() == tail.group(1)):
         # (a traceback, whole or snipped: only its exception type is kept; its other lines quote source)
         return "!" + tail.group(1)
@@ -178,6 +186,9 @@ def code_lines(prompt):
     return lines
 
 
+# a fence: ``` anywhere, or ~~~ indented at most 3 spaces (Python 3.11+ traceback markers such as "    ~~~~^^^" are
+# indented source annotations, not fences)
+FENCE = re.compile(r"^\s*```| {0,3}~~~")
 FSTRING = re.compile(r"(?<![\w.])[rRbB]?[fF][rRbB]?['\"]")
 
 
@@ -191,11 +202,16 @@ def unsafe(prompt):
     return any(UNSAFE.search(raw[i] if FSTRING.search(raw[i]) and "#" in raw[i] else l) for i, l in enumerate(lines))
 
 
-def raised(output):
-    """Whether a step's reported output is an exception (fetch.py reduces a traceback to its type's name)."""
+def raised(output, prompt=""):
+    """Whether a step's reported output is an exception (fetch.py reduces a traceback to its type's name). A lone
+    word the prompt itself names (var('Error') prints Error) is output, not an exception."""
     lines = [l.strip() for l in output if l.strip()]
-    return bool(lines) and bool(EXC.match(lines[-1])) and (lines[-1] == EXC.match(lines[-1]).group(1)
-                                                             or ":" in lines[-1])
+    if not lines or not EXC.match(lines[-1]):
+        return False
+    name = EXC.match(lines[-1]).group(1)
+    if lines[-1] == name:
+        return not (len(lines) == 1 and name in names_in(prompt))
+    return ":" in lines[-1]
 
 
 def case_of(steps):
@@ -205,7 +221,7 @@ def case_of(steps):
       stop the tested line from running (Codex #6).
     - Setup is canonical: blank and comment-only lines are dropped, as the scoreboard's parser drops them, so a row
       round-trips exactly (Codex #2). Backslash continuations and triple-quoted strings can't round-trip: refused."""
-    prompts = [p for p, out in steps[:-1] if not raised(out)] + [steps[-1][0]]
+    prompts = [p for p, out in steps[:-1] if not raised(out, p)] + [steps[-1][0]]
     rep = steps[-1][1]
     if not prompts or len(prompts) > 25:
         return None
@@ -225,7 +241,7 @@ def case_of(steps):
     if any(l[:1].isspace() for l in setup) and not all(
             re.match(r"(def |for |while |if |class |with |try)", p.strip()) or "\n" not in p for p in prompts[:-1]):
         return None
-    value = reported_value(rep)
+    value = reported_value(rep, steps[-1][0])
     if value is None:
         return None
     return {"setup": setup, "final": final, "reported": value}

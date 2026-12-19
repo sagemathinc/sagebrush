@@ -41,7 +41,8 @@ TB_FRAME = re.compile(r'^\s*File "[^"]*", line \d+|^\s*File \S+:\d+, in |^\s*-+>
 STRAY_FRAME = re.compile(r"\S\.pyx?\s+in\s+[\w.<>]+\(|\(build/cythonized/|\.pyx?:\d+\)?\s*$")
 TB_END = re.compile(r"^\s*" + EXC_NAME + r"(:|\s*$)")
 # a traceback never continues past a code fence or a new prompt (those always survive)
-TB_STOP = re.compile(r"^\s*(```|~~~|\{\{\{|\}\}\}|sage:|>>>|In \[\d*\]:)")
+# (~~~ is a fence only when indented at most 3 spaces: "    ~~~~^^^^" is a Python 3.11+ traceback marker)
+TB_STOP = re.compile(r"^(\s*```| {0,3}~~~|\s*(\{\{\{|\}\}\}|sage:|>>>|In \[\d*\]:))")
 
 
 STRAY_LOOKAHEAD = 30
