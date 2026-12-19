@@ -93,6 +93,16 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety with nonrational algebraic coefficients is not implemented #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Expected output of the example for nonrational coefficients."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonrational algebraic coefficients is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "The exact algebraic point solver requires rational coefficients."
+ },
  "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
   "class": "2",
   "owner": "multivariate polynomials",

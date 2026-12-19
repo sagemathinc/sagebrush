@@ -1,0 +1,76 @@
+original ([-6*u + 4], [u - 2/3])
+eliminate [3*u - 2]
+radical [v, 3*u - 2]
+principal [3*u - 2]
+intersection [3*u*v - 2*v]
+quotient [3*u - 2]
+saturation (Ideal (3*u - 2) of Multivariate Polynomial Ring in u, v over Rational Field, 2)
+stable (Ideal (3*u - 2) of Multivariate Polynomial Ring in u, v over Rational Field, 0)
+zero (Ideal (0) of Multivariate Polynomial Ring in u, v over Rational Field, [0], [0])
+eliminate zero Ideal (0) of Multivariate Polynomial Ring in u, v over Rational Field
+zero results [[0], [0], [0], [0], [0], [0]]
+zero divisor ([1], (Ideal (1) of Multivariate Polynomial Ring in u, v over Rational Field, 1))
+several divisors (Ideal (1) of Multivariate Polynomial Ring in u, v over Rational Field, 3)
+explicit zeros [0, 0]
+lex eliminate [2*r - 3*s^2 - 1]
+lex intersection [-2*r*t + 3*s^2*t + t]
+lex radical [t, s, 2*r - 1]
+lex quotient [2*r - 3*s^2 - 1]
+lex saturation [2*r - 3*s^2 - 1]
+ordered (s^4 + t, 4*s^2 + t)
+three ties -2
+short (-2, -2)
+tail r^2 - t - 1
+distinct -s*t
+basis (-8*s + t, -8*s + t)
+original ([u - 3], [u - 3])
+eliminate [u - 3]
+radical [v, u - 3]
+principal [u - 3]
+intersection [u*v - 3*v]
+quotient [u - 3]
+saturation (Ideal (u - 3) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 2)
+stable (Ideal (u - 3) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 0)
+zero (Ideal (0) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, [0], [0])
+eliminate zero Ideal (0) of Multivariate Polynomial Ring in u, v over Finite Field of size 7
+zero results [[0], [0], [0], [0], [0], [0]]
+zero divisor ([1], (Ideal (1) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 1))
+several divisors (Ideal (1) of Multivariate Polynomial Ring in u, v over Finite Field of size 7, 3)
+explicit zeros [0, 0]
+lex eliminate [r + 2*s^2 + 3]
+lex intersection [-3*r*t + s^2*t - 2*t]
+lex radical [t, s, r + 3]
+lex quotient [r + 2*s^2 + 3]
+lex saturation [r + 2*s^2 + 3]
+ordered (s^4 + t, -3*s^2 + t)
+three ties -2
+short (-2, -2)
+tail r^2 - t - 1
+distinct -s*t
+basis (-s + t, -s + t)
+factor (v - 2) * (3*u + 1)
+principal products (1, [3*u*v - 6*u + v - 2], [0])
+tuples ([u, v + 1], [v, u - 1])
+derivative TypeError provided variable is not in same ring as self
+foreign TypeError provided variable is not in same ring as self
+resultant TypeError second parameter needs to be an element of self.parent() or None
+same ring 3*u + 1
+symbolic (3*u*v - 6*u + v - 2, u, Symbolic Ring)
+symbolic roots [u == -3, u == 3]
+nonreal [u == -sqrt(I - 1), u == sqrt(I - 1), u == -sqrt(-I - 1), u == sqrt(-I - 1)]
+biquadratic [u == -1/3*sqrt(sqrt(7) + 3), u == 1/3*sqrt(sqrt(7) + 3), u == -1/3*sqrt(-sqrt(7) + 3), u == 1/3*sqrt(-sqrt(7) + 3)]
+complex [2.0, 0.0, 3.0]
+other variable TypeError cannot convert nonconstant polynomial
+mixed TypeError cannot convert nonconstant polynomial
+substitution [1.0, 3.0]
+zero ring product ([0], [0])
+real powers [9.0, -3.0]
+complex roots Complex Double Field
+algebraic (Multivariate Polynomial Ring in r, s, t over Algebraic Field, (r, s, t))
+algebraic basis [r - 2, s + 1, t]
+algebraic point 2
+algebraic coefficient True
+algebraic (Multivariate Polynomial Ring in r, s, t over Algebraic Real Field, (r, s, t))
+algebraic basis [r - 2, s + 1, t]
+algebraic point 2
+algebraic coefficient True

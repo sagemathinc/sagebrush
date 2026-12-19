@@ -3165,7 +3165,13 @@ class _SymbolicRing:
 
             sage: SR(3/4), SR(pi)
             (3/4, pi)
+            sage: u, v = QQ['u,v'].gens(); SR(3*u*v + 1).parent()
+            Symbolic Ring
         """
+        if type(v).__name__ == "MPolynomial":
+            # Evaluate in symbolic variables, including for a constant
+            # polynomial (where evaluation returns a scalar).
+            return _expr(v(*[self.var(n) for n in v.parent().variable_names()]))
         try:
             return _expr(v)
         except TypeError:

@@ -491,6 +491,9 @@ class PolynomialRingInexact:
             sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
         """
         B = self._base
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _mpoly_coeffs
+            x = _mpoly_coeffs(x, self._name)
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
             return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
@@ -1061,7 +1064,7 @@ class PolynomialInexact:
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
 
     def roots(self, ring=None, multiplicities=True):
-        """Roots in RR or CC, using the stored coefficients exactly.
+        """Roots in RR, CC or CDF, using the stored coefficients exactly.
 
         EXAMPLES::
 
@@ -1070,12 +1073,20 @@ class PolynomialInexact:
             [(-2.00000000000000, 1), (1.00000000000000, 2)]
             sage: (t^2 + 1).roots(CC, multiplicities=False)
             [-1.00000000000000*I, 1.00000000000000*I]
+            sage: u, v = QQ['u,v'].gens()
+            sage: CDF['v'](3*v^2+2).list()
+            [2.0, 0.0, 3.0]
         """
         sa = _sa()
         base = self.base_ring()
         R = base if ring is None else ring
+        if base is sa.CDF and R is sa.CDF:
+            # CC and CDF both store 53-bit components. Reuse the exact
+            # coefficient solver, then return complex doubles.
+            out = [(R(z), m) for z, m in self.change_ring(sa.CC).roots()]
+            return out if multiplicities else [z for z, _ in out]
         if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
-            raise NotImplementedError("roots of inexact polynomials are available only over RR and CC")
+            raise NotImplementedError("roots of inexact polynomials require RR or CC, or CDF over CDF")
         from _sage_matrix import numeric_roots
         re = [c.real().exact_rational() for c in self._c]
         im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
