@@ -8,25 +8,28 @@
 // And a session begun after the sign-out (signed in again) keeps drafts as before.
 // The modules are bundled as they are (bun build) and served from a temporary directory; no build of the site needed.
 //   node web/cocalc/test-signout-tabs-browser.mjs      (CHROME=... for the browser)
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
+import { runChild } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
-setTimeout(() => { console.log("FAIL the test did not end within 120 s"); process.exit(1); }, 120_000).unref();
+// (the bundle is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
+let build;
+setTimeout(() => { console.log("FAIL the test did not end within 120 s"); build?.kill(); process.exit(1); }, 120_000).unref();
 
 const dir = mkdtempSync(join(tmpdir(), "sb-signout-tabs-"));
 writeFileSync(join(dir, "entry.js"), `import { Drafts, idbKv, SESSION_MARKER } from ${JSON.stringify(join(here, "drafts.js"))};
 import { CocalcProjectStore } from ${JSON.stringify(join(here, "store.js"))};
 globalThis.T = { Drafts, idbKv, SESSION_MARKER, CocalcProjectStore };
 `);
-execFileSync(process.env.BUN ?? "bun", ["build", join(dir, "entry.js"), "--outfile", join(dir, "b.js"), "--format", "esm"], { stdio: "inherit" });
+await (build = runChild(process.env.BUN ?? "bun", ["build", join(dir, "entry.js"), "--outfile", join(dir, "b.js"), "--format", "esm"]));
 writeFileSync(join(dir, "index.html"), `<!doctype html><script type="module" src="b.js"></script>`);
 const server = spawn("python3", ["-u", "-m", "http.server", "0", "--bind", "127.0.0.1"], { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
 const port = await new Promise((r) => { const f = (d) => { const m = /port (\d+)/.exec(String(d)); if (m) r(Number(m[1])); }; server.stdout.on("data", f); server.stderr.on("data", f); });
@@ -54,7 +57,7 @@ try {
   // (each tab's drafts of this origin, its own tab id; `since` 1000: a session begun long before the sign-out)
   const mk = (path, tabId) => `new T.Drafts({ kv: T.idbKv(), project: "p", path: ${JSON.stringify(path)}, tab: ${JSON.stringify(tabId)} })`;
   const doc = `{ name: "x", mode: "python", cells: [{ id: "c1", type: "code", code: "40+2" }] }`;
-  const state = `(async () => { const kv = T.idbKv(); const keys = await kv.keys("sb-cocalc-draft:"); const m = await kv.get(T.SESSION_MARKER); return { drafts: keys.length, marker: m ?? null }; })()`;
+  const state = `(async () => { const kv = T.idbKv(); const keys = await kv.keys("sb-cocalc-draft"); const m = await kv.get(T.SESSION_MARKER); return { drafts: keys.length, marker: m ?? null }; })()`;
 
   ok(await A.ev(`(globalThis.d = ${mk("", "A")}).startSession(1000)`) === true, "A signs in: the marker written");
   ok(await B.ev(`(globalThis.d = ${mk("hw/b.ipynb", "B")}).writeDraft(${doc}, "s", 1).then(() => "kept", (e) => e.code)`) === "kept", "B, signed in, keeps a draft");
@@ -75,13 +78,13 @@ try {
     const write = await drafts.writeDraft(${doc}, "s", 1).then(() => "kept", (e) => e.code);
     return { write, marker: (await T.idbKv().get(T.SESSION_MARKER)) ?? null };
   })()`);
-  ok(c.marker?.out !== undefined && c.write === "SIGNED_OUT", `C opens a notebook during the sign-out (its session older): the marker not written back, its own draft refused (${JSON.stringify(c)})`);
+  ok(c.marker?.outBy?.unknown !== undefined && c.write === "SIGNED_OUT", `C opens a notebook during the sign-out (its session older): the marker not written back, its own draft refused (${JSON.stringify(c)})`);
 
   // (A's sign-out done; B's autosave 500 ms later)
   await sleep(500);
   const b = await B.ev(`d.writeDraft(${doc}, "s", 2).then(() => "kept", (e) => e.code)`);
   const s = await A.ev(state);
-  ok(b === "SIGNED_OUT" && s.drafts === 0 && s.marker?.out !== undefined, `B's autosave 500 ms after the sign-out: refused; no draft left, the marker still the sign-out's record (${b}, ${JSON.stringify(s)})`);
+  ok(b === "SIGNED_OUT" && s.drafts === 0 && s.marker?.outBy?.unknown !== undefined, `B's autosave 500 ms after the sign-out: refused; no draft left, the marker still the sign-out's record (${b}, ${JSON.stringify(s)})`);
 
   // (signed in again: a session begun after the sign-out keeps drafts)
   const again = await C.ev(`(async () => { const d = ${mk("hw/c.ipynb", "C2")}; const on = await d.startSession(Date.now() + 1); const w = await d.writeDraft(${doc}, "s", 3).then(() => "kept", (e) => e.code); await d.discardAll(); return { on, w }; })()`);

@@ -31,6 +31,13 @@ export function latexHereFor(host: string, desktop: boolean, hosts: readonly str
 /** Why Run doesn't run in the desktop app, where the page gives it no interpreter (the app's engine is its interpreter
  * since #1540: index.html texSandbox; this is said only if that is missing). */
 export const APP_NO_RUN = "Run isn't available in the desktop app: to run this document's code, upload it, and the files it uses, to sagebrush.space and run it there in Chrome or Edge";
+/** The editor's Run sandbox on this page (index.html texSandbox): the runner's worker where the page has the runner
+ * (`runner`, RUNNER); else, in the desktop app (`desktop`), the app's engine (`AppTexWorker`, #1540), never the
+ * browser runner's worker; else none (null: Run says why, APP_NO_RUN in the app). A function of its own so the choice is
+ * tested (test-latex-units.mjs, #4317). */
+export function texSandboxFor<K, W, A>(o: { runner: boolean; desktop: boolean }, w: { WorkerKernel: K; RunnerWorker: W; AppTexWorker: A }) {
+  return o.runner ? { WorkerKernel: w.WorkerKernel, RunnerWorker: w.RunnerWorker } : o.desktop ? { WorkerKernel: w.WorkerKernel, RunnerWorker: w.AppTexWorker } : null;
+}
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
 const PAGE = "/sagebrush-latex.js";
