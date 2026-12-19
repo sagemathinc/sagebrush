@@ -9217,28 +9217,76 @@ class _LatexExample:
 
 
 class LatexExamples:
-    """Examples of LaTeX that needs TeX packages (xypic, tikz, pstricks):
-    diagram(), graph(), pstricks() and knot() (sage.misc.latex.latex_examples).
-    Sagebrush shows their LaTeX; it does not typeset them.
+    """Examples of LaTeX that needs a TeX package beyond plain LaTeX:
+    diagram() and knot() (xy-pic), graph() (tkz-graph, on TikZ/pgf) and
+    pstricks() (sage.misc.latex.latex_examples).  Each one's text says which
+    package to add to the preamble; latex() of it is a small example for that
+    package.  Sagebrush shows the LaTeX; it does not typeset it (no TeX
+    installation), so these are for a LaTeX document of your own.
 
     EXAMPLES::
 
         sage: from sage.misc.latex import latex_examples
-        sage: print(latex(latex_examples.knot()).splitlines()[0])
-        \\vtop{\\vbox{\\xygraph{!{0;/r1.5pc/:}
+        sage: print(latex(latex_examples.diagram()).splitlines()[0])
+        \\xymatrix{
     """
 
     def diagram(self):
-        return _LatexExample('diagram', 'LaTeX example for testing display of a commutative diagram produced\nby xypic.\n\nTo use, try to view this object -- it will not work.  Now try\n\'latex.add_to_preamble("\\\\usepackage[matrix,arrow,curve,cmtip]{xy}")\',\nand try viewing again. You should get a picture (a part of the diagram arising\nfrom a filtered chain complex).', '\\xymatrix{\n& {} \\ar[d] & & \\ar[d] & & \\ar[d] \\\\\n\\ldots \\ar[r] & H_{p+q}(K^{p-2}) \\ar[r] \\ar[d] &\nH_{p+q}(K^{p-2}/K^{p-3}) \\ar[r] & H_{p+q-1}(K^{p-3}) \\ar[r] \\ar[d] &\nH_{p+q-1}(K^{p-3}/K^{p-4}) \\ar[r] & H_{p+q-2}(K^{p-4}) \\ar[r] \\ar[d] &\n\\ldots \\\\\n\\ldots \\ar[r]^{k \\quad \\quad } & H_{p+q}(K^{p-1}) \\ar[r] \\ar[d]^{i} &\nH_{p+q}(K^{p-1}/K^{p-2}) \\ar[r] & H_{p+q-1}(K^{p-2}) \\ar[r] \\ar[d] &\nH_{p+q-1}(K^{p-2}/K^{p-3}) \\ar[r] & H_{p+q-2}(K^{p-3}) \\ar[r] \\ar[d] &\n\\ldots \\\\\n\\ldots \\ar[r] & H_{p+q}(K^{p}) \\ar[r]^{j} \\ar[d] &\nH_{p+q}(K^{p}/K^{p-1}) \\ar[r]^{k} & H_{p+q-1}(K^{p-1}) \\ar[r] \\ar[d]^{i} &\nH_{p+q-1}(K^{p-1}/K^{p-2}) \\ar[r] & H_{p+q-2}(K^{p-2}) \\ar[r] \\ar[d] &\n\\ldots \\\\\n\\ldots \\ar[r] & H_{p+q}(K^{p+1}) \\ar[r] \\ar[d] &\nH_{p+q}(K^{p+1}/K^{p}) \\ar[r] & H_{p+q-1}(K^{p}) \\ar[r]^{j} \\ar[d] &\nH_{p+q-1}(K^{p}/K^{p-1}) \\ar[r]^{k} & H_{p+q-2}(K^{p-1}) \\ar[r] \\ar[d]^{i} &\n\\ldots \\\\\n& {} & {} & {} & {} & {} \\\\\n{} \\\\\n\\save "3,1"+DL \\PATH ~={**@{-}}\n    \'+<0pc,-1pc> \'+<4pc,0pc> \'+<0pc,-4pc> \'+<16pc,0pc>\n     \'+<0pc,-3pc> \'+<19pc,0pc>\n     \'+<0pc,-1pc>\n\\restore\n\\save "3,1"+DL \\PATH ~={**@{-}}\n    \'+<0pc,2pc> \'+<9pc,0pc> \'+<0pc,-3pc> \'+<18pc,0pc>\n     \'+<0pc,-4pc> \'+<18pc,0pc>\n     \'+<0pc,-4pc>\n\\restore\n}')
+        return _LatexExample("diagram", (
+            "An example of LaTeX for a commutative diagram, drawn with the xy-pic package.\n"
+            "\n"
+            "Viewing it fails until xy-pic is in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage[matrix,arrow,curve,cmtip]{xy}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\xymatrix{\n"
+            "A \\ar[r]^{f} \\ar[d]_{g} & B \\ar[d]^{h} \\\\\n"
+            "C \\ar[r]_{k} & D\n"
+            "}")
 
     def graph(self):
-        return _LatexExample('graph', 'LaTeX example for testing display of graphs.\n\nTo use, first try calling \'view\' on this object -- it will not work.\nNow, make sure that you have the most recent version of the TeX\npackage pgf installed, along with the LaTeX package tkz-graph.  Run\n\'latex.add_to_preamble("\\\\usepackage{tkz-graph}")\', and try viewing it\nagain.  From the command line, this should pop open a nice window with\na picture of a graph.\n\n(LaTeX code taken from the documentation of the LaTeX package tkz-graph\nhttps://www.ctan.org/pkg/tkz-graph)\n', '\\begin{tikzpicture}[node distance   = 4 cm]\n   \\GraphInit[vstyle=Shade]\n   \\tikzset{LabelStyle/.style =   {draw,\n                                   fill  = yellow,\n                                   text  = red}}\n   \\Vertex{A}\n   \\EA(A){B}\n   \\EA(B){C}\n   \\tikzset{node distance   = 8 cm}\n   \\NO(B){D}\n   \\Edge[label=1](B)(D)\n   \\tikzset{EdgeStyle/.append style = {bend left}}\n   \\Edge[label=4](A)(B)\n   \\Edge[label=5](B)(A)\n   \\Edge[label=6](B)(C)\n   \\Edge[label=7](C)(B)\n   \\Edge[label=2](A)(D)\n   \\Edge[label=3](D)(C)\n\\end{tikzpicture}')
+        return _LatexExample("graph", (
+            "An example of LaTeX for a graph, drawn with the tkz-graph package.\n"
+            "\n"
+            "Viewing it fails until tkz-graph is in the preamble: it needs a recent pgf\n"
+            "and the LaTeX package tkz-graph; run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage{tkz-graph}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\begin{tikzpicture}\n"
+            "  \\GraphInit[vstyle=Normal]\n"
+            "  \\Vertex{P}\n"
+            "  \\EA(P){Q}\n"
+            "  \\SO(P){R}\n"
+            "  \\Edge(P)(Q)\n"
+            "  \\Edge(Q)(R)\n"
+            "  \\Edge(R)(P)\n"
+            "\\end{tikzpicture}")
 
     def pstricks(self):
-        return _LatexExample('pstricks', 'LaTeX example for testing display of pstricks output.\n\nTo use, first try calling \'view\' on this object -- it will not work. Now,\nmake sure that you have the most recent version of the TeX package\npstricks installed.  Run \'latex.add_to_preamble("\\usepackage{pstricks}")\'\nand try viewing it again. Call \'view\' with the option `engine=\'latex\'`\n-- the default behavior is to use lualatex, which does not work with\npstricks.  From the command line, this should pop open a nice window\nwith a picture of forces acting on a mass on a pendulum.', '\\begin{pspicture}(0,-4)(14,0)\n  \\psline{-}(0,0)(0,-4)\n  \\psline[linewidth=2pt]{-}(0,0)(1,-3)\n  \\qdisk(1,-3){3pt}\n  \\psarc{-}(0,0){0.6}{270}{292}\n  \\psline{->}(1,-3.3)(1,-4)\n  \\psline{->}(1.1,-2.7)(0.85,-1.95)\n  \\psline{-}(5,0)(5,-4)\n  \\psline[linewidth=2pt]{-}(5,0)(6,-3)\n  \\qdisk(6,-3){3pt}\n  \\psarc{-}(5,0){0.6}{270}{292}\n  \\psarc{-}(5,0){3.2}{270}{290}\n\\end{pspicture}')
+        return _LatexExample("pstricks", (
+            "An example of LaTeX drawn with the pstricks package (a pendulum and the\n"
+            "forces on its mass).\n"
+            "\n"
+            "Viewing it fails until pstricks is in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage{pstricks}\")'\n"
+            "and view it again with engine='latex' (pstricks does not work with lualatex);\n"
+            "in a LaTeX document: Sagebrush does not typeset it."),
+            "\\begin{pspicture}(0,-3)(2,0)\n"
+            "  \\psline{-}(0,0)(1,-2.5)\n"
+            "  \\qdisk(1,-2.5){3pt}\n"
+            "  \\psline{->}(1,-2.5)(1,-3)\n"
+            "\\end{pspicture}")
 
     def knot(self):
-        return _LatexExample('knot', 'LaTeX example for testing display of a knot produced by xypic.\n\nTo use, try to view this object -- it will not work.  Now try\n\'latex.add_to_preamble("\\\\usepackage[graph,knot,poly,curve]{xypic}")\',\nand try viewing again.\n\n(LaTeX code taken from the xypic manual)\n', "\\vtop{\\vbox{\\xygraph{!{0;/r1.5pc/:}\n [u] !{\\vloop<(-.005)\\khole||\\vcrossneg \\vunder- }\n [] !{\\ar @{-}@'{p-(1,0)@+}+(-1,1)}\n [ul] !{\\vcap[3]>\\khole}\n [rrr] !{\\ar @{-}@'{p-(0,1)@+}-(1,1)}\n}}}")
+        return _LatexExample("knot", (
+            "An example of LaTeX for a knot, drawn with the xy-pic package.\n"
+            "\n"
+            "Viewing it fails until xy-pic's knot features are in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage[graph,knot,poly,curve]{xypic}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\xygraph{\n"
+            "!{0;/r2pc/:}\n"
+            "[u] !{\\vover} [r] !{\\vunder} [l] !{\\vover}\n"
+            "}")
 
 
 latex_examples = LatexExamples()
