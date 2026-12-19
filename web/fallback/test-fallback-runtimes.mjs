@@ -901,7 +901,7 @@ await asyncio.Future()`, 5000);
   const namespaces = await R(`print(requireNamespace("glue", quietly=TRUE))
     missingPkg <- function(e) inherits(e, "packageNotFoundError")
     print(tryCatch(loadNamespace("glue"), error=missingPkg))
-    print(tryCatch(glue::glue("x"), error=missingPkg))
+    print(tryCatch(eval(quote(glue::glue("x")), asNamespace("stats")), error=missingPkg))
     length(find.package("glue", quiet=TRUE))`);
   check(namespaces.out === "[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] 0\n" && await requests() === "[1] 0\n",
     "R: namespace probes neither install nor fetch", namespaces);
@@ -926,6 +926,8 @@ await asyncio.Future()`, 5000);
   check(rAuto.info?.error === false && rAuto.out === note + "a2\n", "R: library downloads glue once and attaches it", rAuto);
   const repeated = await R("library(glue); print(require(glue))");
   check(repeated.out === "[1] TRUE\n" && await requests() === "[1] 2\n", "R: repeated loads fetch nothing", repeated);
+  const fromLibrary = await R('"glue"::"glue"("a{2}")');
+  check(fromLibrary.out === "a2\n" && await requests() === "[1] 2\n", "R: :: reuses a library install", fromLibrary);
   const deps = await R('library(dplyr, warn.conflicts=FALSE); summarise(mutate(data.frame(x=1:3), y=x*2), total=sum(y))');
   const notes = [...deps.out.matchAll(/^\[err\]Downloading webR package: (.+)$/gm)].map(m => m[1]);
   check(deps.info?.error === false && deps.out.endsWith("  total\n1    12\n") && notes.includes("dplyr") && notes.includes("tibble") &&
@@ -954,9 +956,75 @@ await asyncio.Future()`, 5000);
     const warning = await R("print(require(glue))");
     const reference = await R("print(base::require(glue))");
     check(failed.info?.error === true && failed.out === expectedNote + rAbsent && warning.info?.error === false &&
-      warning.out === expectedNote + reference.out && reference.out.endsWith("[1] FALSE\n") && await requests("PACKAGES") === "[1] 1\n",
+      warning.out === reference.out && reference.out.endsWith("[1] FALSE\n") && await requests("PACKAGES") === "[1] 1\n",
       "R: stock missing-package results with blocked " + block, [failed, warning]);
   }
+
+  // Stock webR 0.6.1. Exercise the primitives themselves, including a cold
+  // installed namespace. Loaders and lookups in package code stay stock.
+  await freshR();
+  const nsAbsent = pkg => "[err]Error in loadNamespace(x): there is no package called ‘" + pkg + "’\n";
+  for (const [code, out] of [
+    ['identical("stats"::"median", stats::median) && base::sum(1:3) == 6 && is.function(stats:::print.htest) && is.function(splines::bs)', "[1] TRUE\n"],
+    ["stats::print.htest(1)", "[err]Error: 'print.htest' is not an exported object from 'namespace:stats'\n"],
+    ["identical(lapply(list(1:3), function(x) stats::median(x)), list(2L))", "[1] TRUE\n"],
+    ['is.function(utils::getAnywhere("median")$objs[[1L]]) && get("::")(stats, median)(1:3) == 2 && match.fun("::")("base", "sum")(1:3) == 6', "[1] TRUE\n"],
+    ['identical(get("::", asNamespace("stats")), get("::", baseenv())) && identical(get(":::", asNamespace("stats")), get(":::", baseenv()))', "[1] TRUE\n"],
+    ['"bad-name"::f()', nsAbsent("bad-name")],
+    ['f <- function() glue::glue("x"); environment(f) <- asNamespace("stats"); f()', nsAbsent("glue")],
+    ['x <- "glue"; loadNamespace(x)', nsAbsent("glue")],
+    ['getExportedValue("glue", "glue")("x")', nsAbsent("glue")],
+    ['print(requireNamespace("glue", quietly=TRUE)); print("glue" %in% rownames(installed.packages())); system.file(package="glue")', '[1] FALSE\n[1] FALSE\n[1] ""\n'],
+  ]) {
+    const result = await R(code);
+    check(result.info?.error === out.startsWith("[err]Error") && result.out === out && await requests() === "[1] 0\n",
+      "R: stock lookup, no fetch for " + code, result);
+  }
+  const notListed = await R("sagebrushNoSuchPkg::f()");
+  check(notListed.info?.error === true && notListed.out === nsAbsent("sagebrushNoSuchPkg") &&
+    await requests("PACKAGES") === "[1] 1\n" && await requests() === "[1] 1\n", "R: :: absent from index, stock error and no binary", notListed);
+
+  const exported = await R('f <- function(x) glue::glue("a{x}"); f(2)');
+  const secondLookup = await R('glue::glue("b"); library(glue); print(require(glue, quietly=TRUE))');
+  check(exported.out === note + "a2\n" && secondLookup.out === "b\n[1] TRUE\n" && await requests() === "[1] 2\n",
+    "R: :: in a function installs once across ::, library and require", [exported, secondLookup]);
+  const internal = await R('all(unlist(lapply(1:2, function(i) is.function(crayon:::red))))');
+  check(internal.out === "[err]Downloading webR package: crayon\n[1] TRUE\n" && await requests() === "[1] 3\n",
+    "R: ::: in lapply installs once and shares the index", internal);
+  const forced = await R('utils::capture.output("digest"::"digest"(1)) |> length()');
+  check(forced.out === "[err]Downloading webR package: digest\n[1] 1\n" && await requests() === "[1] 4\n",
+    "R: package forcing a notebook argument with a quoted namespace", forced);
+  const setup = await R('knitr::opts_chunk$set(echo = TRUE); isTRUE(knitr::opts_chunk$get("echo")) && !"package:knitr" %in% search()');
+  const downloads = [...setup.out.matchAll(/^\[err\]Downloading webR package: (.+)$/gm)].map(m => m[1]);
+  check(setup.info?.error === false && setup.out.endsWith("[1] TRUE\n") && downloads.includes("knitr") &&
+    new Set(downloads).size === downloads.length && await requests() === `[1] ${4 + downloads.length}\n`,
+    "R: knitr setup chunk without library, one note per download", setup);
+
+  for (const block of ["PACKAGES", ".tgz"]) {
+    await freshR(block);
+    const first = await R('glue::glue("x")');
+    const second = await R(`missingPkg <- function(e)
+      identical(class(e), c("packageNotFoundError", "error", "condition")) &&
+      identical(conditionCall(e), quote(loadNamespace(x))) &&
+      identical(conditionMessage(e), "there is no package called ‘glue’")
+      print(tryCatch(glue::glue("x"), error=missingPkg))
+      print(tryCatch(glue:::glue("x"), error=missingPkg))
+      print(tryCatch(library(glue), error=function(e) inherits(e, "packageNotFoundError")))`);
+    check(first.info?.error === true && first.out === (block === ".tgz" ? note : "") + nsAbsent("glue") &&
+      second.out === "[1] TRUE\n[1] TRUE\n[1] TRUE\n" && await requests() === (block === ".tgz" ? "[1] 2\n" : "[1] 1\n"),
+      "R: :: stock condition and no retry across loaders with blocked " + block, [first, second]);
+  }
+  const dependency = await R("knitr::opts_chunk$set(echo = TRUE)");
+  const retry = await R("evaluate::evaluate('1')");
+  check(dependency.out === "[err]Downloading webR package: evaluate\n" + nsAbsent("knitr") && retry.out === nsAbsent("evaluate") &&
+    await requests() === "[1] 3\n", "R: failed dependency is not downloaded again by ::", [dependency, retry]);
+
+  await freshR(".tgz");
+  const directFailure = await R("evaluate:::evaluate('1')");
+  const asDependency = await R("knitr::opts_chunk$set(echo = TRUE)");
+  check(directFailure.out === "[err]Downloading webR package: evaluate\n" + nsAbsent("evaluate") &&
+    asDependency.out === nsAbsent("knitr") && await requests() === "[1] 2\n",
+    "R: failed ::: download is not retried as a dependency", [directFailure, asDependency]);
 
   // Fresh R sessions over the persisted workspace. Don't let a previous installation
   // or a loaded namespace satisfy a later check.
