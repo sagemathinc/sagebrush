@@ -1203,5 +1203,27 @@
     "evidence": [
       49209198350
     ]
+  },
+  {
+    "suite": "node",
+    "name": "finite field cat:= with 7 saved copies at 96 MiB completes or refuses in words",
+    "file": "dist/test/magma.test.js",
+    "issue": 16553,
+    "since": "2026-12-18",
+    "expires": "2026-12-25",
+    "evidence": [
+      50393090965
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words",
+    "file": "dist/test/magma.test.js",
+    "issue": 16553,
+    "since": "2026-12-18",
+    "expires": "2026-12-25",
+    "evidence": [
+      50393230742
+    ]
   }
 ]
