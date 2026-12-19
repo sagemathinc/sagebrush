@@ -93,3 +93,45 @@ r = pickle.loads(pickle.dumps(w))
 print([type(x).__name__ for x in r], [(x.theta1, x.theta2) for x in r])`]);
   assert.equal(out, "loaded False\n_PieWedge True True\n['_PieWedge', '_PieWedge'] [(0.0, 144.0), (144.0, 360.0)]\n");
 });
+
+test("#17038: a pie's axis labels are drawn (its frame and ticks off), hidden by set_axis_off and drawn again by set_axis_on or axis('on'), as matplotlib 3.11.1's", () => {
+  // (matplotlib draws the labels as glyph paths; here each label is a <text> element: drawn or not, per state)
+  assert.equal(run(["-c", [
+    "import io, re",
+    "import matplotlib.pyplot as plt",
+    "def state(label, steps):",
+    "    fig, ax = plt.subplots(); ax.pie([1, 2]); ax.set_xlabel('XLABEL'); ax.set_ylabel('YLAB')",
+    "    for st in steps: st(ax)",
+    "    buf = io.StringIO(); fig.savefig(buf, format='svg'); t = buf.getvalue()",
+    "    print(label, bool(re.search(r'>XLABEL<', t)), bool(re.search(r'>YLAB<', t)), ax.axison)",
+    "    plt.close('all')",
+    "state('pie', [])",
+    "state('off', [lambda a: a.set_axis_off()])",
+    "state('off-on', [lambda a: a.set_axis_off(), lambda a: a.set_axis_on()])",
+    "state('axis-off-on', [lambda a: a.axis('off'), lambda a: a.axis('on')])",
+  ].join("\n")]), "pie True True True\noff False False False\noff-on True True True\naxis-off-on True True True\n");
+});
+
+test("#17038 Codex round 1: a pie's labels fit on the canvas (room for them with no ticks), and a label set visible=False or alpha=0 isn't drawn, as matplotlib 3.11.1's", () => {
+  // (each label's <text> anchor inside the canvas, its glyphs too: x within [8, W - 8], y within [12, H]; a hidden
+  // label not drawn at all, before or after set_axis_off / set_axis_on)
+  assert.equal(run(["-c", [
+    "import io, re",
+    "import matplotlib.pyplot as plt",
+    "def show(label, figsize=None, setup=None, steps=()):",
+    "    fig, ax = plt.subplots(figsize=figsize) if figsize else plt.subplots()",
+    "    ax.pie([1, 2]); setup(ax)",
+    "    for st in steps: st(ax)",
+    "    buf = io.StringIO(); fig.savefig(buf, format='svg'); t = buf.getvalue()",
+    "    W, H = [float(v) for v in re.search(r'width=\"([0-9.]+)[a-z]*\" height=\"([0-9.]+)', t).groups()]",
+    "    labs = [(s, 8 <= float(x) <= W - 8 and 12 <= float(y) <= H) for x, y, s in re.findall(r'<text x=\"([-0-9.]+)\" y=\"([-0-9.]+)\"[^>]*>([^<]*)<', t) if s in ('x', 'XLABEL', 'YLAB', 'YNAME')]",
+    "    print(label, labs); plt.close('all')",
+    "show('x', setup=lambda a: a.set_xlabel('x'))",
+    "show('x-on', setup=lambda a: a.set_xlabel('x'), steps=[lambda a: a.set_axis_off(), lambda a: a.set_axis_on()])",
+    "show('4x6', figsize=(4, 6), setup=lambda a: (a.set_xlabel('XLABEL'), a.set_ylabel('YLAB')))",
+    "show('hidden', setup=lambda a: a.set_ylabel('YNAME', visible=False), steps=[lambda a: a.set_axis_off(), lambda a: a.set_axis_on()])",
+    "show('alpha0', setup=lambda a: a.set_ylabel('YNAME', alpha=0))",
+    "fig, ax = plt.subplots(); ax.plot([1, 2]); ax.set_xlabel('XLABEL', visible=False)",
+    "buf = io.StringIO(); fig.savefig(buf, format='svg'); print('plot-hidden', '>XLABEL<' in buf.getvalue(), ax.get_xlabel())",
+  ].join("\n")]), "x [('x', True)]\nx-on [('x', True)]\n4x6 [('XLABEL', True), ('YLAB', True)]\nhidden []\nalpha0 []\nplot-hidden False XLABEL\n");
+});

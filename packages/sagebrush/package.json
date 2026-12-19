@@ -12,6 +12,7 @@
     "dist/sagebrush.cjs",
     "native-pins.json",
     "dist/sagebrush-latex.cjs",
+    "dist/page-sidecar.bin",
     "README.md",
     "NOTICE.md",
     "LICENSE-CPython.txt",

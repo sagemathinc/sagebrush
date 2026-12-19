@@ -177,7 +177,7 @@ gives permission. Nothing else in PSAGE is covered.
 The elliptic curves of conductor below 1000 (`_cremona_small.py`) are from
 John Cremona's ecdata, https://github.com/JohnCremona/ecdata, under the
 Artistic License 2.0 (LICENSE-Artistic-2.0.txt, ecdata's LICENSE file):
-label, minimal a-invariants, rank and torsion order, unchanged.
+label, minimal a-invariants, rank, torsion order, integral x-coordinates and prime-degree isogeny graphs. The same data supplies twist tie choices through conductor 9999.
 
 ### DejaVu Sans (Bitstream Vera and Arev font licenses)
 
