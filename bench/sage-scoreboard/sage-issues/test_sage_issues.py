@@ -166,6 +166,36 @@ def test_10_sanitizing_keeps_ordinary_text():
     assert "src()" not in clean and "sage: 3\n3" in clean
 
 
+def test_11_a_relative_limits_path_works_and_keys_by_content():
+    # a fake CLI that refuses to run without its --limits file, as a real one fails to read it: a relative path
+    # must reach the child resolved (cases run in temporary directories), and be keyed by the file's content
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "limits.json"), "w").write('{"ff.work": "unlimited"}')
+        cli = os.path.join(d, "fake_cli.py")
+        open(cli, "w").write("import sys, runpy\n"
+                             "a = sys.argv[1:]\n"
+                             "assert a[0] == '--limits'\n"
+                             "open(a[1]).read()\n"
+                             "sys.argv = a[2:]\n"
+                             "runpy.run_path(a[2], run_name='__main__')\n")
+        args = ri.resolve_args(["--limits", "limits.json"], cwd=d)
+        assert os.path.isabs(args[1]) and os.path.exists(args[1])
+        assert ri.resolve_args(["--limits=limits.json"], cwd=d) == ["--limits=" + args[1]]
+        r = run_cases([case("l", [], "1+1")], [sys.executable, cli] + args, "py")["results"]
+        assert list(r.values()) == ["2"]  # not ?crash
+        # keyed by content: the same file named relatively or absolutely gives the same digest; edits change it
+        here = os.getcwd()
+        os.chdir(d)
+        try:
+            rel = ri.config_digest(["node", "cli.js"] + ri.resolve_args(["--limits", "limits.json"]))
+            ab = ri.config_digest(["node", "cli.js", "--limits", args[1]])
+            open("limits.json", "w").write('{"ff.work": 1}')
+            edited = ri.config_digest(["node", "cli.js"] + ri.resolve_args(["--limits", "limits.json"]))
+        finally:
+            os.chdir(here)
+        assert rel == ab != edited
+
+
 def test_1b_configuration_changes_the_runtime():
     with tempfile.TemporaryDirectory() as d:
         lim = os.path.join(d, "limits.json")

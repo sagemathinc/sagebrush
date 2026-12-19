@@ -16,7 +16,8 @@ How cases run:
 - Results are cached by case content and stamped with the RUNTIME they came from: for Sagebrush, a content hash of
   its build (dist/ and lib/) and of its configuration (the command line with any --limits file, and every
   SAGEBRUSH_* variable with any file it names, so a changed limit such as ff.work counts); for Sage, its version
-  and path; plus this harness's version. SAGE_ISSUES_SAGEBRUSH_ARGS adds arguments (e.g. --limits FILE). A different runtime
+  and path; plus this harness's version. SAGE_ISSUES_SAGEBRUSH_ARGS adds arguments (e.g. --limits FILE); a relative --limits path
+  (or SAGEBRUSH_LIMITS) is resolved against the caller's directory, since cases run in temporary directories. A different runtime
   discards the cache (a regression can't hide behind a cached pass). --fresh discards it explicitly.
 - Sage runs twice, the second pass in reverse order with different chunks. A case whose two results differ is
   nondeterministic (random draws, state leaks the isolation missed) and is excluded from lists and rows.
@@ -136,8 +137,31 @@ def config_digest(cmd):
     return h.hexdigest()[:20]
 
 
+def resolve_args(args, cwd=None):
+    """Arguments with every --limits path made absolute against the caller's directory: each case program runs in its
+    own temporary directory, where a relative path would name nothing (Codex #11)."""
+    cwd = cwd or os.getcwd()
+    out, it = [], iter(args)
+    for a in it:
+        if a == "--limits":
+            out += [a, os.path.abspath(os.path.join(cwd, next(it, "")))]
+        elif a.startswith("--limits="):
+            out.append("--limits=" + os.path.abspath(os.path.join(cwd, a.split("=", 1)[1])))
+        else:
+            out.append(a)
+    return out
+
+
+def resolve_env(cwd=None):
+    """SAGEBRUSH_LIMITS made absolute in this process's environment (the children inherit it)."""
+    v = os.environ.get("SAGEBRUSH_LIMITS")
+    if v and not os.path.isabs(v):
+        os.environ["SAGEBRUSH_LIMITS"] = os.path.abspath(os.path.join(cwd or os.getcwd(), v))
+
+
 def sagebrush_cmd():
-    return ["node", run.CLI, "--sage"] + os.environ.get("SAGE_ISSUES_SAGEBRUSH_ARGS", "").split()
+    resolve_env()
+    return ["node", run.CLI, "--sage"] + resolve_args(os.environ.get("SAGE_ISSUES_SAGEBRUSH_ARGS", "").split())
 
 
 def runtime_id(system, cmd=None):
