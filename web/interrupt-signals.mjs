@@ -47,7 +47,7 @@ export function runProc({ host, flags = [], src, schedule = [], guard_ms = G_MS,
     const marks = [], sends = [];
     let text = "", buf = "", done = false, exit = null;
     // (the first KeyboardInterrupt line after a press, on the harness clock: the prompt's caller endpoint, which has
-    // no marker of its own; magma H1 on #225)
+    // no marker of its own; the Magma agent's H1 on #225)
     let ki_text_t = null;
     // (in the one lifecycle registry from its spawn: killed if the harness is stopped, the correctness review CORR-168-1)
     const known = track(p.pid);
@@ -229,7 +229,7 @@ export const TRIALS = {
   },
   // S3: a second press 0.5 s after the first (1.1 s on the prompt), while the first is pending (a regex that doesn't poll): escalation, 130.
   // Two independent verdicts on every judged path, CLI and prompt: escalation, as before, and first_stop, press 1
-  // against the Stop bound (the correctness review/magma/the hardening review #225 R3).  The missed first deadline is proven from the ACTUAL
+  // against the Stop bound (the correctness review, the Magma agent and the hardening review, #225 R3).  The missed first deadline is proven from the ACTUAL
   // sends, never the schedule: both presses sent at valid times more than 250 ms apart, with no endpoint for press 1
   // (the CLI's exit, the prompt's KeyboardInterrupt line) before press 2 went.  Missing, malformed or coalesced
   // sends are malformed evidence (INVALID, both verdicts INVALID), never the pinned "first Stop not honoured".  Press 1
