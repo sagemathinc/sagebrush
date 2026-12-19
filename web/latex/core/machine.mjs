@@ -666,7 +666,7 @@ export class Machine {
     this.finishUnit(this.checkpoints.length);
     const ck = {
       A: this.A, C: this.C,
-      groups: this.groups.map((g) => ({ kind: g.kind, env: g.env, saved: new Map(g.saved), after: g.after.slice() })),
+      groups: this.groups.map((g) => ({ kind: g.kind, env: g.env, bl: g.bl, saved: new Map(g.saved), after: g.after.slice() })),
       // complete reader state (§7.2): an outer file may be mid-line (e.g. after "\input{x}"); keep its line state
       readers: this.stack.filter((f) => f.kind === "file").map((f) => ({ path: f.path, pos: f.pos, lineStart: f.lineStart ?? f.pos, li: f.li, st: f.st, partial: !this.atLineStart(f), endinput: !!f.endinput })),
       mainPos: this.mainPos(), docLevel: this.docLevel, inBody: this.inBody,
@@ -688,7 +688,7 @@ export class Machine {
   restore(ck, files, delta = 0) {
     this.files = files;
     this.A = ck.A; this.C = ck.C;
-    this.groups = ck.groups.map((g) => ({ kind: g.kind, env: g.env, saved: new Map(g.saved), after: g.after.slice() }));
+    this.groups = ck.groups.map((g) => ({ kind: g.kind, env: g.env, bl: g.bl, saved: new Map(g.saved), after: g.after.slice() }));
     this.stack = [];
     for (const r of ck.readers) {
       const text = files.get(r.path);

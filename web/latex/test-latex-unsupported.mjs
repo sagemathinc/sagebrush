@@ -163,5 +163,32 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     "each mark on its name, in an option'd, spaced list, and on the command", pl);
 }
 
+// ---- an environment ended by another's \end, or never ended (#19368): LaTeX stops ("\begin{itemize} on input line 3
+//      ended by \end{itemise}"), so check says so, at the \end, with the \begin's line; a matched one, a user
+//      environment wrapping another, and one begun in a brace group say nothing
+{
+  const said = (body, pre = "") => {
+    const text = doc(pre, body), r = new Engine({}).update(text, {});
+    const res = checkResult("e.tex", text, { outcome: "ok", beamer: false, problems: classify(r.problems, NAMES), frames: [], sage: [] }, []);
+    return res.problems.map((p) => [p.line, p.severity, p.message]);
+  };
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const a = said("\\begin{itemize}\n\\item a\n\\end{itemise}");
+  check(eq(a, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{itemise}: LaTeX stops here (\\end{itemize} expected)"]]), "\\end{itemise} for \\begin{itemize}: an error at the \\end", a);
+  const b = said("\\begin{itemize}\n\\item a\n\\end{enumerate}");
+  check(eq(b, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{enumerate}: LaTeX stops here (\\end{itemize} expected)"]]), "\\end{enumerate} for \\begin{itemize}: an error", b);
+  const c = said("\\begin{itemize}\n\\item a");
+  check(eq(c, [[5, "error", "\\begin{itemize} on line 3 ended by \\end{document}: LaTeX stops here (a missing \\end{itemize})"]]), "\\begin{itemize} never ended: an error at \\end{document}", c);
+  const ok = said("\\begin{itemize}\n\\item a\n\\begin{enumerate}\\item b\\end{enumerate}\n\\end{itemize}\n\\begin{center}x\\end{center}");
+  check(eq(ok, []), "matched environments, nested: nothing said", ok);
+  const user = said("\\begin{foo}\\item a\\end{foo}", "\\newenvironment{foo}{\\begin{itemize}}{\\end{itemize}}\n");
+  check(eq(user, []), "a user environment whose end code ends the one its begin code began: nothing said", user);
+  const brace = said("{\\begin{itemize}\\item a}\n\\end{itemize}");
+  check(eq(brace, []), "begun in a brace group (beamer's \\only<1>{\\begin{x}}): not compared", brace);
+  // (a theme's verbatim command the preview doesn't know, its argument read as code: from there on, not compared)
+  const verb = said("\\begin{itemize}\n\\item \\myverb{\\begin{center}}\n\\end{itemize}");
+  check(eq(verb.filter((p) => /ended by/.test(p[2])), []), "an \\begin in an unknown command's braces: not compared after it", verb);
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

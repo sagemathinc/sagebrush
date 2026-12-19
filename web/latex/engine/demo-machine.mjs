@@ -191,7 +191,15 @@ export class Machine extends CoreMachine {
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
-  endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
+  // (an environment's group closed by a brace, or a brace group by an \end: the preview's groups no longer follow
+  //  LaTeX's (a verbatim argument it reads as code, \jverb{\begin{frame}}; beamer's \only<1>{\begin{x}}), so from here
+  //  on an \end is not compared with the open environment (#19368): kept in the state, so a checkpoint carries it)
+  endGroup(kind) {
+    if (kind === "brace") this.mark({ k: "c" });
+    const g = this.groups[this.groups.length - 1];
+    if (g && g.kind !== kind && (kind === "env" || g.kind === "env") && !this.getS("sb:envoff")) this.setS("sb:envoff", 1, true);
+    super.endGroup(kind);
+  }
   finishUnit(nextIndex) {
     super.finishUnit(nextIndex);
     this.units[this.units.length - 1].ev = this.ev;
@@ -436,6 +444,8 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (where it began, for an \end that doesn't match it: the main file's line, read now; in an \input file, none)
+      if (env !== "document") { let f; for (let i = this.stack.length - 1; i >= 0 && !f; i--) if (this.stack[i].kind === "file") f = this.stack[i]; const g = this.groups[this.groups.length - 1]; if (g?.env === env && f?.path === this.mainPath) g.bl = f.line === null ? f.pos : f.lineStart ?? 0; }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -456,6 +466,13 @@ export class Machine extends CoreMachine {
       const env = this.readArgString();
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
+      // (an \end that isn't the open environment's, or \end{document} with one still open: LaTeX stops with
+      //  "\begin{itemize} on input line 3 ended by \end{itemise}", so check says it (#19368). Only an environment's own
+      //  group on top is compared, as LaTeX compares \@currenvir; a user environment's \end runs its end code first, so
+      //  that one is not compared here)
+      const open = (g) => g?.kind === "env" && g.env !== "document" && !this.getS("sb:envoff");
+      if (env === "document") { for (let i = this.groups.length - 1; i >= 0 && open(this.groups[i]); i--) this.mark({ k: "err", code: "envend", name: this.groups[i].env, text: env, bl: this.groups[i].bl }); }
+      else if (this.getS("m:end" + env) === undefined) { const g = this.groups[this.groups.length - 1]; if (open(g) && g.env !== env) this.mark({ k: "err", code: "envend", name: g.env, text: env, bl: g.bl }); }
       this.pushArg(env);
       coreEnd.call(this, t);
     });

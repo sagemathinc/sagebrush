@@ -212,7 +212,7 @@ export function buildTree(events, items = []) {
       case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name }); break;
-      case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text }); break;
+      case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text, bl: e.bl }); break;
       default: break;
     }
     if (fp !== undefined && at.kids.length > before) { at.kids[before].fp = fp; fp = undefined; }
@@ -858,6 +858,8 @@ class Renderer {
             else flow.html('<span class="unk errchip" title="\\input or \\include: the file is not in the preview">[input: ' + esc(n.name) + ": " + esc(n.text || "not found") + "]</span>", ctx.st);
             break;
           }
+          // (an environment ended by another's \end, or by \end{document}: said where the \end is, with its \begin's line)
+          if (n.code === "envend") { if (this.problems.length - (this.nMathCmd || 0) < 500) this.problems.push({ kind: "envend", name: String(n.name), end: String(n.text), ...(typeof n.bl === "number" ? { bl: n.bl } : {}), ...this.where() }); break; }
           // (a \documentclass whose class is neither TeX Live's nor a file beside the .tex: said, in the preamble too)
           if (n.code === "class") { if (this.problems.length < 500) this.problems.push({ kind: "class", name: String(n.name), ...this.where(), why: String(n.text || "") }); break; }
           // (a half-typed argument: what was read, then a note; LaTeX would say "Paragraph ended before \x was complete")
