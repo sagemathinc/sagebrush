@@ -681,7 +681,7 @@ class Session:
         target = self.attached_function(name)
         if target is not None:
             return self._invoke(target, called, konts)
-        if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
+        if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch", "match.arg", "match.call"):
             return self._closure_special(name, call, konts)
         if syntax:
             # (no user function of this name: base's, the syntax _enter evaluates)
@@ -840,6 +840,10 @@ class Session:
                 raise RError("'Recall' called from outside a closure", call)
             frame = self.frame
             return self._enter_closure(frame.closure, frame.call, konts, recall=call)
+        if name == "match.arg":
+            return self._resume(Callback(self._match_arg(call)), None, konts)
+        if name == "match.call":
+            return self._resume(Callback(self._match_call(call)), None, konts)
         if name == "on.exit":
             if isinstance(self.frame, EnvFrame):
                 # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
@@ -881,6 +885,91 @@ class Session:
             exits.insert(len(exits) if after else 0, expr)
         self.visible = False
         return NULL
+
+    def _match_arg(self, call):
+        """match.arg(arg, choices, several.ok = FALSE), fitted to R 4.5.3: without choices, arg names a formal of the
+        function it is called in, whose default is the choices.  NULL is the first choice, and so is arg identical
+        to the choices (all of them with several.ok); else each element matches a choice exactly or by a unique
+        prefix."""
+        from .args import Closure, match
+        plan = match(call, Closure("arg", "choices", "several.ok"), "match.arg")
+        args = {name: value for (_, value), name in zip(call.args, plan)}
+        if "arg" not in args:
+            raise NotSupported("match.arg() without arg")
+        if "choices" in args:
+            choices = yield args["choices"]
+        else:
+            frame = self.frame
+            formal = args["arg"]
+            if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym):
+                raise NotSupported("match.arg() without choices outside a function's own formal")
+            defaults = dict(frame.closure.definition.args[0][1].items)
+            default = defaults.get(formal.name, MISSING)
+            if default is MISSING:
+                raise NotSupported("match.arg() of a formal without a default")
+            choices = yield default
+        several = False
+        if "several.ok" in args:
+            several = _condition((yield args["several.ok"]), call)
+        v = yield args["arg"]
+        strings = isinstance(choices, RVector) and choices.type == "character"
+        opts = choices.data if strings else ()
+
+        def fail(message):
+            err = RError(message, call)
+            err.frames = ["match.arg"]
+            return err
+        if v is NULL and strings:
+            return RVector("character", opts[:1])
+        if v is not NULL and not (isinstance(v, RVector) and v.type == "character"):
+            # (checked before the choices: f <- function(m = 1:3) match.arg(m); f() is this error, R 4.5.3)
+            raise fail("'arg' must be NULL or a character vector")
+        if not strings:
+            raise NotSupported("match.arg() with choices that aren't strings")
+        if list(v.data) == list(opts) and not v.attrs and not choices.attrs:
+            return RVector("character", list(opts) if several else opts[:1])
+        if not several and len(v.data) != 1:
+            raise fail("'arg' must be of length 1")
+        if several and not v.data:
+            raise fail("'arg' must be of length >= 1")
+        hits = []
+        for s in v.data:
+            if s is None or s == "":
+                continue
+            if s in opts:
+                hits.append(s)
+                continue
+            pre = [c for c in opts if c is not None and c.startswith(s)]
+            if len(pre) == 1:
+                hits.append(pre[0])
+        if not hits:
+            left, right = ("\u201c", "\u201d") if self.options["useFancyQuotes"] else ('"', '"')
+            raise fail("'arg' should be one of " + ", ".join(left + c + right for c in opts))
+        return RVector("character", hits)
+
+    def _match_call(self, call):
+        """match.call() in a function: its call as written, each argument named by the formal it matched, in the
+        formals' order, with the ... arguments in place (R 4.5.3: h(y = 3, 1) is h(x = 1, y = 3))."""
+        from .args import match
+        if call.args:
+            raise NotSupported("match.call() with arguments")
+        frame = self.frame
+        if frame is None or isinstance(frame, EnvFrame):
+            raise NotSupported("match.call() outside a function")
+        written = frame.call
+        actuals = [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in written.args]
+        if any(isinstance(a, Sym) and a.name == "..." for _, a in actuals) or frame.via_recall:
+            raise NotSupported("match.call() of a call forwarding ...")
+        plan = match(Lang(written.fn, actuals), frame.closure.signature, None, multiline=True)
+        formals = [name for name, _ in frame.closure.definition.args[0][1].items]
+        out = []
+        for f in formals:
+            if f == "...":
+                out.extend((tag, a) for (tag, a), p in zip(actuals, plan) if p is None)
+            else:
+                out.extend((f, a) for (_, a), p in zip(actuals, plan) if p == f)
+        return Lang(written.fn, out)
+        yield
 
     def _on_exit_flag(self, value, label, call):
         try:
