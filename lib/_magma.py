@@ -971,8 +971,11 @@ class MSet:
         for x in it:
             self.add(x)
 
+    def _item_key(self, x):
+        return _key(x)
+
     def add(self, x):
-        k = _key(x)
+        k = self._item_key(x)
         if self.kind == "multi":
             if k in self.keys:
                 self.keys[k][1] += 1
@@ -985,16 +988,16 @@ class MSet:
             self.items.append(x)
 
     def remove(self, x):
-        k = _key(x)
+        k = self._item_key(x)
         if k in self.keys:
             if self.kind == "multi" and self.keys[k][1] > 1:
                 self.keys[k][1] -= 1
                 return
             del self.keys[k]
-            self.items = [y for y in self.items if _key(y) != k]
+            self.items = [y for y in self.items if self._item_key(y) != k]
 
     def __contains__(self, x):
-        return _key(x) in self.keys
+        return self._item_key(x) in self.keys
 
     def __len__(self):
         if self.kind == "multi":
@@ -1005,7 +1008,7 @@ class MSet:
         if self.kind == "multi":
             self._check_order()  # (a multiset hands out its items in order too, the correctness review CORR-7E2-2)
             for x in self.items:
-                for _ in range(self.keys[_key(x)][1]):
+                for _ in range(self.keys[self._item_key(x)][1]):
                     yield x
             return
         yield from self.ordered()
@@ -3619,22 +3622,26 @@ def _normalize_map_graph(graph, pairs, where):
 def _map_graph_target(target, codomain, where):
     # A collection still requires membership. Store the value in its
     # universe when known (e.g. 10 in { GF(7) | 3 } represents 3).
-    space = codomain
     if isinstance(codomain, (MSet, MSeq)):
         target = _map_argument(target, codomain, "codomain", where)
-        space = _fixed_universe(codomain)
-        if space is None:
-            w = _universe(codomain)
-            if w and w[0] == "elt" and _is_ff(w[1]):
-                space = _ffwrap(w[1].parent())
-            else:
-                return target
+        return _lift(where, codomain, target)
+    space = _ZZ if isinstance(codomain, MRange) else codomain
     # A structure can take more by coercion than by membership. Matrix
     # spaces use the same scalar and entry conversions as a rule.
     if _is_ring(space) or hasattr(space, "_magma_coerce"):
+        # Explicit ! can lift a prime-field element to Z, but graph
+        # targets have no implicit lift from finite fields to Z or Q.
+        if isinstance(target, (bool, str)) or ((space is _ZZ or space is _QQ) and _is_ff(target)):
+            raise MagmaError("Illegal coercion")
         if isinstance(target, (MSeq, MRange)):
             _admit_poly_ranges(target)
-        return _MCoercionMap._into(space, target)
+        target = _MCoercionMap._into(space, target)
+        if isinstance(codomain, MRange):
+            # Check the progression without walking it or taking its length.
+            index, rem = divmod(target - codomain.a, codomain.c)
+            if rem or not 0 <= index < codomain.size():
+                raise MagmaError("not an element")
+        return target
     return _map_result(target, space, where)
 
 
@@ -3655,8 +3662,10 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
             raise MagmaError(bad_pair, where)
         try:
             target = _map_graph_target(target, codomain, where)
-        except MagmaError as e:
-            if "not supported yet" in str(e) or hasattr(e, "need_bytes"):
+        except MemoryError:
+            raise
+        except Exception as e:
+            if hasattr(e, "need_bytes") or (isinstance(e, MagmaError) and "not supported yet" in str(e)):
                 raise
             raise MagmaError(bad_pair, where)
         graph[index] = (source, target)
@@ -3827,6 +3836,17 @@ def Inverse(f):
     raise MagmaError("Bad argument types", "'Inverse'")
 
 
+class _MGraphImage(MSet):
+    # Graph targets already share a parent. Key them by their coerced
+    # entries without enabling arbitrary sets of these values.
+    def _item_key(self, x):
+        if isinstance(x, _MFFMat):
+            return ("ffmat", x.F, x.ncols(), tuple(tuple(row) for row in x.M._rows))
+        if isinstance(x, _MFFPoly):
+            return ("ffpoly", x.R, tuple(x.p._c))
+        return _key(x)
+
+
 def Image(f):
     """The stored graph targets as a derived set; other map forms refuse.
 
@@ -3834,7 +3854,10 @@ def Image(f):
     codomain's universe. The derived set infers from the stored targets.
     """
     if isinstance(f, MMap) and f.graph is not None:
-        return _set([b for _, b in f.graph], derived=True)
+        targets = [b for _, b in f.graph]
+        if targets and isinstance(targets[0], (_MFFMat, _MFFPoly)):
+            return _MGraphImage(targets, universe=Parent(targets[0]))
+        return _set(targets, derived=True)
     raise MagmaError("Image of this map is not supported yet", "'Image'")
 
 

@@ -74,6 +74,45 @@ test("graph maps coerce targets into the codomain at construction", () => {
     "{ 3 }\n");
 });
 
+test("graph images count distinct matrix and polynomial targets over a finite field", () => {
+  const { spawnSync } = require("node:child_process");
+  const input = [
+    "M := Parent(Matrix(GF(7),2,2,[1,0,0,1])); g := map<{1} -> M | 1 -> 3>; #Image(g);",
+    "P<x> := PolynomialRing(GF(7)); g := map<{1} -> P | 1 -> 3>; #Image(g); g(1); Parent(g(1)) eq P;",
+    "g := map<{1,2,3} -> M | 1 -> 3, 2 -> 10, 3 -> 4>; #Image(g);",
+    "g := map<{1,2,3} -> P | 1 -> 3, 2 -> 10, 3 -> 4>; #Image(g);",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "1\n1\n3\ntrue\n2\n2\n");
+});
+
+test("graph targets reject invalid coercions and use the collection universe", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5 continues the session after each constructor error.
+  const boolean = "K<a> := QuadraticField(5); h := map<{1} -> K | 1 -> true>;";
+  const string = 'h := map<{1} -> K | 1 -> "3">;';
+  const fraction = 'h := map<{1} -> K | 1 -> "1/0">;';
+  const nested = 'h := map<{1} -> K | 1 -> ["1/0"]>;';
+  const rational = "r := map<{1} -> Rationals() | 1 -> GF(5)!2>;";
+  const integer = "z := map<{1} -> Integers() | 1 -> GF(5)!2>;";
+  const input = [
+    boolean, string, fraction, nested,
+    "h := map<{1} -> K | 1 -> 3>; Parent(h(1)) eq K;",
+    rational, integer,
+    "g := map<{1} -> {K!2} | 1 -> 2>; Type(g(1)); IsUnit(g(1));",
+    "g := map<{1} -> [1..3] | 1 -> Rationals()!2>; Type(g(1));",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const badPair = "Runtime error in map< ... >: argument 1 does not yield a pair or a set or \nsequence of pairs in the map's graph\n\n";
+  const rejected = (line: string) => "\n>> " + line + "\n           ^\n" + badPair;
+  assert.equal(r.stdout,
+    "\n>> " + boolean + "\n                                      ^\n" + badPair +
+    rejected(string) + rejected(fraction) + rejected(nested) + "true\n" +
+    rejected(rational) + rejected(integer) + "FldQuadElt\ntrue\nRngIntElt\n");
+});
+
 test("a range rule and its inverse reject structures without taking the range length", () => {
   const { spawnSync } = require("node:child_process");
   const calls = [
