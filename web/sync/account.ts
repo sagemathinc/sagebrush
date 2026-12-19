@@ -1083,7 +1083,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    */
   async redeem(a: { nonce: string; doc: string; account: string; session: string }): Promise<Result<{ socket: string; device: string; session_expires: number }>> {
     const r = this.redeemNow(a);
-    // (the test seam: an answer held after the redemption commits, for astra's revoke race)
+    // (the test seam: an answer held after the redemption commits, for the correctness review's revoke race)
     if (this.redeemGate) {
       const g = this.redeemGate;
       this.redeemGate = null;
@@ -1840,7 +1840,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return attempt(() => this.ctx.storage.transactionSync(() => {
       this.admit(a.account, true);
       // (the binding again, in the transaction that answers or allocates: the generation may have been retired and
-      // the next one turned on during the awaits above, astra's narrowed CORR-PR58-1)
+      // the next one turned on during the awaits above, the correctness review's narrowed CORR-PR58-1)
       this.bound(a.bind?.account, a.bind?.generation);
       // (and the sealed-account rule again: a key chain may have begun during the awaits; a bare address is refused
       // then, even one held meanwhile, never answered "have")
@@ -2082,7 +2082,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const mdigest = await sha256Hex(text);
     const bytes = new TextEncoder().encode(text).length;
     // (room only for a row that will be new, with every chunk held at its size: a resent manifest, a competing one, or
-    // one with missing or wrong chunks is answered without raising the claim, daybreak3's #880 finding.  The
+    // one with missing or wrong chunks is answered without raising the claim, the hardening review's #880 finding.  The
     // transaction below checks all of it again, since another call may interleave at room's awaits)
     const plan = attempt(() => {
       this.ensureFiles();
@@ -2126,14 +2126,14 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * The one verify call an account may have running (§4.1 step 5, §6), kept durably in meta so a restart doesn't free
    * it: its file, a random attempt id, and when it ends.  Only the call holding the attempt id may record its work or
    * free the slot (verifyEnd compares it first), and a call past its end records nothing; the Worker stops streaming
-   * by then too (astra's #880 SEC 1).
+   * by then too (the correctness review's #880 SEC 1).
    */
   private slot(): { sha256: string; attempt: string; until: number; hold: number } | null {
     const v = this.get("verify_slot");
     return v ? (JSON.parse(v) as { sha256: string; attempt: string; until: number; hold: number }) : null;
   }
   /**
-   * How long past its recording deadline a slot stays owned if its call never frees it (astra's b012addb note): an R2
+   * How long past its recording deadline a slot stays owned if its call never frees it (the correctness review's b012addb note): an R2
    * get can't be aborted, so the Worker frees the slot itself (verifyEnd, or verifyRelease) only once its last R2
    * operation has settled.  A Worker that died holds no R2 operation, and its slot is admitted again after this.
    */
@@ -2143,7 +2143,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private verifyMs(): number {
     return testMode(this.env) ? (this.testVerifyMs || 5000) : 120_000;
   }
-  /** Each chunk's current holding key, in one statement (daybreak4's #880 PERF 1). */
+  /** Each chunk's current holding key, in one statement (the hardening review's #880 PERF 1). */
   private keysNow(chunks: string[]): Map<string, string> {
     const out = new Map<string, string>();
     for (const r of this.sql.exec("SELECT sha256, key FROM holdings WHERE sha256 IN (SELECT value FROM json_each(?))", JSON.stringify([...new Set(chunks)])).toArray() as Row[]) out.set(String(r.sha256), String(r.key));
@@ -2170,18 +2170,18 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const now = Date.now();
       const held = this.slot();
       // (retry when the running call's deadline passes; past it, the slot frees once that call's last R2 get settles, so
-      // ask again in a second, never later than the hold: grader's #880 R13)
+      // ask again in a second, never later than the hold: the test review's #880 R13)
       if (held && held.hold > now) throw new SyncError("rate", "another verification is running", { limit: "verify_at_once", max: 1, retry_after: Math.max(1, held.until > now ? held.until - now : Math.min(held.hold - now, 1000)) });
       const m = JSON.parse(String(r.manifest)) as Manifest;
       let keys = JSON.parse(String(r.keys)) as string[];
       let position = Number(r.position), vinc = String(r.vinc), shaState = r.sha_state === null ? null : (JSON.parse(String(r.sha_state)) as ShaState);
       let to = Math.min(m.chunks.length, position + TIERED.verifyChunks);
       // (the keys about to be streamed, and on the last step all of them, each step one statement: so the whole
-      // verification checks O(chunks) keys, daybreak4's #880 PERF 1)
+      // verification checks O(chunks) keys, the hardening review's #880 PERF 1)
       const span = to === m.chunks.length ? [0, to] : [position, to];
       const now_ = this.keysNow(m.chunks.slice(span[0], span[1]).map((c) => c[0]));
       if (m.chunks.slice(span[0], span[1]).some(([c], j) => now_.get(c) !== keys[span[0] + j])) {
-        // (a rekey: discard the partial hash and start again with every key captured afresh, astra's c085569f note)
+        // (a rekey: discard the partial hash and start again with every key captured afresh, the correctness review's c085569f note)
         const all = this.keysNow(m.chunks.map((c) => c[0]));
         keys = m.chunks.map(([c]) => all.get(c) ?? "");
         if (keys.some((k) => !k)) throw new SyncError("missing", "a chunk of this file is no longer held");
@@ -2286,7 +2286,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private retireExpired(now: number): boolean {
     if (!tieredOn(this.env) || !this.hasFiles()) return false;
     const rows = this.sql.exec("SELECT sha256 FROM files WHERE refs <= 0 AND state <> 'live' AND hold_until < ? LIMIT ?", now, TIERED.retirePage).toArray() as Row[];
-    // (tests only: an op that takes a reference between the select and the retirement, grader's #880 A18)
+    // (tests only: an op that takes a reference between the select and the retirement, the test review's #880 A18)
     if (testMode(this.env) && this.testBetween && rows.some((r) => r.sha256 === this.testBetween)) {
       this.sql.exec("UPDATE files SET refs = refs + 1, state = 'live' WHERE sha256 = ?", this.testBetween);
       this.testBetween = "";
@@ -2312,7 +2312,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.slotHoldMs !== undefined) this.testSlotHold = a.slotHoldMs;
     if (a.endLease && this.exists()) this.sql.exec("DELETE FROM meta WHERE k = 'verify_slot'");
     if (a.between !== undefined) this.testBetween = a.between;
-    // (a live row whose entries are all gone, as the reducer will leave one: grader's #880 A19)
+    // (a live row whose entries are all gone, as the reducer will leave one: the test review's #880 A19)
     if (a.setRefs && this.exists() && this.hasFiles()) this.sql.exec("UPDATE files SET refs = ? WHERE sha256 = ?", a.setRefs.refs, a.setRefs.sha256);
     // (one row's hold ended now, and no other's: so the object's own alarm can't retire a row a test still needs)
     if (a.endHold && this.exists() && this.hasFiles()) this.sql.exec("UPDATE files SET hold_until = ? WHERE sha256 = ?", Date.now() - 1, a.endHold);
@@ -2808,7 +2808,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.sql.exec("CREATE INDEX IF NOT EXISTS access_log_grant ON access_log (grant_id, id)");
     // (the age sweep and the alarm's due time, by time)
     this.sql.exec("CREATE INDEX IF NOT EXISTS access_log_t ON access_log (t)");
-    // (the request buckets, kept with the grants: hard ceilings across the object's restarts, daybreak2; a row per
+    // (the request buckets, kept with the grants: hard ceilings across the object's restarts, the hardening review; a row per
     // live or listed grant and window, and one for the account)
     this.sql.exec("CREATE TABLE IF NOT EXISTS agent_rates (key TEXT PRIMARY KEY, tokens REAL NOT NULL, at INTEGER NOT NULL)");
   }
@@ -2846,9 +2846,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return t === undefined || t === null ? null : Number(t) + this.ixBounds.cursorMs + 1;
   }
   /**
-   * A request against the persisted buckets (§7; daybreak2: the rates are hard ceilings, so they are kept, not in
+   * A request against the persisted buckets (§7; the hardening review: the rates are hard ceilings, so they are kept, not in
    * memory), each `burst` at once and refilled evenly over its window.  All are read first: if one has no request
-   * left, the first such in order is answered with the ms until it has one, and nothing is written (astra S4);
+   * left, the first such in order is answered with the ms until it has one, and nothing is written (the correctness review S4);
    * otherwise one is taken from each, together.  In the caller's transaction.
    */
   private takeRates(buckets: { key: string; burst: number; windowMs: number; limit: string }[], now: number): { limit: string; retry_after: number } | null {
@@ -2900,7 +2900,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         id, agent, hash, JSON.stringify(scopes), JSON.stringify({ per_minute: AGENT.perMinute, per_hour: AGENT.perHour }), now, now + (days as number) * this.agentBounds.dayMs,
       );
       // (its expiry is when the dead grants past the newest 50 are next trimmed: the alarm is set for it now, or brought
-      // forward to it, whatever else is due; astra S5)
+      // forward to it, whatever else is due; the correctness review S5)
       this.wakeBy(now + (days as number) * this.agentBounds.dayMs + 1);
       this.trimDead(now);
       // (an account's first grant starts its index, so it is likely ready before the agent's first list)
@@ -2998,7 +2998,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (this.hasGrants()) this.sql.exec("DELETE FROM access_log WHERE id IN (SELECT id FROM access_log WHERE t < ? ORDER BY t LIMIT ?)", now - this.agentBounds.logMs, this.agentBounds.logSweep);
   }
   /** A refused request's row: at most one a minute per grant (§2), so refusals can't be made to write more.  When it
-   * was last written is kept on the grant, with the row, so the bound holds across the object's restarts (astra). */
+   * was last written is kept on the grant, with the row, so the bound holds across the object's restarts (the correctness review). */
   private logRefusal(t: number, g: Row, verb: string, result: string) {
     const last = g.refusal_logged;
     if (last !== null && last !== undefined && t - Number(last) < AGENT.refusalLogMs) return;
@@ -3118,8 +3118,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   // ---- the agents' index, the server's entries (design/sync-server.md §3; fs-sync step 1a2, behind SYNC_AGENT): the
   // shared reducer, unchanged, over SQLite (entries.ts). `meta` holds its state: ix_state building | ready | failed,
-  // ix_cursor (the last op applied), ix_reason (why it failed), ix_n_entries and ix_n_gone. Rulings: daybreak2 (LIMITS)
-  // and daybreak3 (ENGINE) on proposal r1, with astra's conditions; accepted ops always stay accepted.
+  // ix_cursor (the last op applied), ix_reason (why it failed), ix_n_entries and ix_n_gone. Rulings: the hardening review (LIMITS)
+  // and the hardening review (ENGINE) on proposal r1, with the correctness review's conditions; accepted ops always stay accepted.
 
   private ixBounds = { ...IX };
   /** after a budget stop: how many ops the next backfill step takes (the ones that fitted), in memory */
@@ -3369,7 +3369,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   /**
    * A page of `folder` (its children, or with `recursive` everything under it), by path after `cursor`: at most `page`
-   * entries, and at most `examined` rows looked at whatever is filtered out (astra's read condition), then a cursor.
+   * entries, and at most `examined` rows looked at whatever is filtered out (the correctness review's read condition), then a cursor.
    * Trash shows only what came from the grant's scope, and is left out of anything listed from outside it.
    */
   private indexList(folder: string, recursive: boolean, cursor: string | undefined, scopes: Scope[], grant: string, now: number): { entries: unknown[]; cursor: string | null } | { status: number; error: string; extra: Record<string, unknown> } {
@@ -3509,7 +3509,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
           done = await this.purgeStep();
         }
       } catch {}
-      // (a full page goes on after PURGE_PACE_MS: at most 4 steps a second an account, daybreak2's bound)
+      // (a full page goes on after PURGE_PACE_MS: at most 4 steps a second an account, the hardening review's bound)
       if (!done) this.wakeBy(Date.now() + (this.purgeAgain ? PURGE_PACE_MS : testMode(this.env) ? 200 : 30_000));
       return;
     }
@@ -3540,7 +3540,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     this.sweepCursors(now);
     // the agents' index, a bounded step of its backfill (fs-sync 1a2)
     this.indexStep();
-    // grants that expired since: the newest AGENT.deadGrants dead ones kept (daybreak2 L1), with nothing else needed
+    // grants that expired since: the newest AGENT.deadGrants dead ones kept (the hardening review L1), with nothing else needed
     if (this.hasGrants()) this.trimDead(now);
     // the outbox: R2 first, the row only once R2 has deleted it; a key that fails waits its own backoff
     const bucket = this.env.SHARE_BUCKET;
@@ -3580,7 +3580,7 @@ export function checkLimits(v: unknown): Limits {
   // last good limits, never "sync off" or zero, LIMIT-7FB-3; a plan without sync says enabled: false)
   if (!s || typeof s !== "object" || typeof s.enabled !== "boolean" || !n(s.version_bytes) || !n(s.read_bytes_per_day)) throw new Error("bad limits");
   // (an optional field that is present must be valid: a malformed one is CoCalc answering badly, which keeps the last good
-  // limits, never this server's fallback; 0 is 0, astra's #880 SEC 2)
+  // limits, never this server's fallback; 0 is 0, the correctness review's #880 SEC 2)
   if (s.verify_bytes_per_day !== undefined && !n(s.verify_bytes_per_day)) throw new Error("bad limits");
   // (a sync.storage_bytes CoCalc may still send is ignored: storage_bytes is the one budget, §6.1)
   // (how long synced data is kept read-only after a membership ends, §6.2: CoCalc's, 90 days if it says nothing)
