@@ -2,6 +2,7 @@
 // Append redistributable arXiv papers to the scoreboard and their attributions to LICENSES.md.
 //   node bench/latex/corpus-build.mjs --windows 2024-03-04:2024-03-08,2025-06-02:2025-06-05 [--per FIELD=N,...]
 //   node bench/latex/corpus-build.mjs --restore   # fetch the existing pins without changing the selection
+//   node bench/latex/corpus-build.mjs --self-test    # the main-file choice on small synthetic archives
 //   node bench/latex/corpus-build.mjs --provenance   # record each pinned paper's OAI datestamp, its license checked again
 
 import { createHash } from "node:crypto";
@@ -155,6 +156,8 @@ function files(dir, rel = "") {
     return entry.isDirectory() ? files(dir, path) : entry.isFile() ? [path] : [];
   });
 }
+const SUPPLEMENT_WORDS = new Set(["sm", "si", "supp", "suppl", "supplement", "supplementary", "supplemental", "appendix", "appendices"]);
+export const isSupplement = (f) => basename(f).replace(/\.tex$/i, "").toLowerCase().split(/[^a-z0-9]+/).some((w) => SUPPLEMENT_WORDS.has(w.replace(/\d+$/, "").replace(/^\d+/, "")));
 const classOf = (t) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(t)?.[1].trim();
 export function classify(dir, talk = false, pinned) {
   const paths = files(dir);
@@ -167,8 +170,9 @@ export function classify(dir, talk = false, pinned) {
     if (mains.length > 1) mains = mains.filter(({ f }) => /demo|example|sample|slides|presentation|talk|^main\.tex$/i.test(basename(f)));
   }
   const inputs = (t) => t.match(/\\(input|include)\b/g)?.length ?? 0;
-  // (a paper's supplementary material is never its main, whatever its length: named sm, supp..., supplement..., appendix...)
-  const supp = ({ f }) => (/^(?:sm|si|supp[a-z_-]*|supplement[a-z_-]*|appendi(?:x|ces)[a-z_-]*)\.tex$/i.test(basename(f)) ? 1 : 0);
+  // (a paper's supplementary material is never its main, whatever its length: a file whose name has the word sm, si, supp,
+  //  supplement(ary|al) or appendix/appendices in it, numbered or not; supply-chain.tex or support.tex is no supplement)
+  const supp = ({ f }) => (isSupplement(f) ? 1 : 0);
   mains.sort((a, b) => supp(a) - supp(b) || inputs(b.t) - inputs(a.t) || b.t.length - a.t.length || a.f.localeCompare(b.f));
   if (!mains.length) return null;
   const main = mains[0].f, cls = classOf(mains[0].t);
@@ -244,6 +248,31 @@ async function build() {
   const papers = corpus.docs.filter((d) => d.id.startsWith("A"));
   // (--provenance: each pinned paper without its OAI datestamp gets it from OAI's GetRecord, one polite request each; the
   //  license OAI gives must be the one pinned, or the paper is reported and left unchanged)
+  // (--self-test: the main-file choice on small synthetic archives)
+  if (process.argv.includes("--self-test")) {
+    const doc = (cls, body, extra = "") => `\\documentclass{${cls}}${extra}\n\\begin{document}\n${body}\n\\end{document}\n`;
+    const cases = [
+      ["a supplement named sm is not the main", { "main.tex": doc("revtex4-2", "Paper"), "sm.tex": doc("revtex4-2", "Supplement ".repeat(50)) }, "main.tex"],
+      ["a numbered supplement is not the main", { "main.tex": doc("biom", "Paper"), "supp1.tex": doc("article", "Supplement ".repeat(50)) }, "main.tex"],
+      ["appendix1 is a supplement", { "paper.tex": doc("article", "Paper"), "appendix1.tex": doc("article", "A ".repeat(200)) }, "paper.tex"],
+      ["appendices_2 is a supplement", { "paper.tex": doc("article", "Paper"), "appendices_2.tex": doc("article", "A ".repeat(200)) }, "paper.tex"],
+      ["Supplementary-Material-v2 is a supplement", { "main.tex": doc("article", "Paper"), "Supplementary-Material-v2.tex": doc("article", "S ".repeat(200)) }, "main.tex"],
+      ["supply-chain is a paper, online-appendix a supplement", { "supply-chain.tex": doc("amsart", "Supply chain models ".repeat(20)), "online-appendix.tex": doc("article", "Appendix") }, "supply-chain.tex"],
+      ["support.tex is no supplement", { "support.tex": doc("article", "Support vector machines ".repeat(20)), "notes.tex": doc("article", "n") }, "support.tex"],
+    ];
+    let bad = 0;
+    for (const [name, files, want] of cases) {
+      const dir = mkdtempSync(join(CACHE, "..", "selftest-"));
+      try {
+        for (const [f, t] of Object.entries(files)) writeFileSync(join(dir, f), t);
+        const got = classify(dir)?.main;
+        if (got !== want) { bad++; console.error("FAIL", name, "got", got); }
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    }
+    console.log(bad ? `${bad} of ${cases.length} failed` : `ok: the main-file choice, ${cases.length} checks`);
+    process.exitCode = bad ? 1 : 0;
+    return;
+  }
   if (process.argv.includes("--provenance")) {
     let added = 0;
     const bad = [];
