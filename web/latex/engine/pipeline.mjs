@@ -119,7 +119,7 @@ export class Engine {
     if (inputs !== undefined) {
       // (the host's version of what it read changes whenever any of it does; without one, the files' fingerprints)
       const key = !inputs ? "" : inputs.version !== undefined ? "v" + inputs.version : JSON.stringify([...inputs.files].map(([k, v]) => [k, v.length, hash32(v)]));
-      if (key !== this.inputsKey) { this.inputsKey = key; cold = true; this.noLocalSty = null; }
+      if (key !== this.inputsKey) { this.inputsKey = key; cold = true; }
       this.inputs = inputs;
     }
     const t0 = now();
@@ -127,25 +127,33 @@ export class Engine {
     setInputResolver(this.inputs ? this.inputs.resolve : null, this.inputs?.jobname ?? null);
     const files = new Map([["main.tex", text], ...(this.inputs ? [...this.inputs.files].filter(([k]) => k !== "main.tex") : [])]);
     let res, mode, inc = null;
-    setLocalSty(!this.noLocalSty);
+    // (the document's own packages are always tried first; a run that fell back to leaving them out is decided afresh at
+    //  the next update, from the start (the edit may have removed the package, or made another fail))
+    setLocalSty(true);
+    if (this.fellBack) cold = true;
+    this.fellBack = null;
     const edit = this.prev && this.text !== null ? diffEdit(this.text, text) : null;
     if (!cold && this.prev && this.prev.outcome === "ok" && edit) {
       inc = incremental(this.prev, edit); res = inc.res; mode = inc.stats.mode;
     } else if (!cold && this.prev && this.text === text) { res = this.prev; mode = "unchanged"; }
-    else {
-      res = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }); mode = "cold";
-      // (the document's own packages took the expansion past a bound (a style's size commands in a loop, a ruler's
-      //  counters): the document again without them, as before they were read, each said; kept while the inputs are)
-      const read = localStyRead();
-      // (or they swallowed the rest of it: \begin{document} never reached, so the page would show the package's own text)
-      const hasDoc = (r) => r.units.some((u) => u.ev && u.ev.some((e) => typeof e === "object" && e && e.k === "doc"));
-      const bound = res.outcome !== "ok" && /^E-BOUND/.test(String(res.outcome));
-      if ((bound || !hasDoc(res)) && !this.noLocalSty && read.length) {
-        setLocalSty(false);
-        const again = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 });
-        if (again.outcome === "ok" && (bound || hasDoc(again))) { this.noLocalSty = { names: read, why: bound ? String(res.outcome) : "the document's \\begin{document} was never reached after it" }; res = again; }
-        else setLocalSty(true);
-      }
+    else { res = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }); mode = "cold"; }
+    // (the packages of its own the document has read: a cold run's, plus those an incremental run read again)
+    this.styRead = mode === "cold" ? localStyRead() : [...new Set([...(this.styRead || []), ...localStyRead()])];
+    // (they took the expansion past a bound (a style's size commands in a loop, a ruler's counters), or swallowed the
+    //  rest of the document (\begin{document} never reached, the page the package's own text): the document again
+    //  without them, as before they were read; taken only if that run is whole and reaches the document)
+    const hasDoc = (r) => r.units.some((u) => u.ev && u.ev.some((e) => typeof e === "object" && e && e.k === "doc"));
+    const bound = res.outcome !== "ok" && /^E-BOUND/.test(String(res.outcome));
+    if ((bound || !hasDoc(res)) && this.styRead.length) {
+      setLocalSty(false);
+      const again = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 });
+      if (again.outcome === "ok" && hasDoc(again)) {
+        // (each package of its own the document asks for, said once: those left out, read or not before the failure)
+        const names = new Set();
+        for (const u of again.units) for (const e of u.ev || []) if (typeof e === "object" && e && e.k === "pkg") for (const n of e.names || []) if (e.where?.[n] === "local") names.add(n);
+        this.fellBack = { names: [...names].slice(0, 64), why: bound ? String(res.outcome) : "the document's \\begin{document} was never reached after it" };
+        res = again; mode = "cold";
+      } else setLocalSty(true);
     }
     // the D4 machine of a result is never needed again; dropping it keeps an editing session from retaining
     // every earlier version through the resumed machine's checkpoint callback
@@ -163,8 +171,6 @@ export class Engine {
       events.push(e);
     }
     let out = render(events, res.intern, this.opts), outcome = res.outcome;
-    // (each of the document's own packages left unread, at its \usepackage: check says why)
-    if (this.noLocalSty) for (const n of this.noLocalSty.names) out.problems.push({ kind: "localpkg", name: n, why: this.noLocalSty.why, at: -1 });
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
@@ -179,6 +185,9 @@ export class Engine {
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
     }
+    // (each of the document's own packages left out, at its \usepackage: check says why; on the page as drawn last, the
+    //  results pass's too)
+    if (this.fellBack) for (const n of this.fellBack.names) out.problems.push({ kind: "localpkg", name: n, why: this.fellBack.why, at: -1 });
     setInputResolver(null);
     const t2 = now();
     // (an \input in the preamble that wasn't read: a note at the top, as nothing of the preamble is shown)

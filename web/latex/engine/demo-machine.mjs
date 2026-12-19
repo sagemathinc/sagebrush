@@ -584,8 +584,12 @@ export class Machine extends CoreMachine {
     //  \@setsize\small{11pt}\ixpt\@ixpt: their arguments read, as LaTeX reads them, and the size passed on to the
     //  renderer unexpanded, which draws \normalsize and the rest itself; expanded, the size would run its own definition
     //  again, without end)
-    P.prim("@setfontsize", function () { const cs = this.nextRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null && isCs(cs)) this.emit(cs); });
-    P.prim("@setsize", function () { const cs = this.nextRaw(); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null && isCs(cs)) this.emit(cs); });
+    //  (each argument read whole, braced or not; only LaTeX's own sizes go on, a document's own (\mysize) is nothing, the
+    //  font size not drawn)
+    const SIZES = new Set(["tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge", "Huge"]);
+    const sizeOf = (m, a) => { const t = a.filter((x) => !(!isCs(x) && catOf(x) === CAT.SPACE)); return t.length === 1 && isCs(t[0]) && SIZES.has(m.intern.name(t[0])) ? t[0] : null; };
+    P.prim("@setfontsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
+    P.prim("@setsize", function () { const cs = sizeOf(this, this.readArgRaw()); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null) this.emit(cs); });
     P.prim("usepackage", usePkg(coreUse));
     // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
     //  each takes its arguments and does nothing)
