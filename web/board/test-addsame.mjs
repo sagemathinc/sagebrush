@@ -191,7 +191,7 @@ try {
   check(n5 && Math.abs(n5.x - m1.x) < 1 && Math.abs(n5.y - (m1.y + m1.h + GAP)) < 1.5 && (await overlaps(made[0].id)).length === 0, "...below it in the group, over nothing: " + JSON.stringify([m1, n5]));
   await leave(); await undoKey();
 
-  // B twice at once, or held down: one item (daybreak2's INPUT-AS-2)
+  // B twice at once, or held down: one item (the hardening review's INPUT-AS-2)
   check(await select("c3"), "(c3 selected)");
   await ev("(() => { for (const k of [0, 1]) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true })); return 1; })()");
   await settle(n0 + 1);
@@ -221,7 +221,7 @@ try {
   await leave(); await undoKey();
 
 
-  // the new item's real size, measured once laid out: a tall question, a narrow one, over nothing; a group as large as it shows (astra's CORR-2B8-1, CORR-2B8-2)
+  // the new item's real size, measured once laid out: a tall question, a narrow one, over nothing; a group as large as it shows (the correctness review's CORR-2B8-1, CORR-2B8-2)
   await ev(`window.sagebrush.board.load(${JSON.stringify({ title: "Sizes", nodes: [
     { id: "tq", kind: "ask", text: "Choose", input: "radio", options: Array.from({ length: 14 }, (_, i) => "Choice " + i), x: 0, y: 0 },
     { id: "blockA", title: "OBSTACLE A", x: 0, y: 594, w: 320, h: 80 },
@@ -260,7 +260,7 @@ try {
   const nwg = made[0] && await box(made[0].id);
   check(made.length === 1 && made[0].kind === "group" && !made[0].children.length && nwg && Math.abs(nwg.w - wg.w) < 1.5 && Math.abs(nwg.h - wg.h) < 1.5 && (await overlaps(made[0].id)).length === 0, "a group as large as its item makes it: an empty group as large: " + JSON.stringify([wg, nwg]));
   await leave(); await undoKey();
-  // far out, but with so few items they are drawn: the control drawn, and pressable (astra's UI-2B8-1)
+  // far out, but with so few items they are drawn: the control drawn, and pressable (the correctness review's UI-2B8-1)
   check(await select("nq"), "(the narrow question selected again)");
   await ev("(() => { const it = window.board.item('nq'); window.board.setCamera({ x: it.x - 300, y: it.y - 300, z: 0.4 }); window.board.render(); return 1; })()");
   await sleep(400);
