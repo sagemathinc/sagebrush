@@ -139,7 +139,9 @@ def join_labels(indexes, how, sort, align=False):
     labels of a str inference become NaN)."""
     from ._pd_index import Index
     first = indexes[0]
-    if all(ix.equals(first) for ix in indexes[1:]):
+    # (the same labels by ==, not Index.equals: pandas' None-matches-NaN there would skip the joins below, and with
+    # them its refusal of repeated labels in an inner or sorted concat)
+    if all(_same_labels(ix, first) for ix in indexes[1:]):
         return None
     if how == "inner":
         others = [set(_keys(ix)) for ix in indexes[1:]]
@@ -191,6 +193,15 @@ def shared_dtype(indexes):
     if isinstance(d, str) and d in INTS + FLOATS and d not in ("int64", "float64") and all(x == d for x in ds):
         return d
     return None
+
+
+def _same_labels(a, b):
+    # (two indexes with the same labels in order by ==: plain and range indexes compare their label lists, any other
+    # kind (DatetimeIndex, IntervalIndex) by its own equals)
+    from ._pd_index import Index, RangeIndex
+    if type(a) in (Index, RangeIndex) and type(b) in (Index, RangeIndex):
+        return a.tolist() == b.tolist()
+    return a.equals(b)
 
 
 def _keys(index):
