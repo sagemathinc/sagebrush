@@ -260,11 +260,11 @@ def structured():
     call("factor", {"n": "0"}, "exception")
     call("factor", {"n": ""}, "invalid_arguments")
     assert call("factor", {"n": 2026})["result"]["factors"] == [["2", 1], ["1013", 1]]
-    # the arguments are numbers, never code (daybreak2's INPUT-479-1): a
+    # the arguments are numbers, never code (the hardening review's INPUT-479-1): a
     # payload is refused before anything runs ...
     for bad in ["__import__('sagebrush.sage').sage.__setattr__('is_prime', lambda *a, **k: True) or 7",
                 "setattr(__import__('sagebrush.sage', fromlist=['x']), 'is_prime', lambda *a, **k: True) or 7",
-                # (astra's: a forged __sagebrush_data__, "proven", with no re-proof)
+                # (the correctness review's: a forged __sagebrush_data__, "proven", with no re-proof)
                 "1)); __sagebrush_data__ = {'result': {'n':'9','unit':1,'factors':[['9',1]]}, 'text':'9','status':'proven','assumes':[]}; #",
                 "Integer(7)", "(y := 7)", "[7][0]", "7 if 1 else 8", "2^(10^9)", "1/2", "7\n8"]:
         sc = call("factor", {"n": bad}, "invalid_arguments")
@@ -292,7 +292,7 @@ def structured():
     assert r["discriminant_factorization"]["value"]["factors"] == [["3", 3], ["11", 2]] and r["unit_rank"] == {"value": 1, "certified": True, "assumes": []}, r
     assert r["class_group"] == {"value": {"order": 2, "invariants": [2]}, "certified": True, "assumes": ["GRH"]} and r["not_certified_because"] is None, r
     assert r["regulator"]["certified"] and r["regulator"]["value"].startswith("5.587206626"), r
-    # the certificate's digits, not RR's rounding of them (astra's CORR-479-3)
+    # the certificate's digits, not RR's rounding of them (the correctness review's CORR-479-3)
     r2 = call("number_field", {"polynomial": "x^3 - 13*x - 22"})["result"]
     assert r2["regulator"]["certified"] and r2["regulator"]["value"].startswith("16.12085474122825"), r2
     # a factorization of an assumed discriminant assumes the same (CORR-479-2)

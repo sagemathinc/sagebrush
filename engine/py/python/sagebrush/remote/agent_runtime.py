@@ -581,7 +581,7 @@ _CHECK = object()
 
 # (the variables that send a provider's traffic, and so the person's key or sign-in, to another endpoint: the agent
 #  never runs with any of them set. The runner refuses to start with one in its terminal (endpoint_refusals), and the
-#  agent's child never sees one (agent_child.child_env strips them). sec2's secret-destination audit, Dec 11 2026)
+#  agent's child never sees one (agent_child.child_env strips them). the security review's secret-destination audit, Dec 11 2026)
 ENDPOINT_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL",
                  "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
                  "OPENAI_BASE_URL", "OPENAI_API_BASE")

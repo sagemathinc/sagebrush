@@ -12206,7 +12206,7 @@
    "id": "A291",
    "name": "2502.08602",
    "field": "cond-mat",
-   "main": "sm.tex",
+   "main": "main.tex",
    "archive": {
     "url": "https://export.arxiv.org/e-print/2502.08602v2",
     "sha256": "66b79d176342d79e8e9f2dfabe86cf30bb38f226bfa90960cf3dc13cfae22afe"
@@ -14716,13 +14716,13 @@
    "id": "A359",
    "name": "2401.15680",
    "field": "stat",
-   "main": "supplementary-material.tex",
+   "main": "main.tex",
    "archive": {
     "url": "https://export.arxiv.org/e-print/2401.15680v4",
     "sha256": "009bfd17d51ed632a563b066362050db40ae883507e0523f3ff2ae1326d57e0c"
    },
    "engine": "pdf",
-   "cls": "article",
+   "cls": "biom",
    "tags": [
     "bib",
     "bbl"
@@ -17682,6 +17682,649 @@
    "oai": {
     "datestamp": "2025-02-07"
    }
+  },
+  {
+   "id": "B010",
+   "name": "tuna/THU-Beamer-Theme",
+   "dir": "gh_tuna_THU-Beamer-Theme_061f088d",
+   "field": "talks",
+   "main": "slide.tex",
+   "archive": {
+    "url": "https://codeload.github.com/tuna/THU-Beamer-Theme/tar.gz/061f088d1c7e4b2d2f1f581f3745945ecbb63f25",
+    "sha256": "efb236a6517718b251c9ad052edfe5a0b454ca37a484f4ce303d1ea4bfbeeba5"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/tuna/THU-Beamer-Theme/tree/061f088d1c7e4b2d2f1f581f3745945ecbb63f25",
+   "title": "THU-Beamer-Theme demo talk",
+   "authors": "tuna"
+  },
+  {
+   "id": "B011",
+   "name": "FvNCCR228/SCU-Beamer-Theme",
+   "dir": "gh_FvNCCR228_SCU-Beamer-Theme_dfe9dd08",
+   "field": "talks",
+   "main": "main.tex",
+   "archive": {
+    "url": "https://codeload.github.com/FvNCCR228/SCU-Beamer-Theme/tar.gz/dfe9dd08b7583a0612fb57dd158823cc16f0dc28",
+    "sha256": "35410a29421c185dfcce24759a5be7d53769caea93d4a47686cf47c9d6ee4921"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/FvNCCR228/SCU-Beamer-Theme/tree/dfe9dd08b7583a0612fb57dd158823cc16f0dc28",
+   "title": "SCU-Beamer-Theme demo talk",
+   "authors": "FvNCCR228"
+  },
+  {
+   "id": "B012",
+   "name": "ambropo/JambroBeamerTheme",
+   "dir": "gh_ambropo_JambroBeamerTheme_85392371",
+   "field": "talks",
+   "main": "Demo.tex",
+   "archive": {
+    "url": "https://codeload.github.com/ambropo/JambroBeamerTheme/tar.gz/853923712c183b063afbebc857f94772ae8f277c",
+    "sha256": "eb761d67cc9aa8391e43f926a25316d100c1257fd2f937585e5c99b16b61bd54"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "tikz"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/ambropo/JambroBeamerTheme/tree/853923712c183b063afbebc857f94772ae8f277c",
+   "title": "JambroBeamerTheme demo talk",
+   "authors": "ambropo"
+  },
+  {
+   "id": "B013",
+   "name": "mholson/sthlmNordBeamerTheme",
+   "dir": "gh_mholson_sthlmNordBeamerTheme_c369a82e",
+   "field": "talks",
+   "main": "sthlmNordLightDemo.tex",
+   "archive": {
+    "url": "https://codeload.github.com/mholson/sthlmNordBeamerTheme/tar.gz/c369a82e2d4f26a463ad5f8108fb7937523af72a",
+    "sha256": "6493092ad31040e75a59f565497ee460a93b61be7b34677cee33a6234c4d8518"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "tikz",
+    "xelatex",
+    "bib"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/mholson/sthlmNordBeamerTheme/tree/c369a82e2d4f26a463ad5f8108fb7937523af72a",
+   "title": "sthlmNordBeamerTheme demo talk",
+   "authors": "mholson"
+  },
+  {
+   "id": "B014",
+   "name": "kai-tub/latex-beamer-pure-minimalistic",
+   "dir": "gh_kai-tub_latex-beamer-pure-minimalistic_1a1a0548",
+   "field": "talks",
+   "main": "beamertheme-pure-minimalistic-demo.tex",
+   "archive": {
+    "url": "https://codeload.github.com/kai-tub/latex-beamer-pure-minimalistic/tar.gz/1a1a0548e6c143a80ada0c4912b51a11adf7a115",
+    "sha256": "a11d75529ea0dca00f22b59bb7cb3190c469d7eda7db9c1e20f755acd0eba47a"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "bib"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/kai-tub/latex-beamer-pure-minimalistic/tree/1a1a0548e6c143a80ada0c4912b51a11adf7a115",
+   "title": "latex-beamer-pure-minimalistic demo talk",
+   "authors": "kai-tub"
+  },
+  {
+   "id": "B015",
+   "name": "jrnold/beamercolorthemesolarized",
+   "dir": "gh_jrnold_beamercolorthemesolarized_ec7d8999",
+   "field": "talks",
+   "main": "examples/beamerthemeexamplebase.tex",
+   "archive": {
+    "url": "https://codeload.github.com/jrnold/beamercolorthemesolarized/tar.gz/ec7d899954dd1d920c5f9f0768a2b88b6e6c9b10",
+    "sha256": "bf2e04296de05191e120cdceffa1ecf7446576f0e2878688da1cdc4131b8f8a6"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/jrnold/beamercolorthemesolarized/tree/ec7d899954dd1d920c5f9f0768a2b88b6e6c9b10",
+   "title": "beamercolorthemesolarized demo talk",
+   "authors": "jrnold"
+  },
+  {
+   "id": "B016",
+   "name": "YangLaTeX/thubeamer",
+   "dir": "gh_YangLaTeX_thubeamer_210c08e2",
+   "field": "talks",
+   "main": "main.tex",
+   "archive": {
+    "url": "https://codeload.github.com/YangLaTeX/thubeamer/tar.gz/210c08e200224e73e7535bb2a450e9f390520552",
+    "sha256": "81163efd7df1faca824b73ac04f8ed3de02880e179c71f6222cfb5875a2a74c4"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/YangLaTeX/thubeamer/tree/210c08e200224e73e7535bb2a450e9f390520552",
+   "title": "thubeamer demo talk",
+   "authors": "YangLaTeX"
+  },
+  {
+   "id": "B017",
+   "name": "pm25/SimpleDarkBlue-BeamerTheme",
+   "dir": "gh_pm25_SimpleDarkBlue-BeamerTheme_c87d1eda",
+   "field": "talks",
+   "main": "sample.tex",
+   "archive": {
+    "url": "https://codeload.github.com/pm25/SimpleDarkBlue-BeamerTheme/tar.gz/c87d1eda90abcb4851d830a85905e882fdce7f7e",
+    "sha256": "ad61cb415ba01da4c4a83865b6d916b35db56f903a41f3733ed194b29370bd94"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "bib"
+   ],
+   "license": "Unlicense",
+   "abs": "https://github.com/pm25/SimpleDarkBlue-BeamerTheme/tree/c87d1eda90abcb4851d830a85905e882fdce7f7e",
+   "title": "SimpleDarkBlue-BeamerTheme demo talk",
+   "authors": "pm25"
+  },
+  {
+   "id": "B018",
+   "name": "sonnyhcl/beamerthemefdu",
+   "dir": "gh_sonnyhcl_beamerthemefdu_b71b0c9b",
+   "field": "talks",
+   "main": "example.tex",
+   "archive": {
+    "url": "https://codeload.github.com/sonnyhcl/beamerthemefdu/tar.gz/b71b0c9bab91af3cf7956cb63bd1133eb48be63c",
+    "sha256": "520add04032a83156a3646d4fca74e0c372e4e803ba2d3a74087f85d1956cd9d"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "tikz",
+    "pgfplots",
+    "xelatex",
+    "bib"
+   ],
+   "license": "Apache-2.0",
+   "abs": "https://github.com/sonnyhcl/beamerthemefdu/tree/b71b0c9bab91af3cf7956cb63bd1133eb48be63c",
+   "title": "beamerthemefdu demo talk",
+   "authors": "sonnyhcl"
+  },
+  {
+   "id": "B019",
+   "name": "gbaydin/oxford-poster",
+   "dir": "gh_gbaydin_oxford-poster_11dd3901",
+   "field": "talks",
+   "main": "oxford_poster.tex",
+   "archive": {
+    "url": "https://codeload.github.com/gbaydin/oxford-poster/tar.gz/11dd39013047acfca8989f5eb222cf11017a1c89",
+    "sha256": "b7d0532dbba853826c719cb0be8e9eb6a7b67c303c1382ca963db34b1bf7f86a"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "bib"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/gbaydin/oxford-poster/tree/11dd39013047acfca8989f5eb222cf11017a1c89",
+   "title": "oxford-poster demo talk",
+   "authors": "gbaydin"
+  },
+  {
+   "id": "B021",
+   "name": "famuvie/beamerthemesimple",
+   "dir": "gh_famuvie_beamerthemesimple_aaadda62",
+   "field": "talks",
+   "main": "demo.tex",
+   "archive": {
+    "url": "https://codeload.github.com/famuvie/beamerthemesimple/tar.gz/aaadda6212a2bdcd5ff24de1b465e56d13b1fee2",
+    "sha256": "86488f8e6c1fdfada9542ba4a94aa4c2ad2dc5e09a5c330af32db5b452008ab0"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer"
+   ],
+   "license": "BSD-3-Clause",
+   "abs": "https://github.com/famuvie/beamerthemesimple/tree/aaadda6212a2bdcd5ff24de1b465e56d13b1fee2",
+   "title": "beamerthemesimple demo talk",
+   "authors": "famuvie"
+  },
+  {
+   "id": "B022",
+   "name": "peterpf/beamer-material-theme",
+   "dir": "gh_peterpf_beamer-material-theme_0a89dc87",
+   "field": "talks",
+   "main": "example.tex",
+   "archive": {
+    "url": "https://codeload.github.com/peterpf/beamer-material-theme/tar.gz/0a89dc8730299692d17b0999359031cf01224702",
+    "sha256": "8457d2319fa2640c066ab6f03182592498dd5a859a777174feb21a527b4d2ad6"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/peterpf/beamer-material-theme/tree/0a89dc8730299692d17b0999359031cf01224702",
+   "title": "beamer-material-theme demo talk",
+   "authors": "peterpf"
+  },
+  {
+   "id": "B023",
+   "name": "GohUnTsuan/RUC-Beamer-Theme",
+   "dir": "gh_GohUnTsuan_RUC-Beamer-Theme_cb04e44c",
+   "field": "talks",
+   "main": "slide.tex",
+   "archive": {
+    "url": "https://codeload.github.com/GohUnTsuan/RUC-Beamer-Theme/tar.gz/cb04e44c9f66ba000a63615993d052ed389200ea",
+    "sha256": "849c09c0922aa69b30fe678179f0d1f5c335036b05dc650d1d327b81c3d176b8"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/GohUnTsuan/RUC-Beamer-Theme/tree/cb04e44c9f66ba000a63615993d052ed389200ea",
+   "title": "RUC-Beamer-Theme demo talk",
+   "authors": "GohUnTsuan"
+  },
+  {
+   "id": "B025",
+   "name": "Adarsh-Barik/SimpleBeamerTheme",
+   "dir": "gh_Adarsh-Barik_SimpleBeamerTheme_b575507d",
+   "field": "talks",
+   "main": "sample.tex",
+   "archive": {
+    "url": "https://codeload.github.com/Adarsh-Barik/SimpleBeamerTheme/tar.gz/b575507d825d67b208be91cdf6581baff29a74c4",
+    "sha256": "f2443f54abfa1050631e8cdc8cac91f32a717e84a4f05ceeead78699b185dd42"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/Adarsh-Barik/SimpleBeamerTheme/tree/b575507d825d67b208be91cdf6581baff29a74c4",
+   "title": "SimpleBeamerTheme demo talk",
+   "authors": "Adarsh-Barik"
+  },
+  {
+   "id": "B026",
+   "name": "YangLaTeX/hitszbeamer",
+   "dir": "gh_YangLaTeX_hitszbeamer_2b939c9f",
+   "field": "talks",
+   "main": "main.tex",
+   "archive": {
+    "url": "https://codeload.github.com/YangLaTeX/hitszbeamer/tar.gz/2b939c9f3dc96dfd3d928ab7f2cfbb60c03a1084",
+    "sha256": "09ee46da602912cf11f46d946e298f5fe0bc26629dc3e8d643aea7c7cc220afd"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/YangLaTeX/hitszbeamer/tree/2b939c9f3dc96dfd3d928ab7f2cfbb60c03a1084",
+   "title": "hitszbeamer demo talk",
+   "authors": "YangLaTeX"
+  },
+  {
+   "id": "B027",
+   "name": "hithesis/HITBeamer",
+   "dir": "gh_hithesis_HITBeamer_f8ac19a2",
+   "field": "talks",
+   "main": "slide.tex",
+   "archive": {
+    "url": "https://codeload.github.com/hithesis/HITBeamer/tar.gz/f8ac19a25e0ca5549be7b7e98513188b817a4828",
+    "sha256": "9603533d455f1f2fc14380eb40f497f88d48ba0f448c7d1034bc08b03247bc96"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "tikz",
+    "xelatex",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/hithesis/HITBeamer/tree/f8ac19a25e0ca5549be7b7e98513188b817a4828",
+   "title": "HITBeamer demo talk",
+   "authors": "hithesis"
+  },
+  {
+   "id": "B028",
+   "name": "EagleoutIce/beamer-themes",
+   "dir": "gh_EagleoutIce_beamer-themes_479afdbe",
+   "field": "talks",
+   "main": "fragment/example.tex",
+   "archive": {
+    "url": "https://codeload.github.com/EagleoutIce/beamer-themes/tar.gz/479afdbe459275b82e46ee9f2f17123acc2b0b6d",
+    "sha256": "4b7a438daf3b2ae9177d50fd8f42214eefdb1a0d77bcd31a4811d0816a085589"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/EagleoutIce/beamer-themes/tree/479afdbe459275b82e46ee9f2f17123acc2b0b6d",
+   "title": "beamer-themes demo talk",
+   "authors": "EagleoutIce"
+  },
+  {
+   "id": "B029",
+   "name": "luistar/unina-beamer",
+   "dir": "gh_luistar_unina-beamer_abf8c9f3",
+   "field": "talks",
+   "main": "slides.tex",
+   "archive": {
+    "url": "https://codeload.github.com/luistar/unina-beamer/tar.gz/abf8c9f3984209aa19bba6e4a81f95a867345e5d",
+    "sha256": "465e5ff27f642e61eee2b004d0d6e459b43ac1b06f39443d31bed6701a549701"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "bib"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/luistar/unina-beamer/tree/abf8c9f3984209aa19bba6e4a81f95a867345e5d",
+   "title": "unina-beamer demo talk",
+   "authors": "luistar"
+  },
+  {
+   "id": "B030",
+   "name": "driesbenoit/ugent-beamer",
+   "dir": "gh_driesbenoit_ugent-beamer_58176b06",
+   "field": "talks",
+   "main": "example/example.tex",
+   "archive": {
+    "url": "https://codeload.github.com/driesbenoit/ugent-beamer/tar.gz/58176b06079bb06a89ee59dd48b3220137e2f490",
+    "sha256": "b6be36e549ad85cc0145b30d11c19ab5db9a21f2352fcdbdfd8d705906101a4c"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/driesbenoit/ugent-beamer/tree/58176b06079bb06a89ee59dd48b3220137e2f490",
+   "title": "ugent-beamer demo talk",
+   "authors": "driesbenoit"
+  },
+  {
+   "id": "B031",
+   "name": "iamjarryfeng/Waseda-Beamer-Slide",
+   "dir": "gh_iamjarryfeng_Waseda-Beamer-Slide_6a58e437",
+   "field": "talks",
+   "main": "slide.tex",
+   "archive": {
+    "url": "https://codeload.github.com/iamjarryfeng/Waseda-Beamer-Slide/tar.gz/6a58e437647349262fc6a2ec464671514cc0bfd9",
+    "sha256": "b1012afa569c93932a87a348b5661ad7dbed5b13aea5a79b50c5e153e3cf60c7"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/iamjarryfeng/Waseda-Beamer-Slide/tree/6a58e437647349262fc6a2ec464671514cc0bfd9",
+   "title": "Waseda-Beamer-Slide demo talk",
+   "authors": "iamjarryfeng"
+  },
+  {
+   "id": "B032",
+   "name": "martinhelso/UiB",
+   "dir": "gh_martinhelso_UiB_bb5ac662",
+   "field": "talks",
+   "main": "main.tex",
+   "archive": {
+    "url": "https://codeload.github.com/martinhelso/UiB/tar.gz/bb5ac662a1415f25b010a52a2779fe5f88596860",
+    "sha256": "f6d775a58264ff221250baa15ead348b36db395dda7a702b87d1f2dfa3c65388"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/martinhelso/UiB/tree/bb5ac662a1415f25b010a52a2779fe5f88596860",
+   "title": "UiB demo talk",
+   "authors": "martinhelso"
+  },
+  {
+   "id": "B033",
+   "name": "Allenpandas/BJTU-Beamer-Theme",
+   "dir": "gh_Allenpandas_BJTU-Beamer-Theme_fd879555",
+   "field": "talks",
+   "main": "slide.tex",
+   "archive": {
+    "url": "https://codeload.github.com/Allenpandas/BJTU-Beamer-Theme/tar.gz/fd8795557b290a89d9d0e7ac5e0d00cabf55c15e",
+    "sha256": "6fc456d9401ae97731c078a9a15a6dcadc0a0b791376f6529d6f5701ba63323c"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/Allenpandas/BJTU-Beamer-Theme/tree/fd8795557b290a89d9d0e7ac5e0d00cabf55c15e",
+   "title": "BJTU-Beamer-Theme demo talk",
+   "authors": "Allenpandas"
+  },
+  {
+   "id": "B034",
+   "name": "zlliang/beamer-fudan",
+   "dir": "gh_zlliang_beamer-fudan_340fa58b",
+   "field": "talks",
+   "main": "example.tex",
+   "archive": {
+    "url": "https://codeload.github.com/zlliang/beamer-fudan/tar.gz/340fa58be9a3cad6a102b5e95763adb1c5599bba",
+    "sha256": "f23b230179b9a4e9fde68e436bdbc01ac4295fcf20349f04ffe66e5ce907fb86"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/zlliang/beamer-fudan/tree/340fa58be9a3cad6a102b5e95763adb1c5599bba",
+   "title": "beamer-fudan demo talk",
+   "authors": "zlliang"
+  },
+  {
+   "id": "B035",
+   "name": "103yiran/XDUtheme",
+   "dir": "gh_103yiran_XDUtheme_4ebb453c",
+   "field": "talks",
+   "main": "Demo.tex",
+   "archive": {
+    "url": "https://codeload.github.com/103yiran/XDUtheme/tar.gz/4ebb453ca4d1eda5bf8267f989e674cc16146543",
+    "sha256": "bbf90fc2a73702bac08b82d7b70cfa125d17679f13219a5bcb8597d05746b03b"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bbl"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/103yiran/XDUtheme/tree/4ebb453ca4d1eda5bf8267f989e674cc16146543",
+   "title": "XDUtheme demo talk",
+   "authors": "103yiran"
+  },
+  {
+   "id": "B036",
+   "name": "samcarter/beamertheme-spectrum",
+   "dir": "gh_samcarter_beamertheme-spectrum_330c2d02",
+   "field": "talks",
+   "main": "example/beamertheme-spectrum-example.tex",
+   "archive": {
+    "url": "https://codeload.github.com/samcarter/beamertheme-spectrum/tar.gz/330c2d02c589ad7db187767163e87d9aedf53152",
+    "sha256": "d2be778f2c310e506ae1f10580e09d910c32d224da1ce88b6c2c054c919749ee"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "tikz"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/samcarter/beamertheme-spectrum/tree/330c2d02c589ad7db187767163e87d9aedf53152",
+   "title": "beamertheme-spectrum demo talk",
+   "authors": "samcarter"
+  },
+  {
+   "id": "B037",
+   "name": "ShinoharaHaruna/SDU-Beamer-Theme",
+   "dir": "gh_ShinoharaHaruna_SDU-Beamer-Theme_a1fcaba5",
+   "field": "talks",
+   "main": "slide.tex",
+   "archive": {
+    "url": "https://codeload.github.com/ShinoharaHaruna/SDU-Beamer-Theme/tar.gz/a1fcaba5fd27eabb257a16635c1a84560b789cd8",
+    "sha256": "9c747342f81a924ac073f71eae2937771f0d638f214450a0f022cecbb8a27526"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "tikz",
+    "xelatex",
+    "bib"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/ShinoharaHaruna/SDU-Beamer-Theme/tree/a1fcaba5fd27eabb257a16635c1a84560b789cd8",
+   "title": "SDU-Beamer-Theme demo talk",
+   "authors": "ShinoharaHaruna"
+  },
+  {
+   "id": "B038",
+   "name": "XD111ds/sii-beamer-theme",
+   "dir": "gh_XD111ds_sii-beamer-theme_c5d9c643",
+   "field": "talks",
+   "main": "sii-beamer.tex",
+   "archive": {
+    "url": "https://codeload.github.com/XD111ds/sii-beamer-theme/tar.gz/c5d9c643e6377aa66aad35ab78d8184c9f626d15",
+    "sha256": "a3a4d3bbdb0515fa4bb61cd032003ed905968f02b0f68b0ab7b1102b878292c7"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "tikz",
+    "xelatex"
+   ],
+   "license": "GPL-3.0",
+   "abs": "https://github.com/XD111ds/sii-beamer-theme/tree/c5d9c643e6377aa66aad35ab78d8184c9f626d15",
+   "title": "sii-beamer-theme demo talk",
+   "authors": "XD111ds"
+  },
+  {
+   "id": "B039",
+   "name": "HFUTTUG/HFUT-Beamer",
+   "dir": "gh_HFUTTUG_HFUT-Beamer_dddbfc74",
+   "field": "talks",
+   "main": "example.tex",
+   "archive": {
+    "url": "https://codeload.github.com/HFUTTUG/HFUT-Beamer/tar.gz/dddbfc74b97b3014157bd5953cf956d06f7cdb71",
+    "sha256": "33e9f70c95ace6a71caa47cd4727befc8eef5553262f0f739aba85cb2d6262cd"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/HFUTTUG/HFUT-Beamer/tree/dddbfc74b97b3014157bd5953cf956d06f7cdb71",
+   "title": "HFUT-Beamer demo talk",
+   "authors": "HFUTTUG"
+  },
+  {
+   "id": "B040",
+   "name": "xinchen13/WHU-Beamer-Theme",
+   "dir": "gh_xinchen13_WHU-Beamer-Theme_3d9b3314",
+   "field": "talks",
+   "main": "slide.tex",
+   "archive": {
+    "url": "https://codeload.github.com/xinchen13/WHU-Beamer-Theme/tar.gz/3d9b331449ab91e90cdbb1744cd9772396f41815",
+    "sha256": "a99ab98a3fcf070beda68c32cb8044fe9245d50eb4beb1efaa50952082b98da6"
+   },
+   "engine": "xelatex",
+   "cls": "beamer",
+   "tags": [
+    "beamer",
+    "xelatex",
+    "bib"
+   ],
+   "license": "LPPL-1.3c",
+   "abs": "https://github.com/xinchen13/WHU-Beamer-Theme/tree/3d9b331449ab91e90cdbb1744cd9772396f41815",
+   "title": "WHU-Beamer-Theme demo talk",
+   "authors": "xinchen13"
+  },
+  {
+   "id": "B041",
+   "name": "pmichaillat/latex-presentation",
+   "dir": "gh_pmichaillat_latex-presentation_78cb7f56",
+   "field": "talks",
+   "main": "presentation.tex",
+   "archive": {
+    "url": "https://codeload.github.com/pmichaillat/latex-presentation/tar.gz/78cb7f5667d7c6d0cb66397180c9bc1a377b1f0d",
+    "sha256": "031f2844a570e5f7525325ade649f26da513e729ddb901b6ac1209e7041acd8b"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/pmichaillat/latex-presentation/tree/78cb7f5667d7c6d0cb66397180c9bc1a377b1f0d",
+   "title": "latex-presentation demo talk",
+   "authors": "pmichaillat"
   }
  ]
 }
