@@ -1,3 +1,5 @@
+import sys
+sys.tracebacklimit = 0
 import numpy as np
 a = np.arange(24).reshape(4, 6)
 print(repr(a[1]), repr(a[-1]), repr(a[1, 2]), repr(a[1][2]), repr(a[:, 0]), repr(a[1:3]), repr(a[::2, ::3]), repr(a[::-1, -2:]))
@@ -31,3 +33,57 @@ try:
     a[1, 2, 3]
 except IndexError as err:
     print("IndexError:", err)
+
+
+# Non-array sequences in an advanced index, including the quickstart example.
+def show_index(f):
+    try:
+        print(repr(f()))
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+
+class Columns:
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, i):
+        return (2, 0)[i]
+
+
+data = np.sin(np.arange(20)).reshape(5, 4)
+ind = data.argmax(axis=0)
+show_index(lambda: data[ind, range(data.shape[1])])
+a = np.arange(12).reshape(3, 4)
+for key in (range(2), range(0), range(2, -1, -1), range(-1, -4, -1),
+            (slice(None, None, -1), None, range(3, -1, -2)), (None, range(0), slice(1, 3)),
+            (np.array([[2], [0]]), range(3)), (range(1), [3, 1]), (range(2), (2, 0)),
+            ([True, False, True], range(2)), (True, range(2)), (False, range(0)),
+            (range(2), Columns()), (range(2), bytearray([2, 0])), (range(2), memoryview(b'\x02\x00')),
+            range(-4, 1), (slice(None), range(3, 6)), (range(2), range(3)),
+            range(2**53 + 1, 2**53 + 2), range(2**64 - 1, 2**64)):
+    show_index(lambda: a[key])
+cube = np.arange(24).reshape(3, 2, 4)
+show_index(lambda: cube[:, range(2), ..., range(2)])
+show_index(lambda: cube[range(2), :, None, range(3, 1, -1)])
+show_index(lambda: (a % 2 == 0)[range(2), ::2])
+show_index(lambda: a[range(2)].base is None)
+
+
+def put(key, value):
+    b = a.copy()
+    b[key] = value
+    return b
+
+
+def put_maxima():
+    b = data.copy()
+    b[ind, range(data.shape[1])] = [-1, -2, -3, -4]
+    return b
+
+
+show_index(put_maxima)
+show_index(lambda: put(range(2, -1, -2), 42))
+show_index(lambda: put((range(0), slice(None)), 42))
+show_index(lambda: put((range(2), Columns()), [40, 41]))
+show_index(lambda: put((slice(None), range(-5, -3)), 42))
