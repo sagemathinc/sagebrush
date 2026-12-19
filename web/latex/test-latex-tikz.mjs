@@ -492,6 +492,41 @@ section("baseline", () => {
   const nw = named("[baseline=(current bounding box.northwest)] \\draw (0,0) -- (1,1);");
   check("baseline-unsupported-named", /baseline option/.test(rot ?? "") && /current bounding box/.test(anc ?? "") && /current bounding box/.test(nw ?? ""), [rot, anc, nw]);
 });
+// ---- \\clip and \\definecolor in a picture (Dec 19 2026; R's tikzDevice writes both, many times in one picture). A clip
+// path's own extent joins the box, which then takes nothing more until its scope ends (pdflatex, pgf 3.1.11a: each
+// picture's current bounding box); what follows it in its scope is painted inside it, nested clips inside each other.
+// \\definecolor is xcolor's (rgb, RGB, gray, HTML, cmyk), local to the picture and to its scope, as TeX's groups
+section("clip-definecolor", () => {
+  const CLIP = [
+    ["clip-first", "\\clip (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);", [0, 0, 28.45274, 28.45274]],
+    ["clip-after", "\\draw (-1,-1) -- (3,3); \\clip (0,0) rectangle (1,1);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-scope-ends", "\\begin{scope}\\path[clip] (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);\\end{scope} \\draw (0,0) -- (2,0);", [-0.2, -0.2, 57.10548, 28.45274]],
+    ["clip-nested", "\\path[clip] (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);", [0, 0, 56.90549, 56.90549]],
+    ["clip-drawn", "\\path[draw,clip] (0,0) rectangle (1,1); \\fill (0.5,0.5) circle (1);", [-0.2, -0.2, 28.65274, 28.65274]],
+    ["clip-empty-scope", "\\begin{scope}\\clip (0,0) rectangle (1,1);\\end{scope} \\draw (-1,-1) -- (3,3);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-circle", "\\clip (0,0) circle (1); \\fill (-2,-2) rectangle (2,2);", [-28.45274, -28.45274, 28.45274, 28.45274]],
+  ];
+  const bad = [];
+  for (const [name, src, t] of CLIP) { let b; try { b = box(draw(src)); } catch (e) { bad.push([name, e.why ?? e.message]); continue; } if (!b.every((v, q) => Math.abs(v - t[q]) <= 0.05)) bad.push([name, b, t]); }
+  check("clip-boxes-as-tex", bad.length === 0, bad);
+  // (painted inside: the path after a clip refers to it, the one before doesn't; a nested clip is inside the outer one;
+  //  after its scope, nothing is clipped)
+  const h = draw("\\draw (0,0) -- (1,0); \\begin{scope}\\clip (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);\\end{scope} \\draw (0,1) -- (1,1);");
+  const ps = [...h.matchAll(/<path d="[^"]*" fill="[^"]*" stroke="[^"]*"( clip-path="url\(#([^)]+)\)")?/g)].map((m) => m[2] ?? null), cps = [...h.matchAll(/<clipPath id="([^"]+)"( clip-path="url\(#([^)]+)\)")?>/g)].map((m) => [m[1], m[3] ?? null]);
+  check("clip-painted-inside", ps.length === 3 && ps[0] === null && ps[2] === null && cps.length === 2 && ps[1] === cps[1][0] && cps[1][1] === cps[0][0] && cps[0][1] === null, [ps, cps]);
+  // (a node's text is drawn when it lies inside the clip, named when the clip would cut it)
+  const inside = named("\\clip (0,0) rectangle (2,1); \\node at (1,0.5) {$x$};"), across = named("\\clip (0,0) rectangle (2,1); \\node at (2,0.5) {$x$};"), round = named("\\clip (0,0) circle (1); \\node at (0,0) {$x$};");
+  check("clip-node-text", inside === null && /text across a clip/.test(across ?? "") && /text across a clip/.test(round ?? ""), [inside, across, round]);
+  // (\definecolor: each model's colour as xcolor's; a later one replaces an earlier; local to its scope and its picture)
+  const col = (src) => [...draw(src).matchAll(/stroke="(rgb\([^)]+\)|#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]);
+  const c1 = col("\\definecolor{a}{gray}{0.20} \\draw[a] (0,0) -- (1,0); \\definecolor{a}{RGB}{50,136,189} \\draw[a] (0,0) -- (1,1); \\definecolor{b}{rgb}{1,0.5,0} \\draw[b] (0,0) -- (0,1); \\definecolor{c}{HTML}{3288BD} \\draw[c] (0,0) -- (1,2); \\definecolor{d}{cmyk}{0,1,1,0.5} \\draw[d] (0,0) -- (2,1);");
+  check("definecolor-models", JSON.stringify(c1) === JSON.stringify(["rgb(51,51,51)", "rgb(50,136,189)", "rgb(255,128,0)", "rgb(50,136,189)", "rgb(128,0,0)"]), c1);
+  const R1 = { colors: {}, idn: 0 }, scoped = named("\\begin{scope}\\definecolor{z}{gray}{0.5}\\end{scope} \\draw[draw=z] (0,0) -- (1,0);");
+  draw("\\definecolor{z}{gray}{0.5} \\draw[z] (0,0) -- (1,0);", { label }, R1);
+  check("definecolor-local", /colour the preview doesn't know: z/.test(scoped ?? "") && !Object.hasOwn(R1.colors, "z"), [scoped, R1.colors]);
+  const unk = named("\\definecolor{q}{hsb}{0.5,1,1} \\draw[q] (0,0) -- (1,0);"), out = named("\\definecolor{q}{RGB}{300,0,0} \\draw[q] (0,0) -- (1,0);");
+  check("definecolor-unsupported-named", /definecolor the preview doesn't draw/.test(unk ?? "") && /definecolor the preview doesn't draw/.test(out ?? ""), [unk, out]);
+});
 section("bounds", () => {
   const t0 = Date.now();
   const cases = {
@@ -532,7 +567,7 @@ section("bounds", () => {
     "a font unknown": "\\node[font=\\Tiny] {};",
     "a turned node": "\\node[rotate=30] {};",
     "a node turned with its picture": "\\begin{scope}[rotate=30, transform shape] \\node {}; \\end{scope}",
-    "\\clip": "\\clip (0,0) rectangle (1,1);",
+    "\\shade": "\\shade (0,0) rectangle (1,1);",
     "an axis inside": "\\begin{axis} \\end{axis}",
     "a picture past its source size": "\\draw (0,0) -- (1,0);" + " ".repeat(TIKZ_LIMITS.SRC_MAX),
     "an empty picture": "",
@@ -553,7 +588,7 @@ section("bounds", () => {
     "an unknown command": /^\\frobnicate isn't drawn/, "an unknown option": /: wiggly$/, "a node's text width": /^a node's text width isn't drawn by the preview yet$/,
     "too many nodes": /^more than 2000 nodes in a picture$/, "an anchor unknown": /^an anchor the preview doesn't know: top$/, "a node not defined": /^a node not defined before it is used: \(Z\)$/,
     "a font unknown": /^a font the preview doesn't set: \\Tiny$/, "a turned node": /^a turned or stretched node isn't drawn by the preview yet$/, "a node turned with its picture": /\(transform shape\)/,
-    "\\clip": /^\\clip isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
+    "\\shade": /^\\shade isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
   };
   // (each in its own process, killed at 10 s; each must also finish its own work within 1.5 s)
   const slow = [];
