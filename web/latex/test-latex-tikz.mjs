@@ -525,6 +525,33 @@ section("clip-definecolor", () => {
   draw("\\definecolor{z}{gray}{0.5} \\draw[z] (0,0) -- (1,0);", { label }, R1);
   check("definecolor-local", /colour the preview doesn't know: z/.test(scoped ?? "") && !Object.hasOwn(R1.colors, "z"), [scoped, R1.colors]);
   const unk = named("\\definecolor{q}{hsb}{0.5,1,1} \\draw[q] (0,0) -- (1,0);"), out = named("\\definecolor{q}{RGB}{300,0,0} \\draw[q] (0,0) -- (1,0);");
+  // (Codex on #19239 at 3baebced, pdflatex's results: a definition replaces xcolor's own name; a \\foreach pass is a TeX
+  //  group for colours but not for clips (a pgf scope); cmyk as xcolor converts it (1 - min(1, c + k)); a mix rounded
+  //  once, at the end; any name and 0. read; an empty \\clip clips everything; the box frozen after the clip path's own
+  //  nodes; a triangle is not a rectangle, a closed --- rectangle is; a rectangle and a circle leave a hole (pgf's
+  //  rectangle goes up its first side); clip's .style replaces it, .append style adds; fill with clip refused)
+  const fillOf = (src) => { try { return (/<path d="[^"]*" fill="([^"]+)"/.exec(draw(src)) || [])[1]; } catch (e) { return "ERR " + (e.why ?? e.message); } };
+  const tryDraw = (src) => { try { return draw(src); } catch (e) { return "ERR " + (e.why ?? e.message); } }, tryBox = (h) => (h.startsWith("ERR") ? [NaN, NaN, NaN, NaN] : box(h));
+  const cx = [
+    [fillOf("\\definecolor{red}{RGB}{0,0,255}\\fill[red] (0,0) rectangle (1,1);"), "rgb(0,0,255)"],
+    [fillOf("\\definecolor{foo}{rgb}{1,0,0}\\foreach \\i in {1}{\\definecolor{foo}{rgb}{0,0,1}}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(255,0,0)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.5,.25,0,.5}\\fill[red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,32,64)"],
+    [fillOf("\\definecolor{foo}{rgb}{.5,.5,.5}\\fill[foo!50] (0,0) rectangle (1,1);"), "rgb(191,191,191)"],
+    [fillOf("\\definecolor{123}{RGB}{0,255,0}\\fill[123] (0,0) rectangle (1,1);"), "rgb(0,255,0)"],
+    [fillOf("\\definecolor{foo}{gray}{0.}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(0,0,0)"],
+  ];
+  check("definecolor-as-xcolor", cx.every(([g, w]) => g === w), cx);
+  const e6 = tryDraw("\\draw (0,0)--(1,0);\\clip;\\fill[red] (0,0) rectangle (2,2);"), e7 = tryDraw("\\foreach \\i in {1}{\\clip (0,0) rectangle (1,1);}\\fill[red] (-1,-1) rectangle (3,3);");
+  check("clip-empty-and-foreach", tryBox(e6).every((v, q) => Math.abs(v - [-0.2, -0.2, 28.65274, 0.2][q]) <= 0.05) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e6) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e7), [tryBox(e6), tryBox(e7)]);
+  const b10 = tryBox(tryDraw("\\clip (0,0) rectangle (2,2) node[draw,minimum size=1cm] {};"));
+  check("clip-own-nodes-in-box", b10.every((v, q) => Math.abs(v - [0, 0, 71.33185, 71.33185][q]) <= 0.05), b10);
+  const tri = named("\\clip (0,0)--(2,0)--(2,2)--(2,2)--cycle;\\node at (.5,1.5) {A};"), lin = named("\\clip (0,0)--(2,0)--(2,2)--(0,2)--(0,0);\\node at (1,1) {A};");
+  check("clip-rect-or-not", /text across a clip/.test(tri ?? "") && lin === null, [tri, lin]);
+  const hole = /<clipPath[^>]*><path d="M0,113.82M0,113.82L0,0L113.82,0L113.82,113.82Z/.test(tryDraw("\\clip (-2,-2) rectangle (2,2) (0,0) circle (1);\\fill[blue] (-3,-3) rectangle (3,3);"));
+  check("rectangle-pgf-direction", hole, null);
+  const st13 = tryDraw("\\tikzset{clip/.style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);"), ap13 = tryDraw("\\tikzset{clip/.append style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);");
+  check("clip-style-semantics", !/<clipPath/.test(st13) && /stroke="rgb\(0,0,0\)"/.test(st13) && /<clipPath/.test(ap13) && /stroke="rgb\(0,0,0\)"/.test(ap13), null);
+  check("clip-fill-refused", /clipping path that is also filled/.test(named("\\path[clip,fill=blue] (0,0) rectangle (2,2);\\fill[red] (1,1) rectangle (3,3);") ?? ""), null);
   check("definecolor-unsupported-named", /definecolor the preview doesn't draw/.test(unk ?? "") && /definecolor the preview doesn't draw/.test(out ?? ""), [unk, out]);
 });
 section("bounds", () => {
