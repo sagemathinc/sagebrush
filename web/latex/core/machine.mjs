@@ -21,6 +21,8 @@ const catOf = (t) => t >>> 21;
 const codeOf = (t) => t & 0x1fffff;
 const isCs = (t) => t < 0;
 const SPACE_TOK = mkChar(CAT.SPACE, 32);
+const XSPACE_CHARS = new Set([..."',./?;:!~-)"].map((c) => c.codePointAt(0)));
+const XSPACE_CS = new Set(["\u0001~", " ", "/", "footnote", "footnotemark", "space", "bgroup", "egroup", "@sptoken", "@xobeysp"]);
 
 export class Intern {
   constructor() { this.names = []; this.ids = new Map(); this.bytes = 0; }
@@ -840,6 +842,14 @@ export class Machine {
     P.prim("closeout", function () { this.scanInt(); });
     P.prim("openin", function () { this.scanInt(); this.skipEquals(); this.readFileName(); this.d("I-OPENIN-NOT-MODELLED-IN-D4"); });
     // --- native LaTeX kernel subset (D3 §2.2)
+    // xspace's \xspace: a space unless the next token is one its documentation excepts (punctuation, a closing brace or
+    //  quote, a space, ~, -, /, \ , \/, \footnote, \footnotemark, \space, \bgroup and \egroup), read without expanding
+    P.xprim("xspace", function () {
+      const t = this.nextRaw(); if (t === null) return; this.back(t);
+      if (isCs(t)) { if (XSPACE_CS.has(this.intern.name(t))) return; }
+      else { const c = catOf(t); if (c === CAT.SPACE || c === CAT.EGROUP || XSPACE_CHARS.has(codeOf(t))) return; }
+      this.back(SPACE_TOK);
+    });
     P.prim("makeatletter", function () { this.setS("cat:64", CAT.LETTER, false); });
     P.prim("makeatother", function () { this.setS("cat:64", CAT.OTHER, false); });
     const newcmd = (name, mode) => P.prim(name, function () {
