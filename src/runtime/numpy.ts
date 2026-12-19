@@ -8157,7 +8157,10 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
+  // As for the binary operators above, leave a non-array operand with
+  // reflected multiplication (e.g. scipy.sparse) to its own implementation.
+  M("__matmul__", (a: NDArray, o: any) =>
+    !(o instanceof NDArray) && Obj.lookupType(Obj.typeOf(o), "__rmatmul__") !== undefined && !isOperand(o) ? NotImplemented : matmul(a, o));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
