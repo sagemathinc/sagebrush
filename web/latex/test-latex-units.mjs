@@ -1332,6 +1332,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const r = new Engine().update(src, { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     check("counter-formats-in-text-and-the", t === "Q1. R2, see 2. S7 vii g VII G. [∗][†][‡][§][¶][‖][∗∗][††][‡‡] T7.d. U8.." && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
   }
+  // (Codex round 1 of #19499: \setcounter's and \addtocounter's value ends at the argument, as LaTeX's \relax ends it, so
+  //  digits formatted right after are never read into it; each line is pdflatex's)
+  {
+    const one = (b) => new Engine().update("\\documentclass{article}\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true });
+    const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const rows = [
+      ["format-right-after-setcounter", "\\newcounter{q}\\setcounter{q}{7}\\arabic{q}. \\refstepcounter{q}\\label{x}See \\ref{x}.", "7. See 8."],
+      ["format-right-after-addtocounter", "\\newcounter{q}\\stepcounter{q}\\addtocounter{q}{2}\\theq. \\refstepcounter{q}\\label{x}See \\ref{x}.", "3. See 4."],
+      ["format-after-a-negative-addtocounter", "\\newcounter{q}\\setcounter{q}{3}\\addtocounter{q}{-1}Z[\\arabic{q}][\\alph{q}][\\Roman{q}].", "Z[2][b][II]."],
+      ["formats-of-zero-and-a-negative", "\\newcounter{q}\\setcounter{q}{-2}D[\\roman{q}] \\setcounter{q}{0}E[\\alph{q}][\\fnsymbol{q}][\\Roman{q}].", "D[] E[][][]."],
+    ];
+    for (const [name, b, want] of rows) { const r = one(b); check(name, txt(r) === want && !r.problems.length, [txt(r), r.problems.map((p) => p.kind + ":" + p.name)]); }
+    // (and a format the preview can't give right is said, never a made-up value: a counter the renderer numbers itself (an
+    //  item's, the page's), a name that isn't a counter, one given through a macro, and values LaTeX refuses)
+    const said = [
+      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["Page [\\arabic{page}].", "arabic"], ["A[\\arabic{missing}].", "arabic"],
+      ["\\newcounter{q}\\stepcounter{q}\\def\\which{q}A[\\arabic{\\which}].", "arabic"], ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
+      ["\\newcounter{q}\\setcounter{q}{27}A[\\alph{q}].", "alph"], ["\\newcounter{q}\\setcounter{q}{100001}A[\\Roman{q}].", "Roman"],
+    ];
+    check("formats-it-cant-give-are-said", said.every(([b, cmd]) => { const r = one(b); return r.problems.some((p) => p.kind === "command" && p.name === cmd) && !/\[[\d∗†‡§¶‖]+\]/.test(txt(r).replace(/\\\w+/g, "")); }), said.map(([b]) => txt(one(b))));
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");
