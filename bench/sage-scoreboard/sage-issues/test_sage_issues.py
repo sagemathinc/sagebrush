@@ -241,6 +241,25 @@ def test_11b_a_symlink_then_dotdot_names_the_file_the_kernel_would():
                 os.environ["SAGEBRUSH_LIMITS"] = saved
 
 
+def test_12_the_runner_refuses_a_machine_with_credentials():
+    with tempfile.TemporaryDirectory() as home:
+        os.makedirs(os.path.join(home, ".ssh"))
+        for n in ("authorized_keys", "known_hosts", "id_ed25519.pub"):
+            open(os.path.join(home, ".ssh", n), "w").close()
+        clean = {"PATH": "/usr/bin", "HOME": home, "SAGE_ISSUES_JOBS": "2"}
+        assert ri.credential_findings(clean, home, metadata=False) == []
+        for k in ("GH_TOKEN", "GITHUB_TOKEN", "AWS_ACCESS_KEY_ID", "GOOGLE_APPLICATION_CREDENTIALS",
+                  "CLOUDFLARE_API_TOKEN", "SBCLOUD_PASSWORD", "SOME_SECRET_TOKEN", "X_API_KEY"):
+            assert ri.credential_findings(dict(clean, **{k: "v"}), home, metadata=False) == ["$" + k], k
+        open(os.path.join(home, ".ssh", "id_ed25519"), "w").close()
+        assert ri.credential_findings(clean, home, metadata=False) == ["~/.ssh/id_ed25519"]
+        os.remove(os.path.join(home, ".ssh", "id_ed25519"))
+        os.makedirs(os.path.join(home, ".config", "gh"))
+        assert ri.credential_findings(clean, home, metadata=False) == ["~/.config/gh"]
+        # findings are names only: a value never appears
+        assert "hunter2" not in repr(ri.credential_findings({"GH_TOKEN": "hunter2"}, home, metadata=False))
+
+
 def test_1b_configuration_changes_the_runtime():
     with tempfile.TemporaryDirectory() as d:
         lim = os.path.join(d, "limits.json")

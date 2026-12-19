@@ -398,9 +398,55 @@ def score_rows():
             print("%s: %d / %d agree" % (name, t[0], t[1]))
 
 
+CREDENTIAL_ENV = re.compile(r"^(GH_|GITHUB_|AWS_|GOOGLE_|GCLOUD|CLOUDSDK_|CLOUDFLARE_|CF_API|AZURE_|SBCLOUD_)|"
+                            r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|PRIVATE_KEY", re.I)
+SSH_OK = {"authorized_keys", "known_hosts", "known_hosts.old", "config", "environment"}
+CREDENTIAL_PATHS = (".config/gh", ".config/gcloud", ".aws", ".azure", ".docker/config.json", ".netrc",
+                    ".git-credentials", ".config/rclone", ".kube")
+
+
+def credential_findings(env=None, home=None, metadata=True):
+    """Names (never values) of the credentials this machine exposes to a case program.
+
+    The cases are code taken from public issue text: they run only on an isolated machine with no credentials. A
+    variable whose name looks like a credential, a private key in ~/.ssh, a CLI credential store in the home
+    directory, or a cloud metadata service that hands out an account token are all refused."""
+    env = os.environ if env is None else env
+    home = os.path.expanduser("~") if home is None else home
+    found = ["$" + k for k in sorted(env) if CREDENTIAL_ENV.search(k)]
+    ssh = os.path.join(home, ".ssh")
+    if os.path.isdir(ssh):
+        found += ["~/.ssh/" + n for n in sorted(os.listdir(ssh)) if n not in SSH_OK and not n.endswith(".pub")]
+    found += ["~/" + p for p in CREDENTIAL_PATHS if os.path.exists(os.path.join(home, p))]
+    if metadata and cloud_account():
+        found.append("cloud metadata service account")
+    return found
+
+
+def cloud_account():
+    """Whether a GCE-style metadata server offers a service account (whose token any local program could fetch)."""
+    import urllib.request
+    req = urllib.request.Request("http://169.254.169.254/computeMetadata/v1/instance/service-accounts/",
+                                 headers={"Metadata-Flavor": "Google"})
+    try:
+        with urllib.request.urlopen(req, timeout=1) as r:
+            return bool(r.read().strip())
+    except Exception:
+        return False
+
+
+def refuse_credentials():
+    found = credential_findings()
+    if found:
+        sys.exit("refusing to run cases on a machine with credentials (run on an isolated machine with none): "
+                 + ", ".join(found))
+
+
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 else ""
     fresh = "--fresh" in sys.argv
+    if what in ("sage", "sagebrush"):
+        refuse_credentials()
     if what == "sage":
         rt = runtime_id("sage")
         jobs = int(os.environ.get("SAGE_ISSUES_JOBS", "2"))
