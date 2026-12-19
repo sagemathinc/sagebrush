@@ -6500,14 +6500,39 @@ function argsortInts(a: NDArray): NDArray | null {
   return out;
 }
 
-function sortAxis(a: NDArray, axis: number, arg: boolean): NDArray {
+// NumPy 2.5.1's x86 default float argsort uses a bitonic network for
+// short rows. Even with strict comparisons, nonadjacent swaps can reorder
+// ties (which changes the simplex in scipy.optimize). Merge sorted halves
+// by comparing mirror pairs, then halve the stride down to adjacent pairs.
+// Missing lanes in the last block act as padding above every real key.
+function bitonicArgsort(vals: Float64Array, idx: number[]) {
+  const n = idx.length;
+  for (let half = 1; half < n; half *= 2) {
+    for (let step = half; step; step >>= 1) {
+      const mask = step === half ? 2 * half - 1 : step;
+      for (let i = 0; i < n; i++) {
+        const j = i ^ mask;
+        if (i < j && j < n && vals[idx[i]] > vals[idx[j]]) {
+          const t = idx[i];
+          idx[i] = idx[j];
+          idx[j] = t;
+        }
+      }
+    }
+  }
+}
+
+function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArray {
   // (every path's outputs and scratch, at most: two copies of a (contiguous,
   // and the result moved back), the output (int64 for argsort), and per
   // element float64 values, an index and WebAssembly's sort buffers: 40
   // bytes; a uint8 array's argsort needs 2 * 1 + 8 + 40 = 50 bytes an
   // element; LIMIT-PR55-3)
   admitWork(a.size * (2 * a.dt.itemsize + (arg ? 8 : a.dt.itemsize) + 40), arg ? "argsort" : "sort");
-  if (arg && a.ndim === 1 && !a.dt.cplx && a.size >= 64) {
+  // 256 is the reference's crossover to partitioning. Rows with NaNs
+  // bypass the network and need the NaN-last comparison below.
+  const network = arg && !stable && a.dt.kind === "f" && a.shape[axis] <= 256;
+  if (!network && arg && a.ndim === 1 && !a.dt.cplx && a.size >= 64) {
     // the WebAssembly radix sort (stable, as the comparison sort below)
     const c = ascontig(a);
     const vals = Float64Array.from(c.data.subarray(c.offset, c.offset + a.size) as any);
@@ -6582,7 +6607,8 @@ function sortAxis(a: NDArray, axis: number, arg: boolean): NDArray {
       vals[i] = t.data[base + i * st];
       idx[i] = i;
     }
-    idx.sort(cmp);
+    if (network && !vals.includes(NaN)) bitonicArgsort(vals, idx);
+    else idx.sort(cmp);
     for (let i = 0; i < n; i++) out.data[k * n + i] = arg ? idx[i] : vals[idx[i]];
   });
   // move the axis back
@@ -8977,8 +9003,8 @@ newBuiltinModule("_numpy", (m) => {
     if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable));
     if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true);
     const x = asarray(a);
-    if (axis === null) return sortAxis(ravel(x), 0, true);
-    return sortAxis(x, normAxis(intNum(axis), x.ndim), true);
+    if (axis === null) return sortAxis(ravel(x), 0, true, O.truth(stable));
+    return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable));
   });
   fn("result_type", (...xs: any[]) => {
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)

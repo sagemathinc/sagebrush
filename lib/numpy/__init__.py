@@ -5314,7 +5314,6 @@ def argwhere(a):
 
 
 def _stable(kind, stable):
-    # (a stable sort asked for: only an object array's default sort differs from it, NumPy's introsort)
     return bool(stable) or kind in ("stable", "mergesort")
 
 
@@ -5407,7 +5406,7 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
     rows = a.reshape(n, m)
     order = arange(n)
     for j in range(rows.shape[1] - 1, -1, -1):
-        order = order[argsort(rows[order, j])]
+        order = order[argsort(rows[order, j], kind="stable")]
     s = rows[order]
     flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
     # (through the flat rows, as NumPy's: an empty result has reshape's strides, np.unique(np.empty((0, 3)), axis=0)'s
