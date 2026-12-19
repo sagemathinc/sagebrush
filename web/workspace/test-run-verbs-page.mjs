@@ -287,7 +287,7 @@ try {
   r = await result();
   await evaluate(`(window.__grantNow = undefined, 1)`);
   check(r?.refused?.paths?.includes("/rv/n1.txt") && (await exists("/Branches/w1/rv/n1.txt")) === false, `the grant's write widened mid-run: never applied to that run: ${JSON.stringify(r)}`);
-  // ---- Stop during the run's own save (held there): nothing saved, the end is Stop's (astra's RUN-SAVE-STOP-1)
+  // ---- Stop during the run's own save (held there): nothing saved, the end is Stop's (the correctness review's RUN-SAVE-STOP-1)
   check(await evaluate(`window.__ws.create("/Branches/w1/rv/st.ipynb", { content: { mode: "python", cells: [{ id: "c1", code: "print(5)" }] } }).then(() => true)`) === true, "(a notebook in the branch to stop at its save)");
   await evaluate(`(window.__holdOn = { save: true }, 1)`);
   await go("workspace.run_notebook", { path: "/Branches/w1/rv/st.ipynb" });
@@ -297,7 +297,7 @@ try {
   r = await result();
   const st = await evaluate(`window.__ws.read("/Branches/w1/rv/st.ipynb").then((x) => (x.content.cells[0].outputs ?? []).length)`);
   check(r?.ended === "stopped" && r.ok === false && !("cells" in r) && st === 0 && lineAtSave === "Test agent is running /rv/st.ipynb", `Stop at the save: nothing saved, the end is Stop's, the line there until then: ${JSON.stringify({ r, st, lineAtSave })}`);
-  // ---- the input is the snapshot (grader's M7): a person's edit after it (held at the start) changes neither what the
+  // ---- the input is the snapshot (the test review's M7): a person's edit after it (held at the start) changes neither what the
   //  run reads nor its inputHash; the next run sees the edit and another hash
   await put("/Branches/w1/rv/snap.txt", "before");
   await put("/Branches/w1/rv/snap.py", "print(open('/rv/snap.txt').read())\n");
@@ -525,7 +525,7 @@ try {
     window.__holder.current = pre;
     return window.__M.run("workspace.run_file", { path: "/rv/hello.py" }, window.__ctx(), window.__R.host(), window.__holder, pre).then((x) => ({ ...x, free: window.__holder.current === null })); })()`);
   check(r?.ended === "stopped" && r.ok === false && r.free === true && !("inputHash" in r), `stopped while its chunk loaded: ended at once, the slot freed: ${JSON.stringify(r)}`);
-  // ---- r5 (grader's TESTS at f5302342: 986-r4-1..9, and R15)
+  // ---- r5 (the test review's TESTS at f5302342: 986-r4-1..9, and R15)
   // (986-r4-4, R6: a load the deadline stopped ends as the timeout, its cause kept)
   r = await evaluate(`(() => { const pre = { owner: window.__grant.id, view: "/rv/hello.py", loading: { stopped: true, cause: "timeout" }, stop() {} };
     window.__holder.current = pre;
@@ -564,7 +564,7 @@ try {
   const many = { cells: r?.cells?.length, statuses: r?.cells?.every((c) => c.status === "ok"), withOut: r?.cells?.filter((c) => "out" in c).length, last: r?.cells?.at(-1), omitted: r?.truncated?.omitted };
   check(many.cells === 200 && many.statuses && many.withOut > 0 && many.withOut < 200 && !("out" in many.last) && /^the output of \d+ cells$/.test(many.omitted?.[0] ?? "") && JSON.stringify(r).length <= 300 * 1024,
     `200 cells over the 256 KiB result: every cell listed with its status, the later ones' output said as omitted: ${JSON.stringify({ ...many, last: undefined })}`);
-  // (astra's r5: the same with 64 refused paths of 255 bytes, almost all quotes (their JSON twice as long): every cell
+  // (the correctness review's r5: the same with 64 refused paths of 255 bytes, almost all quotes (their JSON twice as long): every cell
   //  still listed, the refused paths said)
   check(await evaluate(`window.__ws.create("/rv/many2.ipynb", { content: { mode: "python", cells: [{ id: "q", code: "for i in range(64):\\n    try:\\n        open('/rv/' + chr(34) * 246 + '%03d' % i, 'w').write('q')\\n    except Exception:\\n        pass" }, ...Array.from({ length: 199 }, (_, i) => ({ id: "c" + i, code: "print('m' * 3000)" }))] } }).then(() => true)`) === true, "(a notebook refused 64 quote-heavy paths, then 199 cells of 3,000 characters)");
   r = await evaluate(`window.__run("workspace.run_notebook", { path: "/rv/many2.ipynb", timeout_s: 300 })`);
@@ -670,13 +670,13 @@ try {
     await h.putFile("/big/blob", new Uint8Array(64 * 1024 * 1024 - t.length), () => {});
     return true; })()`) === true, "(64 MiB the grant can read: /big)");
   const bigG = `{ ...window.__grant, folders: ["/big"] }`;
-  // (the snapshot's peak, daybreak2's evidence: the page's JS heap before the run, and at its start, the snapshot built
+  // (the snapshot's peak, the hardening review's evidence: the page's JS heap before the run, and at its start, the snapshot built
   //  and not yet handed to the runner: one copy of the 64 MiB, never two)
   // (measureUserAgentSpecificMemory, which a cross-origin isolated page has: it counts ArrayBuffers' bytes, as the JS
   //  heap's own figure doesn't)
   const heap = () => evaluate(`performance.measureUserAgentSpecificMemory ? performance.measureUserAgentSpecificMemory().then((m) => m.bytes) : -1`);
   const before = await heap();
-  // (held before the hand-off: the snapshot built, one copy; then after it (daybreak2's SIZE-SNAPSHOT-3): the bytes
+  // (held before the hand-off: the snapshot built, one copy; then after it (the hardening review's SIZE-SNAPSHOT-3): the bytes
   //  moved to the runner by transfer, none left in the page)
   await evaluate(`(window.__holdOn = { start: true, started: true }, 1)`);
   await go("workspace.run_file", { path: "/big/t.py" }, bigG);

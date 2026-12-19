@@ -1,4 +1,4 @@
-// astra's cases on 89685b0c (/scratch/astra-detect-896/web/workspace/astra-896-cases.js): hers verbatim but for the
+// the correctness review's cases on 89685b0c (a review evidence folder): hers verbatim but for the
 // third's assertion ("or isn't offered", marked); then the history-chain cases (CORR-896-1)
 import * as W from './ws.js';import * as S from './stores.js';import {H,BoardHistory} from './hist.js';
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
@@ -11,13 +11,13 @@ export async function run(){const out=[];const w=await W.Workspace.open({name:'a
  {const cap=S.HISTORY_BACKLOG.bytes;S.HISTORY_BACKLOG.bytes=4096;const h=new S.IdbPatchStore(db,e.ref+'gap'),nh=await new H.NotebookHistory(h).init(),said=[],off=S.onHistoryRefused(m=>said.push(m));
   const d={mode:'python',cells:[{id:'c',code:'x'.repeat(8000)}]},first=nh.record(d, nh.docOfHead());await h.appending;const afterFirst=(await h.loadInitial()).patches.length;
   d.cells[0].code+='!';const second=nh.record(d, nh.docOfHead());await h.appending;const rows=(await h.loadInitial()).patches;let reloaded,error=null;try{const nh2=await new H.NotebookHistory(h).init();reloaded=nh2.docAt(second.time);nh2.close()}catch(e){error=String(e)}
-  const t={afterFirst,rows:rows.length,parents:rows[0]?.parents,first:first.time,said,error,restoredLength:reloaded?.cells?.[0]?.code?.length,expectedLength:8001};/* (the one change: "restores correctly OR isn't offered", as @sagebrush put it: at this cap the second version
+  const t={afterFirst,rows:rows.length,parents:rows[0]?.parents,first:first.time,said,error,restoredLength:reloaded?.cells?.[0]?.code?.length,expectedLength:8001};/* (the one change: "restores correctly OR isn't offered", as the coordinator put it: at this cap the second version
      can't be kept whole either, so it is refused too, and not offered after the reload) */
   const nh3=await new H.NotebookHistory(h).init(),offered=nh3.versions().map(v=>v.time);nh3.close();t.offered=offered;
   out.push([(!error&&reloaded?.cells?.[0]?.code===d.cells[0].code)||!offered.includes(second.time),'TimeTravel resumes after refused large version and next delta survives reload (or is not offered): '+JSON.stringify(t)]);nh.close();off();S.HISTORY_BACKLOG.bytes=cap;
  }
 
- // ---- the history's chain after a refusal (astra's CORR-896-1; notebook/patch-history.js), the cases beside hers
+ // ---- the history's chain after a refusal (the correctness review's CORR-896-1; notebook/patch-history.js), the cases beside hers
  const cap0=S.HISTORY_BACKLOG.bytes;
  const nbOf=(code)=>({mode:'python',cells:[{id:'c',code}]});
  // (a rebuild of the session, after a refusal or once a root is kept, let finish: the history's own state settled)
@@ -50,7 +50,7 @@ export async function run(){const out=[];const w=await W.Workspace.open({name:'a
   nh.close();S.HISTORY_BACKLOG.entries=ent;}
  // a document paused for good, edited thousands of times: its history's state stays the same size (one id at
  // most, no held document, no rebuild running, the session's versions as they were), nothing kept; then one small
- // enough to keep whole resumes it, and the next version chains to that (daybreak2's LIMIT-D761-1)
+ // enough to keep whole resumes it, and the next version chains to that (the hardening review's LIMIT-D761-1)
  {S.HISTORY_BACKLOG.bytes=4096;const h=new S.IdbPatchStore(db,e.ref+'stress'),nh=await new H.NotebookHistory(h).init();
   const s0=nh.record(nbOf('s0'), nh.docOfHead());await h.appending;await settle(nh);const before=nh.session.versions().length;
   const t0=performance.now();for(let i=0;i<3000;i++)nh.record(nbOf('w'.repeat(5000)+i), nh.docOfHead());await h.appending;await settle(nh);const ms=performance.now()-t0;
@@ -60,7 +60,7 @@ export async function run(){const out=[];const w=await W.Workspace.open({name:'a
   const rr=(await h.loadInitial()).patches,root=rr.find(r=>r.time===r1.time),child=rr.find(r=>r.time===r2?.time),R=await reload(h);const t={st,before,during,rows,ms:Math.round(ms),root:root?.parents,child:!!child?.parents?.includes(r1.time),a0:R.at(s0.time),a1:R.at(r1.time),a2:r2&&R.at(r2.time)};R.n.close();
   out.push([st.paused&&st.refusedTime===null&&!st.tail&&!st.rebuilding&&during===before&&rows===1&&root?.parents?.length===0&&t.child&&!caught.paused&&!caught.tail&&!caught.rebuilding&&liveR.includes(r1.time)&&liveR.includes(r2?.time)&&t.a0==='s0'&&t.a1==='r1'&&t.a2==='r2','a document paused through 3,000 edits: its state the same size, nothing kept; a root small enough resumes it, the next chained to it: '+JSON.stringify(t)]);
   nh.close();S.HISTORY_BACKLOG.bytes=cap0;}
- // ---- the session's catching up (astra's CORR-BE4-1/2, @sagebrush's decisions on be486fe2)
+ // ---- the session's catching up (the correctness review's CORR-BE4-1/2, the coordinator's decisions on be486fe2)
  // (a store whose loadInitial, once armed, takes its rows and then waits to be let go; its live subscriptions counted)
  const gated=(h)=>{const g={held:[],subs:0,arm:0};g.store=new Proxy(h,{get:(t,k)=>k==='loadInitial'?async(...a)=>{const r=await t.loadInitial(...a);if(g.arm>0){g.arm--;await new Promise(go=>g.held.push(go));}return r;}:k==='subscribe'?(f)=>{g.subs++;const un=t.subscribe(f);let on=true;return()=>{if(on){on=false;g.subs--;}un?.();};}:typeof t[k]==='function'?t[k].bind(t):t[k]});return g;};
  // (a wait that gives up: a rebuild that never finishes fails its check, not the run)
@@ -108,7 +108,7 @@ export async function run(){const out=[];const w=await W.Workspace.open({name:'a
   nh.close();}
  // a board edited while its history is reopened (another tab cleared it, on the real BroadcastChannel; its load held):
  // nothing to base a version on (committed() null, never some other document), no version then and no throw; the next version, once it is open, has that
- // edit, based on what the store keeps, and right after a reload (astra's CORR-529-1)
+ // edit, based on what the store keeps, and right after a reload (the correctness review's CORR-529-1)
  {const bdb=await S.openBoardHistoryDb(),s=new S.IdbPatchStore(bdb,'board:local:529a529a529a'),g=gated(s),b=await new BoardHistory(H,g.store).init();
   const d0={title:'t0',nodes:[{id:'c',text:'zero'}],edges:[]},v0=b.record(d0, b.docOfHead());await s.appending;await settle(b.h);
   g.arm=1;const bc=new BroadcastChannel('sagebrush-history');bc.postMessage({from:'another-tab',id:s.id,clear:true});for(let i=0;i<400&&!g.held.length;i++)await sleep(5);const caught=g.held.length;
