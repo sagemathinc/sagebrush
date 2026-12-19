@@ -3616,8 +3616,30 @@ def _normalize_map_graph(graph, pairs, where):
     return graph
 
 
+def _map_graph_target(target, codomain, where):
+    # A collection still requires membership. Store the value in its
+    # universe when known (e.g. 10 in { GF(7) | 3 } represents 3).
+    space = codomain
+    if isinstance(codomain, (MSet, MSeq)):
+        target = _map_argument(target, codomain, "codomain", where)
+        space = _fixed_universe(codomain)
+        if space is None:
+            w = _universe(codomain)
+            if w and w[0] == "elt" and _is_ff(w[1]):
+                space = _ffwrap(w[1].parent())
+            else:
+                return target
+    # A structure can take more by coercion than by membership. Matrix
+    # spaces use the same scalar and entry conversions as a rule.
+    if _is_ring(space) or hasattr(space, "_magma_coerce"):
+        if isinstance(target, (MSeq, MRange)):
+            _admit_poly_ranges(target)
+        return _MCoercionMap._into(space, target)
+    return _map_result(target, space, where)
+
+
 def _validate_map_graph(graph, kind, domain, codomain, where):
-    """Check duplicates, membership, then coverage, in that error order.
+    """Check duplicates, admit sources and coerce targets, then check coverage.
 
     Even identical repeated pairs are duplicates. Partial graphs skip
     only coverage, retaining uniqueness and domain/codomain admission.
@@ -3626,9 +3648,18 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
     for index, (source, target) in enumerate(graph):
         if any(_eq(source, earlier) for earlier, _ in graph[:index]):
             raise MagmaError("More than one image is given for a single element of the domain", where)
-    for source, target in graph:
-        if not _in(source, domain) or not _in(target, codomain):
-            raise MagmaError("argument 1 does not yield a pair or a set or sequence of pairs in the map's graph", where)
+    _check_map_codomain(codomain, where)
+    bad_pair = "argument 1 does not yield a pair or a set or sequence of pairs in the map's graph"
+    for index, (source, target) in enumerate(graph):
+        if not _in(source, domain):
+            raise MagmaError(bad_pair, where)
+        try:
+            target = _map_graph_target(target, codomain, where)
+        except MagmaError as e:
+            if "not supported yet" in str(e) or hasattr(e, "need_bytes"):
+                raise
+            raise MagmaError(bad_pair, where)
+        graph[index] = (source, target)
     if kind != "pmap":
         if domain is _ZZ or domain is _QQ:
             raise MagmaError("Domain of map has no cardinality algorithm", where)
