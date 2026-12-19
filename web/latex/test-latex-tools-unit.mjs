@@ -179,6 +179,12 @@ test("newpage-twocolumn-is-a-column-break", () => {
   assert.equal(n(html("[twocolumn]{article}", "A\\newpage B\\newpage C\\newpage D\\newpage E")), 2, "two columns: A|B, C|D, E");
   assert.equal(n(html("[twocolumn]{article}", "Paper\\clearpage\\onecolumn Appendix A\\newpage Appendix B")), 2, "after \\onecolumn: each \\newpage a page");
   assert.equal(n(html("{article}", "A\\twocolumn B\\newpage C\\newpage D")), 2, "\\twocolumn: a page, then B | C, then D");
+  // (\twocolumn[...]: its text drawn at the top, across the page: \twocolumn[\maketitle]'s title and author, a
+  //  \section*'s heading)
+  const tit = html("[twocolumn]{article}", "\\title{The Title}\\author{An Author}\\twocolumn[\\maketitle]Body.");
+  assert.ok(/The Title/.test(tit) && /An Author/.test(tit) && /Body\./.test(tit), "\\twocolumn[\\maketitle]: title and author drawn");
+  const sec = html("{article}", "Intro.\\twocolumn[\\section*{Wide heading}]Body.");
+  assert.ok(/Wide heading/.test(sec) && n(sec) === 1, "\\twocolumn[\\section*{...}]: the heading drawn, after the page break");
 });
 
 const only = process.argv[2];
