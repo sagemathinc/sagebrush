@@ -37,3 +37,7 @@ findInterval(1, c(2, 1))
 nextn(7); nextn(c(7, 13, 100, 1000, 1, 0)); nextn(7, 2); nextn(17, c(3, 5)); typeof(nextn(7)); nextn(-3); nextn(2.5); nextn(c(a = 7)); nextn(1e9); nextn(c(10, 11), 7)
 #-- bitw-basic
 bitwNot(5L); bitwNot(c(0L, -1L, NA)); bitwNot(5); bitwNot(1.5); bitwAnd(12L, 10L); bitwOr(12L, 10L); bitwXor(12L, 10L); bitwAnd(5L, 1:3); bitwAnd(c(a = 5L), 3L); bitwNot(c(a = 5L))
+#-- pmin-single-and-na-rm
+pmin(TRUE); typeof(pmax(NA)); pmin(c(a = 1, b = NA), na.rm = TRUE); pmax(NA, NaN, na.rm = TRUE); pmax(NaN, NA, na.rm = TRUE); pmax(c(NA, 1, NaN), c(NaN, NA, NA), na.rm = TRUE); pmin(c(NA, NaN), 1, na.rm = TRUE)
+#-- tabulate-factor-unused-levels
+tabulate(factor("a", levels = c("a", "b"))); tabulate(factor(c("b", "b"), levels = c("a", "b", "c"))); tabulate(factor(character())); tabulate(factor(c(NA, "a")))
