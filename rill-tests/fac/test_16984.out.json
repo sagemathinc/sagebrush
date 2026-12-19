@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "fac-16984-duplicated-levels-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a    b    <NA>\nLevels: a b\n[1]  1  2 NA\n[1] \"a\" \"b\"\n[1] a    b    <NA>\nLevels: a b c\n[1]  1  2 NA\n[1] \"a\" \"b\" \"c\"\n[1] y x y\nLevels: x y\n[1] 2 1 2\n[1] \"x\" \"y\"\n[1] A B\nLevels: A B\n[1] 1 2\n[1] \"A\" \"B\"\n[1] a    b    <NA>\nLevels: a b\n[1]  1  2 NA\n[1] \"a\" \"b\"\n[1] z1   <NA> <NA>\nLevels: z1 z2\n[1]  1 NA NA\n[1] \"z1\" \"z2\"\n[1] p    q    <NA>\nLevels: p < q\n[1]  1  2 NA\n[1] \"p\" \"q\"\n"
+  },
+  {
+   "id": "fac-16984-duplicated-levels-error",
+   "status": 1,
+   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [3] is duplicated\nCalls: factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-16984-duplicated-levels-error-later",
+   "status": 1,
+   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [3] is duplicated\nCalls: factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-16984-duplicated-levels-match-by-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] c\nLevels: a b c\n[1] 3\n[1] \"a\" \"b\" \"c\"\n[1] a c\nLevels: a b c\n[1] 1 3\n[1] \"a\" \"b\" \"c\"\n[1] a c\nLevels: a b c\n[1] 1 3\n[1] \"a\" \"b\" \"c\"\n[1] t1   <NA>\nLevels: t1 t2\n[1]  1 NA\n[1] \"t1\" \"t2\"\n[1] p r\nLevels: p q r\n[1] 1 3\n[1] \"p\" \"q\" \"r\"\n"
+  },
+  {
+   "id": "fac-16984-duplicated-levels-doubles-by-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] x1\nLevels: x1 x2\n[1] 1\n[1] \"x1\" \"x2\"\n\nx1 x2 \n 2  0 \n[1] NA NA\n[1] NA\n[1] y1 y3\nLevels: y1 y2 y3\n[1] 1 3\n[1] \"y1\" \"y2\" \"y3\"\n[1] x1 x3\nLevels: x1 x2 x3\n[1] 1 3\n[1] \"x1\" \"x2\" \"x3\"\n[1] x1\nLevels: x1 x2 x3\n[1] 1\n[1] \"x1\" \"x2\" \"x3\"\n"
+  },
+  {
+   "id": "fac-16984-duplicated-levels-error-ordered",
+   "status": 1,
+   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [2] is duplicated\nCalls: ordered -> factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-16984-duplicated-levels-error-in-function",
+   "status": 1,
+   "stderr": "Error in `levels<-`(`*tmp*`, value = as.character(levels)) : \n  factor level [2] is duplicated\nCalls: g -> factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-16986-cut-duplicated-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b a\nLevels: a b\n[1] 1 2 1\n[1] \"a\" \"b\"\n[1] lo hi lo hi\nLevels: lo hi\n[1] 1 2 1 2\n[1] \"lo\" \"hi\"\n[1] a b a\nLevels: a < b\n[1] 1 2 1\n[1] \"a\" \"b\"\n[1] a b c\nLevels: a b c\n[1] 1 2 3\n[1] \"a\" \"b\" \"c\"\n[1] x    x    <NA>\nLevels: x\n[1]  1  1 NA\n[1] \"x\"\n[1] 1 2 3\n[1] 1 2 3\nNULL\n\n odd even \n   2    2 \n"
+  }
+ ],
+ "file": "rill-tests/fac/test_16984.R",
+ "format": "rill-out",
+ "v": 1
+}
