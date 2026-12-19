@@ -34,6 +34,11 @@ def apply_method(sess, name, e, args):
     Rill's own."""
     if name in ("[", "[[", "$"):
         return index_method(sess, name, e, args)
+    if name in ("head", "tail"):
+        # (head() and tail() are generics in R: a package's method for the first argument's class, head.tbl_df)
+        x = next((v for n, v in args if n in (None, "x")), None)
+        f = method_for(sess, name, x) if x is not None else None
+        return None if f is None else f(sess, e, args)
     return apply_ops(sess, name, e, args)
 
 
