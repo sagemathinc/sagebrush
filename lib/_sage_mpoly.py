@@ -4661,10 +4661,15 @@ class MPolynomialIdeal:
             sage: T.<a,b> = QQ[]; T.ideal((a-2)*(a+3)*(a-5), b*(b-1)).variety()
             [{b: 1, a: 5}, {b: 1, a: 2}, {b: 1, a: -3}, {b: 0, a: 5}, {b: 0, a: 2}, {b: 0, a: -3}]
 
-        Over AA, QQbar and the real and complex fields, the points are
-        computed exactly and converted (correctly rounded within an ulp),
-        the real points first, then increasing with the last variable most
-        significant:
+        The last variable varies slowest. Rational roots follow the order
+        of the primitive linear factors, by denominator then by decreasing
+        numerator::
+
+            sage: R.ideal(x-y, (y+4)*(3*y-1)*(2*y+1)).variety()
+            [{y: -4, x: -4}, {y: -1/2, x: -1/2}, {y: 1/3, x: 1/3}]
+
+        Over AA, QQbar and the real and complex fields the points are
+        computed exactly before conversion to the requested precision:
 
             sage: S.<a,b,c> = QQ[]; I = S.ideal(a^2 - 2, b^2 - a, c - a*b)
             sage: I.variety(RR)
@@ -4689,21 +4694,15 @@ class MPolynomialIdeal:
             ...
             NotImplementedError: variety with nonrational algebraic coefficients is not implemented
 
-        Over a number field other than QQ, a refusal (not the empty list)::
+        Over a number field only roots in that field are lifted::
 
-            sage: R.<x,y> = QQ[]; R.ideal([x^2 - 2, y - x]).variety(QuadraticField(2, 'a'))
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: variety over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? is not available in sagebrush yet (over QQbar or AA, the points are exact)
+            sage: K.<a> = QuadraticField(3)
+            sage: R.ideal(x-y, (y^2-3)*(y^2-5)).variety(K)
+            [{y: a, x: a}, {y: -a, x: -a}]
         """
         R = self._ring
         if self.dimension() != 0:
             raise ValueError("The dimension of the ideal is %d, but it should be 0" % self.dimension())
-        if ring is not None and any("NumberField" in c.__name__ for c in type(ring).__mro__):
-            # (the roots of each univariate step in a number field were not
-            # found, so J.variety(QuadraticField(2)) was [], a wrong answer;
-            # the correctness review's hunt at e4a9ce94)
-            raise NotImplementedError("variety over %s is not available in sagebrush yet (over QQbar or AA, the points are exact)" % (ring,))
         import _sage_qqbar as qb
         if R._base is qb.AA or R._base is qb.QQbar:
             # The exact point solver takes rational input. Descend only
@@ -4721,6 +4720,14 @@ class MPolynomialIdeal:
             return self._variety_algebraic(ring)
         L = MPolynomialRing(self._field_ring()._base, None, R._names, "lex")
         G = groebner_basis([MPolynomial(L, g._d) for g in self._gens], L)
+        target = R._base if ring is None else ring
+        nf = _is_number_field(target)
+        if nf and target is not L._base:
+            if L._base is not _sa().QQ:
+                raise NotImplementedError("variety over %s from %s is not available" % (target, L._base))
+            # Compute the basis over QQ, but substitute in the extension.
+            L = L.change_ring(target)
+            G = [L(g) for g in G]
         n = R._n
         sols = [dict()]
         for i in range(n - 1, -1, -1):
@@ -4745,9 +4752,11 @@ class MPolynomialIdeal:
                     if h.is_constant():
                         cands = []
                         break
-                    rts = set(_roots_in(h, i, ring if ring is not None else R._base))
-                    cands = rts if cands is None else cands & rts
-                for r in sorted(cands or [], key=_sortkey):
+                    rts = _roots_in(h, i, target)
+                    cands = rts if cands is None else [r for r in cands if r in rts]
+                    if not cands:
+                        break
+                for r in cands or []:
                     t = dict(s)
                     t[i] = r
                     new.append(t)
@@ -4756,8 +4765,13 @@ class MPolynomialIdeal:
         out = []
         for s in sols:
             out.append({gens[i]: s[i] for i in range(n - 1, -1, -1)})
-        # decreasing, the last variable most significant (as Sage lists them)
-        out.sort(key=lambda d: [_sortkey(d[g]) for g in reversed(gens)], reverse=True)
+        if target is _sa().QQ:
+            def key(v):
+                q = _F(v)
+                return q.denominator, -q.numerator
+            out.sort(key=lambda d: [key(d[g]) for g in reversed(gens)])
+        elif not nf:
+            out.sort(key=lambda d: [_sortkey(d[g]) for g in reversed(gens)], reverse=True)
         return out
 
     def _variety_algebraic(self, ring):
@@ -5081,7 +5095,15 @@ def _sortkey(v):
 def _roots_in(h, i, ring):
     """The roots in ring of the univariate polynomial h in variable i."""
     U = h.univariate_polynomial()
-    return [r for r, _ in U.roots(ring)] if ring is not None else [r for r, _ in U.roots()]
+    roots = [r for r, _ in U.roots(ring)]
+    if _is_number_field(ring) and getattr(ring, "_real_embedding", None) is not None:
+        def key(r):
+            value = 0
+            for c in reversed(r.list()):
+                value = value * ring._real_embedding + c
+            return value
+        roots.sort(key=key, reverse=True)
+    return roots
 
 
 def ideal(*gens):
