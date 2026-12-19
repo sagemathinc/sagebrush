@@ -121,7 +121,7 @@ function onPages(dir, trees) {
   const firstRunOffset = leaves[firstRun].start;
   // the clean run: PASS, no reason
   run("clean (the base block reproduces)", base, [], { "baseline-fragment": "pass", "xcheck-raw": "pass", "xcheck-gzip": "pass", cap: ["pass", "pass"] });
-  // L-pin-bun through the REAL gate CLI (grader item 5)
+  // L-pin-bun through the REAL gate CLI (the test review's item 5)
   {
     const d = mkdtempSync(join(tmpdir(), "line3-pin-"));
     try {
@@ -152,7 +152,7 @@ function onPages(dir, trees) {
     if (semi.end < firstRunOffset && precondition("L-parse", s, true)) mutate("L-parse", s, ["parse"]);
     else if (semi.end >= firstRunOffset) { bad++; console.log("FAIL L-parse: control-precondition (not before the first inserted run)"); }
   }
-  // L-del: the first `!` directly followed by a numeric literal with no trivia; the `!` deleted (grader item 1)
+  // L-del: the first `!` directly followed by a numeric literal with no trivia; the `!` deleted (the test review's item 1)
   {
     const k = leaves.findIndex((t, i) => t.kind === ts.SyntaxKind.ExclamationToken && leaves[i + 1] && leaves[i + 1].kind === ts.SyntaxKind.NumericLiteral && leaves[i + 1].full === leaves[i + 1].text);
     const t = leaves[k], s = D.script.slice(0, t.end - 1) + D.script.slice(t.end);
