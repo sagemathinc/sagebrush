@@ -883,7 +883,7 @@ class AlgebraicNumber:
         while True:
             # (checked before _ball(d) asks the root engine for d digits:
             # its own maximum is 100000, and RealField(10^7)(sqrt(2)) leaked
-            # its ValueError, daybreak2's HARD-883-1)
+            # its ValueError, the hardening review's HARD-883-1)
             if d > _ROUND_MAX_DIGITS:
                 raise ArithmeticError("the approximation did not converge within %d digits" % _ROUND_MAX_DIGITS)
             re, im, err = self._ball(d)
@@ -1684,7 +1684,7 @@ def _heap_units(x, seen):
     9300 (degree 6)."""
     # (twice the measured figures: they are where a 96 MiB heap was already
     # spending most of its time in garbage collection, and a build refused
-    # at 1/4 of a 64 MiB heap by them still ran it out once, astra's report
+    # at 1/4 of a 64 MiB heap by them still ran it out once, the correctness review's report
     # on addca792; the runtime's own memory does not shrink with the heap)
     u = 680 + 1100 * max(1, len(x._c))
     g = x._gen
@@ -1753,7 +1753,7 @@ def _root_near(fs, T, a=None, n=None):
 
 
 # The largest degree a conversion may build, or None for no cap: QQ[a] sets
-# it while converting a (daybreak2's HARD-EC1-1: nested radicals double the
+# it while converting a (the hardening review's HARD-EC1-1: nested radicals double the
 # degree at each level, and degree 32 took 8 s and 250 MB).
 _degree_cap = None
 

@@ -485,7 +485,7 @@ class IntegerModRing_(_ParentMethods):
             return self(x.lift())
         if isinstance(x, float) or type(x).__name__ in ("RealNumberMP", "_RealLiteralMP"):
             # (a real converts only when it is an integer, as in Sage:
-            # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], astra's
+            # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], the correctness review's
             # CORR-A1D-1)
             # (int()'s own ValueError for a float or RDF element, a NaN's
             # included, as Sage's Integer conversion gives it:
@@ -506,7 +506,7 @@ class IntegerModRing_(_ParentMethods):
             except OverflowError:
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             # (compared on the real's side: int == RR is not symmetric past
-            # the doubles, and RR("1e400") was taken as non-integral, astra's
+            # the doubles, and RR("1e400") was taken as non-integral, the correctness review's
             # CORR-ADD-1)
             if not (x == i):
                 if type(x).__name__ in ("RealNumber", "RealNumberMP", "_RealLiteralMP", "RealLiteral"):
@@ -1960,7 +1960,7 @@ def _eval_str(x, name, gen, const, names=None, decimals=False):
     # a power x^e is __p(x, e), its exponent computed exactly with its literals
     # as rationals: x^(4/2) is x^2 and 2^(1/10+2/10-3/10) is 1, as Sage; a
     # fractional exponent is an exact root of a constant (4^(1/2) is 2 and
-    # GF(7)'s 1^(1/2) is 1) or Sage's refusal (Astra's review; Codex's reviews
+    # GF(7)'s 1^(1/2) is 1) or Sage's refusal (the correctness review; Codex's reviews
     # of #11295)
     out = []
     i = 0
@@ -2200,7 +2200,7 @@ def _conway_charge(budget, cops, p, n):
 # Magma modes alike) does at most this much work, counted by _conway's budget
 # (prime-field coefficient operations).  Measured cold over every p^n <= 10^7
 # that GF admits (all 555 with n >= 2), the most is C_max = 594,117,177, for
-# GF(11^6); the bound is ceil(1.1 C_max) (daybreak2's ruling), so every
+# GF(11^6); the bound is ceil(1.1 C_max) (the hardening review's ruling), so every
 # field admitted before is admitted still.  A common field made inside an
 # embedding (_sage_ffsub) has that operation's budget instead.  It is the
 # session's ff.conway_work (lib/_limits.py): unlimited by default (plan-c0
@@ -2228,7 +2228,7 @@ def _conway(p, n, budget=None):
     # (transactional: every polynomial the search finds, the subfields'
     # too, is staged and committed only once the target is found, so a
     # refusal, an error or an interrupt leaves _CONWAY as it was;
-    # daybreak2 LIMIT-PR48-1)
+    # the hardening review LIMIT-PR48-1)
     stage = {}
     c = _conway_search(p, n, budget, stage)
     _CONWAY.update(stage)
@@ -3549,7 +3549,7 @@ def _ff_nth_root(x, k, all):
             return []
         raise ValueError("")
     # (the exponent's bits, then ONE charge with the inverse, before the
-    # inverse or any power: astra CORR-FF2-3)
+    # inverse or any power: the correctness review CORR-FF2-3)
     st, r = S.root(x, abs(k), [S.WORK],
                    lambda: NotImplementedError("nth_root of an exponent of more than %d bits is not supported yet" % S.ROOT_BITS),
                    _ff_work("nth_root", x), invert=k < 0)
@@ -3581,7 +3581,7 @@ def _ff_extension(self, modulus, name=None, names=None, **kwds):
     if k < 1:
         raise ValueError("the order of a finite field must be a prime power")
     # (the size admitted on small integers before p^(n k) is formed:
-    # p^(n k) has at least n k (bits(p) - 1) + 1 bits; astra CORR-FF2-1)
+    # p^(n k) has at least n k (bits(p) - 1) + 1 bits; the correctness review CORR-FF2-1)
     if n * k > _FF_EXT_BITS or n * k * (p.bit_length() - 1) >= _FF_EXT_BITS:
         raise NotImplementedError("extension of a finite field to more than %d bits is not supported yet" % _FF_EXT_BITS)
     q = p ** (n * k)
@@ -3607,7 +3607,7 @@ _FF_EXT_BITS = 1024  # (as Magma mode's GF and ext< >: _magma._FF_BITS)
 # bases, are refused.
 
 # K.over(F) is K.over(F), as Sage's parents are unique: a small LRU of the
-# extensions made (daybreak2 LIMIT-FF2-4), each entry holding its fields
+# extensions made (the hardening review LIMIT-FF2-4), each entry holding its fields
 # themselves and checked by identity (an id() reused after a field is
 # collected never returns a stale extension); at most _OVER_MAX entries,
 # evicted least recently used first; a generator name of more than
@@ -4125,7 +4125,7 @@ def _ff_hom(self, im_gens, codomain=None, check=True):
         raise ValueError("number of images must equal number of generators")
     C = codomain if codomain is not None else imgs[0].parent()
     # (no field map unless C has a subfield of this degree, check or not:
-    # astra CORR-PR53-1; a Horner check alone would admit GF(4) -> GF(9))
+    # the correctness review CORR-PR53-1; a Horner check alone would admit GF(4) -> GF(9))
     if not _is_finite_field(C) or _ff_char(C) != self._p or _ff_degree(C) % self._n:
         raise ValueError("No embedding of %r into %r" % (self, C))
     img = C(imgs[0])
@@ -5835,7 +5835,7 @@ class Polynomial_ff:
         sa, S = _sa(), _ffsub()
         P = sa.PolynomialRing(R, self._ring._name, _internal=True)
         # (the polynomial's own coefficient list: not copied, converted or
-        # visited before its work is charged; daybreak2 LIMIT-F3-2)
+        # visited before its work is charged; the hardening review LIMIT-F3-2)
         cs, B = self._c, self._ring._base
         if not cs:
             return P(0)
@@ -5890,7 +5890,7 @@ class Polynomial_ff:
             p, un, _ = S.pnq(U)
             sn = _ff_degree(D)
             # (charged from the number of coefficients before any is
-            # converted or mapped; daybreak2 LIMIT-F3-2)
+            # converted or mapped; the hardening review LIMIT-F3-2)
             each = 1 + (un if sn == 1 else sn * (S.mn(p, un) + un))
             refuse = _ff_bounded("map_coefficients", D, U)
             paid = [len(self._c) * each]
