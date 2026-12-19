@@ -87,6 +87,11 @@ let INPUT_RESOLVE = null, INPUT_JOB = null;
 //  \let to them, core/machine.mjs extMean; none until it is set)
 let EXT_KNOWN = null;
 export function setExtKnown(f) { EXT_KNOWN = f; }
+// (the document's own packages: read while LOCAL_STY is on; the names read, for the pipeline, which renders the document
+//  again without them when one of them takes the expansion past a bound, pipeline.mjs)
+let LOCAL_STY = true, STY_READ = [];
+export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
+export function localStyRead() { return STY_READ.slice(); }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
@@ -564,7 +569,7 @@ export class Machine extends CoreMachine {
         // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
         if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
-        if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key);
+        if (LOCAL_STY && r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) { reads.push(r.key); if (STY_READ.length < 64) STY_READ.push(n); }
       }
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
@@ -575,6 +580,12 @@ export class Machine extends CoreMachine {
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
     //  read, @ goes back to what it was before the line)
     P.prim("sb@nextpkg", function () { this.nextPkg(); });
+    // (a package's own size commands, \renewcommand\normalsize{\@setfontsize\normalsize\@xpt\@xipt}, and LaTeX 2.09's
+    //  \@setsize\small{11pt}\ixpt\@ixpt: their arguments read, as LaTeX reads them, and the size passed on to the
+    //  renderer unexpanded, which draws \normalsize and the rest itself; expanded, the size would run its own definition
+    //  again, without end)
+    P.prim("@setfontsize", function () { const cs = this.nextRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null && isCs(cs)) this.emit(cs); });
+    P.prim("@setsize", function () { const cs = this.nextRaw(); this.readArgRaw(); this.readArgRaw(); this.readArgRaw(); if (cs !== null && isCs(cs)) this.emit(cs); });
     P.prim("usepackage", usePkg(coreUse));
     // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
     //  each takes its arguments and does nothing)

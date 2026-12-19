@@ -204,6 +204,19 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   t("\\ifx\\N\\undefined guard defines \\N", run("$n=\\N$", {}, "\\ifx\\N\\undefined\\newcommand{\\N}{100}\\fi"), "n = 100");
   t("\\ifx\\sub\\undefined guard defines \\sub", run("$a\\sub{1}$", {}, "\\ifx\\sub\\undefined\\def\\sub{_}\\fi"), "a 1");
   t("\\usepackage{./mydefs}", run("\\result", { "/p/mydefs.sty": "\\def\\result{LOCAL}" }, "\\usepackage{./mydefs}"), "LOCAL");
+  // (a document's own package that takes the expansion past a bound, or swallows the rest of the document: the
+  //  document shown without it, the package said; the size commands of a conference style followed, not looped)
+  const said = (got, n) => got.problems.some((p) => p.kind === "localpkg" && p.name === n);
+  const sizes = run("Body text.", { "/p/conf.sty": "\\renewcommand{\\normalsize}{\\@setfontsize\\normalsize\\@xpt\\@xipt}\\normalsize\\renewcommand{\\small}{\\@setfontsize\\small\\@ixpt\\@xpt}" }, "\\usepackage{conf}");
+  check(sizes.text.includes("Body text.") && !/Expansion stopped/.test(sizes.text) && !said(sizes, "conf"), "\\@setfontsize in a package's \\normalsize: read, no loop", sizes.text.slice(0, 160));
+  const old = run("Body text.", { "/p/old.sty": "\\def\\normalsize{\\@setsize\\normalsize{12pt}\\xpt\\@xpt}\\normalsize" }, "\\usepackage{old}");
+  check(old.text.includes("Body text.") && !/Expansion stopped/.test(old.text) && !said(old, "old"), "LaTeX 2.09's \\@setsize in a package: read, no loop", old.text.slice(0, 160));
+  const loop = run("Body text.", { "/p/loops.sty": "\\def\\a{\\b x}\\def\\b{\\a y}\\a" }, "\\usepackage{loops}");
+  check(loop.text.includes("Body text.") && !/Expansion stopped/.test(loop.text) && said(loop, "loops"), "a package that runs without end: the document without it, the package said", { text: loop.text.slice(0, 160), problems: loop.problems.filter((p) => p.kind === "localpkg") });
+  const swallow = run("Body text.", { "/p/swallow.sty": "\\def\\x{Package words}\\iffalse" }, "\\usepackage{swallow}");
+  check(swallow.text.includes("Body text.") && !swallow.text.includes("Package words") && said(swallow, "swallow"), "a package that swallows the rest (\\iffalse, no \\fi): the document without it, the package said", { text: swallow.text.slice(0, 160) });
+  const fine = run("\\result", { "/p/fine.sty": "\\def\\result{FINE}" }, "\\usepackage{fine}");
+  check(fine.text.includes("FINE") && !said(fine, "fine"), "a package that's fine: read, nothing said", fine.text.slice(0, 80));
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

@@ -2,7 +2,7 @@
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
 import { render, installStale } from "./render.mjs";
-import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError } from "./demo-machine.mjs";
+import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
 const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: 3e8 };   // bounded: a runaway document stops with a bound error
@@ -119,7 +119,7 @@ export class Engine {
     if (inputs !== undefined) {
       // (the host's version of what it read changes whenever any of it does; without one, the files' fingerprints)
       const key = !inputs ? "" : inputs.version !== undefined ? "v" + inputs.version : JSON.stringify([...inputs.files].map(([k, v]) => [k, v.length, hash32(v)]));
-      if (key !== this.inputsKey) { this.inputsKey = key; cold = true; }
+      if (key !== this.inputsKey) { this.inputsKey = key; cold = true; this.noLocalSty = null; }
       this.inputs = inputs;
     }
     const t0 = now();
@@ -127,11 +127,26 @@ export class Engine {
     setInputResolver(this.inputs ? this.inputs.resolve : null, this.inputs?.jobname ?? null);
     const files = new Map([["main.tex", text], ...(this.inputs ? [...this.inputs.files].filter(([k]) => k !== "main.tex") : [])]);
     let res, mode, inc = null;
+    setLocalSty(!this.noLocalSty);
     const edit = this.prev && this.text !== null ? diffEdit(this.text, text) : null;
     if (!cold && this.prev && this.prev.outcome === "ok" && edit) {
       inc = incremental(this.prev, edit); res = inc.res; mode = inc.stats.mode;
     } else if (!cold && this.prev && this.text === text) { res = this.prev; mode = "unchanged"; }
-    else { res = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }); mode = "cold"; }
+    else {
+      res = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 }); mode = "cold";
+      // (the document's own packages took the expansion past a bound (a style's size commands in a loop, a ruler's
+      //  counters): the document again without them, as before they were read, each said; kept while the inputs are)
+      const read = localStyRead();
+      // (or they swallowed the rest of it: \begin{document} never reached, so the page would show the package's own text)
+      const hasDoc = (r) => r.units.some((u) => u.ev && u.ev.some((e) => typeof e === "object" && e && e.k === "doc"));
+      const bound = res.outcome !== "ok" && /^E-BOUND/.test(String(res.outcome));
+      if ((bound || !hasDoc(res)) && !this.noLocalSty && read.length) {
+        setLocalSty(false);
+        const again = coldRun(files, "main.tex", { limits: LIMITS, Tmin: 1500 });
+        if (again.outcome === "ok" && (bound || hasDoc(again))) { this.noLocalSty = { names: read, why: bound ? String(res.outcome) : "the document's \\begin{document} was never reached after it" }; res = again; }
+        else setLocalSty(true);
+      }
+    }
     // the D4 machine of a result is never needed again; dropping it keeps an editing session from retaining
     // every earlier version through the resumed machine's checkpoint callback
     res.m = null;
@@ -148,6 +163,8 @@ export class Engine {
       events.push(e);
     }
     let out = render(events, res.intern, this.opts), outcome = res.outcome;
+    // (each of the document's own packages left unread, at its \usepackage: check says why)
+    if (this.noLocalSty) for (const n of this.noLocalSty.names) out.problems.push({ kind: "localpkg", name: n, why: this.noLocalSty.why, at: -1 });
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
