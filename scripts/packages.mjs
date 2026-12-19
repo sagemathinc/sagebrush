@@ -10,7 +10,7 @@
 //   node scripts/packages.mjs --check   fail if a package is malformed or the registry is out of date
 //
 // sagebrush.json:
-//   name       "the coordinator/<its directory's name>"
+//   name       "@sagebrush/<its directory's name>"
 //   version    "MAJOR.MINOR.PATCH"
 //   sagebrush  the Sagebrush versions it is for (a range, as npm's)
 //   modes      the modes it serves: "python", "sage", "matlab", "magma"
