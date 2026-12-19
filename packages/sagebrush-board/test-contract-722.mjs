@@ -1,4 +1,4 @@
-// astra's budget probes on 7222199c (/scratch/sagebrush-reviews/evidence/board-host-gate-722-astra/budget-probes.mjs),
+// the correctness review's budget probes on 7222199c (a review evidence folder),
 // verbatim but for the two imports: the source and the built /submission, from this checkout.  Run with Bun
 // (test.mjs runs it after the build).
 const source=await import('../../web/board/edit-state.ts');const built=await import('./dist/submission.js');let checks=0,failed=0;
