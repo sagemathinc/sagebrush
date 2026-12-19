@@ -1,15 +1,19 @@
 """try(), as R 4.5.3 gives it (black-box: R's documentation and the oracle's outputs only). A first-use module: Rill's
 start doesn't carry it (base._lazy).
 - expr is evaluated in the caller's frame, under try's own call (stop("boom") in it is "Error in try(stop(\"boom\"))"),
-  inside tryCatch(): its value and visibility are try's when it ends normally.
-- An R error in it is caught: its text, "Error in <call> : <message>" ("Error : <message>" for an error without a
+  with its R errors caught by the evaluator itself (no R function, no name looked up): its value and visibility are
+  try's when it ends normally. A missing expr is the error caught.
+- An R error in it is caught. Its text is "Error in <call> : <message>" ("Error : <message>" for an error without a
   call), the message on the next line, indented, when the call and the message are longer than the top-level error's
-  header allows (__init__._error_text, the same rule), is written to stderr at once unless silent is TRUE (silent is
-  evaluated only then), with no "Calls:" line. The value is that text and a newline, of class "try-error", with the
-  condition as its "condition" attribute, invisible.
-Refused: outFile, and a silent that is not TRUE or FALSE."""
-from .eval import Callback, LazyArg, NotSupported, RError, _ErrorCondition
-from .values import MISSING, Lang, RVector, sym
+  header allows (__init__._error_text, the same rule). The text is made first, then silent is evaluated; unless
+  silent is TRUE, the text is written to stderr at once, with no "Calls:" line, followed by the warnings pending
+  ("In addition:"). The value is that text and a newline, of class "try-error", with the condition as its
+  "condition" attribute, invisible.
+Refused: outFile, and a silent that is not TRUE or FALSE.
+Not as R yet: a warning in expr is under try's call (R names its own handler's), and wide characters count as one
+column each in the wrapping rule."""
+from .eval import Callback, Caught, LazyArg, NotSupported
+from .values import MISSING, RVector
 
 
 def _flag(v):
@@ -20,9 +24,10 @@ def _flag(v):
 
 def _text(sess, cond):
     from . import _error_text
-    text = _error_text(cond.message, cond.call, scipen=sess.options["scipen"])
     # (an error without a call: "Error : <message>", with a space, R 4.5.3)
-    return "Error : " + cond.message if cond.call is None else text
+    if cond.call is None:
+        return "Error : " + cond.message
+    return _error_text(cond.message, cond.call, scipen=sess.options["scipen"])
 
 
 def _steps(sess, call, args):
@@ -35,20 +40,31 @@ def _steps(sess, call, args):
         else:
             raise NotSupported("try(%s =)" % tag)
     if expr is MISSING:
-        raise NotSupported("try() without an expression")
-    from .parse import parse
-    handler = sess.evaluate(parse("function(e) e")[0])
-    v = yield Lang(sym("tryCatch"), [(None, expr), ("error", handler)])
-    if not isinstance(v, _ErrorCondition):
-        return v
+        # (R 4.5.3: the missing expr is the error try() catches, under its own call)
+        v = Caught('argument "expr" is missing, with no default', call)
+    else:
+        # (caught by the evaluator itself: no R function, no name looked up, as R's own handler is)
+        v = yield Callback.catching(expr)
+        if not isinstance(v, Caught):
+            return v
+    # (the text is made before silent is forced, under the options it was raised under)
+    text = _text(sess, v)
     quiet = False
     if silent is not None:
         quiet = _flag((yield silent.expr) if isinstance(silent, LazyArg) else silent)
-    text = _text(sess, v)
     if not quiet:
-        sess.write_err(text + "\n")
+        # (warnings already pending are reported after the error, R 4.5.3: "In addition: Warning message:")
+        if sess.warnings:
+            from . import _warning_lines
+            extra = "In addition: " + _warning_lines(sess.warnings, sess.options["scipen"])
+            sess.warnings = []
+            sess.write_err(text + "\n" + extra)
+        else:
+            sess.write_err(text + "\n")
     sess.visible = False
-    return RVector("character", [text + "\n"], {"class": RVector("character", ["try-error"]), "condition": v})
+    from .eval import _ErrorCondition
+    cond = _ErrorCondition(v.message, v.call)
+    return RVector("character", [text + "\n"], {"class": RVector("character", ["try-error"]), "condition": cond})
 
 
 def try_(sess, call, args):
