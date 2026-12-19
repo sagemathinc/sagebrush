@@ -31,16 +31,48 @@ async function run() {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   cpSync(join(dist, "_headers"), join(site, "_headers"));
+  const { scriptHashes } = await import("../csp.ts");
   if (process.env.NO_JSPI) {
     // Hide the browser API before Pyodide starts, updating only the inline
     // script hash in this temporary site's policy.
-    const { scriptHashes } = await import("../csp.ts");
     const file = join(site, "fallback", "index.html"), headers = join(site, "_headers");
     const src = readFileSync(file, "utf8");
     const patched = src.replace("function pyWorker(PIN, PY_HELPER, withFiles) {", "$& delete WebAssembly.Suspending; delete WebAssembly.promising;");
     writeFileSync(file, patched);
     writeFileSync(headers, readFileSync(headers, "utf8").replace(scriptHashes(src)[0], scriptHashes(patched)[0]));
   }
+  // A second copy only in this temporary site. Faults are injected at our
+  // frame's calls into webR, never in the built page or the notebook protocol.
+  const original = readFileSync(join(site, "fallback/index.html"), "utf8");
+  const faults = original
+    .replace("let started = false;", `let started = false, fault = location.hash ? { where: "startup", trap: location.hash === "#trap" } : null;
+      function inject(where, call) {
+        return (...args) => {
+          if (fault?.where !== where) return call(...args);
+          const { trap } = fault;
+          fault = where === "complete" ? { where: "purge" } : where === "list" ? { where: "destroy" } : null;
+          const e = Object.assign(new Error("injected " + where), { name: trap ? "RuntimeError" : "Error" });
+          if (where === "interrupt") throw e;
+          return Promise.reject(e);
+        };
+      }`)
+    .replace('if (msg.op === "files")', 'if (msg.op === "inject") { fault = msg; return; } $&')
+    .replace("await R.init();", 'await inject("startup", R.init.bind(R))();')
+    .replace("timer = setTimeout(poke, 1000);", 'if (fault?.where === "interrupt") queueMicrotask(poke); else if (fault?.where === "late") interrupted = true; else $&')
+    .replace("R.interrupt();", 'inject("interrupt", R.interrupt.bind(R))();')
+    .replace('R.evalRVoid("base::local(base::tryCatch', 'inject("late", R.evalRVoid.bind(R))("base::local(base::tryCatch')
+    .replace("shelter.evalR(", 'inject("complete", shelter.evalR.bind(shelter))(')
+    .replace("shelter.purge()", 'inject("purge", shelter.purge.bind(shelter))()')
+    .replace("R.evalRVoid(`base::rm", 'inject("forget", R.evalRVoid.bind(R))(`base::rm')
+    .replace("const observed = await R.evalRString(", 'const observed = await inject("network", R.evalRString.bind(R))(')
+    .replace("R.evalRVoid(R_WATCH_REQUESTS)", 'inject("watch", R.evalRVoid.bind(R))(R_WATCH_REQUESTS)')
+    .replace("const rows = await result.toArray()", 'const rows = await inject("list", result.toArray.bind(result))()')
+    .replace("R.destroy(result)", 'inject("destroy", R.destroy.bind(R))(result)')
+    .replace("c.convertToBlob(", 'inject("display", c.convertToBlob.bind(c))(');
+  writeFileSync(join(site, "fallback/faults.html"), faults);
+  const policy = join(site, "_headers");
+  writeFileSync(policy, readFileSync(policy, "utf8").replace(scriptHashes(original)[0], "$& " + scriptHashes(faults)[0]));
+
   writeFileSync(join(site, "entry.js"), [
     `export { routeNotebookKernel } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
     `export { fallbackFiles } from ${J(join(web, "notebook/fallback-files.js"))};`,
@@ -53,6 +85,7 @@ async function run() {
   if (!built.success) throw new Error(String(built.logs));
   writeFileSync(join(site, "harness.js"), `
 import { routeNotebookKernel, fallbackFiles, Workspace, FakeFileSync, createNotebook, FallbackKernel } from "/kernel.js";
+window.FallbackKernel = FallbackKernel;
 window.store = await Workspace.open();
 const book = "/lesson/book.ipynb";
 const owner = (await store.stat(book) ?? await store.create(book)).ref;
@@ -155,6 +188,60 @@ window.ready = true;
     const actual = await ev("answered.then(() => editor.value)");
     check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
   };
+
+  // One fault at a time, alternating ordinary rejections with traps. The
+  // completion and directory-list probes arm a second, ordinary cleanup failure.
+  await ev(`window.K = new FallbackKernel({ src: "/fallback/faults.html" });
+    window.restarts = 0; K.on("restart", () => restarts++); 0`);
+  const queueMessage = "Stopped: the runtime restarted after an error in an earlier cell";
+  const diagnostic = `Error: URL ${await ev("location.origin")}/PACKAGES.rds: Download failed. See the Javascript console for further information`;
+  for (const [where, code, expected] of [
+    ["interrupt"], ["late"], ["complete"], ["purge"], ["forget", ""], ["forget", "kept"],
+    ["network", `stop(${J(diagnostic.slice(7))})`, diagnostic],
+    ["watch", "kept", "injected watch"], ["list", "invisible(NULL)", "injected destroy"],
+    ["display", "plot(1)", "Error: injected display"],
+  ]) {
+    for (const trap of [false, true]) {
+      const setup = await R("kept <- 17L");
+      const [first, next, after, count, note] = await ev(`(async () => {
+        const n = restarts;
+        let note = "";
+        K.files = ${where === "list"} ? async () => ({ message: { dirs: [], files: [], budget: 0, count: 0 }, save() {} }) : null;
+        K.frames.get("webr").port.postMessage({ op: "inject", where: ${J(where)}, trap: ${trap} });
+        const a = ${code === undefined ? 'K.ask({ complete: "kep", onFatal(m) { note = m; } }, "gnur", {})'
+          : `exec("gnur", ${J(code)}, ${where === "forget" ? '{ forget: ["kept"] }' : '{}'})`};
+        const b = exec("gnur", "kept");
+        const pair = await Promise.all([a, b]);
+        K.files = null;
+        return [...pair, await exec("gnur", 'exists("kept")'), restarts - n, note];
+      })()`);
+      const ok = code === undefined ? where === "late" || where === "interrupt" ? first.matches?.includes("kept") : J(first) === "{}"
+        : where === "forget" ? first.info?.error === false && first.out === (code ? "[1] 17\n" : "")
+        : first.info?.error === true && first.out === "[err]" + expected + "\n";
+      const reason = `R (webR) stopped with an error: injected ${where}. The R session was restarted; run the cells again.\n`;
+      check(setup.info?.error === false && after.info?.error === false && (trap
+        ? (code === undefined ? note : first.stopped) === reason && count === 1 && next.stopped === queueMessage && next.out === "" && after.out === "[1] FALSE\n"
+        : ok && !note && count === 0 && next.out === "[1] 17\n" && after.out === "[1] TRUE\n"),
+        `R: ${where}${code === "" ? " only" : ""} ${trap ? "trap restarts once, stops the queue and clears variables" : "ordinary rejection keeps the session"}`,
+        [setup, first, next, after, count, note]);
+    }
+  }
+  for (const trap of [false, true]) {
+    const [first, next, count, after] = await ev(`(async () => {
+      K.restart();
+      window.K = new FallbackKernel({ src: "/fallback/faults.html#${trap ? "trap" : "ordinary"}" });
+      let count = 0;
+      K.on("restart", () => count++);
+      const pair = await Promise.all([exec("gnur", "kept <- 1L"), exec("gnur", "kept")]);
+      K.connect = new FallbackKernel().connect;
+      return [...pair, count, await exec("gnur", 'exists("kept")')];
+    })()`);
+    check(trap ? first.stopped === "R (webR) stopped with an error: injected startup. The R session was restarted; run the cells again.\n" &&
+      next.stopped === queueMessage && count === 1 && after.out === "[1] FALSE\n"
+      : count === 0 && [first, next, after].every(r => r.info?.error && r.out.includes("couldn't start: injected startup")),
+      "R: " + (trap ? "startup trap restarts for the first waiting cell" : "ordinary startup failure stays failed"), [first, next, count, after]);
+  }
+  await ev("K.restart(); select(false)");
 
   // ---- Python (CPython)
   if (process.env.NO_JSPI) {

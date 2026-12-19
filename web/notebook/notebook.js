@@ -905,7 +905,7 @@ export function createNotebook(root, opts = {}) {
     // (the cell the restart stopped keeps saying so, UI-D1D-1)
     if (cell.stoppedAfter != null) {
       cell.time.textContent = stoppedText(cell.stoppedAfter);
-      cell.time.title = STOPPED_TITLE;
+      cell.time.title = cell.stoppedTitle;
       return;
     }
     cell.time.textContent = "stale";
@@ -1537,7 +1537,7 @@ export function createNotebook(root, opts = {}) {
         announce(`Cell ${cell.position ?? index(cell) + 1} ${(isFallback() ? info?.error : failed || info?.error) ? "raised an error" : "finished"}`);
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
-      stopped(message) {
+      stopped(message, title = STOPPED_TITLE) {
         unsent();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
@@ -1550,8 +1550,9 @@ export function createNotebook(root, opts = {}) {
         setPrompt(cell, "[ ]");
         if (ran != null) input?.run(cell, failed);
         cell.stoppedAfter = ran;
+        cell.stoppedTitle = title;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
-        if (ran != null) cell.time.title = STOPPED_TITLE;
+        if (ran != null) cell.time.title = cell.stoppedTitle;
         if (message) appendText(cell.out, message, true);
         resolve({ ok: false, ms: 0, stopped: true });
       },
@@ -1681,7 +1682,18 @@ export function createNotebook(root, opts = {}) {
           const cell = cellById(id);
           return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
-        forget: (names, _cells, extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, stopped: resolve, skipped: resolve })),
+        forget: (names, ids = [], extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, {
+          start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, skipped: resolve,
+          stopped(message, title) {
+            // A standalone removal has no execCell sink. Its owners may
+            // include cells that have already been deleted.
+            if (title && live() && mode === "gnur") for (const id of ids) {
+              const cell = cellById(id);
+              if (cell) appendText(cell.out, message, true);
+            }
+            resolve();
+          },
+        })),
         // one wave (a remote kernel that sends them: remote-kernel.js executeWave; the gate's host checks it): each
         // entry that runs gets its cell's sink (execCell, its output cleared only when it starts); the others are
         // placeholders.  null if a cell to run is gone (nothing was sent): the scheduler runs cell by cell.
@@ -1788,7 +1800,7 @@ export function createNotebook(root, opts = {}) {
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
         cell.time.textContent = stoppedText(cell.stoppedAfter);
-        cell.time.title = STOPPED_TITLE;
+        cell.time.title = cell.stoppedTitle;
       }
       // (one not run after a failed R cell above it, as Run all stops at a cell that fails: its count kept, with its outputs)
       if (cell.classicPrompt === "[*]") setPrompt(cell, st.why === "raised" ? cell.nBefore ?? "[ ]" : "[ ]");
@@ -2039,6 +2051,9 @@ export function createNotebook(root, opts = {}) {
     // (a fallback runtime completes the names the cell itself sees: its own private names, _ and the rest as its run
     // would set them)
     const question = isFallback() ? { complete: before, cell: cell.id, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}) } : { complete: before };
+    if (mode === "gnur") question.onFatal = (message) => {
+      if (cell.el.isConnected && language === mode) appendText(cell.out, message, true);
+    };
     try { m = await kernel.ask(question, mode, {}); } catch { /* unavailable */ }
     clearTimeout(waiting);
     // (a later Tab's question is its own: this older answer leaves that one's note alone)
