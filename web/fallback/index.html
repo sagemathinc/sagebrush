@@ -1411,6 +1411,24 @@ def vectorize(signature=None, **kwargs):
             if (default) index <<- db
             db
           }
+          # webR 0.6.1 takes factor labels and one name per list element.
+          # Recursive unlist would also count names inside rejected inputs.
+          # Keep the original argument for dependency resolution and installation.
+          requested <- function(pkgs) {
+            if (is.character(pkgs)) return(pkgs)
+            if (is.factor(pkgs)) return(as.character(pkgs))
+            if (!typeof(pkgs) %in% c("list", "expression")) return(character())
+            result <- character(length(pkgs))
+            n <- 0L
+            for (pkg in pkgs) {
+              if (is.null(pkg)) next
+              if (is.factor(pkg)) pkg <- as.character(pkg)
+              if (!is.character(pkg) || length(pkg) != 1L || is.na(pkg)) break
+              n <- n + 1L
+              result[n] <- pkg
+            }
+            result[seq_len(n)]
+          }
           # webR only provides binaries. Always unpack them, even for the default library:
           # .libPaths() can put it in the notebook, where a mount prevents the next reset.
           installer <- function(automatic) function(pkgs, lib = NULL, repos = getOption("repos"),
@@ -1421,9 +1439,9 @@ def vectorize(signature=None, **kwargs):
             # The rule: one automatic install attempt per package per session,
             # and an explicit install.packages() always installs. Every install,
             # explicit or automatic, successful or not (even one failing before
-            # the first download), counts as that package's attempt. A package
+            # the first download), counts for each requested package. A package
             # removed after installing is not reinstalled automatically.
-            if (is.character(pkgs)) attempted <<- union(attempted, pkgs)
+            attempted <<- union(attempted, requested(pkgs))
             force(lib)
             force(repos)
             result <- tryCatch({

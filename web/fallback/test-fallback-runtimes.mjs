@@ -1259,7 +1259,8 @@ await asyncio.Future()`, 5000);
   await freshR(".tgz");
   await R('f <- function() cat(glue::glue("hi"))');
   const failedInstall = await R('install.packages("glue")');
-  const primitives = 'c(is.primitive(get("::")), is.primitive(get(":::")))';
+  // Literal namespace operators would trigger preparation and mask late cleanup.
+  const primitives = 'c(is.primitive(get(strrep(":", 2))), is.primitive(get(strrep(":", 3))))';
   const afterFailure = await R(primitives);
   const noRetry = await R("f()");
   const binaryUrl = await R(`cat(webr::eval_js('downloads.find(u => u.includes(".tgz"))'))`);
@@ -1319,6 +1320,33 @@ await asyncio.Future()`, 5000);
   check(removed.info?.error === false && afterRemoval.info?.error === true && afterRemoval.out === nsAbsent("knitr") &&
     await requests(".tgz") === beforeRemoval,
     "R: no automatic reinstall after removing a quietly installed package", [removed, afterRemoval]);
+
+  // Stock webR 0.6.1 requests the values, including factor labels and list elements.
+  for (const [input, pkg] of [
+    ['factor("glue")', "glue"],
+    ['list("crayon")', "crayon"],
+    ['c(a = "glue")', "glue"],
+  ]) {
+    await freshR(".tgz");
+    await R(`f <- function() ${pkg}:::${pkg}("x")`);
+    const failed = await R(`install.packages(${input})`);
+    const after = await R(primitives);
+    const later = await R("f()");
+    check(failed.info?.error === true && failed.out.startsWith(`[err]Downloading webR package: ${pkg}\n`) &&
+      after.out === "[1] TRUE TRUE\n" && later.info?.error === true && later.out === nsAbsent(pkg) &&
+      await requests(".tgz") === "[1] 1\n",
+      "R: failed explicit install counts " + input, [failed, after, later]);
+  }
+
+  // A nested list is rejected before any attempt. The lookup can still install.
+  await freshR(".tgz");
+  await R('f <- function() glue:::glue("x")');
+  const rejected = await R('tryCatch(install.packages(list(list("glue"))), error=conditionMessage)');
+  const stillPending = await R(primitives);
+  const automatic = await R("f()");
+  check(rejected.out === `[1] "invalid subscript type 'list'"\n` && stillPending.out === "[1] FALSE FALSE\n" &&
+    automatic.out === note + nsAbsent("glue") && await requests(".tgz") === "[1] 1\n",
+    "R: rejected package input leaves the automatic attempt available", [rejected, stillPending, automatic]);
 
   await freshR();
   const missingInternal = "[err]Error: object 'noSuchInternal' not found\n";
