@@ -139,3 +139,32 @@ for name, f in [("block_matrix(GF(5), [[M1]])", lambda: block_matrix(GF(5), [[M1
                 ("block_matrix([[M1, G7, G1]])", lambda: block_matrix([[M1, G7, G1]], subdivide=False)),
                 ("block_matrix([[G1, M1, Q1]])", lambda: block_matrix([[G1, M1, Q1]], subdivide=False))]:
     show(name, f)
+
+# Scalars take part in finding the common parent; fields with one in common (GF(p) and Z/pZ into GF(p^k), QQ into AA,
+# AA into QQbar) join, the rest are refused; a denominator that is not a unit is refused with Sage's error for that
+# ring.
+print("-- common parents with scalars, field extensions and denominators")
+Z = matrix(ZZ, [[-13]]); G = matrix(GF(5), [[3]]); E = GF(25, 'b'); Eb = matrix(E, [[E.gen()]])
+K3 = NumberField(t^2 + 1, 'j'); j3 = K3.gen()
+for name, f in [("block_matrix([[Z, G, 1/2]])", lambda: block_matrix([[Z, G, 1/2]], subdivide=False)),
+                ("block_matrix([[Z, G, GF(7)(3)]])", lambda: block_matrix([[Z, G, GF(7)(3)]], subdivide=False)),
+                ("block_matrix([[Z, G, E(1)]])", lambda: block_matrix([[Z, G, E(1)]], subdivide=False)),
+                ("block_matrix([[Z, GF(5)(3)]])", lambda: block_matrix([[Z, GF(5)(3)]], subdivide=False)),
+                ("block_matrix([[G, 2]])", lambda: block_matrix([[G, 2]], subdivide=False)),
+                ("block_matrix([[Q1, E(1)]])", lambda: block_matrix([[Q1, E(1)]], subdivide=False)),
+                ("block_matrix([[Z, G, Eb]])", lambda: block_matrix([[Z, G, Eb]], subdivide=False)),
+                ("block_matrix([[Eb, G]])", lambda: block_matrix([[Eb, G]], subdivide=False)),
+                ("block_matrix([[G, GF(125) block]])", lambda: block_matrix([[G, matrix(GF(125, 'c'), [[1]])]], subdivide=False)),
+                ("block_matrix([[GF(25) block, GF(125) block]])", lambda: block_matrix([[matrix(E, [[1]]), matrix(GF(125, 'c'), [[1]])]], subdivide=False)),
+                ("block_matrix([[GF(25) block, GF(625) block]])", lambda: block_matrix([[matrix(E, [[1]]), matrix(GF(625, 'd'), [[1]])]], subdivide=False)),
+                ("block_matrix([[Zmod(5) block, GF(25) block]])", lambda: block_matrix([[matrix(Zmod(5), [[1]]), matrix(E, [[1]])]], subdivide=False)),
+                ("block_matrix([[Zmod(5) block, G]])", lambda: block_matrix([[matrix(Zmod(5), [[1]]), G]], subdivide=False)),
+                ("block_matrix([[QQ, AA, QQbar blocks]])", lambda: block_matrix([[Q1, matrix(AA, [[1]]), matrix(QQbar, [[1]])]], subdivide=False)),
+                ("block_matrix([[QQbar, AA blocks]])", lambda: block_matrix([[matrix(QQbar, [[1]]), matrix(AA, [[1]])]], subdivide=False)),
+                ("block_matrix([[K3 block, QQbar block]])", lambda: block_matrix([[matrix(K3, [[j3]]), matrix(QQbar, [[1]])]], subdivide=False)),
+                ("block_matrix([[K3 block, AA block]])", lambda: block_matrix([[matrix(K3, [[j3]]), matrix(AA, [[1]])]], subdivide=False)),
+                ("block_matrix([[Z, K3 block, j3]])", lambda: block_matrix([[Z, matrix(K3, [[j3]]), j3]], subdivide=False)),
+                ("block_matrix([[G, RDF block]])", lambda: block_matrix([[G, matrix(RDF, [[2]])]], subdivide=False))]:
+    show(name, f)
+for R, d in [(GF(9, 'a'), 3), (Zmod(6), 2), (GF(65521), 65521), (GF(94906249), 94906249), (GF(94906297), 94906297), (GF(2147483647), 2147483647), (Zmod(10^12), 10^12)]:
+    show("block_matrix(%s, [[matrix(QQ, [[1/%d]])]])" % (R, d), lambda: block_matrix(R, [[matrix(QQ, [[1/d]])]], subdivide=False))
