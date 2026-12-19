@@ -87,6 +87,10 @@ let INPUT_RESOLVE = null, INPUT_JOB = null;
 //  \let to them, core/machine.mjs extMean; none until it is set)
 let EXT_KNOWN = null;
 export function setExtKnown(f) { EXT_KNOWN = f; }
+// (the commands the renderer draws itself, \url and \href among them: defined, for \providecommand, as LaTeX's are once
+//  their package is loaded; set by render.mjs)
+let HOST_CMDS = null;
+export function setHostCommands(f) { HOST_CMDS = f; }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
@@ -98,6 +102,7 @@ export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
     this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
+    this.hostDefines = (name) => !!HOST_CMDS && HOST_CMDS(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }

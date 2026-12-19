@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown, setHostCommands } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -2059,6 +2059,7 @@ const CMDS = {
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
   begin: function (nodes, i) { return i; }, end: function (nodes, i) { return i; },
 };
+setHostCommands((name) => Object.hasOwn(CMDS, name));
 Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
   let j = i, o, w = null, pos = "c";
   [o, j] = this.opt(nodes, j); if (o) w = cssDim(this.str(o));

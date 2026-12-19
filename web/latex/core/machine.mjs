@@ -852,7 +852,10 @@ export class Machine {
       const exists = this.getS("m:" + nm) !== undefined;
       if (mode === "new" && exists) this.d("E-ALREADY-DEFINED");
       if (mode === "renew" && !exists) this.d("E-NOT-DEFINED");
-      if (mode === "provide" && exists) return;
+      // (\providecommand of a command the host draws itself (the renderer's \url and \href): left as it is, as LaTeX leaves
+      //  a package's own. A .bbl's \providecommand\url, whose \endgroup closes more than it opened, would end the
+      //  bibliography's group and every \providecommand made in it: its \bibinfo, \citenamefont)
+      if (mode === "provide" && (exists || this.hostDefines?.(nm))) return;
       const body = raw.map((x) => x); const b2 = [];
       for (let i = 0; i < body.length; i++) { const x = body[i]; if (!isCs(x) && catOf(x) === CAT.PARAM && i + 1 < body.length) { const y = body[i + 1]; const k = isCs(y) ? 0 : codeOf(y) - 48; if (k >= 1 && k <= 9) { b2.push(mkChar(PMARK, k)); i++; continue; } if (!isCs(y) && catOf(y) === CAT.PARAM) { b2.push(x); i++; continue; } } b2.push(x); }
       this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false }), false);
