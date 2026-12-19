@@ -586,9 +586,25 @@ def keep_positions(index, labels, errors):
     stringy = lambda lab: isinstance(lab, str) or lab is None or (isinstance(lab, float) and lab != lab)
     has_str = by_isin and any(isinstance(lab, str) for lab in labs)
     mixed = has_str and not all(stringy(lab) for lab in labs)
+    # (a unique DatetimeIndex takes the list as pandas' Index of it: strings with any other label but None or a float
+    # NaN stay objects, so they are missing; strings with None or a float NaN are times, those NaT)
+    times = isinstance(index, DatetimeIndex) and not by_isin and any(isinstance(lab, str) for lab in labs)
+    unique_mixed = times and not all(stringy(lab) for lab in labs)
+    unique_parsed = times and not unique_mixed
     gone = set()
     missing = []
     for lab in labs:
+        if unique_mixed and isinstance(lab, str):
+            missing.append(lab)
+            continue
+        if unique_parsed and not isinstance(lab, str):
+            # (a None or float NaN parsed as NaT: its NaT labels, else missing, named as given)
+            nat = [int(i) for i in np.flatnonzero(index.isna())]
+            if nat:
+                gone.update(nat)
+            else:
+                missing.append(lab)
+            continue
         if mixed and isinstance(lab, str):
             missing.append(lab)
             continue
@@ -601,6 +617,15 @@ def keep_positions(index, labels, errors):
             continue
         if has_str and not mixed and not isinstance(lab, str):
             if not index.isna().any():
+                missing.append(lab)
+            continue
+        if lab is NaT and isinstance(index, DatetimeIndex):
+            # (pd.NaT drops every NaT label of a DatetimeIndex, as pandas' drop finds it; None and a float NaN don't,
+            # as pandas' don't: the index's own lookup, which takes them for NaT, isn't asked)
+            nat = [int(i) for i in np.flatnonzero(index.isna())]
+            if nat:
+                gone.update(nat)
+            else:
                 missing.append(lab)
             continue
         try:
