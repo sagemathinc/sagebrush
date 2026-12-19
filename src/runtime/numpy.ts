@@ -3742,7 +3742,16 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   }
   if (op === "absolute" && a.dt.cplx) {
     const out = empty(a.shape, a.dt === D.complex64 ? D.float32 : D.float64);
-    loop1(a.shape, a.strides, a.offset, (p, k) => (out.data[k] = CR.hypot(a.data[2 * p], a.data[2 * p + 1])));
+    // NumPy's complex128 array loop scales by the larger component before
+    // taking the square root. Scalar abs uses hypot and can differ by one ulp.
+    loop1(a.shape, a.strides, a.offset, (p, k) => {
+      const re = Math.abs(a.data[2 * p]), im = Math.abs(a.data[2 * p + 1]);
+      const hi = Math.max(re, im);
+      if (a.dt === D.complex128 && a.shape.length && hi > 0 && Number.isFinite(hi)) {
+        const ratio = Math.min(re, im) / hi;
+        out.data[k] = hi * Math.sqrt(1 + ratio * ratio);
+      } else out.data[k] = CR.hypot(re, im);
+    });
     return out;
   }
   if (op === "negative" && a.dt.kind === "b") raise(T.TypeError, "The numpy boolean negative, the `-` operator, is not supported, use the `~` operator or the logical_not function instead.");
