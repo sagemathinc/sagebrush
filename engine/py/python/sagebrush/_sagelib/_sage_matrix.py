@@ -4569,7 +4569,7 @@ def _join_parent(P, Q):
 # Sage converts a rational matrix into Z/nZ with its modn matrices up to this
 # modulus, which refuse a denominator that is not a unit with one TypeError;
 # above it, and into an extension field, the entry's conversion refuses it.
-_MODN_DENSE_MAX = 94906265
+_MODN_DENSE_MODULUS = 94906265
 
 
 def _check_denominators(b, base):
@@ -4585,7 +4585,7 @@ def _check_denominators(b, base):
                 continue
             if int(base.order()) != n:
                 raise ZeroDivisionError("division by zero in finite field")
-            if n <= _MODN_DENSE_MAX:
+            if n <= _MODN_DENSE_MODULUS:
                 raise TypeError("matrix denominator not coprime to modulus")
             raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (d % n, n))
 
