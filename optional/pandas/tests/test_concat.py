@@ -98,22 +98,35 @@ case("columns-none-nan-sort", lambda: labels_of(pd.concat([xo, yo], axis=1, sort
 case("columns-none-nan-inner", lambda: labels_of(pd.concat([xo, yo], axis=1, join="inner")))
 case("columns-nat-nan", lambda: labels_of(pd.concat([yo, to], axis=1)))
 case("columns-series-none-nan", lambda: pd.concat([xo["x"], yo["y"]], axis=1))
-# (indexes pandas' Index.equals finds equal, a None matching a float NaN: concat keeps the first and lines the values up
-# by position, sorting them only if sort asks (the missing labels last); an inner join of equal indexes whose labels
-# differ with a repeated one refuses it)
-O = lambda labs: pd.Index(labs, dtype=object)
+# (indexes pandas' Index.equals finds equal, a None matching a float NaN, the first index asked: an unsorted concat
+# keeps the first and lines the values up by position, named as all of them; an inner join of equal indexes whose
+# labels differ with a repeated one refuses it, a ValueError for Series and InvalidIndexError for frames)
+O = lambda labs, name=None: pd.Index(labs, dtype=object, name=name)
 eq_rows = [("none-nan", [None], [np.nan]), ("nan-none", [np.nan], [None]), ("none-a-nan-a", [None, "a"], [np.nan, "a"]),
-           ("b-a", ["b", "a"], ["b", "a"]), ("none-a", [None, "a"], [None, "a"])]
+           ("a-none-a-nan", ["a", None], ["a", np.nan]), ("none-1-nan-1", [None, 1], [np.nan, 1])]
 for name, left, right in eq_rows:
-    sl, sr = pd.Series([2] * len(left), index=O(left)), pd.Series([60] * len(right), index=O(right))
+    sl = pd.Series([2 + i for i in range(len(left))], index=O(left, "k"))
+    sr = pd.Series([60 + i for i in range(len(right))], index=O(right, "k"))
     case("columns-equal-%s" % name, lambda sl=sl, sr=sr: (labels_of(pd.concat([sl, sr], axis=1)), pd.concat([sl, sr], axis=1).to_numpy().tolist()))
-    case("columns-equal-%s-sort" % name, lambda sl=sl, sr=sr: (labels_of(pd.concat([sl, sr], axis=1, sort=True)), pd.concat([sl, sr], axis=1, sort=True).to_numpy().tolist()))
+    case("columns-equal-%s-inner" % name, lambda sl=sl, sr=sr: (labels_of(pd.concat([sl, sr], axis=1, join="inner")), pd.concat([sl, sr], axis=1, join="inner").to_numpy().tolist()))
+    fl = pd.DataFrame([[2 + i for i in range(len(left))]], columns=O(left))
+    fr = pd.DataFrame([[60 + i for i in range(len(right))]], columns=O(right))
+    case("rows-equal-columns-%s" % name, lambda fl=fl, fr=fr: (pd.concat([fl, fr]).columns.tolist(), pd.concat([fl, fr]).to_numpy().tolist()))
+case("columns-equal-names-differ", lambda: pd.concat([pd.Series([1, 2], index=O([None, "a"], "x")), pd.Series([3, 4], index=O([np.nan, "a"], "y"))], axis=1).index.name)
+case("columns-equal-complex-nan-left", lambda: (lambda r: (r.index.tolist(), r.to_numpy().tolist()))(pd.concat([pd.Series([1, 2], index=O([complex(0, np.nan), 1])), pd.Series([3, 4], index=O([None, 1]))], axis=1, join="inner")))
+
+
+def refusal(f):
+    try:
+        r = f()
+        return labels_of(r), r.to_numpy().tolist()
+    except Exception as ex:
+        return type(ex).__name__
+
+
 for join in ("inner", "outer"):
-    def dup(join=join):
-        try:
-            r = pd.concat([pd.DataFrame({"x": [2, 7, 5]}, index=O([None, "a", "a"])),
-                           pd.DataFrame({"y": [60, 3, 9]}, index=O([np.nan, "a", "a"]))], axis=1, join=join)
-            return labels_of(r), r.to_numpy().tolist()
-        except Exception as ex:
-            return type(ex).__name__
-    case("columns-equal-repeated-%s" % join, dup)
+    case("columns-equal-repeated-frames-%s" % join, lambda join=join: refusal(lambda: pd.concat(
+        [pd.DataFrame({"x": [2, 7, 5]}, index=O([None, "a", "a"])), pd.DataFrame({"y": [60, 3, 9]}, index=O([np.nan, "a", "a"]))], axis=1, join=join)))
+    case("columns-equal-repeated-series-%s" % join, lambda join=join: refusal(lambda: pd.concat(
+        [pd.Series([2, 7], index=O([None, None])), pd.Series([60, 3], index=O([np.nan, np.nan]))], axis=1, join=join)))
+case("columns-same-unhashable-inner", lambda: (lambda x: pd.concat([x, x], axis=1, join="inner").to_numpy().tolist())(pd.Series([1, 2], index=O([[1], [2]]))))
