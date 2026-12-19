@@ -126,7 +126,7 @@ try {
   check(r?.threw === "invalid" && /outside the folders this agent may read/.test(r.message), `a path outside the grant: refused as unreadable: ${JSON.stringify(r)}`);
   check((await nBuilds()) === nb, "no engine worker made for any refusal");
 
-  // ---- the closure: \\input to a fixed point, images in the same rounds (daybreak3's Q4 refinement)
+  // ---- the closure: \\input to a fixed point, images in the same rounds (the hardening review's Q4 refinement)
   r = await run({ path: "/lb/nested.tex" });
   b = await lastBuild();
   check(r?.ok === true && b.posts.length === 3 && b.terminated === 1, `nested \\input: converges in 3 requests, one worker: ${JSON.stringify({ ok: r?.ok, posts: b.posts.length })}`);
@@ -161,18 +161,18 @@ try {
   // (its two candidates, nothere.tex then nothere, each learned absent in a round of its own: 3 requests, then stable)
   check(r?.ok === true && b.posts.length === 3 && b.terminated === 1 && /\\input\{nothere\}: not found/.test(r.report?.problems?.[0]?.message ?? ""), `a missing \\input: its candidates learned absent, it settles and says not found: ${JSON.stringify({ ok: r?.ok, posts: b.posts.length, problems: r?.report?.problems })}`);
   // (a serial chain of 64 extension-less included files, each found only once the one before is read: two rounds each
-  //  (name.tex absent, then name), the longest closure INPUT_BOUNDS allows, reaching its fixed point (daybreak3's
+  //  (name.tex absent, then name), the longest closure INPUT_BOUNDS allows, reaching its fixed point (the hardening review's
   //  review). Sequential, not nested (the engine stops nesting at 16): each file redefines \\nxt to input the next)
   check(await evaluate(`(async () => { await window.__ws.mkdir("/lb/deep").catch(() => {}); for (let i = 1; i <= 64; i++) await window.__put("/lb/deep/c" + i, "L" + i + " " + (i < 64 ? "\\\\def\\\\nxt{\\\\input{c" + (i + 1) + "}}" : "\\\\def\\\\nxt{}BOTTOM")); await window.__put("/lb/deep/doc.tex", "\\\\documentclass{article}\\\\begin{document}\\\\input{c1}" + "\\\\nxt ".repeat(63) + "\\\\end{document}"); return true; })()`) === true, "a serial chain of 64 extension-less included files made");
   r = await run({ path: "/lb/deep/doc.tex" });
   b = await lastBuild();
   check(r?.ok === true && r.report?.problems?.length === 0 && b.posts.length >= 2 * 64 && b.posts.length <= 2 * (64 + 1) + 2 && b.terminated === 1, `the 64-file serial chain: settles in ${b.posts.length} requests (two a file), no problem: ${JSON.stringify({ ok: r?.ok, reason: r?.reason, problems: r?.report?.problems?.slice(0, 2) })}`);
-  // (a report over 256 KiB on its own: cut and said, the result within 256 KiB, its fixed fields kept (astra's review))
+  // (a report over 256 KiB on its own: cut and said, the result within 256 KiB, its fixed fields kept (the correctness review's review))
   check(await evaluate(`window.__put("/lb/huge.tex", "\\\\documentclass{article}\\\\begin{document}" + Array.from({ length: 500 }, (_, i) => "\\\\" + "q".repeat(240) + "z" + i + " ").join("") + "\\\\end{document}").then(() => true)`) === true, "a .tex with 500 long unknown commands made");
   r = await run({ path: "/lb/huge.tex" });
   const hsz = new TextEncoder().encode(JSON.stringify(r)).length;
   check(r?.ended === "done" && hsz <= 256 * 1024 && /^report\.problems \d+–500$/.test(r.truncated?.omitted?.[0] ?? "") && r.report.problems.length > 0 && r.report.problems.length < 500 && /^[0-9a-f]{64}$/.test(r.inputHash ?? ""), `a report over 256 KiB: its problems cut and said, the result ${hsz} B: ${JSON.stringify({ kept: r?.report?.problems?.length, truncated: r?.truncated, pages: r?.pages?.length })}`);
-  // (a CRLF include dropped by the code's change: the bytes it was charged released, not its LF text's (daybreak3's review).
+  // (a CRLF include dropped by the code's change: the bytes it was charged released, not its LF text's (the hardening review's review).
   //  A stand-in engine names the files; included: a CRLF file of 4 MiB (2.67 MiB as LF text) and three of 3.9 MiB;
   //  phase two drops the CRLF one (the code made it small) and newly needs one more of 3.9 MiB: 15.6 MiB in all, within
   //  the inputs' 16 MiB, only if the CRLF file's whole 4 MiB was released)
@@ -232,7 +232,7 @@ try {
   r = await run({ path: "/lb/dense.tex" });
   const allNs = [...(r?.pages ?? []).map((p) => p.n), ...(r?.overflow ?? []), ...((r?.truncated?.omitted ?? []).filter((x) => /^page /.test(x)).map((x) => +x.slice(5)))];
   check(r?.ok === true && JSON.stringify(allNs) === "[1]", `no pages asked: page 1 only, of a dense document of several pages: ${JSON.stringify({ pages: r?.pages?.map((p) => p.n), overflow: r?.overflow, truncated: r?.truncated })}`);
-  // ---- pages, row by row (daybreak2's Q3, f376e681; astra's and daybreak3's pins): buildPages called directly on a
+  // ---- pages, row by row (the hardening review's Q3, f376e681; the correctness review's and the hardening review's pins): buildPages called directly on a
   // build of a dense article, with the room and seed each row needs, its attempts as measured
   check(await evaluate(`(() => {
     window.__dense = "\\\\documentclass{article}\\\\begin{document}" + "Some text with $x^2$ and more words. ".repeat(1400) + "\\\\end{document}";
@@ -484,7 +484,7 @@ try {
   const raI = r?.report?.images?.find((i) => i.name === "ra"), rbI = r?.report?.images?.find((i) => i.name === "rb");
   check(r?.ok === true && raI?.found === false && rbI?.found === true, `a rename by the code: its old name gone, its new one shown: ${JSON.stringify({ ra: raI, rb: rbI, problems: r?.report?.problems })}`);
   // (the code changes an included file to include another, unchanged one that phase one never needed: phase two reads it
-  //  from the snapshot, which the run kept (astra's and daybreak3's review))
+  //  from the snapshot, which the run kept (the correctness review's and the hardening review's review))
   check(await evaluate(`(async () => { await window.__P("/Branches/lb1/lb/ua.tex", "UA-OLD"); await window.__P("/Branches/lb1/lb/ub.tex", "UB-UNCHANGED"); await window.__P("/Branches/lb1/lb/un.tex", "\\\\documentclass{article}\\\\usepackage{sagetex}\\\\begin{document}\\\\begin{sagesilent}\\nopen('ua.tex','w').write('UA-NEW \\\\\\\\input{ub}')\\n\\\\end{sagesilent}\\\\input{ua}\\\\end{document}"); return true; })()`) === true, "a .tex whose code makes an included file include another, unchanged one");
   r = await run({ path: "/Branches/lb1/lb/un.tex", timeout_s: 300 });
   b = await lastBuild();
