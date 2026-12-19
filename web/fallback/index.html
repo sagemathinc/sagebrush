@@ -1483,40 +1483,46 @@ def vectorize(signature=None, **kwargs):
             formals(load) <- formals(loader)
             load
           }
-          # A package can force a notebook argument, e.g. utils::head(pkg::f()).
-          # Look only at the caller's unevaluated expression, never force it.
-          mentions <- function(expr, pkg) {
-            if (!is.call(expr)) return(FALSE)
-            op <- expr[[1L]]
-            if (identical(op, quote(quote))) return(FALSE)
-            if (identical(op, as.name("::")) || identical(op, as.name(":::")))
-              return(length(expr) == 3L && (identical(expr[[2L]], as.name(pkg)) || identical(expr[[2L]], pkg)))
-            any(vapply(as.list(expr), mentions, logical(1), pkg))
+          # webR 0.6.1 leaves no :: or ::: frame. A forced promise can put
+          # a package frame immediately below loadNamespace. Only pass through
+          # known argument forwarders, by function identity. An unevaluated
+          # argument says nothing about where the lookup is running.
+          forwarders <- list(force, identity, print, withVisible, withCallingHandlers,
+                             suppressWarnings, suppressMessages, try,
+                             lapply, sapply, vapply, unlist,
+                             utils::head, utils::tail, utils::capture.output)
+          notebook.lookup <- function(k) {
+            notebook <- FALSE
+            handler <- NULL
+            for (i in seq_len(k - 1L)) {
+              frame <- sys.frame(i)
+              fn <- sys.function(i)
+              # webR's eval frame is primitive. A user closure can force
+              # a package's promise, so it cannot start a notebook evaluation.
+              if (is.primitive(fn)) {
+                notebook <- identical(topenv(frame), globalenv())
+                handler <- NULL
+              } else if (notebook && !identical(topenv(frame), globalenv())) {
+                # tryCatch forces its expression through local helpers.
+                if (identical(fn, tryCatch)) handler <- frame
+                else if (is.null(handler) || !identical(topenv(frame, handler), handler))
+                  notebook <- any(vapply(forwarders, identical, logical(1), fn))
+              }
+            }
+            notebook
           }
           # Keep the primitive operators on the hot path. In webR 0.6.1 a cold
           # :: or ::: lookup asks for loadNamespace(x) in a self-parented
           # frame. An explicit call (even loadNamespace(x)) has a caller.
           lookup <- function() {
             k <- sys.parent()
-            parents <- sys.parents()
             call <- sys.call(k)
-            if (parents[k] != k || length(call) != 2L ||
+            if (sys.parents()[k] != k || length(call) != 2L ||
                 !identical(call[[1L]], quote(loadNamespace)) || !identical(call[[2L]], quote(x))) return()
             pkg <- parent.frame()$package
             if (is.symbol(pkg)) pkg <- as.character(pkg)
-            if (!needs.install(pkg)) return()
-            # Skip base's promise evaluation frames. Leave package code and
-            # explicit getExportedValue calls alone.
-            for (i in rev(seq_len(k - 1L))) {
-              env <- topenv(sys.frame(i))
-              if (identical(env, globalenv())) return(auto.install(pkg))
-              if (identical(sys.function(i), getExportedValue)) return()
-              if (!identical(env, .BaseNamespaceEnv)) {
-                if (identical(topenv(sys.frame(parents[i])), globalenv()) && mentions(sys.call(i), pkg))
-                  auto.install(pkg)
-                return()
-              }
-            }
+            if (needs.install(pkg) && tryCatch(notebook.lookup(k), error = function(e) FALSE))
+              auto.install(pkg)
           }
           suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
                                  tracer = as.call(list(lookup))))

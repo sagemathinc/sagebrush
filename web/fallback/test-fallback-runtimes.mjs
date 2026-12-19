@@ -964,6 +964,38 @@ await asyncio.Future()`, 5000);
   // installed namespace. Loaders and lookups in package code stay stock.
   await freshR();
   const nsAbsent = pkg => "[err]Error in loadNamespace(x): there is no package called ‘" + pkg + "’\n";
+  // A namespace lookup in a function body stays there even when an unused
+  // notebook argument names the same package. Check both the printed error
+  // and the condition available to handlers in stock webR 0.6.1.
+  const deepHead = expr => `s <- paste(rep("1",120),collapse="+"); eval(parse(text=paste0("utils::head(${expr}, n=",s,")")))`;
+  for (const [code, pkg, count] of [
+    ['f <- function(x) glue::glue("package"); environment(f) <- asNamespace("stats"); f(if(FALSE) glue::glue("unused"))', "glue", 0],
+    ['eval(quote(glue::glue("hi")), asNamespace("base"))', "glue", 0],
+    ['evalq(glue::glue("hi"), new.env(parent=baseenv()))', "glue", 0],
+    ['evalq(glue:::glue("hi"), new.env(parent=asNamespace("base")))', "glue", 0],
+    ['f <- function(...) print(glue:::glue("package")); environment(f) <- asNamespace("base"); f(glue:::glue("unused"))', "glue", 0],
+    ['g <- function(x) x; evalq(g(glue::glue("package")), asNamespace("base"))', "glue", 0],
+    [deepHead("sagebrushNoSuchPkg::f()"), "sagebrushNoSuchPkg", 1],
+  ]) {
+    const result = await R(code);
+    const caught = await R(`tryCatch({${code}}, error=function(e) cat(class(e)[1L], conditionMessage(e)))`);
+    check(result.info?.error === true && result.out === nsAbsent(pkg) &&
+      caught.out === `packageNotFoundError there is no package called ‘${pkg}’\n` &&
+      await requests("PACKAGES") === `[1] ${count}\n` && await requests() === `[1] ${count}\n`,
+      "R: stock missing namespace and only expected index requests for " + code, [result, caught]);
+  }
+  for (const code of [
+    deepHead("glue::glue('hi')"),
+    'f <- function(x) utils::head(x); f(glue::glue("hi"))',
+    'f <- function(...) utils::head(...); f(glue:::glue("hi"))',
+  ]) {
+    await freshR();
+    const result = await R(code);
+    check(result.info?.error === false && result.out === note + "hi\n" &&
+      await requests("PACKAGES") === "[1] 1\n" && await requests(".tgz") === "[1] 1\n" && await requests() === "[1] 2\n",
+      "R: notebook argument installs once for " + code, result);
+  }
+  await freshR();
   for (const [code, out] of [
     ['identical("stats"::"median", stats::median) && base::sum(1:3) == 6 && is.function(stats:::print.htest) && is.function(splines::bs)', "[1] TRUE\n"],
     ["stats::print.htest(1)", "[err]Error: 'print.htest' is not an exported object from 'namespace:stats'\n"],
