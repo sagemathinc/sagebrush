@@ -69,6 +69,13 @@ export function declaresFigures(text) {
   }
   return false;
 }
+/** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every other chunk. */
+export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
+// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+//  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
+//  one render. A cheap look, not a parse: a match in a comment only fetches it early)
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|toprule|midrule|bottomrule)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
@@ -93,11 +100,13 @@ async function withChunk(r, what, kind, load, again) {
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
  *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
- *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, pythontex, figures }, again) {
+ *  a class), then the math fix-ups'. Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
+export async function withChunks(r, { beamer, pythontex, figures, math }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
-  return r && r.needFigures ? withFigures(r, figures, again) : r;
+  if (r && r.needFigures) r = await withFigures(r, figures, again);
+  // (the math fix-ups last: a formula another chunk's code makes is fixed too, and they make nothing the others need)
+  return r && r.needMath && math ? withMath(r, math, again) : r;
 }
 
 // PythonTeX (a): the results pass, a lazy chunk (engine/pythontex.mjs), installed by the host; until it is, a
@@ -177,7 +186,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needMath: !!out.needMath, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,
