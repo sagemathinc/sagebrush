@@ -76,3 +76,92 @@ print(b$stats)
 print(b$names)
 #-- boxplot-plot-false
 print(boxplot(c(1, 2, 3, 100), plot = FALSE)$out)
+#-- hist-fuzz-at-a-break
+print(hist(c(0, 0.1 + 0.2, 0.6), breaks = c(0, 0.3, 0.6), plot = FALSE)$counts)
+print(hist(c(-1e-8, 1, 3), breaks = c(0, 2, 4), plot = FALSE)$counts)
+#-- hist-breaks-capped
+length(hist(0:1, breaks = 2e6, plot = FALSE)$counts)
+#-- hist-breaks-not-spanning
+hist(c(5, 1, 3), breaks = c(0, 2, 4))
+#-- hist-breaks-infinite
+hist(1:4, breaks = Inf)
+#-- hist-freq-length-zero
+hist(1:4, freq = logical(0))
+#-- hist-plot-na
+hist(1:3, plot = NA)
+#-- hist-plot-zero-visible
+hist(1:3, plot = 0)$counts
+h <- hist(1:3, plot = 0)
+h$equidist
+#-- barplot-plot-false-visible
+barplot(1:3, plot = FALSE)
+#-- barplot-plot-na
+barplot(1:3, plot = NA)
+#-- barplot-width-recycled
+print(barplot(1:3, width = c(1, 2)))
+print(barplot(matrix(1:4, 2), width = c(1, 2)))
+#-- barplot-beside-widths
+print(barplot(matrix(1:4, 2), beside = TRUE, width = 1:3))
+print(barplot(matrix(1:6, 2), beside = TRUE, width = c(1, 2)))
+#-- barplot-beside-one-space
+print(barplot(matrix(1:4, 2), beside = TRUE, space = 0))
+x <- barplot(matrix(1:6, 2), beside = TRUE, space = 0.3)
+print(x)
+#-- barplot-names-count
+barplot(1:3, names.arg = c("a", "b"))
+#-- barplot-usr
+barplot(1:3)
+print(par("usr"))
+barplot(c(-2, 3))
+print(par("usr"))
+barplot(1:3, horiz = TRUE, xlim = c(0, 10))
+print(par("usr"))
+barplot(1:3, ylim = c(0, 10))
+print(par("usr"))
+#-- barplot-stacked-usr
+barplot(matrix(c(3, -2), 2))
+print(par("usr"))
+barplot(matrix(c(3, NA, 6), 3))
+print(par("usr"))
+barplot(matrix(1:4, 2))
+print(par("usr"))
+#-- boxplot-options-not-groups
+b <- boxplot(1:4, outline = FALSE, ylim = c(0, 10), notch = TRUE, axes = FALSE, main = "m", col = "red", plot = FALSE)
+print(b$n)
+print(b$names)
+#-- boxplot-formula-positional-data
+y <- 5
+g <- "c"
+boxplot(y ~ g, data.frame(y = 1:2, g = c("a", "b")), plot = FALSE)$n
+#-- boxplot-formula-subset
+b <- boxplot(y ~ g, data = data.frame(y = 1:2, g = c("a", "b")), subset = c(TRUE, FALSE), plot = FALSE)
+print(b$n)
+print(b$names)
+#-- boxplot-formula-group-order
+boxplot(y ~ g, data = data.frame(y = 1:4, g = c("b", "a", "B", "A")), plot = FALSE)$names
+boxplot(y ~ g, data = data.frame(y = 1:2, g = c(TRUE, FALSE)), plot = FALSE)$names
+boxplot(y ~ g, data = data.frame(y = 1:2, g = c(0.2, 0.1)), plot = FALSE)$names
+#-- boxplot-names-given
+boxplot(1:4, names = character(0), plot = FALSE)$names
+boxplot(1:4, 5:8, names = "A", plot = FALSE)$names
+boxplot(1:4, 5:8, names = 1:2, plot = FALSE)$names
+#-- boxplot-names-too-many
+boxplot(1:4, 5:8, names = c("u", "v", "w"), plot = FALSE)
+#-- boxplot-names-implicit
+boxplot(list(a = 1:3, 4:6), plot = FALSE)$names
+boxplot(1:3, main = "X", plot = FALSE)$names
+boxplot(a = 1:3, 4:6, plot = FALSE)$n
+#-- boxplot-range-negative
+boxplot(1:4, range = -1, plot = FALSE)
+#-- boxplot-range-na
+boxplot(1:4, range = NA, plot = FALSE)
+#-- boxplot-infinite-outliers
+b <- boxplot(c(1, Inf, Inf), plot = FALSE)
+print(b$stats)
+print(b$out)
+#-- boxplot-outlier-names
+boxplot(c(1:8, z = 100), plot = FALSE)$out
+#-- boxplot-plot-na
+boxplot(1:3, plot = NA)
+#-- boxplot-draws-labels-and-outliers
+boxplot(list(AAA = 1:4, BBB = c(1:8, 100)))

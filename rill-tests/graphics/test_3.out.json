@@ -125,6 +125,174 @@
    "status": 0,
    "stderr": "",
    "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "hist-fuzz-at-a-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 2 1\n"
+  },
+  {
+   "id": "hist-breaks-capped",
+   "status": 0,
+   "stderr": "Warning message:\nIn hist.default(0:1, breaks = 2e+06, plot = FALSE) :\n  'breaks = 2e+06' is too large and set to 1e6\n",
+   "stdout": "[1] 1000000\n"
+  },
+  {
+   "id": "hist-breaks-not-spanning",
+   "status": 1,
+   "stderr": "Error in hist.default(c(5, 1, 3), breaks = c(0, 2, 4)) : \n  some 'x' not counted; maybe 'breaks' do not span range of 'x'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-breaks-infinite",
+   "status": 1,
+   "stderr": "Error in hist.default(1:4, breaks = Inf) : invalid number of 'breaks'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-freq-length-zero",
+   "status": 1,
+   "stderr": "Error in if (freq) x$counts else x$density : argument is of length zero\nCalls: hist -> hist.default -> plot -> plot.histogram\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-plot-na",
+   "status": 1,
+   "stderr": "Error in if (plot) { : missing value where TRUE/FALSE needed\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-plot-zero-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 0 1\n[1] TRUE\n"
+  },
+  {
+   "id": "barplot-plot-false-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n"
+  },
+  {
+   "id": "barplot-plot-na",
+   "status": 1,
+   "stderr": "Error in if (plot && axisnames && is.null(names.arg)) names.arg <- if (is.matrix(height)) colnames(height) else names(height) : \n  missing value where TRUE/FALSE needed\nCalls: barplot -> barplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-width-recycled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.8\n[2,]  2.6\n[3,]  4.4\n[1] 0.8 2.6\n"
+  },
+  {
+   "id": "barplot-beside-widths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  2.5  7.5\n[2,]  4.0  9.0\n     [,1] [,2] [,3]\n[1,]  2.0  6.5 11.0\n[2,]  3.5  8.0 12.5\n"
+  },
+  {
+   "id": "barplot-beside-one-space",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(w.m, ncol = NC) :\n  data length [2] is not a sub-multiple or multiple of the number of columns [3]\n",
+   "stdout": "     [,1] [,2]\n[1,]  0.5  1.5\n     [,1] [,2] [,3]\n[1,]  0.8  2.1  0.8\n"
+  },
+  {
+   "id": "barplot-names-count",
+   "status": 1,
+   "stderr": "Error in barplot.default(1:3, names.arg = c(\"a\", \"b\")) : \n  incorrect number of names\nCalls: barplot -> barplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-usr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.064  3.736 -0.030  3.000\n[1]  0.112  2.488 -2.000  3.000\n[1]  0.000 10.000  0.064  3.736\n[1]  0.064  3.736  0.000 10.000\n"
+  },
+  {
+   "id": "barplot-stacked-usr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.16  1.24 -0.03  3.00\n[1]  0.16  1.24 -0.03  3.00\n[1]  0.112  2.488 -0.070  7.000\n"
+  },
+  {
+   "id": "boxplot-options-not-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] \"\"\n"
+  },
+  {
+   "id": "boxplot-formula-positional-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "boxplot-formula-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"a\"\n"
+  },
+  {
+   "id": "boxplot-formula-group-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"A\" \"b\" \"B\"\n[1] \"FALSE\" \"TRUE\" \n[1] \"0.1\" \"0.2\"\n"
+  },
+  {
+   "id": "boxplot-names-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"A\"\n[1] 1 2\n"
+  },
+  {
+   "id": "boxplot-names-too-many",
+   "status": 1,
+   "stderr": "Error in attr(groups, \"names\") <- names : \n  'names' attribute [3] must be the same length as the vector [2]\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-names-implicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"\" \n[1] \"\"\n[1] 3\n"
+  },
+  {
+   "id": "boxplot-range-negative",
+   "status": 1,
+   "stderr": "Error in boxplot.stats(unclass(groups[[i]]), range) : \n  'coef' must not be negative\nCalls: boxplot -> boxplot.default -> boxplot.stats\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-range-na",
+   "status": 1,
+   "stderr": "Error in if (coef < 0) stop(\"'coef' must not be negative\") : \n  missing value where TRUE/FALSE needed\nCalls: boxplot -> boxplot.default -> boxplot.stats\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-infinite-outliers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\n[2,]  Inf\n[3,]  Inf\n[4,]  Inf\n[5,]    1\n[1] Inf Inf\n"
+  },
+  {
+   "id": "boxplot-outlier-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  z \n100 \n"
+  },
+  {
+   "id": "boxplot-plot-na",
+   "status": 1,
+   "stderr": "Error in if (plot) { : missing value where TRUE/FALSE needed\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-draws-labels-and-outliers",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/graphics/test_3.R",
