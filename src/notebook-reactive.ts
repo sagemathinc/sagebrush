@@ -277,6 +277,9 @@ export class Reactive {
    * they are not cached (design/outputs.md) until the interpreter restarts */
   widgetDriven = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
+  // An action belongs to the interpreter session in which it was queued.
+  session = 0;
+  private actionSession = 0;
   private inFlight = 0;
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
@@ -446,6 +449,7 @@ export class Reactive {
 
   /** The interpreter restarted: every cell is stale. */
   restarted(): void {
+    this.session++;
     this.outcome.clear();
     this.widgetDriven.clear();
     this.cancelledBy.clear();
@@ -620,8 +624,10 @@ export class Reactive {
   }
 
   private serial<T>(f: () => Promise<T>): Promise<T> {
+    const session = this.session;
     // (each serial step is one action: remote approval's budget is per action)
     const g = async () => {
+      this.actionSession = session;
       this.counts.rederives = this.counts.outputsKept = 0;
       this.action++;
       this.host.beginAction?.();
@@ -743,6 +749,7 @@ export class Reactive {
   }
 
   private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = []): Promise<RunReport> {
+    if (this.actionSession !== this.session) return this.report([], [], [], []);
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
     if (consent !== undefined) this.host.consent?.("beforeRegistration", consent);
@@ -850,7 +857,7 @@ export class Reactive {
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
     const initialForget = forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null;
-    if (initialForget && !this.host.executeWave) await this.host.forget(initialForget.names, initialForget.cells);
+    if (initialForget && !this.host.executeWave && this.actionSession === this.session) await this.host.forget(initialForget.names, initialForget.cells);
 
     for (const [n, us] of this.graph.updatersOf) if ((updatersBefore.get(n) ?? us.join()) !== us.join()) oldMutations.add(n);
     const noLongerErrors = [...errorsBefore].filter((id) => !errors.has(id) && inGraph.has(id));
@@ -902,6 +909,8 @@ export class Reactive {
   // `initialForget` (a host that sends waves only): the names to delete before anything runs, deferred to here so
   // that a wave can carry them; whatever happens, they are deleted before any cell runs.
   private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> {
+    // A restart can also arrive while analyzing cells or waiting for a forget.
+    if (this.actionSession !== this.session) return this.report([], [], [], []);
     const forgetFirst = async () => {
       if (!initialForget) return;
       const f = initialForget;
@@ -1109,7 +1118,7 @@ export class Reactive {
         this.cancelDescendants(id, { by: id, why: "exception" }, blockedBy, order);
       }
     }
-    if (forgetLater.length) await this.host.forget(forgetLater, forgetLaterCells);
+    if (forgetLater.length && this.actionSession === this.session) await this.host.forget(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
     const more = this.followUps(followUp, outFollow, followAgain, stale);
     if (more.length && !stopped) {

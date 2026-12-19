@@ -117,7 +117,7 @@ export class FallbackKernel {
   frame(runtime) {
     const have = this.frames.get(runtime);
     if (have) return have;
-    const f = { port: null, close: null, runs: new Map(), forgets: new Map(), questions: new Map(), asking: 0, failed: null, ready: false, loading: "", silent: null };
+    const f = { port: null, close: null, runs: new Map(), forgets: new Map(), questions: new Map(), asking: null, failed: null, ready: false, loading: "", silent: null };
     this.frames.set(runtime, f);
     // (the page answers at once; one that doesn't (no /fallback/ page here, as in the desktop app, or one blocked)
     //  fails its cells, said, never leaves them running)
@@ -135,7 +135,7 @@ export class FallbackKernel {
     if (!d || typeof d !== "object") return;
     clearTimeout(f.silent);
     if (d.t === "complete") {
-      if (f.asking === d.id) { f.asking = 0; f.completionFailed = null; }
+      if (f.asking?.id === d.id) f.asking = null;
       f.questions.get(d.id)?.(d);
       return;
     }
@@ -158,13 +158,13 @@ export class FallbackKernel {
       // there is no command id yet. Tab has its own cell, even past its deadline.
       const id = d.id === null && !f.ready ? f.runs.keys().next().value : f.forgets.get(d.id) ?? d.id;
       const run = f.runs.get(id);
+      const tab = run ? null : f.asking;
       if (run) { f.runs.delete(id); run.stopped(message, title); }
-      else if (f.asking) {
-        f.completionFailed?.(message);
-        f.questions.get(f.asking)?.({ prefix: "", matches: [] });
-      }
-      this.drop(runtime, "Stopped: the runtime restarted after an error in an earlier cell", title);
+      if (tab) f.questions.get(tab.id)?.({ prefix: "", matches: [] });
+      this.drop(runtime, "Stopped: the runtime restarted after an error in an earlier cell", title, tab?.runs);
       this.emit("restart");
+      // Settle even the asking cell's own runs first. Tab supplies their one explanation.
+      tab?.onFatal?.(message);
       return;
     }
     if (d.t === "ready") { f.ready = true; this.emit("loading", null); this.emit("status", `${runtime} ready (${d.ms} ms)`); this.emit("ready", runtime, d.ms); return; }
@@ -231,6 +231,7 @@ export class FallbackKernel {
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
     const forgetId = forget.length && code.trim() ? ++this.n : null;
     const id = ++this.n;
+    if (f.asking?.onFatal && f.asking.cell != null && f.asking.cell === opts.cell) f.asking.runs.add(id);
     // (and what Sagebrush's own kernel is given to run a reactive cell: its key, private names, the cells above for
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
@@ -297,8 +298,7 @@ export class FallbackKernel {
     const line = msg?.complete;
     if (typeof line !== "string" || !f?.ready || f.failed || f.runs.size || f.asking) return fallback;
     const id = ++this.n;
-    f.asking = id;
-    f.completionFailed = msg.onFatal;
+    f.asking = { id, cell: msg.cell, onFatal: msg.onFatal, runs: new Set() };
     const key = String(msg.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     return new Promise((resolve) => {
       const finish = (d = null) => {
@@ -315,7 +315,7 @@ export class FallbackKernel {
       f.questions.set(id, finish);
       try {
         f.port.postMessage({ op: "complete", id, line, key, mangle: !!msg.mangle && !!key, above: Array.isArray(msg.above) ? msg.above.map(String) : null });
-      } catch { f.asking = 0; f.completionFailed = null; finish(); }
+      } catch { f.asking = null; finish(); }
     });
   }
   /** Stop, as Sagebrush's own kernel does it: the run going is interrupted (Python's KeyboardInterrupt, R's interrupt),
@@ -344,14 +344,14 @@ export class FallbackKernel {
     for (const runtime of [...this.frames.keys()]) this.drop(runtime, message);
     this.emit("restart");
   }
-  drop(runtime, message, title) {
+  drop(runtime, message, title, silent) {
     const f = this.frames.get(runtime);
     if (!f) return;
     this.frames.delete(runtime);
     clearTimeout(f.silent);
     f.failed ??= "stopped"; // (and nothing more is heard from it)
     for (const finish of f.questions.values()) finish();
-    for (const s of f.runs.values()) s.stopped(message, title);
+    for (const [id, s] of f.runs) s.stopped(silent?.has(id) ? "" : message, title);
     f.runs.clear();
     // (its runtime ended first (the worker that runs it), then its page: a run that never stops never outlives it)
     try { f.port.postMessage({ op: "close" }); } catch { /* (closed) */ }

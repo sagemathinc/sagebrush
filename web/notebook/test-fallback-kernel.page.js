@@ -509,6 +509,34 @@ window.run = async () => {
     r.remove = [before, outOf(nb, 0), outOf(nb, 1), restarts];
   }
 
+  // 18. runCells queues directly, without a single Run's upstream plan.
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const analyzer = { analyze: async () => ({ defs: [], refs: [], deleted: [] }) };
+    const nb = notebook(rk, "gnur", ["trap", "set later 91", "get later"], { reactive: true, analyzer });
+    const [, queued] = await Promise.all([nb.runCells(["c0"]), nb.runCells(["c1"])]);
+    await runCell(nb, 2);
+    r.reactiveTrap = [outOf(nb, 0), queued.ran, outOf(nb, 2)];
+  }
+
+  // 19. A different document on the same interpreter can reuse the asking cell's id.
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const nb = notebook(rk, "gnur", ["set z 1", "lateTrap"]);
+    await runCell(nb, 0);
+    const ta = nb.cells()[1].ta;
+    const asked = new Promise(resolve => { pages.at(-1).asked = resolve; });
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    const trap = await asked;
+    nb.load({ mode: "gnur", id: "other", cells: [{ id: "c1", code: "get z" }] });
+    const restarted = new Promise(resolve => rk.on("restart", resolve));
+    trap();
+    await restarted;
+    r.otherDoc = outOf(nb, 0);
+  }
+
   return r;
 };
 window.ready = true;

@@ -49,10 +49,11 @@ async function run() {
       function inject(where, call) {
         return (...args) => {
           if (fault?.where !== where) return call(...args);
-          const { trap } = fault;
+          const { trap, gate } = fault;
           fault = where === "complete" ? { where: "purge" } : where === "list" ? { where: "destroy" } : null;
           const e = Object.assign(new Error("injected " + where), { name: trap ? "RuntimeError" : "Error" });
           if (where === "interrupt") throw e;
+          if (gate) return new Promise((_, reject) => { gate.onmessage = () => reject(e); });
           return Promise.reject(e);
         };
       }`)
@@ -131,6 +132,71 @@ window.prepare = (mode, text) => {
   editor.setSelectionRange(text.length, text.length);
   window.answered = Promise.resolve();
 };
+// Hold Tab in the test frame until the notebook has queued its runs or replaced its cells.
+window.completionTrap = async (kind) => {
+  window.K = new FallbackKernel({ src: "/fallback/faults.html" });
+  const reactive = kind === "reactive";
+  const analyzer = { analyze: async () => ({ defs: [], refs: [], deleted: [], opaque: true }) };
+  const root = document.body.appendChild(document.createElement("div"));
+  const book = createNotebook(root, { kernel: K, reactive, analyzer });
+  const doc = { id: "original", mode: "gnur", cells: [
+    { id: "first", code: "later <- 91L; print(later)" }, { id: "second", code: "print(123)" }, { id: "asking", code: "obj$field" },
+  ] };
+  book.load(doc);
+  const [first, second, asking] = book.cells();
+  const warm = () => exec("gnur", "beforeTrap <- 1L");
+  await warm();
+  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  const untilBusy = async () => {
+    for (let i = 0; i < 200 && !K.busy(); i++) await sleep(10);
+    if (!K.busy()) throw new Error("run did not reach R");
+  };
+  const result = { restarts: 0 };
+  if (kind === "stop") {
+    book.setInput(asking, "Sys.sleep(10)");
+    const run = book.run(asking);
+    await untilBusy();
+    await sleep(100);
+    book.interrupt();
+    await run;
+    result.stopped = asking.time.textContent;
+    book.clearOutputs();
+    result.cleared = asking.stoppedAfter == null && !asking.time.textContent && !asking.time.title;
+    book.setInput(asking, "obj$field");
+    await warm();
+  }
+  const off = K.on("restart", () => result.restarts++);
+  const { port1, port2 } = new MessageChannel();
+  K.frames.get("webr").port.postMessage({ op: "inject", where: "complete", trap: true, gate: port2 }, [port2]);
+  const ta = asking.ta;
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  const pending = [answered];
+  if (reactive) {
+    pending.push(book.run(second));
+    await untilBusy();
+    pending.push(book.run(first));
+  } else if (kind === "reopen") {
+    book.load({ ...doc, id: "other" });
+    book.load(doc);
+  } else if (kind === "same") {
+    pending.push(book.run(asking));
+    await untilBusy();
+  }
+  port1.postMessage("release");
+  await Promise.all(pending);
+  result.out = book.cells().map(c => c.out.textContent);
+  result.time = [asking.time.textContent, asking.time.title];
+  if (reactive) {
+    result.fresh = (await exec("gnur", 'exists("later")')).out;
+    result.old = (await exec("gnur", 'exists("beforeTrap")')).out;
+  }
+  off();
+  K.restart();
+  root.remove();
+  return result;
+};
 window.ready = true;
 `);
   writeFileSync(join(site, "index.html"), '<!doctype html><meta charset="utf-8"><script type="module" src="/harness.js"></script>');
@@ -189,11 +255,23 @@ window.ready = true;
     check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
   };
 
+  const reason = "R (webR) stopped with an error: injected complete. The R session was restarted; run the cells again.\n";
+  const queueMessage = "Stopped: the runtime restarted after an error in an earlier cell";
+  for (const kind of ["reactive", "stop", "reopen", "same"]) {
+    const r = await ev(`completionTrap(${J(kind)})`);
+    const ok = r.restarts === 1 && r.out[2] === reason;
+    if (kind === "reactive") check(ok && r.out.slice(0, 2).every(s => !s || s === queueMessage) && r.fresh === "[1] FALSE\n" && r.old === "[1] FALSE\n",
+      "R: a completion trap stops both reactive actions and keeps its explanation", r);
+    if (kind === "stop") check(ok && r.stopped.startsWith("stopped after ") && r.cleared && !r.time.some(Boolean),
+      "R: clear outputs and a completion trap leave no previous Stop timing or tooltip", r);
+    if (kind === "reopen") check(ok, "R: a completion trap reaches the reopened cell by id", r);
+    if (kind === "same") check(ok && !r.time.some(Boolean), "R: running the asking cell during completion gives only the trap reason", r);
+  }
+
   // One fault at a time, alternating ordinary rejections with traps. The
   // completion and directory-list probes arm a second, ordinary cleanup failure.
   await ev(`window.K = new FallbackKernel({ src: "/fallback/faults.html" });
     window.restarts = 0; K.on("restart", () => restarts++); 0`);
-  const queueMessage = "Stopped: the runtime restarted after an error in an earlier cell";
   const diagnostic = `Error: URL ${await ev("location.origin")}/PACKAGES.rds: Download failed. See the Javascript console for further information`;
   for (const [where, code, expected] of [
     ["interrupt"], ["late"], ["complete"], ["purge"], ["forget", ""], ["forget", "kept"],

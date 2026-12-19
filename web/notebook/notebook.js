@@ -912,6 +912,10 @@ export function createNotebook(root, opts = {}) {
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
   const freshen = (cell) => { cell.el.classList.remove("stale"); cell.time.title = ""; };
+  function clearTiming(cell) {
+    cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
+    cell.time.textContent = cell.time.title = "";
+  }
   // Remote approval's view of this page (remote-gate.js): each cell's text and
   // its text version (cell.version: a frozen {text}, replaced with the text:
   // setText, the input listener), and the settings as one frozen object,
@@ -1277,7 +1281,9 @@ export function createNotebook(root, opts = {}) {
   async function upstreamFirst(cell, pending, ask = true) {
     const r = kernel?.reactive;
     if (!r || opts.readOnly) return [];
+    const session = r.session;
     const need = await r.plan([cell.id], pending);
+    if (r !== kernel?.reactive || session !== r.session) return null;
     if (!need.length) return need;
     const slow = need.map((id) => r.times.get(id) ?? 0).filter((ms) => ms > UPSTREAM_SLOW_MS);
     if (ask && slow.length && !(await askUpstream(cell, need.length, slow))) return null;
@@ -1343,10 +1349,12 @@ export function createNotebook(root, opts = {}) {
       // shows it queued meanwhile, so it isn't started twice)
       // (and what the actions before it say of the cell meanwhile doesn't clear that: showStatus, until its own action
       // queues it)
-      if (engine().busy && shownActionMode !== null && shownActionMode !== mode) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell); }
+      const scheduler = engine(), session = scheduler.session;
+      if (scheduler.busy && shownActionMode !== null && shownActionMode !== mode) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell); }
+      // Planning itself waits behind earlier actions. A restart while waiting cancels this Run too.
       const pending = [...pendingCells(cell), ...editedCells(cell)];
-      return upstreamFirst(cell, pending, !too).then((need) => need === null ? undefined
-        : engine().run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending })
+      return upstreamFirst(cell, pending, !too).then((need) => need === null || scheduler !== kernel?.reactive || scheduler.session !== session ? undefined
+        : scheduler.run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending })
           .then((report) => {
             // (its own action left it stale (held while it waited): said now)
             if (cell.waitingRun && report?.stale?.includes(cell.id)) { cell.waitingRun = false; showStatus(cell, { state: "stale", why: "ancestor" }); }
@@ -1432,7 +1440,9 @@ export function createNotebook(root, opts = {}) {
     // (the language it runs in, as the page's was when it was sent: an R run's error marks its cell failed (done))
     const runMode = mode;
     const k = runK;
-    const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
+    // The interpreter can restart while the reactive seed is being computed.
+    const scheduler = k.reactive, session = scheduler?.session;
+    const send = viaWave ?? ((c, o, sink) => session !== scheduler?.session ? sink.stopped("") : k.execute(c, o, sink));
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
     // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
     const counted = cell, input = store?.recorder?.input;
@@ -1935,7 +1945,7 @@ export function createNotebook(root, opts = {}) {
   }
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
   function clearOutputs() {
-    for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; c.time.textContent = ""; setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
+    for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; clearTiming(c); setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
   }
 
   function autosize(ta) {
@@ -2051,9 +2061,15 @@ export function createNotebook(root, opts = {}) {
     // (a fallback runtime completes the names the cell itself sees: its own private names, _ and the rest as its run
     // would set them)
     const question = isFallback() ? { complete: before, cell: cell.id, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}) } : { complete: before };
-    if (mode === "gnur") question.onFatal = (message) => {
-      if (cell.el.isConnected && language === mode) appendText(cell.out, message, true);
-    };
+    if (mode === "gnur") {
+      const k = kernel, doc = meta.id, id = cell.id;
+      question.onFatal = (message) => {
+        const live = kernel === k && meta.id === doc && language === mode ? cellById(id) : null;
+        if (live?.type !== "code") return;
+        clearTiming(live);
+        appendText(live.out, message, true);
+      };
+    }
     try { m = await kernel.ask(question, mode, {}); } catch { /* unavailable */ }
     clearTimeout(waiting);
     // (a later Tab's question is its own: this older answer leaves that one's note alone)
