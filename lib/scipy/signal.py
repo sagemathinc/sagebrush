@@ -1,7 +1,7 @@
 """scipy.signal for Sagebrush: peak finding (find_peaks, peak_prominences,
-peak_widths), as SciPy 1.18.1 finds them.
+peak_widths) and detrend (constant or piecewise linear).
 
-The results are SciPy's to the last bit: the same peaks (a flat plateau's
+The peak results are SciPy's to the last bit: the same peaks (a flat plateau's
 middle index, rounded down), the same properties dict with the same keys in
 the same order and the same dtypes, and the same errors.  The rest of
 scipy.signal (filters, spectral analysis, windows, convolution, ...) is not
@@ -12,7 +12,34 @@ import math as _math
 import warnings as _warnings
 import numpy as np
 
-__all__ = ["find_peaks", "peak_prominences", "peak_widths"]
+__all__ = ["find_peaks", "peak_prominences", "peak_widths", "detrend"]
+
+
+def detrend(data, axis=-1, type="linear", bp=0, overwrite_data=False):
+    """Subtract a constant or a piecewise least-squares line along an axis."""
+    if type not in ("linear", "l", "constant", "c"):
+        raise ValueError("Trend type must be 'linear' or 'constant'.")
+    data = np.asarray(data)
+    if type in ("constant", "c"):
+        return data - np.mean(data, axis=axis, keepdims=True)
+    x = np.moveaxis(data, axis, 0)
+    if x.dtype.kind not in "fc" or x.dtype.name == "float16":
+        x = x.astype(float)
+    elif not overwrite_data:
+        x = x.copy()
+    breaks = sorted(set([0, len(x)] + np.atleast_1d(bp).tolist()))
+    if breaks[-1] > len(x):
+        raise ValueError("Breakpoints must be less than length of data along given axis.")
+    for start, stop in zip(breaks, breaks[1:]):
+        y = x[start:stop]
+        y -= y.mean(axis=0)
+        if len(y) > 1:
+            # Centering the sample positions makes the two columns of the
+            # linear fit orthogonal, so the slope is a single projection.
+            t = np.arange(len(y), dtype=x.real.dtype) - (len(y) - 1) / 2
+            t = t.reshape((-1,) + (1,) * (x.ndim - 1))
+            y -= t * ((t * y).sum(axis=0) / (t * t).sum())
+    return np.moveaxis(x, 0, axis)
 
 
 class _PeakPropertyWarning(RuntimeWarning):

@@ -37,6 +37,7 @@ class LineCollection(_LineCollection):
         # (matplotlib's aliases: colors/color, linewidths/linewidth/lw, linestyles/linestyle/ls/dashes)
         names = {"colors": "color", "c": "color", "linewidths": "linewidth", "lw": "linewidth", "linestyles": "linestyle",
                  "ls": "linestyle", "dashes": "linestyle", "edgecolor": "color", "edgecolors": "color", "ec": "color"}
+        values = kw.pop("array", None)
         for k, v in kw.items():
             name = names.get(k, k)
             f = getattr(self, "set_" + name, None)
@@ -49,7 +50,20 @@ class LineCollection(_LineCollection):
                 raise NotImplementedError("LineCollection(%s=): not supported by sagebrush's matplotlib" % k)
         if zorder is not None:
             self.set_zorder(zorder)
+        if values is not None:
+            from matplotlib.pyplot import get_cmap, _norm_for
+            self._values = np.asarray(values, dtype=float).copy()
+            if self._values.ndim != 1:
+                raise ValueError("Collections can only map rank 1 arrays")
+            self.set_cmap(get_cmap(self.get_cmap()))
+            norm = _norm_for(None, *self.get_clim())
+            normalized = norm(self._values)
+            self.set_clim(norm.vmin, norm.vmax)
+            self._c = self.get_cmap()(normalized)
         self._paint()  # (drawn with its own defaults, rcParams' lines.color and linewidth, as matplotlib's)
+
+    def get_array(self):
+        return getattr(self, "_values", None)
 
     def get_segments(self):
         """Each segment's points, those not finite left out, as matplotlib's."""

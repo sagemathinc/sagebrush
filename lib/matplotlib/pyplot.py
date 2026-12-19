@@ -944,6 +944,10 @@ class _AxLine2D(Line2D):
 _AxLine2D.__name__ = _AxLine2D.__qualname__ = "Line2D"
 
 
+from collections import namedtuple as _namedtuple
+_StemContainer = _namedtuple("StemContainer", "markerline stemlines baseline")
+
+
 class _LineCollection:
     """What hlines and vlines return, as matplotlib's LineCollection: each segment drawn as a line (one with a
     nonfinite end empty), the first (an undrawn one when there are none) carrying the legend entry."""
@@ -5853,14 +5857,17 @@ class Axes:
         if y is None:
             x, y = list(builtin_range(len(_list(x)))), x
         xs, ys = _list(x), _list(y)
-        col = to_color(kw.get("color")) or self._cycle()[0]  # (matplotlib's stem: C0, not the next color)
-        sx, sy = [], []
-        for xi, yi in zip(xs, ys):
-            sx += [xi, xi, None]
-            sy += [0, yi, None]
-        # (the legend's entry is the StemContainer's, after the other artists)
-        self._add(Line(sx, sy, color=col, thickness=1.2, legend_role="none"))
-        self._add(Points(xs, ys, color=col, marker="o", size=4, label=kw.get("label"), legend_role="container"))
+        line_color, _, style = _parse_fmt(kw.get("linefmt") or "C0-")
+        color = kw.get("color") or line_color or "C0"
+        mc, marker, _ = _parse_fmt(kw.get("markerfmt") or "o")
+        bottom = kw.get("bottom", 0)
+        stems = self.vlines(xs, bottom, ys, colors=color, linestyles=style or "solid", label="_nolegend_")
+        markers, = self.plot(xs, ys, marker=marker or "o", color=mc or color, linestyle="None", label=kw.get("label"))
+        base = kw.get("basefmt", "C3-")
+        baseline, = self.plot([min(xs), max(xs)], [bottom, bottom], base, label="_nolegend_")
+        if not base.strip():
+            baseline.set_visible(False)
+        return _StemContainer(markers, stems, baseline)
 
     def axhline(self, y=0, xmin=0, xmax=1, **kw):
         """A horizontal line at y from xmin to xmax (fractions of the axes' width)."""
@@ -7842,6 +7849,13 @@ class _AxesArray:
         a = cls.__new__(cls)
         a._init(shape, cells)
         return a
+
+    @property
+    def T(self):
+        """Transpose the grid, retaining the shared Axes cells."""
+        import numpy as np
+        indices = np.arange(len(self._cells)).reshape(self._shape).T.ravel()
+        return _AxesArray._of(self._shape[::-1], [self._cells[i] for i in indices.tolist()])
 
     def _flat(self):
         return [r[c] for r, c in self._cells]
