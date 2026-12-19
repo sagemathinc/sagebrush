@@ -8788,6 +8788,15 @@ def _null_coefficients(f):
         return MSeq([])
 
 
+def _coefficient_list(f, where, i=None):
+    # A scalar has the same coordinates in every power basis. An index
+    # beyond the degree likewise gives zero regardless of the generator.
+    coeffs = f.list()
+    if _is_ff(f) and (i is None or i < len(coeffs)) and any(coeffs[1:]):
+        _ffwrap(f.parent())._require_basis(where)
+    return coeffs
+
+
 def Coefficients(f):
     if isinstance(f, _MCoeffPoly):
         return MSeq(f.cs, f.R.base)
@@ -8799,7 +8808,8 @@ def Coefficients(f):
         # (the zero polynomial's are [], in its coefficient ring, as Magma's:
         # Universe(Coefficients(P!0)) is that ring, never a null sequence)
         return _null_coefficients(f)
-    return MSeq((_poly_coeff(f, c) for c in f.list()), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
+    coeffs = _coefficient_list(f, "'Coefficients'")
+    return MSeq((_poly_coeff(f, c) for c in coeffs), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
 
 
 def Coefficient(f, i):
@@ -8811,7 +8821,7 @@ def Coefficient(f, i):
         return f.cs[i] if i < len(f.cs) else _coerce(f.R.base, 0)
     if isinstance(f, _MFFPoly):
         return f.p._c[i] if i < len(f.p._c) else f.R.F.K(0)
-    l = f.list()
+    l = _coefficient_list(f, "'Coefficient'", i)
     return _poly_coeff(f, l[i] if i < len(l) else 0)
 
 
@@ -10576,6 +10586,7 @@ def _ff_sqrt(x):
     if F.p == 2:
         return x.sqrt()
     if F.n > 1:
+        F._require_basis("'Sqrt'")
         r = x.sqrt()
         return min((r, -r), key=lambda y: int(y.log(F.K.gen())))
     if F.p % 4 == 3:
@@ -10992,6 +11003,7 @@ def Generator(F, sub=None):
         raise _fferr("Generator of this argument is not supported yet", "Generator")
     if sub is not None and not _ffsub.is_subfield(sub.K, F.K):
         raise _fferr("Argument 2 is not a subfield of argument 1", "Generator")
+    F._require_basis("'Generator'")
     return F.K(1) if F.n == 1 else F.K.gen()
 
 
@@ -11017,6 +11029,7 @@ def DefiningPolynomial(F, sub=None):
         raise _fferr("Argument 2 is not a subfield of argument 1", "DefiningPolynomial")
     if F.n == 1:
         return _ff_poly(P if sub is None else sub.K, [F.p - 1, 1])
+    F._require_basis("'DefiningPolynomial'")
     if sub is None or sub.n == 1:
         return _ff_poly(P if sub is None else sub.K, F.K._f)
     return _ff_relative("MinimalPolynomial", F.K.gen(), sub, "DefiningPolynomial")
@@ -11189,6 +11202,8 @@ def Exp(x):
 
 
 def Log(x, b=None):
+    if any(_is_ff(v) and not _ffsub.conway_ok(v.parent()) for v in (x, b)):
+        raise MagmaError("Log in this finite field is not supported yet", "'Log'")
     if _is_ff(x):
         # Log(x): to the primitive element; Log(b, x): to the base b
         base, y = (x, b) if b is not None else (PrimitiveElement(_ffwrap(x.parent())), x)
@@ -11764,13 +11779,21 @@ class _MFinField:
         v = _global_name(self)
         return "%s.1" % v if v is not None else "$.1"
 
+    def _require_basis(self, where):
+        # A private quadratic modulus gives the right arithmetic, but its
+        # root need not be Magma's generator, or even primitive.
+        if not _ffsub.conway_ok(self.K):
+            raise MagmaError("the choice of generator for this field is not supported yet", where)
+
     def _magma_names(self, names):
         if names:
+            self._require_basis("'AssignNames'")
             self.name = names[0]
 
     def _magma_gen(self, i):
         if i != 1:
             raise MagmaError("Bad argument types", "'.'")
+        self._require_basis("'.'")
         return self.K.gen()
 
     def _magma_card(self):
@@ -11835,6 +11858,9 @@ class _MFinField:
             coeff = lambda c: (isinstance(c, int) and not isinstance(c, bool)) or (_is_ff(c) and _ffwrap(c.parent()).n == 1 and _ffwrap(c.parent()).p == self.p)
             if v and all(coeff(c) for c in v) and (self.n > 1 or len(v) == 1):
                 if len(v) == self.n or self.n == 1:
+                    if self.n > 1 and not any(int(c) % self.p for c in v[1:]):
+                        return self.K(int(v[0]))
+                    self._require_basis("'!'")
                     return sum((self.K(int(c)) * self.K.gen() ** i for i, c in enumerate(v)), self.K(0))
                 raise MagmaError("coercion of a sequence of %d coefficients into a field of degree %d is not supported yet" % (len(v), self.n), "'!'", False)
             if v and any(_is_ff(c) for c in v) and all(_is_ff(c) or (isinstance(c, int) and not isinstance(c, bool)) for c in v):
@@ -11852,6 +11878,7 @@ class _MFinField:
         if self.n == 1:
             # (lazily: the first elements without all p (HARD-581-2))
             return (self.K(i) for i in range(self.p))
+        self._require_basis("'in'")
         def powers():
             g, x = self.K.gen(), self.K(1)
             for _ in range(self.q - 1):
@@ -11915,9 +11942,23 @@ def _ff_promote(xs, what, where, pos=None):
     return out, _ffwrap(U)
 
 
+def _quadratic_field(p):
+    """Outside the Conway search, use X^2 - d for a nonsquare d.
+    Euler's criterion certifies irreducibility without factoring p^2 - 1."""
+    e, d = (p - 1) // 2, 2
+    budget = [_ffsub.WORK]
+    cost = _ffsub.prime_pow_cost(e, p)
+    refuse = lambda: MagmaError("finding a quadratic nonresidue in this field is not supported yet (work)", "'GF'")
+    while True:
+        _ffsub.charge(budget, cost, refuse)
+        if pow(d, e, p) == p - 1:
+            return _sff.GF(p * p, modulus=[-d, 0, 1])
+        d += 1
+
+
 def GF(q, n=None):
-    """GF(q) or GF(p, n): the finite field with q = p^n elements, defined
-    (as in Magma) by the Conway polynomial."""
+    """GF(q) or GF(p, n): the finite field with q = p^n elements, using
+    the Conway polynomial when available."""
     _gf_args("GF", q, n)
     q = _coerce_int(q)
     if n is None and q < 2:
@@ -11936,13 +11977,15 @@ def GF(q, n=None):
         # the power is computed (HARD-581-1)
         if n > _FF_BITS or n * (q.bit_length() - 1) >= _FF_BITS:
             raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, "'GF'")
+        pn = (q, n)
         q = q ** n
     if q.bit_length() > _FF_BITS:
         raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, "'GF'")
-    if q < 2 or _sff._is_prime_power(q) is None:
-        raise MagmaError("Argument 1 (%d) is not a prime power" % q, "'GF'")
-    try:
+    if n is None:
         pn = _sff._is_prime_power(q)
+        if pn is None:
+            raise MagmaError("Argument 1 (%d) is not a prime power" % q, "'GF'")
+    try:
         if pn[1] > 1:
             # (the cold search's work bounded by CONWAY_WORK, before GF(q)
             # is made; a cache hit is free)
@@ -11951,8 +11994,9 @@ def GF(q, n=None):
     except _sff.ConwayBudgetExceeded:
         raise MagmaError("GF(%d): the search for its Conway polynomial is beyond the work allowed here, and is not supported yet" % q, "'GF'")
     except NotImplementedError:
-        # Magma uses other polynomials beyond its tables: not known yet
-        raise MagmaError("GF(%d): the defining polynomial of this field is not supported yet" % q, "'GF'")
+        if pn[1] != 2:
+            raise MagmaError("GF(%d): the defining polynomial of this field is not supported yet" % q, "'GF'")
+        K = _quadratic_field(pn[0])
     return _ffwrap(K)
 
 
@@ -11989,6 +12033,7 @@ def _ff_str(x):
     c = [int(a) for a in x.list()]
     if not any(c[1:]):
         return str(c[0])
+    F._require_basis("'Sprint'")
     name = F._gen_name()
     if F.q <= _FF_POWERS_MAX:
         k = int(x.log(F.K.gen()))
@@ -12026,6 +12071,7 @@ def PrimitiveElement(F):
     """A generator of the multiplicative group of a finite field (for
     GF(p^n): its generator, a root of the Conway polynomial)."""
     F = _ff_field(F, "PrimitiveElement")
+    F._require_basis("'PrimitiveElement'")
     return F.K.multiplicative_generator()
 
 
@@ -12322,6 +12368,8 @@ def Sort(s, f=None):
 
 
 def _index_of(name, s, x):
+    if isinstance(s, _MFinField):
+        s._require_basis("'%s'" % name)
     if isinstance(s, str):
         # in a string: where the substring x first starts (0: nowhere)
         if not isinstance(x, str):
@@ -12417,8 +12465,7 @@ def Eltseq(x):
         F = _ffwrap(x.parent())
         if F.n == 1:
             return MSeq([x])
-        P = _sff.GF(F.p)
-        return MSeq([P(int(c)) for c in x.list()])
+        return MSeq(_coefficient_list(x, "'Eltseq'"))
     if isinstance(x, _MNFElt):
         # (its rational coefficients on 1, a, ..., a^(d-1), in the
         # rationals as Magma's)
@@ -12864,7 +12911,9 @@ def EllipticCurve(a, b=None):
     if isinstance(a, (MSeq, MRange)):
         bad = next((c for c in a if not (isinstance(c, (int, _Fraction)) and not isinstance(c, bool))), None)
         if bad is not None:
-            # (over the rationals only, so far)
+            if b is None and _is_ff(bad) and len(a) in (2, 5):
+                import _magma_classes
+                return _magma_classes.finite_curve(Universe(a), a)
             raise MagmaError("EllipticCurve with a coefficient in a %s is not supported yet" % _type_of(bad), "'EllipticCurve'")
         if any(isinstance(c, _Fraction) and c.denominator != 1 for c in a):
             # (a curve with a non-integral coefficient: not a Python TypeError)
@@ -12877,8 +12926,7 @@ def EllipticCurve(a, b=None):
 
 @_signature("ChangeRing", "CrvEll", "FldFin", ret="Crv")
 def _change_ring_curve(E, F):
-    """An elliptic curve over the rationals with its coefficients mapped
-    into GF(q) (lib/_magma_classes.py, loaded when first used)."""
+    """Map a curve over the rationals or a subfield into GF(q)."""
     import _magma_classes
     return _magma_classes.change_ring_curve(E, F)
 
