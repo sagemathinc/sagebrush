@@ -5482,7 +5482,8 @@ def _cat(a, b, pos=None, replacing=False):
         # Append and Setseq can leave only the elements as evidence of
         # the ring. Conversely a typed empty has only its universe.
         P, R = _coefficient_ring(a), _coefficient_ring(b)
-        if not isinstance(P, _MPolyRingZQ):
+        # Prefer a polynomial ring, then a number field, on either side.
+        if isinstance(R, _MPolyRingZQ) or (isinstance(R, _MNumberField) and not isinstance(P, _MPolyRingZQ)):
             P, R = R, P
         # Other pairs (e.g. reals or matrices with polynomials) need
         # the ordinary compatibility check below, not a lift into P.
@@ -5493,13 +5494,24 @@ def _cat(a, b, pos=None, replacing=False):
                     P = R
             elif R is not None and R is not _ZZ and not (R is _QQ and P._base is _sp.QQ):
                 raise MagmaError("Incompatible sequences", "'cat'", True, pos)
-            # Count only newly constructed polynomials, before expanding ranges.
-            keep = lambda v: v is _UNDEF or isinstance(v, _sp.Polynomial) and v.parent() is P
+            element = _sp.Polynomial
+        elif isinstance(P, _MNumberField) and (R is None or R is P or R is _ZZ or R is _QQ):
+            element = _MNFElt
+        else:
+            element = None
+        if element is not None:
+            # Count only newly constructed elements, before expanding ranges.
+            keep = lambda v: v is _UNDEF or isinstance(v, element) and v.parent() is P
             if sum(s.size() if isinstance(s, MRange) else sum(1 for v in s if not keep(v))
                    for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
             d = _udesc(P)
-            t = MSeq((), P)
+            # As for literals, an inferred ring fixes writes and survives
+            # Remove without changing membership into a structure test.
+            declared = any(getattr(s, "universe", None) is P for s in (a, b))
+            t = MSeq((), P if declared else None)
+            if not declared:
+                t._inf = P
             for s in (a, b):
                 for v in s:
                     y = v if keep(v) else _into(v, d, P)
@@ -5523,8 +5535,10 @@ def _cat(a, b, pos=None, replacing=False):
                 raise MagmaError("Incompatible sequences", "'cat'", True, pos)
         u = getattr(a, "universe", None) or getattr(b, "universe", None)
         items = list(a) + list(b) if u is not None else _zq_items(list(a) + list(b), "'cat'")
-        return _carry(MSeq(items, u,
-                           getattr(a, "sample", None) or getattr(b, "sample", None)), a, b)
+        t = MSeq(items, u, getattr(a, "sample", None) or getattr(b, "sample", None))
+        if u is None and all(r is None or r is _ZZ or r is _QQ for r in (P, R)):
+            t._inf = _QQ if P is _QQ or R is _QQ else P or R
+        return _carry(t, a, b)
     raise _bad_types("cat", (a, b), pos)
 
 
@@ -8364,9 +8378,9 @@ def _coefficient_ring(Q):
             return None
         # Integers in a mixed sequence need not have been lifted yet.
         x = next((c for c in Q if c is not _UNDEF and not _num(c)), w[1])
-        # A previous mixed cat may have left a polynomial first.
-        if isinstance(x, _sp.Polynomial) and any(
-                c is not _UNDEF and not _num(c) and not isinstance(c, _sp.Polynomial) for c in Q):
+        # A mixed cat may have left a polynomial or number field element first.
+        if isinstance(x, (_sp.Polynomial, _MNFElt)) and any(
+                c is not _UNDEF and not _num(c) and not isinstance(c, type(x)) for c in Q):
             return _NOINF
         if isinstance(x, (_MNFElt, _sp.Polynomial, _MFFPoly)) or _is_ff(x):
             R = Parent(x)

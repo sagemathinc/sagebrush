@@ -66,8 +66,8 @@ Parent(b) eq Parent(Polynomial(K,[])); Polynomial(Coefficients(b)) eq b;
 });
 
 test("Polynomial checks lazy ranges before expanding coefficients", () => {
-  const out = session("Polynomial([1..10^30]);\nPolynomial(Rationals(), [[1..10^30]]);\nP<x> := PolynomialRing(Rationals()); [1..10^30] cat [x];\n1;\n");
-  assert.equal(out.match(/This computation is larger than Sagebrush allows/g)?.length, 3, out);
+  const out = session("Polynomial([1..10^30]);\nPolynomial(Rationals(), [[1..10^30]]);\nP<x> := PolynomialRing(Rationals()); [1..10^30] cat [x];\nK<w> := NumberField(x^2+1); [w] cat [1..10^30];\n1;\n");
+  assert.equal(out.match(/This computation is larger than Sagebrush allows/g)?.length, 4, out);
   assert.ok(out.endsWith("1\n"), out);
 });
 
@@ -100,6 +100,15 @@ P<x> := PolynomialRing(Rationals()); U := [y] cat [x]; U eq [x,x], Universe(U) e
 F<a> := GF(4); Q := [1,a]; Remove(~Q,2); Universe(Q) eq F, BaseRing(Polynomial(Q)) eq F; Remove(~Q,1); BaseRing(Polynomial(Q)) eq F;
 C<z> := CyclotomicField(5); Q := [1,z]; Remove(~Q,2); Universe(Q) eq C, BaseRing(Polynomial(Q)) eq C; Remove(~Q,1); BaseRing(Polynomial(Q)) eq C;
 `), ring.repeat(3) + "true true true\ntrue true\n" + "true true\ntrue\n".repeat(2));
+});
+
+test("cat keeps inferred number fields through Remove (Magma 2.18-5)", () => {
+  assert.equal(session(`P<x> := PolynomialRing(Rationals()); K<w> := NumberField(x^2+1);
+Q := [w] cat [2]; Remove(~Q,1); BaseRing(Polynomial(Q)) eq K; IsUnit(Polynomial(Q));
+Q := [2] cat [w]; Remove(~Q,2); BaseRing(Polynomial(Q)) eq K;
+Universe([w] cat [w]) eq K;
+C<z> := CyclotomicField(5); Q := [z] cat [2]; Remove(~Q,1); BaseRing(Polynomial(Q)) eq C;
+`), "true\n".repeat(5));
 });
 
 test("cat takes both polynomial universes into account, including Append, Setseq and typed empties (Magma 2.18-5)", () => {
@@ -145,7 +154,9 @@ test("cat accepts reals and compatible square matrices with polynomials in eithe
 });
 
 test("identity matrices are absent from a sequence of number field ones (Magma 2.18-5)", () => {
-  assert.equal(session(mixed + "I22 in [K!1], Q22 in [K!1], A11 in [K!1];\n"), "false false false\n");
+  assert.equal(session(mixed + `I22 in [K!1], Q22 in [K!1], A11 in [K!1];
+U := [K!1] cat [K!1]; I22 in U, Q22 in U, A11 in U;
+`), "false false false\n".repeat(2));
 });
 
 test("Polynomial accepts explicit cyclotomic and quadratic fields (Magma 2.18-5)", () => {
