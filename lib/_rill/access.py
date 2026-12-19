@@ -149,7 +149,7 @@ def index(sess, call, args):
     n = len(x.data)
     names = _names(x)
     # (the whole peak, before any position is computed: no index takes more than max(n, length(i)) positions,
-    # and the result and its names are as long; §8.5, the correctness review's subset masks)
+    # and the result and its names are as long; §8.5, astra's subset masks)
     bound = max(n, len(i.data)) if isinstance(i, RVector) else 0
     extra = [(bound, "character")] if names is not None else []
     # (a packed vector's result is packed, reserved at its packed size; that is small enough that the positions
