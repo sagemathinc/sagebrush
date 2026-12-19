@@ -288,7 +288,7 @@ assert EllipticCurve([0, 0, 0, -3*_r*_r + 1, 2*_r**3 - _r]).CPS_height_bound() >
 _E9 = EllipticCurve([0, 1, 1, -3145717, -2148521298]); _E9.two_descent(algorithm="quartic")
 assert _E9.rank_bounds()[1] >= 2
 assert EllipticCurve("37a1").ap(2) == EllipticCurve([0, 0, 8, -16, 0]).ap(2) == -2
-assert EllipticCurve([1, 2, 3, 4, 5]).is_minimal()
+assert not EllipticCurve([1, 2, 3, 4, 5]).is_minimal()  # Sage 10.10: False (its minimal model is [1, -1, 0, 4, 3])
 print("elliptic ok")
 
 # Systematic review, modular forms (MOD-F1..F6, F11)

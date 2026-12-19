@@ -116,6 +116,44 @@ fn farey_coordinates(py: Python<'_>, n: u64, sign: i32) -> PyResult<Bound<'_, Py
     Ok(d)
 }
 
+/// Coordinates with the printed basis as indices into paths.
+#[pyfunction]
+fn _farey_sage(py: Python<'_>, n: u64, sign: i32) -> PyResult<Bound<'_, PyDict>> {
+    let (f, kept) = guarded(py, || {
+        let mut a = LedgerAdmit { what: "Farey presentation", held: None };
+        let f = sagebrush_modsym::farey_coordinates(n, sign, &mut a)?;
+        let kept = f.sage_basis(sign, &mut a)?;
+        Ok((f, kept))
+    })?.map_err(farey_err)?;
+    let _held = sagebrush_ledger::reserve("Farey basis reply", f.paths.len() as u64 * 704)
+        .map_err(|e| pyo3::exceptions::PyMemoryError::new_err(format!("{e:?}")))?;
+    let d = PyDict::new(py);
+    d.set_item("points", f.points())?;
+    d.set_item("kept", kept)?;
+    d.set_item("paths", f.paths)?;
+    d.set_item("terms", f.terms)?;
+    Ok(d)
+}
+
+#[pyfunction]
+fn _farey_inverse(py: Python<'_>, n: u64, sign: i32, kept: Vec<usize>, budget: u64) -> PyResult<Bound<'_, PyDict>> {
+    let rows = guarded(py, || {
+        let mut a = LedgerAdmit { what: "Farey inverse", held: None };
+        let f = sagebrush_modsym::farey_coordinates(n, sign, &mut a)?;
+        f.sage_inverse(&kept, &mut a)
+    })?.map_err(farey_err)?;
+    let bytes = rows.iter().map(|r| r.len() as u64 * 256).sum::<u64>();
+    let d = PyDict::new(py);
+    if bytes > budget {
+        d.set_item("need", bytes)?;
+    } else {
+        let _held = sagebrush_ledger::reserve("Farey inverse reply", bytes)
+            .map_err(|e| pyo3::exceptions::PyMemoryError::new_err(format!("{e:?}")))?;
+        d.set_item("rows", rows)?;
+    }
+    Ok(d)
+}
+
 /// Exact T_p (U_p if p divides n), rows in farey_coordinates basis order.
 #[pyfunction]
 fn farey_hecke(py: Python<'_>, n: u64, sign: i32, p: u64) -> PyResult<Bound<'_, pyo3::types::PyList>> {
@@ -503,6 +541,11 @@ struct LedgerAdmit {
 
 impl sagebrush_modsym::hecke_q::Admit for LedgerAdmit {
     fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+        // Admit replaces a peak, so charge only the increase while
+        // retaining continuous coverage for the live allocation.
+        if let Some(r) = &mut self.held {
+            return r.grow(self.what, bytes.saturating_sub(r.amount())).map_err(|e| format!("{}: {} bytes refused: {:?}", self.what, bytes, e));
+        }
         let r = sagebrush_ledger::reserve(self.what, bytes).map_err(|e| format!("{}: {} bytes refused: {:?}", self.what, bytes, e))?;
         self.held = Some(r);
         Ok(())
@@ -1037,6 +1080,8 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(test_gate, m)?)?;
     let modsym = PyModule::new(m.py(), "modsym")?;
     modsym.add_function(wrap_pyfunction!(farey_space, &modsym)?)?;
+    modsym.add_function(wrap_pyfunction!(_farey_inverse, &modsym)?)?;
+    modsym.add_function(wrap_pyfunction!(_farey_sage, &modsym)?)?;
     modsym.add_function(wrap_pyfunction!(farey_coordinates, &modsym)?)?;
     modsym.add_function(wrap_pyfunction!(farey_hecke, &modsym)?)?;
     modsym.add_function(wrap_pyfunction!(hecke_charpoly, &modsym)?)?;

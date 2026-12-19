@@ -1357,23 +1357,68 @@ def _pair_rgba(v):
     ("#00000000") for 'none'; anything else, numbers to map too, as given"""
     import numbers
     from decimal import Decimal
-
-    def color_like(u):  # (a name, or an RGB(A) sequence of numbers: never a number, nor a pair)
-        return isinstance(u, str) or (isinstance(u, (tuple, list)) and len(u) in (3, 4)
-                                      and all(isinstance(x, numbers.Real) for x in u))
     if not (isinstance(v, tuple) and len(v) == 2):
         return v
     col, a = v
-    if isinstance(col, tuple) and len(col) == 2 and color_like(col[0]) and isinstance(a, numbers.Real):
+    if isinstance(col, tuple) and len(col) == 2 and _pair_color_like(col[0]) and isinstance(
+            a, (numbers.Real, Decimal)):
+        # (the outer alpha checked as its to_rgba checks it; a Decimal one then makes it a sequence of two, each read
+        # as a color: the inner pair (its alpha, then its color), then the Decimal, refused)
+        if not 0 <= a <= 1:
+            raise ValueError("'alpha' must be between 0 and 1, inclusive")
+        if isinstance(a, Decimal):
+            if isinstance(col[1], numbers.Real) and not 0 <= col[1] <= 1:
+                raise ValueError("'alpha' must be between 0 and 1, inclusive")
+            inner = _one_color(col[0])
+            _to_rgba(inner if isinstance(inner, str) else inner[:3])  # (its own alpha replaced by the inner one)
+            raise ValueError("Invalid RGBA argument: %r" % (a,))
         col = col[0]
-    elif isinstance(col, str) and isinstance(a, Decimal):
+    elif _pair_color_like(col) and isinstance(a, Decimal):
         if not 0 <= a <= 1:
             raise ValueError("'alpha' must be between 0 and 1, inclusive")
     else:
         return v
+    col = _one_color(col)
     if isinstance(col, str) and col.lower() == "none":
         return "#00000000"
+    if not isinstance(col, str):
+        col = col[:3]  # (its own alpha replaced by the pair's before any check, as its to_rgba replaces it)
+    _rgba_list((col, float(a)))  # (checked as a color now, so that an error quotes the pair as given)
     return (col, float(a))
+
+
+def _pair_color_like(u):
+    """a name, or an RGB(A) sequence of numbers (a 1-D array or a row of one too): never a number, nor a pair"""
+    import numbers
+    import numpy as np
+    if isinstance(u, np.ndarray) and u.dtype.kind in "iuf" and (u.ndim == 1 or u.ndim == 2 and len(u) == 1):
+        u = u.ravel().tolist()  # (a row of one, as its to_rgba reshapes it)
+    return isinstance(u, str) or (isinstance(u, (tuple, list)) and len(u) in (3, 4)
+                                  and all(isinstance(x, numbers.Real) for x in u))
+
+
+def _one_color(u):
+    """a color _pair_color_like takes, an array as a tuple of its numbers"""
+    import numpy as np
+    return tuple(u.ravel().tolist()) if isinstance(u, np.ndarray) else u
+
+
+def _first_of_two(edgecolors, alpha, n, clear):
+    """edges of a tuple of two, the first a color and the second no number, under an alpha (n not 2, which matplotlib's
+    _combine_masks makes an array): each checked as a color (None as the second an alpha), as matplotlib's collection
+    takes them before its alpha, then the first alone, as its to_rgba reads a 2-tuple with an alpha; 'none'
+    transparent black, which the alpha leaves so. The edges, and which of them stay clear under the alpha"""
+    import numbers
+    if alpha is None or n == 2 or not (isinstance(edgecolors, tuple) and len(edgecolors) == 2) or isinstance(
+            edgecolors[1], numbers.Real) or not _pair_color_like(edgecolors[0]):
+        return edgecolors, clear
+    for v in edgecolors if edgecolors[1] is not None else edgecolors[:1]:
+        v = _one_color(v)
+        _to_rgba(v if isinstance(v, str) else tuple(v))
+    first = _one_color(edgecolors[0])
+    if isinstance(first, str) and first.lower() == "none":
+        return "#00000000", [True]
+    return first, None
 
 
 def _none_pair(v):
@@ -1425,6 +1470,7 @@ def _face_rows(c):
 def _edge_alpha_count(edgecolors, m):
     """matplotlib's refusal of m alphas for the edge colors given: a list or tuple of colors takes one alpha or one
     per color (NumPy's broadcast error otherwise), an array of rows one row or one per alpha"""
+    import numbers
     import numpy as np
     if m <= 1 or edgecolors is None or isinstance(edgecolors, str) or _color_alpha_pair(edgecolors):
         return
@@ -1434,8 +1480,8 @@ def _edge_alpha_count(edgecolors, m):
             raise ValueError("The number of colors must match the number of alpha values if there are more than one "
                              "of each.")
         return
-    if isinstance(edgecolors, tuple) and all(isinstance(v, (int, float)) for v in edgecolors):
-        return  # (one RGB(A) color)
+    if isinstance(edgecolors, (list, tuple)) and all(isinstance(v, numbers.Real) for v in edgecolors):
+        return  # (one RGB(A) color, or none at all)
     if isinstance(edgecolors, (list, tuple)) and len(edgecolors) != m:
         raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (m, len(edgecolors)))
 
@@ -4248,11 +4294,14 @@ class Axes:
         try:
             c = _pair_rgba(c)
         except ValueError as err:
+            if "RGBA values should be within 0-1 range" in str(err):
+                raise  # (as matplotlib's _parse_scatter_color_args passes it on)
             raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r"
                              % (c,)) from err
         if n != 2:
             try:
-                color = _pair_rgba(color)
+                # (with c, refused below as both given, first)
+                color = _pair_rgba(color) if c is None else color
             except ValueError as err:
                 raise ValueError("'color' kwarg must be a color or sequence of color specs.  For a sequence of values "
                                  "to be color-mapped, use the 'c' argument instead.") from err
@@ -4282,7 +4331,14 @@ class Axes:
                     if edgecolors is None:
                         edgecolors = color
                     color = None
-                c, c_mappable = facecolors, False
+                try:
+                    # (a pair in a pair, a Decimal alpha: one color, as c; quoted as given)
+                    c, c_mappable = _pair_rgba(facecolors), False
+                except ValueError as err:
+                    if "RGBA values should be within 0-1 range" in str(err):
+                        raise
+                    raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, "
+                                     "not %r" % (facecolors,)) from err
                 # (checked now, before the marker's warnings, as matplotlib parses the colors first)
                 _scatter_c(c, n, False)
         # (the configured edges only when no color is given: matplotlib's color= is the edges' color first; not in the
@@ -4312,6 +4368,8 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
+        if c is None or color is not None:
+            edgecolors, clear = _first_of_two(edgecolors, alpha, n, clear)
         colors = clim = kept_idx = mapped_alpha = mapped_t = mapped_cm = drawn = None
         count = {}  # (the points a mapped scatter leaves out not counted in its description, as when they were removed)
         if c is not None and color is None:
@@ -4320,6 +4378,7 @@ class Axes:
             # finite is left out, of the drawing, the data limits and the norm's autoscaling)
             import numpy as np
             mapped, carr = _scatter_c(c, n, c_mappable)
+            edgecolors, clear = _first_of_two(edgecolors, alpha, n, clear)  # (after c is read, as matplotlib's)
             if mapped:
                 # (with plotnonfinite, a point at a non-finite position kept, not drawn until its offset is written)
                 pnf = bool(kw.get("plotnonfinite"))
@@ -4351,6 +4410,11 @@ class Axes:
                     if alpha.size and not (lo_a >= 0 and hi_a <= 1):
                         raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s"
                                          % (lo_a, hi_a))
+                    try:
+                        _edge_alpha_count(edgecolors, alpha.size)  # (the edges' count, as the collection's set_alpha)
+                    except ValueError:
+                        _rgba_list(edgecolors)  # (an edge that is no color refused first, as its collection takes it)
+                        raise
                     if alpha.size != len(keep):
                         raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
                                          "occur with the deprecated behavior of the \"flat\" shading option, in which a "
@@ -6190,6 +6254,10 @@ class Axes:
                 t._y = xy
             t._ha = places[loc][1]
         _text_props(t, kw)
+        if "visible" in kw:
+            t._visible = bool(kw["visible"])
+        if "alpha" in kw:
+            t._alpha = None if kw["alpha"] is None else float(kw["alpha"])
         return t
 
     def _label_texts(self):
@@ -6221,6 +6289,13 @@ class Axes:
 
     def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
         return self._label_text("x", xlabel, fontdict, labelpad, kw)
+
+    def _label_drawn(self, a):
+        # (a label not visible, or fully transparent, isn't drawn: its Text's visible and alpha, kept as matplotlib's
+        # (set_xlabel's visible=/alpha=, the Text's set_visible/set_alpha, kept when the Axes is cleared); its text is
+        # still the label's, get_xlabel's)
+        t = (self.__dict__.get("_texts") or {}).get(a)
+        return bool(self._opts.get(a + "label")) and (t is None or (t._visible and t._alpha != 0))
 
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
@@ -7302,15 +7377,20 @@ class Axes:
         return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
 
     def _pie_ticks(self):
-        # (a pie's Axes, not turned off, with ticks set since: matplotlib draws them (its frame still off))
+        # (a pie's Axes, not turned off, with ticks or an axis label set since: matplotlib draws them (its frame
+        # still off); set_axis_off hides them and set_axis_on shows them again, #17038)
         o = self._opts
         return bool(o.get("_frame_off") and not o.get("_axis_off")
-                    and any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor")))
+                    and (any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor"))
+                         or self._label_drawn("x") or self._label_drawn("y")))
 
     def _panel(self):
         self._stale("x")  # (drawn: the pending autoscale taken, as matplotlib's draw does)
         self._stale("y")
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
+        for a in ("x", "y"):
+            if o.get(a + "label") and not self._label_drawn(a):
+                o[a + "label"] = ""  # (visible=False or alpha=0: not drawn, nor given room)
         # matplotlib's text: sizes from rc as it was when the Axes was made
         # (10 pt ticks and labels, a 12 pt title), titles not bold
         for k, v in self._style["_sizes"].items():

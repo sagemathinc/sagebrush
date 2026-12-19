@@ -1511,7 +1511,7 @@ jobs:
     # install stalled on the apt mirror past the old 15-minute job limit,
     # so the install and the test each have their own, and a stall names
     # its step)
-    timeout-minutes: 23
+    timeout-minutes: 28
     env:
       PLAYWRIGHT_VERSION: "1.57.0"
     steps:
@@ -1559,9 +1559,11 @@ jobs:
           path: ~/sb-webkit-debs
           key: ${{ steps.debs-key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ steps.debs-key.outputs.prefix }}
+      # (8 minutes: on Dec 18 2026 this step's apt-get update ran past the old 3-minute limit on several runs, with no
+      #  test reached; the job's limit grows by the same 5 minutes)
       - name: WebKit's apt packages, verified against the signed index
         if: ${{ steps.debs-key.outcome == 'success' }}
-        timeout-minutes: 3
+        timeout-minutes: 8
         run: |
           scripts/ci-verify-debs.sh --self-test
           mkdir -p ~/sb-webkit-debs
@@ -1583,7 +1585,14 @@ jobs:
         timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private": true}' > package.json
-          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit firefox
+          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          # (an install that fails on the preferred mirror tries once more on the runner's own list: kernel.org's
+          #  mirror answered the probe and then timed out mid-install, three trains on Dec 18)
+          if ! npx playwright install --with-deps webkit firefox; then
+            echo "::warning::the browser install failed; trying again on the runner's own apt mirrors"
+            "$GITHUB_WORKSPACE/scripts/ci-apt-mirror.sh" --restore
+            npx playwright install --with-deps webkit firefox
+          fi
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked
         id: debs-new
         if: ${{ !cancelled() && steps.debs-key.outcome == 'success' }}

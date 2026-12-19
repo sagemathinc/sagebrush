@@ -20,7 +20,7 @@
 // Nothing asked of the runner runs in the fallback by itself: what was
 // waiting for it (a run, a question) is answered as not run, saying so, and
 // only what is asked after that, as the person runs it again, runs there
-// (astra's CORR-CAP-4).  What isn't code (the files, the libraries) is
+// (the correctness review's CORR-CAP-4).  What isn't code (the files, the libraries) is
 // given to it as it was to the runner.
 
 /** What a run waiting for the runner is told when the runner is given up. */
