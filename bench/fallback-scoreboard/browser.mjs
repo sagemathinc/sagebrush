@@ -13,7 +13,7 @@ async function prepare(row) {
   return file.ref;
 }
 
-async function runNotebook(row) {
+export async function runNotebook(row) {
   const { notebook: nb, workspace } = window.sagebrush;
   // Explicit, sequential runs, like Jupyter. Include language selection in first output.
   nb.setReactive(false);
@@ -71,9 +71,17 @@ async function runNotebook(row) {
     }
     if (!result?.ok || result.interrupted) {
       const text = out.at(-1)?.stderr;
-      const match = text?.trimEnd().split("\n").at(-1).match(/^(?:[\w.]+\.)?(\w+)(?:: (.*))?$/);
-      if (match) out.splice(-1, 1, { error: match[1], message: match[2] ?? "" });
-      else if (!out.at(-1)?.error) out.push({ error: "RunFailed" });
+      const last = text?.trimEnd().split("\n").at(-1);
+      const match = last?.match(/^(?:[\w.]+\.)?(\w+)(?:: (.*))?$/);
+      if (match) {
+        // The notebook coalesces stderr with the traceback. Stop can emit
+        // just the exception line. Keep even a partial line before the trace.
+        const trace = text.search(/Traceback \(most recent call last\):\r?\n/);
+        const stderr = text.slice(0, trace < 0 ? text.lastIndexOf(last) : trace);
+        out.pop();
+        if (stderr) out.push({ stderr });
+        out.push({ error: match[1], message: match[2] ?? "" });
+      } else if (!out.at(-1)?.error) out.push({ error: "RunFailed" });
     }
     cells.push(out);
     if (!result?.ok || result.interrupted) break;

@@ -1,6 +1,8 @@
 // Offline checks using native outputs. Optionally re-score a saved python.json.
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
+import { runNotebook } from "./browser.mjs";
 import { dir, hash, json, pin, rows, perfRow } from "./common.mjs";
 import { budgetFailure, score, table } from "./score.mjs";
 
@@ -8,6 +10,34 @@ const corpus = rows(), { expected, ...oracle } = json(join(dir, "ORACLE.json"));
 assert.equal(oracle.integrity, pin().integrity);
 assert.equal(oracle.corpus_sha256, hash(JSON.stringify(corpus)));
 assert.deepEqual(Object.keys(expected), corpus.map(r => r.id));
+
+// Exercise the same serialized function as DevTools, with a one-cell snapshot.
+async function capture(row, outputs, ok, globals = {}) {
+  const notebook = {
+    mode: "cpython", setReactive() {}, setMode() {},
+    cells: () => [{ ta: { value: row.code[0] } }],
+    run: () => ({ ok }), snapshot: () => ({ cells: [{ outputs }] }),
+  };
+  return structuredClone(await runInNewContext(`(${runNotebook})(row)`, {
+    row, window: { sagebrush: { notebook } }, performance, clearTimeout,
+    MutationObserver: class { observe() {} disconnect() {} }, ...globals,
+  }));
+}
+
+// Native CPython 3.14.10: print to stderr, flush, then open('absent.txt').
+const missing = corpus.find(r => r.id === "missing");
+const failure = text => capture(missing, [{ output_type: "stream", name: "stderr", text }], false);
+const traceback = 'Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nFileNotFoundError: [Errno 44] No such file or directory: \'absent.txt\'\n';
+assert.equal(score(missing, expected.missing, await failure(traceback)).status, "pass");
+for (const stderr of ["before\n", "before"]) {
+  const actual = await failure(stderr + traceback);
+  const ref = structuredClone(expected.missing);
+  ref.cells[0].unshift({ stderr });
+  assert.equal(score(missing, ref, actual).status, "pass");
+  assert.equal(score(missing, expected.missing, actual).status, "fail");
+}
+assert.deepEqual((await failure("before\nKeyboardInterrupt\n")).cells[0],
+  [{ stderr: "before\n" }, { error: "KeyboardInterrupt", message: "" }]);
 
 function check(row, mutate, status) {
   const ref = expected[row.id];
