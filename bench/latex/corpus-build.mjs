@@ -167,7 +167,9 @@ export function classify(dir, talk = false, pinned) {
     if (mains.length > 1) mains = mains.filter(({ f }) => /demo|example|sample|slides|presentation|talk|^main\.tex$/i.test(basename(f)));
   }
   const inputs = (t) => t.match(/\\(input|include)\b/g)?.length ?? 0;
-  mains.sort((a, b) => inputs(b.t) - inputs(a.t) || b.t.length - a.t.length || a.f.localeCompare(b.f));
+  // (a paper's supplementary material is never its main, whatever its length: named sm, supp..., supplement..., appendix...)
+  const supp = ({ f }) => (/^(?:sm|si|supp[a-z_-]*|supplement[a-z_-]*|appendi(?:x|ces)[a-z_-]*)\.tex$/i.test(basename(f)) ? 1 : 0);
+  mains.sort((a, b) => supp(a) - supp(b) || inputs(b.t) - inputs(a.t) || b.t.length - a.t.length || a.f.localeCompare(b.f));
   if (!mains.length) return null;
   const main = mains[0].f, cls = classOf(mains[0].t);
   const all = tex.map(({ t }) => t).join("\n");
