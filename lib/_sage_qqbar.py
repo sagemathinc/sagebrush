@@ -1544,7 +1544,22 @@ class AlgebraicReal(AlgebraicNumber):
         sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
         (True, Algebraic Real Field)
     """
-    __slots__ = ()
+    __slots__ = ("_isolated",)
+
+    def __repr__(self):
+        # Linear square-free parts have a point interval for dyadic
+        # rationals. Roots isolated together display an enclosing
+        # interval even for exact nonzero integers. Keep the exact
+        # value and its arithmetic interval unchanged.
+        if hasattr(self, "_isolated"):
+            q = self._q()
+            if self._isolated and q:
+                iv = _Iv._around(q, abs(q) / 2**PREC)
+                return _str_interval(iv.lo, iv.hi)
+            return _str_civ(self._civ)
+        return super().__repr__()
+
+    __str__ = __repr__
 
     def parent(self):
         """AA.

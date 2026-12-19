@@ -4507,7 +4507,7 @@ class PolynomialRing_ff_(_ParentMethods):
     def __hash__(self):
         return hash((self._name, repr(self._base)))
 
-    def random_element(self, degree=2):
+    def random_element(self, degree=(-1, 2), monic=False, *args, **kwds):
         """A random polynomial of the given degree.
 
         EXAMPLES::
@@ -4515,7 +4515,44 @@ class PolynomialRing_ff_(_ParentMethods):
             sage: R.<x> = GF(5)[]; R.random_element(3).degree() <= 3
             True
         """
-        return Polynomial_ff(self, [self._base.random_element() for _ in range(int(degree) + 1)])
+        from _sage_poly import _random_polynomial
+        return _random_polynomial(self, degree, monic, args, kwds)
+
+    def polynomials(self, of_degree=None, max_degree=None):
+        """Enumerate by degree and then by coefficients, constant fastest.
+
+        EXAMPLES::
+
+            sage: list(GF(2)['v'].polynomials(max_degree=1))
+            [0, 1, v, v + 1]
+        """
+        if (of_degree is None) == (max_degree is None):
+            raise ValueError("you should pass exactly one of of_degree and max_degree")
+        if max_degree is not None:
+            yield self(0)
+            degrees = range(int(max_degree) + 1)
+        else:
+            degrees = (max(0, int(of_degree)),)
+        from _sage_poly import _admit_terms
+        for d in degrees:
+            _admit_terms(d + 1, "Enumerating polynomials of degree %d" % d)
+            for lead in self._base:
+                if not lead:
+                    continue
+                # Carry in field iteration order, without listing the field.
+                digits = [iter(self._base) for _ in range(d)]
+                c = [next(it) for it in digits] + [lead]
+                while True:
+                    yield Polynomial_ff(self, c)
+                    for i, it in enumerate(digits):
+                        v = next(it, None)
+                        if v is not None:
+                            c[i] = v
+                            break
+                        digits[i] = iter(self._base)
+                        c[i] = next(digits[i])
+                    else:
+                        break
 
     def irreducible_element(self, n, algorithm=None):
         """An irreducible polynomial of degree n (the Conway polynomial over a
@@ -4763,6 +4800,10 @@ class Polynomial_ff:
             ([0, 1], [4, 0, 2])
         """
         return iter(self.list())
+
+    def items(self):
+        """Pairs of exponents and nonzero coefficients."""
+        return {i: c for i, c in enumerate(self._c) if c}.items()
 
     def __getitem__(self, i):
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base.zero()

@@ -1,0 +1,68 @@
+random integer (True, 5, 6, True, True, 0)
+random rational (True, 5, 6, True, True, 0)
+random prime (True, 5, 6, True, True, 0)
+random real (True, 5, 6, True, True, 0)
+bounds 3*w^4 + 3*w^3 + 3*w^2 + 3*w + 3
+negative ValueError degree (=-3) must be at least -1
+empty interval ValueError minimum degree must be less or equal than maximum degree
+bad interval ValueError degree argument must be an integer or a tuple of 2 integers (min_degree, max_degree)
+quotient (True, 5, 6, True, True, 0)
+quotient base True
+quotient print s^2 + (vbar + 1)*s + 3
+rational 2/3*u^2 - 1/3*u + 2
+prime 4*v^2 + 3*v + 2
+empty 0
+one point 4
+duplicate rational ZeroDivisionError rational division by zero
+duplicate prime ZeroDivisionError inverse of Mod(0, 5) does not exist
+degree [z, z + 1, z + 2, 2*z, 2*z + 1, 2*z + 2]
+bounded [0, 1, 2, z, z + 1, z + 2, 2*z, 2*z + 1, 2*z + 2]
+constants [1, 2]
+minus one [0]
+both degrees ValueError you should pass exactly one of of_degree and max_degree
+no degree ValueError you should pass exactly one of of_degree and max_degree
+conjugate (-j + 1)*t^3 + j
+sparse 2*u^3 - 2
+real map 2.00000000000000*r^2 + 6.00000000000000
+compose u^4 - u^2 - 2
+field Number Field in b with defining polynomial u^2 - 7
+linear Rational Field
+reducible ValueError polynomial must be irreducible
+field relation -2
+real roots [(-0.500000000000000?, 2), (0, 1), (3.000000000000000?, 2)]
+linear parts [(-0.50000000000000000?, 2), (3, 1)]
+fraction ((7/3) * (u + 1)^-3 * (u - 2)^2, 7/3, True)
+fraction constant (2/3, 2/3, True)
+fraction primes (5^-1 * 2 * 3 * (w + 2)^-1 * (w + 1), 1, True)
+fraction finite ((3) * (v + 3)^-1 * (v + 2), 3, True)
+fraction zero ArithmeticError factorization of 0 is not defined
+collect ((a + 2*b)*c^2 + a*b*c - b, -b*c^2 + a*b*c + a + 2*b)
+coefficient ring Univariate Polynomial Ring in a over Multivariate Polynomial Ring in b, c over Rational Field
+nonvariable ValueError var must be one of the generators of the parent polynomial ring
+variables (b, c)
+no variable IndexError tuple index out of range
+indexed substitution 23*b + 18
+bad keys TypeError keys do not match self's parent
+map base b
+mod polynomial 3*b^3
+mod ideal b + c
+mod list b + c
+lift [-b, 1]
+unit lift [-1/6, 1/6, -1/3]
+zero lift [0, 0]
+nonmember ValueError polynomial is not in the ideal
+finite lift ([-s, r], True, 0)
+indexed parent (Infinite polynomial ring in p, q over Integer Ring, p_*, True)
+indexed product -p_10 + p_5*p_2 + p_5*q_2 + p_2*q_5 + q_5*q_2
+indexed compare (True, True, p_5^2 + 2*p_5*q_2 + q_2^2)
+negative index ValueError the index (= -2) must be nonnegative
+indexed integer (True, False, True)
+variables ((u,), ())
+sparse digits [d^3, d^3 + 1, d^3 + d, d^3 + d + 1, d^3 + d^2, d^3 + d^2 + 1, d^3 + d^2 + d, d^3 + d^2 + d + 1]
+extension order [k*s, k*s + k, k*s + k + 1, k*s + 1, (k + 1)*s, (k + 1)*s + k, (k + 1)*s + k + 1, (k + 1)*s + 1, s, s + k, s + k + 1, s + 1]
+cofactor order [1/2*a - 1/2*b, 1/2*a + 1/2*b]
+duplicate generator [0, 1]
+zero ideal a
+one remaining Univariate Polynomial Ring in m over Rational Field
+factor parent Rational Field
+rational bounds True

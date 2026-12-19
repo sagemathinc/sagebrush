@@ -74,6 +74,30 @@
   "owner": "finite fields + configuration",
   "reason": "monics(max_degree=...) is Sage's argument: the caller's degree bound for the enumeration, not a size or work limit"
  },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: def polynomials(self, of_degree=None, max_degree=None): #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: degrees = range(int(max_degree) + 1) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: if (of_degree is None) == (max_degree is None): #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: if max_degree is not None: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: raise ValueError(\"you should pass exactly one of of_degree and max_degree\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_ff.py :: PolynomialRing_ff_.polynomials :: sage: list(GF(2)['v'].polynomials(max_degree=1)) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.__pow__ :: and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP: #0": {
   "class": "none",
   "owner": "finite fields + configuration",

@@ -3,5 +3,9 @@
   "class": "none",
   "owner": "number fields",
   "reason": "Sage's TypeError for a named method (gcd, xgcd, quo_rem, lcm, divides, pow's modulus) given an operand that doesn't coerce into K[t]: semantics, not a limit"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf._field_t :: raise NotImplementedError(\"number field algorithms require a number field base\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
  }
 }

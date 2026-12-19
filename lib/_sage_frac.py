@@ -239,6 +239,30 @@ class FractionFieldElement:
                 num, den = num * inv, den * inv
         self._num, self._den = num, den
 
+    def factor(self):
+        """Factor the reduced numerator and denominator with signed powers.
+
+        EXAMPLES::
+
+            sage: v = QQ['v'].gen()
+            sage: (5/(v + 4)^3).factor()
+            (5) * (v + 4)^-3
+        """
+        from _sage_poly import _FractionFactorization
+        a, b = self._num.factor(), self._den.factor()
+        B = self._num.base_ring()
+        unit = B(a.unit() * b.unit()) if B is _sa().ZZ else B(a.unit()) / B(b.unit())
+        R = self._num.parent()
+        items = [(R(f), e) for f, e in a] + [(R(f), -e) for f, e in b]
+        # A product of two nonempty factorizations has a common
+        # polynomial universe. A lone factorization keeps its unit.
+        if a and b:
+            unit = R(unit)
+        elif b and B is _sa().ZZ:
+            unit = self.parent()(unit)
+        parent = self.parent() if b else R if a else B
+        return _FractionFactorization(parent, items, unit)
+
     def numerator(self):
         """The numerator.
 
@@ -1009,6 +1033,17 @@ class QuotientRing_:
 
     def _first_ngens(self, k):
         return (self.gen(),)[:k]
+
+    def __getitem__(self, names):
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
+
+    def random_element(self, *args, **kwds):
+        """A random representative of degree below the modulus degree."""
+        from _sage_poly import _admit_terms
+        n = int(self.degree())
+        _admit_terms(n, "Sampling a polynomial residue")
+        return self([self.base_ring().random_element(*args, **kwds) for _ in range(n)])
 
     def modulus(self):
         """The modulus.

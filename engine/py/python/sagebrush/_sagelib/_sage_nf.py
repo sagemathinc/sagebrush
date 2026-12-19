@@ -1536,6 +1536,19 @@ class NumberFieldElement:
         m = self._matrix_rows()
         return _q(_det(m))
 
+    def conjugate(self):
+        """The quadratic conjugate, the trace minus this element.
+
+        EXAMPLES::
+
+            sage: K.<j> = QuadraticField(-2)
+            sage: (j + 2).conjugate()
+            -j + 2
+        """
+        if self._K.degree() != 2:
+            raise NotImplementedError("conjugate requires a quadratic number field")
+        return self._K(self.trace()) - self
+
     def trace(self):
         """The trace to QQ.
 

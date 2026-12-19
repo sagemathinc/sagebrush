@@ -283,6 +283,32 @@ class PolynomialRing_nf_:
         return Polynomial_nf(self, [K([random.randint(-2, 2) for _ in range(K.degree())]) for _ in range(int(degree) + 1)])
 
 
+class _PolynomialRingOverRing(PolynomialRing_nf_):
+    """Reuse the dense coefficient arithmetic for a quotient or a
+    polynomial coefficient ring. Coefficients are scalars here even
+    when they expose a polynomial list themselves.
+    """
+
+    def __call__(self, x=0):
+        if isinstance(x, Polynomial_nf) and x._ring is self:
+            return x
+        return Polynomial_nf(self, x if isinstance(x, (list, tuple)) else [x])
+
+    def characteristic(self):
+        return self._base.characteristic()
+
+    def random_element(self, degree=(-1, 2), monic=False, *args, **kwds):
+        from _sage_poly import _random_polynomial
+        return _random_polynomial(self, degree, monic, args, kwds)
+
+
+def _over_ring(B, name):
+    key = (B, name)
+    if key not in _RINGS:
+        _RINGS[key] = _PolynomialRingOverRing(B, name)
+    return _RINGS[key]
+
+
 def _refuse_inexact(a, b, op, rev=False):
     """_sage_ff.refuse_inexact: an RR, CC, ... number or a Python float with this
     number field's polynomial is refused as Sage refuses it."""
@@ -403,6 +429,27 @@ class Polynomial_nf:
         if sparse:
             return [c for c in self._c if c]
         return list(self._c)
+
+    def map_coefficients(self, f, new_base_ring=None):
+        """Apply f to the nonzero coefficients, optionally changing base.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(-3)
+            sage: v = K['v'].gen()
+            sage: (v^2 + a).map_coefficients(lambda c: c.conjugate())
+            v^2 - a
+        """
+        from _sage_poly import PolynomialRing
+        R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
+        return R([f(c) if c else 0 for c in self._c])
+
+    def reverse(self, degree=None):
+        """Reverse the coefficients up to the given degree."""
+        n = len(self._c) if degree is None else int(degree) + 1
+        from _sage_poly import _admit_terms
+        _admit_terms(n, "Reversing a polynomial")
+        return self._ring([self[i] for i in reversed(range(n))])
 
     def dict(self):
         """{exponent: coefficient} for the nonzero coefficients.
@@ -599,7 +646,7 @@ class Polynomial_nf:
                 return b
             raise TypeError("unsupported operand parent(s) for polynomials: '%r' and '%r'" % (R, b._ring))
         from _sage_poly import Polynomial
-        if isinstance(b, Polynomial):
+        if isinstance(b, Polynomial) and b.parent() is not R._base:
             if b.degree() > 0 and b.variable_name() != R._name:
                 return None
             return Polynomial_nf(R, b.list())
@@ -939,6 +986,8 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, [K._from_model([_F(int(x), den) for x in c]) for c in d["num"]])
 
     def _field_t(self):
+        if isinstance(self._ring, _PolynomialRingOverRing):
+            raise NotImplementedError("number field algorithms require a number field base")
         return [str(c) for c in self._ring._base._f]
 
     def gcd(self, b):

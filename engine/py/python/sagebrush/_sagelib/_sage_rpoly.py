@@ -327,6 +327,11 @@ class PolynomialRingInexact:
         (Univariate Polynomial Ring in z over Complex Double Field, \\Bold{R}[t], \\Bold{C}[y_{2}])
     """
 
+    def random_element(self, degree=(-1, 2), monic=False, *args, **kwds):
+        """A random polynomial of a given degree or degree range."""
+        from _sage_poly import _random_polynomial
+        return _random_polynomial(self, degree, monic, args, kwds)
+
     def __init__(self, base, name):
         self._base = base
         self._name = name
@@ -661,6 +666,12 @@ class PolynomialInexact:
             1.0
         """
         return self._c[0] if self._c else self._ring._base(0)
+
+    def map_coefficients(self, f, new_base_ring=None):
+        """Apply f to the nonzero coefficients."""
+        from _sage_poly import PolynomialRing
+        R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
+        return R([f(c) if _nonzero(c) else 0 for c in self._c])
 
     def __getitem__(self, i):
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
