@@ -32,26 +32,43 @@ query($after: String, $since: DateTime) {
 
 
 EXC_NAME = r"(\w+(?:Error|Exception|Warning|Interrupt)|StopIteration)"
-# (a traceback starts at its header, an IPython separator, a frame line or a frame marker)
-TB_START = re.compile(r"Traceback \(most recent|^\s*-{20,}\s*$|^\s*File \"|^\s*-+>\s*\d+|<ipython-input-|"
-                      r"\.pyx?\b.* in \w+|\.pyx?:\d+")
+TB_HEADER = re.compile(r"Traceback \(most recent")
+TB_SEPARATOR = re.compile(r"^\s*-{20,}\s*$")  # IPython's, only when the next line is a header
+TB_FRAME = re.compile(r'^\s*File "[^"]*", line \d+|^\s*-+>\s*\d+\s|<ipython-input-')
+# a frame line outside a recognised traceback (a snipped one): a path ending .py/.pyx followed by "in <name>(",
+# or a cythonized-source reference. Prose such as "I ran example.py in Sage 10.10." matches neither.
+STRAY_FRAME = re.compile(r"\S\.pyx?\s+in\s+[\w.<>]+\(|\(build/cythonized/|\.pyx?:\d+\)?\s*$")
 TB_END = re.compile(r"^" + EXC_NAME + r"(:|\s*$)")
+# a traceback never continues past a code fence or a new prompt (those always survive)
+TB_STOP = re.compile(r"^\s*(```|\{\{\{|\}\}\}|sage:|>>>)")
 
 
 def sanitize(body):
-    """The body with every traceback reduced to its exception type's name on a line of its own. Lines from a
-    traceback's start to its exception line are dropped (they quote source); a traceback with no exception line is
-    dropped whole. Nothing else changes."""
+    """The body with every traceback reduced to its exception type's name, and nothing else changed.
+
+    A traceback starts at a "Traceback (most recent ...)" header, an IPython separator line immediately
+    followed by such a header, a 'File "...", line N' frame, a "---->" marker or an ipython-input frame. Its lines
+    (they quote source) are dropped up to its exception line, which is kept as the type's name alone; it also stops,
+    with nothing kept, at a code fence or a prompt, so it never swallows a following session. A stray frame line
+    outside a traceback (a snipped one) is dropped on its own. Ordinary text, including a Markdown heading underlined
+    with hyphens and prose that mentions a .py file, is kept as is."""
+    lines = body.replace("\r\n", "\n").split("\n")
     out, inside = [], False
-    for line in body.replace("\r\n", "\n").split("\n"):
+    for i, line in enumerate(lines):
         if inside:
             m = TB_END.match(line)
             if m:
                 out.append(m.group(1))
                 inside = False
+            elif TB_STOP.match(line):
+                out.append(line)
+                inside = False
             continue
-        if TB_START.search(line):
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        if TB_HEADER.search(line) or TB_FRAME.search(line) or (TB_SEPARATOR.match(line) and TB_HEADER.search(nxt)):
             inside = True
+            continue
+        if STRAY_FRAME.search(line):
             continue
         out.append(line)
     return "\n".join(out)

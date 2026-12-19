@@ -128,9 +128,63 @@ def test_8_triage_follows_case_content_not_its_number():
 
 
 def test_5_rows_are_only_reviewed_cases():
-    # make_rows puts a case in rows.sage only with an owner's row_ok; row_reject never becomes a candidate either
-    src = open(os.path.join(HERE, "run_issues.py")).read()
-    assert 't == "row_ok"' in src and 't != "row_reject"' in src
+    # behavioural: three fixed-in-Sage cases, one row_ok, one untriaged, one row_reject (Sage wrong)
+    ok, plain, bad = (dict(case(i, [], e), reported="old") for i, e in
+                      (("i1_1", "1+1"), ("i2_1", "2+2"), ("i3_1", "3+3")))
+    with tempfile.TemporaryDirectory() as cache, tempfile.TemporaryDirectory() as here:
+        ri.CACHE, saved_here = cache, ri.HERE
+        ri.HERE = here
+        try:
+            json.dump([ok, plain, bad], open(os.path.join(cache, "cases.json"), "w"))
+            res = {ri.key(c): v for c, v in ((ok, "2"), (plain, "4"), (bad, "6"))}
+            for n in ("sage.json", "sage-b.json", "sagebrush.json"):
+                json.dump({"runtime": "t", "results": res}, open(os.path.join(cache, n), "w"))
+            json.dump({ri.key(ok): {"verdict": "row_ok", "owner": "t"},
+                       ri.key(bad): {"verdict": "row_reject", "owner": "t"}},
+                      open(os.path.join(here, "triage.json"), "w"))
+            ri.make_rows()
+            rows_ids = [l.split("\t")[0] for l in open(os.path.join(here, "rows.out"))]
+            cand_ids = [l.split("\t")[0] for l in open(os.path.join(here, "candidates.out"))]
+        finally:
+            ri.HERE = saved_here
+    assert rows_ids == ["i1_1"]            # reviewed: a row
+    assert cand_ids == ["i2_1"]            # unreviewed: a candidate, not a row
+    # row_reject (Sage's output is wrong): neither
+
+
+def test_10_sanitizing_keeps_ordinary_text():
+    for body in ("I ran example.py in Sage 10.10.\n```\nsage: 1+1\n2\n```",
+                 "Heading\n" + "-" * 30 + "\n```\nsage: 1+1\n2\n```",
+                 "See src/sage/foo.py in the docs (it's fine).\n\nsage: 3*3\n9",
+                 "A table:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"):
+        assert fetch.sanitize(body) == body, body
+    assert extract.case_of(extract.sessions(fetch.sanitize(
+        "I ran example.py in Sage 10.10.\n```\nsage: 1+1\n2\n```"))[0])["reported"] == "2"
+    # a traceback with no exception line stops at the fence: the next session survives
+    t = "```\nsage: f()\nTraceback (most recent call last):\n  File \"a.py\", line 3, in g\n    src()\n```\nsage: 3\n3"
+    clean = fetch.sanitize(t)
+    assert "src()" not in clean and "sage: 3\n3" in clean
+
+
+def test_1b_configuration_changes_the_runtime():
+    with tempfile.TemporaryDirectory() as d:
+        lim = os.path.join(d, "limits.json")
+        open(lim, "w").write('{"ff.work": "unlimited"}')
+        old = os.environ.pop("SAGEBRUSH_LIMITS", None)
+        try:
+            base = ri.config_digest(["node", "cli.js", "--sage"])
+            os.environ["SAGEBRUSH_LIMITS"] = lim
+            a = ri.config_digest(["node", "cli.js", "--sage"])
+            open(lim, "w").write('{"ff.work": 343619}')
+            b = ri.config_digest(["node", "cli.js", "--sage"])
+            del os.environ["SAGEBRUSH_LIMITS"]
+            c = ri.config_digest(["node", "cli.js", "--sage", "--limits", lim])
+            open(lim, "w").write('{"ff.work": 1000}')
+            d2 = ri.config_digest(["node", "cli.js", "--sage", "--limits", lim])
+        finally:
+            if old is not None:
+                os.environ["SAGEBRUSH_LIMITS"] = old
+    assert len({base, a, b, c, d2}) == 5
 
 
 def test_backlog_matrix_spacing_is_kept():

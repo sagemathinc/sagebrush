@@ -14,7 +14,9 @@ How cases run:
   like the tested line's result. Runner sentinels all start with "?" ("?crash", "?timeout", "?setup:...",
   "?no-output"); every other string is a real result, including "<class 'list'>" and HTML reprs.
 - Results are cached by case content and stamped with the RUNTIME they came from: for Sagebrush, a content hash of
-  its build (dist/ and lib/); for Sage, its version and path; plus this harness's version. A different runtime
+  its build (dist/ and lib/) and of its configuration (the command line with any --limits file, and every
+  SAGEBRUSH_* variable with any file it names, so a changed limit such as ff.work counts); for Sage, its version
+  and path; plus this harness's version. SAGE_ISSUES_SAGEBRUSH_ARGS adds arguments (e.g. --limits FILE). A different runtime
   discards the cache (a regression can't hide behind a cached pass). --fresh discards it explicitly.
 - Sage runs twice, the second pass in reverse order with different chunks. A case whose two results differ is
   nondeterministic (random draws, state leaks the isolation missed) and is excluded from lists and rows.
@@ -110,12 +112,43 @@ def tree_digest(paths):
     return h.hexdigest()[:20]
 
 
-def runtime_id(system):
+def config_digest(cmd):
+    """A hash of everything besides the build that configures Sagebrush's results: the command line (with the
+    contents of a --limits FILE), and every SAGEBRUSH_* environment variable (with the contents of a file it names,
+    e.g. SAGEBRUSH_LIMITS=FILE). Lowering a limit such as ff.work changes it."""
+    h = hashlib.sha256()
+
+    def add_file(p):
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                h.update(b"\0file\0" + f.read())
+
+    for i, a in enumerate(cmd):
+        h.update(b"\0arg\0" + a.encode())
+        if a == "--limits" and i + 1 < len(cmd):
+            add_file(cmd[i + 1])
+        elif a.startswith("--limits="):
+            add_file(a.split("=", 1)[1])
+    for k, v in sorted(os.environ.items()):
+        if k.startswith("SAGEBRUSH_"):
+            h.update(b"\0env\0" + k.encode() + b"=" + v.encode())
+            add_file(v)
+    return h.hexdigest()[:20]
+
+
+def sagebrush_cmd():
+    return ["node", run.CLI, "--sage"] + os.environ.get("SAGE_ISSUES_SAGEBRUSH_ARGS", "").split()
+
+
+def runtime_id(system, cmd=None):
+    """What produced a result: Sage's version and path (Sage reads no Sagebrush configuration), or Sagebrush's
+    build (a content hash of dist/ and lib/) AND its configuration (config_digest); plus the harness version."""
     if system == "sage":
         v = subprocess.run([run.SAGE, "--version"], capture_output=True, text=True).stdout.strip()
         return "sage %s at %s; harness %s" % (v, run.SAGE, HARNESS)
-    return "sagebrush build %s; harness %s" % (
-        tree_digest([os.path.join(run.ROOT, "dist"), os.path.join(run.ROOT, "lib")]), HARNESS)
+    return "sagebrush build %s; config %s; harness %s" % (
+        tree_digest([os.path.join(run.ROOT, "dist"), os.path.join(run.ROOT, "lib")]),
+        config_digest(cmd or sagebrush_cmd()), HARNESS)
 
 
 def load(name):
@@ -344,7 +377,8 @@ def main():
         collect([run.SAGE], "sage-b.json", rt, jobs=jobs, timeout=1200, row_timeout=60, fresh=fresh, order=-1,
                 chunk=CHUNK - 7)
     elif what == "sagebrush":
-        collect(["node", run.CLI, "--sage"], "sagebrush.json", runtime_id("sagebrush"), jobs=int(
+        cmd = sagebrush_cmd()
+        collect(cmd, "sagebrush.json", runtime_id("sagebrush", cmd), jobs=int(
             os.environ.get("SAGE_ISSUES_JOBS", "2")), timeout=900, row_timeout=60, fresh=fresh)
     elif what == "lists":
         lists()
