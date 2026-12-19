@@ -556,13 +556,6 @@ parent(g.zero().numerator())
 #@ polynomials i19130_3
 x.subs({x:RDF(1)}).parent()
 
-#@ polynomials i20282_2
-P.<x> = PolynomialRing(RR)
-pol = (x-1)^2*(x-2)^2*(x-3)
-pol.is_squarefree() # computed using GCD
-pari(pol).issquarefree # should return 0
-pari(pol).polsturm()
-
 #@ polynomials i20722_1
 R = PolynomialRing(GF(4), ('x', 'y'))
 x, y = R.gens()

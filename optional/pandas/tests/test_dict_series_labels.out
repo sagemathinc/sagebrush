@@ -94,20 +94,20 @@
 ('float64', [None, None])
 == ts-keys label 'nat '
 ('float64', [None, None])
-== merge-18463.bool-labels-int-keys
-('float64', [None, None])
-== merge-18463.bool-keys-int-labels
-('float64', [None, None, None])
-== merge-18463.none-key-nan-label
-('float64', [1.0, 2.0])
-== merge-18463.none-key-none-label
-('float64', [1.0, 2.0])
-== merge-18463.nat-key-date-strings
-('float64', [1.0, None, None])
-== merge-18463.no-match-str
+== no label matches: dtype of all values
 ('str', [None])
-== merge-18463.empty-index
+== empty index: dtype of all values
 ('int64', [])
+== bool labels, number keys
+('float64', [None, None])
+== number labels, bool keys
+('float64', [None, None, None])
+== none key, nan label
+('float64', [1.0, 2.0])
+== none key, none label
+('float64', [1.0, 2.0])
+== NaT key, date-string labels
+('float64', [1.0, None, None])
 == merge-18463.none-value-selected
 ('float64', [None])
 == merge-18463.float-among-values-astype-str

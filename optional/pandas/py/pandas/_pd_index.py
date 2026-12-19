@@ -236,7 +236,12 @@ class Index(object):
             if d == "object":
                 return other.equals(self)
             return d in ("float64", "float32") and len(self) == 0 and len(other) == 0
-        return isinstance(other, Index) and self.tolist() == other.tolist()
+        if not isinstance(other, Index):
+            return False
+        # (pandas' array_equivalent: label by label, None and a float NaN of any width matching each other, NaT
+        # only NaT; a list's == missed them, a NaN never equal to a NaN, so equal indexes were joined apart)
+        xs, ys = self.tolist(), other.tolist()
+        return len(xs) == len(ys) and all(_same_label(x, y) for x, y in zip(xs, ys))
 
     def _pd_indexer(self, target):
         """For each label of target (an Index), its positions here (an int,
@@ -287,6 +292,21 @@ class Index(object):
         raise TypeError("Index does not support mutable operations")
 
     __hash__ = None
+
+
+def _same_label(x, y):
+    # (two labels at the same position of equal indexes, as array_equivalent compares them: the same object always
+    # (a Decimal or complex NaN, an array); missing ones as _na_equal pairs them (None and a float NaN of any width,
+    # None to the left of a complex NaN, NaT only NaT, a Decimal NaN another); others by ==, one that can't compare
+    # (an array, a signaling NaN) unequal)
+    if x is y:
+        return True
+    if is_missing(x) or is_missing(y):
+        return is_missing(x) and is_missing(y) and _na_equal(x, y)
+    try:
+        return bool(x == y)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
 
 
 def _is_times(data, dtype):

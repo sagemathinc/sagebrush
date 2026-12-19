@@ -9,10 +9,10 @@
 // A Time Travel restore is simulated by a logical snapshot of LtiContent (every
 // table's rows and every trigger), put back in one D1 batch in the same
 // Miniflare instance, so a stale batch held from before the restore can still
-// land after it (astra's r8 trace).  The gate's clock can run `scale` times real
+// land after it (the correctness review's r8 trace).  The gate's clock can run `scale` times real
 // time; D1 and R2 calls are real.
 //
-// CI runs it in two parts, each its own job under 10 minutes (the cloud CI split, @sagebrush's ruling of Nov 9):
+// CI runs it in two parts, each its own job under 10 minutes (the cloud CI split, the coordinator's ruling of Nov 9):
 // LTI_CONTENT_PART=1, the checkpoints, delete intents, the sweep, the backstop scan, the restore recovery, D3 r2's
 // below-threshold measurement, #18's regressions and D3 r2's steady state (its dense window and above-threshold
 // measurement, checked against the below one, so both stay in one part); 2, the load (the barrier over time, the
@@ -215,7 +215,7 @@ if (part("1")) {
   ok(s1.sends - s0.sends === 1 && Date.now() - t0 >= 4000, `nothing but the checkpoint is sent in the interval (${s1.sends - s0.sends} sends)`);
   if (tw?.ok) await cgate("giveBack", tw.id);
 
-  // remaining time (daybreak3 r12): a ticket with 60 s left postpones the first attempt unless it returns within 10 s
+  // remaining time (the hardening review r12): a ticket with 60 s left postpones the first attempt unless it returns within 10 s
   const t60 = await issR("assignment", "ck2");
   await seam({ issued_ago: { id: t60.id, ms: 60_000 } });
   const c60 = cgate("checkpointNow");
@@ -224,7 +224,7 @@ if (part("1")) {
   const r60 = await c60;
   ok(r60.outcome === "done", `a ticket with 60 s left holds the first attempt; once it returns, the checkpoint runs (${r60.outcome})`);
 
-  // the 109/120 pair (daybreak3 r13/r14): attempt 1 postponed (issue resumed); attempt 2 revokes A and starts with B
+  // the 109/120 pair (the hardening review r13/r14): attempt 1 postponed (issue resumed); attempt 2 revokes A and starts with B
   const A = await issR("assignment", "ck3");
   await seam({ issued_ago: { id: A.id, ms: 11_000 } });
   const p1 = await cgate("checkpointNow");
@@ -289,7 +289,7 @@ if (part("1")) {
   ok(tz.ok && (await cgate("write", tz.id, [{ sql: "SELECT 1" }])).ok && (await gstate()).calls.length === 0, "...and the chain then resolves and moves on");
   await cgate("giveBack", tz.id);
 
-  // the requested-duration arithmetic, deterministic (astra3's ruling): a second attempt, nothing in flight, a healthy call,
+  // the requested-duration arithmetic, deterministic (the correctness review's ruling): a second attempt, nothing in flight, a healthy call,
   // on the virtual gate clock (each sleep advances it by exactly its length, a D1 call by nothing): each requested gap in
   // [2000, 2100]; each measured gap equal to its request; protected = the two requests exactly; decision → end = protected
   // (no in-flight wait); the accounting valid, with no overshoot on a virtual clock. "Equal" is within 0.001 ms: the gate
@@ -304,7 +304,7 @@ if (part("1")) {
   console.log("TIMING virtual", JSON.stringify({ outcome: pv.outcome, protected_ms: pv.protected_ms, decision_to_end_ms: pv.decision_to_end_ms, gaps: pv.gaps, requested_gaps: pvGaps, accounting: pvAcc }));
   ok(pv.outcome === "done" && pvGaps.length === 2 && pvGaps.every((g) => g >= 2000 && g <= 2100) && pv.gaps.length === 2 && Math.abs(pv.gaps[0] - pvGaps[0]) < 0.001 && Math.abs(pv.gaps[1] - pvGaps[1]) < 0.001 && Math.abs(pv.protected_ms - (pvGaps[0] + pvGaps[1])) < 0.001 && pv.decision_to_end_ms === pv.protected_ms && pvAcc.failures.length === 0 && pvAcc.phases.protected?.overshoot_ms === 0, `the requested-duration arithmetic on the virtual clock: protected = the two requested gaps exactly (${JSON.stringify({ outcome: pv.outcome, protected_ms: pv.protected_ms, decision_to_end_ms: pv.decision_to_end_ms, gaps: pv.gaps, requested: pvGaps, accounting: pvAcc })})`);
 
-  // the UPPER ENDPOINT, deterministic (astra3, in the (c) ruling): both requested gaps exactly 2,100 ms (gap_ms), and the
+  // the UPPER ENDPOINT, deterministic (the correctness review, in the (c) ruling): both requested gaps exactly 2,100 ms (gap_ms), and the
   // checkpoint's call and its tombstone held past the deadline (the delay seam), on the virtual gate clock. Only sleeps
   // and expired deadlines move that clock, so observed duration and timer records must agree: in the protected part,
   // exactly the two gaps (2,100 each) and the two deadlines (the call's 30,000, the tombstone's shared 30,000), and no
@@ -396,7 +396,7 @@ if (part("1")) {
     if (r.status !== 200) ok(false, `close-intent ${r.status}`);
   }
   ok((await cgate("intents")).length === 0, "an operator closes an intent after a HEAD of every key finds nothing");
-  // LIMIT-PRIVATE18-2 (daybreak3): 20 unresolved intents of 1,000 maximum-width keys each: the suspect set at full size
+  // LIMIT-PRIVATE18-2 (the hardening review): 20 unresolved intents of 1,000 maximum-width keys each: the suspect set at full size
   {
     const v8 = await import("node:v8"), vm = await import("node:vm");
     v8.setFlagsFromString("--expose-gc");
@@ -519,7 +519,7 @@ if (part("1")) {
   ok((await q("SELECT state FROM bundles WHERE token = ?", hB.token))?.state === "releasing" && revB.status === 404, `the sweep wins: the bundle is releasing, and the revision is refused no_bundle (${revB.status})`);
   await W();
 
-  // the release race (CORR-LTI5A3-2, astra's acceptance)
+  // the release race (CORR-LTI5A3-2, the correctness review's acceptance)
   const relBody = `synthetic bundle: release race ${randomUUID()}`, relSha = sha256hex(Buffer.from(relBody));
   const T1 = (async () => {
     const r = await upload(OW, relBody);
@@ -638,8 +638,8 @@ if (part("1")) {
   ok(wakes.every((s) => within(s, NORMAL)), `every normal wake so far stayed within §2.5's table, statements per invocation ≤ 82 (max ${Math.max(...wakes.map((s) => s.statements))})`);
 }
 
-// ================= recovery after an LtiContent restore (§2.5's runbook; astra's r6 and r8 traces; CORR-LTI5A3-3)
-// The restore helper (astra3's conditions on the logical-restore swap): one D1 batch rolls LtiContent back exactly
+// ================= recovery after an LtiContent restore (§2.5's runbook; the correctness review's r6 and r8 traces; CORR-LTI5A3-3)
+// The restore helper (the correctness review's conditions on the logical-restore swap): one D1 batch rolls LtiContent back exactly
 // (every trigger dropped, every table emptied and reloaded, the triggers recreated after the load, so no counter
 // fires twice); the gate and the held stale batches live on outside it; and the restored schema, rows and counters
 // are asserted equal to the snapshot before any stale request is released.
@@ -688,8 +688,8 @@ const ownerKeyed = async (owner, sha) => {
   return row && { ...row, key: await keyOf(owner, sha, row.token) };
 };
 
-// ================= D3 r2: the rows read and written per page, in both chain regimes (the D3 r2 ruling: daybreak3
-// e5fc5902, astra3). gate_calls_keep prunes the row at NEW.seq - 1000 after each chain insert: in a full, contiguous,
+// ================= D3 r2: the rows read and written per page, in both chain regimes (the D3 r2 ruling: the hardening review
+// e5fc5902, the correctness review). gate_calls_keep prunes the row at NEW.seq - 1000 after each chain insert: in a full, contiguous,
 // retained 1,000-row window, each successful ordinary successor insert (a gate.write, probe or checkpoint, or a
 // resolution's tombstone) prunes exactly one row, +1 read and +1 written; below 1,000 rows it prunes none. Each page
 // records whether it made its fenced write and that write's own chain statement's rows; nothing is inferred from order
@@ -830,7 +830,7 @@ if (part("1")) {
   await seam({ skew: 12 * 60_000 });
   const qt = await waitQuiet();
   ok(qt.quiet && qt.live === 0 && qt.calls === 0, `quiet: paused, live 0, no call outstanding (${JSON.stringify(qt)})`);
-  // ---- 3. the restore, and astra's r8 trace: two stale calls land at k + 1 and k + 2 before the marker
+  // ---- 3. the restore, and the correctness review's r8 trace: two stale calls land at k + 1 and k + 2 before the marker
   ok(await restoreContent(snap), "the restore is exact: schema, rows and counters equal the snapshot, before any stale request is released");
   ok((await cgate("quiet")).mode === "paused", "the gate's mode survives the D1 restore (separate storage)");
   const landed = await cgate("testReleaseLate", 2);
@@ -914,7 +914,7 @@ if (part("1")) {
   ok(b.chain.n >= 4 && b.chain.read.length === 1 && b.chain.written.length === 1, `D3 r2 below: the lease's and every page write's chain statement, one value (${JSON.stringify(b.chain)})`);
 }
 
-// ================= #18 review: regressions (astra3's CORR-LTI18-1..3; the delta D4 r3 13070df0)
+// ================= #18 review: regressions (the correctness review's CORR-LTI18-1..3; the delta D4 r3 13070df0)
 if (part("1")) {
   const OR = "ownerR18";
   // CORR-LTI18-1: marker → recover → pause → resume must stay closed until a recovery completes
@@ -958,7 +958,7 @@ if (part("1")) {
   await seam({ probe: { ok: true, R: probe.R } });
 
   // CORR-LTI18-3 (D4 r2 76a47612): the second attempt with one slow call in flight (≈ 25 s, below the deadline) and two
-  // queued, on a ×10 gate clock (×100 before daybreak3's 56aec859 ruling, whose sibling audit found the same ≈ 0.6 s of
+  // queued, on a ×10 gate clock (×100 before the hardening review's 56aec859 ruling, whose sibling audit found the same ≈ 0.6 s of
   // real headroom there; the delays ×10 to match): the queued calls wait at the front and start only after the protected
   // part (then commit); exactly one call is sent in it; it lasts ≤ 64.2 s; decision to end ≤ 125.2 s (D4 r3); every ticket
   // live at its start has ≥ 110 s (one under the margin is revoked there; one above commits after)
@@ -986,11 +986,11 @@ if (part("1")) {
   ok(t3.c.outcome === "done" && t3.wr.every((r) => r.ok) && t3.before?.kind === "write" && t3.afterW >= 2, `D4 r2: the call in flight finishes before the checkpoint; the two queued calls wait and commit after it, unrevoked (${t3.wr.map((r) => r.ok || r.code)}; ${t3.afterW} writes after k)`);
   ok(t3.c.sends_in_protected === 1 && t3.c.protected_ms <= 64_200 && t3.c.decision_to_end_ms <= 125_200 && t3.c.min_left_at_start >= 110_000, `D4 r2: one call sent in the protected part; protected ≤ 64.2 s, decision to end ≤ 125.2 s, every ticket live at the start ≥ 110 s (${JSON.stringify({ sends: t3.c.sends_in_protected, protected: t3.c.protected_ms, decision_to_end: t3.c.decision_to_end_ms, min_left: t3.c.min_left_at_start })})`);
   ok(!t3.wa.ok && t3.wa.code === "ticket_expired" && t3.wu.ok, `D4 r2: a ticket under the margin at the start is revoked there; one with ≥ 110 s commits after (${t3.wa.code}, ${t3.wu.ok})`);
-  // astra3's handoff (D4 r1's finding): the call in flight finishes at decision + 9.9 s, just as a queued one would
+  // the correctness review's handoff (D4 r1's finding): the call in flight finishes at decision + 9.9 s, just as a queued one would
   // take over; under r2 it waits, so decision to end stays ≤ 125.2 s with one send in the protected part
   const th = await slowCase(990, "h");
   ok(th.c.outcome === "done" && th.c.sends_in_protected === 1 && th.c.decision_to_end_ms <= 125_200 && th.wr.every((r) => r.ok) && th.afterW >= 2, `D4 r2, the handoff: a queued call reaching the front at decision + 9.9 s waits for the protected part (${JSON.stringify({ decision_to_end: th.c.decision_to_end_ms, sends: th.c.sends_in_protected, after: th.afterW })})`);
-  // astra3's D4-2 trace (D4 r3 §4, the weaker guarantee): six retained assignment tickets (120 s each) wait out a hold
+  // the correctness review's D4-2 trace (D4 r3 §4, the weaker guarantee): six retained assignment tickets (120 s each) wait out a hold
   // of ≈ 5 s, then run one at a time, each ≈ 28 s (below the 30 s deadline): the fifth ticket expires DURING its call
   // (which commits: definitive), the sixth AT THE FRONT (409 ticket_expired); the sixth's operation restarts with a new
   // ticket, and every operation's effect lands exactly once
@@ -1031,12 +1031,12 @@ if (part("1")) {
   const stAb = await gstate();
   ok(ab.outcome === "abandoned" && ab.sent === false && stAb.sends - sAb === 1 && wAb.ok && Math.abs(stAb.ckpt_next - (Date.now() + 60_000)) < 15_000, `D4 r3: an overrun of a checkpoint transaction's budget abandons the attempt: nothing sent, the hold released, retried in 1 min (${JSON.stringify({ outcome: ab.outcome, txn_ms: ab.txn_ms })})`);
   await cgate("giveBack", after.id);
-  // CORR-LTI18-4 (astra3): a resolution's final read that never answers. (a) A running write's: its answer is lost after
+  // CORR-LTI18-4 (the correctness review): a resolution's final read that never answers. (a) A running write's: its answer is lost after
   // commit, its tombstone completes, its read is parked; the second attempt's hold must still end within the bound:
   // the resolution is unresolved within its shared budget, the record kept, the hold released, nothing sent past it,
   // and no later write passes the unresolved call. (b) The checkpoint's own: its answer lost, its read parked; the
   // attempt fails within the bound with the hold released and the record kept. On a ×10 gate clock (×100 before
-  // daybreak3's 56aec859 ruling: each ≈ 60–64 s of gate time left ≈ 0.6 s of real headroom to 125.2 s there)
+  // the hardening review's 56aec859 ruling: each ≈ 60–64 s of gate time left ≈ 0.6 s of real headroom to 125.2 s there)
   const bounded = (p, ms) => Promise.race([p, sleep(ms).then(() => ({ outcome: "TIMED OUT (unbounded)" }))]);
   for (const which of ["running write", "checkpoint's own"]) {
     await seam({ scale: 10, bucket: "reset" });
@@ -1071,7 +1071,7 @@ if (part("1")) {
   }
   // ...and an uncertain call in flight at the decision, its call and tombstone each at the 30 s deadline: the
   // checkpoint isn't sent past an unresolved call; it ends at once, and decision-to-end ≤ 125.2 s. On a ×10 gate clock
-  // (daybreak3's 56aec859 ruling), the delays 3,500 ms real (35 s gate, past each 30 s deadline): the nominal ≈ 60 s of
+  // (the hardening review's 56aec859 ruling), the delays 3,500 ms real (35 s gate, past each 30 s deadline): the nominal ≈ 60 s of
   // gate time takes ≈ 6 s real and leaves ≈ 6.4 s of real scheduler headroom to the bound, not ≈ 0.64 s at ×100
   await seam({ scale: 10, bucket: "reset" });
   const F = await issR("upload", "inflight");
@@ -1083,7 +1083,7 @@ if (part("1")) {
   await seam({ scale: 1 });
   console.log("TIMING d4 in-flight unresolved", JSON.stringify({ outcome: c4.outcome, decision_to_end_ms: c4.decision_to_end_ms, protected_ms: c4.protected_ms, interval_ms: c4.interval_ms, sent: c4.sent, accounting: timerAccounting(c4), marks: c4.marks, timers: c4.timers }));
   ok(c4.outcome === "failed" && c4.decision_to_end_ms <= 125_200 && c4.sent === false, `D4: with the call in flight still unresolved at the start, no checkpoint is sent and the attempt ends within decision + 125.2 s (${JSON.stringify({ outcome: c4.outcome, decision_to_end: c4.decision_to_end_ms })})`);
-  // (TEST-PRIVATE18-D4-CHAIN-1, daybreak3: what must happen, and by when. The call is unresolved. A resolution attempt
+  // (TEST-PRIVATE18-D4-CHAIN-1, the hardening review: what must happen, and by when. The call is unresolved. A resolution attempt
   // (an issue's resolveSoon, or the alarm armed RESOLVE_RETRY_MS = 5 s ahead) takes one internal token (≤ 1 s) and has
   // one 30 s budget for its tombstone and read; an attempt left unresolved re-arms the alarm 5 s ahead. So the chain
   // clears within two attempts and the retry between them: 2 × (1 s + 30 s) + 5 s = 67 s. Until then, the only refusal
@@ -1114,7 +1114,7 @@ if (part("1")) {
   const dbt3 = await cgate("issue", "upload", "debt-owner");
   ok(dbt1.ok && dbt2.ok && dbt3.ok, `TEST-PRIVATE18-D4-CHAIN-1: a gate clock that stepped back past a bucket's last refill counts as no time passed, never as debt: the env and owner buckets admit the next issues (${JSON.stringify([dbt1, dbt2, dbt3].map((t) => t.ok || t))})`);
   for (const t of [dbt1, dbt2, dbt3]) if (t.ok) await cgate("giveBack", t.id);
-  // TEST-PRIVATE18-REVOKE-1 (daybreak3, astra3): revocation is monotone. An upload ticket (one write accepted first: it is
+  // TEST-PRIVATE18-REVOKE-1 (the hardening review, the correctness review): revocation is monotone. An upload ticket (one write accepted first: it is
   // usable) and a wake ticket (one delete intent admitted first), each left < 110 s, are revoked by a second attempt's
   // entry; after the checkpoint, its hold released, the gate clock steps back 60 s, so each is time-live again. Neither
   // can act: the write is refused 409 ticket_spent with no send, and the delete intent is refused
@@ -1142,7 +1142,7 @@ if (part("1")) {
   for (const t of [RU, RW]) await cgate("giveBack", t.id);
   ok(RU.ok && RW.ok && ru0.ok && ri0.ok && rc.outcome === "done" && rc.revoked >= 2 && liveAgain, `(TEST-PRIVATE18-REVOKE-1 setup: both tickets usable before, both revoked by the checkpoint (${rc.outcome}, ${rc.revoked} revoked), both rows still there and time-live again after the 60 s step back (${JSON.stringify({ rows: [RU.id, RW.id].map((id) => !!st1.tickets.find((x) => x.id === id)), expires_minus_now: [exp(RU.id) - st1.probe_meta.now, exp(RW.id) - st1.probe_meta.now] })}))`);
   ok(!rw.ok && rw.status === 409 && rw.code === "ticket_spent" && st2.sends === st1.sends && !ri.ok && ri.code === "ticket", `TEST-PRIVATE18-REVOKE-1: after a backward clock step, a revoked ticket stays revoked: its write is refused 409 ticket_spent with no send, its delete intent refused (${JSON.stringify({ write: rw.ok || rw, sends: st2.sends - st1.sends, intent: ri.ok || ri })})`);
-  // BOUND-PRIVATE18-D4-1 (daybreak3): one item stuck in flight past the failsafe's deadline, on a virtual gate clock
+  // BOUND-PRIVATE18-D4-1 (the hardening review): one item stuck in flight past the failsafe's deadline, on a virtual gate clock
   // (now() stands still; each sleep advances it by exactly its length, so the polls' timing is deterministic): the
   // attempt is abandoned AT decision + 2 × 30 s + 1 s, never a poll past it; the hold released, nothing sent, the retry
   // armed in 1 min, and decision → end within its cap, so within 125.2 s
@@ -1190,7 +1190,7 @@ if (part("1")) {
 
 // ================= load: the barrier over time, the sustained mixes, and recovery at (scaled) size
 if (part("2")) {
-  // ---- the revoking barrier over time (daybreak3 r13/r14): staggered uploads, one reaching < 110 s every 10 s, held
+  // ---- the revoking barrier over time (the hardening review r13/r14): staggered uploads, one reaching < 110 s every 10 s, held
   // and never returned, on a ×30 gate clock for 30 gate-minutes; no checkpoint is ever more than 144 s late
   await seam({ scale: 30, bucket: "reset" });
   await seam({ ckpt_next: Date.now(), checkpoints: "auto" });
@@ -1325,7 +1325,7 @@ if (part("2")) {
   ok(!rcS.ok && !rsS.ok && (await cgate("quiet")).mode === "paused", `the stopped runbook stays closed: no recover without a marker, and no resume after a restore was attempted (${rcS.code}, ${rsS.code})`);
 }
 
-// ================= the VM evidence verifier's own negative fixtures (daybreak3 VERIFY-1..3, astra3)
+// ================= the VM evidence verifier's own negative fixtures (the hardening review VERIFY-1..3, the correctness review)
 if (part("2")) {
   const t0 = "2026-10-25T00:00:00.000Z", t10 = "2026-10-25T00:10:01.000Z", t30 = "2026-10-25T00:30:01.000Z";
   const at = (s) => new Date(Date.parse(t0) + s * 1000).toISOString();
@@ -1341,7 +1341,7 @@ if (part("2")) {
   bad("a mix with no unresolved count recorded", { ...goodMix, mix: { ...goodMix.mix, pending: undefined } }, "mix:success");
   bad("a mix that never saturated", { ...goodMix, mix: { ...goodMix.mix, ops: 100, codes: { 200: 100 } } }, "mix:success");
   bad("a mix with a failed probe", { ...goodMix, probe: { ok: false, R: 0 } }, "mix:success");
-  // (astra3's TEST-PRIVATE18-VERIFY-4: setup inside the outer timestamps never counts as the workload)
+  // (the correctness review's TEST-PRIVATE18-VERIFY-4: setup inside the outer timestamps never counts as the workload)
   const goodU = { ...goodMix, mix: { ...goodMix.mix, kind: "uncertain", invocation: "vm-content-runs.mjs mix 600 uncertain", owners: 1, ops: 9000, codes: { "503:uncertain": 2900, "429:rate": 6100 } } };
   ok(verify(goodU, "mix:uncertain").length === 0, "verifier: a good one-owner uncertain mix passes");
   const mixWith = (o, r = {}) => ({ ...goodMix, ...r, mix: { ...goodMix.mix, ...o } });
@@ -1355,7 +1355,7 @@ if (part("2")) {
   mixBad("a mix with no loop timestamps", { started: undefined, finished: undefined });
   mixBad("a mix with no loop duration", { duration_s: undefined });
   mixBad("a mix with a non-finite loop duration", { duration_s: Infinity });
-  // (daybreak3's TEST-PRIVATE18-VERIFY-1-R2: the configured workload, one field at a time)
+  // (the hardening review's TEST-PRIVATE18-VERIFY-1-R2: the configured workload, one field at a time)
   mixBad("a mix configured for 0 s", { seconds: 0, invocation: "vm-content-runs.mjs mix 0 success" });
   mixBad("a mix configured for 599 s", { seconds: 599, invocation: "vm-content-runs.mjs mix 599 success" });
   mixBad("a mix with no configured seconds", { seconds: undefined });
@@ -1379,9 +1379,9 @@ if (part("2")) {
   bad("astra3's example barrier (minutes 0, an empty history)", { mode: "barrier", started: t0, finished: t0, probe: probeOk, barrier: { minutes: 0, history: [] } }, "barrier:30min");
   bad("a barrier shorter than its profile by its timestamps", { ...goodBar, finished: "2026-10-25T00:20:00.000Z" }, "barrier:30min");
   const barWith = (o, r = {}) => ({ ...goodBar, ...r, barrier: { ...goodBar.barrier, ...o } });
-  // (astra3's TEST-PRIVATE18-VERIFY-4: a long setup, a short loop, inside outer timestamps spanning 30 min)
+  // (the correctness review's TEST-PRIVATE18-VERIFY-4: a long setup, a short loop, inside outer timestamps spanning 30 min)
   bad("a barrier with a long setup and a 10-min loop", barWith({ started: at(1200), finished: at(1800), duration_s: 600 }), "barrier:30min");
-  // (daybreak3's TEST-PRIVATE18-VERIFY-2-R2: six-hour timestamps, but the body's minutes or invocation wrong)
+  // (the hardening review's TEST-PRIVATE18-VERIFY-2-R2: six-hour timestamps, but the body's minutes or invocation wrong)
   const t6 = at(21_700);
   const good6 = barWith({ minutes: 360, invocation: "vm-content-runs.mjs barrier 360", started: at(0.5), finished: at(21_600.6), duration_s: 21_600.1, history: Array.from({ length: 36 }, (_, i) => att({ due_at: i + 1 })) }, { finished: t6 });
   ok(verify(good6, "barrier:6h").length === 0, "verifier: a good six-hour barrier passes");
