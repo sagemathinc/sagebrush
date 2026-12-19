@@ -1,6 +1,6 @@
 """Python mode's functions for the notebook's search box: what Sagebrush
 provides of numpy (with linalg, fft, random and polynomial), scipy.integrate,
-scipy.io, scipy.linalg, scipy.signal and scipy.sparse, math, cmath, fractions, itertools, functools, collections,
+scipy.io, scipy.linalg, scipy.signal, scipy.sparse and scipy.sparse.linalg, math, cmath, fractions, itertools, functools, collections,
 random, bisect, heapq, time, datetime and matplotlib (pyplot, Axes, Figure), as JSON entries in the form of
 lib/_pyjs_docsearch.py's index.
 
@@ -25,6 +25,7 @@ MODULES = [
     ("scipy.integrate", "scipy.integrate", ""), ("scipy.io", "scipy.io", ""), ("scipy.linalg", "scipy.linalg", ""),
     ("scipy.signal", "scipy.signal", ""),
     ("scipy.sparse", "scipy.sparse", ""), ("scipy.sparse.csgraph", "scipy.sparse.csgraph", ""),
+    ("scipy.sparse.linalg", "scipy.sparse.linalg", ""),
     ("math", "math", ""), ("cmath", "cmath", ""), ("fractions", "fractions", ""), ("itertools", "itertools", ""),
     ("functools", "functools", ""), ("collections", "collections", ""), ("random", "random", ""),
     ("bisect", "bisect", ""), ("heapq", "heapq", ""), ("time", "time", ""), ("datetime", "datetime", ""),

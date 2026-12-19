@@ -215,7 +215,7 @@ def _select_by_peak_threshold(x, peaks, tmin, tmax):
 
 def _select_by_peak_distance(peaks, priority, distance):
     """Which peaks to keep so that no two are closer than distance: the
-    highest first (of equal ones, as argsort orders them, the last first)."""
+    highest first (of equal ones, the last first)."""
     distance = _real(distance)
     # (SciPy rounds up to a C integer: infinity, NaN and the out-of-range
     # become the smallest one, which removes nothing)
@@ -225,7 +225,7 @@ def _select_by_peak_distance(peaks, priority, distance):
     pk = peaks.tolist()
     n = len(pk)
     keep = [True] * n
-    order = np.argsort(priority).tolist()
+    order = np.argsort(priority, kind="stable").tolist()
     for i in range(n - 1, -1, -1):
         j = order[i]
         if not keep[j]:

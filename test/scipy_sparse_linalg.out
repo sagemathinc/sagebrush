@@ -1,0 +1,137 @@
+112 True True
+127 True True
+138 True True
+151 True True
+170 True True
+190-196 (True, True)
+224-246 (True, True)
+290 array([-0.95105652,  0.95105652, -0.98768834,  0.98768834])
+292 array([-0.95105652,  0.95105652, -0.98768834,  0.98768834])
+263-289 (True, True)
+ties array([3, 2, 1, 0])
+stable array([2, 3, 0, 1])
+operator (<2x2 MatrixLinearOperator with dtype=float64>, (2, 2), 'float64', <2x2 _AdjointMatrixOperator with dtype=float64>, <2x2 _TransposedLinearOperator with dtype=float64>, <2x2 _CustomLinearOperator with dtype=float64>, <2x2 _CustomLinearOperator with dtype=float64>, <2x2 Block with dtype=float64>, <2x2 MatrixLinearOperator with dtype=float64>)
+subclass (array([6., 7.]), array([6., 7.]), array([[17.,  7.],
+       [ 7., 10.]]))
+left product array([2.+1.j, 2.+6.j])
+columns (array([[6.],
+       [7.]]), array([[17.,  7.],
+       [ 7., 10.]]), array([[17.,  7.],
+       [ 7., 10.]]))
+transpose (array([2.-1.j, 2.-6.j]), array([2.+1.j, 2.+6.j]), array([2.-1.j, 2.-6.j]))
+composition (<2x2 _ProductLinearOperator with dtype=float64>, <2x2 _SumLinearOperator with dtype=float64>, <2x2 _ScaledLinearOperator with dtype=float64>, array([93., 81.]))
+adjoint array([  3.-24.j, -42.-24.j])
+operator identity (True, True, False)
+batch array([[6., 7.],
+       [6., 7.]])
+inferred <3x3 _CustomLinearOperator with dtype=int8>
+matvec shape ValueError: Dimension mismatch: `x` must have a shape ending in `(2,)`, or shape `(2, 1)`. Given shape: (3,)
+matmat shape ValueError: Dimension mismatch: (2, 2), (1, 2)
+dot shape ValueError: Dimension mismatch: array input `x` must have shape `(2,)` or a shape ending in `(2, K)` for some integer `K`. Given shape: (3,)
+bad scalar ValueError: Scalar operands are not allowed, use '*' instead
+missing adjoint NotImplementedError: rmatvec is not defined
+bad sum ValueError: cannot add <2x2 MatrixLinearOperator with dtype=float64> and <3x3 MatrixLinearOperator with dtype=float64>: shape mismatch
+eigsh LM array([-10.,   7.,   9.])
+values LM array([  7.,   9., -10.])
+eigsh SM array([-2.,  1.,  3.])
+values SM array([ 3., -2.,  1.])
+eigsh LA array([4., 7., 9.])
+values LA array([4., 7., 9.])
+eigsh SA array([-10.,  -5.,  -2.])
+values SA array([ -2.,  -5., -10.])
+eigsh BE array([-10.,   7.,   9.])
+values BE array([-10.,   7.,   9.])
+shift normal 2.25 array([1., 2., 3.])
+shift normal 3.1 array([2., 3., 4.])
+shift buckling 2.25 array([2., 3., 4.])
+shift buckling 3.1 array([3., 4., 5.])
+shift cayley 2.25 array([2., 3., 4.])
+shift cayley 3.1 array([2., 3., 4.])
+eigs LM array([7.+0.j, 8.+0.j])
+eigs SM array([2.+0.j, 1.+0.j])
+eigs LR array([7.+0.j, 8.+0.j])
+eigs SR array([2.+0.j, 1.+0.j])
+Arnoldi order 4 array([2.+0.j, 1.+0.j])
+Arnoldi order 5 array([3.+0.j, 1.+0.j, 2.+0.j])
+Arnoldi order 6 array([1.+0.j, 3.+0.j, 2.+0.j])
+Arnoldi order 7 array([1.+0.j, 2.+0.j, 3.+0.j])
+eigs shift array([2.+0.j, 3.+0.j])
+eigs LI array([7.+7.j, 7.-7.j])
+eigs SI array([1.+1.j, 1.-1.j])
+eigs odd array([7.-7.j])
+imaginary signed array([8.+1.j, 7.+2.j])
+Hermitian array([8., 7.])
+shift restart array([2., 3.])
+short loose array([6.2689201 , 7.92155311])
+narrow restart ArpackNoConvergence: ARPACK error -1: No convergence (81 iterations, 1/2 eigenvectors converged)
+partial ('ARPACK error -1: No convergence (2 iterations, 1/2 eigenvectors converged)', array([7.97647435]), (8, 1))
+single dtype('float32')
+fallback array([2.38196601, 4.61803399])
+k ValueError: k must be greater than 0.
+eigs k ValueError: k=0 must be greater than 0.
+op fallback TypeError: Cannot use scipy.linalg.eigh for LinearOperator A with k >= N.
+square ValueError: expected square matrix (shape=(8, 2))
+which ValueError: which must be one of LM SM LA SA BE
+complex ValueError: which='BE' cannot be used with complex matrix A
+mode ValueError: unrecognized mode 'bad'
+ncv ValueError: ncv must be k+1<ncv<=n, ncv=3
+zero operator ArpackError: ARPACK error -9: Starting vector is zero.
+invariant array([1., 1.])
+v0 ArpackError: ARPACK error -9: Starting vector is zero.
+maxiter ValueError: maxiter must be positive, maxiter=0
+no convergence eigsh ArpackNoConvergence: ARPACK error -1: No convergence (2 iterations, 0/3 eigenvectors converged)
+no convergence eigs ArpackNoConvergence: ARPACK error -1: No convergence (2 iterations, 0/3 eigenvectors converged)
+svds array([7., 8.])
+svds SM array([1., 2.])
+svds u None
+singular vectors (array([3.08582948, 4.37943141]), True, True)
+svds k ValueError: `k` must be an integer satisfying `0 < k < min(A.shape)`.
+svds ncv ValueError: `ncv` must be an integer satisfying `k < ncv < min(A.shape)`.
+svds v0 ArpackError: ARPACK error -9: Starting vector is zero.
+svds tol ValueError: `tol` must be a non-negative floating point value.
+sparse k TypeError: Cannot use scipy.linalg.eigh for sparse A with k >= N. Use scipy.linalg.eigh(A.toarray()) or reduce k.
+sparse singular shift RuntimeError: Factor is exactly singular
+sparse singular inv RuntimeError: Factor is exactly singular
+sparse rectangular ValueError: matrix must be square (has shape (2, 1))
+sparse operator array([6., 7.])
+sparse eigen array([7., 8.])
+spsolve array([0.09090909, 0.63636364])
+spsolve dense array([0.09090909, 0.63636364])
+spsolve rhs ValueError: matrix - rhs dimension mismatch ((2, 2) - 8)
+sparse norm (np.float64(5.196152422706632), np.float64(5.0), array([4.12310563, 3.16227766]))
+sparse inv array([[ 0.27272727, -0.09090909],
+       [-0.09090909,  0.36363636]])
+dense norm TypeError: input is not sparse. use numpy.linalg.norm
+dense inv TypeError: Input must be a sparse arrays
+complex solve array([0.66666667-0.66666667j, 1.33333333+0.33333333j])
+complex exponential array([11.40190938+17.36725509j, 22.80381875 -8.68362755j])
+exponential array([157.20731212, 112.12085606])
+interval array([[ 1.        ,  2.        ],
+       [ 6.17530469,  6.87373699],
+       [32.1351618 , 26.62374324]])
+interval error ValueError: at least two time points are required
+cg (array([0.09090909, 0.63636364]), 0)
+cg limited (array([0.25, 0.5 ]), 1)
+cg zero (array([0., 0.]), 0)
+cg shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+bicgstab (array([0.09090909, 0.63636364]), 0)
+bicgstab limited (array([0.1  , 0.575]), 1)
+bicgstab zero (array([0., 0.]), 0)
+bicgstab shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+gmres (array([0.09090909, 0.63636364]), 0)
+gmres limited (array([0.09090909, 0.63636364]), 0)
+gmres zero (array([0., 0.]), 0)
+gmres shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+minres (array([0.09090909, 0.63636364]), 0)
+minres limited (array([0.23529412, 0.47058824]), 1)
+minres zero (array([0., 0.]), 0)
+minres shape ValueError: shapes of A (2, 2) and b (8,) are incompatible
+cg atol (array([0., 0.]), 0)
+step [0.25 0.5 ]
+step [0.09090909 0.63636364]
+cg callback (array([0.09090909, 0.63636364]), 0)
+bicgstab breakdown (array([0., 0.]), -11)
+gmres restart (array([0.0855615 , 0.59893048]), 2)
+minres x0 shift (array([-0.23076923,  0.76923077]), 1)
+minres shift (array([0.06451613, 0.77419355]), 0)
+bad atol ValueError: 'scipy.sparse.linalg.cg' called with invalid `atol`=-1; if set, `atol` must be a real, non-negative number.
