@@ -262,3 +262,18 @@ block_matrix([[A,0,A,0],[D]], subdivide=False) | ValueError | insufficient infor
 block_matrix([[A,0,0],[D]], subdivide=False) | (2, 4) [1, 0, 0, 0, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
 block_matrix([[0,0,A],[D]], subdivide=False) | (2, 4) [0, 0, 0, 1, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
 block_matrix([[B,0,0,0],[D]], subdivide=False) | (2, 4) [2, 3, 0, 0, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+-- integer and rational blocks among field blocks
+block_matrix(GF(5), [[M1]]) | (1, 1) [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5
+block_matrix(GF(5), [[M22, 1]]) | (2, 4) [2, 2, 1, 0, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5
+block_matrix(GF(5), [[Q5]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Zmod(6), [[M8 - 1]]) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 6
+block_matrix(K2, [[Q1, KA]]) | (1, 2) [1/2, i] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[G1, M8]]) | (1, 2) [2, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[M8, G1]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[G1, M8], [3, 0]]) | (2, 2) [2, 3, 3, 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+block_matrix([[Q1, KA]]) | (1, 2) [1/2, i] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[KB, M2]]) | (2, 3) [i, 1, 1, 0, i, 2] | Full MatrixSpace of 2 by 3 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[G1, Q1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+block_matrix([[Q1, G1]]) | TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 5'
+block_matrix([[M1, G7, G1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+block_matrix([[G1, M1, Q1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'

@@ -114,3 +114,28 @@ for name, grid in [("[[A,B],[A,0,0]]", [[R1, R12], [R1, 0, 0]]), ("[[A,B],[0,A,0
                    ("[[A,0,A,0],[D]]", [[R1, 0, R1, 0], [R14]]), ("[[A,0,0],[D]]", [[R1, 0, 0], [R14]]), ("[[0,0,A],[D]]", [[0, 0, R1], [R14]]),
                    ("[[B,0,0,0],[D]]", [[R12, 0, 0, 0], [R14]])]:
     show("block_matrix(%s, subdivide=False)" % name, lambda: block_matrix(grid, subdivide=False))
+
+# Integer and rational matrix blocks among field blocks (TESTS item 3 of #2622): an explicit field converts them into
+# it, and without one their parents join the fields' one as Sage's coercion does (ZZ into every field, QQ into a number
+# field, never into a finite field); blocks whose parents have none in common are refused, naming the parent found so
+# far and the block that does not fit.  (Sage gives a rational block converted into GF(5) the parent of its integers
+# modulo 5 rather than GF(5): that row is not here.)
+print("-- integer and rational blocks among field blocks")
+K2 = NumberField(t^2 + 1, 'i'); i2 = K2.gen()
+M1 = matrix(ZZ, [[2]]); M8 = matrix(ZZ, [[8]]); M22 = matrix(ZZ, [[2, 7], [3, 4]]); Q1 = matrix(QQ, [[1/2]]); Q5 = matrix(QQ, [[1/5]])
+G1 = matrix(GF(5), [[2]]); G7 = matrix(GF(7), [[3]]); KA = matrix(K2, [[i2]]); KB = matrix(K2, [[i2, 1], [0, i2]]); M2 = matrix(ZZ, [[1], [2]])
+for name, f in [("block_matrix(GF(5), [[M1]])", lambda: block_matrix(GF(5), [[M1]], subdivide=False)),
+                ("block_matrix(GF(5), [[M22, 1]])", lambda: block_matrix(GF(5), [[M22, 1]], subdivide=False)),
+                ("block_matrix(GF(5), [[Q5]])", lambda: block_matrix(GF(5), [[Q5]], subdivide=False)),
+                ("block_matrix(Zmod(6), [[M8 - 1]])", lambda: block_matrix(Zmod(6), [[M8 - 1]], subdivide=False)),
+                ("block_matrix(K2, [[Q1, KA]])", lambda: block_matrix(K2, [[Q1, KA]], subdivide=False)),
+                ("block_matrix([[G1, M8]])", lambda: block_matrix([[G1, M8]], subdivide=False)),
+                ("block_matrix([[M8, G1]])", lambda: block_matrix([[M8, G1]], subdivide=False)),
+                ("block_matrix([[G1, M8], [3, 0]])", lambda: block_matrix([[G1, M8], [3, 0]], subdivide=False)),
+                ("block_matrix([[Q1, KA]])", lambda: block_matrix([[Q1, KA]], subdivide=False)),
+                ("block_matrix([[KB, M2]])", lambda: block_matrix([[KB, M2]], subdivide=False)),
+                ("block_matrix([[G1, Q1]])", lambda: block_matrix([[G1, Q1]], subdivide=False)),
+                ("block_matrix([[Q1, G1]])", lambda: block_matrix([[Q1, G1]], subdivide=False)),
+                ("block_matrix([[M1, G7, G1]])", lambda: block_matrix([[M1, G7, G1]], subdivide=False)),
+                ("block_matrix([[G1, M1, Q1]])", lambda: block_matrix([[G1, M1, Q1]], subdivide=False))]:
+    show(name, f)
