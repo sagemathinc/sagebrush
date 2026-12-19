@@ -190,7 +190,8 @@ function defineColor(model, spec) {
   if (model === "rgb" && ok(3, 1)) return rgb(n.map((x) => x * 255));
   if (model === "RGB" && ok(3, 255)) return rgb(n);
   if (model === "gray" && ok(1, 1)) return rgb([n[0] * 255, n[0] * 255, n[0] * 255]);
-  if (model === "cmyk" && ok(4, 1)) return rgb(n.slice(0, 3).map((x) => 255 * (1 - Math.min(1, x + n[3]))));
+  // (cmyk kept as cmyk: a tint of it mixes in its own model, white there 0,0,0,0, as xcolor's; converted when painted)
+  if (model === "cmyk" && ok(4, 1)) return "cmyk(" + n.join(",") + ")";
   if (model === "HTML" && /^\s*[0-9A-Fa-f]{6}\s*$/.test(spec)) return "#" + spec.trim();
   return null;
 }
@@ -204,13 +205,18 @@ export function colorRgb(spec, docColors = {}) {
   };
   let c = base(parts[0]);
   if (!c) return null;
+  // (mixed in the first colour's model, as xcolor: cmyk when it is cmyk (the others converted to it), else rgb)
+  const cmyk = c.length === 4;
   for (let k = 1; k < parts.length; k += 2) {
     const pct = Number(parts[k]);
     if (!(pct >= 0 && pct <= 100) || !/^\d+(\.\d+)?$/.test(parts[k])) return null;
-    const other = k + 1 < parts.length ? base(parts[k + 1]) : BASE.white;
+    let other = k + 1 < parts.length ? base(parts[k + 1]) : BASE.white;
     if (!other) return null;
+    if (cmyk && other.length === 3) other = rgbCmyk(other);
+    else if (!cmyk && other.length === 4) other = cmykRgb(other);
     c = c.map((x, q) => (x * pct) / 100 + other[q] * (1 - pct / 100));
   }
+  if (cmyk) c = cmykRgb(c);
   return "rgb(" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
 }
 // (a document colour as the renderer keeps it, "rgb(r,g,b)" or "#rrggbb", as [0..1] components)
@@ -226,7 +232,12 @@ function axisRect(d) {
   const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
+// (xcolor's conversions: cmyk to rgb 1 - min(1, c + k); rgb to cmyk with full undercolour removal, k = min(1 - r, 1 - g, 1 - b))
+const cmykRgb = (v) => v.slice(0, 3).map((x) => 1 - Math.min(1, x + v[3]));
+const rgbCmyk = (v) => { const k = Math.min(...v.map((x) => 1 - x)); return [...v.map((x) => 1 - x - k), k]; };
 function parseCss(css) {
+  const cm = /^cmyk\(([\d.]+),([\d.]+),([\d.]+),([\d.]+)\)$/.exec(css);
+  if (cm) return cm.slice(1).map(Number);
   let m = /^rgb\((\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)\)$/.exec(css);
   if (m) return [m[1], m[2], m[3]].map((x) => +x / 255);
   m = /^#([0-9a-fA-F]{6})$/.exec(css);
