@@ -12206,7 +12206,7 @@
    "id": "A291",
    "name": "2502.08602",
    "field": "cond-mat",
-   "main": "sm.tex",
+   "main": "main.tex",
    "archive": {
     "url": "https://export.arxiv.org/e-print/2502.08602v2",
     "sha256": "66b79d176342d79e8e9f2dfabe86cf30bb38f226bfa90960cf3dc13cfae22afe"
@@ -14716,13 +14716,13 @@
    "id": "A359",
    "name": "2401.15680",
    "field": "stat",
-   "main": "supplementary-material.tex",
+   "main": "main.tex",
    "archive": {
     "url": "https://export.arxiv.org/e-print/2401.15680v4",
     "sha256": "009bfd17d51ed632a563b066362050db40ae883507e0523f3ff2ae1326d57e0c"
    },
    "engine": "pdf",
-   "cls": "article",
+   "cls": "biom",
    "tags": [
     "bib",
     "bbl"
