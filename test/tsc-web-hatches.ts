@@ -1,4 +1,4 @@
-// The escape-hatch policy for tsconfig.web.json's closure (tooling plan r2 G-C4; astra2, daybreak2 and @sagebrush on
+// The escape-hatch policy for tsconfig.web.json's closure (tooling plan r2 G-C4; the correctness review, the hardening review and the coordinator on
 // #232 r1-r6).  No lexer decides what is checked (r6): enforcement runs over a SUPERSET of the real comments, the
 // candidates
 //
@@ -7,7 +7,7 @@
 //   a "#!" hashbang at offset 0, to its line's end
 //
 // wherever they occur, inside strings, regexes, templates or other candidates included, so every real comment IS a
-// candidate (the soundness argument: packet soundness.md).  In linear time (r7, daybreak2): no candidate is
+// candidate (the soundness argument: packet soundness.md).  In linear time (r7, the hardening review): no candidate is
 // materialized or rescanned.  Each hatch token is found once in the raw text, and whether it lies inside SOME
 // candidate, and what that candidate allows, is answered in O(1) from passes made once:
 //   nextClose[i]   the first "*/" at or after i (backward pass);
