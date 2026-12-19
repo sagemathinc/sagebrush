@@ -1,0 +1,73 @@
+# Adapted from Computational Mathematics with SageMath (CC BY-SA 4.0),
+# answers 2 and 9, chapters 5 and 8. Expected output from Sage 10.10.
+def error_type(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+# The last column is over QQ[x,y,z,t]. Its nonconstant remainder is not a unit.
+A = matrix(QQ, [[2,-3,2,-12,33], [6,1,26,-16,69], [10,-29,-18,-53,32], [2,0,8,-18,84]])
+S.<x,y,z,t> = QQ[]
+C = matrix(S, 4, 1, [x,y,z,t])
+print(C.parent(), C.list())
+B = block_matrix([A,C], ncols=2)
+print(B)
+C = B.echelon_form()
+print(C.parent(), C.is_immutable())
+print(C.column(5))
+print(C[3,5]*350)
+print(matrix(S, [[x,1],[1,x]]).echelon_form())
+print(matrix(S, [[x,2],[y,3]]).echelon_form())
+error_type(lambda: block_matrix([A,B], ncols=3))
+
+R.<x,y> = QQ[]
+f = 7 + 3*x*y - (y/2)
+print(f[x*y], f[y], f[x], f[R.one()], f[1,1], parent(f[x]))
+error_type(lambda: f[R.zero()])
+error_type(lambda: f[S.gen()])
+print(SR(f))
+J = (x^2+y^2-1, 4*x^2*y^2-1)*R
+basis = J.normal_basis()
+xbasis = [(x*p).reduce(J) for p in basis]
+mat = matrix([[xp[q] for q in basis] for xp in xbasis])
+print(mat)
+charpoly = mat.characteristic_polynomial()
+print(charpoly)
+print(repr(solve(SR(charpoly), SR(x))))
+
+# Compare the types with a constructed matrix and its generator, independent
+# of both the random stream and the implementation's class names.
+P.<x> = GF(5)[]
+M = MatrixSpace(P,3,3)
+set_random_seed(131)
+print(max(a.degree() for a in MatrixSpace(P,6).random_element().list()))
+print(max(a.degree() for a in random_matrix(P,6).list()))
+for D in [M.random_element(), random_matrix(P,2,3), random_matrix(P,2,1)]:
+    print(D.parent(), D.dimensions(), type(D) == type(M.zero()))
+    print(all(type(a) == type(x) and a.parent() == P and a.degree() <= 2 for a in D.list()))
+print(all(a.degree() <= 0 for a in random_matrix(P,2,3,degree=0).list()))
+
+# Freeze the sample entries to pin reduction, the monic denominator and the free variable.
+A = matrix(P, [[4*x^2+x+4,x^2+4,4*x+3], [x^2+x+2,x^2+1,3*x^2+4*x+3]])
+b = matrix(P, 2, 1, [3*x^2+3*x+2,4*x^2+3*x+1])
+X = A.solve_right(b)
+print(X.parent())
+print(X)
+print(A*X == b)
+R.<u> = GF(7)[]
+A = matrix(R, [[u,1,2],[0,u+1,3]])
+b = matrix(R, [[1,u],[1,2]])
+print(A.solve_right(b))
+print(A.solve_right(vector(R,[1,u])))
+D = matrix(R, [[0,u,1],[0,u,1]])
+print(D.solve_right(vector([1,1])))
+print(D.solve_right(matrix(R, [[u],[u]])).base_ring())
+error_type(lambda: D.solve_right(vector([1,2])))
+error_type(lambda: D.solve_right(matrix(R, [[1]])))
+error_type(lambda: D.solve_right([1,1]))
+# Inferred polynomial entries and an RHS already in the fraction field.
+A = matrix([[u,2],[1,1]])
+print(A.base_ring(), A.solve_right(vector([u,1])))
+print(A.solve_right(vector(R.fraction_field(),[1/u,1])))
+error_type(lambda: A.solve_right(vector(QQ,[1,2])))

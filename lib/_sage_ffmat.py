@@ -12,6 +12,7 @@ import random as _random
 from math import gcd as _gcd
 
 import _sage_ff as _ff
+import _sage_frac as _frac
 from fractions import Fraction as _F
 
 
@@ -24,6 +25,34 @@ def _is_ff(base):
     # finite fields, Z/nZ, and other exact fields with elements of their own
     # (QQbar, AA: _is_generic_field) whose matrices are Gaussian elimination
     return isinstance(base, (_ff.IntegerModRing_, _ff.FiniteField_ext)) or getattr(base, "_is_generic_field", False)
+
+
+def _prime_poly(R):
+    return isinstance(R, _ff.PolynomialRing_ff_) and getattr(R.base_ring(), "_is_gf", False)
+
+
+def _qq_mpoly(R):
+    mp = _sys.modules.get("_sage_mpoly")
+    return mp is not None and isinstance(R, mp.MPolynomialRing_) and R.base_ring() is _sa().QQ
+
+
+def _poly_fraction(R):
+    return isinstance(R, _frac._FractionField) and _prime_poly(R.ring())
+
+
+def _poly_base(R):
+    return _prime_poly(R) or _qq_mpoly(R) or _poly_fraction(R)
+
+
+def _poly_entry(x):
+    if isinstance(x, _frac.FractionFieldElement):
+        return _poly_fraction(x.parent())
+    return _poly_base(getattr(x, "_ring", None))
+
+
+def _matrix_base(R):
+    # Use the element-wise matrix storage without identifying rings as fields.
+    return _is_ff(R) or _poly_base(R)
 
 
 def _field_elements(base):
@@ -237,6 +266,11 @@ def _common_field(a, b):
     otherwise (refused, never computed over one of them)."""
     if a is b or a == b:
         return a
+    for R, S in ((a, b), (b, a)):
+        if _poly_base(R):
+            P = R.ring() if _poly_fraction(R) else R
+            if S is _sa().ZZ or S == P.base_ring() or S == P:
+                return R
     import _sage_qqbar as qb
     if (a is qb.AA and b is qb.QQbar) or (a is qb.QQbar and b is qb.AA):
         return qb.QQbar
@@ -764,6 +798,8 @@ def _vector_pushout(R, S):
     """
     if R is S or R == S:
         return R
+    if _poly_base(R) or _poly_base(S):
+        return _common_field(R, S)
     a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
@@ -1695,11 +1731,119 @@ def _rhs_entries(b, n, what):
 
 # ------------------------------------------------------------------ elimination
 
+def _ff_poly_work(work):
+    from _sage_ffsub import WORK
+    if work > WORK:
+        raise NotImplementedError("polynomial matrix operation exceeds the ff.work budget")
+
+
+def _poly_solve_right(A, b):
+    """Solve all right-hand sides together in GF(p)(x), including free columns."""
+    from _sage_matrix import Matrix
+    m, n = A.dimensions()
+    R = A._base
+    F = R.fraction_field()
+    vector_rhs = _vec_base(b) is not None
+    if vector_rhs:
+        k = 1
+    elif isinstance(b, (Matrix, FFMatrix)):
+        if b.nrows() != m:
+            raise ValueError("number of rows of self must equal number of rows of right-hand side")
+        k = b.ncols()
+    else:
+        raise TypeError("the second argument must be a vector or a matrix")
+    if b.base_ring() not in (_sa().ZZ, R.base_ring(), R, F):
+        raise TypeError("incompatible base rings for polynomial solve")
+
+    _admit_size(F, m, n + k, 2)
+    _admit_size(F, n, k)
+    rhs = [[v] for v in _rhs_entries(b, m, "rows")] if vector_rhs else b._rows
+    # Reduced entries are ratios of minors. Bound their degrees before
+    # making the augmented matrix, including the extra column of a minor.
+    d = max((int(x.degree()) for rows in (A._rows, rhs) for row in rows
+             for x in row if isinstance(x, _ff.Polynomial_ff)), default=0)
+    width = 1 + (min(m, n) + 1) * max(0, d)
+    if b.base_ring() == F:
+        # Clearing each RHS column's denominators adds at most the sum
+        # of their degrees and the largest numerator degree.
+        width += max((sum(int(row[j].denominator().degree()) for row in rhs)
+                      + max((max(0, int(row[j].numerator().degree())) for row in rhs), default=0)
+                      for j in range(k)), default=0)
+    _admit_size(R.base_ring(), m, n + k, 4 * width)
+    _ff_poly_work(m * (n + k) * min(m, n) * width ** 2)
+    aug = [[F(x) for x in itertools.chain(row, br)] for row, br in zip(A._rows, rhs)]
+    rows, pivots, _ = _echelon(aug, F, n + k, lim=n)
+    if any(any(row[n:]) for row in rows[len(pivots):]):
+        raise ValueError("matrix equation has no solutions")
+    zero = F.zero()
+    out = [[zero] * k for _ in range(n)]
+    for i, j in enumerate(pivots):
+        out[j] = rows[i][n:]
+    if vector_rhs:
+        return FFVector(F, [row[0] for row in out])
+    return FFMatrix(F, out, k)
+
+
+def _mpoly_echelon(A):
+    """Gauss-Jordan with unit pivots in QQ[x1,...,xn], without localization."""
+    import _limits
+    from _sage_matrix import _check_allocation, _allocation_allowance
+    R = A._base
+    m, n = A.dimensions()
+    _admit_size(R, m, n, 2)
+    available = _limits.finalize()["poly.work"]
+
+    def admit(work):
+        if work > available:
+            raise NotImplementedError("multivariate echelon form exceeds the poly.work budget")
+
+    work = m * n * min(m, n)
+    admit(work)
+    terms = sum(len(x._d) for row in A._rows for x in row)
+    term_bytes = 512 + 32 * R._n
+    allowance = _allocation_allowance()
+    _check_allocation("Multivariate echelon form", terms * term_bytes, allowance, "one matrix")
+    rows = [list(row) for row in A._rows]
+    r = 0
+    for c in range(n):
+        if r == m:
+            break
+        p = next((i for i in range(r, m) if rows[i][c] and rows[i][c].is_constant()), None)
+        if p is None:
+            continue
+        rows[r], rows[p] = rows[p], rows[r]
+        pivot = rows[r]
+        # Scale from the pivot on. A skipped nonunit column stays in
+        # place, but participates in subsequent row additions.
+        inv = _F(1) / _F(pivot[c].constant_coefficient())
+        pivot_terms = sum(len(x._d) for x in pivot)
+        work += pivot_terms * R._n
+        admit(work)
+        pivot[c:] = [x * inv for x in pivot[c:]]
+        for i, row in enumerate(rows):
+            if i == r or not row[c]:
+                continue
+            f = row[c]
+            products = len(f._d) * pivot_terms
+            work += products * R._n
+            admit(work)
+            _check_allocation("Multivariate row elimination", (terms + products) * term_bytes, allowance, "one matrix")
+            rows[i] = [x - f * y for x, y in zip(row, pivot)]
+            terms += sum(len(x._d) for x in rows[i]) - sum(len(x._d) for x in row)
+        r += 1
+    result = FFMatrix(R, rows, n)
+    result._subdiv = A._subdiv
+    result.set_immutable()
+    return result
+
+
 def _echelon(rows, base, ncols, want_rows=True, lim=None):
     """(reduced row echelon form, pivot columns, determinant factor) by
     Gauss-Jordan elimination over the field; the form is None when
-    want_rows is false and the engine computed the rest.  lim (a numerical
-    field's) takes pivots only in the first lim columns."""
+    want_rows is false and the engine computed the rest. On the generic
+    path lim takes pivots only in the first lim columns."""
+    if _prime_poly(base) or _qq_mpoly(base):
+        raise NotImplementedError("field elimination over %r is not available in sagebrush yet" % base)
     nrows = len(rows)
     B = _ech_bin(base, nrows, ncols)
     p = B._ech_bin_route(base, nrows, ncols, want_rows, B._ech_out_cost(base, nrows, ncols) if want_rows else 0) if B else None
@@ -2445,6 +2589,8 @@ class FFMatrix:
             [0 1 1]
             [0 0 0]
         """
+        if _qq_mpoly(self._base):
+            return _mpoly_echelon(self)
         res = _echelon_packed(self, True) if _packed_words(self) is not None else None
         if res is not None:
             return _packed(self._base, self._nr, self._ncols, res[0])
@@ -2847,6 +2993,10 @@ class FFMatrix:
             (1, 0, 0)
         """
         from _sage_matrix import Matrix
+        if _prime_poly(self._base):
+            return _poly_solve_right(self, b)
+        if _qq_mpoly(self._base):
+            raise NotImplementedError("solve_right over %r is not available in sagebrush yet" % self._base)
         if isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _num_kind(self._base) \
                 and _num_kind(b._base):
             # (two numerical fields: solved over their pushout, as Sage's
@@ -3230,7 +3380,7 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 6]]).change_ring(ZZ)
             [1 6]
         """
-        if _is_ff(R):
+        if _matrix_base(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
 
@@ -3721,6 +3871,22 @@ class FFMatrixSpace:
             sage: MatrixSpace(GF(2), 3, 4).random_element().parent()
             Full MatrixSpace of 3 by 4 dense matrices over Finite Field of size 2
         """
+        if _prime_poly(self._base):
+            degree = int(kwds.pop("degree", 2))
+            density = kwds.pop("density", None)
+            if args or kwds or degree < 0:
+                raise NotImplementedError("unsupported polynomial matrix randomization options")
+            R, m, n = self._base, self._nrows, self._ncols
+            _admit_size(R, m, n)
+            _admit_size(R.base_ring(), m, n, degree + 1)
+            _ff_poly_work(m * n * (degree + 1))
+            def entry():
+                if density is not None and _random.random() >= density:
+                    return R.zero()
+                return R.random_element(degree)
+            return FFMatrix(R, [[entry() for j in range(n)] for i in range(m)], n)
+        if _qq_mpoly(self._base) or _poly_fraction(self._base):
+            raise NotImplementedError("random matrices over %r are not available in sagebrush yet" % self._base)
         _admit_size(self._base, self._nrows, self._ncols)
         return FFMatrix(self._base, [[self._base.random_element() for _ in range(self._ncols)] for _ in range(self._nrows)], self._ncols)
 

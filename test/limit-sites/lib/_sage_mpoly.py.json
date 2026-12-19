@@ -19,6 +19,28 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomial._symbolic_ :: if cells * len(self._d) > _limits.finalize()[\"poly.work\"]: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._symbolic_ :: import _limits #0": {
+  "class": "none",
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._symbolic_ :: raise NotImplementedError(\"symbolic polynomial conversion exceeds the poly.work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"

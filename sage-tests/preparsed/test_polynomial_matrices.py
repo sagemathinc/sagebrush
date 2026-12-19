@@ -1,0 +1,74 @@
+# Generated from ../test_polynomial_matrices.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_12 = Integer(12); _sage_const_33 = Integer(33); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_26 = Integer(26); _sage_const_16 = Integer(16); _sage_const_69 = Integer(69); _sage_const_10 = Integer(10); _sage_const_29 = Integer(29); _sage_const_18 = Integer(18); _sage_const_53 = Integer(53); _sage_const_32 = Integer(32); _sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_84 = Integer(84); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_350 = Integer(350); _sage_const_7 = Integer(7); _sage_const_131 = Integer(131)# Adapted from Computational Mathematics with SageMath (CC BY-SA 4.0),
+# answers 2 and 9, chapters 5 and 8. Expected output from Sage 10.10.
+def error_type(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+# The last column is over QQ[x,y,z,t]. Its nonconstant remainder is not a unit.
+A = matrix(QQ, [[_sage_const_2 ,-_sage_const_3 ,_sage_const_2 ,-_sage_const_12 ,_sage_const_33 ], [_sage_const_6 ,_sage_const_1 ,_sage_const_26 ,-_sage_const_16 ,_sage_const_69 ], [_sage_const_10 ,-_sage_const_29 ,-_sage_const_18 ,-_sage_const_53 ,_sage_const_32 ], [_sage_const_2 ,_sage_const_0 ,_sage_const_8 ,-_sage_const_18 ,_sage_const_84 ]])
+S = QQ['x, y, z, t']; (x, y, z, t,) = S._first_ngens(4)
+C = matrix(S, _sage_const_4 , _sage_const_1 , [x,y,z,t])
+print(C.parent(), C.list())
+B = block_matrix([A,C], ncols=_sage_const_2 )
+print(B)
+C = B.echelon_form()
+print(C.parent(), C.is_immutable())
+print(C.column(_sage_const_5 ))
+print(C[_sage_const_3 ,_sage_const_5 ]*_sage_const_350 )
+print(matrix(S, [[x,_sage_const_1 ],[_sage_const_1 ,x]]).echelon_form())
+print(matrix(S, [[x,_sage_const_2 ],[y,_sage_const_3 ]]).echelon_form())
+error_type(lambda: block_matrix([A,B], ncols=_sage_const_3 ))
+
+R = QQ['x, y']; (x, y,) = R._first_ngens(2)
+f = _sage_const_7  + _sage_const_3 *x*y - (y/_sage_const_2 )
+print(f[x*y], f[y], f[x], f[R.one()], f[_sage_const_1 ,_sage_const_1 ], parent(f[x]))
+error_type(lambda: f[R.zero()])
+error_type(lambda: f[S.gen()])
+print(SR(f))
+J = (x**_sage_const_2 +y**_sage_const_2 -_sage_const_1 , _sage_const_4 *x**_sage_const_2 *y**_sage_const_2 -_sage_const_1 )*R
+basis = J.normal_basis()
+xbasis = [(x*p).reduce(J) for p in basis]
+mat = matrix([[xp[q] for q in basis] for xp in xbasis])
+print(mat)
+charpoly = mat.characteristic_polynomial()
+print(charpoly)
+print(repr(solve(SR(charpoly), SR(x))))
+
+# Compare the types with a constructed matrix and its generator, independent
+# of both the random stream and the implementation's class names.
+P = GF(_sage_const_5 )['x']; (x,) = P._first_ngens(1)
+M = MatrixSpace(P,_sage_const_3 ,_sage_const_3 )
+set_random_seed(_sage_const_131 )
+print(max(a.degree() for a in MatrixSpace(P,_sage_const_6 ).random_element().list()))
+print(max(a.degree() for a in random_matrix(P,_sage_const_6 ).list()))
+for D in [M.random_element(), random_matrix(P,_sage_const_2 ,_sage_const_3 ), random_matrix(P,_sage_const_2 ,_sage_const_1 )]:
+    print(D.parent(), D.dimensions(), type(D) == type(M.zero()))
+    print(all(type(a) == type(x) and a.parent() == P and a.degree() <= _sage_const_2  for a in D.list()))
+print(all(a.degree() <= _sage_const_0  for a in random_matrix(P,_sage_const_2 ,_sage_const_3 ,degree=_sage_const_0 ).list()))
+
+# Freeze the sample entries to pin reduction, the monic denominator and the free variable.
+A = matrix(P, [[_sage_const_4 *x**_sage_const_2 +x+_sage_const_4 ,x**_sage_const_2 +_sage_const_4 ,_sage_const_4 *x+_sage_const_3 ], [x**_sage_const_2 +x+_sage_const_2 ,x**_sage_const_2 +_sage_const_1 ,_sage_const_3 *x**_sage_const_2 +_sage_const_4 *x+_sage_const_3 ]])
+b = matrix(P, _sage_const_2 , _sage_const_1 , [_sage_const_3 *x**_sage_const_2 +_sage_const_3 *x+_sage_const_2 ,_sage_const_4 *x**_sage_const_2 +_sage_const_3 *x+_sage_const_1 ])
+X = A.solve_right(b)
+print(X.parent())
+print(X)
+print(A*X == b)
+R = GF(_sage_const_7 )['u']; (u,) = R._first_ngens(1)
+A = matrix(R, [[u,_sage_const_1 ,_sage_const_2 ],[_sage_const_0 ,u+_sage_const_1 ,_sage_const_3 ]])
+b = matrix(R, [[_sage_const_1 ,u],[_sage_const_1 ,_sage_const_2 ]])
+print(A.solve_right(b))
+print(A.solve_right(vector(R,[_sage_const_1 ,u])))
+D = matrix(R, [[_sage_const_0 ,u,_sage_const_1 ],[_sage_const_0 ,u,_sage_const_1 ]])
+print(D.solve_right(vector([_sage_const_1 ,_sage_const_1 ])))
+print(D.solve_right(matrix(R, [[u],[u]])).base_ring())
+error_type(lambda: D.solve_right(vector([_sage_const_1 ,_sage_const_2 ])))
+error_type(lambda: D.solve_right(matrix(R, [[_sage_const_1 ]])))
+error_type(lambda: D.solve_right([_sage_const_1 ,_sage_const_1 ]))
+# Inferred polynomial entries and an RHS already in the fraction field.
+A = matrix([[u,_sage_const_2 ],[_sage_const_1 ,_sage_const_1 ]])
+print(A.base_ring(), A.solve_right(vector([u,_sage_const_1 ])))
+print(A.solve_right(vector(R.fraction_field(),[_sage_const_1 /u,_sage_const_1 ])))
+error_type(lambda: A.solve_right(vector(QQ,[_sage_const_1 ,_sage_const_2 ])))

@@ -890,7 +890,7 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
         Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
     """
     import _sage_ffmat
-    if _sage_ffmat._is_ff(base):
+    if _sage_ffmat._matrix_base(base):
         return _sage_ffmat.MatrixSpace(base, nrows, ncols)
     if _is_padic(base):
         import _sage_padic
@@ -3914,7 +3914,7 @@ def vector(*args):
         TypeError: unable to find a common ring for all elements
     """
     import _sage_ffmat
-    if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
+    if len(args) == 2 and _sage_ffmat._matrix_base(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
         return _sage_ffmat.vector(args[0].base_ring(), args[0])
@@ -3952,7 +3952,7 @@ def vector(*args):
             raise TypeError("unable to find a common ring for all elements")
     if ring is None:
         ring = _inferred_field([entries])
-        if _sage_ffmat._is_ff(ring):
+        if _sage_ffmat._matrix_base(ring):
             return _sage_ffmat.vector(ring, _inferred_rows(ring, [entries])[0])
         if ring is sa.SR:
             v = Vector(sa.SR(x) for x in entries)
@@ -4178,13 +4178,13 @@ class SeriesModule:
 
 
 def _inferred_field(rows):
-    """Resolve the common parent when entries include a modular or inexact scalar."""
+    """Resolve a common parent for modular, polynomial or inexact entries."""
     import _sage_ff
     import _sage_ffmat
     from itertools import chain
 
     if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
-               or (not isinstance(x, (int, _F)) and _inexact_parent(x) is not None)
+               or (not isinstance(x, (int, _F)) and (_inexact_parent(x) is not None or _sage_ffmat._poly_entry(x)))
                for x in chain.from_iterable(rows)):
         return None
 
@@ -4616,7 +4616,7 @@ def matrix(*args, **kwds):
             return A
         return matrix(ring, [list(r) for r in A.rows()])
     import _sage_ffmat
-    if args and _sage_ffmat._is_ff(args[0]):
+    if args and _sage_ffmat._matrix_base(args[0]):
         return _sage_ffmat.matrix(*args, **kwds)
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFMatrix):
         a = args[0]
@@ -4636,7 +4636,7 @@ def matrix(*args, **kwds):
         ncols = c
         if base is None and not _is_matrix_row(ent) and not callable(ent):
             inferred = _inferred_field([[ent]])
-            if _sage_ffmat._is_ff(inferred):
+            if _sage_ffmat._matrix_base(inferred):
                 return _sage_ffmat.matrix(inferred, r, c, ent)
         if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational":
             if ent != 0 and r != c:
@@ -4716,7 +4716,7 @@ def matrix(*args, **kwds):
         return _sage_padic.padic_matrix(pb, rows)
     if base is None:
         base = _inferred_field(rows)
-        if _sage_ffmat._is_ff(base):
+        if _sage_ffmat._matrix_base(base):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)
         if base is sa.SR:
             return Matrix(base, _inferred_rows(base, rows), ncols)
@@ -4754,7 +4754,7 @@ def _field_base(R):
     """Whether R is a base of FFMatrix (a finite field, Z/nZ, a number field
     or another exact field of its own elements)."""
     f = _ffmat()
-    return not isinstance(R, (list, tuple, int)) and (f._is_ff(R) or f._alg_base(R))
+    return not isinstance(R, (list, tuple, int)) and (f._matrix_base(R) or f._alg_base(R))
 
 
 class _FloatParent:
@@ -4803,6 +4803,8 @@ def _join_parent(P, Q):
         return Q if P is sa.ZZ else P
     if not all(R is sa.QQ or _field_base(R) for R in (P, Q)):
         return None
+    if _ffmat()._poly_base(P) or _ffmat()._poly_base(Q):
+        return _ffmat()._common_field(P, Q)
     alg = _ffmat()._alg_base
     if alg(P) and alg(Q):
         return P if str(P) == "Algebraic Field" else Q
@@ -4844,10 +4846,10 @@ def _check_denominators(b, base):
 
 
 def _ff_block_matrix(grid, heights, row_widths, ncols, base):
-    """block_matrix over a finite or number field: the blocks' rows, a scalar
-    block as that multiple of the identity, as an FFMatrix (no subdivisions).
+    """The blocks' rows as an FFMatrix, scalar blocks as multiples of the identity.
     row_widths[i][j] is the width of block j in block row i."""
-    from _sage_ffmat import FFMatrix
+    from _sage_ffmat import FFMatrix, _admit_size
+    _admit_size(base, sum(heights), ncols)
     rows = []
     for i, r in enumerate(grid):
         bs = []
@@ -4919,10 +4921,20 @@ def block_matrix(*args, **kwds):
         if L and isinstance(L[0], (list, tuple)):
             grid = _bounded_rows(L)
         else:
-            k = int(round(len(L) ** 0.5))
-            if k * k != len(L):
-                raise ValueError("must specify the number of rows or columns")
-            grid = [L[i * k:(i + 1) * k] for i in range(k)]
+            if "ncols" in kwds or "nrows" in kwds:
+                nr, nc = _dimensions(kwds.get("nrows", 0), kwds.get("ncols", 0))
+                if not nr and nc:
+                    nr = len(L) // nc
+                if not nc and nr:
+                    nc = len(L) // nr
+                if nr * nc != len(L):
+                    raise ValueError("given number of rows (%d), columns (%d) incompatible with number of submatrices (%d)" % (nr, nc, len(L)))
+            else:
+                nr = nc = int(round(len(L) ** 0.5))
+                if nr * nc != len(L):
+                    raise ValueError("must specify the number of rows or columns")
+            _shape(nr, nc)
+            grid = [L[i * nc:(i + 1) * nc] for i in range(nr)]
     is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix"
     for r in grid if base is None else ():
         for b in r:
@@ -5064,16 +5076,19 @@ def block_matrix(*args, **kwds):
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
     if base is not None and _field_base(base):
-        return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
-    if base is None:
-        base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
-            not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
-    rows = []
-    for i, r in enumerate(grid):
-        bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
-        for t in range(heights[i]):
-            rows.append([x for b in bs for x in b._rows[t]])
-    m = Matrix(base, rows, total)
+        m = _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+        if not _ffmat()._poly_base(base):
+            return m
+    else:
+        if base is None:
+            base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
+                not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
+        rows = []
+        for i, r in enumerate(grid):
+            bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
+            for t in range(heights[i]):
+                rows.append([x for b in bs for x in b._rows[t]])
+        m = Matrix(base, rows, total)
     if subdivide:
         rc, cc, acc = [], [], 0
         for h in heights[:-1]:
@@ -5148,6 +5163,9 @@ def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, 
         sage: random_matrix(QQ, 3, algorithm='unimodular').det()
         1
     """
+    import _sage_ffmat
+    if _sage_ffmat._prime_poly(base) and algorithm == "randomize":
+        return MatrixSpace(base, nrows, ncols).random_element(density=density, **kwds)
     if _is_padic(base) or not _plain_base(base):
         # (other rings got integer entries labelled with the ring: a
         # "random matrix over GF(5)[x]" of small integers)
@@ -5206,7 +5224,7 @@ def identity_matrix(base, n=None):
     if n is None:
         base, n = _sa().ZZ, base
     import _sage_ffmat
-    if _sage_ffmat._is_ff(base):
+    if _sage_ffmat._matrix_base(base):
         return _sage_ffmat.identity_matrix(base, n)
     if _is_padic(base):
         import _sage_padic
@@ -5230,7 +5248,7 @@ def zero_matrix(base, nrows=None, ncols=None):
     """
     sa = _sa()
     import _sage_ffmat
-    if _sage_ffmat._is_ff(base):
+    if _sage_ffmat._matrix_base(base):
         return _sage_ffmat.matrix(base, nrows, nrows if ncols is None else ncols, 0)
     if _is_padic(base):
         import _sage_padic
@@ -5274,7 +5292,7 @@ def diagonal_matrix(*args):
 
 def _sa_ff_base(R):
     import _sage_ffmat
-    return _sage_ffmat._is_ff(R)
+    return _sage_ffmat._matrix_base(R)
 
 
 def _CallableReal(x):

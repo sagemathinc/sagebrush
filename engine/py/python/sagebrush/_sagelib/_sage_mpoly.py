@@ -1043,6 +1043,7 @@ class MPolynomial:
         (23/2, 3, x^2*y, 3)
     """
 
+    _sb_ring_element = True  # iterable, but an entry rather than a matrix row
     __slots__ = ("_ring", "_dd", "_lt", "_b")
 
     def __init__(self, ring, d):
@@ -1452,6 +1453,30 @@ class MPolynomial:
                     t[i] = 0
                 d[tuple(t)] = c
         return self._new(d)
+
+    def _symbolic_(self):
+        """Evaluate at symbolic generators, keeping rational coefficients exact."""
+        R = self._ring
+        if R._base is not _sa().QQ and R._base is not _sa().ZZ:
+            raise TypeError("cannot convert %r to a symbolic expression" % self)
+        from _sage_matrix import _check_allocation, _allocation_allowance
+        import _limits
+        cells = R._n * (1 + len(self._d))
+        if cells * len(self._d) > _limits.finalize()["poly.work"]:
+            raise NotImplementedError("symbolic polynomial conversion exceeds the poly.work budget")
+        _check_allocation("Symbolic polynomial conversion", cells * 256,
+                          _allocation_allowance(), "one symbolic expression")
+        return _evaluate(self, [_sa().SR.var(name) for name in R._names])
+
+    def __getitem__(self, key):
+        """The base-ring coefficient of a monomial or exponent tuple."""
+        if isinstance(key, MPolynomial):
+            return self._ring._base(self.monomial_coefficient(key))
+        if not isinstance(key, (tuple, list)) or len(key) != self._ring._n:
+            raise TypeError("x must have length self.ngens()")
+        dom = self._ring._dom
+        exponents = tuple(key[i] for i in range(self._ring._n))
+        return self._ring._base(dom._out(self._d.get(exponents, dom.zero)))
 
     def monomial_coefficient(self, mon):
         """The coefficient (in the base ring) of the monomial mon.
