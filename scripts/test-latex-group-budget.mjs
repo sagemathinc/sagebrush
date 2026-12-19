@@ -84,7 +84,7 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71996, 24544], TOOLS: [22566, 9306], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], EXAM: [5439, 2589], FIGURES: [56790, 21494], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [71996, 24544], TOOLS: [22566, 9306], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [12371, 5125], EXAM: [5439, 2589], FIGURES: [56790, 21494], BOXES: [3256, 1611], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a
@@ -144,13 +144,13 @@ try {
   };
   const tAt = lazyTree("tools-at", zeros(LATEX_LAZY_CAPS.TOOLS.raw)), tOver = lazyTree("tools-over", zeros(LATEX_LAZY_CAPS.TOOLS.raw + 1)), tNone = lazyTree("tools-none", null);
   check(tAt.ok && !tOver.ok && tOver.raw === LATEX_LAZY_CAPS.TOOLS.raw + 1 && !tNone.present && !tNone.ok, "a lazy chunk at its cap passes, one byte over fails, a missing one is not a pass", { at: tAt.raw, over: tOver.raw, missing: tNone.present });
-  // (each chunk measured from its own file: all seventeen at distinct sizes, each row's name and raw its own)
+  // (each chunk measured from its own file: all eighteen at distinct sizes, each row's name and raw its own)
   const sizes = Object.fromEntries(Object.keys(LATEX_LAZY).map((k, i) => [k, 1000 + 111 * i]));
   const allWeb = join(tmp, "lazy-all");
   mkdirSync(join(allWeb, "dist"), { recursive: true });
   for (const [k, n] of Object.entries(sizes)) writeFileSync(join(allWeb, LATEX_LAZY[k]), zeros(n));
   const rows = latexLazy(files(allWeb));
-  check(rows.length === 17 && rows.every((r) => r.present && r.name === LATEX_LAZY[r.key] && r.raw === sizes[r.key] && r.ok), "each lazy chunk is measured from its own file (seventeen at distinct sizes)", rows.map((r) => [r.key, r.name, r.raw]));
+  check(rows.length === 18 && rows.every((r) => r.present && r.name === LATEX_LAZY[r.key] && r.raw === sizes[r.key] && r.ok), "each lazy chunk is measured from its own file (eighteen at distinct sizes)", rows.map((r) => [r.key, r.name, r.raw]));
   // (over its gzip cap with raw well within its own: random bytes just past the gzip cap)
   const tGz = lazyTree("tools-gzip", randomBytes(LATEX_LAZY_CAPS.TOOLS.gzip + 64));
   check(!tGz.ok && tGz.gzip > LATEX_LAZY_CAPS.TOOLS.gzip && tGz.raw < LATEX_LAZY_CAPS.TOOLS.raw, "a lazy chunk over its gzip cap (raw within its own) fails", { raw: tGz.raw, gzip: tGz.gzip });
@@ -187,7 +187,7 @@ else if (mode.ok) {
     const ours = [...g.js, ...Object.values(LATEX_LAZY)].map((n) => n.slice("dist/".length));
     const bad = ours.filter((f) => !existsSync(join(site, f)) || !readFileSync(join(site, f)).equals(readFileSync(join(web, "dist", f))));
     const stale = readdirSync(site).filter((f) => f.startsWith("sagebrush-latex") && !existsSync(join(web, "dist", f)));
-    check(ours.length === g.js.length + 17 && bad.length === 0 && stale.length === 0, `the site serves each of this build's ${ours.length} LaTeX editor files: web/site/public's copy is web/dist's, byte for byte, and none stale`, { bad, stale });
+    check(ours.length === g.js.length + 18 && bad.length === 0 && stale.length === 0, `the site serves each of this build's ${ours.length} LaTeX editor files: web/site/public's copy is web/dist's, byte for byte, and none stale`, { bad, stale });
   }
   // (the app ships every one of them too: app/build-frontend.mjs copies web/dist's files by name (FILES), and one left
   //  off it is missing from the native app only)
@@ -205,10 +205,12 @@ const metaFile = join(root, "build", "latex-metafile.json");
 if (!existsSync(metaFile)) check(false, "build/latex-metafile.json is there (bun web/build.ts writes it)");
 else {
   const meta = JSON.parse(readFileSync(metaFile, "utf8"));
-  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names, at least those eight)
+  // (the group's two bundles and each lazy chunk: every LaTeX editor bundle the metafile names)
   const bundles = Object.keys(meta).filter((k) => k.startsWith("the LaTeX editor ("));
   const inputs = [...new Set(bundles.flatMap((k) => meta[k]))].sort();
-  check(bundles.length >= 8, "the metafile names the LaTeX editor's bundles (the group's two and the six lazy chunks)", bundles);
+  check(bundles.length === 2 + Object.keys(LATEX_LAZY).length, "the metafile names both main bundles and all lazy chunks", bundles);
+  const boxes = bundles.filter((k) => meta[k].includes("web/latex/engine/boxes.mjs"));
+  check(boxes.length === 1 && boxes[0] === "the LaTeX editor (sagebrush-latex-boxes.js)", "only the boxes chunk bundles boxes.mjs", boxes);
   // (Run's code stays in Run's chunk: the page imports it only lazily (loadRun) or as a type, so the page bundle's
   //  inputs never list run-core.mjs; Bun tree-shakes an eager import of a re-export down to a few bytes the caps don't
   //  see, so it is the inputs that are checked (Nov 7))

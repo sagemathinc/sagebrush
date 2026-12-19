@@ -14,10 +14,11 @@ import katex from "katex";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures } from "./engine/render.mjs";
+import { installBoxes, setKatex, installBeamer, installFigures } from "./engine/render.mjs";
 import { splitChunk } from "./split.ts";
 import { safePreviewHtml, CACHE_LIMITS, cacheSizes } from "../safe-preview.ts";
 
+installBoxes(await import("./engine/boxes.mjs"));
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 installBeamer(await import("./engine/beamer.mjs"));
 installFigures(await import("./engine/figures.mjs"));
@@ -111,6 +112,8 @@ const inert = (html) => whyActive(html) === null;
 
 // ---- a .tex that tries to make markup that runs: through the renderer and the pass, inert
 {
+  const box = pieces(String.raw`\documentclass{article}\usepackage{tcolorbox}\begin{document}\tcbox{Safe}\end{document}`).join("");
+  check("preview-sanitize-box-sizing", box.includes("box-sizing:border-box") && safePreviewHtml(box) === box, box);
   const TRIES = [
     String.raw`\href{javascript:alert(1)}{click}`, String.raw`\href{JaVaScRiPt:alert(1)}{click}`, String.raw`\href{ javascript:alert(1)}{x}`,
     String.raw`\href{java	script:alert(1)}{x}`, String.raw`\href{vbscript:msgbox(1)}{x}`, String.raw`\href{data:text/html,<script>alert(1)</script>}{x}`,
@@ -122,6 +125,8 @@ const inert = (html) => whyActive(html) === null;
     String.raw`\begin{tikzpicture}\node {<script>alert(1)</script>}; \node at (1,0) {$<img src=x onerror=alert(1)>$};\end{tikzpicture}`,
     String.raw`\begin{tikzpicture}\draw[red" onload="alert(1)] (0,0) -- (1,1);\end{tikzpicture}`,
     String.raw`\includegraphics{x" onerror="alert(1)}`, String.raw`\includegraphics{javascript:alert(1)}`,
+    String.raw`\begin{tcolorbox}[colframe={red;background:url(x)},width={2cm;position:fixed},title={<script>alert(1)</script>}]
+    \tcbox[halign={left;color:red},arc={4pt" onclick="x}]{safe}\end{tcolorbox}`,
     String.raw`\textcolor{red" onclick="alert(1)}{t}`, String.raw`\colorbox{red;background:url(javascript:alert(1))}{t}`,
     String.raw`$\href{javascript:alert(1)}{x}$`, String.raw`$\htmlClass{x" onclick="alert(1)}{y}$`, String.raw`$\url{javascript:alert(1)}$`,
     String.raw`\label{a" onclick="alert(1)}\ref{a" onclick="alert(1)}`, String.raw`\cite{k" onclick="alert(1)}`,

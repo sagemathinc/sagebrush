@@ -40,6 +40,14 @@ function declaredClass(text) {
 }
 export const declaresBeamer = (text) => declaredClass(text) === "beamer";
 export const declaresExam = (text) => declaredClass(text) === "exam";
+// A package declaration in the first KiB is a hint. A box reached later or by expansion sets needBoxes.
+export function declaresBoxes(text) {
+  const head = text.slice(0, 1024).replace(/%[^\n]*/g, "").split("\\begin{document}")[0];
+  for (const m of head.matchAll(/(?:^|\})[ \t]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)(?=\})/gm)) {
+    if (m[1].split(",").some((s) => /^(tcolorbox|framed)$/.test(s.trim()))) return true;
+  }
+  return false;
+}
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
@@ -94,12 +102,13 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
- *  results pass (a result can make a picture), then exam's questions and the figures' (TikZ's drawing; nothing it draws makes a result or
- *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, pythontex, exam, figures }, again) {
+ *  results pass (a result can make a box), then exam questions, boxes and figures (a title can contain a picture).
+ *  Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
+export async function withChunks(r, { beamer, pythontex, exam, boxes, figures }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   if (r && r.needExam) r = await withChunk(r, "Exam questions", "exam", exam, again);
+  if (r && r.needBoxes) r = await withChunk(r, "LaTeX boxes", "boxes", boxes, again);
   return r && r.needFigures ? withFigures(r, figures, again) : r;
 }
 
@@ -180,7 +189,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needExam: !!out.needExam, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needExam: !!out.needExam, needBoxes: !!out.needBoxes, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

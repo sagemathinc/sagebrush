@@ -45,6 +45,7 @@ the PDF (see [Differences from pdflatex's output](#differences-from-pdflatexs-ou
 | Floats | `figure`, `table`, `\caption`, `\includegraphics` | shown where they are written |
 | Tables | `tabular`, `tabularx`, `longtable`, `array`, `\multicolumn`, `\hline`, `\cline`, `\toprule`, `\midrule`, `\bottomrule`, `\cmidrule` | |
 | Links and color | `\url`, `\href`, `\hyperref`, `\textcolor`, `\color`, `\colorbox`, `\definecolor` | |
+| Boxes | `framed`, `shaded`, `snugshade`, `leftbar`, `tcolorbox`, `\tcbox`, `\newtcolorbox` | Basic colors, titles, dimensions, corners and alignment. The preview reports unsupported options and libraries. |
 | Code | `lstlisting`, `minted`, `Verbatim`, `\lstinline` | shown as written, not highlighted |
 | Citations | `\cite`, `\citet`, `\citep`, `thebibliography` with `\bibitem`, natbib's numbers and sort&compress options | \bibliography reads the .bbl BibTeX made beside the .tex, or with none, the .bib files it names, in BibTeX's plain style; see BibTeX below |
 | Beamer | frames, `block`, `columns`, overlays (`\pause`, `<2->`, `\only`, `\uncover`, `\alt`), each theme's headers and footers | the preview shows every overlay step at once; Present steps through them |
@@ -65,7 +66,7 @@ each one with its line.
 | siunitx: `\SI`, `\si`, `\num`, `\qty`, `\unit`, `\ang` | a grey chip, then the number or unit as written |
 | biblatex: `\autocite`, `\textcite`, `\parencite`, `\footcite`; natbib: `\citeauthor`, `\citeyear` | a grey chip, then the key as text |
 | babel and csquotes: `\selectlanguage`, `\foreignlanguage`, `otherlanguage`, `\enquote` | a grey chip or a plain box; the text itself is shown |
-| `subfigure`, `subequations`, `algorithm`, `algorithmic`, `tcolorbox`, `mdframed`, `framed`, `landscape` | a plain box with the content |
+| `subfigure`, `subequations`, `algorithm`, `algorithmic`, `mdframed`, `landscape` | a plain box with the content |
 | TikZ pictures that use matrices, pics, edges, plots, decorations or a pgfplots axis: `tikzpicture` | a placeholder naming what isn't drawn yet. TikZ's paths (lines, curves, circles and arcs, grids, arrows), clips, styles, transforms, `\foreach`, `\definecolor` and nodes (the text in a picture, its anchors and placement) are drawn |
 | BibTeX and biber: `\bibliography` with a `.bib` file and no .bbl beside the .tex | the .bib is read and its cited entries listed in BibTeX's plain style (sorted by author, numbered), whatever `\bibliographystyle` says; a `\cite` of a key the .bib doesn't have shows [?]. If the .bib isn't found either: the line "[bibliography from refs.bib: BibTeX is not run]", and `\cite` shows the key in brackets, [knuth84]. For your own style, run BibTeX once and keep its .bbl beside the .tex: the preview reads it |
 | PythonTeX's other commands and environments (pyc, pys, pyb, pyconsole, pysub, pyverbatim, and the families other than py) | the code as written, or a "not run" mark where its results would go |

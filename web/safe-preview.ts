@@ -24,7 +24,7 @@ const PREVIEW_DATA = new Set(("data-box data-c data-edges data-name data-frame d
 // (the style the renderer, KaTeX and the slides set: sizes and offsets in a box, never an image, an address or a value
 // read as CSS escapes; position only relative or absolute, inside the preview's own boxes)
 const PREVIEW_PROPS = new Set([...PROPS, "top", "left", "right", "bottom", "position", "aspect-ratio", "gap", "align-items", "justify-content",
-  "flex", "flex-direction", "flex-wrap", "overflow", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
+  "flex", "flex-direction", "flex-wrap", "overflow", "box-sizing", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
   "border-top-style", "border-bottom-style", "border-left-style", "border-right-style", "background", "column-count", "--sfs", "--spx"]);
 const POSITION = new Set(["relative", "absolute", "static"]);
 // (KaTeX repeats a few styles and class lists thousands of times: each checked once, the answers kept. Bounded in
