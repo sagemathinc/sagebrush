@@ -43,7 +43,7 @@ pinned = [l[3:] for t in ["test_groupby_blocks.out", "test_corr_divergences.out"
           if l.startswith("== ")]
 case("value-cases-pinned", lambda: [d["case"] for d in vdiv if d["case"] not in pinned])
 
-# the oracle's coverage (astra's PD626-4): every test_*.py is either listed in
+# the oracle's coverage (the correctness review's PD626-4): every test_*.py is either listed in
 # sagebrush-only.txt (its .out is Sagebrush's, and gen-oracle.sh skips it) or
 # has the oracle's output in oracle/, never both and never neither; and the
 # list names only test files that exist
