@@ -6,13 +6,14 @@
 import { checkResult, checkText, type CheckResult } from "./check";
 import type { ToolTarget } from "./agent-tools";
 import { applyStep, stepsOf } from "./overlay";
+import { pageSlices } from "./pages";
 // (latex_build's engine driver, here, out of the page module; its shared rules handed in: page.ts buildDeps)
 export { latexBuild } from "./build";
 // (the source's marks, the editor's when a check has one: diags.ts, here out of the page module)
 export { place, sourceMarks } from "./diags";
 
 type Content = ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
-const SLIDE_W = 1024, PAGE_W = 816, MAX_SHOTS = 40;
+const SLIDE_W = 1024, PAGE_W = 816, MAX_SHOTS = 40, PAGES_MOST = 1000;
 export const DEFAULT_SHOTS = 12;
 
 function report(t: ToolTarget): CheckResult | null {
@@ -154,10 +155,15 @@ async function shots(t: ToolTarget, want?: number[], steps = false, fit?: PageFi
       for (const ch of t.preview.querySelectorAll(":scope > .ch:not([hidden])")) page.appendChild(ch.cloneNode(true));
       page.style.width = PAGE_W + "px"; page.style.maxWidth = "none";
       await inline(page); await document.fonts.ready;
-      const H = Math.round(page.getBoundingClientRect().height), ph = Math.round(PAGE_W * 1.294);
-      const count = Math.max(1, Math.ceil(H / ph));
+      // (the pages: cut at each page break the renderer marks (\newpage, \clearpage), each part then cut by the page's
+      //  height, pages.ts; a short document with two \newpage's is three pages, as LaTeX makes it)
+      const top = page.getBoundingClientRect().top, H = Math.round(page.getBoundingClientRect().height), ph = Math.round(PAGE_W * 1.294);
+      const cuts = [...page.querySelectorAll(".newpage")].map((e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+        return [r.top - top - (parseFloat(cs.marginTop) || 0), r.bottom - top + (parseFloat(cs.marginBottom) || 0)] as [number, number]; });
+      const slices = pageSlices(H, cuts, ph, PAGES_MOST);
+      const count = slices.length;
       const nums = (want && want.length ? want : Array.from({ length: count }, (_, k) => k + 1).slice(0, DEFAULT_SHOTS)).filter((n) => n >= 1 && n <= count).slice(0, MAX_SHOTS);
-      for (const n of nums) { await shoot(n, PAGE_W, Math.min(ph, H - (n - 1) * ph), (n - 1) * ph); info.push({ n }); }
+      for (const n of nums) { await shoot(n, PAGE_W, slices[n - 1].h, slices[n - 1].y); info.push({ n }); }
     }
     const total = beamer ? live.length : info.length;
     const summary = { file: t.file(), class: beamer ? "beamer" : "other", [beamer ? "frames" : "pages"]: total, shown: info,

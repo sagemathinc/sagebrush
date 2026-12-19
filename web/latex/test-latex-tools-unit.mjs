@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { previewResult } from "./preview-result.ts";
 import { latexCheck } from "./tools.ts";
+import { pageSlices } from "./pages.ts";
 import { TALK, OV, SAGE, BIG } from "./latex-tools-fixtures.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree); installBeamer(beamer);
@@ -134,6 +135,22 @@ test("worker-reply-past-bound", async () => {
     const tl = r.check.problems.filter((x) => x.kind === "toolong");
     assert.equal(tl.length, 1); assert.equal(lineOf(src.slice(0, tl[0].at) + "\uffff", "\uffff"), line);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// (a document's pages, pages.ts: cut at each page break, then by the page height; a part with nothing in it is no page)
+test("page-slices-breaks-then-height", () => {
+  const P = 1000;
+  assert.deepEqual(pageSlices(600, [], P, 60), [{ y: 0, h: 600 }], "no break, shorter than a page: one page");
+  assert.deepEqual(pageSlices(2500, [], P, 60).map((p) => p.h), [1000, 1000, 500], "no break: cut by the height");
+  // (two \newpage's in a short document: three pages, not the one its 600 px make)
+  assert.deepEqual(pageSlices(600, [[180, 200], [380, 400]], P, 60), [{ y: 0, h: 180 }, { y: 200, h: 180 }, { y: 400, h: 200 }]);
+  // (a part taller than a page: cut again)
+  assert.deepEqual(pageSlices(1700, [[1500, 1520]], P, 60).map((p) => [p.y, p.h]), [[0, 1000], [1000, 500], [1520, 180]]);
+  // (two breaks in a row, and one at the very end: no empty page)
+  assert.equal(pageSlices(600, [[300, 320], [320, 340], [600, 600]], P, 60).length, 2);
+  // (out of order, and at most `most`)
+  assert.deepEqual(pageSlices(600, [[380, 400], [180, 200]], P, 60).map((p) => p.y), [0, 200, 400]);
+  assert.equal(pageSlices(100000, [], P, 7).length, 7);
 });
 
 const only = process.argv[2];
