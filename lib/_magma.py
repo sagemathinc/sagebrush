@@ -4866,6 +4866,8 @@ def _meets(x, s):
 
 
 def _in(x, s, pos=None, op="in"):
+    if isinstance(s, _smat.MatrixSpace_):
+        return _matrix_contains(x, s.base_ring(), s.nrows(), s.ncols())
     if _is_perm_group(s):
         x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
     if hasattr(s, "_magma_contains"):
@@ -7270,6 +7272,8 @@ def _type_name(x):
     if isinstance(x, _MOrder):
         return "RngQuad" if x.K._quadratic else "RngCyc" if isinstance(x.K, _MCycField) else "RngOrd"
     if isinstance(x, _MNFElt):
+        if hasattr(x, "_order"):
+            return _type_name(x._order) + "Elt"
         if isinstance(x.parent(), _MCycField):
             return "FldCycElt"
         return "FldQuadElt" if getattr(x.parent(), "_quadratic", False) else "FldNumElt"
@@ -12603,7 +12607,7 @@ import _sage_ffmat as _sffmat
 
 
 class _MNFElt(_snf.NumberFieldElement):
-    __slots__ = ()
+    __slots__ = ("_order",)
 
     def __repr__(self):
         # Magma: a common denominator in front, 1/2*(b^2 + b) (on the generator's powers)
@@ -12618,7 +12622,7 @@ class _MNFElt(_snf.NumberFieldElement):
         return "1/%d*(%s)" % (d, _snf._repr_poly(num, v))
 
     def _magma_parent(self):
-        return self._K
+        return getattr(self, "_order", self._K)
 
 
 class _MNumberField(_snf.NumberField_absolute):
@@ -12732,6 +12736,20 @@ def _defining_poly_str(v, col, indent, tail):
 class _MOrder:
     def __init__(self, K):
         self.K = K
+
+    def _magma_contains(self, x):
+        if _num(x):
+            return _ZZ._magma_contains(x)
+        # Integrality in the maximal order need not mean integral power basis coefficients.
+        return x in self.K and (getattr(x, "_order", None) is self or x.is_integral())
+
+    def _magma_coerce(self, x):
+        if not self._magma_contains(x):
+            raise MagmaError("Illegal coercion", "'!'", True)
+        # Give the order its own value without changing the original field element's parent.
+        y = _MNFElt(self.K, self.K(x)._c)
+        y._order = self
+        return y
 
     def _is_equation_order(self):
         # (a non-monic polynomial's equation order isn't the maximal order, as Magma has it)
@@ -13290,6 +13308,8 @@ def Norm(x, sub=None):
     if _is_ff(x):
         return _ff_absolute("Norm", x)
     if isinstance(x, _snf.NumberFieldElement):
+        if hasattr(x, "_order"):
+            return _m_num(x.norm())
         # (a rational: of an element of a field over the rationals, a
         # FldRatElt even when integral, as Magma's)
         return _in_ring(_sp.QQ, x.norm()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.norm())
@@ -13344,6 +13364,13 @@ def MinimalPolynomial(x, sub=None):
     raise MagmaError("MinimalPolynomial: bad argument")
 
 
+def _matrix_contains(x, base, m, n):
+    if not isinstance(x, _smat.Matrix) or (x.nrows(), x.ncols()) != (m, n):
+        return False
+    return (x.base_ring() is base or x.base_ring() is _sa.ZZ or
+            all(_matrix_fits(_ZZ, c) for row in x._rows for c in row))
+
+
 class _MMatrix(_smat.Matrix):
     __slots__ = ()
     _magma_block = True
@@ -13365,10 +13392,13 @@ class _MModMat(_MMatrix):
 
 
 class _MModSpace:
-    """The parent of an _MModMat (printed only)."""
+    """The parent of an _MModMat."""
 
     def __init__(self, base, n):
         self.base, self.n = base, n
+
+    def _magma_contains(self, x):
+        return _matrix_contains(x, self.base, self.n, self.n)
 
     def __repr__(self):
         if self.base is _sa.QQ:
@@ -13987,6 +14017,16 @@ class _MFFMatSpace:
 
     def __init__(self, F, m, n):
         self.F, self.m, self.n = F, m, n
+
+    def _magma_contains(self, x):
+        if not isinstance(x, (_MFFMat, _smat.Matrix)) or (x.nrows(), x.ncols()) != (self.m, self.n):
+            return False
+        if isinstance(x, _MFFMat):
+            if x.F is self.F:
+                return True
+            x = x.M
+        budget = [_ffsub.WORK]
+        return all(_ff_into(self.F, c, budget, "'in'") is not None for row in x._rows for c in row)
 
     def __repr__(self):
         if self.m == self.n:

@@ -74,3 +74,42 @@ test("a coercion map's collection arguments are bounded before any element is ma
   assert.equal(out.match(/a sequence of more than \d+ elements is not supported yet/g)?.length, 5, out.slice(0, 2000));
   assert.ok(out.includes("70000") && out.includes("continued"), out.slice(-400));
 });
+
+test("maps on matrix spaces and maximal orders admit elements and reject the wrong shape", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5. The session continues after the domain error.
+  const src = [
+    "A := Matrix(Rationals(), 1, 2, [1,2]); M := Parent(A);",
+    "f := hom< M -> M | x :-> x >; f(A);",
+    "g := map< M -> Rationals() | x :-> x[1][2] >; g(A);",
+    "B := Matrix(Rationals(), 2, 2, [1,2,3,4]); h := map< Parent(B) -> Rationals() | x :-> Determinant(x) >; h(B);",
+    "O := MaximalOrder(QuadraticField(5)); k := map< O -> Integers() | x :-> Norm(x) >; k(O!2);",
+    "F := GF(7); N := Parent(Matrix(F,1,2,[1,2])); m := map< N -> F | x :-> x[1][1] >; m(Matrix(F,1,2,[3,4]));",
+    "f(B);",
+    "A in M;",
+    "B in M;",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "[1 2]\n2\n-2\n4\n3\n\n>> f(B);\n   ^\nRuntime error in map application: Element is not in the domain of the map\n\ntrue\nfalse\n");
+});
+
+test("matrix and maximal order membership checks entries and integrality", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = [
+    "C := Matrix(Integers(),1,2,[1,2]); L := Parent(C);",
+    "A := Matrix(Rationals(),1,2,[1,2]); D := Matrix(Rationals(),1,2,[1,1/7]);",
+    "print C in Parent(A), A in L, D in L, Transpose(C) in L;",
+    "f := map< L -> Integers() | x :-> x[1][2] >; f(C);",
+    "N := Parent(Matrix(GF(7),1,2,[1,2]));",
+    "print C in N, D in N, Matrix(GF(5),1,2,[1,2]) in N, Transpose(C) in N;",
+    "H := C * Transpose(C); H in Parent(H);",
+    "K<a> := QuadraticField(5); O := MaximalOrder(K);",
+    "u := (1+a)/2; t := O!u;",
+    "print u in O, t in O, Parent(t) eq O, Parent(u) eq K, Norm(t);",
+    "print (a/2) in O, ((O!1)/2) in O, QuadraticField(3).1 in O;",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "true true false false\n2\ntrue false false false\ntrue\ntrue true true true -1\nfalse false false\n");
+});
