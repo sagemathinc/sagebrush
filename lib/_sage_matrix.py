@@ -4768,6 +4768,9 @@ class _FloatParent:
     def __str__(self):
         return self._name
 
+    def characteristic(self):
+        return 0
+
 
 _PY_FLOAT_PARENTS = {float: _FloatParent("Real Double Field"), complex: _FloatParent("Complex Double Field")}
 
@@ -5049,17 +5052,21 @@ def block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
-    if base is None and any(_field_base(P) for P in (_entry_parent(b) for r in grid for b in r) if P is not None):
+    parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
+    fields = [P for P in parents if _field_base(P)]
+    # (a Python float or complex beside floating-point blocks only (RR, RDF, CC, CDF) takes the
+    # path below, as before: its common parent is the blocks' field, which that path builds)
+    floats_only = any(isinstance(P, _FloatParent) for P in parents) and all(
+        getattr(P, "is_exact", lambda: True)() is False for P in fields)
+    if base is None and fields and not floats_only:
         # (blocks or scalars over a finite or number field: the entries' common parent, found
         # left to right as Sage's coercion finds it; none: TypeError naming the parent found
         # so far and the one that does not fit)
-        for b in (b for r in grid for b in r):
-            P = _entry_parent(b)
-            if P is None:
-                continue
+        positive = any(int(P.characteristic()) for P in fields)
+        for P in parents:
             j = P if base is None else _join_parent(base, P)
             if j is None:
-                if str(P) == "Symbolic Ring" and int(base.characteristic()):
+                if "Symbolic Ring" in (str(P), str(base)) and positive:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
