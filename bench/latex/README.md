@@ -147,6 +147,8 @@ node bench/latex/scoreboard.mjs --self-test     # its counting rules on small ca
 
 To grow the corpus, run the builders without `--restore`. Both append new IDs and license rows and keep the old pins. Run them one at a time.
 
+The papers' licenses come from arXiv's OAI-PMH service, or with `--snapshot DIR` from arXiv's CC0 metadata snapshot instead (when OAI only answers with 429s and 503s). `snapshot-filter.py`, run on a spot VM, fetches the snapshot's parquet files from Hugging Face's public mirror at a pinned revision (no key), checks each file's sha256, and writes the allowed-license papers to `snapshot.jsonl`, with their provenance in `snapshot.json`. The builder then confirms each chosen paper's license on its arXiv abs page, at the same polite rate, before pinning that version, and records the snapshot's source, revision, date, sha256s and license in `corpus-large.json`.
+
 ```sh
 node bench/latex/corpus-build.mjs --windows 2024-03-04:2024-03-08,2025-06-02:2025-06-05,2026-03-02:2026-03-06
 node bench/latex/corpus-talks.mjs --total 40

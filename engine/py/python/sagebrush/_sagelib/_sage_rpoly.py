@@ -998,7 +998,7 @@ class PolynomialInexact:
         if not cs:
             if s is None:
                 # (a matrix or a polynomial: the zero of its codomain, times x^0 as Sage's,
-                # the zero matrix, or 0 in CDF['u'], not a number; the daybreak3 EVAL-1)
+                # the zero matrix, or 0 in CDF['u'], not a number; the hardening review EVAL-1)
                 return self._ring._base(0) * x ** 0
             return (F if s != "I" else self._ring._base)(0)
         if s is None and hasattr(x, "nrows"):

@@ -262,7 +262,7 @@ def _from_text(text, name):
 
 def _from_mapping(m):
     # (the structural preflight, on the caller's own mapping, before any
-    # sorting, copying or encoding: astra CORR-FFLIMIT-3; its first failure,
+    # sorting, copying or encoding: the correctness review CORR-FFLIMIT-3; its first failure,
     # in the mapping's own order, is the one reported)
     try:
         from collections.abc import Mapping as _Mapping

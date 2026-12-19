@@ -11,9 +11,9 @@ code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage an
 Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
 directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those directories
 and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
-Unlike stock R, library() and require() first install missing packages listed there, with a "Downloading webR package: <name>"
-message per download. Explicit library paths, namespace lookups (requireNamespace, loadNamespace, ::), absent packages
-and offline sessions keep R's usual behavior.
+Unlike stock R, library(), require(), pkg::name and pkg:::name first install missing packages listed there, with a
+"Downloading webR package: <name>" message per download. They share one attempt per package until Restart.
+Explicit library paths, probes (requireNamespace, loadNamespace), absent packages and offline sessions keep R's usual behavior.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
 webr.mjs), checked against the SHA-384 here and imported from those checked bytes; and Pyodide's package list
@@ -38,6 +38,7 @@ for this install and its dependencies. Only then does it forward PyPI downloads,
 out: {t: "complete", id, prefix?, matches?, common?} (no matches: unavailable; common: of every match, before the 500 cut) | {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
      | {t: "done", id, ms, error, shown, interrupted, changes?: [[relative name, Uint8Array]]} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
+     | {t: "fatal", id, text} (GNU R only: a WebAssembly trap during run id (null: outside a run); nothing more runs here)
 -->
 <script>
 (() => {
@@ -1304,6 +1305,36 @@ def vectorize(signature=None, **kwargs):
     }
   }
 
+  // A WebAssembly trap ("memory access out of bounds", "unreachable") in R's own or a package's compiled code ends
+  // webR's evaluation without unwinding R. webR 0.6.1 rejects the call with an error keeping WebAssembly's
+  // RuntimeError name, then goes on answering on a corrupt session: evaluation depth leaks with each trap, and after
+  // about ten every call fails with "evaluation nested too deeply" (#18826, checked Dec 18 2026). R's own errors
+  // never have this name (webR gives them its own class, whatever an R condition's class or message), so only a trap
+  // ends the session: said once, and nothing more evaluated in it.
+  const trapped = (e) => e?.name === "RuntimeError";
+
+  // The worker's Resource Timing buffer fills in long sessions. An observer
+  // still gets new requests. Keep only this run's failed XHRs, without clearing
+  // the user's timings. A synchronous worker may not yield to the callback
+  // before we ask, so drain pending records at lookup too.
+  const R_WATCH_REQUESTS = `base::tryCatch(webr::eval_js("
+    {
+      self.sagebrushRequests?.observer.disconnect();
+      const failed = new Map();
+      const record = entries => {
+        for (const e of entries)
+          if (e.initiatorType === 'xmlhttprequest' && e.responseStatus === 0)
+            failed.set(e.name, performance.timeOrigin + e.startTime);
+      };
+      const observer = new PerformanceObserver(list => record(list.getEntries()));
+      observer.observe({ type: 'resource' });
+      self.sagebrushRequests = { observer, last(url) {
+        record(observer.takeRecords());
+        return failed.get(url);
+      } };
+    }
+    true"), error = function(e) NULL)`;
+
   // Never trace R entry points. A connection may never be opened, and only R knows
   // when to force arguments, warn, call a callback or signal a particular error.
   // Explain an uncaught webR 0.6.1 failure only in the console, after captureR.
@@ -1319,9 +1350,12 @@ def vectorize(signature=None, **kwargs):
       const url = new URL(match[1]);
       if (url.username || url.password || rOrigins.has(url.origin)) return text;
       // Resource Timing belongs to the worker. Pass the script as data to R and
-      // quote the URL as a JS string. A missing or full timing buffer is fine.
-      const script = `String(performance.getEntriesByName(${JSON.stringify(url.href)}, "resource").some(e =>
-        e.initiatorType === "xmlhttprequest" && e.responseStatus === 0 && performance.timeOrigin + e.startTime >= ${since}))`;
+      // quote the URL as a JS string. Keep the buffer lookup for browsers
+      // without PerformanceObserver.
+      const href = JSON.stringify(url.href);
+      const script = `String(performance.getEntriesByName(${href}, "resource").some(e =>
+        e.initiatorType === "xmlhttprequest" && e.responseStatus === 0 && performance.timeOrigin + e.startTime >= ${since})
+        || self.sagebrushRequests?.last(${href}) >= ${since})`;
       const observed = await R.evalRString(`base::local({
         if (identical(class(condition), c("simpleError", "error", "condition"))) webr::eval_js(script) else "false"
       }, envir = base::list2env(base::list(condition = condition, script = script), parent = base::baseenv()))`,
@@ -1333,7 +1367,12 @@ def vectorize(signature=None, **kwargs):
   }
 
   function webr(port, say, t0) {
-    let R = null, through = 0, current = null;
+    let R = null, through = 0, current = null, dead = null;
+    const fatal = (id, e) => {
+      if (dead !== null) return;
+      dead = String(e?.message ?? e);
+      port.postMessage({ t: "fatal", id, text: dead });
+    };
     let chain = (async () => {
       const { WebR, ChannelType } = await load(PIN.webr, say);
       say("starting R (GNU R)");
@@ -1374,16 +1413,29 @@ def vectorize(signature=None, **kwargs):
               grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", pkg) &&
               !paste0("package:", pkg) %in% search() && !length(find.package(pkg, quiet = TRUE))
           }
+          attempted <- character()
           auto.install <- function(pkg) {
+            if (pkg %in% attempted) return()
             if (is.null(index)) {
               url <- paste0(repo, "bin/emscripten/contrib/", getRversion()[, 1:2])
               index <<- tryCatch(utils::available.packages(contriburl = url),
                                  warning = function(w) FALSE, error = function(e) FALSE)
             }
-            if (is.matrix(index) && pkg %in% rownames(index))
-              # webR emits one download message per package, dependencies included.
-              tryCatch(install.packages(pkg, repos = repo, info = index),
-                       warning = function(w) NULL, error = function(e) NULL)
+            if (!is.matrix(index) || !pkg %in% rownames(index)) return()
+            attempted <<- c(attempted, pkg)
+            # webR signals each download before fetching, dependencies included.
+            # A failed dependency must not be fetched again under another root.
+            remember <- function(m) {
+              prefix <- "Downloading webR package: "
+              text <- conditionMessage(m)
+              if (!startsWith(text, prefix)) return()
+              dep <- trimws(substring(text, nchar(prefix) + 1L))
+              if (dep == pkg) return()
+              if (dep %in% attempted) stop("already attempted", call. = FALSE)
+              attempted <<- c(attempted, dep)
+            }
+            tryCatch(withCallingHandlers(install.packages(pkg, repos = repo, info = index), message = remember),
+                     warning = function(w) NULL, error = function(e) NULL)
           }
           flag <- function(x) isTRUE(x) || isFALSE(x)
           wrap <- function(loader) {
@@ -1470,6 +1522,49 @@ def vectorize(signature=None, **kwargs):
             formals(load) <- formals(loader)
             load
           }
+          # webR 0.6.1 leaves no :: or ::: frame. A forced promise can put
+          # a package frame immediately below loadNamespace. Only pass through
+          # known argument forwarders, by function identity. An unevaluated
+          # argument says nothing about where the lookup is running.
+          forwarders <- list(force, identity, print, withVisible, withCallingHandlers,
+                             suppressWarnings, suppressMessages, try,
+                             lapply, sapply, vapply, unlist,
+                             utils::head, utils::tail, utils::capture.output)
+          notebook.lookup <- function(k) {
+            notebook <- FALSE
+            handler <- NULL
+            for (i in seq_len(k - 1L)) {
+              frame <- sys.frame(i)
+              fn <- sys.function(i)
+              # webR's eval frame is primitive. A user closure can force
+              # a package's promise, so it cannot start a notebook evaluation.
+              if (is.primitive(fn)) {
+                notebook <- identical(topenv(frame), globalenv())
+                handler <- NULL
+              } else if (notebook && !identical(topenv(frame), globalenv())) {
+                # tryCatch forces its expression through local helpers.
+                if (identical(fn, tryCatch)) handler <- frame
+                else if (is.null(handler) || !identical(topenv(frame, handler), handler))
+                  notebook <- any(vapply(forwarders, identical, logical(1), fn))
+              }
+            }
+            notebook
+          }
+          # Keep the primitive operators on the hot path. In webR 0.6.1 a cold
+          # :: or ::: lookup asks for loadNamespace(x) in a self-parented
+          # frame. An explicit call (even loadNamespace(x)) has a caller.
+          lookup <- function() {
+            k <- sys.parent()
+            call <- sys.call(k)
+            if (sys.parents()[k] != k || length(call) != 2L ||
+                !identical(call[[1L]], quote(loadNamespace)) || !identical(call[[2L]], quote(x))) return()
+            pkg <- parent.frame()$package
+            if (is.symbol(pkg)) pkg <- as.character(pkg)
+            if (needs.install(pkg) && tryCatch(notebook.lookup(k), error = function(e) FALSE))
+              auto.install(pkg)
+          }
+          suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
+                                 tracer = as.call(list(lookup))))
           attach(list(install.packages = install.packages, library = wrap(base::library),
                       require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
         }, envir = new.env(parent = baseenv()))
@@ -1486,6 +1581,7 @@ def vectorize(signature=None, **kwargs):
         unlink("/project", recursive = TRUE, force = TRUE)
         if (!dir.create("/project")) stop("Cannot prepare the notebook folder")
         setwd("/project")
+        ${R_WATCH_REQUESTS}
       }, envir = base::new.env(parent = base::baseenv()))`),
       mkdir: (p) => R.FS.mkdir(p),
       write: (p, b) => R.FS.writeFile(p, b),
@@ -1536,28 +1632,31 @@ def vectorize(signature=None, **kwargs):
           port.postMessage({ t: "display", id, bundle: { "image/png": b64(await blob.arrayBuffer()) } });
         }
       } catch (e) {
+        if (trapped(e)) { fatal(id, e); throw e; }
         // (an error thrown out of the run, as webR says it: "Error in `f(1)`: ..."; its own top-level call not named)
         let m = String(e?.message ?? e).replace(/^Error in `eval\(ei, envir\)`: /, "Error: ");
         if (!/^Error\b/.test(m)) m = "Error: " + m;
         port.postMessage({ t: "out", id, text: m.endsWith("\n") ? m : m + "\n", err: true });
         error = true;
       } finally {
-        await shelter.purge();
+        if (dead === null) await shelter.purge();
       }
       return { error, interrupted: false };
     }
     return {
       send(msg) {
         chain = chain.then(async () => {
+          // (after a trap: nothing more runs on this session; the kernel restarts it)
+          if (dead !== null) return;
           if (msg.op === "complete") {
             const reply = { t: "complete", id: msg.id };
-            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line); } catch { /* unavailable */ }
+            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line); } catch (e) { if (trapped(e)) return fatal(null, e); /* unavailable */ }
             port.postMessage(reply);
             return;
           }
           if (msg.op === "forget") {
             const names = msg.names.map((n) => JSON.stringify(n)).join(",");
-            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch { /* (nothing to remove) */ }
+            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch (e) { if (trapped(e)) return fatal(msg.id, e); /* (nothing to remove) */ }
             port.postMessage({ t: "done", id: msg.id, ms: 0 });
             return;
           }
@@ -1565,9 +1664,14 @@ def vectorize(signature=None, **kwargs):
           const s = performance.now();
           current = msg.id;
           let end = { error: true };
-          try { end = await withFiles(msg.snapshot, rFiles, () => run(msg.id, msg.code, msg.seed)); }
-          catch (e) { port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
+          try {
+            // With a notebook folder the reset above already starts the observer.
+            if (!msg.snapshot) await R.evalRVoid(R_WATCH_REQUESTS);
+            end = await withFiles(msg.snapshot, rFiles, () => run(msg.id, msg.code, msg.seed));
+          }
+          catch (e) { if (trapped(e)) fatal(msg.id, e); else port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
           finally { current = null; }
+          if (dead !== null) return;
           port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false, changes: end.changes });
         });
         chain.catch(() => {});
