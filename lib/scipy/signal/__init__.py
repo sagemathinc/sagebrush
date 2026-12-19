@@ -420,6 +420,23 @@ from .windows import get_window
 
 __all__ += ["windows", "get_window"]
 
+from ._design import (
+    BadCoefficients, bessel, besselap, bilinear, bilinear_zpk, buttap, butter, buttord, cheb1ap, cheb1ord,
+    cheb2ap, cheb2ord, cheby1, cheby2, ellip, ellipap, ellipord, findfreqs, firwin, firwin2, freqs,
+    freqs_zpk, freqz, freqz_sos, freqz_zpk, group_delay, iirdesign, iirfilter, kaiser_atten, kaiser_beta,
+    kaiserord, lp2bp, lp2bp_zpk, lp2bs, lp2bs_zpk, lp2hp, lp2hp_zpk, lp2lp, lp2lp_zpk, normalize, remez,
+    sos2tf, sos2zpk, sosfreqz, tf2sos, tf2zpk, zpk2sos, zpk2tf,
+)
+
+__all__ += [
+    "BadCoefficients", "bessel", "besselap", "bilinear", "bilinear_zpk", "buttap", "butter", "buttord",
+    "cheb1ap", "cheb1ord", "cheb2ap", "cheb2ord", "cheby1", "cheby2", "ellip", "ellipap", "ellipord",
+    "findfreqs", "firwin", "firwin2", "freqs", "freqs_zpk", "freqz", "freqz_sos", "freqz_zpk",
+    "group_delay", "iirdesign", "iirfilter", "kaiser_atten", "kaiser_beta", "kaiserord", "lp2bp",
+    "lp2bp_zpk", "lp2bs", "lp2bs_zpk", "lp2hp", "lp2hp_zpk", "lp2lp", "lp2lp_zpk", "normalize", "remez",
+    "sos2tf", "sos2zpk", "sosfreqz", "tf2sos", "tf2zpk", "zpk2sos", "zpk2tf",
+]
+
 try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
