@@ -8255,7 +8255,8 @@ newBuiltinModule("_numpy", (m) => {
     return a;
   };
   function orderedCopy(a: NDArray, dt: DType, order: string) {
-    if (dt !== D.complex64 || a.ndim < 2) return copy(a, dt);
+    // Keep the reduction order of transposed floating-point observations across astype.
+    if ((dt !== D.complex64 && dt.kind !== "f") || a.ndim < 2) return copy(a, dt);
     const out = empty(a.shape, dt);
     complexLayout(out, [bstrides(a, a.shape)], { order });
     assign(out, a);

@@ -90,6 +90,10 @@ def run():
     # Column-contiguous input gives a different weighted mean reduction.
     transposed = np.random.default_rng(421).standard_normal((23, 2)).T
     samples("transposed", kde(transposed, weights=np.arange(1, 24)), (3,))
+    # A dtype conversion must retain this ordering too.
+    x = np.random.default_rng(421).standard_normal((8, 2)).T.astype(np.float32)
+    print("cast layout", x.strides)
+    samples("float32", kde(x, weights=np.arange(1, 9)), (3,))
     # Exercise BLAS panel boundaries and the odd row of a covariance.
     samples("5D", kde(np.random.default_rng(77).normal(size=(5, 500))), (7,))
     # A diagonal covariance splits into independent blocks.
