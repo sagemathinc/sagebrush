@@ -516,8 +516,7 @@
 "number": 7646,
 "area": "polynomials",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 0,
-"skipped": "mostly source"
+"cases": 0
 },
 {
 "number": 7660,
@@ -656,7 +655,7 @@
 "number": 8340,
 "area": "numtheory",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 8341,
@@ -686,7 +685,7 @@
 "number": 8530,
 "area": "ellcurves",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 2
+"cases": 0
 },
 {
 "number": 8555,
@@ -1132,7 +1131,7 @@
 "number": 10311,
 "area": "symbolic",
 "updatedAt": "2015-07-15T08:30:06Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 10312,
@@ -1349,7 +1348,7 @@
 "number": 11206,
 "area": "other",
 "updatedAt": "2023-02-11T05:37:59Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 11223,
@@ -1367,13 +1366,13 @@
 "number": 11248,
 "area": "linalg",
 "updatedAt": "2023-02-11T05:38:23Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 11355,
 "area": "other",
 "updatedAt": "2023-02-11T05:39:18Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 11361,
@@ -1838,7 +1837,7 @@
 "number": 12745,
 "area": "symbolic",
 "updatedAt": "2024-07-14T07:11:57Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 12798,
@@ -1856,7 +1855,7 @@
 "number": 12868,
 "area": "other",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 12927,
@@ -1887,7 +1886,7 @@
 "number": 12979,
 "area": "other",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 2
+"cases": 1
 },
 {
 "number": 13039,
@@ -1954,7 +1953,7 @@
 "number": 13221,
 "area": "symbolic",
 "updatedAt": "2023-02-11T05:54:39Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 13227,
@@ -1978,7 +1977,7 @@
 "number": 13360,
 "area": "polynomials",
 "updatedAt": "2023-02-11T05:55:50Z",
-"cases": 3
+"cases": 1
 },
 {
 "number": 13368,
@@ -2134,7 +2133,7 @@
 "number": 13811,
 "area": "other",
 "updatedAt": "2023-02-11T05:58:38Z",
-"cases": 2
+"cases": 1
 },
 {
 "number": 13814,
@@ -2158,7 +2157,7 @@
 "number": 13833,
 "area": "coercion",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 13835,
@@ -2370,8 +2369,7 @@
 "number": 14392,
 "area": "symbolic",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 0,
-"skipped": "mostly source"
+"cases": 0
 },
 {
 "number": 14420,
@@ -2450,7 +2448,7 @@
 "number": 14628,
 "area": "symbolic",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 14639,
@@ -2783,7 +2781,7 @@
 "number": 15481,
 "area": "combinatorics",
 "updatedAt": "2023-02-11T06:07:48Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 15487,
@@ -3205,7 +3203,7 @@
 "number": 16584,
 "area": "coercion",
 "updatedAt": "2022-12-29T01:28:25Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 16586,
@@ -3647,7 +3645,7 @@
 "number": 17757,
 "area": "symbolic",
 "updatedAt": "2022-12-29T01:30:11Z",
-"cases": 0
+"cases": 1
 },
 {
 "number": 17764,
@@ -4050,7 +4048,7 @@
 "number": 18644,
 "area": "combinatorics",
 "updatedAt": "2023-02-11T06:21:49Z",
-"cases": 2
+"cases": 0
 },
 {
 "number": 18672,
@@ -4693,7 +4691,7 @@
 "number": 20493,
 "area": "linalg",
 "updatedAt": "2022-12-29T01:35:57Z",
-"cases": 4
+"cases": 0
 },
 {
 "number": 20494,
@@ -4802,7 +4800,7 @@
 "number": 20919,
 "area": "other",
 "updatedAt": "2023-02-11T06:31:50Z",
-"cases": 2
+"cases": 1
 },
 {
 "number": 20935,
@@ -5298,7 +5296,7 @@
 "number": 22184,
 "area": "combinatorics",
 "updatedAt": "2023-02-11T06:37:33Z",
-"cases": 1
+"cases": 2
 },
 {
 "number": 22192,
@@ -5382,7 +5380,7 @@
 "number": 22399,
 "area": "symbolic",
 "updatedAt": "2023-02-11T04:23:33Z",
-"cases": 2
+"cases": 1
 },
 {
 "number": 22401,
@@ -5743,8 +5741,7 @@
 "number": 23552,
 "area": "coercion",
 "updatedAt": "2022-12-29T01:40:01Z",
-"cases": 0,
-"skipped": "mostly source"
+"cases": 0
 },
 {
 "number": 23556,
@@ -6568,7 +6565,7 @@
 "number": 25575,
 "area": "combinatorics",
 "updatedAt": "2026-03-29T21:29:45Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 25577,
@@ -7216,7 +7213,7 @@
 "number": 27785,
 "area": "symbolic",
 "updatedAt": "2019-06-14T14:55:02Z",
-"cases": 0
+"cases": 1
 },
 {
 "number": 27792,
@@ -7523,8 +7520,7 @@
 "number": 28559,
 "area": "linalg",
 "updatedAt": "2026-05-20T06:51:12Z",
-"cases": 0,
-"skipped": "mostly source"
+"cases": 0
 },
 {
 "number": 28575,
@@ -8022,8 +8018,7 @@
 "number": 29957,
 "area": "numtheory",
 "updatedAt": "2023-02-11T04:59:32Z",
-"cases": 0,
-"skipped": "mostly source"
+"cases": 1
 },
 {
 "number": 29961,
@@ -8491,7 +8486,7 @@
 "number": 31309,
 "area": "combinatorics",
 "updatedAt": "2023-04-30T06:23:04Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 31314,
@@ -8948,7 +8943,7 @@
 "number": 32085,
 "area": "numtheory",
 "updatedAt": "2023-02-11T05:12:48Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 32086,
@@ -8966,7 +8961,7 @@
 "number": 32111,
 "area": "numtheory",
 "updatedAt": "2023-02-11T05:12:58Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 32118,
@@ -8984,7 +8979,7 @@
 "number": 32127,
 "area": "numtheory",
 "updatedAt": "2023-02-11T05:12:59Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 32138,
@@ -10143,7 +10138,7 @@
 "number": 34907,
 "area": "polynomials",
 "updatedAt": "2024-01-20T22:08:42Z",
-"cases": 2
+"cases": 1
 },
 {
 "number": 34913,
@@ -10295,7 +10290,7 @@
 "number": 35339,
 "area": "numtheory",
 "updatedAt": "2024-02-17T06:26:03Z",
-"cases": 3
+"cases": 0
 },
 {
 "number": 35406,
@@ -10511,7 +10506,7 @@
 "number": 36126,
 "area": "other",
 "updatedAt": "2023-08-23T08:39:13Z",
-"cases": 0
+"cases": 1
 },
 {
 "number": 36167,
@@ -10608,7 +10603,7 @@
 "number": 36425,
 "area": "other",
 "updatedAt": "2023-10-08T17:56:02Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 36441,
@@ -10728,7 +10723,7 @@
 "number": 36949,
 "area": "ellcurves",
 "updatedAt": "2023-12-23T03:52:44Z",
-"cases": 0
+"cases": 1
 },
 {
 "number": 36978,
@@ -10770,7 +10765,7 @@
 "number": 37109,
 "area": "ellcurves",
 "updatedAt": "2024-02-23T02:53:12Z",
-"cases": 2
+"cases": 0
 },
 {
 "number": 37167,
@@ -10968,7 +10963,7 @@
 "number": 37849,
 "area": "symbolic",
 "updatedAt": "2024-04-23T02:35:09Z",
-"cases": 2
+"cases": 1
 },
 {
 "number": 37874,
@@ -11283,7 +11278,7 @@
 "number": 38559,
 "area": "numtheory",
 "updatedAt": "2026-05-01T10:14:56Z",
-"cases": 0
+"cases": 1
 },
 {
 "number": 38569,
@@ -12190,7 +12185,7 @@
 "number": 42033,
 "area": "other",
 "updatedAt": "2026-08-13T01:10:00Z",
-"cases": 3
+"cases": 2
 },
 {
 "number": 42034,

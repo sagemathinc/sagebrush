@@ -8,9 +8,11 @@ MAX_CALLS calls a run. Each issue is kept as cache/issues/<number>.json: number,
 Issues closed since the last pull are dropped from the cache on a full pull (an incremental pull only sees open
 issues, so `--full` now and then keeps the cache honest).
 
-Clean room: only the issue's own title, labels and body are fetched. No comments, no linked PRs, no timeline.
+Clean room: only the issue's own title, labels and body are fetched. No comments, no linked PRs, no timeline. Every
+body is SANITIZED BEFORE IT IS STORED: traceback text (frames, source lines, markers) quotes Sage's source, so a
+traceback is reduced to its exception type alone (`sanitize`). `--resanitize` rewrites an existing cache in place.
 """
-import argparse, datetime, json, os, subprocess, sys
+import argparse, datetime, json, os, re, subprocess, sys
 
 CACHE = os.environ.get("SAGE_ISSUES_CACHE", os.path.expanduser("~/.cache/sagebrush-sage-issues"))
 LABEL = "t: bug"
@@ -29,6 +31,32 @@ query($after: String, $since: DateTime) {
 }""" % LABEL
 
 
+EXC_NAME = r"(\w+(?:Error|Exception|Warning|Interrupt)|StopIteration)"
+# (a traceback starts at its header, an IPython separator, a frame line or a frame marker)
+TB_START = re.compile(r"Traceback \(most recent|^\s*-{20,}\s*$|^\s*File \"|^\s*-+>\s*\d+|<ipython-input-|"
+                      r"\.pyx?\b.* in \w+|\.pyx?:\d+")
+TB_END = re.compile(r"^" + EXC_NAME + r"(:|\s*$)")
+
+
+def sanitize(body):
+    """The body with every traceback reduced to its exception type's name on a line of its own. Lines from a
+    traceback's start to its exception line are dropped (they quote source); a traceback with no exception line is
+    dropped whole. Nothing else changes."""
+    out, inside = [], False
+    for line in body.replace("\r\n", "\n").split("\n"):
+        if inside:
+            m = TB_END.match(line)
+            if m:
+                out.append(m.group(1))
+                inside = False
+            continue
+        if TB_START.search(line):
+            inside = True
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def gql(after, since):
     cmd = ["gh", "api", "graphql", "-f", "query=" + QUERY]
     if after:
@@ -44,9 +72,23 @@ def gql(after, since):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--full", action="store_true")
+    ap.add_argument("--resanitize", action="store_true", help="sanitize every cached body in place, fetch nothing")
     a = ap.parse_args()
     idir = os.path.join(CACHE, "issues")
     os.makedirs(idir, exist_ok=True)
+    if a.resanitize:
+        n = 0
+        for name in os.listdir(idir):
+            p = os.path.join(idir, name)
+            rec = json.load(open(p))
+            clean = sanitize(rec["body"])
+            if clean != rec["body"]:
+                rec["body"] = clean
+                with open(p, "w") as f:
+                    json.dump(rec, f)
+                n += 1
+        print("resanitized %d of %d cached issues" % (n, len(os.listdir(idir))))
+        return
     state_path = os.path.join(CACHE, "state.json")
     state = json.load(open(state_path)) if os.path.exists(state_path) and not a.full else {}
     since = state.get("last_pull")
@@ -60,7 +102,7 @@ def main():
         page = d["repository"]["issues"]
         for n in page["nodes"]:
             rec = {"number": n["number"], "title": n["title"], "url": n["url"], "updatedAt": n["updatedAt"],
-                   "labels": [l["name"] for l in n["labels"]["nodes"]], "body": n["body"] or ""}
+                   "labels": [l["name"] for l in n["labels"]["nodes"]], "body": sanitize(n["body"] or "")}
             with open(os.path.join(idir, "%d.json" % n["number"]), "w") as f:
                 json.dump(rec, f)
             seen.add(n["number"])

@@ -41,7 +41,8 @@ KEYWORDS = [  # (title regex, area), when no component label decides
     (r"partition|tableau|graph|poset|combinat|word", "combinatorics"),
     (r"plot|graphics|show\(", "plotting"),
 ]
-UNSAFE = re.compile(r"\b(load|attach|open|save|loads|dumps|random|randint|set_random_seed|walltime|cputime|timeit|"
+UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choice|choices)\(|current_randstate|"
+                    r"\b(load|attach|open|save|loads|dumps|randint|set_random_seed|walltime|cputime|timeit|"
                     r"time\.|sleep|plot|plot3d|show|view|animate|browse|urlopen|requests|os\.|sys\.|subprocess|"
                     r"tmp_filename|tmp_dir|interact|alarm|cython|lazy_import|get_memory_usage|hash|test_executable|"
                     r"cmdline|install_package|installed_packages|is_package_installed|optional_packages|"
@@ -75,7 +76,8 @@ def mostly_source(body):
 
 
 def sessions(body):
-    """[(prompts, reported)] per session: a fenced code block, or a run of prompt/output lines outside fences.
+    """[steps] per session, each step [prompt, output lines]: a fenced code block, or a run of prompt/output lines
+    outside fences.
     Continuation lines (....:) join their prompt. The session's case ends at its LAST prompt that shows output."""
     blocks, cur, fenced = [], [], False
     for line in body.replace("\r\n", "\n").split("\n"):
@@ -105,7 +107,7 @@ def sessions(body):
                 steps[-1][1].append(line.rstrip())
         last = max((i for i, (_, o) in enumerate(steps) if any(l.strip() for l in o)), default=None)
         if last is not None:
-            out.append(([p for p, _ in steps[:last + 1]], steps[last][1]))
+            out.append(steps[:last + 1])
     return out
 
 
@@ -115,7 +117,7 @@ def reported_value(rep):
     if not rep:
         return None
     tail = EXC.match(rep[-1].strip())
-    if tail and (len(rep) > 1 or ":" in rep[-1]):
+    if tail and (len(rep) > 1 or ":" in rep[-1] or rep[-1].strip() == tail.group(1)):
         # (a traceback, whole or snipped: only its exception type is kept; its other lines quote source)
         return "!" + tail.group(1)
     if any(l.lstrip().startswith("Traceback") or l.startswith("-----") for l in rep):
@@ -155,8 +157,22 @@ def split_comment(line):
     return line, ""
 
 
-def case_of(prompts, rep):
-    """A row (setup lines, final expression, reported) or None if not self-contained."""
+def raised(output):
+    """Whether a step's reported output is an exception (fetch.py reduces a traceback to its type's name)."""
+    lines = [l.strip() for l in output if l.strip()]
+    return bool(lines) and bool(EXC.match(lines[-1])) and (lines[-1] == EXC.match(lines[-1]).group(1)
+                                                             or ":" in lines[-1])
+
+
+def case_of(steps):
+    """A row (setup lines, final expression, reported) or None if not self-contained.
+
+    - A setup prompt the issue shows raising is dropped: in the REPL the session went on after it, so it must not
+      stop the tested line from running (Codex #6).
+    - Setup is canonical: blank and comment-only lines are dropped, as the scoreboard's parser drops them, so a row
+      round-trips exactly (Codex #2). Backslash continuations and triple-quoted strings can't round-trip: refused."""
+    prompts = [p for p, out in steps[:-1] if not raised(out)] + [steps[-1][0]]
+    rep = steps[-1][1]
     if not prompts or len(prompts) > 25:
         return None
     final, comment = split_comment(prompts[-1].strip())
@@ -167,10 +183,12 @@ def case_of(prompts, rep):
         return None
     if any(UNSAFE.search(p) for p in prompts):
         return None
+    if any(l.rstrip().endswith("\\") or '"""' in l or "'''" in l for p in prompts for l in p.split("\n")):
+        return None
     setup = []
     for p in prompts[:-1]:
-        setup += p.split("\n")
-    if any(l[:1].isspace() for l in setup if l.strip()) and not all(
+        setup += [l for l in p.split("\n") if l.strip() and not l.lstrip().startswith("#")]
+    if any(l[:1].isspace() for l in setup) and not all(
             re.match(r"(def |for |while |if |class |with |try)", p.strip()) or "\n" not in p for p in prompts[:-1]):
         return None
     value = reported_value(rep)
@@ -190,8 +208,8 @@ def main():
             entry["skipped"] = "mostly source"
         else:
             k = 0
-            for prompts, rep in sessions(iss["body"]):
-                c = case_of(prompts, rep)
+            for steps in sessions(iss["body"]):
+                c = case_of(steps)
                 if c:
                     k += 1
                     cases.append(dict(c, number=iss["number"], area=area, id="i%d_%d" % (iss["number"], k)))
