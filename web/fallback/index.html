@@ -13,6 +13,7 @@ directories below (and from blob: URLs this page makes of bytes it has checked),
 and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
 Unlike stock R, library(), require(), pkg::name and pkg:::name first install missing packages listed there, with a
 "Downloading webR package: <name>" message per download. They share one attempt per package until Restart.
+Namespace operators in notebook expressions include arguments forced by package code. Package lookups stay stock.
 Explicit library paths, probes (requireNamespace, loadNamespace), absent packages and offline sessions keep R's usual behavior.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
@@ -1367,7 +1368,7 @@ def vectorize(signature=None, **kwargs):
   }
 
   function webr(port, say, t0) {
-    let R = null, through = 0, current = null, dead = null;
+    let R = null, prepareLookup, resumeLookup = false, through = 0, current = null, dead = null;
     const fatal = (id, e) => {
       if (dead !== null) return;
       dead = String(e?.message ?? e);
@@ -1384,7 +1385,7 @@ def vectorize(signature=None, **kwargs):
       // webR 0.6.1 resolves binary dependencies itself and signals a
       // missing package or inaccessible repository with a warning. Fail inside R, even under
       // suppressWarnings() or an indirect call, so tryCatch and Run all see the same failure.
-      await R.evalRVoid(`
+      prepareLookup = await R.evalR(`
         local({
           repo <- "https://repo.r-wasm.org/"
           options(repos = c(CRAN = repo), webr_pkg_repos = repo)
@@ -1392,6 +1393,7 @@ def vectorize(signature=None, **kwargs):
           # .libPaths() can put it in the notebook, where a mount prevents the next reset.
           install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA,
                                        ..., type = "binary", mount = FALSE) {
+            on.exit(settle())
             force(pkgs)
             force(lib)
             force(repos)
@@ -1405,7 +1407,6 @@ def vectorize(signature=None, **kwargs):
             }
             invisible(result)
           }
-          environment(install.packages) <- baseenv()
           # The binary index for this R version. Remember an offline result too, until Restart.
           index <- NULL
           needs.install <- function(pkg) {
@@ -1421,7 +1422,7 @@ def vectorize(signature=None, **kwargs):
               index <<- tryCatch(utils::available.packages(contriburl = url),
                                  warning = function(w) FALSE, error = function(e) FALSE)
             }
-            if (!is.matrix(index) || !pkg %in% rownames(index)) return()
+            if (!is.matrix(index) || !pkg %in% rownames(index)) return(settle())
             attempted <<- c(attempted, pkg)
             # webR signals each download before fetching, dependencies included.
             # A failed dependency must not be fetched again under another root.
@@ -1553,20 +1554,88 @@ def vectorize(signature=None, **kwargs):
           # Keep the primitive operators on the hot path. In webR 0.6.1 a cold
           # :: or ::: lookup asks for loadNamespace(x) in a self-parented
           # frame. An explicit call (even loadNamespace(x)) has a caller.
-          lookup <- function() {
+          lookup <- function(pkg, notebook) {
+            if (is.symbol(pkg)) pkg <- as.character(pkg)
+            if (needs.install(pkg) && tryCatch(notebook, error = function(e) FALSE))
+              auto.install(pkg)
+          }
+          trace.lookup <- function() {
             k <- sys.parent()
             call <- sys.call(k)
             if (sys.parents()[k] != k || length(call) != 2L ||
                 !identical(call[[1L]], quote(loadNamespace)) || !identical(call[[2L]], quote(x))) return()
-            pkg <- parent.frame()$package
-            if (is.symbol(pkg)) pkg <- as.character(pkg)
-            if (needs.install(pkg) && tryCatch(notebook.lookup(k), error = function(e) FALSE))
-              auto.install(pkg)
+            lookup(parent.frame()$package, notebook.lookup(k))
           }
           suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
-                                 tracer = as.call(list(lookup))))
-          attach(list(install.packages = install.packages, library = wrap(base::library),
-                      require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
+                                 tracer = as.call(list(trace.lookup))))
+          loaders <- attach(list(install.packages = install.packages, library = wrap(base::library),
+                                 require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
+
+          # A package forcing a promise and the same package ignoring it and
+          # doing its own lookup can have identical stacks. Let lexical lookup
+          # distinguish them. Pass the actual caller's scope to the same
+          # lookup check as the trace, before Tailcall drops this frame.
+          forward <- function(name) {
+            op <- get(name)
+            function(...) {
+              args <- as.list(sys.call())[-1L]
+              if (length(args) == 2L) {
+                lookup(args[[1L]], identical(topenv(parent.frame()), globalenv()))
+                # Pass literal arguments without leaving a wrapper or eval
+                # frame on the namespace error stack.
+                invoke <- as.call(c(list(Tailcall, op), args))
+              } else {
+                # Arity errors record the call itself. Resolve the operator
+                # by name in base so conditionCall keeps its symbol.
+                invoke <- as.call(c(list(as.name(name)), args))
+              }
+              Tailcall(as.function(list(invoke), baseenv()))
+            }
+          }
+          operators <- list("::" = forward("::"), ":::" = forward(":::"))
+          # Keep loaded namespaces on the primitive fast path. Remember cold
+          # references across cells (a closure or promise may run later).
+          # Parse only to decide when to expose the bindings. No expression
+          # is evaluated here. Only a notebook lookup can authorize a download.
+          pending <- character()
+          refresh <- function(pkgs = character()) {
+            cold <- setdiff(union(pending, pkgs), c(loadedNamespaces(), attempted))
+            if (isFALSE(index)) cold <- character()
+            if (is.matrix(index)) cold <- intersect(cold, rownames(index))
+            remaining <- cold[vapply(cold, needs.install, logical(1))]
+            # An unused reference must not slow later cells that only
+            # name installed packages. Resume for a deferred call like f().
+            pause <- length(remaining) && length(pkgs) && !any(pkgs %in% remaining)
+            if (length(remaining) && !pause) list2env(operators, loaders)
+            else if (exists("::", loaders, inherits = FALSE))
+              rm(list = names(operators), envir = loaders)
+            pending <<- remaining
+            pause
+          }
+          # An explicit install or another loader can settle a deferred
+          # reference too. Never replace an install error during cleanup.
+          settle <- function() {
+            if (length(pending)) tryCatch(refresh(), error = function(e) NULL)
+          }
+          references <- function(code) {
+            # Only this parse needs tokens. The notebook's own parse will
+            # report any warnings with the person's options in effect.
+            old <- options(keep.parse.data = TRUE)
+            on.exit(options(old))
+            data <- utils::getParseData(parse(text = code, keep.source = TRUE))
+            terminal <- data$terminal & data$token != "COMMENT"
+            ops <- which(data$token[terminal] %in% c("NS_GET", "NS_GET_INT"))
+            tokens <- unique(data$text[terminal][ops - 1L])
+            vapply(tokens, function(token) as.character(parse(text = token)[[1L]]), "")
+          }
+          function(code, resume) {
+            # Parse before changing bindings, even when resuming a deferred
+            # call. A syntax error must leave the previous state intact.
+            tryCatch({
+              pkgs <- suppressWarnings(references(code))
+              refresh(pkgs)
+            }, error = function(e) resume)
+          }
         }, envir = new.env(parent = baseenv()))
       `);
       // An implicit graphics device must not open Rplots.pdf in the notebook.
@@ -1614,6 +1683,8 @@ def vectorize(signature=None, **kwargs):
       try {
         // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
         if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
+        if (code.includes("::") || resumeLookup)
+          resumeLookup = await R.evalRBoolean("prepare(code, resume)", { env: { prepare: prepareLookup, code, resume: resumeLookup } });
         const since = performance.timeOrigin + performance.now();
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {

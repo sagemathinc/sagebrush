@@ -1,4 +1,4 @@
-# math against CPython 3.14: astra's probe (CORR-447-1..5) and the domain errors' messages.
+# math against CPython 3.14: the correctness review's probe (CORR-447-1..5) and the domain errors' messages.
 import math
 cases = [
     'math.dist([],[])',
