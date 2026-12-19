@@ -444,6 +444,37 @@ section("nodes", () => {
   check("every-node-style", near(box(draw("[every node/.style={draw}] \\node at (0,0) {A};"))[2], 7.28297, 0.02) && named("\\node {$\\notacommand x$};") === "a node's text KaTeX can't typeset: $\\notacommand x$", named("\\node {$\\notacommand x$};"));
 });
 
+// ---- the baseline option (Dec 19 2026): the picture's y that sits on the text's baseline, so its bottom is that far
+// below it (TeX's box: depth max(0, b - y0), height max(0, y1 - b)). TeX's numbers from pdflatex (pgf 3.1.11a): each
+// picture's \\dp, or b - y0 when it is above or below the picture. A bare number is pt; plain baseline is 0pt. Read when
+// the picture ends, so the current bounding box and every node are known
+section("baseline", () => {
+  const BASE = [
+    ["none", "", "\\draw (0,0) rectangle (1,2);", null],
+    ["plain", "baseline", "\\draw (0,-1) rectangle (1,2);", 28.65274],
+    ["bbox-center", "baseline=(current bounding box.center)", "\\draw (0,0) rectangle (1,2);", 28.65274],
+    ["ex", "baseline=-0.5ex", "\\draw (0,-1) rectangle (1,1);", 26.49997],
+    ["yshift-bbox", "baseline={([yshift=-1ex]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 24.3472],
+    ["node-base", "baseline=(char.base)", "\\node[draw] (char) at (0,1) {x}; \\draw (0,0) -- (1,0);", 26.49997],
+    ["above", "baseline=3cm", "\\draw (0,0) rectangle (1,2);", 85.55826],
+    ["below", "baseline=-2cm", "\\draw (0,0) rectangle (1,2);", -56.70551],
+    ["node-center", "baseline=(M.center)", "\\node (M) at (2,3) {$M$}; \\draw (0,0) -- (1,1);", 85.55823],
+    ["scaled-north", "scale=2,baseline=(current bounding box.north)", "\\draw (0,0) rectangle (1,1);", 57.30548],
+    ["xy-point", "baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,2);", 14.42636],
+    ["bare-number", "baseline=1", "\\draw (0,0) rectangle (1,2);", 1.2],
+    ["bbox-south", "baseline=(current bounding box.south)", "\\draw[->] (0,0) -- (1,1);", 0],
+  ];
+  const bad = [];
+  for (const [name, o, body, want] of BASE) {
+    let got;
+    try { const va = /vertical-align:([^;]+);/.exec(draw((o ? "[" + o + "]" : "") + body))[1]; got = va === "baseline" ? null : -parseFloat(va); } catch (e) { got = "ERR " + (e.why ?? e.message); }
+    if (!(want === null ? got === null : typeof got === "number" && Math.abs(got - want) <= 0.05)) bad.push([name, got, want]);
+  }
+  check("baseline-as-tex", bad.length === 0 && BASE.length === 13, bad);
+  // (what it doesn't draw is named: another option before the point, an anchor of the bounding box it doesn't have)
+  const rot = named("[baseline={([rotate=10]current bounding box.center)}] \\draw (0,0) -- (1,1);"), anc = named("[baseline=(current bounding box.base)] \\draw (0,0) -- (1,1);");
+  check("baseline-unsupported-named", /baseline option/.test(rot ?? "") && /current bounding box/.test(anc ?? ""), [rot, anc]);
+});
 section("bounds", () => {
   const t0 = Date.now();
   const cases = {
