@@ -1,0 +1,7 @@
+[
+  {"id": "import-numpy", "code": ["import numpy as np\nprint(np.__version__)", "np.arange(4).tolist()"], "compare": "exact-text"},
+  {"id": "import-pandas", "code": ["import pandas as pd\nprint(pd.__version__)", "pd.Series([1, 2, 3]).sum().item()"], "compare": "exact-text"},
+  {"id": "import-matplotlib", "code": ["import matplotlib as mpl\nprint(mpl.__version__)", "mpl.colors.to_hex('coral')"], "compare": "exact-text"},
+  {"id": "import-scipy", "code": ["import scipy as sc\nprint(sc.__version__)", "sc.special.factorial(5, exact=True)"], "compare": "exact-text"},
+  {"id": "import-sympy", "code": ["import sympy as sp\nprint(sp.__version__)", "sp.factorint(120)"], "compare": "exact-text"}
+]

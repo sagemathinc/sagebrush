@@ -60,13 +60,13 @@ export function cdpClient(sock, on = () => {}) {
     on(m);
   });
   sock.addEventListener("close", () => { closed = true; failAll("the DevTools socket closed"); });
-  const send = (method, params = {}, ms = CDP_MS) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, ms = CDP_MS, sessionId) => new Promise((resolve, reject) => {
     if (closed) return reject(new Error(`${method}: the DevTools socket is closed`));
     if (refused) return reject(new Error(`${method}: ${refused}`));
     const id = ++n;
     const timer = setTimeout(() => drop(id, new Error(`${method}: no answer in ${ms} ms`)), Math.max(1, ms));
     pending.set(id, { resolve, reject, timer });
-    try { sock.send(JSON.stringify({ id, method, params })); } catch (e) { drop(id, e); }
+    try { sock.send(JSON.stringify({ id, method, params, sessionId })); } catch (e) { drop(id, e); }
   });
   return { send, pending, cancel: (why = "cancelled") => { refused = why; failAll(why); }, resume: () => { refused = null; } };
 }
@@ -195,7 +195,7 @@ function startedPage(sock, cdp, { stop, killSync }) {
    *  refused until resume() (once the case has settled). */
   const cancel = (why = "the case was cancelled") => { refused = why; client.cancel(why); for (const t of tabs) t.cancel(why); };
   const resume = () => { refused = null; client.resume(); };
-  return { send, ev, until, navigate, shot, fresh, errors, close: stop, killSync, click, tab, closeTabs, cancel, resume };
+  return { cdp, send, ev, until, navigate, shot, fresh, errors, close: stop, killSync, click, tab, closeTabs, cancel, resume };
 }
 
 // ---- the grant dialog ("Allow this agent?"), set as the case's grant, then Allow
