@@ -200,7 +200,11 @@ export function classify(dir, talk = false, pinned) {
   if (cls === "beamer") tags.push("beamer");
   if (/\\begin\{tikzpicture\}/.test(all)) tags.push("tikz");
   if (/\\begin\{axis\}/.test(all) || packages.includes("pgfplots")) tags.push("pgfplots");
-  if (packages.includes("fontspec") || packages.includes("unicode-math")) tags.push("xelatex");
+  // (XeLaTeX when the document or its own styles need it: fontspec, unicode-math, CJK through xeCJK or ctex, a ctex class)
+  const styles = paths.filter((f) => /\.(sty|cls)$/i.test(f)).map((f) => readFileSync(join(dir, f), "latin1").replace(/(^|[^\\])%.*$/gm, "$1")).join("\n");
+  const XE = /^(?:fontspec|unicode-math|xeCJK|ctex|xltxtra|polyglossia)$/;
+  const needsXe = packages.some((p) => XE.test(p)) || /^ctex/.test(cls) || [...styles.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g)].some((m) => m[1].split(",").some((p) => XE.test(p.trim())));
+  if (needsXe) tags.push("xelatex");
   for (const ext of ["bib", "bbl"]) if (paths.some((f) => f.toLowerCase().endsWith("." + ext))) tags.push(ext);
   return { main, cls, tags, packages, engine: tags.includes("xelatex") ? "xelatex" : "pdf" };
 }
