@@ -448,6 +448,34 @@ None
 (['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
 == times-empty-first-frames
 (['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
+== times-empty-between-nat
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[11.0, nan, nan], [10.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-nat-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[11.0, nan, nan], [10.0, nan, nan], [nan, nan, 30.0]])
+== times-nat-empty-between
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[nan, nan, 31.0], [nan, nan, 30.0], [10.0, nan, nan]])
+== times-nat-empty-between-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[nan, nan, 31.0], [nan, nan, 30.0], [10.0, nan, nan]])
+== times-nat-empty-between-later
+(['NaT', '2024-01-01 00:00:00'], [[10.0, nan, nan], [nan, nan, 30.0]])
+== times-nat-empty-between-later-frames
+(['NaT', '2024-01-01 00:00:00'], [[10.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-repeats
+'ValueError'
+== times-empty-between-repeats-frames
+'InvalidIndexError'
+== times-empty-between-out-of-order
+(['2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[nan, nan, nan, 40.0], [10.0, nan, 30.0, nan]])
+== times-empty-between-out-of-order-frames
+(['2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[nan, nan, nan, 40.0], [10.0, nan, 30.0, nan]])
+== times-empty-after-out-of-order
+(['2024-01-03 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan, nan], [nan, nan, nan, 40.0]])
+== times-empty-after-out-of-order-frames
+(['2024-01-03 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan, nan], [nan, nan, nan, 40.0]])
+== times-empty-around-unsorted
+(['2024-01-03 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan, nan], [nan, nan, 30.0, nan], [nan, nan, 31.0, nan]])
+== times-empty-around-unsorted-frames
+(['2024-01-03 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan, nan], [nan, nan, 30.0, nan], [nan, nan, 31.0, nan]])
 == times-no-columns-repeats
 'InvalidIndexError'
 == times-integrity-before-rows

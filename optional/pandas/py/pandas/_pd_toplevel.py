@@ -234,13 +234,13 @@ def _time_rows(indexes, how, time_sort, series):
     - inner: indexes all equal (Index.equals), none empty: the first;
       else a repeated label anywhere is refused (ValueError for Series,
       InvalidIndexError for frames), and otherwise the general joins;
-    - outer: the non-empty indexes (an empty one adds nothing) all equal:
-      the first's labels; else pandas' union of each in turn (_union_times);
-    - sorted, NaT last, when sort=True, or when sort isn't given and the
-      indexes differ with no empty one between two others; sort=False
-      keeps that order."""
+    - outer: pandas' union of each index in turn (_union_times; an empty
+      one adds nothing);
+    - sort=True: the union sorted, NaT last; sort=False: unsorted;
+    - sort not given: unsorted where sorting can't change it (_presorted),
+      else each union in turn sorted, as Index.union(sort=None), but for
+      an equal or empty operand."""
     from ._pd_index import DatetimeIndex
-    from ._pd_datetime import NaT
     from . import _pd_combine as CB
     full = [ix for ix in indexes if len(ix)]
     if not full:
@@ -252,18 +252,44 @@ def _time_rows(indexes, how, time_sort, series):
             if any(not ix.is_unique for ix in indexes):
                 _refuse_repeats(series)
             return None
+    each = time_sort is None and not _presorted(indexes)
     labels = list(first.tolist())
-    if not equal:
-        for ix in full[1:]:
-            labels = _union_times(labels, ix.tolist())
-    # (pandas leaves the union unsorted where sort isn't given and an empty index lies between two others, the later
-    # unions taking its fast path; NaT among them aside, which this keeps unsorted too, as before)
-    lengths = [len(ix) for ix in indexes]
-    starts, ends = lengths.index(next(n for n in lengths if n)), len(lengths) - 1 - lengths[::-1].index(next(n for n in lengths[::-1] if n))
-    gap = any(n == 0 for n in lengths[starts:ends + 1])
-    if time_sort or (time_sort is None and not equal and not gap):
-        labels = sorted(v for v in labels if v is not NaT) + [v for v in labels if v is NaT]
+    for ix in full[1:]:
+        right = ix.tolist()
+        if _time_keys(right) == _time_keys(labels):
+            # (equal: the left one as it is, Index.union's first check)
+            continue
+        labels = _union_times(labels, right)
+        if each:
+            labels = _time_sorted(labels)
+    if time_sort:
+        labels = _time_sorted(labels)
     return DatetimeIndex(labels, name=CB.common_name(indexes))
+
+
+def _time_sorted(labels):
+    from ._pd_datetime import NaT
+    return sorted(v for v in labels if v is not NaT) + [v for v in labels if v is NaT]
+
+
+def _presorted(indexes):
+    # (pandas 3.1's concat, sort not given: sorting can't change the union when each non-empty index next to a
+    # non-empty one is increasing and ends at or before the next one's start, and the last index is increasing;
+    # NaT is in no order)
+    from ._pd_datetime import NaT
+
+    def increasing(vals):
+        return all(v is not NaT for v in vals) and all(x <= y for x, y in zip(vals, vals[1:]))
+    vals = [ix.tolist() for ix in indexes]
+    for prev, cur in zip(vals, vals[1:]):
+        if prev and cur and not (increasing(prev) and prev[-1] is not NaT and cur[0] is not NaT and prev[-1] <= cur[0]):
+            return False
+    return increasing(vals[-1])
+
+
+def _time_keys(labels):
+    from ._pd_datetime import NaT
+    return [_NAT_KEY if v is NaT else v for v in labels]
 
 
 def _union_times(left, right):
@@ -272,10 +298,7 @@ def _union_times(left, right):
     # else the left's labels, then the right's it lacks)
     from ._pd_datetime import NaT
     key = lambda v: _NAT_KEY if v is NaT else v
-    rkeys = [key(v) for v in right]
-    if rkeys == [key(v) for v in left]:
-        # (equal indexes: the left one as it is, Index.union's first check)
-        return list(left)
+    rkeys = _time_keys(right)
     if len(set(rkeys)) < len(rkeys):
         order, first, most = [], {}, {}
         for side in (left, right):

@@ -152,7 +152,7 @@ def times_concat(shapes, frames=False, **kw):
     return run
 
 
-TU, TT, NT = "2024-01-02", "2024-01-01", None
+TU, TT, NT, TW = "2024-01-02", "2024-01-01", None, "2024-01-03"
 for name, shapes, kw in [
         ("unsorted", [[TU, TT], [TT]], {}), ("unsorted-sort-false", [[TU, TT], [TT]], {"sort": False}),
         ("unsorted-sort-true", [[TU, TT], [TT]], {"sort": True}), ("nat-twice-once", [[NT, NT], [NT]], {}),
@@ -167,14 +167,21 @@ for name, shapes, kw in [
     case("times-%s" % name, times_concat(shapes, **kw))
     case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
 # (the union is pandas' Index.union of each index in turn: where the next repeats a label, each label together as
-# often as the side that has it most, in order of first appearance; an empty index between two others leaves the
-# union unsorted; a frame without columns is checked for repeats too; verify_integrity's columns come first)
+# often as the side that has it most, in order of first appearance; with sort not given, unsorted where each
+# non-empty index next to a non-empty one is increasing and ends at or before the next one starts and the last index
+# is increasing (an empty index between two others breaks the chain, NaT is in no order), else each union in turn
+# sorted, but for an equal or empty operand; a frame without columns is checked for repeats too; verify_integrity's
+# columns come first)
 for name, shapes, kw in [
         ("grouped-repeat-sort-false", [[TT, TU], [TT, TT, TU]], {"sort": False}),
         ("interleaved-repeat-sort-false", [[TT, TU], [TT, TU, TT]], {"sort": False}),
         ("equal-third-sort-false", [[TT, TU, TT], [TT], [TT, TU, TT]], {"sort": False}),
         ("empty-between", [[TU, TT], [], [TT]], {}), ("empty-between-new", [[TU, TT], [], ["2024-01-03"]], {}),
-        ("empty-last", [[TU, TT], [TT], []], {}), ("empty-first", [[], [TU, TT], [TT]], {})]:
+        ("empty-last", [[TU, TT], [TT], []], {}), ("empty-first", [[], [TU, TT], [TT]], {}),
+        ("empty-between-nat", [[TU, TT], [], [NT]], {}), ("nat-empty-between", [[NT], [], [TU, TT]], {}),
+        ("nat-empty-between-later", [[NT], [], [TT]], {}), ("empty-between-repeats", [[TT, TU, TT], [], [TU, TT]], {}),
+        ("empty-between-out-of-order", [[TW], [], [TW], [TT]], {}), ("empty-after-out-of-order", [[TW], [TW], [], [TT]], {}),
+        ("empty-around-unsorted", [[TW], [], [TU, TT], []], {})]:
     case("times-%s" % name, times_concat(shapes, **kw))
     case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))
 
