@@ -44,7 +44,7 @@ test("optional-package hint: every optional package's top-level modules have one
     } catch {
       continue;
     }
-    // (the coordinator/hello is the example package: `import hello` gets no hint)
+    // (@sagebrush/hello is the example package: `import hello` gets no hint)
     if (m.name === "@sagebrush/hello") continue;
     for (const mod of m.python?.modules ?? []) {
       if (mod.includes(".")) continue;
