@@ -202,6 +202,16 @@ let cls;
   const g = await body(await get(`/api/admin/classes/${cls.id}`, admin));
   ok(g?.students?.map((x) => `${x.email}:${x.signed_in}`).join() === "ada@uni.test:true,s3@uni.test:true,stale@uni.test:true" && !JSON.stringify(g.students).includes(S1),
     "I5 the read: each student's address and whether it has signed in, never an account id", g?.students);
+  // (sagebrush#4646: signed_in is a badge that stays; an address confirmed 32 days ago no longer counts for storage, as
+  // L2, yet still reads as signed in; and an identity without a verified address doesn't)
+  await db.prepare("UPDATE identities SET email_at = ?2 WHERE account_id = ?1").bind(STALE, nowS() - 32 * DAY).run();
+  const g2 = await body(await get(`/api/admin/classes/${cls.id}`, admin));
+  ok(g2?.students?.map((x) => `${x.email}:${x.signed_in}`).join() === "ada@uni.test:true,s3@uni.test:true,stale@uni.test:true"
+    && (await limitsOf(await sessionFor(STALE)))?.storage_bytes === FREE, "I5 an address confirmed 32 days ago: still signed in, but no storage", g2?.students);
+  await db.prepare("UPDATE identities SET email = NULL WHERE account_id = ?1").bind(STALE).run();
+  const g3 = await body(await get(`/api/admin/classes/${cls.id}`, admin));
+  ok(g3?.students?.find((x) => x.email === "stale@uni.test")?.signed_in === false, "I5 control: no identity has the address, not signed in", g3?.students);
+  await db.prepare("UPDATE identities SET email = 'stale@uni.test', email_at = ?2 WHERE account_id = ?1").bind(STALE, nowS() - 60).run();
 }
 
 // ---- N: a class ends

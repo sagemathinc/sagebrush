@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeLimitsOption, utf8Bytes } from "../src/limits";
@@ -149,6 +149,66 @@ test("every census-vocabulary refusal site is registered with a class and owner;
   assert.ok(got.explained >= 17, `${got.explained} explained memory-guard sites, fewer than D1's 17`);
   // (the sweep's progress: the tree's count, computed by the census each time, never stored)
   assert.ok(Number.isInteger(got.active_baseline) && got.active_baseline >= 0, String(got.active_baseline));
+});
+
+// (a big-integer test's registered reason names u128::MAX or NTT-threshold sizes only when its file uses them:
+// the reason copied onto the rational and exact-division fixtures named neither's inputs, #6251)
+test("the engine/bigint tests' limit-site reasons name only inputs their files use (#6251)", () => {
+  const shards = TEST + "limit-sites/engine/bigint/tests/";
+  for (const name of readdirSync(shards).filter((n) => n.endsWith(".rs.json"))) {
+    const source = readFileSync(TEST + "../engine/bigint/tests/" + name.slice(0, -".json".length), "utf8");
+    for (const [key, entry] of Object.entries(JSON.parse(readFileSync(shards + name, "utf8")) as Record<string, { reason?: string }>)) {
+      const reason = entry.reason ?? "";
+      if (reason.includes("u128::MAX")) assert.ok(source.includes("u128::MAX"), `${key}: ${reason}`);
+      if (reason.includes("NTT-threshold")) assert.ok(/\bNTT\b/i.test(source), `${key}: ${reason}`);
+    }
+  }
+});
+
+// (an entry's owner names the lane or area, "python", "Sage kernel": never an agent's handle, with its @ or without,
+// since the train builder refuses public lines that name agents; the census counts one invalid, and --register refuses
+// it before writing anything)
+test("the limit-sites registry's owners name a lane, never an agent's handle; --register refuses a handle", () => {
+  const r = spawnSync("python3", ["-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import limit_sites; print(json.dumps(sorted({v['owner'] for v in limit_sites.load().values()})))", TEST], { encoding: "utf8", maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  const owners: string[] = JSON.parse(r.stdout);
+  assert.ok(owners.length > 10, String(owners.length));
+  assert.deepEqual(owners.filter((o) => o.includes("@") || /^sagebrush-[a-z0-9-]+$/.test(o.trim())), []);
+  // (a handle built here, so that this file's own lines name no agent)
+  const handle = ["sagebrush", "python"].join("-");
+  for (const owner of [`python (@${handle})`, handle]) {
+    const reg = spawnSync("python3", [TEST + "limit_sites.py", "--register", "none", owner, "--key", "not a site"], { encoding: "utf8" });
+    assert.equal(reg.status, 2, owner);
+    assert.match(reg.stdout, /never an agent's handle/, owner);
+  }
+});
+
+// (and the census itself: an entry already in a shard whose owner is a handle, hand-edited, is "invalid"; the
+// registry and the tree's sites are the real ones, with one entry's owner replaced, and a lane owner is the control)
+test("the limit-sites census counts an entry whose owner is an agent's handle invalid (test/limit_sites.py check)", () => {
+  const handle = ["sagebrush", "python"].join("-");
+  const owners = ["python", `python (@${handle})`, handle];
+  const py = [
+    "import json, sys",
+    "sys.path.insert(0, sys.argv[1])",
+    "import limit_sites",
+    "reg0, found = limit_sites.load(), limit_sites.sites()",
+    "limit_sites.sites = lambda rev=None: found",
+    "key = sorted(reg0)[0]",
+    "out = {}",
+    "for owner in sys.argv[2:]:",
+    "    reg = dict(reg0)",
+    "    reg[key] = dict(reg0[key], owner=owner)",
+    "    limit_sites.load = lambda rev=None, reg=reg: reg",
+    "    p = limit_sites.check()['problems']",
+    "    out[owner] = {'invalid': key in p['invalid'], 'others': sorted(n for n, v in p.items() if v and n != 'invalid')}",
+    "print(json.dumps(out))",
+  ].join("\n");
+  const r = spawnSync("python3", ["-c", py, TEST, ...owners], { encoding: "utf8", maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out[owners[0]], { invalid: false, others: [] });
+  for (const owner of owners.slice(1)) assert.deepEqual(out[owner], { invalid: true, others: [] }, owner);
 });
 
 // The baseline sweep (plan-limit-sites-sweep-r3): its manifest is the one

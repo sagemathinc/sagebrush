@@ -34,10 +34,11 @@ class Matrix(object):
                 rows = [[x] for x in data]
         if rows and len(set(len(r) for r in rows)) != 1:
             raise ValueError("mismatched dimensions")
-        if any(_is_sequence(x) or _object_scalar(x) for r in rows for x in r):
-            # (an entry that is itself a sequence, Matrix([np.array([[1], [2]])]), or a 0-d object array: SymPy keeps
-            # it whole, a non-Expr entry it deprecates; never flattened or unwrapped into another value)
-            raise NotImplementedError("a Matrix entry that is a sequence or an object array (SymPy's deprecated "
+        if any(_is_sequence(x) or _s._numpy_array(x) for r in rows for x in r):
+            # (an entry that is itself a sequence, Matrix([np.array([[1], [2]])]), or a 0-d array of any dtype,
+            # Matrix([np.array(3)]): SymPy keeps it whole, an Array, a non-Expr entry it deprecates; never flattened
+            # or unwrapped into another value)
+            raise NotImplementedError("a Matrix entry that is a sequence or a NumPy array (SymPy's deprecated "
                                       "non-Expr entry) is not part of Sagebrush's sympy, which covers %s" % _s._COVERED)
         self._m = [[_s.sympify(x) for x in r] for r in rows]
         self.rows = len(rows)
@@ -150,31 +151,6 @@ def _is_sequence(x):
     array is an entry)."""
     return (hasattr(x, "__getitem__") and not isinstance(x, (str, dict, Matrix))
             and getattr(x, "ndim", 1) != 0)
-
-
-def _object_scalar(x):
-    """Whether x is a 0-d NumPy array of objects (np.array(X, dtype=object)),
-    by its type, NumPy's ndarray: a symbol that only carries such attributes
-    is no array.  numpy is never imported for it (a script named numpy.py
-    would be)."""
-    def numpy_ndarray(t):
-        # (read from the class's own dict, past any metaclass, and its module as its own string value, not its
-        # display; a class whose metadata can't be read at all is no NumPy array)
-        try:
-            name = type.__dict__["__name__"].__get__(t)
-            if type(name) is not str or not str.__eq__(name, "ndarray"):
-                return False
-            d = type.__dict__["__dict__"].__get__(t)
-            mod = d["__module__"] if "__module__" in d else type.__dict__["__module__"].__get__(t)
-        except Exception:
-            return False
-        return type(mod) is str and str.split(mod, ".")[0] == "numpy"
-    try:
-        if not any(numpy_ndarray(t) for t in type.__dict__["__mro__"].__get__(type(x))):
-            return False
-        return getattr(x, "ndim", None) == 0 and getattr(getattr(x, "dtype", None), "kind", None) == "O"
-    except Exception:
-        return False
 
 
 def _sized(rows, nrows, ncols):

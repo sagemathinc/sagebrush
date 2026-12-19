@@ -156,3 +156,14 @@ case("pf-bad-order", sorted_sets(lambda: PolynomialFeatures(2, order="K").fit(P)
 case("pf-features-mismatch", lambda: PolynomialFeatures(2).fit(P).transform(P3))
 case("pf-unfitted", lambda: PolynomialFeatures(2).powers_)
 case("pf-wide-count", lambda: PolynomialFeatures(4).fit(np.ones((1, 30))).n_output_features_)
+# handle_unknown="ignore" with a bool column: an unknown value takes the first category's truth value, which must
+# itself be a category, else the ValueError (as scikit-learn, whose encoding looks bool values up among the categories)
+for fit_X, X in (([[2]], [[True]]), ([[2]], [[1]]), ([[2.5]], [[True]]), ([["a"]], [[True]]), ([[True]], [[2]]),
+                 ([[0]], [[True]]), ([[0], [3]], [[True]]), ([[1], [3]], [[False]]), ([[3], [1]], [[True], [False]]),
+                 ([[""]], [[True]]), ([[np.nan]], [[True]]), ([[0.0]], [[True]]), ([[2, 0]], [[False, True]]),
+                 ([[1, 0]], [[True, True]])):
+    for unknown in ("ignore", "error", "warn"):
+        case(f"ohe-bool {fit_X!r} {X!r} {unknown}", lambda fit_X=fit_X, X=X, unknown=unknown: caught(
+            lambda: OneHotEncoder(sparse_output=False, handle_unknown=unknown).fit(fit_X).transform(np.array(X)).tolist()))
+case("ohe-bool frame", lambda: OneHotEncoder(sparse_output=False, handle_unknown="ignore").fit(
+    pd.DataFrame({"a": [2, 3]})).transform(pd.DataFrame({"a": [True, False]})))

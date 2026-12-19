@@ -23,7 +23,9 @@ whitespace outside string literals collapsed and string literals kept
 verbatim, then #k for the k-th identical line in that function: moving a line
 doesn't change its key; editing it, its message included, does.
 
-The registry maps fingerprint -> {"class", "owner"}, sharded by source file:
+The registry maps fingerprint -> {"class", "owner"}, sharded by source file
+(an owner names the lane or area, "python", "Sage kernel", never an agent's
+handle: no "@" in it, since public lines that name agents are refused):
 test/limit-sites/<path>.json holds the entries of the sites in <path> (full
 keys, sorted), so changes to different source files never touch the same
 registry file.  load() is their union; save() rewrites the shards that
@@ -77,6 +79,10 @@ LEGACY = "test/limit-sites.json"  # (the single-file registry, before the shards
 BASELINE = os.path.join(ROOT, "test", "limit-sites-baseline.txt")
 VOCAB = re.compile(r"max(?!\s*\()|limit|budget|too large|exceeds|NotImplementedError|\bcap\b|\bthreshold\b|unsupported|resource", re.I)
 CLASSES = {"1", "2", "3", "1+2", "1+3", "2+3", "1+2+3", "coverage", "none"}
+# (an owner is a lane or area, never an agent's handle, with its @ or without: public lines that name agents are
+# refused; a crate's name inside a longer owner text is fine)
+def owner_ok(owner):
+    return "@" not in owner and re.fullmatch(r"sagebrush-[a-z0-9-]+", owner.strip()) is None
 # (web files in the census, one by one: the sync client's ledger, whose shared-resource bounds (the hub's namespaces and
 # tentative epochs, the waits, the ledger's rows) are class 1 (PR #128's LIMIT-PR128-3); the rest of web/ is a follow-up)
 # and the text-overlap detector shared by the notebook and board merges, whose per-diff bound turns into a conflict, never a
@@ -376,7 +382,7 @@ def check(since=None):
         "stale": sorted(set(reg) - now),
         # (explained: a class-2 site whose guard says it in the memory
         # guards' message, item D; true or absent)
-        "invalid": sorted(k for k, v in reg.items() if v.get("class") not in CLASSES or not v.get("owner")
+        "invalid": sorted(k for k, v in reg.items() if v.get("class") not in CLASSES or not v.get("owner") or not owner_ok(v["owner"])
                           or v.get("explained", True) is not True or ("explained" in v and "2" not in v["class"])),
         # (the sweep's: entries' dispositions, follow-ups, the manifest's membership and done batches; each names its key)
         "sweep": limit_sweep.problems(found, reg, base, active),
@@ -460,6 +466,9 @@ def main(argv):
             rest = rest[2:]
         if cls not in CLASSES:
             print("class must be one of %s" % ", ".join(sorted(CLASSES)))
+            return 2
+        if not owner_ok(owner):
+            print("the owner names a lane or area (\"python\"), never an agent's handle")
             return 2
         reg = load()
         now = {k for k, _, _ in sites()}

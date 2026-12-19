@@ -28,7 +28,7 @@ from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
-from .eval import NotSupported, RError, condition_message, stop
+from .eval import NotSupported, RError, Shortened, condition_message, stop
 from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
 INT_MAX = 2147483647
@@ -1076,12 +1076,12 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if isinstance(v, RClosure):
         if v.enclosing is not None:
             raise NotSupported("printing a closure with a local enclosing environment")
-        fmt.print_value(v, sess.write_out)
+        fmt.print_value(v, sess.write_out, fmt.Options(scipen=sess.options["scipen"]))
         return
     if isinstance(v, RBuiltin):
         raise NotSupported("printing an installed function")
     if is_language(v):
-        sess.write_out(fmt.deparse(v) + "\n")
+        sess.write_out(fmt.deparse(v, sess.options["scipen"]) + "\n")
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
@@ -1247,7 +1247,7 @@ def _print_factor(sess, v, opts):
         labels = factors.labels_of(v)
     except RError as err:
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
-        err.frames = ["<Anonymous> ... print.factor", "as.character", "as.character.factor"]
+        err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
     if "dim" in v.attrs:
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
@@ -1325,8 +1325,8 @@ def _list_tag_width(nm, i):
         return len("[[]]") + len(str(i + 1))
     if fmt.syntactic(nm):
         return 1 + len(nm)
-    # ($`name`, a backslash or backtick inside escaped by a backslash: fmt.deparse_symbol)
-    return 3 + len(nm) + nm.count("\\") + nm.count("`")
+    # ($`name` with print()'s escapes inside: fmt.deparse_symbol, counted by fmt.escaped_length)
+    return 3 + fmt.escaped_length(nm, "`")
 
 
 def _list_tag(nm, i):
@@ -1698,6 +1698,20 @@ plot_ = _lazy("graphics", "plot")
 points_ = _lazy("graphics", "points")
 lines_ = _lazy("graphics", "lines")
 abline_ = _lazy("graphics", "abline")
+# (Q7, base graphics breadth: the device and par(), annotations, curve(); graphics.py)
+par_g = _lazy("graphics", "par")
+dev_off_g = _lazy("graphics", "dev.off")
+graphics_off_g = _lazy("graphics", "graphics.off")
+text_g = _lazy("graphics", "text")
+mtext_g = _lazy("graphics", "mtext")
+title_g = _lazy("graphics", "title")
+axis_g = _lazy("graphics", "axis")
+box_g = _lazy("graphics", "box")
+segments_g = _lazy("graphics", "segments")
+arrows_g = _lazy("graphics", "arrows")
+rect_g = _lazy("graphics", "rect")
+polygon_g = _lazy("graphics", "polygon")
+curve_g = _lazy("graphics", "curve")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -1871,6 +1885,23 @@ FORMALS = {
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
+    # (Q7: the graphics functions' formals, as their help pages give them)
+    "par": Closure(DOTS, "no.readonly"),
+    "dev.off": Closure("which"),
+    "graphics.off": Closure(),
+    "text": Closure("x", "y", "labels", "adj", "pos", "offset", "vfont", "cex", "col", "font", DOTS, required=("x",)),
+    "mtext": Closure("text", "side", "line", "outer", "at", "adj", "padj", "cex", "col", "font", DOTS, required=("text",)),
+    "title": Closure("main", "sub", "xlab", "ylab", "line", "outer", DOTS),
+    "axis": Closure("side", "at", "labels", "tick", "line", "pos", "outer", "font", "lty", "lwd", "lwd.ticks", "col",
+                    "col.ticks", "hadj", "padj", "gap.axis", DOTS, required=("side",)),
+    "box": Closure("which", "lty", DOTS),
+    "segments": Closure("x0", "y0", "x1", "y1", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
+    "arrows": Closure("x0", "y0", "x1", "y1", "length", "angle", "code", "col", "lty", "lwd", DOTS, required=("x0", "y0")),
+    "rect": Closure("xleft", "ybottom", "xright", "ytop", "density", "angle", "col", "border", "lty", "lwd", DOTS,
+                    required=("xleft", "ybottom", "xright", "ytop")),
+    "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
+    "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
+                     required=("expr",)),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2307,6 +2338,19 @@ BUILTINS["plot"] = plot_
 BUILTINS["points"] = points_
 BUILTINS["lines"] = lines_
 BUILTINS["abline"] = abline_
+BUILTINS["par"] = par_g
+BUILTINS["dev.off"] = dev_off_g
+BUILTINS["graphics.off"] = graphics_off_g
+BUILTINS["text"] = text_g
+BUILTINS["mtext"] = mtext_g
+BUILTINS["title"] = title_g
+BUILTINS["axis"] = axis_g
+BUILTINS["box"] = box_g
+BUILTINS["segments"] = segments_g
+BUILTINS["arrows"] = arrows_g
+BUILTINS["rect"] = rect_g
+BUILTINS["polygon"] = polygon_g
+BUILTINS["curve"] = curve_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_

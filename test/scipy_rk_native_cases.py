@@ -1,6 +1,7 @@
 # scipy.integrate RK23/RK45/DOP853 through solve_ivp, odeint and ode: every accepted t, y, dense value,
 # event and count as float.hex. test/scipy_rk_native_cases.expected is master 9bfcc186's output (the Python
-# loops); the native Runge-Kutta arithmetic must reproduce it bit for bit, its fallbacks included.
+# loops); the native Runge-Kutta arithmetic must reproduce it bit for bit, its fallbacks included. Lines for a
+# new case are the Python loops' output: this file run with every scipy.integrate._rk_* hook set to return None.
 import hashlib
 import math
 import numpy as np
@@ -34,13 +35,13 @@ A = np.diag(-np.arange(1, 51) / 10.0) + np.diag(np.full(49, 0.3), 1)
 def lin50(t, y):
     return A @ y
 
-def intrhs(t, y):       # returns Python ints: the fallback path
+def intrhs(t, y):       # returns Python ints (made floats before the native arithmetic sees them)
     return [0, 1]
 
-def cplx(t, y):
+def cplx(t, y):         # complex: the native arithmetic returns None, the Python loops compute it
     return 1j * y
 
-def blowup(t, y):       # overflows to inf: fallback on non-finite
+def blowup(t, y):       # grows fast but stays finite: the step size fails first (no fallback)
     return [y[0] ** 2]
 
 cases = [
@@ -52,10 +53,11 @@ cases = [
     ("osc-maxstep", osc, (0, 10), [1.0, 0.0], dict(max_step=0.1)),
     ("osc-first", osc, (0, 3), [1.0, 0.0], dict(first_step=1e-3)),
     ("lin50", lin50, (0, 4), list(np.linspace(1, 2, 50)), {}),
-    ("int-y0", decay, (0, 1), [1, 2], {}),
+    ("int-y0", decay, (0, 1), [1, 2], {}),       # (y0 is made float: no fallback)
     ("zeros", decay, (0, 1), [0.0, 0.0], {}),
     ("intrhs", intrhs, (0, 1), [0.0, 0.0], {}),
     ("complex", cplx, (0, 1), [1 + 0j, 0.5j], {}),
+    ("complex-noev", cplx, (0, 1), [1 + 0j, 0.5j], dict(events=None)),   # the fallback (the event raises above)
     ("blowup", blowup, (0, 2), [1.0], {}),
     ("vector-atol", vdp, (0, 5), [2.0, 0.0], dict(atol=[1e-6, 1e-9], rtol=1e-5)),
 ]
@@ -63,7 +65,8 @@ for method in ("RK23", "RK45", "DOP853"):
     for name, f, span, y0, kw in cases:
         tag = "%s/%s" % (method, name)
         try:
-            ev = lambda t, y: y[0] - 0.5
+            kw = dict(kw)
+            ev = kw.pop("events", lambda t, y: y[0] - 0.5)
             sol = solve_ivp(f, span, y0, method=method, dense_output=True, events=ev, **kw)
             print(tag, "status", sol.status, "nfev", sol.nfev, "njev", sol.njev, "msg", sol.message)
             dump(tag + " t", sol.t)
