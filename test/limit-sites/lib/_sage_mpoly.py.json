@@ -86,6 +86,14 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: NotImplementedError: groebner_fan is not implemented in sagebrush #0": {
+  "class": "none",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: raise NotImplementedError(\"groebner_fan is not implemented in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
   "class": "2+3",
   "owner": "ideals/varieties",

@@ -507,6 +507,13 @@ def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
     return Graphics([Patches(polys, cols, what=what, bbox=(xa, xb, ya, yb))], **_frame_opts(gopts, (xa, xb, ya, yb)))
 
 
+class _ImplicitCurve(Line):
+    # A contour primitive spans the entire sampling rectangle, including
+    # any part where the level set is empty.
+    def _minmax(self):
+        return self.bbox()
+
+
 def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue", linewidth=None, fill=False, **options):
     """The curve f(x, y) = 0 (or lhs == rhs): implicit_plot(x^2 + y^2 == 1, (x, -2, 2), (y, -2, 2))."""
     gopts, p = _split(options)
@@ -525,8 +532,10 @@ def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue
     for lev in contours if isinstance(contours, (list, tuple)) else (contours,):
         lx, ly = _isolines(xs, ys, vals, float(lev))
         if lx:
-            prims.append(Line(lx, ly, color=to_color(color, "blue"), thickness=th,
-                              linestyle=p.pop("linestyle", "-"), legend_label=p.pop("legend_label", None)))
+            box = (min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb))
+            prims.append(_ImplicitCurve(lx, ly, data_box=box, color=to_color(color, "blue"),
+                                        thickness=th, linestyle=p.pop("linestyle", "-"),
+                                        legend_label=p.pop("legend_label", None)))
     if not prims:
         prims.append(Patches([], [], what="no curve in the range", bbox=(xa, xb, ya, yb)))
     return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))

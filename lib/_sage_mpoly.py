@@ -4649,6 +4649,79 @@ class MPolynomialIdeal:
                     gens.append(_sqf_part(g, R, i))
         return self._basis_ideal(MPolynomialIdeal(R, gens)._groebner())
 
+    def triangular_decomposition(self, algorithm=None):
+        """Triangular lex systems covering the zero-dimensional variety.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = QQ[]
+            sage: [J.gens() for J in R.ideal(a*b, a^2+b^2-4).triangular_decomposition()]
+            [[b, a^2 - 4], [b^2 - 4, a]]
+        """
+        from _sage_ideal import triangular
+        return triangular(self, algorithm)
+
+    def transformed_basis(self, algorithm="gwalk", other_ring=None):
+        """Convert to lex, or to other_ring for explicit FGLM.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = QQ[]
+            sage: R.ideal(a*b-1, a-b^2).transformed_basis()
+            [b^3 - 1, -b^2 + a]
+        """
+        from _sage_ideal import transformed
+        return transformed(self, algorithm, other_ring)
+
+    def primary_decomposition(self, algorithm="sy"):
+        """Primary components over QQ or a prime field.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = QQ[]
+            sage: [J.gens() for J in R.ideal(a^3, a*b).primary_decomposition()]
+            [[a], [b, a^3]]
+        """
+        from _sage_ideal import primary
+        return [q for q, p in primary(self, algorithm, "primary_decomposition")]
+
+    def associated_primes(self, algorithm="sy"):
+        """The radicals of the primary components, including embedded primes.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = GF(7)[]
+            sage: [J.gens() for J in R.ideal(a^3, a*b).associated_primes()]
+            [[a], [b, a]]
+        """
+        from _sage_ideal import primary
+        return [p for q, p in primary(self, algorithm, "associated_primes")]
+
+    def plot(self, *args, **kwds):
+        """Implicit plot of a principal plane ideal's real zero set.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = QQ[]
+            sage: R.ideal(a^2+b^2-9).plot(plot_points=30)
+            Graphics object consisting of 1 graphics primitive
+        """
+        from _sage_ideal import plot_ideal
+        return plot_ideal(self, args, kwds)
+
+    def groebner_fan(self, *args, **kwds):
+        """Enumeration of the Groebner fan is not implemented.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = QQ[]
+            sage: R.ideal(a*b-1).groebner_fan()  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: groebner_fan is not implemented in sagebrush
+        """
+        raise NotImplementedError("groebner_fan is not implemented in sagebrush")
+
     def variety(self, ring=None):
         """The points of a zero-dimensional ideal over the base field (or
         ring), as a list of dicts {variable: value}.
