@@ -4522,6 +4522,74 @@ def _field_base(R):
     return not isinstance(R, (list, tuple, int)) and (f._is_ff(R) or f._alg_base(R))
 
 
+def _entry_parent(b):
+    """The parent of a block_matrix entry: a matrix's base ring, a scalar's
+    parent (ZZ for a Python int), or None for an entry without one."""
+    if type(b).__name__ == "FFMatrix" or isinstance(b, Matrix):
+        return b._base
+    if isinstance(b, int):
+        return _sa().ZZ
+    f = getattr(b, "parent", None)
+    try:
+        return f() if callable(f) else None
+    except Exception:
+        return None
+
+
+def _join_parent(P, Q):
+    """The common parent of P and Q as Sage's coercion finds it among ZZ, QQ,
+    finite fields, Z/nZ, number fields, AA and QQbar, or None when there is
+    none: ZZ goes into every ring, QQ into a field of characteristic 0, AA
+    into QQbar, GF(p) and Z/pZ into GF(p^k) (Z/pZ with GF(p) is GF(p)); two
+    extension fields of one characteristic have none (GF(5^2) with GF(5^4)),
+    nor have a number field and AA or QQbar, as in Sage."""
+    sa = _sa()
+    if P == Q:
+        return P
+    if P is sa.ZZ or Q is sa.ZZ:
+        return Q if P is sa.ZZ else P
+    if not all(R is sa.QQ or _field_base(R) for R in (P, Q)):
+        return None
+    alg = _ffmat()._alg_base
+    if alg(P) and alg(Q):
+        return P if str(P) == "Algebraic Field" else Q
+    cp, cq = int(P.characteristic()), int(Q.characteristic())
+    if P is sa.QQ or Q is sa.QQ:
+        return (Q if P is sa.QQ else P) if cp == cq == 0 else None
+    if cp != cq or cp == 0:
+        return None
+    op, oq = int(P.order()), int(Q.order())
+    if op == cp and oq == cq:
+        return P if str(P).startswith("Finite Field") else Q
+    if op == cp or oq == cq:
+        return Q if op == cp else P
+    return None
+
+
+# Sage converts a rational matrix into Z/nZ with its modn matrices up to this
+# modulus, which refuse a denominator that is not a unit with one TypeError;
+# above it, and into an extension field, the entry's conversion refuses it.
+_MODN_DENSE_MAX = 94906265
+
+
+def _check_denominators(b, base):
+    """Refuse a rational block whose entry has a denominator that is not a
+    unit in base (of positive characteristic), with Sage's error."""
+    n = int(base.characteristic())
+    if not n:
+        return
+    for row in b._rows:
+        for x in row:
+            d = int(_F(x).denominator)
+            if _math.gcd(d, n) == 1:
+                continue
+            if int(base.order()) != n:
+                raise ZeroDivisionError("division by zero in finite field")
+            if n <= _MODN_DENSE_MAX:
+                raise TypeError("matrix denominator not coprime to modulus")
+            raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (d % n, n))
+
+
 def _ff_block_matrix(grid, heights, row_widths, ncols, base):
     """block_matrix over a finite or number field: the blocks' rows, a scalar
     block as that multiple of the identity, as an FFMatrix (no subdivisions).
@@ -4534,12 +4602,11 @@ def _ff_block_matrix(grid, heights, row_widths, ncols, base):
             if type(b).__name__ == "FFMatrix":
                 # (a block over another field is converted into this one, as Sage converts it)
                 bs.append(b._rows if b._base == base else [[base(x) for x in row] for row in b._rows])
-            elif isinstance(b, Matrix):
-                # (an integer or rational block is converted entry by entry; a denominator
-                # that is not a unit modulo the characteristic is refused, as in Sage)
-                p = int(base.characteristic())
-                if p and any(_math.gcd(int(_F(x).denominator), p) != 1 for row in b._rows for x in row):
-                    raise TypeError("matrix denominator not coprime to modulus")
+            elif isinstance(b, Matrix) and (b._base is _sa().ZZ or b._base is _sa().QQ):
+                # (an integer or rational block is converted entry by entry, a denominator that is
+                # not a unit refused as Sage refuses it; a block over another ring is not converted:
+                # base(b) below refuses it)
+                _check_denominators(b, base)
                 bs.append([[base(x) for x in row] for row in b._rows])
             else:
                 c = base(b)
@@ -4729,17 +4796,20 @@ def block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
-    if base is None and any(type(b).__name__ == "FFMatrix" for r in grid for b in r):
-        # (blocks over a finite or number field: the matrix blocks' common parent, found
-        # left to right as Sage's coercion finds it: ZZ goes into every field, QQ into a
-        # field of characteristic 0, two different fields have none)
-        for b in (b for r in grid for b in r if is_m(b)):
-            if base is None or base is sa.ZZ or (base is sa.QQ and type(b).__name__ == "FFMatrix" and not int(b._base.characteristic())):
-                base = b._base
-            elif b._base is sa.ZZ or b._base == base or (b._base is sa.QQ and not int(base.characteristic())):
+    if base is None and any(_field_base(P) for P in (_entry_parent(b) for r in grid for b in r) if P is not None):
+        # (blocks or scalars over a finite or number field: the entries' common parent, found
+        # left to right as Sage's coercion finds it; none: TypeError naming the parent found
+        # so far and the one that does not fit)
+        for b in (b for r in grid for b in r):
+            P = _entry_parent(b)
+            if P is None:
                 continue
-            else:
-                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, b._base))
+            j = P if base is None else _join_parent(base, P)
+            if j is None:
+                if str(P) == "Symbolic Ring" and int(base.characteristic()):
+                    raise TypeError("positive characteristic not allowed in symbolic computations")
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
+            base = j
     if base is not None and _field_base(base):
         return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
     if base is None:
