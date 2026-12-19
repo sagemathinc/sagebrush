@@ -13,6 +13,17 @@ f(factor(1:3, levels = c(1, 1, 2), labels = c("p", "p", "q"), ordered = TRUE))
 factor(1:3, levels = c(1, 2, 2))
 #-- fac-16984-duplicated-levels-error-later
 x <- factor(c("a", "b"), levels = c("a", "b", "a", "b"))
+#-- fac-16984-duplicated-levels-match-by-value
+f <- function(e) tryCatch({print(e); print(as.integer(e)); print(levels(e))}, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+f(factor(1L, levels = c(1 + 1e-15, 1 + 1e-15, 1), labels = c("a", "b", "c")))
+f(factor(100000:100001, levels = c(100000, 100000, 100001), labels = c("a", "b", "c")))
+f(factor(0:1, levels = c(FALSE, FALSE, TRUE), labels = c("a", "b", "c")))
+f(factor(c(TRUE, NA), levels = c(TRUE, TRUE), labels = "t"))
+f(factor(c(1.5, 2), levels = c(1.5, 1.5, 2L), labels = c("p", "q", "r")))
+#-- fac-16984-duplicated-levels-error-ordered
+ordered(1, c(1, 1))
+#-- fac-16984-duplicated-levels-error-in-function
+g <- function() factor(1, c(1, 1)); g()
 #-- fac-16986-cut-duplicated-labels
 f <- function(e) tryCatch({print(e); print(as.integer(e)); print(levels(e))}, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
 f(cut(1:3, breaks = 0:3, labels = c("a", "b", "a")))
