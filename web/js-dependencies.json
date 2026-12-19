@@ -189,7 +189,8 @@
    "license": "(MIT AND Zlib)",
    "path": "node_modules/.pnpm/pako@1.0.11/node_modules/pako",
    "in": [
-    "Push to GitHub's worker"
+    "Push to GitHub's worker",
+    "the worker"
    ]
   },
   {
