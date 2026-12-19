@@ -1073,6 +1073,37 @@ print(json.dumps(out))
   }
 });
 
+// gl()'s levels are reserved before they are made, the default ones too: a large n is refused at once, whatever
+// k and length are, without building anything first
+test("§8.5: gl() of a huge n is refused before its levels are built (measured)", () => {
+  const src = `
+import json, sys, time, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+out = {}
+for code in ['gl(1e9, 1)', 'gl(1e9, 0)', 'gl(1e9, 1, 2)']:
+    tracemalloc.start()
+    t = time.time()
+    try:
+        s.evaluate(parse(code)[0])
+        err = None
+    except Exception as e:
+        err = type(e).__name__
+    out[code] = [err, tracemalloc.get_traced_memory()[1], time.time() - t]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [err, peak, secs]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.equal(err, "SagebrushMemoryError", code);
+    assert.ok(peak < 50e6, `${code}: allocated ${peak} bytes before the refusal`);
+    assert.ok(secs < 5, `${code}: refused after ${secs} s`);
+  }
+});
+
 // (#4087's review) what as.vector(x, mode) refuses rather than answer differently from R 4.5.3: a factor's mode
 // that isn't one value (its S3 method's own condition errors), and a number to character under a scipen Rill's
 // character coercion doesn't read ("100000000" for 1e8 at scipen = 99)

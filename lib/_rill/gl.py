@@ -42,24 +42,27 @@ def gl(sess, call, args):
     ordered = _arg(args, "ordered")
     ordered = False if ordered is MISSING else _flag(ordered, "gl()'s ordered")
     labels = _arg(args, "labels")
-    if labels is MISSING:
-        text = [str(i + 1) for i in range(n)]
-        extra = 0
-    else:
+    extra = 0
+    if labels is not MISSING:
         if labels is NULL or not isinstance(labels, RVector) or (labels.type not in (
                 "integer", "double", "logical", "character") and not is_factor(labels)):
             raise NotSupported("gl() with these labels")
         if len(labels.data) != n:
             raise NotSupported("gl() with labels of another length than n")
         extra = mem.text_extra(labels)
-        with mem.reserve(n, "character", extra_bytes=extra):
+    # (the levels' n strings are reserved before they are made, the default ones too: n alone sizes them, so
+    # gl(1e9, 0) is refused at once; the codes are reserved inside, as both are held at the end)
+    with mem.reserve(n, "character", extra_bytes=extra):
+        if labels is MISSING:
+            text = [str(i + 1) for i in range(n)]
+        else:
             text = _strings(labels, "gl()'s labels")
-        if any(t is None for t in text):
-            raise NotSupported("gl() with NA among the labels")
-        if len(set(text)) != len(text):
-            raise NotSupported("gl() with duplicated labels")
-    with mem.reserve(length, "integer", (n, "character"), extra_bytes=extra):
-        period = n * k
-        # (no levels or no repeats: an empty pattern, recycled as NA, gl(2, 0, 3) is three NA)
-        codes = [i % period // k + 1 for i in range(length)] if period else [None] * length
-        return make(codes, text, ordered)
+            if any(t is None for t in text):
+                raise NotSupported("gl() with NA among the labels")
+            if len(set(text)) != len(text):
+                raise NotSupported("gl() with duplicated labels")
+        with mem.reserve(length, "integer"):
+            period = n * k
+            # (no levels or no repeats: an empty pattern, recycled as NA, gl(2, 0, 3) is three NA)
+            codes = [i % period // k + 1 for i in range(length)] if period else [None] * length
+            return make(codes, text, ordered)
