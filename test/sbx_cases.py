@@ -57,7 +57,7 @@ for text, names, ring in [("x^2 - 3/4*y", ["x", "y"], "QQ"), ("-x + 1", ["x"], "
         print("ok  ", "poly", repr(text), "->", str(p), sorted((str(c), e) for c, e in p.terms()), "->", json.dumps(_sbx.encode(p), sort_keys=True))
     except _sbx.SbxError as err:
         print("ok  ", "poly", repr(text), "refused:", err)
-# (a sign or a * with nothing after it: refused, never read as 1 (astra's CORR-695-1))
+# (a sign or a * with nothing after it: refused, never read as 1 (the correctness review's CORR-695-1))
 for text in ["x+", "+", "-", "x-", "x*", "3/4*", "x^2 + ", "x * ", "- x + "]:
     try:
         p = _sbx.decode({"t": "poly", "ring": "QQ", "vars": ["x", "y"], "v": text})
@@ -125,7 +125,7 @@ try:
 except _sbx.SbxError as err:
     print("ok  ", "refused 10^400 as a double:", err)
 # decimal digits bounded before anything converts them, and refused as sbx
-# refuses, never the interpreter's own error (daybreak2's HARD-695-1)
+# refuses, never the interpreter's own error (the hardening review's HARD-695-1)
 D = _sbx.LIMITS.get("digits", 4300)
 big, ok = "1" + "0" * D, "9" * D
 for label, data, as_ in [
