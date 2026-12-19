@@ -100,9 +100,7 @@ const PDF_CJK = onePage(200, 100, "BT /F1 48 Tf 10 30 Td <65E5672C8A9E> Tj ET", 
 const JPX_COLOUR = [199, 30, 90];
 const JPX = Buffer.from("/0//UQAvAAAAAAAQAAAAEAAAAAAAAAAAAAAAEAAAABAAAAAAAAAAAAADBwEBBwEBBwEB/1IADAAAAAEABAQEAAH/XAAQQEBISFBISFBISFBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kAAKAAAAAAApAAH/k8+0CARxz7QICJ/H1AQGv4CAgICAgICAgICAgP/Z", "base64").toString("latin1");
 const PDF_JPX = onePage(200, 200, "q 200 0 0 200 0 0 cm /Im1 Do Q", "<< /XObject << /Im1 5 0 R >> >>", [stream(JPX, "/Type /XObject /Subtype /Image /Width 16 /Height 16 /Filter /JPXDecode")]);
-// (a small page, 72 x 72 points, whose Fit width is past the largest zoom; and a very wide one, 7200 x 3600, whose Fit
-// width is below the least)
-const PDF_SMALL = onePage(72, 72, "0.2 0.4 0.8 rg 0 0 72 72 re f");
+// (a very wide page, 7200 x 3600, whose Fit width is below the least zoom)
 const PDF_WIDE = onePage(7200, 3600, "0.2 0.4 0.8 rg 0 0 7200 3600 re f");
 // (a 14400 x 10 point strip, the widest a PDF page is: at Fit width less than a pixel high)
 const PDF_STRIP = onePage(14400, 10, "0.2 0.4 0.8 rg 0 0 14400 10 re f");
@@ -379,7 +377,7 @@ try {
   check(!data.canCjk || data.cjkDark > 50, "renderPdfPage: 日本語 in a CJK font by a predefined CMap is drawn (not a white page), where the browser has a CJK font: " + JSON.stringify(data));
   check(data.jpx.every((x, i) => Math.abs(x - JPX_COLOUR[i]) <= 8), "renderPdfPage: a JPEG 2000 image is drawn, its colour: " + JSON.stringify(data.jpx));
   check(requests.some((u) => /\/sagebrush-pdf-cmaps\.bin$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-openjpeg\.wasm$/.test(u)), "…the CMaps' pack and the JPEG 2000 decoder fetched from beside the chunk", requests.filter((u) => /pdf/.test(u)));
-  await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/small.pdf", { content: new Uint8Array(${JSON.stringify(PDF_SMALL)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); await w.create("/strip.pdf", { content: new Uint8Array(${JSON.stringify(PDF_STRIP)}) }); return 1; })()`);
+  await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); await w.create("/strip.pdf", { content: new Uint8Array(${JSON.stringify(PDF_STRIP)}) }); return 1; })()`);
   await openRow("/jpx.pdf");
   const jx = (await until(`${V}?.dataset.page === "1"`, 30000)) ? await settled([JPX_COLOUR], (s) => s[0] > 0.5) : null;
   check(jx !== null && jx[0] > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + JSON.stringify(jx));
@@ -398,33 +396,8 @@ try {
   }
   check(!data.canCjk || drawn(cjkShown), "the preview of a CJK font's PDF: its text drawn (opaque dark pixels, not a blank or a dark canvas), where the browser has a CJK font: " + JSON.stringify(cjkShown));
   await closePanel();
-  // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
-  // Fit width fits it in the viewer, below the least zoom)
-  await openRow("/small.pdf");
-  await until(`${V}?.dataset.page === "1"`, 30000);
-  // (the two widths compared only when taken at the same width of the PDF's scroll area, .sbpdf-view, the element Fit
-  // width measures and a scrollbar narrows: the panel's layout may still settle after the first page is shown, and the
-  // page is fitted again to it, which is no zoom. Fit width is asked for afresh before each pair; a pair is eligible
-  // only if Fit width settled (the canvas within the scroll area) and the scroll area kept its width across Zoom in.
-  // No eligible pair in 5 tries is a failure, with the pairs: a mismatched pair is never compared)
-  const SV = `${V}?.querySelector(".sbpdf-view")`;
-  // (and the viewer's own scale (data-scale, set when a drawing lands): a failure's pairs then say whether Zoom in made
-  // the scale smaller, or a re-fit to a changed width did, #13505)
-  const widths = `[parseFloat(${V}.querySelector("canvas").style.width), ${SV}.clientWidth, Number(${V}.dataset.scale)]`;
-  let pair = null;
-  const pairs = [];
-  for (let i = 0; i < 5 && !pair; i++) {
-    await pdfButton("Fit width");
-    const settled = await until(`parseFloat(${V}.querySelector("canvas").style.width) <= ${SV}.clientWidth`, 10000);
-    const [w0, v0, s0] = await ev(widths);
-    await pdfButton("Zoom in");
-    await sleep(500);
-    const [w1, v1, s1] = await ev(widths);
-    pairs.push({ settled, w0, v0, s0, w1, v1, s1 });
-    if (settled && v0 === v1) pair = [w0, w1];
-  }
-  check(!!pair && pair[0] > 0 && pair[1] >= pair[0], "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify(pair ?? { "no pair at a steady scroll-area width": pairs }) + (pairs.length > 1 ? ` (tries: ${JSON.stringify(pairs)})` : ""));
-  await closePanel();
+  // (zoom: on a very wide page Fit width fits it in the viewer, below the least zoom. A small page's Fit width past
+  // the largest zoom, and Zoom in from it never shrinking the page: web/pdf/test-pdf-zoom.mjs, no browser (#13505))
   await openRow("/wide.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
   await pdfButton("Zoom in");
