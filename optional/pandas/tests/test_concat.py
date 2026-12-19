@@ -98,3 +98,22 @@ case("columns-none-nan-sort", lambda: labels_of(pd.concat([xo, yo], axis=1, sort
 case("columns-none-nan-inner", lambda: labels_of(pd.concat([xo, yo], axis=1, join="inner")))
 case("columns-nat-nan", lambda: labels_of(pd.concat([yo, to], axis=1)))
 case("columns-series-none-nan", lambda: pd.concat([xo["x"], yo["y"]], axis=1))
+# (indexes pandas' Index.equals finds equal, a None matching a float NaN: concat keeps the first and lines the values up
+# by position, sorting them only if sort asks (the missing labels last); an inner join of equal indexes whose labels
+# differ with a repeated one refuses it)
+O = lambda labs: pd.Index(labs, dtype=object)
+eq_rows = [("none-nan", [None], [np.nan]), ("nan-none", [np.nan], [None]), ("none-a-nan-a", [None, "a"], [np.nan, "a"]),
+           ("b-a", ["b", "a"], ["b", "a"]), ("none-a", [None, "a"], [None, "a"])]
+for name, left, right in eq_rows:
+    sl, sr = pd.Series([2] * len(left), index=O(left)), pd.Series([60] * len(right), index=O(right))
+    case("columns-equal-%s" % name, lambda sl=sl, sr=sr: (labels_of(pd.concat([sl, sr], axis=1)), pd.concat([sl, sr], axis=1).to_numpy().tolist()))
+    case("columns-equal-%s-sort" % name, lambda sl=sl, sr=sr: (labels_of(pd.concat([sl, sr], axis=1, sort=True)), pd.concat([sl, sr], axis=1, sort=True).to_numpy().tolist()))
+for join in ("inner", "outer"):
+    def dup(join=join):
+        try:
+            r = pd.concat([pd.DataFrame({"x": [2, 7, 5]}, index=O([None, "a", "a"])),
+                           pd.DataFrame({"y": [60, 3, 9]}, index=O([np.nan, "a", "a"]))], axis=1, join=join)
+            return labels_of(r), r.to_numpy().tolist()
+        except Exception as ex:
+            return type(ex).__name__
+    case("columns-equal-repeated-%s" % join, dup)

@@ -136,12 +136,37 @@ def join_labels(indexes, how, sort, align=False):
     it is). A dtype the indexes share (int8, float32) is kept; align (an
     arithmetic's alignment, pandas' Index.union) keeps an object index's
     dtype, where concat infers one (pandas' union_indexes appends: None
-    labels of a str inference become NaN)."""
+    labels of a str inference become NaN).
+
+    For concat (not align), pandas' _get_combined_index: the indexes once
+    each (by identity); where they're all equal by Index.equals (None and a
+    float NaN alike), the first is kept and the values lined up by
+    position, sorted only if sort asks (safe_sorted's order, the missing
+    labels last, an object index's labels kept as they are); an inner join
+    of equal indexes whose labels differ (None against NaN) with a repeated
+    label refuses it (pandas' intersection is their unique labels, which the
+    reindex can't take).  Indexes of the very same labels join as one: pandas
+    refuses those too unless they are one object, and Sagebrush copies an
+    index into each Series or frame, so it can't tell them apart."""
     from ._pd_index import Index
     first = indexes[0]
+    if not align:
+        if all(ix.equals(first) for ix in indexes[1:]):
+            if how == "inner" and not first.is_unique and not all(_same_labels(ix, first) for ix in indexes[1:]):
+                from .errors import InvalidIndexError
+                raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
+            if not sort:
+                return None
+            labels = first.tolist()
+            ordered = safe_sorted(labels)
+            if _same_order(ordered, labels):
+                return None
+            if first._pd_column().dtype == "object":
+                return Index(Column("object", ordered), name=_common_name(indexes))
+            return labels_index(ordered, shared_dtype(indexes), _common_name(indexes))
     # (the same labels by ==, not Index.equals: pandas' None-matches-NaN there would skip the joins below, and with
     # them its refusal of repeated labels in an inner or sorted concat)
-    if all(_same_labels(ix, first) for ix in indexes[1:]):
+    elif all(_same_labels(ix, first) for ix in indexes[1:]):
         return None
     if how == "inner":
         others = [set(_keys(ix)) for ix in indexes[1:]]
@@ -193,6 +218,11 @@ def shared_dtype(indexes):
     if isinstance(d, str) and d in INTS + FLOATS and d not in ("int64", "float64") and all(x == d for x in ds):
         return d
     return None
+
+
+def _same_order(xs, ys):
+    # (the same labels at each position: each the same object, as a sort leaves them)
+    return len(xs) == len(ys) and all(x is y for x, y in zip(xs, ys))
 
 
 def _same_labels(a, b):

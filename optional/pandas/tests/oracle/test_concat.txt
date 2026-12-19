@@ -296,3 +296,27 @@ NaN  NaN  3.0
 a    2.0  NaN
 NaN  NaN  3.0
 b    NaN  4.0
+== columns-equal-none-nan
+(((1, 2), 'object', [('NoneType', None)]), [[2, 60]])
+== columns-equal-none-nan-sort
+(((1, 2), 'object', [('NoneType', None)]), [[2, 60]])
+== columns-equal-nan-none
+(((1, 2), 'object', [('float', nan)]), [[2, 60]])
+== columns-equal-nan-none-sort
+(((1, 2), 'object', [('float', nan)]), [[2, 60]])
+== columns-equal-none-a-nan-a
+(((2, 2), 'object', [('NoneType', None), ('str', 'a')]), [[2, 60], [2, 60]])
+== columns-equal-none-a-nan-a-sort
+(((2, 2), 'object', [('str', 'a'), ('NoneType', None)]), [[2.0, 60.0], [2.0, nan]])
+== columns-equal-b-a
+(((2, 2), 'object', [('str', 'b'), ('str', 'a')]), [[2, 60], [2, 60]])
+== columns-equal-b-a-sort
+(((2, 2), 'object', [('str', 'a'), ('str', 'b')]), [[2, 60], [2, 60]])
+== columns-equal-none-a
+(((2, 2), 'object', [('NoneType', None), ('str', 'a')]), [[2, 60], [2, 60]])
+== columns-equal-none-a-sort
+(((2, 2), 'object', [('str', 'a'), ('NoneType', None)]), [[2, 60], [2, 60]])
+== columns-equal-repeated-inner
+'InvalidIndexError'
+== columns-equal-repeated-outer
+(((3, 2), 'object', [('NoneType', None), ('str', 'a'), ('str', 'a')]), [[2, 60], [7, 3], [5, 9]])
