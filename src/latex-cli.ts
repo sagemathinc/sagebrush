@@ -16,7 +16,8 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures } from "../web/latex/engine/render.mjs";
+import { setKatex, installBeamer, installFigures, installMathfix } from "../web/latex/engine/render.mjs";
+import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
@@ -35,6 +36,8 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 installBeamer(beamerCode);
 installFigures(figuresCode);
 installPythontex(pythontexCode);
+// (and the math fix-ups, engine/mathfix.mjs: the same, a chunk in the browser, here always)
+installMathfix(mathfixCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
 const TEX_MAX = 4 * 2 ** 20;
