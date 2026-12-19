@@ -384,8 +384,9 @@ class Axes3D(Axes):
                 v0, v1 = v0 - d, v1 + d
             if not tight:
                 v0, v1 = _mpl_nonsingular(v0, v1, 0.001)
-                if rcParams.get("axes.autolimit_mode") == "round_numbers":
-                    # (out to the outer ticks, as Matplotlib's locator view_limits)
+                if rcParams.get("axes.autolimit_mode") == "round_numbers" and self._ticker3[a].get("major") is None:
+                    # (out to the outer ticks, as Matplotlib's AutoLocator's view_limits; ticks set (a FixedLocator)
+                    # round nothing, as its view_limits)
                     t = mpl_ticks(v0, v1, self._nbins3(), three_d=True, round_numbers=True)
                     v0, v1 = t[0], t[-1]
             lo, hi = self._margined(v0, v1)

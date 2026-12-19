@@ -170,3 +170,30 @@ def item14(how):
 show("HOLD item 14 auto", lambda: item14("auto"))
 show("HOLD item 14 auto_scale_xyz", lambda: item14(None))
 show("HOLD item 14 tight", lambda: item14("tight"))
+
+
+# Codex HOLD #19326 r2: 'round_numbers' rounds only to the ticks the axis locates itself; ticks set round nothing
+def r2(axis="x", ticks=(0, 1, 2, 3), how="view", clear=False, z=None):
+    with matplotlib.rc_context({"axes.autolimit_mode": "round_numbers"}):
+        a = ax3()
+        X, Y = np.meshgrid([0.0, 3.0], [1.0, 6.0])
+        a.plot_surface(X, Y, X + 1 if z is None else z(X))
+        getattr(a, "set_%sticks" % axis)(list(ticks))
+        if clear:
+            from matplotlib.ticker import AutoLocator
+            getattr(a, "%saxis" % axis).set_major_locator(AutoLocator())
+        if how == "view":
+            a.autoscale_view()
+            return lims(a.axis())
+        return lims(a.axis("auto"))
+show("HOLD r2 example", lambda: r2())
+show("HOLD r2 axis auto", lambda: r2(how="auto"))
+show("HOLD r2 y", lambda: r2("y", (1, 2, 4, 6)))
+show("HOLD r2 y auto", lambda: r2("y", (1, 2, 4, 6), "auto"))
+show("HOLD r2 z", lambda: r2("z", (1, 2.5, 4)))
+show("HOLD r2 z auto", lambda: r2("z", (1, 2.5, 4), "auto"))
+show("HOLD r2 wider ticks", lambda: r2("x", (-5, 0, 10)))
+show("HOLD r2 wider ticks auto", lambda: r2("x", (-5, 0, 10), "auto"))
+show("HOLD r2 z rounded data", lambda: r2("z", (1.1, 1.5, 2.3), z=lambda X: 1.1 + 0.4 * X))
+show("HOLD r2 z rounded data auto", lambda: r2("z", (1.1, 1.5, 2.3), "auto", z=lambda X: 1.1 + 0.4 * X))
+show("HOLD r2 x ticks, z rounded data", lambda: r2("x", (0, 1, 2, 3), z=lambda X: 1.1 + 0.4 * X))
