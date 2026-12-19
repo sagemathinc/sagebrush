@@ -230,13 +230,13 @@ try {
   check(as.class === "other" && as.pages >= 2 && ar.length === 1 + as.pages && adims.every((d) => d && d[0] === 816), "latex_render, an article: its pages, 816 px wide", { as, adims });
 
   // ---- a short article with two \newpage's: three pages, as LaTeX makes it (each break a page, not the height alone)
-  const BREAKS = "\\documentclass{article}\n\\begin{document}\n\\section{One}\nFirst page.\n\\newpage\n\\section{Two}\nSecond page.\n\\newpage\n\\section{Three}\nThird page.\n\\end{document}\n";
-  const bfid = await mk("/breaks.tex", BREAKS);
-  await send("Page.navigate", { url: base + "?tex=" + bfid + "&latex=1" });
+  const NP_DOC = "\\documentclass{article}\n\\begin{document}\n\\section{One}\nFirst page.\n\\newpage\n\\section{Two}\nSecond page.\n\\newpage\n\\section{Three}\nThird page.\n\\end{document}\n";
+  const npFid = await mk("/breaks.tex", NP_DOC);
+  await send("Page.navigate", { url: base + "?tex=" + npFid + "&latex=1" });
   check(await until(`document.querySelectorAll(".tex-preview .newpage").length === 2 && !!window.__tools.latex_render`, 30000), "the article with two page breaks open");
-  const br = await call("latex_render");
-  const bs = JSON.parse(br[0].text), bdims = br.slice(1).map((x) => png(x.data));
-  check(bs.pages === 3 && br.length === 4 && bdims.every((d) => d && d[0] === 816 && d[1] <= Math.round(816 * 1.294)), "two \\newpage's in a short article: 3 pages, each at most a page tall", { bs, bdims });
+  const npR = await call("latex_render");
+  const npSum = JSON.parse(npR[0].text), npDims = npR.slice(1).map((x) => png(x.data));
+  check(npSum.pages === 3 && npR.length === 4 && npDims.every((d) => d && d[0] === 816 && d[1] <= Math.round(816 * 1.294)), "two \\newpage's in a short article: 3 pages, each at most a page tall", { npSum, npDims });
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run: " + String(e?.message ?? e));
