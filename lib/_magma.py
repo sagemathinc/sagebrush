@@ -3494,14 +3494,16 @@ class MMap:
     def __call__(self, x):
         # A set that is itself in dom is one scalar argument. Otherwise
         # lift the map over its elements, including for an empty set.
-        _check_map_domain(self.dom, "map application")
+        structure = _is_perm_group(x) or _is_ring(x) or _is_curve(x) or isinstance(x, (
+            _AbGroup, _smat.MatrixSpace_, _MModSpace, _MFFMatSpace, _MVectorSpace, _MFFVecSpace, _MSubspace))
+        if not structure:
+            # (a structure argument keeps Magma's domain error below, a maximal order domain included)
+            _check_map_domain(self.dom, "map application")
         if isinstance(self.inverse_of, _MCoercionMap):
             # (a coercion map's inverse: its preimage, which takes a sequence or set itself)
             return self.inverse_of._preimage(x, "map application")
         if isinstance(x, MSet) and (isinstance(self.dom, _MATRIX_SPACES) or not _in(x, self.dom)):
             return _map_set_image(self, x)
-        structure = _is_perm_group(x) or _is_ring(x) or _is_curve(x) or isinstance(x, (
-            _AbGroup, _smat.MatrixSpace_, _MModSpace, _MFFMatSpace, _MVectorSpace, _MFFVecSpace, _MSubspace))
         if self.graph is not None:
             # A structure incompatible with a graph key is a miss, not a domain error.
             equal = _cmpeq if structure else _eq
