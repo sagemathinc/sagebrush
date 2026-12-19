@@ -950,7 +950,7 @@ class Picture {
     const tw = Math.max(0, ...lines.map((l) => l.w));
     const th = lines.length ? lines[0].h + (lines.length - 1) * skip : 0, td = lines.length ? lines[lines.length - 1].d : 0;
     const isx = st.isx * sc, isy = st.isy * sc, minw = st.minw * sc, minh = st.minh * sc;
-    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.3 * f * sc, edges: [] };
+    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.30554 * sc, edges: [] };
     if (nd.shape === "rectangle") { nd.hw = Math.max(tw / 2 + isx, minw / 2); nd.hh = Math.max((th + td) / 2 + isy, minh / 2); }
     else if (nd.shape === "circle") nd.r = Math.max(Math.hypot(tw / 2 + isx, (th + td) / 2 + isy), Math.max(minw, minh) / 2);
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
@@ -1077,8 +1077,10 @@ class Picture {
 
   // the picture's baseline, a y in TeX's coordinates, pt: a dimension (a bare number is pt), or a point's y: the current
   // bounding box's centre or a compass anchor of it, a node's anchor or any coordinate, after an xshift/yshift as TikZ's
-  // ([yshift=-1ex]current bounding box.center))
-  baselineY(spec, st) {
+  // ([yshift=-1ex]current bounding box.center)). TikZ reads it in the canvas, outside the picture's own transform and
+  // x/y vectors (scale, rotate, shift, x=, y=), so the point is read in a fresh state
+  baselineY(spec) {
+    const st = this.base();
     const t = unbrace(spec);
     if (!t.startsWith("(")) return evalMath(t).v;
     if (!t.endsWith(")")) fail("a baseline the preview can't read: " + t);
@@ -1092,10 +1094,10 @@ class Picture {
       }
       inner = inner.slice(o[0].length);
     }
-    const dy = apply(st.m, d)[1] - apply(st.m, [0, 0])[1], cb = /^current bounding box(?:\.(.+))?$/.exec(inner);
-    if (!cb) return apply(st.m, this.pointOf(inner, st))[1] + dy;
+    const dy = d[1], cb = /^current bounding box(?:\.(.+))?$/.exec(inner);
+    if (!cb) return this.pointOf(inner, st)[1] + dy;
     const [, y0, , y1] = this.box, a = (cb[1] ?? "center").trim();
-    const y = /^north/.test(a) ? y1 : /^south/.test(a) ? y0 : ["center", "east", "west"].includes(a) ? (y0 + y1) / 2 : null;
+    const y = ["north", "north east", "north west"].includes(a) ? y1 : ["south", "south east", "south west"].includes(a) ? y0 : ["center", "east", "west"].includes(a) ? (y0 + y1) / 2 : null;
     if (y === null) fail("an anchor of the current bounding box the preview doesn't draw: " + a);
     return y + dy;
   }
@@ -1149,8 +1151,9 @@ class Picture {
     // (its own inline styles, no stylesheet: the picture's box as TeX's, on the baseline; strokes past it shown. data-box:
     //  that box in TeX's coordinates, pt, x0 y0 x1 y1, for the tests and a later on-page correction)
     // (with a baseline option, its y on the text's baseline: the picture's bottom that far below it, as TeX's box)
-    const base = st?.baseline == null ? null : checkPt([0, this.baselineY(st.baseline, st)])[1];
-    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:' + (base === null ? "baseline" : fmtNum(y0 - base || 0) + "pt") + ';width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
+    // (the span's bottom is y1 - H, below y0 when the picture is under 1pt tall)
+    const base = st?.baseline == null ? null : checkPt([0, this.baselineY(st.baseline)])[1];
+    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:' + (base === null ? "baseline" : fmtNum(y1 - H - base || 0) + "pt") + ';width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
       "";
     // (the picture's size, UTF-8 bytes, from its parts before they are joined)
     const size = utf8Len(head) + (defs ? 13 + utf8Len(defs) : 0) + utf8Len(body) + 6 + utf8Len(texts) + 7;
