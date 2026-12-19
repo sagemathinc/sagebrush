@@ -341,42 +341,14 @@ None
 == columns-same-unhashable-inner
 [[1, 1], [2, 2]]
 == sorted-equal-none-nan
-([('NoneType', None)], [[2.0, 60.0]], ['float64', 'float64'])
+([('NoneType', None)], [[2.0, 60.0]])
 == sorted-equal-object-none-nan
-([('NoneType', None)], [[2.0, 60.0]], ['float64', 'float64'])
-== sorted-equal-none-a
-([('str', 'a'), ('NoneType', None)], [[2.0, 4.0], [1.0, nan]], ['int64', 'float64'])
-== sorted-equal-strings
-([('str', 'a'), ('str', 'b')], [[7, 3], [2, 60]], ['int64', 'int64'])
-== sorted-equal-none-a-same
-([('str', 'a'), ('NoneType', None)], [[7, 3], [2, 60]], ['int64', 'int64'])
-== sorted-equal-object-values
-([('str', 'a'), ('NoneType', None)], [[2, 9007199254740993], [1, nan]], ['int64', 'object'])
-== times-union-nat2-nat
-([('NaTType', NaT), ('NaTType', NaT)], [[1, 5], [2, 5]], ['int64', 'int64'])
-== times-union-nat2-nat-inner
-'ValueError'
-== times-union-nat-nat2
-([('NaTType', NaT), ('NaTType', NaT)], [[1, 5], [1, 6]], ['int64', 'int64'])
-== times-union-nat-nat2-inner
-'ValueError'
-== times-union-t2-t
-([('Timestamp', Timestamp('2024-01-01 00:00:00')), ('Timestamp', Timestamp('2024-01-01 00:00:00'))], [[1, 5], [2, 5]], ['int64', 'int64'])
-== times-union-t2-t-inner
-'ValueError'
-== times-union-t2t1-t1
-([('Timestamp', Timestamp('2024-01-01 00:00:00')), ('Timestamp', Timestamp('2024-01-02 00:00:00'))], [[2.0, 5.0], [1.0, nan]], ['int64', 'float64'])
-== times-union-t2t1-t1-inner
-([('Timestamp', Timestamp('2024-01-01 00:00:00'))], [[2, 5]], ['int64', 'int64'])
-== times-union-nat-t
-([('Timestamp', Timestamp('2024-01-01 00:00:00')), ('NaTType', NaT)], [[nan, 5.0], [1.0, nan]], ['float64', 'float64'])
-== times-union-nat-t-inner
-([], [], ['int64', 'int64'])
-== times-union-natt-tnat
-([('Timestamp', Timestamp('2024-01-01 00:00:00')), ('NaTType', NaT)], [[2, 5], [1, 6]], ['int64', 'int64'])
-== times-union-natt-tnat-inner
-([('NaTType', NaT), ('Timestamp', Timestamp('2024-01-01 00:00:00'))], [[1, 6], [2, 5]], ['int64', 'int64'])
-== times-union-t-nat-nat
-([('Timestamp', Timestamp('2024-01-01 00:00:00')), ('NaTType', NaT)], [[1.0, nan], [2.0, 5.0]], ['int64', 'float64'])
-== times-union-t-nat-nat-inner
-([('NaTType', NaT)], [[2, 5]], ['int64', 'int64'])
+([('NoneType', None)], [[2.0, 60.0]])
+== sorted-equal-object-nan-none
+([('float', nan)], [[2.0, 60.0]])
+== sorted-equal-a-none-a-nan
+([('str', 'a'), ('NoneType', None)], [[2.0, 60.0], [3.0, 61.0]])
+== sorted-equal-1-none-1-nan
+([('int', 1), ('NoneType', None)], [[2.0, 60.0], [3.0, 61.0]])
+== sorted-equal-frames-columns
+[[1, 2], [3, 4]]

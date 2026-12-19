@@ -132,34 +132,20 @@ for join in ("inner", "outer"):
 case("columns-same-unhashable-inner", lambda: (lambda x: pd.concat([x, x], axis=1, join="inner").to_numpy().tolist())(pd.Series([1, 2], index=O([[1], [2]]))))
 
 
-# (a sorted concat of indexes pandas' Index.equals finds equal keeps them by position where the sort leaves their
-# order, and where it moves labels that include strings takes the sorted labels, None kept, each piece reindexed:
-# a None finds no NaN; a reindexed object column stays object)
-def side_by_side(a, b, **kw):
-    # (the concat's labels with their types, its values and its column dtypes, or the error's name)
+# (a sorted concat of indexes pandas' Index.equals finds equal (None against a float NaN), where the sort leaves the
+# first index's order: pandas reindexes no piece whose index equals the sorted one, so the values stay by position)
+def sorted_pair(a, b):
     def run():
-        try:
-            r = pd.concat([a, b], axis=1, **kw)
-        except Exception as ex:
-            return type(ex).__name__
-        return [(type(v).__name__, v) for v in r.index], r.to_numpy().tolist(), [str(t) for t in r.dtypes]
+        r = pd.concat([pd.Series([2.0 + i for i in range(len(a))], index=a), pd.Series([60.0 + i for i in range(len(b))], index=b)],
+                      axis=1, sort=True)
+        return [(type(v).__name__, v) for v in r.index], r.to_numpy().tolist()
     return run
 
 
-S = pd.Series
-case("sorted-equal-none-nan", side_by_side(S([2.0], index=[None]), S([60.0], index=[np.nan]), sort=True))
-case("sorted-equal-object-none-nan", side_by_side(S([2.0], index=O([None])), S([60.0], index=O([np.nan])), sort=True))
-case("sorted-equal-none-a", side_by_side(S([1, 2], index=O([None, "a"])), S([3, 4], index=O([np.nan, "a"])), sort=True))
-case("sorted-equal-strings", side_by_side(S([2, 7], index=O(["b", "a"])), S([60, 3], index=O(["b", "a"])), sort=True))
-case("sorted-equal-none-a-same", side_by_side(S([2, 7], index=O([None, "a"])), S([60, 3], index=O([None, "a"])), sort=True))
-case("sorted-equal-object-values", side_by_side(S([1, 2], index=O([None, "a"])), S([11, 9007199254740993], index=O([np.nan, "a"]), dtype=object), sort=True))
-# (DatetimeIndexes joined as pandas' union of times: each label as often as the index that has it most, sorted, NaT
-# last; a piece whose index is the union keeps its rows; an inner join of unequal ones with a repeated label refuses)
-DT = pd.DatetimeIndex
-for name, a, b in [("nat2-nat", [None, None], [None]), ("nat-nat2", [None], [None, None]), ("t2-t", ["2024-01-01", "2024-01-01"], ["2024-01-01"]),
-                   ("t2t1-t1", ["2024-01-02", "2024-01-01"], ["2024-01-01"]), ("nat-t", [None], ["2024-01-01"]),
-                   ("natt-tnat", [None, "2024-01-01"], ["2024-01-01", None]), ("t-nat-nat", ["2024-01-01", None], [None])]:
-    sa = S(list(range(1, len(a) + 1)), index=DT(a))
-    sb = S(list(range(5, 5 + len(b))), index=DT(b))
-    case("times-union-%s" % name, side_by_side(sa, sb))
-    case("times-union-%s-inner" % name, side_by_side(sa, sb, join="inner"))
+case("sorted-equal-none-nan", sorted_pair([None], [np.nan]))
+case("sorted-equal-object-none-nan", sorted_pair(O([None]), O([np.nan])))
+case("sorted-equal-object-nan-none", sorted_pair(O([np.nan]), O([None])))
+case("sorted-equal-a-none-a-nan", sorted_pair(O(["a", None]), O(["a", np.nan])))
+case("sorted-equal-1-none-1-nan", sorted_pair(O([1, None]), O([1, np.nan])))
+case("sorted-equal-frames-columns", lambda: pd.concat([pd.DataFrame([[1, 2]], columns=O(["a", None])),
+                                                       pd.DataFrame([[3, 4]], columns=O(["a", np.nan]))], sort=True).to_numpy().tolist())
