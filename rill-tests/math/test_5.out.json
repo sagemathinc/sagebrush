@@ -101,6 +101,24 @@
    "status": 1,
    "stderr": "Error in abs(x[!ina]) : non-numeric argument to mathematical function\nCalls: zapsmall -> mFUN\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "zapsmall-digits-unrounded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2e+00 1e-07\n[1] 2.00 0.12\n[1] 99.000  0.001\n"
+  },
+  {
+   "id": "choose-overflow-near-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] -Inf\n[1] 37.43686\n[1] 0.0170013\n[1] 155117521\n[1] 0\n[1] 5\n[1] 5\n"
+  },
+  {
+   "id": "gamma-overflow-boundary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] 1.708481e+308\nnumeric(0)\n"
   }
  ],
  "file": "rill-tests/math/test_5.R",

@@ -4,23 +4,25 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
 
 - gamma(x) takes logical, integer or double values and gives doubles, keeping attributes, with mathfn.py's argument
   checks.  At zero (either sign), a negative integer and -Inf it is NaN with "NaNs produced" in its own call; Inf
-  gives Inf, and beyond 171.62 the result overflows to Inf with no warning.  At an integer x Rill gives (x - 1)!
-  rounded once, which is R's value for x up to 28 (and 37 of the integers above); R's others are an ulp or so off.
+  gives Inf, and above 171.61447887182297 the result is Inf with no warning.  At an integer x Rill gives (x - 1)!
+  rounded once, which is R's value for x up to 28 (and 9 of the integers above); R's others are an ulp or so off.
   Elsewhere R's values differ from the correctly rounded gamma by up to 2e-13 relatively; Rill uses Python's, within
   an ulp or so of the correctly rounded value, so the two agree to 12 significant digits (a documented deviation,
-  design/rill.md section 14).  Below -170.5674972726612 R gives +0, and so does Rill (Python's gamma is subnormal there).  Above 0
-  and below 2.25e-308 R gives Inf with a "value out of range" warning; Rill refuses those.
+  design/rill.md section 14).  Below -170.5674972726612 R gives +0, and so does Rill (Python's gamma is subnormal
+  there).  Nearer 0 than 2.25e-308 R gives a signed Inf with a "value out of range" warning; Rill refuses those.
 - factorial(x) is gamma(x + 1): a non-numeric x is x + 1's error, and the NaN warning names gamma(x + 1).
 - choose(n, k) recycles n and k (no warning for unequal lengths) and keeps the attributes of the argument as long as
   the result, n's first.  A non-integer k is rounded half to even with a warning per element,
-  "'k' (%.2f) must be integer, rounded to %.0f", in its own call.  k < 0 is 0, k = 0 is 1 and k = 1 is n.  For an
-  integer n (within 1e-9 relatively), 0 <= n < k is 0 and k is replaced by n - k when that is smaller.  Then, for
-  k < 30, the result is n * (n - 1) / 2 * (n - 2) / 3 ..., multiplying by (n - j + 1) / j in turn, rounded to an
-  integer when n is one (8340 values agreed with R to the last bit).  For k >= 30 and an integer n R's value is
-  within 3e-11 of the exact binomial coefficient; Rill gives the exact one, rounded once (n < 0 by
-  choose(n, k) = (-1)^k choose(k - n - 1, k)); a non-integer n keeps the product.  An infinite n with k >= 30 is NaN
-  with "NaNs produced".
-- zapsmall(x, digits = getOption("digits")) is round(x, digits = max(0, digits - ceiling(log10(mx)))) where mx is
+  "'k' (%.2f) must be integer, rounded to %.0f", in its own call.  k < 0 is 0 and k = 0 is 1.  An n within 1e-9
+  (relatively) of an integer r is that integer for the tests: 0 <= r < k is 0, k is replaced by r - k when that is
+  smaller, and k = 1 is then r; but the product below multiplies n itself and is rounded (choose(30.00000001, 15)
+  is 155117521).  Otherwise k = 1 is n.  For k < 30 the result is n * (n - 1) / 2 * (n - 2) / 3 ..., multiplying
+  by (n - j + 1) / j in turn (8340 values agreed with R to the last bit), an overflow giving a signed Inf
+  (choose(1e200, 2)).  For k >= 30 and an integer n R's value is within 3e-11 of the exact binomial coefficient;
+  Rill gives the exact one, rounded once (n < 0 by choose(n, k) = (-1)^k choose(k - n - 1, k)).  For a
+  non-integer n it is the product, or where that passes the doubles on the way its factors summed in logarithms
+  (choose(1100.5, 1100) is 37.43686); R's value takes another route, and the two agree to 12 significant digits.  An infinite n with k >= 30 is NaN with "NaNs produced".
+- zapsmall(x, digits = getOption("digits")) is round(x, digits = max(0, digits - log10(mx))) where mx is
   the largest |x| that isn't NA or NaN, or round(x, digits) when mx is 0; an x with no such value is returned as it
   is.  A non-numeric x is abs(x[!ina])'s error.
 
@@ -40,6 +42,8 @@ INF = float("inf")
 GAMMA_ZERO_BELOW = -170.5674972726612
 # (R's gamma is Inf with a warning between 0 and this, observed: gamma(2.3e-308) is finite, gamma(2.2e-308) Inf)
 GAMMA_TINY = 2.25e-308
+# (R's gamma is finite up to this and Inf from the next double, observed: Python's is finite a little further)
+GAMMA_MAX = 171.61447887182297
 
 
 def _arg(args, formal):
@@ -55,8 +59,11 @@ def _gamma1(e):
         return INF, False
     if e == -INF or (e <= 0 and e == math.floor(e)):
         return NAN, True
-    if 0 < e < GAMMA_TINY:
-        raise NotSupported("gamma() of a positive number below 2.25e-308 (R's 'value out of range')")
+    if e != 0 and abs(e) < GAMMA_TINY:
+        # (R 4.5.3: gamma(2.2e-308) is Inf and gamma(-1e-310) -Inf, with a warning; not fitted)
+        raise NotSupported("gamma() of a number nearer 0 than 2.25e-308 (R's 'value out of range')")
+    if e > GAMMA_MAX:
+        return INF, False
     if e < GAMMA_ZERO_BELOW:
         return 0.0, False
     if e == math.floor(e) and e <= 171:
@@ -92,15 +99,19 @@ def gamma(sess, call, args):
 def factorial(sess, call, args):
     x = _arg(args, "x")
     plus = Lang(sym("+"), [(None, sym("x")), (None, RVector("double", [1.0]))])
-    if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
+    if x is NULL:
+        # (NULL + 1 is numeric(0), R 4.5.3)
+        return RVector("double", [])
+    if isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
         err = RError("non-numeric argument to binary operator", plus)
         err.frames = ["factorial"]
         raise err
     if not isinstance(x, RVector) or x.type == "complex" or (x.attrs and "class" in x.attrs):
         raise NotSupported("factorial() of this kind of value")
+    # (x + 1 and its gamma are both live at the end: each reserved, the first held while the second is made)
     with mem.reserve(len(x.data), "double", *_copy(x)):
         x1 = RVector("double", [None if e is None else e + 1.0 for e in _floats(x)], dict(x.attrs) if x.attrs else None)
-    return _gamma_values(sess, x1, Lang(sym("gamma"), [(None, plus)]))
+        return _gamma_values(sess, x1, Lang(sym("gamma"), [(None, plus)]))
 
 
 def _near_int(v):
@@ -124,31 +135,52 @@ def _choose1(n, k):
         return 0.0, False
     if k == 0:
         return 1.0, False
-    if k == 1:
-        return n, False
     if math.isinf(n):
         return (_product(n, int(k)), False) if k < 30 else (NAN, True)
     if _near_int(n):
-        n = float(round(n))
-        if 0 <= n < k:
+        # (R 4.5.3 takes an n within 1e-9 of an integer as that integer for its tests and for k = 1, but multiplies
+        # by n itself and rounds the product: choose(30.00000001, 15) is 155117521, choose(5 + 1e-10, 1) is 5)
+        r = float(round(n))
+        if 0 <= r < k:
             return 0.0, False
-        if n >= 0 and n - k < k:
-            k = n - k
-            if k <= 1:
-                return (1.0 if k == 0 else n), False
+        if r >= 0 and r - k < k:
+            k = r - k
+        if k <= 1:
+            return (1.0 if k == 0 else r), False
         if k < 30:
-            return float(round(_product(n, int(k)))), False
-        if k > COMB_MAX_K or abs(n) > 2.0 ** 53:
+            v = _product(n, int(k))
+            return (float(round(v)) if math.isfinite(v) else v), False
+        if k > COMB_MAX_K or abs(r) > 2.0 ** 53:
             raise NotSupported("choose() of an n or k this large")
-        ni, ki = int(n), int(k)
+        ni, ki = int(r), int(k)
         c = math.comb(ni, ki) if ni >= 0 else (-1) ** ki * math.comb(ki - ni - 1, ki)
         try:
             return float(c), False
         except OverflowError:
             return (INF if c > 0 else -INF), False
+    if k == 1:
+        return n, False
+    if k < 30:
+        return _product(n, int(k)), False
     if k > COMB_MAX_K:
         raise NotSupported("choose() of a k this large")
-    return _product(n, int(k)), False
+    # (k >= 30 and n not an integer: the product, unless it passes the doubles on the way; then its factors summed as
+    # logarithms, so that a finite result isn't lost: choose(1100.5, 1100) is 37.43686, R 4.5.3)
+    v = _product(n, int(k))
+    if math.isfinite(v):
+        return v, False
+    sign, total = 1.0, 0.0
+    for j in range(1, int(k) + 1):
+        t = (n - j + 1) / j
+        if t == 0:
+            return 0.0, False
+        if t < 0:
+            sign = -sign
+        total += math.log(abs(t))
+    try:
+        return sign * math.exp(total), False
+    except OverflowError:
+        return sign * INF, False
 
 
 def _numeric(x, call):
@@ -227,7 +259,8 @@ def zapsmall(sess, call, args):
     if math.isinf(mx):
         d = 0.0
     elif mx > 0:
-        d = max(0.0, d - math.ceil(math.log10(mx)))
+        # (no ceiling: R 4.5.3's zapsmall(c(2, 1e-7)) keeps 1e-07, digits 7 - log10(2) rounding to 7)
+        d = max(0.0, d - math.log10(mx))
     return _round(sess, call, [("x", x), ("digits", RVector("double", [d]))])
 
 

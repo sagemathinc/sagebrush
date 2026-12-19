@@ -33,3 +33,9 @@ zapsmall(c(1, 1e-5), digits = 3); zapsmall(c(123456789, 0.1)); options(digits = 
 zapsmall(c(Inf, 1)); zapsmall(c(NaN, 1, 1e-20)); zapsmall(numeric(0)); typeof(zapsmall(c(NA, NA)))
 #-- zapsmall-string
 zapsmall("a")
+#-- zapsmall-digits-unrounded
+zapsmall(c(2, 1e-7)); zapsmall(c(2, 0.12), digits = 2); zapsmall(c(99, 0.001))
+#-- choose-overflow-near-integer
+choose(1e200, 2); choose(-1e110, 3); choose(1100.5, 1100); choose(1100.5, 1101); choose(30.00000001, 15); choose(1e-10, 1); choose(5 + 1e-10, 1); choose(5 + 1e-10, 4)
+#-- gamma-overflow-boundary
+gamma(171.62); factorial(170.62); gamma(171.6144788718229); factorial(NULL)
