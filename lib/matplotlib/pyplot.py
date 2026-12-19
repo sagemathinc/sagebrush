@@ -3746,6 +3746,13 @@ class Axes:
                         not g._opts.get("_" + a + "fixed"):
                     g._opts.pop("_" + a + "view", None)
         pending = other._pending(a)
+        # (whether other's read below sets the limits, as matplotlib's autoscale_view calls set_xbound: when it
+        # autoscales the axis and the group has finite data on it, or its view is still the initial one (0 to 1);
+        # with no data and a view set, handle_single_axis returns and nothing is set)
+        lims = (other._opts.get(a + "min"), other._opts.get(a + "max"))
+        view = lims if None not in lims else other._opts.get("_" + a + "view")
+        sets = pending and other._autoscale_on(a) and (other._has_data(a) or view is None
+                                                       or tuple(sorted(view)) == (0.0, 1.0))
         if not pending:
             # (nothing pending: the others of the group with no view or limits of their own keep the view they showed,
             # as matplotlib's sharex sets only the joiner's; held before other's read, which the joiner's data would
@@ -3758,9 +3765,9 @@ class Axes:
                     g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
         settled = other._xlim() if a == "x" else other._ylim()
-        if pending and other._autoscale_on(a):
-            # (that read autoscaled the axis: its set_xbound sets the limits on each Axes sharing it, emit=True, and
-            # each one's _set_lim reads its own viewLim, using up the autoscale pending on its other axis)
+        if sets:
+            # (that read set the limits: its set_xbound sets them on each Axes sharing it, emit=True, and each one's
+            # _set_lim reads its own viewLim, using up the autoscale pending on its other axis)
             for g in list(other._group(a)):
                 if g is not other and g is not self:
                     g._limits_set_read("y" if a == "x" else "x")
@@ -3793,6 +3800,14 @@ class Axes:
             for g in self._group(o):
                 g._opts.pop("_" + o + "stale", None)
             _autoscale_now(self, o)
+            # (a peer that doesn't autoscale the axis holds those limits as its own, as matplotlib's _set_lim sets
+            # them on it: later data doesn't move them)
+            lim = self._xlim() if o == "x" else self._ylim()
+            for g in self._group(o):
+                if g is not self and not g._autoscale_on(o):
+                    g._opts[o + "min"], g._opts[o + "max"] = lim
+                    g._opts.pop("_" + o + "view", None)
+                    g._opts.pop(o + "invert", None)
         self._xlim() if o == "x" else self._ylim()
 
     def _joined_view(self, a, v, own, was_log):

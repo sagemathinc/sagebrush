@@ -6,8 +6,9 @@
 # joiner (no finite data) with an autoscale pending must keep the target's explicit limits, as Matplotlib's
 # autoscale_view keeps limits set when the shared axis has no data (seen on a head of #16267; master already gives
 # Matplotlib's, guarded here). (3) Codex's HOLD on #19324: Axes already sharing the joiner's other axis, with limits set
-# apart or autoscaling off, get the limits that read's autoscale sets, and the target keeps its view. Each case names
-# its issue. test/mpl-share-join-limits.test.ts compares the output with Matplotlib 3.11.1's.
+# apart or autoscaling off, get the limits that read's autoscale sets, and the target keeps its view; its round 2: a
+# target's read that sets no limits (no finite data, a view set) reads no peer. Each case names its issue.
+# test/mpl-share-join-limits.test.ts compares the output with Matplotlib 3.11.1's.
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -166,3 +167,33 @@ show("hold 2 four, target group", a, b, c, d)
 f, (a, b, c) = plt.subplots(3); c.sharex(a); a.plot([0, 1], [0, 1]); c.set_xlim(3, 12, emit=False); b.sharey(c)
 c.set_xlim(-1, 4); c.autoscale(); a.sharey(b); c.set_ylim(3, 12, emit=False)
 show("hold 1 peer read by the target's autoscale", a, b, c)
+
+# --- Codex HOLD #19324 r2: the target's read sets no limits (no finite data, a view set), so no peer is read
+# Codex HOLD #19324 r2: the example, a peer's axhline and autoscale()
+f, (a, b, c) = plt.subplots(3); c.sharex(a); a.set_xlim(0, 24, auto=True); c.axhline(10); c.autoscale(); b.sharex(a)
+c.sharey(a)
+show("r2 axhline autoscale", a, b, c)
+# Codex HOLD #19324 r2: an empty plot instead of autoscale()
+f, (a, b, c) = plt.subplots(3); c.sharex(a); a.set_xlim(0, 24, auto=True); c.axhline(10); b.plot([], []); b.sharex(a)
+c.sharey(a)
+show("r2 axhline empty plot", a, b, c)
+# Codex HOLD #19324 r2: the same on the other axis, axvline
+f, (a, b, c) = plt.subplots(3); c.sharey(a); a.set_ylim(0, 24, auto=True); c.axvline(10); c.autoscale(); b.sharey(a)
+c.sharex(a)
+show("r2 axvline autoscale", a, b, c)
+# Codex HOLD #19324 r2: the backlog example, later data and a peer's limits set apart
+f, (a, b, c) = plt.subplots(3); c.sharex(b); c.set_xlim(3, 12, emit=False); b.plot([2, 6], [3, 9]); b.sharey(a)
+b.plot([20, 30], [50, 80])
+show("r2 later data, peer apart", c)
+# Codex HOLD #19324 r2: the same, the target read first
+f, (a, b, c) = plt.subplots(3); c.sharex(b); c.set_xlim(3, 12, emit=False); b.plot([2, 6], [3, 9]); b.sharey(a)
+b.plot([20, 30], [50, 80])
+show("r2 later data, peer apart, target first", a, b, c)
+# Codex HOLD #19324 r2: the peer with finite data on the joined axis
+f, (a, b, c) = plt.subplots(3); c.sharex(a); a.set_xlim(0, 24, auto=True); c.axhline(10); c.plot([2, 6], [3, 9])
+b.sharex(a); c.sharey(a)
+show("r2 axhline, peer data", a, b, c)
+# Codex HOLD #19324 r2: the joiner with finite data on the joined axis
+f, (a, b, c) = plt.subplots(3); c.sharex(a); a.set_xlim(0, 24, auto=True); c.axhline(10); b.plot([2, 6], [3, 9])
+b.sharex(a); c.sharey(a)
+show("r2 axhline, joiner data", a, b, c)
