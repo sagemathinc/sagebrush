@@ -656,6 +656,17 @@ invisible(sess_state())`);
   const blockedCaught = await R('tryCatch({suppressWarnings(install.packages("digest", repos="https://blocked.invalid/")); "installed"}, error=function(e) "caught")');
   check(blockedCaught.info?.error === false && blockedCaught.out === '[1] "caught"\n', "R: an inaccessible repository raises a catchable error even with warnings suppressed", blockedCaught);
 
+  // A long session can fill Resource Timing. Give the next XHR no room in
+  // the buffer, even in a fresh worker. Stop below replaces this worker.
+  const full = await R(`invisible(webr::eval_js("performance.setResourceTimingBufferSize(0); true"))
+    readLines("${index}")`);
+  check(full.info?.error === true && full.out === "[err]Error: " + networkMessage(new URL(index).host) + "\n",
+    "R: explain a refusal even with a full resource timing buffer", full);
+  const stale = await R(`tryCatch(readLines("${u}"), error=function(e) NULL)
+    stop("${imitation}", call.=FALSE)`);
+  check(stale.info?.error === true && stale.out === "NULL\n[err]Error: " + imitation + "\n",
+    "R: neither the earlier refusal nor a different URL in this cell matches", stale);
+
   // Ask the sandboxed frame itself. A DNS or CORS failure wouldn't prove the policy refused the fetch.
   const frame = (await send("Target.getTargets")).targetInfos.find(t => t.type === "iframe" && t.url.endsWith("/fallback/"));
   const { sessionId } = await send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
