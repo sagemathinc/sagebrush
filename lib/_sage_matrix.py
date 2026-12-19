@@ -4534,6 +4534,13 @@ def _ff_block_matrix(grid, heights, row_widths, ncols, base):
             if type(b).__name__ == "FFMatrix":
                 # (a block over another field is converted into this one, as Sage converts it)
                 bs.append(b._rows if b._base == base else [[base(x) for x in row] for row in b._rows])
+            elif isinstance(b, Matrix):
+                # (an integer or rational block is converted entry by entry; a denominator
+                # that is not a unit modulo the characteristic is refused, as in Sage)
+                p = int(base.characteristic())
+                if p and any(_math.gcd(int(_F(x).denominator), p) != 1 for row in b._rows for x in row):
+                    raise TypeError("matrix denominator not coprime to modulus")
+                bs.append([[base(x) for x in row] for row in b._rows])
             else:
                 c = base(b)
                 w = row_widths[i][j]
@@ -4722,14 +4729,17 @@ def block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
-    ff = [b for r in grid for b in r if type(b).__name__ == "FFMatrix"]
-    if base is None and ff:
-        # (blocks over a finite or number field: that field, the blocks' one
-        # parent; blocks over two fields have none, as in Sage)
-        base = ff[0]._base
-        other = next((b._base for b in ff if b._base != base), None)
-        if other is not None:
-            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, other))
+    if base is None and any(type(b).__name__ == "FFMatrix" for r in grid for b in r):
+        # (blocks over a finite or number field: the matrix blocks' common parent, found
+        # left to right as Sage's coercion finds it: ZZ goes into every field, QQ into a
+        # field of characteristic 0, two different fields have none)
+        for b in (b for r in grid for b in r if is_m(b)):
+            if base is None or base is sa.ZZ or (base is sa.QQ and type(b).__name__ == "FFMatrix" and not int(b._base.characteristic())):
+                base = b._base
+            elif b._base is sa.ZZ or b._base == base or (b._base is sa.QQ and not int(base.characteristic())):
+                continue
+            else:
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, b._base))
     if base is not None and _field_base(base):
         return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
     if base is None:
