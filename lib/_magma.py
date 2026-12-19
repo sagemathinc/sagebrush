@@ -812,13 +812,25 @@ class MSeq(list):
 def _product_ring(R, S, pos):
     # A common parent is stricter than coercion by value: 1/2 can be
     # reduced mod 7, but Q and GF(7) have no common universe.
-    if R is S or S is _ZZ:
+    if R is S:
         return R
-    if R is _ZZ:
-        return S
     if isinstance(R, _MFinField) and isinstance(S, _MFinField):
         return _cat_field(MSeq([], R), MSeq([], S), pos)
+    d, e = _udesc(R), _udesc(S)
+    if d and e:
+        # In particular a scalar only goes into a square matrix space.
+        if _common(d, e) is not None:
+            return None
+        if d == e:
+            return R
+        for u, v in ((d, e), (e, d)):
+            if u[0] == "Mat" and (v == ("Q",) or v[0] == "Mat"):
+                return _smat.MatrixSpace(_sa.QQ, u[1], u[2])
     for u, v in ((R, S), (S, R)):
+        if v is _ZZ:
+            return u
+        if v is _QQ and isinstance(u, (RealField_, _snf.NumberField_absolute)):
+            return u
         if _udesc(u) == ("QX",) and _udesc(v) in (("Q",), ("ZX",)):
             return u
         if isinstance(u, _MFFPolyRing) and u.F is v:
@@ -851,6 +863,8 @@ class _MPairUniverse:
             if isinstance(v, (MSeq, MRange, MSet, MTuple)):
                 return _NOCOERCE
             y = _ff_into(R, v, budget) if isinstance(R, _MFinField) else _coerce_struct(v, R)
+            if isinstance(y, _smat.Matrix) and y.base_ring() != R.base_ring():
+                y = y.change_ring(R.base_ring())
             if y is None or y is _NOCOERCE:
                 return _NOCOERCE
             out.append(y)
@@ -874,29 +888,25 @@ class _MPairUniverse:
         return _MPairUniverse(tuple(rings))
 
     def cat(self, a, b, pos):
-        # Use both declared products, even for empty operands.
-        other = b if getattr(a, "universe", None) is self else a
-        u = getattr(other, "universe", None)
-        if isinstance(u, _MPairUniverse):
-            target = self.common(u, pos)
-        elif u is not None or isinstance(other, MRange):
-            target = None
-        else:
-            target, _ = _tuple_product(other, self, pos)
-        if target is None:
-            raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+        # Scalar promotion can create a dense matrix for every row.
+        entries = 0
+        for i, R in enumerate(self.rings):
+            if isinstance(R, _smat.MatrixSpace_):
+                made = sum(1 for s in (a, b) for x in s if x is not _UNDEF and _desc(x[i]) != _udesc(R))
+                entries += made * R.nrows() * R.ncols()
+                if entries > _COLLECT_MAX:
+                    raise _collect_refusal()
         budget = [_ffsub.WORK]
 
         def pair(x):
-            y = x if x is _UNDEF else target.coerce(x, budget)
+            y = x if x is _UNDEF else self.coerce(x, budget)
             if y is _NOCOERCE:
                 raise MagmaError("Incompatible sequences", "'cat'", True, pos)
             return y
 
-        def side(s):
-            return list(s) if getattr(s, "universe", None) == target else _collect(pair(x) for x in s)
-
-        return MSeq(side(a) + side(b), target)
+        # Nested assignment can replace a coordinate without changing
+        # the declared product. Check every defined row, even our own.
+        return MSeq(_collect(pair(x) for x in _itertools.chain(a, b)), self)
 
 
 class _MIntFact(MSeq):
@@ -1697,14 +1707,15 @@ def _nested_universe(items, kind):
     return [_usig_into_once(x, g, made, memo) for x in items]
 
 
-def _tuple_product(items, target=None, pos=None):
+def _tuple_product(items, pos=None, cat=False):
     """The common product for tuple rows and whether any need coercion."""
-    mixed = False
+    target, mixed = None, False
     for x in items:
         if x is _UNDEF:
             continue
         if not isinstance(x, MTuple) or not all(
-                _num(v) or _is_ff(v) or isinstance(v, (_MFFPoly, _sp.Polynomial)) for v in x):
+                _num(v) or _is_ff(v) or isinstance(v, (_MFFPoly, _sp.Polynomial)) or
+                cat and isinstance(v, (MReal, _snf.NumberFieldElement, _smat.Matrix)) for v in x):
             return None, False
         row = _MPairUniverse(tuple(Parent(v) for v in x))
         if target is None:
@@ -5748,14 +5759,45 @@ def _admit_field_cat(n, replacing=0):
         _cat_credit = 2 * need, left, n if replacing else 0, None
 
 
+def _cat_product(s, pos):
+    # Indexed assignment and Append can leave the product implicit.
+    # An emptied sequence still has its sample or inferred universe.
+    if isinstance(s, MRange):
+        return _ZZ
+    if s.universe is not None:
+        return s.universe
+    w = _universe(s, fixed=True)
+    if w is None:
+        return None
+    if w[0] == "elt" and isinstance(w[1], MTuple):
+        product, _ = _tuple_product(_itertools.chain([w[1]], s), pos, cat=True)
+        if product is not None:
+            return product
+    return _NOINF
+
+
 def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
-        for s in (a, b):
-            u = getattr(s, "universe", None)
-            if isinstance(u, _MPairUniverse):
-                return u.cat(a, b, pos)
+        left, right = _cat_product(a, pos), _cat_product(b, pos)
+        if isinstance(left, _MPairUniverse) or isinstance(right, _MPairUniverse):
+            if left is None or right is None:
+                target = right if left is None else left
+            elif isinstance(left, _MPairUniverse) and isinstance(right, _MPairUniverse):
+                target = left.common(right, pos)
+                # Some compatible pairs (e.g. real and polynomial) have
+                # no representable product here. Keep ordinary cat for
+                # them, never using value compatibility for finite fields.
+                if target is None and len(left.rings) == len(right.rings) and all(
+                        d and e and _common(d, e) is None
+                        for d, e in zip(map(_udesc, left.rings), map(_udesc, right.rings))):
+                    return MSeq(list(a) + list(b))
+            else:
+                target = None
+            if target is None:
+                raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+            return target.cat(a, b, pos)
         old = len(a) if replacing and isinstance(a, MSeq) else 0
         # S cat:= [F!i] needs no coercions or scan of S: its declared
         # universe is enforced on every write. Keep the operands intact.

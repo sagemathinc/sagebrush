@@ -368,7 +368,18 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across finite field coercions when concatenating root sequences"
  },
- "lib/_magma.py :: _MPairUniverse.cat.pair :: y = x if x is _UNDEF else target.coerce(x, budget) #0": {
+ "lib/_magma.py :: _MPairUniverse.cat :: if entries > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "bounds the total entries in newly promoted matrices before tuple concatenation allocates them"
+ },
+ "lib/_magma.py :: _MPairUniverse.cat.pair :: y = x if x is _UNDEF else self.coerce(x, budget) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product collection"

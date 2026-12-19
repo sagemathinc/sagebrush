@@ -186,6 +186,14 @@ test("tuple concatenation promotes each coordinate separately (Magma 2.18-5)", (
     ["Z := [<1,2>, <F!1, 1/3>]; Z; Universe(Z);", "[ <1, 2>, <1, 1/3> ]\n" + fq],
     ["Parent(T[1][1]) eq F and Parent(T[1][2]) eq Rationals();", "true\n"],
     ["Parent(V[1][1]) eq Rationals() and Parent(V[1][2]) eq Integers();", "true\n"],
+    incompatible("A:=[]; A[1]:=<1,2,3>; Remove(~A,1); A cat [<1,2>];"),
+    incompatible("S:=[1]; Remove(~S,1); S cat [<1,2>];"),
+    ["#([<1,2>] cat [<1.5,3>]);", "2\n"],
+    ["#([<1.5,3>] cat [<1,2>]);", "2\n"],
+    ["K<w> := QuadraticField(5); #([<1,2>] cat [<w,3>]);", "2\n"],
+    ["M := Parent(Matrix(Rationals(),2,2,[1,0,0,1])); #([<1,2>] cat [<M!1,3>]);", "2\n"],
+    ["F:=GF(7); A:=[]; A[1]:=<1,2>; B:=[]; B[1]:=<F!2,1/2>; A cat B;", "[ <1, 2>, <2, 1/2> ]\n"],
+    ["A2:=[<1,F!1>]; A2[1][2]:=9; T:=A2 cat [<2,F!1>]; print T[1][2],Parent(T[1][2]);", "2 Finite field of size 7\n"],
   ]);
 });
 
