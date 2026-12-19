@@ -330,8 +330,11 @@ test("Miller bound uses the engine and respects poly.work", () => {
 });
 
 test("Magma Proof requests must not fall back to the probable-prime result", () => {
+  // (a prime that Pocklington's criterion can't prove: n - 1 = 174 q r with q and r of 101 and 102 bits, so its
+  // proof needs Miller's test under GRH, which this work limit refuses; 2^127 - 1 is proved by Pocklington within it)
   const lim = file("miller.json", '{"poly.work": 1048576}');
-  const r = run(["--limits", lim, "--magma", "-c", "IsPrime(2^127 - 1 : Proof := false); IsPrime(2^127 - 1 : Proof := true);"]);
+  const p = "559214439402128615888602808274787300496943708407782643850777127";
+  const r = run(["--limits", lim, "--magma", "-c", `IsPrime(${p} : Proof := false); IsPrime(${p} : Proof := true);`]);
   assert.match(r.stdout, /^true\n[\s\S]*is_prime: resource limit exceeded \(work/);
 });
 
