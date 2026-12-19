@@ -1,6 +1,6 @@
 // ci: web-sync.2 order=50 chrome solo
 // A kept copy whose read never gives data doesn't hold its request: the service worker gives the read up after
-// READ_STALL_MS (half web/stall-fetch.js's bound) and answers from the network (web/sw.js check(); the grader's
+// READ_STALL_MS (half web/stall-fetch.js's bound) and answers from the network (web/sw.js check(); the test review's
 // plain-worker investigation: VM1, Nov 3, a cache-hit body read that never settled held a Sage run for good).  The
 // test build's hook holds one read on purpose (holdRead: the next cache hit for that URL gets a body that never gives
 // data), with the time scale at 0.1 (the bound 1 s).  The control: the same build with the bound taken out, as a
@@ -82,7 +82,7 @@ try {
     c.port1.onmessage = (e) => resolve(e.data);
     navigator.serviceWorker.controller.postMessage({ offlineTest: ${J(t)} }, [c.port2]);
   })`);
-  // (T565-QUIESCE, grader: the service worker idle: no reservation held or waited for, no check running or queued, no
+  // (T565-QUIESCE, the test review: the service worker idle: no reservation held or waited for, no check running or queued, no
   // key marked, no put in flight (a request's copy is put, then read back, in the background), three polls in a row;
   // every phase starts from here, so what it snapshots or holds is its own)
   // (settled: the background work done, a key's mark aside; idle: settled and no key marked)
@@ -145,12 +145,12 @@ try {
   // (the network's copy, once put, ends the key's mark at once, well inside STALL_SKIP_MS: the kept copy is read again)
   const settled = await settle();
   ok(settled.skipping === 0, "…and once the network's copy is put, the key isn't marked any more: " + counters(settled));
-  // (T565-RELEASE, grader: the stalled read's reservation released, so stalls can't drain the budget into reserve())
+  // (T565-RELEASE, the test review: the stalled read's reservation released, so stalls can't drain the budget into reserve())
   const after = await until(async () => (await hook())?.budgetUsed === fixed.budget, 3000);
   ok(after, `…its reservation released: the budget back to ${fixed.budget} B (now ${(await hook())?.budgetUsed} B)`);
-  // (T565-KEPT, grader: a stalled read isn't a wrong copy: the entry stays)
+  // (T565-KEPT, the test review: a stalled read isn't a wrong copy: the entry stays)
   ok(fixed.deleted === 0 && (await kept(A)), `…and the kept copy is left as it was: not deleted (${fixed.deleted} deletes), still there`);
-  // (T565-SERIAL, grader's advisory: two requests for the held URL at once: the second waits its turn behind the
+  // (T565-SERIAL, the test review's advisory: two requests for the held URL at once: the second waits its turn behind the
   // stalled check, then reads the copy; both answered, the chain of checks empty after)
   at = "two requests at once, the first one's read held";
   await quiesce();
@@ -184,7 +184,7 @@ try {
   await hook({ holdRead: null });
   ok(three?.length === 3 && three.every((x) => x.size === want.size), "the stuck entry: all three answered: " + J(three?.map((x) => [x.size, Math.round(x.ms)])));
   ok(three?.length === 3 && Math.max(...three.map((x) => x.ms)) < 1800, "…each under the clients' bound (2 bounds), none stalling again in turn: " + J(three?.map((x) => Math.round(x.ms))) + `, ${heldNow} read(s) held`);
-  // (T565-SKIP-EXPIRES, grader and @sagebrush: the skip mark runs out. With the network refusing the chunk (the server
+  // (T565-SKIP-EXPIRES, the test review and the coordinator: the skip mark runs out. With the network refusing the chunk (the server
   // answers 503: offline, in effect), a stalled read marks the key; within STALL_SKIP_MS (6 bounds, 6 s here) the kept
   // copy is skipped, so the request gets the network's refusal; after it, the kept copy is served again)
   at = "the mark runs out, the network refusing";
