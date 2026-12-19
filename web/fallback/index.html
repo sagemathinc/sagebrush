@@ -1405,8 +1405,11 @@ def vectorize(signature=None, **kwargs):
                                                    dependencies = NA, ..., type = "binary", mount = FALSE) {
             on.exit(settle())
             force(pkgs)
-            # Even a failure before the first download settles named packages.
-            # Only automatic installs refuse to retry a previous attempt.
+            # The rule: one automatic install attempt per package per session,
+            # and an explicit install.packages() always installs. Every install,
+            # explicit or automatic, successful or not (even one failing before
+            # the first download), counts as that package's attempt. A package
+            # removed after installing is not reinstalled automatically.
             if (is.character(pkgs)) attempted <<- union(attempted, pkgs)
             force(lib)
             force(repos)
