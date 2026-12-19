@@ -104,7 +104,7 @@ for (const [row, over] of cases) {
   ok(r.status === 1 && /OVER LAZY files/.test(r.stdout), "the gate's --check exits 1 and names the row: " + r.status + " " + r.stdout.split("\n")[0]);
   rmSync(d, { recursive: true });
 }
-// the method is bound (daybreak3): the committed ceilings name this runtime; another node, zlib or method fails closed;
+// the method is bound (the hardening review): the committed ceilings name this runtime; another node, zlib or method fails closed;
 // the same input compressed twice must agree
 const refuses = (f, re) => { try { f(); return false; } catch (e) { return re.test(String(e)); } };
 const c = readCeilings(), here = { node: process.version, zlib: process.versions.zlib };
@@ -121,7 +121,7 @@ ok(refuses(() => assertRuntime({ ...c, normalized: undefined }), /unnormalized/)
 ok(c.topology === "inventory-3span" && c.baseTopology === "legacy-2span", "the committed ceilings pin the topologies: head inventory-3span, base legacy-2span");
 for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["baseTopology", undefined], ["baseTopology", "inventory-3span"]]) ok(refuses(() => assertRuntime({ ...c, [k]: v }), /name topologies/), `ceilings with ${k} ${v ?? "absent"} are refused`);
 
-// Rule A (daybreak3): the normalization
+// Rule A (the hardening review): the normalization
 {
   const a = dist({ commit: "aaaaaaa1" }), b = dist({ commit: "bbbbbbb2" });
   const rd = (d) => (n) => readFileSync(join(d, n)), swOf = (d) => readFileSync(join(d, "sw.js"));
@@ -211,7 +211,7 @@ for (const [k, v] of [["topology", undefined], ["topology", "legacy-2span"], ["b
     bad(`a sha256 of 63 hex for ${n}`, (s) => s.replace(new RegExp(`("${q}":\\{"sha256":")[0-9a-f]`), "$1"), /not 64 hex/);
     bad(`a sha256 not ${n}'s`, (s) => s.replace(new RegExp(`("${q}":\\{"sha256":")[0-9a-f]{64}`), "$1" + "f".repeat(64)), /not its dist file's/);
   }
-  // (the topology is pinned per ceiling record, never inferred, daybreak3: inventory-3span needs the inventory's file
+  // (the topology is pinned per ceiling record, never inferred, the hardening review: inventory-3span needs the inventory's file
   // and entry, legacy-2span needs both absent; any mismatch or an unknown topology fails closed)
   {
     const noEntry = (s) => s.replace(/"offline-inventory\.json":\{"sha256":"[0-9a-f]{64}","size":1},/, "");

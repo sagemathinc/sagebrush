@@ -905,13 +905,17 @@ export function createNotebook(root, opts = {}) {
     // (the cell the restart stopped keeps saying so, UI-D1D-1)
     if (cell.stoppedAfter != null) {
       cell.time.textContent = stoppedText(cell.stoppedAfter);
-      cell.time.title = STOPPED_TITLE;
+      cell.time.title = cell.stoppedTitle;
       return;
     }
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
   const freshen = (cell) => { cell.el.classList.remove("stale"); cell.time.title = ""; };
+  function clearTiming(cell) {
+    cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
+    cell.time.textContent = cell.time.title = "";
+  }
   // Remote approval's view of this page (remote-gate.js): each cell's text and
   // its text version (cell.version: a frozen {text}, replaced with the text:
   // setText, the input listener), and the settings as one frozen object,
@@ -1277,7 +1281,9 @@ export function createNotebook(root, opts = {}) {
   async function upstreamFirst(cell, pending, ask = true) {
     const r = kernel?.reactive;
     if (!r || opts.readOnly) return [];
+    const session = r.session;
     const need = await r.plan([cell.id], pending);
+    if (r !== kernel?.reactive || session !== r.session) return null;
     if (!need.length) return need;
     const slow = need.map((id) => r.times.get(id) ?? 0).filter((ms) => ms > UPSTREAM_SLOW_MS);
     if (ask && slow.length && !(await askUpstream(cell, need.length, slow))) return null;
@@ -1343,10 +1349,12 @@ export function createNotebook(root, opts = {}) {
       // shows it queued meanwhile, so it isn't started twice)
       // (and what the actions before it say of the cell meanwhile doesn't clear that: showStatus, until its own action
       // queues it)
-      if (engine().busy && shownActionMode !== null && shownActionMode !== mode) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell); }
+      const scheduler = engine(), session = scheduler.session;
+      if (scheduler.busy && shownActionMode !== null && shownActionMode !== mode) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell); }
+      // Planning itself waits behind earlier actions. A restart while waiting cancels this Run too.
       const pending = [...pendingCells(cell), ...editedCells(cell)];
-      return upstreamFirst(cell, pending, !too).then((need) => need === null ? undefined
-        : engine().run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending })
+      return upstreamFirst(cell, pending, !too).then((need) => need === null || scheduler !== kernel?.reactive || scheduler.session !== session ? undefined
+        : scheduler.run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending })
           .then((report) => {
             // (its own action left it stale (held while it waited): said now)
             if (cell.waitingRun && report?.stale?.includes(cell.id)) { cell.waitingRun = false; showStatus(cell, { state: "stale", why: "ancestor" }); }
@@ -1432,7 +1440,13 @@ export function createNotebook(root, opts = {}) {
     // (the language it runs in, as the page's was when it was sent: an R run's error marks its cell failed (done))
     const runMode = mode;
     const k = runK;
-    const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
+    // The interpreter can restart while the reactive seed is being computed.
+    const scheduler = k.reactive, session = scheduler?.session;
+    const send = viaWave ?? ((c, o, sink) => {
+      if (session !== scheduler?.session) return sink.stopped("");
+      if (runMode === "gnur") o.doc = docAtStart ?? owner;
+      return k.execute(c, o, sink);
+    });
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
     // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
     const counted = cell, input = store?.recorder?.input;
@@ -1537,7 +1551,7 @@ export function createNotebook(root, opts = {}) {
         announce(`Cell ${cell.position ?? index(cell) + 1} ${(isFallback() ? info?.error : failed || info?.error) ? "raised an error" : "finished"}`);
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
-      stopped(message) {
+      stopped(message, title = STOPPED_TITLE) {
         unsent();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
@@ -1550,8 +1564,9 @@ export function createNotebook(root, opts = {}) {
         setPrompt(cell, "[ ]");
         if (ran != null) input?.run(cell, failed);
         cell.stoppedAfter = ran;
+        cell.stoppedTitle = title;
         cell.time.textContent = ran != null ? stoppedText(ran) : "";
-        if (ran != null) cell.time.title = STOPPED_TITLE;
+        if (ran != null) cell.time.title = cell.stoppedTitle;
         if (message) appendText(cell.out, message, true);
         resolve({ ok: false, ms: 0, stopped: true });
       },
@@ -1681,7 +1696,18 @@ export function createNotebook(root, opts = {}) {
           const cell = cellById(id);
           return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
-        forget: (names, _cells, extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, stopped: resolve, skipped: resolve })),
+        forget: (names, ids = [], extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, {
+          start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, skipped: resolve,
+          stopped(message, title) {
+            // A standalone removal has no execCell sink. Its owners may
+            // include cells that have already been deleted.
+            if (title && live() && mode === "gnur") for (const id of ids) {
+              const cell = cellById(id);
+              if (cell) appendText(cell.out, message, true);
+            }
+            resolve();
+          },
+        })),
         // one wave (a remote kernel that sends them: remote-kernel.js executeWave; the gate's host checks it): each
         // entry that runs gets its cell's sink (execCell, its output cleared only when it starts); the others are
         // placeholders.  null if a cell to run is gone (nothing was sent): the scheduler runs cell by cell.
@@ -1788,7 +1814,7 @@ export function createNotebook(root, opts = {}) {
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
         cell.time.textContent = stoppedText(cell.stoppedAfter);
-        cell.time.title = STOPPED_TITLE;
+        cell.time.title = cell.stoppedTitle;
       }
       // (one not run after a failed R cell above it, as Run all stops at a cell that fails: its count kept, with its outputs)
       if (cell.classicPrompt === "[*]") setPrompt(cell, st.why === "raised" ? cell.nBefore ?? "[ ]" : "[ ]");
@@ -1923,7 +1949,7 @@ export function createNotebook(root, opts = {}) {
   }
   const interrupt = () => kernel?.interrupt(STOP_MESSAGE);
   function clearOutputs() {
-    for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; c.time.textContent = ""; setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
+    for (const c of cells()) if (c.type === "code") { forgetInteracts(c.out); c.out.textContent = ""; clearTiming(c); setPrompt(c, "[ ]"); freshen(c); markEdited(c); }
   }
 
   function autosize(ta) {
@@ -2039,6 +2065,16 @@ export function createNotebook(root, opts = {}) {
     // (a fallback runtime completes the names the cell itself sees: its own private names, _ and the rest as its run
     // would set them)
     const question = isFallback() ? { complete: before, cell: cell.id, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}) } : { complete: before };
+    if (mode === "gnur") {
+      const k = kernel, doc = meta.id ?? shown, id = cell.id;
+      question.doc = doc;
+      question.onFatal = (message) => {
+        const live = kernel === k && (meta.id ?? shown) === doc && language === mode ? cellById(id) : null;
+        if (live?.type !== "code") return;
+        clearTiming(live);
+        appendText(live.out, message, true);
+      };
+    }
     try { m = await kernel.ask(question, mode, {}); } catch { /* unavailable */ }
     clearTimeout(waiting);
     // (a later Tab's question is its own: this older answer leaves that one's note alone)
@@ -3733,9 +3769,11 @@ export function createNotebook(root, opts = {}) {
       // (how its last run ended, from the scheduler: raised, interrupted, waiting)
       // (without a scheduler (R, the reactive notebook off, no kernel): the interpreter's record, the cells whose output
       // it computed, and how the cell's last run in it ended; not the prompt, which a loaded output's count also fills)
-      const ran = !r && !!kernel?.ran?.has(c.id);
+      const ran = !!kernel?.ran?.has(c.id);
       const end = r ? r.outcome.get(c.id) : ran ? kernel.ended?.get(c.id) : undefined;
-      const unrun = r ? r.submitted(c.id) === undefined : !ran;
+      // Registration alone cannot certify a run. A loaded cell may also
+      // have run on this interpreter before reactivity was enabled.
+      const unrun = r ? r.submitted(c.id) === undefined || (!end && !ran) : !ran;
       // (an R cell whose run raised (setFailed) is marked as an error is, but its state is a raised run's, as Python's)
       const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? (c.metadata?.sagebrush?.failed === true ? "failed" : "error") : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : unrun ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);

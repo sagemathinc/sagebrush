@@ -13,6 +13,7 @@ directories below (and from blob: URLs this page makes of bytes it has checked),
 and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
 Unlike stock R, library(), require(), pkg::name and pkg:::name first install missing packages listed there, with a
 "Downloading webR package: <name>" message per download. They share one attempt per package until Restart.
+Namespace operators in notebook expressions include arguments forced by package code. Package lookups stay stock.
 Explicit library paths, probes (requireNamespace, loadNamespace), absent packages and offline sessions keep R's usual behavior.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
@@ -38,6 +39,7 @@ for this install and its dependencies. Only then does it forward PyPI downloads,
 out: {t: "complete", id, prefix?, matches?, common?} (no matches: unavailable; common: of every match, before the 500 cut) | {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
      | {t: "done", id, ms, error, shown, interrupted, changes?: [[relative name, Uint8Array]]} | {t: "failed", text}
      | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
+     | {t: "fatal", id, text} (GNU R only: a WebAssembly trap during run id (null: outside a run); nothing more runs here)
 -->
 <script>
 (() => {
@@ -1233,7 +1235,7 @@ def vectorize(signature=None, **kwargs):
     if (tail === null) return null; // (the token isn't an argument's start: x + tok)
     return { fn, lead: [...args.map((a) => (arg.test(a) ? `${arg.exec(a)[1]} = NULL` : "NULL")), ""].join(", ") + tail };
   }
-  async function completeR(R, line) {
+  async function completeR(R, line, fatal) {
     const token = line.split(/[^\p{ID_Continue}.$:]/u).at(-1);
     const name = /^(?:[\p{ID_Continue}.]+::)?[\p{ID_Continue}.]*$/u;
     const [root, ...fields] = token.split("$");
@@ -1241,11 +1243,14 @@ def vectorize(signature=None, **kwargs):
     const call = enclosingCall(line.slice(0, line.length - token.length));
     const fn = call && name.test(call.fn) ? call.fn : "";
     const shelter = await new R.Shelter();
-    let going = true, interrupted = false, timer;
+    let going = true, interrupted = false, broken = null, timer;
     const poke = () => {
       if (!going) return;
       interrupted = true;
-      try { R.interrupt(); } catch { /* (no interrupt on this channel) */ }
+      try { R.interrupt(); } catch (e) {
+        if (trapped(e)) { broken = e; return fatal(null, e); }
+        // (no interrupt on this channel)
+      }
       timer = setTimeout(poke, 250);
     };
     try {
@@ -1291,18 +1296,32 @@ def vectorize(signature=None, **kwargs):
         going = false;
         clearTimeout(timer);
       }
+      if (broken) throw broken;
       const out = await result.toArray();
       if (out.length < 2) throw new Error("unavailable");
       const [prefix, common, ...matches] = out;
       return [prefix, matches, common];
+    } catch (e) {
+      // Never re-enter a trapped session, even for cleanup. A failing purge
+      // would also replace the original exception on the way out.
+      if (trapped(e)) broken = e;
+      throw e;
     } finally {
       // (an interrupt sent as the completion ended is still pending in webR: taken here, inside a handler, never by
       //  the next run)
       //  (in an environment of its own, its parent base's: nothing assigned in the person's session, not even a loop counter)
-      if (interrupted) await R.evalRVoid("base::local(base::tryCatch({ for (k in 1:20000) NULL; NULL }, interrupt = function(e) NULL), envir = base::new.env(parent = base::baseenv()))").catch(() => {});
-      await shelter.purge();
+      if (!broken && interrupted) await R.evalRVoid("base::local(base::tryCatch({ for (k in 1:20000) NULL; NULL }, interrupt = function(e) NULL), envir = base::new.env(parent = base::baseenv()))").catch((e) => { if (trapped(e)) throw e; });
+      if (!broken) await shelter.purge();
     }
   }
+
+  // A WebAssembly trap ("memory access out of bounds", "unreachable") in R's own or a package's compiled code ends
+  // webR's evaluation without unwinding R. webR 0.6.1 rejects the call with an error keeping WebAssembly's
+  // RuntimeError name, then goes on answering on a corrupt session: evaluation depth leaks with each trap, and after
+  // about ten every call fails with "evaluation nested too deeply" (#18826, checked Dec 18 2026). R's own errors
+  // never have this name (webR gives them its own class, whatever an R condition's class or message), so only a trap
+  // ends the session: said once, and nothing more evaluated in it.
+  const trapped = (e) => e?.name === "RuntimeError";
 
   // The worker's Resource Timing buffer fills in long sessions. An observer
   // still gets new requests. Keep only this run's failed XHRs, without clearing
@@ -1353,12 +1372,17 @@ def vectorize(signature=None, **kwargs):
         { env: { condition, script } });
       if (observed === "true")
         return `Error: network access to other sites is off in the browser fallback (${url.host}); run in desktop R or upload the file`;
-    } catch { /* keep the original error */ }
+    } catch (e) { if (trapped(e)) throw e; /* keep the original error */ }
     return text;
   }
 
   function webr(port, say, t0) {
-    let R = null, through = 0, current = null;
+    let R = null, prepareLookup, resumeLookup = false, through = 0, current = null, dead = null;
+    const fatal = (id, e) => {
+      if (dead !== null) return;
+      dead = String(e?.message ?? e);
+      port.postMessage({ t: "fatal", id, text: dead });
+    };
     let chain = (async () => {
       const { WebR, ChannelType } = await load(PIN.webr, say);
       say("starting R (GNU R)");
@@ -1370,7 +1394,7 @@ def vectorize(signature=None, **kwargs):
       // webR 0.6.1 resolves binary dependencies itself and signals a
       // missing package or inaccessible repository with a warning. Fail inside R, even under
       // suppressWarnings() or an indirect call, so tryCatch and Run all see the same failure.
-      await R.evalRVoid(`
+      prepareLookup = await R.evalR(`
         local({
           repo <- "https://repo.r-wasm.org/"
           options(repos = c(CRAN = repo), webr_pkg_repos = repo)
@@ -1378,6 +1402,7 @@ def vectorize(signature=None, **kwargs):
           # .libPaths() can put it in the notebook, where a mount prevents the next reset.
           install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA,
                                        ..., type = "binary", mount = FALSE) {
+            on.exit(settle())
             force(pkgs)
             force(lib)
             force(repos)
@@ -1391,7 +1416,6 @@ def vectorize(signature=None, **kwargs):
             }
             invisible(result)
           }
-          environment(install.packages) <- baseenv()
           # The binary index for this R version. Remember an offline result too, until Restart.
           index <- NULL
           needs.install <- function(pkg) {
@@ -1407,7 +1431,7 @@ def vectorize(signature=None, **kwargs):
               index <<- tryCatch(utils::available.packages(contriburl = url),
                                  warning = function(w) FALSE, error = function(e) FALSE)
             }
-            if (!is.matrix(index) || !pkg %in% rownames(index)) return()
+            if (!is.matrix(index) || !pkg %in% rownames(index)) return(settle())
             attempted <<- c(attempted, pkg)
             # webR signals each download before fetching, dependencies included.
             # A failed dependency must not be fetched again under another root.
@@ -1539,20 +1563,88 @@ def vectorize(signature=None, **kwargs):
           # Keep the primitive operators on the hot path. In webR 0.6.1 a cold
           # :: or ::: lookup asks for loadNamespace(x) in a self-parented
           # frame. An explicit call (even loadNamespace(x)) has a caller.
-          lookup <- function() {
+          lookup <- function(pkg, notebook) {
+            if (is.symbol(pkg)) pkg <- as.character(pkg)
+            if (needs.install(pkg) && tryCatch(notebook, error = function(e) FALSE))
+              auto.install(pkg)
+          }
+          trace.lookup <- function() {
             k <- sys.parent()
             call <- sys.call(k)
             if (sys.parents()[k] != k || length(call) != 2L ||
                 !identical(call[[1L]], quote(loadNamespace)) || !identical(call[[2L]], quote(x))) return()
-            pkg <- parent.frame()$package
-            if (is.symbol(pkg)) pkg <- as.character(pkg)
-            if (needs.install(pkg) && tryCatch(notebook.lookup(k), error = function(e) FALSE))
-              auto.install(pkg)
+            lookup(parent.frame()$package, notebook.lookup(k))
           }
           suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
-                                 tracer = as.call(list(lookup))))
-          attach(list(install.packages = install.packages, library = wrap(base::library),
-                      require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
+                                 tracer = as.call(list(trace.lookup))))
+          loaders <- attach(list(install.packages = install.packages, library = wrap(base::library),
+                                 require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
+
+          # A package forcing a promise and the same package ignoring it and
+          # doing its own lookup can have identical stacks. Let lexical lookup
+          # distinguish them. Pass the actual caller's scope to the same
+          # lookup check as the trace, before Tailcall drops this frame.
+          forward <- function(name) {
+            op <- get(name)
+            function(...) {
+              args <- as.list(sys.call())[-1L]
+              if (length(args) == 2L) {
+                lookup(args[[1L]], identical(topenv(parent.frame()), globalenv()))
+                # Pass literal arguments without leaving a wrapper or eval
+                # frame on the namespace error stack.
+                invoke <- as.call(c(list(Tailcall, op), args))
+              } else {
+                # Arity errors record the call itself. Resolve the operator
+                # by name in base so conditionCall keeps its symbol.
+                invoke <- as.call(c(list(as.name(name)), args))
+              }
+              Tailcall(as.function(list(invoke), baseenv()))
+            }
+          }
+          operators <- list("::" = forward("::"), ":::" = forward(":::"))
+          # Keep loaded namespaces on the primitive fast path. Remember cold
+          # references across cells (a closure or promise may run later).
+          # Parse only to decide when to expose the bindings. No expression
+          # is evaluated here. Only a notebook lookup can authorize a download.
+          pending <- character()
+          refresh <- function(pkgs = character()) {
+            cold <- setdiff(union(pending, pkgs), c(loadedNamespaces(), attempted))
+            if (isFALSE(index)) cold <- character()
+            if (is.matrix(index)) cold <- intersect(cold, rownames(index))
+            remaining <- cold[vapply(cold, needs.install, logical(1))]
+            # An unused reference must not slow later cells that only
+            # name installed packages. Resume for a deferred call like f().
+            pause <- length(remaining) && length(pkgs) && !any(pkgs %in% remaining)
+            if (length(remaining) && !pause) list2env(operators, loaders)
+            else if (exists("::", loaders, inherits = FALSE))
+              rm(list = names(operators), envir = loaders)
+            pending <<- remaining
+            pause
+          }
+          # An explicit install or another loader can settle a deferred
+          # reference too. Never replace an install error during cleanup.
+          settle <- function() {
+            if (length(pending)) tryCatch(refresh(), error = function(e) NULL)
+          }
+          references <- function(code) {
+            # Only this parse needs tokens. The notebook's own parse will
+            # report any warnings with the person's options in effect.
+            old <- options(keep.parse.data = TRUE)
+            on.exit(options(old))
+            data <- utils::getParseData(parse(text = code, keep.source = TRUE))
+            terminal <- data$terminal & data$token != "COMMENT"
+            ops <- which(data$token[terminal] %in% c("NS_GET", "NS_GET_INT"))
+            tokens <- unique(data$text[terminal][ops - 1L])
+            vapply(tokens, function(token) as.character(parse(text = token)[[1L]]), "")
+          }
+          function(code, resume) {
+            # Parse before changing bindings, even when resuming a deferred
+            # call. A syntax error must leave the previous state intact.
+            tryCatch({
+              pkgs <- suppressWarnings(references(code))
+              refresh(pkgs)
+            }, error = function(e) resume)
+          }
         }, envir = new.env(parent = baseenv()))
       `);
       // An implicit graphics device must not open Rplots.pdf in the notebook.
@@ -1560,7 +1652,7 @@ def vectorize(signature=None, **kwargs):
       await R.evalRVoid("base::options(device = function(...) grDevices::pdf(file = NULL, ...))");
       port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
     })();
-    chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    chain.catch((err) => trapped(err) ? fatal(null, err) : port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
     const rFiles = {
       reset: () => R.evalRVoid(`base::local({
         setwd("/")
@@ -1585,11 +1677,15 @@ def vectorize(signature=None, **kwargs):
             as.vector(rbind(n, ifelse(info$isdir, "dir", "file"), as.character(info$size)))
           }
         }, envir = base::list2env(base::list(dir = dir), parent = base::baseenv()))`, { env: { dir: p } });
+        let broken = false;
         try {
           const rows = await result.toArray(), entries = [];
           for (let i = 0; i < rows.length; i += 3) entries.push([rows[i], rows[i + 1], Number(rows[i + 2])]);
           return entries;
-        } finally { await R.destroy(result); }
+        } catch (e) {
+          broken = trapped(e);
+          throw e;
+        } finally { if (!broken) await R.destroy(result); }
       },
     };
     async function run(id, code, seed) {
@@ -1600,6 +1696,8 @@ def vectorize(signature=None, **kwargs):
       try {
         // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
         if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
+        if (code.includes("::") || resumeLookup)
+          resumeLookup = await R.evalRBoolean("prepare(code, resume)", { env: { prepare: prepareLookup, code, resume: resumeLookup } });
         const since = performance.timeOrigin + performance.now();
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {
@@ -1618,28 +1716,31 @@ def vectorize(signature=None, **kwargs):
           port.postMessage({ t: "display", id, bundle: { "image/png": b64(await blob.arrayBuffer()) } });
         }
       } catch (e) {
+        if (trapped(e)) { fatal(id, e); throw e; }
         // (an error thrown out of the run, as webR says it: "Error in `f(1)`: ..."; its own top-level call not named)
         let m = String(e?.message ?? e).replace(/^Error in `eval\(ei, envir\)`: /, "Error: ");
         if (!/^Error\b/.test(m)) m = "Error: " + m;
         port.postMessage({ t: "out", id, text: m.endsWith("\n") ? m : m + "\n", err: true });
         error = true;
       } finally {
-        await shelter.purge();
+        if (dead === null) await shelter.purge();
       }
       return { error, interrupted: false };
     }
     return {
       send(msg) {
         chain = chain.then(async () => {
+          // (after a trap: nothing more runs on this session; the kernel restarts it)
+          if (dead !== null) return;
           if (msg.op === "complete") {
             const reply = { t: "complete", id: msg.id };
-            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line); } catch { /* unavailable */ }
-            port.postMessage(reply);
+            try { [reply.prefix, reply.matches, reply.common] = await completeR(R, msg.line, fatal); } catch (e) { if (trapped(e)) return fatal(null, e); /* unavailable */ }
+            if (dead === null) port.postMessage(reply);
             return;
           }
           if (msg.op === "forget") {
             const names = msg.names.map((n) => JSON.stringify(n)).join(",");
-            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch { /* (nothing to remove) */ }
+            try { await R.evalRVoid(`base::rm(list = base::intersect(base::c(${names}), base::ls(base::globalenv())), envir = base::globalenv())`); } catch (e) { if (trapped(e)) return fatal(msg.id, e); /* (nothing to remove) */ }
             port.postMessage({ t: "done", id: msg.id, ms: 0 });
             return;
           }
@@ -1652,11 +1753,12 @@ def vectorize(signature=None, **kwargs):
             if (!msg.snapshot) await R.evalRVoid(R_WATCH_REQUESTS);
             end = await withFiles(msg.snapshot, rFiles, () => run(msg.id, msg.code, msg.seed));
           }
-          catch (e) { port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
+          catch (e) { if (trapped(e)) fatal(msg.id, e); else port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
           finally { current = null; }
+          if (dead !== null) return;
           port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false, changes: end.changes });
         });
-        chain.catch(() => {});
+        chain.catch((e) => { if (trapped(e)) fatal(msg.op === "complete" ? null : msg.id, e); });
       },
       interrupt(upTo) {
         through = Math.max(through, upTo);

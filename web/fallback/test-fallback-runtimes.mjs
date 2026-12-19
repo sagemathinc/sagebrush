@@ -8,7 +8,7 @@
 //    variable kept, the queued run skipped; a run that can't be interrupted (time.sleep) restarted.
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
 //    it; a base plot as PNG; add-on packages and the repository policy; Stop restarts R (webR 0.6.1 can't evaluate
-//    again after its interrupt).
+//    again after its interrupt); a WebAssembly trap restarts R, said in its cell, never an R error with its text.
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
 // Append --r-notebook lesson.ipynb to run only that notebook and print one JSON result.
 // Set NO_JSPI=1 to exercise browsers without WebAssembly stack switching.
@@ -30,17 +30,51 @@ const check = (ok, what, detail) => { checks++; console.log((ok ? "ok   " : "FAI
 async function run() {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
+  cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
   cpSync(join(dist, "_headers"), join(site, "_headers"));
+  const { scriptHashes } = await import("../csp.ts");
   if (process.env.NO_JSPI) {
     // Hide the browser API before Pyodide starts, updating only the inline
     // script hash in this temporary site's policy.
-    const { scriptHashes } = await import("../csp.ts");
     const file = join(site, "fallback", "index.html"), headers = join(site, "_headers");
     const src = readFileSync(file, "utf8");
     const patched = src.replace("function pyWorker(PIN, PY_HELPER, withFiles) {", "$& delete WebAssembly.Suspending; delete WebAssembly.promising;");
     writeFileSync(file, patched);
     writeFileSync(headers, readFileSync(headers, "utf8").replace(scriptHashes(src)[0], scriptHashes(patched)[0]));
   }
+  // A second copy only in this temporary site. Faults are injected at our
+  // frame's calls into webR, never in the built page or the notebook protocol.
+  const original = readFileSync(join(site, "fallback/index.html"), "utf8");
+  const faults = original
+    .replace("let started = false;", `let started = false, fault = location.hash ? { where: "startup", trap: location.hash === "#trap" } : null;
+      function inject(where, call) {
+        return (...args) => {
+          if (fault?.where !== where) return call(...args);
+          const { trap, gate } = fault;
+          fault = where === "complete" ? { where: "purge" } : where === "list" ? { where: "destroy" } : null;
+          const e = Object.assign(new Error("injected " + where), { name: trap ? "RuntimeError" : "Error" });
+          if (where === "interrupt") throw e;
+          if (gate) return new Promise((_, reject) => { gate.onmessage = () => reject(e); });
+          return Promise.reject(e);
+        };
+      }`)
+    .replace('if (msg.op === "files")', 'if (msg.op === "inject") { fault = msg; return; } $&')
+    .replace("await R.init();", 'await inject("startup", R.init.bind(R))();')
+    .replace("timer = setTimeout(poke, 1000);", 'if (fault?.where === "interrupt") queueMicrotask(poke); else if (fault?.where === "late") interrupted = true; else $&')
+    .replace("R.interrupt();", 'inject("interrupt", R.interrupt.bind(R))();')
+    .replace('R.evalRVoid("base::local(base::tryCatch', 'inject("late", R.evalRVoid.bind(R))("base::local(base::tryCatch')
+    .replace("shelter.evalR(", 'inject("complete", shelter.evalR.bind(shelter))(')
+    .replace("shelter.purge()", 'inject("purge", shelter.purge.bind(shelter))()')
+    .replace("R.evalRVoid(`base::rm", 'inject("forget", R.evalRVoid.bind(R))(`base::rm')
+    .replace("const observed = await R.evalRString(", 'const observed = await inject("network", R.evalRString.bind(R))(')
+    .replace("R.evalRVoid(R_WATCH_REQUESTS)", 'inject("watch", R.evalRVoid.bind(R))(R_WATCH_REQUESTS)')
+    .replace("const rows = await result.toArray()", 'const rows = await inject("list", result.toArray.bind(result))()')
+    .replace("R.destroy(result)", 'inject("destroy", R.destroy.bind(R))(result)')
+    .replace("c.convertToBlob(", 'inject("display", c.convertToBlob.bind(c))(');
+  writeFileSync(join(site, "fallback/faults.html"), faults);
+  const policy = join(site, "_headers");
+  writeFileSync(policy, readFileSync(policy, "utf8").replace(scriptHashes(original)[0], "$& " + scriptHashes(faults)[0]));
+
   writeFileSync(join(site, "entry.js"), [
     `export { routeNotebookKernel } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
     `export { fallbackFiles } from ${J(join(web, "notebook/fallback-files.js"))};`,
@@ -53,6 +87,7 @@ async function run() {
   if (!built.success) throw new Error(String(built.logs));
   writeFileSync(join(site, "harness.js"), `
 import { routeNotebookKernel, fallbackFiles, Workspace, FakeFileSync, createNotebook, FallbackKernel } from "/kernel.js";
+window.FallbackKernel = FallbackKernel;
 window.store = await Workspace.open();
 const book = "/lesson/book.ipynb";
 const owner = (await store.stat(book) ?? await store.create(book)).ref;
@@ -97,6 +132,112 @@ window.prepare = (mode, text) => {
   editor.focus();
   editor.setSelectionRange(text.length, text.length);
   window.answered = Promise.resolve();
+};
+// Hold Tab in the test frame until the notebook has queued its runs or replaced its cells.
+window.completionTrap = async (kind) => {
+  window.K = new FallbackKernel({ src: "/fallback/faults.html" });
+  const insert = kind === "insert";
+  const reactive = kind === "reactive" || insert;
+  const analyzer = { analyze: async () => ({ defs: [], refs: [], deleted: [], opaque: true }) };
+  const setup = "options(tax = 0.1)";
+  const analyzing = Promise.withResolvers(), restarted = Promise.withResolvers();
+  const worker = insert && new Worker("/sagebrush-analyze.js");
+  if (insert) {
+    // Run the built analyzer, holding only the new cell's answer until the restart.
+    const ask = (msg) => new Promise((resolve, reject) => {
+      worker.onmessage = e => resolve(e.data);
+      worker.onerror = reject;
+      worker.postMessage(msg);
+    });
+    analyzer.analyze = async (code, mode) => {
+      const answer = ask({ code, mode });
+      if (code === setup) { analyzing.resolve(); await restarted.promise; }
+      return answer;
+    };
+    analyzer.rename = async rename => (await ask({ rename })).sources;
+  }
+  const root = document.body.appendChild(document.createElement("div"));
+  const book = createNotebook(root, { kernel: K, reactive, analyzer });
+  const doc = { id: "original", mode: "gnur", cells: [
+    { id: "first", code: "later <- 91L; print(later)" }, { id: "second", code: "print(123)" }, { id: "asking", code: "obj$field" },
+  ] };
+  if (insert) {
+    doc.cells[0].code = 'print(100 * (1 + getOption("tax", 0)))';
+    doc.cells[2].code = "pi";
+  }
+  book.load(doc);
+  const [first, second, asking] = book.cells();
+  const warm = () => exec("gnur", "beforeTrap <- 1L");
+  await warm();
+  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  const untilBusy = async () => {
+    for (let i = 0; i < 200 && !K.busy(); i++) await sleep(10);
+    if (!K.busy()) throw new Error("run did not reach R");
+  };
+  const result = { restarts: 0 };
+  if (kind === "stop") {
+    book.setInput(asking, "Sys.sleep(10)");
+    const run = book.run(asking);
+    await untilBusy();
+    await sleep(100);
+    book.interrupt();
+    await run;
+    result.stopped = asking.time.textContent;
+    book.clearOutputs();
+    result.cleared = asking.stoppedAfter == null && !asking.time.textContent && !asking.time.title;
+    book.setInput(asking, "obj$field");
+    await warm();
+  }
+  if (insert) {
+    await book.runAll();
+    book.addCell(setup, { first: true }, false, "code", "setup");
+  }
+  const off = K.on("restart", () => { result.restarts++; restarted.resolve(); });
+  const { port1, port2 } = new MessageChannel();
+  K.frames.get("webr").port.postMessage({ op: "inject", where: "complete", trap: true, gate: port2 }, [port2]);
+  const ta = asking.ta;
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  const pending = [answered];
+  if (insert) {
+    pending.push(book.runAll());
+    await analyzing.promise;
+  } else if (kind === "other") {
+    book.load({ ...doc, id: "other" });
+    pending.push(book.run(book.cells()[2]));
+    await untilBusy();
+  } else if (reactive) {
+    pending.push(book.run(second));
+    await untilBusy();
+    pending.push(book.run(first));
+  } else if (kind === "reopen") {
+    book.load({ ...doc, id: "other" });
+    book.load(doc);
+  } else if (kind === "same") {
+    pending.push(book.run(asking));
+    await untilBusy();
+  }
+  port1.postMessage("release");
+  const [, report] = await Promise.all(pending);
+  if (insert) {
+    result.cancelled = report.ran;
+    result.state = book.graph()[0].state;
+    const stale = () => book.reactive.staleSummary().cells;
+    result.ran = (await book.runCells(stale(), { budget: Infinity })).ran;
+    result.left = stale();
+    worker.terminate();
+  }
+  result.out = book.cells().map(c => c.out.textContent);
+  result.time = [asking.time.textContent, asking.time.title];
+  if (kind === "reactive") {
+    result.fresh = (await exec("gnur", 'exists("later")')).out;
+    result.old = (await exec("gnur", 'exists("beforeTrap")')).out;
+  }
+  off();
+  K.restart();
+  root.remove();
+  return result;
 };
 window.ready = true;
 `);
@@ -155,6 +296,77 @@ window.ready = true;
     const actual = await ev("answered.then(() => editor.value)");
     check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
   };
+
+  const reason = "R (webR) stopped with an error: injected complete. The R session was restarted; run the cells again.\n";
+  const queueMessage = "Stopped: the runtime restarted after an error in an earlier cell";
+  for (const kind of ["reactive", "stop", "reopen", "same", "insert", "other"]) {
+    const r = await ev(`completionTrap(${J(kind)})`);
+    const ok = r.restarts === 1 && r.out[2] === reason;
+    if (kind === "reactive") check(ok && r.out.slice(0, 2).every(s => !s || s === queueMessage) && r.fresh === "[1] FALSE\n" && r.old === "[1] FALSE\n",
+      "R: a completion trap stops both reactive actions and keeps its explanation", r);
+    if (kind === "stop") check(ok && r.stopped.startsWith("stopped after ") && r.cleared && !r.time.some(Boolean),
+      "R: clear outputs and a completion trap leave no previous Stop timing or tooltip", r);
+    if (kind === "insert") check(r.restarts === 1 && !r.cancelled.length && r.state === "stale" &&
+      r.ran[0] === "setup" && r.ran.includes("first") && r.out[1] === "[1] 110\n" && !r.left.length,
+      "R: Run stale executes setup inserted during a completion restart before computing tax", r);
+    if (kind === "other") check(r.restarts === 1 && r.out[2] === queueMessage,
+      "R: a queued run with the same cell id in another document gets only its cancellation", r);
+    if (kind === "reopen") check(ok, "R: a completion trap reaches the reopened cell by id", r);
+    if (kind === "same") check(ok && !r.time.some(Boolean), "R: running the asking cell during completion gives only the trap reason", r);
+  }
+
+  // One fault at a time, alternating ordinary rejections with traps. The
+  // completion and directory-list probes arm a second, ordinary cleanup failure.
+  await ev(`window.K = new FallbackKernel({ src: "/fallback/faults.html" });
+    window.restarts = 0; K.on("restart", () => restarts++); 0`);
+  const diagnostic = `Error: URL ${await ev("location.origin")}/PACKAGES.rds: Download failed. See the Javascript console for further information`;
+  for (const [where, code, expected] of [
+    ["interrupt"], ["late"], ["complete"], ["purge"], ["forget", ""], ["forget", "kept"],
+    ["network", `stop(${J(diagnostic.slice(7))})`, diagnostic],
+    ["watch", "kept", "injected watch"], ["list", "invisible(NULL)", "injected destroy"],
+    ["display", "plot(1)", "Error: injected display"],
+  ]) {
+    for (const trap of [false, true]) {
+      const setup = await R("kept <- 17L");
+      const [first, next, after, count, note] = await ev(`(async () => {
+        const n = restarts;
+        let note = "";
+        K.files = ${where === "list"} ? async () => ({ message: { dirs: [], files: [], budget: 0, count: 0 }, save() {} }) : null;
+        K.frames.get("webr").port.postMessage({ op: "inject", where: ${J(where)}, trap: ${trap} });
+        const a = ${code === undefined ? 'K.ask({ complete: "kep", onFatal(m) { note = m; } }, "gnur", {})'
+          : `exec("gnur", ${J(code)}, ${where === "forget" ? '{ forget: ["kept"] }' : '{}'})`};
+        const b = exec("gnur", "kept");
+        const pair = await Promise.all([a, b]);
+        K.files = null;
+        return [...pair, await exec("gnur", 'exists("kept")'), restarts - n, note];
+      })()`);
+      const ok = code === undefined ? where === "late" || where === "interrupt" ? first.matches?.includes("kept") : J(first) === "{}"
+        : where === "forget" ? first.info?.error === false && first.out === (code ? "[1] 17\n" : "")
+        : first.info?.error === true && first.out === "[err]" + expected + "\n";
+      const reason = `R (webR) stopped with an error: injected ${where}. The R session was restarted; run the cells again.\n`;
+      check(setup.info?.error === false && after.info?.error === false && (trap
+        ? (code === undefined ? note : first.stopped) === reason && count === 1 && next.stopped === queueMessage && next.out === "" && after.out === "[1] FALSE\n"
+        : ok && !note && count === 0 && next.out === "[1] 17\n" && after.out === "[1] TRUE\n"),
+        `R: ${where}${code === "" ? " only" : ""} ${trap ? "trap restarts once, stops the queue and clears variables" : "ordinary rejection keeps the session"}`,
+        [setup, first, next, after, count, note]);
+    }
+  }
+  for (const trap of [false, true]) {
+    const [first, next, count, after] = await ev(`(async () => {
+      K.restart();
+      window.K = new FallbackKernel({ src: "/fallback/faults.html#${trap ? "trap" : "ordinary"}" });
+      let count = 0;
+      K.on("restart", () => count++);
+      const pair = await Promise.all([exec("gnur", "kept <- 1L"), exec("gnur", "kept")]);
+      K.connect = new FallbackKernel().connect;
+      return [...pair, count, await exec("gnur", 'exists("kept")')];
+    })()`);
+    check(trap ? first.stopped === "R (webR) stopped with an error: injected startup. The R session was restarted; run the cells again.\n" &&
+      next.stopped === queueMessage && count === 1 && after.out === "[1] FALSE\n"
+      : count === 0 && [first, next, after].every(r => r.info?.error && r.out.includes("couldn't start: injected startup")),
+      "R: " + (trap ? "startup trap restarts for the first waiting cell" : "ordinary startup failure stays failed"), [first, next, count, after]);
+  }
+  await ev("K.restart(); select(false)");
 
   // ---- Python (CPython)
   if (process.env.NO_JSPI) {
@@ -687,6 +899,26 @@ invisible(sess_state())`);
   const ry = await R("y * 2");
   check(typeof ri.stopped === "string" && /object 'y' not found/.test(ry.out), "R: Stop restarts R (webR 0.6.1 can't evaluate again after an interrupt), the runtime fresh", [ri, ry]);
   check(!(await ev("listing()")).includes("/lesson/Rplots.pdf"), "displaying a plot does not create a project PDF");
+  // (#18826: a WebAssembly trap in a package's compiled code, which webR 0.6.1 can't go on from: there xml2's parser,
+  //  once systemfonts' namespace is loaded, traps with "memory access out of bounds" within a thousand parses)
+  await ev("window.restarts = 0; K.on('restart', () => restarts++); 0");
+  const depth = "f18826 <- function() sys.nframe(); f18826()";
+  const trapSetup = await R('install.packages(c("xml2", "systemfonts")); kept18826 <- 1L'), depthBefore = await R(depth);
+  const [trap, behind] = await ev(`Promise.race([Promise.all([exec("gnur", ${J('loadNamespace("systemfonts"); for (i in 1:1000) d <- xml2::read_xml("<a>b</a>"); "survived"')}), exec("gnur", "kept18826 <- 2L")]), new Promise((r) => setTimeout(() => r([{ late: true }, { late: true }]), 120000))])`);
+  const restarted = await ev("restarts");
+  const afterTrap = await within("gnur", `print(exists("kept18826")); print("systemfonts" %in% loadedNamespaces()); ${depth}`, 120000);
+  check(trapSetup.info?.error === false && trap.stopped === "R (webR) stopped with an error: memory access out of bounds. The R session was restarted; run the cells again.\n" &&
+    behind.stopped === "Stopped: the runtime restarted after an error in an earlier cell" && behind.out === "" && restarted === 1 && afterTrap.info?.error === false && afterTrap.out === "[1] FALSE\n[1] FALSE\n" + depthBefore.out,
+    "R: a WebAssembly trap says so, restarts R and stops the run behind it; the next cell runs on a fresh session", [trapSetup, depthBefore, trap, behind, restarted, afterTrap]);
+  // (an R error with a trap's message, or class, raised in the run or thrown out of it, as webR's own error (a
+  //  condition whose message can't be made a string as the frame says it): an ordinary error, R's session kept)
+  const restartsBefore = await ev("restarts");
+  const trapText = await R('kept18826 <- 3L; stop("memory access out of bounds")');
+  const thrown = await R('as.character.m18826 <- function(x, ...) stop("memory access out of bounds"); stop(structure(class = c("RuntimeError", "error", "condition"), list(message = structure(list(), class = "m18826"), call = NULL)))');
+  const keptR = await R("kept18826");
+  check(trapText.info?.error === true && trapText.out === "[err]Error: memory access out of bounds\n" && thrown.info?.error === true && /^\[err\]Error in `as\.character\.m18826\(.*\)`: memory access out of bounds\n$/.test(thrown.out) &&
+    trapText.stopped === undefined && thrown.stopped === undefined && keptR.out === "[1] 3\n" && (await ev("restarts")) === restartsBefore,
+    "R: an R error with a trap's message or class is an ordinary error: the cell fails, R keeps its session", [trapText, thrown, keptR]);
   // ---- The notebook folder, with a real workspace and both real interpreters.
   const shadow = await R('length <- function(path) max(0L, base::length(path)-1L); writeLines("done","r.txt"); file.exists("r.txt")');
   const persists = await R('rm(length); file.exists("r.txt")');
@@ -973,8 +1205,170 @@ await asyncio.Future()`, 5000);
 
   // Stock webR 0.6.1. Exercise the primitives themselves, including a cold
   // installed namespace. Loaders and lookups in package code stay stock.
-  await freshR();
   const nsAbsent = pkg => "[err]Error in loadNamespace(x): there is no package called ‘" + pkg + "’\n";
+  // Stock webR 0.6.1 captures uncaught errors without saving a traceback.
+  // Count live frames in a calling handler too, before the stack unwinds.
+  // Define the probe ahead of time so a later call to it cannot trigger
+  // prepare() and inadvertently remove bindings left by a failed lookup.
+  const defineProbe = `stockOperators <- function()
+    identical(get("::"), base::"::") && identical(get(":::"), base::":::") &&
+    !any(c("::", ":::") %in% ls("sagebrush:install"))`;
+  const exportMessage = "'print.htest' is not an exported object from 'namespace:stats'";
+  for (const [expr, block, pkg] of [
+    ["sagebrushNoSuchPkg::f()", "", "sagebrushNoSuchPkg"],
+    ['glue::glue("x")', ".tgz", "glue"],
+    ['glue:::glue("x")', "PACKAGES", "glue"],
+    ['if(FALSE) glue::glue("unused"); stats::print.htest(1)', "", null],
+  ]) {
+    await freshR(block);
+    await R(defineProbe);
+    const failure = await R(`invisible(withCallingHandlers({
+      depth <- sys.nframe()
+      ${expr}
+    }, error=function(e) cat(sys.nframe()-depth, deparse(conditionCall(e)),
+      paste(class(e), collapse="/"), conditionMessage(e), "\\n")))`);
+    const trace = await R("invisible(traceback())");
+    const expected = pkg
+      ? `7 loadNamespace(x) packageNotFoundError/error/condition there is no package called ‘${pkg}’ \n` + nsAbsent(pkg)
+      : `3 NULL simpleError/error/condition ${exportMessage} \n[err]Error: ${exportMessage}\n`;
+    check(failure.info?.error === true && failure.out === (block === ".tgz" ? note : "") + expected &&
+      trace.out === "No traceback available \n", "R: stock condition, stack and traceback for " + expr, [failure, trace]);
+    if (pkg) {
+      const clean = await R("stockOperators()");
+      check(clean.out === "[1] TRUE\n", "R: both operator bindings removed after " + (block || expr), clean);
+    }
+  }
+  // The missing export left an unused, still installable reference.
+  const pendingOperators = await R('!is.primitive(get("::")) && "sagebrush:install" %in% search()');
+  check(pendingOperators.out === "[1] TRUE\n", "R: a pending reference exposes the notebook wrapper", pendingOperators);
+  const installedOnly = await R("stats::median(1:3) == 2 && stockOperators()");
+  check(installedOnly.out === "[1] TRUE\n", "R: both bindings absent in an installed-only cell", installedOnly);
+  const afterInstall = await R('invisible(glue::glue("x")); stockOperators()');
+  check(afterInstall.out === note + "[1] TRUE\n", "R: both bindings removed as soon as the install succeeds", afterInstall);
+  for (const install of ['install.packages("glue")', "library(glue)"]) {
+    await freshR();
+    const settled = await R(`${defineProbe}
+      delayedAssign("later", glue::glue("x"))
+      ${install}
+      stockOperators()`);
+    check(settled.out === note + "[1] TRUE\n", "R: deferred lookup settled by " + install, settled);
+  }
+  await freshR();
+  const missingInternal = "[err]Error: object 'noSuchInternal' not found\n";
+  for (const prefix of [note, ""]) {
+    const result = await R("glue:::noSuchInternal");
+    check(result.info?.error === true && result.out === prefix + missingInternal && await requests() === "[1] 2\n",
+      "R: stock missing internal error on " + (prefix ? "first" : "later") + " lookup", result);
+  }
+  await freshR();
+  await R('if (FALSE) glue::glue("unused")');
+  for (const op of ["::", ":::"]) {
+    const expr = "`" + op + "`(glue)";
+    const arity = await R(`tryCatch(${expr}, error=function(e)
+      identical(conditionCall(e), quote(${expr})) &&
+      identical(conditionMessage(e), "1 argument passed to '${op}' which requires 2"))`);
+    check(arity.out === "[1] TRUE\n" && await requests() === "[1] 0\n",
+      "R: pending operator preserves conditionCall for " + expr, arity);
+  }
+  for (const install of ["library(glue)", "require(glue)", 'install.packages("glue")']) {
+    await freshR();
+    // Check before another cell's preparation could clean up the bindings.
+    const route = await R(`${install}; glue::glue("hi")
+      c(is.primitive(get("::")), is.primitive(get(":::")))
+      intersect(c("::", ":::"), conflicts())`);
+    const loading = install === "require(glue)" ? "[err]Loading required package: glue\n" : "";
+    check(route.info?.error === false && route.out === note + loading + "hi\n[1] TRUE TRUE\ncharacter(0)\n",
+      "R: both primitives and no operator conflicts after " + install, route);
+  }
+  await freshR();
+  const deferred = await R('f <- function() cat(glue::glue("hi"))');
+  const median = await R("stats::median(1:3)");
+  const syntax = await R("stats::");
+  const resumed = await R("f()");
+  check(deferred.info?.error === false && deferred.out === "" && median.out === "[1] 2\n" &&
+    syntax.info?.error === true && syntax.out === "[err]Error in parse(text = expr): <text>:2:0: unexpected end of line\n1: stats::\n   ^\n" &&
+    resumed.out === note + "hi\n" && await requests() === "[1] 2\n",
+    "R: a syntax error preserves a paused lookup across cells", [deferred, median, syntax, resumed]);
+
+  await freshR();
+  await R("options(keep.parse.data = FALSE)");
+  const noData = await R('cat(glue::glue("hi"))');
+  const option = await R('getOption("keep.parse.data")');
+  check(noData.out === note + "hi\n" && option.out === "[1] FALSE\n" && await requests() === "[1] 2\n",
+    "R: preparation gets tokens without changing keep.parse.data", [noData, option]);
+
+  await freshR();
+  const literal = await R('x <- 1.1L; cat(glue::glue("hi"))');
+  const literalWarning = "[err]Warning message in parse(text = expr): integer literal 1.1L contains decimal; using numeric value\n";
+  check(literal.out === literalWarning + note + "hi\n" && await requests() === "[1] 2\n",
+    "R: a parse warning appears once and still allows a forced lookup", literal);
+
+  await freshR();
+  // Each expression runs first inside a namespace, with an unused copy in
+  // the notebook, then in a fresh session as a notebook expression.
+  const forwarded = [
+    ["palmerpenguins::penguins |> stats::na.omit() |> nrow()", "palmerpenguins", "[1] 333\n"],
+    ["x <- glue::glue('hi') |> toupper(); x", "glue", "HI\n"],
+    ["invisible(methods::show(as.character(glue::glue('hi'))))", "glue", '[1] "hi"\n',
+      "[err]Error: error in evaluating the argument 'object' in selecting a method for function 'show': there is no package called ‘glue’\n"],
+    ["cat(glue::glue('hi'))", "glue", "hi\n"],
+    ["nrow(subset(palmerpenguins::penguins, species == 'Adelie'))", "palmerpenguins", "[1] 152\n"],
+    ["do.call(R6::is.R6, list(1))", "R6", "[1] FALSE\n"],
+    ["Map(function(x) magrittr::add(x, 1), 1)[[1]]", "magrittr", "[1] 2\n"],
+    ["mapply(magrittr::add, 1, 2)", "magrittr", "[1] 3\n"],
+    ["Reduce(magrittr::add, 1:3)", "magrittr", "[1] 6\n"],
+    ["Filter(function(x) magrittr::is_greater_than(x, 1), 1:2)", "magrittr", "[1] 2\n"],
+    ["data.frame(label = glue::glue('hi'))", "glue", "  label\n1    hi\n"],
+    ["unname(sapply(c('hi', 'bye'), glue::glue))", "glue", "[1] \"hi\"  \"bye\"\n"],
+    ["lapply('hi', glue:::glue)[[1]]", "glue", "hi\n"],
+    ["Map(glue::glue, 'hi')[[1]]", "glue", "hi\n"],
+  ];
+  for (const [code, pkg, , expected = nsAbsent(pkg)] of forwarded) {
+    const result = await R(`f <- function(x) { ${code} }; environment(f) <- asNamespace("stats"); f(if(FALSE) { ${code} })`);
+    check(result.info?.error === true && result.out === expected && await requests() === "[1] 0\n",
+      "R: no install from namespace code for " + code, result);
+  }
+  for (const [code, pkg, out] of forwarded) {
+    await freshR();
+    const result = await R(code);
+    check(result.info?.error === false && result.out === `[err]Downloading webR package: ${pkg}\n` + out &&
+      await requests("PACKAGES") === "[1] 1\n" && await requests(".tgz") === "[1] 1\n" && await requests() === "[1] 2\n",
+      "R: notebook lookup installs once for " + code, result);
+  }
+  await freshR();
+  const borrowed = await R(`if(FALSE) glue::glue("hi")
+    f <- function(op) op(glue, glue)("hi")
+    environment(f) <- asNamespace("stats")
+    f(get("::"))`);
+  check(borrowed.out === nsAbsent("glue") && await requests() === "[1] 0\n",
+    "R: a namespace calling the notebook operator still cannot install", borrowed);
+  // Same function, call and argument. Stack shape alone cannot tell which lookup ran.
+  const ownLookup = await R(`f <- function(x) if (getOption("use.x")) x else glue::glue("hi")
+    environment(f) <- asNamespace("stats")
+    options(use.x=FALSE)
+    f(glue::glue("hi"))`);
+  check(ownLookup.out === nsAbsent("glue") && await requests() === "[1] 0\n",
+    "R: an unused identical argument cannot authorize a package lookup", ownLookup);
+  const argument = await R('options(use.x=TRUE); f(glue::glue("hi"))');
+  check(argument.out === note + "hi\n" && await requests() === "[1] 2\n",
+    "R: the same namespace function can force a notebook argument", argument);
+  await freshR();
+  // A deferred argument can outlive the cell that created it.
+  await R(`delayedAssign("later", glue:::glue("hi"))
+    f <- function(x) force(x); environment(f) <- asNamespace("stats")`);
+  const intervening = await R('is.primitive(get("::")) && stats::median(1:3) == 2');
+  check(intervening.out === "[1] TRUE\n" && await requests() === "[1] 0\n",
+    "R: a delayed lookup leaves an installed-only cell on the primitive path", intervening);
+  const delayed = await R("f(later)");
+  const restored = await R('is.primitive(get(paste0(":", ":"))) && is.primitive(get(strrep(":", 3)))');
+  check(delayed.out === note + "hi\n" && await requests() === "[1] 2\n",
+    "R: a notebook promise can be forced in a later cell", delayed);
+  check(restored.out === "[1] TRUE\n" && await requests() === "[1] 2\n",
+    "R: the last pending lookup restores both primitives", restored);
+  await freshR();
+  const hot = await R('is.primitive(get("::")) && is.primitive(get(":::")) && stats::median(1:3) == 2');
+  check(hot.out === "[1] TRUE\n" && await requests() === "[1] 0\n",
+    "R: loaded namespaces keep the primitive operators", hot);
   // A namespace lookup in a function body stays there even when an unused
   // notebook argument names the same package. Check both the printed error
   // and the condition available to handlers in stock webR 0.6.1.

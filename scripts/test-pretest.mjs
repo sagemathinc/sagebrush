@@ -119,7 +119,7 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
     // (an Authorization header's whole value goes, to the line's end, whatever its scheme: Codex on #6334)
     ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted]",
       `the detail is the last line, stripped and redacted (${d})`);
-    // (a compound name hides nothing: api_key=, client_secret=, x_token=, PASSWORD= with a short value (sec2, sync-client))
+    // (a compound name hides nothing: api_key=, client_secret=, x_token=, PASSWORD= with a short value (the security review, the sync client review))
     const cd = W.redact("fatal: api_key=sk-short1 client_secret=abc x_token=t1 DB_PASSWORD=pw");
     ok(cd === "fatal: api_key=[redacted] client_secret=[redacted] x_token=[redacted] DB_PASSWORD=[redacted]", `a compound key= name is redacted too (${cd})`);
     ok(Buffer.byteLength(W.redact("é".repeat(5000))) <= W.DETAIL_MAX && W.redact(null) === "" && W.redact({ x: 1 }) === "", "... at most 2 KB, whole characters; nothing for a non-string");
@@ -519,7 +519,7 @@ const G0 = await import("../ci/pretest/github.mjs");
     "both a PR's and a train's measurement pass the run's start to the budget");
 }
 
-// ---- #6070's fix-forward (@sagebrush's ruling on its final Codex round): cleanup at the deadline, no insert past it,
+// ---- #6070's fix-forward (the coordinator's ruling on its final Codex round): cleanup at the deadline, no insert past it,
 // a budget on a clock that doesn't step, and a listing that can't be read is never "no VMs"
 {
   let t = 0;
@@ -592,7 +592,7 @@ const G0 = await import("../ci/pretest/github.mjs");
   }
 }
 
-// ---- node-tests' wider tail (sec2, Dec 8): 200 lines / 8 KB for node-tests units only, chosen by the plan's unit
+// ---- node-tests' wider tail (the security review, Dec 8): 200 lines / 8 KB for node-tests units only, chosen by the plan's unit
 {
   const W = await import("../ci/pretest/worker-run.mjs");
   const many = Array.from({ length: 300 }, (_, i) => `line ${i} ` + "x".repeat(30));
@@ -731,7 +731,7 @@ const G0 = await import("../ci/pretest/github.mjs");
 }
 
 // ---- check_rules: which checks failed is recorded (check-rules.sh's fixed names only), and the worker's first boot
-// runs the full check before it publishes its host key (sec2's terms: ordering first, never a softer check)
+// runs the full check before it publishes its host key (the security review's terms: ordering first, never a softer check)
 {
   const { CHECK_ITEMS, checkItems } = await import("../ci/pretest/vm.mjs");
   ok(JSON.stringify(checkItems("check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\nsomething else\ncheck-rules: v4 reject missing\ncheck-rules: rm -rf /")) === JSON.stringify(["v4 reject missing", "a link's DNS is the metadata address"]),
@@ -742,7 +742,7 @@ const G0 = await import("../ci/pretest/github.mjs");
   const block = entry.slice(entry.indexOf("CHECK_ITEMS = {"), entry.indexOf(")}", entry.indexOf("CHECK_ITEMS = {")));
   const relay = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((x) => x !== "check-rules: ").sort();
   ok(JSON.stringify(said) === JSON.stringify([...CHECK_ITEMS].sort()) && JSON.stringify(relay) === JSON.stringify([...CHECK_ITEMS].sort()), `check-rules.sh's names, ssh-entry.py's relay set and vm.mjs's CHECK_ITEMS are the same (${said.length}, ${relay.length}, ${CHECK_ITEMS.length})`);
-  // (sec2: the real vm.check answers the PRIMITIVE false on a failure (an object would be truthy), the names to onItems)
+  // (the security review: the real vm.check answers the PRIMITIVE false on a failure (an object would be truthy), the names to onItems)
   {
     const dK = mkdtempSync(join(tmpdir(), "pretest-check-"));
     try {
@@ -865,7 +865,7 @@ runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pr
   } finally { rmSync(dP, { recursive: true, force: true }); }
 }
 
-// ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
+// ---- worker diagnostics (the security review's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
 {
   const W = await import("../ci/pretest/worker-run.mjs");
   ok(C.EXCLUDE.includes("nightly-red"), "nightly-red is never planned (GitHub runs it only on the schedule after ci failed)");
@@ -895,13 +895,13 @@ runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pr
     const r = W.redactLine(l);
     ok(!r.includes(leak), `${what} is redacted (${r})`);
   }
-  // (#6356, sec2: the three forms TESTS found left as they were, as T4 rows: through a worker's tail and again on the
+  // (#6356, the security review: the three forms TESTS found left as they were, as T4 rows: through a worker's tail and again on the
   //  controller's side (readTails), never leaking; an exception's name and message (KeyError: 3) stay readable)
   {
     const gaps = [["an unquoted YAML password", "  password: hunter2-LEAK", "hunter2-LEAK"], ["an unquoted db_password", "db_password:s3cr3t-LEAK", "s3cr3t-LEAK"],
       ["an X-Api-Key header", "X-Api-Key: abc123-LEAK", "abc123-LEAK"], ["a bare PRIVATE KEY", "PRIVATE KEY MIIEvQ-LEAK", "MIIEvQ-LEAK"],
       ["PEM armour", "-----BEGIN RSA PRIVATE KEY----- MIIEvQ-LEAK", "MIIEvQ-LEAK"], ["a client_secret in a mapping", "{client_secret: shh-LEAK}", "shh-LEAK"],
-      // (sec2's round 1 on #6379: an exception's message has the rule applied too; a key after any non-key character)
+      // (the security review's round 1 on #6379: an exception's message has the rule applied too; a key after any non-key character)
       ["a secret in an exception's message", "KeyError: password: hunter2-LEAK", "hunter2-LEAK"], ["a token in a token exception's message", "TokenExpiredError: token: abc123-LEAK", "abc123-LEAK"],
       ["a key in brackets", "[api_key: abc123-LEAK]", "abc123-LEAK"], ["a password in double quotes", '"password: hunter2-LEAK"', "hunter2-LEAK"],
       ["a secret in an exception's quoted message", "KeyError: 'password: x-LEAK'", "x-LEAK"],
@@ -915,11 +915,11 @@ runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pr
       ["a camelCase key", "apiKeyValue: demo-LEAK", "demo-LEAK"], ["a plural key", "passwords: demo-LEAK", "demo-LEAK"],
       // (TESTS on #6379: a quoted key and value in an exception's message)
       ["a quoted key in an exception's message", 'KeyError: "password": "sec-LEAK"', "sec-LEAK"],
-      // (sec2 on #6379 round 3: a key after a URL whose scheme looks like a key)
+      // (the security review on #6379 round 3: a key after a URL whose scheme looks like a key)
       ["a key after token://", "token://x password: hunter2-LEAK", "hunter2-LEAK"], ["a key after keyvault://", "keyvault://v secret: s3cr3t-LEAK", "s3cr3t-LEAK"],
       // (Codex final round on #6379: a numeric value with no path after it is a value, not a port)
       ["a numeric value with no space", "password:1234", "1234"], ["a numeric value", "password: 1234", "1234"],
-      // (the coordinator's and sec2's checks of 775b5065: base64 padding after spaces, and digits and a slash outside a URL)
+      // (the coordinator's and the security review's checks of 775b5065: base64 padding after spaces, and digits and a slash outside a URL)
       ["base64 with == after a space", "token= dGVzdA-LEAK==", "dGVzdA-LEAK"], ["base64 with = after a space", "token= dGVzdGE-LEAK=", "dGVzdGE-LEAK"],
       ["base64 after spaces around =", "secret = c2VjcmV0-LEAK=", "c2VjcmV0-LEAK"],
       ["digits and a slash, no URL", "password:1234/abc-LEAK", "abc-LEAK"], ["a port-like value, no URL", "api_key:8443/xYz9-LEAK", "xYz9-LEAK"]];
@@ -942,7 +942,7 @@ runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pr
       W.redactLine(l);
       ok(Date.now() - t0 < 1000, `a 4 KB line of ${what} redacts in under 1 s (${Date.now() - t0} ms)`);
     }
-    // (sec2 on #6379: a line of thousands of keys through boundTail and redact() doesn't throw (the recursion's depth))
+    // (the security review on #6379: a line of thousands of keys through boundTail and redact() doesn't throw (the recursion's depth))
     for (const k of ["keyError:", "keyboard:", "KeyError: "]) {
       let thrown = "";
       try { W.boundTail([k.repeat(8000)]); W.redact(k.repeat(50000)); } catch (e) { thrown = e.name; }
@@ -1112,7 +1112,7 @@ try {
   }
 
   // (a replay, --pins: the head and base GitHub tested, fetched by their own shas even after the PR and master moved on;
-  //  the merge must give GitHub's tree; record only, never posted; each line carries the list's sha256: sec2 and cx16's
+  //  the merge must give GitHub's tree; record only, never posted; each line carries the list's sha256: the security review and the Codex review's
   //  conditions, Dec 10)
   {
     const oldBase = git(origin, "rev-parse", "master~1"), oldHead = head;
@@ -1143,7 +1143,7 @@ try {
     ok(l9?.outcome === "error" && /isn't the tree GitHub tested/.test(l9.detail) && l9.replay?.pins_sha256 === rp.sha256, `a replay whose merge isn't GitHub's tree is an error line, not measured (${JSON.stringify(l9).slice(0, 160)})`);
     ok(l7 && l7.head === oldHead && l7.master === oldBase && l7.replay?.pins_sha256 === rp.sha256, `a replay's line names its pinned head and base and its list (${JSON.stringify(l7).slice(0, 160)})`);
     ok(posted === 0, "a replay posts nothing");
-    // (the same through the lanes' path, a prep function: the fetch, merge and tree check run in PREP_THREAD (tests4 on
+    // (the same through the lanes' path, a prep function: the fetch, merge and tree check run in PREP_THREAD (the test review on
     //  #9917): PR 9's wrong tree is an error line there too, with no VM made)
     const outT = join(dir, "replay-thread.jsonl");
     const rvmT = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
@@ -1295,7 +1295,7 @@ try {
 }
 
 // the image builder boots ONE named base image (pretest-base-*), never the family: a family is chosen freely when an
-// image is made and IAM conditions see only names (sec2's C1 on pretest-ops-setup.sh)
+// image is made and IAM conditions see only names (the security review's C1 on pretest-ops-setup.sh)
 {
   const b = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ci", "pretest", "image", "build.sh"), "utf8");
   ok(!/--image-family/.test(b) && /--image="\$BASE_IMAGE"/.test(b) && b.includes("^pretest-base-[a-z0-9-]+$") && b.indexOf("BASE_IMAGE=") < b.indexOf("compute instances create"),
@@ -1492,7 +1492,7 @@ try {
   ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused for another permission: FAIL");
   r = await run(four(`Required 'compute.images.getFromFamily' permission for '${P}/global/images/family/pretest-base'`));
   ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on a family lookup only (getFromFamily): FAIL, the image condition wasn't exercised");
-  // (sec2's follow-up: check 4 inserts from one named pretest-base-* image, the newest READY one)
+  // (the security review's follow-up: check 4 inserts from one named pretest-base-* image, the newest READY one)
   r = await run({});
   ok(/^PASS 4\. a pretest-w-\* VM from pretest-base image pretest-base-20261204:/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-20261204`, "check 4 inserts from the newest READY pretest-base image by name (an unsorted listing; the sourceImage it sends)");
   // (Codex on #5035: the newest image can be on a later page)
@@ -1578,7 +1578,7 @@ try {
   ok(opWhy(undefined).text === "" && !opWhy({ error: { errors: "x" } }).named, "opWhy of no operation or a malformed one: nothing");
 }
 
-// ---- a worker's boot image is one of this project's pretest-img-* images, checked before any insert (sec2, Dec 6)
+// ---- a worker's boot image is one of this project's pretest-img-* images, checked before any insert (the security review, Dec 6)
 {
   ok(ownImage("global/images/pretest-img-20261206-d76abe41") && ownImage("global/images/pretest-img--x") && ownImage(`global/images/pretest-img-${"x".repeat(51)}`), "this project's pretest-img-* images, any name Compute allows (pretest-img--x, 63 characters): allowed");
   ok(!ownImage(`global/images/pretest-img-${"x".repeat(52)}`), "a 64-character name (past Compute's limit): refused");
@@ -1971,7 +1971,7 @@ try {
   } finally { rmSync(d7, { recursive: true, force: true }); }
 }
 
-// ---- the rebalance (@sagebrush, Dec 8): GitHub's medians as weights, matrix combinations as units, the engine group split
+// ---- the rebalance (the coordinator, Dec 8): GitHub's medians as weights, matrix combinations as units, the engine group split
 {
   const W = await import("../ci/pretest/worker-run.mjs");
   const plan = { units: true, jobs: [
@@ -2058,7 +2058,7 @@ try {
   ok(C.planShards({ ...plan, units: false }, 4, { units: true, durations }).flatMap((s) => s.jobs).every((n) => !n.includes(".")), "a plan whose ci-local can't take job#i isn't split");
   ok(C.SHARDS === 8 && C.parseArgs(["--prs", "1", "--bare", "/b", "--master-checkout", "/m", "--out", "/o"]).shards === 8, "8 shards by default");
 
-  // (@sagebrush: the current ci.yml at 8 shards, by GitHub's medians: no shard over 70 GitHub-minutes, so a job's growth
+  // (the coordinator: the current ci.yml at 8 shards, by GitHub's medians: no shard over 70 GitHub-minutes, so a job's growth
   //  that breaks the 120-minute budget fails here, in review)
   const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
   const cur = JSON.parse(r.stdout);
@@ -2093,7 +2093,7 @@ try {
     ok(nt.length > 0 && nt.every((s) => s.weight >= 45), `node-tests raised to 120 against the checked-in snapshot: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)})`);
   }
   // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
-  //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
+  //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (the test review on #6177))
   // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
   const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
@@ -2349,7 +2349,7 @@ else process.exit(1);
       ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
         `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
     }
-    // (tests4's pin row, Dec 11: a tree whose own ci-local.py predates CI_LOCAL_CLEAN_IGNORED, with a stale
+    // (the test review's pin row, Dec 11: a tree whose own ci-local.py predates CI_LOCAL_CLEAN_IGNORED, with a stale
     //  dist/test/x.test.js planted in the reused checkout, never runs x: the worker removes ignored output after the
     //  checkout)
     {
