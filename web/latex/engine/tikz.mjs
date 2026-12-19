@@ -189,35 +189,36 @@ function defineColor(model, spec) {
   const rgb = (v) => "rgb(" + v.map((x) => +x.toFixed(4)).join(",") + ")";
   if (model === "rgb" && ok(3, 1)) return rgb(n.map((x) => x * 255));
   if (model === "RGB" && ok(3, 255)) return rgb(n);
-  if (model === "gray" && ok(1, 1)) return rgb([n[0] * 255, n[0] * 255, n[0] * 255]);
+  if (model === "gray" && ok(1, 1)) return "gray(" + +n[0].toFixed(6) + ")";
   // (cmyk kept as cmyk: a tint of it mixes in its own model, white there 0,0,0,0, as xcolor's; converted when painted)
-  if (model === "cmyk" && ok(4, 1)) return "cmyk(" + n.join(",") + ")";
+  if (model === "cmyk" && ok(4, 1)) return "cmyk(" + n.map((x) => +x.toFixed(6)).join(",") + ")";
   if (model === "HTML" && /^\s*[0-9A-Fa-f]{6}\s*$/.test(spec)) return "#" + spec.trim();
   return null;
 }
 export function colorRgb(spec, docColors = {}) {
   const parts = String(spec).trim().split("!").map((x) => x.trim());
+  // (each colour with its model, xcolor's: its grays in gray, cyan, magenta and yellow in cmyk, the rest rgb)
   const base = (name) => {
     // (a document's or picture's own definition first: \definecolor{red}... replaces xcolor's red, as in TeX)
     if (Object.hasOwn(docColors, name)) return parseCss(docColors[name]);
-    if (Object.hasOwn(BASE, name)) return BASE[name];
+    if (Object.hasOwn(BASE, name)) return Object.hasOwn(BASE_MODEL, name) ? BASE_MODEL[name] : { m: "rgb", v: BASE[name] };
     return null;
   };
   let c = base(parts[0]);
   if (!c) return null;
-  // (mixed in the first colour's model, as xcolor: cmyk when it is cmyk (the others converted to it), else rgb)
-  const cmyk = c.length === 4;
+  // (a mix is in the first colour's model, the other converted to it, but a gray first takes the other's model; 100%
+  //  keeps the first as it is, 0% takes the other as it is, as xcolor's)
   for (let k = 1; k < parts.length; k += 2) {
     const pct = Number(parts[k]);
     if (!(pct >= 0 && pct <= 100) || !/^\d+(\.\d+)?$/.test(parts[k])) return null;
-    let other = k + 1 < parts.length ? base(parts[k + 1]) : BASE.white;
+    const other = k + 1 < parts.length ? base(parts[k + 1]) : BASE_MODEL.white;
     if (!other) return null;
-    if (cmyk && other.length === 3) other = rgbCmyk(other);
-    else if (!cmyk && other.length === 4) other = cmykRgb(other);
-    c = c.map((x, q) => (x * pct) / 100 + other[q] * (1 - pct / 100));
+    if (pct === 100) continue;
+    if (pct === 0) { c = other; continue; }
+    const m = c.m === "gray" ? other.m : c.m, a = toModel(c, m), b = toModel(other, m);
+    c = { m, v: a.map((x, q) => (x * pct) / 100 + b[q] * (1 - pct / 100)) };
   }
-  if (cmyk) c = cmykRgb(c);
-  return "rgb(" + c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
+  return "rgb(" + toModel(c, "rgb").map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",") + ")";
 }
 // (a document colour as the renderer keeps it, "rgb(r,g,b)" or "#rrggbb", as [0..1] components)
 // (a path that is one rectangle on the axes, as its region [x0, y0, x1, y1], or null: moves, then straight lines only,
@@ -232,16 +233,27 @@ function axisRect(d) {
   const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
-// (xcolor's conversions: cmyk to rgb 1 - min(1, c + k); rgb to cmyk with full undercolour removal, k = min(1 - r, 1 - g, 1 - b))
-const cmykRgb = (v) => v.slice(0, 3).map((x) => 1 - Math.min(1, x + v[3]));
-const rgbCmyk = (v) => { const k = Math.min(...v.map((x) => 1 - x)); return [...v.map((x) => 1 - x - k), k]; };
+// (xcolor's models of its own named colours, and its conversions: gray g is rgb (g,g,g) and cmyk (0,0,0,1-g); cmyk to
+//  rgb 1 - min(1, c + k); rgb to cmyk with full undercolour removal, k = min(1 - r, 1 - g, 1 - b); rgb to gray
+//  0.3r + 0.59g + 0.11b)
+const BASE_MODEL = { white: { m: "gray", v: [1] }, black: { m: "gray", v: [0] }, gray: { m: "gray", v: [0.5] }, darkgray: { m: "gray", v: [0.25] }, lightgray: { m: "gray", v: [0.75] },
+  cyan: { m: "cmyk", v: [1, 0, 0, 0] }, magenta: { m: "cmyk", v: [0, 1, 0, 0] }, yellow: { m: "cmyk", v: [0, 0, 1, 0] } };
+function toModel(c, m) {
+  if (c.m === m) return c.v;
+  const rgb = c.m === "gray" ? [c.v[0], c.v[0], c.v[0]] : c.m === "cmyk" ? c.v.slice(0, 3).map((x) => 1 - Math.min(1, x + c.v[3])) : c.v;
+  if (m === "rgb") return rgb;
+  if (m === "gray") return [0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]];
+  if (c.m === "gray") return [0, 0, 0, 1 - c.v[0]];
+  const k = Math.min(...rgb.map((x) => 1 - x));
+  return [...rgb.map((x) => 1 - x - k), k];
+}
 function parseCss(css) {
-  const cm = /^cmyk\(([\d.]+),([\d.]+),([\d.]+),([\d.]+)\)$/.exec(css);
-  if (cm) return cm.slice(1).map(Number);
+  const cm = /^(cmyk|gray)\(([\d.,]+)\)$/.exec(css);
+  if (cm) return { m: cm[1], v: cm[2].split(",").map(Number) };
   let m = /^rgb\((\d+(?:\.\d+)?),(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)\)$/.exec(css);
-  if (m) return [m[1], m[2], m[3]].map((x) => +x / 255);
+  if (m) return { m: "rgb", v: [m[1], m[2], m[3]].map((x) => +x / 255) };
   m = /^#([0-9a-fA-F]{6})$/.exec(css);
-  if (m) return [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255);
+  if (m) return { m: "rgb", v: [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255) };
   return null;
 }
 

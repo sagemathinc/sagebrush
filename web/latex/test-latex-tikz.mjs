@@ -538,6 +538,11 @@ section("clip-definecolor", () => {
     [fillOf("\\definecolor{ink}{cmyk}{.5,.25,0,.5}\\fill[red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,32,64)"],
     // (Codex round 2: a tint of a cmyk colour mixes in cmyk, white there 0,0,0,0: (0.5,0,0,0.25), RGB (64,191,191))
     [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!50] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    // (Codex's final review: a gray first (white, gray, black...) takes the other's model, so white!50!ink is the same
+    //  cmyk tint; a 0% mix takes the other colour as it is, model and all; a tiny cmyk component is read)
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[white!50!ink] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!0!red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,64,64)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.0000001,0,0,.5}\\fill[ink] (0,0) rectangle (1,1);"), "rgb(128,128,128)"],
     [fillOf("\\definecolor{foo}{rgb}{.5,.5,.5}\\fill[foo!50] (0,0) rectangle (1,1);"), "rgb(191,191,191)"],
     [fillOf("\\definecolor{123}{RGB}{0,255,0}\\fill[123] (0,0) rectangle (1,1);"), "rgb(0,255,0)"],
     [fillOf("\\definecolor{foo}{gray}{0.}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(0,0,0)"],

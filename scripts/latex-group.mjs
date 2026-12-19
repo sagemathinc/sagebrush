@@ -195,8 +195,9 @@ export const LATEX_LAZY_CAPS = {
   //  52,139 / 19,876: Dec 18, legacy arrow tips never widen the box, the default tip read as the path is drawn
   //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
   //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
-  //  56,276 / 21,270: Dec 19, \clip and \definecolor in a picture (56,212 / 21,206 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 56276, gzip: 21270 },
+  //  56,790 / 21,507: Dec 19, \clip and \definecolor in a picture (56,726 raw measured + 64; gzip to be re-pinned to the CI
+  //  number)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21507 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
