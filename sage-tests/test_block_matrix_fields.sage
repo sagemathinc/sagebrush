@@ -168,3 +168,9 @@ for name, f in [("block_matrix([[Z, G, 1/2]])", lambda: block_matrix([[Z, G, 1/2
     show(name, f)
 for R, d in [(GF(9, 'a'), 3), (Zmod(6), 2), (GF(65521), 65521), (GF(94906249), 94906249), (GF(94906297), 94906297), (GF(2147483647), 2147483647), (Zmod(10^12), 10^12)]:
     show("block_matrix(%s, [[matrix(QQ, [[1/%d]])]])" % (R, d), lambda: block_matrix(R, [[matrix(QQ, [[1/d]])]], subdivide=False))
+# (a Python float or complex beside field blocks: Sage's parents for them, RDF and CDF, join no finite field)
+for name, f in [("block_matrix([[Z, GF(5)(2), float(2)]])", lambda: block_matrix([[Z, GF(5)(2), float(2)]], subdivide=False)),
+                ("block_matrix([[G, float(2)]])", lambda: block_matrix([[G, float(2)]], subdivide=False)),
+                ("block_matrix([[G, complex(2)]])", lambda: block_matrix([[G, complex(2)]], subdivide=False)),
+                ("block_matrix([[G, int(2)]])", lambda: block_matrix([[G, int(2)]], subdivide=False))]:
+    show(name, f)

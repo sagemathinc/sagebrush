@@ -304,3 +304,7 @@ block_matrix(Finite Field of size 94906249, [[matrix(QQ, [[1/94906249]])]]) | Ty
 block_matrix(Finite Field of size 94906297, [[matrix(QQ, [[1/94906297]])]]) | ZeroDivisionError | inverse of Mod(0, 94906297) does not exist
 block_matrix(Finite Field of size 2147483647, [[matrix(QQ, [[1/2147483647]])]]) | ZeroDivisionError | inverse of Mod(0, 2147483647) does not exist
 block_matrix(Ring of integers modulo 1000000000000, [[matrix(QQ, [[1/1000000000000]])]]) | ZeroDivisionError | inverse of Mod(0, 1000000000000) does not exist
+block_matrix([[Z, GF(5)(2), float(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix([[G, float(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix([[G, complex(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Complex Double Field'
+block_matrix([[G, int(2)]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
