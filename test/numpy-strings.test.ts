@@ -81,9 +81,9 @@ test("np.dtypes is reachable after only `import numpy as np`", () => {
   assert.deepEqual(got, ["True"]);
 });
 
-// A noncontiguous array's .flat is a copy, read-only, so a write raises instead of being lost
-// (NumPy writes through its flatiter; grader's U30)
-test("a write to a noncontiguous string array's flat raises, the array unchanged", () => {
+// A write to a noncontiguous array's .flat reaches the array, in C order, as NumPy's flatiter writes it (#14643;
+// grader's U30)
+test("a write to a noncontiguous string array's flat writes the array's element in C order", () => {
   const got = run([
     "import numpy as np",
     "a = np.array([['a', 'b'], ['c', 'd']])",
@@ -93,5 +93,5 @@ test("a write to a noncontiguous string array's flat raises, the array unchanged
     "    print('ValueError', e)",
     "print(a.tolist())",
   ].join("\n"));
-  assert.deepEqual(got, ["ValueError assignment destination is read-only", "[['a', 'b'], ['c', 'd']]"]);
+  assert.deepEqual(got, ["wrote", "[['a', 'b'], ['z', 'd']]"]);
 });
