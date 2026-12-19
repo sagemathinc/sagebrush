@@ -27,6 +27,6 @@ const had = text.match(literal)[0];
 if (had === want[0]) {
   console.log("size-base offline caps: the base's caps equal the head's");
 } else {
-  writeFileSync(base, text.replace(literal, want[0]));
+  writeFileSync(base, text.replace(literal, () => want[0]));
   console.log(`size-base offline caps: the base is built under the head's caps\n  base: ${had.replace(/\s+/g, " ")}\n  head: ${want[0].replace(/\s+/g, " ")}`);
 }
