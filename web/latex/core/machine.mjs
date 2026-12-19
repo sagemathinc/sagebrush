@@ -85,6 +85,8 @@ function computeVh(m) {
 const COUNTER_CLASS = /^(c@|the|p@|cl@)/;
 const MKEY_CLASS = new Map();
 const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol", "value"]);
+// (\fnsymbol's nine marks, as pdfLaTeX prints them; past 9 or below 1, nothing, as \alph past 26)
+const FNSYMBOL = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
 
 // default catcodes (plain TeX / LaTeX initial)
 function defaultCat(code) {
@@ -716,7 +718,10 @@ export class Machine {
 
   // ---------------- primitives
   prim(name, fn) { this.A = this.A.set("m:" + name, meaning("prim", { name, fn })); }   // fn is called with this = the running machine
-  xprim(name, fn, cond = false) { this.A = this.A.set("m:" + name, meaning("xprim", { name, fn, cond })); }
+  // (\arabic and the other formats are counter-class keys, read from C (isCounterKey): installed there, or getS never
+  //  finds them and they reach the renderer as unknown commands. \value stays where it was: without \the, the register
+  //  it gives would be read as an assignment from the text after it, a silently changed counter)
+  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if (FORMAT_PRIMS.has(name) && name !== "value") this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
   installPrimitives() {
     const P = this;
     // --- expandable
@@ -913,8 +918,14 @@ export class Machine {
     P.prim("setcounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
     P.prim("addtocounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
     P.xprim("value", function () { const name = this.readArgString(); const n = this.counterReg(name); this.back(n >= 0 ? this.csTok("c@" + name) : this.csTok("relax")); });
-    for (const [nm, f] of [["arabic", String], ["roman", (n) => roman(n)], ["Roman", (n) => roman(n).toUpperCase()], ["alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : ""], ["Alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : ""]]) {
-      P.xprim(nm, function () { const name = this.readArgString(); const r = this.counterReg(name); this.pushList(this.str2toks(f(r >= 0 ? this.regGet(r) : 0))); });
+    for (const [nm, f] of [["arabic", String], ["roman", (n) => roman(n)], ["Roman", (n) => roman(n).toUpperCase()], ["alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : ""], ["Alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : ""], ["fnsymbol", (n) => FNSYMBOL[n - 1] ?? ""]]) {
+      // (enumitem's \arabic* in a label is the item's own number, the renderer's: left as it is)
+      P.xprim(nm, function (t) {
+        const s = this.skipSpacesRaw();
+        if (s === mkChar(CAT.OTHER, 42)) { this.back(s); this.pushList([t], "back", { noexpand: true }); return; }
+        if (s !== null) this.back(s);
+        const name = this.readArgString(); const r = this.counterReg(name); this.pushList(this.str2toks(f(r >= 0 ? this.regGet(r) : 0)));
+      });
     }
     P.prim("label", function () { const l = this.readArgString(); this.setS("lbl:" + l, meaning("data", { data: this.A.get("curlabel")?.data ?? "" }), true); });
     for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet"]) P.prim(nm, function (t) { this.readOptRaw(); this.readArgRaw(); this.emit(t); });
