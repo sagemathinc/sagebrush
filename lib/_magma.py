@@ -3161,6 +3161,25 @@ def _map_set_image(mapping, source_set):
     return image_set
 
 
+def _check_map_domain(domain, where):
+    # A field element or integer in place of an order element can change the rule's value.
+    if isinstance(domain, _MOrder):
+        raise MagmaError("application of a map on a maximal order is not supported yet", where)
+
+
+def _map_argument(x, space, role, where):
+    # Matrix membership may reject an argument that coerces into the required parent.
+    if isinstance(space, _MATRIX_SPACES):
+        try:
+            return _matrix_coerce(space, x)
+        except MagmaError as e:
+            if "not supported yet" in str(e):
+                raise
+    elif _in(x, space):
+        return x
+    raise MagmaError("Element is not in the %s of the map" % role, where)
+
+
 class MMap:
     """A map made by map< A -> B | ... >, pmap< ... > or hom< ... > (rule
     forms), from Magma's documentation (Mappings) and checked against
@@ -3187,10 +3206,11 @@ class MMap:
     def __call__(self, x):
         # A set that is itself in dom is one scalar argument. Otherwise
         # lift the map over its elements, including for an empty set.
+        _check_map_domain(self.dom, "map application")
         if isinstance(self.inverse_of, _MCoercionMap):
             # (a coercion map's inverse: its preimage, which takes a sequence or set itself)
             return self.inverse_of._preimage(x, "map application")
-        if isinstance(x, MSet) and (isinstance(self.dom, _MAP_COERCE_DOMAINS) or not _in(x, self.dom)):
+        if isinstance(x, MSet) and (isinstance(self.dom, _MATRIX_SPACES) or not _in(x, self.dom)):
             return _map_set_image(self, x)
         if _is_perm_group(x) or _is_struct(x):
             try:
@@ -3214,18 +3234,7 @@ class MMap:
                 if _eq(source, x):
                     return target
             raise MagmaError("Application of map failed", "map application")
-        # Matrix spaces and maximal orders take the coerced argument.
-        # Membership alone can reject an input that coerces, or leave it
-        # in the wrong parent for the rule (such as Norm on an integer).
-        if isinstance(self.dom, _MAP_COERCE_DOMAINS):
-            try:
-                x = self.dom._magma_coerce(x) if isinstance(self.dom, _MOrder) else _matrix_coerce(self.dom, x)
-            except MagmaError as e:
-                if "not supported yet" in str(e):
-                    raise
-                raise MagmaError("Element is not in the domain of the map", "map application")
-        elif not _in(x, self.dom):
-            raise MagmaError("Element is not in the domain of the map", "map application")
+        x = _map_argument(x, self.dom, "domain", "map application")
         image = self.rule(x)
         if not _in(image, self.cod):
             raise MagmaError("Element is not in the codomain of the map", "map application")
@@ -3245,8 +3254,8 @@ class MMap:
             raise MagmaError("Map has no inverse", where)
         if self.inv is None:
             raise MagmaError("There is no rule for calculating the preimage", where)
-        if not _in(y, self.cod):
-            raise MagmaError("Element is not in the codomain of the map", where)
+        _check_map_domain(self.cod, where)
+        y = _map_argument(y, self.cod, "codomain", where)
         preimage = self.inv(y)
         if not _in(preimage, self.dom):
             raise MagmaError("Element is not in the codomain of the map", where)
@@ -3397,6 +3406,7 @@ class _MCoercionMap(MMap):
 
     def _through(self, x, A, B, missA, missB, where):
         """B!(A!x): a map's application (A its domain, B its codomain) or a preimage (A its codomain, B its domain)."""
+        _check_map_domain(A, where)
         if isinstance(x, MSet) and x.kind == "multi":
             # (Magma's for a multiset)
             raise MagmaError(missA, where)
@@ -7282,8 +7292,6 @@ def _type_name(x):
     if isinstance(x, _MOrder):
         return "RngQuad" if x.K._quadratic else "RngCyc" if isinstance(x.K, _MCycField) else "RngOrd"
     if isinstance(x, _MNFElt):
-        if hasattr(x, "_order"):
-            return _type_name(x._order) + "Elt"
         if isinstance(x.parent(), _MCycField):
             return "FldCycElt"
         return "FldQuadElt" if getattr(x.parent(), "_quadratic", False) else "FldNumElt"
@@ -12617,7 +12625,7 @@ import _sage_ffmat as _sffmat
 
 
 class _MNFElt(_snf.NumberFieldElement):
-    __slots__ = ("_order",)
+    __slots__ = ()
 
     def __repr__(self):
         # Magma: a common denominator in front, 1/2*(b^2 + b) (on the generator's powers)
@@ -12632,7 +12640,7 @@ class _MNFElt(_snf.NumberFieldElement):
         return "1/%d*(%s)" % (d, _snf._repr_poly(num, v))
 
     def _magma_parent(self):
-        return getattr(self, "_order", self._K)
+        return self._K
 
 
 class _MNumberField(_snf.NumberField_absolute):
@@ -12751,15 +12759,7 @@ class _MOrder:
         if x not in self.K:
             raise MagmaError("Bad argument types", "'in'")
         # Integrality in the maximal order need not mean integral power basis coefficients.
-        return getattr(x, "_order", None) is self or x.is_integral()
-
-    def _magma_coerce(self, x):
-        if not (_ZZ._magma_contains(x) or (x in self.K and self._magma_contains(x))):
-            raise MagmaError("Illegal coercion", "'!'", True)
-        # Give the order its own value without changing the original field element's parent.
-        y = _MNFElt(self.K, self.K(x)._c)
-        y._order = self
-        return y
+        return x.is_integral()
 
     def _is_equation_order(self):
         # (a non-monic polynomial's equation order isn't the maximal order, as Magma has it)
@@ -13318,8 +13318,6 @@ def Norm(x, sub=None):
     if _is_ff(x):
         return _ff_absolute("Norm", x)
     if isinstance(x, _snf.NumberFieldElement):
-        if hasattr(x, "_order"):
-            return _m_num(x.norm())
         # (a rational: of an element of a field over the rationals, a
         # FldRatElt even when integral, as Magma's)
         return _in_ring(_sp.QQ, x.norm()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.norm())
@@ -14034,7 +14032,6 @@ class _MFFMatSpace:
 
 
 _MATRIX_SPACES = (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace)
-_MAP_COERCE_DOMAINS = _MATRIX_SPACES + (_MOrder,)
 
 
 def _matrix_space_data(s):
@@ -14045,8 +14042,19 @@ def _matrix_space_data(s):
     return s.base_ring(), s.nrows(), s.ncols()
 
 
+def _matrix_scalar(base, m, n, x):
+    """The diagonal entry for a scalar in this space, or None."""
+    if m != n:
+        return None
+    if isinstance(base, _MFinField):
+        return _ffm_scalar(base, x)
+    return x if _matrix_fits(_QQ if base is _sa.QQ else _ZZ, x) else None
+
+
 def _matrix_contains(x, s, pos):
     base, m, n = _matrix_space_data(s)
+    if _matrix_scalar(base, m, n, x) is not None:
+        return True
     if not isinstance(x, (_smat.Matrix, _MFFMat)) or (m != n and x.is_square() and not isinstance(x, _MModMat)):
         raise MagmaError("Bad argument types", "'in'", True, pos)
     ring = x.F if isinstance(x, _MFFMat) else x.base_ring()
@@ -14057,7 +14065,17 @@ def _matrix_contains(x, s, pos):
 
 def _matrix_coerce(s, x):
     base, m, n = _matrix_space_data(s)
-    if not isinstance(x, (_smat.Matrix, _MFFMat)) or (x.nrows(), x.ncols()) != (m, n):
+    if not isinstance(x, (_smat.Matrix, _MFFMat)):
+        c = _matrix_scalar(base, m, n, x)
+        if c is None:
+            raise MagmaError("Illegal coercion", "'!'")
+        zero = base.K(0) if isinstance(s, _MFFMatSpace) else 0
+        rows = [[c if i == j else zero for j in range(n)] for i in range(m)]
+        if isinstance(s, _MFFMatSpace):
+            return _ffm_new(base, rows)
+        cls = _MModMat if isinstance(s, _MModSpace) else _MMatrix
+        return cls(base, rows, n)
+    if (x.nrows(), x.ncols()) != (m, n):
         raise MagmaError("Illegal coercion", "'!'")
     if isinstance(s, _MFFMatSpace):
         if isinstance(x, _MFFMat) and x.F is base:

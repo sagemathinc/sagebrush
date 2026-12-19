@@ -75,9 +75,11 @@ test("a coercion map's collection arguments are bounded before any element is ma
   assert.ok(out.includes("70000") && out.includes("continued"), out.slice(-400));
 });
 
-test("maps on matrix spaces and maximal orders admit elements and reject the wrong shape", () => {
+const orderCoercion = "Runtime error in '!': coercion (!) into this structure is not supported yet\n\n";
+
+test("matrix maps admit elements and reject the wrong shape, and maximal order coercion refuses", () => {
   const { spawnSync } = require("node:child_process");
-  // Magma 2.18-5. The session continues after the domain error.
+  // The session continues after the unsupported coercion and the domain error.
   const src = [
     "A := Matrix(Rationals(), 1, 2, [1,2]); M := Parent(A);",
     "f := hom< M -> M | x :-> x >; f(A);",
@@ -91,12 +93,16 @@ test("maps on matrix spaces and maximal orders admit elements and reject the wro
   ].join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "[1 2]\n2\n-2\n4\n3\n\n>> f(B);\n   ^\nRuntime error in map application: Element is not in the domain of the map\n\ntrue\n\n>> B in M;\n     ^\nRuntime error in 'in': Bad argument types\n\n");
+  assert.equal(r.stdout,
+    "[1 2]\n2\n-2\n" +
+    "\n>> O := MaximalOrder(QuadraticField(5)); k := map< O -> Integers() | x :-> Norm(x) >; k(O!2);\n                                                                                         ^\n" + orderCoercion +
+    "3\n\n>> f(B);\n   ^\nRuntime error in map application: Element is not in the domain of the map\n\ntrue\n\n>> B in M;\n     ^\nRuntime error in 'in': Bad argument types\n\n");
 });
 
-test("matrix and maximal order membership and coercion into map domains", () => {
+test("maximal order membership and matrix coercion into map domains and codomains", () => {
   const { spawnSync } = require("node:child_process");
   // Magma 2.18-5. A matrix can coerce into a map's domain even when in raises an error.
+  // Maximal orders support membership only. A map must never run its rule on a substitute.
   const src = [
     "A := Matrix(Rationals(),1,2,[1,2]); M := Parent(A);",
     "C := Matrix(Integers(),1,2,[1,2]); L := Parent(C);",
@@ -129,9 +135,21 @@ test("matrix and maximal order membership and coercion into map domains", () => 
     "((O!1)/2) in O;",
     "QuadraticField(3).1 in O;",
     "u := (1+a)/2; t := O!u; Norm(t), Parent(t) eq O;",
+    "Q := Rationals(); M := Parent(Matrix(Q,2,2,[1,2,3,4])); h := map<M -> Q | x :-> Determinant(x)>; h(2);",
+    "h(1/2);",
+    "M!3;",
+    "N := Parent(Matrix(Q,1,2,[1,2])); f := map<N -> N | x :-> x>; f(2);",
+    "L := Parent(Matrix(Integers(),2,2,[1,2,3,4])); g := map<L -> Integers() | x :-> Determinant(x)>; g(1/2);",
+    "g(3);",
+    "F := Parent(Matrix(GF(7),2,2,[1,2,3,4])); m := map<F -> GF(7) | x :-> Determinant(x)>; m(3);",
+    "2 in M;",
+    "A := Matrix(Integers(),1,2,[1,2]); N := Parent(Matrix(Rationals(),1,2,[1,2])); g2 := map<N -> N | x :-> x, y :-> y>; Inverse(g2)(A);",
+    "Parent(Inverse(g2)(A)) eq N;",
+    "Inverse(g2)(Matrix(Q,2,2,[1,2,3,4]));",
   ].join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
+  const orderMap = "Runtime error in map application: application of a map on a maximal order is not\nsupported yet\n\n";
   const incompatible = "Runtime error in 'in': Arguments are not compatible\n\n";
   const domain = "Runtime error in map application: Element is not in the domain of the map\n\n";
   assert.equal(r.stdout,
@@ -147,9 +165,19 @@ test("matrix and maximal order membership and coercion into map domains", () => 
     "\n>> g(D);\n   ^\n" + domain +
     "3\n1\n1\n" +
     "\n>> m(Matrix(GF(5),1,2,[3,4]));\n   ^\n" + domain +
-    "4\n-1\n" +
-    "\n>> k(a/2);\n   ^\n" + domain +
-    "4\ntrue\nfalse\nfalse\n" +
+    "\n>> k := map< O -> Integers() | x :-> Norm(x) >; k(O!2);\n                                                   ^\n" + orderCoercion +
+    "\n>> k((1+a)/2);\n   ^\n" + orderMap +
+    "\n>> k(a/2);\n   ^\n" + orderMap +
+    "\n>> k(2);\n   ^\n" + orderMap +
+    "true\nfalse\n" +
+    "\n>> ((O!1)/2) in O;\n      ^\n" + orderCoercion +
     "\n>> QuadraticField(3).1 in O;\n                       ^\nRuntime error in 'in': Bad argument types\n\n" +
-    "-1 true\n");
+    "\n>> u := (1+a)/2; t := O!u; Norm(t), Parent(t) eq O;\n                       ^\n" + orderCoercion +
+    "\n>> u := (1+a)/2; t := O!u; Norm(t), Parent(t) eq O;\n                                ^\nUser error: Identifier 't' has not been declared or assigned\n" +
+    "4\n1/4\n[3 0]\n[0 3]\n" +
+    "\n>> N := Parent(Matrix(Q,1,2,[1,2])); f := map<N -> N | x :-> x>; f(2);\n                                                                 ^\n" + domain +
+    "\n>> L := Parent(Matrix(Integers(),2,2,[1,2,3,4])); g := map<L -> Integers() | x :-> Determinant(x)>; g(1/2);\n                                                                                                    ^\n" + domain +
+    "9\n2\ntrue\n[1 2]\ntrue\n" +
+    "\n>> Inverse(g2)(Matrix(Q,2,2,[1,2,3,4]));\n   ^\n" +
+    "Runtime error in map application: Element is not in the codomain of the map\n\n");
 });
