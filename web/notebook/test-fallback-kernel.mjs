@@ -117,6 +117,21 @@ try {
   const rf = r?.restartFallbacks;
   check(J(rf?.inner) === J(["1", true]) && J(rf?.router) === J(["1", true]) && J(rf?.remote) === J(["1", true]) && rf?.none === true, "restartFallbacks: through the interpreter or its router (a remote interpreter's too) the fallback runtime restarts; with none made, nothing", rf);
   check(r?.rStop?.ms < 1000 && r?.rStop?.state === "stale" && r?.rStop?.staleAfter === true, "R: Stop restarts a run it can't interrupt at once (not after the 5 s wait), every output stale, the stopped one too", r?.rStop);
+  const reason = "R (webR) stopped with an error: unreachable. The R session was restarted; run the cells again.";
+  const title = "The R session was restarted after an error. Run the cells you need again.";
+  const stopped = "Stopped: the runtime restarted after an error in an earlier cell";
+  check(J(r.ordinary) === J(["ValueError: boom", "", 0, "1"]), "R: ordinary failure leaves no restart tooltip and keeps variables", r.ordinary);
+  check(J(r.trap.stopped) === J([[reason, title], [stopped, title]]) && r.trap.restarts === 1 && /NameError/.test(r.trap.fresh),
+    "R: trap and queued cell explain the restart in their timing tooltips, with a fresh session afterwards", r.trap);
+  check(J(r.lateTrap.stopped) === J([reason, stopped]) && r.lateTrap.restarts === 1 && /NameError/.test(r.lateTrap.fresh),
+    "R: a trap after the Tab deadline is explained on the asking cell and stops the queue", r.lateTrap);
+  check(J(r.remove) === J(["", "", reason, 1]), "R: a standalone removal reports a trap only on its surviving owner", r.remove);
+  check(r.clearedState === "not run", "R: clearing outputs cannot make a cancelled registration look successful", r.clearedState);
+  check(r.reactiveTrap[0] === reason && !r.reactiveTrap[1].length && /NameError/.test(r.reactiveTrap[2]),
+    "R: a run trap cancels a directly queued reactive run, with a fresh session afterwards", r.reactiveTrap);
+  check(r.otherDoc === "", "R: a completion trap never writes to another document with the same cell id", r.otherDoc);
+  check(/did not stop when interrupted/.test(r.rStop.title), "R: a real Stop retains the interrupt explanation", r.rStop);
+
   check(errors.length === 0, "no page errors", errors);
   // The page's own wiring (web/index.html, which this suite doesn't load): checked in its source.
   const page = readFileSync(join(web, "index.html"), "utf8");

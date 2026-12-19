@@ -1,4 +1,4 @@
-// The Course → Gradebook wire, v1: /scratch/sync-docs/wire-course-gradebook-v1.md (sha256
+// The Course → Gradebook wire, v1: the wire spec wire-course-gradebook-v1.md (sha256
 // 4cf9176a…), derived from sync r9 §6.7.5, A1–A4, 2h-i r6 and grading G1 r5 §3.1–3.2.
 //
 // One module for both sides: Course imports it to build what it sends, the Gradebook to

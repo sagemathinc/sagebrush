@@ -1,0 +1,244 @@
+# The three scatter rows #7074's tests found Sagebrush's master getting wrong after #18008 (issue #18010), a line per
+# case, read back through PathCollection's getters and the SVG's strokes: (1) two names of one Collection color
+# property refused as matplotlib's normalize_kwargs refuses them, the first clashing pair in the keywords' order,
+# edgecolors= last; (2) and (3) a (color, alpha) pair as the edges of exactly two points, which matplotlib reads as a
+# color per point (the name, and the alpha as a gray level). Each case names the PR and row it comes from.
+# test/mpl-scatter-alias-rows.test.ts compares the output with Matplotlib 3.11.1's.
+import io
+import re
+import warnings
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import to_hex
+
+
+def rows(a):
+    return [[round(float(v), 6) for v in r] for r in np.asarray(a).tolist()]
+
+
+# (from #7074's test/mpl_scatter_alias_strokes_cases.py: each marker's stroke as the SVG draws it, Matplotlib's <use>
+# elements or our circles, its color as hex and its opacity to 2 places)
+def prop(tag, name):
+    m = re.search(r'(?:\s%s="|[";\s]%s:\s*)([^;"]+)' % (name, name), tag)
+    return m.group(1).strip() if m else None
+
+
+def strokes(svg):
+    out, stack = [], [1.0]
+    for tag in re.findall(r"<[^>]+>", svg):
+        if tag.startswith("</g"):
+            stack.pop()
+        elif tag.startswith("<g"):
+            op = prop(tag, "stroke-opacity")
+            stack.append(stack[-1] * (1.0 if op is None else float(op)))
+            if tag.endswith("/>"):
+                stack.pop()
+        elif tag.startswith(("<use", "<circle")):
+            st = prop(tag, "stroke")
+            if st is None or st == "none":  # (no stroke: nothing drawn for its edge)
+                continue
+            op = float(prop(tag, "stroke-opacity") or 1)
+            if st.startswith("rgba("):  # (a CSS color with its own alpha: that too)
+                r, g, b_, a = [float(v) for v in st[5:-1].split(",")]
+                st, op = (r / 255, g / 255, b_ / 255), op * a
+            out.append((to_hex(st), round(stack[-1] * op, 2)))
+    return out
+
+
+def drawn(label, x, kw):
+    # (the faces and edges read back after drawing, the strokes drawn and the warnings; an error by its type and
+    # message)
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            s = ax.scatter(x, x, **kw)
+            b = io.StringIO()
+            fig.savefig(b, format="svg")
+            out = [rows(s.get_facecolors()), rows(s.get_edgecolors()), strokes(b.getvalue())]
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, [str(m.message) for m in w])
+
+
+# 1. two names of one color property: the first clashing pair in the keywords' order, edgecolors= last
+# from #7074 (test/mpl_scatter_aliases_cases.py line 11)
+drawn("ec edgecolor fc facecolor", [1, 2], dict(ec="red", edgecolor="blue", fc="green", facecolor="orange"))
+# from #7074 (its neighbours: the face pair first, the pairs interleaved)
+drawn("fc facecolor ec edgecolor", [1, 2], dict(fc="green", facecolor="orange", ec="red", edgecolor="blue"))
+drawn("ec fc edgecolor facecolor", [1, 2], dict(ec="red", fc="green", edgecolor="blue", facecolor="orange"))
+drawn("fc ec facecolor edgecolor", [1, 2], dict(fc="green", ec="red", facecolor="orange", edgecolor="blue"))
+# from #7074 (test/mpl_scatter_aliases_cases.py lines 7-8, with a face alias: edgecolors= is checked last)
+drawn("edgecolors ec fc", [1, 2], dict(edgecolors="blue", ec="red", fc="green"))
+drawn("edgecolors fc facecolors ec", [1, 2], dict(edgecolors="blue", fc="green", facecolors="orange", ec="red"))
+drawn("edgecolors facecolor edgecolor fc", [1, 2], dict(edgecolors="blue", facecolor="green", edgecolor="red", fc="k"))
+
+# 2. ec= a (color, alpha) pair for two points: an edge per point, the name and the alpha as a gray level
+# from #7074 (test/mpl_scatter_aliases_cases.py line 17)
+drawn("ec pair two points", [1, 2], dict(ec=("red", 0.4)))
+# from #7074 (its neighbours: the other edge names, other alphas, an alpha given, mapped faces, a 'none' pair)
+drawn("edgecolors pair two points", [1, 2], dict(edgecolors=("red", 0.4)))
+drawn("edgecolor pair two points", [1, 2], dict(edgecolor=("blue", 0.75)))
+drawn("ec pair two points alpha", [1, 2], dict(ec=("red", 0.4), alpha=0.5))
+drawn("ec pair two points alpha 1", [1, 2], dict(ec=("red", 1)))
+drawn("ec pair two points mapped", [1, 2], dict(ec=("red", 0.4), c=[1, 2]))
+drawn("ec none pair two points", [1, 2], dict(ec=("none", 0.4)))
+# from #7074 (test/mpl_scatter_alias_strokes_cases.py lines 9 and 11: one point, three points, one edge color)
+drawn("ec pair one point", [1], dict(ec=("red", 0.4)))
+drawn("ec pair three points", [1, 2, 3], dict(ec=("red", 0.4), color="green"))
+
+# 3. color= a (color, alpha) pair for two points, the faces from fc=: its edges an edge per point
+# from #7074 (test/mpl_scatter_alias_strokes_cases.py line 5)
+drawn("color pair fc two points", [1, 2], dict(fc="orange", color=("red", 0.4)))
+# from #7074 (its neighbours: facecolors=, another alpha, color= alone (the faces its pair), three points)
+drawn("color pair facecolors two points", [1, 2], dict(facecolors="orange", color=("blue", 0.75)))
+drawn("color pair alone two points", [1, 2], dict(color=("red", 0.4)))
+drawn("color pair fc three points", [1, 2, 3], dict(fc="orange", color=("red", 0.4)))
+
+def probe(label, x, y, kw, svg=True):
+    # (drawn's line for points at x, y; svg=False the getters only, where matplotlib draws a size per point as paths,
+    # which strokes() doesn't read)
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            s = ax.scatter(x, y, **kw)
+            b = io.StringIO()
+            fig.savefig(b, format="svg")
+            out = [rows(s.get_facecolors()), rows(s.get_edgecolors())] + ([strokes(b.getvalue())] if svg else [])
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, [str(m.message) for m in w])
+
+
+# The examples of Codex's HOLD on #18632 (nan = float('nan')): a pair as the edges of two points is an array to
+# matplotlib's _combine_masks, so a point masked there (a nonfinite coordinate, size, width or mapped value) has no
+# edge, and its entry is never read; the array is two strings only for a name and a Python or NumPy number
+from fractions import Fraction
+nan = float("nan")
+# Codex HOLD #18632 item 1: a masked point's edge entry is skipped, not validated
+drawn("hold 1 c nan, ec nan pair", [1, 2], dict(c=[1, nan], ec=("red", nan)))
+drawn("hold 1 x nan, ec nan pair", [1, nan], dict(ec=("red", nan)))
+probe("hold 1 s nan, ec nan pair", [1, 2], [1, 2], dict(s=[36, nan], ec=("red", nan)), svg=False)
+# Codex HOLD #18632 item 2: a masked point's edge is transparent black
+drawn("hold 2 c nan, ec pair", [1, 2], dict(c=[1, nan], ec=("red", .4)))
+drawn("hold 2 x nan, color pair fc", [1, nan], dict(color=("red", .4), fc="orange"))
+# (its neighbours: under an alpha, a nonfinite width, plotnonfinite's mapped value no mask)
+drawn("hold 2 c nan, ec pair alpha", [1, 2], dict(c=[1, nan], ec=("red", .4), alpha=.5))
+drawn("hold 2 linewidths nan, ec pair", [1, 2], dict(linewidths=[1, nan], ec=("red", .4)))
+# (the getters: Sagebrush doesn't stroke plotnonfinite's nonfinite points yet)
+probe("hold 2 plotnonfinite, ec pair", [1, 2], [1, 2], dict(c=[1, nan], ec=("red", .4), plotnonfinite=True),
+      svg=False)
+# Codex HOLD #18632 item 3: an alpha numpy keeps as an object is no color
+drawn("hold 3 ec Fraction pair", [1, 2], dict(ec=("red", Fraction(1, 1))))
+# (its neighbours: the Fraction's point masked, the other point masked)
+drawn("hold 3 ec Fraction pair masked", [1, 2], dict(c=[1, nan], ec=("red", Fraction(1, 1))))
+drawn("hold 3 ec Fraction pair first masked", [1, 2], dict(c=[nan, 1], ec=("red", Fraction(1, 1))))
+drawn("hold 3 ec numpy float32 pair", [1, 2], dict(ec=("red", np.float32(.4))))
+drawn("hold 3 ec int pair", [1, 2], dict(ec=("red", 0)))
+# Codex HOLD #18632 item 4: an RGB color with an alpha as the edges of two points: its alpha no color
+drawn("hold 4 ec rgb pair", [1, 2], dict(ec=((1, 0, 0), .4)))
+drawn("hold 4 color rgb pair", [1, 2], dict(color=((1, 0, 0), .4)))
+# (the getters: Sagebrush doesn't draw the default face-colored outlines yet)
+probe("hold 4 c rgb pair", [1, 2], [1, 2], dict(c=((1, 0, 0), .4)), svg=False)
+# (its neighbours: the alpha's point masked, a pair in a pair)
+drawn("hold 4 ec rgb pair masked", [1, 2], dict(c=[1, nan], ec=((1, 0, 0), .4)))
+drawn("hold 4 ec pair in a pair", [1, 2], dict(ec=(("red", .3), .25)))
+
+# The TESTS reviewer's probes of #18632's HOLD fix
+# TESTS probe #18632: a size per point (the getters: matplotlib draws the markers as paths)
+probe("probe s per point", [1, 2], [1, 2], dict(ec=("red", .4), s=[1, 2]), svg=False)
+# TESTS probe #18632: x alone nonfinite masks its point's edge
+probe("probe x nan", [1, nan], [1, 2], dict(ec=("red", .4)))
+# TESTS probe #18632: an alpha out of range, NaN or a bool, a name that is no color: NumPy's strings refused
+drawn("probe alpha 1.5", [1, 2], dict(ec=("red", 1.5)))
+drawn("probe alpha -0.1", [1, 2], dict(ec=("red", -0.1)))
+drawn("probe alpha nan", [1, 2], dict(ec=("red", nan)))
+drawn("probe alpha True", [1, 2], dict(ec=("red", True)))
+drawn("probe name face", [1, 2], dict(ec=("face", .4)))
+# TESTS probe #18632: a list of a name and an alpha, as the tuple; an RGB color with an alpha
+drawn("probe list", [1, 2], dict(ec=["red", .4]))
+drawn("probe list masked", [1, 2], dict(ec=["red", .4], c=[1, nan]))
+drawn("probe rgb green pair", [1, 2], dict(ec=((0, 1, 0), .4)))
+# TESTS probe #18632: kept as they were: NumPy and tiny alphas, a hex color, a NumPy string name, arrays, no points
+drawn("probe alpha float64", [1, 2], dict(ec=("red", np.float64(.4))))
+drawn("probe alpha 1e-7", [1, 2], dict(ec=("red", 1e-7)))
+drawn("probe hex", [1, 2], dict(ec=("#00ff00", .4)))
+drawn("probe np.str_ name", [1, 2], dict(ec=(np.str_("red"), .4)))
+probe("probe ndarray x", np.array([1., 2.]), np.array([1., 2.]), dict(ec=("red", .4)))
+probe("probe empty", [], [], dict(ec=("red", .4)))
+# TESTS probe #18632: kept as they were: c= with a color= pair, no faces, a marker of lines, widths, alias clashes
+drawn("probe c and color pair", [1, 2], dict(c=[1, 2], color=("red", .4)))
+drawn("probe facecolors none", [1, 2], dict(facecolors="none", ec=("red", .4)))
+probe("probe marker x", [1, 2], [1, 2], dict(ec=("red", .4), marker="x"), svg=False)
+drawn("probe linewidths", [1, 2], dict(linewidths=[1, 2], ec=("red", .4)))
+drawn("probe data clash", [1, 2], dict(ec="e", edgecolor="f", data={"e": ("red", .4), "f": "b"}))
+drawn("probe data clash faces", [1, 2], dict(facecolor="e", fc="f", data={"e": ("red", .4), "f": "b"}))
+
+# The examples of Codex's second HOLD on #18632, and the backlog items the same mask covers
+# Codex HOLD #18632 r2 item 1: a nonfinite width given as lw masks its point
+drawn("hold r2 1 lw nan, ec list", [1, 2], dict(ec=["red", .4], lw=[1, nan]))
+# (its neighbours: the tuple, linewidth=)
+drawn("hold r2 1 lw nan, ec pair", [1, 2], dict(ec=("red", .4), lw=[1, nan]))
+drawn("hold r2 1 linewidth nan, ec list", [1, 2], dict(ec=["red", .4], linewidth=[1, nan]))
+# Codex HOLD #18632 r2 item 2: a None mapped value is NaN, its point masked
+drawn("hold r2 2 c None, ec list", [1, 2], dict(c=[1, None], ec=["red", .4]))
+drawn("hold r2 2 c None first, ec pair", [1, 2], dict(c=[None, 1], ec=("red", .4)))
+# Codex HOLD #18632 r2 backlog: mapped values as a column, and with a bool
+drawn("hold r2 backlog c column nan, ec pair", [1, 2], dict(c=np.array([[1.], [nan]]), ec=("red", .4)))
+drawn("hold r2 backlog c bool nan, ec pair", [1, 2], dict(c=[True, nan], ec=("red", .4)))
+# (its neighbour: a column with nothing missing, no mask)
+drawn("hold r2 backlog c column, ec pair", [1, 2], dict(c=np.array([[1.], [2.]]), ec=("red", .4)))
+
+
+def fills(svg):
+    # (each marker's fill as the SVG draws it, in order: a marker per point drawn)
+    out = []
+    for tag in re.findall(r"<[^>]+>", svg):
+        if tag.startswith(("<use", "<circle")):
+            f = prop(tag, "fill")
+            out.append(None if f is None or f == "none" else to_hex(f))
+    return out
+
+
+def marked(label, kw):
+    # (two points, at (1, 1) and (2, 3): the faces, edges, clim (None unmapped), the axes' limits, and the markers'
+    # fills and strokes drawn)
+    plt.close("all")
+    fig, ax = plt.subplots()
+    ax.axis("off")
+    try:
+        s = ax.scatter([1, 2], [1, 3], **kw)
+        b = io.StringIO()
+        fig.savefig(b, format="svg")
+        svg = b.getvalue()
+        clim = None if s.get_array() is None else [float(v) for v in s.get_clim()]
+        lims = [round(float(v), 6) for v in ax.get_xlim() + ax.get_ylim()]
+        print(label, [rows(s.get_facecolors()), rows(s.get_edgecolors()), clim, lims, fills(svg), strokes(svg)])
+    except Exception as e:
+        print(label, "%s: %s" % (type(e).__name__, e))
+
+
+# The example of the coordinator's Codex narrow review of #18632: a point masked by its width is not drawn, nor in the
+# data limits, nor in the norm
+# Codex narrow #18632: the example, a nonfinite width as lw=
+marked("narrow lw nan, ec list", dict(ec=["red", .4], lw=[1, nan]))
+# Codex narrow #18632: the first point masked, the tuple
+marked("narrow lw nan first, ec list", dict(ec=["red", .4], lw=[nan, 1]))
+marked("narrow lw nan, ec pair", dict(ec=("red", .4), lw=[1, nan]))
+# Codex narrow #18632: mapped, the masked point's value out of the norm
+marked("narrow mapped lw nan, ec list", dict(c=[1, 2], ec=["red", .4], lw=[1, nan]))
+marked("narrow mapped lw nan first, ec list", dict(c=[1, 2], ec=["red", .4], lw=[nan, 1]))
+# Codex narrow #18632: the linewidths= and linewidth= aliases
+marked("narrow linewidths nan, ec list", dict(ec=["red", .4], linewidths=[1, nan]))
+marked("narrow linewidth nan, ec list", dict(ec=["red", .4], linewidth=[1, nan]))
+marked("narrow mapped linewidths nan first, ec pair", dict(c=[1, 2], ec=("red", .4), linewidths=[nan, 1]))
+marked("narrow mapped linewidth nan, ec pair", dict(c=[1, 2], ec=("red", .4), linewidth=[1, nan]))
+# Codex narrow #18632: plotnonfinite: the masked point not drawn, its value still in the norm
+marked("narrow mapped lw nan first plotnonfinite", dict(c=[1, 2], ec=["red", .4], lw=[nan, 1], plotnonfinite=True))

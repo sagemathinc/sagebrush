@@ -5,7 +5,7 @@ import { Worker } from "node:worker_threads";
 // QQ of a real number (lib/sage_all.py _simplest_rational): the precision
 // limit is checked before any exact conversion, the largest admitted case
 // (16384 bits, a continued fraction of all 1s) finishes in a bounded time,
-// and Stop interrupts it (daybreak2's limits review of
+// and Stop interrupts it (the hardening review's limits review of
 // sage-qq-float-conversion).
 const DIST = __dirname + "/..";
 
