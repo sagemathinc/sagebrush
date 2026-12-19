@@ -146,6 +146,16 @@ export class FallbackKernel {
       if (this.frames.get(runtime) === f && f.runs.size) { this.drop(runtime, f.stopMessage ?? "Stopped: the runtime restarted"); this.emit("restart"); }
       return;
     }
+    // (webR after a WebAssembly trap, which R can't go on from: the run says why, the runtime restarts as Stop's does,
+    //  and the runs queued behind it are stopped, never run on that session)
+    if (d.t === "fatal") {
+      if (this.frames.get(runtime) !== f) return;
+      const why = String(d.text ?? "unknown error");
+      if (sink) { f.runs.delete(d.id); sink.stopped(`R (webR) stopped with an error: ${why}. The R session was restarted; run the cells again.\n`); }
+      this.drop(runtime, "Stopped: the runtime restarted after an error in an earlier cell");
+      this.emit("restart");
+      return;
+    }
     if (d.t === "ready") { f.ready = true; this.emit("loading", null); this.emit("status", `${runtime} ready (${d.ms} ms)`); this.emit("ready", runtime, d.ms); return; }
     if (d.t === "failed") {
       if (f.failed) return;
