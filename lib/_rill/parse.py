@@ -112,7 +112,7 @@ class Parser:
     def _context_error(self, what, end, lookahead=0):
         # (the character the lexer read past the token counts toward the 256 bytes, then is given back).  The
         # last 256 bytes lie within the last 256 characters, so only those are copied and encoded, whatever the
-        # statement's length (astra's R4)
+        # statement's length (the correctness review's R4)
         stop = end + lookahead
         window = self.src[max(self.stmt_start, stop - CONTEXT_BYTES):stop].encode("utf-8")[-CONTEXT_BYTES:]
         if lookahead:

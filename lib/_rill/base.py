@@ -828,7 +828,7 @@ def combine(sess, call, args):
     n = sum(len(v.data) for _, v in vals)
     # (the result, the largest coerced operand, and the names when any: the whole peak, first: §8.5); the names
     # are n strings, one argument's list of them at a time, and the characters of the ones built from a tag, as
-    # counted by a scan that builds nothing (astra's #999 SEC 1)
+    # counted by a scan that builds nothing (the correctness review's #999 SEC 1)
     widest = max(len(v.data) for _, v in vals)
     # (no names are built when use.names is FALSE, so none are reserved)
     keep = named and use_names
@@ -917,7 +917,7 @@ def print_(sess, call, args):
         done = print_call(sess, call, args)
         if done:
             return done[0]
-    # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
+    # (each value by the formal it matched: print(digits = 3, x) is legal R; the correctness review's #999 SEC 2)
     v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
     method = Lang(sym("print.default"), call.args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
@@ -1381,7 +1381,7 @@ def _print_need(v):
             return arrays.print_need(v)
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
-    # the reservation is admitted; astra's R2)
+    # the reservation is admitted; the correctness review's R2)
     if v.type == "character":
         w = total = 0
         for e in v.data:
@@ -1509,7 +1509,7 @@ def _cat(sess, args):
 
 # the shapes of calls Rill refuses, checked after R's matching (args.match: `plan`, the formal each actual
 # matched, None for `...`) and before any argument is evaluated (Session._enter): a refusal never follows an
-# argument's effect (astra's R1)
+# argument's effect (the correctness review's R1)
 def _preflight_cat(call, plan):
     for formal in plan:
         if formal == "file":
@@ -1521,7 +1521,7 @@ def _preflight_cat(call, plan):
 
 def _preflight_print(call, plan):
     # (R dispatches print on x and reaches print.default, which evaluates digits = before it finds x missing:
-    # rill-tests/access/#print-missing-x-first; Rill's print has no dispatch yet, so it refuses first, astra's R1)
+    # rill-tests/access/#print-missing-x-first; Rill's print has no dispatch yet, so it refuses first, the correctness review's R1)
     if "x" not in plan:
         raise NotSupported("print() without x")
     for formal, (name, _) in zip(plan, call.args):
