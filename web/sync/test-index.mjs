@@ -523,7 +523,7 @@ await section("list cursors: deleted with their grant, and by the alarm once exp
     left = (await ix(CU)).cursors;
   }
   ok(left === 0, "the alarm deletes it once expired, with no other list: " + left);
-  // the exact boundary (daybreak3's E4), on the list's own clock: a cursor is good through t + cursorMs and gone at +1,
+  // the exact boundary (the hardening review's E4), on the list's own clock: a cursor is good through t + cursorMs and gone at +1,
   // to the listing and to the sweep alike, so a new cursor's sweep never removes one the listing would still accept
   const MS = 15 * 60_000, T = Date.now();
   await ix(CU, { bounds: { cursorMs: MS }, now: T });
@@ -746,7 +746,7 @@ await section("reads: scope, Trash by where it came from, pages, the examined bo
   await ix(RD, { bounds: { cursors: 2 } });
   const k1 = (await agent(t2, "list", { folder: "/B" })).cursor, k2 = (await agent(t2, "list", { folder: "/B" })).cursor, k3 = (await agent(t2, "list", { folder: "/B" })).cursor;
   ok((await agent(t2, "list", { folder: "/B", cursor: k1 })).status === 400 && (await agent(t2, "list", { folder: "/B", cursor: k3 })).status === 200, "a grant keeps its newest cursors only (2 here): the oldest is refused");
-  // and each for a while (2 ms here): the check at use, alone (grader's r3 C4), with the sweep held off (a page of 0),
+  // and each for a while (2 ms here): the check at use, alone (the test review's r3 C4), with the sweep held off (a page of 0),
   // so the expired cursor is still stored when it's used
   await ix(RD, { bounds: { cursorMs: 2, cursors: 32, cursorSweep: 0 } });
   const old = (await agent(t2, "list", { folder: "/B" })).cursor, before = (await ix(RD)).cursors;

@@ -733,7 +733,21 @@ def _object_times(labels):
     return [NaT if _nat_like(v) else Timestamp(v) for v in labels]
 
 
-def _as_times(labels):
+# (the strings pandas reads as NaT: tslibs' nat_strings, and the empty string)
+NAT_STRINGS = frozenset(['', 'NaT', 'nat', 'NAT', 'nan', 'NaN', 'NAN'])
+
+
+def inferred_index(labels):
+    """Index(labels) of a list as pandas 3.1 infers it, also where
+    Sagebrush's Index doesn't yet: labels all None, float NaN or NaT, a
+    NaT among them, a DatetimeIndex of NaTs (a Decimal or complex NaN
+    among them leaves it of objects)."""
+    if labels and all(v is None or v is NaT or _float_nan(v) for v in labels) and any(v is NaT for v in labels):
+        return DatetimeIndex(Column(DT, np.full(len(labels), NAT_INT, dtype=np.int64)))
+    return Index(labels)
+
+
+def as_times(labels):
     """An object (or str) index's labels as pandas' DatetimeIndex.get_indexer
     converts them, or None where it compares them as objects: every label
     not missing (None, a float or complex NaN) a string that parses (all
@@ -746,9 +760,15 @@ def _as_times(labels):
         out = []
         for v in labels:
             if isinstance(v, str):
+                if v in NAT_STRINGS:
+                    out.append(NaT)
+                    continue
                 try:
                     t = Timestamp(v)
                 except Exception:
+                    return None
+                if t is NaT:
+                    # (a string Sagebrush reads as NaT that pandas doesn't parse, ' ' or ' NaT ': none converted)
                     return None
                 out.append(t)
             else:
@@ -859,7 +879,7 @@ def all_tuples(index):
 def positions_of(src, labels):
     """The positions in src of each of labels as pandas' get_indexer finds
     them: by label_key, except that a DatetimeIndex reads an object or str
-    index of labels as times where pandas converts them (_as_times); -1
+    index of labels as times where pandas converts them (as_times); -1
     where src lacks the label, a list where it repeats it (no ValueError:
     for the callers that check that themselves)."""
     if isinstance(labels, DatetimeIndex) and not isinstance(src, DatetimeIndex):
@@ -870,7 +890,7 @@ def positions_of(src, labels):
             src = times
     have, want = src.tolist(), labels.tolist()
     if src._pd_column().dtype is DT and (labels._pd_column().dtype == "object" or labels._pd_column().dtype is STR):
-        want = _as_times(want) or want
+        want = as_times(want) or want
     m = {}
     for i, v in enumerate(have):
         m.setdefault(label_key(v), []).append(i)
