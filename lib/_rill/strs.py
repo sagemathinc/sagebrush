@@ -19,8 +19,8 @@ from . import fmt, mem
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, RList, RVector
 
-TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi"}
-SHOWN = {"integer": 10, "double": 10, "logical": 6}
+TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
+SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
 # (a number vector shows SHOWN's 10 only when its first 10 values are short at 3 significant digits, else this many)
 SHOWN_LONG = 5
 # (the default line width, as options("width") has it)
@@ -65,6 +65,25 @@ def _numbers(vals, scipen):
     if not any("e" in s for s in strs if s not in ("Inf", "-Inf", "NaN", "NA")):
         return [_drop0(s) for s in strs]
     return [s[:-4] if s.endswith("e+00") and "." in s else s for s in strs]
+
+
+def _complexes(vals, scipen):
+    """Complex numbers as str writes them (R 4.5.3): their real parts written together as _numbers writes numbers,
+    and their imaginary parts likewise, each value the two joined with its imaginary part's sign and "i"
+    ("1.23e-03+1i 1.00e+02+0.5i 0.00+3i"); NA for one with a missing part, as R prints it."""
+    from .values import cplx_parts
+    parts = [cplx_parts(z) for z in vals]
+    present = [(a, b) for a, b in parts if a is not None and b is not None]
+    re = iter(_numbers([a for a, _ in present], scipen))
+    im = iter(_numbers([b for _, b in present], scipen))
+    out = []
+    for a, b in parts:
+        if a is None or b is None:
+            out.append("NA")
+            continue
+        r, i = next(re), next(im)
+        out.append(r + ("" if i.startswith("-") else "+") + i + "i")
+    return out
 
 
 def _short(vals):
@@ -139,6 +158,8 @@ def _values(v, nested, scipen, budget=None):
                 used += w
         return " ".join(out) + (" ..." if len(out) < n else "")
     k = min(n, SHOWN[t])
+    if t == "complex":
+        return " ".join(_complexes(v.data[:k], scipen)) + (" ..." if k < n else "")
     if t == "double" and not _short(v.data[:k]):
         k = min(n, SHOWN_LONG)
     head = RVector(t, v.data[:k])

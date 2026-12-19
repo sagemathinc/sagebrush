@@ -229,7 +229,12 @@ def _one(name):
         if not args or args[0][1] is None:
             # (trunc() with no argument: R 4.5.3 says the missing value is not numeric)
             raise RError(NONNUM, call)
-        x = _values(args[0][1], call, name)
+        v = args[0][1]
+        if name in ("sqrt", "exp") and isinstance(v, RVector) and v.type == "complex" and not (v.attrs and "class" in v.attrs):
+            # (plan80 family 2: C's complex sqrt and exp, cplx.py)
+            from .cplx import unary
+            return unary(name, sess, call, v)
+        x = _values(v, call, name)
         fast = name == "exp" and len(x.data) >= KERNEL_MIN and _packed_double(x.data)
         with mem.reserve(len(x.data), "double", *_copy(x)):
             xs = _floats(x)

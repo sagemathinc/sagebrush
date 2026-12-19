@@ -2206,6 +2206,10 @@ BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
 BUILTINS["Re"] = Re_
+# (plan80 family 2: Mod, Arg and Conj, cplx.py)
+for _f in ("Mod", "Arg", "Conj"):
+    BUILTINS[_f] = _lazy("cplx", _f)
+    FORMALS[_f] = Primitive("z")
 BUILTINS["isTRUE"] = isTRUE_
 BUILTINS["isFALSE"] = isFALSE_
 BUILTINS["all.equal"] = all_equal_
