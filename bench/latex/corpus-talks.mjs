@@ -28,13 +28,16 @@ async function download(url) {
   return Buffer.from(await r.arrayBuffer());
 }
 
+// (repositories no pin of them can stand for a talk: the found main is a figure fragment, or the theme must be generated
+//  from its .dtx first; TeX makes no PDF of either as found)
+const EXCLUDED = new Set(["sano-jin/express-beamer", "StickCui/XDUstyle-Beamer-Theme"]);
 async function* repositories() {
   for (const term of ["beamer theme", "beamer talk"]) {
     const q = encodeURIComponent(`${term} language:TeX stars:>20`);
     for (let page = 1; ; page++) {
       const items = await api(`search/repositories?q=${q}&sort=stars&per_page=100&page=${page}`,
         "[.items[] | {name: .full_name, branch: .default_branch, license: .license.spdx_id}]");
-      for (const item of items) if (licenses.has(item.license) && publishable(item.name)) yield item;
+      for (const item of items) if (licenses.has(item.license) && publishable(item.name) && !EXCLUDED.has(item.name)) yield item;
       if (items.length < 100) break;
     }
   }
