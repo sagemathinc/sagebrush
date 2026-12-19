@@ -4522,13 +4522,31 @@ def _field_base(R):
     return not isinstance(R, (list, tuple, int)) and (f._is_ff(R) or f._alg_base(R))
 
 
+class _FloatParent:
+    """The parent Sage gives a Python float or complex in a coercion (RDF or
+    CDF), by name only: it joins no field here, so a float beside a finite
+    field block is refused as Sage refuses it."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __str__(self):
+        return self._name
+
+
+_PY_FLOAT_PARENTS = {float: _FloatParent("Real Double Field"), complex: _FloatParent("Complex Double Field")}
+
+
 def _entry_parent(b):
     """The parent of a block_matrix entry: a matrix's base ring, a scalar's
-    parent (ZZ for a Python int), or None for an entry without one."""
+    parent (ZZ for a Python int, RDF or CDF by name for a Python float or
+    complex), or None for an entry without one."""
     if type(b).__name__ == "FFMatrix" or isinstance(b, Matrix):
         return b._base
     if isinstance(b, int):
         return _sa().ZZ
+    if type(b) in _PY_FLOAT_PARENTS:
+        return _PY_FLOAT_PARENTS[type(b)]
     f = getattr(b, "parent", None)
     try:
         return f() if callable(f) else None
