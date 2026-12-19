@@ -811,15 +811,15 @@ def _kernels_on():
 
 
 def sort(sess, call, args):
+    d = _arg(args, "decreasing")
+    if d is not None and not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1):
+        # (checked first, before a NULL x or other arguments, R 4.5.3: sort(NULL, decreasing = 1, method = "shell"))
+        raise RError("'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?", call)
     for name, _ in args:
         if name not in ("x", "decreasing", "na.last"):
             # (R passes the rest to sort.int: method, partial, or R's "unused argument" error)
             raise NotSupported("sort() with %s" % ("%s =" % name if name else "more arguments"))
     x = _arg(args, "x")
-    d = _arg(args, "decreasing")
-    if d is not None and not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1):
-        # (checked first, NULL x too, R 4.5.3: sort(NULL, decreasing = 1))
-        raise RError("'decreasing' must be a length-1 logical vector.\nDid you intend to set 'partial'?", call)
     if x is NULL:
         return NULL
     x = _vec(x, "sort")
@@ -908,11 +908,6 @@ def order(sess, call, args):
     else:
         raise NotSupported("order(na.last =) of this kind")
     method = _order_method(sess, _arg(args, "method"), call)
-    if method == "radix" and keys and (isinstance(keys[0], RList) or isinstance(keys[0], RVector)
-                                       and keys[0].type == "complex"):
-        # (R 4.5.3's radix sort takes no complex or list first key: order(1i, method = "radix"))
-        raise RError("First arg is type '%s', not yet supported" % ("list" if isinstance(keys[0], RList)
-                                                                    else "complex"), call)
     if method == "radix" and any(isinstance(v, RVector) and v.type == "character" for v in keys):
         # (R's radix method sorts strings in the C locale's order)
         raise NotSupported("order(method = \"radix\") of strings")
@@ -925,10 +920,19 @@ def order(sess, call, args):
     for k, v in enumerate(keys):
         if v is NULL:
             raise RError("argument %d is not a vector" % (k + 1), call)
+    # (R 4.5.3's radix sort takes no unclassed list or complex first key, checked after a NULL key and before or
+    # after the lengths: order(list(1), method = "radix"), order(1i, method = "radix"); a classed one, I(1i) or a
+    # data frame, goes by its class)
+    radix_bad = method == "radix" and not (keys[0].attrs or {}).get("class") and (
+        isinstance(keys[0], RList) or isinstance(keys[0], RVector) and keys[0].type == "complex")
+    if radix_bad and isinstance(keys[0], RList):
+        raise RError("First arg is type 'list', not yet supported", call)
     vs = [_vec(v, "order") for v in keys]
     n = len(vs[0].data)
     if any(len(v.data) != n for v in vs):
         raise RError("argument lengths differ", call)
+    if radix_bad:
+        raise RError("First arg is type 'complex', not yet supported", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])
