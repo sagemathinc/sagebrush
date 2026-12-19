@@ -15339,7 +15339,8 @@ _FF_SIGS = {
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None,
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
-    "Universe": lambda a: (len(a) == 1 and isinstance(getattr(a[0], "universe", None), _MPairUniverse)) or None,
+    # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
+    "Universe": lambda a: (len(a) == 1 and isinstance(getattr(a[0], "universe", None), (_MPairUniverse, _MFFPolyRing))) or None,
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)
@@ -15348,7 +15349,6 @@ _FF_SIGS = {
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
     "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
     # (of a matrix, or of a sequence of them, Magma has these: refused in words)
-    "Universe": lambda a: (len(a) == 1 and isinstance(getattr(a[0], "universe", None), _MFFPolyRing)) or None,
     "IsMinusOne": _P1,
     "IsZero": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
     "IsOne": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
