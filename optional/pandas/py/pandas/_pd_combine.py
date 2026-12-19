@@ -181,6 +181,9 @@ def join_labels(indexes, how, sort, align=False, series=False):
     plain = not align and all(type(ix) in (Index, RangeIndex) for ix in indexes)
     if how == "inner":
         labels, dtype = _intersection(indexes, plain)
+    elif not align and all(first.equals(ix) for ix in indexes[1:]):
+        # (equal indexes: pandas' union is the first one, dtype and all, which the sort then orders)
+        labels, dtype = first.tolist(), (_dtype_name(first) if plain else None)
     else:
         seen = {}
         for ix in indexes:
@@ -284,21 +287,66 @@ def _labels_of(labels, dtype, name):
 
 
 def _concat_sorted(labels, dtype):
-    # (concat's sort of the joined labels, pandas' safe_sort: an object index by numpy's argsort, where a NaN compares
-    # false both ways and so stays where it is among the others (an insertion sort, as numpy's for the short arrays
-    # of labels; labels that don't compare, None among numbers, safe_sorted's order); any other dtype safe_sorted)
+    # (concat's sort of the joined labels, pandas' safe_sort: an object index by numpy's argsort (_object_argsort),
+    # where a NaN compares false both ways; labels that don't compare (None among numbers), safe_sorted's order; any
+    # other dtype safe_sorted)
     if dtype != "object":
         return safe_sorted(labels)
-    out = list(labels)
     try:
-        for i in range(1, len(out)):
-            j = i
-            while j > 0 and out[j] < out[j - 1]:
-                out[j], out[j - 1] = out[j - 1], out[j]
-                j -= 1
+        return [labels[i] for i in _object_argsort(labels)]
     except TypeError:
         return safe_sorted(labels)
-    return out
+
+
+def _object_argsort(v):
+    # (numpy 2.5's argsort of an object array, its generic quicksort: median-of-three partitions while a part has
+    # more than 16 items, an insertion sort below, each comparison a <; checked against numpy on random arrays with
+    # NaN of 2 to 200 items. numpy's heapsort fallback past a recursion depth of twice log2 n isn't taken here: the
+    # labels concat sorts don't reach it)
+    order = list(range(len(v)))
+    if len(order) < 2:
+        return order
+    stack = []
+    pl, pr = 0, len(v) - 1
+    while True:
+        while pr - pl > 15:
+            pm = pl + ((pr - pl) >> 1)
+            if v[order[pm]] < v[order[pl]]:
+                order[pm], order[pl] = order[pl], order[pm]
+            if v[order[pr]] < v[order[pm]]:
+                order[pr], order[pm] = order[pm], order[pr]
+            if v[order[pm]] < v[order[pl]]:
+                order[pm], order[pl] = order[pl], order[pm]
+            vp = v[order[pm]]
+            pi, pj = pl, pr - 1
+            order[pm], order[pj] = order[pj], order[pm]
+            while True:
+                pi += 1
+                while v[order[pi]] < vp:
+                    pi += 1
+                pj -= 1
+                while vp < v[order[pj]]:
+                    pj -= 1
+                if pi >= pj:
+                    break
+                order[pi], order[pj] = order[pj], order[pi]
+            order[pi], order[pr - 1] = order[pr - 1], order[pi]
+            if pi - pl < pr - pi:
+                stack.append((pi + 1, pr))
+                pr = pi - 1
+            else:
+                stack.append((pl, pi - 1))
+                pl = pi + 1
+        for i in range(pl + 1, pr + 1):
+            vi = order[i]
+            j = i
+            while j > pl and v[vi] < v[order[j - 1]]:
+                order[j] = order[j - 1]
+                j -= 1
+            order[j] = vi
+        if not stack:
+            return order
+        pl, pr = stack.pop()
 
 
 def _keeps_object(indexes):

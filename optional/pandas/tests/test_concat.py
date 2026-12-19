@@ -219,3 +219,12 @@ for name, ixs, kw in [
 nat_columns = pd.DataFrame([[10, 11]], columns=pd.to_datetime([None, "2024-01-01"]))
 case("nat-columns-sorted", lambda: pd.concat([nat_columns], sort=True).to_numpy().tolist())
 case("nat-columns-sorted-inner", lambda: pd.concat([nat_columns], sort=True, join="inner").to_numpy().tolist())
+# (equal object indexes sorted: the union is the first index, dtype and all; numpy's argsort partitions labels past
+# 16, so the sorted order of more shared labels isn't an insertion sort's)
+for name, ixs, kw in [
+        ("equal-object-outer-sorted", (O([np.nan, 2, 1]), O([np.nan, 2, 1])), {"sort": True, "join": "outer"}),
+        ("object-argsort-17", (O([17, np.nan] + list(range(16, 0, -1)) + ["a"]), O([17, np.nan] + list(range(16, 0, -1)) + ["b"])),
+         {"sort": True}),
+        ("object-argsort-32", (O([32, np.nan] + list(range(31, 0, -1))), O([32, np.nan] + list(range(31, 0, -1)))), {"sort": True})]:
+    case("missing-%s" % name, side(*ixs, **kw))
+    case("missing-%s-axis0" % name, side(*ixs, axis=0, **kw))
