@@ -1951,6 +1951,37 @@ def fligner(*samples, center="median", proportiontocut=0.05, axis=0, nan_policy=
                             axis, nan_policy, keepdims)
 
 
+# ------------------------------------------------------------------ Pearson's chi-squared test
+
+Power_divergenceResult = _namedtuple("Power_divergenceResult", ["statistic", "pvalue"])
+
+
+def _chisquare(obs, exp=None, axis=-1, ddof=0, sum_check=True):
+    from scipy.stats import chi2
+    if exp is None:
+        obs, = _promote_float(obs)
+        exp = np.mean(obs, axis=axis, keepdims=True)
+    else:
+        obs, exp = _promote_float(obs, exp)
+        obs, exp = np.broadcast_arrays(obs, exp)
+        if sum_check:
+            a = np.sum(obs.astype(float), axis=axis, keepdims=True)
+            b = np.sum(exp, axis=axis, keepdims=True)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                diff = np.abs(a - b) / np.minimum(a, b)
+            if np.any(diff > np.finfo(obs.dtype).eps**.5):
+                raise ValueError("The observed and expected frequencies must have matching sums.")
+    stat = np.sum((obs - exp)**2 / exp, axis=axis)
+    df = obs.shape[axis] - 1 - np.asarray(ddof)
+    return _scalar_or(stat), chi2.sf(stat, df)
+
+
+def chisquare(f_obs, f_exp=None, ddof=0, axis=0, *, sum_check=True, nan_policy="propagate", keepdims=False):
+    samples = [f_obs] if f_exp is None else [f_obs, f_exp]
+    return _axis_nan_policy(_chisquare, Power_divergenceResult, samples, {"ddof": ddof, "sum_check": sum_check},
+                            axis, nan_policy, keepdims, paired=True, too_small=-1)
+
+
 # ------------------------------------------------------------------ Fisher's exact test
 
 # (the hypergeometric distribution's pmf, cdf and sf as SciPy's, which are Boost's: boost/math/distributions/detail/
