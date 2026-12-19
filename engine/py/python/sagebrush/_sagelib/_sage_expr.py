@@ -9168,7 +9168,7 @@ class MathJaxExpr:
 
 def _verb(s):
     """A string as MathJax shows it: \\verb pieces, one per run of spaces
-    or of other characters (trailing spaces dropped), each delimited by the
+    or of other characters (trailing spaces dropped), each between two of the
     first of | " ' that it doesn't contain."""
     import re
     parts = []
