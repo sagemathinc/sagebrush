@@ -517,6 +517,8 @@ window.run = async () => {
     const [, queued] = await Promise.all([nb.runCells(["c0"]), nb.runCells(["c1"])]);
     await runCell(nb, 2);
     r.reactiveTrap = [outOf(nb, 0), queued.ran, outOf(nb, 2)];
+    nb.clearOutputs(); // removes the stale styling, without running the cancelled cell
+    r.clearedState = nb.graph()[1].state;
   }
 
   // 19. A different document on the same interpreter can reuse the asking cell's id.

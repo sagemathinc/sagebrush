@@ -118,6 +118,7 @@ try {
   check(J(r.lateTrap.stopped) === J([reason, stopped]) && r.lateTrap.restarts === 1 && /NameError/.test(r.lateTrap.fresh),
     "R: a trap after the Tab deadline is explained on the asking cell and stops the queue", r.lateTrap);
   check(J(r.remove) === J(["", "", reason, 1]), "R: a standalone removal reports a trap only on its surviving owner", r.remove);
+  check(r.clearedState === "not run", "R: clearing outputs cannot make a cancelled registration look successful", r.clearedState);
   check(r.reactiveTrap[0] === reason && !r.reactiveTrap[1].length && /NameError/.test(r.reactiveTrap[2]),
     "R: a run trap cancels a directly queued reactive run, with a fresh session afterwards", r.reactiveTrap);
   check(r.otherDoc === "", "R: a completion trap never writes to another document with the same cell id", r.otherDoc);

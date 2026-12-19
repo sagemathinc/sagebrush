@@ -30,6 +30,7 @@ const check = (ok, what, detail) => { checks++; console.log((ok ? "ok   " : "FAI
 async function run() {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
+  cpSync(join(dist, "sagebrush-analyze.js"), join(site, "sagebrush-analyze.js"));
   cpSync(join(dist, "_headers"), join(site, "_headers"));
   const { scriptHashes } = await import("../csp.ts");
   if (process.env.NO_JSPI) {
@@ -135,13 +136,35 @@ window.prepare = (mode, text) => {
 // Hold Tab in the test frame until the notebook has queued its runs or replaced its cells.
 window.completionTrap = async (kind) => {
   window.K = new FallbackKernel({ src: "/fallback/faults.html" });
-  const reactive = kind === "reactive";
+  const insert = kind === "insert";
+  const reactive = kind === "reactive" || insert;
   const analyzer = { analyze: async () => ({ defs: [], refs: [], deleted: [], opaque: true }) };
+  const setup = "options(tax = 0.1)";
+  const analyzing = Promise.withResolvers(), restarted = Promise.withResolvers();
+  const worker = insert && new Worker("/sagebrush-analyze.js");
+  if (insert) {
+    // Run the built analyzer, holding only the new cell's answer until the restart.
+    const ask = (msg) => new Promise((resolve, reject) => {
+      worker.onmessage = e => resolve(e.data);
+      worker.onerror = reject;
+      worker.postMessage(msg);
+    });
+    analyzer.analyze = async (code, mode) => {
+      const answer = ask({ code, mode });
+      if (code === setup) { analyzing.resolve(); await restarted.promise; }
+      return answer;
+    };
+    analyzer.rename = async rename => (await ask({ rename })).sources;
+  }
   const root = document.body.appendChild(document.createElement("div"));
   const book = createNotebook(root, { kernel: K, reactive, analyzer });
   const doc = { id: "original", mode: "gnur", cells: [
     { id: "first", code: "later <- 91L; print(later)" }, { id: "second", code: "print(123)" }, { id: "asking", code: "obj$field" },
   ] };
+  if (insert) {
+    doc.cells[0].code = 'print(100 * (1 + getOption("tax", 0)))';
+    doc.cells[2].code = "pi";
+  }
   book.load(doc);
   const [first, second, asking] = book.cells();
   const warm = () => exec("gnur", "beforeTrap <- 1L");
@@ -165,7 +188,11 @@ window.completionTrap = async (kind) => {
     book.setInput(asking, "obj$field");
     await warm();
   }
-  const off = K.on("restart", () => result.restarts++);
+  if (insert) {
+    await book.runAll();
+    book.addCell(setup, { first: true }, false, "code", "setup");
+  }
+  const off = K.on("restart", () => { result.restarts++; restarted.resolve(); });
   const { port1, port2 } = new MessageChannel();
   K.frames.get("webr").port.postMessage({ op: "inject", where: "complete", trap: true, gate: port2 }, [port2]);
   const ta = asking.ta;
@@ -173,7 +200,14 @@ window.completionTrap = async (kind) => {
   ta.setSelectionRange(ta.value.length, ta.value.length);
   ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
   const pending = [answered];
-  if (reactive) {
+  if (insert) {
+    pending.push(book.runAll());
+    await analyzing.promise;
+  } else if (kind === "other") {
+    book.load({ ...doc, id: "other" });
+    pending.push(book.run(book.cells()[2]));
+    await untilBusy();
+  } else if (reactive) {
     pending.push(book.run(second));
     await untilBusy();
     pending.push(book.run(first));
@@ -185,10 +219,18 @@ window.completionTrap = async (kind) => {
     await untilBusy();
   }
   port1.postMessage("release");
-  await Promise.all(pending);
+  const [, report] = await Promise.all(pending);
+  if (insert) {
+    result.cancelled = report.ran;
+    result.state = book.graph()[0].state;
+    const stale = () => book.reactive.staleSummary().cells;
+    result.ran = (await book.runCells(stale(), { budget: Infinity })).ran;
+    result.left = stale();
+    worker.terminate();
+  }
   result.out = book.cells().map(c => c.out.textContent);
   result.time = [asking.time.textContent, asking.time.title];
-  if (reactive) {
+  if (kind === "reactive") {
     result.fresh = (await exec("gnur", 'exists("later")')).out;
     result.old = (await exec("gnur", 'exists("beforeTrap")')).out;
   }
@@ -257,13 +299,18 @@ window.ready = true;
 
   const reason = "R (webR) stopped with an error: injected complete. The R session was restarted; run the cells again.\n";
   const queueMessage = "Stopped: the runtime restarted after an error in an earlier cell";
-  for (const kind of ["reactive", "stop", "reopen", "same"]) {
+  for (const kind of ["reactive", "stop", "reopen", "same", "insert", "other"]) {
     const r = await ev(`completionTrap(${J(kind)})`);
     const ok = r.restarts === 1 && r.out[2] === reason;
     if (kind === "reactive") check(ok && r.out.slice(0, 2).every(s => !s || s === queueMessage) && r.fresh === "[1] FALSE\n" && r.old === "[1] FALSE\n",
       "R: a completion trap stops both reactive actions and keeps its explanation", r);
     if (kind === "stop") check(ok && r.stopped.startsWith("stopped after ") && r.cleared && !r.time.some(Boolean),
       "R: clear outputs and a completion trap leave no previous Stop timing or tooltip", r);
+    if (kind === "insert") check(r.restarts === 1 && !r.cancelled.length && r.state === "stale" &&
+      r.ran[0] === "setup" && r.ran.includes("first") && r.out[1] === "[1] 110\n" && !r.left.length,
+      "R: Run stale executes setup inserted during a completion restart before computing tax", r);
+    if (kind === "other") check(r.restarts === 1 && r.out[2] === queueMessage,
+      "R: a queued run with the same cell id in another document gets only its cancellation", r);
     if (kind === "reopen") check(ok, "R: a completion trap reaches the reopened cell by id", r);
     if (kind === "same") check(ok && !r.time.some(Boolean), "R: running the asking cell during completion gives only the trap reason", r);
   }

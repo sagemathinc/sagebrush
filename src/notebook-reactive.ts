@@ -260,7 +260,7 @@ export class Reactive {
   stale = new Set<string>();
   /** each cell's last run time (ms), for the budget's prediction */
   times = new Map<string, number>();
-  /** how each cell's last run ended */
+  /** Outcomes belong to this session only. Restart clears them and late results cannot repopulate them. */
   outcome = new Map<string, "ok" | "exception" | "stopped" | "cancelled">();
   /** why each cancelled cell did not run: the cell it waits for (inherited by its descendants) */
   private cancelledBy = new Map<string, { by: string; why: "exception" | "error" | "interrupted" }>();
@@ -453,7 +453,8 @@ export class Reactive {
     this.outcome.clear();
     this.widgetDriven.clear();
     this.cancelledBy.clear();
-    for (const id of this.graph.ids) if (!this.errors.has(id)) this.markStale(id, "restart");
+    // A removal can already be registered while the old graph is still visible.
+    for (const id of this.graph.ids) if (this.registered.has(id) && !this.errors.has(id)) this.markStale(id, "restart");
   }
 
   /**
@@ -634,6 +635,12 @@ export class Reactive {
       try {
         return await f();
       } finally {
+        // Restart saw the graph as it was then. Analysis can finish registering
+        // new cells or clearing errors afterwards. Before the next action can
+        // run, include those cells in Run stale too.
+        if (session !== this.session) {
+          for (const id of this.graph.ids) if (!this.errors.has(id) && !this.stale.has(id)) this.markStale(id, "restart");
+        }
         this.consent = undefined;
         this.host.endAction?.();
       }
@@ -958,6 +965,7 @@ export class Reactive {
     let notSent = new Map<string, string>();
     if (this.host.prepare && order.length) {
       const p = await this.host.prepare({ order, consent: this.consent, followUp: followAgain });
+      if (this.actionSession !== this.session) return this.report([], [], [], []);
       this.consent = undefined; // (used once)
       if (p?.refuse) {
         await forgetFirst();
@@ -973,6 +981,7 @@ export class Reactive {
     // are the gateway's (src/wave-policy.ts), applied here in the same order and at the same points
     if (this.host.executeWave && (order.length || initialForget)) {
       const w = await this.wave(order, required, stale, notSent, budget, all, initialForget);
+      if (this.actionSession !== this.session) return this.report([], [], [], []);
       if (w && "refused" in w) {
         // (checked and not sent, all of it: nothing ran; the names still go, as they would have)
         await forgetFirst();
@@ -986,6 +995,7 @@ export class Reactive {
       // (not formed: nothing was built, sent or charged for it; cell by cell, below)
     }
     await forgetFirst();
+    if (this.actionSession !== this.session) return this.report([], [], [], []);
     const blockedBy = new Map<string, { by: string; why: "exception" | "error" | "interrupted" }>();
     // (cells run in this action on input from a stale opaque cell above: a requested cell runs, as asked, but what it
     // invalidates must not rerun automatically on that partial input, so the staleness carries on through it)
@@ -1073,6 +1083,7 @@ export class Reactive {
       this.host.status(id, { state: "running" });
       const spec = this.runSpec(id)!;
       const r = await this.host.execute(id, spec.code, spec.forget, spec.scoped);
+      if (this.actionSession !== this.session) return this.report(ran, [...stale], failed, cancelled);
       // not sent at all (remote approval): stale, not run, not an error; what reads it waits too
       if (r.notRun) {
         stale.add(id);

@@ -231,7 +231,7 @@ export class FallbackKernel {
     const forget = Array.isArray(opts.forget) ? opts.forget.filter((x) => typeof x === "string") : [];
     const forgetId = forget.length && code.trim() ? ++this.n : null;
     const id = ++this.n;
-    if (f.asking?.onFatal && f.asking.cell != null && f.asking.cell === opts.cell) f.asking.runs.add(id);
+    if (f.asking?.onFatal && f.asking.cell != null && f.asking.cell === opts.cell && f.asking.doc === opts.doc) f.asking.runs.add(id);
     // (and what Sagebrush's own kernel is given to run a reactive cell: its key, private names, the cells above for
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
@@ -298,7 +298,7 @@ export class FallbackKernel {
     const line = msg?.complete;
     if (typeof line !== "string" || !f?.ready || f.failed || f.runs.size || f.asking) return fallback;
     const id = ++this.n;
-    f.asking = { id, cell: msg.cell, onFatal: msg.onFatal, runs: new Set() };
+    f.asking = { id, cell: msg.cell, doc: msg.doc, onFatal: msg.onFatal, runs: new Set() };
     const key = String(msg.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     return new Promise((resolve) => {
       const finish = (d = null) => {

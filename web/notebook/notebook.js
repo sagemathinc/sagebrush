@@ -1442,7 +1442,11 @@ export function createNotebook(root, opts = {}) {
     const k = runK;
     // The interpreter can restart while the reactive seed is being computed.
     const scheduler = k.reactive, session = scheduler?.session;
-    const send = viaWave ?? ((c, o, sink) => session !== scheduler?.session ? sink.stopped("") : k.execute(c, o, sink));
+    const send = viaWave ?? ((c, o, sink) => {
+      if (session !== scheduler?.session) return sink.stopped("");
+      if (runMode === "gnur") o.doc = docAtStart ?? owner;
+      return k.execute(c, o, sink);
+    });
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
     // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
     const counted = cell, input = store?.recorder?.input;
@@ -2062,9 +2066,10 @@ export function createNotebook(root, opts = {}) {
     // would set them)
     const question = isFallback() ? { complete: before, cell: cell.id, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}) } : { complete: before };
     if (mode === "gnur") {
-      const k = kernel, doc = meta.id, id = cell.id;
+      const k = kernel, doc = meta.id ?? shown, id = cell.id;
+      question.doc = doc;
       question.onFatal = (message) => {
-        const live = kernel === k && meta.id === doc && language === mode ? cellById(id) : null;
+        const live = kernel === k && (meta.id ?? shown) === doc && language === mode ? cellById(id) : null;
         if (live?.type !== "code") return;
         clearTiming(live);
         appendText(live.out, message, true);
@@ -3764,9 +3769,11 @@ export function createNotebook(root, opts = {}) {
       // (how its last run ended, from the scheduler: raised, interrupted, waiting)
       // (without a scheduler (R, the reactive notebook off, no kernel): the interpreter's record, the cells whose output
       // it computed, and how the cell's last run in it ended; not the prompt, which a loaded output's count also fills)
-      const ran = !r && !!kernel?.ran?.has(c.id);
+      const ran = !!kernel?.ran?.has(c.id);
       const end = r ? r.outcome.get(c.id) : ran ? kernel.ended?.get(c.id) : undefined;
-      const unrun = r ? r.submitted(c.id) === undefined : !ran;
+      // Registration alone cannot certify a run. A loaded cell may also
+      // have run on this interpreter before reactivity was enabled.
+      const unrun = r ? r.submitted(c.id) === undefined || (!end && !ran) : !ran;
       // (an R cell whose run raised (setFailed) is marked as an error is, but its state is a raised run's, as Python's)
       const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? (c.metadata?.sagebrush?.failed === true ? "failed" : "error") : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : unrun ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
