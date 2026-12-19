@@ -3,7 +3,7 @@ files (loadmat, savemat), scipy.integrate (odeint, solve_ivp, quad,
 simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
 PPoly), scipy.linalg (eig, solve, lu, qr, expm, ...), scipy.optimize
 (minimize, minimize_scalar, brentq and the other bracketing root finders),
-scipy.signal's peak finding (find_peaks, peak_prominences, peak_widths),
+scipy.signal (filters, windows, spectra, systems and peaks), scipy.datasets,
 scipy.special and scipy.stats' distributions.  (Under CPython, use SciPy
 itself.)"""
 __version__ = "0.0.sagebrush"
@@ -13,7 +13,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 
-_SUBMODULES = ("integrate", "interpolate", "io", "linalg", "optimize", "signal", "special", "stats")
+_SUBMODULES = ("datasets", "integrate", "interpolate", "io", "linalg", "optimize", "signal", "special", "stats")
 
 
 def __getattr__(name):

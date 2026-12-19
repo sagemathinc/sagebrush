@@ -1,13 +1,4 @@
-"""scipy.signal for Sagebrush: peak finding (find_peaks, peak_prominences,
-peak_widths), as SciPy 1.18.1 finds them.
-
-The results are SciPy's to the last bit: the same peaks (a flat plateau's
-middle index, rounded down), the same properties dict with the same keys in
-the same order and the same dtypes, and the same errors.  The rest of
-scipy.signal (filters, spectral analysis, windows, convolution, ...) is not
-here yet: its names raise an AttributeError saying so, never a plausible
-answer.  (Under CPython, use SciPy itself.)
-"""
+"""Signal processing, filter design, windows, systems and spectral analysis."""
 import math as _math
 import warnings as _warnings
 import numpy as np
@@ -423,6 +414,11 @@ def find_peaks(x, height=None, threshold=None, distance=None, prominence=None, w
 
     return peaks, properties
 
+
+from . import windows
+from .windows import get_window
+
+__all__ += ["windows", "get_window"]
 
 try:
     __import__("_not_yet").install(__name__)
