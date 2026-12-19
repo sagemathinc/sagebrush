@@ -38,3 +38,33 @@ envs = {'diagram': '\\xymatrix', 'graph': '\\begin{tikzpicture}', 'pstricks': '\
 for n in ['diagram', 'graph', 'pstricks', 'knot']:
     o = getattr(latex_examples, n)()
     print(n, 'latex.add_to_preamble(' in repr(o), pkgs[n] in repr(o), envs[n] in str(latex(o)))
+# (HTML: '<' is escaped as &lt; everywhere, macros included; the standard macros the LaTeX uses, and those they and
+# the extra macros use, come before \Bold and the extra macros; the four modes and combine_all; a str subclass with
+# _latex_; MathJaxExpr joins with +; the \verb delimiter is the first of | " ' ` that the whole string lacks)
+from sage.misc.html import MathJaxExpr
+from sage.misc.latex import LatexExamples
+for v in ['<', 'a<b&c>d', LatexExpr('a < b'), Zmod(6), GF(7), QQbar, 'a |', 'a|"\'']:
+    print(repr(mj(v)))
+latex.add_macro(r"\newcommand{\lt}{<}")
+print(repr(mj(1)))
+latex.extra_macros('')
+latex.add_macro(r"\newcommand{\foo}{\Bold{X}}")
+print(repr(mj(1)), repr(mj(ZZ)))
+latex.extra_macros('')
+latex.add_macro(r"\newcommand{\foo}{\QQ}")
+print(repr(mj(1)))
+latex.extra_macros('')
+for m in ['display', 'inline', 'display_left', 'plain']:
+    print(m, repr(mj.eval(3, mode=m)), repr(mj.eval(QQ, mode=m)))
+print(repr(mj.eval(3, None, None, 'plain')), repr(mj.eval('<', mode='plain')))
+try:
+    mj.eval(3, mode='bad')
+except ValueError as e:
+    print('ValueError', e)
+print(repr(mj((1, 2), combine_all=True)), repr(mj([1, 2], combine_all=True)), repr(mj(('a b', LatexExpr('c'), 2), combine_all=True)))
+class _S(str):
+    def _latex_(self):
+        return 'X'
+print(repr(mj(_S('a'))))
+print(repr(MathJaxExpr('a') + MathJaxExpr('b')), repr(MathJaxExpr('a') + 'b'), repr('a' + MathJaxExpr('b')), str(MathJaxExpr(5)))
+print(type(LatexExamples.graph()).__name__, isinstance(latex_examples.graph(), latex_examples.graph), type(latex_examples.diagram()).__name__)

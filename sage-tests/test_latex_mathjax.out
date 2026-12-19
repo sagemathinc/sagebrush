@@ -96,3 +96,24 @@ diagram True True True
 graph True True True
 pstricks True True True
 knot True True True
+<html>\[\verb|&lt;|\]</html>
+<html>\[\verb|a&lt;b&c>d|\]</html>
+<html>\[a &lt; b\]</html>
+<html>\[\newcommand{\ZZ}{\Bold{Z}}\newcommand{\Bold}[1]{\mathbf{#1}}\ZZ/6\ZZ\]</html>
+<html>\[\newcommand{\Bold}[1]{\mathbf{#1}}\Bold{F}_{7}\]</html>
+<html>\[\newcommand{\QQ}{\Bold{Q}}\newcommand{\Bold}[1]{\mathbf{#1}}\overline{\QQ}\]</html>
+<html>\[\verb"a"\verb" "\verb"|"\]</html>
+<html>\[\verb`a|"'`\]</html>
+<html>\[\newcommand{\lt}{&lt;}1\]</html>
+<html>\[\newcommand{\Bold}[1]{\mathbf{#1}}\newcommand{\foo}{\Bold{X}}1\]</html> <html>\[\newcommand{\Bold}[1]{\mathbf{#1}}\newcommand{\foo}{\Bold{X}}\Bold{Z}\]</html>
+<html>\[\newcommand{\QQ}{\Bold{Q}}\newcommand{\Bold}[1]{\mathbf{#1}}\newcommand{\foo}{\QQ}1\]</html>
+display <html>\[3\]</html> <html>\[\newcommand{\Bold}[1]{\mathbf{#1}}\Bold{Q}\]</html>
+inline <html>\(3\)</html> <html>\(\newcommand{\Bold}[1]{\mathbf{#1}}\Bold{Q}\)</html>
+display_left <html>\(\displaystyle 3\)</html> <html>\(\displaystyle \newcommand{\Bold}[1]{\mathbf{#1}}\Bold{Q}\)</html>
+plain '3' '\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\Bold{Q}'
+'3' '\\verb|&lt;|'
+ValueError mode must be either 'display', 'inline', 'display_left' or 'plain'
+<html>\[1 2\]</html> <html>\[\left[1, 2\right]\]</html> <html>\[\verb|a|\verb| |\verb|b| c 2\]</html>
+<html>\[X\]</html>
+ab ab ab 5
+graph True diagram
