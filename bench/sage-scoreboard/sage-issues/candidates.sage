@@ -184,6 +184,12 @@ G
 M = graphs.PetersenGraph().topological_minor(graphs.CompleteGraph(4))
 sorted(l for l in M.get_vertices().values() if l is not None)
 
+#@ ellcurves i8530_1
+R.<x, y, z> = QQ[]
+C = Curve(x^3 + y^3 - z^3)
+C
+C.affine_patch(2)
+
 #@ ellcurves i11394_1
 AffineSpace(3,QQ).is_projective()
 ProjectiveSpace(3,QQ).is_projective()
@@ -376,9 +382,8 @@ b
 b == 0
 
 #@ numtheory i18639_1
-K.<a> = NumberField(x^2-10)
-K.<a> = NumberField(x^2-10)
-0/K.ideal(a)
+K.<a> = QuadraticField(-5) 
+K.ideal(0) * K.ideal(a+1,3)
 
 #@ numtheory i23971_1
 (GaussianIntegers()(1)//1).parent()
@@ -458,6 +463,10 @@ M.zero_scalar_field()
 
 #@ other i30498_1
 set([libgap(2)]) == set([2])
+
+#@ other i36425_1
+from sage.misc.citation import get_systems
+get_systems('integrate(x^2, x)')
 
 #@ other i38245_1
 from sage.misc.html import MathJax
@@ -911,9 +920,6 @@ g = function('b', latex_name=r'\beta')(x)
 latex(g)
 latex(g.simplify())
 
-#@ symbolic i27785_1
-hypergeometric([4.14 + 15*I, -3.14 + 15*I],[1. - 1.12e7*I], -500000)
-
 #@ symbolic i27897_1
 sqrt(abs(1+I)^2 + 14)
 
@@ -1018,6 +1024,9 @@ integrate(sqrt(function('f')(x)), x)
 
 #@ symbolic i36222_3
 integrate(sqrt(function('f')(x)), x, 0, 1)
+
+#@ symbolic i37849_2
+42
 
 #@ symbolic i39750_1
 P.<x> = PolynomialRing(GF(2))

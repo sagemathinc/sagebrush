@@ -19,6 +19,12 @@
 "area": "polynomials"
 },
 {
+"issue": 3354,
+"id": "i3354_2",
+"key": "a03d3323bf66370e",
+"area": "polynomials"
+},
+{
 "issue": 3745,
 "id": "i3745_1",
 "key": "96f8587562bfb716",
@@ -289,6 +295,12 @@
 "area": "linalg"
 },
 {
+"issue": 12745,
+"id": "i12745_1",
+"key": "7461bf5291d35484",
+"area": "symbolic"
+},
+{
 "issue": 13110,
 "id": "i13110_1",
 "key": "d4c950ace93813a0",
@@ -301,9 +313,27 @@
 "area": "polynomials"
 },
 {
+"issue": 13221,
+"id": "i13221_1",
+"key": "2648622890352382",
+"area": "symbolic"
+},
+{
 "issue": 13360,
 "id": "i13360_1",
 "key": "d0c39fb9bf1cd659",
+"area": "polynomials"
+},
+{
+"issue": 13360,
+"id": "i13360_2",
+"key": "289500876f561de7",
+"area": "polynomials"
+},
+{
+"issue": 13360,
+"id": "i13360_3",
+"key": "c20e1b1123274be2",
 "area": "polynomials"
 },
 {
@@ -382,6 +412,12 @@
 "issue": 14504,
 "id": "i14504_1",
 "key": "82a71a4cb2c17d94",
+"area": "symbolic"
+},
+{
+"issue": 14628,
+"id": "i14628_1",
+"key": "ac642f31c6f86a8a",
 "area": "symbolic"
 },
 {
@@ -631,12 +667,6 @@
 "area": "coercion"
 },
 {
-"issue": 17757,
-"id": "i17757_1",
-"key": "494c891f87e33f27",
-"area": "symbolic"
-},
-{
 "issue": 17791,
 "id": "i17791_1",
 "key": "4748912bb967c839",
@@ -797,6 +827,18 @@
 "id": "i18614_3",
 "key": "7a15706594da7589",
 "area": "numtheory"
+},
+{
+"issue": 18644,
+"id": "i18644_1",
+"key": "6aaf7e7fc5f53e9b",
+"area": "combinatorics"
+},
+{
+"issue": 18644,
+"id": "i18644_2",
+"key": "daf03a5768d5d692",
+"area": "combinatorics"
 },
 {
 "issue": 18672,
@@ -2317,6 +2359,12 @@
 "area": "symbolic"
 },
 {
+"issue": 32127,
+"id": "i32127_1",
+"key": "2a04cc9b0301ee7b",
+"area": "numtheory"
+},
+{
 "issue": 32146,
 "id": "i32146_1",
 "key": "8c6d2c55d297bdb9",
@@ -2899,12 +2947,6 @@
 "area": "polynomials"
 },
 {
-"issue": 39345,
-"id": "i39345_1",
-"key": "fb6adc1b64346ada",
-"area": "numtheory"
-},
-{
 "issue": 39350,
 "id": "i39350_1",
 "key": "5a415b3baf6e4d47",
@@ -3183,6 +3225,12 @@
 "area": "combinatorics"
 },
 {
+"issue": 8530,
+"id": "i8530_1",
+"key": "def1bd612b7bdc23",
+"area": "ellcurves"
+},
+{
 "issue": 9548,
 "id": "i9548_1",
 "key": "26b42951a84d3d90",
@@ -3343,6 +3391,12 @@
 "id": "i12809_1",
 "key": "898be223d3ab5c30",
 "area": "symbolic"
+},
+{
+"issue": 12979,
+"id": "i12979_1",
+"key": "be34c1fded4d4aa2",
+"area": "other"
 },
 {
 "issue": 13071,
@@ -3707,7 +3761,7 @@
 {
 "issue": 18639,
 "id": "i18639_1",
-"key": "20c069908b309274",
+"key": "9346144d6571cfa4",
 "area": "numtheory"
 },
 {
@@ -3852,6 +3906,12 @@
 "issue": 20919,
 "id": "i20919_1",
 "key": "bae0cccbd8a82515",
+"area": "other"
+},
+{
+"issue": 20919,
+"id": "i20919_2",
+"key": "4d856d238d5be722",
 "area": "other"
 },
 {
@@ -4008,6 +4068,12 @@
 "issue": 22399,
 "id": "i22399_1",
 "key": "5f212ec72639315f",
+"area": "symbolic"
+},
+{
+"issue": 22399,
+"id": "i22399_2",
+"key": "96581a5157720675",
 "area": "symbolic"
 },
 {
@@ -4224,12 +4290,6 @@
 "issue": 27475,
 "id": "i27475_1",
 "key": "2ff8f11e22465c61",
-"area": "symbolic"
-},
-{
-"issue": 27785,
-"id": "i27785_1",
-"key": "11704c5cd2344bfe",
 "area": "symbolic"
 },
 {
@@ -4599,6 +4659,12 @@
 "area": "combinatorics"
 },
 {
+"issue": 36425,
+"id": "i36425_1",
+"key": "bc4d66a3c4ccee33",
+"area": "other"
+},
+{
 "issue": 36458,
 "id": "i36458_2",
 "key": "26db2b80ecaff83b",
@@ -4630,8 +4696,8 @@
 },
 {
 "issue": 37849,
-"id": "i37849_1",
-"key": "5534c92cb6dee1c9",
+"id": "i37849_2",
+"key": "d55ac10860b38790",
 "area": "symbolic"
 },
 {
@@ -4681,12 +4747,6 @@
 "id": "i38526_2",
 "key": "9c9966561cd0c3c6",
 "area": "combinatorics"
-},
-{
-"issue": 38559,
-"id": "i38559_1",
-"key": "89912630bb28e8d9",
-"area": "numtheory"
 },
 {
 "issue": 38768,
@@ -4902,6 +4962,15 @@
 "id": "i13186_1",
 "key": "eb993a09dce64ef8",
 "area": "polynomials",
+"sage_still_wrong": true,
+"error": false,
+"triage": "ruling"
+},
+{
+"issue": 13221,
+"id": "i13221_1",
+"key": "2648622890352382",
+"area": "symbolic",
 "sage_still_wrong": true,
 "error": false,
 "triage": "ruling"
@@ -5496,6 +5565,13 @@
 "sage": "?crash"
 },
 {
+"issue": 8530,
+"id": "i8530_2",
+"key": "b44550ae66c05f8c",
+"area": "ellcurves",
+"sage": "!NameError"
+},
+{
 "issue": 8571,
 "id": "i8571_1",
 "key": "b89c426aeef350b7",
@@ -5550,6 +5626,13 @@
 "key": "ad80f309c0f87e6d",
 "area": "polynomials",
 "sage": "!NameError"
+},
+{
+"issue": 9866,
+"id": "i9866_1",
+"key": "f344612ee2fca1b1",
+"area": "other",
+"sage": "?setup:AttributeError"
 },
 {
 "issue": 9902,
@@ -5641,6 +5724,20 @@
 "key": "7e80f8aa342fea07",
 "area": "symbolic",
 "sage": "!NameError"
+},
+{
+"issue": 11206,
+"id": "i11206_1",
+"key": "04fc6ef3b94e9603",
+"area": "other",
+"sage": "?setup:NameError"
+},
+{
+"issue": 11248,
+"id": "i11248_1",
+"key": "ce746a2a62269605",
+"area": "linalg",
+"sage": "?crash"
 },
 {
 "issue": 11362,
@@ -5811,11 +5908,11 @@
 "sage": "?setup:NameError"
 },
 {
-"issue": 12979,
-"id": "i12979_1",
-"key": "fa56a209f5957239",
+"issue": 12868,
+"id": "i12868_1",
+"key": "c0df3e5e8e18d0bd",
 "area": "other",
-"sage": "?crash"
+"sage": "?setup:ModuleNotFoundError"
 },
 {
 "issue": 13039,
@@ -7246,6 +7343,13 @@
 "sage": "?setup:NameError"
 },
 {
+"issue": 32085,
+"id": "i32085_1",
+"key": "37ae8e9e62bd7fd5",
+"area": "numtheory",
+"sage": "?setup:NameError"
+},
+{
 "issue": 32154,
 "id": "i32154_1",
 "key": "c0f9f581897bccba",
@@ -7491,13 +7595,6 @@
 "sage": "!NameError"
 },
 {
-"issue": 36126,
-"id": "i36126_1",
-"key": "3d88fe7519bd0857",
-"area": "other",
-"sage": "!NameError"
-},
-{
 "issue": 36417,
 "id": "i36417_1",
 "key": "c2b5d30988416710",
@@ -7519,13 +7616,6 @@
 "sage": "?setup:AttributeError"
 },
 {
-"issue": 36949,
-"id": "i36949_1",
-"key": "c2cff38df2883173",
-"area": "ellcurves",
-"sage": "?crash"
-},
-{
 "issue": 37427,
 "id": "i37427_2",
 "key": "6a942079f156c119",
@@ -7545,6 +7635,13 @@
 "key": "b4166d595d1c5f71",
 "area": "combinatorics",
 "sage": "?setup:NameError"
+},
+{
+"issue": 37849,
+"id": "i37849_1",
+"key": "e71b2a2ba6827933",
+"area": "symbolic",
+"sage": "?setup:FileNotFoundError"
 },
 {
 "issue": 37969,
@@ -7597,14 +7694,14 @@
 },
 {
 "issue": 39345,
-"id": "i39345_2",
+"id": "i39345_1",
 "key": "a2d922de42eaa892",
 "area": "numtheory",
 "sage": "?setup:NameError"
 },
 {
 "issue": 39345,
-"id": "i39345_3",
+"id": "i39345_2",
 "key": "cb795282edcfab2b",
 "area": "numtheory",
 "sage": "?setup:AttributeError"
@@ -7840,6 +7937,22 @@
 "id": "i12514_4",
 "key": "cd3c9e3d3e0985fc",
 "area": "linalg",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 13360,
+"id": "i13360_2",
+"key": "289500876f561de7",
+"area": "polynomials",
+"sage_still_wrong": true,
+"error": false
+},
+{
+"issue": 13360,
+"id": "i13360_3",
+"key": "c20e1b1123274be2",
+"area": "polynomials",
 "sage_still_wrong": true,
 "error": false
 },

@@ -34,6 +34,7 @@ i38768_6	Cycle graph: Graph on 4 vertices
 i38768_7	Circuit: Digraph on 5 vertices
 i38768_8	Cycle graph: Graph on 5 vertices
 i43342_2	[3, 3, 3, 3]
+i8530_1	Affine Plane Curve over Rational Field defined by x^3 + y^3 - 1
 i11394_1	True
 i17903_1	0.997997869801216 + 0.00140712894524925*z - 0.000498127610960098*z^2 + 0.000118835596665956*z^3 - 0.0000215906522442713*z^4 + (3.20363155418462e-6)*z^5 + O(z^6)
 i18400_1	((0 : 0 : 1), (0 : 1 : 0), (0 : 1 : 1), (1 : 0 : 0), (1 : 0 : 1), (1 : 1 : 0), (1 : 1 : 1))
@@ -69,7 +70,7 @@ i16586_1	1.0078766798859009530335817870035918919824214770487514904204
 i17116_1	Number Field in sqrt3 with defining polynomial x^2 - 3 with sqrt3 = 1.732050807568878?
 i17197_1	()
 i18106_1	True
-i18639_1	Ideal (0) of Number Field in a with defining polynomial x^2 - 10
+i18639_1	Ideal (0) of Number Field in a with defining polynomial x^2 + 5 with a = 2.236067977499790?*I
 i23971_1	Number Field in I with defining polynomial x^2 + 1 with I = 1*I
 i26408_1	a + O(3^2)
 i28241_1	1.00000000000000
@@ -83,6 +84,7 @@ i20919_1	<class 'list'>
 i25798_1	True
 i30239_1	Scalar field omega(∂/∂x) on the 3-dimensional differentiable manifold M
 i30498_1	True
+i36425_1	['Maxima', 'ginac']
 i38245_1	<html>\\[\\verb|y|\\verb| |\\verb|=|\\verb| |\\verb|x^2|\\verb| |\\verb|+|\\verb| |\\verb|2^(x*y)|\\verb| |\\verb|+|\\verb| |\\verb|y^2|\\]</html>
 i38295_1	τ^2 + z*τ + z
 i38295_2	z^2*τ + z
@@ -170,7 +172,6 @@ i25340_3	5.9?
 i25520_1	[1 0 0]\n[0 1 0]\n[0 0 1]
 i27274_1	(-0.500000028699759, 0.9999999713002414)
 i27475_1	\\beta\\left(x\\right)
-i27785_1	-608213.273405350 - 24201.2928264098*I
 i27897_1	4
 i27959_1	-1.00000000000000 - 1.22464679914735e-16*I
 i28434_3	[12  0]\n[ 0  0]
@@ -192,4 +193,5 @@ i34140_2	limit(cos((4*m + 1)*arcsin(1/sqrt(x^2 + 1)))/abs(x), x, 0)
 i34300_1	False
 i36222_2	integrate(sqrt(f(x)), x)
 i36222_3	integrate(sqrt(f(x)), x, 0, 1)
+i37849_2	42
 i39750_1	[63, 24] linear code over GF(2)
