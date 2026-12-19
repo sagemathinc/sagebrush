@@ -1,5 +1,5 @@
 // ci: web-runner order=310 runner=bun chrome
-// astra's probes on c05ffd53 (CORR-C05-1/2): the 9d7 runner (test-workspace-9d7.mjs) with its cases in
+// the correctness review's probes on c05ffd53 (CORR-C05-1/2): the 9d7 runner (test-workspace-9d7.mjs) with its cases in
 // astra-c05-cases.js:  CHROME=google-chrome bun web/workspace/test-workspace-c05.mjs
 // The workspace (web/workspace/: design/workspace-files.md §2, §8.2) in
 // headless Chromium, with real IndexedDB, localStorage, Web Locks and
@@ -51,9 +51,9 @@ if (!opened.success) {
   console.error(opened.logs.join("\n"));
   process.exit(1);
 }
-// (the notebooks' store on its own, as an editor loads it: astra's probe that it refuses to save while quarantined)
+// (the notebooks' store on its own, as an editor loads it: the correctness review's probe that it refuses to save while quarantined)
 await Bun.build({ entrypoints: [join(here, "../notebook/stores.js")], outdir: site, naming: "stores.js", target: "browser", format: "esm" });
-// (the board page's own wsSave, as this head has it, for astra's probe that it keeps nothing while quarantined)
+// (the board page's own wsSave, as this head has it, for the correctness review's probe that it keeps nothing while quarantined)
 {
   const page = readFileSync(join(here, "../board/page.ts"), "utf8"), at = page.indexOf("function wsSave(");
   let end = page.indexOf("{", at);

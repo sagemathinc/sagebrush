@@ -214,7 +214,7 @@ try {
     ok(/const cookie = \(name: string, value: string, maxAge: number\) => `\$\{name\}=\$\{value\}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=\$\{maxAge\}`;/.test(shareSrc), "the site's session cookie is host-only: Path=/; Secure; HttpOnly; SameSite=Lax, no Domain");
   }
 
-  // ---- the operations docs state the body deadline (daybreak3 R-L3b)
+  // ---- the operations docs state the body deadline (the hardening review R-L3b)
   {
     const readme = readFileSync(join(here, "README.md"), "utf8");
     ok(readme.includes("10 s (`BODY_DEADLINE_MS` = 10,000)") && readme.includes("408 `body-timeout`") && readme.includes("cancelled") && /admission slot is\s+released/.test(readme), "README: the 10 s body deadline, 408 body-timeout, cancellation, the slot released");
@@ -365,7 +365,7 @@ try {
   }
 
   // ---- the memory bound: eight near-cap bodies held right after their bounded read; the ninth refused before its
-  // token or body is touched; the bytes held never past 8 x 131,072; slots and bytes back to zero (daybreak3 L2)
+  // token or body is touched; the bytes held never past 8 x 131,072; slots and bytes back to zero (the hardening review L2)
   {
     reset();
     const state = async () => (await dispatch(mf, "https://support-dev.sagebrush.space/__test/state")).json();
@@ -497,7 +497,7 @@ try {
     const dra = Number(d2.headers.get("retry-after"));
     const ds = Math.floor(now() / 1000);
     ok(dra >= 1 && dra <= 86_400 && Math.abs(dra - (86_400 - (ds % 86_400))) <= 2, `a day refusal: Retry-After to the next UTC day (${dra})`);
-    // (both full: the refusal is the day's, with a Retry-After to the next UTC day; daybreak3 L1)
+    // (both full: the refusal is the day's, with a Retry-After to the next UTC day; the hardening review L1)
     await db.prepare("DELETE FROM support_backstop").run();
     await setCount(w.hour, 600);
     await setCount(w.day, 3_000);

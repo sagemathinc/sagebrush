@@ -168,7 +168,7 @@ def _field(base):
 # the VMs had, and its test admitted a matrix the VMs refused).  The admitted
 # matrix, the operands of the operation that made it and that operation's
 # working copies then fit together: a 512 x 512 matrix over AA ran V8 out
-# of memory in a 96 MiB heap instead of being refused (daybreak2's
+# of memory in a 96 MiB heap instead of being refused (the hardening review's
 # HARD-F4E-1).
 _HEAP_SHARE = 4
 
@@ -459,7 +459,7 @@ def _admitted_rows(base, rows, ncols=None, loose=False, structural=True):
     # (the rows as read and the matrix converted from them live together:
     # factor 2.  The readers above take up to limit rows before counting
     # their entries, so 83887 rows of 512 floats were read for a budget of
-    # 83886 entries and ran V8 out of memory: daybreak2's HARD-5B6-1.  Here
+    # 83886 entries and ran V8 out of memory: the hardening review's HARD-5B6-1.  Here
     # each row is counted as it is read, an empty row as one entry.)
     cap = _heap_limit() // _HEAP_SHARE // (2 * _entry_cost(base))
     from _sage_matrix import _bounded_list
@@ -480,7 +480,7 @@ def _admitted_rows(base, rows, ncols=None, loose=False, structural=True):
                 r = _bounded_list(r, cap - used, total=cap)
             except ValueError as e:
                 # (the row itself is past the budget: refused at once, the
-                # row, a generator perhaps, not touched again: astra's
+                # row, a generator perhaps, not touched again: the correctness review's
                 # CORR-03D-1)
                 if str(e).startswith("more than %d " % cap):
                     raise refuse()
@@ -513,7 +513,7 @@ def _admit(B, o):
     added 1, the float truncated) nor an element of another field (GF(5)
     in GF(7)), astra's CORR-BD3-1.  Other bases convert as before."""
     # (None first: isinstance(None, Fraction) below raised, so A == None was
-    # a TypeError: astra's CORR-8F9-2)
+    # a TypeError: the correctness review's CORR-8F9-2)
     if o is None or isinstance(o, (list, tuple, str, dict)) or getattr(o, "_is_ffmatrix", False) or isinstance(o, FFVector):
         return None
     if not _strict_base(B):
@@ -3872,7 +3872,7 @@ class FFVectorSpace:
         if hasattr(x, "__len__") and not isinstance(x, (str, bytes)):
             # (the length of anything sized is known without reading it:
             # Sage's error for a wrong one first, for a vector over QQ, a
-            # range or a list subclass too, astra's CORR-4E2-1)
+            # range or a list subclass too, the correctness review's CORR-4E2-1)
             if len(x) != self._n:
                 raise TypeError("entries must be a list of length %d" % self._n)
             _admit_vector(self._base, self._n)
@@ -4099,7 +4099,7 @@ class FFSubspace(FFVectorSpace):
         self._base, self._n = base, n
         if gens:
             # (the generators converted, and their echelon form, before
-            # either is built: daybreak2's HARD-21A-1)
+            # either is built: the hardening review's HARD-21A-1)
             _admit_size(base, len(gens), n, 2)
             m, piv, d = _echelon([[base(x) for x in g] for g in gens], base, n)
             self._basis = [r for r in m if any(r)]

@@ -11,6 +11,9 @@ code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage an
 Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
 directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those directories
 and https://repo.r-wasm.org/ for webR's binary add-on packages. These packages are trusted as served by the repository.
+Unlike stock R, library() and require() first install missing packages listed there, with a "Downloading webR package: <name>"
+message per download. Explicit library paths, namespace lookups (requireNamespace, loadNamespace, ::), absent packages
+and offline sessions keep R's usual behavior.
 
 Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
 webr.mjs), checked against the SHA-384 here and imported from those checked bytes; and Pyodide's package list
@@ -1301,6 +1304,34 @@ def vectorize(signature=None, **kwargs):
     }
   }
 
+  // Never trace R entry points. A connection may never be opened, and only R knows
+  // when to force arguments, warn, call a callback or signal a particular error.
+  // Explain an uncaught webR 0.6.1 failure only in the console, after captureR.
+  // Require a failed XHR for this URL during this run as well as the diagnostic.
+  // CSP enforces the policy. Leave even a path refusal on an allowed origin alone.
+  const rOrigins = new Set([new URL(PIN.pyodide.base).origin, new URL(PIN.webr.base).origin, "https://repo.r-wasm.org"]);
+  async function rNetworkError(R, condition, text, since) {
+    const match = /^Error in (?:base::)?(?:file|url|readLines|readBin|readChar|open\.connection)\(.*\): cannot open the connection to '([^'\n]+)'\. See the Javascript console for further information$/.exec(text)
+      ?? /^Error in (?:utils::)?download\.file\(.*\): download from '([^'\n]+)' failed$/.exec(text)
+      ?? /^Error: URL (.+\/PACKAGES\.rds): Download failed\. See the Javascript console for further information$/.exec(text);
+    if (!match || !/^\s*https?:\/\//i.test(match[1])) return text;
+    try {
+      const url = new URL(match[1]);
+      if (url.username || url.password || rOrigins.has(url.origin)) return text;
+      // Resource Timing belongs to the worker. Pass the script as data to R and
+      // quote the URL as a JS string. A missing or full timing buffer is fine.
+      const script = `String(performance.getEntriesByName(${JSON.stringify(url.href)}, "resource").some(e =>
+        e.initiatorType === "xmlhttprequest" && e.responseStatus === 0 && performance.timeOrigin + e.startTime >= ${since}))`;
+      const observed = await R.evalRString(`base::local({
+        if (identical(class(condition), c("simpleError", "error", "condition"))) webr::eval_js(script) else "false"
+      }, envir = base::list2env(base::list(condition = condition, script = script), parent = base::baseenv()))`,
+        { env: { condition, script } });
+      if (observed === "true")
+        return `Error: network access to other sites is off in the browser fallback (${url.host}); run in desktop R or upload the file`;
+    } catch { /* keep the original error */ }
+    return text;
+  }
+
   function webr(port, say, t0) {
     let R = null, through = 0, current = null;
     let chain = (async () => {
@@ -1311,7 +1342,7 @@ def vectorize(signature=None, **kwargs):
       R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
       say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
       await R.init();
-      // Keep R's loaders intact. webR 0.6.1 resolves binary dependencies itself and signals a
+      // webR 0.6.1 resolves binary dependencies itself and signals a
       // missing package or inaccessible repository with a warning. Fail inside R, even under
       // suppressWarnings() or an indirect call, so tryCatch and Run all see the same failure.
       await R.evalRVoid(`
@@ -1336,8 +1367,112 @@ def vectorize(signature=None, **kwargs):
             invisible(result)
           }
           environment(install.packages) <- baseenv()
-          attach(list(install.packages = install.packages), name = "sagebrush:install", warn.conflicts = FALSE)
-        })
+          # The binary index for this R version. Remember an offline result too, until Restart.
+          index <- NULL
+          needs.install <- function(pkg) {
+            is.character(pkg) && length(pkg) == 1L && !is.na(pkg) &&
+              grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", pkg) &&
+              !paste0("package:", pkg) %in% search() && !length(find.package(pkg, quiet = TRUE))
+          }
+          auto.install <- function(pkg) {
+            if (is.null(index)) {
+              url <- paste0(repo, "bin/emscripten/contrib/", getRversion()[, 1:2])
+              index <<- tryCatch(utils::available.packages(contriburl = url),
+                                 warning = function(w) FALSE, error = function(e) FALSE)
+            }
+            if (is.matrix(index) && pkg %in% rownames(index))
+              # webR emits one download message per package, dependencies included.
+              tryCatch(install.packages(pkg, repos = repo, info = index),
+                       warning = function(w) NULL, error = function(e) NULL)
+          }
+          flag <- function(x) isTRUE(x) || isFALSE(x)
+          wrap <- function(loader) {
+            is.library <- identical(loader, base::library)
+            load <- function() {
+              original <- sys.call()
+              # Leave help, explicit search paths (even NULL) and conflicting
+              # selections to R, including the order it forces promises.
+              eligible <- !missing(package) && missing(lib.loc) && (missing(include.only) || missing(exclude))
+              call <- original
+              if (eligible) {
+                # Argument matching has already warned on the original call.
+                old <- options(warnPartialMatchArgs = FALSE)
+                on.exit(options(old))
+                call <- match.call()
+                options(old)
+                on.exit()
+              }
+              # library checks verbose first. Keep checked values for delegation
+              # so even an invalid expression is evaluated only once.
+              if (eligible && is.library) {
+                v <- verbose
+                if (!missing(verbose)) call$verbose <- call("quote", v)
+                if (isTRUE(v)) {
+                  q <- quietly
+                  if (!missing(quietly)) call$quietly <- call("quote", q)
+                }
+                eligible <- isFALSE(v) || (isTRUE(v) && flag(q))
+              }
+              if (eligible) {
+                as.string <- character.only
+                if (!missing(character.only)) call$character.only <- call("quote", as.string)
+                eligible <- flag(as.string)
+              }
+              if (!eligible) {
+                where <- parent.frame()
+                call[[1L]] <- if (is.library) quote(base::library) else quote(base::require)
+              } else {
+                where <- environment()
+                call[[1L]] <- quote(loader)
+                for (arg in names(call)[-1L]) call[[arg]] <- as.name(arg)
+                if (isFALSE(as.string)) {
+                  pkg <- substitute(package)
+                  call["package"] <- list(pkg)
+                  if (is.symbol(pkg)) pkg <- as.character(pkg)
+                }
+                if (is.library) {
+                  if (isTRUE(as.string)) pkg <- package
+                  if (needs.install(pkg)) {
+                    # Only a missing package needs the failure policy here.
+                    ret <- logical.return
+                    if (isTRUE(ret)) q <- quietly
+                    if (isFALSE(ret) || (isTRUE(ret) && flag(q))) auto.install(pkg)
+                  }
+                } else {
+                  # require asks for quietly only after evaluating the name
+                  # and checking whether the package is already attached.
+                  call$quietly <- quote({
+                    q <- quietly
+                    if (isTRUE(as.string)) pkg <- package
+                    if (flag(q) && needs.install(pkg)) auto.install(pkg)
+                    q
+                  })
+                }
+              }
+              # Keep the person's call on conditions from the loader itself. In particular
+              # leave require's nested library warning and conditions from package code alone.
+              withCallingHandlers(eval(call, where),
+                error = function(e) if (identical(conditionCall(e), call)) {
+                  e$call <- original
+                  stop(e)
+                },
+                warning = function(w) if (identical(conditionCall(w), call)) {
+                  # A search-only call keeps ... intact for nonstandard evaluation.
+                  # Its original argument names have already triggered this warning.
+                  if (!eligible && isTRUE(getOption("warnPartialMatchArgs")) &&
+                      startsWith(conditionMessage(w), "partial argument match of '"))
+                    invokeRestart("muffleWarning")
+                  w$call <- original
+                  warning(w)
+                  invokeRestart("muffleWarning")
+                })
+            }
+            formals(load) <- formals(loader)
+            load
+          }
+          attach(list(install.packages = install.packages, library = wrap(base::library),
+                      require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
+        }, envir = new.env(parent = baseenv()))
       `);
       // An implicit graphics device must not open Rplots.pdf in the notebook.
       // Explicit pdf() calls keep their usual output.
@@ -1383,12 +1518,14 @@ def vectorize(signature=None, **kwargs):
       try {
         // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
         if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
+        const since = performance.timeOrigin + performance.now();
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {
           if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
           else if (o.type === "message" || o.type === "warning" || o.type === "error") {
             if (o.type === "error") error = true;
-            const text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            let text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            if (o.type === "error") text = await rNetworkError(R, o.data, text, since);
             port.postMessage({ t: "out", id, text: text.endsWith("\n") ? text : text + "\n", err: true });
           }
         }
