@@ -29,6 +29,12 @@ def _only_names(v, what, simple_list=False):
         cls = v.attrs.get("class")
         if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
             return
+        if simple_list:
+            # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
+            # too, R 4.5.3; a method of the user's for its class is refused before this, eval._user_attrs_checked)
+            from .values import user_marked
+            if user_marked(v):
+                return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
 

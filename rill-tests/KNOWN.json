@@ -575,16 +575,6 @@
    "reason": "str() and list replacement ($<-), later A3 PRs",
    "sha256": "c517aaaf641cfb967513e5993aaf3db1bf0ee0518323aea89432fea9383155fa"
   },
-  "rill-tests/mat/test_2.R#mat2-12": {
-   "class": "not-implemented",
-   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
-   "sha256": "14ee3c77b296cd3f7ae304df51a962fe6512f87c7a8aeacb4e206e2a55c61b10"
-  },
-  "rill-tests/mat/test_2.R#mat2-2": {
-   "class": "not-implemented",
-   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
-   "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
-  },
   "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
    "class": "lapack-rounding",
    "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",

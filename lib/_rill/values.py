@@ -248,3 +248,34 @@ def cplx_of(x, y):
 def cplx_na(z):
     """A complex element R prints, formats and coerces as NA: NA_complex_ or a part that is NA."""
     return z is None or type(z) is PartNA
+
+
+# (plan80 family 4: attrs.py, which these let the evaluator check without loading it)
+# the attributes Rill's own code reads or makes (names, dim and dimnames have their own replacement functions)
+INTERNAL_ATTRS = frozenset((
+    "names", "class", "dim", "dimnames", "row.names", "levels", ".Environment", "variables", "intercept", "units",
+    "term.labels", "response", "groups", "factors", "terms", "order", "predvars", "origin", "offset", "na.action",
+    "dataClasses", "contrasts", "tzone", "tsp", "assign", "qr", "comment", "label", "rank", "call", "specials",
+    "srcref", "contrasts.arg", "xlevels", "scaled:center", "scaled:scale",
+    # (the datasets' own: Puromycin's reference, ...; datasets.py)
+    "reference", "automatic"))
+# the classes Rill's own code makes or treats as its own, and the implicit ones
+INTERNAL_CLASSES = frozenset((
+    "Date", "POSIXct", "POSIXlt", "POSIXt", "data.frame", "exclude", "omit", "fail", "factor", "ordered", "formula",
+    "terms", "lm", "glm", "summary.lm", "summaryDefault", "table", "AsIs", "difftime", "noquote", "htest", "integer",
+    "numeric", "double", "character", "logical", "complex", "list", "function", "matrix", "array", "NULL",
+    "environment", "call", "name", "raw", "simple.list", "tbl_df", "tbl", "grouped_df", "rlang_data_pronoun",
+    "ts", "mts", "dist", "hclust", "density", "ecdf", "stepfun", "anova", "aov", "nls", "qr", "rle", "by",
+    "packageVersion", "numeric_version", "Rcpp", "S4", "expression", "dataframe", "listof", "warning", "error",
+    "condition", "simpleError", "simpleWarning", "simpleCondition", "simpleMessage", "message", "try-error"))
+
+
+def user_marked(v):
+    """Whether v carries an attribute or a class only the user can have made."""
+    attrs = getattr(v, "attrs", None)
+    if not attrs or not isinstance(v, (RVector, RList)):
+        return False
+    if any(k not in INTERNAL_ATTRS for k in attrs):
+        return True
+    cls = attrs.get("class")
+    return cls is not None and any(c not in INTERNAL_CLASSES for c in cls.data)

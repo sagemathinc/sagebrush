@@ -1487,6 +1487,8 @@ class Session:
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
+        if any(getattr(v, "attrs", None) for _, v in args):
+            _user_attrs_checked(self, f, name, args)
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
@@ -1762,6 +1764,36 @@ def _table_checked(sess, f, e, v):
 
 _ARRAY_OPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|"))
 _ARRAY_GUARDED = _ARRAY_OPS
+
+
+_BUILTIN_NAMES = {}
+
+
+def _builtin_name(sess, f):
+    """The name a replacement function (names<-) is registered under: a replacement call applies it as <-."""
+    if not _BUILTIN_NAMES:
+        _BUILTIN_NAMES.update((id(g), n) for n, g in sess.builtins.items())
+    return _BUILTIN_NAMES.get(id(f))
+
+
+def _user_attrs_checked(sess, f, name, args):
+    """A value with attributes or a class of the user's own (attrs.user_marked) reaches only the builtins R 4.5.3 was
+    checked to treat as Rill does (attrs.USER_OK); and not one R would dispatch to a method of the user's for its
+    class, which Rill can't yet (attrs.user_method)."""
+    from .values import user_marked
+    for _, v in args:
+        if not user_marked(v):
+            continue
+        from .attrs import USER_GENERICS, USER_OK, user_method
+        if name in ("<-", "=", "<<-") and not isinstance(f, RBuiltin):
+            name = _builtin_name(sess, f) or name
+        if name not in USER_OK:
+            raise NotSupported("%s() of a value with attributes or a class of its own" % name)
+        if name in USER_GENERICS:
+            m = user_method(sess, name, v)
+            if m is not None:
+                raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented "
+                                   "yet)" % m)
 
 
 def _is_plain_array(v):

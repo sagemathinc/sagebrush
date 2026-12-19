@@ -1050,6 +1050,8 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         from .dispatch import print_method
         if print_method(sess, v):
             return
+    if isinstance(v, (RVector, RList)) and v.attrs and _print_default_attrs(sess, v, digits, max_print):
+        return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
             # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
@@ -1176,6 +1178,40 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+# (the attributes print shows as part of a value, not after it)
+SHOWN_ATTRS = ("names", "dim", "dimnames")
+
+
+def _print_default_attrs(sess, v, digits, max_print):
+    """print.default of a value with attributes of the user's (attrs.py), or with no class and attributes beyond its
+    names, dim and dimnames that no print of Rill's handles (unclass() of a factor): the value with just those, then
+    each other attribute as attr(,"name") and its value, in order (R 4.5.3).  False: not such a value."""
+    from .values import user_marked
+    extra = [k for k in v.attrs if k not in SHOWN_ATTRS]
+    if not extra:
+        return False
+    if not user_marked(v):
+        if "class" in v.attrs or "dim" in v.attrs or isinstance(v, RVector) and v.attrs.get("origin") is not None:
+            return False
+    from .attrs import user_method
+    for generic in ("print", "format", "toString"):
+        m = user_method(sess, generic, v)
+        if m is not None:
+            raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented yet)" % m)
+    if max_print is not None:
+        raise NotSupported("print(max =) of a value with attributes")
+    for k in extra:
+        a = v.attrs[k]
+        if not isinstance(a, RVector) or a.attrs and set(a.attrs) - {"names"}:
+            raise NotSupported("printing an attribute of this kind")
+    shown = {k: a for k, a in v.attrs.items() if k in SHOWN_ATTRS} or None
+    print_value(sess, RList(v.data, shown) if isinstance(v, RList) else RVector(v.type, v.data, shown), digits)
+    for k in extra:
+        sess.write_out('attr(,"%s")\n' % k)
+        print_value(sess, v.attrs[k], digits)
+    return True
 
 
 def _is_table_class(v):
@@ -1670,6 +1706,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "attrs":
+            from .attrs import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -2475,6 +2513,16 @@ def is_function(sess, call, args):
 
 FORMALS["is.function"] = Primitive("x")
 BUILTINS["is.function"] = is_function
+# (plan80 family 4: structure, attr<-, attributes, attributes<-, class<-, oldClass, oldClass<-, unclass and
+# is.object, attrs.py)
+for _f in ("structure", "attr<-", "attributes", "attributes<-", "class<-", "oldClass", "oldClass<-", "unclass",
+           "is.object"):
+    BUILTINS[_f] = _lazy("attrs", _f)
+FORMALS["structure"] = Closure(".Data", DOTS, required=(".Data",))
+FORMALS["attributes"] = Primitive("x")
+FORMALS["oldClass"] = Primitive("x")
+FORMALS["unclass"] = Primitive("x")
+FORMALS["is.object"] = Primitive("x")
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
