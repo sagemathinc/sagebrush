@@ -38,6 +38,7 @@ export function score(row, expected, actual) {
     if (cell.length !== got.length) return fail("output count differs");
     for (const [j, want] of cell.entries()) {
       const value = got[j];
+      if (value.image?.invalid) return fail(value.image.invalid);
       if (value.error !== want.error) return fail(`expected ${want.error ?? "output"}, got ${value.error ?? "output"}`);
       if (want.error && row.compare === "error-class") continue;
       if (numeric && "text/plain" in want) {
@@ -55,6 +56,7 @@ export function score(row, expected, actual) {
   }
   for (const [name, content] of Object.entries(expected.writes)) {
     if (actual.writes[name] == null) return fail("missing project file");
+    if (actual.writes[name].invalid) return fail(actual.writes[name].invalid);
     if (!same(content, actual.writes[name])) return fail("project file differs");
   }
   if (timing && !Number.isFinite(actual.first_ms)) return { status: "skip", reason: "no first output time" };

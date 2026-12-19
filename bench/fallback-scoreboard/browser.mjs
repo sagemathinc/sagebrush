@@ -24,8 +24,17 @@ export async function runNotebook(row) {
   nb.setMode("cpython");
   const cells = [], elapsed_ms = [];
   let stop, first, interrupted = false;
-  async function image(bytes) {
-    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  async function image(data) {
+    let bmp;
+    try {
+      const bytes = typeof data === "string" ? Uint8Array.fromBase64(data) : data;
+      bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    } catch (e) {
+      // Bad base64 or undecodable pixels are notebook output. Let failures
+      // of the capture machinery propagate to the row-level handler.
+      if (e.name === "SyntaxError" || e.name === "InvalidStateError") return { invalid: "undecodable PNG" };
+      throw e;
+    }
     const { width, height } = bmp, ctx = new OffscreenCanvas(width, height).getContext("2d");
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, width, height);
@@ -66,7 +75,7 @@ export async function runNotebook(row) {
     for (const o of nb.snapshot().cells[i].outputs) {
       if (o.output_type === "stream") out.push({ [o.name]: o.text });
       else if (o.output_type === "error") out.push({ error: o.ename, message: o.evalue });
-      else if (o.data?.["image/png"]) out.push({ image: await image(Uint8Array.fromBase64(o.data["image/png"])) });
+      else if (o.data && "image/png" in o.data) out.push({ image: await image(o.data["image/png"]) });
       else out.push(o.data);
     }
     if (!result?.ok || result.interrupted) {

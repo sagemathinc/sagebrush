@@ -39,6 +39,22 @@ for (const stderr of ["before\n", "before"]) {
 assert.deepEqual((await failure("before\nKeyboardInterrupt\n")).cells[0],
   [{ stderr: "before\n" }, { error: "KeyboardInterrupt", message: "" }]);
 
+const scatter = corpus.find(r => r.id === "scatter");
+// First 36 bytes of the native scatter PNG. Replay the browser decoder's
+// rejection after checking that capture actually passed it the broken image.
+const truncated = "iVBORw0KGgoAAAANSUhEUgAAAWkAAAESCAYAAAA/niRMAAAA";
+function figure(png, createImageBitmap) {
+  return capture(scatter, [{ data: { "image/png": png } }], true, {
+    Blob, Uint8Array: { fromBase64: s => Buffer.from(s, "base64") }, createImageBitmap,
+  });
+}
+const broken = await figure(truncated, async blob => {
+  assert.deepEqual(Buffer.from(await blob.arrayBuffer()), Buffer.from(truncated, "base64"));
+  throw new DOMException("The source image could not be decoded.", "InvalidStateError");
+});
+assert.deepEqual(score(scatter, expected.scatter, broken), { status: "fail", reason: "undecodable PNG" });
+await assert.rejects(figure(truncated, () => { throw Error("capture unavailable"); }), /capture unavailable/);
+
 function check(row, mutate, status) {
   const ref = expected[row.id];
   const actual = { ...structuredClone(ref), elapsed_ms: row.code.map(() => 1), first_ms: 1, interrupted: !!row.stop };
@@ -74,6 +90,7 @@ for (const text of ["[2,3.001]", "[2,3,0]", "[[2,3]]", "2,3", "[2,null]"])
   probe("linear-solve", a => a.cells[0][0]["text/plain"] = text);
 probe("line", a => a.cells[0][0].image.nonblank = false);
 probe("scatter", a => a.cells[0][0].image.width++);
+probe("scatter", a => a.issue = "notebook setup or capture failed", "skip");
 probe("busy-stop", a => a.interrupted = false);
 probe("busy-stop", a => a.elapsed_ms[0] = 2000, "pass");
 probe("busy-stop", a => a.elapsed_ms[0] = 2001);
