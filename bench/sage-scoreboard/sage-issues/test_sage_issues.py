@@ -318,6 +318,26 @@ def test_19_codex_19111_round_5_witnesses():
     assert case("sage: 2^3\n1\nSee example.py:12\nIn [2]: 1/0\nZeroDivisionError: detail")["reported"] == "1"
 
 
+def test_20_codex_19288_round_1_witnesses():
+    def case(body):
+        return extract.case_of(extract.sessions(fetch.sanitize(body))[0])
+    # 1: var() with more arguments, or a space before its parenthesis, declares the name
+    for decl in ("var('Error', domain='real')", "var ('MyError')"):
+        name = "MyError" if "MyError" in decl else "Error"
+        c = case("sage: %s\n%s\nsage: diff(%s^2, %s)\n0" % (decl, name, name, name))
+        assert c["setup"] == [decl], c
+    # 2: pari takes one signed number token of any Python spelling, and nothing else
+    for final in ("pari(1e-5).type()", "pari(.5).type()", "pari(1_000)", "pari(0x10)", "pari(-2)"):
+        assert extract.case_of([[final, ["x"]]]), final
+    for final in ("pari(1.2.3)", "pari(2*'1+2')", "pari(s)", "pari(1 and '1+1')"):
+        assert extract.case_of([[final, ["x"]]]) is None, final
+    # 3: an ordinary string is not an f-string
+    c = case("sage: f = function('f') # plot this later\nsage: diff(f(x), x)\n0")
+    assert c and c["setup"] == ["f = function('f') # plot this later"], c
+    # backlog: a multi-line final expression is refused, not cut at its first comment
+    assert extract.case_of([["(1 + # first\n2)", ["3"]]]) is None
+
+
 def test_4b_dynamic_code_is_refused():
     for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
                   "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",

@@ -54,7 +54,7 @@ UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choi
                     r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
                     r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
                     r"^\s*%|\?\s*$|\bid\(|__import__|\b(exec|eval|compile)\b(?!\s*=[^=])|"
-                    r"\bpari\s*\((?!\s*[-+]?\d[\d.]*\s*\))|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
+                    r"\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
                     r"\bpreparse\b|"
                     r"\._")
 NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
@@ -127,7 +127,7 @@ def names_in(prompt):
     code = split_code_comment(prompt.strip())[0].strip()
     if re.fullmatch(r"\w+", code):
         return {code}
-    m = re.fullmatch(r"(?:\w+\s*=\s*)?(?:SR\.)?var\(\s*(['\"])(\w+)\1\s*\)", code)
+    m = re.fullmatch(r"(?:\w+\s*=\s*)?(?:SR\.)?var\s*\(\s*(['\"])(\w+)\1\s*(?:,.*)?\)", code)
     return {m.group(2)} if m else set()
 
 
@@ -164,9 +164,8 @@ def split_code_comment(line):
     try:
         for t in tokenize.generate_tokens(io.StringIO(line + "\n").readline):
             if t.type == tokenize.COMMENT:
-                # (only a comment on the first line splits it: a multi-line prompt keeps its later lines, and is
-                # refused as a final expression anyway)
-                if t.start[0] == 1:
+                # (a multi-line prompt is never split: it keeps every line, and is refused as a final expression)
+                if "\n" not in line:
                     return line[:t.start[1]].rstrip(), t.string[1:].strip()
                 return line, ""
     except (tokenize.TokenError, SyntaxError):
@@ -215,17 +214,33 @@ def code_lines(prompt):
 # a fence: ``` or ~~~ at any indent (nested list fences are indented), except a Python 3.11+ traceback marker: a
 # line of only ~ and ^ with at least one ^ ("    ~~~~^^^^"), which annotates the source line above it
 FENCE = re.compile(r"^\s*```|^\s*~~~(?![~^]*\^[~^]*\s*$)")
-FSTRING = re.compile(r"(?<![\w.])[rRbB]?[fF][rRbB]?['\"]")
-
-
 def unsafe(prompt):
     """Whether a prompt is refused: it can't be tokenized, or its code (comments aside) matches UNSAFE. A line
     whose code holds an f-string, and which holds a "#", is matched whole, comment included."""
     lines = code_lines(prompt)
     if lines is None:
         return True
+    toks = list(tokenize.generate_tokens(io.StringIO(prompt + "\n").readline))
+    if not pari_ok(toks):
+        return True
+    fstring_rows = {t.start[0] for t in toks if t.type == tokenize.FSTRING_START}
     raw = prompt.split("\n")
-    return any(UNSAFE.search(raw[i] if FSTRING.search(l) and "#" in raw[i] else l) for i, l in enumerate(lines))
+    return any(UNSAFE.search(raw[i] if i + 1 in fstring_rows and "#" in raw[i] else l) for i, l in enumerate(lines))
+
+
+def pari_ok(toks):
+    """Whether every pari(...) call takes exactly one number token (optionally signed) and nothing else: anything
+    else may be a string, which PARI evaluates as GP code."""
+    code = [t for t in toks if t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT, tokenize.INDENT,
+                                              tokenize.DEDENT, tokenize.ENDMARKER)]
+    for i, t in enumerate(code):
+        if t.type == tokenize.NAME and t.string == "pari" and i + 1 < len(code) and code[i + 1].string == "(":
+            rest = code[i + 2:]
+            if rest and rest[0].type == tokenize.OP and rest[0].string in "+-":
+                rest = rest[1:]
+            if not (len(rest) >= 2 and rest[0].type == tokenize.NUMBER and rest[1].string == ")"):
+                return False
+    return True
 
 
 def raised(output, prompt=""):
