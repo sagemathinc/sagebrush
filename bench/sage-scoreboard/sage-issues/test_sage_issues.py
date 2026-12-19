@@ -179,6 +179,31 @@ def test_10b_a_snipped_traceback_keeps_only_its_type():
     assert fetch.sanitize(t) == "ordinary text\n```\nsage: 1\n1\n```"
 
 
+def test_13_codex_19111_witnesses():
+    # 1: a refused word in a comment doesn't refuse the case (comments are not run)
+    c = extract.case_of(extract.sessions(fetch.sanitize("```\nsage: 2^3 # same as eval('2^3')\n1\n```"))[0])
+    assert c and c["final"] == "2^3" and c["reported"] == "1"
+    # 2: a snipped-traceback lookahead stops at a ~~~ fence; ~~~ fences delimit sessions
+    clean = fetch.sanitize("sage: 2^3\n1\nSee example.py:42\n\n~~~text\nValueError: invalid value\n~~~")
+    assert "~~~text\nValueError: invalid value\n~~~" in clean
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "1"
+    # 3: a bare "Exception" (and an indented exception line) ends a traceback, keeping only the type
+    body = "sage: def f(): raise Exception('oops')\nsage: f()\nexample.py in f()\n    marker()\nException: oops"
+    clean = fetch.sanitize(body)
+    assert "marker" not in clean and "oops')" in clean and not clean.endswith("oops")
+    assert extract.case_of(extract.sessions(clean)[0])["reported"] == "!Exception"
+    clean = fetch.sanitize("example.py in f()\n    marker()\n    ValueError: bad")
+    assert "marker" not in clean and "bad" not in clean and clean.strip() == "ValueError"
+    # 4: spaced calls, eval passed as a function, exec in setup
+    for steps in ([["eval ('2+3')", ["5"]]], [["list(map(eval, ['2+3', '2*3']))", ["[5, 6]"]]],
+                  [["ns = {}; exec ('n=2', ns)", []], ["ns['n']", ["2"]]], [["compile ('1', 'f', 'eval')", ["x"]]]):
+        assert extract.case_of(steps) is None, steps
+    # (a keyword argument named eval, and a method named eval on an object, are not dynamic code)
+    assert extract.case_of([["SemistandardTableaux(shape=[2], eval=[1,1]).cardinality()", ["1"]]])
+    # backlog: IPython 8 frame syntax
+    assert fetch.sanitize("File example.py:42, in f(x)\n    marker()\nValueError: oops") == "ValueError"
+
+
 def test_4b_dynamic_code_is_refused():
     for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
                   "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",

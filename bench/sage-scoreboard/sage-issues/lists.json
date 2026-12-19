@@ -5610,13 +5610,6 @@
 "sage": "!NameError"
 },
 {
-"issue": 9866,
-"id": "i9866_1",
-"key": "f344612ee2fca1b1",
-"area": "other",
-"sage": "?setup:AttributeError"
-},
-{
 "issue": 9902,
 "id": "i9902_1",
 "key": "6eb0bd6f2feb1e6e",
@@ -5706,13 +5699,6 @@
 "key": "7e80f8aa342fea07",
 "area": "symbolic",
 "sage": "!NameError"
-},
-{
-"issue": 11206,
-"id": "i11206_1",
-"key": "04fc6ef3b94e9603",
-"area": "other",
-"sage": "?setup:NameError"
 },
 {
 "issue": 11248,
@@ -7563,6 +7549,13 @@
 "sage": "!NameError"
 },
 {
+"issue": 36126,
+"id": "i36126_1",
+"key": "3d88fe7519bd0857",
+"area": "other",
+"sage": "!NameError"
+},
+{
 "issue": 36417,
 "id": "i36417_1",
 "key": "c2b5d30988416710",
@@ -7825,6 +7818,26 @@
 "id": "i26650_1",
 "key": "5c10b07831251a67",
 "area": "symbolic"
+}
+],
+"not_yet_run": [
+{
+"issue": 9866,
+"id": "i9866_1",
+"key": "bb058a8021ff7fc5",
+"area": "other"
+},
+{
+"issue": 11206,
+"id": "i11206_1",
+"key": "382eaa58e1239253",
+"area": "other"
+},
+{
+"issue": 23380,
+"id": "i23380_1",
+"key": "c6fc974115fc449c",
+"area": "plotting"
 }
 ],
 "triaged_not_wrong": [

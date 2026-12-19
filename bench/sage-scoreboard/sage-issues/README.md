@@ -44,7 +44,8 @@ reporter calls wrong. This folder turns those into checks of Sagebrush.
      bug.
    - **Sagebrush also wrong**: Sagebrush prints the reported output, split into the same wrong value (a copied bug),
      the same error (often a missing feature), and a bug Sage 10.10 has fixed.
-   - **Sage can't run it**, and **nondeterministic**: listed apart.
+   - **Sage can't run it**, **nondeterministic**, and **not yet run** (extracted since the last Sage pass): listed
+     apart.
 5. **`run_issues.py rows`** writes two files, both re-parsed with the scoreboard's own parser (every row must
    round-trip exactly):
    - **`rows.sage`/`rows.out`**: REVIEWED rows only. An area owner checked the case and its Sage 10.10 output

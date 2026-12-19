@@ -50,12 +50,13 @@ UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choi
                     # (external programs: not self-contained)
                     r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
                     r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
-                    r"^\s*%|\bid\(|__import__|\b(exec|eval|compile)\(|"
-                    r"\bpari\s*\(\s*[rRbBfFuU]*['\"]|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|\bpreparse\b|"
+                    r"^\s*%|\bid\(|__import__|\b(exec|eval|compile)\b(?!\s*=[^=])|"
+                    r"\bpari\s*\(\s*[rRbBfFuU]*['\"]|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
+                    r"\bpreparse\b|"
                     r"\._")
 NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
                       r"from |del |print\b|assert |return |@)")
-EXC = re.compile(r"^(\w+(?:Error|Exception|Warning)|KeyboardInterrupt|StopIteration)\b")
+EXC = re.compile(r"^(\w*(?:Error|Exception|Warning)|KeyboardInterrupt|StopIteration)\b")
 
 
 def area_of(issue):
@@ -82,7 +83,7 @@ def sessions(body):
     Continuation lines (....:) join their prompt. The session's case ends at its LAST prompt that shows output."""
     blocks, cur, fenced = [], [], False
     for line in body.replace("\r\n", "\n").split("\n"):
-        if line.strip().startswith("```") or line.strip() in ("{{{", "}}}"):
+        if line.strip().startswith(("```", "~~~")) or line.strip() in ("{{{", "}}}"):
             if cur:
                 blocks.append(cur)
             cur, fenced = [], not fenced
@@ -182,7 +183,8 @@ def case_of(steps):
         return None
     if "\n" in final or not final or NOT_EXPR.match(final) or final.endswith(";") or final.endswith(":"):
         return None
-    if any(UNSAFE.search(p) for p in prompts):
+    # (comments are not run: a refused word in one doesn't refuse the case)
+    if any(UNSAFE.search(split_comment(l)[0]) for p in prompts for l in p.split("\n")):
         return None
     if any(l.rstrip().endswith("\\") or '"""' in l or "'''" in l for p in prompts for l in p.split("\n")):
         return None

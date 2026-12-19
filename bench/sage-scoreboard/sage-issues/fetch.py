@@ -31,16 +31,17 @@ query($after: String, $since: DateTime) {
 }""" % LABEL
 
 
-EXC_NAME = r"(\w+(?:Error|Exception|Warning|Interrupt)|StopIteration)"
+EXC_NAME = r"(\w*(?:Error|Exception|Warning|Interrupt)|StopIteration)"
 TB_HEADER = re.compile(r"Traceback \(most recent")
 TB_SEPARATOR = re.compile(r"^\s*-{20,}\s*$")  # IPython's, only when the next line is a header
-TB_FRAME = re.compile(r'^\s*File "[^"]*", line \d+|^\s*-+>\s*\d+\s|<ipython-input-')
+# a frame: 'File "x.py", line N', IPython 8's 'File x.py:N, in f', a "---->" marker, or an ipython-input frame
+TB_FRAME = re.compile(r'^\s*File "[^"]*", line \d+|^\s*File \S+:\d+, in |^\s*-+>\s*\d+\s|<ipython-input-')
 # a frame line outside a recognised traceback (a snipped one): a path ending .py/.pyx followed by "in <name>(",
 # or a cythonized-source reference. Prose such as "I ran example.py in Sage 10.10." matches neither.
 STRAY_FRAME = re.compile(r"\S\.pyx?\s+in\s+[\w.<>]+\(|\(build/cythonized/|\.pyx?:\d+\)?\s*$")
-TB_END = re.compile(r"^" + EXC_NAME + r"(:|\s*$)")
+TB_END = re.compile(r"^\s*" + EXC_NAME + r"(:|\s*$)")
 # a traceback never continues past a code fence or a new prompt (those always survive)
-TB_STOP = re.compile(r"^\s*(```|\{\{\{|\}\}\}|sage:|>>>)")
+TB_STOP = re.compile(r"^\s*(```|~~~|\{\{\{|\}\}\}|sage:|>>>)")
 
 
 STRAY_LOOKAHEAD = 30
@@ -64,8 +65,8 @@ def sanitize(body):
     (they quote source) are dropped up to its exception line, which is kept as the type's name alone; it also stops,
     with nothing kept, at a code fence or a prompt, so it never swallows a following session. A stray frame line
     outside a traceback (a snipped one) starts one when its exception line follows within STRAY_LOOKAHEAD lines
-    (before a fence or a prompt); otherwise it is dropped on its own. Ordinary text, including a Markdown heading underlined
-    with hyphens and prose that mentions a .py file, is kept as is."""
+    (before a fence or a prompt); otherwise it is dropped on its own. Ordinary text, including a Markdown heading
+    underlined with hyphens and prose that mentions a .py file, is kept as is."""
     lines = body.replace("\r\n", "\n").split("\n")
     out, inside = [], False
     for i, line in enumerate(lines):
