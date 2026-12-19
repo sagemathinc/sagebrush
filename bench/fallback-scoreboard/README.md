@@ -36,9 +36,11 @@ Put a unique `id`, a nonempty `code` array and a `compare` string in the categor
 |---|---|
 | `exact-text` | Same ordered streams and text MIME bundles per cell, including whitespace, HTML and LaTeX |
 | `numeric(1e-9, 1e-12)` | Finite JSON numbers or nested arrays of the same shape, absolute difference at most atol + rtol × absolute native value |
-| `image(width, height, nonblank)` | Same decoded PNG dimensions and more than one color on white. The oracle mirrors Agg at 100 dpi with tight bounds for displayed figures |
+| `image(width, height, nonblank)` | Same decoded PNG dimensions and more than one color on white. Undecodable PNGs fail comparison. The oracle mirrors Agg at 100 dpi with tight bounds for displayed figures |
 | `error-class` | Same preceding outputs and final exception class. Messages are retained for diagnosis |
 | `timing(budget_ms)` | First visible output after choosing CPython. A null budget reports time only |
+
+For `scatter`, capture also checks for a solid red, green and blue marker pixel in the left, middle and right thirds respectively. The native Agg colors are RGB (255, 0, 0), (0, 128, 0) and (0, 0, 255). This catches axes alone without matching antialiased edges or exact positions. The first saved run retained dimensions and nonblank status only, so replay cannot check its marker pixels.
 
 A numeric `budget_ms` also bounds the final cell of an error row. The allocation follows an untimed import. With `stop: true` the driver waits for the loop's running marker, waits 250 ms, clicks Stop and measures to the interrupted cell's completion. A restart cannot pass. The native kernel receives an interrupt after the same marker and delay.
 

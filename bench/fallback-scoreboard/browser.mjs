@@ -41,6 +41,16 @@ export async function runNotebook(row) {
     ctx.drawImage(bmp, 0, 0);
     bmp.close();
     const pixels = ctx.getImageData(0, 0, width, height).data;
+    if (row.id === "scatter") {
+      // Solid marker interiors in the left, middle and right thirds of the
+      // native plot. Ignore antialiased edges and exact pixel positions.
+      const colors = [[255, 0, 0], [0, 128, 0], [0, 0, 255]];
+      for (const [third, [r, g, b]] of colors.entries()) {
+        const found = pixels.some((v, i) => i % 4 === 0 && v === r && pixels[i + 1] === g &&
+          pixels[i + 2] === b && Math.floor(3 * ((i / 4) % width) / width) === third);
+        if (!found) return { invalid: "missing scatter marker" };
+      }
+    }
     return { width, height, nonblank: pixels.some((v, i) => v !== pixels[i % 4]) };
   }
   for (const [i, code] of row.code.entries()) {

@@ -43,9 +43,9 @@ const scatter = corpus.find(r => r.id === "scatter");
 // First 36 bytes of the native scatter PNG. Replay the browser decoder's
 // rejection after checking that capture actually passed it the broken image.
 const truncated = "iVBORw0KGgoAAAANSUhEUgAAAWkAAAESCAYAAAA/niRMAAAA";
-function figure(png, createImageBitmap) {
+function figure(png, createImageBitmap, OffscreenCanvas) {
   return capture(scatter, [{ data: { "image/png": png } }], true, {
-    Blob, Uint8Array: { fromBase64: s => Buffer.from(s, "base64") }, createImageBitmap,
+    Blob, Uint8Array: { fromBase64: s => Buffer.from(s, "base64") }, createImageBitmap, OffscreenCanvas,
   });
 }
 const broken = await figure(truncated, async blob => {
@@ -54,6 +54,23 @@ const broken = await figure(truncated, async blob => {
 });
 assert.deepEqual(score(scatter, expected.scatter, broken), { status: "fail", reason: "undecodable PNG" });
 await assert.rejects(figure(truncated, () => { throw Error("capture unavailable"); }), /capture unavailable/);
+
+// Sparse samples from native Agg 3.10.8. The black axis keeps even the
+// marker-free image nonblank. Remove each color independently, then all.
+const { width, height } = expected.scatter.cells[0][0].image;
+const markers = [[55, 20, 255, 0, 0], [196, 230, 0, 128, 0], [337, 88, 0, 0, 255]];
+for (const omit of [null, ...markers, "all"]) {
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  data.set([0, 0, 0], 4 * (12 * width + 42));
+  for (const marker of markers) {
+    const [x, y, ...rgb] = marker;
+    if (omit !== marker && omit !== "all") data.set(rgb, 4 * (y * width + x));
+  }
+  const actual = await figure("", () => ({ width, height, close() {} }), class {
+    getContext() { return { fillRect() {}, drawImage() {}, getImageData: () => ({ data }) }; }
+  });
+  assert.equal(score(scatter, expected.scatter, actual).status, omit ? "fail" : "pass");
+}
 
 function check(row, mutate, status) {
   const ref = expected[row.id];
