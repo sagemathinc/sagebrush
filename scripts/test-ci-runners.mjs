@@ -1,6 +1,6 @@
 // ci: checks.3 order=146
 // Which runner each job takes (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci, the repository variable
-// SB_CI_RUNNER their switch; @sagebrush's ruling on astra4's review of the runner plan).  Every workflow is read as
+// SB_CI_RUNNER their switch; the coordinator's ruling on the correctness review's review of the runner plan).  Every workflow is read as
 // GitHub reads it, and every job's runs-on evaluated for every event:
 // - with SB_CI_RUNNER set, exactly the jobs scripts/ci-runner-jobs.json names take it, and only for a merge-queue group
 //   or a push to master (not a track: track branches have no ruleset, SEC Nov 28 2026); the schedule and a dispatch stay
@@ -340,7 +340,7 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], UNROUTED);
 // runners until it has passed a canary on the one-job spot VMs and is on the runner list)
 assert.equal(ci.jobs["cloud-core"]["runs-on"], UNROUTED);
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
-// they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
+// they pass on the one-job spot VMs; the partial return of the pool, the coordinator's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (the coordinator, Dec 1 2026); checks and
 // web-browser: GitHub's runners but for a train's pull request under SB_CI_Q7_SPOT == 'on', the canary switch, Dec 14 2026;
 // web-browser's canary passes only with Chrome layout parity shown.)
