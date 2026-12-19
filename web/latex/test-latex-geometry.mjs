@@ -1,0 +1,97 @@
+// ci: checks.3 order=162 runner=bun
+// (checks.3 with the other latex suites; no browser and no build output needed, a second)
+// The page a document asks for (engine/page.mjs, the render's page): its paper, text width and margins from the class's
+// options and geometry's. Each row is a minimal synthetic document, and its numbers are TeX Live's output for the same
+// document: \the\textwidth, \the\paperwidth, and \oddsidemargin and \topmargin plus 1in and the head (the classes and
+// geometry are LPPL, so only their documentation and output are used). Each row failed before this: the render had no
+// page, a4paper and geometry were dropped, and the preview's page was always Letter at one width.
+//   bun web/latex/test-latex-geometry.mjs
+import katex from "katex";
+import { setKatex } from "./engine/render.mjs";
+import { Engine } from "./engine/pipeline.mjs";
+import { pageOf } from "./engine/page.mjs";
+import { previewResult } from "./preview-result.ts";
+
+setKatex(katex.renderToString, katex.__renderToHTMLTree);
+const results = [];
+const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 600)); };
+const IN = 72.27, MM = IN / 25.4;
+const page = (pre, cls = "article", opt = "", body = "Some text.") => new Engine().update(`\\documentclass${opt ? `[${opt}]` : ""}{${cls}}\n${pre}\n\\begin{document}\n${body}\n\\end{document}\n`).page;
+const near = (a, b, e = 0.02) => typeof a === "number" && Math.abs(a - b) <= e;
+// (TeX's numbers: textwidth in pt; left as 1in + \oddsidemargin; top as 1in + \topmargin + \headheight + \headsep, in pt)
+const tex = (p, { pw, ph, tw, left, top, th }) => p && near(p.paper[0], pw / MM) && near(p.paper[1], ph / MM) && near(p.textwidth, tw, 0.005) &&
+  near(p.margins[0], left / MM) && near(p.margins[1], (pw - left - tw) / MM) && (top == null || (near(p.margins[2], top / MM) && near(p.margins[3], (ph - top - th) / MM)));
+const LETTER = [614.295, 794.96999], A4 = [597.50787, 845.04684];
+
+{
+  const p = page("");
+  check("letter by default: article 10pt (TeX: paper 614.295pt x 794.97pt, \\textwidth 345pt, \\oddsidemargin 62pt, \\topmargin 16pt, \\textheight 550pt)",
+    tex(p, { pw: LETTER[0], ph: LETTER[1], tw: 345, left: IN + 62, top: IN + 16 + 12 + 25, th: 550 }) && p.ptsize === 10 && p.base === 345, p);
+  const q = page("\\usepackage[hmargin=26mm,vmargin=26mm]{geometry}", "article", "11pt,a4paper");
+  check("a4paper with geometry's hmargin=26mm, vmargin=26mm (TeX: paper 597.508pt x 845.047pt, \\textwidth 449.55356pt: 210 mm less 2 x 26 mm)",
+    tex(q, { pw: A4[0], ph: A4[1], tw: 449.55356, left: 26 * MM, top: 26 * MM, th: 697.09253 }) && q.ptsize === 11 && q.base === 360, q);
+  const a = page("", "amsart");
+  check("amsart's defaults on letter (TeX: \\textwidth 360pt, \\oddsidemargin 54.8775pt, \\textheight 584pt)", tex(a, { pw: LETTER[0], ph: LETTER[1], tw: 360, left: IN + 54.8775, top: IN + 22.215 + 8 + 14, th: 584 }), a);
+  const a4 = page("", "amsart", "12pt,a4paper");
+  check("amsart's on a4, any size (TeX: \\textwidth 360pt, \\oddsidemargin 46.48395pt, \\textheight 632pt)", tex(a4, { pw: A4[0], ph: A4[1], tw: 360, left: IN + 46.48395, top: IN + 23.25343 + 8 + 14, th: 632 }) && a4.base === 360, a4);
+  const l = page("", "article", "landscape");
+  check("landscape: the paper turned (TeX: 794.97pt x 614.295pt, \\textwidth 345pt, \\oddsidemargin 152pt, \\textheight 370pt)", tex(l, { pw: LETTER[1], ph: LETTER[0], tw: 345, left: IN + 152, top: IN + 16 + 37, th: 370 }), l);
+  const gl = page("\\usepackage[landscape,margin=2cm]{geometry}", "article", "a4paper");
+  check("geometry's landscape on a4 (TeX: \\textwidth 731.23584pt)", tex(gl, { pw: A4[1], ph: A4[0], tw: 731.23584, left: 20 * MM, top: 20 * MM, th: 483.69687 }), gl);
+  for (const [opt, tw, left] of [["12pt,a4paper", 390, 31], ["11pt", 360, 54], ["a5paper", 276, 0], ["b5paper", 345, 5], ["executivepaper", 345, 17]]) {
+    const r = page("", "article", opt);
+    check(`article [${opt}] (TeX: \\textwidth ${tw}pt, \\oddsidemargin ${left}pt)`, near(r.textwidth, tw, 0.005) && near(r.margins[0], (IN + left) / MM), r);
+  }
+  const b = page("", "book", "11pt,a4paper");
+  check("book: its odd pages' margin (TeX: \\oddsidemargin 22pt)", near(b.textwidth, 360) && near(b.margins[0], (IN + 22) / MM), b);
+}
+
+// ---- geometry's options, as TeX's output has them
+{
+  const rows = [
+    ["\\usepackage{geometry}", 430.00462, 19.8752, "loaded with no options: its scale, 0.7"],
+    ["\\usepackage[margin=1in]{geometry}", 469.75502, 0, "margin"],
+    ["\\usepackage[left=2cm,right=4cm]{geometry}", 443.57848, -15.36449, "left and right"],
+    ["\\usepackage[lmargin=2cm,rmargin=3cm]{geometry}", 472.03123, -15.36449, "lmargin and rmargin"],
+    ["\\usepackage[hmargin={2cm,3cm}]{geometry}", 472.03123, -15.36449, "hmargin's pair"],
+    ["\\usepackage[textwidth=15cm]{geometry}", 426.79134, 21.48184, "textwidth, centred"],
+    ["\\usepackage[width=15cm]{geometry}", 426.79134, 21.48184, "width"],
+    ["\\usepackage[hscale=0.8]{geometry}", 491.43787, -10.84143, "hscale"],
+    ["\\usepackage[total={10cm,20cm}]{geometry}", 284.52756, 92.61372, "total"],
+    ["\\usepackage[left=3cm]{geometry}", 436.79155, 13.08827, "one margin: the other the scale's"],
+    ["\\usepackage[right=3cm]{geometry}", 436.79155, 19.8752, "the other margin alone"],
+    ["\\usepackage[left=2cm,hmarginratio=1:2]{geometry}", 443.57849, -15.36449, "a margin and hmarginratio"],
+    ["\\usepackage[textwidth=12cm,left=2cm]{geometry}", 341.43306, -15.36449, "textwidth and left"],
+    ["\\usepackage[margin=5em]{geometry}", 514.29485, -22.26991, "a length in em"],
+    ["\\usepackage{geometry}\\geometry{margin=3cm}", 443.57848, 13.08827, "\\geometry in the preamble"],
+    ["\\usepackage[a4paper,margin=2cm]{geometry}", 483.69687, -15.36449, "geometry's paper", A4],
+    ["\\usepackage[paperwidth=20cm,paperheight=25cm]{geometry}", 398.33684, 13.08914, "paperwidth and paperheight", [569.05511, 711.3189]],
+  ];
+  for (const [pre, tw, osm, what, paper = LETTER] of rows) {
+    const p = page(pre);
+    check(`geometry: ${what} (TeX: \\textwidth ${tw}pt)`, p && near(p.textwidth, tw, 0.005) && near(p.margins[0], (IN + osm) / MM) && near(p.paper[0], paper[0] / MM) && near(p.paper[1], paper[1] / MM), p);
+  }
+  const tw2 = page("\\usepackage[textwidth=15cm]{geometry}", "article", "twoside");
+  check("geometry two-sided: the margins 2:3 (TeX: \\oddsidemargin 2.73148pt)", near(tw2.margins[0], (IN + 2.73148) / MM), tw2);
+  const inc = page("\\usepackage[margin=2cm,includehead]{geometry}");
+  check("geometry's includehead: the head inside the top margin (TeX: \\textheight 644.15898pt)", near(inc.margins[2], (IN - 15.36449 + 37) / MM) && near(inc.margins[3], 20), inc);
+  const v = page("\\usepackage[top=1cm]{geometry}");
+  check("geometry: top alone (TeX: \\textheight 671.11987pt, \\topmargin -80.81725pt)", near(v.margins[2], 10) && near(v.margins[3], (LETTER[1] - (IN - 80.81725 + 37) - 671.11987) / MM), v);
+  check("geometry's pass: the class's page", near(page("\\usepackage[pass,margin=1cm]{geometry}").textwidth, 345), null);
+  const late = page("\\usepackage[margin=3cm]{geometry}", "article", "", "Text. \\geometry{margin=1cm} More.");
+  check("\\geometry in the body: not the page's (geometry's is the preamble's)", near(late.textwidth, LETTER[0] - 2 * 30 * MM, 0.01), late);
+}
+
+// ---- the result: in the reply, null for beamer, and what the page's width is drawn from
+{
+  check("beamer: no page (its slides are its own)", page("", "beamer") === null, null);
+  const r = new Engine().update("\\documentclass[a4paper]{article}\\usepackage[hmargin=3cm]{geometry}\\begin{document}x\\end{document}");
+  const rep = previewResult(r, "");
+  check("the worker's reply has the page", rep.page && near(rep.page.paper[0], 210) && near(rep.page.textwidth, A4[0] - 2 * 30 * MM, 0.01), rep.page);
+  check("an ordinary document's page: its width the class's own (the preview's usual width)", (() => { const p = page(""); return p.textwidth === p.base; })(), null);
+  check("pageOf: an unknown class is the article's", near(pageOf("someclass", "11pt", null).textwidth, 360), null);
+}
+
+const failed = results.filter(([, ok]) => !ok);
+console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}` : `ok: the document's page (paper, text width, margins), ${results.length} checks`);
+if (failed.length) process.exit(1);

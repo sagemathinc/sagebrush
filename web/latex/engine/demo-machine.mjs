@@ -547,11 +547,15 @@ export class Machine extends CoreMachine {
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
+    // \geometry{...} in the preamble: its options, as \usepackage[...]{geometry}'s (geometry's own is the preamble's only)
+    P.prim("geometry", function () { const a = this.toks2str(this.readArgRaw()); if (!this.getS("sb:indoc")) this.mark({ k: "geom", opt: a }); });
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      // (geometry's options, its page: page.mjs)
+      if (names.split(",").some((x) => x.trim() === "geometry")) this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
       // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
