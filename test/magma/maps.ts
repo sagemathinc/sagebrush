@@ -91,25 +91,65 @@ test("maps on matrix spaces and maximal orders admit elements and reject the wro
   ].join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "[1 2]\n2\n-2\n4\n3\n\n>> f(B);\n   ^\nRuntime error in map application: Element is not in the domain of the map\n\ntrue\nfalse\n");
+  assert.equal(r.stdout, "[1 2]\n2\n-2\n4\n3\n\n>> f(B);\n   ^\nRuntime error in map application: Element is not in the domain of the map\n\ntrue\n\n>> B in M;\n     ^\nRuntime error in 'in': Bad argument types\n\n");
 });
 
-test("matrix and maximal order membership checks entries and integrality", () => {
+test("matrix and maximal order membership and coercion into map domains", () => {
   const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5. A matrix can coerce into a map's domain even when in raises an error.
   const src = [
+    "A := Matrix(Rationals(),1,2,[1,2]); M := Parent(A);",
     "C := Matrix(Integers(),1,2,[1,2]); L := Parent(C);",
-    "A := Matrix(Rationals(),1,2,[1,2]); D := Matrix(Rationals(),1,2,[1,1/7]);",
-    "print C in Parent(A), A in L, D in L, Transpose(C) in L;",
-    "f := map< L -> Integers() | x :-> x[1][2] >; f(C);",
+    "D := Matrix(Rationals(),1,2,[1,1/7]);",
     "N := Parent(Matrix(GF(7),1,2,[1,2]));",
-    "print C in N, D in N, Matrix(GF(5),1,2,[1,2]) in N, Transpose(C) in N;",
-    "H := C * Transpose(C); H in Parent(H);",
+    "C in L;",
+    "C in Parent(A);",
+    "A in L;",
+    "D in L;",
+    "Transpose(C) in L;",
+    "C in N;",
+    "Matrix(GF(5),1,2,[1,2]) in N;",
+    "Matrix(GF(7),2,1,[1,2]) in N;",
+    "f := hom< M -> M | x :-> x >; f(A);",
+    "f(C);",
+    "Parent(f(C)) eq M;",
+    "g := map< L -> Integers() | x :-> x[1][2] >; g(A);",
+    "g(D);",
+    "m := map< N -> GF(7) | x :-> x[1][1] >; m(Matrix(GF(7),1,2,[3,4]));",
+    "m(C);",
+    "m(A);",
+    "m(Matrix(GF(5),1,2,[3,4]));",
     "K<a> := QuadraticField(5); O := MaximalOrder(K);",
-    "u := (1+a)/2; t := O!u;",
-    "print u in O, t in O, Parent(t) eq O, Parent(u) eq K, Norm(t);",
-    "print (a/2) in O, ((O!1)/2) in O, QuadraticField(3).1 in O;",
+    "k := map< O -> Integers() | x :-> Norm(x) >; k(O!2);",
+    "k((1+a)/2);",
+    "k(a/2);",
+    "k(2);",
+    "(1+a)/2 in O;",
+    "(a/2) in O;",
+    "((O!1)/2) in O;",
+    "QuadraticField(3).1 in O;",
+    "u := (1+a)/2; t := O!u; Norm(t), Parent(t) eq O;",
   ].join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "true true false false\n2\ntrue false false false\ntrue\ntrue true true true -1\nfalse false false\n");
+  const incompatible = "Runtime error in 'in': Arguments are not compatible\n\n";
+  const domain = "Runtime error in map application: Element is not in the domain of the map\n\n";
+  assert.equal(r.stdout,
+    "true\n" +
+    "\n>> C in Parent(A);\n     ^\n" + incompatible +
+    "\n>> A in L;\n     ^\n" + incompatible +
+    "\n>> D in L;\n     ^\n" + incompatible +
+    "\n>> Transpose(C) in L;\n                ^\n" + incompatible +
+    "\n>> C in N;\n     ^\n" + incompatible +
+    "\n>> Matrix(GF(5),1,2,[1,2]) in N;\n                           ^\n" + incompatible +
+    "\n>> Matrix(GF(7),2,1,[1,2]) in N;\n                           ^\n" + incompatible +
+    "[1 2]\n[1 2]\ntrue\n2\n" +
+    "\n>> g(D);\n   ^\n" + domain +
+    "3\n1\n1\n" +
+    "\n>> m(Matrix(GF(5),1,2,[3,4]));\n   ^\n" + domain +
+    "4\n-1\n" +
+    "\n>> k(a/2);\n   ^\n" + domain +
+    "4\ntrue\nfalse\nfalse\n" +
+    "\n>> QuadraticField(3).1 in O;\n                       ^\nRuntime error in 'in': Bad argument types\n\n" +
+    "-1 true\n");
 });

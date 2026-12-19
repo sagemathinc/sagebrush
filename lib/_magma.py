@@ -3190,7 +3190,7 @@ class MMap:
         if isinstance(self.inverse_of, _MCoercionMap):
             # (a coercion map's inverse: its preimage, which takes a sequence or set itself)
             return self.inverse_of._preimage(x, "map application")
-        if isinstance(x, MSet) and not _in(x, self.dom):
+        if isinstance(x, MSet) and (isinstance(self.dom, _MAP_COERCE_DOMAINS) or not _in(x, self.dom)):
             return _map_set_image(self, x)
         if _is_perm_group(x) or _is_struct(x):
             try:
@@ -3214,9 +3214,17 @@ class MMap:
                 if _eq(source, x):
                     return target
             raise MagmaError("Application of map failed", "map application")
-        # Rule application: domain admission, rule, codomain admission,
-        # then coercion. Neither failed admission runs the next stage.
-        if not _in(x, self.dom):
+        # Matrix spaces and maximal orders take the coerced argument.
+        # Membership alone can reject an input that coerces, or leave it
+        # in the wrong parent for the rule (such as Norm on an integer).
+        if isinstance(self.dom, _MAP_COERCE_DOMAINS):
+            try:
+                x = self.dom._magma_coerce(x) if isinstance(self.dom, _MOrder) else _matrix_coerce(self.dom, x)
+            except MagmaError as e:
+                if "not supported yet" in str(e):
+                    raise
+                raise MagmaError("Element is not in the domain of the map", "map application")
+        elif not _in(x, self.dom):
             raise MagmaError("Element is not in the domain of the map", "map application")
         image = self.rule(x)
         if not _in(image, self.cod):
@@ -4866,8 +4874,8 @@ def _meets(x, s):
 
 
 def _in(x, s, pos=None, op="in"):
-    if isinstance(s, _smat.MatrixSpace_):
-        return _matrix_contains(x, s.base_ring(), s.nrows(), s.ncols())
+    if isinstance(s, _MATRIX_SPACES):
+        return _matrix_contains(x, s, pos)
     if _is_perm_group(s):
         x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
     if hasattr(s, "_magma_contains"):
@@ -5787,6 +5795,8 @@ def _gen(R, i, pos=None):
 
 def _coerce(R, x, pos=None):
     try:
+        if isinstance(R, _MATRIX_SPACES) and isinstance(x, (_smat.Matrix, _MFFMat)):
+            return _matrix_coerce(R, x)
         if hasattr(R, "_magma_coerce"):
             return R._magma_coerce(x)
         if isinstance(R, _sp.PolynomialRing_) and isinstance(x, (MSeq, MRange)):
@@ -12738,13 +12748,13 @@ class _MOrder:
         self.K = K
 
     def _magma_contains(self, x):
-        if _num(x):
-            return _ZZ._magma_contains(x)
+        if x not in self.K:
+            raise MagmaError("Bad argument types", "'in'")
         # Integrality in the maximal order need not mean integral power basis coefficients.
-        return x in self.K and (getattr(x, "_order", None) is self or x.is_integral())
+        return getattr(x, "_order", None) is self or x.is_integral()
 
     def _magma_coerce(self, x):
-        if not self._magma_contains(x):
+        if not (_ZZ._magma_contains(x) or (x in self.K and self._magma_contains(x))):
             raise MagmaError("Illegal coercion", "'!'", True)
         # Give the order its own value without changing the original field element's parent.
         y = _MNFElt(self.K, self.K(x)._c)
@@ -13364,13 +13374,6 @@ def MinimalPolynomial(x, sub=None):
     raise MagmaError("MinimalPolynomial: bad argument")
 
 
-def _matrix_contains(x, base, m, n):
-    if not isinstance(x, _smat.Matrix) or (x.nrows(), x.ncols()) != (m, n):
-        return False
-    return (x.base_ring() is base or x.base_ring() is _sa.ZZ or
-            all(_matrix_fits(_ZZ, c) for row in x._rows for c in row))
-
-
 class _MMatrix(_smat.Matrix):
     __slots__ = ()
     _magma_block = True
@@ -13396,9 +13399,6 @@ class _MModSpace:
 
     def __init__(self, base, n):
         self.base, self.n = base, n
-
-    def _magma_contains(self, x):
-        return _matrix_contains(x, self.base, self.n, self.n)
 
     def __repr__(self):
         if self.base is _sa.QQ:
@@ -14018,16 +14018,6 @@ class _MFFMatSpace:
     def __init__(self, F, m, n):
         self.F, self.m, self.n = F, m, n
 
-    def _magma_contains(self, x):
-        if not isinstance(x, (_MFFMat, _smat.Matrix)) or (x.nrows(), x.ncols()) != (self.m, self.n):
-            return False
-        if isinstance(x, _MFFMat):
-            if x.F is self.F:
-                return True
-            x = x.M
-        budget = [_ffsub.WORK]
-        return all(_ff_into(self.F, c, budget, "'in'") is not None for row in x._rows for c in row)
-
     def __repr__(self):
         if self.m == self.n:
             return "Full Matrix Algebra of degree %d over %s" % (self.m, _gf_name(self.F))
@@ -14041,6 +14031,48 @@ class _MFFMatSpace:
                 raise MagmaError("Arguments are not compatible\nArgument types given: AlgMat[FldFin], AlgMat[FldFin]", "'%s'" % op, True)
             raise MagmaError("comparison of matrix spaces over two finite fields is not supported yet", "'%s'" % op, True)
         raise MagmaError("comparison of a matrix space over a finite field with this is not supported yet", "'%s'" % op, True)
+
+
+_MATRIX_SPACES = (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace)
+_MAP_COERCE_DOMAINS = _MATRIX_SPACES + (_MOrder,)
+
+
+def _matrix_space_data(s):
+    if isinstance(s, _MFFMatSpace):
+        return s.F, s.m, s.n
+    if isinstance(s, _MModSpace):
+        return s.base, s.n, s.n
+    return s.base_ring(), s.nrows(), s.ncols()
+
+
+def _matrix_contains(x, s, pos):
+    base, m, n = _matrix_space_data(s)
+    if not isinstance(x, (_smat.Matrix, _MFFMat)) or (m != n and x.is_square() and not isinstance(x, _MModMat)):
+        raise MagmaError("Bad argument types", "'in'", True, pos)
+    ring = x.F if isinstance(x, _MFFMat) else x.base_ring()
+    if ring is not base or (x.nrows(), x.ncols()) != (m, n):
+        raise MagmaError("Arguments are not compatible", "'in'", True, pos)
+    return True
+
+
+def _matrix_coerce(s, x):
+    base, m, n = _matrix_space_data(s)
+    if not isinstance(x, (_smat.Matrix, _MFFMat)) or (x.nrows(), x.ncols()) != (m, n):
+        raise MagmaError("Illegal coercion", "'!'")
+    if isinstance(s, _MFFMatSpace):
+        if isinstance(x, _MFFMat) and x.F is base:
+            return x
+        # The matrix constructor shares one finite field work allowance across all entries.
+        rows = x.M._rows if isinstance(x, _MFFMat) else x._rows
+        return _ffm_matrix(base, (rows,))
+    if isinstance(x, _MFFMat):
+        raise MagmaError("Illegal coercion", "'!'")
+    if x.base_ring() is base and isinstance(x, _MModMat) == isinstance(s, _MModSpace):
+        return x
+    if base is _sa.ZZ and not all(_matrix_fits(_ZZ, c) for row in x._rows for c in row):
+        raise MagmaError("Illegal coercion", "'!'")
+    cls = _MModMat if isinstance(s, _MModSpace) else _MMatrix
+    return cls(base, x._rows, n)
 
 
 class _MFFVecSpace:

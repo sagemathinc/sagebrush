@@ -338,16 +338,6 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
- "lib/_magma.py :: _MFFMatSpace._magma_contains :: budget = [_ffsub.WORK] #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "one existing ff.work budget shared by all entries in a matrix membership test"
- },
- "lib/_magma.py :: _MFFMatSpace._magma_contains :: return all(_ff_into(self.F, c, budget, \"'in'\") is not None for row in x._rows for c in row) #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "passes the shared ff.work budget to each entry's coercion"
- },
  "lib/_magma.py :: _MOrder.__repr__ :: head = \"Maximal Equation Order of \" if self._is_equation_order() else \"Maximal Order of \" #0": {
   "class": "none",
   "owner": "Magma compatibility",
