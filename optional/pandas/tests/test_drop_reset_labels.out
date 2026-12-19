@@ -159,25 +159,26 @@ dtype: int64
 
    2020-01-01  2020-01-02
 0           1           3
-== drop-unique-nat-str
-'KeyError'
-== drop-unique-nat-str-ignore
+== drop-nat-with-none
 
 2020-01-01    10
 2020-01-02    30
 dtype: int64
-== drop-unique-ts-str
-'KeyError'
-== drop-unique-ts-str-ignore
+== drop-nat-with-nan
 
+2020-01-01    20
+dtype: int64
+== drop-timestamp-with-none
+
+2020-01-02    30
+dtype: int64
+== drop-timestamp-with-nat
+
+2020-01-02    30
+dtype: int64
+== drop-none-bad-ignore
+
+2020-01-01    10
 NaT           20
-2020-01-02    30
-dtype: int64
-== drop-unique-none-str
-
-2020-01-02    30
-dtype: int64
-== drop-unique-nan-str
-
 2020-01-02    30
 dtype: int64

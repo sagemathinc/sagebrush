@@ -73,9 +73,8 @@ case("reset-frame", lambda: pd.DataFrame([[1]], columns=pd.Index(["x"], dtype=ob
 
 
 # (pd.NaT drops every NaT label of a DatetimeIndex, unique or repeated, in a Series' index or a frame's either axis;
-# None and a float NaN alone don't (their KeyError); a unique DatetimeIndex takes a list as pandas' Index of it:
-# strings with NaT or a Timestamp stay objects, so they are missing, while strings with None or a NaN are times, the
-# None or NaN its NaT)
+# a list without strings holding pd.NaT or a time converts as pandas' datetime array of it, a None or float NaN its
+# NaT too; None and a float NaN alone don't drop (their KeyError))
 nat_u = pd.DatetimeIndex(["2020-01-01", None, "2020-01-02"])
 nat_r = pd.DatetimeIndex([None, "2020-01-01", None])
 case("drop-nat-unique", lambda: pd.Series([10, 20, 30], index=nat_u).drop(pd.NaT))
@@ -87,9 +86,8 @@ case("drop-nat-missing", lambda: error_type(lambda: pd.Series([10, 20], index=un
 case("drop-nat-missing-ignore", lambda: pd.Series([10, 20], index=uniq).drop(pd.NaT, errors="ignore"))
 case("frame-drop-nat-index", lambda: pd.DataFrame({"v": [10, 20, 30]}, index=nat_u).drop(index=pd.NaT))
 case("frame-drop-nat-columns", lambda: pd.DataFrame([[1, 2, 3]], columns=nat_u).drop(columns=pd.NaT))
-case("drop-unique-nat-str", lambda: error_type(lambda: pd.Series([10, 20, 30], index=nat_u).drop([pd.NaT, "2020-01-01"])))
-case("drop-unique-nat-str-ignore", lambda: pd.Series([10, 20, 30], index=nat_u).drop([pd.NaT, "2020-01-01"], errors="ignore"))
-case("drop-unique-ts-str", lambda: error_type(lambda: pd.Series([10, 20, 30], index=nat_u).drop([pd.Timestamp("2020-01-01"), "2020-01-02"])))
-case("drop-unique-ts-str-ignore", lambda: pd.Series([10, 20, 30], index=nat_u).drop([pd.Timestamp("2020-01-01"), "2020-01-02"], errors="ignore"))
-case("drop-unique-none-str", lambda: pd.Series([10, 20, 30], index=nat_u).drop([None, "2020-01-01"]))
-case("drop-unique-nan-str", lambda: pd.Series([10, 20, 30], index=nat_u).drop([float("nan"), "2020-01-01"]))
+case("drop-nat-with-none", lambda: pd.Series([10, 20, 30], index=nat_u).drop([pd.NaT, None]))
+case("drop-nat-with-nan", lambda: pd.Series([10, 20, 30], index=nat_r).drop([pd.NaT, float("nan")]))
+case("drop-timestamp-with-none", lambda: pd.Series([10, 20, 30], index=nat_u).drop([pd.Timestamp("2020-01-01"), None]))
+case("drop-timestamp-with-nat", lambda: pd.Series([10, 20, 30], index=nat_u).drop([pd.Timestamp("2020-01-01"), pd.NaT]))
+case("drop-none-bad-ignore", lambda: pd.Series([10, 20, 30], index=nat_u).drop([None, "bad"], errors="ignore"))
