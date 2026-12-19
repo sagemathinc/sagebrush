@@ -8,6 +8,8 @@ tag v3.1.0), and its hash table, klib's khash.h 0.2.6 as vendored in pandas
 3.1.0 (pandas/_libs/include/pandas/vendored/klib/khash.h and khash_python.h;
 khash.h is MIT, Copyright (c) 2008- Attractive Chaos)."""
 
+import decimal
+
 import numpy as np
 
 from ._pd_column import Column
@@ -102,6 +104,11 @@ def _common_name(indexes):
     return names[0] if all(n == names[0] for n in names[1:]) else None
 
 
+def common_name(indexes):
+    """The name all the indexes share, else None (pandas' consensus name)."""
+    return _common_name(indexes)
+
+
 def join_indexes(indexes):
     """The indexes end to end, named when all share one name: an Index of
     their labels (concat's dtype rules), but a RangeIndex as pandas' after a
@@ -126,7 +133,7 @@ def join_indexes(indexes):
     return Index(col, name=name)
 
 
-def join_labels(indexes, how, sort, align=False):
+def join_labels(indexes, how, sort, align=False, series=False):
     """The labels of the other axis: the union of indexes in order of first
     appearance (how='outer'; the NaNs one label, None and NaT others) or the labels every
     index has, in the first one's order (how='inner'); sorted if sort and
@@ -134,10 +141,30 @@ def join_labels(indexes, how, sort, align=False):
     it is). A dtype the indexes share (int8, float32) is kept; align (an
     arithmetic's alignment, pandas' Index.union) keeps an object index's
     dtype, where concat infers one (pandas' union_indexes appends: None
-    labels of a str inference become NaN)."""
+    labels of a str inference become NaN).
+
+    For an unsorted concat (not align), pandas' _get_combined_index: where
+    the first index equals every other by Index.equals (first on the left,
+    as pandas asks it: None and a float NaN alike), the first is kept and the
+    values lined up by position; an inner join of such indexes whose labels
+    differ (None against NaN) with a repeated label refuses it, a ValueError
+    for Series (pandas' reindex) and InvalidIndexError for frames (its
+    intersection).  Indexes of the very same repeated labels still join:
+    pandas refuses those unless they are one object, and Sagebrush copies an
+    index into each Series or frame, so it can't tell them apart.  A sorted
+    concat keeps the joins below."""
     from ._pd_index import Index
     first = indexes[0]
-    if all(ix.equals(first) for ix in indexes[1:]):
+    if not align and not sort and all(first.equals(ix) for ix in indexes[1:]):
+        if how == "inner" and not all(_same_labels(ix, first) for ix in indexes[1:]) and not first.is_unique:
+            if series:
+                raise ValueError("cannot reindex on an axis with duplicate labels")
+            from .errors import InvalidIndexError
+            raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
+        return None
+    # (the same labels by ==, not Index.equals: pandas' None-matches-NaN there would skip the joins below, and with
+    # them its refusal of repeated labels in an inner or sorted concat)
+    if all(_same_labels(ix, first) for ix in indexes[1:]):
         return None
     if how == "inner":
         others = [set(_keys(ix)) for ix in indexes[1:]]
@@ -189,6 +216,15 @@ def shared_dtype(indexes):
     if isinstance(d, str) and d in INTS + FLOATS and d not in ("int64", "float64") and all(x == d for x in ds):
         return d
     return None
+
+
+def _same_labels(a, b):
+    # (two indexes with the same labels in order by ==: plain and range indexes compare their label lists, any other
+    # kind (DatetimeIndex, IntervalIndex) by its own equals)
+    from ._pd_index import Index, RangeIndex
+    if type(a) in (Index, RangeIndex) and type(b) in (Index, RangeIndex):
+        return a.tolist() == b.tolist()
+    return a.equals(b)
 
 
 def _keys(index):
@@ -699,7 +735,8 @@ def _murmur2_32to32(k):
 def _py_hash(v):
     """pandas' kh_python_hash_func before its fold: a float's hash with NaN
     0, a complex one's from those, a tuple's from its items' folded hashes,
-    else hash() (an unhashable value -1)."""
+    else hash() (-1 where it raises, but for TypeError, an unhashable
+    value, which propagates: see _khash_buckets)."""
     t = type(v)
     if v is None:
         # (CPython 3.14's constant hash of None; pandas' NaT hashes as NPY_NAT)
@@ -714,20 +751,30 @@ def _py_hash(v):
             return -2
         return c
     if isinstance(v, tuple):
-        # (CPython's xxHash-based tuple hash over the items' folded hashes, 64-bit)
+        # (CPython's xxHash-based tuple hash over the items' folded hashes, 64-bit; the items read by position at C
+        # level, _items)
+        items = _items(v)
         acc = 2870177450012600261
-        for x in v:
+        for x in items:
             lane = _kh_hash(x)
             acc = (acc + lane * 14029467366897019727) & 0xFFFFFFFFFFFFFFFF
             acc = ((acc << 31) | (acc >> 33)) & 0xFFFFFFFFFFFFFFFF
             acc = (acc * 11400714785074694791) & 0xFFFFFFFFFFFFFFFF
-        acc = (acc + (len(v) ^ (2870177450012600261 ^ 3527539))) & 0xFFFFFFFFFFFFFFFF
+        acc = (acc + (len(items) ^ (2870177450012600261 ^ 3527539))) & 0xFFFFFFFFFFFFFFFF
         return 1546275796 if acc == 0xFFFFFFFFFFFFFFFF else acc
     if v is NaT:
         return -(1 << 63)
     try:
         return hash(v)
-    except Exception:
+    except TypeError:
+        if isinstance(v, decimal.Decimal):
+            # (a signaling NaN: pandas clears the error, as for any hash that raises)
+            return -1
+        # (an unhashable value: _khash_buckets raises the TypeError a dict key gives, for the whole value)
+        raise
+    except BaseException as e:
+        if not _swallowed(e):
+            raise
         return -1
 
 
@@ -739,8 +786,18 @@ def _kh_hash(v):
     return ((u >> 32) ^ u) & _M32
 
 
-def _kh_equal(a, b):
-    # (pandas' pyobject_cmp(a, b): a the key in the table)
+def _kh_equal(a, b, Decimal=decimal.Decimal):
+    """pandas' pyobject_cmp(a, b), a the key in the table: the same object;
+    two floats or two complex numbers equal or NaN alike; two tuples of one
+    type and length whose items match so, item by item (read by position,
+    _items); otherwise a == b, a comparison that raises (its truth test
+    included) counting as unequal. CPython's decimal raises TypeError when
+    Decimal.__eq__ compares a Decimal with a NumPy integer (which isn't an
+    int there; in Sagebrush's numpy it is, and the comparison succeeds), so
+    that pair is unequal too: pd.Series([Decimal(1), np.int32(1)],
+    dtype=object) has two values, and the reverse order (NumPy's == passes
+    a Python int to the Decimal) one. A subclass's own __eq__ is called as
+    it is (_decimal_eq)."""
     if a is b:
         return True
     if type(a) is type(b):
@@ -752,10 +809,15 @@ def _kh_equal(a, b):
             return ((an and bn and ai and bi) or (an and bn and a.imag == b.imag)
                     or (a.real == b.real and ai and bi) or (a.real == b.real and a.imag == b.imag))
         if isinstance(a, tuple):
+            a, b = _items(a), _items(b)
             return len(a) == len(b) and all(_kh_equal(x, y) for x, y in zip(a, b))
+    if isinstance(b, np.integer) and isinstance(a, Decimal) and _decimal_eq(type(a), Decimal):
+        return False
     try:
         return bool(a == b)
-    except Exception:
+    except BaseException as e:
+        if not _swallowed(e):
+            raise
         return False
 
 
@@ -832,7 +894,14 @@ def _khash_buckets(raw, missing, dropna, then=None):
     for p, (v, m) in enumerate(zip(raw, missing)):
         if m and dropna:
             continue
-        h = _kh_hash(v)
+        try:
+            h = _kh_hash(v)
+        except TypeError:
+            # (an unhashable value, or one inside a tuple: the TypeError a dict key gives for the whole value. pandas
+            # counts them by Python's == of lists, dicts and sets, which in Sagebrush can differ from CPython's (a
+            # Decimal against a NumPy integer, a NaN against another), so they are refused rather than counted wrong)
+            {}.get(v)
+            raise
         k = _kh_probe(t, v, h)
         if k is not None and t[3][k]:
             t[2][k] += 1
@@ -858,3 +927,25 @@ def _khash_buckets(raw, missing, dropna, then=None):
         k = _kh_probe(t, v, _kh_hash(v))
         counts.append(t[2][k] if k is not None and t[3][k] else 0)
     return first, counts
+
+
+def _swallowed(e):
+    # (pandas' hash table clears whatever error a hash or a comparison raises, SystemExit and GeneratorExit too.
+    # Two still propagate here: KeyboardInterrupt, as which a user's Stop (Ctrl-C) can surface inside the == or
+    # the hash, and which must never be dropped silently (pandas drops it; known.json's value_divergences); and
+    # Sagebrush's memory guards' refusals (MemoryError), which pandas also clears (known.json too))
+    return not isinstance(e, (KeyboardInterrupt, MemoryError))
+
+
+def _items(v):
+    # (a tuple's items as pandas reads them, by position at C level: a subclass's own __iter__, __len__ or
+    # __getitem__ not called)
+    return [tuple.__getitem__(v, i) for i in range(tuple.__len__(v))]
+
+
+def _decimal_eq(cls, Decimal):
+    """Whether cls compares with Decimal's own __eq__ (inherited, or set to
+    it), looked up statically: a custom descriptor standing for __eq__ is
+    not invoked here, only by the comparison itself."""
+    from inspect import getattr_static
+    return getattr_static(cls, "__eq__", None) is getattr_static(Decimal, "__eq__")

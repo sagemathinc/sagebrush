@@ -1203,19 +1203,5 @@
     "evidence": [
       49209198350
     ]
-  },
-  {
-    "suite": "node",
-    "name": "a FIFO opened and closed unread: its writer connects at the open and ends",
-    "file": "dist/test/open-stream.test.js",
-    "issue": 18639,
-    "since": "2026-12-18",
-    "expires": "2026-12-25",
-    "evidence": [
-      50264793449,
-      50286659430,
-      50308250508,
-      50317993563
-    ]
   }
 ]

@@ -22,7 +22,7 @@ export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth };
 // (a style text's mark: appended to a key's own action, not replacing it; \x01 is in no picture's text, the lexer's input)
 const BUILTIN = "\x01builtin,";
 const PT_PER_CM = 72.27 / 2.54;
-const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
+const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.30554, em: 10.00002 };
 const WIDTHS = { "ultra thin": 0.1, "very thin": 0.2, thin: 0.4, semithick: 0.6, thick: 0.8, "very thick": 1.2, "ultra thick": 1.6 };
 // (xcolor's base colours, as its own definitions: names a document uses without \definecolor)
 const BASE = {
@@ -313,7 +313,9 @@ class Picture {
       if (key === "rounded corners") { st.rounded = 4; return; }
       if (key === "sharp corners") { st.rounded = 0; return; }
       if (key === "help lines") { st.draw = colorRgb("gray!50"); st.lw = 0.2; st.doDraw = true; return; }
-      if (key === "every picture" || key === "baseline") return;
+      if (key === "every picture") return;
+      // (baseline with no value: the picture's y = 0 on the text's baseline)
+      if (key === "baseline") { st.baseline = "0pt"; return; }
       if (key === "transform shape") { st.tshape = true; return; }
       // (SPEC.md §1.2–1.3: keep plot options in order and local to this option state. Prepend to shared history.)
       if (key === "smooth" || key === "sharp plot" || key === "smooth cycle") { st.plotKeys = { key, val, prev: st.plotKeys }; return; }
@@ -390,6 +392,9 @@ class Picture {
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
       case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(dim(PT_PER_CM)); st.step = [v, v]; } return; }
       case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultName = t; return; }
+      // (the picture's baseline: a y as a dimension, or a point's y, read when the picture ends (svg), so the current
+      //  bounding box and every node are known)
+      case "baseline": st.baseline = val; return;
       case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = this.arrows(a); return; }
       default:
         fail("an option the preview doesn't draw: " + key);
@@ -948,7 +953,7 @@ class Picture {
     const tw = Math.max(0, ...lines.map((l) => l.w));
     const th = lines.length ? lines[0].h + (lines.length - 1) * skip : 0, td = lines.length ? lines[lines.length - 1].d : 0;
     const isx = st.isx * sc, isy = st.isy * sc, minw = st.minw * sc, minh = st.minh * sc;
-    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.3 * f * sc, edges: [] };
+    const nd = { shape: coord ? "coordinate" : st.shape, c: null, os: coord ? 0 : (st.osep ?? st.lw / 2) * sc, base: -(th - td) / 2, ex: 4.30554 * sc, edges: [] };
     if (nd.shape === "rectangle") { nd.hw = Math.max(tw / 2 + isx, minw / 2); nd.hh = Math.max((th + td) / 2 + isy, minh / 2); }
     else if (nd.shape === "circle") nd.r = Math.max(Math.hypot(tw / 2 + isx, (th + td) / 2 + isy), Math.max(minw, minh) / 2);
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
@@ -1089,7 +1094,33 @@ class Picture {
     return this.markers.get(key);
   }
 
-  svg() {
+  // the picture's baseline, a y in TeX's coordinates, pt: a dimension (a bare number is pt), or a point's y: the current
+  // bounding box's centre or a compass anchor of it, a node's anchor or any coordinate, after an xshift/yshift as TikZ's
+  // ([yshift=-1ex]current bounding box.center)). TikZ reads it in the canvas, outside the picture's own transform and
+  // x/y vectors (scale, rotate, shift, x=, y=), so the point is read in a fresh state
+  baselineY(spec) {
+    const st = this.base();
+    const t = unbrace(spec);
+    if (!t.startsWith("(")) return evalMath(t).v;
+    if (!t.endsWith(")")) fail("a baseline the preview can't read: " + t);
+    let inner = t.slice(1, -1).trim(), d = [0, 0];
+    const o = /^\[([^\]]*)\]\s*/.exec(inner);
+    if (o) {
+      for (const kv of splitOptions(o[1])) {
+        const m = /^\s*([xy])shift\s*=\s*(.+?)\s*$/s.exec(kv);
+        if (!m) fail("a baseline option the preview doesn't draw: " + kv.trim());
+        d[m[1] === "x" ? 0 : 1] += evalMath(unbrace(m[2])).v;
+      }
+      inner = inner.slice(o[0].length);
+    }
+    const dy = d[1], cb = /^current bounding box(?:\.(.+))?$/.exec(inner);
+    if (!cb) return this.pointOf(inner, st)[1] + dy;
+    const [, y0, , y1] = this.box, a = (cb[1] ?? "center").trim();
+    const y = ["north", "north east", "north west"].includes(a) ? y1 : ["south", "south east", "south west"].includes(a) ? y0 : ["center", "east", "west"].includes(a) ? (y0 + y1) / 2 : null;
+    if (y === null) fail("an anchor of the current bounding box the preview doesn't draw: " + a);
+    return y + dy;
+  }
+  svg(st) {
     if (!this.box && !this.reservedEmpty) return null;
     if (!this.box) this.box = [0, 0, 0, 0];
     // (each path's own pad, half its line width and its tips, already in the box as it was drawn: the box again, padded)
@@ -1138,7 +1169,10 @@ class Picture {
     }
     // (its own inline styles, no stylesheet: the picture's box as TeX's, on the baseline; strokes past it shown. data-box:
     //  that box in TeX's coordinates, pt, x0 y0 x1 y1, for the tests and a later on-page correction)
-    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:baseline;width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
+    // (with a baseline option, its y on the text's baseline: the picture's bottom that far below it, as TeX's box)
+    // (the span's bottom is y1 - H, below y0 when the picture is under 1pt tall)
+    const base = st?.baseline == null ? null : checkPt([0, this.baselineY(st.baseline)])[1];
+    const head = '<span class="tikz" data-box="' + [x0, y0, x1, y1].map(fmtNum).join(" ") + '" style="display:inline-block;position:relative;vertical-align:' + (base === null ? "baseline" : fmtNum(y1 - H - base || 0) + "pt") + ';width:' + fmtNum(W) + "pt;height:" + fmtNum(H) + 'pt"><svg width="' + fmtNum(W) + 'pt" height="' + fmtNum(H) + 'pt" viewBox="0 0 ' + fmtNum(W) + " " + fmtNum(H) + '" style="display:block;overflow:visible">' +
       "";
     // (the picture's size, UTF-8 bytes, from its parts before they are joined)
     const size = utf8Len(head) + (defs ? 13 + utf8Len(defs) : 0) + utf8Len(body) + 6 + utf8Len(texts) + 7;
@@ -1487,7 +1521,7 @@ export function renderTikz(src, opts, R) {
     let i = 0;
     if (toks[0]?.t === "o") { st = P.options(toks[0].v, st); i = 1; }
     P.run(toks, st, 0, i);
-    html = P.svg();
+    html = P.svg(st);
   } catch (e) {
     // (anything else, a RangeError of a string or the stack among them: this picture's placeholder, not the document's end)
     if (isTikzError(e)) throw e;

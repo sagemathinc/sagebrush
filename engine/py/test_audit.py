@@ -288,7 +288,7 @@ assert EllipticCurve([0, 0, 0, -3*_r*_r + 1, 2*_r**3 - _r]).CPS_height_bound() >
 _E9 = EllipticCurve([0, 1, 1, -3145717, -2148521298]); _E9.two_descent(algorithm="quartic")
 assert _E9.rank_bounds()[1] >= 2
 assert EllipticCurve("37a1").ap(2) == EllipticCurve([0, 0, 8, -16, 0]).ap(2) == -2
-assert EllipticCurve([1, 2, 3, 4, 5]).is_minimal()
+assert not EllipticCurve([1, 2, 3, 4, 5]).is_minimal()  # Sage 10.10: False (its minimal model is [1, -1, 0, 4, 3])
 print("elliptic ok")
 
 # Systematic review, modular forms (MOD-F1..F6, F11)
@@ -339,6 +339,55 @@ print("symbolic ok")
 # Systematic review, symbolic (SYM-F9, F11..F16)
 from sagebrush.sage import solve, assume, forget, taylor, desolve, function, sqrt, asin, pi, sin, cos
 _x, _a = var("x a")
+# solve's default (ruling Dec 16 2026): every solution, families in integer
+# variables z<k> as Sage's to_poly_solve, generic ones without conditions;
+# algorithm='maxima': Sage's principal ones ...
+_s = solve(sin(_x) == QQ(1) / 2, _x); assert len(_s) == 2 and all(str(e.rhs().variables()[0]).startswith("z") and e.rhs().variables()[0].is_integer() for e in _s)
+assert str(solve(_a * _x == 1, _x)) == "[x == (1/a)]" and str(solve(sin(_x) == QQ(1) / 2, _x, algorithm="maxima")) == "[x == 1/6*pi]"
+assert str(solve(sin(_x) == cos(_x), _x, algorithm="maxima")) == "[sin(x) == cos(x)]" and str(solve(cos(_x)**2 == 1, _x, algorithm="maxima")) == "[x == pi, x == 0]"
+assert str(solve(sin(_x) * cos(_x) == 0, _x, algorithm="maxima")) == "[x == 0, x == 1/2*pi]" and str(solve(2**_x == 8, _x, algorithm="maxima")) == "[x == 3]"
+assert str(solve(sin(_x) == QQ(1) / 2, _x, algorithm="maxima", solution_dict=True)) == "[{x: 1/6*pi}]"
+forget()
+# the review's witnesses on the default path (Sage 10.10's answer in each comment; ruling of Dec 17: where it
+# can't be sure, solve keeps conditions or refuses rather than guess)
+import __main__ as _m
+_m.z1 = 42; solve(sin(_x) == 0, _x); assert _m.z1 == 42; del _m.z1  # Sage: z1 stays 42
+_s = solve(sin(_x) / (_x - 2 * pi) == 0, _x); _z = _s[0].rhs().variables()[0]  # Sage: [x == 0]
+assert len(_s) == 1 and bool(_s[0].rhs() == pi * _z) and [str(c) for c in _s[0].conditions()] == ["%s != 2" % _z]
+assume(_x, "real")
+_s = solve(sin(_x) == 0, _x); assert len(_s) == 1 and bool(_s[0].rhs() == pi * _s[0].rhs().variables()[0])  # Sage: [x == 0]
+# x real, a not known real: the root keeps its realness condition (ruling Dec 17: an undecided condition stays, kept exactly)
+assert str(solve(_x == _a, _x)) == "[x == a if imag_part(a) == 0]" and str(solve(_a * _x == 1, _x, algorithm="maxima")) == "[x == (1/a) if imag_part(1/a) == 0]"  # Sage: [x == a], [x == (1/a)]
+assert solve(sexp(_x) == -1, _x, algorithm="maxima") == []  # Sage: []
+forget()
+assume(_x > 0); assert str(solve(cos(_x)**2 == 1, _x, algorithm="maxima")) == "[x == pi]"; forget()  # Sage: [x == pi]
+assert str(solve((_a * _x - 1)**2 == 0, _x, multiplicities=True)) == "([x == (1/a)], [2])"  # as Sage
+assert str(solve(sin(_x)**2 == 0, _x, algorithm="maxima", multiplicities=True)) == "([x == 0], [2])"  # Sage: ([x == 0], [2])
+assert str(solve(sexp(2 * _x) - sexp(_x) == 0, _x, algorithm="maxima")) == "[x == 0]"  # Sage: [x == 0]
+assert str(solve(sin(sexp(_x)) == QQ(1) / 2, _x, algorithm="maxima")) == "[x == log(1/6*pi)]"  # Sage: [x == log(1/6*pi)]
+assert str(solve(sin(cos(_x)) == 0, _x, algorithm="maxima")) == "[x == 1/2*pi]"  # Sage: [x == 1/2*pi]
+assert solve(sin(sqrt(_x)) == QQ(1) / 2, _x) != []  # (the engine's complete solver gave [], which is wrong; refused)
+_g = function("g")(_x); assert str(solve(sin(_g) == 0, _g, algorithm="maxima")) == "[g(x) == 0]"  # Sage: [g(x) == 0]
+assert str(solve(sin(_x) == 0, _x, algorithm="maxima", solution_dict=True, multiplicities=True)) == "([{x: 0}], [1])"
+# the principal kernel method refuses an unproved special branch (b == 0 and a == 0), so the equation stays unsolved (ruling Dec 17, round 7; backlog)
+assert str(solve(_a * sin(_x) == var("b"), _x, algorithm="maxima")) == "[a*sin(x) == b]"  # Sage: [x == arcsin(b/a)]
+assume(_x, "odd"); assert not _x.is_integer(); forget()  # Sage: False
+# the Sage lead's review: an undecided check refuses (Sage: [x == 1/36*pi^2], which the exact test can't confirm here)
+assert str(solve(sin(sqrt(_x)) == QQ(1) / 2, _x, algorithm="maxima")).replace("(1/2)", "1/2") == "[sin(sqrt(x)) == 1/2]"
+_z = solve(sin(_x) == 0, _x)[0].rhs().variables()[0]; assert _z.is_integer() and not var(str(_z)).is_integer()  # a user's var('z<k>') is no integer
+# the Sage lead's points, each a refusal: a condition kept unless proved for every integer; an undecided zero
+# test is None; an undecided derivative refuses the multiplicity
+from _sage_expr_more import _zero3, _true_for_integers, _root_mult
+_n1 = var("n1"); _im = lambda u: SR("imag_part(%s)" % u) == 0
+assert [_true_for_integers(c, ["n1"]) for c in (_im(pi * _n1 + 1), _im(I * _n1), _im(_n1**2 * I))] == [True, False, False]
+assert (_zero3(sqrt(2)**2 - 2), _zero3(pi - 3), _zero3(sin(sqrt(pi**2) / 6) - QQ(1) / 2), _zero3(I + 0)) == (True, False, None, False)
+assert _root_mult((_x - 1)**2 * (_x + 2) == 0, _x, _x == 1) == 2
+raises(NotImplementedError, _root_mult, _x**2 - (sqrt(pi**2) - pi) * _x == 0, _x, _x == 0)
+# ... and conditions=True, the complete answer with its conditions, which the rows below test
+_solve_sage = solve
+def _solve_cond(*args, **kw):
+    return _solve_sage(*args, **dict({"conditions": True}, **kw))
+solve = _solve_cond
 assume(_x, "real"); assert solve(_x**2 + 1, _x) == []; forget()
 assume(_x, "integer"); assert solve(_x**2 - 2, _x) == []; forget()
 assert solve(sqrt(_x) == -1, _x) == [] and solve(asin(_x) == pi, _x) == [] and solve(log(_x) == 4 * I, _x) == []
@@ -426,6 +475,7 @@ print("arith2 ok")
 
 # Second review (2026-10-10): solve keeps no certified non-solution
 from sagebrush.sage import solve, sqrt, SR, var
+solve = _solve_cond  # (the complete answer, conditions=True, as above)
 _xs = var("x")
 assert solve(sqrt(_xs - 10**12) == -1, _xs) == [] and solve(sqrt(_xs) == -SR("1/10^20"), _xs) == []
 assert str(solve(sqrt(_xs - 10**12) == 1, _xs)) == "[x == 1000000000001]"
@@ -513,6 +563,7 @@ assert limit((sin(SR(1))**2 + cos(SR(1))**2 - 1) / _y**2, x=0) == 0; raises(Valu
 assert str(limit(tanh(_y + I * pi / 2), x=0, dir="+")) == "+Infinity" and str(limit(tanh(_y + I * pi / 2), x=0, dir="-")) == "-Infinity"  # R2-SYMCALC-F8
 assert str(limit(coth(_y), x=0, dir="+")) == "+Infinity" and cosh(I * pi / 2) == 0
 from sagebrush.sage import taylor, desolve, function, solve, assume, forget, exp as _exp2
+solve = _solve_cond  # (the complete answer, conditions=True, as above)
 # R2-SYMALG-F1/F3: conditions on the parameters, the a = 0 branch, whole
 # periodic families (unlike Sage's generic, principal answers)
 _s = solve(sqrt(_y) == -_exp2(_pa), _y); assert len(_s) == 1 and len(_s[0].conditions()) == 2
@@ -604,7 +655,7 @@ _R, _S = PolynomialRing(QQ, "x,y"), PolynomialRing(QQ, "y,x"); _a = _R.gen(0) * 
 assert _a == _b and hash(_a) == hash(_b) == hash(SR("x*y")) and len({_a, _b}) == 1  # R2-API-F1 (variable order)
 print("hash order ok")
 
-# Astra's review of the queued batches (6b1c710): equal number fields, exponent strings, Cartan symmetrizability, derivative counts
+# the correctness review of the queued batches (6b1c710): equal number fields, exponent strings, Cartan symmetrizability, derivative counts
 _z = polygen(QQ, "z"); _K1 = NumberField(_z * _z - 2, "a"); _K2 = NumberField(_z * _z - 2, "a")
 assert _K1 is _K2 and _K1.ideal(2) == _K2.ideal(2) and _K1(_K2.gen()) == _K1.gen()
 _F9 = GF(9, "a"); _g9 = _F9.gen(); assert _F9("a^(3)") == _F9("a^(2+1)") == _g9**3 and _F9("a^-1") == _F9("a^(-1)") == 1 / _g9
@@ -636,7 +687,7 @@ assert len(solve([_xs**2 + _Y**2 == 1, _Y == _xs], _xs, _Y)) == 2 and str(solve(
 assert str(solve(tan(_xs) == 1, _xs)) == "[x == pi*n1 + 1/4*pi for integer n1]"
 assert len(solve(diff(exp(_xs * _t) * (_xs - 1)**2, _xs) == 0, _xs)) == 2
 print("solve complaints ok")
-# Astra's review of b644b68 (SOLVE2-F1..F4)
+# the correctness review of b644b68 (SOLVE2-F1..F4)
 _a = SR.var("a")
 _ss = solve(sqrt(_xs) == _a * _xs - 2, _xs)
 assert len(_ss) == 2 and solve(sqrt(_xs) == -2, _xs) == []  # F1: the a == 0 candidate is gone
@@ -703,6 +754,16 @@ assert str(solve(log(sqrt(_xs)) + log(sqrt(_xs) + 1) == log(6), _xs)) == "[x == 
 assume(_xs > _r1); assert str(solve([_xs * _Y == 0], _xs, _Y)) == "[[x == 0, y == r3, 0 > r1], [x == r2, y == 0, r2 > r1]]"; forget()
 _n1 = SR.var("n1"); assume(_xs > _n1); assert "n1 for" not in str(solve(sin(_xs) == 0, _xs)); forget()
 assert "0 ==" in str(solve(sin(-(2**63) * _xs + 1) + sin(_xs) + 2 * cos(_xs) == 0, _xs))  # TRIG-F1: no i64 overflow
+# solving for a function value: the dictionaries keep their conditions (Codex
+# on #17447: {y(x): r1} lost "if x == 0" when the symbol went back to y(x))
+from sagebrush.sage import function as _function, diff as _diff
+_yf = _function("y")(_xs)
+_ds = solve(_xs * _yf == _xs, _yf, solution_dict=True)
+assert all(list(d.values()) == [1] or [str(c) for c in d.conditions()] == ["x == 0"] for d in _ds), _ds
+_es = solve(_xs * _yf == _xs, _yf)
+assert [str(e.conditions()) for e in _es] == [str(d.conditions()) for d in _ds], (_es, _ds)
+_ds = solve(_xs * _diff(_yf, _xs) == _yf, _diff(_yf, _xs), solution_dict=True)
+assert all(d.conditions() or str(list(d.values())[0]) == "y(x)/x" for d in _ds), _ds
 print("solve casebook ok")
 
 # The special functions (lib/_special.py, shipped in _sagelib): the Sage
@@ -871,7 +932,7 @@ assert abs(float(_r64.subs(x0=1.3)) - float(_e64.subs(x0=1.3))) < 1e-12
 print("reduce_trig term bound ok")
 
 
-# PNG (daybreak2's limits review of sage-plot-png-mathtext): the native
+# PNG (the hardening review's limits review of sage-plot-png-mathtext): the native
 # decoder borrows the caller's bytes and refuses more than 256 MiB before
 # reading them; a figure's size and dpi are checked before any arithmetic
 import math
