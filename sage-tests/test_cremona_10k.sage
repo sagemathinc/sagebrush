@@ -17,3 +17,10 @@ for lab in ['11z1', '11z', '1000a1', '1001a2', '9998z1', '9999b2', '10000a1', '1
         EllipticCurve(lab)
     except Exception as err:
         print(type(err).__name__, str(err))
+# One final newline and any Unicode decimal digits are accepted, as in Sage.
+for lab in ['11a1\n', '5077a1\n', '11\n', '11A1\n', '５０７７a１', '٥٠٧٧a1', '5077a١', '５０７７A',
+            '11a1\n\n', '11a1 \n', '11a1\r', '\n11a1', '²11a1', '11a1²', '11ａ1']:
+    try:
+        print(repr(lab), EllipticCurve(lab).label())
+    except Exception as err:
+        print(repr(lab), type(err).__name__, repr(str(err)))

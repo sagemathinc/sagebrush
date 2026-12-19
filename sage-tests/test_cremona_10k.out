@@ -108,3 +108,18 @@ ValueError There is no elliptic curve with label 10001a1 in the default database
 ValueError There is no elliptic curve with label 99999a1 in the default database; try installing the optional package database_cremona_ellcurve which contains the complete Cremona database
 ValueError 5077AB1 is not a valid Cremona label
 ValueError 5077a! is not a valid Cremona label
+'11a1\n' 11a1
+'5077a1\n' 5077a1
+'11\n' 11a1
+'11A1\n' 11a1
+'５０７７a１' 5077a1
+'٥٠٧٧a1' 5077a1
+'5077a١' 5077a1
+'５０７７A' 5077a1
+'11a1\n\n' ValueError '11a1\n\n is not a valid Cremona label'
+'11a1 \n' ValueError '11a1 \n is not a valid Cremona label'
+'11a1\r' ValueError '11a1\r is not a valid Cremona label'
+'\n11a1' ValueError '\n11a1 is not a valid Cremona label'
+'²11a1' ValueError '²11a1 is not a valid Cremona label'
+'11a1²' ValueError '11a1² is not a valid Cremona label'
+'11ａ1' ValueError '11ａ1 is not a valid Cremona label'

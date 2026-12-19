@@ -238,7 +238,9 @@ def construct(x, y, j, minimal_twist):
             from _sage_ec_rr import EllipticCurve_real_field
             return EllipticCurve_real_field(_coefficients(x))
     if isinstance(x, str):
-        m = _re.fullmatch(r"([0-9]+)(?:([a-z]+|[A-Z]+)([0-9]*))?", x)
+        # (as Sage: any Unicode decimal digits, and one final newline
+        # allowed, so a label read from a text file works)
+        m = _re.match(r"(\d+)(?:([a-z]+|[A-Z]+)(\d*))?$", x)
         if not m:
             raise ValueError("%s is not a valid Cremona label" % x)
         N = int(m.group(1))
