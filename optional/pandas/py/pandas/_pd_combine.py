@@ -172,10 +172,20 @@ def join_labels(indexes, how, sort, align=False, series=False):
     # (the same labels by ==, not Index.equals: pandas' None-matches-NaN there would skip the joins below, and with
     # them its refusal of repeated labels in an inner or sorted concat)
     if all(_same_labels(ix, first) for ix in indexes[1:]):
-        return None
+        # (but a sorted concat of numbers whose sort moves the labels sorts them below: list == finds a NaN equal to
+        # itself where both lists hold the one NaN object, as the runtime's tolist() can give; pandas' sort of an
+        # object index leaves a NaN where it is)
+        labels = first.tolist()
+        if align or not sort or first._pd_column().dtype == "object" or _same_order(safe_sorted(labels), labels):
+            return None
     if how == "inner":
-        others = [set(_keys(ix)) for ix in indexes[1:]]
-        labels = [lab for lab in first.tolist() if all(lab in o for o in others)]
+        if all(first.equals(ix) for ix in indexes[1:]):
+            # (equal indexes, None against a float NaN too: pandas' intersection is the first one)
+            labels = first.tolist()
+        else:
+            # (a NaN label matches a NaN, which a set's == never finds; None only None, as pandas' get_indexer)
+            others = [set(_inner_key(lab) for lab in _keys(ix)) for ix in indexes[1:]]
+            labels = [lab for lab in first.tolist() if all(_inner_key(lab) in o for o in others)]
     else:
         seen = {}
         for ix in indexes:
@@ -186,6 +196,16 @@ def join_labels(indexes, how, sort, align=False, series=False):
         labels = list(seen.values())
     if sort:
         labels = safe_sorted(labels)
+    if how == "inner" and not align:
+        # (pandas' intersection: the indexes' common dtype, not one the labels left infer; object indexes keep object)
+        d = "object" if _keeps_object(indexes) else _intersection_dtype(indexes)
+        if d is not None:
+            return Index(Column(d, labels if d == "object" else np.array(labels, dtype=d)), name=_common_name(indexes))
+    if how != "inner" and not align and _keeps_object(indexes):
+        # (an object index's labels stay objects: inferring float64 would make its None a NaN, which the piece's own
+        # None then doesn't find, losing its values (pandas' union keeps object there, but for some unions of None
+        # and NaN, where it loses values itself))
+        return Index(Column("object", labels), name=_common_name(indexes))
     # (an empty index takes the other's dtype, as pandas' union)
     if align and any(len(ix) and ix._pd_column().dtype == "object" for ix in indexes):
         return Index(Column("object", labels), name=_common_name(indexes))
@@ -207,6 +227,49 @@ def _missing_key(lab):
 
 
 _MISSING = object()
+
+
+def _intersection_dtype(indexes):
+    # (the dtype pandas' intersection of plain indexes gives: numbers their numpy promotion, an object or str index
+    # with another dtype object; None to infer it, for other kinds and dtypes)
+    from ._pd_index import Index, RangeIndex
+    if not all(type(ix) in (Index, RangeIndex) for ix in indexes):
+        return None
+    ds = ["str" if d == STR else d for d in (ix._pd_column().dtype for ix in indexes)]
+    if not all(isinstance(d, str) for d in ds) or all(d == ds[0] for d in ds):
+        return None
+    if all(d in INTS or d in FLOATS for d in ds):
+        return str(np.result_type(*ds))
+    if any(d in ("object", "str") for d in ds) and all(d in INTS or d in FLOATS or d in ("object", "str", "bool") for d in ds):
+        return "object"
+    return None
+
+
+def _keeps_object(indexes):
+    # (plain indexes, one of them object with a None label, which inferring float64 would make a NaN)
+    from ._pd_index import Index, RangeIndex
+    if not all(type(ix) in (Index, RangeIndex) for ix in indexes):
+        return False
+    return any(ix._pd_column().dtype == "object" and any(v is None for v in ix.tolist()) for ix in indexes)
+
+
+def missing_position(index, lab):
+    """The position of a missing label in index by an intersection's match
+    (None and a float NaN alike, as the inner join found it), else None;
+    for a label the index doesn't have by its own lookup."""
+    if not _none_or_nan(lab):
+        return None
+    hits = [i for i, v in enumerate(index.tolist()) if _none_or_nan(v)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _none_or_nan(lab):
+    return lab is None or (isinstance(lab, float) and lab != lab)
+
+
+def _inner_key(lab):
+    # (an intersection's key: every float NaN one label, None and NaT others)
+    return _missing_key(lab) if is_missing(lab) else lab
 
 
 def join_name(left, right):

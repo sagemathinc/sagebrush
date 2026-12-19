@@ -142,8 +142,11 @@ def _concat_rows(objs, join, ignore_index, sort):
                 try:
                     p = f.columns._pd_positions(lab)
                 except KeyError:
-                    parts.append(len(f))
-                    continue
+                    # (an inner join matched None with a float NaN: the piece's own missing label)
+                    p = CB.missing_position(f.columns, lab) if join == "inner" else None
+                    if p is None:
+                        parts.append(len(f))
+                        continue
                 if isinstance(p, list):
                     raise _unsupported("concat of frames with a repeated column label")
                 parts.append(f._pd_cols[p])
@@ -176,12 +179,12 @@ def _concat_columns(objs, join, ignore_index, sort):
             pieces = [(lab, o._pd_col)]
         for lab, c in pieces:
             labels.append(lab)
-            cols.append(c.copy() if rows is None else _aligned(c, o.index, index))
+            cols.append(c.copy() if rows is None else _aligned(c, o.index, index, join == "inner"))
     columns = default_index(len(cols)) if ignore_index else Index(labels)
     return DataFrame._pd_new(cols, columns, index)
 
 
-def _aligned(col, old, new):
+def _aligned(col, old, new, inner=False):
     # (col, labelled by old, at the labels of new: missing values where old hasn't one)
     from ._pd_column import column_from
     from ._pd_index import DatetimeIndex
@@ -197,7 +200,9 @@ def _aligned(col, old, new):
             else:
                 p = old._pd_positions(lab)
         except KeyError:
-            positions.append(None)
+            # (an inner join matched None with a float NaN: old's own missing label)
+            from . import _pd_combine as CB
+            positions.append(CB.missing_position(old, lab) if inner else None)
             continue
         if isinstance(p, list):
             from .errors import InvalidIndexError
