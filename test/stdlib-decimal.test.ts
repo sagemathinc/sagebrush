@@ -12,6 +12,12 @@ test("decimal import, context, signals and conversions match CPython 3.14.10 (B1
   assert.equal(result, readFileSync(cases.replace(/\.py$/, ".out"), "utf8"));
 });
 
+test("decimal: integer quotients and powers, Context dispatch, operand truthiness, comparisons, signal dicts and IEEEContext as the C module (B2041)", () => {
+  const b2041 = join(__dirname, "../../test/decimal_b2041_cases.py");
+  const result = execFileSync(process.execPath, [cli, b2041], { encoding: "utf8", timeout: 60000 });
+  assert.equal(result, readFileSync(b2041.replace(/\.py$/, ".out"), "utf8"));
+});
+
 test("decimal refuses digit expansion against the session heap allowance", () => {
   const code = [
     "from decimal import Decimal",
