@@ -21,6 +21,7 @@ const catOf = (t) => t >>> 21;
 const codeOf = (t) => t & 0x1fffff;
 const isCs = (t) => t < 0;
 const SPACE_TOK = mkChar(CAT.SPACE, 32);
+const INT_PAR_DEFAULT = { endlinechar: 13, escapechar: 92, newlinechar: -1, spacefactor: 1000 };
 
 export class Intern {
   constructor() { this.names = []; this.ids = new Map(); this.bytes = 0; }
@@ -74,7 +75,7 @@ function computeVh(m) {
     case "macro": { let h = tokHash(m.pre, 0x1b873593); h = Math.imul(h ^ delimsHash(m.delims), 0xcc9e2d51) >>> 0; h = tokHash(m.body, h); return (h ^ (m.long ? 0x1000 : 0) ^ (m.prot ? 0x2000 : 0)) >>> 0; }
     case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0)) >>> 0; }
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
-    case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
+    case "count": case "chardef": case "mathchardef": case "toksdef": return strHash(m.type + ":" + m.n);
     case "prim": case "xprim": return strHash(m.type + ":" + m.name);
     case "ext": return Math.imul(m.tok ^ 0x2545f491, 2654435761) >>> 0;
     case "data": return strHash(m.type + ":" + JSON.stringify(m.data, (k, v) => (typeof v === "number" && v < 0 && CUR_INTERN ? "\\" + CUR_INTERN.name(v) : v)));
@@ -482,10 +483,10 @@ export class Machine {
     if (isCs(t)) {
       const m = this.mean(t);
       if (m && m.type === "count") return sign * this.regGet(m.n);
-      if (m && m.type === "chardef") return sign * m.n;
+      if (m && (m.type === "chardef" || m.type === "mathchardef")) return sign * m.n;
       if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); return sign * this.regGet(n); }
       if (m && m.type === "prim" && m.name === "catcode") { const n = this.scanInt(); return sign * this.cat(n); }
-      if (m && m.type === "prim" && (m.name === "endlinechar" || m.name === "escapechar" || m.name === "newlinechar")) return sign * this.intPar(m.name, m.name === "endlinechar" ? 13 : m.name === "escapechar" ? 92 : -1);
+      if (m && m.type === "prim" && (m.name === "endlinechar" || m.name === "escapechar" || m.name === "newlinechar" || m.name === "spacefactor")) return sign * this.intPar(m.name, INT_PAR_DEFAULT[m.name]);
       this.d("E-MISSING-NUMBER"); this.back(t); return 0;
     }
     const c = codeOf(t);
@@ -634,6 +635,8 @@ export class Machine {
       case "char": this.step(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
+      // (a \mathchardef'd number (the kernel's \@m, 1000): a math character in TeX, used as a number by LaTeX; nothing in text)
+      case "mathchardef": return;
       case "ext": this.emit(m.tok); this.tokensSinceCkpt++; return;
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
@@ -742,7 +745,7 @@ export class Machine {
       const m = isCs(t) ? this.mean(t) : undefined;
       let toks;
       if (m && m.type === "count") toks = this.str2toks(String(this.regGet(m.n)));
-      else if (m && m.type === "chardef") toks = this.str2toks(String(m.n));
+      else if (m && (m.type === "chardef" || m.type === "mathchardef")) toks = this.str2toks(String(m.n));
       else if (m && m.type === "toksdef") toks = (this.getS("t:" + m.n) || { data: [] }).data;
       else if (m && m.type === "prim" && m.name === "count") toks = this.str2toks(String(this.regGet(this.scanInt())));
       else if (m && m.type === "prim" && m.name === "catcode") toks = this.str2toks(String(this.cat(this.scanInt())));
@@ -813,6 +816,7 @@ export class Machine {
       if (b !== null) this.back(b); if (a !== null) this.back(a);
     });
     P.prim("countdef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("count", { n }), this.prefix & 1); this.finishAssignment(); });
+    P.prim("mathchardef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("mathchardef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("chardef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("chardef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("toksdef", function () { const cs = this.nextRaw(); this.skipEquals(); const n = this.scanInt(); this.setS("m:" + this.intern.name(cs), meaning("toksdef", { n }), this.prefix & 1); this.finishAssignment(); });
     P.prim("count", function () { const n = this.scanInt(); this.skipEquals(); const v = this.scanInt(); this.regSet(n, v, this.prefix & 1); this.finishAssignment(); });
@@ -827,7 +831,9 @@ export class Machine {
     });
     arith("advance", (a, b) => a + b); arith("multiply", (a, b) => Math.imul(a, b)); arith("divide", (a, b, mc) => (b === 0 ? (mc.d("E-DIVIDE-BY-ZERO"), a) : Math.trunc(a / b)));
     P.prim("catcode", function () { const n = this.scanInt(); this.skipEquals(); const v = this.scanInt(); if (v < 0 || v > 15) { this.d("E-BAD-CATCODE"); return; } this.setS("cat:" + n, v, this.prefix & 1); this.finishAssignment(); });
-    for (const ip of ["endlinechar", "escapechar", "newlinechar"]) P.prim(ip, function () { this.skipEquals(); const v = this.scanInt(); this.setS("ip:" + ip, v, this.prefix & 1); this.finishAssignment(); });
+    // (\spacefactor too: the space after the next word, which the preview's spacing doesn't model; set and read, as the
+    //  bibliography styles' \spacefactor3000 and \ifnum\spacefactor>\@m do, never shown)
+    for (const ip of ["endlinechar", "escapechar", "newlinechar", "spacefactor"]) P.prim(ip, function () { this.skipEquals(); const v = this.scanInt(); this.setS("ip:" + ip, v, this.prefix & 1); this.finishAssignment(); });
     P.prim("begingroup", function () { this.beginGroup("semi"); });
     P.prim("endgroup", function () { this.endGroup("semi"); });
     P.prim("aftergroup", function () { const t = this.nextRaw(); const g = this.groups[this.groups.length - 1]; if (g && t !== null) g.after.push(t); });
@@ -968,6 +974,9 @@ export class Machine {
     for (const c of ["secnumdepth", "tocdepth"]) this.regSet(this.counterReg(c), 3, true);
     { const k = "cl:section"; this.setS(k, meaning("data", { data: ["subsection"] }), true); this.setS("cl:subsection", meaning("data", { data: ["subsubsection"] }), true); }
     this.setS("m:@empty", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }), true);
+    // (the kernel's \space, one space, and its numbers \@m, \@M and \@MM, as \mathchardef's; \@mmm is the bibliography styles' own)
+    this.setS("m:space", meaning("macro", { pre: [], delims: [], body: [SPACE_TOK], long: false, prot: false }), true);
+    for (const [nm, n] of [["@m", 1000], ["@M", 10000], ["@MM", 20000]]) this.setS("m:" + nm, meaning("mathchardef", { n }), true);
     this.setS("cat:64", CAT.OTHER, true);
     this.A = this.A; // primitives installed
   }
