@@ -1332,6 +1332,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const r = new Engine().update(src, { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     check("kernel-space-and-spacefactor", t === "A B. C. D. E. F. GH. I J. K L M N." && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
   }
+  // (a document's own \mathchardef is a math symbol, not one of the kernel's numbers: it still reaches the renderer, in a
+  //  formula's source and said in text, never silently gone (the owner read of the \mathchardef change))
+  {
+    const r = new Engine().update("\\documentclass{article}\n\\mathchardef\\foo=\"0123\n\\begin{document}\n$a\\foo b$ and \\foo.\n\\end{document}\n", { cold: true });
+    const h = r.chunks.join("");
+    check("own-mathchardef-is-kept", /a\\foo b/.test(h) && r.problems.some((p) => p.kind === "command" && p.name === "foo"), [h.replace(/<[^>]+>/g, "").trim(), r.problems.map((p) => p.kind + ":" + p.name)]);
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");

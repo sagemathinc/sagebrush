@@ -75,7 +75,8 @@ function computeVh(m) {
     case "macro": { let h = tokHash(m.pre, 0x1b873593); h = Math.imul(h ^ delimsHash(m.delims), 0xcc9e2d51) >>> 0; h = tokHash(m.body, h); return (h ^ (m.long ? 0x1000 : 0) ^ (m.prot ? 0x2000 : 0)) >>> 0; }
     case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0)) >>> 0; }
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
-    case "count": case "chardef": case "mathchardef": case "toksdef": return strHash(m.type + ":" + m.n);
+    case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
+    case "mathchardef": return strHash(m.type + ":" + m.n + (m.num ? ":num" : ""));
     case "prim": case "xprim": return strHash(m.type + ":" + m.name);
     case "ext": return Math.imul(m.tok ^ 0x2545f491, 2654435761) >>> 0;
     case "data": return strHash(m.type + ":" + JSON.stringify(m.data, (k, v) => (typeof v === "number" && v < 0 && CUR_INTERN ? "\\" + CUR_INTERN.name(v) : v)));
@@ -635,8 +636,9 @@ export class Machine {
       case "char": this.step(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
-      // (a \mathchardef'd number (the kernel's \@m, 1000): a math character in TeX, used as a number by LaTeX; nothing in text)
-      case "mathchardef": return;
+      // (the kernel's numbers (\@m, 1000), a \mathchardef each: used as numbers by LaTeX, nothing in text. A document's own
+      //  \mathchardef is a math symbol: it goes on to the renderer, said as before, never silently gone)
+      case "mathchardef": if (m.num) return; this.emit(t); this.tokensSinceCkpt++; return;
       case "ext": this.emit(m.tok); this.tokensSinceCkpt++; return;
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
@@ -976,7 +978,7 @@ export class Machine {
     this.setS("m:@empty", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }), true);
     // (the kernel's \space, one space, and its numbers \@m, \@M and \@MM, as \mathchardef's; \@mmm is the bibliography styles' own)
     this.setS("m:space", meaning("macro", { pre: [], delims: [], body: [SPACE_TOK], long: false, prot: false }), true);
-    for (const [nm, n] of [["@m", 1000], ["@M", 10000], ["@MM", 20000]]) this.setS("m:" + nm, meaning("mathchardef", { n }), true);
+    for (const [nm, n] of [["@m", 1000], ["@M", 10000], ["@MM", 20000]]) this.setS("m:" + nm, meaning("mathchardef", { n, num: true }), true);
     this.setS("cat:64", CAT.OTHER, true);
     this.A = this.A; // primitives installed
   }
