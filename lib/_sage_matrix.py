@@ -3313,7 +3313,8 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
-        return [Vector(_norm(x) for x in r) for r in self._basis]
+        import _sage_ffmat
+        return _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in self._basis], self)
 
     gens = basis
 
@@ -3460,7 +3461,7 @@ class _EigenSpace:
             [(1, 0)]
         """
         import _sage_ffmat
-        return _sage_ffmat._Basis(self._basis)
+        return _sage_ffmat._Basis(self._basis, self)
 
     gens = basis
 
@@ -3547,7 +3548,7 @@ class VectorSpace_QQ(FreeModule_):
         """
         import _sage_ffmat
         n, _ = _shape(self._degree, self._degree)
-        return _sage_ffmat._Basis([self._qq_vector(int(i == j) for j in range(n)) for i in range(n)])
+        return _sage_ffmat._Basis([self._qq_vector(int(i == j) for j in range(n)) for i in range(n)], self)
 
     @staticmethod
     def _qq_vector(entries):

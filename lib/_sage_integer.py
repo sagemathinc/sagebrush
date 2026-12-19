@@ -655,6 +655,14 @@ def is_odd(n):
     return n % 2 == 1
 
 
+def odd_part(n):
+    return _sa().odd_part(n)
+
+
+def prime_to_m_part(n, m):
+    return _sa().prime_to_m_part(n, m)
+
+
 def is_one(n):
     """Whether n is 1.
 
@@ -790,4 +798,5 @@ METHODS = {name: globals()[name] for name in (
     "inverse_mod", "powermod", "gcd", "lcm", "xgcd", "mod", "quo_rem", "valuation",
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
     "perfect_power", "is_perfect_power", "divides", "radical", "trial_division", "rational_reconstruction",
+    "odd_part", "prime_to_m_part",
     "floor", "ceil", "round", "squarefree_part", "kronecker")}

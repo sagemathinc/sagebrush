@@ -3932,7 +3932,7 @@ class FFVectorSpace:
         """
         _admit_size(self._base, self._n, self._n)  # (VectorSpace(GF(2), 5000).basis(): 2.5 10^7 entries)
         one, zero = self._base.one(), self._base.zero()
-        return _Basis([FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)])
+        return _Basis([FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)], self)
 
     def zero(self):
         """The zero vector.
@@ -4042,7 +4042,7 @@ class FFVectorSpace:
         return hash((repr(self._base), self._n))
 
 
-class _Basis(list):
+def _Basis(vectors, universe=None):
     """A basis: a list, whose str (print) has one vector per line, as
     Sage's sequences of basis vectors, and immutable, as Sage's.
 
@@ -4055,33 +4055,7 @@ class _Basis(list):
         sage: C = list(B); C[0] = C[1]; C
         [(0, 1, 0), (0, 1, 0), (0, 0, 1)]
     """
-    _latex_container = True  # (latex() writes it as Sage's plain list: it stands in for one)
-    _display_as_list = True  # (its repr is one vector per line, as Sage's Sequence; displayed as a list: sage_all._pretty_sequences)
-
-    def __repr__(self):
-        return "[\n" + ",\n".join(repr(v) for v in self) + "\n]"
-
-    __str__ = __repr__
-
-    def _immutable(self, *a, **k):
-        raise ValueError("object is immutable; please change a copy instead.")
-
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
-    append = extend = insert = pop = remove = sort = reverse = clear = _immutable
-
-    def __copy__(self):
-        # (built from its items: the generic copy appends to an empty one, which it refuses)
-        return type(self)(list(self))
-
-    def __deepcopy__(self, memo):
-        # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
-        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
-        # Pickling still refuses, as before)
-        import copy
-        return type(self)([copy.copy(v) for v in self])
-
-    def is_immutable(self):
-        return True
+    return _sa().Sequence(vectors, universe, check=False, immutable=True, cr=True)
 
 
 class FFSubspace(FFVectorSpace):
@@ -4142,7 +4116,7 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([FFVector(self._base, r) for r in self._basis])
+        return _Basis([FFVector(self._base, r) for r in self._basis], self)
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.
