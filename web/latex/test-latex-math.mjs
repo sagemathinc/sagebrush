@@ -52,9 +52,18 @@ for (const [name, body] of Object.entries(CASES)) {
   check(plain.needMath === false && !plain.problems.length, "a document whose formulas KaTeX draws as written never asks for the fix-ups", kinds(plain));
 }
 
+// (a document's own math symbol from a symbol font: number theory's Tate-Shafarevich group, the wncy Cyrillic font's
+//  "58, inline, with subscripts and in a display; TeX Live draws the Cyrillic Sha there, Dec 19 2026)
+const SHA_PRE = "\\DeclareFontFamily{U}{wncy}{}\n\\DeclareFontShape{U}{wncy}{m}{n}{<->wncyr10}{}\n\\DeclareSymbolFont{cyrillic}{U}{wncy}{m}{n}\n\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"58}\n";
+const SHA_BODY = "The group $\\Sha$ and $\\Sha_E(\\mathbb{Q})[p]$ are finite, and $$\\dim\\Sha_E(K)[p]\\le r.$$";
+{
+  const r = doc(SHA_BODY, SHA_PRE), names = r.problems.map((p) => p.kind + ":" + p.name);
+  check(r.needMath === true && names.filter((n) => n === "mathcommand:Sha").length === 3 && !names.some((n) => /^precommand:Declare/.test(n)), "before the chunk, a \\DeclareMathSymbol's \\Sha: its declarations read, the symbol unknown, and the render asks for the fix-ups", names);
+}
+
 // ---- the source's cheap look (the worker fetches the chunk with KaTeX's when it says yes)
 {
-  const yes = ["$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
+  const yes = ["\\DeclareMathSymbol{\\Sha}{\\mathord}{cyrillic}{\"58}", "$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
   const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{tabular}{c}"];
   check(yes.every(declaresMath) && !no.some(declaresMath), "declaresMath: yes for what the fix-ups are for, no for formulas KaTeX draws as written", { yes: yes.map(declaresMath), no: no.map(declaresMath) });
 }
@@ -125,6 +134,21 @@ for (const [name, body] of Object.entries(CASES)) {
   check(!it.problems.length && /\[x\]/.test(vis(html(it))), "\\intertext then [x]: the next row's, not a row spacing", { p: kinds(it), h: vis(html(it)).slice(0, 200) });
   const ens = doc("$\\mbox{for \\ensuremath{x^2}}$");
   check(!ens.problems.length, "\\mbox{for \\ensuremath{x^2}}: the formula in the text drawn", kinds(ens));
+  // (a \DeclareMathSymbol from a symbol font: the slot's character, as an ordinary symbol, sub- and superscripts kept)
+  const sha = doc(SHA_BODY, SHA_PRE), shaH = html(sha);
+  check(!sha.needMath && !sha.problems.length && (shaH.match(/<span class="katex-html"[^>]*>(?:(?!<span class="katex">)[\s\S])*?\u0428/g) || []).length === 3 && !/color:#cc0000/.test(shaH), "with the fix-ups, \\Sha from the wncy font: the Cyrillic Sha in each of the three formulas, nothing said", { p: kinds(sha), n: (shaH.match(/\u0428/g) || []).length });
+  // (its slot written each way LaTeX takes: hexadecimal, octal, decimal, a character; the lower case "78)
+  const ways = ["\"58", "'130", "88", "`X"].map((w) => doc("$\\Sha_1$", SHA_PRE.replace('{"58}', "{" + w + "}")));
+  const low = doc("$\\sha$", SHA_PRE + "\\DeclareMathSymbol{\\sha}{\\mathord}{cyrillic}{\"78}\n");
+  check(ways.every((w) => !w.problems.length && html(w).includes("\u0428")) && !low.problems.length && html(low).includes("\u0448"), "a symbol's slot in hexadecimal, octal, decimal or as a character, and the lower case", ways.map((w) => kinds(w)).concat([kinds(low)]));
+  // (a symbol font in a text encoding (OT1, T1) or the math italic one (OML): letters and digits at their ASCII slots,
+  //  upright and italic as pdflatex draws them (cmr's "41 an upright A, cmm's "78 an italic x); another encoding's: unknown)
+  const enc = doc("$\\rA + \\rseven + \\ix + \\iB + \\sy$", "\\DeclareSymbolFont{myrm}{OT1}{cmr}{m}{n}\n\\DeclareSymbolFont{myit}{OML}{cmm}{m}{it}\n\\DeclareSymbolFont{mysy}{OMS}{cmsy}{m}{n}\n\\DeclareMathSymbol{\\rA}{\\mathalpha}{myrm}{\"41}\n\\DeclareMathSymbol{\\rseven}{\\mathord}{myrm}{\"37}\n\\DeclareMathSymbol{\\ix}{\\mathord}{myit}{\"78}\n\\DeclareMathSymbol{\\iB}{\\mathord}{myit}{`B}\n\\DeclareMathSymbol{\\sy}{\\mathord}{mysy}{\"41}\n");
+  const encTex = (html(enc).match(/<annotation encoding="application\/x-tex">([^<]*)</) || [])[1] ?? "";
+  check(enc.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name).join() === "sy" && /mathrm\{A\}/.test(html(enc)) === false && /class="mord mathrm">A</.test(html(enc)) && /class="mord mathrm">7</.test(html(enc)) && /class="mord mathnormal">x</.test(html(enc)) && /class="mord mathnormal"[^>]*>B</.test(html(enc)), "OT1 and OML symbol fonts: their letters and digits upright and italic; an OMS slot still unknown", { p: kinds(enc), tex: encTex });
+  // (a slot the fix-ups don't know, or a font never declared: the command stays unknown, red and said, as before)
+  const other = doc("$\\Be$ and $\\Zz$", SHA_PRE + "\\DeclareMathSymbol{\\Be}{\\mathord}{cyrillic}{\"42}\n\\DeclareMathSymbol{\\Zz}{\\mathord}{nosuchfont}{\"58}\n");
+  check(other.problems.filter((p) => p.kind === "mathcommand").map((p) => p.name).sort().join() === "Be,Zz", "a slot not in the fix-ups' table, or an undeclared symbol font: the command still unknown", kinds(other));
   const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
   check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
   // (Codex on #18087, round 2: an \ensuremath in nested text commands, fixed once; a [ after a \cmidrule is the row's)

@@ -143,3 +143,18 @@ export function fix(src, macros = {}) {
   }
   return out + src.slice(at);
 }
+
+// (what a slot of a symbol font draws, for a document's \DeclareMathSymbol (engine/mathsymbols.mjs), as TeX Live draws
+//  it: by font family, a table (wncyr10, the AMS Cyrillic font: "58 is Sha, the Tate-Shafarevich group's letter, and "78
+//  its lower case; pdflatex's output, Dec 19 2026); else by encoding, the letters and digits at their ASCII positions,
+//  upright in the text encodings (OT1, T1) and italic in the math italic one (OML). Anything else: null, the command
+//  stays unknown)
+export const SYMBOL_FONTS = { wncy: { 0x58: "\u0428", 0x78: "\u0448" } };
+const ASCII_ENC = { OT1: "\\mathrm", T1: "\\mathrm", OML: "" };
+export function symbolSlot(enc, family, n) {
+  const t = SYMBOL_FONTS[family];
+  if (t) return Object.hasOwn(t, n) ? "\\text{" + t[n] + "}" : null;
+  if (!Object.hasOwn(ASCII_ENC, enc) || !/^[A-Za-z0-9]$/.test(String.fromCharCode(n))) return null;
+  const c = String.fromCharCode(n);
+  return ASCII_ENC[enc] ? ASCII_ENC[enc] + "{" + c + "}" : c;
+}

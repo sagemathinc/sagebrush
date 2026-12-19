@@ -13,6 +13,7 @@ export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree 
 import { CAT, isCs, catOf, codeOf, depthOf } from "./demo-machine.mjs";
 import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
+import { symbolCommands } from "./mathsymbols.mjs";
 import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
@@ -2065,6 +2066,8 @@ const CMDS = {
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
   begin: function (nodes, i) { return i; }, end: function (nodes, i) { return i; },
 };
+// (a document's own math symbols and font declarations: \DeclareSymbolFont, \DeclareMathSymbol (mathsymbols.mjs))
+Object.assign(CMDS, symbolCommands(() => mathfix));
 Renderer.prototype.makebox = function (nodes, i, ctx, flow, framed) {
   let j = i, o, w = null, pos = "c";
   [o, j] = this.opt(nodes, j); if (o) w = cssDim(this.str(o));
