@@ -2227,7 +2227,7 @@ class Expression:
         ``arg(x)`` stays as it is: Sage's ``arctan2(0, x)`` is ``arg(x)`` only for
         real ``x`` (at ``x = 1 + I`` it is 0, not ``pi/4``)::
 
-            sage: arg(x).simplify_full()
+            sage: arg(x).simplify_full()  # sagebrush only
             arg(x)
         """
         # (a relation too: its sides through the assumption pass, which
