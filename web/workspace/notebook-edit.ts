@@ -1,4 +1,4 @@
-// An agent's edit of a notebook (A12 step 1, plan /scratch/sagebrush-reviews/agents-panel/a12-step1-r2*): the cells it
+// An agent's edit of a notebook (A12 step 1, its plan r2 in a review evidence folder): the cells it
 // names changed, inserted or removed, every other cell kept exactly as it is, outputs too.  Pure: the closed grammar,
 // the cells' hashes, and the preflight of a whole edit against the live document before anything changes.
 //

@@ -1,5 +1,5 @@
 // ci: lookalike-controls order=10 chrome
-// The lookalike report's controls (plan L2; grader's L2-a/b/c, astra's L-4 declaration): each rule undone in
+// The lookalike report's controls (plan L2; the test review's L2-a/b/c, the correctness review's L-4 declaration): each rule undone in
 // web/workspace/api.ts (a fixed text substitution, asserted to happen once), the site built, then
 // test-workspace-lookalike.mjs runs the fixtures that cover the rule; exactly the declared checks must FAIL, at least
 // one of them, and no other.  api.ts is in the page's own bundle, so each control builds the whole site (bun
@@ -16,8 +16,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, "..", "..");
 const API = join(here, "api.ts");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
-// (plan L2b r4: each control's FAIL set, the fixture labels whose checks fail, as ruled by the grader
-// (grader-lookalike-l2b-code-r1.md) and frozen in PLAN-r4.md, copied verbatim; a control passes when the labels
+// (plan L2b r4: each control's FAIL set, the fixture labels whose checks fail, as ruled by the test review
+// (its lookalike L2b code ruling r1) and frozen in PLAN-r4.md, copied verbatim; a control passes when the labels
 // that fail EQUAL its set)
 const ALL = ["none", "pair", "pair-between", "many-groups", "many-members", "trash", "move", "eof", "absent-nkey", "unique", "larger-than-page", "exactly-page", "page-plus-one", "two-pages-plus-one", "three-pages-then", "five-thousand", "boundary", "exact-end", "whole-page", "straddle-m1", "straddle-m9", "straddle-m10", "straddle-m11", "straddle-m5-n15", "concurrent", "eof-reject"];
 const MULTI = ["unique", "larger-than-page", "exactly-page", "page-plus-one", "two-pages-plus-one", "three-pages-then", "five-thousand", "boundary", "exact-end", "whole-page", "straddle-m1", "straddle-m9", "straddle-m10", "straddle-m11", "straddle-m5-n15", "concurrent", "eof-reject"];

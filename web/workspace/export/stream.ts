@@ -1,4 +1,4 @@
-// A document's file, written as a stream of slices (export E1 r2d §6; daybreak2's E1-D2-1): no piece of work on the
+// A document's file, written as a stream of slices (export E1 r2d §6; the hardening review's E1-D2-1): no piece of work on the
 // main thread grows with the document, and a Cancel takes effect between slices.  The bytes are Download's
 // (file-bytes.ts), exactly:
 // - a notebook: the page's own ipynbObject (what toIpynb writes), written as JSON.stringify(value, null, 1) writes it,
