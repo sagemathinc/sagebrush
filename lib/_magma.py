@@ -809,26 +809,52 @@ class MSeq(list):
         return _str(self)
 
 
+def _product_ring(R, S, pos):
+    # A common parent is stricter than coercion by value: 1/2 can be
+    # reduced mod 7, but Q and GF(7) have no common universe.
+    if R is S or S is _ZZ:
+        return R
+    if R is _ZZ:
+        return S
+    if isinstance(R, _MFinField) and isinstance(S, _MFinField):
+        return _cat_field(MSeq([], R), MSeq([], S), pos)
+    for u, v in ((R, S), (S, R)):
+        if _udesc(u) == ("QX",) and _udesc(v) in (("Q",), ("ZX",)):
+            return u
+        if isinstance(u, _MFFPolyRing) and u.F is v:
+            return u
+    return None
+
+
 class _MPairUniverse:
-    """The product R x Z of a root or factor and its multiplicity."""
+    """A tuple's product of parents, including R x Z for roots and factors."""
 
     _magma_nowrap = True
 
-    def __init__(self, R):
-        self.ring = R
+    def __init__(self, rings):
+        self.rings = rings
 
     def __repr__(self):
-        return "Cartesian Product<%r, Integer Ring>" % self.ring
+        return "Cartesian Product<%s>" % ", ".join(repr(R) for R in self.rings)
 
     def __eq__(self, other):
-        return isinstance(other, _MPairUniverse) and self.ring is other.ring
+        return (isinstance(other, _MPairUniverse) and len(self.rings) == len(other.rings)
+                and all(R is S for R, S in zip(self.rings, other.rings)))
 
     def coerce(self, x, budget=None):
-        if not isinstance(x, MTuple) or len(x) != 2 or isinstance(x[0], (MSeq, MRange, MSet, MTuple)):
+        if not isinstance(x, MTuple) or len(x) != len(self.rings):
             return _NOCOERCE
-        a = _ff_into(self.ring, x[0], budget) if isinstance(self.ring, _MFinField) else _coerce_struct(x[0], self.ring)
-        b = _coerce_struct(x[1], _ZZ)
-        return _NOCOERCE if a is None or a is _NOCOERCE or b is _NOCOERCE else MTuple([a, b])
+        if budget is None:
+            budget = [_ffsub.WORK]
+        out = []
+        for R, v in zip(self.rings, x):
+            if isinstance(v, (MSeq, MRange, MSet, MTuple)):
+                return _NOCOERCE
+            y = _ff_into(R, v, budget) if isinstance(R, _MFinField) else _coerce_struct(v, R)
+            if y is None or y is _NOCOERCE:
+                return _NOCOERCE
+            out.append(y)
+        return MTuple(out)
 
     def _magma_coerce(self, x, budget=None):
         y = self.coerce(x, budget)
@@ -837,40 +863,28 @@ class _MPairUniverse:
         return y
 
     def common(self, other, pos):
-        # A common parent is stricter than a coercion by value: 1/2 can
-        # be reduced mod 7, but Q and GF(7) have no common universe.
-        R, S = self.ring, other.ring
-        if R is S or S is _ZZ:
-            return self
-        if R is _ZZ:
-            return other
-        if isinstance(R, _MFinField) and isinstance(S, _MFinField):
-            return _MPairUniverse(_cat_field(MSeq([], R), MSeq([], S), pos))
-        for u, v in ((self, other), (other, self)):
-            if _udesc(u.ring) == ("QX",) and _udesc(v.ring) in (("Q",), ("ZX",)):
-                return u
-            if isinstance(u.ring, _MFFPolyRing) and u.ring.F is v.ring:
-                return u
-        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+        if len(self.rings) != len(other.rings):
+            return None
+        rings = []
+        for R, S in zip(self.rings, other.rings):
+            u = _product_ring(R, S, pos)
+            if u is None:
+                return None
+            rings.append(u)
+        return _MPairUniverse(tuple(rings))
 
     def cat(self, a, b, pos):
-        # Use both declared products, even for empty operands. For a
-        # sequence literal the first coordinates supply their parents.
+        # Use both declared products, even for empty operands.
         other = b if getattr(a, "universe", None) is self else a
         u = getattr(other, "universe", None)
         if isinstance(u, _MPairUniverse):
             target = self.common(u, pos)
         elif u is not None or isinstance(other, MRange):
-            raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+            target = None
         else:
-            target = self
-            for x in other:
-                if x is _UNDEF:
-                    continue
-                if not (isinstance(x, MTuple) and len(x) == 2 and
-                        (_num(x[0]) or _is_ff(x[0]) or isinstance(x[0], (_MFFPoly, _sp.Polynomial)))):
-                    raise MagmaError("Incompatible sequences", "'cat'", True, pos)
-                target = target.common(_MPairUniverse(Parent(x[0])), pos)
+            target, _ = _tuple_product(other, self, pos)
+        if target is None:
+            raise MagmaError("Incompatible sequences", "'cat'", True, pos)
         budget = [_ffsub.WORK]
 
         def pair(x):
@@ -1683,6 +1697,26 @@ def _nested_universe(items, kind):
     return [_usig_into_once(x, g, made, memo) for x in items]
 
 
+def _tuple_product(items, target=None, pos=None):
+    """The common product for tuple rows and whether any need coercion."""
+    mixed = False
+    for x in items:
+        if x is _UNDEF:
+            continue
+        if not isinstance(x, MTuple) or not all(
+                _num(v) or _is_ff(v) or isinstance(v, (_MFFPoly, _sp.Polynomial)) for v in x):
+            return None, False
+        row = _MPairUniverse(tuple(Parent(v) for v in x))
+        if target is None:
+            target = row
+        elif target != row:
+            target = target.common(row, pos)
+            if target is None:
+                return None, False
+            mixed = True
+    return target, mixed
+
+
 def _seq(items, universe=None):
     items = list(items)
     if universe is None:
@@ -1698,6 +1732,12 @@ def _seq(items, universe=None):
             items = _ffp_items(items)
         elif any(isinstance(x, _FFLIN) for x in items):
             items = _ffm_items(items)
+        elif items and isinstance(items[0], MTuple):
+            # _ff_universe has promoted fields within each coordinate.
+            # Integers may still need to enter those fields or the rationals.
+            universe, mixed = _tuple_product(items)
+            if mixed:
+                items = _into_universe(items, universe, "seq")
     else:
         items = _into_universe(items, universe, "seq")
     inf = _infer_from(items) if universe is None else None
@@ -1706,11 +1746,6 @@ def _seq(items, universe=None):
         t._inf = inf  # (Magma fixes it as the sequence is made)
         if not items:
             t._null = True  # (written empty, [] or an empty comprehension: no universe)
-        elif isinstance(items[0], MTuple) and all(
-                isinstance(x, MTuple) and len(x) == 2 and _is_ff(x[0]) and _int(x[1]) for x in items):
-            # _ff_universe has put the first coordinates in one field.
-            # Keep its product with Z even if selection or removal empties t.
-            t.universe = _MPairUniverse(Parent(items[0][0]))
     return t
 
 
@@ -5348,8 +5383,10 @@ def _ff_nest_scan(xs, intern):
             u = getattr(x, "universe", None)
             if isinstance(u, _MFinField):
                 fields.setdefault(here, {}).setdefault(id(u.K), u)
-            elif isinstance(u, _MPairUniverse) and isinstance(u.ring, _MFinField):
-                fields.setdefault(_ff_slot(intern, here, 0), {}).setdefault(id(u.ring.K), u.ring)
+            elif isinstance(u, _MPairUniverse):
+                for i, R in enumerate(u.rings):
+                    if isinstance(R, _MFinField):
+                        fields.setdefault(_ff_slot(intern, here, i), {}).setdefault(id(R.K), R)
             stack.append((iter(enumerate(x)), d + 1, here, True) if isinstance(x, MTuple) else (_ff_walk(x), d + 1, here, False))
             tallest = max(tallest, len(stack))
     return nodes, fields, counts, tallest
@@ -5377,8 +5414,9 @@ def _ff_rebuild(x, it, Us, intern, slot=0):
         return next(it)
     if isinstance(x, (MSet, MSeq)):
         u = Us.get(slot, x.universe) if isinstance(x.universe, _MFinField) else x.universe
-        if isinstance(u, _MPairUniverse) and isinstance(u.ring, _MFinField):
-            u = _MPairUniverse(Us.get(_ff_slot(intern, slot, 0), u.ring))
+        if isinstance(u, _MPairUniverse):
+            u = _MPairUniverse(tuple(Us.get(_ff_slot(intern, slot, i), R) if isinstance(R, _MFinField) else R
+                                     for i, R in enumerate(u.rings)))
         if isinstance(x, MSet):
             return MSet([_ff_rebuild(y, it, Us, intern, slot) for y in _ff_walk(x)], x.kind, u)
         return MSeq([_ff_rebuild(y, it, Us, intern, slot) for y in x], u)
@@ -9009,7 +9047,7 @@ def Roots(f, R=None, *, Max=None):
     if Max is not None and not 0 <= Max < 2 ** 30:
         raise MagmaError("Bad value for parameter 'Max': value not small non-negative", "'Roots'")
     if Max == 0 and R is None and isinstance(f, (_MFFPoly, _sp.Polynomial)) and (f.p._c if isinstance(f, _MFFPoly) else not f.is_zero()):
-        return MSeq([], _MPairUniverse(CoefficientRing(f)))  # (none asked for: nothing factored, as Magma's)
+        return MSeq([], _MPairUniverse((CoefficientRing(f), _ZZ)))  # (none asked for: nothing factored, as Magma's)
     return _roots_upto(_roots(f, R), Max)
 
 
@@ -9045,7 +9083,7 @@ def _roots(f, R=None):
     rs = [(r, m) for r, m in f.roots() if R is _QQ or _Fraction(r).denominator == 1]
     # (each root in R: over the rationals a FldRatElt, integral too)
     pairs = sorted((MTuple([_qelt(r) if R is _QQ else _m_num(r), m]) for r, m in rs), key=lambda t: t[0])
-    return MSeq(pairs, _MPairUniverse(R))
+    return MSeq(pairs, _MPairUniverse((R, _ZZ)))
 
 
 def _factorization(n):
@@ -9081,13 +9119,13 @@ def _factorization(n):
             u = _qelt(lc)  # (the leading coefficient, a FldRatElt, as Magma's)
         else:
             u = _m_num(lc)
-        return _multi([MSeq(consts + out, _MPairUniverse(R)), u], show=1)
+        return _multi([MSeq(consts + out, _MPairUniverse((R, _ZZ))), u], show=1)
     if isinstance(n, bool) or not isinstance(n, (int, _Fraction)) or not _Fraction(n).denominator == 1:
         raise _bad_types("Factorization", [n])
     if n == 0:
         raise _arg_error("Factorization", "Argument 1 is not non-zero")
     F = _sa.factor(abs(n))
-    return _multi([_MIntFact((MTuple([p, e]) for p, e in F), _MPairUniverse(_ZZ)), 1 if n > 0 else -1], show=1)
+    return _multi([_MIntFact((MTuple([p, e]) for p, e in F), _MPairUniverse((_ZZ, _ZZ))), 1 if n > 0 else -1], show=1)
 
 
 def _factorization_al(name, args, Al, Proof):
@@ -9578,7 +9616,7 @@ def _ffp_factorization(f):
         ks = [_ff_key(c) for c in reversed(t[0]._c)]
         return None if None in ks else (t[0].degree(), ks)
     items = _ffp_sorted(items, key, "Factorization")
-    factors = MSeq((MTuple([_MFFPoly(f.R, g), e]) for g, e in items), _MPairUniverse(f.R))
+    factors = MSeq((MTuple([_MFFPoly(f.R, g), e]) for g, e in items), _MPairUniverse((f.R, _ZZ)))
     return _multi([factors, f.p._c[-1]], show=1)
 
 
@@ -9592,7 +9630,7 @@ def _ffp_roots(f, R=None):
         raise _arg_error("Roots", "Argument 1 is not non-zero")
     rs = [(-g._c[0] / g._c[1], e) for g, e in _ffp_factor(f, "Roots") if g.degree() == 1]
     rs = _ffp_sorted(rs, lambda t: _ff_key(t[0]), "Roots")
-    return MSeq((MTuple([r, e]) for r, e in rs), _MPairUniverse(f.R.F))
+    return MSeq((MTuple([r, e]) for r, e in rs), _MPairUniverse((f.R.F, _ZZ)))
 
 
 def _ffp_is_irreducible(f):
