@@ -601,7 +601,15 @@ class Renderer {
     const own = (c) => { const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[c]; return d ? this.lists.filter((x) => x.kind === "enum")[d - 1]?.n ?? 0 : this.ctr[c] ?? 0; };
     return t.replace(/\u0001(\w+):(-?\d+|@\w+)\u0002/g, (m, f, v) => { const k = v[0] === "@" ? own(v.slice(1)) : +v; return k < 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", k); });
   }
-  groupTarget(before) { if (this.target !== before && this.target.local) this.target = before; }
+  // (a group's end: LaTeX's \@currentlabel, and cleveref's type with it, are local, so the text a \label takes is the one
+  //  before the group (a \label after a display, a list, a figure or a closed group refers to the section around it);
+  //  hyperref's \@currentHref is global, so the link and \autoref's type stay the last ones set (#18285))
+  groupTarget(before) {
+    const t = this.target;
+    if (t === before) return;
+    if (t.local) { this.target = before; return; }
+    if (t.text !== before.text || (t.ckind ?? t.kind) !== (before.ckind ?? before.kind)) this.target = Object.assign({}, t, { text: before.text, ckind: before.ckind ?? before.kind });
+  }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
@@ -1168,7 +1176,7 @@ class Renderer {
         for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
         tex = src.slice(m.index + m[0].length, k - 1).trim();
       }
-      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation" }));
+      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation", ckind: "equation" }));
     }
     this.target = before;
   }
@@ -1674,7 +1682,7 @@ class Renderer {
   cref(r, plain) {
     const groups = new Map();
     for (const key of r.key.split(",").map((k) => k.trim()).filter(Boolean)) {
-      const L = this.labels.get(key), kind = L ? L.kind : "\u0000";
+      const L = this.labels.get(key), kind = L ? L.ckind ?? L.kind : "\u0000";
       if (!groups.has(kind)) groups.set(kind, []);
       groups.get(kind).push(L ?? { missing: key });
     }

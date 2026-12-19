@@ -117,13 +117,13 @@ def _fx(X):
     return X / (1 << _K) if abs(X) < (1 << 900) else float(_F(X, 1 << _K))
 
 
-def period_basis(a):
+def period_basis(a, bits=200):
     """Enclose both periods by bisection and the arithmetic-geometric mean.
 
     Completing the square and translating gives y^2 = x^3 + A*x + B
     with the same differential. Set x = u^2 X, y = u^3 Y with u = 2^m
     so |A/u^4| < 16 and |B/u^6| < 64. All roots now have modulus < 16.
-    Work with outward-rounded integer intervals in units of 2^-200.
+    Work with outward-rounded integer intervals in units of 2^-bits.
     Only return a period when both bounds round to the same 53 bits.
     """
     from sage_all import RR
@@ -133,7 +133,7 @@ def period_basis(a):
             for v, w in ((A, 4), (B, 6)) if v)
     u = _F(2)**m
     A, B = A/u**4, B/u**6
-    S = 1 << 200
+    S = 1 << bits
     # floor(pi * 2^200), from the hexadecimal expansion of pi.
     pi = 0x3243f6a8885a308d313198a2e03707344a4093822299f31d008
     den = _m.lcm(A.denominator, B.denominator)
@@ -174,7 +174,9 @@ def period_basis(a):
             if hi-lo < 64:
                 break
         # The differential scales by 1/u. Divide exactly before rounding.
-        scale = u * (2 if half else 1)
+        # The enclosure of pi stays at 200 bits. The AGM bounds have
+        # bits fractional bits, including on higher-precision retries.
+        scale = u * (2 if half else 1) / (1 << (bits-200))
         lower = RR(_F(pi, hi)/scale)
         upper = RR(_F(pi+1, lo)/scale)
         if lower != upper or not lower:

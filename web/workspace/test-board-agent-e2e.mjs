@@ -125,12 +125,12 @@ try {
   {
     const hold = await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__sbTestHoldLoad = new Promise((r) => (window.__sbReleaseLoad = r));" });
     ok(await goBoard("?new=python"), "(a new board)");
-    // (the first load starts once the board's store is open, after ⋯ shows: wait until it is held there, grader's B2)
+    // (the first load starts once the board's store is open, after ⋯ shows: wait until it is held there, the test review's B2)
     const heldThere = await until("window.__sbTestLoadHeld === true", 20000);
     ok(heldThere, "(its first load held)");
     await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), true)`);
     const openBefore = await ev(`!document.querySelector('#board [data-sbb="menu"]').hidden`);
-    // (grader's B2: held, so not yet in Edit)
+    // (the test review's B2: held, so not yet in Edit)
     const editBefore = await ev(`document.querySelector('#board [data-sbb="edit"]').getAttribute("aria-pressed")`);
     await ev("(window.__sbReleaseLoad(), true)");
     const edit = await until(`document.querySelector('#board [data-sbb="edit"]').getAttribute("aria-pressed") === "true"`);
@@ -212,7 +212,7 @@ try {
   ok(await until(`!document.querySelector(".sbag-bar")`), "Revoke: the bar goes");
   ok(await goBoard(`?doc=${encodeURIComponent(doc)}`) && (await sleep(3000), !(await ev(`!!document.querySelector(".sbag-bar") || !!document.querySelector(".sbag-box")`))), "after Revoke, the next load connects nothing");
 
-  // the two exclusions (grader's #929 rows): a board saved as a file, and the desktop app, offer no agent and mount no
+  // the two exclusions (the test review's #929 rows): a board saved as a file, and the desktop app, offer no agent and mount no
   // pairing, whatever the address says (pages the agent's program doesn't accept)
   const quiet = async (what) => {
     const shown = await until(`!!document.querySelector('#board [data-sbb="menubtn"]')`, 60000);

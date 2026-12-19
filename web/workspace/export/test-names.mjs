@@ -1,5 +1,5 @@
 // ci: checks.3 order=131 runner=bun
-// The export's member names (names.ts, astra's EXPORT-ZIPNAME-1): what a .zip can't hold safely is refused, never
+// The export's member names (names.ts, the correctness review's EXPORT-ZIPNAME-1): what a .zip can't hold safely is refused, never
 // renamed, by bytes and by string alike; what it can hold is left alone.
 //   bun web/workspace/export/test-names.mjs
 import { unsafeMember, unsafeMemberBytes, unsafeNamesWhy } from "./names.ts";
@@ -10,7 +10,7 @@ const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) fai
 const J = JSON.stringify;
 const enc = new TextEncoder();
 
-// (astra's evidence: the normalized workspace entries that made traversal members at b418745c)
+// (the correctness review's evidence: the normalized workspace entries that made traversal members at b418745c)
 const refused = [
   ["files/..\\..\\outside.txt", false], ["files/dir/..\\..\\..\\outside.txt", false],
   ["files/a\\b.txt", false], ["files/C:x", false], ["files/a:b", false], ["files/c:/x", false],
