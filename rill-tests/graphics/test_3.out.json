@@ -1,0 +1,133 @@
+{
+ "cases": [
+  {
+   "id": "hist-plots-silently",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "hist-sturges-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2 4 6 8\n[1] 3 3 0 1\n[1] 0.21428571 0.21428571 0.00000000 0.07142857\n[1] 1 3 5 7\n[1] \"c(1, 2, 2, 3, 3, 3, 7)\"\n[1] \"histogram\"\n[1] \"breaks\"   \"counts\"   \"density\"  \"mids\"     \"xname\"    \"equidist\"\n"
+  },
+  {
+   "id": "hist-plot-false-prints",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$breaks\n[1] 1.0 1.5 2.0 2.5 3.0\n\n$counts\n[1] 1 2 0 1\n\n$density\n[1] 0.5 1.0 0.0 0.5\n\n$mids\n[1] 1.25 1.75 2.25 2.75\n\n$xname\n[1] \"c(1, 2, 2, 3)\"\n\n$equidist\n[1] TRUE\n\nattr(,\"class\")\n[1] \"histogram\"\n"
+  },
+  {
+   "id": "hist-breaks-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2 4 6 8\n"
+  },
+  {
+   "id": "hist-breaks-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3 1\n[1] 0.21428571 0.21428571 0.03571429\n[1] FALSE\n"
+  },
+  {
+   "id": "hist-boundary-in-left-cell",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2\n"
+  },
+  {
+   "id": "hist-of-name-and-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n[1] 3 1 4 1 1\n"
+  },
+  {
+   "id": "hist-freq-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5 1.0 0.0 0.5\n"
+  },
+  {
+   "id": "barplot-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n"
+  },
+  {
+   "id": "barplot-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-named-and-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n     [,1]\n[1,]  0.7\n[2,]  1.9\n[1] 0.7 1.9\n"
+  },
+  {
+   "id": "barplot-matrix-stacked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.7 1.9 3.1\n"
+  },
+  {
+   "id": "barplot-matrix-beside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]  1.5  4.5  7.5\n[2,]  2.5  5.5  8.5\n"
+  },
+  {
+   "id": "barplot-width-space-horiz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  1.4\n[2,]  3.8\n[3,]  6.2\n     [,1]\n[1,]  0.5\n[2,]  1.5\n[3,]  2.5\n     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n"
+  },
+  {
+   "id": "boxplot-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-one-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  1.0\n[2,]  3.5\n[3,]  6.0\n[4,]  8.5\n[5,] 10.0\n[1] 11\n        [,1]\n[1,] 3.61806\n[2,] 8.38194\n[1] 30\n[1] 1\n"
+  },
+  {
+   "id": "boxplot-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1] [,2]\n[1,]    1  2.0\n[2,]    2  3.0\n[3,]    3  4.0\n[4,]    4  6.5\n[5,]    5  9.0\n\n$n\n[1] 5 3\n\n$conf\n         [,1]     [,2]\n[1,] 1.586805 0.807253\n[2,] 4.413195 7.192747\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"a\" \"b\"\n\n"
+  },
+  {
+   "id": "boxplot-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.0  1.0\n[2,]  2.0  1.5\n[3,]  4.0  2.0\n[4,]  6.5  4.5\n[5,]  8.0  7.0\n[1] \"u\" \"v\"\n"
+  },
+  {
+   "id": "boxplot-several-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] 4 5\n"
+  },
+  {
+   "id": "boxplot-formula-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  8.2  4.2\n[2,] 15.2 11.2\n[3,] 22.7 16.5\n[4,] 25.8 23.3\n[5,] 30.9 33.9\n[1] \"OJ\" \"VC\"\n"
+  },
+  {
+   "id": "boxplot-plot-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

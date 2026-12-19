@@ -2077,6 +2077,395 @@ def _annotation_prims(G, item, page):
     return []
 
 
+
+# ------------------------------------------------------------------ hist(), barplot(), boxplot()
+#
+# What R 4.5.3 does, observed as a black box and read in ?hist, ?barplot, ?boxplot, ?boxplot.stats and ?fivenum:
+#
+# - hist(x) counts x in pretty(range(x), nclass.Sturges(x), min.n = 1)'s cells, each (a, b] and the first [a, b];
+#   its value, a list of class "histogram" (breaks, counts (integer), density, mids, xname, equidist), is
+#   invisible when it plots and visible with plot = FALSE.  A number of breaks is pretty()'s n; a vector, the
+#   breaks themselves.
+# - barplot(height) draws one bar per element (a matrix: one stacked bar per column, or with beside = TRUE one group
+#   of bars per column) and returns the bars' midpoints, invisibly: a one-column matrix for a vector, a vector for
+#   stacked bars, a matrix like height's for beside.  Bar i starts space * mean(width) after the last one ended;
+#   space is 0.2, or c(0, 1) (within a group, before it) with beside.
+# - boxplot(...) of vectors, a list, a data frame or y ~ g returns boxplot.stats()'s values for each group: stats
+#   (fivenum's Tukey hinges, the whiskers pulled in to the most extreme values within range * IQR of the hinges),
+#   n, conf (median +- 1.58 IQR / sqrt(n)), out and group (the values beyond, and their groups) and names, invisibly.
+#
+# The drawing is a plain one (bars and boxes as rectangles on a page): Rscript prints nothing for any of them.
+
+
+def _plain_numbers(v, what):
+    """A numeric vector's values (None for NA), refusing anything with attributes other than names and dim."""
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
+        raise NotSupported("%s of this kind of value" % what)
+    from .factors import is_factor
+    if is_factor(v):
+        raise NotSupported("%s of a factor" % what)
+    return [None if e is None else float(e) for e in v.data]
+
+
+def _dbl(values, attrs=None):
+    return RVector("double", list(values), attrs)
+
+
+def _named_list(pairs, cls=None):
+    attrs = {"names": RVector("character", [n for n, _ in pairs])}
+    if cls is not None:
+        attrs["class"] = RVector("character", [cls])
+    return RList([v for _, v in pairs], attrs)
+
+
+def _fills(args, fn, call, n):
+    """col for n shapes: one fill each, recycled; None where R's default (no fill) applies."""
+    v = _arg(args, "col")
+    if v is MISSING or v is NULL:
+        return [None] * n
+    if not isinstance(v, RVector) or not v.data:
+        raise NotSupported("%s(col =) of this kind of value" % fn)
+    text = fmt.deparse(call)
+    cols = [_colour(RVector(v.type, [e]), fn, text, [fn]) for e in v.data]
+    return [cols[i % len(cols)] for i in range(n)]
+
+
+def _bars_page(sess, args, usr, xlab, ylab, main, fn):
+    page = Page(usr, xlab, ylab, main)
+    _new_page(sess, page)
+    return page
+
+
+def _hist_breaks(sess, call, xs, breaks):
+    finite = [v for v in xs if v is not None and math.isfinite(v)]
+    if breaks is MISSING or (isinstance(breaks, RVector) and breaks.type == "character" and breaks.data == ["Sturges"]):
+        n = math.ceil(math.log2(len(finite)) + 1) if finite else 1
+        k = n
+    elif isinstance(breaks, RVector) and breaks.type in ("integer", "double") and len(breaks.data) == 1:
+        k = breaks.data[0]
+        if k is None or not k >= 1:
+            raise NotSupported("hist(breaks =) of this value")
+        k = int(k)
+    elif isinstance(breaks, RVector) and breaks.type in ("integer", "double") and len(breaks.data) > 1:
+        b = [float(e) for e in breaks.data if e is not None]
+        if len(b) != len(breaks.data) or any(b[i] >= b[i + 1] for i in range(len(b) - 1)):
+            raise NotSupported("hist(breaks =) not increasing")
+        return b
+    else:
+        raise NotSupported("hist(breaks =) of this kind of value")
+    if not finite:
+        raise NotSupported("hist() of no finite values")
+    from .pretty import pretty_values
+    return [float(e) for e in pretty_values(min(finite), max(finite), k, 1)]
+
+
+def hist(sess, call, args):
+    """hist(x, breaks, freq, plot, ...): a histogram's counts in pretty cells, drawn as bars."""
+    _only(args, ("x", "breaks", "freq", "plot", "main", "xlab", "ylab", "col", "border", "xlim", "ylim"), "hist")
+    x = _arg(args, "x")
+    if isinstance(x, RVector) and x.type not in ("integer", "double"):
+        raise NotSupported("hist() of this kind of value")
+    xs = _plain_numbers(x, "hist()")
+    breaks = _hist_breaks(sess, call, xs, _arg(args, "breaks"))
+    finite = [v for v in xs if v is not None and math.isfinite(v)]
+    if any(v < breaks[0] or v > breaks[-1] for v in finite):
+        raise NotSupported("hist() with breaks that don't span x")
+    k = len(breaks) - 1
+    counts = [0] * k
+    import bisect
+    for v in finite:
+        # (cells (a, b], the first [a, b]: the cell whose upper break is the first >= v)
+        i = bisect.bisect_left(breaks, v) - 1
+        counts[max(i, 0)] += 1
+    n = len(finite)
+    widths = [breaks[i + 1] - breaks[i] for i in range(k)]
+    density = [counts[i] / (n * widths[i]) if n else math.nan for i in range(k)]
+    mids = [(breaks[i] + breaks[i + 1]) / 2 for i in range(k)]
+    sig = _formals("hist")
+    xname = _label(call, "x", sig)
+    equidist = max(widths) - min(widths) < 1e-7 * (sum(widths) / k)
+    result = _named_list([("breaks", _dbl(breaks)), ("counts", RVector("integer", counts)), ("density", _dbl(density)),
+                          ("mids", _dbl(mids)), ("xname", RVector("character", [xname])),
+                          ("equidist", RVector("logical", [equidist]))], "histogram")
+    plot = _arg(args, "plot")
+    if plot is not MISSING and isinstance(plot, RVector) and plot.type == "logical" and plot.data == [False]:
+        return result
+    freq = _arg(args, "freq")
+    use_freq = equidist if freq in (MISSING, NULL) else bool(freq.data[0])
+    heights = counts if use_freq else density
+    xlab = _string1(_arg(args, "xlab"), "hist(xlab =)")
+    ylab = _string1(_arg(args, "ylab"), "hist(ylab =)")
+    main = _string1(_arg(args, "main"), "hist(main =)")
+    usr = (_window(_lim(_arg(args, "xlim"), "hist(xlim =)", "x"), [breaks[0], breaks[-1]], "x") +
+           _window(_lim(_arg(args, "ylim"), "hist(ylim =)", "y"), [0.0, float(max(heights) if heights else 1)], "y"))
+    page = _bars_page(sess, args, usr, xname if xlab is None else xlab,
+                      ("Frequency" if use_freq else "Density") if ylab is None else ylab,
+                      "Histogram of " + xname if main is None else main, "hist")
+    fills = _fills(args, "hist", call, k)
+    border = _border(args, "hist", call)
+    for i in range(k):
+        page.items.append(("rect", [(breaks[i], 0.0, breaks[i + 1], float(heights[i]))], fills[i], border))
+    sess.visible = False
+    return result
+
+
+def _formals(name):
+    from .base import FORMALS
+    return FORMALS[name]
+
+
+def _bar_positions(widths, spaces):
+    """Each bar's left and right edge: bar i starts spaces[i] * mean(widths) after the previous one ends."""
+    mean_w = sum(widths) / len(widths)
+    out, x = [], 0.0
+    for w, s in zip(widths, spaces):
+        x += s * mean_w
+        out.append((x, x + w))
+        x += w
+    return out
+
+
+def _recycle(vals, n, what):
+    if not vals:
+        raise NotSupported("%s of no values" % what)
+    return [vals[i % len(vals)] for i in range(n)]
+
+
+def barplot(sess, call, args):
+    """barplot(height, width, space, names.arg, beside, horiz, ...): bars, and their midpoints."""
+    _only(args, ("height", "width", "space", "names.arg", "beside", "horiz", "col", "border", "main", "xlab", "ylab",
+                 "xlim", "ylim", "plot"), "barplot")
+    height = _arg(args, "height")
+    if not isinstance(height, RVector) or height.type not in ("integer", "double", "logical"):
+        raise NotSupported("barplot() of this kind of value")
+    dim = height.attrs.get("dim") if height.attrs else None
+    if height.attrs and not set(height.attrs) <= {"names", "dim", "dimnames", "class"}:
+        raise NotSupported("barplot() of a value with these attributes")
+    cls = height.attrs.get("class") if height.attrs else None
+    if cls is not None and list(cls.data) != ["table"]:
+        raise NotSupported("barplot() of an object of class \"%s\"" % cls.data[0])
+    hs = [None if e is None else float(e) for e in height.data]
+    beside = _arg(args, "beside")
+    beside = isinstance(beside, RVector) and beside.data[:1] == [True]
+    horiz = _arg(args, "horiz")
+    horiz = isinstance(horiz, RVector) and horiz.data[:1] == [True]
+    if dim is not None and len(dim.data) == 1:
+        dim = None
+    if dim is not None and len(dim.data) != 2:
+        raise NotSupported("barplot() of an array")
+    if dim is None:
+        nr, nc, kind = len(hs), 1, "vector"
+    else:
+        nr, nc = int(dim.data[0]), int(dim.data[1])
+        kind = "beside" if beside else "stacked"
+    nbars = nr * nc if kind == "beside" else (nr if kind == "vector" else nc)
+    if nbars == 0:
+        raise NotSupported("barplot() of no values")
+    w = _arg(args, "width")
+    widths = _recycle(_plain_numbers(w, "barplot(width =)"), nbars, "barplot(width =)") if w not in (MISSING, NULL) \
+        else [1.0] * nbars
+    sp = _arg(args, "space")
+    if sp in (MISSING, NULL):
+        sp_vals = [0.0, 1.0] if kind == "beside" else [0.2]
+    else:
+        sp_vals = _plain_numbers(sp, "barplot(space =)")
+    if any(e is None for e in sp_vals + widths):
+        raise NotSupported("barplot() with a missing width or space")
+    if kind == "beside" and len(sp_vals) == 2:
+        spaces = [sp_vals[1] if i % nr == 0 else sp_vals[0] for i in range(nbars)]
+    else:
+        spaces = _recycle(sp_vals, nbars, "barplot(space =)")
+    edges = _bar_positions(widths, spaces)
+    mids = [(a + b) / 2 for a, b in edges]
+    # the bars' rectangles, (from, to) along the value axis
+    rects = []
+    if kind == "stacked":
+        for j in range(nc):
+            lo = hi_pos = 0.0
+            lo_neg = 0.0
+            for i in range(nr):
+                v = hs[j * nr + i]
+                if v is None:
+                    continue
+                if v >= 0:
+                    rects.append((j, hi_pos, hi_pos + v, i))
+                    hi_pos += v
+                else:
+                    rects.append((j, lo_neg + v, lo_neg, i))
+                    lo_neg += v
+        result = _dbl(mids)
+    else:
+        for b in range(nbars):
+            v = hs[b]
+            if v is not None:
+                rects.append((b, min(0.0, v), max(0.0, v), b % nr if kind == "beside" else b))
+        result = _dbl(mids, {"dim": RVector("integer", [nr, nc] if kind == "beside" else [nbars, 1])})
+    plot = _arg(args, "plot")
+    sess.visible = False
+    if plot is not MISSING and isinstance(plot, RVector) and plot.data[:1] == [False]:
+        return result
+    values = [v for r in rects for v in (r[1], r[2])] or [0.0]
+    span = [edges[0][0], edges[-1][1]]
+    main = _string1(_arg(args, "main"), "barplot(main =)")
+    xlab = _string1(_arg(args, "xlab"), "barplot(xlab =)") or ""
+    ylab = _string1(_arg(args, "ylab"), "barplot(ylab =)") or ""
+    along = _window(_lim(_arg(args, "xlim"), "barplot(xlim =)", "x"), span, "x")
+    value = _window(_lim(_arg(args, "ylim"), "barplot(ylim =)", "y"), values + [0.0], "y")
+    usr = value + along if horiz else along + value
+    page = _bars_page(sess, args, usr, xlab, ylab, main, "barplot")
+    ncol = nr if kind in ("stacked", "beside") else nbars
+    fills = _fills(args, "barplot", call, ncol)
+    border = _border(args, "barplot", call)
+    for b, lo, hi, c in rects:
+        a, z = edges[b]
+        box = (lo, a, hi, z) if horiz else (a, lo, z, hi)
+        page.items.append(("rect", [box], fills[c] or "#bebebe", border))
+    sess.visible = False
+    return result
+
+
+def _fivenum(v):
+    """Tukey's five numbers of sorted v (?fivenum)."""
+    n = len(v)
+    n4 = math.floor((n + 3) / 2) / 2
+    d = [1, n4, (n + 1) / 2, n + 1 - n4, n]
+    return [0.5 * (v[math.floor(e) - 1] + v[math.ceil(e) - 1]) for e in d]
+
+
+def _box_stats(v, coef):
+    """boxplot.stats(v, coef): (stats, n, conf, out), NA removed (?boxplot.stats)."""
+    xs = sorted(e for e in v if e is not None and e == e)
+    n = len(xs)
+    if n == 0:
+        raise NotSupported("boxplot() of a group with no values")
+    stats = _fivenum(xs)
+    iqr = stats[3] - stats[1]
+    out = []
+    if coef > 0:
+        lo, hi = stats[1] - coef * iqr, stats[3] + coef * iqr
+        out = [e for e in v if e is not None and e == e and (e < lo or e > hi)]
+        inside = [e for e in xs if lo <= e <= hi]
+        if out:
+            stats[0], stats[4] = min(inside), max(inside)
+    conf = [stats[2] - 1.58 * iqr / math.sqrt(n), stats[2] + 1.58 * iqr / math.sqrt(n)]
+    return stats, n, conf, out
+
+
+def _box_groups(sess, call, args):
+    """boxplot()'s groups: [(name, values)]."""
+    x = _arg(args, "x")
+    data = _arg(args, "data")
+    from .formula import is_formula
+    if is_formula(x):
+        lhs = x.args[0][1] if len(x.args) == 2 else None
+        rhs = x.args[-1][1]
+        if not isinstance(lhs, Sym) or not isinstance(rhs, Sym):
+            raise NotSupported("boxplot() of this formula")
+
+        def var(name):
+            if isinstance(data, RList):
+                names = data.attrs.get("names").data if data.attrs and data.attrs.get("names") else []
+                if name in names:
+                    return data.data[names.index(name)]
+            elif data not in (MISSING, NULL):
+                raise NotSupported("boxplot(data =) other than a data frame")
+            return sess.evaluate(Sym(name))
+        y, g = var(lhs.name), var(rhs.name)
+        ys = _plain_numbers(y, "boxplot()")
+        from .factors import is_factor, levels_of
+        if is_factor(g):
+            levels = list(levels_of(g))
+            codes = g.data
+        elif isinstance(g, RVector) and g.type == "character":
+            levels = sorted(set(e for e in g.data if e is not None))
+            codes = [None if e is None else levels.index(e) + 1 for e in g.data]
+        elif isinstance(g, RVector) and g.type in ("integer", "double") and all(
+                e is None or float(e).is_integer() for e in g.data):
+            uniq = sorted(set(e for e in g.data if e is not None))
+            levels = ["%d" % e for e in uniq]
+            codes = [None if e is None else uniq.index(e) + 1 for e in g.data]
+        else:
+            raise NotSupported("boxplot() grouped by this kind of value")
+        if len(codes) != len(ys):
+            raise NotSupported("boxplot() of a formula whose variables differ in length")
+        return [(lev, [ys[i] for i in range(len(ys)) if codes[i] == k + 1]) for k, lev in enumerate(levels)]
+    if data not in (MISSING, NULL):
+        raise NotSupported("boxplot(data =) without a formula")
+    items = [("", x)] + [(n or "", v) for n, v in args if n not in _BOX_OWN and n != "x" and v is not MISSING]
+    groups = []
+    for name, v in items:
+        if isinstance(v, RList):
+            names = v.attrs.get("names").data if v.attrs and v.attrs.get("names") else [""] * len(v.data)
+            groups.extend((nm or "", _plain_numbers(e, "boxplot()")) for nm, e in zip(names, v.data))
+        elif isinstance(v, RVector) and v.attrs and v.attrs.get("dim") is not None:
+            raise NotSupported("boxplot() of a matrix")
+        else:
+            groups.append((name, _plain_numbers(v, "boxplot()")))
+    if len(groups) > 1 or (items and isinstance(items[0][1], RList)):
+        groups = [(nm if nm else str(i + 1), vals) for i, (nm, vals) in enumerate(groups)]
+    else:
+        groups = [(nm if nm else "1", vals) for nm, vals in groups]
+    return groups
+
+
+_BOX_OWN = ("data", "range", "names", "plot", "col", "border", "main", "xlab", "ylab", "horizontal")
+
+
+def boxplot(sess, call, args):
+    """boxplot(x, ...): each group's boxplot.stats(), drawn as boxes."""
+    for n, v in args:
+        if n is not None and n not in _BOX_OWN and n != "x" and v is not MISSING and not _is_dots_name(call, n):
+            raise NotSupported("boxplot(%s =)" % n)
+    coef = _one(_arg(args, "range"), "boxplot(range =)", 1.5)
+    groups = _box_groups(sess, call, args)
+    names_arg = _arg(args, "names")
+    if names_arg not in (MISSING, NULL):
+        given = _strings(names_arg, "boxplot(names =)")
+        groups = [(given[i % len(given)], vals) for i, (_, vals) in enumerate(groups)]
+    stats, ns, confs, outs, grp = [], [], [], [], []
+    for k, (_, vals) in enumerate(groups):
+        s, n, c, o = _box_stats(vals, coef)
+        stats.extend(s)
+        ns.append(float(n))
+        confs.extend(c)
+        outs.extend(o)
+        grp.extend([float(k + 1)] * len(o))
+    m = len(groups)
+    result = _named_list([("stats", _dbl(stats, {"dim": RVector("integer", [5, m])})), ("n", _dbl(ns)),
+                          ("conf", _dbl(confs, {"dim": RVector("integer", [2, m])})), ("out", _dbl(outs)),
+                          ("group", _dbl(grp)), ("names", RVector("character", [nm for nm, _ in groups]))])
+    plot = _arg(args, "plot")
+    if plot is not MISSING and isinstance(plot, RVector) and plot.data[:1] == [False]:
+        return result
+    horiz = _arg(args, "horizontal")
+    horiz = isinstance(horiz, RVector) and horiz.data[:1] == [True]
+    values = stats + outs
+    along = _window(None, [0.5, m + 0.5], "x")
+    value = _window(None, values, "y")
+    page = _bars_page(sess, args, value + along if horiz else along + value,
+                      _string1(_arg(args, "xlab"), "boxplot(xlab =)") or "",
+                      _string1(_arg(args, "ylab"), "boxplot(ylab =)") or "",
+                      _string1(_arg(args, "main"), "boxplot(main =)"), "boxplot")
+    fills = _fills(args, "boxplot", call, m)
+    border = _border(args, "boxplot", call)
+    for k in range(m):
+        s = stats[5 * k:5 * k + 5]
+        a, z = k + 1 - 0.4, k + 1 + 0.4
+        box = (s[1], a, s[3], z) if horiz else (a, s[1], z, s[3])
+        page.items.append(("rect", [box], fills[k] or "#d3d3d3", border))
+        for lo, hi in ((s[0], s[1]), (s[3], s[4]), (s[2], s[2])):
+            seg = ((lo, k + 1, hi, k + 1) if horiz else (k + 1, lo, k + 1, hi)) if lo != hi else \
+                ((s[2], a, s[2], z) if horiz else (a, s[2], z, s[2]))
+            page.items.append(("segments", [seg], None, 0, 1.0, 0.0, 0.0))
+    sess.visible = False
+    return result
+
+
+def _is_dots_name(call, n):
+    """Whether n was a name the call gave an argument through ... (a group's name), not a misspelt option."""
+    return any(tag == n for tag, _ in call.args)
+
 ENTRIES = {"plot": plot, "points": points, "lines": lines, "abline": abline, "par": par, "dev.off": dev_off,
            "graphics.off": graphics_off, "text": text, "mtext": mtext, "title": title, "axis": axis, "box": box,
-           "segments": segments, "arrows": arrows, "rect": rect, "polygon": polygon, "curve": curve}
+           "segments": segments, "arrows": arrows, "rect": rect, "polygon": polygon, "curve": curve,
+           "hist": hist, "barplot": barplot, "boxplot": boxplot}
