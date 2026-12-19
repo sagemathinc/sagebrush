@@ -432,8 +432,14 @@ class Polynomial:
             (x - zeta6 - 2) * (x - 2*zeta6 - 1) * (x + zeta6 + 1)^2
         """
         from sage_all import ZZ, PolynomialRing
-        B = ZZ if self._m <= 2 else self.base_ring()
-        return PolynomialRing(B, self._var)(self.list()).factor()
+        if self._m <= 2:
+            return PolynomialRing(ZZ, self._var)(self.list()).factor()
+        # (over the number field Q(zeta_n) itself: the coefficients' power
+        # basis coordinates are the field's own)
+        import _sage_nf
+        K = _sage_nf.CyclotomicField(self._n)
+        cs = [_sage_nf.NumberFieldElement(K, _Cyc(self._m, c).to_field(self._n).c) for c in self._c]
+        return PolynomialRing(K, self._var)(cs).factor()
 
 
 # ------------------------------------------------------------------ groups and characters

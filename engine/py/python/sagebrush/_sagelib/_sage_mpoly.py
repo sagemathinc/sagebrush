@@ -1998,6 +1998,14 @@ class MPolynomial:
             sage: S.<a,b> = GF(2)[]
             sage: ((a + b + 1)^2*(a^2 + a*b + 1)).factor()
             (a + b + 1)^2 * (a^2 + a*b + 1)
+
+        Over number fields (Trager's norm method)::
+
+            sage: K.<r> = NumberField(polygen(QQ)^2 - 2); P.<u,v> = K[]
+            sage: (u^4 - 4*v^4).factor()
+            (u + (-r)*v) * (u + r*v) * (u^2 + 2*v^2)
+            sage: ((u - r*v)^3 * (u + 1)^2).factor()
+            (u + 1)^2 * (u + (-r)*v)^3
         """
         F = _factor(self)
         # the product is the polynomial (a factorization of another one came
@@ -3108,6 +3116,8 @@ def _factor(f):
     dom = R._dom
     if not f._d:
         raise ArithmeticError("factorization of 0 is not defined")
+    if _is_number_field(R._base):
+        return _factor_nf(f)
     if dom.p is not None or dom.generic:
         return _factor_ff(f)
     S = R if R._base is sa.QQ else R.change_ring(sa.QQ)
@@ -3173,6 +3183,131 @@ def _factor(f):
                 out2.append((R(p), int(k)))
         return MPolyFactorization(out2 + out, sa.Integer(1 if u > 0 else -1), R)
     return MPolyFactorization(out, dom._out(unit), R)
+
+
+def _factor_nf(f):
+    """The factorization of f over a number field K = QQ(a): Trager's norm
+    method (B. M. Trager, "Algebraic factoring and rational function
+    integration", SYMSAC 1976; Cohen, GTM 138, 3.6.2), multivariate.
+
+    The radical r = f / gcd(f, its partial derivatives) (characteristic 0) is
+    shifted, x_j -> x_j - s_j a, until its norm N = Res_t(m(t), r(x - s t))
+    over QQ is squarefree; each irreducible factor N_i of N over QQ gives the
+    irreducible factor gcd(N_i(x + s a), r) of r over K, and a factor's
+    multiplicity in f comes from dividing f by it.  The factors are monic for
+    the ring's order, the unit takes the rest.
+    """
+    import functools
+    R = f._ring
+    K = R._base
+    sa = _sa()
+    n = R._n
+    vs = [i for i in range(n) if any(e[i] for e in f._d)]
+    if not vs:
+        return MPolyFactorization([], R._dom._out(next(iter(f._d.values()))), R)
+    gens = R.gens()
+    # (the radical: in characteristic 0, gcd(f, df/dx_1, ..., df/dx_n) is the
+    # product of p^(e - 1) over the irreducible factors p^e of f)
+    g = f
+    for i in vs:
+        g = g.gcd(f.derivative(gens[i]))
+    rad = _exact_div(f, g) if not g.is_constant() else f
+    names = list(R.variable_names())
+    tn = "nf_t"
+    while tn in names:
+        tn += "_"
+    S = sa.PolynomialRing(sa.QQ, names + [tn])
+    T = sa.PolynomialRing(sa.QQ, names)
+    Sg = S.gens()
+    t = Sg[n]
+    m = sum(sa.QQ(c) * t ** k for k, c in enumerate(K.polynomial().list()))
+
+    def lift(h):
+        # h over K as a polynomial over QQ in the variables and t
+        d = {}
+        for e, c in h._d.items():
+            for k, q in enumerate(c._c):
+                if q:
+                    key = tuple(e) + (k,)
+                    d[key] = d.get(key, _F(0)) + q
+        return S({k: v for k, v in d.items() if v})
+
+    rS = lift(rad)
+    a = K.gen()
+    tries = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5]
+    N = None
+    for k in tries:
+        shift = [k * (j + 1) if j in vs else 0 for j in range(n)]
+        G = rS(*([Sg[j] - shift[j] * t for j in range(n)] + [t]))
+        Nk = m.resultant(G, t)
+        Nt = T({e[:n]: c for e, c in Nk.dict().items()})
+        if not Nt.is_constant() and Nt.is_squarefree():
+            N = Nt
+            break
+    if N is None:
+        raise NotImplementedError("factorization over %s: no squarefree norm found" % K)
+    back = [gens[j] + shift[j] * a for j in range(n)]
+    irr = []
+    for h, _ in N.factor():
+        hk = R({e: K(c) for e, c in h.dict().items()})(*back)
+        q = rad.gcd(hk)
+        if not q.is_constant():
+            irr.append(q)
+    rest = f
+    items = []
+    key = R._key
+    for h in irr:
+        lead = max(h._d, key=key)
+        c = h._d[lead]
+        h = MPolynomial(R, {e: v / c for e, v in h._d.items()})
+        e = 0
+        while True:
+            qr = _exact_div_or_none(rest, h)
+            if qr is None:
+                break
+            rest, e = qr, e + 1
+        if e:
+            items.append((h, e))
+    if not rest.is_constant():
+        raise RuntimeError("factor: the factors over %s do not divide the polynomial" % K)
+    unit = next(iter(rest._d.values()))
+    # (Sage orders the coefficients of a multivariate polynomial over a
+    # number field by their representation, not numerically: the degree in
+    # the generator, then the coordinates from the top; fitted on 17
+    # factorizations over QQ(sqrt2), QQ(i), QQ(2^(1/3)) and QQ(zeta5))
+    def ekey(c):
+        co = list(c._c)
+        while co and co[-1] == 0:
+            co.pop()
+        return (len(co) - 1, list(reversed(co)))
+
+    def ecmp(c1, c2):
+        k1, k2 = ekey(c1), ekey(c2)
+        return (k1 > k2) - (k1 < k2)
+
+    def pcmp(s, u):
+        (p1, e1), (p2, e2) = s, u
+        if p1.degree() != p2.degree():
+            return -1 if p1.degree() < p2.degree() else 1
+        if e1 != e2:
+            return -1 if e1 < e2 else 1
+        t1 = sorted(p1._d.items(), key=lambda z: key(z[0]), reverse=True)
+        t2 = sorted(p2._d.items(), key=lambda z: key(z[0]), reverse=True)
+        for (m1, c1), (m2, c2) in zip(t1, t2):
+            if m1 != m2:
+                return 1 if key(m1) > key(m2) else -1
+            r = ecmp(c1, c2)
+            if r:
+                return r
+        return (len(t1) > len(t2)) - (len(t1) < len(t2))
+    items.sort(key=functools.cmp_to_key(pcmp))
+    return MPolyFactorization(items, R._dom._out(unit), R)
+
+
+def _exact_div_or_none(a, b):
+    """a / b when b divides a exactly, else None."""
+    q = a // b
+    return q if q * b == a else None
 
 
 def _cmp_key_rev(self):
