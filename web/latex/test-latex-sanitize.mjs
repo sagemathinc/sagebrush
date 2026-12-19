@@ -122,6 +122,8 @@ const inert = (html) => whyActive(html) === null;
     String.raw`\begin{tikzpicture}\node {<script>alert(1)</script>}; \node at (1,0) {$<img src=x onerror=alert(1)>$};\end{tikzpicture}`,
     String.raw`\begin{tikzpicture}\draw[red" onload="alert(1)] (0,0) -- (1,1);\end{tikzpicture}`,
     String.raw`\includegraphics{x" onerror="alert(1)}`, String.raw`\includegraphics{javascript:alert(1)}`,
+    String.raw`\begin{tcolorbox}[colframe={red;background:url(x)},width={2cm;position:fixed},title={<script>alert(1)</script>}]
+    \tcbox[halign={left;color:red},arc={4pt" onclick="x}]{safe}\end{tcolorbox}`,
     String.raw`\textcolor{red" onclick="alert(1)}{t}`, String.raw`\colorbox{red;background:url(javascript:alert(1))}{t}`,
     String.raw`$\href{javascript:alert(1)}{x}$`, String.raw`$\htmlClass{x" onclick="alert(1)}{y}$`, String.raw`$\url{javascript:alert(1)}$`,
     String.raw`\label{a" onclick="alert(1)}\ref{a" onclick="alert(1)}`, String.raw`\cite{k" onclick="alert(1)}`,

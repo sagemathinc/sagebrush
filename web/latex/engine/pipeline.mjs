@@ -41,7 +41,7 @@ export function declaresBeamer(text) {
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
-/** The same for the figures' code (engine/figures.mjs, TikZ's drawing): a result that needs it (needFigures). */
+/** The same for the figures' code (engine/tikz-figure.mjs, TikZ's drawing): a result that needs it (needFigures). */
 export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(r, "TikZ's pictures", "figures", load, again) : r);
 // (a document whose text has a tikzpicture: the figures' chunk fetched before its first render, as a declared beamer
 //  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render.  Not one
@@ -92,11 +92,12 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
- *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
- *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, pythontex, figures }, again) {
+ *  results pass (a result can make a box), then boxes (a title can contain a picture) and the figures' (TikZ).
+ *  Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
+export async function withChunks(r, { beamer, pythontex, boxes, figures }, again) {
   r = await withBeamer(r, beamer, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  if (r && r.needBoxes) r = await withChunk(r, "LaTeX boxes", "boxes", boxes, again);
   return r && r.needFigures ? withFigures(r, figures, again) : r;
 }
 
@@ -177,7 +178,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needBoxes: !!out.needBoxes, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

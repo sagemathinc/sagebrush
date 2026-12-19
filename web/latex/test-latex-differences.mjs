@@ -26,7 +26,7 @@ const rows = (text) => text.split("\n").filter((l) => l.startsWith("| ") && !/^\
 
 // ---- Supported: a snippet for every name (syntax and file names, not names, are in NOT_NAMES)
 const NOT_NAMES = new Set(["$…$", "\\[…\\]", "[n]", "<2->", ".sty", ".tex", "../", "@interact"]);
-const PRE = String.raw`\newtheorem{theorem}{Theorem}\newcounter{c}\newcommand{\mine}[1]{#1}\renewcommand{\mine}[1]{#1}\def\other{o}\newenvironment{env}{[}{]}\definecolor{dark}{rgb}{0,0,0}`;
+const PRE = String.raw`\usepackage{xcolor,framed,tcolorbox}\definecolor{shadecolor}{gray}{0.9}\newtcolorbox{answer}[1]{title=#1}\newtheorem{theorem}{Theorem}\newcounter{c}\newcommand{\mine}[1]{#1}\renewcommand{\mine}[1]{#1}\def\other{o}\newenvironment{env}{[}{]}\definecolor{dark}{rgb}{0,0,0}`;
 const S = {
   "\\newcommand": "\\mine{a}", "\\renewcommand": "\\mine{b}", "\\def": "\\other", "\\newenvironment": "\\begin{env}x\\end{env}",
   "\\input": "\\input{part}", "\\include": "\\include{part}",
@@ -48,6 +48,8 @@ const S = {
   "\\multicolumn": "", "\\hline": "", "\\cline": "", "\\toprule": "", "\\midrule": "", "\\bottomrule": "", "\\cmidrule": "",
   "\\url": "\\url{https://example.org}", "\\href": "\\href{https://example.org}{x}", "\\hyperref": "\\hyperref[l]{x}", "\\textcolor": "\\textcolor{red}{x}", "\\color": "{\\color{red}x}",
   "\\colorbox": "\\colorbox{yellow}{x}", "\\definecolor": "\\textcolor{dark}{x}",
+  framed: "\\begin{framed}x\\end{framed}", shaded: "\\begin{shaded}x\\end{shaded}", snugshade: "\\begin{snugshade}x\\end{snugshade}", leftbar: "\\begin{leftbar}x\\end{leftbar}",
+  tcolorbox: "\\begin{tcolorbox}[colback=yellow!10]x\\end{tcolorbox}", "\\tcbox": "\\tcbox{x}", "\\newtcolorbox": "\\begin{answer}{Title}x\\end{answer}",
   lstlisting: "\\begin{lstlisting}\nx\n\\end{lstlisting}", minted: "\\begin{minted}{python}\nx\n\\end{minted}", Verbatim: "\\begin{Verbatim}\nx\n\\end{Verbatim}",
   "\\lstinline": "\\lstinline|x|",
   "\\cite": "\\cite{k}", "\\citet": "\\citet{k}", "\\citep": "\\citep{k}", thebibliography: "\\begin{thebibliography}{9}\\bibitem{k} K.\\end{thebibliography}", "\\bibitem": "",
@@ -83,8 +85,8 @@ const U = {
   "\\autocite": "\\autocite{k}", "\\textcite": "\\textcite{k}", "\\parencite": "\\parencite{k}", "\\footcite": "\\footcite{k}", "\\citeauthor": "\\citeauthor{k}", "\\citeyear": "\\citeyear{k}",
   "\\selectlanguage": "\\selectlanguage{french}", "\\foreignlanguage": "\\foreignlanguage{french}{x}", otherlanguage: "\\begin{otherlanguage}{french}x\\end{otherlanguage}", "\\enquote": "\\enquote{x}",
   subfigure: "\\begin{subfigure}{3cm}x\\end{subfigure}", subequations: "\\begin{subequations}\\begin{equation}x\\end{equation}\\end{subequations}",
-  algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}", tcolorbox: "\\begin{tcolorbox}x\\end{tcolorbox}",
-  mdframed: "\\begin{mdframed}x\\end{mdframed}", framed: "\\begin{framed}x\\end{framed}", landscape: "\\begin{landscape}x\\end{landscape}",
+  algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}",
+  mdframed: "\\begin{mdframed}x\\end{mdframed}", landscape: "\\begin{landscape}x\\end{landscape}",
   tikzpicture: "\\begin{tikzpicture}\\pic {x};\\end{tikzpicture}",
 };
 const UNOT = new Set(["\\bibliography", ".bib", "\\cite", "\\usepackage"]);

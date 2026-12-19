@@ -26,7 +26,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/tikz-figure.mjs", "sagebrush-latex-figures.js"], ["engine/boxes.mjs", "sagebrush-latex-boxes.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -39,7 +39,7 @@ try {
   let n = 0;
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-boxes.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
     }
     const out = [];
@@ -54,6 +54,15 @@ try {
   const doc = (b, pre = "") => "\\documentclass{article}\n\\usepackage{tikz}\n" + pre + "\\begin{document}\n" + b + "\n\\end{document}\n";
   const B = "\\def\\B{\\begin}\\def\\E{\\end}\n";
   const pic = (body) => "\\B{tikzpicture}" + body + "\\E{tikzpicture}";
+
+  // A box made by a macro loads its own chunk without fetching the figures chunk.
+  {
+    const text = doc("\\B{framed}\\tcbox{Inside}\\E{framed}", B);
+    const rep = await ask({ text }, { fail: ["sagebrush-latex-figures.js"] });
+    check("bundled-boxes", rep.ok && !probs(rep).length && /class="framed".*width:fit-content.*Inside/.test(html(rep)), rep);
+    const failed = await ask({ text }, { fail: ["sagebrush-latex-boxes.js"] });
+    check("bundled-boxes-failed", probs(failed).some((p) => p.kind === "boxes") && html(failed).includes("Inside"), failed);
+  }
 
   // ---- TikZ's problems through the chunk's boundary
   {

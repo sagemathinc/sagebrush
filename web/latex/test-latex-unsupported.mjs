@@ -115,8 +115,8 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const pl = place(text, [{ kind: "nopkg", name: "fubar", at: text.indexOf("  {fubar}") }, { kind: "undefined", name: "sectoin", at: text.indexOf("\\verb") }, { kind: "undefined", name: "sectoin", at: 0, file: "/sec.tex" }]);
   check(JSON.stringify(pl.map((p) => [p.line, text.slice(p.from, p.to)])) === JSON.stringify([[2, "fubar"], [5, "\\sectoin"]]),
     "R1 7: \\usepackage and its name on two lines; the command, not its \\verb or commented text; an \\input file's problem not marked here", pl.map((p) => [p.line, text.slice(p.from, p.to)]));
-  const r10 = render(doc("\\usepackage{tcolorbox}\n", "\\begin{tcolorbox}Boxed content.\\end{tcolorbox}"));
-  check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (tcolorbox) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
+  const r10 = render(doc("\\usepackage{mdframed}\n", "\\begin{mdframed}Boxed content.\\end{mdframed}"));
+  check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (mdframed) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
 }
 
 // ---- the Codex review's final round (f2de21f0): each as pdfLaTeX has it
