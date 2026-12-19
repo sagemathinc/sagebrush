@@ -16,3 +16,5 @@ p(factor(TRUE, levels = "TRUE")); p(factor("TRUE", levels = TRUE)); p(factor(1/3
 p <- function(e) tryCatch(print(as.integer(e)), error = function(err) cat("ERR:", conditionMessage(err), "\n"))
 p(factor(c(1, 2, 3), levels = c(3, 1), exclude = 3)); p(factor(0:2, levels = 0:2, exclude = FALSE)); p(factor(c("a", "b"), levels = c("a", "b"), exclude = "a")); p(factor(c(1e5, 2), exclude = 100000L))
 p(factor(c(1L, 100000L), levels = c(1, 100000), exclude = 100000L)); print(levels(factor(0:2, levels = 0:2, exclude = FALSE)))
+p(factor(c(0, 1, 2), levels = 0:2, exclude = FALSE)); p(factor(c("0", "1", "2"), levels = 0:2, exclude = FALSE)); p(factor(c(1, 2), levels = c(1, 2), exclude = 1 + 1e-15))
+p(factor(0:2, exclude = FALSE)); p(factor(c(FALSE, TRUE), exclude = 0L)); p(factor(c(1L, 100000L), exclude = 100000)); p(factor(c(-3L, 5L), exclude = -3)); print(levels(factor(0:2, exclude = FALSE)))

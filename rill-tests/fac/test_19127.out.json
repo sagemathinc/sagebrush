@@ -22,7 +22,7 @@
    "id": "fac-19127-exclude",
    "status": 0,
    "stderr": "",
-   "stdout": "[1]  1 NA NA\n[1] NA  1  2\n[1] NA  1\n[1] 2 1\n[1]  1 NA\n[1] \"1\" \"2\"\n"
+   "stdout": "[1]  1 NA NA\n[1] NA  1  2\n[1] NA  1\n[1] 2 1\n[1]  1 NA\n[1] \"1\" \"2\"\n[1] NA  1  2\n[1] NA  1  2\n[1] 1 2\n[1] NA  1  2\n[1] NA  1\n[1]  1 NA\n[1] NA  1\n[1] \"1\" \"2\"\n"
   }
  ],
  "file": "rill-tests/fac/test_19127.R",

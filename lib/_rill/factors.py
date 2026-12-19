@@ -104,8 +104,9 @@ _NUMERIC = ("integer", "double", "logical")
 
 
 def _value_key(v):
-    """A number's or logical's key for matching by value: NaN matches NaN (R's match), -0 matches 0."""
-    return "NaN" if v != v else float(v)
+    """A number's or logical's key for matching by value, the value itself (Python's 1, 1.0 and True are one key, and
+    -0.0 is 0), but NaN, which matches NaN in R's match."""
+    return "NaN" if v != v else v
 
 
 def factor(sess, call, args, force_ordered=False):
@@ -140,6 +141,10 @@ def factor(sess, call, args, force_ordered=False):
     # (given numeric levels are new strings with a key and an index entry each; under a scipen that allows long
     # text the strings' allowance no longer leaves room for the key, so each pays one more allowance)
     index = [(nlev, "character"), (nlev, "integer")] if lv_src is lv0 and mem.long_text_possible(lv_src) else []
+    # (given numeric or logical levels with exclude =: the kept values' list beside the kept levels' (one pointer
+    # each); matching by value keys the index with the values themselves, as the text index would the strings)
+    if _arg(args, "exclude") is not MISSING and isinstance(lv0, RVector) and lv0.type in _NUMERIC and not is_factor(lv0):
+        index.append((nlev, "logical"))
     with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (nlev, "character"), *index,
                                                    extra_bytes=extra + text),
                          x.data if sorting else []) as skey:
@@ -161,18 +166,9 @@ def factor(sess, call, args, force_ordered=False):
         # factor(100000L, levels = 100000) is code 1 though the level's text is "1e+05", factor(1L, levels =
         # c(1 + 1e-15, 2)) is NA though both read "1", and FALSE is 0; doubles, strings and mixed kinds meet by
         # their text, factor(0.1 + 0.2, levels = 0.3) is code 1 and factor(100000, levels = 100000L) is NA)
-        by_value = x.type in ("integer", "logical") and not was_factor and (
-            lv is MISSING or (isinstance(lv, RVector) and lv.type in _NUMERIC and not is_factor(lv)))
-        keys = None
-        if by_value:
-            if lv is MISSING:
-                first = {}
-                for s, v in zip(values, x.data):
-                    if s is not None:
-                        first.setdefault(s, v)
-                keys = [_value_key(first[l]) for l in levels]
-            else:
-                keys = [_value_key(v) for v in lv.data]
+        x_whole = x.type in ("integer", "logical") and not was_factor
+        lv_numeric = isinstance(lv, RVector) and lv.type in _NUMERIC and not is_factor(lv)
+        values_of_levels = lv.data if lv_numeric else None
         ex = _arg(args, "exclude")
         if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (len(ex.data) == 1 and list(ex.data) == [None])):
             excluded = _strings(ex, "factor(exclude =)")
@@ -180,21 +176,38 @@ def factor(sess, call, args, force_ordered=False):
                 # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
                 # refused, never a level lost)
                 raise NotSupported("factor() whose exclude = keeps NA as a level")
-            if by_value and lv is not MISSING and isinstance(ex, RVector) and ex.type in _NUMERIC and not is_factor(ex):
-                # (given levels by value too: R 4.5.3, factor(0:2, levels = 0:2, exclude = FALSE) drops the level 0;
-                # the values' own levels keep the text, factor(c(1e5, 2), exclude = 100000L) keeps 1e+05)
+            ex_numeric = isinstance(ex, RVector) and ex.type in _NUMERIC and not is_factor(ex)
+            if ex_numeric and (lv_numeric or (lv is MISSING and x_whole)):
+                # (numeric or logical levels are excluded by value, whatever the values: R 4.5.3, factor(c(0, 1, 2),
+                # levels = 0:2, exclude = FALSE) and factor(0:2, exclude = FALSE) drop the level 0, factor(1:2,
+                # levels = 1:2, exclude = 1 + 1e-15) drops nothing; a double's own levels keep the text,
+                # factor(c(1e5, 2), exclude = 100000L) keeps 1e+05)
                 drop = {_value_key(v) for v in ex.data if v is not None}
-                kept = [k for k, key in enumerate(keys) if key not in drop]
+                if lv_numeric:
+                    kept_levels, kept_values = [], []
+                    for l, v in zip(levels, values_of_levels):
+                        if _value_key(v) not in drop:
+                            kept_levels.append(l)
+                            kept_values.append(v)
+                    levels, values_of_levels = kept_levels, kept_values
+                else:
+                    levels = [l for l in levels
+                              if _value_key(1 if l == "TRUE" else 0 if l == "FALSE" else int(l)) not in drop]
             else:
                 drop = set(s for s in excluded if s is not None)
-                kept = [k for k, l in enumerate(levels) if l not in drop]
-            levels = [levels[k] for k in kept]
-            if keys is not None:
-                keys = [keys[k] for k in kept]
+                if lv_numeric:
+                    kept_levels, kept_values = [], []
+                    for l, v in zip(levels, values_of_levels):
+                        if l not in drop:
+                            kept_levels.append(l)
+                            kept_values.append(v)
+                    levels, values_of_levels = kept_levels, kept_values
+                else:
+                    levels = [l for l in levels if l not in drop]
         if len(set(levels)) != len(levels):
             raise NotSupported("factor() with duplicated levels")
-        if by_value:
-            at = {key: k + 1 for k, key in enumerate(keys)}
+        if x_whole and lv_numeric:
+            at = {_value_key(v): k + 1 for k, v in enumerate(values_of_levels)}
             codes = [None if v is None else at.get(_value_key(v)) for v in x.data]
         else:
             where = {l: k + 1 for k, l in enumerate(levels)}
