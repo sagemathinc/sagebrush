@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { runAlone } from "./rill-corpus-run";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -4437,6 +4438,26 @@ test("#3840: sagebrush --figures DIR keeps an R program's figures as SVG files, 
   }
 });
 
+// The corpus's process-of-its-own check (test/rill-corpus-run.ts runAlone) runs `--rill -c` with
+// SAGEBRUSH_RILL_FIGURES=off: the figures aren't shown, as run_cases' sessions show none, so a plotting case's output is
+// R's alone, the same on both paths; without it the same program shows its figure (the test above)
+test("SAGEBRUSH_RILL_FIGURES=off: `--rill -c` prints R's output only, as the corpus's fresh session does", () => {
+  const src = 'r <- curve(x + 1, 0, 1, n = 3); print(r$y); plot(1:3); cat("done\\n")';
+  const alone = runAlone(src);
+  assert.deepEqual(alone, { stdout: "[1] 1.0 1.5 2.0\ndone\n", stderr: "", status: 0 });
+  const py = `import json, _rill\nprint(json.dumps(_rill.run_cases([["c", ${JSON.stringify(src)}]])))\n`;
+  const session = JSON.parse(spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: 120000 }).stdout)[0];
+  assert.deepEqual({ stdout: session.stdout, stderr: session.stderr, status: session.status }, alone);
+  // (any other value, or none, keeps the command line's figures)
+  for (const env of [{ ...process.env, SAGEBRUSH_RILL_FIGURES: "on" }, { ...process.env, SAGEBRUSH_RILL_FIGURES: undefined }]) {
+    const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { encoding: "utf8", timeout: 120000, env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^\[1\] 1\.0 1\.5 2\.0\nPlot: line through 3 points;[^]*\nSaved \S+figure-1\.svg \(Plot: line through 3 points/);
+    // (the last page is shown when the program ends, after its output)
+    assert.match(r.stdout, /\ndone\nPlot: 3 points;[^\n]*\nSaved \S+figure-2\.svg \(Plot: 3 points[^\n]*\n$/);
+  }
+});
+
 // A5: what a figure draws that Rscript's output doesn't show: R's colours (col2rgb's values, not CSS's), titles and
 // labels as written ("$x$" isn't math), a symbol's size from cex, and type "b"'s segments stopping short of the points
 test("A5: figures use R's colours, literal text, cex and type b's gaps", () => {
@@ -4565,7 +4586,7 @@ def svg(code):
     s = _rill.Session(sys.stdout.write, sys.stderr.write)
     assert _rill._run(s, code, sys.stderr.write) == 0, code
     items[code] = len(s.graphics_page.items)
-    return re.sub(r"sbclip\\d+", "sbclip", graphics._Figure(s.graphics_page).svg)
+    return re.sub(r"sbclip\\d+", "sbclip", graphics._Figure([s.graphics_page]).svg)
 overlay = "plot(1:3); points(2, 2, col = 0); lines(1:3, col = 0.0); abline(h = 2, v = 2, a = 0, b = 1, col = 0)"
 pairs = [("plot(1:3, col = 0)", 'plot(1:3, type = "n")'), ('plot(1:3, col = 0L, type = "b")', 'plot(1:3, type = "n")'),
          (overlay, "plot(1:3)")]
