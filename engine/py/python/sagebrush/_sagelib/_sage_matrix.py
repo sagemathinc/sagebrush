@@ -4895,6 +4895,20 @@ def block_matrix(*args, **kwds):
         [---+---]
         [1 0|0 1]
         [0 1|1 0]
+
+    A Python float joins blocks over one floating-point field when that
+    field's entry comes first; other mixtures are refused rather than built in
+    a field that would round them (Sage builds them in its common parent)::
+
+        sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
+        sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R]]:  # sagebrush only
+        ....:     try:
+        ....:         m = block_matrix([g], subdivide=False); print(m.base_ring())
+        ....:     except TypeError:
+        ....:         print("refused")
+        refused
+        refused
+        refused
     """
     sa = _sa()
     args = list(args)
@@ -5054,12 +5068,18 @@ def block_matrix(*args, **kwds):
     _shape(sum(heights), total)
     parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
     fields = [P for P in parents if _field_base(P)]
-    # (a Python float or complex beside floating-point blocks only (RR, RDF, CC, CDF) takes the
-    # first block's field, as before #19187: Sage's common parent there is that field)
-    floats_only = any(isinstance(P, _FloatParent) for P in parents) and all(
-        getattr(P, "is_exact", lambda: True)() is False for P in fields)
-    if base is None and fields and floats_only:
-        base = fields[0]
+    # (a Python float or complex beside blocks or scalars over one floating-point field P (RR, RDF,
+    # CC, CDF, RealField(10), ...), with only integers and rationals besides, P's entry first: Sage's
+    # common parent is P, as before #19187.  Anything else, other fields, a symbolic entry, the
+    # float first, a complex beside a real P, takes the search below, which refuses it)
+    floats = [P for P in parents if isinstance(P, _FloatParent)]
+    others = [P for P in parents if not isinstance(P, _FloatParent) and P is not _sa().ZZ and P is not _sa().QQ]
+    one_float_field = bool(floats) and bool(others) and all(P == others[0] for P in others) and (
+        getattr(others[0], "is_exact", lambda: True)() is False
+        and next(P for P in parents if P is not _sa().ZZ and P is not _sa().QQ) == others[0]
+        and (str(others[0]).startswith("Complex") or all(str(P) == "Real Double Field" for P in floats)))
+    if base is None and one_float_field:
+        base = others[0]
     elif base is None and fields:
         # (blocks or scalars over a finite or number field: the entries' common parent, found
         # left to right as Sage's coercion finds it; none: TypeError naming the parent found
