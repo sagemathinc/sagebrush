@@ -292,7 +292,10 @@ def _csqrt(x, y):
     """C's complex square root as R 4.5.3 gives it (2006 values agreed to the last bit): on the imaginary axis both
     parts are sqrt(|y| / 2), else Python's cmath.sqrt, which follows C's Annex G at the infinities and NaNs."""
     if x == 0 and y == y and not math.isinf(y):
-        r = math.sqrt(abs(y) / 2)
+        # (|y| / 2 taken at 2^108 times its size, where halving is exact even for a subnormal y, and the root brought
+        # back by 2^54, exactly: the same bits as sqrt(|y| / 2) wherever that is exact, R 4.5.3's sqrt(5e-324i) is
+        # 1.571728e-162+1.571728e-162i, not 0)
+        r = math.ldexp(math.sqrt(math.ldexp(abs(y), 108) / 2), -54)
         return r, math.copysign(r, y)
     z = cmath.sqrt(complex(x, y))
     return z.real, z.imag
@@ -340,7 +343,9 @@ def _mod_arg(name):
     is >= 0 (-0 too) and pi for a negative one (R 4.5.3)."""
     def f(sess, call, args):
         v = _number(args[0][1], call, name)
-        with mem.reserve(len(v.data), "double"):
+        # (a number's values are first copied as doubles, _doubles: held with the result)
+        copy = [] if v.type in ("complex", "double") else [(len(v.data), "double")]
+        with mem.reserve(len(v.data), "double", *copy):
             if v.type == "complex":
                 data = []
                 for z in v.data:

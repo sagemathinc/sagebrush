@@ -716,9 +716,9 @@
    "r_sha256": "12e4064a988b9cd04262fd1d3d512b651190538a82e8d6132d13376af17d8030"
   },
   "rill-tests/math/test_7.R": {
-   "cases": 11,
-   "out_sha256": "667ec4d464b53c3595759d75141264e67b0d4519d9832991fb2db93d2a8a10b2",
-   "r_sha256": "034090c7e454d50969464e448ae75264c9a831d0d5a3b58fb77670f40c68c4b7"
+   "cases": 13,
+   "out_sha256": "9cc334b89773f08e550bc29ed386e40eb30a1acd358f95400922ab5cfba7fbd0",
+   "r_sha256": "2108b35eca3bd9ee6e44e9310e7381129c4bd7e405708ecfa45a500b21582617"
   },
   "rill-tests/mem/test_1.R": {
    "cases": 10,

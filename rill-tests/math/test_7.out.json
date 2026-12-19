@@ -65,6 +65,18 @@
    "status": 0,
    "stderr": "",
    "stdout": " cplx [1:2] -1.5-2.25i 0+0.001i\n cplx 123456+1i\n Named cplx [1:2] 1+2i 0+3i\n - attr(*, \"names\")= chr [1:2] \"a\" \"b\"\nList of 2\n $ a: int [1:3] 1 2 3\n $ z: cplx [1:2] 0+1i 2+0i\n cplx [1:3] 1.5+2i NaN+1i Inf-1i\n cplx 0.333+0.667i\n"
+  },
+  {
+   "id": "cplx-sqrt-subnormal-axis",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.571728e-162+1.571728e-162i\n[1] 7.071068e-156-7.071068e-156i\n"
+  },
+  {
+   "id": "cplx-str-imaginary-magnitudes",
+   "status": 0,
+   "stderr": "",
+   "stdout": " cplx [1:3] -6+8.90e+04i -6511-2.11i 0+6.01e-01i\n cplx [1:2] 1-1e-03i 2+3e+02i\n"
   }
  ],
  "file": "rill-tests/math/test_7.R",

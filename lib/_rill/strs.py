@@ -15,6 +15,8 @@ it (rill-tests/str/).  The layout was observed from the oracle, and these counts
 A list or data frame is walked with an explicit stack: nesting can be as deep as the evaluator allows (§8.4).
 """
 
+import math
+
 from . import fmt, mem
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, RList, RVector
@@ -69,20 +71,22 @@ def _numbers(vals, scipen):
 
 def _complexes(vals, scipen):
     """Complex numbers as str writes them (R 4.5.3): their real parts written together as _numbers writes numbers,
-    and their imaginary parts likewise, each value the two joined with its imaginary part's sign and "i"
+    and their imaginary parts' magnitudes likewise, each value the two joined with its imaginary part's sign and "i"
     ("1.23e-03+1i 1.00e+02+0.5i 0.00+3i"); NA for one with a missing part, as R prints it."""
     from .values import cplx_parts
     parts = [cplx_parts(z) for z in vals]
     present = [(a, b) for a, b in parts if a is not None and b is not None]
     re = iter(_numbers([a for a, _ in present], scipen))
-    im = iter(_numbers([b for _, b in present], scipen))
+    # (the imaginary parts written by their magnitudes, each sign apart: R 4.5.3 chooses fixed or scientific notation
+    # for them unsigned, str(c(-6+89031.2749i, -6511-2.1144i)) writing 8.90e+04i and 2.11e+00i)
+    im = iter(_numbers([abs(b) for _, b in present], scipen))
     out = []
     for a, b in parts:
         if a is None or b is None:
             out.append("NA")
             continue
         r, i = next(re), next(im)
-        out.append(r + ("" if i.startswith("-") else "+") + i + "i")
+        out.append(r + ("-" if b < 0 or (b == 0 and math.copysign(1, b) < 0) else "+") + i + "i")
     return out
 
 

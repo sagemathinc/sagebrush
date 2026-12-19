@@ -21,3 +21,7 @@ str(1+2i); str(c(1+2i, NA, 3.5-1i)); str(complex(0)); str(c(a = 1i)); str(seq(1,
 str(c(1.23456+2.5i, 3i)); str(pi + 1i); str(c(1+1i, 2+2i, 3+3i, 4+4i)); str(c(1e10+1i, 2i)); str(c(0.001234+1i, 100+0.5i, 3i, 4, 5))
 #-- cplx-str-more
 str(c(-1.5-2.25i, 1e-3i)); str(123456+1i); str(c(a = 1+2i, b = 3i)); str(list(a = 1:3, z = c(1i, 2))); str(c(1.5+2i, NaN+1i, Inf-1i)); str(complex(real = 1/3, imaginary = 2/3))
+#-- cplx-sqrt-subnormal-axis
+sqrt(5e-324i); sqrt(complex(real = 0, imaginary = -1e-310))
+#-- cplx-str-imaginary-magnitudes
+str(c(-6+89031.2749i, -6511-2.1144i, 0+0.6011i)); str(c(1-0.001i, 2+300i))
