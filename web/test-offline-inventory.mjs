@@ -20,6 +20,11 @@ ok(LAZY.includes("sagebrush-plotly.js") && !SHELL.includes("sagebrush-plotly.js"
 ok(["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm"].every((f) => LAZY.includes(f) && !SHELL.includes(f) && DIGESTS[f]?.size > 0), "the PDF preview's chunk and worker are lazy, never installed as shell, and verified by their digests");
 const invText = readFileSync(join(here, "dist", "offline-inventory.json"), "utf8"), inv = JSON.parse(invText);
 
+const jit = LAZY.filter(f => /^lib\/mod-jit\.pre\.[0-9a-f]{16}\.json$/.test(f));
+const broker = JSON.parse(readFileSync(join(here, "dist", "runner-fetch.json"), "utf8"));
+ok(jit.length === 1 && !SHELL.includes(jit[0]) && DIGESTS[jit[0]]?.size > 0 && broker.files.includes(jit[0]),
+  "one lazy JIT chunk in the offline and runner lists, outside the shell");
+
 // K3: the built inventory partitions LAZY exactly, and names no path or hash
 const CHUNK = /^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\.[0-9a-f]{16}\.json$/;
 const owner = (p) => {
