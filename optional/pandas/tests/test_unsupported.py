@@ -565,6 +565,56 @@ case("interval.timestamp-ends", lambda: pd.Interval(pd.Timestamp("2020-01-01"), 
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
+# a DatetimeIndex's target of strings with one in a format Sagebrush doesn't read yet (#15967): pandas reads them all
+# as times (1, 1 below); a string with a word no time holds ("junk1", _pd_series._NEVER) is none
+# (test_dict_series_labels' "item1"), so only these refuse rather than match nothing
+_on_time = pd.Series([1], index=[pd.Timestamp("2024-01-01")])
+case("align.str-target-month-name", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan 1 2024"]))
+case("align.str-target-year-month", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01"]))
+# (and with a word of pandas' parser, the Codex HOLD at 070a4889: a quarter, am/pm, an hour word, a word alone)
+case("align.str-target-quarter", lambda: pd.Series(_on_time, index=["2024-01-01", "2024Q1"]))
+case("align.str-target-am-pm", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 12 a.m."]))
+case("align.str-target-hour-word", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 1hour"]))
+case("align.str-target-word-alone", lambda: pd.Series(_on_time, index=["2024-01-01", "today"]))
+case("align.str-target-now", lambda: pd.Series(_on_time, index=["2024-01-01", "now"]))
+case("align.str-target-month-alone", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan"]))
+case("align.str-target-month-year", lambda: pd.Series(_on_time, index=["January 2024"]))
+case("align.str-target-weekday", lambda: pd.Series(_on_time, index=["2024-01-01", "Monday"]))
+# (a date-like string, digits on both sides of a date or time separator, that the parser fails on refuses whatever
+# its words, #15967 Codex round 3: pandas reads day-first dates with a time, which Sagebrush doesn't yet)
+_day_first = pd.Series([7, 8], index=pd.DatetimeIndex(["2024-01-13 12:00", "2024-01-14 00:00"]))
+case("align.str-target-day-first-time", lambda: pd.Series(_day_first, index=["13/01/2024 12:00", "14/01/2024"]))
+case("align.str-target-day-first-dict",
+     lambda: pd.Series(dict(zip(_day_first.index, [7, 8])), index=["13/01/2024 12:00", "2024-01-14"]))
+case("align.str-target-day-first-frame",
+     lambda: pd.DataFrame({"x": _day_first}, index=["14/01/2024", "13/01/2024 12:00"], dtype=float))
+case("align.str-target-date-like-word", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 junk"]))
+case("align.str-target-date-like-word-dict",
+     lambda: pd.Series({pd.Timestamp("2024-01-01"): 1}, index=["2024-01-01 12:00 EST", "2024-01-01"]))
+
+
+def _hold_strings():
+    # (the HOLD's 53 strings, each beside a date string: those Sagebrush doesn't refuse, with what it gives; pandas
+    # reads each as a time, so none may be listed)
+    q = ["2024Q1", "2024q1", "2024-Q1", "2024-q1", "1Q2024", "1q2024", "1Q24", "1q24", "24Q1", "24q1", "1Q-2024",
+         "1q-24", "2024Q2", "2024Q3", "2024Q4"]
+    alone = ["12a", "12p", "12a.m.", "3 p.m.", "12:00P", "1:15 p", "1:30:00 a.m.", "1hour", "1minute", "1second"]
+    day = ["2024-01-01 " + x for x in ["1 a", "1 P", "1a.m.", "1p.m.", "1:30 a.m.", "1:30 p.m.", "12 a.m.", "12 p.m.",
+                                       "1a", "1p", "1A", "1P", "12a", "12p", "1 p.m.", "1 a.m.",
+                                       "1 hour 2 minutes 3 seconds", "1 hour", "1 HOURS", "1hour", "1hours", "1Hour",
+                                       "1hOuRs", "1minute", "1minutes", "1second", "1seconds", "1 hours"]]
+    given = []
+    for st in q + alone + day:
+        for ctor in [lambda t: pd.Series(_on_time, index=t), lambda t: pd.Series({pd.Timestamp("2024-01-01"): 1}, index=t),
+                     lambda t: pd.DataFrame({"x": _on_time}, index=t, dtype=float)["x"]]:
+            try:
+                given.append((st, ctor(["2024-01-01", st]).tolist()))
+            except NotImplementedError:
+                pass
+    return (len(q + alone + day), given)
+
+
+case("align.str-target-parser-words-refused", _hold_strings)
 
 
 # (a Series set through .loc across the columns of a frame derived from another: pandas' answer depends on its
