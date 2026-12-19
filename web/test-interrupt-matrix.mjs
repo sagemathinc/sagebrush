@@ -432,7 +432,7 @@ async function runHost(host) {
     let { outcome: own, why: rowWhy } = leakRowOutcome(cells, leak, c);
     // (a session cut at the run's deadline leaves its cells unresolved: the row is INVALID-budget, unless it already failed)
     if (overBudget() && sessions.some((x) => x.end === "budget") && own !== "FAIL") {
-      // (a malformed cell is named too, so the relabel doesn't hide the harness's evidence loss: magma N3)
+      // (a malformed cell is named too, so the relabel doesn't hide the harness's evidence loss: the Magma agent's N3)
       const bad = cells.filter((x) => x.malformed).length;
       own = "INVALID"; rowWhy = "run budget spent: a session was cut at the deadline" + (bad ? `; malformed evidence in ${bad} cell(s)` : "");
     }
