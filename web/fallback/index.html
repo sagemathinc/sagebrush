@@ -1306,6 +1306,28 @@ def vectorize(signature=None, **kwargs):
     }
   }
 
+  // The worker's Resource Timing buffer fills in long sessions. An observer
+  // still gets new requests. Keep only this run's failed XHRs, without clearing
+  // the user's timings. A synchronous worker may not yield to the callback
+  // before we ask, so drain pending records at lookup too.
+  const R_WATCH_REQUESTS = `base::tryCatch(webr::eval_js("
+    {
+      self.sagebrushRequests?.observer.disconnect();
+      const failed = new Map();
+      const record = entries => {
+        for (const e of entries)
+          if (e.initiatorType === 'xmlhttprequest' && e.responseStatus === 0)
+            failed.set(e.name, performance.timeOrigin + e.startTime);
+      };
+      const observer = new PerformanceObserver(list => record(list.getEntries()));
+      observer.observe({ type: 'resource' });
+      self.sagebrushRequests = { observer, last(url) {
+        record(observer.takeRecords());
+        return failed.get(url);
+      } };
+    }
+    true"), error = function(e) NULL)`;
+
   // Never trace R entry points. A connection may never be opened, and only R knows
   // when to force arguments, warn, call a callback or signal a particular error.
   // Explain an uncaught webR 0.6.1 failure only in the console, after captureR.
@@ -1321,9 +1343,12 @@ def vectorize(signature=None, **kwargs):
       const url = new URL(match[1]);
       if (url.username || url.password || rOrigins.has(url.origin)) return text;
       // Resource Timing belongs to the worker. Pass the script as data to R and
-      // quote the URL as a JS string. A missing or full timing buffer is fine.
-      const script = `String(performance.getEntriesByName(${JSON.stringify(url.href)}, "resource").some(e =>
-        e.initiatorType === "xmlhttprequest" && e.responseStatus === 0 && performance.timeOrigin + e.startTime >= ${since}))`;
+      // quote the URL as a JS string. Keep the buffer lookup for browsers
+      // without PerformanceObserver.
+      const href = JSON.stringify(url.href);
+      const script = `String(performance.getEntriesByName(${href}, "resource").some(e =>
+        e.initiatorType === "xmlhttprequest" && e.responseStatus === 0 && performance.timeOrigin + e.startTime >= ${since})
+        || self.sagebrushRequests?.last(${href}) >= ${since})`;
       const observed = await R.evalRString(`base::local({
         if (identical(class(condition), c("simpleError", "error", "condition"))) webr::eval_js(script) else "false"
       }, envir = base::list2env(base::list(condition = condition, script = script), parent = base::baseenv()))`,
@@ -1488,6 +1513,7 @@ def vectorize(signature=None, **kwargs):
         unlink("/project", recursive = TRUE, force = TRUE)
         if (!dir.create("/project")) stop("Cannot prepare the notebook folder")
         setwd("/project")
+        ${R_WATCH_REQUESTS}
       }, envir = base::new.env(parent = base::baseenv()))`),
       mkdir: (p) => R.FS.mkdir(p),
       write: (p, b) => R.FS.writeFile(p, b),
@@ -1567,7 +1593,11 @@ def vectorize(signature=None, **kwargs):
           const s = performance.now();
           current = msg.id;
           let end = { error: true };
-          try { end = await withFiles(msg.snapshot, rFiles, () => run(msg.id, msg.code, msg.seed)); }
+          try {
+            // With a notebook folder the reset above already starts the observer.
+            if (!msg.snapshot) await R.evalRVoid(R_WATCH_REQUESTS);
+            end = await withFiles(msg.snapshot, rFiles, () => run(msg.id, msg.code, msg.seed));
+          }
           catch (e) { port.postMessage({ t: "out", id: msg.id, text: `${e?.message ?? e}\n`, err: true }); }
           finally { current = null; }
           port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false, changes: end.changes });
