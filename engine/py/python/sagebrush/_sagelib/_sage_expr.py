@@ -9154,10 +9154,11 @@ def latex_extra_preamble():
 
 class MathJaxExpr:
     """The HTML of a MathJax display, as MathJax()(x) returns it: it shows
-    as that HTML (sage.misc.html.MathJaxExpr)."""
+    as that HTML, and + joins two of them (or one and a string) into one
+    (sage.misc.html.MathJaxExpr)."""
 
     def __init__(self, y):
-        self._y = y
+        self._y = str(y)
 
     def __repr__(self):
         return self._y
@@ -9165,23 +9166,63 @@ class MathJaxExpr:
     def __str__(self):
         return self._y
 
+    def __add__(self, other):
+        return MathJaxExpr(self._y + str(other))
+
+    def __radd__(self, other):
+        return MathJaxExpr(str(other) + self._y)
+
 
 def _verb(s):
     """A string as MathJax shows it: \\verb pieces, one per run of spaces
-    or of other characters (trailing spaces dropped), each between two of the
-    first of | " ' that it doesn't contain."""
+    or of other characters (trailing spaces dropped), all between two of the
+    first of | " ' ` # that the whole string doesn't contain."""
     import re
-    parts = []
-    for run in re.findall(r" +|[^ ]+", s.rstrip()):
-        d = next((c for c in "|\"'" if c not in run), "|")
-        parts.append("\\verb%s%s%s" % (d, run, d))
-    return "".join(parts)
+    d = next((c for c in "|\"'`#" if c not in s), "!")
+    return "".join("\\verb%s%s%s" % (d, run, d) for run in re.findall(r" +|[^ ]+", s.rstrip()))
+
+
+def _mathjax_body(x):
+    """x as MathJax's LaTeX: a plain string (no _latex_) as \\verb pieces,
+    anything else its latex()."""
+    if isinstance(x, str) and not isinstance(x, _LatexExpr) and not hasattr(x, "_latex_"):
+        return _verb(x)
+    return str(latex(x))
+
+
+def _mathjax_macros(body):
+    """The macro definitions MathJax puts before body: each of Sage's standard
+    macros that body or the extra macros use (and those they use in turn), in
+    their order, then \\Bold if anything uses it, then the extra macros.  A
+    macro counts as used when its name occurs in the text, as Sage tests it."""
+    import re
+    user = latex._macros
+    names = [re.match(r"\\newcommand\{(\\[A-Za-z]+)\}", m).group(1) for m in _LATEX_MACROS]
+    used = [False] * len(names)
+    text = body + user
+    changed = True
+    while changed:
+        changed = False
+        for i, n in enumerate(names):
+            if not used[i] and n in text:
+                used[i] = changed = True
+                text += _LATEX_MACROS[i]
+    pre = "".join(m for m, u in zip(_LATEX_MACROS, used) if u)
+    if "\\Bold" in text:
+        pre += _bold_macro()
+    return pre + user
+
+
+_MATHJAX_MODES = {"display": "<html>\\[%s\\]</html>", "inline": "<html>\\(%s\\)</html>",
+                  "display_left": "<html>\\(\\displaystyle %s\\)</html>", "plain": "%s"}
 
 
 class MathJax:
     """MathJax()(x): x's LaTeX as HTML for MathJax, \\[...\\] in <html>,
-    after the \\Bold macro (when the LaTeX uses it) and the extra macros
-    (sage.misc.html.MathJax).
+    after the macros it uses (Sage's standard macros, \\Bold) and the extra
+    macros, with < written &lt; (sage.misc.html.MathJax).  eval(x, mode=...)
+    also gives inline (\\(...\\)), display_left and plain (the LaTeX alone);
+    combine_all=True writes a tuple's entries side by side.
 
     EXAMPLES::
 
@@ -9191,15 +9232,24 @@ class MathJax:
         <html>\\[\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\Bold{Q}\\]</html>
         sage: mj('a string')
         <html>\\[\\verb|a|\\verb| |\\verb|string|\\]</html>
+        sage: mj.eval(Zmod(6), mode='inline')
+        <html>\\(\\newcommand{\\ZZ}{\\Bold{Z}}\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\ZZ/6\\ZZ\\)</html>
     """
 
     def __call__(self, x, combine_all=False):
         return self.eval(x, combine_all=combine_all)
 
-    def eval(self, x, globals=None, locals=None, combine_all=False):
-        body = _verb(x) if isinstance(x, str) and not isinstance(x, _LatexExpr) else str(latex(x))
-        pre = (_bold_macro() if "\\Bold" in body else "") + latex._macros
-        return MathJaxExpr("<html>\\[%s%s\\]</html>" % (pre, body))
+    def eval(self, x, globals=None, locals=None, mode="display", combine_all=False):
+        if mode not in _MATHJAX_MODES:
+            raise ValueError("mode must be either 'display', 'inline', 'display_left' or 'plain'")
+        if combine_all and type(x) is tuple:
+            body = " ".join(_mathjax_body(t) for t in x)
+        else:
+            body = _mathjax_body(x)
+        text = (_mathjax_macros(body) + body).replace("<", "&lt;")
+        if mode == "plain":
+            return text
+        return MathJaxExpr(_MATHJAX_MODES[mode] % text)
 
 
 class _LatexExample:
@@ -9231,8 +9281,9 @@ class LatexExamples:
         \\xymatrix{
     """
 
-    def diagram(self):
-        return _LatexExample("diagram", (
+    class diagram(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "diagram", (
             "An example of LaTeX for a commutative diagram, drawn with the xy-pic package.\n"
             "\n"
             "Viewing it fails until xy-pic is in the preamble: run\n"
@@ -9243,8 +9294,9 @@ class LatexExamples:
             "C \\ar[r]_{k} & D\n"
             "}")
 
-    def graph(self):
-        return _LatexExample("graph", (
+    class graph(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "graph", (
             "An example of LaTeX for a graph, drawn with the tkz-graph package.\n"
             "\n"
             "Viewing it fails until tkz-graph is in the preamble: it needs a recent pgf\n"
@@ -9261,8 +9313,9 @@ class LatexExamples:
             "  \\Edge(R)(P)\n"
             "\\end{tikzpicture}")
 
-    def pstricks(self):
-        return _LatexExample("pstricks", (
+    class pstricks(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "pstricks", (
             "An example of LaTeX drawn with the pstricks package (a pendulum and the\n"
             "forces on its mass).\n"
             "\n"
@@ -9276,8 +9329,9 @@ class LatexExamples:
             "  \\psline{->}(1,-2.5)(1,-3)\n"
             "\\end{pspicture}")
 
-    def knot(self):
-        return _LatexExample("knot", (
+    class knot(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "knot", (
             "An example of LaTeX for a knot, drawn with the xy-pic package.\n"
             "\n"
             "Viewing it fails until xy-pic's knot features are in the preamble: run\n"
