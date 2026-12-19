@@ -174,7 +174,7 @@ export const LATEX_LAZY_CAPS = {
   // (21,318 / 8,852: Dec 17 2026, #5837 (the source's marks, diags.ts) merged with master after #10220 and #10779:
   //  21,254 / 8,788 measured on the shipped build, + 64)
   // (22,566 / 9,316: Dec 17 2026, the source marks' styles and their drawing (diags.ts sourceMarks) here too, out of the
-  //  page module, to keep the LaTeX group within the +8% line (@sagebrush's ruling): +1,248 / +460 measured over the
+  //  page module, to keep the LaTeX group within the +8% line (the coordinator's ruling): +1,248 / +460 measured over the
   //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
   // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
   TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22566, gzip: 9306 },
