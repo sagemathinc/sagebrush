@@ -1,5 +1,5 @@
 //! The class enumeration and its lattice searches are cancellable (the
-//! Stop button, @sagebrush-daybreak's HARD-2CF-1): with an interrupt
+//! Stop button, the hardening review agent's HARD-2CF-1): with an interrupt
 //! requested, ClassSet::new unwinds with sagebrush_interrupt::Interrupted.
 //! This file has a single test, because the flag is global to the process.
 
