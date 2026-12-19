@@ -1670,6 +1670,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "binfn":
+            from .binfn import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -2475,6 +2477,19 @@ def is_function(sess, call, args):
 
 FORMALS["is.function"] = Primitive("x")
 BUILTINS["is.function"] = is_function
+# (plan80 family 2: pmin, pmax, tabulate, findInterval, .bincode, nextn and the bitw functions, binfn.py)
+for _f in ("pmin", "pmax", "tabulate", "findInterval", ".bincode", "nextn", "bitwNot", "bitwAnd", "bitwOr", "bitwXor"):
+    BUILTINS[_f] = _lazy("binfn", _f)
+FORMALS["pmin"] = Closure(DOTS, "na.rm")
+FORMALS["pmax"] = Closure(DOTS, "na.rm")
+FORMALS["tabulate"] = Closure("bin", "nbins", required=("bin",))
+FORMALS["findInterval"] = Closure("x", "vec", "rightmost.closed", "all.inside", "left.open", "checkSorted", "checkNA",
+                                  required=("x", "vec"))
+FORMALS[".bincode"] = Closure("x", "breaks", "right", "include.lowest", required=("x", "breaks"))
+FORMALS["nextn"] = Closure("n", "factors", required=("n",))
+FORMALS["bitwNot"] = Closure("a", required=("a",))
+for _f in ("bitwAnd", "bitwOr", "bitwXor"):
+    FORMALS[_f] = Closure("a", "b", required=("a", "b"))
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
