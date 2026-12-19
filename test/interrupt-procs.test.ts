@@ -86,7 +86,7 @@ test("a process orphaned before the kill is still killed, from the pids remember
   assert.deepEqual(r.left, []);
 });
 
-// grader's race made certain: a fake that waits 1 s before its trap.  ready() returns only once
+// the test review's race made certain: a fake that waits 1 s before its trap.  ready() returns only once
 // the shell it names ignores HUP, and that shell, orphaned, is still killed.  (The old ready(),
 // two entries in the tree, returned during the wait: this test fails on it every time.)
 test("a fake slow to arm is waited for, and its armed shell, orphaned, is still killed", { skip: !hasScript && "no script(1)" }, () => {
@@ -185,7 +185,7 @@ test("a target read with another start time than it was selected with is a sampl
   assert.deepEqual(r.none, { exiting: true, why: "no target process" });
 });
 
-// daybreak2's r3 review: only a genuine disappearance is "no target"; a table or a command line that couldn't be read,
+// the hardening review's r3 review: only a genuine disappearance is "no target"; a table or a command line that couldn't be read,
 // or a selected target without a decimal start time, is a sample error, so the row's leak check is INVALID even when
 // it is the final sample; a whole table with no launcher stays exiting, droppable only as the final sample
 test("the prompt sample fails closed: an unreadable table or command line, or a bad start, is a sample error (INVALID); no launcher is exiting", () => {
