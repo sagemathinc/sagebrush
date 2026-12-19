@@ -4,14 +4,13 @@
 // Fetched by the worker when a render meets one of their commands (render.mjs TABLE_CMDS: needTables) or the text loads
 // one of their packages (pipeline.mjs declaresTables), installed by the host (render.mjs installTables), and the
 // document rendered again; the CLI and the tests install it at once. Nothing here depends on the document's class.
-let Flow = null;
 
 // (longtable's part markers: the rows before each one are that part)
 const LT_ENDS = new Set(["endfirsthead", "endhead", "endfoot", "endlastfoot"]);
 
 /** Called once by render.mjs installTables. */
 export function install(proto, CMDS, deps) {
-  ({ Flow } = deps);
+  const { cssDim } = deps;
   // (\multirow[vpos]{rows}[bigstruts]{width}[vmove]{text}: its text, in the cell where it is written; the cells below
   //  it stay as the document leaves them (empty), as TeX's output has them)
   CMDS.multirow = function (nodes, i, ctx, flow) {
@@ -23,31 +22,43 @@ export function install(proto, CMDS, deps) {
   };
   // (booktabs' \addlinespace[length]: a little space between rows, nothing to read)
   CMDS.addlinespace = function (nodes, i) { return this.opt(nodes, i)[1]; };
-  // (lines stacked in one cell: \shortstack[pos]{a\\b}, makecell's \makecell[pos]{a\\b} (and \makecell*) and \thead{...},
-  //  each line on its own, at \\ (its * and [space] read) or \tabularnewline; \shortstack's [pos] its alignment,
-  //  makecell's the cell's (c by default))
-  const stack = (al0) => function (nodes, i, ctx, flow) {
-    let i0 = i; { let q = i + 1; while (q < nodes.length && this.isSp(nodes[q])) q++; if (nodes[q] && nodes[q].t === "x" && this.str([nodes[q]]) === "*") i0 = q; }
-    const [o, j0] = this.opt(nodes, i0), [a, j] = this.arg(nodes, j0);
-    const pos = o ? this.str(o) : "", al = /l/.test(pos) ? "left" : /r/.test(pos) ? "right" : al0;
-    const lines = [[]];
-    for (let k = 0; k < a.length; k++) {
-      const nm = this.csName(a[k]);
-      if (nm === "\\" || nm === "tabularnewline") {
-        let q = k + 1; while (q < a.length && this.isSp(a[q])) q++;
-        if (nm === "\\" && a[q] && a[q].t === "x" && this.str([a[q]]) === "*") k = q;
-        const [, k2] = this.opt(a, k); k = k2; lines.push([]);
-      } else lines[lines.length - 1].push(a[k]);
-    }
+  // A short stack takes its baseline from the last line. makecell and thead
+  // keep their own centered box and normal line height.
+  const stack = (short) => function (nodes, i, ctx, flow) {
+    if (!short) [, i] = this.star(nodes, i);
+    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
+    const pos = o ? this.str(o).trim() : "";
+    const al = short ? (/^[lr]$/.test(pos) ? pos : "c") : /l/.test(pos) ? "l" : /r/.test(pos) ? "r" : "c";
     const ic = this.innerCtx(ctx);
-    flow.html('<span style="display:inline-block;vertical-align:middle;text-align:' + al + '">' + lines.map((l) => this.inline(l, ic)).join("<br>") + "</span>", ctx.st);
+    let h = short ? '<span class="mkbox al-' + al + '" style="line-height:1">'
+      : '<span class="al-' + al + '" style="display:inline-block;vertical-align:middle">';
+    for (let start = 0, k = 0; k <= a.length; k++) {
+      const nm = this.csName(a[k]);
+      if (k < a.length && nm !== "\\" && nm !== "tabularnewline") continue;
+      const line = this.inline(a.slice(start, k), ic);
+      if (nm === "\\") {
+        let q = k + 1; while (this.isSp(a[q])) q++;
+        if (this.isChar(a[q], 42)) k = q;
+      }
+      const [space, end] = this.opt(a, k);
+      const gap = space && cssDim(this.str(space).replace(/^\s*\+\s*/, ""));
+      if (space && !gap) this.unknownLength(space, gap);
+      h += '<span style="display:block' + (gap ? ";margin-bottom:" + gap : "") + '">' + line + "</span>";
+      k = end;
+      start = k + 1;
+    }
+    flow.html(h + "</span>", ctx.st);
     return j;
   };
-  CMDS.shortstack = stack("center");
-  CMDS.makecell = stack("center");
-  CMDS.thead = stack("center");
+  CMDS.shortstack = stack(true);
+  CMDS.makecell = CMDS.thead = stack(false);
 
   Object.assign(proto, {
+    // Include grouped stacks, multicolumn contents and the row's @ material.
+    tableRowStyle(r) {
+      const hasStack = (n) => n.t === "g" ? n.kids.some(hasStack) : this.csName(n) === "shortstack";
+      return r.cells.some((cell) => cell.some(hasStack)) ? "vertical-align:baseline;" : "";
+    },
     // (render.mjs tabular(), where it cuts rows: a longtable's part marker, read; false for anything else)
     // The rows before \endfirsthead are the first page's head, before \endhead the head of the pages after, before
     // \endfoot the foot of every page but the last, before \endlastfoot the last page's. Every part is kept and drawn
