@@ -188,7 +188,13 @@ export const LATEX_LAZY_CAPS = {
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
   //  50,991 / 19,423: Dec 18, the Codex review's fixes (a TikzError known by its mark across the bundles): 50,927 /
   //  19,359 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 50991, gzip: 19423 },
+  //  51,032 / 19,406: Dec 18, \par skipped in a picture (50,968 / 19,342 as CI's web-artifacts measures it + 64)
+  //  51,514 / 19,602: Dec 18, use as bounding box (51,450 / 19,538 as CI's web-artifacts measures it + 64)
+  //  51,920 / 19,764: Dec 18, \par where a path reads its next operation, a blank line lexed as \par, an unbraced
+  //  \foreach body's \par named (#18035; 51,856 / 19,700 measured + 64)
+  //  52,139 / 19,876: Dec 18, legacy arrow tips never widen the box, the default tip read as the path is drawn
+  //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 52139, gzip: 19876 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

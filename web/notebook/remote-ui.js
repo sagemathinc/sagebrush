@@ -370,7 +370,7 @@ export function pairedStarter({ WebSocket, helloMs, min } = {}) {
         tunnel = await pairTunnel({ port, jwk: client.jwk, jkt: client.jkt, WebSocket, timeoutMs: helloMs, ...(min !== undefined ? { min } : {}), ...how, onClose: (w) => { tunnel = null; if (!closed) onLost(w); } });
         pending = null; // (a code pairs once)
       } catch (e) {
-        // (a code that may have reached the runner is never sent again (astra's RETRY-2): only one whose hello was
+        // (a code that may have reached the runner is never sent again (the correctness review's RETRY-2): only one whose hello was
         // never handed to a socket (nothing listening, blocked, or no answer before it opened) is kept for Retry)
         if (e?.sent !== false) pending = null;
         r.hint = e?.kind === "unreachable" ? PAIRED.blocked : e?.kind === "old" ? PAIRED.upgrade : e?.kind === "config" ? PAIRED.config : null;
