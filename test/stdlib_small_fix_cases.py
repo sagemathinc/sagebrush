@@ -1,4 +1,4 @@
-# Astra's CORR-978-1..3 and the operator fast paths they led to, against
+# the correctness review's CORR-978-1..3 and the operator fast paths they led to, against
 # CPython: mappingproxy delegates | and comparisons to its mapping;
 # translate/maketrans take int and str subclasses; UserString.maketrans is
 # static; a set or dict subclass's own operators are used; |= on a
@@ -100,7 +100,7 @@ except ValueError as e:
     print(e)
 
 # A table's lookups stay observable when a key has a Python __eq__: no cache
-# then (astra's translate_keys probe, CORR-8E6-1; '😀😀😀' is left out:
+# then (the correctness review's translate_keys probe, CORR-8E6-1; '😀😀😀' is left out:
 # text[0] of it is UTF-16's until str positions count code points)
 class TKey:
     def __init__(self, code):

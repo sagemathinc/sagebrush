@@ -142,10 +142,12 @@ def absolute(path, cwd=None):
     normalized when it has no ".." component (lexically dropping "dir/.." is wrong when dir is a symlink)."""
     if not os.path.isabs(path):
         path = os.path.join(cwd or os.getcwd(), path)
-    if ".." in path.split(os.sep):
+    parts = path.split(os.sep)
+    if ".." in parts or parts[-1] in ("", "."):
+        # (".." after a symlink, or a trailing "/" or "/.", must reach the kernel as written: "file/" and "file/."
+        # fail there, and lexical normalization would hide that)
         return path
-    # (a trailing slash is kept: "file/" must still fail as the kernel fails it)
-    return os.path.normpath(path) + (os.sep if path.endswith(os.sep) else "")
+    return os.path.normpath(path)
 
 
 def resolve_args(args, cwd=None):
@@ -194,7 +196,13 @@ def load(name):
     return d if "results" in d else {"runtime": None, "results": d}
 
 
-def collect(cmd, out_name, runtime, jobs, timeout, row_timeout, fresh, order=1, chunk=CHUNK):
+def collect(cmd, out_name, runtime, jobs, timeout, row_timeout, fresh, order=1, chunk=CHUNK, *,
+            _credential_check=True):
+    """Run every case not yet in out_name. Cases are code from public issue text: this refuses to start on a machine
+    with credentials (refuse_credentials). Only the pipeline's own tests, whose cases are fixed, pass
+    _credential_check=False."""
+    if _credential_check:
+        refuse_credentials()
     cases = json.load(open(os.path.join(CACHE, "cases.json")))
     stored = load(out_name)
     if fresh or stored["runtime"] != runtime:
@@ -451,8 +459,7 @@ def refuse_credentials():
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 else ""
     fresh = "--fresh" in sys.argv
-    if what in ("sage", "sagebrush"):
-        refuse_credentials()
+    # (collect refuses a machine with credentials before any case runs)
     if what == "sage":
         rt = runtime_id("sage")
         jobs = int(os.environ.get("SAGE_ISSUES_JOBS", "2"))
