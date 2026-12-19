@@ -709,7 +709,7 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
     if (!u) uses.set(fp, (u = { kinds: new Set(), names: new Set(), all: false, members: [], classes: [] }));
     return u;
   };
-  // the runtime name of a property (the correctness review C2b): an identifier, a quoted or numeric name,
+  // the runtime name of a property (astra2 C2b): an identifier, a quoted or numeric name,
   // or a computed one the checker resolves to a literal or a well-known symbol
   // ("[Symbol.iterator]"); undefined if it can't be named
   const keyOfExpr = (e, depth = 0) => {
@@ -754,7 +754,7 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
   const obligations = [];
   const oblBySite = new Map();
   const oblOcc = new Map();
-  // ---- installs (the correctness review R1, R2: one semantic rule).  Every way a value becomes a property
+  // ---- installs (astra2 R1, R2: one semantic rule).  Every way a value becomes a property
   // registers that property: assignment (= ??= ||= &&=), a destructuring or for-of target, a
   // class field, an object-literal property or shorthand, a method or accessor, an export,
   // Object.defineProperty / defineProperties / create, Reflect.defineProperty / set,
@@ -763,7 +763,7 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
   // anything else, which may be callable (an obligation, fail closed).
   const PRIM = ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.EnumLike | ts.TypeFlags.ESSymbolLike |
     ts.TypeFlags.Null | ts.TypeFlags.Undefined;
-  // a type no function can have, a closed set (the correctness review X1, X2, V1): primitives that hold a value
+  // a type no function can have, a closed set (astra2 X1, X2, V1): primitives that hold a value
   // (string, number, bigint, boolean, symbol, undefined, null, their literal and enum types),
   // unions of these, and a type parameter constrained to one.  Every object-capable type (arrays
   // and tuples, structural and class-instance types, intersections) may be a function:
@@ -1293,12 +1293,12 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
           curKey = null;
         }
       }
-      // implicit invocations (section 5; the correctness review C2): an operation that runs a member no call
+      // implicit invocations (section 5; astra2 C2): an operation that runs a member no call
       // site names, when an operand isn't primitive, is an edge to every scanned member of
       // that protocol: coercion (valueOf, toString, [Symbol.toPrimitive]), iteration
       // ([Symbol.iterator], [Symbol.asyncIterator], next, return, throw), awaiting (then) and
       // JSON (toJSON); and a property read or write by name (or by a key it can't name) is
-      // an edge to the scanned accessors of that name (or to every accessor) (the correctness review C1)
+      // an edge to the scanned accessors of that name (or to every accessor) (astra2 C1)
       implicitUses(n, encNode);
       // the reference graph: every reference to a scanned declaration, called or as a
       // value; a type position runs no code, and is no edge
@@ -1349,7 +1349,7 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
     if (u.all) for (const t of allAccessors) d.irefs.add(t);
     for (const nm of u.names) for (const t of [...(accessorsByName.get(nm) ?? []), ...unknownAccessors]) d.irefs.add(t);
     // an unknown key on a class receiver: every class whose instance it can be, and whose
-    // accessors it inherits: the ancestors, the class, its descendants (the correctness review C1b)
+    // accessors it inherits: the ancestors, the class, its descendants (astra2 C1b)
     for (const cfp of u.classes) for (const c of [...ancestors(cfp), cfp, ...descendants(cfp)]) for (const t of accessorsOf(c)) d.irefs.add(t);
     for (const [cfp, nm] of u.members) for (const c of descendants(cfp)) for (const pre of ["get ", "set "]) {
       const t = classes.get(c)?.methods.get(pre + nm);
