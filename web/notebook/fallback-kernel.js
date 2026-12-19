@@ -12,6 +12,8 @@
 // kernel (one per notebook's interpreter: notebooks never share a runtime's variables), everything else to
 // Sagebrush's own, unchanged.
 
+import { wheels } from "../fallback/wheels.js";
+
 export const FALLBACK_MODES = Object.freeze({
   cpython: Object.freeze({ runtime: "pyodide", base: "python", label: "Python (CPython)" }),
   gnur: Object.freeze({ runtime: "webr", base: "r", label: "R (GNU R)" }),
@@ -47,6 +49,43 @@ export const frameConnect = (src) => (runtime, opened) => {
   document.body.append(iframe);
   return { port: ch.port1, close() { ch.port1.close(); iframe.remove(); } };
 };
+
+// Only the notebook can ask for consent. A cell has no access to the page's storage,
+// and the opaque frame's CSP still permits only the pinned runtime directories.
+async function packageRequest(f, d) {
+  const reply = { op: "package", request: d.request };
+  try {
+    if (d.action === "finish") { f.install = null; return; }
+    if (d.action === "pip") {
+      f.install = null;
+      if (!confirm("Allow this Python install? Packages and dependencies can run unreviewed code, read notebook data and send data to PyPI. Only allow an install you trust.\n\n" + d.args))
+        throw new Error("Free-form installs are disabled. Run the cell again and confirm the Python install to enable it for this run.");
+      f.install = d.id;
+    } else {
+      let url, pin, headers;
+      if (d.action === "download" && f.install === d.id) {
+        url = new URL(d.url);
+        if (!(url.origin === "https://pypi.org" && /^\/(pypi|simple)\//.test(url.pathname) ||
+              url.origin === "https://files.pythonhosted.org" && /^\/packages\/.*\.whl$/.test(url.pathname)))
+          throw new Error("Only PyPI wheels are supported");
+        if (/^\/simple\//.test(url.pathname)) headers = { Accept: "application/vnd.pypi.simple.v1+json" };
+      } else if (d.action === "numba") url = "/fallback/numba.json";
+      else if (Object.hasOwn(wheels, d.action)) {
+        const wheel = wheels[d.action];
+        url = "/fallback/" + wheel.file;
+        pin = wheel.sha256;
+      } else throw new Error("Unknown package request");
+      const response = await fetch(url, { headers, credentials: "omit", redirect: "error" });
+      if (!response.ok) throw new Error(`Package download failed (HTTP ${response.status})`);
+      const bytes = await response.arrayBuffer();
+      if (pin && new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex() !== pin)
+        throw new Error(`The ${d.action} wheel failed its SHA-256 check`);
+      reply.type = response.headers.get("content-type");
+      reply.bytes = bytes;
+    }
+  } catch (e) { reply.error = String(e.message ?? e); }
+  f.port.postMessage(reply, reply.bytes ? [reply.bytes] : []);
+}
 
 export class FallbackKernel {
   /** src: the frame page's URL (web/fallback/index.html, built to /fallback/); connect: how a runtime's page is reached
@@ -107,6 +146,16 @@ export class FallbackKernel {
       if (this.frames.get(runtime) === f && f.runs.size) { this.drop(runtime, f.stopMessage ?? "Stopped: the runtime restarted"); this.emit("restart"); }
       return;
     }
+    // (webR after a WebAssembly trap, which R can't go on from: the run says why, the runtime restarts as Stop's does,
+    //  and the runs queued behind it are stopped, never run on that session)
+    if (d.t === "fatal") {
+      if (this.frames.get(runtime) !== f) return;
+      const why = String(d.text ?? "unknown error");
+      if (sink) { f.runs.delete(d.id); sink.stopped(`R (webR) stopped with an error: ${why}. The R session was restarted; run the cells again.\n`); }
+      this.drop(runtime, "Stopped: the runtime restarted after an error in an earlier cell");
+      this.emit("restart");
+      return;
+    }
     if (d.t === "ready") { f.ready = true; this.emit("loading", null); this.emit("status", `${runtime} ready (${d.ms} ms)`); this.emit("ready", runtime, d.ms); return; }
     if (d.t === "failed") {
       if (f.failed) return;
@@ -117,6 +166,8 @@ export class FallbackKernel {
       return;
     }
     if (!sink || sink.queued || sink.saving) return;
+    if (runtime === "pyodide" && d.t === "package") { void packageRequest(f, d); return; }
+    if (d.t === "done" && f.install === d.id) f.install = null;
     if (d.t === "done" && sink.finish) {
       sink.saving = true;
       void sink.finish(d);

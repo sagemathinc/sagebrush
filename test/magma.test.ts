@@ -3196,6 +3196,19 @@ test("every row file under test/magma/ is loaded, and every Magma test name is u
   assert.deepEqual(lines.filter((l: string) => !/magma\.test\.js \(/.test(l)), [], "a test not selected by any shard runs here");
 });
 
+test("MaximalOrder of a polynomial and ClassNumber of an integer, which Magma has, are refused in words; other number-field intrinsics of them are Magma's Bad argument types", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"],
+    { input: "P<x> := PolynomialRing(Integers());\nMaximalOrder(x^2 + 5);\nClassNumber(5);\nSignature(x^2 + 5);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout;
+  assert.match(out, /Runtime error in 'MaximalOrder': MaximalOrder of a polynomial is not supported\s+yet/);
+  assert.match(out, /Runtime error in 'ClassNumber': ClassNumber of an integer is not supported\s+yet/);
+  assert.match(out, /Runtime error in 'Signature': Bad argument types\nArgument types given: RngUPolElt\[RngInt\]/);
+  assert.match(out, /AFTER\n$/);
+});
+
 test("ext< F | ... : Param > is parsed, its parameter refused in words (Magma Handbook worked examples)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
@@ -3267,6 +3280,62 @@ test("#2961: a collection with no valid universe is Magma's User error; LCM with
   ];
   const src = "R<x> := PolynomialRing(GF(7)); Q<q> := PolynomialRing(Rationals()); Z<z> := PolynomialRing(Integers());\n" +
     [...errs, ...vals].map((c) => `${c[0]}\n"--";`).join("\n") + '\n"end";\n';
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const parts = out.split(/\n--\n/);
+  assert.equal(parts.length, errs.length + vals.length + 1, out);
+  errs.forEach(([stmt, said], i) => assert.ok(parts[i].replace(/\s+/g, " ").includes(said), `${stmt}\n${parts[i]}`));
+  vals.forEach(([stmt, v], i) => assert.equal(parts[errs.length + i].trim(), v, `${stmt}\n${parts[errs.length + i]}`));
+  assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
+  assert.match(out, /\nend\n$/);
+});
+
+test("#17046: sequences of sequences: their elements need a common universe, integer ones are rational beside rational ones, a range takes an integer sequence", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // [statement, what it prints]: inner elements of no common universe, one level down or more (as the
+  // sequence literal's own elements)
+  const errs = [
+    ["#[[true], [1]];", "User error: Could not find a valid universe for the sequence"],
+    ['#[[1], ["a"]];', "User error: Could not find a valid universe for the sequence"],
+    ["[[[true]], [[1]]];", "User error: Could not find a valid universe for the sequence"],
+    ["V := [[1..2]]; Append(~V, [1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["Y := [[1, 2], [3]]; Y[1][1] := 1/2;", "Runtime error in :=: Sequence mutation failed"],
+    // (Codex round 1 on #18765: an empty first child, a declared or an emptied integer sequence, an append
+    // after an empty first element, the elements made bounded as one collection is)
+    ["#[[[], [true]], [[1]]];", "User error: Could not find a valid universe for the sequence"],
+    ["#[[Integers() | 1], [true]];", "User error: Could not find a valid universe for the sequence"],
+    ["A := [1]; Remove(~A, 1); #[A, [true]];", "User error: Could not find a valid universe for the sequence"],
+    ["S := [[], [1], [1/2]]; Append(~S, [true]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["A := [[1..10000] : i in [1..200]]; #[A, [[1/2]]];", "a sequence of more than"],
+    // (Codex round 2: a row of no universe yet beside a nested float row, refused in Magma's words)
+    ["S := [[], [[1/2]]]; Append(~S, [[1.5]]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+  ];
+  // [statement, its value]
+  const vals = [
+    ["S := [[1], [1/2]]; S[1][1] := 1/3; S;", "[\n    [ 1/3 ],\n    [ 1/2 ]\n]"],
+    ["S := [[[1]], [[1/2]]]; S[1][1][1] := 1/3; S[1];", "[\n    [ 1/3 ]\n]"],
+    ["S := [[1..2], [1/2]]; S[1][1] := 1/5; S[1];", "[ 1/5, 2 ]"],
+    ["A := [1]; S := [A, [1/2]]; S[1][1] := 1/3; A;", "[ 1 ]"],
+    ["A := [1]; S := [A, [1/2]]; Universe(A), Universe(S[1]);", "Integer Ring\nRational Field"],
+    ["S := [[[1]], [[1/2]]]; S[1][1] := [3]; Universe(S[1][1]); S[1][1] := [1/3]; S[1];", "Rational Field\n[\n    [ 1/3 ]\n]"],
+    ["A := Sort([2, 1]); Universe([A, [1/2]][1]), Universe([Divisors(6), [1/2]][1]), Universe([Setseq({1, 2}), [1/2]][1]);", "Rational Field\nRational Field\nRational Field"],
+    ["A := [1]; Remove(~A, 1); Universe([A, [1/2]][1]);", "Rational Field"],
+    ["S := [[], [1], [1/2]]; Append(~S, [3]); Universe(S[4]);", "Rational Field"],
+    ["#[[1..10^20]];", "1"],
+    ["A := [[1] : i in [1..2000]]; #[A : j in [1..4000]];", "4000"],
+    // (Codex round 2: rows joined by cat, an integer one among them, made rational in a literal as written ones;
+    // shared empty rows read once)
+    ["A := [[1]] cat [[1/2]]; B := [A, [[2]]]; Universe(B[1][1]), Universe(B[1][2]), Universe(B[2][1]); B[1][1][1] := 1/3; B[1][1];", "Rational Field\nRational Field\nRational Field\n[ 1/3 ]"],
+    ["A := [[] : i in [1..2000]]; #[A : j in [1..4000]];", "4000"],
+    // (Codex narrow on 1e466bdc: rows of reals whose first element is an integer are no integer rows)
+    ["A := [[0, 1.5]] cat [[1/2, 2]]; #[A, A];", "2"],
+    ["#[[0, 1.5], [1/2]];", "2"],
+    ["S := [[1..2]]; Append(~S, [3, 4]); #S;", "2"],
+    ["S := [[1..2]]; Append(~S, [3, 4]); S[2];", "[ 3, 4 ]"],
+    ["#[[], [1/2], [1]];", "3"],
+    ["[[GF(5)!1], [GF(5)!2]];", "[\n    [ 1 ],\n    [ 2 ]\n]"],
+  ];
+  const src = [...errs, ...vals].map((c) => `${c[0]}\n"--";`).join("\n") + '\n"end";\n';
   const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
   const parts = out.split(/\n--\n/);
   assert.equal(parts.length, errs.length + vals.length + 1, out);

@@ -18,6 +18,7 @@ export const LATEX_LAZY = {
   FIGURES: "dist/sagebrush-latex-figures.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
+  NAMES: "dist/sagebrush-latex-names.js",
   RUN: "dist/sagebrush-latex-run.js",
   INTERACT: "dist/sagebrush-latex-interact.js",
   VIEW: "dist/sagebrush-latex-view.js",
@@ -168,7 +169,15 @@ export const LATEX_LAZY_CAPS = {
   //  + 64)
   // (18,682 / 7,776: Dec 16 2026, the TeX Live class names check merged with master after #5907 and #5734: 18,618 / 7,712
   //  measured on the shipped build, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18682, gzip: 7776 },
+  // (20,871 / 8,719: Dec 14 2026, the source's marks (diags.ts's place, decorate and markers) here, out of the page
+  //  module, fetched when a check has a mark (#15468): 20,807 / 8,655 measured, + 64)
+  // (21,318 / 8,852: Dec 17 2026, #5837 (the source's marks, diags.ts) merged with master after #10220 and #10779:
+  //  21,254 / 8,788 measured on the shipped build, + 64)
+  // (22,566 / 9,316: Dec 17 2026, the source marks' styles and their drawing (diags.ts sourceMarks) here too, out of the
+  //  page module, to keep the LaTeX group within the +8% line (the coordinator's ruling): +1,248 / +460 measured over the
+  //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
+  // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22566, gzip: 9306 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
@@ -188,7 +197,15 @@ export const LATEX_LAZY_CAPS = {
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
   //  50,991 / 19,423: Dec 18, the Codex review's fixes (a TikzError known by its mark across the bundles): 50,927 /
   //  19,359 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 50991, gzip: 19423 },
+  //  51,032 / 19,406: Dec 18, \par skipped in a picture (50,968 / 19,342 as CI's web-artifacts measures it + 64)
+  //  51,514 / 19,602: Dec 18, use as bounding box (51,450 / 19,538 as CI's web-artifacts measures it + 64)
+  //  51,920 / 19,764: Dec 18, \par where a path reads its next operation, a blank line lexed as \par, an unbraced
+  //  \foreach body's \par named (#18035; 51,856 / 19,700 measured + 64)
+  //  52,139 / 19,876: Dec 18, legacy arrow tips never widen the box, the default tip read as the path is drawn
+  //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
+  //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
+  //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
@@ -215,6 +232,10 @@ export const LATEX_LAZY_CAPS = {
   // (14,158 / 5,765: Dec 15 2026, 14,094 / 5,701 measured on the shipped build of #5734 merged with master after #5733
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
   BIB: { label: "the LaTeX .bib chunk", raw: 14158, gzip: 5765 },
+  // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
+  //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
+  //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
+  NAMES: { label: "the LaTeX names chunk", raw: 96791, gzip: 36027 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master

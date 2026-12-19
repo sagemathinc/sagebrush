@@ -168,7 +168,7 @@ def _field(base):
 # the VMs had, and its test admitted a matrix the VMs refused).  The admitted
 # matrix, the operands of the operation that made it and that operation's
 # working copies then fit together: a 512 x 512 matrix over AA ran V8 out
-# of memory in a 96 MiB heap instead of being refused (daybreak2's
+# of memory in a 96 MiB heap instead of being refused (the hardening review's
 # HARD-F4E-1).
 _HEAP_SHARE = 4
 
@@ -459,7 +459,7 @@ def _admitted_rows(base, rows, ncols=None, loose=False, structural=True):
     # (the rows as read and the matrix converted from them live together:
     # factor 2.  The readers above take up to limit rows before counting
     # their entries, so 83887 rows of 512 floats were read for a budget of
-    # 83886 entries and ran V8 out of memory: daybreak2's HARD-5B6-1.  Here
+    # 83886 entries and ran V8 out of memory: the hardening review's HARD-5B6-1.  Here
     # each row is counted as it is read, an empty row as one entry.)
     cap = _heap_limit() // _HEAP_SHARE // (2 * _entry_cost(base))
     from _sage_matrix import _bounded_list
@@ -480,7 +480,7 @@ def _admitted_rows(base, rows, ncols=None, loose=False, structural=True):
                 r = _bounded_list(r, cap - used, total=cap)
             except ValueError as e:
                 # (the row itself is past the budget: refused at once, the
-                # row, a generator perhaps, not touched again: astra's
+                # row, a generator perhaps, not touched again: the correctness review's
                 # CORR-03D-1)
                 if str(e).startswith("more than %d " % cap):
                     raise refuse()
@@ -513,7 +513,7 @@ def _admit(B, o):
     added 1, the float truncated) nor an element of another field (GF(5)
     in GF(7)), astra's CORR-BD3-1.  Other bases convert as before."""
     # (None first: isinstance(None, Fraction) below raised, so A == None was
-    # a TypeError: astra's CORR-8F9-2)
+    # a TypeError: the correctness review's CORR-8F9-2)
     if o is None or isinstance(o, (list, tuple, str, dict)) or getattr(o, "_is_ffmatrix", False) or isinstance(o, FFVector):
         return None
     if not _strict_base(B):
@@ -1850,7 +1850,26 @@ class FFMatrix:
         TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix'
     """
 
-    __slots__ = ("_base", "_rows", "_ncols", "_subdiv", "_immutable")
+    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr")
+
+    # (the entries: rows of elements in _rows_, or, for a matrix over a
+    # prime field the engine takes built from plain ints or returned by the
+    # engine, one array('Q') in _w (row-major, each in [0, p)) with _rows_
+    # None until the rows are first read; then the rows are made once and
+    # _w is dropped, so the two forms never coexist. The words are never
+    # written after the matrix is made: setting an entry reads the rows
+    # first, as before)
+    @property
+    def _rows(self):
+        r = self._rows_
+        if r is None:
+            r = _materialize(self)
+        return r
+
+    @_rows.setter
+    def _rows(self, v):
+        self._rows_ = v
+        self._w = None
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly, within the heap budget, and check the shape and
@@ -1891,6 +1910,13 @@ class FFMatrix:
         """
         return self._base
 
+    def __getstate__(self):
+        # (a packed matrix pickles as its rows, as any other: the state never
+        # holds the words)
+        if self._rows_ is None:
+            self._rows
+        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k != "_nr" and hasattr(self, k)}
+
     def nrows(self):
         """The number of rows.
 
@@ -1899,7 +1925,9 @@ class FFMatrix:
             sage: matrix(GF(7), 2, 3).nrows(), matrix(GF(7), 2, 3).ncols()
             (2, 3)
         """
-        return len(self._rows)
+        if self._rows_ is None:
+            return self._nr
+        return len(self._rows_)
 
     def ncols(self):
         """The number of columns.
@@ -1961,6 +1989,14 @@ class FFMatrix:
         return _sage_expr._latex_matrix(self._rows, self._ncols)
 
     def __getitem__(self, ij):
+        # (one entry of a packed matrix, by a pair of plain ints in range:
+        # read from the words, which are never written)
+        w = self._w
+        if w is not None and type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
+            r, c = self._nr, self._ncols
+            i, j = ij
+            if -r <= i < r and -c <= j < c:
+                return _ff._elt(self._base, w[(i % r) * c + j % c])
         from _sage_matrix import _read_key
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
@@ -2409,6 +2445,9 @@ class FFMatrix:
             [0 1 1]
             [0 0 0]
         """
+        res = _echelon_packed(self, True) if _packed_words(self) is not None else None
+        if res is not None:
+            return _packed(self._base, self._nr, self._ncols, res[0])
         m, piv, d = _echelon(self._rows, self._base, self._ncols)
         return FFMatrix(self._base, m, self._ncols)
 
@@ -2422,6 +2461,9 @@ class FFMatrix:
             sage: matrix(GF(2), [[1, 1, 0], [0, 1, 1], [1, 0, 1]]).pivots()
             (0, 1)
         """
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return tuple(res[1])
         return tuple(_echelon(self._rows, self._base, self._ncols, want_rows=False)[1])
 
     def rank(self):
@@ -2435,6 +2477,9 @@ class FFMatrix:
         D = _rdf_loaded()
         if D is not None and (self._base is D.RDF or self._base is D.CDF):
             return D._rank(self)
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return _sa().Integer(len(res[1]))
         # (RR, CC and RealField(p) of any precision: the pivots of Sage's
         # elimination, a residue counted, as Sage's; numpy's tolerance gave
         # RealField(53, rnd='RNDU')'s [[7, 7], [7, 7]] rank 1 for Sage's 2)
@@ -2581,6 +2626,9 @@ class FFMatrix:
             return d
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
             return _ff._elt(self._base, _det_mod(self._rows, self._base._n))
+        res = _echelon_packed(self, False) if _packed_words(self) is not None else None
+        if res is not None:
+            return res[2] if len(res[1]) == self._nr else self._base.zero()
         m, piv, d = _echelon(self._rows, self._base, self._ncols, want_rows=False)
         return d if len(piv) == self.nrows() else self._base.zero()
 
@@ -3463,6 +3511,116 @@ def _hessenberg(a, base):
 
 # ------------------------------------------------------------------ spaces
 
+# (pyjs runs one thread: no lock, and no threading module fetched for one; elsewhere _thread's own lock,
+# a builtin module, so the GF(p) matrix path loads nothing more)
+if _sys.implementation.name == "pyjs":
+    _MATERIALIZE_LOCK = None
+else:
+    import _thread
+    _MATERIALIZE_LOCK = _thread.allocate_lock()
+
+
+def _packed(base, nrows, ncols, w):
+    """An nrows x ncols FFMatrix over base held as the words w (an
+    array('Q'), row-major, each in [0, p)), never written afterwards."""
+    M = FFMatrix.__new__(FFMatrix)
+    M._base = base
+    M._ncols = ncols
+    M._subdiv = None
+    M._nr = nrows
+    M._rows_ = None
+    M._w = w
+    return M
+
+
+def _materialize(M):
+    """M's rows of elements from its words, made once and kept (the words
+    dropped in the same step); under a lock where threads exist, rechecked
+    inside it, so two readers make them once and no row a caller already
+    holds is replaced."""
+    lock = _MATERIALIZE_LOCK
+    if lock is not None:
+        lock.acquire()
+    try:
+        r = M._rows_
+        if r is None:
+            w, c, base, elt = M._w, M._ncols, M._base, _ff._elt
+            # (the rows' elements checked against the one-matrix budget
+            # first, as a matrix built with them is: the words were
+            # admitted at their own 8 bytes an entry)
+            _admit_size(base, M._nr, c)
+            r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            M._rows_ = r
+            M._w = None
+        return r
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def _packed_words(M):
+    """M's words when M is packed (an array('Q'), not to be stored
+    elsewhere), else None."""
+    return getattr(M, "_w", None)
+
+
+def _echelon_packed(M, want_rows):
+    """(the reduced echelon form's words or None, pivots, determinant
+    factor) of a packed matrix through the binary nmod_echelon, or None
+    when the route doesn't take it (the caller's rows path)."""
+    w = M._w
+    if w is None:
+        return None
+    base, r, c = M._base, M._nr, M._ncols
+    if r < 1 or c < 1:
+        return None
+    B = _ech_bin(base, r, c)
+    if B is None:
+        return None
+    out = B._ech_packed_out_cost(r, c) if want_rows else 0
+    p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: B._ech_packed_out_cost(n, n)) if want_rows else (lambda n: 0))
+    if not p:
+        return None
+    box = B._ech_bin_call(w, base, r, c, p, want_rows)
+    if box is None:
+        return None
+    rd = box.pop()
+    piv, d = box
+    del box
+    mw = B._ech_words(rd, r, c) if want_rows else None
+    return mw, piv, _ff._elt(base, d)
+
+
+def _packed_from_ints(base, rows, m, n):
+    """A packed m x n matrix over base from rows of plain ints (the type
+    int itself: elements, fractions and other values keep the general path,
+    whose conversions they need), or None. The entries are x mod p, as
+    base(x) gives for an int x."""
+    if m < 1 or n < 1 or not _ff._SBW1_LE or not isinstance(base, _ff.IntegerModRing_):
+        return None
+    # (the size first: asking a huge modulus whether it is a prime field
+    # would test its primality, for nothing)
+    if not 1 < getattr(base, "_n", 0) < 1 << 63:
+        return None
+    p = _engine_prime(base)
+    if not p:
+        return None
+    import array
+    import itertools
+    flat = list(itertools.chain.from_iterable(rows))
+    if len(flat) != m * n or set(map(type, flat)) != {int}:
+        return None
+    try:
+        a = array.array("q", flat)
+    except OverflowError:
+        a = None
+    if a is not None and (not a or (min(a) >= 0 and max(a) < p)):
+        w = array.array("Q", a)
+    else:
+        w = array.array("Q", [x % p for x in flat])
+    return _packed(base, m, n, w)
+
+
 class FFMatrixSpace:
     """The m x n matrices over a finite field.
 
@@ -3628,6 +3786,9 @@ def matrix(base, *args, **kwds):
     entries = args[2] if len(args) > 2 else (args[1] if len(args) == 2 and isinstance(args[1], (list, tuple, range)) else 0)
     if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)) and not getattr(entries, "_sb_ring_element", False):
         rows = _matrix_data(entries, m, n, lambda r, c: _admit_size(base, r, c))
+        P = _packed_from_ints(base, rows, m, n)
+        if P is not None:
+            return P
         return FFMatrix(base, rows, n)
     if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
         # matrix(F, m, n, f): the entries f(i, j), as Sage, after the shape
@@ -3711,7 +3872,7 @@ class FFVectorSpace:
         if hasattr(x, "__len__") and not isinstance(x, (str, bytes)):
             # (the length of anything sized is known without reading it:
             # Sage's error for a wrong one first, for a vector over QQ, a
-            # range or a list subclass too, astra's CORR-4E2-1)
+            # range or a list subclass too, the correctness review's CORR-4E2-1)
             if len(x) != self._n:
                 raise TypeError("entries must be a list of length %d" % self._n)
             _admit_vector(self._base, self._n)
@@ -3938,7 +4099,7 @@ class FFSubspace(FFVectorSpace):
         self._base, self._n = base, n
         if gens:
             # (the generators converted, and their echelon form, before
-            # either is built: daybreak2's HARD-21A-1)
+            # either is built: the hardening review's HARD-21A-1)
             _admit_size(base, len(gens), n, 2)
             m, piv, d = _echelon([[base(x) for x in g] for g in gens], base, n)
             self._basis = [r for r in m if any(r)]

@@ -8,7 +8,7 @@
 // `b` overlap when
 //   - both replace lines and their ranges share a line;
 //   - one inserts at a line the other's range begins, covers or ends at (inclusive: an insertion beside a
-//     replaced line is ambiguous, before or after the new text, so it counts: astra's "ambiguous ranges");
+//     replaced line is ambiguous, before or after the new text, so it counts: the correctness review's "ambiguous ranges");
 //   - both insert at the same place, differently.
 // The same hunk on both sides (the same edit) doesn't overlap.  The decision is symmetric in `a` and `b`.
 //
@@ -30,7 +30,7 @@ export function textOverlap(base: string, a: string, b: string, ledger: Ledger):
 }
 
 /** lineMerge3's answer, tagged: a merged text can be any string, "exhausted" included, so it is never confused
- * with a refusal (astra's HOLD on #197). */
+ * with a refusal (the correctness review's HOLD on #197). */
 export type LineMerge = { text: string } | { overlap: true } | { exhausted: true };
 
 /** `a` and `b` merged against `base` when their edits don't overlap: {text}, both sides' hunks applied to the

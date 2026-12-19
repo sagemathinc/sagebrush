@@ -32,6 +32,7 @@ export const loader: {
   astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
+  nsPath: (m: any) => any;
 } = {
   load: () => null,
   exec: () => null,
@@ -39,6 +40,7 @@ export const loader: {
   astTree: () => null,
   resource: () => null,
   resourceNames: () => null,
+  nsPath: (m: any) => m.__path__,
 };
 
 export function builtinModuleNames(): string[] {
@@ -223,6 +225,9 @@ export function importModule(name: string): any {
         dictDelete(sysModules, name);
         throw e;
       }
+      // (what sys.modules holds once exec_module has run, as CPython's _load_unlocked: a module may replace its entry)
+      const now = dictGet(sysModules, name);
+      if (now !== undefined && now !== null) mod = now;
       if (dot > 0) bindChild(name, dot, mod);
       return mod;
     }
@@ -316,6 +321,9 @@ newBuiltinModule("_pyjs_import", (m) => {
   // None; a directory's entry names or None)
   m.resource = builtin((p: any) => (typeof p === "string" ? loader.resource(p) : null), "resource");
   m.resource_names = builtin((p: any) => (typeof p === "string" ? loader.resourceNames(p) : null), "resource_names");
+  // (a namespace package's __path__, its portions recomputed first if its parent's path has changed or
+  // invalidate_caches() has been called since, as iterating CPython's _NamespacePath does)
+  m.namespace_path = builtin((mod: any) => loader.nsPath(mod), "namespace_path");
 });
 
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
@@ -475,6 +483,20 @@ export function importFrom(m: any, name: string): any {
     // sys.modules entries may be any object.
     const v = getattr(m, name, null);
     if (v !== null || hasattr(m, name)) return v;
+    // (one with __path__, a package that replaced itself: its submodule, as CPython's _handle_fromlist imports a
+    // name it lacks for any object with __path__)
+    if (hasAttr(m, "__path__")) {
+      const sub = `${childBase(m)}.${name}`;
+      try {
+        importModule(sub);
+      } catch (e: any) {
+        if (!(e?.$cls !== undefined && isinstance(e, T.ModuleNotFoundError) && e.name === sub && dictGet(sysModules, sub) !== null)) throw e;
+      }
+      const w = getattr(m, name, null);
+      if (w !== null || hasattr(m, name)) return w;
+      const s = dictGet(sysModules, sub);
+      if (s !== undefined && s !== null) return s;
+    }
     raise(T.ImportError, `cannot import name '${name}' from '${typeName(m)}' object`);
   }
   const v = m[name];
@@ -651,6 +673,9 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (lib/_typing.py's C types' descriptors: types.ts's cTypeMember)
+  m._sagebrush_c_member = builtin(Ty.cTypeMember, "_sagebrush_c_member");
+  m._sagebrush_c_getset = builtin(Ty.cTypeGetset, "_sagebrush_c_getset");
   // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
   // TypeError for anything else)
   m._sagebrush_member_none = builtin((d: any) => {
@@ -2108,10 +2133,20 @@ newBuiltinModule("_pyjs_types", (m) => {
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are;
-  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s)
-  m.as_builtin = builtin((f: any, module: any, textSig: any = null) => {
+  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s; positional_only: a C function that takes
+  // no keywords, as _operator.index)
+  m.as_builtin = builtin((f: any, module: any, textSig: any = null, positionalOnly: any = false) => {
     standsForC(f);
-    return asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
+    const w = asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
+    // (a C function that takes no keywords, as _operator.index: METH_O's refusal, by its module and name)
+    if (positionalOnly) {
+      const name = String(getattr(f, "__name__")), kw = w.$kw;
+      w.$kw = (pos: any[], names: string[], values: any[]) => {
+        if (names.length) raise(T.TypeError, `${module}.${name}() takes no keyword arguments`);
+        return kw(pos, names, values);
+      };
+    }
+    return w;
   }, "as_builtin");
 });
 

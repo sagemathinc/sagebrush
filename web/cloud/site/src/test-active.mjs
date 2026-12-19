@@ -7,7 +7,7 @@
 // Each control is one fixed set of text substitutions (each asserted to match once) in a copy of the sources, built and
 // started afresh; the cases that fail must EQUAL its closed set.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -38,10 +38,26 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
 // (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
 // route table they read)
-const EXTRA = ["cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts"];
+// (linux/src/ticket.ts: relay-token.ts's Linux pass tickets, #16718)
+const EXTRA = ["cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts"];
 function build(subs = []) {
   const dir = mkdtempSync(join(tmpdir(), "sb-active-"));
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
+  // (the build entry's module graph resolves inside the copy: a module that starts importing another file is named here,
+  //  at once, instead of bun build failing to resolve it later (#16718's relay-token.ts -> linux/src/ticket.ts). Only
+  //  what the entry reaches is walked; other copied files, read as text or by the controls, may import more)
+  const missing = [], seen = new Set(), todo = [join(dir, FILES.E)];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const m of readFileSync(f, "utf8").matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      const to = join(dirname(f), m[1]);
+      if (!existsSync(to)) missing.push(`${relative(dir, f)} imports ${m[1]}`);
+      else if (/\.[cm]?[jt]s$/.test(to)) todo.push(to);
+    }
+  }
+  if (missing.length) throw new Error(`test-active.mjs: EXTRA is missing what the entry's modules import: ${missing.join("; ")}`);
   for (const { name, path } of shareMigrations()) if (!name.startsWith("0008")) { const to = join(dir, relative(web, path)); mkdirSync(dirname(to), { recursive: true }); cpSync(path, to); }
   // (and the packages they import, jose for WorkOS tokens, resolve from core's own node_modules, as in place; rmSync
   // removes the link, never what it points to)

@@ -6,6 +6,7 @@
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
+import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
 
@@ -199,7 +200,7 @@ export class Machine extends CoreMachine {
   // (the marked-line frontier, restored: it is always the start of the line holding the main file's source high-water
   //  mark (the core's srcSeen, restored and shifted with the checkpoint): every counted main token marks its line
   //  unless a line at or after it is marked, so the highest line marked is that of the highest offset counted. Not the
-  //  outer reader's place: after the main file read itself, that is behind lines already marked (astra4 POS-A4-1))
+  //  outer reader's place: after the main file read itself, that is behind lines already marked (the correctness review POS-A4-1))
   restore(ck, files, delta = 0) {
     super.restore(ck, files, delta); this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
     this.akH = this.srcSeen.get(this.mainPath); this.rt = 0; this.dd = 0;
@@ -440,7 +441,7 @@ export class Machine extends CoreMachine {
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
-    // reserved before it replaces the one before, which a refusal leaves as it was (astra, #631 LATEX631-HOOK-1): so its
+    // reserved before it replaces the one before, which a refusal leaves as it was (the correctness review, #631 LATEX631-HOOK-1): so its
     // memory is checked first, setS's own 64 bytes included
     P.prim("AtBeginDocument", function () {
       const a = this.readArgRaw();
@@ -525,13 +526,29 @@ export class Machine extends CoreMachine {
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
-    // \usepackage: natbib's options marked (how its citations look: numbers, sort, compress), then the core's
-    P.prim("usepackage", function (t) {
+    // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
+    //  the core's
+    const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
+      //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
+      //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
+      //  and it isn't there; "local" while it is, "pending" until then)
+      const list = names.split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {};
+      for (const n of list) {
+        if (!needsSaying(n)) continue;
+        this.mark({ k: "inref", name: n + ".sty" });
+        const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
+        // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
+        if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
+      }
+      this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
-      coreUse.call(this, t);
-    });
+      core.call(this, t);
+    };
+    P.prim("usepackage", usePkg(coreUse));
+    P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {
       const key = this.readArgString();
@@ -582,13 +599,13 @@ export class Machine extends CoreMachine {
     P.prim("sageplot", function () {
       const ap = this.placeOf(), o1 = this.readOptRaw(); const o2 = o1 === null ? null : this.readOptRaw();
       const opts = [o1, o2].filter((o) => o !== null).map((o) => this.toks2str(o).trim());
-      // (options are kept whole: over 1 KiB is an error, never a silent truncation; astra4 S1E01-A2)
+      // (options are kept whole: over 1 KiB is an error, never a silent truncation; the correctness review S1E01-A2)
       const tooLong = opts.some((o) => o.length > 1024);
       const a = this.readSageArg();
       this.item(Object.assign({ k: "sage", mode: "plot", opts: tooLong ? [] : opts }, a, tooLong && !a.err ? { err: "optstoolong", code: undefined } : {}), ap);
     });
     // SageTeX commands this preview doesn't support: their arguments are consumed RAW here, never expanded, so a
-    // \sage inside them can't become a hidden item (astra4 S1E01-A3); a chip shows each one
+    // \sage inside them can't become a hidden item (the correctness review S1E01-A3); a chip shows each one
     for (const [nm, nargs] of [["sagestr", 1], ["sagetexpause", 0], ["sagetexunpause", 0], ["sagetexindent", 1],
       // (PythonTeX's inline commands: the same "not run" chip; its code environments are shown as code)
       ["pyc", 1], ["pys", 1], ["pyb", 1]]) P.prim(nm, function () {
@@ -736,7 +753,7 @@ export class Machine extends CoreMachine {
         if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
       }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
-    // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (astra4's fidelity digest, gap 1)
+    // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (the correctness review's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {
       const f = core(nm);
       P.prim(nm, function (t) {

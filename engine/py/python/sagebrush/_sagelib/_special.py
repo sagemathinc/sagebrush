@@ -555,7 +555,7 @@ def _polygamma1(n, z):
             # two changes no rounding, so the terms either side of the real
             # axis cancel exactly as unscaled, where a common complex factor
             # w0^(n+1) mixed the parts, 2e-9 off at psi^(40)(-0.5 + 1e-9i),
-            # astra's CORR-D69-1.  w 2^-e in two factors, as 2^-e alone leaves
+            # the correctness review's CORR-D69-1.  w 2^-e in two factors, as 2^-e alone leaves
             # the doubles for e near +-1074, and 2^1024 itself overflows)
             w0 = complex(w[i0])
             _, ex = _math.frexp(max(abs(w0.real), abs(w0.imag)))
@@ -658,7 +658,7 @@ def _polygamma_reflect(n, z):
     r = (-1.0 if n % 2 else 1.0) * q - complex(p * v.real, p * v.imag)
     bound = 4 * n * 2.2e-16 * (p * a + abs(q))
     # (finite first: where P_n's terms or the result overflow, inf <= inf
-    # would accept an infinite or nan value, astra's CORR-7E4-1)
+    # would accept an infinite or nan value, the correctness review's CORR-7E4-1)
     if _bad(r) or not _math.isfinite(bound) or not bound <= 1e-13 * abs(r):
         return None
     return r
@@ -1570,7 +1570,7 @@ def _cexp_mul(u, w, lo=0.0):
     # (each part of w scaled by its own exponent and each of the four
     # products by its own 2^(k + j): one common scale, from the larger part,
     # pushed the smaller below the doubles, e^0 (1e308 + 1e-100i) lost its
-    # 1e-100i, astra's note on f938c7d)
+    # 1e-100i, the correctness review's note on f938c7d)
     er = _math.exp(r)
     c, s_ = er * _math.cos(y), er * _math.sin(y)
     mr, jr = _math.frexp(w.real)
@@ -1578,7 +1578,7 @@ def _cexp_mul(u, w, lo=0.0):
     # (each output part's two terms are added at their larger exponent and
     # 2^E is applied to the sum once: scaled apart, each term could overflow
     # where their sum does not, e^(1 + 0.14i) (6.7e307 + 9.5e306i) had an
-    # infinite real part for 1.78e308, astra's CORR-816-1; the real and
+    # infinite real part for 1.78e308, the correctness review's CORR-816-1; the real and
     # imaginary parts keep their own E)
     return complex(_sum2_ldexp(c * mr, k + jr, -(s_ * mi), k + ji),
                    _sum2_ldexp(s_ * mr, k + jr, c * mi, k + ji))
@@ -1653,7 +1653,7 @@ def _exp_minus_square(z, name, w=1.0):
         re_err = d + (yy_err - xx_err)
     # (the exponent's correction re_err stays with re through the reduction,
     # as lo: exponentiated alone it can underflow where re + re_err is huge,
-    # erfc(1.0992e10 (1 + i)) was 0, astra's CORR-BDA-1; the phase's, of
+    # erfc(1.0992e10 (1 + i)) was 0, the correctness review's CORR-BDA-1; the phase's, of
     # modulus 1, multiplies w)
     if err:
         w = w * _cmath.exp(complex(0.0, -2 * err))
@@ -1773,7 +1773,7 @@ def _erfc_c(z):
             # (|erfc z| beyond the doubles: refused, not an infinity, whose
             # parts' signs and kind (inf, nan) were not to be trusted;
             # CPython's erfc(0.1 + 26.646i) was inf - inf i where it is
-            # 3.87e306 - 2.72e306i, astra's note on 826f1de)
+            # 3.87e306 - 2.72e306i, the correctness review's note on 826f1de)
             raise NotCovered("erf, erfc, erfi: |erfc z| is beyond the doubles at z = %r" % (z,))
         return v
     v = _erfc_right(-z, "erfc")
@@ -2072,7 +2072,7 @@ def _e1_asym(z):
     # -arg z away at Im z = 1e308, E1(1e308 i) off by a factor i)
     # (log |z| from the larger part, as Sagebrush's cmath.log forms |z| first
     # and is inf beyond 1.8e308: e^(1.7e308 - inf) made E1(-1.7e308 + 1.7e308i)
-    # 0, astra's CORR-7E4-2)
+    # 0, the correctness review's CORR-7E4-2)
     x, y = abs(z.real), abs(z.imag)
     big, small = max(x, y), min(x, y)
     lzr = _math.log(big) + 0.5 * _math.log1p((small / big) ** 2)
@@ -2938,7 +2938,7 @@ def _hankel_pq(nu, x):
         # ((2 nu - (2k-1)) / x) ((2 nu + (2k-1)) / (8 k)): k 8 x overflowed for
         # x near 1e308 and 4 nu^2 for nu above 6.7e153 (here nu <= sqrt(x)),
         # making a representable coefficient 0 that then passed the
-        # convergence test, J_(1e153)(1e308) 0.5% off (astra's CORR-7AA-1);
+        # convergence test, J_(1e153)(1e308) 0.5% off (the correctness review's CORR-7AA-1);
         # each factor is a double here, and nu near a half-integer no longer
         # cancels in 4 nu^2 - (2k-1)^2)
         j = 2 * k - 1
@@ -3124,7 +3124,7 @@ def _besselj_pos(nu, x):
         if nu <= 170:
             return _besselj_series(nu, x)
         # (beyond nu = 170 the series' prefactor would go through logarithms,
-        # losing |its exponent| ulps (daybreak's CORR-088-1), so Miller's
+        # losing |its exponent| ulps (the hardening review's CORR-088-1), so Miller's
         # recurrence takes these, unless J is far below the doubles: by
         # Stirling (DLMF 5.11.1, its correction positive), log J_nu(x) <=
         # nu log(x/2) - (nu + 1/2) log(nu + 1) + nu + 1 - log(2 pi)/2 here,
@@ -3161,7 +3161,7 @@ def _besselj1(nu, x):
         if x == 0:
             # (the sign of 1/Gamma(1 - a), a = -nu in (n, n + 1): (-1)^n, as
             # Gamma(z) has the sign (-1)^k on (-k, -k + 1); Gamma's value
-            # itself underflows to +0 for large a (astra's CORR-F00-2))
+            # itself underflows to +0 for large a (the correctness review's CORR-F00-2))
             return -_math.inf if int(_math.floor(-nu)) % 2 else _math.inf
         if _math.isinf(x):
             return 0.0
@@ -3547,7 +3547,7 @@ def _bessely_pos_me(nu, x, coef=1.0):
     if x <= 2:
         # (n and mu = nu - n, |mu| <= 1/2, both exact: floor(nu + 0.5) rounded
         # 0.5 - 2^-54 up to n = 1, and nu - 1 then to -1/2, the order 1/2
-        # instead (astra's CORR-F00-3); nu - floor(nu) and f - 1 are exact)
+        # instead (the correctness review's CORR-F00-3); nu - floor(nu) and f - 1 are exact)
         n = int(_math.floor(nu))
         mu = nu - n
         if mu > 0.5:

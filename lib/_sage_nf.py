@@ -269,6 +269,29 @@ class NumberField_absolute(_ParentMethods):
             sage: K.<a> = NumberField(x^2 - 2)
             sage: K(3), K([1, 2]), K(x^2 + x)
             (3, 2*a + 1, a + 2)
+
+        A real number converts through QQ, as in Sage (the simplest rational at its precision);
+        QQ's refusals stand, past its precision bound and for a decimal literal after x + 0 or
+        x * 1 whose two readings (as a literal, and as RR) differ::
+
+            sage: K.<a> = QuadraticField(2)
+            sage: K(0.1 + 0), K([0.5 * 1, 1])
+            (1/10, a + 1/2)
+
+        Where the two readings differ, QQ's refusal stands.  In Sage, x + int(0) (and sum([x]),
+        which starts from int 0) keeps x a RealLiteral, whose QQ is its literal reading, while
+        x + 0 with an Integer 0 is a RealNumber, whose QQ is its RR reading: for x = 1.23456789,
+        Sage 10.10 gives K(sum([x])) = 111246778/90109891 but K(x + 0) = 123456789/100000000.
+        Here an int and an Integer are one type, so the two cases are the same object::
+
+            sage: K(sum([1.23456789]))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: QQ of x + 0 or x * 1 for a decimal literal x is not implemented: Sage keeps x a literal when 0 or 1 is a Python int and not when it is an Integer, which are one type here; use QQ(x) itself, QQ(float(x)), or QQ('decimal string')
+            sage: K(RealField(16385)(1/3))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
@@ -281,7 +304,7 @@ class NumberField_absolute(_ParentMethods):
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
         if isinstance(x, (list, tuple)):
-            c = self._from_user([_F(a) for a in x])
+            c = self._from_user([_real_to_q(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
             return self._element_class(self, _reduce(c, self._f))
         from _sage_poly import Polynomial
@@ -296,7 +319,7 @@ class NumberField_absolute(_ParentMethods):
             c = x[0]
             # (from another field, through QQ: Sage's message names the rational)
             return c if c._K is self else self(c._rational_())
-        return self._element_class(self, [_F(x)] + [_F(0)] * (self._n - 1))
+        return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
@@ -1104,6 +1127,40 @@ def _latex_name(K):
         return "\\sqrt{%d}" % (-f[0])
     from _sage_poly import _latex_variable_name
     return _latex_variable_name(K._name)
+
+
+def _real_to_q(a):
+    """a as a Fraction; a real number (a Python float, or an element of RR, RDF or a RealField)
+    through QQ, as Sage converts it: the simplest rational at its precision (QQ(0.1) is 1/10),
+    not its binary value.  QQ's refusals stand (a precision past its bound), except for a decimal
+    literal after x + 0 or x * 1, which Sage may read as the literal or as RR: when the two readings
+    agree (0.5 * 1 is 1/2 either way) that is the value, and otherwise QQ's refusal stands.
+
+    (Examples: NumberField_absolute.__call__.)
+    """
+    if isinstance(a, float) or (not isinstance(a, (int, _F)) and _inexact_number(a)):
+        sa = _sa()
+        try:
+            return _F(sa.QQ(a))
+        except (TypeError, ValueError):
+            pass
+        except NotImplementedError:
+            lit = getattr(a, "_lit_ambiguous", None)
+            if lit is None:
+                raise
+            # (QQ's two readings, each as QQ gives it: of the literal itself, a fresh one from its
+            # digits, and of the plain RR number; QQ of a literal is not its exact decimal value,
+            # QQ(1.23456789) is 111246778/90109891)
+            from _sage_lang import RealNumber
+            try:
+                q = _F(sa.QQ(RealNumber(str(lit).lstrip("+"))))
+                r = _F(sa.QQ(sa.RR(float(a))))
+            except (TypeError, ValueError, NotImplementedError):
+                q = r = None
+            if q is None or q != r:
+                raise
+            return q
+    return _F(a)
 
 
 def _refuse_inexact(a, b, op, rev=False):
