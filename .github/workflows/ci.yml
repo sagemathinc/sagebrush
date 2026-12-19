@@ -1609,8 +1609,16 @@ jobs:
           npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
           # (an install that fails on the preferred mirror tries once more on the runner's own list: kernel.org's
           #  mirror answered the probe and then timed out mid-install, three trains on Dec 18)
-          if ! npx playwright install --with-deps webkit firefox; then
-            echo "::warning::the browser install failed; trying again on the runner's own apt mirrors"
+          #  The first try is capped at 6 minutes, so a mirror that hangs (rather than fails) still leaves the step time
+          #  for the second; apt processes the cap leaves behind are stopped, and the second waits for apt's lock
+          #  instead of failing on it (the step timed out at 15 minutes on a hung mirror, then failed on a held lock,
+          #  train #19203 twice, Dec 19)
+          if ! timeout 6m npx playwright install --with-deps webkit firefox; then
+            echo "::warning::the browser install failed or hung; trying again on the runner's own apt mirrors"
+            sudo pkill -x apt-get || true
+            sudo pkill -f '/usr/lib/apt/methods/' || true
+            sudo dpkg --configure -a || true
+            printf 'DPkg::Lock::Timeout "120";\n' | sudo tee /etc/apt/apt.conf.d/99sb-lock-wait > /dev/null
             "$GITHUB_WORKSPACE/scripts/ci-apt-mirror.sh" --restore
             npx playwright install --with-deps webkit firefox
           fi
