@@ -973,8 +973,55 @@ await asyncio.Future()`, 5000);
 
   // Stock webR 0.6.1. Exercise the primitives themselves, including a cold
   // installed namespace. Loaders and lookups in package code stay stock.
-  await freshR();
   const nsAbsent = pkg => "[err]Error in loadNamespace(x): there is no package called ‘" + pkg + "’\n";
+  // Stock webR 0.6.1 captures uncaught errors without saving a traceback.
+  // Count live frames in a calling handler too, before the stack unwinds.
+  // Define the probe ahead of time so a later call to it cannot trigger
+  // prepare() and inadvertently remove bindings left by a failed lookup.
+  const defineProbe = `stockOperators <- function()
+    identical(get("::"), base::"::") && identical(get(":::"), base::":::") &&
+    !any(c("::", ":::") %in% ls("sagebrush:install"))`;
+  const exportMessage = "'print.htest' is not an exported object from 'namespace:stats'";
+  for (const [expr, block, pkg] of [
+    ["sagebrushNoSuchPkg::f()", "", "sagebrushNoSuchPkg"],
+    ['glue::glue("x")', ".tgz", "glue"],
+    ['glue:::glue("x")', "PACKAGES", "glue"],
+    ['if(FALSE) glue::glue("unused"); stats::print.htest(1)', "", null],
+  ]) {
+    await freshR(block);
+    await R(defineProbe);
+    const failure = await R(`invisible(withCallingHandlers({
+      depth <- sys.nframe()
+      ${expr}
+    }, error=function(e) cat(sys.nframe()-depth, deparse(conditionCall(e)),
+      paste(class(e), collapse="/"), conditionMessage(e), "\\n")))`);
+    const trace = await R("invisible(traceback())");
+    const expected = pkg
+      ? `7 loadNamespace(x) packageNotFoundError/error/condition there is no package called ‘${pkg}’ \n` + nsAbsent(pkg)
+      : `3 NULL simpleError/error/condition ${exportMessage} \n[err]Error: ${exportMessage}\n`;
+    check(failure.info?.error === true && failure.out === (block === ".tgz" ? note : "") + expected &&
+      trace.out === "No traceback available \n", "R: stock condition, stack and traceback for " + expr, [failure, trace]);
+    if (pkg) {
+      const clean = await R("stockOperators()");
+      check(clean.out === "[1] TRUE\n", "R: both operator bindings removed after " + (block || expr), clean);
+    }
+  }
+  // The missing export left an unused, still installable reference.
+  const pendingOperators = await R('!is.primitive(get("::")) && "sagebrush:install" %in% search()');
+  check(pendingOperators.out === "[1] TRUE\n", "R: a pending reference exposes the notebook wrapper", pendingOperators);
+  const installedOnly = await R("stats::median(1:3) == 2 && stockOperators()");
+  check(installedOnly.out === "[1] TRUE\n", "R: both bindings absent in an installed-only cell", installedOnly);
+  const afterInstall = await R('invisible(glue::glue("x")); stockOperators()');
+  check(afterInstall.out === note + "[1] TRUE\n", "R: both bindings removed as soon as the install succeeds", afterInstall);
+  for (const install of ['install.packages("glue")', "library(glue)"]) {
+    await freshR();
+    const settled = await R(`${defineProbe}
+      delayedAssign("later", glue::glue("x"))
+      ${install}
+      stockOperators()`);
+    check(settled.out === note + "[1] TRUE\n", "R: deferred lookup settled by " + install, settled);
+  }
+  await freshR();
   // Each expression runs first inside a namespace, with an unused copy in
   // the notebook, then in a fresh session as a notebook expression.
   const forwarded = [

@@ -1379,6 +1379,7 @@ def vectorize(signature=None, **kwargs):
           # .libPaths() can put it in the notebook, where a mount prevents the next reset.
           install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA,
                                        ..., type = "binary", mount = FALSE) {
+            on.exit(settle())
             force(pkgs)
             force(lib)
             force(repos)
@@ -1392,7 +1393,6 @@ def vectorize(signature=None, **kwargs):
             }
             invisible(result)
           }
-          environment(install.packages) <- baseenv()
           # The binary index for this R version. Remember an offline result too, until Restart.
           index <- NULL
           needs.install <- function(pkg) {
@@ -1408,7 +1408,7 @@ def vectorize(signature=None, **kwargs):
               index <<- tryCatch(utils::available.packages(contriburl = url),
                                  warning = function(w) FALSE, error = function(e) FALSE)
             }
-            if (!is.matrix(index) || !pkg %in% rownames(index)) return()
+            if (!is.matrix(index) || !pkg %in% rownames(index)) return(settle())
             attempted <<- c(attempted, pkg)
             # webR signals each download before fetching, dependencies included.
             # A failed dependency must not be fetched again under another root.
@@ -1540,44 +1540,49 @@ def vectorize(signature=None, **kwargs):
           # Keep the primitive operators on the hot path. In webR 0.6.1 a cold
           # :: or ::: lookup asks for loadNamespace(x) in a self-parented
           # frame. An explicit call (even loadNamespace(x)) has a caller.
-          lookup <- function() {
+          lookup <- function(pkg, notebook) {
+            if (is.symbol(pkg)) pkg <- as.character(pkg)
+            if (needs.install(pkg) && tryCatch(notebook, error = function(e) FALSE))
+              auto.install(pkg)
+          }
+          trace.lookup <- function() {
             k <- sys.parent()
             call <- sys.call(k)
             if (sys.parents()[k] != k || length(call) != 2L ||
                 !identical(call[[1L]], quote(loadNamespace)) || !identical(call[[2L]], quote(x))) return()
-            pkg <- parent.frame()$package
-            if (is.symbol(pkg)) pkg <- as.character(pkg)
-            if (needs.install(pkg) && tryCatch(notebook.lookup(k), error = function(e) FALSE)) {
-              auto.install(pkg)
-              tryCatch(refresh(), error = function(e) NULL)
-            }
+            lookup(parent.frame()$package, notebook.lookup(k))
           }
           suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
-                                 tracer = as.call(list(lookup))))
+                                 tracer = as.call(list(trace.lookup))))
           loaders <- attach(list(install.packages = install.packages, library = wrap(base::library),
                                  require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
 
           # A package forcing a promise and the same package ignoring it and
           # doing its own lookup can have identical stacks. Let lexical lookup
-          # distinguish them. Only the notebook finds these bindings. Give
-          # the primitive an explicit eval frame in the actual caller so the
-          # trace above can see where the expression runs, even through S4.
+          # distinguish them. Pass the actual caller's scope to the same
+          # lookup check as the trace, before Tailcall drops this frame.
           forward <- function(op) {
             force(op)
             function(...) {
-              call <- sys.call()
-              call[[1L]] <- op
-              eval(call, parent.frame())
+              args <- as.list(sys.call())[-1L]
+              if (length(args) == 2L)
+                lookup(args[[1L]], identical(topenv(parent.frame()), globalenv()))
+              # These primitives need literal arguments. Tail-call
+              # a zero-argument function containing Tailcall(op, pkg, name)
+              # so neither the wrapper nor eval appears on the error stack.
+              invoke <- as.call(c(list(Tailcall, op), args))
+              Tailcall(as.function(list(invoke), baseenv()))
             }
           }
           operators <- list("::" = forward(get("::")), ":::" = forward(get(":::")))
           # Keep loaded namespaces on the primitive fast path. Remember cold
           # references across cells (a closure or promise may run later).
           # Parse only to decide when to expose the bindings. No expression
-          # is evaluated here and only the trace can authorize a download.
+          # is evaluated here. Only a notebook lookup can authorize a download.
           pending <- character()
           refresh <- function(pkgs = character()) {
             cold <- setdiff(union(pending, pkgs), c(loadedNamespaces(), attempted))
+            if (isFALSE(index)) cold <- character()
             if (is.matrix(index)) cold <- intersect(cold, rownames(index))
             pending <<- cold[vapply(cold, needs.install, logical(1))]
             # An unused reference must not slow later cells that only
@@ -1587,6 +1592,11 @@ def vectorize(signature=None, **kwargs):
             else if (exists("::", loaders, inherits = FALSE))
               rm(list = names(operators), envir = loaders)
             pause
+          }
+          # An explicit install or another loader can settle a deferred
+          # reference too. Never replace an install error during cleanup.
+          settle <- function() {
+            if (length(pending)) tryCatch(refresh(), error = function(e) NULL)
           }
           prepare <- function(code) {
             if (!nzchar(code)) return(refresh())
