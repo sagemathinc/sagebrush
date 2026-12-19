@@ -13,7 +13,8 @@ test("a map applied to a residue ring or vector space points at the call and sti
 });
 
 function mapError(line: string, message: string) {
-  return "\n>> " + line + "\n" + " ".repeat(3 + line.lastIndexOf("(")) +
+  // The first opening parenthesis in the last statement points at the map, even in k(Integers()).
+  return "\n>> " + line + "\n" + " ".repeat(3 + line.indexOf("(", line.lastIndexOf("; "))) +
     "^\nRuntime error in map application: " + message + "\n\n";
 }
 
@@ -73,9 +74,11 @@ test("a map applied to a field, polynomial ring, order, vector subspace or matri
     ["M", "A := Matrix(Rationals(), 1, 2, [1,2]); M := Parent(A);"],
     ["N", "N := Parent(Matrix(F, 1, 2, [1,2]));"],
     ["L", "L := Parent(A*Transpose(A));"],
-    ["O", "O := MaximalOrder(QuadraticField(5));"],
+    ["O", "K<a> := QuadraticField(5); O := MaximalOrder(K);"],
   ];
   const calls = rows.map(([d]) => `f := hom< ${d} -> ${d} | x :-> x >; f(${d});`);
+  // Magma 2.18-5 rejects these other structures at the call as well.
+  calls.push("k := map< O -> Integers() | x :-> Norm(x) >; k(K);", "k(Integers());");
   const input = [...rows.map(([, setup]) => setup), ...calls, "h := hom< {F} -> Integers() | x :-> 1 >; h(F);"].join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
