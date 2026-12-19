@@ -867,7 +867,7 @@ R.loader.load = (name: string) => {
     const parentName = parts.slice(0, -1).join(".");
     const parent = R.sysModules.$m.get(parentName);
     // (a module without __path__ is not a package: no submodules, from
-    // anywhere, and CPython's message; the review's the correctness review HOLD on 40c6b962)
+    // anywhere, and CPython's message; the correctness review's HOLD on 40c6b962)
     if (parent !== undefined && parent !== null && parent.__path__ === undefined) {
       const e = R.T.ModuleNotFoundError(`No module named '${name}'; '${parentName}' is not a package`);
       e.name = name;
@@ -1317,7 +1317,7 @@ function optionalModule(name: string, main: boolean): [string, string] | null {
 }
 /**
  * Mount the packages that provide `modules` (and their dependencies) now,
- * without importing them: the test review's Dynamic Worker child calls this at its
+ * without importing them: the grader's Dynamic Worker child calls this at its
  * top level, so every chunk is checked and mounted in its startup, where
  * code may be generated (plan §4.5), whichever cell first imports them.
  * The ids mounted, dependencies first.
@@ -1333,7 +1333,7 @@ export function premountPackages(modules: string[]): string[] {
   }
   return ids;
 }
-/** A chunk reader over bytes the host already has (the test review's child: its {json}/{data} modules), by SHA-256. */
+/** A chunk reader over bytes the host already has (the grader's child: its {json}/{data} modules), by SHA-256. */
 export function chunksFrom(entries: Iterable<[string, Uint8Array]>): ChunkFetch {
   const m = new Map(entries);
   return (ref) => {

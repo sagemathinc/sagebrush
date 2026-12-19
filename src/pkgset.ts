@@ -2,7 +2,7 @@
 // approved Oct 23 2026): packages kept outside the core (optional/<name>/),
 // published as content-addressed sets, and loaded into a runtime only from
 // bytes that have the pinned SHA-256s.  This module is the one validator that
-// every host uses (the browser's worker, the CLI and the test review's Dynamic
+// every host uses (the browser's worker, the CLI and the grader's Dynamic
 // Worker child): it parses and checks a set's index before anything changes
 // (admitIndex), and checks each chunk before any of it is used (checkChunk).
 // src/compile.ts mounts what passes.  Nothing here touches the network or a
@@ -651,7 +651,7 @@ export function checkJsChunk(plan: SetPlan, id: string, bytes: Uint8Array): JsCh
 }
 
 // ---------------------------------------------------------------------------
-// The the test review's aggregate admission (§4.5): measured costs only, for this
+// The grader's aggregate admission (§4.5): measured costs only, for this
 // exact build; unknown costs are refused, never borrowed from another build.
 
 export const GRADER_BUDGET = Object.freeze({ cpuMs: 4000, mb: 72, prodFactor: 1.5 });

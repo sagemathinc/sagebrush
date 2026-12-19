@@ -6,7 +6,7 @@
 // checked by its question's check (lib/_sb_check.py: the board's names,
 // `answer` bound), each hint rendered, and each sequence of answers applied
 // to a copy of the board as a reader would, its progress written to a file
-// and read back.  The report is JSON whose fields are the test review's.
+// and read back.  The report is JSON whose fields are the grader's.
 //
 // Every evaluation (a case's check, a hint, each answer of a sequence) runs
 // in an interpreter of its own, the board's code run there first, so each
