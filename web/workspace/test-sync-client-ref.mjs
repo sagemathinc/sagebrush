@@ -92,7 +92,7 @@ const SETUP_S = 120 + 60 + 300 * 5.1 + 10 + CALL_MS / 1000;
  * (LIMIT_S - BACKSTOP_S) the cleanup has TEARDOWN_S, and the process exits at LIMIT_S at the latest */
 const TEARDOWN_S = 7 * 15;
 const BACKSTOP_S = TEARDOWN_S + 15;
-/** r8 (daybreak2's DB2-R7-T1): the disposal's fixtures D1-D8 in the self-test: D3-D5 each spend their 300 ms slot on
+/** r8 (the hardening review's DB2-R7-T1): the disposal's fixtures D1-D8 in the self-test: D3-D5 each spend their 300 ms slot on
  * the real clock (0.9 s); D1, D2, D6, D7 return at once; D8 runs on a controlled clock (no waits). With scheduling
  * overhead: an explicit 2 s */
 const DISPOSAL_FIXTURES_S = 2;
@@ -1136,7 +1136,7 @@ async function resourceControls() {
       },
     };
   };
-  /** The late proof's verdict (astra r4): a negative's continuation must have come, no scoped acquisition may still be
+  /** The late proof's verdict (the correctness review r4): a negative's continuation must have come, no scoped acquisition may still be
    * in flight, and every socket closed and idle; anything else is unproved losing work */
   const lateItems = (x) => [
     ...(x.resumed === false ? ["its continuation never came"] : []),
@@ -1408,7 +1408,7 @@ async function resourceControls() {
       try { requireDisposed(name, d); sentinel = true; } catch { stopped = true; }
       control1(d.ok === proves && stopped === !proves && sentinel === proves, `(control) ${name}: a failed control page's disposal on ${J(x)}: ${d.ok ? "proved, the work after it runs" : "unproved, the test stops, the work after it undone"} (${d.said})`);
     }
-    // (r8, astra's D2 r7 REVISE: D8, LATE observations, on a controlled clock (no timer races): each answer is valid-
+    // (r8, the correctness review's D2 r7 REVISE: D8, LATE observations, on a controlled clock (no timer races): each answer is valid-
     // looking, but the call that returns it moves the clock to the slot's exact end (300 of 300 ms). (a) the probe's true
     // at the end; (b) the frame read before the navigation at the end: no navigation may be sent; (c) the committed-
     // looking frame at the end: no probe may be sent. Each must be unproved, stop the test through requireDisposed and
@@ -1437,7 +1437,7 @@ async function resourceControls() {
   return enabled ? cookie : null;
 }
 
-/** r7 (astra's and astra5's D2 r6 REVISE): a control page that didn't end, disposed of by navigating it to about:blank,
+/** r7 (the correctness review's and the correctness review's D2 r6 REVISE): a control page that didn't end, disposed of by navigating it to about:blank,
  * the disposal PROVED inside one slot of `ms` from the start, or not at all. From the CDP Page domain (devtools-protocol
  * pdl/domains/Page.pdl at dfad77069330a9188771bb64a32d18853a10b012): navigate returns frameId, loaderId ("omitted in
  * case of same-document navigation") and errorText ("present if and only if navigation has failed"); getFrameTree's
@@ -1446,7 +1446,7 @@ async function resourceControls() {
  * changed from the one before the navigation (the old document gone), to the navigation's own loader, at about:blank,
  * and the page then evaluates with none of the cases' globals (the blank document committed). `io` is the CDP side:
  * frame(ms), navigate(ms), probe(ms).
- * r8 (astra's D2 r7 REVISE): the ONE deadline is checked on the clock (`now`, performance.now unless a fixture's) after
+ * r8 (the correctness review's D2 r7 REVISE): the ONE deadline is checked on the clock (`now`, performance.now unless a fixture's) after
  * every await, before any further CDP work, and at the success decision: an answer, or a proof, that arrives with no
  * time left is unproved ("the slot ran out"), whatever it says; a call's own timer winning its race is never taken for
  * that check */
@@ -1733,7 +1733,7 @@ try {
       let lines;
       if (r.done) lines = await answer();
       else {
-        // (r6, @sagebrush's (3): a page that doesn't end is a failed control, recorded with its receipt; r7: its disposal
+        // (r6, the coordinator's (3): a page that doesn't end is a failed control, recorded with its receipt; r7: its disposal
         // is then proved below (or the whole test stops), and the barrier must still prove the front quiet, or the whole
         // test stops as before. The pages after it, and the main run, then go on, the main run as DIAGNOSTIC ONLY)
         lines = [[false, `didn't end within ${allowance} s (elapsed ${r.elapsedS} s): ${receipt(r)}`]];

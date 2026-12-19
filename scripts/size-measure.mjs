@@ -191,7 +191,7 @@ export function measureFiles(files, rootDir, values, extra = {}, expected = EXPE
 // The bundles of a build, as size-budget.mjs's measure() names them: the
 // engine's files by group (the hash in the name dropped; the zone data as one),
 // the CLI bundle and its generated library and packages. All rows are bytes.
-// The examples gallery's bundles (plan-examples-gallery §5, daybreak2's ruling): the corpus (every file under
+// The examples gallery's bundles (plan-examples-gallery §5, the hardening review's ruling): the corpus (every file under
 // examples/), what the site serves of it (every file web/build.ts writes under web/site/public/examples: the pages, the
 // LaTeX previews, files.json, the ZIPs, the catalog) and the catalog on its own. Read after the build, never built
 // here. An absent tree has no bundle; added bundles use a zero base.

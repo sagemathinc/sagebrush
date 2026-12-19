@@ -158,7 +158,16 @@ class _PeriodLattice:
         if prec not in (None, 53):
             raise NotImplementedError("period_lattice().basis supports 53 bits")
         E = self._E._exact_model() if _is_RR(self._E.base_ring()) else self._E
-        w, im = ec.period_basis(E._a)
+        # Close roots can exhaust the fractional bits when bounding the
+        # gaps. Double up to 1600 bits, retaining the same requirement
+        # that both endpoints round identically for both periods.
+        for bits in (200, 400, 800, 1600):
+            try:
+                w, im = ec.period_basis(E._a, bits)
+                break
+            except ArithmeticError:
+                if bits == 1600:
+                    raise
         return RR(w), CC(w/2 if E.real_components() == 1 else 0, im)
 
     def real_period(self, prec=None):

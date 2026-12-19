@@ -100,7 +100,7 @@ _work_started = [0]
 
 
 def _admit(name, work, cols):
-    # (daybreak3's R5 ruling: each value's declared variable work, and the
+    # (the hardening review's R5 ruling: each value's declared variable work, and the
     # call's total over the broadcast, at most _WORK_MAX terms; checked for
     # every value before any is computed, so a call is refused whole)
     total = 0
