@@ -2072,11 +2072,6 @@
       "reason": ".loc[:] = of the Series on a DatetimeIndex, aligned on string labels like '2024/01/01': pandas parses the labels as dates (all of them or none) and finds the values; Sagebrush doesn't read this date format, so it refuses before any write rather than look the labels up as strings, which would set NaN silently (#18463 Codex round 2)"
     },
     {
-      "case": "align.dates-format-slash.ctor",
-      "message": "pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
-      "reason": "Series(Series, index=) on a DatetimeIndex, aligned on string labels like '2024/01/01': pandas parses the labels as dates (all of them or none) and finds the values; Sagebrush doesn't read this date format, so it refuses before any write rather than look the labels up as strings, which would set NaN silently (#18463 Codex round 2)"
-    },
-    {
       "case": "align.dates-format-slash.column",
       "message": "pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset",
       "reason": "df[col] = of the Series on a DatetimeIndex, aligned on string labels like '2024/01/01': pandas parses the labels as dates (all of them or none) and finds the values; Sagebrush doesn't read this date format, so it refuses before any write rather than look the labels up as strings, which would set NaN silently (#18463 Codex round 2)"

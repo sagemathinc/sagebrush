@@ -907,6 +907,6 @@ dtype: int64
 == align.dates-format-slash.loc.state
 [[1.0, 2.0]]
 == align.dates-format-slash.ctor
-!! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
+[10, 20]
 == align.dates-format-slash.column
 !! NotImplementedError: pandas: reading the time '2024/01/01' (only ISO dates and times, M/D/YYYY and YYYYMMDD are read) is not in Sagebrush's pandas 0.x subset
