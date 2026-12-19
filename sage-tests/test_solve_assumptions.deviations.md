@@ -69,6 +69,14 @@ A condition that can't be decided stays on the root, exactly: a branch condition
 - Line 5 (`special5`), `solve(sin(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*sin(a) + 1) + 1)/sin(a), x == 1/2*(sqrt(4*sin(a) + 1) - 1)/sin(a)]`; Sagebrush `[x == -1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1/2*sqrt(4*sin(a) + 1)/sin(a) - 1/2/sin(a), x == 1 if sin(a) == 0]`.
 - Line 6 (`pole6`), `solve(sin(x)/(x-2*pi)==0,x,solution_dict=True)`: Sage 10.10 `[{x: 0}]`; Sagebrush `[{x: pi*z1} if z1 != 2]`.
 - Line 64 (`coefreal64`), `assume(x,'real'); solve(x*sin(a)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if sin(a) == 0 and imag_part(r1) == 0]`.
+- Line 58 (`coef58`), `solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if arg(a) == 0]`.
+- Line 59 (`coef59`), `solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `[x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1 if arg(a) == 0]`.
+- Line 62 (`coefreal62`), `assume(x,'real'); solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if arg(a) == 0 and imag_part(r1) == 0]`.
+- Line 63 (`coefreal63`), `assume(x,'real'); solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `[x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(-1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1 if arg(a) == 0]`.
+- Line 119 (`rfour119`), `solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if arg(a) == 0]`.
+- Line 120 (`rfour120`), `solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `[x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0, x == 1 if arg(a) == 0]`.
+- Line 132 (`rfour132`), `assume(x,'real'); solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if arg(a) == 0 and imag_part(r1) == 0]`.
+- Line 133 (`rfour133`), `assume(x,'real'); solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `[x == -1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(-1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a) if arg(a) != 0 and imag_part(1/2*sqrt(4*arg(a) + 1)/arg(a) - 1/2/arg(a)) == 0, x == 1 if arg(a) == 0]`.
 - Line 69 (`coordsin69`), `assume(x>0); solve(sin(x)==0,x)`: Sage 10.10 `[]`; Sagebrush `[x == pi*z4 if pi*z4 > 0]`.
 - Line 70 (`generic70`), `solve(sqrt(x)==a,x)`: Sage 10.10 `TypeError`; Sagebrush `[x == a^2 if -1/2*pi < arg(a) <= 1/2*pi]`.
 - Line 75 (`round75`), `solve(x*sin(a)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `[x == 0, x == r1 if sin(a) == 0]`.
@@ -240,24 +248,16 @@ The complete families by default (R1; Sage gives the principal solution), the sa
 - Line 316 (`rfour316`), `assume(a<0); solve(SR('x*imag_part(a)')==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `[x == 0, x == r1]`.
 
 ## Unchanged by the solve PR (Sagebrush gaps, backlog)
-The same output at the PR's base: `arg` is not defined in Sage mode (#17867), `real_part`/`imag_part` of a symbolic expression with variables raise (#17868), `integer` on a symbolic solution is refused (#17869), a cubic factor is left unsolved after its rational root (#17870), and root forms (#17871).
+The same output at the PR's base: `real_part`/`imag_part` of a symbolic expression with variables raise (#17868), `integer` on a symbolic solution is refused (#17869), a cubic factor is left unsolved after its rational root (#17870), and root forms (#17871).
 - Line 20 (`neg20`), `assume(x,'real'); assume(a>0); solve((x-1)*(x**2+a)==0,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a), x == 1]`; Sagebrush `[x == 1, 0 == x^3 + a*x - x^2 - a]`.
 - Line 24 (`sign24`), `assume(x,'real'); assume(a<0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[x == -1/2*sqrt(-4*a), x == 1/2*sqrt(-4*a)]`.
 - Line 50 (`ints50`), `assume(x,'integer'); assume(a>0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `NotImplementedError`.
 - Line 51 (`ints51`), `assume(x,'integer'); assume(a>0); solve(x**2==4,x)`: Sage 10.10 `[-2, 2]`; Sagebrush `[x == -2, x == 2]`.
 - Line 53 (`ints53`), `assume(x,'integer'); assume(a>0); solve(x==pi*a,x)`: Sage 10.10 `[x == pi*a]`; Sagebrush `NotImplementedError`.
-- Line 58 (`coef58`), `solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NameError`.
-- Line 59 (`coef59`), `solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `NameError`.
 - Line 60 (`coef60`), `solve(x*real_part(a)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NotImplementedError`.
 - Line 61 (`coef61`), `solve(x*imag_part(a)==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `NotImplementedError`.
-- Line 62 (`coefreal62`), `assume(x,'real'); solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NameError`.
-- Line 63 (`coefreal63`), `assume(x,'real'); solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `NameError`.
-- Line 119 (`rfour119`), `solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NameError`.
-- Line 120 (`rfour120`), `solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `NameError`.
 - Line 121 (`rfour121`), `solve(x*real_part(a)==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NotImplementedError`.
 - Line 122 (`rfour122`), `solve(x*imag_part(a)==0,x)`: Sage 10.10 `[x == r1]`; Sagebrush `NotImplementedError`.
-- Line 132 (`rfour132`), `assume(x,'real'); solve(arg(a)*x==0,x)`: Sage 10.10 `[x == 0]`; Sagebrush `NameError`.
-- Line 133 (`rfour133`), `assume(x,'real'); solve(arg(a)*x**2+x==1,x)`: Sage 10.10 `[x == -1/2*(sqrt(4*arctan2(0, a) + 1) + 1)/arctan2(0, a), x == 1/2*(sqrt(4*arctan2(0, a) + 1) - 1)/arctan2(0, a)]`; Sagebrush `NameError`.
 - Line 150 (`rfour150`), `assume(x,'real'); solve(sin(x)**2==0,x,solution_dict=True,multiplicities=True)`: Sage 10.10 `([{x: 0}], [2])`; Sagebrush `NotImplementedError`.
 - Line 200 (`rfour200`), `assume(x,'real'); assume(a>0); solve((x-1)*(x**2+a)==0,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a), x == 1]`; Sagebrush `[x == 1, 0 == x^3 + a*x - x^2 - a]`.
 - Line 226 (`rfour226`), `assume(x,'real'); assume(a<0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[x == -1/2*sqrt(-4*a), x == 1/2*sqrt(-4*a)]`.
