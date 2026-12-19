@@ -5296,9 +5296,9 @@
 ([nan], 'float64')
 == witness/codex11
 ([NaT, NaT], 'datetime64[us]')
-== witness/tests4-none
+== witness/review-none
 ([20.0, nan, 30.0], 'float64')
-== witness/tests4-nan
+== witness/review-nan
 ([20.0, nan], 'float64')
 == witness/date-midnight-nat
 ([nan, 20.0], 'float64')
@@ -19278,35 +19278,35 @@
 [10.0, nan, nan]
 == object/fd/d-nat-on-d-nan-none
 [10.0, nan, nan]
-== review/tests4 [1, nan, 'a'] on [nan]
+== review/review [1, nan, 'a'] on [nan]
 ([20], 'int64')
-== review/tests4 [1, nan, 'a'] on [nan, None]
+== review/review [1, nan, 'a'] on [nan, None]
 ([20, 20], 'int64')
-== review/tests4 [1, nan, 'a'] on [None, nan]
+== review/review [1, nan, 'a'] on [None, nan]
 ([20, 20], 'int64')
-== review/tests4 [1, nan, 'a'] on [None]
+== review/review [1, nan, 'a'] on [None]
 ([nan], 'float64')
-== review/tests4 [1, nan, 'a'] on [1, None, 'a', nan]
+== review/review [1, nan, 'a'] on [1, None, 'a', nan]
 ([10.0, nan, 30.0, 20.0], 'float64')
-== review/tests4 [1, None, nan] on [nan]
+== review/review [1, None, nan] on [nan]
 ([30], 'int64')
-== review/tests4 [1, None, nan] on [nan, None]
+== review/review [1, None, nan] on [nan, None]
 ([30, 30], 'int64')
-== review/tests4 [1, None, nan] on [None, nan]
+== review/review [1, None, nan] on [None, nan]
 ([30, 30], 'int64')
-== review/tests4 [1, None, nan] on [None]
+== review/review [1, None, nan] on [None]
 ([20], 'int64')
-== review/tests4 [1, None, nan] on [1, None, 'a', nan]
+== review/review [1, None, nan] on [1, None, 'a', nan]
 ([10.0, 20.0, nan, 30.0], 'float64')
-== review/tests4 [1, None, 'a'] on [nan]
+== review/review [1, None, 'a'] on [nan]
 ([nan], 'float64')
-== review/tests4 [1, None, 'a'] on [nan, None]
+== review/review [1, None, 'a'] on [nan, None]
 ([nan, nan], 'float64')
-== review/tests4 [1, None, 'a'] on [None, nan]
+== review/review [1, None, 'a'] on [None, nan]
 ([nan, nan], 'float64')
-== review/tests4 [1, None, 'a'] on [None]
+== review/review [1, None, 'a'] on [None]
 ([20], 'int64')
-== review/tests4 [1, None, 'a'] on [1, None, 'a', nan]
+== review/review [1, None, 'a'] on [1, None, 'a', nan]
 ([10.0, 20.0, 30.0, nan], 'float64')
 == review/codex equal-index same dict
 ([10, 20], 'int64')

@@ -176,9 +176,9 @@ WITNESS = {
     "codex9-nat": lambda: pd.Series({D: 1, N: 2}, index=[TA, N]),
     "codex10": lambda: pd.Series({TA: 1, TB: None}, index=[B]),
     "codex11": lambda: pd.Series(pd.Series([TA], index=[TA]), index=[A, "x"]),
-    "tests4-none": lambda: pd.DataFrame({"a": {TB: 20, pd.Timestamp(2024, 1, 3): 30}},
+    "review-none": lambda: pd.DataFrame({"a": {TB: 20, pd.Timestamp(2024, 1, 3): 30}},
                                         index=["2024-01-02", None, "2024-01-03"])["a"],
-    "tests4-nan": lambda: pd.DataFrame({"a": {TB: 20, pd.Timestamp(2024, 1, 3): 30}}, index=["2024-01-02", NAN])["a"],
+    "review-nan": lambda: pd.DataFrame({"a": {TB: 20, pd.Timestamp(2024, 1, 3): 30}}, index=["2024-01-02", NAN])["a"],
     "date-midnight-nat": lambda: pd.DataFrame({"a": {DB: 20}}, index=[N, TB])["a"],
 }
 for wn, fn in WITNESS.items():
@@ -231,7 +231,7 @@ missing_keys_grid()
 
 def object_index_grid():
     # an object index (dtype=object) holding None, NaN or NaT beside other labels, and the reviews' reproductions
-    # (tests4, Codex and numeric-review on #15967), each as pandas gives it
+    # (the TESTS, Codex and numeric review rounds on #15967), each as pandas gives it
     A, B = "2024-01-01", "2024-01-02"
     T, U = pd.Timestamp(A), pd.Timestamp(B)
     D, E = dt.date(2024, 1, 1), dt.date(2024, 1, 2)
@@ -254,11 +254,11 @@ def object_index_grid():
             case("object/fd/%s-on-%s" % (sn, tn), lambda d=d, t=t: pd.DataFrame({"x": d}, index=t)["x"].tolist())
 
     R = {}
-    # tests4 (comment 7731110560)
+    # the TESTS review (comment 7731110560)
     for src in [[1, NAN, "a"], [1, None, NAN], [1, None, "a"]]:
         s = pd.Series([10, 20, 30], index=pd.Index(src, dtype=object))
         for t in [[NAN], [NAN, None], [None, NAN], [None], [1, None, "a", NAN]]:
-            R["tests4 %r on %r" % (src, t)] = lambda s=s, t=t: pd.Series(s, index=t)
+            R["review %r on %r" % (src, t)] = lambda s=s, t=t: pd.Series(s, index=t)
     # Codex (comment 7731148636)
     data = {A: 10, None: 20}
     for name, idx in [("same", pd.Index(list(data), dtype=object)), ("reordered", pd.Index([None, A], dtype=object)),
@@ -275,7 +275,7 @@ def object_index_grid():
     R["codex nat source on str,none"] = lambda: pd.Series(pd.Series([1], index=[N]), index=[A, None])
     R["codex nat source on str,nan"] = lambda: pd.Series(pd.Series([1], index=[N]), index=[A, NAN])
     R["codex nat key on str,nat"] = lambda: pd.Series({N: 1}, index=[A, N])
-    # numeric-review (comments at 33a04e8c and 783bde72)
+    # the numeric review (comments at 33a04e8c and 783bde72)
     R["numeric ts key on str,...,nat"] = lambda: pd.Series({U: 1.5}, index=[A, "2024-03-05", B, N])
     R["numeric nan key mixed"] = lambda: pd.Series({"a": 2, "b": 7, np.nan: 2, N: 2}, index=[1, np.nan])
     R["numeric nan label series"] = lambda: pd.Series(pd.Series([2, 2, 1.5], index=["a", 1, np.nan]), index=["b", "c", "a", np.nan])
