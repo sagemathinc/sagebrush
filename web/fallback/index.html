@@ -1398,16 +1398,31 @@ def vectorize(signature=None, **kwargs):
         local({
           repo <- "https://repo.r-wasm.org/"
           options(repos = c(CRAN = repo), webr_pkg_repos = repo)
+          attempted <- character()
           # webR only provides binaries. Always unpack them, even for the default library:
           # .libPaths() can put it in the notebook, where a mount prevents the next reset.
-          install.packages <- function(pkgs, lib = NULL, repos = getOption("repos"), dependencies = NA,
-                                       ..., type = "binary", mount = FALSE) {
+          installer <- function(automatic) function(pkgs, lib = NULL, repos = getOption("repos"),
+                                                   dependencies = NA, ..., type = "binary", mount = FALSE) {
             on.exit(settle())
             force(pkgs)
+            # Even a failure before the first download settles named packages.
+            # Only automatic installs refuse to retry a previous attempt.
+            if (is.character(pkgs)) attempted <<- union(attempted, pkgs)
             force(lib)
             force(repos)
-            result <- tryCatch(webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, ...),
-                               warning = function(w) stop(conditionMessage(w), call. = FALSE))
+            # webR signals each download before fetching, dependencies included.
+            remember <- function(m) {
+              prefix <- "Downloading webR package: "
+              text <- conditionMessage(m)
+              if (!startsWith(text, prefix)) return()
+              dep <- trimws(substring(text, nchar(prefix) + 1L))
+              if (dep %in% pkgs) return()
+              if (automatic && dep %in% attempted) stop("already attempted", call. = FALSE)
+              attempted <<- union(attempted, dep)
+            }
+            result <- tryCatch(withCallingHandlers(
+              webr::install(pkgs, repos = repos, lib = lib, mount = FALSE, ...), message = remember),
+              warning = function(w) stop(conditionMessage(w), call. = FALSE))
             # webR can silently skip a package already installed in another library.
             target <- if (is.null(lib)) .libPaths()[1L] else lib
             for (pkg in pkgs) {
@@ -1423,7 +1438,7 @@ def vectorize(signature=None, **kwargs):
               grepl("^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$", pkg) &&
               !paste0("package:", pkg) %in% search() && !length(find.package(pkg, quiet = TRUE))
           }
-          attempted <- character()
+          install.from.index <- installer(TRUE)
           auto.install <- function(pkg) {
             if (pkg %in% attempted) return()
             if (is.null(index)) {
@@ -1432,19 +1447,7 @@ def vectorize(signature=None, **kwargs):
                                  warning = function(w) FALSE, error = function(e) FALSE)
             }
             if (!is.matrix(index) || !pkg %in% rownames(index)) return(settle())
-            attempted <<- c(attempted, pkg)
-            # webR signals each download before fetching, dependencies included.
-            # A failed dependency must not be fetched again under another root.
-            remember <- function(m) {
-              prefix <- "Downloading webR package: "
-              text <- conditionMessage(m)
-              if (!startsWith(text, prefix)) return()
-              dep <- trimws(substring(text, nchar(prefix) + 1L))
-              if (dep == pkg) return()
-              if (dep %in% attempted) stop("already attempted", call. = FALSE)
-              attempted <<- c(attempted, dep)
-            }
-            tryCatch(withCallingHandlers(install.packages(pkg, repos = repo, info = index), message = remember),
+            tryCatch(install.from.index(pkg, repos = repo, info = index),
                      warning = function(w) NULL, error = function(e) NULL)
           }
           flag <- function(x) isTRUE(x) || isFALSE(x)
@@ -1577,7 +1580,7 @@ def vectorize(signature=None, **kwargs):
           }
           suppressMessages(trace("loadNamespace", where = baseenv(), print = FALSE,
                                  tracer = as.call(list(trace.lookup))))
-          loaders <- attach(list(install.packages = install.packages, library = wrap(base::library),
+          loaders <- attach(list(install.packages = installer(FALSE), library = wrap(base::library),
                                  require = wrap(base::require)), name = "sagebrush:install", warn.conflicts = FALSE)
 
           # A package forcing a promise and the same package ignoring it and
