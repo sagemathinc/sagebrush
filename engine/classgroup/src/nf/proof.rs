@@ -1,6 +1,7 @@
-//! The unconditional certificate for the class group, the class number and
-//! the regulator (unconditional=True, see lib/_erh.py): no GRH, at a cost about
-//! sqrt|d_K|, so for small discriminants only.
+//! Given the maximal order, certify the class group, class number and
+//! regulator without GRH (unconditional=True, see lib/_erh.py). The order
+//! itself can use Miller's test under GRH. Cost about sqrt|d_K|, so for
+//! small discriminants only.
 //!
 //! bnfinit (nf/bnf.rs) finds relations (e_i) = prod_P P^(v_i) over the
 //! factor base S (the prime ideals of norm below its bound).  Let L be the
