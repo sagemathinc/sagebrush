@@ -793,7 +793,7 @@ def _define_top(g, name, f):
 class MSeq(list):
     """A Magma sequence: 1-based, printed [ 1, 2, 3 ]."""
 
-    __slots__ = ("universe", "sample", "_inf", "_wit", "_null")
+    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig")
 
     def __init__(self, it=(), universe=None, sample=None):
         list.__init__(self, it)
@@ -1433,11 +1433,193 @@ def _no_common_universe(items, kind):
             raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
 
 
+_DEEP = ("deep",)
+
+
+class _NoUniverse(Exception):
+    pass
+
+
+def _usig(x, depth=1):
+    """What the universe of the value x is, as far as a sequence of sequences needs it (#17046): ("n", _ZZ) or
+    ("n", _QQ) for a number, ("bool",), ("str",), ("cat",), ("o",) for any other element or value, ("seq", e)
+    for a sequence whose elements' is e (None while it has none: empty, no universe yet); _DEEP past
+    the nesting bound (then nothing is decided).  A sequence's elements share one universe already, so a
+    sequence of scalars is read from its fixed universe and first element, never scanned; a sequence of
+    sequences is merged once over its elements and kept (Magma fixes the universe as it is made)."""
+    if x is _UNDEF:
+        return None
+    if isinstance(x, bool):
+        return ("bool",)
+    if type(x) is str:
+        return ("str",)
+    if isinstance(x, _Cat):
+        return ("cat",)
+    if isinstance(x, int):
+        return ("n", _ZZ)
+    if isinstance(x, _Fraction):
+        return ("n", _QQ)
+    if isinstance(x, MRange):
+        return ("seq", ("n", _ZZ))  # (a range is a sequence of integers, empty or not; never its length)
+    if not isinstance(x, MSeq):
+        return ("o",)
+    if depth > _NEST_MAX:
+        return _DEEP
+    u = getattr(x, "universe", None)
+    if u is not None:
+        return ("seq", ("n", u) if u is _ZZ or u is _QQ else ("o",))
+    kept = getattr(x, "_usig", None)
+    if kept is not None:
+        return kept
+    inf = getattr(x, "_inf", None)
+    if inf is None and len(x):
+        inf = _inferred(x, x)
+    if inf is _ZZ or inf is _QQ:
+        return ("seq", ("n", inf))
+    y = _first_defined(x) if len(x) else None
+    if y is None:
+        y = getattr(x, "sample", None)
+        if y is None:
+            y = getattr(x, "_wit", None)
+    if not isinstance(y, (MSeq, MRange)):
+        if inf is _NOINF and isinstance(y, (int, _Fraction)) and not isinstance(y, bool):
+            # (numbers that aren't all integers or rationals, [0, 1.5]: their universe is another ring, whatever
+            # the first one is)
+            return ("seq", ("o",))
+        return ("seq", None if y is None else _usig(y, depth + 1))
+    e, gs, seen = None, [], set()
+    for y in x:
+        if id(y) in seen:
+            continue  # (a row shared many times read once)
+        seen.add(id(y))
+        g = _usig(y, depth + 1)
+        e = _usig_meet(e, g)
+        if e is _DEEP:
+            return _DEEP
+        if y is not _UNDEF:
+            gs.append(g)
+    r = ("seq", e)
+    # (kept only once decided and uniform, every row's universe the one they meet in: A := [[1]] cat [[1/2]]
+    # meets in the rationals with an integer row, which a literal holding A still makes rational)
+    if _usig_known(r) and all(g == e for g in gs):
+        x._usig = r
+    return r
+
+
+def _usig_known(g):
+    """Whether g decides its universe all the way down (no empty sequence of no universe in it)."""
+    while g is not None and g[0] == "seq":
+        g = g[1]
+    return g is not None and g is not _DEEP
+
+
+def _usig_meet(a, b):
+    """The universe two values' universes meet in, or _NoUniverse: numbers in the rationals with a rational
+    among them, sequences element-wise, an empty sequence of no universe beside any sequence."""
+    if a is None or b is _DEEP:
+        return b
+    if b is None or a is _DEEP:
+        return a
+    if a[0] != b[0]:
+        if {a[0], b[0]} <= {"n", "o"}:
+            return ("o",)  # (numbers beside other elements: their coercions decide, as before)
+        raise _NoUniverse()
+    if a[0] == "seq":
+        e = _usig_meet(a[1], b[1])
+        return a if e is a[1] else b if e is b[1] else ("seq", e)
+    if a[0] == "n":
+        return a if a[1] is _QQ else b
+    return a
+
+
+def _usig_rational(g):
+    """Whether g has rationals at its numbers (sequences of sequences of rationals, all the way down)."""
+    while g is not None and g[0] == "seq":
+        g = g[1]
+    return g is not None and g[0] == "n" and g[1] is _QQ
+
+
+def _usig_into(x, g, made, strict=False):
+    """The sequence x made one whose universe is g, a rational one (#17046): integer sequences, ranges and
+    emptied ones as rational sequences, sequences of them made so the same way; a sequence already over g,
+    or with a declared universe, as it is.  made[0] counts the elements made so far, bounded as one collection is."""
+    if x is _UNDEF or getattr(x, "universe", None) is not None:
+        return x
+    if g == ("seq", ("n", _QQ)):
+        if _usig(x) == g:
+            return x  # (a sequence of numbers: its fixed universe is all its elements')
+        n = x.size() if isinstance(x, MRange) else len(x)
+        made[0] += n
+        if made[0] > _COLLECT_MAX:
+            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
+        if not n:
+            t = MSeq([], None, getattr(x, "sample", None))
+            t._inf = _QQ
+            return t
+        q = MSeq([])
+        q._inf = _QQ
+        try:
+            return _like(q, x, _Refused)
+        except _Refused:
+            if strict:
+                raise  # (Append's: refused in its words)
+            return x  # (an element that doesn't go into the rationals: the row as it is, never the name)
+    if g[0] == "seq" and g[1] is not None and g[1][0] == "seq" and isinstance(x, MSeq):
+        if getattr(x, "_usig", None) == g:
+            return x  # (kept only when every row is over g already)
+        made[0] += len(x)
+        if made[0] > _COLLECT_MAX:
+            raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
+        memo = {}
+        out = [_usig_into_once(y, g[1], made, memo, strict) for y in x]
+        if all(a is b for a, b in zip(x, out)):
+            return x
+        # (not the old first element's witness, kept for later writes: the new one stands for it)
+        t = MSeq(out, None, getattr(x, "sample", None))
+        t._inf = getattr(x, "_inf", None)
+        return t
+    return x
+
+
+def _usig_into_once(x, g, made, memo, strict=False):
+    """_usig_into, once for each value: a row shared many times made once (and the same made row shared)."""
+    k = id(x)
+    if k not in memo:
+        memo[k] = (x, _usig_into(x, g, made, strict))
+    return memo[k][1]
+
+
+def _nested_universe(items, kind):
+    """A sequence literal's sequences given their common universe (#17046): refused, as Magma's, when their
+    elements have none ([[true], [1]], one level down or more); with integer and rational ones, the integer
+    ones made rational ([[1], [1/2]]: S[1][1] := 1/3 goes in).  Items unchanged otherwise, or past the nesting
+    bound (then the walks after decide)."""
+    seqs = [x for x in items if x is not _UNDEF]
+    if len(seqs) < 2 or not all(isinstance(x, (MSeq, MRange)) for x in seqs):
+        return items
+    g, seen = None, set()
+    try:
+        for x in seqs:
+            if id(x) in seen:
+                continue  # (one value given many times read once)
+            seen.add(id(x))
+            g = _usig_meet(g, _usig(x))
+            if g is _DEEP:
+                return items
+    except _NoUniverse:
+        raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
+    if not _usig_rational(g):
+        return items
+    made, memo = [0], {}
+    return [_usig_into_once(x, g, made, memo) for x in items]
+
+
 def _seq(items, universe=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
+        items = _nested_universe(items, "sequence")
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
     if universe is None:
@@ -2381,6 +2563,11 @@ def _like(c, val, refuse, depth=2):
     host's recursion limit, whatever bounds the caller has (HARD-934-1)."""
     if depth > _LIKE_DEPTH_MAX and isinstance(val, (MSeq, MSet, MTuple, MRange)):
         raise MagmaError("a value nested more than %d deep is not supported yet" % _LIKE_DEPTH_MAX)
+    if isinstance(c, MRange):
+        # (a range is a sequence of integers: what goes in beside it is made an integer sequence, as
+        # Append(~S, [3, 4]) after S := [[1..2]], #17046)
+        c = MSeq([])
+        c._inf = _ZZ
     if isinstance(c, (MSeq, MSet)):
         if not isinstance(val, (MSeq, MRange) if isinstance(c, MSeq) else MSet):
             raise refuse()
@@ -12001,6 +12188,17 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                     ok = True
                 except _Refused:
                     ok = False
+                if ok and kx == ke == "seq" and isinstance(s, MSeq) and not _usig_known(_usig(e)):
+                    # (a first element of no universe yet, [] in [[], [1], [1/2]]: the sequence's own elements'
+                    # universe decides, all of them read once, #17046)
+                    g = _usig(s)
+                    try:
+                        if g is not _DEEP and g[1] is not _DEEP:
+                            _usig_meet(g[1], _usig(y))
+                            if _usig_rational(g[1]):
+                                y = _usig_into(y, g[1], [0], True)
+                    except (_NoUniverse, _Refused):
+                        ok = False
             elif not (kx in ("set", "mset") and ke in ("set", "mset")):
                 y = x
             if not ok:
