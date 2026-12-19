@@ -4612,16 +4612,22 @@ def _r_linspace(start, stop, num):
     arange(num) * (delta / (num - 1)) + start, the last one stop (float32 endpoints: float32 arithmetic throughout,
     so the points and an overflow, [nan, inf, stop], are NumPy's).  Ported from NumPy 2.5.1
     (numpy/_core/function_base.py, linspace), BSD 3-Clause."""
+    if stop is None:
+        raise TypeError(f"unsupported operand type(s) for -: 'NoneType' and '{type(start).__name__}'")
+    if isinstance(start, (list, tuple, range)):
+        start = asarray(start)
+    if isinstance(stop, (list, tuple, range)):
+        stop = asarray(stop)
     dt = result_type(start, stop, float(num))
     s = asarray(start, dtype=dt)
     e = asarray(stop, dtype=dt)
     with errstate(over="ignore", invalid="ignore"):
         delta = e - s
-        y = arange(0, num, dtype=dt)
+        y = arange(0, num, dtype=dt).reshape((num,) + (1,) * ndim(delta))
         div = num - 1
         if div > 0:
             step = delta / div
-            if step == 0:
+            if any(step == 0):
                 y = y / div
                 y = y * delta
             else:
@@ -4660,18 +4666,9 @@ class _AxisConcatenator:
                 if isinstance(step, (complexfloating, complex)):
                     # (a complex step: that many points from start to stop, inclusive, in NumPy's linspace dtype,
                     # result_type(start, stop, float): float32 endpoints give float32 points)
-                    for end in (start, item.stop):
-                        # (a 0-d complex array counts as complex: np.array(5j, dtype=complex64))
-                        if isinstance(end, (complexfloating, complex)) or ndim(end) != 0 or \
-                                getattr(getattr(end, "dtype", None), "kind", "") == "c":
-                            raise NotImplementedError("np.r_/np.c_ slice with complex or array endpoints is not in Sagebrush yet")
-                    num = int(abs(step))
-                    newobj = _r_linspace(start, item.stop, num)
+                    newobj = _r_linspace(start, item.stop, int(_builtins.abs(step)))
                 else:
-                    for end in (start, item.stop):
-                        if isinstance(end, (complexfloating, complex)) or getattr(getattr(end, "dtype", None), "kind", "") == "c":
-                            raise NotImplementedError("np.r_/np.c_ slice with complex endpoints is not in Sagebrush yet")
-                    newobj = arange(start, item.stop, step)
+                    newobj = _grid_arange(start, item.stop, step)
                 if ndmin > 1:
                     newobj = array(newobj, copy=None, ndmin=ndmin)
                     if trans1d != -1:
@@ -4740,18 +4737,267 @@ r_ = _RClass()
 c_ = _CClass()
 
 
+# Index expressions and open meshes follow NumPy 2.5.1's
+# lib/_index_tricks_impl.py (BSD-3-Clause, see NOTICE.md).
+class _IndexExpression:
+    """Capture subscription syntax as an index, optionally always a tuple."""
+
+    def __init__(self, maketuple):
+        self.maketuple = maketuple
+
+    def __getitem__(self, item):
+        if self.maketuple and not isinstance(item, tuple):
+            return (item,)
+        return item
+
+
+index_exp = _IndexExpression(True)
+s_ = _IndexExpression(False)
+
+
+def ix_(*args):
+    """Open mesh for indexing every combination of the supplied 1-D indices."""
+    result = []
+    for axis, arg in enumerate(args):
+        a = asarray(arg)
+        if a.ndim != 1:
+            raise ValueError("Cross index must be 1 dimensional")
+        if not a.size and not isinstance(arg, ndarray):
+            a = a.astype(intp)
+        if a.dtype.kind == "b":
+            a = nonzero(a)[0]
+        shape = [1] * len(args)
+        shape[axis] = a.size
+        result.append(a.reshape(shape))
+    return tuple(result)
+
+
+class ndindex:
+    """Iterate over index tuples in C order, last dimension fastest."""
+
+    def __init__(self, *shape):
+        if len(shape) == 1 and isinstance(shape[0], tuple):
+            shape = shape[0]
+        if _builtins.min(shape, default=0) < 0:
+            raise ValueError("negative dimensions are not allowed")
+        # A counter avoids materializing the ranges of a Cartesian product.
+        self._shape = tuple(_index(d) for d in shape)
+        self._next = None if 0 in self._shape else [0] * len(shape)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        pos = self._next
+        if pos is None:
+            raise StopIteration
+        index = tuple(pos)
+        for axis in reversed(range(len(pos))):
+            pos[axis] += 1
+            if pos[axis] < self._shape[axis]:
+                return index
+            pos[axis] = 0
+        self._next = None
+        return index
+
+
+class ndenumerate:
+    """Iterate over (index tuple, value) pairs of an array in C order."""
+
+    def __init__(self, arr):
+        self._array = asarray(arr)
+        self._indices = ndindex(self._array.shape)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        index = next(self._indices)
+        return index, self._array[index]
+
+
+def _index_array(indices):
+    a = asarray(indices)
+    if a.dtype.kind not in "biu":
+        if not a.size and not isinstance(indices, ndarray):
+            raise TypeError("indices must be integral: the provided empty sequence was inferred as float. "
+                            "Wrap it with 'np.array(indices, dtype=np.intp)'")
+        raise TypeError("only int indices permitted")
+    return a if a.dtype == intp else _cast_k(a, intp)
+
+
+def unravel_index(indices, shape, order="C"):
+    """Convert flat indices into one coordinate per dimension of shape."""
+    shape = _np.shape_dims(shape)
+    fortran = _fortran(order)
+    size = _math.prod(shape)
+    if size > iinfo(intp).max:
+        raise ValueError("dimensions are too large; arrays and shapes with a total size greater than 'intp' are not supported.")
+    a = _index_array(indices)
+    if a.size and (a.min() < 0 or a.max() >= size):
+        for value in ravel(a, order="K"):
+            if value < 0 or value >= size:
+                raise ValueError(f"index {value} is out of bounds for array with size {size}")
+    if not shape:
+        if a.ndim:
+            raise ValueError("multiple indices are not supported for 0d arrays")
+        return ()
+    # Store the coordinates of each index together, returning views of the
+    # individual columns (integer scalars for a scalar index).
+    perm = _iter_order(a.ndim, [a.strides])[::-1]
+    back = [perm.index(i) for i in range(a.ndim)] + [a.ndim]
+    a = a.transpose(perm)
+    dims = a.shape + (len(shape),)
+    coords = empty(dims, dtype=intp) if a.size else empty(0, dtype=intp).reshape(dims)
+    axes = range(len(shape))
+    if a.size:
+        # With two negative dimensions the size may still be positive.
+        # C division truncates toward zero, so carry the quotient sign separately.
+        negative = False
+        for axis in axes if fortran else reversed(axes):
+            d = _builtins.abs(shape[axis])
+            rem = a % d
+            coords[..., axis] = -rem if negative else rem
+            a = a // d
+            if shape[axis] < 0:
+                negative = not negative
+    coords = coords.transpose(back)
+    return tuple(coords[..., axis] for axis in axes)
+
+
+def _index_mode(mode):
+    if mode is None:
+        return "raise"
+    if isinstance(mode, bytes):
+        mode = mode.decode("latin-1")
+    if isinstance(mode, str):
+        if mode in ("clip", "wrap", "raise"):
+            return mode
+        if mode.lower().startswith(("c", "r", "w")):
+            raise ValueError("Use one of 'clip', 'raise', or 'wrap' for clip mode")
+        raise ValueError(f"clipmode must be one of 'clip', 'raise', or 'wrap' (got {mode!r})")
+    if isinstance(mode, (_builtins.bool, bool_)) or not isinstance(mode, (int, integer)):
+        raise TypeError("clipmode not understood")
+    if not 0 <= mode <= 2:
+        raise TypeError("only int indices permitted")
+    return ("clip", "wrap", "raise")[int(mode)]
+
+
+def ravel_multi_index(multi_index, dims, mode="raise", order="C"):
+    """Broadcast coordinates and combine them into flat indices in C or Fortran order."""
+    dims = _np.shape_dims(dims)
+    n = len(dims)
+    # NumPy's iterator needs an operand for the result as well as each axis.
+    try:
+        _np.shape_dims(dims + (1,))
+    except ValueError:
+        raise ValueError("too many dimensions passed to ravel_multi_index") from None
+    if isinstance(mode, (tuple, list)):
+        if len(mode) != n:
+            raise ValueError(f"list of clipmodes has wrong length ({len(mode)} instead of {n})")
+        modes = [_index_mode(m) for m in mode]
+    else:
+        modes = [_index_mode(mode)] * n
+    fortran = _fortran(order)
+    if _math.prod(dims) > iinfo(intp).max:
+        raise ValueError("invalid dims: array size defined by dims is larger than the maximum possible size.")
+    try:
+        length = len(multi_index)
+    except TypeError:
+        raise TypeError("dispatcher for __array_function__ did not return an iterable") from None
+    if length != n:
+        raise ValueError(f"parameter multi_index must be a sequence of length {n}")
+    arrays = [_index_array(index) for index in multi_index]
+    shape = _float_out_shape([a.shape for a in arrays], None)
+    strides = [broadcast_to(a, shape).strides for a in arrays]
+    perm = _iter_order(len(shape), strides)[::-1]
+    out = zeros(tuple(shape[i] for i in perm), dtype=intp)
+    if perm != list(range(len(shape))):
+        out = _np._own(out.transpose([perm.index(i) for i in range(len(shape))]), True)
+    if out.size:
+        if 0 in dims:
+            raise ValueError("cannot unravel if shape has zero entries (is empty).")
+        # Accumulate from the slowest axis. Each coordinate broadcasts into
+        # the output, so a sparse input stays sparse through bounds checking.
+        axes = range(n)
+        for axis in reversed(axes) if fortran else axes:
+            a, d, m = arrays[axis], dims[axis], modes[axis]
+            if m == "wrap":
+                a = a % d
+            elif m == "clip":
+                a = clip(a, 0, d - 1)
+            elif a.min() < 0 or a.max() >= d:
+                raise ValueError("invalid entry in coordinates array")
+            out *= d
+            out += a
+    return out[()] if not shape else out
+
+
+# NumPy 2.5.1, _core/shape_base.py (BSD-3-Clause, see NOTICE.md).
+# Check all list depths before joining anything. An empty list counts as
+# another level for mismatch diagnostics, then fails at its own location.
+def _block_depth(arrays, path=()):
+    if isinstance(arrays, tuple):
+        raise TypeError(f"{_block_path(path)} is a tuple. Only lists can be used to arrange blocks, "
+                        "and np.block does not allow implicit conversion from tuple to ndarray.")
+    if not isinstance(arrays, list):
+        return path, ndim(arrays)
+    if not arrays:
+        return path + (None,), 0
+    first, rank = _block_depth(arrays[0], path + (0,))
+    for i in range(1, len(arrays)):
+        leaf, dim = _block_depth(arrays[i], path + (i,))
+        if len(first) != len(leaf):
+            raise ValueError(f"List depths are mismatched. First element was at depth {len(first)}, "
+                             f"but there is an element at depth {len(leaf)} ({_block_path(leaf)})")
+        if leaf[-1] is None:
+            first = leaf
+        rank = _builtins.max(rank, dim)
+    return first, rank
+
+
+def _block_path(path):
+    return "arrays" + "".join(f"[{i}]" for i in path if i is not None)
+
+
+def _block_join(arrays, depth, rank):
+    if not depth:
+        return array(arrays, ndmin=rank, copy=None)
+    return concatenate([_block_join(a, depth - 1, rank) for a in arrays], axis=-depth)
+
+
+def block(arrays):
+    """Assemble nested lists of blocks, joining innermost lists on the last axis."""
+    leaf, rank = _block_depth(arrays)
+    if not leaf:
+        return array(arrays, copy=True)
+    if leaf[-1] is None:
+        raise ValueError(f"List at {_block_path(leaf)} cannot be empty")
+    return _block_join(arrays, len(leaf), _builtins.max(rank, len(leaf)))
+
+
 def _grid_arange(start, stop, step):
     # The arange kernel takes real arguments in double precision. For float32
     # scalars NumPy computes the length and second value before widening, and
     # for complex endpoints it takes the shorter of the two component lengths.
-    if not _builtins.any(isinstance(x, (float32, complex)) for x in (start, stop, step)):
+    if _builtins.any(isinstance(x, (list, tuple)) or (isinstance(x, ndarray) and x.ndim)
+                     for x in (start, stop)):
+        # arange checks whether the span is nonzero before converting it
+        # to a length. A vector is ambiguous even for integral endpoints.
+        if stop is not None:
+            _builtins.bool(stop - start)
+    if isinstance(start, ndarray) and not start.ndim:
+        start = start[()]
+    if isinstance(stop, ndarray) and not stop.ndim:
+        stop = stop[()]
+    if not _builtins.any(isinstance(x, (float32, complexfloating, complex)) for x in (start, stop, step)):
         return arange(start, stop, step)
     if stop is None:
         start, stop = 0, start
     if step is None:
         step = 1
     span = (stop - start) / step
-    if isinstance(span, complex):
+    if isinstance(span, (complexfloating, complex)):
         n = _builtins.min(_math.ceil(span.real), _math.ceil(span.imag))
         cast = complex
     else:
