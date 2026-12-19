@@ -1573,7 +1573,15 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
+def _preflight_scan(call, plan):
+    # (scan() reads text = or a text connection with what, sep and quiet here: any other argument is refused before
+    # one is evaluated, conns.py)
+    for formal in plan:
+        if formal not in (None, "file", "what", "sep", "quiet", "text"):
+            raise NotSupported("scan(%s =)" % formal)
+
+
+PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_scan}
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
@@ -1674,6 +1682,8 @@ def _lazy(module, name):
             from .library import ENTRIES
         elif module == "sysenv":
             from .sysenv import ENTRIES
+        elif module == "conns":
+            from .conns import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -1764,6 +1774,14 @@ units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+# (R-80 family #9's second slice: read-mode text connections and the console, no file touched, conns.py)
+conns_textConnection = _lazy("conns", "textConnection")
+conns_readLines = _lazy("conns", "readLines")
+conns_writeLines = _lazy("conns", "writeLines")
+conns_close = _lazy("conns", "close")
+conns_stdout = _lazy("conns", "stdout")
+conns_stderr = _lazy("conns", "stderr")
+conns_scan = _lazy("conns", "scan")
 sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
 sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
 sysenv_R_Version = _lazy("sysenv", "R.Version")
@@ -2418,6 +2436,22 @@ BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["textConnection"] = conns_textConnection
+BUILTINS["readLines"] = conns_readLines
+BUILTINS["writeLines"] = conns_writeLines
+BUILTINS["close"] = conns_close
+BUILTINS["stdout"] = conns_stdout
+BUILTINS["stderr"] = conns_stderr
+BUILTINS["scan"] = conns_scan
+FORMALS["textConnection"] = Closure("object", "open", "local", "name", "encoding")
+FORMALS["readLines"] = Closure("con", "n", "ok", "warn", "encoding", "skipNul")
+FORMALS["writeLines"] = Closure("text", "con", "sep", "useBytes", required=("text",))
+FORMALS["close"] = Closure("con", DOTS, required=("con",))
+FORMALS["stdout"] = Closure()
+FORMALS["stderr"] = Closure()
+FORMALS["scan"] = Closure("file", "what", "nmax", "n", "sep", "quote", "dec", "skip", "nlines", "na.strings", "flush",
+                          "fill", "strip.white", "quiet", "blank.lines.skip", "multi.line", "comment.char",
+                          "allowEscapes", "flush", "encoding", "text", "skipNul")
 BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
 BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
 BUILTINS["R.Version"] = sysenv_R_Version
