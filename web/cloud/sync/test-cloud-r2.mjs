@@ -152,6 +152,19 @@ for (const configured of [false, true]) {
     ok((await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "HEAD" }] } })).status === 400, "read URL for HEAD: 400 (HEAD comes through the route)");
     ok((await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "up", id: NAME }] } })).status === 400, "read URL for staging: 400");
     ok((await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [] } })).status === 400, "no objects: 400");
+    // (SEC's rows: a foreign or unlisted key is refused, whatever its spelling; the answer never holds a credential)
+    for (const [kind, id] of [["data", "../" + NAME.slice(3)], ["data", NAME.slice(0, 60) + "%2F.."], ["data", NAME.slice(0, 62) + "/x"], ["data", NAME.toUpperCase()], ["index", `${NAME}/../../${"q".repeat(26)}`], ["sbx", NAME], ["up", NAME], ["config", NAME], ["../v", NAME]])
+      ok((await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind, id }] } })).status === 400, `read URL for ${kind}/${id}: 400`);
+    const otherVid = (await (await Bc("POST", "volumes", { json: { sealed_meta: "m", config: b64("config"), key_commitment: "kc" } })).json()).vid;
+    ok((await A1("POST", `volumes/${otherVid}/read-urls`, { json: { objects: [{ kind: "config" }] } })).status === 403, "read URLs for another account's volume: 403");
+    ok(gb.urls.every((x) => new URL(x.url).pathname.startsWith(`/sagebrush-cloud-dev/v/${vid}/`)), "every URL under this volume's prefix");
+    ok(!/session_token|secret_access_key|access_key_id/.test(JSON.stringify(gb)) && !JSON.stringify(gb).includes(R2.R2_PARENT_SECRET_ACCESS_KEY), "no credential in the read-urls answer");
+    // (expiry: each URL names its signing time and 600 s; R2 refuses it after that, checked live on DEV)
+    for (const x of gb.urls) {
+      const q = new URL(x.url).searchParams;
+      const signed = Date.parse(q.get("X-Amz-Date").replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, "$1-$2-$3T$4:$5:$6Z"));
+      ok(q.get("X-Amz-Expires") === "600" && x.expires_ms === signed + 600_000 && Math.abs(signed - Date.now()) < 60_000, "a read URL expires 10 minutes after it was signed");
+    }
 
     // upload URLs
     const u = await urls({ objects: [{ name: NAME, size: 10 }, { name: sha("index"), size: 3 }] });
