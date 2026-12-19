@@ -343,7 +343,7 @@ const shareMineResult = await Bun.build(<any>{ metafile: true, entrypoints: [joi
 // pressed, a ?pair= link opened, or an agent remembered.  The site's only: the desktop app and the CLI's page don't offer it
 const agentResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "agent-entry.ts")], outdir: join(here, "dist"), naming: "sagebrush-agent.js", target: "browser", format: "esm", minify: true });
 // (an agent's runs of code, chat plan PR 4a: a chunk of its own, fetched at an agent's first run; the site's only, with
-// its own ceiling (web/workspace/test-agent-run-size.mjs, daybreak2's ruling))
+// its own ceiling (web/workspace/test-agent-run-size.mjs, the hardening review's ruling))
 const agentRunResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "run-verbs.ts")], outdir: join(here, "dist"), naming: "sagebrush-agent-run.js", target: "browser", format: "esm", minify: true });
 if (!agentRunResult.success) { for (const l of agentRunResult.logs) console.error(l); process.exit(1); }
 // The 3D view's hooks (web/workspace/space3d.ts): fetched when Open in 3D is chosen, or a .space.json is shown in the
@@ -443,7 +443,7 @@ let appHash = "";
   writeFileSync(join(here, "dist", "sagebrush-app.js"), js);
   appHash = new Bun.CryptoHasher("sha256").update(js).digest("hex").slice(0, 16);
   // (and its integrity (SRI): a page refuses bytes it wasn't built with, as across a deploy that lands between its HTML
-  //  and its script, when the old URL would bring the new bytes (astra's #1095 advisory; @sagebrush: fail closed, a
+  //  and its script, when the old URL would bring the new bytes (the correctness review's #1095 advisory; the coordinator: fail closed, a
   //  reload fixes it))
   const integrity = "sha384-" + new Bun.CryptoHasher("sha384").update(js).digest("base64");
   writeFileSync(join(here, "dist", "index.html"), html.slice(0, m.index) + `<script src="/sagebrush-app.js?h=${appHash}" integrity="${integrity}"></script>` + html.slice(m.index + m[0].length));
