@@ -1,0 +1,230 @@
+"""Rill's gamma, factorial, choose and zapsmall (plan80 family 2), as R 4.5.3 gives them (rill-tests/math/test_5).
+
+What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a black box:
+
+- gamma(x) takes logical, integer or double values and gives doubles, keeping attributes, with mathfn.py's argument
+  checks.  At zero (either sign), a negative integer and -Inf it is NaN with "NaNs produced" in its own call; Inf
+  gives Inf, and beyond 171.62 the result overflows to Inf with no warning.  R's values differ from the correctly
+  rounded gamma by up to 2e-13 relatively (gamma(24) is an ulp off 23!); Rill uses Python's, within an ulp or so of
+  the correctly rounded value, so the two agree to 12 significant digits (a documented deviation, design/rill.md
+  section 14).  Below -170.5674972726612 R gives +0, and so does Rill (Python's gamma is subnormal there).  Above 0
+  and below 2.25e-308 R gives Inf with a "value out of range" warning; Rill refuses those.
+- factorial(x) is gamma(x + 1): a non-numeric x is x + 1's error, and the NaN warning names gamma(x + 1).
+- choose(n, k) recycles n and k (no warning for unequal lengths) and keeps the attributes of the argument as long as
+  the result, n's first.  A non-integer k is rounded half to even with a warning per element,
+  "'k' (%.2f) must be integer, rounded to %.0f", in its own call.  k < 0 is 0, k = 0 is 1 and k = 1 is n.  For an
+  integer n (within 1e-9 relatively), 0 <= n < k is 0 and k is replaced by n - k when that is smaller.  Then, for
+  k < 30, the result is n * (n - 1) / 2 * (n - 2) / 3 ..., multiplying by (n - j + 1) / j in turn, rounded to an
+  integer when n is one (8340 values agreed with R to the last bit).  For k >= 30 and an integer n R's value is
+  within 3e-11 of the exact binomial coefficient; Rill gives the exact one, rounded once (n < 0 by
+  choose(n, k) = (-1)^k choose(k - n - 1, k)); a non-integer n keeps the product.  An infinite n with k >= 30 is NaN
+  with "NaNs produced".
+- zapsmall(x, digits = getOption("digits")) is round(x, digits = max(0, digits - ceiling(log10(mx)))) where mx is
+  the largest |x| that isn't NA or NaN, or round(x, digits) when mx is 0; an x with no such value is returned as it
+  is.  A non-numeric x is abs(x[!ina])'s error.
+
+Memory (design section 8.5): each reserves its result before building it.
+"""
+
+import math
+
+from . import mem
+from .eval import NotSupported, RError
+from .mathfn import NONNUM, _copy, _floats, _result_attrs, _round1, _round_like, _values
+from .values import NULL, Lang, RList, RVector, sym
+
+NAN = float("nan")
+INF = float("inf")
+# (R's gamma is +0 below this, observed: gamma(-170.567) is subnormal, gamma(-170.568) is 0)
+GAMMA_ZERO_BELOW = -170.5674972726612
+# (R's gamma is Inf with a warning between 0 and this, observed: gamma(2.3e-308) is finite, gamma(2.2e-308) Inf)
+GAMMA_TINY = 2.25e-308
+
+
+def _arg(args, formal):
+    for name, v in args:
+        if name == formal:
+            return v
+    return None
+
+
+def _gamma1(e):
+    """gamma of a value that isn't NA or NaN: (value, whether it is a new NaN)."""
+    if e == INF:
+        return INF, False
+    if e == -INF or (e <= 0 and e == math.floor(e)):
+        return NAN, True
+    if 0 < e < GAMMA_TINY:
+        raise NotSupported("gamma() of a positive number below 2.25e-308 (R's 'value out of range')")
+    if e < GAMMA_ZERO_BELOW:
+        return 0.0, False
+    try:
+        return math.gamma(e), False
+    except OverflowError:
+        return INF, False
+
+
+def _gamma_values(sess, x, warn_call):
+    with mem.reserve(len(x.data), "double", *_copy(x)):
+        out, nan = [], False
+        for e in _floats(x):
+            if e is None or e != e:
+                out.append(e)
+            else:
+                r, new = _gamma1(e)
+                nan = nan or new
+                out.append(r)
+        if nan:
+            sess.warn("NaNs produced", warn_call)
+        return RVector("double", out, dict(x.attrs) if x.attrs else None)
+
+
+def gamma(sess, call, args):
+    if not args or args[0][1] is None:
+        raise RError(NONNUM, call)
+    return _gamma_values(sess, _values(args[0][1], call, "gamma"), call)
+
+
+def factorial(sess, call, args):
+    x = _arg(args, "x")
+    plus = Lang(sym("+"), [(None, sym("x")), (None, RVector("double", [1.0]))])
+    if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
+        err = RError("non-numeric argument to binary operator", plus)
+        err.frames = ["factorial"]
+        raise err
+    if not isinstance(x, RVector) or x.type == "complex" or (x.attrs and "class" in x.attrs):
+        raise NotSupported("factorial() of this kind of value")
+    with mem.reserve(len(x.data), "double", *_copy(x)):
+        x1 = RVector("double", [None if e is None else e + 1.0 for e in _floats(x)], dict(x.attrs) if x.attrs else None)
+    return _gamma_values(sess, x1, Lang(sym("gamma"), [(None, plus)]))
+
+
+def _near_int(v):
+    return abs(v - round(v)) <= 1e-9 * max(1.0, abs(v))
+
+
+def _product(n, k):
+    r = n
+    for j in range(2, k + 1):
+        r *= (n - j + 1) / j
+    return r
+
+
+# (an exact binomial coefficient is built only for this many factors; beyond, Rill refuses)
+COMB_MAX_K = 100000
+
+
+def _choose1(n, k):
+    """choose for one n and an integer k (a float): (value, whether it is a new NaN)."""
+    if k < 0:
+        return 0.0, False
+    if k == 0:
+        return 1.0, False
+    if k == 1:
+        return n, False
+    if math.isinf(n):
+        return (_product(n, int(k)), False) if k < 30 else (NAN, True)
+    if _near_int(n):
+        n = float(round(n))
+        if 0 <= n < k:
+            return 0.0, False
+        if n >= 0 and n - k < k:
+            k = n - k
+            if k <= 1:
+                return (1.0 if k == 0 else n), False
+        if k < 30:
+            return float(round(_product(n, int(k)))), False
+        if k > COMB_MAX_K or abs(n) > 2.0 ** 53:
+            raise NotSupported("choose() of an n or k this large")
+        ni, ki = int(n), int(k)
+        c = math.comb(ni, ki) if ni >= 0 else (-1) ** ki * math.comb(ki - ni - 1, ki)
+        try:
+            return float(c), False
+        except OverflowError:
+            return (INF if c > 0 else -INF), False
+    if k > COMB_MAX_K:
+        raise NotSupported("choose() of a k this large")
+    return _product(n, int(k)), False
+
+
+def _numeric(x, call):
+    if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
+        raise RError(NONNUM, call)
+    if not isinstance(x, RVector) or x.type == "complex" or (x.attrs and "class" in x.attrs):
+        raise NotSupported("choose() of this kind of value")
+    return x
+
+
+def choose(sess, call, args):
+    n, k = _arg(args, "n"), _arg(args, "k")
+    n, k = _numeric(n, call), _numeric(k, call)
+    m = 0 if not n.data or not k.data else max(len(n.data), len(k.data))
+    with mem.reserve(m, "double", *(_copy(n) + _copy(k))):
+        ns, ks = _floats(n), _floats(k)
+        out, nan = [], False
+        for i in range(m):
+            a, b = ns[i % len(ns)], ks[i % len(ks)]
+            if a is None or b is None:
+                out.append(None)
+                continue
+            if a != a or b != b:
+                out.append(NAN)
+                continue
+            if not math.isinf(b) and not _near_int(b):
+                r = round(b)
+                rk = math.copysign(float(r), b) if r == 0 else float(r)
+                sess.warn("'k' (%.2f) must be integer, rounded to %.0f" % (b, rk), call)
+                b = rk
+            elif not math.isinf(b):
+                b = float(round(b))
+            if b == INF:
+                # (choose(5, Inf) is 0, choose(Inf, Inf) isn't observed)
+                if math.isinf(a) or not _near_int(a) or a < 0:
+                    raise NotSupported("choose() with an infinite k")
+                out.append(0.0)
+                continue
+            r, new = _choose1(a, b)
+            nan = nan or new
+            out.append(r)
+        if nan:
+            sess.warn("NaNs produced", call)
+        return RVector("double", out, _result_attrs(m, n, k))
+
+
+_round = _round_like("round", 0, _round1)
+
+
+def zapsmall(sess, call, args):
+    x = _arg(args, "x")
+    digits = _arg(args, "digits")
+    for name in ("mFUN", "min.d"):
+        if _arg(args, name) is not None:
+            raise NotSupported("zapsmall() with %s" % name)
+    abs_call = Lang(sym("abs"), [(None, Lang(sym("["), [(None, sym("x")), (None, Lang(sym("!"), [(None, sym("ina"))]))]))])
+    if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
+        err = RError(NONNUM, abs_call)
+        err.frames = ["zapsmall", "mFUN"]
+        raise err
+    if not isinstance(x, RVector) or x.type == "complex" or (x.attrs and "class" in x.attrs):
+        raise NotSupported("zapsmall() of this kind of value")
+    if digits is None:
+        d = float(sess.options["digits"])
+    else:
+        if not (isinstance(digits, RVector) and digits.type in ("integer", "double", "logical") and len(digits.data) == 1
+                and digits.data[0] is not None and not digits.attrs):
+            raise NotSupported("zapsmall() with this digits")
+        d = float(digits.data[0])
+        if d != d or math.isinf(d):
+            raise NotSupported("zapsmall() with this digits")
+    with mem.reserve(0, "double", *_copy(x)):
+        mx = max((abs(e) for e in _floats(x) if e is not None and e == e), default=None)
+    if mx is None:
+        return x
+    if math.isinf(mx):
+        d = 0.0
+    elif mx > 0:
+        d = max(0.0, d - math.ceil(math.log10(mx)))
+    return _round(sess, call, [("x", x), ("digits", RVector("double", [d]))])
+
+
+ENTRIES = {"gamma": gamma, "factorial": factorial, "choose": choose, "zapsmall": zapsmall}

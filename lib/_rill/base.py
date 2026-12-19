@@ -1670,6 +1670,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "specfn":
+            from .specfn import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -2474,6 +2476,13 @@ def is_function(sess, call, args):
 
 
 FORMALS["is.function"] = Primitive("x")
+# (plan80 family 2, gamma, factorial, choose and zapsmall: specfn.py, loaded at the first call)
+for _f in ("gamma", "factorial", "choose", "zapsmall"):
+    BUILTINS[_f] = _lazy("specfn", _f)
+FORMALS["gamma"] = Primitive("x")
+FORMALS["factorial"] = Closure("x", required=("x",))
+FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
+FORMALS["zapsmall"] = Closure("x", "digits", "mFUN", "min.d", required=("x",))
 BUILTINS["is.function"] = is_function
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
