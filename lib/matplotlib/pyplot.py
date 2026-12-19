@@ -1787,10 +1787,6 @@ def _rescale_views(ax, a, old):
     if not has_data:
         for g in group:
             v = g._opts.get("_" + a + "view")
-            if v is None and g._opts.get(a + "invert") and g._opts.get(a + "min") is None:
-                # (the initial view (0 to 1) inverted: a view set, which stays, (1, 0) on any scale, as matplotlib's
-                # set_inverted sets it)
-                g._opts["_" + a + "view"] = v = (0.0, 1.0)
             # (a view only autoscaling made, or the initial one not inverted, autoscales; one set or inverted stays)
             initial = v is None or (tuple(sorted(v)) == (0.0, 1.0) and not g._opts.get(a + "invert"))
             if not (initial or g._opts.get("_" + a + "view_auto")) or g._opts.get(a + "min") is not None:
@@ -3543,34 +3539,14 @@ class Axes:
         for a in ("x", "y"):
             for g in self._group(a):
                 g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
-                g._mark_seen(a)
 
     def _mark_read_axis(self, a, group=True):
         """limits set on the a axis: its autoscale requests answered, as matplotlib's Axis._set_lim clears the stale
         flag (of each Axes sharing it, with emit; of this one only without)"""
         for g in (self._group(a) if group else [self]):
             g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
-            g._mark_seen(a)
             # (and the autoscale data asked of a view another Axes keeps its limits on, answered by them)
             g._opts.pop("_" + a + "stale", None)
-
-    def _mark_seen(self, a):
-        """the artists the a view has autoscaled to when read (their number, and the last), so autoscale(False)
-        keeps the view as matplotlib's viewLim is, without the data whose autoscale request is still pending
-        (_seen_prims); not for a read autoscale itself makes and takes back (_SETTLE_OFF)"""
-        if not _SETTLE_OFF[0]:
-            self.__dict__["_aseen_" + a] = (len(self._prims), self._prims[-1] if self._prims else None)
-
-    def _seen_prims(self, a):
-        """the artists of each Axes sharing the a axis when the view was last read (_mark_seen), or None if some
-        are gone since"""
-        seen = {}
-        for g in self._group(a):
-            n, last = g.__dict__.get("_aseen_" + a, (0, None))
-            if len(g._prims) < n or (n and g._prims[n - 1] is not last):
-                return None
-            seen[g] = g._prims[:n]
-        return seen
 
     def _pending(self, a):
         """whether an Axes sharing the a axis has asked for an autoscale not yet read (matplotlib's stale view)"""
@@ -6792,6 +6768,10 @@ class Axes:
         if lo is not None and hi is not None:
             self._opts[a + "min"], self._opts[a + "max"] = hi, lo
         else:
+            if self._opts.get("_" + a + "view") is None and not self._has_data(a):
+                # (no finite data: the view as it is now held, a view set, as matplotlib's set_inverted sets it; it
+                # stays when the scale changes, and data asks it to autoscale again)
+                self._opts["_" + a + "view"] = tuple(sorted(self._xlim() if a == "x" else self._ylim()))
             self._opts[a + "invert"] = not self._opts.get(a + "invert", False)
             # (a view held: in increasing order, the invert flag giving its direction)
             if self._opts.get("_" + a + "view") is not None:
@@ -7323,6 +7303,8 @@ class Axes:
                 self.set_axis_on()
             elif arg == "off":
                 self.set_axis_off()
+            elif arg in ("auto", "tight") and len(self._axis_names) == 3:
+                self._axis3_auto(arg == "tight")  # (a 3-D Axes' own autoscaling, its three axes)
             elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
                 from matplotlib._axes_geometry import set_aspect
                 self.autoscale(True)
@@ -7335,9 +7317,7 @@ class Axes:
                     # them first)
                     if arg != "tight":
                         set_aspect(self, "equal", "box")
-                    # (the view autoscaled first, as matplotlib's autoscale_view here, then kept)
-                    from matplotlib._axes_geometry import autoscale
-                    autoscale(self, False, "both", last_read=False)
+                    self.autoscale(False)
                 elif arg == "square":
                     # (square limits set, for every Axes sharing them, as matplotlib's set_xlim; emit= passed on)
                     set_aspect(self, "equal", "box")
@@ -7377,6 +7357,10 @@ class Axes:
                 raise
         if kwargs:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kwargs)))
+        if len(self._axis_names) == 3:
+            # (a 3-D Axes' six limits, numpy floats as Matplotlib's 3-D getters give them)
+            import numpy as np
+            return tuple(np.float64(v) for a in self._axis_names for v in getattr(self, "get_%slim" % a)())
         # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
         # with its own + still gives (xmin, xmax, ymin, ymax))
         return (*self.get_xlim(), *self.get_ylim())

@@ -561,15 +561,13 @@ def set_adjustable(ax, adjustable):
     ax._opts["_adjustable"] = adjustable
 
 
-def autoscale(ax, enable, axis, tight=None, last_read=True):
+def autoscale(ax, enable, axis, tight=None):
     """Axes.autoscale: on (the limits from the data again, in the axis's
     current direction) or off (the current limits kept); None leaves it on or
     off as it is (and both axes, as matplotlib's, whatever axis says);
     tight=True: that axis's margins 0 first, as matplotlib's.
     An axis shared with other Axes changes for all of them; one without data
-    keeps its view, as matplotlib's autoscale_view.
-    last_read False: off keeps the view with an autoscale still pending applied, as matplotlib's axis('tight'),
-    whose autoscale_view sets the view before autoscaling goes off."""
+    keeps its view, as matplotlib's autoscale_view."""
     # (autoscaling again gives matplotlib's once-per-autoscale warnings again, of the axes autoscaled)
     from matplotlib.pyplot import _unwarn
     _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
@@ -657,17 +655,9 @@ def autoscale(ax, enable, axis, tight=None, last_read=True):
             _SETTLE_OFF[0] += 1
             marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b)
                      for k in ("_aread_x", "_aread_y")}
-            # (an autoscale still pending, nothing having read the view since the data that asked for it: the view
-            # kept as it was read last, as matplotlib's viewLim, which only a read autoscales)
-            seen = ax._seen_prims(a) if last_read and ax._pending(a) else None
-            prims = {g: g._prims for g in seen or ()}
             try:
-                for g, p in (seen or {}).items():
-                    g._prims = p
                 lo, hi = ax._xlim() if a == "x" else ax._ylim()
             finally:
-                for g, p in prims.items():
-                    g._prims = p
                 _SETTLE_OFF[0] -= 1
                 for (_, k), (g, v) in marks.items():
                     if v is None:

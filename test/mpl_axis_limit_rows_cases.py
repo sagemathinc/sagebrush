@@ -1,7 +1,6 @@
-# Three axis-limit behaviours Sagebrush's master got wrong, a line per case: (1) a 3-D Axes' axis(), which takes and
-# returns six limits, z's too, as numpy floats (#6859); (2) autoscale(False), which keeps the view as it was last read,
-# not with the data whose autoscale request is still pending (#7354); (3) an empty axis inverted and then made
-# logarithmic, whose view the inversion set and the scale keeps (#14767). Each case names its issue.
+# Two axis-limit behaviours Sagebrush's master got wrong, a line per case: (1) a 3-D Axes' axis(), which takes and
+# returns six limits, z's too, as numpy floats (#6859); (2) an empty axis inverted and then made logarithmic, whose
+# view the inversion set and the scale keeps (#14767). Each case names its issue, or the review item it answers.
 # test/mpl-axis-limit-rows.test.ts compares the output with Matplotlib 3.11.1's.
 import warnings
 import matplotlib
@@ -67,49 +66,6 @@ show("6859 2-D axis()", lambda: lims(plt.subplots()[1].axis()))
 show("6859 2-D axis(6-list)", lambda: lims(plt.subplots()[1].axis([1, 2, 3, 4, 5, 6])))
 
 
-# #7354: the issue's example, x shared, one Axes' limits set apart (emit=False), then data, then autoscale(False)
-def shared(axis="x", read=True):
-    _, (a, b) = plt.subplots(2, sharex=True)
-    b.plot([0, 5], [0, 5])
-    if read:
-        b.get_xlim()
-    a.set_xlim(1, 2, emit=False)
-    b.plot([1, 10], [1, 5])
-    b.autoscale(False, axis=axis)
-    return lims(b.get_xlim()), lims(b.get_ylim()), lims(a.get_xlim())
-show("7354 issue", shared)
-show("7354 shared y off", lambda: shared("y"))
-show("7354 shared both off", lambda: shared("both"))
-show("7354 shared never read", lambda: shared("x", False))
-
-
-# #7354: no sharing; the autoscale pending (data since the last read) or already applied (read after the data)
-def single(axis, read_before, read_after):
-    _, ax = plt.subplots()
-    ax.plot([0, 5], [0, 5])
-    if read_before:
-        ax.get_xlim()
-    ax.plot([1, 10], [1, 10])
-    if read_after:
-        ax.get_ylim()
-    ax.autoscale(False, axis=axis)
-    ax.plot([-20, 20], [-20, 20])
-    return lims(ax.get_xlim()), lims(ax.get_ylim())
-for axis in ("x", "y", "both"):
-    show("7354 pending %s" % axis, lambda: single(axis, True, False))
-    show("7354 applied %s" % axis, lambda: single(axis, True, True))
-    show("7354 never read %s" % axis, lambda: single(axis, False, False))
-# #7354: sharey, the other Axes plotting the pending data
-def sharey():
-    _, (a, b) = plt.subplots(1, 2, sharey=True)
-    a.plot([0, 1], [0, 1])
-    a.get_ylim()
-    b.plot([0, 1], [0, 8])
-    a.autoscale(False, axis="y")
-    return lims(a.get_ylim()), lims(b.get_ylim())
-show("7354 sharey other's data", sharey)
-
-
 # #14767: the issue's example, and its neighbours
 def scale(first, a="x", s="log", data=False):
     _, b = plt.subplots()
@@ -140,3 +96,77 @@ def later():
     b.plot([1, 100], [1, 100])
     return lims(b.get_xlim())
 show("14767 invert log then data", later)
+
+
+# Codex HOLD #19326 item 1 (with autoscale(False) as on master): autoscale_view() applied before autoscaling goes off
+def item1():
+    _, a = plt.subplots()
+    a.plot([0, 5], [0, 5])
+    a.autoscale_view()
+    a.autoscale(False)
+    return lims(a.axis())
+show("HOLD item 1", item1)
+# Codex HOLD #19326 item 2: a scatter after a plot, then autoscaling off
+def item2():
+    _, a = plt.subplots()
+    a.plot([0, 5], [0, 5])
+    a.scatter([2, 4], [2, 4])
+    a.autoscale(False)
+    return lims(a.axis())
+show("HOLD item 2", item2)
+# Codex HOLD #19326 item 3: Axes.axis, which a 3-D Axes inherits, pickles
+import pickle
+from mpl_toolkits.mplot3d import Axes3D
+show("HOLD item 3 3-D", lambda: pickle.loads(pickle.dumps(Axes3D.axis)) is Axes3D.axis)
+show("HOLD item 3 2-D", lambda: pickle.loads(pickle.dumps(plt.Axes.axis)) is plt.Axes.axis)
+# Codex HOLD #19326 item 9: empty plotted data is not the untouched view
+def item9(a_="x", s="log", data=([], [])):
+    _, a = plt.subplots()
+    a.plot(*data)
+    getattr(a, "invert_%saxis" % a_)()
+    getattr(a, "set_%sscale" % a_)(s)
+    return lims(getattr(a, "get_%slim" % a_)())
+show("HOLD item 9", item9)
+show("HOLD item 9 y", lambda: item9("y"))
+show("HOLD item 9 logit", lambda: item9(s="logit"))
+show("HOLD item 9 nan data", lambda: item9(data=([float("nan")], [1.0])))
+def item9b():
+    _, a = plt.subplots()
+    a.plot([], [])
+    a.invert_xaxis()
+    a.set_xscale("log")
+    a.plot([1, 100], [1, 100])
+    return lims(a.get_xlim())
+show("HOLD item 9 then data", item9b)
+# Codex HOLD #19326 item 10: 3-D 'auto' and 'tight' keep a decreasing axis decreasing
+for s in ("auto", "tight"):
+    show("HOLD item 10 z %s" % s, lambda: (lambda a: (a.set_zlim(7, 6), lims(a.axis(s)))[-1])(ax3()))
+    show("HOLD item 10 x data %s" % s, lambda: (lambda a: (a.set_xlim(1, 0), lims(a.axis(s)), a.get_autoscalex_on())[1:])(ax3(True)))
+# Codex HOLD #19326 item 11: 3-D 'auto' and 'tight' with limit keywords refused
+for s in ("auto", "tight"):
+    show("HOLD item 11 %s zmax" % s, lambda: lims(ax3().axis(s, zmax=7)))
+    show("HOLD item 11 %s xmin" % s, lambda: lims(ax3().axis(s, xmin=7)))
+show("HOLD item 11 2-D tight ymax", lambda: lims(plt.subplots()[1].axis("tight", ymax=7)))
+# Codex HOLD #19326 item 12: text limits refused, a (6, 1) array taken
+show("HOLD item 12 zmin text", lambda: lims(ax3().axis(zmin="3", zmax="6")))
+show("HOLD item 12 list text", lambda: lims(ax3().axis(["0", "1", "2", "3", "4", "5"])))
+show("HOLD item 12 set_zlim text", lambda: lims(ax3().set_zlim("3", "6")))
+show("HOLD item 12 (6, 1)", lambda: lims(ax3().axis(np.arange(6).reshape(6, 1))))
+show("HOLD item 12 (2, 3)", lambda: lims(ax3().axis(np.arange(6).reshape(2, 3))))
+show("HOLD item 12 set_zlim arrays", lambda: lims(ax3().set_zlim(np.array([3]), np.array([6]))))
+# Codex HOLD #19326 item 13: Axes.axis called on a 3-D Axes
+show("HOLD item 13", lambda: lims(plt.Axes.axis(ax3(), range(6))))
+show("HOLD item 13 no argument", lambda: lims(plt.Axes.axis(ax3())))
+# Codex HOLD #19326 item 14: 3-D autoscaling with axes.autolimit_mode 'round_numbers'
+def item14(how):
+    with matplotlib.rc_context({"axes.autolimit_mode": "round_numbers"}):
+        a = ax3()
+        a.auto_scale_xyz([0, 3], [1, 6], [1.1, 2.3])
+        if how == "auto":
+            return lims(a.axis("auto"))
+        if how == "tight":
+            return lims(a.axis("tight"))
+        return [round(float(v), 6) for v in a.get_w_lims()]
+show("HOLD item 14 auto", lambda: item14("auto"))
+show("HOLD item 14 auto_scale_xyz", lambda: item14(None))
+show("HOLD item 14 tight", lambda: item14("tight"))
