@@ -67,7 +67,7 @@
       }
     ],
     "differs": [
-      "R must be the integers or the rationals (for a polynomial over a finite field, its own field): roots in a real or complex field, another finite field or a number field are refused."
+      "For a polynomial over a finite field, R must be that field or a finite extension supported by ChangeRing. For a polynomial over the integers or rationals, R must be the integers or rationals."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",

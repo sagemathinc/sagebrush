@@ -73,3 +73,12 @@ case("ts-keys string then timestamp", lambda: vals(pd.Series(two_days(), index=[
 # (the strings pandas reads as NaT beside dates; others of those letters aren't times)
 for nat_text in ("nat", "NAT", "nan", "NaN", "NAN", "Nat", "nAn", "nat "):
     case("ts-keys label %r" % nat_text, lambda: vals(pd.Series(two_days(), index=["2024-01-01", nat_text])))
+# (issue #18294, fixed by its reindex rules: the dtype comes from all the dict's values, a bool label never finds a
+# number key nor a number label a bool key, a None key is found by a NaN or None label, and a NaT key sits apart)
+case("no label matches: dtype of all values", lambda: vals(pd.Series({1: "x", "1": "y", 2.0: "z"}, index=["q"])))
+case("empty index: dtype of all values", lambda: vals(pd.Series({"a": 1, "b": 2}, index=[])))
+case("bool labels, number keys", lambda: vals(pd.Series({1: 10, 2: 20, 3: 30}, index=[True, False])))
+case("number labels, bool keys", lambda: vals(pd.Series({True: 1, False: 0}, index=[1, 2, 4])))
+case("none key, nan label", lambda: vals(pd.Series({None: 1.0, "a": 2.0}, index=[nan, "a"])))
+case("none key, none label", lambda: vals(pd.Series({None: 1.0, "a": 2.0}, index=[None, "a"])))
+case("NaT key, date-string labels", lambda: vals(pd.Series({pd.NaT: 5.0, TS("2024-01-01"): 1.0}, index=["2024-01-01", "2024-01-02", "2024-01-03"])))
