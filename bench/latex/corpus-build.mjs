@@ -217,7 +217,7 @@ async function paper(r) {
     name: r.id, field: r.field, main: f.main, archive: { url, sha256: src.sha256 },
     engine: f.engine, cls: f.cls, tags: f.tags, packages: f.packages,
     license: r.license, abs: `https://arxiv.org/abs/${key}`,
-    // (where the license came from: OAI's record for the paper, its datestamp the day it was read)
+    // (where the license came from: OAI's record for the paper, and that record's datestamp, its last metadata update)
     ...(r.datestamp ? { oai: { datestamp: r.datestamp } } : {}),
   };
   if (!publishable(doc)) return null;
