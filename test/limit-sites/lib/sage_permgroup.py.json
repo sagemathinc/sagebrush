@@ -23,5 +23,10 @@
   "class": "coverage",
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
+ },
+ "lib/sage_permgroup.py :: SymmetricGroup.__new__ :: raise NotImplementedError(\"only the domain 1..n is supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Permutation groups only support the domain 1 through n."
  }
 }
