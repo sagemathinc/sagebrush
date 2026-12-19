@@ -509,36 +509,13 @@ _LAYOUT = {
 }
 
 
-# (Layout's subplot properties whose first one may be named with its number, as plotly's: scene1 is scene)
-_SUBPLOT_ONE = {"scene1": "scene"}
-
-
 def _layout_path(node, key):
-    """plotly's path of key from node (_check_path_in_prop_tree): the names it walks, each a child of the one
-    before, and the schema node it ends at.  key a tuple of names, or a string of parts separated by '.', '[' or
-    ']' (scene.camera.eye.x, scene[camera][eye][x]), each part read at its underscores, a name holding one
-    whole (#16301)."""
-    start, names = node, []
-    if isinstance(key, tuple):
-        pieces = [str(p) for p in key]
-    elif isinstance(key, str):
-        pieces = [p for p in key.replace("[", ".").replace("]", ".").split(".") if p] or [key]
-    else:
-        pieces = [str(key)]
-    for piece in pieces:
-        node = _layout_piece(start, node, piece, names)
-    return names, node
-
-
-def _layout_piece(start, node, piece, names):
-    """one part of a layout path read from node at its underscores (_layout_path), its names put in names; the
-    schema node it ends at"""
-    parts = piece.split("_")
+    """plotly's magic-underscore path of key from node (_check_path_in_prop_tree): the names it walks, each a child
+    of the one before (a name may hold an underscore itself), and the schema node it ends at."""
+    start, parts, names = node, key.split("_"), []
     while parts:
         for n in range(len(parts), 0, -1):
             name = "_".join(parts[:n])
-            if node is _LAYOUT:
-                name = _SUBPLOT_ONE.get(name, name)
             if isinstance(node, dict) and name in node and name not in ("*", "/", "="):
                 names.append(name)
                 node, parts = node[name], parts[n:]
@@ -548,7 +525,7 @@ def _layout_piece(start, node, piece, names):
                 raise _bad_property(node["/"], [k for k in node if k not in ("*", "/", "=")], parts[0])
             raise NotImplementedError("update_layout: %s is not in Sagebrush's plotly yet"
                                       % ".".join([_child_where(start)] + names + ["_".join(parts)]))
-    return node
+    return names, node
 
 
 def _child_where(node):
@@ -796,10 +773,9 @@ class Figure:
     def update_layout(self, dict1=None, overwrite=False, **kwargs):
         """plotly's Figure.update_layout: dict1's properties, then the keywords' (scene_camera_eye_x is
         scene.camera.eye.x), each part's paths checked first, then each property set in turn (a dict merged into the
-        compound there, unless overwrite; None removes a value); returns the figure. A key may also be a dotted or
-        bracketed path (scene.camera.eye.x, scene[camera][eye][x]) or a tuple of names. The layout properties kept
-        are the title, width, height, showlegend, margin, the legend's title and position, and the scene's camera
-        (its projection too), aspect ratio and axis titles; others are not in Sagebrush's plotly yet."""
+        compound there, unless overwrite; None removes a value); returns the figure. The layout properties kept are
+        the title, width, height, showlegend, margin, the legend's title and position, and the scene's camera (its
+        projection too), aspect ratio and axis titles; others are not in Sagebrush's plotly yet."""
         if self._lay is None:
             self._lay = self._px_layout()
         batch = _LayoutBatch(self)

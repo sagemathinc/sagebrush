@@ -1,11 +1,3 @@
-'scene.camera.eye.x' 2 60 None
-'scene[camera][eye][x]' 2 60 None
-'scene1_camera_eye_x' 2 60 None
-('scene', 'camera', 'eye', 'x') 2 60 None
-'scene.camera_eye.x' 2 60 None
-'scene1.camera.eye.x' 2 60 None
-'margin[t]' None 2 None
-'scene.aspectratio.z' None 60 2
 3 1
 ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.Camera: 'bad'
 ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.camera.Eye: 'bad'

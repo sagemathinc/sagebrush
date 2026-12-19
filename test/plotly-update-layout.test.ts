@@ -47,9 +47,9 @@ test("update_layout: a Decimal and non-finite numbers in the MIME JSON as plotly
   ].join("\n")), "{'eye': {'x': 0.25}}\n{'eye': {'x': None}}\n{'eye': {'x': None}}\nupdate_layout: layout.scene.xaxis.range is not in Sagebrush's plotly yet None\n");
 });
 
-test("#16301: update_layout's key paths (dots, brackets, scene1, a tuple), Camera's properties all here (an unknown name plotly's ValueError, projection), the untouched layout: plotly 7.1.0's output, line for line", () => {
-  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-update-layout-paths.py")], { encoding: "utf8" });
-  assert.equal(out, readFileSync(join(fixtures, "plotly-update-layout-paths-7.1.0.txt"), "utf8"));
+test("#16301: Camera's properties all here (an unknown name plotly's ValueError, projection), the untouched layout: plotly 7.1.0's output, line for line", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", join(fixtures, "plotly-update-layout-camera.py")], { encoding: "utf8" });
+  assert.equal(out, readFileSync(join(fixtures, "plotly-update-layout-camera-7.1.0.txt"), "utf8"));
 });
 
 test("#16301: the notebook's Plotly JSON of a figure update_layout never touched has plotly express's layout, an untitled figure's top margin included", () => {
