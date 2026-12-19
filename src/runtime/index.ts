@@ -746,14 +746,30 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   }
   return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject });
 }
-function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
+// (compile()'s filename as CPython's PyUnicode_FSDecoder takes it: a str, a str subclass's value, bytes decoded as
+// os.fsdecode does, or an os.PathLike's __fspath__ result; anything else is CPython's TypeError. String() of a str
+// subclass or bytes object was "[object Object]", and of a PathLike an internal error)
+function compileFilename(f: any): string {
+  if (typeof f === "string") return f;
+  let o = f;
+  if (!Obj.isinstance(o, T.str) && !Obj.isinstance(o, T.bytes)) {
+    const fsp = O.lookupSpecial(f, "__fspath__");
+    if (fsp === undefined) raise(T.TypeError, `expected str, bytes or os.PathLike object, not ${typeName(f)}`);
+    o = fsp(f);
+    if (!Obj.isinstance(o, T.str) && !Obj.isinstance(o, T.bytes)) raise(T.TypeError, `expected ${typeName(f)}.__fspath__() to return str or bytes, not ${typeName(o)}`);
+  }
+  if (Obj.isinstance(o, T.str)) return typeof o === "string" ? o : Obj.unbox(o);
+  return Ty.decode(new Obj.PyBytes(new Uint8Array(O.bufferOf(o)!)), "utf-8", "surrogateescape");
+}
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean): CodeObject {
+  const filename = compileFilename(rawFilename);
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const [text] = sourceOf(src, "compile");
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", String(filename), { sage });
-  return new CodeObject(text, String(filename), mode, sage);
+  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage });
+  return new CodeObject(text, filename, mode, sage);
 }
 function compileBuiltin(src: any, filename: any, mode: any): CodeObject {
   return compileSource(src, filename, mode, false);
