@@ -5055,10 +5055,12 @@ def block_matrix(*args, **kwds):
     parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
     fields = [P for P in parents if _field_base(P)]
     # (a Python float or complex beside floating-point blocks only (RR, RDF, CC, CDF) takes the
-    # path below, as before: its common parent is the blocks' field, which that path builds)
+    # first block's field, as before #19187: Sage's common parent there is that field)
     floats_only = any(isinstance(P, _FloatParent) for P in parents) and all(
         getattr(P, "is_exact", lambda: True)() is False for P in fields)
-    if base is None and fields and not floats_only:
+    if base is None and fields and floats_only:
+        base = fields[0]
+    elif base is None and fields:
         # (blocks or scalars over a finite or number field: the entries' common parent, found
         # left to right as Sage's coercion finds it; none: TypeError naming the parent found
         # so far and the one that does not fit)
