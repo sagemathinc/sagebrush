@@ -1,0 +1,142 @@
+# SciPy 1.18.1 and NumPy 2.5.1, also pinned by test/scipy-ndimage.test.ts.
+import sys
+sys.tracebacklimit = 0
+import numpy as np
+from scipy import ndimage as nd
+
+
+def show(name, f):
+    try:
+        print(name, repr(f()))
+    except Exception as e:
+        print(name, type(e).__name__, str(e))
+
+
+a = np.array([[1, 5, 9, 2], [0, 4, 1, 3], [9, 8, 1, 0]], dtype=np.int16)
+modes = ("reflect", "constant", "nearest", "mirror", "wrap", "grid-mirror", "grid-constant", "grid-wrap")
+foot = [[0, 1, 1], [1, 0, 1]]
+for mode in modes:
+    show(mode, lambda: nd.correlate1d(a, [2, 1, -1, 3], axis=0, mode=mode, cval=7, origin=-1))
+    show(mode, lambda: nd.convolve(a, foot, mode=mode, cval=3.5, output=float))
+    show(mode, lambda: nd.median_filter(a, footprint=foot, mode=mode, origin=(-1, 1), cval=3))
+    show(mode, lambda: nd.gaussian_filter(a, (1, .7), order=(0, 1), mode=mode, radius=(2, 1), cval=2))
+    show(mode, lambda: nd.uniform_filter1d(a, 6, mode=mode, origin=1, output=np.float32))
+    show(mode, lambda: nd.grey_dilation(a, structure=foot, mode=mode, cval=7))
+for f in (nd.prewitt, nd.sobel, nd.laplace, nd.uniform_filter):
+    show(f.__name__, lambda: f(a, mode=("mirror", "wrap")))
+for f in (nd.gaussian_laplace, nd.gaussian_gradient_magnitude):
+    show(f.__name__, lambda: f(a, 1.2, output=float, truncate=2))
+for f in (nd.minimum_filter, nd.maximum_filter, nd.grey_opening, nd.grey_closing,
+          nd.morphological_gradient, nd.white_tophat, nd.black_tophat):
+    show(f.__name__, lambda: f(a, footprint=foot, mode="nearest"))
+show("convolve1d", lambda: nd.convolve1d(a, [-1, 2], origin=-1))
+show("correlate", lambda: nd.correlate(a, [2., .5], axes=(0,)))
+show("derivative", lambda: nd.gaussian_filter1d(a, .9, order=3, output=float))
+show("min", lambda: nd.minimum_filter1d(a, 4, mode="constant", cval=-1))
+show("max", lambda: nd.maximum_filter1d(a, 2, origin=-1))
+show("rank", lambda: nd.rank_filter(a, -2, size=(2, 3)))
+show("percentile", lambda: nd.percentile_filter(a, -20, size=3, axes=(1,)))
+show("generic", lambda: nd.generic_filter(a, np.mean, footprint=foot, output=float))
+
+
+def difference(x, y, scale):
+    y[:] = (x[1:] - x[:-1]) * scale
+
+
+show("lines", lambda: nd.generic_filter1d(a, difference, 2, axis=0, extra_arguments=(2,)))
+s = nd.generate_binary_structure(2, 1)
+show("iterate", lambda: nd.iterate_structure(s, 2, [-1, 0]))
+b = a > 2
+for f in (nd.binary_erosion, nd.binary_dilation, nd.binary_opening, nd.binary_closing):
+    show(f.__name__, lambda: f(b, structure=foot, mask=a != 5, border_value=1))
+show("propagate", lambda: nd.binary_propagation(a == 8, mask=b))
+show("fill", lambda: nd.binary_fill_holes([[1, 1, 1], [1, 0, 1], [1, 1, 1]]))
+show("match", lambda: nd.binary_hit_or_miss(b, structure1=[[1, 1]]))
+for f in (nd.distance_transform_bf, nd.distance_transform_edt):
+    show(f.__name__, lambda: f(b, sampling=(.5, 2), return_indices=True))
+for metric in ("taxicab", "chessboard"):
+    for f in (nd.distance_transform_bf, nd.distance_transform_cdt):
+        show(f.__name__, lambda: f(b, metric, return_indices=True))
+lab = np.empty_like(a)
+print(nd.label(b, output=lab), repr(lab))
+show("8-connected", lambda: nd.label(b, np.ones((3, 3))))
+show("objects", lambda: nd.find_objects(lab, 4))
+for f in (nd.sum, nd.sum_labels, nd.mean, nd.variance, nd.standard_deviation, nd.minimum,
+          nd.maximum, nd.minimum_position, nd.maximum_position, nd.extrema, nd.center_of_mass):
+    # Give every pixel a distinct intensity for multi-label positions.
+    data = a * a.size + np.arange(a.size).reshape(a.shape) if f in (nd.extrema, nd.minimum_position, nd.maximum_position) else a
+    show(f.__name__, lambda: f(data, lab, [2, 1, 0]))
+    show(f.__name__, lambda: f(a, lab, 1))
+show("histogram", lambda: nd.histogram(a, 0, 10, 5, lab, [1, 2, 4]))
+show("positions", lambda: nd.labeled_comprehension(a, lab, [2, 1, 7], lambda x, p: p.sum(), int, -1, True))
+show("watershed", lambda: nd.watershed_ift(a.astype(np.uint8), np.where(a == 0, -1, a == 5).astype(np.int32)))
+
+points = [[-4.25, -.5, 0, 1.3, 2.5, 4], [.5, 1, 3, 1.25, 2, 3.1]]
+for mode in modes:
+    for order in range(6):
+        show((mode, order), lambda: nd.map_coordinates(a, points, order=order, mode=mode, output=float, cval=2))
+    show(mode, lambda: nd.shift(a, (.5, -1), order=1, mode=mode, cval=-1))
+for order in range(2, 6):
+    show(order, lambda: nd.spline_filter(a, order))
+    show(order, lambda: nd.spline_filter1d(a, order, 0, mode="grid-wrap"))
+show("mapping", lambda: nd.geometric_transform(a, lambda p: (p[0] / 2, p[1] * 2), (4, 2), order=1))
+show("affine", lambda: nd.affine_transform(a, [[1, .5, 0], [0, 1, -.5]], output_shape=(2, 3)))
+show("zoom", lambda: nd.zoom(a, (1.5, .5), order=3))
+show("grid", lambda: nd.zoom(a, (2, 1), order=1, grid_mode=True, mode="grid-constant"))
+show("rotate", lambda: nd.rotate(a, 30, reshape=False, output=float))
+show("planes", lambda: nd.rotate(np.stack([a, a+1]), 90, axes=(2, 1), order=0))
+show("round", lambda: nd.shift(np.array([-3, -2, 1, 2], dtype=np.int8), .5, order=1, cval=300))
+show("prefilter", lambda: nd.shift(a, .25, prefilter=False, output=float))
+for f in (nd.fourier_gaussian, nd.fourier_uniform, nd.fourier_ellipsoid, nd.fourier_shift):
+    show(f.__name__, lambda: f(a + 1j, (.75, 1.5)))
+    show(f.__name__, lambda: f(a, 1.25, n=6))
+
+# Reversed axes, in-place output, a sparse label set and a tie in the EDT.
+vol = np.arange(24).reshape(2, 3, 4)
+show("axes", lambda: nd.convolve(vol, [[1, 2, 3], [4, 5, 6]], axes=(2, 0)))
+show("origin", lambda: nd.correlate1d(a, [1, 2], origin=1))
+show("origin", lambda: nd.convolve(a, [[1, 2]], origin=(0, 1)))
+x = a.copy()
+print(nd.uniform_filter(x, (2, 3), output=x) is x, repr(x))
+show("absent", lambda: nd.sum_labels(a, lab, [2, 1, 99, 2]))
+show("edt", lambda: nd.distance_transform_edt([0, 1, 0], return_indices=True))
+show("cdt", lambda: nd.distance_transform_cdt([0, 1, 0], return_indices=True))
+show("bf", lambda: nd.distance_transform_bf([0, 1, 0], return_indices=True))
+show("complex", lambda: nd.correlate1d([1+2j, 2-1j], [1j, 1, 2]))
+show("comprehension", lambda: nd.labeled_comprehension(a, None, None, lambda x: x.shape, object, None))
+u = np.array([[5, 3, 7], [9, 7, 3], [5, 1, 5]], np.uint8)
+show("gradient", lambda: nd.gaussian_gradient_magnitude(u, 1, output=float, axes=(1,)))
+show("bool", lambda: nd.uniform_filter1d(u, 3, output=bool, mode="constant", cval=-4.5))
+for order in (0, 1, 3):
+    show("unsigned", lambda: nd.shift(u, 1.5, order=order, mode="grid-constant", cval=-3))
+
+# Probe both ends of the same line under every extension rule. The
+# multi-axis cases above also exercise per-axis modes and non-flat kernels.
+line = np.array([1, 9, 2, 4, 0])
+for mode in modes:
+    print("boundary", mode)
+    for f, args in (
+        (nd.correlate1d, ([2, 1, -3],)), (nd.correlate, ([2, 1, -3],)),
+        (nd.convolve1d, ([2, 1, -3],)), (nd.convolve, ([2, 1, -3],)),
+        (nd.gaussian_filter1d, (1,)), (nd.gaussian_filter, (1,)),
+        (nd.uniform_filter1d, (3,)), (nd.uniform_filter, (3,)),
+        (nd.minimum_filter1d, (3,)), (nd.maximum_filter1d, (3,)),
+        (nd.minimum_filter, (3,)), (nd.maximum_filter, (3,)),
+        (nd.median_filter, (3,)), (nd.rank_filter, (1, 3)), (nd.percentile_filter, (60, 3)),
+        (nd.generic_filter, (np.mean, 3)), (nd.generic_filter1d, (lambda x, y: difference(x, y, 2), 2)),
+        (nd.sobel, ()), (nd.prewitt, ()), (nd.laplace, ()),
+        (nd.gaussian_laplace, (1,)), (nd.gaussian_gradient_magnitude, (1,)),
+        (nd.grey_erosion, (3,)), (nd.grey_dilation, (3,)), (nd.grey_opening, (3,)),
+        (nd.grey_closing, (3,)), (nd.white_tophat, (3,)), (nd.black_tophat, (3,)),
+        (nd.morphological_gradient, (3,)),
+        (nd.geometric_transform, (lambda p: (p[0] - .5,),)),
+        (nd.affine_transform, ([[1]], -.5)), (nd.shift, (.5,)), (nd.zoom, (1.4,)),
+    ):
+        show(f.__name__, lambda: f(line, *args, mode=mode, cval=6, output=float))
+    show("rotate", lambda: nd.rotate(a, 30, reshape=False, mode=mode, cval=6))
+    show("spline", lambda: nd.spline_filter(line, mode=mode))
+    show("spline1d", lambda: nd.spline_filter1d(line, mode=mode))
+
+show("reversed", lambda: nd.grey_dilation(vol % 7, footprint=[[0, 1, 0], [1, 1, 1]], axes=(2, 0)))
+show("rank modes", lambda: nd.median_filter(a, 3, mode=("constant", "wrap")))
+show("sparse labels", lambda: nd.variance([1., 2., 3., 4.], [-2, 1, -2, 10**9], [10**9, -2, 1]))
