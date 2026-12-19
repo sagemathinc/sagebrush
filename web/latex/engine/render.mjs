@@ -1995,7 +1995,9 @@ const CMDS = {
   // (amsthm's \qedhere in a proof's text or list: the end-of-proof symbol here, not again at the proof's end; outside a
   //  proof, nothing. In math: math())
   qedhere: function (nodes, i, ctx, flow) { if (this.qed && !this.qed.here) { this.qed.here = true; flow.html('<span class="qed">∎</span>', ctx.st); } return i; },
-  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
+  // (in a twocolumn document, \newpage ends the column, not the page: the paragraph ends, no page break; \clearpage
+  //  ends the page either way)
+  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) { if (/(^|,)\s*twocolumn\s*(,|$)/.test(this.clsOpt || "")) flow.par(); else flow.pageBreak(); } return i; },
   clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
   cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
   pagebreak: function (nodes, i, ctx, flow) {

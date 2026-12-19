@@ -137,7 +137,8 @@ test("worker-reply-past-bound", async () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// (a document's pages, pages.ts: cut at each page break, then by the page height; a part with nothing in it is no page)
+// (a document's pages, pages.ts: cut at each page break, then by the page height; a part or a piece with nothing drawn
+//  is no page; whole pixels)
 test("page-slices-breaks-then-height", () => {
   const P = 1000;
   assert.deepEqual(pageSlices(600, [], P, 60), [{ y: 0, h: 600 }], "no break, shorter than a page: one page");
@@ -146,11 +147,32 @@ test("page-slices-breaks-then-height", () => {
   assert.deepEqual(pageSlices(600, [[180, 200], [380, 400]], P, 60), [{ y: 0, h: 180 }, { y: 200, h: 180 }, { y: 400, h: 200 }]);
   // (a part taller than a page: cut again)
   assert.deepEqual(pageSlices(1700, [[1500, 1520]], P, 60).map((p) => [p.y, p.h]), [[0, 1000], [1000, 500], [1520, 180]]);
-  // (two breaks in a row, and one at the very end: no empty page)
-  assert.equal(pageSlices(600, [[300, 320], [320, 340], [600, 600]], P, 60).length, 2);
-  // (out of order, and at most `most`)
+  // (out of order, and at most `most`; none when most is 0)
   assert.deepEqual(pageSlices(600, [[380, 400], [180, 200]], P, 60).map((p) => p.y), [0, 200, 400]);
   assert.equal(pageSlices(100000, [], P, 7).length, 7);
+  assert.deepEqual(pageSlices(600, [], P, 0), []);
+  // (whole pixels: a fractional remainder is its own piece, never 0 high)
+  const f = pageSlices(1000.4, [[999.6, 1000.2]], P, 60);
+  assert.ok(f.every((p) => p.h >= 1 && Number.isInteger(p.y) && Number.isInteger(p.h)), JSON.stringify(f));
+});
+test("page-slices-nothing-drawn-no-page", () => {
+  const P = 1000;
+  // (A, then 1077 px of \vspace, a break, B: two pages, the space's own piece dropped)
+  assert.deepEqual(pageSlices(1200, [[1110, 1130]], P, 60, [[50, 70], [1140, 1160]]).map((p) => p.y), [0, 1130]);
+  // (a break at the end, or the start, with nothing after or before it: one page)
+  assert.equal(pageSlices(300, [[100, 120]], P, 60, [[50, 70]]).length, 1);
+  assert.equal(pageSlices(300, [[100, 120]], P, 60, [[150, 170]]).length, 1);
+  // (A, a break, only a \bigskip, a break, B: two pages)
+  assert.equal(pageSlices(400, [[100, 120], [160, 180]], P, 60, [[50, 70], [200, 220]]).length, 2);
+  // (nothing drawn at all: the one page the preview shows)
+  assert.equal(pageSlices(300, [], P, 60, []).length, 1);
+});
+test("newpage-twocolumn-is-a-column-break", () => {
+  const html = (cls, body) => new Engine({}).update("\\documentclass" + cls + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join("");
+  const n = (h) => (h.match(/class="newpage"/g) || []).length;
+  assert.equal(n(html("{article}", "A\\newpage B")), 1, "one column: a page break");
+  assert.equal(n(html("[twocolumn]{article}", "A\\newpage B")), 0, "two columns: \\newpage ends the column");
+  assert.equal(n(html("[twocolumn]{article}", "A\\clearpage B")), 1, "two columns: \\clearpage still ends the page");
 });
 
 const only = process.argv[2];
