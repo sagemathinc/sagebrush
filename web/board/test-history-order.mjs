@@ -1,6 +1,6 @@
 // ci: web-browser/board-c order=100
 // TimeTravel's versions, recorded once an edit is drawn (mount.ts), with a
-// fake history whose opening can be held (daybreak's repros of ca3bf8d):
+// fake history whose opening can be held (the hardening review's repros of ca3bf8d):
 // another document shown while the first's history opens: each document's
 // versions in its own history, in order (CORR-CA3-1); TimeTravel's bar
 // asked for meanwhile: not opened over the other document, nor anything of

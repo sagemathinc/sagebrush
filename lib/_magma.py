@@ -1799,20 +1799,28 @@ def _own(v, name=None, depth=0, cat=False):
         v._magma_assigned(name)
     if _is_copied(v) and depth >= _NEST_MAX:
         raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
-    if type(v) is MSeq and isinstance(v.universe, _MFinField):
+    field_seq = type(v) is MSeq and isinstance(v.universe, _MFinField)
+    if field_seq:
         # A name's cat:= already has fresh slots from _cat, and the
         # declared field's elements and holes are immutable.
         if cat:
             return v
-        # A separate copy (history[i] := S) can outlive the next append.
-        # Its slots were not reserved by the growth charge.
-        _cat_credit = None
+        if _cat_credit is not None:
+            twice, left, last, saved = _cat_credit
+            # Each history[i] keeps its slots. A repeated T := S at
+            # top level replaces the previous copy in that same name.
+            # Never reuse a name across calls or for a nested copy.
+            dest = name if last == len(v) and not _CALLPOS else None
+            old = saved[1] if dest and saved and dest == saved[0] else 0
+            left -= (len(v) - old) * _FIELD_REF_BYTES
+            _cat_credit = twice, left, last, (dest, len(v)) if dest else None
     if depth == 0 and _is_copied(v) and any(_is_copied(x) for x in _copied_parts(v)):
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
             raise _own_refusal()
     if isinstance(v, MSeq):
-        t = MSeq([_own(x, None, depth + 1) for x in v], v.universe, getattr(v, "sample", None))
+        items = v if field_seq else [_own(x, None, depth + 1) for x in v]
+        t = MSeq(items, v.universe, getattr(v, "sample", None))
         _keep_inf(t, v, v[0] if len(v) else _UNDEF)
         # (a copy of ConjugacyClasses' sequence prints as its table too)
         copy = getattr(type(v), "_table_copy", None)
@@ -5379,7 +5387,8 @@ def _card(s, pos=None):
 # A finite-field cat keeps the field's own elements, but still copies
 # references. Allow for the operand lists, their concatenation and the
 # result (8 bytes a slot on Node), with room for list growth and GC.
-_CAT_SLOT_BYTES = 48
+_FIELD_REF_BYTES = 8
+_CAT_SLOT_BYTES = 6 * _FIELD_REF_BYTES
 _cat_credit = None
 
 
@@ -5401,15 +5410,18 @@ def _admit_field_cat(n, replacing=0):
     # In a growing cat:= the previous result is replaced: keep its peak
     # reserved and charge the new elements, not all the old slots again.
     if _cat_credit is not None:
-        twice, left, last = _cat_credit
+        twice, left, last, saved = _cat_credit
         growth = replacing and replacing == last and n > last
-        extra = (n - last) * _COLLECT_COST if growth else 0
-        if need <= twice and need + extra <= left:
-            _cat_credit = twice, left - (extra if growth else need), n if replacing else 0
+        charge = (n - last) * _COLLECT_COST if growth else need
+        if need <= twice and charge <= left:
+            _cat_credit = twice, left - charge, n if replacing else 0, saved if growth else None
             return
     free = _heap_admit(need, what)
     if free is not None:
-        _cat_credit = 2 * need, free - need, n if replacing else 0
+        # A replacing cat keeps the result itself. Its peak includes
+        # one set of slots for a copy, charged by _own only if saved.
+        left = free - need + (n * _FIELD_REF_BYTES if replacing else 0)
+        _cat_credit = 2 * need, left, n if replacing else 0, None
 
 
 def _cat(a, b, pos=None, replacing=False):

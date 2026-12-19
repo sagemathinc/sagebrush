@@ -2,6 +2,7 @@
 // Append redistributable arXiv papers to the scoreboard and their attributions to LICENSES.md.
 //   node bench/latex/corpus-build.mjs --windows 2024-03-04:2024-03-08,2025-06-02:2025-06-05 [--per FIELD=N,...]
 //   node bench/latex/corpus-build.mjs --restore   # fetch the existing pins without changing the selection
+//   node bench/latex/corpus-build.mjs --provenance   # record each pinned paper's OAI datestamp, its license checked again
 //   ... --snapshot DIR   # read the licenses from arXiv's metadata snapshot (snapshot-filter.py's snapshot.jsonl and
 //                        # snapshot.json) instead of OAI-PMH; each paper's license is confirmed on its abs page first
 
@@ -118,7 +119,8 @@ async function recordsOf(set, from, until) {
       if (!/^\d{4}\.\d{4,5}$/.test(id) || !license || !v || !Object.hasOwn(FIELDS, field)) continue;
       if (tag(v[2], "size")[0] === "0kb" || /I/.test(tag(v[2], "source_type")[0] ?? "")) continue;
       const title = unxml(tag(rec, "title")[0] ?? ""), authors = unxml(tag(rec, "authors")[0] ?? "");
-      if (title && authors && publishable([title, authors])) out.push({ id, version: v[1], field, license, title, authors });
+      const datestamp = tag(rec, "datestamp")[0];
+      if (title && authors && publishable([title, authors])) out.push({ id, version: v[1], field, license, title, authors, datestamp });
     }
     const tok = tag(x, "resumptionToken")[0];
     url = tok ? `https://oaipmh.arxiv.org/oai?verb=ListRecords&resumptionToken=${encodeURIComponent(unxml(tok))}` : null;
@@ -254,6 +256,8 @@ async function paper(r) {
     name: r.id, field: r.field, main: f.main, archive: { url, sha256: src.sha256 },
     engine: f.engine, cls: f.cls, tags: f.tags, packages: f.packages,
     license: r.license, abs: `https://arxiv.org/abs/${key}`,
+    // (where the license came from: OAI's record for the paper, and that record's datestamp, its last metadata update)
+    ...(r.datestamp ? { oai: { datestamp: r.datestamp } } : {}),
   };
   if (!publishable(doc)) return null;
   const authors = r.authors.split(",").length > 3 ? r.authors.split(",")[0].trim() + " et al." : r.authors;
@@ -275,6 +279,25 @@ function candidates(groups, field) {
 
 async function build() {
   const papers = corpus.docs.filter((d) => d.id.startsWith("A"));
+  // (--provenance: each pinned paper without its OAI datestamp gets it from OAI's GetRecord, one polite request each; the
+  //  license OAI gives must be the one pinned, or the paper is reported and left unchanged)
+  if (process.argv.includes("--provenance")) {
+    let added = 0;
+    const bad = [];
+    for (const d of papers) {
+      if (d.oai?.datestamp) continue;
+      const x = (await polite(`https://oaipmh.arxiv.org/oai?verb=GetRecord&metadataPrefix=arXivRaw&identifier=oai:arXiv.org:${d.name}`)).toString("utf8");
+      const datestamp = tag(x, "datestamp")[0], license = OK_LICENSES.get(tag(x, "license")[0]?.replace(/^https:/, "http:"));
+      if (!datestamp || license !== d.license) { bad.push(`${d.id} ${d.name}: OAI says ${license ?? "no allowed license"}, pinned ${d.license}`); continue; }
+      d.oai = { datestamp };
+      added++;
+    }
+    writeFileSync(manifest, JSON.stringify(corpus, null, 1) + "\n");
+    console.log(`${added} datestamps recorded`);
+    for (const b of bad) console.error("  license mismatch:", b);
+    if (bad.length) process.exitCode = 1;
+    return;
+  }
   if (process.argv.includes("--restore")) {
     for (const d of papers) {
       const src = await source(basename(d.archive.url), d.archive.url, polite, d.archive.sha256, false, true);
