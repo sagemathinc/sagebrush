@@ -1,6 +1,6 @@
-# Wrong answers astra's stateful hunt found at e4a9ce94 (PY-STATE-1..3):
+# Wrong answers the correctness review's stateful hunt found at e4a9ce94 (PY-STATE-1..3):
 # islice's consumption of its source, groupby's key equality, and the
-# iterators that survive an exception from their source. astra's minimal
+# iterators that survive an exception from their source. the correctness review's minimal
 # program, then the 328 confirmed cases, each in a fresh namespace.
 import itertools
 it=iter(range(6))
@@ -447,7 +447,7 @@ print(k1, list(g1), k2, list(g2), list(g))
 print(sorted(n for n in dir(I) if not n.startswith('_')))
 print(list(I.repeat(7, 3)), list(I.islice(I.repeat('x'), 2)), list(I.zip_longest('abc', 'x', fillvalue=0)))
 
-# astra's edges probe on c58fff1b (CORR-C58-1, -2): chain ends after an error
+# the correctness review's edges probe on c58fff1b (CORR-C58-1, -2): chain ends after an error
 # from its outer source or an iterable's iter(); islice's arguments go
 # through the index protocol (descriptors, non-int results, sys.maxsize);
 # product(x, repeat=0) reads nothing

@@ -75,7 +75,7 @@ fn isqrt(n: i128) -> i128 {
 }
 
 /// Whether n > 0 is squarefree, from its bounded factorization (field.rs;
-/// daybreak HARD-3AE-1: the trial division here had no bound and its p * p
+/// the hardening review HARD-3AE-1: the trial division here had no bound and its p * p
 /// overflowed near i64::MAX).
 fn is_squarefree(n: i64) -> Result<bool, String> {
     Ok(crate::field::factor_u64(n as u64)?.iter().all(|&(_, e)| e == 1))
@@ -199,7 +199,7 @@ pub enum Splitting {
 
 /// A prime ideal of O_F. The fields are private to the crate: a QPrime is
 /// made only by QuadField::primes_above (and the functions built on it), so
-/// p, norm and kind always agree with the ideal (daybreak API-3AE-6: a
+/// p, norm and kind always agree with the ideal (the hardening review API-3AE-6: a
 /// caller altering norm reached unchecked arithmetic).
 ///
 /// ```
@@ -642,7 +642,7 @@ impl QuadField {
     /// One continued fraction step from (a, b) (a != 0): (a1, b1, gamma)
     /// with J = gamma J_1 as lattices.
     ///
-    /// Bounds (with the correction of @sagebrush-astra's review of 6635080).
+    /// Bounds (with the correction of the correctness review agent's review of 6635080).
     /// For a > 0, b1 lies in (sqrt D - 2a, sqrt D), so |b1| < 2a + sqrt D;
     /// a positive a1 then satisfies a1 < D/(4a). A negative a1 = -c can only
     /// follow a > 0 with b1 = -B, sqrt D < B < 2a - sqrt D, so c = (B^2 -
@@ -1139,7 +1139,7 @@ mod tests {
 
     #[test]
     fn out_of_range_is_an_error() {
-        // CORR-73A-1 (astra): the ideal (2^64 + w) has norm about 2^128; it
+        // CORR-73A-1 (the correctness review): the ideal (2^64 + w) has norm about 2^128; it
         // was returned with wrapped Hermite normal form and norm 0
         let f = QuadField::new(5).unwrap();
         let g = QElt { a: BigInt::from(1i128 << 64), b: BigInt::from(1) };
@@ -1176,7 +1176,7 @@ mod tests {
 
     #[test]
     fn class_orders_in_larger_fields() {
-        // CORR-73A-2 (astra): in Q(sqrt 10001), Cl = Cl+ = Z/16 and
+        // CORR-73A-2 (the correctness review): in Q(sqrt 10001), Cl = Cl+ = Z/16 and
         // P = (29, w + 2) has order 16 (Magma, ClassGroup with Proof :=
         // "Full"); it was 14
         let f = QuadField::new(10001).unwrap();

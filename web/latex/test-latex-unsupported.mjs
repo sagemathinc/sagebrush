@@ -224,5 +224,47 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   }
 }
 
+// the document's own package beside it is read, as LaTeX reads it (once, @ a letter, its option declarations taking
+// their arguments): its macros draw (A017's \fg, A048's \cA were red); \let to a command only KaTeX has is an alias
+// (A062's \let\D\Delta was red), and \let\x\undefined stays an undefine for \ifx
+{
+  const sty = "\\NeedsTeXFormat{LaTeX2e}\\ProvidesPackage{mydefs}[2020/01/01 v1 mine]\\DeclareOption{draft}{}\\DeclareOption*{}\\ProcessOptions\\relax\n\\newcommand{\\fg}{f_{\\gamma}}\\def\\my@x{y}\\newcommand{\\cA}{\\mathcal{A}}\n";
+  const src = "\\documentclass{article}\\usepackage[draft]{mydefs}\\usepackage{mydefs}\\let\\D\\Delta\\let\\L=\\Lambda\\let\\zz\\undefined\n\\begin{document}\nSee $\\fg + \\cA + \\D + \\L$ and \\ifx\\zz\\undefined same\\else BAD\\fi. Also a@b.\n\\end{document}\n";
+  const resolve = (n) => (n === "mydefs.sty" ? { key: "/p/mydefs.sty" } : { why: "not found" });
+  const r = new Engine({}).update(src, { inputs: { files: new Map([["/p/mydefs.sty", sty]]), resolve, jobname: "main" } });
+  const html = r.chunks.join(""), text = html.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, " ");
+  check(!/color:#cc0000/.test(html) && !/katex-error/.test(html) && !r.problems.some((p) => p.kind === "mathcommand"), "a local package's macros and \\let to KaTeX's commands are drawn", r.problems);
+  check(/\bsame\b/.test(text) && !/BAD/.test(text), "\\let\\x\\undefined still undefines", text.slice(0, 200));
+  check(/a@b/.test(text) && !/2020\/01\/01|draft/.test(text), "@ is back to other after the package, and its declarations print nothing", text.slice(0, 200));
+}
+// (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
+// without a loop; an alias that doesn't follow a later redefinition; \let to an undefined command stays undefined; \ifx
+// sees the alias as the command; packages in order, a \RequirePackage inside its package; siblings don't use up the
+// nesting; only a .sty is read)
+{
+  const run = (body, files = {}, pre = "") => {
+    const resolve = (n) => (files["/p/" + n] !== undefined ? { key: "/p/" + n } : n === "mydefs.sty" && files["/p/mydefs.sty.tex"] !== undefined ? { key: "/p/mydefs.sty.tex" } : { why: "not found" });
+    const r = new Engine({}).update("\\documentclass{article}" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { inputs: { files: new Map(Object.entries(files)), resolve, jobname: "main" } });
+    const h = r.chunks.join("");
+    return { text: h.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), red: /cc0000|katex-error/.test(h), problems: r.problems };
+  };
+  const t = (what, got, want) => check(got.text.includes(want) && !got.red, what, got.text.slice(0, 120));
+  t("@ is other again after a package", run("\\hello@example", { "/p/mydefs.sty": "\\def\\hello@example{WRONG}" }, "\\usepackage{mydefs}\\def\\hello{Hi}"), "Hi@example");
+  t("\\let\\saved\\Delta\\let\\Delta\\saved: no loop", run("$\\Delta$", {}, "\\let\\saved\\Delta\\let\\Delta\\saved"), "Δ");
+  t("\\let\\Delta\\Delta: no loop", run("$\\Delta$", {}, "\\let\\Delta\\Delta"), "Δ");
+  t("an alias keeps its command after \\Delta is redefined", run("$\\D+\\Delta$", {}, "\\let\\D\\Delta\\def\\Delta{X}"), "Δ + X");
+  t("the save-and-wrap idiom", run("$\\Delta$", {}, "\\let\\oldDelta\\Delta\\def\\Delta{\\oldDelta_{0}}"), "Δ 0");
+  t("\\let to an undefined command stays undefined", run("\\saved", {}, "\\let\\saved\\neverdefined\\providecommand{\\saved}{OK}"), "OK");
+  t("\\ifx\\D\\Delta after \\let\\D\\Delta", run("\\ifx\\D\\Delta SAME\\else DIFFERENT\\fi", {}, "\\let\\D\\Delta"), "SAME");
+  t("a package's \\RequirePackage runs inside it, in order", run("\\result", { "/p/one.sty": "\\RequirePackage{two}\\def\\result{FIRST}", "/p/two.sty": "\\def\\result{SECOND}" }, "\\usepackage{one,two}"), "FIRST");
+  const many = { "/p/last.sty": "\\def\\result{OK}" }; for (let i = 0; i < 17; i++) many[`/p/pkg${i}.sty`] = i === 0 ? "\\RequirePackage{last}\\relax" : "";
+  t("seventeen sibling packages don't use up the nesting", run("\\result", many, "\\usepackage{" + Array.from({ length: 17 }, (_, i) => "pkg" + i).join(",") + "}\\usepackage{last}"), "OK");
+  const notSty = run("\\result", { "/p/mydefs.sty.tex": "\\def\\result{TEX}" }, "\\usepackage{mydefs}");
+  check(!notSty.text.includes("TEX"), "a resolved mydefs.sty.tex is not read as the package", notSty.text.slice(0, 120));
+  // (Codex round 2: an undefined name KaTeX happens to draw is still undefined to \ifx, so a guarded definition runs)
+  t("\\ifx\\N\\undefined guard defines \\N", run("$n=\\N$", {}, "\\ifx\\N\\undefined\\newcommand{\\N}{100}\\fi"), "n = 100");
+  t("\\ifx\\sub\\undefined guard defines \\sub", run("$a\\sub{1}$", {}, "\\ifx\\sub\\undefined\\def\\sub{_}\\fi"), "a 1");
+  t("\\usepackage{./mydefs}", run("\\result", { "/p/mydefs.sty": "\\def\\result{LOCAL}" }, "\\usepackage{./mydefs}"), "LOCAL");
+}
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

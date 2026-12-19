@@ -1,4 +1,4 @@
-# grader's probes for #626 r3 survivors (P5 P11 P12 P13 P14 P17 P20 P21 P23 P27 P31 P32):
+# the test review's probes for #626 r3 survivors (P5 P11 P12 P13 P14 P17 P20 P21 P23 P27 P31 P32):
 # run by the pinned oracle (pandas 3.1.0) for the expected output, then by Sagebrush
 # at the head and under each survivor.
 import io
