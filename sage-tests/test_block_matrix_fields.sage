@@ -94,3 +94,17 @@ for name, grid in [("[[1,A13],[A22,0]]", [[1, A13], [A22, 0]]), ("[[A22,0],[1,A1
                    ("[[A22,0],[1,0],[0,A13]]", [[A22, 0], [1, 0], [0, A13]])]:
     for sd in [True, False]:
         show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
+
+# Zero blocks between matrices: placed by their block columns when the grid sizes by columns, else (each block row
+# by itself) only side by side; zeros apart in such a row are refused, as in Sage.
+print("-- zero blocks between matrices")
+for R in [ZZ, QQ, GF(5)]:
+    D1 = matrix(R, [[2]])
+    for sd in [False, True]:
+        show("block_matrix(diag over %s, subdivide=%s)" % (R, sd), lambda: block_matrix([[D1, 0, 0], [0, D1, 0], [0, 0, D1]], subdivide=sd))
+Z1 = matrix(ZZ, [[2]]); B12 = matrix(ZZ, [[7, 8]]); Z22 = matrix(ZZ, 2, [1, 2, 3, 4]); Z13 = matrix(ZZ, [[1, 2, 3]]); Z12 = matrix(ZZ, [[1, 2]]); Z11 = matrix(ZZ, [[5]])
+for name, grid in [("[[A,0],[B,0],[0,A]]", [[Z1, 0], [B12, 0], [0, Z1]]), ("[[A12,0,A11,0],[1,A13,A11,A11]]", [[Z12, 0, Z11, 0], [1, Z13, Z11, Z11]]),
+                   ("[[0,A11,0],[A13,A12,A11]]", [[0, Z11, 0], [Z13, Z12, Z11]]), ("[[A22,0,0],[A11,A12,A13]]", [[Z22, 0, 0], [Z11, Z12, Z13]]),
+                   ("[[A,0,A],[0,A,0]]", [[Z1, 0, Z1], [0, Z1, 0]]), ("[[0,A,0],[A,0,A]]", [[0, Z1, 0], [Z1, 0, Z1]])]:
+    for sd in [False, True]:
+        show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
