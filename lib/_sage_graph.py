@@ -31,7 +31,7 @@ def _edge_spec(e, single):
     if n == 3:
         # unpacked, not tuple(e): an object may claim a length of 3 and
         # yield millions of items, or never stop; unpacking asks for a 4th
-        # at most (daybreak2's HARD-658-1)
+        # at most (the hardening review's HARD-658-1)
         u, v, label = e
         return u, v, label
     if n == 2:
