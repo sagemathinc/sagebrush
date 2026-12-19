@@ -59,32 +59,36 @@ test("installed bundle paths remain absolute when Jupyter starts elsewhere (#710
   }
 });
 
-// The lines of a document that show `--install-jupyter-kernel` with `--mode all` or with no `--mode` (the
-// default, Sage). A line installing one other mode (`--mode r`) doesn't count: it isn't the `--mode all` list (#6166).
-const allModeLines = (text: string) =>
-  text.split("\n").filter((l) => /--install-jupyter-kernel/.test(l) && !/--mode[\s=]+(?![\s=]|all\b)/.test(l)).join("\n");
+// The lines of a document that install `mode`'s kernel: `--install-jupyter-kernel` with `--mode all`, and for the
+// default mode (Sage) also with no `--mode` (src/kernel.ts). A line installing one other mode (`--mode r`) doesn't
+// count (#6166), and neither does a bare line for any mode but Sage: it installs Sage only (#10479).
+const installLines = (text: string, mode: string) =>
+  text.split("\n").filter((l) => /--install-jupyter-kernel/.test(l) &&
+    (/--mode[\s=]+all\b/.test(l) || (mode === "sage" && !/--mode\b/.test(l)))).join("\n");
 
-test("a kernel named only on a single-mode install line is not in the --mode all list (#6166)", () => {
+test("a kernel named only on a single-mode or a bare install line is not in the --mode all list (#6166, #10479)", () => {
   const doc = [
-    "npx sagebrush --install-jupyter-kernel                 # \"Sagebrush (Sage)\"",
+    "npx sagebrush --install-jupyter-kernel                 # \"Sagebrush (Sage)\", \"Sagebrush (R)\"",
     "npx sagebrush --install-jupyter-kernel --mode  all     # + \"Sagebrush (Python)\", \"Sagebrush (MATLAB)\"",
     "npx sagebrush --install-jupyter-kernel --mode r        # \"Sagebrush (R)\"",
     "npx sagebrush --install-jupyter-kernel --mode=magma    # \"Sagebrush (Magma)\"",
   ].join("\n");
-  const lines = allModeLines(doc);
-  assert.ok(lines.includes('"Sagebrush (Sage)"') && lines.includes('"Sagebrush (Python)"') && lines.includes('"Sagebrush (MATLAB)"'), lines);
-  assert.ok(!lines.includes('"Sagebrush (R)"'), lines);
-  assert.ok(!lines.includes('"Sagebrush (Magma)"'), lines);
+  const sage = installLines(doc, "sage");
+  assert.ok(sage.includes('"Sagebrush (Sage)"') && sage.includes('"Sagebrush (Python)"') && sage.includes('"Sagebrush (MATLAB)"'), sage);
+  const r = installLines(doc, "r");
+  // (R is named on the bare line, which installs Sage only, and on its own --mode r line: neither lists --mode all)
+  assert.ok(!r.includes('"Sagebrush (R)"') && r.includes('"Sagebrush (Python)"'), r);
+  assert.ok(!installLines(doc, "magma").includes('"Sagebrush (Magma)"'), doc);
 });
 
 // The documented kernel lists (the repository's README, the npm package's, and llms.txt) name every kernel
 // `--install-jupyter-kernel --mode all` installs: each mode's display name, or its kernelspec directory.
 test("the documented kernel lists name every kernel --mode all installs", () => {
   const modes = Object.entries(KERNEL_SPECS);
-  // (the lines of the file that show the default or `--mode all` install command)
-  const lines = (file: string) => allModeLines(readFileSync(file, "utf8"));
-  const readme = lines("README.md"), pkg = lines(join("packages", "sagebrush", "README.md")), llms = lines(join("web", "llms.txt"));
+  // (the lines of each file that install a mode's kernel: `--mode all`, and for Sage the default command too)
+  const docs = ["README.md", join("packages", "sagebrush", "README.md"), join("web", "llms.txt")].map((f) => readFileSync(f, "utf8"));
   for (const [mode, spec] of modes) {
+    const [readme, pkg, llms] = docs.map((text) => installLines(text, mode));
     const word = spec.display.replace(/^Sagebrush \((.*)\)$/, "$1");
     assert.ok(new RegExp(`\\b${word}\\b`).test(readme), `README.md's kernel list names ${word} (${mode}): ${readme}`);
     assert.ok(pkg.includes(`"${spec.display}"`), `the npm README's kernel list names "${spec.display}": ${pkg}`);
