@@ -754,6 +754,16 @@ assert str(solve(log(sqrt(_xs)) + log(sqrt(_xs) + 1) == log(6), _xs)) == "[x == 
 assume(_xs > _r1); assert str(solve([_xs * _Y == 0], _xs, _Y)) == "[[x == 0, y == r3, 0 > r1], [x == r2, y == 0, r2 > r1]]"; forget()
 _n1 = SR.var("n1"); assume(_xs > _n1); assert "n1 for" not in str(solve(sin(_xs) == 0, _xs)); forget()
 assert "0 ==" in str(solve(sin(-(2**63) * _xs + 1) + sin(_xs) + 2 * cos(_xs) == 0, _xs))  # TRIG-F1: no i64 overflow
+# solving for a function value: the dictionaries keep their conditions (Codex
+# on #17447: {y(x): r1} lost "if x == 0" when the symbol went back to y(x))
+from sagebrush.sage import function as _function, diff as _diff
+_yf = _function("y")(_xs)
+_ds = solve(_xs * _yf == _xs, _yf, solution_dict=True)
+assert all(list(d.values()) == [1] or [str(c) for c in d.conditions()] == ["x == 0"] for d in _ds), _ds
+_es = solve(_xs * _yf == _xs, _yf)
+assert [str(e.conditions()) for e in _es] == [str(d.conditions()) for d in _ds], (_es, _ds)
+_ds = solve(_xs * _diff(_yf, _xs) == _yf, _diff(_yf, _xs), solution_dict=True)
+assert all(d.conditions() or str(list(d.values())[0]) == "y(x)/x" for d in _ds), _ds
 print("solve casebook ok")
 
 # The special functions (lib/_special.py, shipped in _sagelib): the Sage
