@@ -29,12 +29,12 @@
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure to show the admission's refusal, reuse and cache eviction"
  },
- "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 3200000; _ = L.hecke_matrix(2) # sagebrush only #0": {
+ "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 3200000; _ = L.hecke_matrix(2) # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure or the allowance to show the admission's edges: growth admitted at settle, live inputs, the inclusive allowance, pins and the half-allowance cache"
  },
- "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 4 * 800000 # sagebrush only #0": {
+ "lib/_sage_modsym.py :: Space :: sage: L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 4 * 800000 # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure to show the admission's refusal, reuse and cache eviction"
@@ -64,17 +64,27 @@
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure to show the admission's refusal, reuse and cache eviction"
  },
- "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = 480000; M = ModularSymbols(33); _ = M._exact() # sagebrush only #0": {
+ "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = 300000; M = ModularSymbols(33); _ = M._exact() # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure or the allowance to show the admission's refusal, reuse, eviction, reservation before arithmetic, sound sum bounds and the one ledger"
+ },
+ "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = 4 * (S.held() + 500) # sagebrush only #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "Exercise admission before the matrix allocation and retry with more space."
+ },
+ "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = 4 * 10**6 # sagebrush only #0": {
+  "class": "none",
+  "owner": "modular symbols/runtime memory",
+  "reason": "Exercise admission before the matrix allocation and retry with more space."
  },
  "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = old # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure or the allowance to show the admission's edges: growth admitted at settle, live inputs, the inclusive allowance, pins and the half-allowance cache"
  },
- "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = old; L = ms.Space(389, 2, 1); sys._sagebrush_heap_limit = 6000000 # sagebrush only #0": {
+ "lib/_sage_modsym.py :: Space :: sage: sys._sagebrush_heap_limit = old; L = ms.Space(389, 2, 1, sagemath_basis=True); sys._sagebrush_heap_limit = 3600000 # sagebrush only #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure or the allowance to show the admission's edges: growth admitted at settle, live inputs, the inclusive allowance, pins and the half-allowance cache"
@@ -89,6 +99,11 @@
   "owner": "modular symbols/runtime memory",
   "reason": "doctests that lower the heap figure to show the admission's refusal, reuse and cache eviction"
  },
+ "lib/_sage_modsym.py :: Space.__init__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "A typed unavailable operation selects the existing presentation."
+ },
  "lib/_sage_modsym.py :: Space._evict :: def _evict(self, limit, pin=()): #0": {
   "class": "none",
   "owner": "modular symbols/runtime memory",
@@ -99,10 +114,45 @@
   "owner": "modular symbols/runtime memory",
   "reason": "the Hecke cache trimmed to half the allowance by evicting its oldest unpinned matrices: a cache policy, never a refusal"
  },
- "lib/_sage_modsym.py :: Space.coordinates :: self._pivbits = {p: _maxbits(r) for p, r in self._pivrow.items()} #0": {
-  "class": "none",
-  "owner": "modular symbols/runtime memory",
-  "reason": "bit-size bounds of the rows about to be computed (sums of products: the bits of all their terms), reserved against the allowance before the arithmetic (the admission's need), not a limit"
+ "lib/_sage_modsym.py :: Space._translation :: budget = ch.limit - ch.used #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
+ },
+ "lib/_sage_modsym.py :: Space._translation :: ch.give(budget) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
+ },
+ "lib/_sage_modsym.py :: Space._translation :: ch.take(budget) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
+ },
+ "lib/_sage_modsym.py :: Space._translation :: result = modsym._farey_inverse(self.N, self.sign, kept, budget) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
  },
  "lib/_sage_modsym.py :: Space.hecke_matrix :: self._evict(ch.limit // 2 - size) #0": {
   "class": "none",

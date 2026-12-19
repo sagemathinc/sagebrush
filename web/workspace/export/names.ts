@@ -1,4 +1,4 @@
-// An archive member's name, refused (never renamed) if a .zip can't hold it safely (astra's EXPORT-ZIPNAME-1): an
+// An archive member's name, refused (never renamed) if a .zip can't hold it safely (the correctness review's EXPORT-ZIPNAME-1): an
 // empty name; a leading "/"; a trailing "/" but a folder's own (and a folder without it); a part that is empty, ".",
 // "..", ends in "." or a space, holds \ : < > " | ? * or a control character, or is a Windows device name (CON PRN AUX
 // NUL, COM/LPT with 1-9 or ¹²³, with or without an extension).  Case-only collisions: a DATA follow-up's.  The bytes are

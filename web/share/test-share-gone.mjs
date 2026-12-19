@@ -4,10 +4,10 @@
 //   1. a notebook published, its share deleted: Publish again says so (board's line), makes no new share, and lets the
 //      dead link go (the button reads Publish link again); the next press makes a new link;
 //   2. the same for a folder: Upload says so, the folder's record goes, the next Upload makes new links;
-//   3. a 404 that isn't a deletion: the share is another account's (signed in as another): the link is kept; and the
-//      share's record not read (a 503, or no answer): never taken for a deletion either;
-//   4. races (the share's record read held): another tab binds the notebook (on the page, or in its store alone), or
-//      the folder, to a newer share before the answer comes: the newer one is kept.
+//   3. a 404 that isn't a deletion: the share is another account's (signed in as another): the link is kept (the
+//      record that couldn't be read, a 503 or no answer, is upload.ts's classification: web/share-client/test-upload.mjs);
+//   4. races (the share's record read held): another tab binds the notebook (on the page, or in its store alone) to a
+//      newer share before the answer comes: the newer one is kept (the folder's race: web/share-client/test-folder.mjs).
 //   bun web/build.ts && node web/share/test-share-gone.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -144,7 +144,7 @@ try {
   await ev("(window.sagebrush.notebook.setMeta({ share_id: null }), true)");
 
   // ---- 4c. the race, in the store alone: another tab's newer link lands in the notebook's stored record (not yet on
-  // this page) before the record's answer comes: the stored link is kept (grader's N2)
+  // this page) before the record's answer comes: the stored link is kept (the test review's N2)
   await openShare();
   const pn = await publish();
   const idn = idOf(pn.link);
@@ -169,25 +169,8 @@ try {
   await ev("(window.sagebrush.notebook.setMeta({ share_id: null }), true)");
   await until("(window.sagebrush.notebook.snapshot().share_id ?? null) === null");
 
-  // ---- 3a. the share's record not read (a 503, or no answer at all): never taken for a deletion
-  for (const [how, answer] of [["a 503", (p) => send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 503, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from("{}").toString("base64") })],
-                               ["no answer", (p) => send("Fetch.failRequest", { requestId: p.requestId, errorReason: "Failed" })]]) {
-    await openShare();
-    const pk = await publish();
-    const idk = idOf(pk.link);
-    await until(`(window.sagebrush.notebook.snapshot().share_id ?? null) === ${J(idk)}`);
-    ok((await del(idk)) === 200, `(a share deleted, its record's read to get ${how})`);
-    const nk = (await mine()).length;
-    route = async (p) => (/\/api\/share\/c\/[a-z2-7]{12}/.test(p.request.url) && p.request.method === "GET" ? answer(p) : send("Fetch.continueRequest", { requestId: p.requestId }));
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/c/*", requestStage: "Request" }] });
-    await openShare();
-    const rk = await publish();
-    route = null;
-    await send("Fetch.disable");
-    ok(rk.text !== NOTEBOOK_GONE && /^Publishing failed: /.test(rk.text), `the share's record read gets ${how}: Publish again fails as before, not as a deletion (` + J(rk.text) + ")");
-    ok((await shareId()) === idk && (await mine()).length === nk, "…the notebook keeps its link, and no new share is made");
-    await ev("(window.sagebrush.notebook.setMeta({ share_id: null }), true)");
-  }
+  // (3a, the share's record not read (a 503, or no answer): never taken for a deletion: upload.ts's classification,
+  //  web/share-client/test-upload.mjs G2)
 
   // ---- 3. a 404 that isn't a deletion: the share is another account's
   await openShare();
@@ -223,21 +206,13 @@ try {
   ok((await shareOf(fid)) === undefined && (await mine()).length === fbefore, "…the folder's record let go, no new share made");
   const f3 = await folderUploadText();
   ok(/\/s\/[a-z2-7]{12}$/.test(f3.url ?? "") && idOf(f3.url) !== fs1, "the next Upload makes new links: " + f3.url);
-  const fs3 = idOf(f3.url);
+  // (a stale deletion in the real workspace: clearing the record expecting the old share leaves the newer one bound;
+  //  the compare-and-set's deletion branch, which test-folder.mjs's fake store doesn't reach)
+  const staleClear = await ev(`window.sagebrush.shareTest.workspace().then((w) => w.setFolderShare(${J(fid)}, { share_id: ${J(fs1)}, share_attempt: null }, undefined))`);
+  ok(staleClear === false && J(await shareOf(fid)) === J({ share_id: idOf(f3.url), share_attempt: null }), "clearing the folder's share expecting the old one is refused, and the newer share stays bound (" + J(await shareOf(fid)) + ")");
 
-  // ---- 4b. the folder's race: its record moved to a newer share before the answer comes
-  ok((await del(fs3)) === 200, "(deleted again)");
-  await closeDlg();
-  await shareFolder("/F");
-  await ready();
-  await holdRecords(1);
-  await ev("(() => { document.querySelector('#sbfolderdlg .links').textContent = ''; [...document.querySelectorAll('#sbfolderdlg button')].find((b) => b.textContent === 'Upload').click(); return 1; })()");
-  for (let i = 0; i < 600 && !held.length; i++) await sleep(100);
-  ok(held.length >= 1, "(the folder share's record read, held)");
-  const moved = await ev(`window.sagebrush.shareTest.workspace().then((w) => w.setFolderShare(${J(fid)}, { share_id: ${J(fs3)}, share_attempt: null }, { share_id: "newerfolderx", share_attempt: null }))`);
-  await release();
-  await until("!!document.querySelector('#sbfolderdlg .links a, #sbfolderdlg .links p')", 60000);
-  ok(moved === true && J(await shareOf(fid)) === J({ share_id: "newerfolderx", share_attempt: null }), "a newer folder share, bound meanwhile: kept (" + J(await shareOf(fid)) + ")");
+  // (4b, the folder's race: a newer share bound before the answer comes is kept: folder.ts's compare-and-set,
+  //  web/share-client/test-folder.mjs)
 } catch (e) {
   ok(false, "the test failed: " + (e?.stack ?? e));
 } finally {

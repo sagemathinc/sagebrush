@@ -58,7 +58,7 @@ export const DEFAULT_LIMITS = {
 // ---------------------------------------------------------------- meanings
 let vhSeq = 1;
 // The intern of the machine currently creating meanings: token hashes use control-sequence NAMES, so
-// meaning hashes (and the A/C state hashes) do not depend on intern-id assignment (astra4 D4 r1 R3).
+// meaning hashes (and the A/C state hashes) do not depend on intern-id assignment (the correctness review D4 r1 R3).
 let CUR_INTERN = null;
 export function setCurrentIntern(i) { CUR_INTERN = i; }
 const canonTok = (t) => (t >= 0 ? t : (strHash(CUR_INTERN.name(t)) ^ 0x6b43a9b5) | 0x40000000);
@@ -106,8 +106,8 @@ export class Machine {
     this.known = opts.known || new Set();    // catalog names treated as unexpandable "stomach" commands
     this.limits = Object.assign({}, DEFAULT_LIMITS, opts.limits || {});
     // the document budget's denominator is FIXED before the run: the admitted source size in bytes
-    // (all files of the snapshot). Re-reading files can never replenish it (daybreak2 D4 r1).
-    // unit: UTF-8 bytes of the admitted decoded texts (astra4 D4 r2 R5: not UTF-16 code units)
+    // (all files of the snapshot). Re-reading files can never replenish it (the hardening review D4 r1).
+    // unit: UTF-8 bytes of the admitted decoded texts (the correctness review D4 r2 R5: not UTF-16 code units)
     let adm = 0; for (const v of opts.files.values()) adm += Buffer.byteLength(v, "utf8"); this.admittedBytes = adm;
     this.stopFlag = opts.stopFlag || null;   // Int32Array over a SharedArrayBuffer: [0]=stop, [1]=heartbeat
     this.intern = opts.intern || new Intern();
@@ -697,7 +697,7 @@ export class Machine {
       if (r.partial) { f.pos = r.lineStart + d; const ei = f.endinput; f.endinput = false; this.loadLine(f); f.endinput = ei; f.li = r.li; f.st = r.st; }   // rebuild the half-read line exactly
       this.stack.push(f);
     }
-    // this position was already examined (the checkpoint itself): do not create it again (daybreak2 D4 r1)
+    // this position was already examined (the checkpoint itself): do not create it again (the hardening review D4 r1)
     const top = this.topFile(); if (top) top.ckptChecked = top.pos;
     this.conds = []; this.prefix = 0; this.afterAssign = null; this.edefDepth = 0;
     this.docLevel = ck.docLevel; this.inBody = ck.inBody;

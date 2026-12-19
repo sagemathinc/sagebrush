@@ -1,0 +1,236 @@
+"""Tests for the sage-issues pipeline (no Sage or Sagebrush needed: the harness's program is plain Python, so the
+isolation, setup-error and cache rows run it with python3). One test per item of the Codex review of #17431.
+
+    python3 -m pytest -q test_sage_issues.py      (or: python3 test_sage_issues.py)
+"""
+import importlib.util, json, os, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, name + ".py"))
+    m = importlib.util.module_from_spec(spec)
+    argv, sys.argv = sys.argv, ["x"]
+    try:
+        spec.loader.exec_module(m)
+    finally:
+        sys.argv = argv
+    return m
+
+
+fetch, extract, ri = load("fetch"), load("extract"), load("run_issues")
+
+
+def test_9_tracebacks_are_sanitized_before_storage():
+    body = ("```\nsage: 1/0\n" + "-" * 75 + "\nZeroDivisionError                Traceback (most recent call last)\n"
+            "<ipython-input-1-x> in <module>()\n----> 1 Integer(1)/Integer(0)\n"
+            "/x/integer.pyx in sage.rings.integer.Integer.__truediv__()\n   2080   raise SECRET_SOURCE_LINE\n"
+            "ZeroDivisionError: rational division by zero\n```\nplain\nTraceback (most recent call last):\n"
+            '  File "f.py", line 3, in g\n    also_source()\nTypeError: no\nafter')
+    clean = fetch.sanitize(body)
+    for marker in ("Traceback", "File \"", "ipython-input", "---->", "SECRET_SOURCE_LINE", "also_source", ".pyx"):
+        assert marker not in clean, marker
+    assert "ZeroDivisionError" in clean and "TypeError" in clean and "after" in clean
+    # and the extractor still reads the reported exception from the sanitized body
+    steps = extract.sessions(clean)[0]
+    assert extract.case_of(steps)["reported"] == "!ZeroDivisionError"
+
+
+def run_cases(cases, cmd, runtime, fresh=False):
+    with tempfile.TemporaryDirectory() as d:
+        ri.CACHE = d
+        json.dump(cases, open(os.path.join(d, "cases.json"), "w"))
+        ri.collect(cmd, "out.json", runtime, 1, 60, 30, fresh)
+        return ri.load("out.json")
+
+
+def case(i, setup, final, area="x"):
+    return {"id": i, "number": 1, "area": area, "setup": setup, "final": final, "reported": "0"}
+
+
+def test_3_rows_are_isolated_from_each_other():
+    # row 1 injects a global (as var() does); row 2 must not see it, whatever the chunk composition
+    a = case("a", ["globals()['t'] = 5"], "t")
+    b = case("b", [], "t")
+    with tempfile.TemporaryDirectory() as d:
+        ri.CACHE = d
+        json.dump([a, b], open(os.path.join(d, "cases.json"), "w"))
+        ri.collect([sys.executable], "o.json", "py", 1, 60, 30, False)
+        r = ri.load("o.json")["results"]
+    assert r[ri.key(a)] == "5" and r[ri.key(b)] == "!NameError"
+
+
+def test_6_a_setup_error_is_not_the_tested_lines_result():
+    r = run_cases([case("s", ["l = [1, 2]", "l[5]"], "l[1]")], [sys.executable], "py")["results"]
+    assert list(r.values()) == ["?setup:IndexError"]
+    # and the extractor drops a setup prompt the issue shows raising (the REPL went on after it)
+    steps = [["A = [[1,2],[3,4]]", []], ["A[2][2]", ["IndexError"]], ["A[1][1]", ["4"]]]
+    assert extract.case_of(steps) == {"setup": ["A = [[1,2],[3,4]]"], "final": "A[1][1]", "reported": "4"}
+
+
+def test_1_a_new_runtime_discards_cached_results():
+    c = case("c", [], "1+1")
+    with tempfile.TemporaryDirectory() as d:
+        ri.CACHE = d
+        json.dump([c], open(os.path.join(d, "cases.json"), "w"))
+        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False)
+        stored = ri.load("o.json")
+        stored["results"][ri.key(c)] = "a cached pass from build A"
+        json.dump(stored, open(os.path.join(d, "o.json"), "w"))
+        ri.collect([sys.executable], "o.json", "build-A", 1, 60, 30, False)
+        assert ri.load("o.json")["results"][ri.key(c)] == "a cached pass from build A"  # same runtime: reused
+        ri.collect([sys.executable], "o.json", "build-B", 1, 60, 30, False)
+        assert ri.load("o.json")["results"][ri.key(c)] == "2"  # another runtime: rerun
+    # the Sagebrush runtime identity changes with the content of its build
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "f"), "w").write("work = 1")
+        x = ri.tree_digest([d])
+        open(os.path.join(d, "f"), "w").write("work = 2")
+        assert ri.tree_digest([d]) != x
+
+
+def test_4_random_inputs_are_refused():
+    for line in ("MatrixSpace(GF(2),1000).random_element().rank()", "random_matrix(ZZ, 3)", "randint(1, 6)",
+                 "shuffle(l)", "ZZ.random_element()"):
+        assert extract.UNSAFE.search(line), line
+    assert not extract.UNSAFE.search("matrix(ZZ, 3).rank()")
+
+
+def test_2_rows_round_trip_through_the_scoreboard_parser():
+    # a backslash continuation can't round-trip: refused at extraction
+    assert extract.case_of([["f = x^2 + \\", []], ["f", ["x^2"]]]) is None
+    # blank and comment-only setup lines are dropped, as the parser drops them
+    c = case("i1_1", ["a = 1", "", "# note", "b = 2"], "a + b")
+    with tempfile.TemporaryDirectory() as d:
+        here, ri.HERE = ri.HERE, d
+        try:
+            ri.write_rows("t", [(c, "3")], "# header\n")
+            ri.run.ROWS = d
+            (_, rid, setup, expr), = ri.run.parse("t")
+        finally:
+            ri.HERE = here
+    assert (rid, setup, expr) == ("i1_1", ["a = 1", "b = 2"], "a + b")
+
+
+def test_7_type_and_html_results_are_values_not_sentinels():
+    assert not ri.sentinel("<class 'list'>") and not ri.sentinel("<html><b>x</b></html>")
+    assert ri.sentinel("?crash") and ri.sentinel("?setup:NameError") and ri.sentinel(None)
+    r = run_cases([case("t", [], "type([1, 2])")], [sys.executable], "py")["results"]
+    assert list(r.values()) == ["<class 'list'>"]
+
+
+def test_8_triage_follows_case_content_not_its_number():
+    one = case("i17_1", [], "1+1")
+    two = case("i17_2", [], "GF(7)(2)^GF(5)(2)")
+    renumbered = dict(two, id="i17_1")  # the first session was removed: the second is now i17_1
+    assert ri.key(renumbered) == ri.key(two) != ri.key(one)
+
+
+def test_5_rows_are_only_reviewed_cases():
+    # behavioural: three fixed-in-Sage cases, one row_ok, one untriaged, one row_reject (Sage wrong)
+    ok, plain, bad = (dict(case(i, [], e), reported="old") for i, e in
+                      (("i1_1", "1+1"), ("i2_1", "2+2"), ("i3_1", "3+3")))
+    with tempfile.TemporaryDirectory() as cache, tempfile.TemporaryDirectory() as here:
+        ri.CACHE, saved_here = cache, ri.HERE
+        ri.HERE = here
+        try:
+            json.dump([ok, plain, bad], open(os.path.join(cache, "cases.json"), "w"))
+            res = {ri.key(c): v for c, v in ((ok, "2"), (plain, "4"), (bad, "6"))}
+            for n in ("sage.json", "sage-b.json", "sagebrush.json"):
+                json.dump({"runtime": "t", "results": res}, open(os.path.join(cache, n), "w"))
+            json.dump({ri.key(ok): {"verdict": "row_ok", "owner": "t"},
+                       ri.key(bad): {"verdict": "row_reject", "owner": "t"}},
+                      open(os.path.join(here, "triage.json"), "w"))
+            ri.make_rows()
+            rows_ids = [l.split("\t")[0] for l in open(os.path.join(here, "rows.out"))]
+            cand_ids = [l.split("\t")[0] for l in open(os.path.join(here, "candidates.out"))]
+        finally:
+            ri.HERE = saved_here
+    assert rows_ids == ["i1_1"]            # reviewed: a row
+    assert cand_ids == ["i2_1"]            # unreviewed: a candidate, not a row
+    # row_reject (Sage's output is wrong): neither
+
+
+def test_10_sanitizing_keeps_ordinary_text():
+    for body in ("I ran example.py in Sage 10.10.\n```\nsage: 1+1\n2\n```",
+                 "Heading\n" + "-" * 30 + "\n```\nsage: 1+1\n2\n```",
+                 "See src/sage/foo.py in the docs (it's fine).\n\nsage: 3*3\n9",
+                 "A table:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"):
+        assert fetch.sanitize(body) == body, body
+    assert extract.case_of(extract.sessions(fetch.sanitize(
+        "I ran example.py in Sage 10.10.\n```\nsage: 1+1\n2\n```"))[0])["reported"] == "2"
+    # a traceback with no exception line stops at the fence: the next session survives
+    t = "```\nsage: f()\nTraceback (most recent call last):\n  File \"a.py\", line 3, in g\n    src()\n```\nsage: 3\n3"
+    clean = fetch.sanitize(t)
+    assert "src()" not in clean and "sage: 3\n3" in clean
+
+
+def test_11_a_relative_limits_path_works_and_keys_by_content():
+    # a fake CLI that refuses to run without its --limits file, as a real one fails to read it: a relative path
+    # must reach the child resolved (cases run in temporary directories), and be keyed by the file's content
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "limits.json"), "w").write('{"ff.work": "unlimited"}')
+        cli = os.path.join(d, "fake_cli.py")
+        open(cli, "w").write("import sys, runpy\n"
+                             "a = sys.argv[1:]\n"
+                             "assert a[0] == '--limits'\n"
+                             "open(a[1]).read()\n"
+                             "sys.argv = a[2:]\n"
+                             "runpy.run_path(a[2], run_name='__main__')\n")
+        args = ri.resolve_args(["--limits", "limits.json"], cwd=d)
+        assert os.path.isabs(args[1]) and os.path.exists(args[1])
+        assert ri.resolve_args(["--limits=limits.json"], cwd=d) == ["--limits=" + args[1]]
+        r = run_cases([case("l", [], "1+1")], [sys.executable, cli] + args, "py")["results"]
+        assert list(r.values()) == ["2"]  # not ?crash
+        # keyed by content: the same file named relatively or absolutely gives the same digest; edits change it
+        here = os.getcwd()
+        os.chdir(d)
+        try:
+            rel = ri.config_digest(["node", "cli.js"] + ri.resolve_args(["--limits", "limits.json"]))
+            ab = ri.config_digest(["node", "cli.js", "--limits", args[1]])
+            open("limits.json", "w").write('{"ff.work": 1}')
+            edited = ri.config_digest(["node", "cli.js"] + ri.resolve_args(["--limits", "limits.json"]))
+        finally:
+            os.chdir(here)
+        assert rel == ab != edited
+
+
+def test_1b_configuration_changes_the_runtime():
+    with tempfile.TemporaryDirectory() as d:
+        lim = os.path.join(d, "limits.json")
+        open(lim, "w").write('{"ff.work": "unlimited"}')
+        old = os.environ.pop("SAGEBRUSH_LIMITS", None)
+        try:
+            base = ri.config_digest(["node", "cli.js", "--sage"])
+            os.environ["SAGEBRUSH_LIMITS"] = lim
+            a = ri.config_digest(["node", "cli.js", "--sage"])
+            open(lim, "w").write('{"ff.work": 343619}')
+            b = ri.config_digest(["node", "cli.js", "--sage"])
+            del os.environ["SAGEBRUSH_LIMITS"]
+            c = ri.config_digest(["node", "cli.js", "--sage", "--limits", lim])
+            open(lim, "w").write('{"ff.work": 1000}')
+            d2 = ri.config_digest(["node", "cli.js", "--sage", "--limits", lim])
+        finally:
+            if old is not None:
+                os.environ["SAGEBRUSH_LIMITS"] = old
+    assert len({base, a, b, c, d2}) == 5
+
+
+def test_backlog_matrix_spacing_is_kept():
+    assert ri.norm("[1 2]") != ri.norm("[12]")
+    assert ri.norm("( 1,  2 )") == ri.norm("(1, 2)")
+    assert ri.norm("[1 0]\n[0 1]") == ri.norm("[1 0]  [0 1]")
+
+
+if __name__ == "__main__":
+    fails = 0
+    for name, f in sorted(globals().items()):
+        if name.startswith("test_"):
+            try:
+                f()
+                print("ok  ", name)
+            except Exception as e:
+                fails += 1
+                print("FAIL", name, repr(e))
+    sys.exit(1 if fails else 0)

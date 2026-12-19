@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeLimitsOption, utf8Bytes } from "../src/limits";
@@ -151,6 +151,20 @@ test("every census-vocabulary refusal site is registered with a class and owner;
   assert.ok(Number.isInteger(got.active_baseline) && got.active_baseline >= 0, String(got.active_baseline));
 });
 
+// (a big-integer test's registered reason names u128::MAX or NTT-threshold sizes only when its file uses them:
+// the reason copied onto the rational and exact-division fixtures named neither's inputs, #6251)
+test("the engine/bigint tests' limit-site reasons name only inputs their files use (#6251)", () => {
+  const shards = TEST + "limit-sites/engine/bigint/tests/";
+  for (const name of readdirSync(shards).filter((n) => n.endsWith(".rs.json"))) {
+    const source = readFileSync(TEST + "../engine/bigint/tests/" + name.slice(0, -".json".length), "utf8");
+    for (const [key, entry] of Object.entries(JSON.parse(readFileSync(shards + name, "utf8")) as Record<string, { reason?: string }>)) {
+      const reason = entry.reason ?? "";
+      if (reason.includes("u128::MAX")) assert.ok(source.includes("u128::MAX"), `${key}: ${reason}`);
+      if (reason.includes("NTT-threshold")) assert.ok(/\bNTT\b/i.test(source), `${key}: ${reason}`);
+    }
+  }
+});
+
 // (an entry's owner names the lane or area, "python", "Sage kernel": never an agent's handle, with its @ or without,
 // since the train builder refuses public lines that name agents; the census counts one invalid, and --register refuses
 // it before writing anything)
@@ -289,7 +303,7 @@ test("the class-group and polynomial keys reach the engine only when finite, and
   // end to end: the certificate's opt-in norm limit refuses as the former
   // default did, and without it the certificate runs (its time: VM1, 13.6 s)
   const cert = file("cert.json", '{"nf.certify_norm_max": 1000000}');
-  r = run(["--limits", cert, "--sage", "-c", "x = polygen(QQ, 'x')\ntry:\n    NumberField(x^2 + 3*10^12 + 1, 'a').class_number(proof=True)\nexcept NotImplementedError as e:\n    print(e)\n"]);
+  r = run(["--limits", cert, "--sage", "-c", "x = polygen(QQ, 'x')\ntry:\n    NumberField(x^2 + 3*10^12 + 1, 'a').class_number(proof=True, unconditional=True)\nexcept NotImplementedError as e:\n    print(e)\n"]);
   assert.match(r.stdout, /beyond the limits of the unconditional certificate: the Minkowski bound for the norms of ideal class representatives is 2205315, above the limit 1000000/, r.stderr);
   // a finite poly.work refuses a factorization that needs more: the
   // trinomial x^400 + x^3 + 2 (irreducible; a binomial would take the

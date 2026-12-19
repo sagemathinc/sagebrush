@@ -1,4 +1,9 @@
 {
+ "lib/_sage_frac.py :: PrincipalIdeal.__getattr__ :: if name == \"is_maximal\": #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "dispatch for the maximal ideal predicate in ZZ, no resource check"
+ },
  "lib/_sage_frac.py :: _zmod_ideal_eq :: Every step is charged to one ff.work budget (_sage_ffsub.WORK, the #0": {
   "class": "3",
   "owner": "finite fields + configuration",

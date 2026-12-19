@@ -7,17 +7,54 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import ts from 'typescript-api';
 import worker, { route, ghPolicy, MIME, DEFAULT_CACHE_CONTROL as WORKER_DEFAULT } from './worker.mjs';
 import * as deployEntry from './entry.mjs';
 import { mockEnabled } from './mock.js';
 import { checkNoticeBrowser } from './browser-notice.mjs';
-import { prepare, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAULT_CACHE_CONTROL, NO_STORE } from '../../scripts/preview/prepare.mjs';
+import { prepare, matchesRule, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAULT_CACHE_CONTROL, NO_STORE } from '../../scripts/preview/prepare.mjs';
 import { R2, MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES, ATTEMPTS } from '../../scripts/preview/r2.mjs';
 import { upload, UPLOAD_CONCURRENCY, RELEASE_TARBALL } from '../../scripts/preview/upload.mjs';
 import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/preview/releases.mjs';
 import { readCredentials, parseCredentials, SECRET_PATH } from '../../scripts/preview/credentials.mjs';
 import { chmodSync } from 'node:fs';
 
+// The R2 binding -> bucket pairs, sorted, of wrangler.jsonc (parsed as JSONC), of cloudflare.config.ts (parsed by
+// TypeScript: what the config evaluates to, whatever its comments, quotes or line breaks; a bindings.r2 call it can't
+// read, or that isn't in defineConfig's worker.env, is listed as such, so it fails the comparison) and of the deploy
+// guide's binding summary (its `A` -> `B` code-span pairs).
+function wranglerBuckets(text) {
+  const { config, error } = ts.parseConfigFileTextToJson('wrangler.jsonc', text);
+  assert.equal(error, undefined, 'wrangler.jsonc parses');
+  return (config.r2_buckets ?? []).map(b => `${b.binding} -> ${b.bucket_name}`).sort();
+}
+function configBuckets(text) {
+  const found = [];
+  const literal = n => n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isIdentifier(n)) ? n.text : null;
+  // (the object literal o is the value of `key:` in an object literal, returned; else null)
+  const valueOf = (o, key) => ts.isObjectLiteralExpression(o) && ts.isPropertyAssignment(o.parent) && o.parent.initializer === o && literal(o.parent.name) === key ? o.parent.parent : null;
+  // (only defineConfig({ worker: { env: { ... } } }) is deployed: a binding anywhere else, or spread into env, isn't wired)
+  const isEnv = o => { const w = valueOf(o, 'env') && valueOf(valueOf(o, 'env'), 'worker'); return !!w && ts.isCallExpression(w.parent) && w.parent.expression.getText() === 'defineConfig' && w.parent.arguments[0] === w; };
+  const visit = n => {
+    if (ts.isSpreadAssignment(n) && isEnv(n.parent)) found.push(`unreadable: ${n.getText()}`);
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.expression.getText() === 'bindings' && n.expression.name.text === 'r2') {
+      const [arg, ...rest] = n.arguments;
+      const props = arg && ts.isObjectLiteralExpression(arg) ? arg.properties : [];
+      const name = props.length === 1 && ts.isPropertyAssignment(props[0]) && literal(props[0].name) === 'name' && !ts.isIdentifier(props[0].initializer) ? literal(props[0].initializer) : null;
+      const binding = ts.isPropertyAssignment(n.parent) && n.parent.initializer === n && isEnv(n.parent.parent) ? literal(n.parent.name) : null;
+      found.push(binding && name && !rest.length ? `${binding} -> ${name}` : `unreadable: ${n.parent.getText()}`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(ts.createSourceFile('cloudflare.config.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+  return found.sort();
+}
+function guideBuckets(text) {
+  const summary = /two native bucket bindings[\s\S]*?It has no secret bindings/.exec(text);
+  assert.ok(summary, "the guide's binding summary");
+  // (two code spans joined by any arrow-like connector are a pair; one not written `A` -> `B` is listed as is, so it fails)
+  return [...summary[0].matchAll(/`([^`]+)`(\s*[^\w\s`,.;:()]+\s*)`([^`]+)`/g)].map(m => m[2] === ' -> ' ? `${m[1]} -> ${m[3]}` : m[0]).sort();
+}
 function bucket(entries) {
   const calls = [];
   return { calls, async get(key) {
@@ -61,12 +98,13 @@ test("the agents host serves a release tarball from sagebrush-releases first, th
   assert.deepEqual(releases.calls, [], 'only the agents host, only agents/sagebrush-agent-X.Y.Z.tgz');
   assert.equal((await get(`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases })).status, 404, 'a name past the release (.tgz.bak) is not the release');
   // (the deploy guide and the config name both bindings, for the security review that gates the deploy)
-  assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /two native bucket bindings[\s\S]*`RELEASES` -> `sagebrush-releases`/);
+  // (every binding -> bucket pair of both deploy configs, and only those, in the guide's binding summary)
+  const deployed = wranglerBuckets(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.deepEqual(deployed, ['PREVIEWS -> sagebrush-preview', 'RELEASES -> sagebrush-releases']);
+  assert.deepEqual(configBuckets(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8')), deployed, 'cloudflare.config.ts binds what wrangler.jsonc binds');
+  assert.deepEqual(guideBuckets(readFileSync(new URL('./README.md', import.meta.url), 'utf8')), deployed, "the guide's binding summary names each deployed binding and its bucket");
   assert.equal(await (await get(`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases })).text(), 'latex copy');
   assert.equal(await (await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews })).text(), 'preview bytes');
-  // (the deployed configuration binds it)
-  assert.match(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8'), /RELEASES: bindings\.r2\(\{ name: "sagebrush-releases" \}\)/);
-  assert.match(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'), /\{ "binding": "RELEASES", "bucket_name": "sagebrush-releases" \}/);
 });
 
 test('host and path validation cannot cross preview prefixes', () => {
@@ -864,7 +902,7 @@ function cacheFixture() {
   writeFileSync(join(dir, '_headers'), `/*\n  Cross-Origin-Opener-Policy: same-origin\n/sw.js\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/lib/*\n  Cache-Control: public, max-age=31536000, immutable\n/engine/*\n  Access-Control-Allow-Origin: *\n/engine/latest.json\n  Cache-Control: max-age=60\n/index.html\n  Content-Security-Policy: ${csp}\n/agents/*\n  Content-Security-Policy: ${csp.replace("frame-ancestors 'self'", "frame-ancestors 'none'")}\n`);
   // (the build's service worker: its digest table as web/build.ts writes it, one line of JSON)
   const digests = { './': { sha256: '0'.repeat(64), size: page.length, headers: { 'Content-Type': MIME.html, 'Content-Security-Policy': csp } },
-    'sagebrush-worker.js': { sha256: '1'.repeat(64), size: 1, headers: { 'Content-Type': MIME.js } } };
+    'sagebrush-worker.js': { sha256: '1'.repeat(64), size: 1 } };
   writeFileSync(join(dir, 'sw.js'), `const VERSION = "v1";\nconst SHELL = ["./"];\nconst DIGESTS = ${JSON.stringify(digests)};\nself.addEventListener("fetch", () => {});\n`);
   return dir;
 }
@@ -898,7 +936,8 @@ test("the real service worker is published, its digests made true of the publish
     assert.equal(digests['./'].size, page.bytes.length);
     assert.equal(digests['./'].headers['Content-Security-Policy'], JSON.parse(out.files.get('.preview/headers/index.html.json').bytes).csp);
     assert.equal(digests['./'].headers['Content-Type'], MIME.html);
-    assert.deepEqual(digests['sagebrush-worker.js'], { sha256: '1'.repeat(64), size: 1, headers: { 'Content-Type': MIME.js } });
+    // (an entry in the short form, no headers (web/sw-digests.mjs), is published as it is)
+    assert.deepEqual(digests['sagebrush-worker.js'], { sha256: '1'.repeat(64), size: 1 });
     // (the debugging mode: every file no-store, and the worker that removes itself, as previews were before)
     const off = prepare(dir, 'ui.sagebrush.cloud', [], undefined, { noStore: true });
     assert.match(off.files.get('sw.js').bytes.toString(), /unregister/);
@@ -966,7 +1005,7 @@ test("the uploader signs each object's Cache-Control and re-uploads when it diff
     await client.put('latex/a.js', bytes, MIME.js, 'no-cache');
   } finally { globalThis.fetch = original; }
 });
-test("the examples gallery is in a preview: built into the output with the site's page policy, and publishable", { timeout: 120000 }, () => {
+test("the examples gallery is in a preview: built into the output with the site's policies for it, and publishable", { timeout: 120000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'preview-examples-'));
   try {
     const page = '<!doctype html><html><head><title>t</title></head><body>page</body></html>';
@@ -981,6 +1020,58 @@ test("the examples gallery is in a preview: built into the output with the site'
     assert.ok(out.files.has('examples/index.html'));
     assert.ok(out.files.has('.preview/headers/examples/index.html.json'));
     assert.match(JSON.parse(out.files.get('.preview/headers/examples/index.html.json').bytes).csp, /frame-ancestors 'self'/);
+    // (production's: every page sandboxed, data only, but a LaTeX document's own, which frames its preview: web/csp.ts examplesRules)
+    const cspOf = (f) => JSON.parse(out.files.get(`.preview/headers/${f}.json`).bytes).csp;
+    const latex = catalog.examples.find(e => e.kind === 'latex').id, notebook = catalog.examples.find(e => e.kind === 'notebook').id;
+    for (const f of ['examples/index.html', `examples/${notebook}/index.html`, `examples/${latex}/preview.html`]) assert.match(cspOf(f), /^sandbox allow-downloads; default-src 'none';/, f);
+    assert.match(cspOf(`examples/${latex}/index.html`), /^default-src 'none';.*; frame-src 'self';/);
+    assert.ok(Object.keys(Object.fromEntries(out.files)).filter(f => f.startsWith('.preview/headers/examples/')).every(f => !/script-src/.test(JSON.parse(out.files.get(f).bytes).csp)), 'no script-src on any examples page');
+    // (every page as built, never given the preview's script, which its policy would refuse: no script but its JSON-LD;
+    // each the sandboxed rule, or a LaTeX document's page the document rule)
+    const { examplesPolicy, examplesDocumentPolicy, examplesFilePolicy } = await import('../csp-policy.mts');
+    const pages = [...out.files.keys()].filter(f => /^examples\/.*\.html$/.test(f));
+    assert.ok(pages.length > 20, `${pages.length} pages`);
+    for (const f of pages) {
+      const html = out.files.get(f).bytes.toString('utf8');
+      assert.deepEqual([...html.matchAll(/<script\b[^>]*>/gi)].map(m => m[0]).filter(t => t !== '<script type="application/ld+json">'), [], f);
+      assert.equal(html, readFileSync(join(dir, f), 'utf8'), `${f}: published as built`);
+      assert.equal(cspOf(f), /^examples\/latex\/[^/]+\/index\.html$/.test(f) ? examplesDocumentPolicy() : examplesPolicy(), f);
+    }
+    // (its JSON and ZIPs, as the publisher types them and the Worker sends them: their own types, never HTML, nosniff,
+    // and each the policy production's _headers gives it, sandboxed: the catalog's and a LaTeX document's exactly
+    // examplesFilePolicy, a notebook's or board's its kind's gallery rule)
+    const objects = {};
+    for (const [f, file] of out.files) objects[`ui/${f}`] = file.bytes;
+    const env = { PREVIEWS: { async get(key) { const b = objects[key]; return b ? { body: new Response(b).body, size: b.length, httpEtag: '"x"', json: async () => JSON.parse(b) } : null; } } };
+    const built = [];
+    for (const line of readFileSync(join(dir, '_headers'), 'utf8').split('\n')) {
+      if (/^\//.test(line)) built.push([line.trim(), null]);
+      else if (/^\s+Content-Security-Policy: /.test(line) && built.length) built.at(-1)[1] = line.replace(/^\s+Content-Security-Policy: /, '').trim();
+    }
+    const productionCsp = (f) => built.filter(([p, c]) => c && matchesRule(p, '/' + f)).map(([, c]) => c);
+    const dataFiles = [...out.files.keys()].filter(f => /^examples\/.*\.(json|zip)$/.test(f));
+    assert.ok(dataFiles.length > 60, `${dataFiles.length} JSON and ZIP files`);
+    const sent = {};
+    for (const f of dataFiles) {
+      const type = f.endsWith('.json') ? 'application/json' : 'application/octet-stream';
+      assert.equal(out.files.get(f)?.type, type, f);
+      const r = await worker.fetch(new Request(`https://ui.sagebrush.cloud/${f}`), env);
+      await r.arrayBuffer();
+      assert.equal(r.status, 200, f);
+      assert.equal(r.headers.get('content-type'), type, f);
+      assert.equal(r.headers.get('x-content-type-options'), 'nosniff', f);
+      const want = productionCsp(f);
+      assert.equal(want.length, 1, f);
+      assert.equal(r.headers.get('content-security-policy'), want[0], f);
+      sent[f] = r.headers.get('content-security-policy');
+    }
+    const zipName = latex.split('/')[1];
+    for (const f of ['examples/index.json', `examples/${latex}/files.json`, `examples/${latex}/${zipName}.zip`]) assert.equal(sent[f], examplesFilePolicy(), f);
+    const board = catalog.examples.find(e => e.kind === 'board').id;
+    for (const id of [notebook, board]) for (const f of [`examples/${id}/files.json`, `examples/${id}/${id.split('/')[1]}.zip`]) assert.equal(sent[f], examplesPolicy(), f);
+    // (and fails closed, as a page does: a gallery file whose policy is missing is never served with another)
+    delete objects['ui/.preview/headers/examples/index.json.json'];
+    assert.equal((await worker.fetch(new Request('https://ui.sagebrush.cloud/examples/index.json'), env)).status, 503);
     // (twice is refused: one rule for the gallery)
     assert.throws(() => execFileSync('bun', [join(import.meta.dirname, '..', '..', 'scripts', 'preview', 'examples.ts'), dir], { stdio: 'pipe' }));
   } finally { rmSync(dir, { recursive: true, force: true }); }

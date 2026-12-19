@@ -14,31 +14,13 @@
 // user space, mapped by the current affine transform at the end (an affine map takes a Bézier to a Bézier exactly).
 
 import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
-export const TIKZ_LIMITS = {
-  ITEMS: 20000,            // path segments in one picture
-  EXPAND: 10000,           // \foreach body expansions in one picture, all loops together
-  FOREACH_DEPTH: 4,        // \foreach inside \foreach
-  LEX_TEXT: 4 * 2 ** 20,   // UTF-8 bytes read in one picture, all together: its source, and each \foreach body as it is
-                           // scanned for each variable and then read
-  SCOPE_DEPTH: 32,         // a scope inside a scope
-  OPTION_TEXT: 1000000,    // options and styles applied in one picture, all together: their UTF-8 bytes, and 32 for
-                           // each list (a style naming styles many times over is work that grows with each level, not
-                           // only with the depth)
-  STYLE_DEPTH: 8,          // a .style naming another style, naming another...
-  GRID_LINES: 2000,        // lines one grid draws
-  EXPR_LEN: 400,           // characters of one math expression
-  EXPR_DEPTH: 40,          // nesting of one math expression
-  COORD_MAX: 2845275.6,    // |x|, |y| in pt (1000 m): past it, a named problem, not an SVG of that size
-  SVG_BYTES: 2 * 2 ** 20,  // the picture's SVG
-  SRC_MAX: 256 * 1024,     // a picture's source, and one \foreach body once its variables are replaced: UTF-8 bytes
-  NODES: 2000,             // nodes in one picture, labels included (each one's text typeset by KaTeX)
-  NODE_TEXT: 256 * 1024,   // UTF-8 bytes of node text typeset in one picture, all nodes together (typesetting costs far
-                           // more per byte than reading)
-  LABEL_TEXT: 8 * 1024,    // UTF-8 bytes of one line of a node's text, before it is typeset (so one render is small)
-  LABEL_HTML: 2 ** 20,     // UTF-8 bytes of the HTML of a picture's node text, all together, metered as each is made
-  TIKZSET: 64 * 1024,      // the document's \tikzset styles, all together (kept by render.mjs): UTF-8 bytes
-};
+// (the limits, the named failure and two helpers live in tikz-shared.mjs, in the main group: render.mjs uses them
+//  without this module, which is in the lazy figures' chunk; re-exported here for the tests and tools)
+import { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth } from "./tikz-shared.mjs";
+export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth };
 
+// (a style text's mark: appended to a key's own action, not replacing it; \x01 is in no picture's text, the lexer's input)
+const BUILTIN = "\x01builtin,";
 const PT_PER_CM = 72.27 / 2.54;
 const UNITS = { pt: 1, cm: PT_PER_CM, mm: PT_PER_CM / 10, in: 72.27, bp: 72.27 / 72, pc: 12, sp: 1 / 65536, ex: 4.3, em: 10 };
 const WIDTHS = { "ultra thin": 0.1, "very thin": 0.2, thin: 0.4, semithick: 0.6, thick: 0.8, "very thick": 1.2, "ultra thick": 1.6 };
@@ -49,8 +31,6 @@ const BASE = {
   lime: [0.75, 1, 0], olive: [0.5, 0.5, 0], orange: [1, 0.5, 0], pink: [1, 0.75, 0.75], purple: [0.75, 0, 0.25], teal: [0, 0.5, 0.5], violet: [0.5, 0, 0.5],
 };
 
-/** A named failure: what the picture uses that the preview doesn't draw (or can't), shown in its placeholder. */
-export class TikzError extends Error { constructor(why) { super(why); this.why = why; } }
 const fail = (why) => { throw new TikzError(why); };
 
 // ------------------------------------------------------------------ the lexer: the source as tokens
@@ -77,6 +57,13 @@ function lex(src) {
   while (i < n) {
     const c = src[i];
     if (c === "%") { while (i < n && src[i] !== "\n") i++; continue; }
+    // (a blank line, an end of line then a line of only spaces or tabs, is TeX's \par: Codex on #18562, a blank line in
+    //  an unbraced \foreach body stops TeX as a written \par does)
+    if (c === "\n") {
+      let j = i + 1;
+      while (j < n && (src[j] === " " || src[j] === "\t" || src[j] === "\r")) j++;
+      if (src[j] === "\n") { out.push({ t: "cs", v: "par" }); i = j; continue; }
+    }
     if (/\s/.test(c)) { i++; continue; }
     if (c === "\\") {
       const m = /^\\([A-Za-z@]+|.)/.exec(src.slice(i, i + 64));
@@ -89,18 +76,6 @@ function lex(src) {
     out.push({ t: "ch", v: c }); i++;
   }
   return out;
-}
-/** A string's length in UTF-8 bytes, counted (never encoded): an unpaired surrogate as U+FFFD's 3. */
-export function utf8Len(s) {
-  let n = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c < 0xdc00 && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++; }
-    else n += 3;
-  }
-  return n;
 }
 const MORE_TEXT = () => "more than " + TIKZ_LIMITS.LEX_TEXT / 2 ** 20 + " MiB of picture text read, \\foreach bodies expanded included";
 // (the end of the {group} starting at j, or -1)
@@ -236,12 +211,16 @@ function parseCss(css) {
 
 // arrow tips TikZ names: ">" (to), "<", "|", ">>", "Stealth", "Latex", "to", "latex", "stealth"
 const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to2", "<<": "to2", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "latex" };
+// (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,
+//  and |, the default > and >> once arrows.meta is loaded, which the preview takes it to be), never the legacy ones (to,
+//  stealth, latex). > and >> are the default tip (>=), single or doubled, read when the path is drawn, as TikZ reads it)
+const LEGACY_TIPS = new Set(["to", "stealth", "latex"]);
+// an arrow spec "a-b": its tips' names, each "" or one of TIPS, or null when it isn't one
 function arrowSpec(o) {
   const m = /^([^-]*?)-([^-]*)$/.exec(o.replace(/\{([A-Za-z]+)(\[[^\]]*\])?\}/g, "$1"));
   if (!m) return null;
-  const tip = (t, end) => (t === "" ? null : Object.hasOwn(TIPS, t) ? TIPS[t] : fail("an arrow tip the preview doesn't draw: " + t));
   if (!(m[1] === "" || Object.hasOwn(TIPS, m[1])) || !(m[2] === "" || Object.hasOwn(TIPS, m[2]))) return null;
-  return { start: tip(m[1], 0), end: tip(m[2], 1) };
+  return { start: m[1], end: m[2] };
 }
 
 // ------------------------------------------------------------------ affine transforms [a b c d e f]: (x,y) -> (ax+cy+e, bx+dy+f)
@@ -286,7 +265,9 @@ class Picture {
 
   // ---- state: a scope's transform and style
   base() {
-    return { m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
+    // (bb: the bounding box's frame, shared by everything drawn in this scope: frozen once a path is used as the
+    //  bounding box; a scope has its own, starting as its parent's was)
+    return { bb: { frozen: false }, m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
       op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
@@ -308,7 +289,18 @@ class Picture {
     if (m) {
       if (val === null) fail("a .style without its definition");
       const name = m[1].trim();
-      this.styles.set(name, m[2] === "append style" && this.styles.has(name) ? this.styles.get(name) + "," + val : val);
+      // (a key's .style replaces what it does; .append style adds to it: for use as bounding box, an append to the key
+      //  itself (no .style of the document's before) is marked, so the key's own action still runs (BUILTIN))
+      const app = m[2] === "append style";
+      this.styles.set(name, app && this.styles.has(name) ? this.styles.get(name) + "," + val : app && name === "use as bounding box" ? BUILTIN + val : val);
+      return;
+    }
+    // (use as bounding box: the key itself, and a style appended to it as well (\tikzset{use as bounding box/.append
+    //  style={draw}}), as TikZ runs both)
+    // (a .style of the document's replaces the key: then only that style runs, below (Codex round 2 on #18032))
+    if (val === null && key === "use as bounding box" && !(this.styles.has(key) && !this.styles.get(key).startsWith(BUILTIN))) {
+      st.useAsBox = true;
+      if (this.styles.has(key)) this.options(this.styles.get(key).slice(BUILTIN.length), st, depth + 1);
       return;
     }
     if (val === null && this.styles.has(key)) { this.options(this.styles.get(key), st, depth + 1); return; }
@@ -329,7 +321,7 @@ class Picture {
       if (Object.hasOwn(PLACES, key)) { this.place(st, key, null); return; }
       if (Object.hasOwn(POSITIONS, key)) { st.pos = POSITIONS[key]; return; }
       const a = arrowSpec(key);
-      if (a) { st.arrows = { start: a.start && (a.start === "to" ? st.defaultTip : a.start), end: a.end && (a.end === "to" ? st.defaultTip : a.end) }; return; }
+      if (a) { st.arrows = this.arrows(a); return; }
       const c = colorRgb(key, this.R.colors);
       if (c) { st.color = c; return; }
       fail("an option the preview doesn't draw: " + key);
@@ -394,8 +386,8 @@ class Picture {
       case "x": st.x = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [dim(PT_PER_CM), 0]; return;
       case "y": st.y = /^\(/.test(val) ? this.pointOf(val.slice(1, -1), st, { rel: true }) : [0, dim(PT_PER_CM)]; return;
       case "step": { if (/^\(/.test(val)) { const p = this.pointOf(val.slice(1, -1), st, { rel: true }); st.step = [Math.abs(p[0]), Math.abs(p[1])]; } else { const v = Math.abs(dim(PT_PER_CM)); st.step = [v, v]; } return; }
-      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultTip = TIPS[t]; return; }
-      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = a; return; }
+      case ">": { const t = val.replace(/^\{|\}$/g, "").replace(/\[.*$/, ""); if (!Object.hasOwn(TIPS, t)) fail("an arrow tip the preview doesn't draw: " + t); st.defaultName = t; return; }
+      case "arrows": { const a = arrowSpec(val); if (!a) fail("arrows the preview can't read: " + val); st.arrows = this.arrows(a); return; }
       default:
         fail("an option the preview doesn't draw: " + key);
     }
@@ -459,6 +451,8 @@ class Picture {
     while (i < hi) {
       const tk = toks[i];
       if (tk.t === "ch" && tk.v === ";") { i++; continue; }
+      // (\par, a blank line in the picture or written: nothing to TikZ between its commands)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       if (tk.t !== "cs") fail(tk.t === "ch" ? "text the preview can't read in a picture: " + tk.v : "a group the preview can't read in a picture");
       const name = tk.v;
       i++;
@@ -466,6 +460,11 @@ class Picture {
         if (name === "clip" || name === "shade" || name === "shadedraw" || name === "pattern") fail("\\" + name + " isn't drawn by the preview yet");
         const end = toEnd(toks, i, hi);
         this.path(name, toks.slice(i, end), st);
+        i = end + 1;
+      } else if (name === "useasboundingbox") {
+        // (\path[use as bounding box]: its path joins the box, not drawn, and the box is fixed from then on in this scope)
+        const end = toEnd(toks, i, hi);
+        this.path("path", [{ t: "o", v: "use as bounding box" }, ...toks.slice(i, end)], st);
         i = end + 1;
       } else if (name === "coordinate") {
         const end = toEnd(toks, i, hi);
@@ -487,7 +486,7 @@ class Picture {
         if (sdepth >= TIKZ_LIMITS.SCOPE_DEPTH) fail("scopes inside scopes more than " + TIKZ_LIMITS.SCOPE_DEPTH + " deep");
         // (the scope's styles and transform stay in it: the style table as it was, back after it)
         const saved = new Map(this.styles);
-        let j = i + 1, inner = { ...st, arrows: { ...st.arrows } };
+        let j = i + 1, inner = { ...st, arrows: { ...st.arrows }, bb: { frozen: !!st.bb?.frozen } };
         if (toks[j]?.t === "o") { inner = this.options(toks[j].v, inner); j++; }
         // (the matching \end{scope})
         let d = 1, k = j;
@@ -535,7 +534,13 @@ class Picture {
     i++;
     let body, next;
     if (toks[i]?.t === "g") { body = toks[i].v; next = i + 1; }
-    else { const end = bodyEnd(toks, i, hi); body = srcOf(toks.slice(i, end + 1)); next = end + 1; }
+    else {
+      const end = bodyEnd(toks, i, hi);
+      // (an unbraced body is \pgffor@next's argument, which can't hold a paragraph: TeX stops at a \par or a blank line in
+      //  it, "Paragraph ended before \pgffor@next was complete" (Codex on #18562); in braces it may)
+      for (let k = i; k <= end; k++) if (toks[k].t === "cs" && toks[k].v === "par") fail("a paragraph (\\par or a blank line) inside an unbraced \\foreach body, which TeX stops at: put the body in braces");
+      body = srcOf(toks.slice(i, end + 1)); next = end + 1;
+    }
     const res = vars.map((v) => new RegExp("\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
     const varBytes = vars.map((v) => utf8Len("\\" + v));
     for (const item of list) {
@@ -563,18 +568,23 @@ class Picture {
         for (let k = 0; k < pieces.length; k++) { out += text.slice(pieces[k][0], pieces[k][1]).replace(res[q], () => vals[q]); if (k < keep.length) out += text.slice(keep[k][0], keep[k][1]); }
         text = out; size = next;
       }
-      this.run(this.lex(text), st, depth + 1, 0, undefined, sdepth);
+      // (each pass its own group, as in TeX: a box fixed inside it is fixed only there)
+      this.run(this.lex(text), { ...st, bb: { frozen: !!st.bb?.frozen } }, depth + 1, 0, undefined, sdepth);
     }
     return next;
   }
 
   // ---- a path: its options, then its operations
   path(cmd, toks, st0) {
-    let st = { ...st0, arrows: { ...st0.arrows } };
+    // (use as bounding box is the path's own: its options' (or \useasboundingbox's), never a scope's or the picture's)
+    let st = { ...st0, arrows: { ...st0.arrows }, useAsBox: false };
     st.doDraw = cmd === "draw" || cmd === "filldraw";
     st.doFill = cmd === "fill" || cmd === "filldraw";
     let i = 0;
-    while (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; }
+    // (the path's option groups, with any \par between them: skipped, as TikZ does, Codex on #18562)
+    for (;;) {
+      if (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; } else if (toks[i]?.t === "cs" && toks[i].v === "par") i++; else break;
+    }
     const segs = [];         // [["M", p], ["L", p], ["C", c1, c2, p], ["Z"]] in user space
     let cur = null, ref = null, start = null, lastSeg = null, curNode = null;
     // (vnode: the segment whose end is a node's name, (A), to that node: its line is cut at the node's border;
@@ -640,7 +650,10 @@ class Picture {
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
-      if (!pts.length) return k;
+      // (an empty plot, coordinates {}, after a point: nothing drawn and the current point kept, but the reference for
+      //  + and ++ after it is the origin, as TikZ's output has it: (1,0) plot coordinates {} -- +(0,1) ends at (0,1).
+      //  One that starts the path leaves no point, as before: a relative point after it is said, not guessed)
+      if (!pts.length) { if (cur) ref = [0, 0]; return k; }
       // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
       const hd = plotHandler(keys, { num: (t) => evalMath(t).v, fail });
       const cycle = hd.kind === "smooth cycle";
@@ -670,6 +683,9 @@ class Picture {
     };
     while (i < toks.length) {
       const tk = toks[i];
+      // (\par, a blank line, where the path reads its next operation: skipped, as TikZ's own parser does (#18035).
+      //  Not inside an operation: after -- or controls TeX wants the point, and the preview names the path unread)
+      if (tk.t === "cs" && tk.v === "par") { i++; continue; }
       const c = coordAt(i);
       if (c) { move(c[0], c[3]); settle(c[0], c[2]); i = c[1]; continue; }
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
@@ -833,9 +849,16 @@ class Picture {
       fail("a path the preview can't read at " + JSON.stringify(srcOf(toks.slice(i, i + 4))));
     }
     const cut = segs.length ? this.clipEdges(segs, vnode, st.m) : segs;
-    if (segs.length && (st.doDraw || st.doFill)) this.emit(cut, st);
+    // (every path's extent counts toward the picture's box, painted or not (\path reserves its space, as in TeX))
+    if (segs.length) this.emit(cut, st);
     // (the path's nodes after it, on top of it, as TikZ draws them)
     for (const pn of pending) this.node(pn.spec, st, { path: pn });
+    // (a path used as the bounding box fixes the box once it and its nodes are in it, a path with no segment too)
+    if (st.useAsBox && st.bb) {
+      // (fixed while still empty: TeX reserves nothing (a 0 x 0 box at the origin) and paints what follows outside it)
+      if (!this.box) this.reservedEmpty = true;
+      st.bb.frozen = true;
+    }
   }
 
   // ---- lines to and from a node's name stop at its border (its outer sep included), toward the other end
@@ -968,7 +991,7 @@ class Picture {
       }
       this.count(segs.length);
       this.emit(segs, { ...st, m: ID });
-    } else this.addBox(borderBox(nd));
+    } else if (!st.bb?.frozen) this.addBox(borderBox(nd));
     // its text: each line's left and baseline, in the canvas
     const top = cy + (th + td) / 2, left = cx - tw / 2;
     let y = top - (lines[0]?.h ?? 0);
@@ -1015,15 +1038,31 @@ class Picture {
     }
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
-    if (st.doDraw) for (const [tip, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
-      if (!tip || !at) continue;
+    if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
+      const [tip, wide, size] = this.tipOf(name, st);
+      if (!tip || !wide || !at) continue;
       const E = apply(m, at[0]), B = apply(m, at[1]), dx = E[0] - B[0], dy = E[1] - B[1], len = Math.hypot(dx, dy);
       if (!(len > 0)) continue;
-      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(tip, st.lw);
+      const ux = dx / len, uy = dy / len, { hw, back } = tipSize(size, st.lw);
       for (const sgn of [1, -1]) { const q = [E[0] - ux * back - sgn * uy * (hw + st.lw / 2), E[1] - uy * back + sgn * ux * (hw + st.lw / 2)]; bx = [Math.min(bx[0], q[0]), Math.min(bx[1], q[1]), Math.max(bx[2], q[0]), Math.max(bx[3], q[1])]; }
     }
-    this.box = this.box ? [Math.min(this.box[0], bx[0]), Math.min(this.box[1], bx[1]), Math.max(this.box[2], bx[2]), Math.max(this.box[3], bx[3])] : bx;
-    this.paths.push({ d, st });
+    // (a fixed box takes nothing more; the path is painted only if drawn or filled)
+    if (!st.bb?.frozen) this.addBox(bx);
+    if (st.doDraw || st.doFill) this.paths.push({ d, st });
+  }
+  // an arrow spec's tips, kept by name until the path is drawn (the default tip, >=, is the path's last one, Codex on
+  //  #18630): its {start, end}, each a name or ""
+  arrows(a) { return { start: a.start || null, end: a.end || null }; }
+  // a tip's name at draw time: [the shape painted, whether it widens the box, the shape whose size the box takes]. > and <
+  //  are the default tip (>=, "to" unless set); >> and << it doubled: painted as two heads (to2, as before, Codex on
+  //  #18630), the box as wide as the default tip
+  tipOf(name, st) {
+    if (!name) return [null, false, null];
+    // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
+    const def = st.defaultName;
+    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true, "to"] : this.tipOf(def, { ...st, defaultName: null });
+    if (name === ">>" || name === "<<") { const [, wide, size] = this.tipOf(">", st); return ["to2", wide, size]; }
+    return [TIPS[name], !LEGACY_TIPS.has(name), TIPS[name]];
   }
   marker(tip, color, lw) {
     const key = tip + "|" + color + "|" + fmtNum(lw);
@@ -1032,7 +1071,8 @@ class Picture {
   }
 
   svg() {
-    if ((!this.paths.length && !this.nodeList.length) || !this.box) return null;
+    if (!this.box && !this.reservedEmpty) return null;
+    if (!this.box) this.box = [0, 0, 0, 0];
     // (each path's own pad, half its line width and its tips, already in the box as it was drawn: the box again, padded)
     const [x0, y0, x1, y1] = this.box;
     const W = Math.max(1, x1 - x0), H = Math.max(1, y1 - y0);
@@ -1048,8 +1088,9 @@ class Picture {
         if (st.dash) a += ' stroke-dasharray="' + st.dash.map((v) => fmtNum(v === "lw" ? Math.max(st.lw, 0.01) : v)).join(" ") + '"';
         if (st.cap) a += ' stroke-linecap="' + st.cap + '"';
         if (st.join) a += ' stroke-linejoin="' + st.join + '"';
-        if (st.arrows.end) a += ' marker-end="url(#' + this.marker(st.arrows.end, stroke, st.lw) + ')"';
-        if (st.arrows.start) a += ' marker-start="url(#' + this.marker(st.arrows.start, stroke, st.lw) + ')"';
+        const endTip = this.tipOf(st.arrows.end, st)[0], startTip = this.tipOf(st.arrows.start, st)[0];
+        if (endTip) a += ' marker-end="url(#' + this.marker(endTip, stroke, st.lw) + ')"';
+        if (startTip) a += ' marker-start="url(#' + this.marker(startTip, stroke, st.lw) + ')"';
       }
       const dop = st.dop ?? st.op, fop = st.fop ?? st.op;
       if (dop < 1 && st.doDraw) a += ' stroke-opacity="' + fmtNum(dop) + '"';
@@ -1099,9 +1140,6 @@ const POSITIONS = { midway: 0.5, "near start": 0.25, "near end": 0.75, "very nea
 const COMPASS = { center: [0, 0], north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0], "north east": [1, 1], "north west": [-1, 1], "south east": [1, -1], "south west": [-1, -1] };
 const FONT_SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, normalsize: 1, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };
 const FONT_FAMILIES = { bfseries: "bold", bf: "bold", itshape: "italic", it: "italic", em: "italic", sffamily: "sans", sf: "sans", ttfamily: "mono", tt: "mono", rmfamily: null, rm: null, normalfont: null, upshape: null, mdseries: null };
-/** TeX's smaller fonts are drawn wider than 10pt scaled down (cmr9, cmr7, cmr5: their own design sizes): the width ratio,
- *  from the digits' widths, for a font of `f` times 10pt. KaTeX draws 10pt scaled, so its widths are the narrower ones. */
-export function designWidth(f) { return f >= 1 ? 1 : f >= 0.9 ? 1.028 : f >= 0.8 ? 1.063 : f >= 0.7 ? 1.163 : f >= 0.6 ? 1.25 : 1.39; }
 function fontOf(v) {
   const out = {};
   const rest = v.replace(/\\([A-Za-z]+)/g, (_, n) => {
@@ -1246,7 +1284,7 @@ function plotSpans(text, v) {
 function varDecls(text) {
   // (a path's or a scope's options, or a plot's: a node's, \\node[label={variable=\\t}], and math's [, $[0,1)$, are not;
   //  nor "plot" in a value or text, label={plot[variable=\\t]}: after "{", "=", "," or "[")
-  const out = [], re = /(?:(?<![A-Za-z@\\])plot|\\(?:draw|path|fill|filldraw|clip|shade|shadedraw|pattern)(?![A-Za-z@])|\\begin\s*\{scope\})\s*\[/g;
+  const out = [], re = /(?:(?<![A-Za-z@\\])plot|\\(?:draw|path|fill|filldraw|clip|shade|shadedraw|pattern|useasboundingbox)(?![A-Za-z@])|\\begin\s*\{scope\})\s*\[/g;
   let m;
   while ((m = re.exec(text))) {
     if (m[0].startsWith("plot") && /[{=,[]\s*$/.test(text.slice(Math.max(0, m.index - 64), m.index))) continue;
@@ -1412,7 +1450,7 @@ export function renderTikz(src, opts, R) {
     html = P.svg();
   } catch (e) {
     // (anything else, a RangeError of a string or the stack among them: this picture's placeholder, not the document's end)
-    if (e instanceof TikzError) throw e;
+    if (isTikzError(e)) throw e;
     throw new TikzError("a picture the preview couldn't draw (" + (e instanceof RangeError ? "too large" : "an internal error") + ")");
   }
   if (html === null) throw new TikzError("an empty picture");

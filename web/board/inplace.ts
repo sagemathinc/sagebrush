@@ -13,7 +13,7 @@
 // and a whole visit is one undo step.  A part left empty is taken off.
 
 import type { Board } from "./board";
-import { getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
+import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
 import { docHead, entryExamples, searchIndex, type DocEntry } from "../docsearch";
 import { prepare, type ImageStore, type ImageInfo } from "./images";
 import { highlight as highlightPython, highlightMarkdown } from "../notebook/highlight.js";
@@ -64,7 +64,7 @@ export class InPlace {
   private picEl: HTMLElement | null = null;
   private hasCode = false;
   // (a new code item, made as one (Code, or another of a code item's kind):
-  // left with no code, it stays a code item, to be written later, astra's
+  // left with no code, it stays a code item, to be written later, the correctness review's
   // note on William's item 7; code added to a note and left empty goes)
   private bornCode = false;
   private headHeight = 0; // (an untitled code item's head, as shown)
@@ -234,7 +234,7 @@ export class InPlace {
     ta.setAttribute("autocapitalize", "off");
     ta.setAttribute("autocomplete", "off");
     // (until its language's interpreter is loaded: Python's and Sage's own highlighting; Magma's and MATLAB's text as it is, not as Python)
-    const fallback = (s: string) => (lang === "python" || lang === "sage" ? highlightPython(s, lang === "sage") : esc(s));
+    const fallback = (s: string) => (lang === "python" || lang === "cpython" || lang === "sage" ? highlightPython(s, lang === "sage") : esc(s));
     const paint = () => { pre.innerHTML = (this.host.highlight(this.id) ?? fallback)(ta.value); };
     ta.addEventListener("input", paint);
     ta.addEventListener("input", () => this.refilter());
@@ -266,7 +266,7 @@ export class InPlace {
   // the caret, filtered as one types.
   // (`matches`: the ones listed, at most SHOWN of those that fit what is
   // typed, `more` the rest: what ↑/↓, Enter and a press choose among is
-  // what is shown, astra's UI-7A6-1)
+  // what is shown, the correctness review's UI-7A6-1)
   private comp: { ta: HTMLTextAreaElement; start: number; all: string[]; matches: string[]; more: number; sel: number; dot: number } | null = null;
   private completer: HTMLUListElement | null = null;
   private async tabComplete(ta: HTMLTextAreaElement, before: string) {
@@ -469,8 +469,8 @@ export class InPlace {
     // (one index load waited on at a time, whatever is typed meanwhile; when
     // it comes, what the box holds then is searched, if the box is still
     // being used: nothing typed meanwhile is kept, and a search that Esc
-    // emptied, or whose box was left, shows nothing; astra's CORR-7A6-2,
-    // daybreak2's HARD-BEC-1)
+    // emptied, or whose box was left, shows nothing; the correctness review's CORR-7A6-2,
+    // the hardening review's HARD-BEC-1)
     const search = async () => {
       if (!input.value.trim()) { list.hidden = true; found = []; return; }
       if (loading) return;
@@ -870,7 +870,6 @@ const clearTop = () => Math.max(48, document.querySelector(".board-toolbar:not([
 
 // (the completions listed at most: the notebook's 500)
 const SHOWN = 500;
-const LANGUAGES: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 function area(cls: string, value: string, placeholder: string) {
