@@ -130,3 +130,39 @@ for join in ("inner", "outer"):
     case("columns-equal-repeated-series-%s" % join, lambda join=join: refusal(lambda: pd.concat(
         [pd.Series([2, 7], index=O([None, None])), pd.Series([60, 3], index=O([np.nan, np.nan]))], axis=1, join=join)))
 case("columns-same-unhashable-inner", lambda: (lambda x: pd.concat([x, x], axis=1, join="inner").to_numpy().tolist())(pd.Series([1, 2], index=O([[1], [2]]))))
+
+
+# (issue #19254: concat side by side of pieces that all have a DatetimeIndex, as pandas 3's union of times: each label
+# as often as the index that has it most, sorted (NaT last) unless sort=False is given, and when sort=True even for
+# equal indexes; an empty index adds nothing to the union but empties an inner join; a piece whose index is the
+# result's keeps its rows by position; an inner join with a repeated label, or a repeated label to reindex, is
+# refused: ValueError for Series, InvalidIndexError for frames)
+def times_concat(shapes, frames=False, **kw):
+    def piece(i, x):
+        idx = pd.DatetimeIndex(x) if x else pd.DatetimeIndex([])
+        vals = [float(10 * (i + 1) + k) for k in range(len(x))]
+        return pd.DataFrame({"x%d" % i: vals}, index=idx) if frames else pd.Series(vals, index=idx, name="s%d" % i)
+
+    def run():
+        try:
+            r = pd.concat([piece(i, x) for i, x in enumerate(shapes)], axis=1, **kw)
+        except Exception as ex:
+            return type(ex).__name__
+        return [str(v) for v in r.index.tolist()], r.to_numpy().tolist()
+    return run
+
+
+TU, TT, NT = "2024-01-02", "2024-01-01", None
+for name, shapes, kw in [
+        ("unsorted", [[TU, TT], [TT]], {}), ("unsorted-sort-false", [[TU, TT], [TT]], {"sort": False}),
+        ("unsorted-sort-true", [[TU, TT], [TT]], {"sort": True}), ("nat-twice-once", [[NT, NT], [NT]], {}),
+        ("nat-once-twice", [[NT], [NT, NT]], {}), ("t-twice-once", [[TT, TT], [TT]], {}),
+        ("nat-last", [[NT, TT], [TT, NT]], {}), ("equal-unsorted", [[TU, TT], [TU, TT]], {}),
+        ("equal-sort-true", [[TU, TT], [TU, TT]], {"sort": True}), ("equal-and-empty", [[TU, TT], [TU, TT], []], {}),
+        ("repeats-and-empty", [[TT, NT, NT], []], {}), ("t-twice-and-empty", [[TT, TT], []], {}),
+        ("empty-sort-true", [[TU, TT], []], {"sort": True}), ("inner-nat-twice-once", [[NT, NT], [NT]], {"join": "inner"}),
+        ("inner-empty", [[TU, TT], []], {"join": "inner"}), ("inner-empty-repeats", [[], [NT, NT]], {"join": "inner"}),
+        ("reindex-repeats", [[NT, NT], [TT]], {}), ("reindex-repeats-sorted", [[NT, TT, NT], [TT]], {}),
+        ("repeats-in-place", [[NT, TT, NT], [TT]], {"sort": False}), ("repeats-sort-true-empty", [[NT, TT, NT], []], {"sort": True})]:
+    case("times-%s" % name, times_concat(shapes, **kw))
+    case("times-%s-frames" % name, times_concat(shapes, frames=True, **kw))

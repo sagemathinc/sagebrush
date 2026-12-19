@@ -83,13 +83,16 @@ def concat(objs, *, axis=0, join="outer", ignore_index=False, keys=None, levels=
     ax = _axis_number(axis)
     if join not in ("inner", "outer"):
         raise ValueError("Only can inner (intersect) or outer (union) join the other axis")
+    # (a union of times on the other axis: pandas 3 sorts it unless sort=False is given, and sorts even equal indexes
+    # when sort=True is; None when sort isn't given)
+    time_sort = None if sort is _NO_DEFAULT else bool(sort)
     sort = False if sort is _NO_DEFAULT else bool(sort)
     if ax == 0:
         out = _concat_rows(objs, join, ignore_index, sort)
         if verify_integrity:
             _verify(out.index)
         return out
-    out = _concat_columns(objs, join, ignore_index, sort)
+    out = _concat_columns(objs, join, ignore_index, sort, time_sort)
     if isinstance(out, DataFrame) and len(objs) > 1:
         # (pandas puts the pieces side by side without consolidating them: each piece's blocks kept, a Series a
         # block of its own)
@@ -153,16 +156,23 @@ def _concat_rows(objs, join, ignore_index, sort):
     return DataFrame._pd_new(cols, columns if isinstance(columns, Index) else Index(columns), index)
 
 
-def _concat_columns(objs, join, ignore_index, sort):
+def _concat_columns(objs, join, ignore_index, sort, time_sort=None):
     from ._pd_frame import DataFrame
     from ._pd_series import Series
-    from ._pd_index import Index, default_index
+    from ._pd_index import Index, DatetimeIndex, default_index
     from . import _pd_combine as CB
-    rows = CB.join_labels([o.index for o in objs], join, sort, series=all(isinstance(o, Series) for o in objs))
-    # (equal indexes: the first one's labels, named as all of them, pandas' common name)
-    index = objs[0].index.copy() if rows is None else rows
-    if rows is None:
-        index._pd_name = CB.common_name([o.index for o in objs])
+    series = all(isinstance(o, Series) for o in objs)
+    times = None
+    if all(isinstance(o.index, DatetimeIndex) for o in objs):
+        times = _time_rows([o.index for o in objs], join, time_sort, series)
+    if times is not None:
+        rows = index = times
+    else:
+        rows = CB.join_labels([o.index for o in objs], join, sort, series=series)
+        # (equal indexes: the first one's labels, named as all of them, pandas' common name)
+        index = objs[0].index.copy() if rows is None else rows
+        if rows is None:
+            index._pd_name = CB.common_name([o.index for o in objs])
     cols, labels = [], []
     unnamed = 0
     for o in objs:
@@ -176,9 +186,70 @@ def _concat_columns(objs, join, ignore_index, sort):
             pieces = [(lab, o._pd_col)]
         for lab, c in pieces:
             labels.append(lab)
-            cols.append(c.copy() if rows is None else _aligned(c, o.index, index))
+            if rows is None or (times is not None and o.index.equals(index)):
+                # (a piece whose index is the result's keeps its rows by position, pandas reindexing none)
+                cols.append(c.copy())
+                continue
+            if times is not None and not o.index.is_unique:
+                _refuse_repeats(series)
+            cols.append(_aligned(c, o.index, index))
     columns = default_index(len(cols)) if ignore_index else Index(labels)
     return DataFrame._pd_new(cols, columns, index)
+
+
+def _refuse_repeats(series):
+    # (pandas' refusal to reindex a repeated label: Series through reindex, frames through their indexer)
+    if series:
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    from .errors import InvalidIndexError
+    raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
+
+
+def _time_rows(indexes, how, time_sort, series):
+    """concat's row labels when every piece has a DatetimeIndex, as pandas
+    3's union of times (issue #19254), or None for the general joins.
+    time_sort is None when sort isn't given, else the sort asked.
+    - inner: indexes all equal (Index.equals), none empty: the first;
+      else a repeated label anywhere is refused (ValueError for Series,
+      InvalidIndexError for frames), and otherwise the general joins;
+    - outer: the non-empty indexes (an empty one adds nothing) all equal:
+      the first's labels; else its labels, then each other's labels it
+      lacks, as often as that index has them more;
+    - sorted, NaT last, when sort=True, or when sort isn't given and the
+      indexes differ; sort=False keeps that order."""
+    from ._pd_index import DatetimeIndex
+    from ._pd_datetime import NaT
+    from . import _pd_combine as CB
+    full = [ix for ix in indexes if len(ix)]
+    if not full:
+        return None
+    first = full[0]
+    equal = all(first.equals(ix) for ix in full[1:])
+    if how == "inner":
+        if not (equal and len(full) == len(indexes)):
+            if any(not ix.is_unique for ix in indexes):
+                _refuse_repeats(series)
+            return None
+    key = lambda v: _NAT_KEY if v is NaT else v
+    labels = list(first.tolist())
+    if not equal:
+        have = {}
+        for v in labels:
+            have[key(v)] = have.get(key(v), 0) + 1
+        for ix in full[1:]:
+            seen = {}
+            for v in ix.tolist():
+                k = key(v)
+                seen[k] = seen.get(k, 0) + 1
+                if seen[k] > have.get(k, 0):
+                    labels.append(v)
+                    have[k] = seen[k]
+    if time_sort or (time_sort is None and not equal):
+        labels = sorted(v for v in labels if v is not NaT) + [v for v in labels if v is NaT]
+    return DatetimeIndex(labels, name=CB.common_name(indexes))
+
+
+_NAT_KEY = object()
 
 
 def _aligned(col, old, new):
