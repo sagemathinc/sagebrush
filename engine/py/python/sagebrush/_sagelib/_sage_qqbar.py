@@ -383,13 +383,14 @@ def _cpow_eval(f, z, bits):
 
 class _Gen:
     """A root of g pinned by one of its disjoint certified disks z."""
-    __slots__ = ("g", "z", "digits", "civ", "real", "_cache", "combined")
+    __slots__ = ("g", "z", "digits", "civ", "real", "_cache", "combined", "phase")
 
     def __init__(self, g, z, digits=40):
         self.g = g
         # (made by _combine, for an operation on numbers of different
         # fields: these cost several times a root's memory, _heap_units)
         self.combined = False
+        self.phase = None
         self.z = z
         self.digits = digits
         self.real = z[1] == 0
@@ -594,6 +595,32 @@ class _AlgebraicField(_ParentMethods):
             return AlgebraicNumber(a._gen, a._c, a._civ, a._gauss)
         return a
 
+    def __getitem__(self, names):
+        """Polynomial ring over this field."""
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
+
+    def zeta(self, n=None):
+        """A primitive n-th root of unity.
+
+        EXAMPLES::
+
+            sage: QQbar.zeta(7)^7 == 1
+            True
+        """
+        from _sage_poly import _admit_terms
+        if n is None:
+            n = 2 if self._real else 4
+        n = int(_sa().ZZ(n))
+        if self._real and n not in (1, 2):
+            raise ValueError("no n-th root of unity in algebraic reals")
+        if n <= 0:
+            raise ValueError("n (=%s) must be a positive integer" % n)
+        if n == 4:
+            return self.gen()
+        _admit_terms(n + 1, "Constructing a root of unity of order %s" % n)
+        return self(_root_of_unity(n))
+
     def __contains__(self, x):
         try:
             self(x)
@@ -786,6 +813,8 @@ class AlgebraicNumber:
             return True
         # exactly (equal to its conjugate): an imaginary part that rounds to
         # 0 at a fixed precision (I / 10^100) is not 0
+        if self._c == [0, 1]:
+            return False  # the generator itself, isolated off the real axis
         return self._exact_is_real()
 
     def _exact_is_real(self):
@@ -1136,6 +1165,10 @@ class AlgebraicNumber:
             return self._c == o._c
         if (self._gen is None) != (o._gen is None):
             return False
+        if self._gen.phase is not None and o._gen.phase is not None:
+            a, b = self._polar(), o._polar()
+            if a is not None and b is not None:
+                return a == b
         if self._minpoly_coeffs() != o._minpoly_coeffs():
             return False
         return _same_root(self._minpoly_coeffs(), self._ball, o._ball)
@@ -1380,6 +1413,58 @@ class AlgebraicNumber:
 
     imag_part = imag
 
+    def _polar(self):
+        """(radius, turns) for a rational multiple of a known root of unity."""
+        if self._gen is None or self._gen.phase is None:
+            return None
+        phase = self._gen.phase
+        # Multiplication by the generator rotates through every power,
+        # including powers represented by several nonzero coefficients.
+        c = self._c
+        for k in range(phase.denominator):
+            if not any(c[:-1]):
+                t = (len(c) - 1 - k) * phase + (_F(1, 2) if c[-1] < 0 else 0)
+                return abs(c[-1]), t % 1
+            c = _pmod([0] + c, self._gen.g)
+        return None
+
+    def rational_argument(self):
+        """Principal argument in turns, or None if it is not rational.
+
+        EXAMPLES::
+
+            sage: (-QQbar.zeta(5)).rational_argument()
+            -3/10
+        """
+        if not self:
+            return None
+        if self._is_real_gen():
+            return _sa().QQ(0 if self > 0 else _F(1, 2))
+        polar = self._polar()
+        if polar is not None:
+            t = polar[1]
+        else:
+            u = self / abs(self)
+            if u._is_real_gen():
+                return u.rational_argument()
+            f = u._minpoly_coeffs()
+            roots = _roots_of(f)
+            if roots[0]._gen.phase is None:
+                return None
+            t = next(r._gen.phase for r in roots if r == u)
+        return _sa().QQ(t - 1 if t > _F(1, 2) else t)
+
+    def simplify(self):
+        """Tighten the display interval of an exact rational in place.
+
+        EXAMPLES::
+
+            sage: a = AA(5).sqrt()^2; a.simplify(); a
+            5
+        """
+        if self._gen is None:
+            self._civ = _civ_rational(self._q())
+
     def abs(self):
         """The absolute value, an element of AA.
 
@@ -1390,6 +1475,9 @@ class AlgebraicNumber:
         """
         if self._is_real_gen():
             return AlgebraicReal(self._gen, self._c, self._civ) if self >= 0 else AlgebraicReal(self._gen, [-x for x in self._c], -self._civ)
+        polar = self._polar()
+        if polar is not None:
+            return AA(polar[0])
         n = self * self.conjugate()
         n = _as_real(n, None) if not n._is_real_gen() else AlgebraicReal(n._gen, n._c, n._civ)
         return n.sqrt()
@@ -1582,7 +1670,9 @@ def _root_of_unity(n):
     """e^(2 pi i/n), in QQbar."""
     if n <= 2:
         return AlgebraicNumber(None, [_F(1 if n == 1 else -1)], _civ_rational(_F(1 if n == 1 else -1)))
-    return _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
+    z = _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
+    z._gen.phase = _F(1, n)
+    return z
 
 
 # ------------------------------------------------------------------ helpers
@@ -1992,16 +2082,53 @@ def _nf_kernel(m, g, ncols):
 
 # ------------------------------------------------------------------ embedding number field data
 
-def _roots_of(f_int, T=AlgebraicNumber):
+def _unity_phases(g, roots):
+    """Recognize cyclotomic factors exactly and label their primitive roots.
+
+    A root of unity of order n has degree d = phi(n) >= sqrt(n/2).
+    Find the first x^n congruent to 1 modulo g, keeping only d integers.
+    The upper half-plane roots in decreasing order of real part then have
+    the successive positive exponents coprime to n.
+    """
+    d = len(g) - 1
+    if g[0] != 1 or g[-1] != 1 or g != g[::-1]:
+        return {}
+    # Reject non-unit roots before taking powers (coefficient growth).
+    if any(abs(x*x + y*y - 1) > r * (2 + r) for x, y, r in roots):
+        return {}
+    c = [1] + [0] * (d - 1)
+    for n in range(1, 2*d*d + 1):
+        a = c[-1]
+        c = [0] + c[:-1]
+        if a:
+            c = [v - a*b for v, b in zip(c, g)]
+            if c[0] == 1 and not any(c[1:]):
+                break
+    else:
+        return {}
+    phases = {}
+    for sign in (1, -1):
+        half = sorted((z for z in roots if sign*z[1] > 0), reverse=True)
+        if any(a[0] - a[2] <= b[0] + b[2] for a, b in zip(half, half[1:])):
+            raise ArithmeticError("could not order roots of unity")
+        exps = (k for k in range(1, n) if math.gcd(k, n) == 1)
+        for z, k in zip(half, exps):
+            phases[z] = _F(sign*k, n)
+    return phases
+
+
+def _roots_of(f_int, T=AlgebraicNumber, digits=40):
     """The roots of the irreducible integer polynomial f in Sage's order, as
     elements of type T (one generator per root)."""
     if len(f_int) == 2:
         q = _F(-f_int[0], f_int[1])
         return [T(None, [q], None)]
     out = []
-    rs, d = _sorted_roots(f_int)
+    rs, d = _sorted_roots(f_int, digits)
+    phases = _unity_phases(f_int, rs)
     for z in rs:
         gen = _Gen(list(f_int), z, d)
+        gen.phase = phases.get(z)
         out.append(T(gen, [0, 1], gen.civ))
     return out
 

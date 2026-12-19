@@ -4753,7 +4753,11 @@ class MPolynomialIdeal:
                         cands = []
                         break
                     rts = _roots_in(h, i, target)
-                    cands = rts if cands is None else [r for r in cands if r in rts]
+                    if cands is None:
+                        cands = rts
+                    else:
+                        allowed = set(rts)
+                        cands = [r for r in cands if r in allowed]
                     if not cands:
                         break
                 for r in cands or []:
@@ -4783,7 +4787,6 @@ class MPolynomialIdeal:
         QQ. A point's coordinates are algebraic numbers, converted to the ring
         (a real ring keeps the real points)."""
         import _sage_qqbar as qb
-        from _sage_matrix import _numeric_field_kind
         sa = _sa()
         R = self._ring
         if R._base is not sa.QQ and R._base is not sa.ZZ:
@@ -4796,6 +4799,13 @@ class MPolynomialIdeal:
         if I.dimension() != 0:
             raise ValueError("The dimension of the ideal is %d, but it should be 0" % I.dimension())
         R2 = I._ring
+        if ring is qb.QQbar or ring is qb.AA:
+            L = R2.change_ring(order="lex")
+            G = groebner_basis([MPolynomial(L, g._d) for g in I._gens], L)
+            shape = _lex_shape(G, L)
+            if shape is not None:
+                chi, lifts = shape
+                return self._lift_points(ring, chi, lifts, lex=True)
         gens = list(I._gens)
         for i in range(R2._n):
             others = [R2.gen(j) for j in range(R2._n) if j != i]
@@ -4850,50 +4860,88 @@ class MPolynomialIdeal:
                 raise NotImplementedError("variety over %r: no separating linear form among the first %d tried" % (ring, _VARIETY_MAX_TRIES))
             raise RuntimeError("internal error: no separating linear form found")
         chi = [-a for a in sol[0]] + [_F(1)]  # t^D - sum a_k t^k
+        return self._lift_points(ring, chi, sol[1:], lex=False)
+
+    def _lift_points(self, ring, chi, coords, lex):
+        """Lift each distinct root, keeping all coordinates in its field."""
+        import _sage_qqbar as qb
+        from _sage_matrix import _numeric_field_kind
         kind = _numeric_field_kind(ring)
-        reals = ring is qb.AA or kind == "real"
-        T = sa.PolynomialRing(sa.QQ, "T")
-        gens = R.gens()
+        gens = self._ring.gens()
+        n = len(gens)
         out = []
-        for g, _ in T(chi).factor():
-            gc = [_F(x) for x in g.list()]
-            # each coordinate modulo the factor: a polynomial in its root
-            rems = [_poly_rem(sol[1 + i], gc) for i in range(n)]
+        factors = qb._factor(qb._primitive(chi))
+        if lex:
+            # Primitive integral factors, then the roots of each factor.
+            factors.sort(key=lambda t: (len(t[0]), list(reversed(t[0]))))
+        for gc, _ in factors:
+            rems = [_poly_rem(r, gc) for r in coords]
             if kind is not None:
                 for pt in _numeric_points(gc, rems, ring, kind):
                     out.append({gens[i]: pt[i] for i in range(n - 1, -1, -1)})
                 continue
             try:
-                for z in qb._roots_of(qb._primitive(gc), qb.AlgebraicNumber):
-                    if reals and not z._is_real():
+                for z in qb._roots_of(gc, digits=60):
+                    if ring is qb.AA and not z._is_real_gen():
                         continue
                     pt = {}
                     for i in range(n - 1, -1, -1):
                         r = rems[i]
-                        if z._gen is None or len(r) == 1:
-                            v = qb.AlgebraicNumber(None, [sum(cf * z._q() ** k for k, cf in enumerate(r)) if z._gen is None else r[0]])
-                        else:
-                            v = _clean_algebraic(qb.AlgebraicNumber(z._gen, r))
-                        pt[gens[i]] = ring(v)
+                        # A linear factor has constant remainders. For a
+                        # higher degree factor share the isolating disk.
+                        v = z if r == [0, 1] else qb.AlgebraicNumber(z._gen, r)
+                        pt[gens[i]] = ring(_clean_algebraic(v))
                     out.append(pt)
             except ArithmeticError:
                 # (QQbar's isolation of a generator with large coefficients)
                 raise NotImplementedError("variety over %r of this ideal (the generators of its points could not be isolated) is not available in sagebrush yet" % (ring,)) from None
+        if lex:
+            return out
         try:
-            # the real points first, then increasing, the last variable most
-            # significant, by real then imaginary part (as Sage lists them,
-            # in AA and QQbar and in the numerical fields alike)
             def key(d):
                 k = []
+                factors = []
                 for g in reversed(gens):
+                    if kind is None:
+                        f = d[g]._minpoly_coeffs()
+                        factors.append((len(f), list(reversed(f))))
                     z = complex(d[g])
                     k += [z.real, z.imag]
-                return [any(k[1::2])] + k
+                # Factor choices precede the conjugate roots within each
+                # choice. Numerical points keep their real-first order.
+                return factors, any(k[1::2]), k
             out.sort(key=key)
         except ArithmeticError:
             raise NotImplementedError("variety over %r of this ideal (its points could not be compared) is not available in sagebrush yet" % (ring,)) from None
         return out
 
+
+def _lex_shape(G, L):
+    """Read a reduced lex basis x_i - h_i(t), f(t), t the last variable.
+    In this case t already separates the points, even if f has multiple
+    roots. Other bases use the general rational univariate representation.
+    """
+    n = L._n
+    if not n or len(G) != n:
+        return None
+    for i, g in enumerate(G[:-1]):
+        e, _ = g._leading()
+        if e[i] != 1 or sum(e) != 1:
+            return None
+    f = G[-1]
+    d = f._leading()[0][-1]
+    if not d or d > _VARIETY_MAX_POINTS:
+        return None
+    # Reducedness leaves only powers of t of degree below d in each tail.
+    coords = []
+    for g in G[:-1]:
+        lead, lc = g._leading()
+        h = [_F(0)] * d
+        for e, c in g._d.items():
+            if e != lead:
+                h[e[-1]] = -c / lc
+        coords.append(h)
+    return f.univariate_polynomial().list(), coords + [[0, 1]]
 
 
 def _clean_algebraic(v):
@@ -4903,6 +4951,11 @@ def _clean_algebraic(v):
     -1.414213562373095? + 0.?e-18*I and 0.?e-18 - 1.000000000000000?*I. Left
     as it is when an exact test fails."""
     import _sage_qqbar as qb
+
+    # Computing an exact real or imaginary part can require a compositum.
+    # Neither part needs cleaning when both intervals already exclude zero.
+    if v._is_real_gen() or all(iv.lo > 0 or iv.hi < 0 for iv in (v._civ.re, v._civ.im)):
+        return v
 
     def rat(a):
         try:
@@ -5094,6 +5147,8 @@ def _sortkey(v):
 
 def _roots_in(h, i, ring):
     """The roots in ring of the univariate polynomial h in variable i."""
+    from _sage_poly import _admit_terms
+    _admit_terms(max(e[i] for e in h._d) + 1, "Converting a variety eliminant to a dense polynomial")
     U = h.univariate_polynomial()
     roots = [r for r, _ in U.roots(ring)]
     if _is_number_field(ring) and getattr(ring, "_real_embedding", None) is not None:

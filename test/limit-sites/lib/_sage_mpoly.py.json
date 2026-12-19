@@ -23,6 +23,14 @@
   "class": "coverage",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (its points could not be compared) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (the generators of its points could not be isolated) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -98,6 +106,10 @@
   "owner": "ideals/varieties",
   "reason": "Expected output of the example for nonrational coefficients."
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety over %s from %s is not available\" % (target, L._base)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonrational algebraic coefficients is not implemented\") #0": {
   "class": "coverage",
   "owner": "ideals/varieties",
@@ -117,6 +129,11 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
