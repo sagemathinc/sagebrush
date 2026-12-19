@@ -207,8 +207,9 @@ async function one(d) {
     // (only the output PDF a previous run left beside the main file; an asset of the same name elsewhere is kept)
     rmSync(join(cwd, pdf), { force: true });
     // (the archive's own files, themes in a subfolder too, found as a TeX distribution finds them: TEXINPUTS searches its root
-    //  recursively, then the defaults; -pvc- keeps a document's latexmkrc from starting continuous preview, which never exits)
-    const tex = await run("latexmk", [d.engine === "xelatex" ? "-xelatex" : "-pdf", "-pvc-", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S, { TEXINPUTS: tdir + "//:" });
+    //  recursively, then the defaults. -norc: a third-party archive's latexmkrc is Perl, never run here (one sets
+    //  --shell-escape); -pvc- as well, so continuous preview, which never exits, can't start)
+    const tex = await run("latexmk", ["-norc", d.engine === "xelatex" ? "-xelatex" : "-pdf", "-pvc-", "-f", "-interaction=nonstopmode", "-file-line-error", file], cwd, TEX_S, { TEXINPUTS: tdir + "//:" });
     // (usable: a PDF made by this run, which didn't time out; a nonzero exit with a PDF is kept and counted apart)
     r.tex = { ms: tex.ms, rc: tex.rc, timeout: tex.timeout, pdf: !tex.timeout && existsSync(join(cwd, pdf)) };
     let pdfText = "", pdfImages = 0;
