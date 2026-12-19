@@ -5061,10 +5061,56 @@ def _cc_function(name, args, r):
     return _sage_real._cc_from_mp(v)
 
 
+# the keywords of Sage's BuiltinFunction.__call__ (hold is not acted on yet: #18359)
+_CALL_KEYWORDS = frozenset(("hold", "coerce", "dont_call_method_on_arg"))
+
+
+def _check_keywords(kw):
+    for k in kw:
+        if k not in _CALL_KEYWORDS:
+            raise TypeError("__call__() got an unexpected keyword argument '%s'" % k)
+
+
+def _nargs(name):
+    return 2 if name == "arctan2" else 1
+
+
+def _check_call(name, args, kw):
+    """Sage's TypeError for an unknown keyword or a wrong number of arguments
+    (sin(1, 2), exp(1, 2), sin(1, foo=True) are refused, as in Sage)."""
+    _check_keywords(kw)
+    n = _nargs(name)
+    if len(args) != n:
+        raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (name, n, len(args)))
+
+
+def _floor_ceil_bind(which, args, kw):
+    """The argument of floor or ceil as Sage's Function_floor.__call__(self, x,
+    **kwds) binds it: x by position or by keyword, any other keyword taken,
+    Python's TypeError for a clash or a wrong count (floor(x=3/2) is 1,
+    floor(3, x=2) is refused), the same through floor(x).operator()."""
+    pre = "Function_%s.__call__()" % which
+    given = len(args) + 1
+    for k in kw:
+        if k == "self" or (k == "x" and given >= 2):
+            raise TypeError("%s got multiple values for argument '%s'" % (pre, k))
+    if given > 2:
+        raise TypeError("%s takes 2 positional arguments but %d were given" % (pre, given))
+    if args:
+        return args[0]
+    if "x" in kw:
+        return kw["x"]
+    raise TypeError("%s missing 1 required positional argument: 'x'" % pre)
+
+
 def _function(name, numeric=None, cnumeric=None):
     """A Sage function: numerical on floats, exact or symbolic otherwise
     (sin(0) = 0, sin(pi/6) = 1/2, sin(1) stays sin(1))."""
     def f(*args, **kw):
+        if name in ("floor", "ceil"):
+            args, kw = (_floor_ceil_bind(name, args, kw),), {}
+        else:
+            _check_call(name, args, kw)
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
             if numeric is not None and not any(isinstance(a, complex) for a in args):
                 # RR's elements past the doubles (an _RealBig), and values
@@ -5127,6 +5173,8 @@ def _function(name, numeric=None, cnumeric=None):
                 return v
         return r
     f.__name__ = name
+    # (floor and ceil bind as Function_floor: function('floor') is the registered one)
+    f._sage_nargs = None if name in ("floor", "ceil") else _nargs(name)
     return f
 
 
@@ -5772,7 +5820,8 @@ def floor(*args, **kwds):
         y
         floor(y)
     """
-    # (*args, **kwds: the signature the Core API recorded for the registered function)
+    # (*args, **kwds: the signature the Core API recorded for the registered function; the
+    # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 
@@ -5787,7 +5836,8 @@ def ceil(*args, **kwds):
         y
         ceil(y + 1)
     """
-    # (*args, **kwds: the signature the Core API recorded for the registered function)
+    # (*args, **kwds: the signature the Core API recorded for the registered function; the
+    # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
     return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 
@@ -6198,6 +6248,36 @@ def _zero_base(b):
 ln = log
 
 
+class _NamedFunction:
+    """function('exp') for a registered name: the registered function, but a new
+    function of that name for another count of arguments, as Sage's
+    function('exp')(x, x) is exp(x, x). Equal to the registered function, so
+    an expression's operator() compares equal to it (collecting the terms of
+    psi = function('psi'), Codex on #18806)."""
+    def __init__(self, name, b):
+        self._name, self._b, self.__doc__, self.__name__ = name, b, b.__doc__, b.__name__
+
+    def __call__(self, *args, **kw):
+        if len(args) != self._b._sage_nargs:
+            _check_keywords(kw)
+            return _one("fun", self._name, *[_expr(a)._s for a in args])
+        return self._b(*args, **kw)
+
+    def __eq__(self, other):
+        if isinstance(other, _NamedFunction):
+            other = other._b
+        return other is self._b
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(self._b)
+
+    def __repr__(self):
+        return repr(self._b)
+
+
 def function(name, *, nargs=None, latex_name=None, **kwds):
     """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
     variables; function('f g') gives a tuple of them.
@@ -6222,7 +6302,8 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     out = []
     for n in names:
         if n in _functions:
-            f = _functions[n]
+            b = _functions[n]
+            f = _NamedFunction(n, b) if getattr(b, "_sage_nargs", None) else b
         else:
             def f(*args, _n=n):
                 return _one("fun", _n, *[_expr(a)._s for a in args])

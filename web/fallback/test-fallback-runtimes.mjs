@@ -10,6 +10,7 @@
 //    it; a base plot as PNG; add-on packages and the repository policy; Stop restarts R (webR 0.6.1 can't evaluate
 //    again after its interrupt); a WebAssembly trap restarts R, said in its cell, never an R error with its text.
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
+// Append --r-notebook lesson.ipynb to run only that notebook and print one JSON result.
 // Set NO_JSPI=1 to exercise browsers without WebAssembly stack switching.
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ const site = mkdtempSync(join(tmpdir(), "sb-fbrt-site-")), profile = mkdtempSync
 let server, chrome, ws, checks = 0;
 const fails = [];
 const check = (ok, what, detail) => { checks++; console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 500))); };
-try {
+async function run() {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   cpSync(join(dist, "_headers"), join(site, "_headers"));
@@ -123,6 +124,25 @@ window.ready = true;
   for (let i = 0; i < 200 && !(await ev("window.ready === true", 5000).catch(() => false)); i++) await sleep(50);
   const py = (code, o) => ev(`exec("cpython", ${J(code)}, ${J(o ?? {})})`);
   const R = (code, o) => ev(`exec("gnur", ${J(code)}, ${J(o ?? {})})`);
+
+  // Optional corpus probe: treat every code cell of one R notebook as GNU R.
+  // Use a fresh workspace and report the first failing cell (one-based, including text cells).
+  if (process.argv[2] === "--r-notebook") {
+    const { cells } = JSON.parse(readFileSync(process.argv[3], "utf8"));
+    let ran = 0;
+    for (const [i, cell] of cells.entries()) {
+      if (cell.cell_type !== "code") continue;
+      const result = await R(Array.isArray(cell.source) ? cell.source.join("") : cell.source);
+      ran++;
+      if (result.info?.error !== false) {
+        console.log(J({ ran, cell: i + 1, error: result.out || result.stopped || "cell did not finish" }));
+        process.exitCode = 1;
+        return;
+      }
+    }
+    console.log(J({ ran, error: null }));
+    return;
+  }
 
   // Exercise Tab itself, including the prefix the editor replaces, in the same
   // frame as the cells above. Wait for the answer even for an empty list.
@@ -470,12 +490,15 @@ invisible(sess_state())`);
   check(J(r5.disp) === J(["PNG"]), "R: a base plot as PNG", r5);
   const repos = await R('identical(getOption("repos"), c(CRAN = "https://repo.r-wasm.org/")) && identical(getOption("webr_pkg_repos"), "https://repo.r-wasm.org/")');
   check(repos.out === "[1] TRUE\n", "R: both repository options name only the webR binary repository", repos);
+  // The attached loaders have base's signatures. Namespace lookup stays in base.
   // Stock webR 0.6.1 loading, including nonstandard evaluation and invisible results.
   for (const [code, expected] of [
-    ["identical(library, base::library) && identical(require, base::require) && identical(requireNamespace, base::requireNamespace)", "[1] TRUE\n"],
+    ["identical(formals(library), formals(base::library)) && identical(formals(require), formals(base::require)) && identical(requireNamespace, base::requireNamespace)", "[1] TRUE\n"],
     ['do.call(function() warning("careful"), list())', "[err]Warning message: careful\n"],
     ['stats <- "splines"; library(stats, character.only=TRUE); print("package:splines" %in% search())', "[1] TRUE\n"],
     ['stats <- "grid"; print(require(stats, character.only=TRUE, quietly=TRUE)); print("package:grid" %in% search())', "[1] TRUE\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, logical.return=TRUE) })", "[1] TRUE\n"],
+    ["identical(withVisible(library())$visible, withVisible(base::library())$visible)", "[1] TRUE\n"],
     ["is.matrix(library()$results)", "[1] TRUE\n"],
     ['class(library(help="stats"))', '[1] "packageInfo"\n'],
     ['library(package="stats", logical.return=TRUE)', "[1] TRUE\n"],
@@ -522,9 +545,114 @@ invisible(sess_state())`);
   check(ordinary.info?.error === false, "R: the same text outside the installer is still just a warning", ordinary);
   const baseMissing = await R("base::library(sagebrushNoSuchPkg)");
   check(baseMissing.info?.error === true && baseMissing.out === "[err]Error in base::library(sagebrushNoSuchPkg): there is no package called ‘sagebrushNoSuchPkg’\n", "R: explicit base::library keeps R's own missing-package error", baseMissing);
-  const blocked = await R('install.packages("digest", repos = "https://blocked.invalid/")');
-  check(blocked.info?.error === true && /\[err\].*Download failed/.test(blocked.out), "R: a blocked repository fails the cell visibly", blocked);
 
+  const networkMessage = host => `network access to other sites is off in the browser fallback (${host}); run in desktop R or upload the file`;
+  const packages = await R(`pkgs <- c("curl", "httr", "jsonlite", "data.table", "readr", "vroom")
+    install.packages(pkgs)
+    stopifnot(all(vapply(pkgs, requireNamespace, logical(1), quietly=TRUE)))`);
+  check(packages.info?.error === false, "R: install and load URL readers from the allowed repository", packages);
+  const localRead = await R(`writeLines(c("v", "42"), "local.csv")
+    read.csv("local.csv")$v + read.csv(paste0("file://", normalizePath("local.csv")))$v`);
+  check(localRead.out === "[1] 84\n", "R: a local file and its file URL", localRead);
+  const allowedRead = await R('length(readLines("https://REPO.R-WASM.ORG:443/", n=1, warn=FALSE))');
+  check(allowedRead.out === "[1] 1\n", "R: a repository URL with an explicit default port", allowedRead);
+
+  // Count actual XHR opens (including allowed requests) in this worker until Stop.
+  const watch = await R(`invisible(webr::eval_js("self.opens = 0;
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (...args) {
+      self.opens++;
+      return open.apply(this, args);
+    };
+    true"))`);
+  check(watch.info?.error === false, "R: watching worker requests", watch);
+
+  // Stock webR 0.6.1, including the conditions seen by R handlers. A URL in an
+  // argument does not imply a request, and a failed transfer need not throw.
+  const u = "https://blocked.invalid/x.csv";
+  const row = async (code, expected, opens = 0) => {
+    const result = await R(`local({
+      u <- "${u}"; U <- sub("https", "HTTPS", u)
+      a <- "https://repo.r-wasm.org/"; f <- paste0("file://", normalizePath("local.csv"))
+      describe <- function(e) paste(paste(class(e), collapse="/"), is.null(conditionCall(e)), conditionMessage(e))
+      before <- webr::eval_js("self.opens")
+      value <- tryCatch({ ${code} }, error=describe)
+      cat(value, "XHR", webr::eval_js("self.opens") - before)
+    })`);
+    check(result.info?.error === false && result.out === `${expected} XHR ${opens}\n`, "R: " + code, result);
+  };
+  await row(`x <- curl::multi_download(c(f,u), c("y.txt","z.txt"), timeout_ms=100, progress=FALSE)
+    c(x$success, file.exists("y.txt"), identical(readLines("y.txt"), readLines("local.csv")))`, "TRUE FALSE TRUE TRUE");
+  await row(`failed <- FALSE; curl::curl_fetch_multi(u, fail=function(e) failed <<- TRUE)
+    curl::multi_run(); failed`, "TRUE");
+  await row('length(readLines(url(a, method=c("default","internal","libcurl","wininet")), n=1, warn=FALSE))', "1", 1);
+  await row('con <- file(a, method=c("default","xhr")); c(isOpen(con), length(readLines(con,n=1,warn=FALSE)))', "0 1", 1);
+  await row('s <- ""; download.file({s<-paste0(s,"U");a}, {s<-paste0(s,"D");tempfile()}, quiet=TRUE); s', "DU", 1);
+  for (const code of ['file("missing.txt","r")', 'readLines("missing.txt")', 'read.csv("missing.txt")'])
+    await row(`tryCatch(${code}, warning=describe)`, "simpleWarning/warning/condition FALSE cannot open file 'missing.txt': No such file or directory");
+  for (const [code, arg] of [["download.file(u)", "destfile"], ["url()", "description"]])
+    await row(code, `getvarError/missingArgError/error/condition FALSE argument "${arg}" is missing, with no default`);
+  for (const arg of ["repos=U", "contriburl=U", "repos=u"])
+    await row(`suppressWarnings(nrow(available.packages(${arg})))`, "0", 3);
+  for (const code of ["url(u)", "base::file(u)"]) await row(`isOpen(${code})`, "FALSE");
+  const simple = "simpleError/error/condition FALSE ";
+  const connection = simple + `cannot open the connection to '${u}'. See the Javascript console for further information`;
+  for (const code of [
+    "readLines(url(u,method=NULL))", 'readLines(file(u,open=c(mode="")))', 'url(u, "r")', 'file(u, "r")',
+    "readLines(u)", "readLines(url(u))", 'readBin(u, "raw")', "read.csv(u)", "utils::read.csv2(u)",
+    "utils::read.table(u)", "utils::read.delim(u)", "utils::read.fwf(u, 1:2)", "utils::read.DIF(u)",
+    "utils::read.delim2(u)", "readChar(u, 1)", "dget(u)", "scan(u)", "source(u)", "load(url(u))",
+    "readRDS(url(u))", 'file(u, "r", method="xhr")', 'readLines(gzcon(url(u, "rb")))',
+    "jsonlite::fromJSON(u)", "jsonlite::read_json(u)",
+  ]) await row(code, connection, 1);
+  const download = (url) => simple + `download from '${url}' failed`;
+  for (const [code, url] of [
+    ['download.file(paste0(" ",u), tempfile(), quiet=TRUE)', " " + u],
+    ['local({old <- options(download.file.method="libcurl"); on.exit(options(old)); download.file(u, tempfile(), method=NULL, quiet=TRUE)})', u],
+    ['utils::download.file(u, tempfile(), "auto", quiet=TRUE)', u],
+    ['download.file(u, tempfile(), method="xhr", quiet=TRUE)', u],
+    ["download.file(toupper(u), tempfile(), quiet=TRUE)", u.toUpperCase()],
+    ["data.table::fread(u)", u],
+  ]) await row(`suppressWarnings(${code})`, download(url), 1);
+  await row('tryCatch(curl::curl_fetch_memory(u,handle=curl::new_handle(timeout_ms=100)), error=function(e) paste(paste(class(e),collapse="/"),is.null(conditionCall(e))))',
+    "curl_error_operation_timedout/curl_error/error/condition FALSE");
+  await row(`w <- ""; n <- withCallingHandlers(nrow(available.packages(repos=u, method="libcurl")),
+    warning=function(e) {w <<- describe(e); invokeRestart("muffleWarning")}); c(n,w)`,
+    `0 simpleWarning/warning/condition TRUE unable to access index for repository ${u}/src/contrib:\n  download.file(method = "libcurl") is not supported on this platform`);
+  await row('readLines(url("HTTP://blocked.invalid/x"))', simple + "URL scheme unsupported by this method");
+  await row('tryCatch(file("HTTP://blocked.invalid/x","r"), warning=describe)',
+    "simpleWarning/warning/condition FALSE cannot open file 'HTTP://blocked.invalid/x': No such file or directory");
+
+  // Only the displayed error changes. Keep download.file's original warning.
+  for (const [code, host] of [
+    ['readLines("http://Other.INVALID:80/a?b")', "other.invalid"],
+    ['read.csv("https://repo.r-wasm.org.invalid/x")', "repo.r-wasm.org.invalid"],
+    ['readLines(url("https://repo.r-wasm.org:8443/x"))', "repo.r-wasm.org:8443"],
+    [`readLines(url("${u}",method=NULL))`, "blocked.invalid"],
+    [`readLines(file("${u}",open=c(mode="")))`, "blocked.invalid"],
+  ]) {
+    const result = await R(code);
+    check(result.info?.error === true && result.out === "[err]Error: " + networkMessage(host) + "\n", "R: explain " + code, result);
+  }
+  const upper = " HTTP://blocked.invalid/x";
+  const downloaded = await R(`download.file("${upper}", tempfile(), quiet=TRUE)`);
+  check(downloaded.info?.error === true && downloaded.out ===
+    `[err]Warning message in download.file("${upper}", tempfile(), quiet = TRUE): URL ${upper}: Download failed. See the Javascript console for further information\n[err]Error: ${networkMessage("blocked.invalid")}\n`,
+    "R: explain a refused download after the warning", downloaded);
+  const index = u + "/PACKAGES.rds";
+  const imitation = `URL ${index}: Download failed. See the Javascript console for further information`;
+  const fake = await R(`tryCatch(readLines("${index}"), error=function(e) NULL)
+    stop(errorCondition("${imitation}", class="otherError"))`);
+  check(fake.info?.error === true && fake.out === "NULL\n[err]Error: " + imitation + "\n", "R: another error class after a refused read", fake);
+  const unrelated = await R(`stop("${imitation}", call.=FALSE)`);
+  check(unrelated.info?.error === true && unrelated.out === "[err]Error: " + imitation + "\n", "R: earlier requests cannot relabel a later error", unrelated);
+  const unsupported = await R('tryCatch(download.file("https://blocked.invalid/", tempfile(), method="libcurl"), error=function(e) cat(conditionMessage(e)))');
+  check(unsupported.out === 'download.file(method = "libcurl") is not supported on this platform\n', "R: unsupported download method retains its own diagnostic", unsupported);
+  const blocked = await R('install.packages("digest", repos = "https://blocked.invalid/")');
+  check(blocked.info?.error === true && blocked.out === "[err]Error: " + networkMessage("blocked.invalid") + "\n", "R: a blocked repository fails the cell visibly", blocked);
+  const [failedRead, skippedRead] = await ev(`Promise.all([exec("gnur", 'read.csv("https://blocked.invalid/x.csv"); print(88)', {stopGroup:"network"}), exec("gnur", "print(99)", {stopGroup:"network"})])`);
+  check(failedRead.info?.error === true && failedRead.out === "[err]Error: " + networkMessage("blocked.invalid") + "\n" && skippedRead.skipped,
+    "R: a blocked read stops Run all with one line", [failedRead, skippedRead]);
   const blockedCaught = await R('tryCatch({suppressWarnings(install.packages("digest", repos="https://blocked.invalid/")); "installed"}, error=function(e) "caught")');
   check(blockedCaught.info?.error === false && blockedCaught.out === '[1] "caught"\n', "R: an inaccessible repository raises a catchable error even with warnings suppressed", blockedCaught);
 
@@ -724,6 +852,132 @@ await asyncio.Future()`, 5000);
   const saved = await ev(`(async () => [await listing(), await text("/lesson/out.csv").catch(() => null), await text("/lesson/r.csv").catch(() => null), await store.read("/lesson/fig.png").then(r => [...r.content.slice(0, 8)], () => null)])()`);
   check(["out.csv", "fig.png", "r.csv"].every((n) => saved[0].includes("/lesson/" + n)) && saved[1] === "y\n53\n" && saved[2] === '"z"\n59\n' && J(saved[3]) === J([137,80,78,71,13,10,26,10]), "after page reload: listing, both CSV bodies and the PNG signature", saved);
 
+  // Count webR's requests in the worker itself, including requests served from browser cache.
+  // For failure cases redirect just the chosen downloads to the origin blocked by CSP above.
+  const freshR = async (block = "") => {
+    await ev("K.restart()");
+    const setup = await R(`invisible(webr::eval_js('
+      globalThis.downloads = [];
+      const open = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function(method, url, ...args) {
+        if (url.startsWith("https://repo.r-wasm.org/")) {
+          downloads.push(url);
+          if ("${block}" && url.includes("${block}")) url = "https://blocked.invalid/";
+        }
+        return open.call(this, method, url, ...args);
+      }; 0'))`);
+    if (setup.info?.error !== false) throw new Error("cannot monitor R downloads");
+  };
+  const requests = async (part = "") => (await R(`webr::eval_js('downloads.filter(u => u.includes("${part}")).length')`)).out;
+  const note = "[err]Downloading webR package: glue\n";
+  const rAbsent = "[err]Error in library(glue): there is no package called ‘glue’\n";
+  await freshR();
+  // Stock webR 0.6.1 (GNU R 4.6.0), before any repository lookup. Exact output
+  // pins the number and attribution of warnings as well as the return values.
+  for (const [code, out] of [
+    ['print(require(stats, lib.loc=stop("lib"), quietly=TRUE))', "[1] TRUE\n"],
+    ['print(require(grid, lib.loc=stop("lib"), quietly=TRUE))', "[1] FALSE\n"],
+    ["print(require(glue, lib.loc=NULL, quietly=TRUE))", "[1] FALSE\n"],
+    ["library(digest, lib.loc=NULL, logical.return=TRUE)", "[err]Warning message in library(digest, lib.loc = NULL, logical.return = TRUE): there is no package called ‘digest’\n[1] FALSE\n"],
+    ['library(crayon, character.only="FALSE")', "[err]Error in !character.only: invalid argument type\n"],
+    ['print(requireNamespace("crayon", quietly=TRUE))', "[1] FALSE\n"],
+    ['print(require(crayon, character.only="FALSE", quietly=TRUE))', "[err]Error in !character.only: invalid argument type\n"],
+    ['library(help=stats, character.only="FALSE")', "[err]Error in !character.only: invalid argument type\n"],
+    ['library(stats, character.only=quote(message("no")), logical.return=TRUE)', "[err]Error in !character.only: invalid argument type\n"],
+    ['local({ n <- 0; tryCatch(library(glue, character.only={n <- n+1; "FALSE"}), error=conditionMessage); print(n) })', "[1] 1\n"],
+    ["tryCatch(library(crayon, character.only=NA), error=conditionMessage)", '[1] "missing value where TRUE/FALSE needed"\n'],
+    ["tryCatch(library(crayon, character.only=c(FALSE,FALSE)), error=conditionMessage)", '[1] "the condition has length > 1"\n'],
+    ["tryCatch(library(crayon, character.only=0), error=conditionMessage)", '[1] "there is no package called ‘crayon’"\n'],
+    ['tryCatch(library("crayon", character.only=1), error=conditionMessage)', '[1] "there is no package called ‘crayon’"\n'],
+    ["options(warnPartialMatchArgs=TRUE); print(require(stats, quiet=TRUE))", "[err]Warning message in require(stats, quiet = TRUE): partial argument match of 'quiet' to 'quietly'\n[1] TRUE\n"],
+    ['library("stats", logical.r=TRUE)', "[err]Warning message in library(\"stats\", logical.r = TRUE): partial argument match of 'logical.r' to 'logical.return'\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, logical.r=TRUE, lib.loc=NULL) })", "[err]Warning message in library(...): partial argument match of 'logical.r' to 'logical.return'\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(..., lib.loc=NULL, character.only={FALSE}, logical.return=TRUE); f(stats) })", "[1] TRUE\n"],
+    ["getOption('warnPartialMatchArgs'); options(warnPartialMatchArgs=FALSE)", "[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, lib.loc=NULL, logical.return=TRUE) })", "[1] TRUE\n"],
+    ["local({ f <- function(...) class(library(...)); f(help=stats) })", '[1] "packageInfo"\n'],
+    ['local({ x <- "stats"; f <- function(...) { x <- "zzz"; library(..., lib.loc=NULL, character.only=TRUE, logical.return=TRUE) }; f(x) })', "[1] TRUE\n"],
+    ['library(glue, include.only="x", exclude="x", character.only=stop("c"))', "[err]Error: only one of 'include.only' and 'exclude' can be used\n"],
+    ['library(stats, lib.loc=stop("lib"), character.only=stop("c"))', '[err]Error in library(stats, lib.loc = stop("lib"), character.only = stop("c")): lib\n'],
+    ['library(glue, verbose=stop("v"))', '[err]Error in library(glue, verbose = stop("v")): v\n'],
+    ['library(glue, verbose="FALSE")', "[err]Error in verbose && quietly: invalid 'x' type in 'x && y'\n"],
+    ['library(stats, verbose=TRUE, quietly=stop("q"), character.only=stop("c"))', '[err]Error in library(stats, verbose = TRUE, quietly = stop("q"), character.only = stop("c")): q\n'],
+    ['library(glue, logical.return=stop("r"))', '[err]Error in library(glue, logical.return = stop("r")): r\n'],
+    ['library(glue, logical.return="FALSE")', "[err]Error in !logical.return: invalid argument type\n"],
+    ['library(glue, logical.return=TRUE, quietly=stop("q"))', '[err]Error in library(glue, logical.return = TRUE, quietly = stop("q")): q\n'],
+    ['print(require(glue, quietly=stop("q")))', '[err]Error in require(glue, quietly = stop("q")): q\n'],
+    ['print(require(glue, quietly="FALSE"))', "[err]Error in !quietly: invalid argument type\n"],
+    ['print(require(stats, quietly=stop("q")))', "[1] TRUE\n"],
+    ['library(stats, quietly=stop("q"), pos=stop("p"), warn.conflicts=stop("w"), include.only=stop("i"), mask.ok=stop("m"), attach.required=stop("a"), help=stop("h"), logical.return=TRUE)', "[1] TRUE\n"],
+    ['library(stats, exclude=stop("e"), logical.return=TRUE)', "[1] TRUE\n"],
+    ['library(stop("p"), character.only=TRUE)', '[err]Error in library(stop("p"), character.only = TRUE): p\n'],
+    ['print(require(stop("p"), character.only=TRUE))', '[err]Error in paste0("package:", package): p\n'],
+  ]) {
+    const result = await R(code);
+    const count = await requests();
+    check(result.info?.error === out.startsWith("[err]Error") && result.out === out && count === "[1] 0\n",
+      "R: no download for " + code, [result, count]);
+  }
+  const namespaces = await R(`print(requireNamespace("glue", quietly=TRUE))
+    missingPkg <- function(e) inherits(e, "packageNotFoundError")
+    print(tryCatch(loadNamespace("glue"), error=missingPkg))
+    print(tryCatch(glue::glue("x"), error=missingPkg))
+    length(find.package("glue", quiet=TRUE))`);
+  check(namespaces.out === "[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] 0\n" && await requests() === "[1] 0\n",
+    "R: namespace probes neither install nor fetch", namespaces);
+  const local = await R(`library(splines); library(splines); print(require(stats))
+    print(require("bad-name", quietly=TRUE))
+    print(tryCatch(library("bad."), error=missingPkg))
+    print(require(glue, lib.loc=tempdir(), quietly=TRUE))
+    print(tryCatch(library(glue, lib.loc=tempdir()), error=missingPkg))`);
+  check(local.out === "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n" && await requests() === "[1] 0\n",
+    "R: installed, attached, invalid names and explicit search paths never fetch", local);
+
+  const stock = await R("print(base::require(sagebrushNoSuchPkg))");
+  const unavailable = await R("print(require(sagebrushNoSuchPkg))");
+  const caughtLoad = await R(`tryCatch(library(sagebrushNoSuchPkg), error=function(e)
+    identical(class(e), c("packageNotFoundError", "error", "condition")) &&
+    identical(conditionCall(e), quote(library(sagebrushNoSuchPkg))))`);
+  check(unavailable.info?.error === false && unavailable.out === stock.out && stock.out.includes("Warning message in library(") &&
+    stock.out.endsWith("there is no package called ‘sagebrushNoSuchPkg’\n[1] FALSE\n") && caughtLoad.out === "[1] TRUE\n" &&
+    await requests() === "[1] 1\n", "R: unavailable package keeps require's warning and library's condition and call", [unavailable, caughtLoad]);
+
+  const rAuto = await R('library(glue); glue("a{1+1}")');
+  check(rAuto.info?.error === false && rAuto.out === note + "a2\n", "R: library downloads glue once and attaches it", rAuto);
+  const repeated = await R("library(glue); print(require(glue))");
+  check(repeated.out === "[1] TRUE\n" && await requests() === "[1] 2\n", "R: repeated loads fetch nothing", repeated);
+  const deps = await R('library(dplyr, warn.conflicts=FALSE); summarise(mutate(data.frame(x=1:3), y=x*2), total=sum(y))');
+  const notes = [...deps.out.matchAll(/^\[err\]Downloading webR package: (.+)$/gm)].map(m => m[1]);
+  check(deps.info?.error === false && deps.out.endsWith("  total\n1    12\n") && notes.includes("dplyr") && notes.includes("tibble") &&
+    !notes.includes("glue") && new Set(notes).size === notes.length && await requests(".tgz") === `[1] ${notes.length + 1}\n` &&
+    await requests("PACKAGES") === "[1] 1\n", "R: dplyr with dependencies, one note per download and one index per session", deps);
+
+  await freshR();
+  const required = await R("print(require(glue))");
+  check(required.out === note + "[err]Loading required package: glue\n[1] TRUE\n" && await requests("PACKAGES") === "[1] 1\n",
+    "R: Restart fetches the index again and require installs glue", required);
+  const quiet = await R('x <- "jsonlite"; print(require(x, character.only=TRUE, quietly=TRUE))');
+  check(quiet.out === "[err]Downloading webR package: jsonlite\n[1] TRUE\n", "R: quietly suppresses startup but keeps the download note", quiet);
+  const inside = await R(`n <- 0
+    f <- function(x) suppressPackageStartupMessages(library(x, character.only=TRUE, pos=3, include.only="red"))
+    f({n <- n+1; "crayon"})
+    print(n == 1 && search()[3] == "package:crayon" && identical(ls("package:crayon"), "red"))
+    invisible(lapply("digest", library, character.only=TRUE, exclude="digest"))
+    print("package:digest" %in% search() && !("digest" %in% ls("package:digest")))`);
+  check(inside.out === "[err]Downloading webR package: crayon\n[1] TRUE\n[err]Downloading webR package: digest\n[1] TRUE\n",
+    "R: functions, startup suppression, position, selection and lapply preserve loading semantics", inside);
+
+  for (const block of ["PACKAGES", ".tgz"]) {
+    await freshR(block);
+    const expectedNote = block === ".tgz" ? note : "";
+    const failed = await R("library(glue)");
+    const warning = await R("print(require(glue))");
+    const reference = await R("print(base::require(glue))");
+    check(failed.info?.error === true && failed.out === expectedNote + rAbsent && warning.info?.error === false &&
+      warning.out === expectedNote + reference.out && reference.out.endsWith("[1] FALSE\n") && await requests("PACKAGES") === "[1] 1\n",
+      "R: stock missing-package results with blocked " + block, [failed, warning]);
+  }
+
   // Fresh R sessions over the persisted workspace. Don't let a previous installation
   // or a loaded namespace satisfy a later check.
   for (const type of ["binary", "both"]) {
@@ -755,6 +1009,9 @@ await asyncio.Future()`, 5000);
       save.info.files.writes.includes("/lesson/note.txt") && loaded.info.files.reads.includes(description) && loaded.out === "a2\n",
       "R: later cells run and load the saved package after " + code, [install, two, answer, save, loaded]);
   }
+}
+try {
+  await run();
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {
@@ -765,5 +1022,5 @@ await asyncio.Future()`, 5000);
   rmSync(site, { recursive: true, force: true });
   rmSync(profile, { recursive: true, force: true });
 }
-console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
-process.exit(fails.length ? 1 : 0);
+if (fails.length || checks) console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
+process.exit(fails.length ? 1 : process.exitCode ?? 0);
