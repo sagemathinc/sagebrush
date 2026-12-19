@@ -195,3 +195,32 @@ def fmt(a, f):
     except Exception as e:
         return "%s: %s" % (type(e).__name__, str(e).split(". You")[0])
 case("fmt.fields", lambda: [fmt(a, f) for a, f in [("2020-000", "%Y-%j"), ("2020-367", "%Y-%j"), ("2020-999", "%Y-%j"), ("2020-0366", "%Y-%j"), ("2020-13-01", "%Y-%m-%d"), ("2020-02-30", "%Y-%m-%d"), ("2020-1-5", "%Y-%m-%d"), ("2020-01-01 24:00", "%Y-%m-%d %H:%M"), ("2020-01-01 7:5:9", "%Y-%m-%d %H:%M:%S"), ("2020-01-01 23:59:60", "%Y-%m-%d %H:%M:%S"), ("2020-01-01 23:59:61", "%Y-%m-%d %H:%M:%S"), ("2020-01-01 23:59:62", "%Y-%m-%d %H:%M:%S"), ("2020-01-01.5", "%Y-%m-%d.%f"), ("20-01-01", "%y-%m-%d"), ("2020-001 23:59:60", "%Y-%j %H:%M:%S"), ("2020-001 23:59:61", "%Y-%j %H:%M:%S"), ("2020-001 23:59:62", "%Y-%j %H:%M:%S"), ("2020-366 23:59:60", "%Y-%j %H:%M:%S")]])
+
+
+# (issue #18509: one label looked up alone (.loc[x], s[x], x in index) finds a DatetimeIndex's NaTs for a NaT, None or
+# NaN, as pandas' get_loc reads them as NaT: one NaT its row, several their rows; an index without NaT still misses.
+# Lists of labels and the other label checks (dropna's subset, melt) keep their miss of a None, as pandas)
+def nat_lookup(f):
+    try:
+        r = f()
+        return r.tolist() if hasattr(r, "tolist") else r
+    except KeyError as e:
+        return "KeyError"
+
+
+nat_two = pd.Series([1, 2], index=pd.DatetimeIndex([None, None]))
+nat_mixed = pd.Series([1, 2, 3], index=pd.DatetimeIndex([pd.NaT, "2024-01-01", pd.NaT]))
+nat_one = pd.Series([1, 2], index=pd.DatetimeIndex([pd.NaT, "2024-01-01"]))
+nat_none = pd.Series([1, 2], index=pd.DatetimeIndex(["2024-01-01", "2024-01-02"]))
+case("nat-loc.two", lambda: nat_lookup(lambda: nat_two.loc[pd.NaT]))
+case("nat-loc.mixed", lambda: nat_lookup(lambda: nat_mixed.loc[pd.NaT]))
+case("nat-loc.one", lambda: nat_lookup(lambda: nat_one.loc[pd.NaT]))
+case("nat-getitem.one", lambda: nat_lookup(lambda: nat_one[pd.NaT]))
+case("nat-loc.none-label", lambda: nat_lookup(lambda: nat_one.loc[None]))
+case("nat-loc.nan-label", lambda: nat_lookup(lambda: nat_one.loc[np.nan]))
+case("nat-loc.list", lambda: nat_lookup(lambda: nat_mixed.loc[[pd.NaT]]))
+case("nat-in", lambda: (pd.NaT in nat_one.index, None in nat_one.index, pd.NaT in nat_none.index))
+case("nat-loc.absent", lambda: nat_lookup(lambda: nat_none.loc[pd.NaT]))
+case("nat-loc.frame", lambda: nat_lookup(lambda: pd.DataFrame({"a": [1, 2]}, index=pd.DatetimeIndex([pd.NaT, pd.NaT])).loc[pd.NaT]["a"]))
+case("nat-drop.none-subset", lambda: nat_lookup(lambda: pd.DataFrame([[np.nan, 2], [3, 4]], columns=pd.DatetimeIndex([pd.NaT, "2024-01-01"])).dropna(subset=[None]).index))
+case("nat-melt.none", lambda: nat_lookup(lambda: pd.DataFrame([[1, 2], [3, 4]], columns=pd.DatetimeIndex([pd.NaT, "2024-01-01"])).melt(value_vars=[None])["value"]))

@@ -25,7 +25,7 @@ stays pending)."""
 from dataclasses import dataclass
 
 LIST_PAGE = 1000                    # entries per page of `list` (§3.3)
-DOCUMENT_BYTES = 8 * 2**20          # a document's snapshot, as read: the endpoint answers 413 past it (@sagebrush)
+DOCUMENT_BYTES = 8 * 2**20          # a document's snapshot, as read: the endpoint answers 413 past it (the coordinator)
 
 
 @dataclass(frozen=True)

@@ -131,15 +131,22 @@ def _concat_rows(objs, join, ignore_index, sort):
     labels = CB.join_labels([f.columns for f in frames], join, sort)
     if labels is None:
         columns = frames[0].columns.copy()
+        columns._pd_name = CB.common_name([f.columns for f in frames])
         cols = [CB.join_columns([f._pd_cols[j] for f in frames]) for j in range(len(frames[0]._pd_cols))]
     else:
         columns = labels
         cols = []
-        for lab in labels.tolist():
+        # (a frame whose columns equal the joined ones (Index.equals, None against a float NaN too) keeps them by
+        # position, as pandas reindexes no piece whose axis equals the result)
+        same = [f.columns.equals(labels) for f in frames]
+        for j, lab in enumerate(labels.tolist()):
             parts = []
-            for f in frames:
+            for f, kept in zip(frames, same):
+                if kept:
+                    parts.append(f._pd_cols[j])
+                    continue
                 try:
-                    p = f.columns._pd_positions(lab)
+                    p = CB.label_position(f.columns, lab)
                 except KeyError:
                     parts.append(len(f))
                     continue
@@ -154,10 +161,14 @@ def _concat_rows(objs, join, ignore_index, sort):
 
 def _concat_columns(objs, join, ignore_index, sort):
     from ._pd_frame import DataFrame
+    from ._pd_series import Series
     from ._pd_index import Index, default_index
     from . import _pd_combine as CB
-    rows = CB.join_labels([o.index for o in objs], join, sort)
+    rows = CB.join_labels([o.index for o in objs], join, sort, series=all(isinstance(o, Series) for o in objs))
+    # (equal indexes: the first one's labels, named as all of them, pandas' common name)
     index = objs[0].index.copy() if rows is None else rows
+    if rows is None:
+        index._pd_name = CB.common_name([o.index for o in objs])
     cols, labels = [], []
     unnamed = 0
     for o in objs:
@@ -171,26 +182,22 @@ def _concat_columns(objs, join, ignore_index, sort):
             pieces = [(lab, o._pd_col)]
         for lab, c in pieces:
             labels.append(lab)
-            cols.append(c.copy() if rows is None else _aligned(c, o.index, index))
+            # (a piece whose index equals the joined one (Index.equals, None against a float NaN too) keeps its rows by
+            # position, as pandas reindexes no piece whose axis equals the result)
+            cols.append(c.copy() if rows is None or o.index.equals(index) else _aligned(c, o.index, index))
     columns = default_index(len(cols)) if ignore_index else Index(labels)
     return DataFrame._pd_new(cols, columns, index)
 
 
 def _aligned(col, old, new):
-    # (col, labelled by old, at the labels of new: missing values where old hasn't one)
+    # (col, labelled by old, at the labels of new: missing values where old hasn't one; a repeated NaT is looked up as
+    # any label, missing)
     from ._pd_column import column_from
-    from ._pd_index import DatetimeIndex
-    from ._pd_datetime import NaT
+    from . import _pd_combine as CB
     positions = []
     for lab in new.tolist():
         try:
-            if lab is NaT and isinstance(old, DatetimeIndex):
-                # (a NaT label finds old's one NaT, as pandas' get_indexer of times; a repeated NaT is looked up
-                # as before, missing)
-                p = [i for i, v in enumerate(old.tolist()) if v is NaT]
-                p = p[0] if len(p) == 1 else old._pd_positions(lab)
-            else:
-                p = old._pd_positions(lab)
+            p = CB.label_position(old, lab)
         except KeyError:
             positions.append(None)
             continue
