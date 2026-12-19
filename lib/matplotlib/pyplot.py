@@ -1787,6 +1787,10 @@ def _rescale_views(ax, a, old):
     if not has_data:
         for g in group:
             v = g._opts.get("_" + a + "view")
+            if v is None and g._opts.get(a + "invert") and g._opts.get(a + "min") is None:
+                # (the initial view (0 to 1) inverted: a view set, which stays, (1, 0) on any scale, as matplotlib's
+                # set_inverted sets it)
+                g._opts["_" + a + "view"] = v = (0.0, 1.0)
             # (a view only autoscaling made, or the initial one not inverted, autoscales; one set or inverted stays)
             initial = v is None or (tuple(sorted(v)) == (0.0, 1.0) and not g._opts.get(a + "invert"))
             if not (initial or g._opts.get("_" + a + "view_auto")) or g._opts.get(a + "min") is not None:
@@ -3539,14 +3543,34 @@ class Axes:
         for a in ("x", "y"):
             for g in self._group(a):
                 g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
+                g._mark_seen(a)
 
     def _mark_read_axis(self, a, group=True):
         """limits set on the a axis: its autoscale requests answered, as matplotlib's Axis._set_lim clears the stale
         flag (of each Axes sharing it, with emit; of this one only without)"""
         for g in (self._group(a) if group else [self]):
             g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
+            g._mark_seen(a)
             # (and the autoscale data asked of a view another Axes keeps its limits on, answered by them)
             g._opts.pop("_" + a + "stale", None)
+
+    def _mark_seen(self, a):
+        """the artists the a view has autoscaled to when read (their number, and the last), so autoscale(False)
+        keeps the view as matplotlib's viewLim is, without the data whose autoscale request is still pending
+        (_seen_prims); not for a read autoscale itself makes and takes back (_SETTLE_OFF)"""
+        if not _SETTLE_OFF[0]:
+            self.__dict__["_aseen_" + a] = (len(self._prims), self._prims[-1] if self._prims else None)
+
+    def _seen_prims(self, a):
+        """the artists of each Axes sharing the a axis when the view was last read (_mark_seen), or None if some
+        are gone since"""
+        seen = {}
+        for g in self._group(a):
+            n, last = g.__dict__.get("_aseen_" + a, (0, None))
+            if len(g._prims) < n or (n and g._prims[n - 1] is not last):
+                return None
+            seen[g] = g._prims[:n]
+        return seen
 
     def _pending(self, a):
         """whether an Axes sharing the a axis has asked for an autoscale not yet read (matplotlib's stale view)"""
@@ -7285,6 +7309,8 @@ class Axes:
         if self._opts.pop("_axis_off", False) and not self._opts.get("_frame_off"):
             self._opts.pop("axes", None)
 
+    _axis_names = ("x", "y")
+
     def axis(self, arg=None, /, *, emit=True, **kwargs):
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
@@ -7309,7 +7335,9 @@ class Axes:
                     # them first)
                     if arg != "tight":
                         set_aspect(self, "equal", "box")
-                    self.autoscale(False)
+                    # (the view autoscaled first, as matplotlib's autoscale_view here, then kept)
+                    from matplotlib._axes_geometry import autoscale
+                    autoscale(self, False, "both", last_read=False)
                 elif arg == "square":
                     # (square limits set, for every Axes sharing them, as matplotlib's set_xlim; emit= passed on)
                     set_aspect(self, "equal", "box")
@@ -7320,13 +7348,15 @@ class Axes:
             else:
                 raise ValueError("Unrecognized string %r to axis; try 'on' or 'off'" % (arg,))
         else:
+            # (the Axes' axes, as matplotlib's _axis_names: x, y and z on a 3-D Axes)
+            names = self._axis_names
             if arg is not None:
-                if len(arg) != 4:
-                    raise TypeError("The first argument to axis() must be an iterable of the form "
-                                    "[xmin, xmax, ymin, ymax]")
-                limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
+                if len(arg) != 2 * len(names):
+                    raise TypeError("The first argument to axis() must be an iterable of the form [%s]"
+                                    % ", ".join("%smin, %smax" % (a, a) for a in names))
+                limits = {a: tuple(arg[2 * i:2 * i + 2]) for i, a in enumerate(names)}
             else:
-                limits = {a: (kwargs.pop(a + "min", None), kwargs.pop(a + "max", None)) for a in ("x", "y")}
+                limits = {a: (kwargs.pop(a + "min", None), kwargs.pop(a + "max", None)) for a in names}
             # (a text limit refused by set_ylim after set_xlim took its limits: every Axes sharing either axis put
             # back as it was, so the refusal changes neither axis; set_xlim and set_ylim themselves are called, as
             # matplotlib's, so a subclass's own may convert such limits)
@@ -7337,7 +7367,7 @@ class Axes:
                     # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves the axis
                     # as it is, autoscaling on with the Axes sharing it)
                     if lo is not None or hi is not None:
-                        (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
+                        getattr(self, "set_%slim" % a)(lo, hi, emit=emit, auto=False)
             except NotImplementedError:
                 for ax, d, o in saved:
                     ax.__dict__.clear()

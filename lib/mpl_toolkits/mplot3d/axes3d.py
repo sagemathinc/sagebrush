@@ -185,6 +185,28 @@ class Axes3D(Axes):
     def __repr__(self):
         return "<Axes3D: >"
 
+    # (Axes.axis takes and returns the limits of these, as Matplotlib's _axis_names)
+    _axis_names = ("x", "y", "z")
+
+    def axis(self, arg=None, /, *, emit=True, **kwargs):
+        """Axes.axis with the z limits too: (xmin, xmax, ymin, ymax, zmin, zmax), numpy floats as Matplotlib's
+        (its 3-D get_xlim, get_ylim and get_zlim give them)"""
+        import numpy as np
+        if isinstance(arg, str) and arg.lower() in ("auto", "tight"):
+            # (autoscaled again, every axis; 'tight' then autoscaled tight and kept, as Matplotlib's)
+            for a in self._axis_names:
+                self._autos[a][0] = True
+            self.autoscale_view(tight=False)
+            if arg.lower() == "tight":
+                self.autoscale_view(tight=True)
+                for a in self._axis_names:
+                    self._autos[a][0] = False
+            arg = None
+        Axes.axis(self, arg, emit=emit, **kwargs)
+        return tuple(np.float64(v) for a in self._axis_names for v in getattr(self, "get_%slim" % a)())
+
+    axis.__qualname__ = "_AxesBase.axis"
+
     # the view
     def view_init(self, elev=None, azim=None, roll=None, vertical_axis="z", share=False):
         """The view: elevation and azimuth of the camera in degrees, and its roll; each None is the default
