@@ -10,7 +10,7 @@
 //   node web/cloud/sync/test-cloud-r2.mjs
 import { createHash, createHmac } from "node:crypto";
 import { startCloud } from "./test-harness.mjs";
-import { checksumHeader, presign, presignPut, r2Config, readCredential, readPaths, R2_AUTH } from "./r2-auth.mjs";
+import { checksumHeader, presign, presignGet, presignPut, r2Config, readCredential, readKey, readPaths, R2_AUTH } from "./r2-auth.mjs";
 
 let count = 0, failures = 0;
 function ok(cond, what) {
@@ -61,6 +61,18 @@ ok(cfg && cfg.bucket === "sagebrush-cloud-dev", "the DEV bucket");
   ok(await throws(() => presignPut(cfg, VID, PUSH, NAME, 0, now)), "size 0: refused");
 }
 
+// ---- a read URL: one canonical key, host only signed (so a Range may be added), 10 minutes
+{
+  const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+  const g = await presignGet(cfg, VID, "data", NAME, now);
+  const u = new URL(g.url);
+  ok(u.pathname === `/sagebrush-cloud-dev/v/${VID}/data/${NAME.slice(0, 2)}/${NAME}`, "a data key: " + u.pathname);
+  ok(u.searchParams.get("X-Amz-SignedHeaders") === "host" && u.searchParams.get("X-Amz-Expires") === "600", "host signed, 10 minutes");
+  ok(new URL((await presignGet(cfg, VID, "config", undefined, now)).url).pathname === `/sagebrush-cloud-dev/v/${VID}/config`, "config");
+  ok(readKey(VID, "keys", NAME) === `v/${VID}/keys/${NAME}`, "a key file");
+  for (const [k, id] of [["HEAD", undefined], ["up", NAME], ["data", "../x"], ["config", NAME], ["data", undefined]]) ok(await throws(() => presignGet(cfg, VID, k, id, now)), `kind ${k} id ${id}: refused`);
+}
+
 // ---- a read credential: HS256 over the parent secret; Get/Head only; this volume's canonical paths only
 {
   const now = Date.UTC(2026, 11, 20, 12, 0, 0);
@@ -108,6 +120,8 @@ for (const configured of [false, true]) {
       const r = await creds({ mode: "read" });
       const e = await r.json();
       ok(r.status === 503 && /R2_ACCOUNT_ID/.test(e.error.message), "credentials without R2 values: 503 naming R2_ACCOUNT_ID: " + r.status);
+      const ru = await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "config" }] } });
+      ok(ru.status === 503, "read-urls without R2 values: 503: " + ru.status);
       const u = await urls({ objects: [{ name: NAME, size: 10 }] });
       ok(u.status === 503 && /R2_ACCOUNT_ID/.test((await u.json()).error.message), "upload-urls without R2 values: 503: " + u.status);
       // (the proxy path still works)
@@ -129,6 +143,15 @@ for (const configured of [false, true]) {
     ok((await call(cA1, null, "POST", `volumes/${vid}/credentials`, { json: { mode: "read" } })).status === 401, "no token: 401");
     ok((await call(cA1, tA1, "POST", `volumes/${vid}/credentials`, { json: { mode: "read" }, headers: { origin: "https://elsewhere.example" } })).status === 403, "another origin: 403");
     ok((await A1("POST", `volumes/${"q".repeat(26)}/credentials`, { json: { mode: "read" } })).status === 404, "no such volume: 404");
+
+    // read URLs (the browser's reads)
+    const g = await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "config" }, { kind: "data", id: NAME }] } });
+    const gb = await g.json();
+    ok(g.status === 200 && gb.urls.length === 2 && new URL(gb.urls[0].url).pathname === `/sagebrush-cloud-dev/v/${vid}/config`, "read URLs: " + g.status);
+    ok((await Bc("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "config" }] } })).status === 403, "read URLs, another account: 403");
+    ok((await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "HEAD" }] } })).status === 400, "read URL for HEAD: 400 (HEAD comes through the route)");
+    ok((await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "up", id: NAME }] } })).status === 400, "read URL for staging: 400");
+    ok((await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [] } })).status === 400, "no objects: 400");
 
     // upload URLs
     const u = await urls({ objects: [{ name: NAME, size: 10 }, { name: sha("index"), size: 3 }] });

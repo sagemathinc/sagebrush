@@ -21,14 +21,16 @@
 //   PUT  /api/cloud/v1/volumes/<vid>/pushes/<push>/objects/<sha256>   the object's bytes (at most 64 MiB; the proxy path)
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/upload-urls {objects: [{name, size}]} -> {urls: [{name, url, headers,
 //                                                              expires_ms}]}: presigned single-part PUTs to staging (A2)
-//   POST /api/cloud/v1/volumes/<vid>/credentials               {mode: "read"} -> a read credential for the volume (A2)
+//   POST /api/cloud/v1/volumes/<vid>/read-urls                 {objects: [{kind, id?}]} -> {urls: [{kind, id, url,
+//                                                              expires_ms}]}: presigned GETs, the browser's reads (A2)
+//   POST /api/cloud/v1/volumes/<vid>/credentials               {mode: "read"} -> a read credential (A2; CLI and devices)
 //   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
 //                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
 import { allowed } from "../../sync/env.ts";
-import { r2Config, readCredential, presignPut } from "./r2-auth.mjs";
+import { r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
 import { HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
 
@@ -241,6 +243,23 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const h = await vol(vid).head({ owner });
     if ("error" in h) return fromVol(h, () => json(200, {}));
     return json(200, await readCredential(c.ok, vid));
+  }
+  if (req.method === "POST" && rest === "read-urls") {
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    const objects = b.objects;
+    if (!Array.isArray(objects) || objects.length < 1 || objects.length > UPLOAD_URLS_MAX) return no(400, "invalid", `objects: 1 to ${UPLOAD_URLS_MAX}`);
+    for (const o of objects as { kind?: unknown; id?: unknown }[]) {
+      const good = o && typeof o === "object" && (o.kind === "config" ? o.id === undefined : ["data", "index", "snapshots", "keys"].includes(o.kind as string) && typeof o.id === "string" && HEX64.test(o.id));
+      if (!good) return no(400, "invalid", "an object: {kind: data|index|snapshots|keys, id: 64 hex} or {kind: config}");
+    }
+    const c = r2Config(env);
+    if ("missing" in c) return no(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    const h = await vol(vid).head({ owner });
+    if ("error" in h) return fromVol(h, () => json(200, {}));
+    const urls = [];
+    for (const o of objects as { kind: string; id?: string }[]) urls.push({ kind: o.kind, ...(o.id === undefined ? {} : { id: o.id }), ...(await presignGet(c.ok, vid, o.kind, o.id)) });
+    return json(200, { urls });
   }
   if (req.method === "POST" && path.length === 5 && path[2] === "pushes" && path[4] === "upload-urls") {
     const b = await body(req);

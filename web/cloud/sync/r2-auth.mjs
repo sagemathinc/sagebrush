@@ -10,6 +10,10 @@
 //   keys/ and sbx/ prefixes, its config and its HEAD), at most 15 minutes.  No write, no delete, no list, no staging,
 //   no other volume: R2 refuses anything else.  The same scheme as the GPU control plane's storage mints
 //   (sagebrush-gpu packages/control/src/r2.ts).
+// - A read URL (presignGet): one SigV4 presigned GET per canonical object of one volume, at most 10 minutes, only
+//   host signed, so the browser may add one Range header.  Browsers read this way (no Authorization header, so the
+//   bucket's CORS policy allows only content-type, range and x-amz-checksum-sha256); the read credential is for the
+//   CLI and other devices, which don't go through CORS.
 // - An upload URL (presignPut): one SigV4 presigned single-part PUT per staged object, to up/<vid>/<push>/<name> only,
 //   at most 10 minutes, with content-length and x-amz-checksum-sha256 (the object's name, as base64) among the signed
 //   headers, so a client can neither send other bytes under the name nor drop the checksum: R2 refuses the PUT.
@@ -33,6 +37,8 @@ export const R2_AUTH = {
   readMs: 15 * 60_000,
   /** an upload URL's life at most */
   putS: 600,
+  /** a read URL's life at most */
+  getS: 600,
 };
 
 /**
@@ -151,4 +157,21 @@ export async function presignPut(c, vid, push, name, size, now = Date.now()) {
     secret: c.secret,
   });
   return { url, headers: { "x-amz-checksum-sha256": checksum }, expires_ms: Math.floor(now / 1000) * 1000 + R2_AUTH.putS * 1000 };
+}
+
+/** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/ or keys/, or its config. */
+export function readKey(vid, kind, id) {
+  if (!VID.test(vid)) throw new RangeError("a volume id");
+  if (kind === "config" && id === undefined) return `v/${vid}/config`;
+  if (!HEX64.test(id ?? "")) throw new RangeError("an object id");
+  if (kind === "data") return `v/${vid}/data/${id.slice(0, 2)}/${id}`;
+  if (kind === "index" || kind === "snapshots" || kind === "keys") return `v/${vid}/${kind}/${id}`;
+  throw new RangeError("an object kind");
+}
+
+/** One canonical object's read URL: a presigned GET of `readKey(vid, kind, id)`, valid `R2_AUTH.getS` seconds. */
+export async function presignGet(c, vid, kind, id, now = Date.now()) {
+  const key = readKey(vid, kind, id);
+  const url = await presign({ method: "GET", host: r2Host(c), path: `/${c.bucket}/${key}`, region: "auto", expires: R2_AUTH.getS, amzDate: amzDateOf(now), keyId: c.keyId, secret: c.secret });
+  return { url, expires_ms: Math.floor(now / 1000) * 1000 + R2_AUTH.getS * 1000 };
 }
