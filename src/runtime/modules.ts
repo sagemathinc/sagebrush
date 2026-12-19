@@ -673,6 +673,9 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (lib/_typing.py's C types' descriptors: types.ts's cTypeMember)
+  m._sagebrush_c_member = builtin(Ty.cTypeMember, "_sagebrush_c_member");
+  m._sagebrush_c_getset = builtin(Ty.cTypeGetset, "_sagebrush_c_getset");
   // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
   // TypeError for anything else)
   m._sagebrush_member_none = builtin((d: any) => {
