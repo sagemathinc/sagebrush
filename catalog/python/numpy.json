@@ -3689,5 +3689,65 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.matrix",
+    "kind": "class",
+    "signature": "(data, dtype=None, copy=True)",
+    "summary": "A two-dimensional array with matrix multiplication for *.",
+    "examples": [
+      {
+        "code": "np.matrix([[1, 2]]) * np.matrix([[2], [3]])",
+        "expected": "matrix([[8]])\n"
+      }
+    ],
+    "differs": [
+      "A two-dimensional adapter with matrix multiplication, transpose and inverse. It supports a subset of ndarray operations."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "numpy.asmatrix",
+    "kind": "function",
+    "signature": "(data, dtype=None)",
+    "summary": "Interpret an array or numeric string as a matrix.",
+    "examples": [
+      {
+        "code": "np.asmatrix('[1 2;3 4]').shape",
+        "expected": "(2, 2)\n"
+      }
+    ],
+    "differs": [
+      "A two-dimensional adapter with matrix multiplication, transpose and inverse. It supports a subset of ndarray operations."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "numpy.shares_memory",
+    "kind": "function",
+    "signature": "(a, b, /, max_work=None)",
+    "summary": "Check whether two arrays overlap in memory.",
+    "examples": [
+      {
+        "code": "a = np.arange(5)\nnp.shares_memory(a, a[1:])",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Supports numeric arrays. Some strided views and max_work raise NotImplementedError."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "linear algebra"
+    ]
   }
 ]

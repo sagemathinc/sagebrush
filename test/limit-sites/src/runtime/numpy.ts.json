@@ -434,6 +434,14 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
+ "src/runtime/numpy.ts :: ssize :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory for nonnumeric arrays\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim"
+ },
+ "src/runtime/numpy.ts :: ssize :: raise(T.NotImplementedError, \"shares_memory for overlapping bounds of strided views\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim"
+ },
  "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
   "class": "none",
   "owner": "NumPy shim",

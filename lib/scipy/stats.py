@@ -29,7 +29,7 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
-           "DegenerateDataWarning"]
+           "DegenerateDataWarning", "ortho_group"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -1502,6 +1502,19 @@ iqr = _py("iqr")
 sem = _py("sem")
 kendalltau = _py("kendalltau")
 bootstrap = _py("bootstrap")
+
+
+class _OrthoGroup:
+    """Haar orthogonal samples by QR with a positive diagonal in R."""
+
+    def rvs(self, dim, size=1, random_state=None):
+        rng = np.random.default_rng(random_state) if random_state is None or isinstance(random_state, int) else random_state
+        shape = ((size,) if size > 1 else ()) + (dim, dim)
+        q, r = np.linalg.qr(rng.standard_normal(shape))
+        return q * np.sign(np.diagonal(r, axis1=-2, axis2=-1))[..., None, :]
+
+
+ortho_group = _OrthoGroup()
 
 
 def __getattr__(name):

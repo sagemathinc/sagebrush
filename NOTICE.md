@@ -355,6 +355,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The linear algebra tutorial and docstring examples in
+`test/scipy_linalg_cases.py` are adapted from SciPy 1.18.1 and the NumPy
+2.5.1 `matrix_rank`, `kron` and `LinAlgError` examples (see the NumPy notice above).
+
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
 SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
 step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
