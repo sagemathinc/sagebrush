@@ -528,7 +528,9 @@ export class Machine extends CoreMachine {
     // \usepackage: natbib's options marked (how its citations look: numbers, sort, compress), then the core's
     P.prim("usepackage", function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
-      if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      const packages = names.split(",").map((x) => x.trim());
+      if (packages.includes("booktabs")) this.mark({ k: "booktabs" });
+      if (packages.includes("natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
       this.pushArg(names);
       coreUse.call(this, t);
     });

@@ -1,12 +1,16 @@
 // Table packages beyond the common tabular, a chunk of its own (dist/sagebrush-latex-tables.js, web/build.ts):
-// multirow's \multirow, \shortstack, makecell's \makecell and \thead, longtable's head and foot parts (booktabs'
-// \addlinespace outside a table; in one the core reads it with the rows), judged on TeX Live's output (these packages are LPPL: their documentation and output only).
+// multirow's \multirow, \shortstack, makecell's \makecell and \thead, longtable's head and foot parts, booktabs'
+// \addlinespace, judged on TeX Live's output (these packages are LPPL: their documentation and output only).
 // Fetched by the worker when a render meets one of their commands (render.mjs TABLE_CMDS: needTables) or the text loads
 // one of their packages (pipeline.mjs declaresTables), installed by the host (render.mjs installTables), and the
 // document rendered again; the CLI and the tests install it at once. Nothing here depends on the document's class.
 
 // (longtable's part markers: the rows before each one are that part)
 const LT_ENDS = new Set(["endfirsthead", "endhead", "endfoot", "endlastfoot"]);
+
+// Add to the regular cell padding, combining consecutive skips by CSS unit.
+const rowPad = (side, sums) => sums ? "padding-" + side + ":calc(.15em + " +
+  Object.entries(sums).map(([u, v]) => v.toFixed(u === "pt" ? 2 : 3) + u).join(" + ") + ");" : "";
 
 /** Called once by render.mjs installTables. */
 export function install(proto, CMDS, deps) {
@@ -20,8 +24,6 @@ export function install(proto, CMDS, deps) {
     flow.html(this.inline(t, this.innerCtx(ctx)), ctx.st);
     return k;
   };
-  // (booktabs' \addlinespace[length]: a little space between rows, nothing to read)
-  CMDS.addlinespace = function (nodes, i) { return this.opt(nodes, i)[1]; };
   // A short stack takes its baseline from the last line. makecell and thead
   // keep their own centered box and normal line height.
   const stack = (short) => function (nodes, i, ctx, flow) {
@@ -54,10 +56,28 @@ export function install(proto, CMDS, deps) {
   CMDS.makecell = CMDS.thead = stack(false);
 
   Object.assign(proto, {
+    // Before a rule, pad the preceding row. After a rule, pad the next
+    // one. Leave unsupported uses to the visible unknown-command path.
+    addLineSpace(kids, k, rows) {
+      const row = rows.at(-1), prev = rows.at(-2);
+      if (!this.booktabs || row.cells.length !== 1 || !row.cells[0].every((n) => this.isSp(n))) return;
+      const [a, end] = this.opt(kids, k);
+      let next = end + 1; while (this.isSp(kids[next])) next++;
+      if (!a && this.isChar(kids[next], 91)) return;
+      const above = row.top || !prev;
+      if (above && (!kids[next] || /^(hline|toprule|midrule|bottomrule)$/.test(this.csName(kids[next])))) return;
+      const s = a ? this.str(a).trim().replace(/^\+\s*/, "").replace(",", ".").toLowerCase() : ".5em";
+      const gap = /^(?:\d+(?:\.\d*)?|\.\d+)\s*(?:pt|mm|cm|in|em|ex|bp|pc|sp)$/.test(s) && cssDim(s);
+      if (!gap) return;
+      const sums = above ? (row.above ??= {}) : (prev.below ??= {}), unit = gap.slice(-2);
+      sums[unit] = (sums[unit] || 0) + parseFloat(gap);
+      return end;
+    },
     // Include grouped stacks, multicolumn contents and the row's @ material.
     tableRowStyle(r) {
       const hasStack = (n) => n.t === "g" ? n.kids.some(hasStack) : this.csName(n) === "shortstack";
-      return r.cells.some((cell) => cell.some(hasStack)) ? "vertical-align:baseline;" : "";
+      return rowPad("top", r.above) + rowPad("bottom", r.below)
+        + (r.cells.some((cell) => cell.some(hasStack)) ? "vertical-align:baseline;" : "");
     },
     // (render.mjs tabular(), where it cuts rows: a longtable's part marker, read; false for anything else)
     // The rows before \endfirsthead are the first page's head, before \endhead the head of the pages after, before

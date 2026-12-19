@@ -26,7 +26,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -39,7 +39,7 @@ try {
   let n = 0;
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-tables.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
     }
     const out = [];
@@ -79,6 +79,18 @@ try {
     const rep = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, ["\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}"]) } });
     const h = html(rep);
     check("bundled-pythontex-picture-first-response", rep?.ok && /class="tikz"/.test(h) && !h.includes('class="placeholder">[tikzpicture]') && !probs(rep).some((p) => p.kind === "figures"), { problems: probs(rep), h: h.slice(0, 300) });
+  }
+
+  // Tables use the same retry after PythonTeX, even without a package hint.
+  {
+    const rep = await ask({ text: pyDoc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyDoc, [String.raw`\shortstack{Top\\Bottom}`]) } });
+    check("bundled-pythontex-stack-first-response", rep?.ok && /mkbox al-c.*>Top<.*>Bottom</.test(html(rep)) && !probs(rep).length, probs(rep));
+    const text = String.raw`\documentclass{article}\usepackage{booktabs}
+\begin{document}\begin{tabular}{l}A\\\addlinespace B\end{tabular}\end{document}`;
+    const spaced = await ask({ text });
+    check("bundled-booktabs-only", spaced?.ok && /padding-bottom:calc\(\.15em \+ 0.500em\)/.test(html(spaced)) && !probs(spaced).length, probs(spaced));
+    const failed = await ask({ text }, { fail: ["sagebrush-latex-tables.js"] });
+    check("bundled-booktabs-failed", failed?.ok && /could not be loaded/.test(html(failed)) && probs(failed).some((p) => p.kind === "tables"), probs(failed));
   }
 
   // ---- a failed chunk's notice stays when another chunk's load renders again

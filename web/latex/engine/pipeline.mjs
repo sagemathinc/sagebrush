@@ -53,9 +53,9 @@ export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? wi
 export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for the table packages' code (engine/tables.mjs): a result that needs it (needTables). */
 export const withTables = async (r, load, again) => (r.needTables ? withChunk(r, "The table packages' commands", "tables", load, again) : r);
-// (a document whose text loads multirow, makecell or longtable: the chunk fetched before its first render; comments
+// (a document whose text loads multirow, makecell or longtable, or uses \addlinespace: the chunk fetched before its first render; comments
 //  dropped first)
-export const declaresTables = (text) => /\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:multirow|makecell|longtable)\b[^}]*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
+export const declaresTables = (text) => /\\addlinespace\b|\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:multirow|makecell|longtable)\b[^}]*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the

@@ -211,6 +211,7 @@ export function buildTree(events, items = []) {
       case "ref": top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, star: !!e.star }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
+      case "booktabs": top().kids.push({ t: "booktabs" }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name }); break;
@@ -834,6 +835,7 @@ class Renderer {
           this.problem(n.code === "runaway" ? "runaway" : "redefined", n.name);
           if (n.code === "runaway") { const tx = String(n.text || "").replace(/\s+$/, ""); flow.html('<span class="unk errchip" title="LaTeX: Paragraph ended before \\' + esc(n.name) + ' was complete">\\' + esc(n.name) + esc(tx.length > 40 ? tx.slice(0, 40) + "…" : tx) + " not finished</span>", ctx.st); break; }
           flow.html('<span class="unk errchip" title="LaTeX would stop here">\\newcommand: \\' + esc(n.name) + " is already defined</span>", ctx.st); break;
+        case "booktabs": this.booktabs = true; break;
         // (natbib's options: numbers (its entries numbered, whatever label BibTeX gave), sort and compress (a citation's
         //  numbers in order, and a run of three or more as a range))
         case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress") }; break; }
@@ -1338,8 +1340,12 @@ class Renderer {
       if (lt && nm && lt.call(this, nm, rows, n.env)) continue;
       // (a row's end: \\, its * (no page break here) and [space] read, or \tabularnewline)
       if (nm === "\\" || nm === "tabularnewline") { let q = k + 1; while (q < kids.length && this.isSp(kids[q])) q++; if (nm === "\\" && kids[q] && kids[q].t === "x" && this.str([kids[q]]) === "*") k = q; const [, k2] = this.opt(kids, k); k = k2; rows.push({ cells: [[]], top: false }); continue; }
-      // (booktabs' \addlinespace[length] between rows: space only, read with the rows (a \multicolumn after it starts its row))
-      if (nm === "addlinespace") { k = this.opt(kids, k)[1]; continue; }
+      if (nm === "addlinespace") {
+        // Keep the provisional rows intact and request a render with the tables chunk.
+        if (!tables) { this.needTables = true; k = this.opt(kids, k)[1]; continue; }
+        const end = this.addLineSpace(kids, k, rows);
+        if (end != null) { k = end; continue; }
+      }
       if (nm === "hline" || nm === "toprule" || nm === "midrule" || nm === "bottomrule") { const r = rows[rows.length - 1]; if (r.cells.length === 1 && r.cells[0].every((y) => this.isSp(y))) r.top = true; else r.bottom = true; continue; }
       // (booktabs' \cmidrule[width](trim){a-b}: its width and (lr) trim read and dropped with it)
       if (nm === "cline" || nm === "cmidrule") {

@@ -14,7 +14,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installFigures } from "./engine/render.mjs";
+import { setKatex, installFigures, installTables } from "./engine/render.mjs";
+import * as tablesCode from "./engine/tables.mjs";
 import * as figuresCode from "./engine/figures.mjs";
 import { tokens, compare, htmlText } from "../../bench/latex/fidelity.mjs";
 
@@ -38,6 +39,7 @@ export function texTokens(name) {
 export function renderFixture(name) {
   setKatex((src, o) => katex.renderToString(src, { ...o, output: "html" }), katex.__renderToHTMLTree);
   installFigures(figuresCode);
+  installTables(tablesCode);
   const r = new Engine().update(readFileSync(join(FIXTURES, name, "main.tex"), "utf8"));
   const html = r.chunks.join("\n");
   return { html, text: htmlText(html), problems: r.problems };
