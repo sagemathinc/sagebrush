@@ -173,7 +173,10 @@
    "license": "CC0 1.0",
    "abs": "https://arxiv.org/abs/2610.07952v1",
    "title": "Learning a generalized Navier-Stokes model beyond the continuum regime",
-   "authors": "Sihong Shao, Yanli Wang, Zhongwei Xu"
+   "authors": "Sihong Shao, Yanli Wang, Zhongwei Xu",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A002",
@@ -211,7 +214,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.07442v1",
    "title": "Pattern avoidance in alternating sign rectangles I: Extended avoidance",
-   "authors": "Hans H\\&#34;ongesberg, Matja\\v{z} Konvalinka, Svante Linusson"
+   "authors": "Hans H\\&#34;ongesberg, Matja\\v{z} Konvalinka, Svante Linusson",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A003",
@@ -250,7 +256,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2607.23107v2",
    "title": "Optimization of Kinetic--Stoichiometric Growth Bounds over Autocatalytic Subnetworks",
-   "authors": "V\\&#39;ictor Blanco and Gabriel Gonz\\&#39;alez"
+   "authors": "V\\&#39;ictor Blanco and Gabriel Gonz\\&#39;alez",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A004",
@@ -282,7 +291,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2407.20215v3",
    "title": "Measuring the complexity of characterizing $[0, 1]$, $S^1$, and $\\mathbb{R}$ up to homeomorphism",
-   "authors": "Matthew Harrison-Trainor and Eissa Haydar"
+   "authors": "Matthew Harrison-Trainor and Eissa Haydar",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A005",
@@ -329,7 +341,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2605.09952v2",
    "title": "Fast Evaluation of the Azimuthal Fourier Modes of the 3D Helmholtz Green&#39;s Function and Their Derivatives",
-   "authors": "Hanwen Zhang"
+   "authors": "Hanwen Zhang",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A006",
@@ -369,7 +384,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.11596v1",
    "title": "On the Graph Corresponding to Center of Distances of Metric Space",
-   "authors": "Oleksiy Dovgoshey and Olga Rovenska"
+   "authors": "Oleksiy Dovgoshey and Olga Rovenska",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A007",
@@ -417,7 +435,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.03272v1",
    "title": "The climb problem for $4$-general sets in PG(n,4)",
-   "authors": "Liangdong Lu, Ruipan Yang, Qiang Fu, Hao Song"
+   "authors": "Liangdong Lu, Ruipan Yang, Qiang Fu, Hao Song",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A008",
@@ -452,7 +473,10 @@
    "license": "CC0 1.0",
    "abs": "https://arxiv.org/abs/2610.04189v1",
    "title": "Spectral Rigidity in Toroidal Grothendieck Rings and Multiparameter Quantum Groups",
-   "authors": "Xiaomin Tang, Yu Zhang"
+   "authors": "Xiaomin Tang, Yu Zhang",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A009",
@@ -476,7 +500,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.11455v1",
    "title": "Nonlinear differential-algebraic systems with dissipative port-Hamiltonian structure",
-   "authors": "Volker Mehrmann and Arjan van der Schaft"
+   "authors": "Volker Mehrmann and Arjan van der Schaft",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A010",
@@ -507,7 +534,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.06872v1",
    "title": "Some New Sharp Boundedness Result Concerning Linear functionals on Banach spaces",
-   "authors": "L.-E. Persson, V. Tsagareishvili, G. Tutberidze and G. Cagareishvili"
+   "authors": "L.-E. Persson, V. Tsagareishvili, G. Tutberidze and G. Cagareishvili",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A011",
@@ -544,7 +574,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2507.06150v2",
    "title": "Generic mean curvature flow with obstacles",
-   "authors": "Tim Laux and Keisuke Takasao"
+   "authors": "Tim Laux and Keisuke Takasao",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A012",
@@ -588,7 +621,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2607.11834v2",
    "title": "A decomposition of Weyl group multiple Dirichlet series for symmetrizable Kac-Moody root systems",
-   "authors": "Alexandru A. Popa, Jack Walsh"
+   "authors": "Alexandru A. Popa, Jack Walsh",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A013",
@@ -614,7 +650,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02289v1",
    "title": "A linear gap for the maximal cp-rank",
-   "authors": "Yair Lavi"
+   "authors": "Yair Lavi",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A014",
@@ -649,7 +688,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2608.04162v2",
    "title": "Correlation Matrices in High Dimensions: Volume, Spectrum, and Extremes",
-   "authors": "Peter Reinhard Hansen"
+   "authors": "Peter Reinhard Hansen",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A015",
@@ -687,7 +729,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.06321v1",
    "title": "Stochastic Flows with Strong Shear - Part I: Strong Completeness and Set Attractors",
-   "authors": "Dennis Chemnitz, Maximilian Engel, Michael Scheutzow"
+   "authors": "Dennis Chemnitz, Maximilian Engel, Michael Scheutzow",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A016",
@@ -728,7 +773,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.05188v1",
    "title": "Multiresolution Sobolev Trained Fourier Neural Operator for Cross-Resolution Surrogate Modelling of Parametric Two-Phase Darcy Flows in Porous Media",
-   "authors": "Zhao Zhang, Chengjin Guo, Zhenglong Chen, Kai Zhang, Piyang Liu and Xia Yan"
+   "authors": "Zhao Zhang, Chengjin Guo, Zhenglong Chen, Kai Zhang, Piyang Liu and Xia Yan",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A017",
@@ -758,7 +806,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.03354v1",
    "title": "Maximal subalgebras in the three exceptional simple finite-dimensional Lie superalgebras",
-   "authors": "Dimitry Leites, Oleksandr Lozhechnyk"
+   "authors": "Dimitry Leites, Oleksandr Lozhechnyk",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A018",
@@ -792,7 +843,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2410.04394v4",
    "title": "A combinatorial approach to nonlinear spectral gaps",
-   "authors": "Dylan J. Altschuler, Pandelis Dodos, Konstantin Tikhomirov, Konstantinos Tyros"
+   "authors": "Dylan J. Altschuler, Pandelis Dodos, Konstantin Tikhomirov, Konstantinos Tyros",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A019",
@@ -822,7 +876,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02721v1",
    "title": "Large-Data Global Criteria for Two-Dimensional Critical-Energy Schr\\&#34;odinger Maps",
-   "authors": "Pang-Hung Chung, Dan Han"
+   "authors": "Pang-Hung Chung, Dan Han",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A020",
@@ -870,7 +927,10 @@
    "license": "CC BY-SA 4.0",
    "abs": "https://arxiv.org/abs/2610.10840v1",
    "title": "Statistical Guarantees for Covariance Estimation with Adversarial Corruption under Constraints",
-   "authors": "Samuel Ozminkowski and Hongmei Jiang and Matey Neykov"
+   "authors": "Samuel Ozminkowski and Hongmei Jiang and Matey Neykov",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A021",
@@ -901,7 +961,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.04835v1",
    "title": "simple cartan-free modules of finite rank over the super-virasoro algebras",
-   "authors": "Yang Chen, Yongqi Luo, Yueqiang Zhao"
+   "authors": "Yang Chen, Yongqi Luo, Yueqiang Zhao",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A022",
@@ -945,7 +1008,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10107v1",
    "title": "A Unified Spectral Framework for Weighted Adjacency-Degree Matrices of Dendrimer and Bethe Trees",
-   "authors": "Metrose Metsidik"
+   "authors": "Metrose Metsidik",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A023",
@@ -976,7 +1042,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2609.28677v2",
    "title": "The Schur multiplier of $\\rm{SL}_2$ and Dedekind zeta-functions over $S$-integers",
-   "authors": "P. H. Amorim, I. V. Picinini, B. R. Ramos, T. Verissimo"
+   "authors": "P. H. Amorim, I. V. Picinini, B. R. Ramos, T. Verissimo",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A024",
@@ -1007,7 +1076,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.08753v1",
    "title": "New algebraic points on covers of elliptic curves",
-   "authors": "Diana Mocanu, George C. Turcas"
+   "authors": "Diana Mocanu, George C. Turcas",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A025",
@@ -1060,7 +1132,10 @@
    "license": "CC BY-SA 4.0",
    "abs": "https://arxiv.org/abs/2610.05577v1",
    "title": "What Does an Observability Foundation Model Know?",
-   "authors": "Dhyey Dharmendrakumar Mavani, Rian Atri, Tairan Ji"
+   "authors": "Dhyey Dharmendrakumar Mavani, Rian Atri, Tairan Ji",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A026",
@@ -1118,7 +1193,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10795v1",
    "title": "How Many Repeated Pairwise Comparisons Are Needed for Ranking under Heterogeneity?",
-   "authors": "Shashaank Aiyer and Han Shao"
+   "authors": "Shashaank Aiyer and Han Shao",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A027",
@@ -1158,7 +1236,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02749v1",
    "title": "Learning Query Encoders Can Be Hard Even When Vector Retrieval Is Geometrically Easy",
-   "authors": "Anders Wikum, Nina Mishra, Amin Saberi, Tal Wagner"
+   "authors": "Anders Wikum, Nina Mishra, Amin Saberi, Tal Wagner",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A028",
@@ -1212,7 +1293,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.05794v1",
    "title": "A Testable Theory of Atomic Features",
-   "authors": "Kenny Peng, Jon Kleinberg, Nikhil Garg"
+   "authors": "Kenny Peng, Jon Kleinberg, Nikhil Garg",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A029",
@@ -1251,7 +1335,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.08929v1",
    "title": "Part of the Strassen algorithm can speed up matrix multiplication in a parallel pebbling game",
-   "authors": "Aaron Dayton and Thomas E. Baker"
+   "authors": "Aaron Dayton and Thomas E. Baker",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A030",
@@ -1277,7 +1364,10 @@
    "license": "CC BY-SA 4.0",
    "abs": "https://arxiv.org/abs/2610.09818v1",
    "title": "AI-Driven Urge Regulation Assistant (AURA): Designing Preemptive Smart Wearables for Smoking Cessation",
-   "authors": "Antoni Timothy, Lam Fu Yuan Kevin, Hou Junyi, Cheong Wei Soon"
+   "authors": "Antoni Timothy, Lam Fu Yuan Kevin, Hou Junyi, Cheong Wei Soon",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A031",
@@ -1313,7 +1403,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2608.15469v2",
    "title": "eAVID: Asynchronous Verifiable Information Dispersal with Post-Dissemination Pruning",
-   "authors": "Rithwik Kerur, Dahlia Malkhi, Michael K. Reiter"
+   "authors": "Rithwik Kerur, Dahlia Malkhi, Michael K. Reiter",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A032",
@@ -1348,7 +1441,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10544v1",
    "title": "A Modular Event-Driven Software Architecture for Open-Source Industrial IoT Edge Gateways",
-   "authors": "Pei Yu Wong, Thien Tran, Hudyjaya Siswoyo Jo, and Jonathan Kua"
+   "authors": "Pei Yu Wong, Thien Tran, Hudyjaya Siswoyo Jo, and Jonathan Kua",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A033",
@@ -1399,7 +1495,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2609.01552v2",
    "title": "Can LLMs Discover Scientific Laws in Real and Parallel Worlds?",
-   "authors": "Yiming Huang, Ziche Liu, Junxia Cui, Zhuohang Wu, Yiqian Wang, Xinkai Zou, Lingjun Mao, Nan Huang, Naicheng Yu, Kaijie Zhu, Yue Ma, Kun Zhou, Letian Peng, Jingbo Shang"
+   "authors": "Yiming Huang, Ziche Liu, Junxia Cui, Zhuohang Wu, Yiqian Wang, Xinkai Zou, Lingjun Mao, Nan Huang, Naicheng Yu, Kaijie Zhu, Yue Ma, Kun Zhou, Letian Peng, Jingbo Shang",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A034",
@@ -1434,7 +1533,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2606.19894v2",
    "title": "Score Approximation for Diffusion Models on Arbitrary Low-Dimensional Structures",
-   "authors": "Xinhe Mu, Zaijiu Shang, Zhaoqi Zhou, Chuan Zhou, Qi Meng, Guiying Yan, Zhiming Ma"
+   "authors": "Xinhe Mu, Zaijiu Shang, Zhaoqi Zhou, Chuan Zhou, Qi Meng, Guiying Yan, Zhiming Ma",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A035",
@@ -1463,7 +1565,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02971v1",
    "title": "Tracking Human Daily Cognitive Activity from EEG and Biometric Data",
-   "authors": "Alina Gutoreva, Zhaniya Omar"
+   "authors": "Alina Gutoreva, Zhaniya Omar",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A036",
@@ -1515,7 +1620,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2603.04359v2",
    "title": "Dissecting Quantization Error: A Concentration-Alignment Perspective",
-   "authors": "Marco Federici, Boris van Breugel, Paul Whatmough, Markus Nagel"
+   "authors": "Marco Federici, Boris van Breugel, Paul Whatmough, Markus Nagel",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A037",
@@ -1553,7 +1661,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.08864v1",
    "title": "Adversarial RL for Port-Scan Evasion: Attacker Feature Visibility in Edge-Deployed IDS",
-   "authors": "Logan Andrew North, Priya Sanjay Kaluskar, Shasi Kumar Ramachandran Prabhu, Peilong Li, Suman Saha"
+   "authors": "Logan Andrew North, Priya Sanjay Kaluskar, Shasi Kumar Ramachandran Prabhu, Peilong Li, Suman Saha",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A038",
@@ -1592,7 +1703,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.06039v1",
    "title": "MercerFlow: Flow Matching in a Kernel-Induced Latent Space for Probabilistic Forecasting",
-   "authors": "Ilya Kuleshov, Egor Serov, Alexey Zaytsev"
+   "authors": "Ilya Kuleshov, Egor Serov, Alexey Zaytsev",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A039",
@@ -1633,7 +1747,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.07306v1",
    "title": "Kurate: Scalable Scientific Quality Analysis",
-   "authors": "Matthew J. Vowels, Jamie Cummins"
+   "authors": "Matthew J. Vowels, Jamie Cummins",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A040",
@@ -1675,7 +1792,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.11444v1",
    "title": "Learning to Retrieve: Internalizing Memory Retrieval for Video World Models",
-   "authors": "JiaKui Hu and Tailai Chen and Yuqi Pan and Xuerui Qiu and Jialun Liu and Xiao Cao and Zhenxin Zhu and Guang Chen and Hangjun Ye and Bing Wang and Yanye Lu"
+   "authors": "JiaKui Hu and Tailai Chen and Yuqi Pan and Xuerui Qiu and Jialun Liu and Xiao Cao and Zhenxin Zhu and Guang Chen and Hangjun Ye and Bing Wang and Yanye Lu",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A041",
@@ -1735,7 +1855,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2601.19548v1",
    "title": "From Scattered to Structured: A Vision for Automating Architectural Knowledge Management",
-   "authors": "Jan Keim, Angelika Kaplan"
+   "authors": "Jan Keim, Angelika Kaplan",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A042",
@@ -1795,7 +1918,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.12207v1",
    "title": "SciTBERT: A family of chronologically consistent language models for scientific and technological language processing",
-   "authors": "Thomas Gebhart and Russell J. Funk"
+   "authors": "Thomas Gebhart and Russell J. Funk",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A043",
@@ -1855,7 +1981,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02468v1",
    "title": "Windfoil: Closed-Form Coverage for Real-Time and Differentiable Vector Graphics",
-   "authors": "Matt DesLauriers"
+   "authors": "Matt DesLauriers",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A044",
@@ -1912,7 +2041,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2412.13074v2",
    "title": "Predicting Change, Not States: An Alternate Framework for Neural PDE Surrogates",
-   "authors": "Anthony Zhou and Amir Barati Farimani"
+   "authors": "Anthony Zhou and Amir Barati Farimani",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A045",
@@ -1945,7 +2077,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2608.29213v2",
    "title": "One-loop renormalization group flow of the translation-invariant noncommutative Yukawa theory",
-   "authors": "Karim Bouchachia and Smain Kouadik"
+   "authors": "Karim Bouchachia and Smain Kouadik",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A046",
@@ -1999,7 +2134,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.07439v1",
    "title": "Quantum Algorithms for Finding Vacua in the ADK Landscape",
-   "authors": "Shirabe Endo, Yuta Hamada"
+   "authors": "Shirabe Endo, Yuta Hamada",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A047",
@@ -2025,7 +2163,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.07353v1",
    "title": "The QCD phase diagram and critical end point at finite magnetic field from holography with neural networks",
-   "authors": "Shaojie Liu, Yehong Zhang, Hui Liu, Xuanmin Cao"
+   "authors": "Shaojie Liu, Yehong Zhang, Hui Liu, Xuanmin Cao",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A048",
@@ -2071,7 +2212,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10745v1",
    "title": "Polynomial and Eigenspace Factorisations for the One-loop Dilatation Operator at Finite $N$",
-   "authors": "Adrian Padellaro, Sanjaye Ramgoolam, Ryo Suzuki"
+   "authors": "Adrian Padellaro, Sanjaye Ramgoolam, Ryo Suzuki",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A049",
@@ -2130,7 +2274,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2506.12431v2",
    "title": "Compton amplitude and Contact term(s) in the Spinor Helicity formalism",
-   "authors": "Aakash Kumar, Arnab Rudra, Rahul Shaw"
+   "authors": "Aakash Kumar, Arnab Rudra, Rahul Shaw",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A050",
@@ -2176,7 +2323,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2102.03205v3",
    "title": "Swampland geometry and the gauge couplings",
-   "authors": "Sergio Cecotti"
+   "authors": "Sergio Cecotti",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A051",
@@ -2206,7 +2356,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2609.26831v2",
    "title": "Ordered exponentials and the effective currents of high energy gravity",
-   "authors": "Sergey Bondarenko"
+   "authors": "Sergey Bondarenko",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A052",
@@ -2243,7 +2396,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2512.20754v2",
    "title": "Horizons and Soft Quantum Information",
-   "authors": "Daine L. Danielson and Gautam Satishchandran"
+   "authors": "Daine L. Danielson and Gautam Satishchandran",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A053",
@@ -2292,7 +2448,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2601.14496v2",
    "title": "Magnetic field induced phenomena in Kitaev spin liquids",
-   "authors": "Shi Feng, Nandini Trivedi"
+   "authors": "Shi Feng, Nandini Trivedi",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A054",
@@ -2338,7 +2497,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2602.12141v4",
    "title": "Huge Symmetric Elastoresistance in the Kondo Lattice YbRh$_2$Si$_2$",
-   "authors": "Soumendra Nath Panja, Jacques G. Pontanel, Julian Kaiser, Anton Jesche, and Philipp Gegenwart"
+   "authors": "Soumendra Nath Panja, Jacques G. Pontanel, Julian Kaiser, Anton Jesche, and Philipp Gegenwart",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A055",
@@ -2366,7 +2528,10 @@
    "license": "CC0 1.0",
    "abs": "https://arxiv.org/abs/2610.06172v1",
    "title": "Translational and rotational irreversibility in cyclically sheared colloidal suspensions",
-   "authors": "Austin H. Walker, Jeffrey S. Urbach, Daniel L. Blair"
+   "authors": "Austin H. Walker, Jeffrey S. Urbach, Daniel L. Blair",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A056",
@@ -2396,7 +2561,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2602.21455v2",
    "title": "Designing heterostructures to control oxygen stoichiometry in helimagnetic perovskite strontium ferrite",
-   "authors": "Jennifer Fowlie, Bernat Mundet, Danilo Puggioni, Lopa Bhatt, Eric R. Hoglund, Woo Jin Kim, Jiarui Li, Sang Jun Lee, Wenchi Liu, Antoine Devincenti, James M. Rondinelli, David A. Muller, and Harold Y. Hwang"
+   "authors": "Jennifer Fowlie, Bernat Mundet, Danilo Puggioni, Lopa Bhatt, Eric R. Hoglund, Woo Jin Kim, Jiarui Li, Sang Jun Lee, Wenchi Liu, Antoine Devincenti, James M. Rondinelli, David A. Muller, and Harold Y. Hwang",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A057",
@@ -2440,7 +2608,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10171v1",
    "title": "Vortex screening and the fate of the BKT transition with long-range couplings",
-   "authors": "Guido Giachetti"
+   "authors": "Guido Giachetti",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A058",
@@ -2466,7 +2637,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2603.11539v4",
    "title": "Why ice is so slippery",
-   "authors": "Sigbj{\\o}rn L{\\o}land Bore, B.N.J. Persson, and Henrik Andersen Sveinsson"
+   "authors": "Sigbj{\\o}rn L{\\o}land Bore, B.N.J. Persson, and Henrik Andersen Sveinsson",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A059",
@@ -2503,7 +2677,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.05881v1",
    "title": "Giant Conductance Enhancement in Graphene Nanoscrolls via Interlayer-Coupled States",
-   "authors": "Jia-Cheng Li, Ying-Je Lee, Yu An Cheng, Yu-Hsiang Fu, Xuan-Fu Huang, Yu-Jie Zhong, Ion Cosma Fulga, Carmine Ortix, Ching-Hao Chang"
+   "authors": "Jia-Cheng Li, Ying-Je Lee, Yu An Cheng, Yu-Hsiang Fu, Xuan-Fu Huang, Yu-Jie Zhong, Ion Cosma Fulga, Carmine Ortix, Ching-Hao Chang",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A060",
@@ -2549,7 +2726,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.11903v1",
    "title": "Fluid deformable surfaces with variable thickness - a Surface Shallow-Water-Helfrich model",
-   "authors": "Jan Magnus Sischka, Axel Voigt"
+   "authors": "Jan Magnus Sischka, Axel Voigt",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A061",
@@ -2590,7 +2770,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10779v1",
    "title": "Debiasing Local Cluster Infall Reveals $\\boldsymbol{H_0}$: Application to the Virgo Cluster",
-   "authors": "Bastien Carreres, David Benisty, Jenny Wagner, Avery Erlenbach, Dan Scolnic, Adam Riess"
+   "authors": "Bastien Carreres, David Benisty, Jenny Wagner, Avery Erlenbach, Dan Scolnic, Adam Riess",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A062",
@@ -2634,7 +2817,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.05435v1",
    "title": "Kinetic-theory derivation and Bayesian analysis of the finite-temperature shifted CMB power spectrum",
-   "authors": "I. Y. Park"
+   "authors": "I. Y. Park",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A063",
@@ -2668,7 +2854,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.12043v1",
    "title": "Volume Dependence of Helicity-based Eruption Diagnostics in Recurrent Coronal Jets",
-   "authors": "Chang Zhou, Jinhan Guo, Yang Guo, Jiajia Liu, Zekun Lu, Yuhang Gao"
+   "authors": "Chang Zhou, Jinhan Guo, Yang Guo, Jiajia Liu, Zekun Lu, Yuhang Gao",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A064",
@@ -2719,7 +2908,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.03431v1",
    "title": "The origin of dispersion in the wind mass-loss rate--luminosity relation of massive O stars",
-   "authors": "Jiri Krticka and Iva Krtickova"
+   "authors": "Jiri Krticka and Iva Krtickova",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A065",
@@ -2764,7 +2956,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.05226v1",
    "title": "Large offsets of double-neutron-star mergers: degeneracies and implications for host associations",
-   "authors": "Xiao-Tian Xu, Bin-Bin Zhang, Wenjie Wu, and Suoning Wang"
+   "authors": "Xiao-Tian Xu, Bin-Bin Zhang, Wenjie Wu, and Suoning Wang",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A066",
@@ -2802,7 +2997,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.11127v1",
    "title": "Improved analysis of time delays between radio wavelengths and X-ray of Sgr A* flares in the shock oscillation model",
-   "authors": "Ramiz Aktar, Toru Okuda and Chandra B. Singh"
+   "authors": "Ramiz Aktar, Toru Okuda and Chandra B. Singh",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A067",
@@ -2852,7 +3050,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2607.13913v2",
    "title": "Long-Baseline VLF Observations of Solar Flares from Antarctica",
-   "authors": "Kamen Kozarev, Peter Petkov, Ivaylo Nachev, Veselka Radeva, Momchil Dechev, Galin Borisov, Anton Atanasov"
+   "authors": "Kamen Kozarev, Peter Petkov, Ivaylo Nachev, Veselka Radeva, Momchil Dechev, Galin Borisov, Anton Atanasov",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A068",
@@ -2891,7 +3092,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.08666v1",
    "title": "Nancy Grace Roman Space Telescope Wide Field Instrument: Grism Saturation Response to Bright Sources during Thermal-Vacuum Testing",
-   "authors": "Lipika Chatur, Dana R. Louie, Joshua E. Schlieder, Robert F. Wilson, Evan Bray, and Scott Rohrbach"
+   "authors": "Lipika Chatur, Dana R. Louie, Joshua E. Schlieder, Robert F. Wilson, Evan Bray, and Scott Rohrbach",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A069",
@@ -2932,7 +3136,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.03161v1",
    "title": "Landscape-Dependent Performance of Photonic Quantum Solvers in QUBO Feature Selection for Financial Risk Detection",
-   "authors": "Nirvik Sahoo and Paul Robert Griffin"
+   "authors": "Nirvik Sahoo and Paul Robert Griffin",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A070",
@@ -2962,7 +3169,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2606.19180v3",
    "title": "Clifford and Haar scramblers yield equal mean fidelity but unequal fluctuations in black hole-inspired teleportation",
-   "authors": "Sudhanva Joshi and Sunil Kumar Mishra"
+   "authors": "Sudhanva Joshi and Sunil Kumar Mishra",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A071",
@@ -3000,7 +3210,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2405.19252v2",
    "title": "Quantum nonclassicality from causal data fusion",
-   "authors": "Pedro Lauand, Bereket Ngussie Bekele, Elie Wolfe"
+   "authors": "Pedro Lauand, Bereket Ngussie Bekele, Elie Wolfe",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A072",
@@ -3045,7 +3258,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.03279v1",
    "title": "Pricing of graph-based quantum portfolios from first principles",
-   "authors": "Daniel J. Spencer, Bin Cheng, Dinh-Long Vu, Kishor Bharti, Alexey V. Gorshkov, Patrick Rebentrost"
+   "authors": "Daniel J. Spencer, Bin Cheng, Dinh-Long Vu, Kishor Bharti, Alexey V. Gorshkov, Patrick Rebentrost",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A073",
@@ -3085,7 +3301,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2602.02698v1",
    "title": "Compiling Quantum Regular Language States",
-   "authors": "Armando Bellante, Reinis Irmejs, Marta Florido-Llin\\`as, Mar\\&#39;ia Cea Fern\\&#39;andez, Marianna Crupi, Matthew Kiser, J. Ignacio Cirac"
+   "authors": "Armando Bellante, Reinis Irmejs, Marta Florido-Llin\\`as, Mar\\&#39;ia Cea Fern\\&#39;andez, Marianna Crupi, Matthew Kiser, J. Ignacio Cirac",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A074",
@@ -3119,7 +3338,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.04648v1",
    "title": "Bounding Two-Way Average Communication Cost of Simulating Quantum Correlations",
-   "authors": "Kai-Siang Chen, Gelo Noel M. Tabia, Bo-An Tsai, Swati Kumari, and Yeong-Cherng Liang"
+   "authors": "Kai-Siang Chen, Gelo Noel M. Tabia, Bo-An Tsai, Swati Kumari, and Yeong-Cherng Liang",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A075",
@@ -3170,7 +3392,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2509.03375v1",
    "title": "Effective Hamiltonian for an off-resonantly driven qubit-cavity system",
-   "authors": "Martin Jirlow, Kunal Helambe, Axel M. Eriksson, Simone Gasparinetti, Tahereh Abad"
+   "authors": "Martin Jirlow, Kunal Helambe, Axel M. Eriksson, Simone Gasparinetti, Tahereh Abad",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A076",
@@ -3205,7 +3430,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.11225v1",
    "title": "High-Rate Concatenated Quantum Error-Correcting Codes for Qudits",
-   "authors": "Takanori Nishi, Hayato Goto"
+   "authors": "Takanori Nishi, Hayato Goto",
+   "oai": {
+    "datestamp": "2026-12-17"
+   }
   },
   {
    "id": "A077",
@@ -3242,7 +3470,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2209.13918v4",
    "title": "Inference in generalized linear models with robustness to misspecified variances",
-   "authors": "Riccardo De Santis, Jelle J. Goeman, Jesse Hemerik, Samuel Davenport and Livio Finos"
+   "authors": "Riccardo De Santis, Jelle J. Goeman, Jesse Hemerik, Samuel Davenport and Livio Finos",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A078",
@@ -3283,7 +3514,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2605.23537v2",
    "title": "Concomitant DAG Learning: On the Roles of Noise Adaptivity, Sparsity, and Non-negativity",
-   "authors": "Gonzalo Mateos, Samuel Rey, Hamed Ajorlou, Mariano Tepper"
+   "authors": "Gonzalo Mateos, Samuel Rey, Hamed Ajorlou, Mariano Tepper",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A079",
@@ -3333,7 +3567,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2601.04913v3",
    "title": "Bayesian Additive Regression Tree Copula Processes for Scalable Distributional Prediction",
-   "authors": "Jan Martin Wenkel, Michael Stanley Smith and Nadja Klein"
+   "authors": "Jan Martin Wenkel, Michael Stanley Smith and Nadja Klein",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A080",
@@ -3371,7 +3608,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.08317v1",
    "title": "Bayesian heterogeneous copula mixtures with nonparametric margins: consistency, identifiability and tail asymmetry in physical fitness data",
-   "authors": "Yujian Liu"
+   "authors": "Yujian Liu",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A081",
@@ -3416,7 +3656,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2510.23500v3",
    "title": "Beyond the Trade-off Curve: Multivariate and Advanced Risk-Utility Maps for Evaluating Anonymized and Synthetic Data",
-   "authors": "Oscar Thees, Roman M\\&#34;uller, Matthias Templ"
+   "authors": "Oscar Thees, Roman M\\&#34;uller, Matthias Templ",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A082",
@@ -3462,7 +3705,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.12074v1",
    "title": "Re-randomization-probability weighting for population-adjusted comparisons of maintenance outcomes across trial designs",
-   "authors": "Kim Rand"
+   "authors": "Kim Rand",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A083",
@@ -3493,7 +3739,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.07268v1",
    "title": "lifelines-hc: Higher Criticism testing for sparse non-proportional hazard departures in Python",
-   "authors": "Alon Kipnis, Ben Galili, Zohar Yakhini"
+   "authors": "Alon Kipnis, Ben Galili, Zohar Yakhini",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A084",
@@ -3526,7 +3775,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10870v1",
    "title": "Transformed Samplers with Variance Reduction",
-   "authors": "Siran Liu, Michalis Tisias and Petros Dellaportas"
+   "authors": "Siran Liu, Michalis Tisias and Petros Dellaportas",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A085",
@@ -3566,7 +3818,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.04697v1",
    "title": "Efficiency and robustness partition the solution space for memory in recurrent networks",
-   "authors": "William Qian and Cengiz Pehlevan"
+   "authors": "William Qian and Cengiz Pehlevan",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A086",
@@ -3615,7 +3870,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02231v2",
    "title": "A coupled geometric surface and surface reaction-diffusion framework for modelling nuclear mechanics during confined cell migration",
-   "authors": "Francesca Ballatore, Silvia Comunian, Anotida Madzvamuse, Slimane Ait-Si-Ali and Rachele Allena"
+   "authors": "Francesca Ballatore, Silvia Comunian, Anotida Madzvamuse, Slimane Ait-Si-Ali and Rachele Allena",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A087",
@@ -3669,7 +3927,10 @@
    "license": "CC BY-SA 4.0",
    "abs": "https://arxiv.org/abs/2606.14737v2",
    "title": "Learning Topological Representations of Protein Structure and Dynamics",
-   "authors": "Dominik Geng, Florian Graf, Martin Uray, Roland Kwitt"
+   "authors": "Dominik Geng, Florian Graf, Martin Uray, Roland Kwitt",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A088",
@@ -3718,7 +3979,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02221v1",
    "title": "Causal discovery identifies pathways linking physical activity to dementia risk in the UK BioBank",
-   "authors": "Wasif Khan, Panayiotis V. Benos, Joshua K. Wong, Ruogu Fang"
+   "authors": "Wasif Khan, Panayiotis V. Benos, Joshua K. Wong, Ruogu Fang",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A089",
@@ -3755,7 +4019,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2605.21324v2",
    "title": "Stimulus symmetries can confound representational similarity analyses",
-   "authors": "Farhad Pashakhanloo, Jacob A. Zavatone-Veth"
+   "authors": "Farhad Pashakhanloo, Jacob A. Zavatone-Veth",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A090",
@@ -3800,7 +4067,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.10825v1",
    "title": "The Hill numbers synthesize and generalize measures of trait polygenicity",
-   "authors": "Maike L. Morrison"
+   "authors": "Maike L. Morrison",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A091",
@@ -3852,7 +4122,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2512.08509v2",
    "title": "LoS+NLoS Holographic MIMO: Analysis and Application of Wavenumber-Division Multiplexing",
-   "authors": "Ashutosh Prajapati, Prathapasinghe Dharmawansa, Marco Di Renzo, and Italo Atzeni"
+   "authors": "Ashutosh Prajapati, Prathapasinghe Dharmawansa, Marco Di Renzo, and Italo Atzeni",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A092",
@@ -3895,7 +4168,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.08764v1",
    "title": "Rapid Fredholm stabilization of the Kuramoto--Sivashinsky equation with unrestricted, spatially-varying anti-diffusion",
-   "authors": "Luke Bhan and Miroslav Krstic and Yuanyuan Shi"
+   "authors": "Luke Bhan and Miroslav Krstic and Yuanyuan Shi",
+   "oai": {
+    "datestamp": "2026-10-07"
+   }
   },
   {
    "id": "A093",
@@ -3947,7 +4223,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.09010v1",
    "title": "Hierarchical RIS Association for FR3 Space-Air-Ground Integrated Networks",
-   "authors": "Muddasir Rahim, Irfan Azam, and Soumaya Cherkaoui"
+   "authors": "Muddasir Rahim, Irfan Azam, and Soumaya Cherkaoui",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A094",
@@ -3975,7 +4254,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.08730v2",
    "title": "Sliding-scale Insulin Does Not Control Steroid-induced Hyperglycemia in a Non-diabetic Patient, No Matter How You Tune It",
-   "authors": "Nir Regev, Guy Regev"
+   "authors": "Nir Regev, Guy Regev",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A095",
@@ -4030,7 +4312,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.02947v1",
    "title": "FARM: Fundamental Agentic Reward Model For Multi-task Wireless Network Optimization",
-   "authors": "Feiran You, Changxu Ni, Haozhe Ma, Jun Li, Hongyang Du"
+   "authors": "Feiran You, Changxu Ni, Haozhe Ma, Jun Li, Hongyang Du",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "A096",
@@ -4073,7 +4358,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2403.09067v2",
    "title": "Confidence-Aware Safe and Stable Control of Control-Affine Systems",
-   "authors": "Shiqing Wei, Prashanth Krishnamurthy, and Farshad Khorrami"
+   "authors": "Shiqing Wei, Prashanth Krishnamurthy, and Farshad Khorrami",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A097",
@@ -4109,7 +4397,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2609.31752v3",
    "title": "The Price of a Familiar Perspective",
-   "authors": "Georgy Lukyanov and Ilya Pototskiy"
+   "authors": "Georgy Lukyanov and Ilya Pototskiy",
+   "oai": {
+    "datestamp": "2026-10-08"
+   }
   },
   {
    "id": "A098",
@@ -4164,7 +4455,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.11898v1",
    "title": "Inference in Panel SVARs with Two-Way Dependence",
-   "authors": "Lennart Empting, Saskia \\&#34;Ozt\\&#34;urk, Simone Maxand, Konstantin Wagner"
+   "authors": "Lennart Empting, Saskia \\&#34;Ozt\\&#34;urk, Simone Maxand, Konstantin Wagner",
+   "oai": {
+    "datestamp": "2026-10-09"
+   }
   },
   {
    "id": "A099",
@@ -4196,7 +4490,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.06007v1",
    "title": "Seventy Years of Identifying the Phillips Curve and the Policy Rule",
-   "authors": "Eric Vansteenberghe"
+   "authors": "Eric Vansteenberghe",
+   "oai": {
+    "datestamp": "2026-10-06"
+   }
   },
   {
    "id": "A100",
@@ -4226,7 +4523,10 @@
    "license": "CC BY 4.0",
    "abs": "https://arxiv.org/abs/2610.03157v1",
    "title": "Uniqueness of Recursive Utility with Unbounded Consumption and Non-Expected Utility",
-   "authors": "Luigi Montrucchio and Lorenzo Stanca"
+   "authors": "Luigi Montrucchio and Lorenzo Stanca",
+   "oai": {
+    "datestamp": "2026-10-05"
+   }
   },
   {
    "id": "B001",
@@ -4444,7 +4744,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2012.02062v1"
+   "abs": "https://arxiv.org/abs/2012.02062v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A102",
@@ -4475,7 +4778,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2411.19056v1"
+   "abs": "https://arxiv.org/abs/2411.19056v1",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A103",
@@ -4517,7 +4823,10 @@
     "tikz"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2506.00702v1"
+   "abs": "https://arxiv.org/abs/2506.00702v1",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A104",
@@ -4553,7 +4862,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04115v1"
+   "abs": "https://arxiv.org/abs/2409.04115v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A105",
@@ -4589,7 +4901,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2412.19730v3"
+   "abs": "https://arxiv.org/abs/2412.19730v3",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A106",
@@ -4641,7 +4956,10 @@
     "xy"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2306.00154v2"
+   "abs": "https://arxiv.org/abs/2306.00154v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A107",
@@ -4683,7 +5001,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2010.02400v3"
+   "abs": "https://arxiv.org/abs/2010.02400v3",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A108",
@@ -4713,7 +5034,10 @@
     "threeparttable"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2602.23467v1"
+   "abs": "https://arxiv.org/abs/2602.23467v1",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A109",
@@ -4771,7 +5095,10 @@
     "xstring"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2306.05305v4"
+   "abs": "https://arxiv.org/abs/2306.05305v4",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A110",
@@ -4802,7 +5129,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.03348v1"
+   "abs": "https://arxiv.org/abs/2502.03348v1",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A111",
@@ -4833,7 +5163,10 @@
     "ytableau"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2207.12969v4"
+   "abs": "https://arxiv.org/abs/2207.12969v4",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A112",
@@ -4866,7 +5199,10 @@
     "xy"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2212.14059v4"
+   "abs": "https://arxiv.org/abs/2212.14059v4",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A113",
@@ -4906,7 +5242,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.04580v1"
+   "abs": "https://arxiv.org/abs/2511.04580v1",
+   "oai": {
+    "datestamp": "2025-11-07"
+   }
   },
   {
    "id": "A114",
@@ -4931,7 +5270,10 @@
     "tikz"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2409.04502v1"
+   "abs": "https://arxiv.org/abs/2409.04502v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A115",
@@ -4972,7 +5314,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.06191v3"
+   "abs": "https://arxiv.org/abs/2403.06191v3",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A116",
@@ -5021,7 +5366,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.09540v2"
+   "abs": "https://arxiv.org/abs/2502.09540v2",
+   "oai": {
+    "datestamp": "2026-03-03"
+   }
   },
   {
    "id": "A117",
@@ -5053,7 +5401,10 @@
     "xcolor"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2509.04598v2"
+   "abs": "https://arxiv.org/abs/2509.04598v2",
+   "oai": {
+    "datestamp": "2026-03-06"
+   }
   },
   {
    "id": "A118",
@@ -5090,7 +5441,10 @@
     "tikz-cd"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.02656v2"
+   "abs": "https://arxiv.org/abs/2409.02656v2",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A119",
@@ -5119,7 +5473,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2308.16303v3"
+   "abs": "https://arxiv.org/abs/2308.16303v3",
+   "oai": {
+    "datestamp": "2025-11-06"
+   }
   },
   {
    "id": "A120",
@@ -5165,7 +5522,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.00386v1"
+   "abs": "https://arxiv.org/abs/2603.00386v1",
+   "oai": {
+    "datestamp": "2026-03-03"
+   }
   },
   {
    "id": "A121",
@@ -5192,7 +5552,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2307.06623v2"
+   "abs": "https://arxiv.org/abs/2307.06623v2",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A122",
@@ -5234,7 +5597,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04146v1"
+   "abs": "https://arxiv.org/abs/2409.04146v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A123",
@@ -5283,7 +5649,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.05561v1"
+   "abs": "https://arxiv.org/abs/2409.05561v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A124",
@@ -5317,7 +5686,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2405.20533v2"
+   "abs": "https://arxiv.org/abs/2405.20533v2",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A125",
@@ -5348,7 +5720,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.03345v1"
+   "abs": "https://arxiv.org/abs/2502.03345v1",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A126",
@@ -5384,7 +5759,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00741v1"
+   "abs": "https://arxiv.org/abs/2403.00741v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A127",
@@ -5407,7 +5785,10 @@
     "hyperref"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.18931v2"
+   "abs": "https://arxiv.org/abs/2402.18931v2",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A128",
@@ -5457,7 +5838,10 @@
     "xstring"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2305.07388v2"
+   "abs": "https://arxiv.org/abs/2305.07388v2",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A129",
@@ -5485,7 +5869,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.04497v1"
+   "abs": "https://arxiv.org/abs/2403.04497v1",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A130",
@@ -5516,7 +5903,10 @@
     "mathrsfs"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04144v1"
+   "abs": "https://arxiv.org/abs/2409.04144v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A131",
@@ -5541,7 +5931,10 @@
     "labelfig"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04905v1"
+   "abs": "https://arxiv.org/abs/2409.04905v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A132",
@@ -5578,7 +5971,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07052v1"
+   "abs": "https://arxiv.org/abs/2409.07052v1",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A133",
@@ -5605,7 +6001,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2406.16541v2"
+   "abs": "https://arxiv.org/abs/2406.16541v2",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A134",
@@ -5639,7 +6038,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.12127v2"
+   "abs": "https://arxiv.org/abs/2501.12127v2",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A135",
@@ -5681,7 +6083,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2207.05235v2"
+   "abs": "https://arxiv.org/abs/2207.05235v2",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A136",
@@ -5715,7 +6120,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.03872v1"
+   "abs": "https://arxiv.org/abs/2502.03872v1",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A137",
@@ -5748,7 +6156,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2301.08690v2"
+   "abs": "https://arxiv.org/abs/2301.08690v2",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A138",
@@ -5772,7 +6183,10 @@
     "thm-restate"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2212.05053v3"
+   "abs": "https://arxiv.org/abs/2212.05053v3",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A139",
@@ -5803,7 +6217,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.00007v1"
+   "abs": "https://arxiv.org/abs/2511.00007v1",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A140",
@@ -5839,7 +6256,10 @@
     "tikz"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2511.02702v1"
+   "abs": "https://arxiv.org/abs/2511.02702v1",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A141",
@@ -5879,7 +6299,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.03135v1"
+   "abs": "https://arxiv.org/abs/2511.03135v1",
+   "oai": {
+    "datestamp": "2025-11-06"
+   }
   },
   {
    "id": "A142",
@@ -5911,7 +6334,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2503.12606v4"
+   "abs": "https://arxiv.org/abs/2503.12606v4",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A143",
@@ -5969,7 +6395,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2507.23390v3"
+   "abs": "https://arxiv.org/abs/2507.23390v3",
+   "oai": {
+    "datestamp": "2026-03-03"
+   }
   },
   {
    "id": "A144",
@@ -5994,7 +6423,10 @@
     "tikz-cd"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2411.06987v2"
+   "abs": "https://arxiv.org/abs/2411.06987v2",
+   "oai": {
+    "datestamp": "2026-03-04"
+   }
   },
   {
    "id": "A145",
@@ -6015,7 +6447,10 @@
     "ben"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2410.16468v2"
+   "abs": "https://arxiv.org/abs/2410.16468v2",
+   "oai": {
+    "datestamp": "2026-03-05"
+   }
   },
   {
    "id": "A146",
@@ -6046,7 +6481,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.04666v1"
+   "abs": "https://arxiv.org/abs/2603.04666v1",
+   "oai": {
+    "datestamp": "2026-03-06"
+   }
   },
   {
    "id": "A147",
@@ -6084,7 +6522,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2307.15819v2"
+   "abs": "https://arxiv.org/abs/2307.15819v2",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A148",
@@ -6109,7 +6550,10 @@
     "ulem"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2205.00096v3"
+   "abs": "https://arxiv.org/abs/2205.00096v3",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A149",
@@ -6149,7 +6593,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03109v1"
+   "abs": "https://arxiv.org/abs/2403.03109v1",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A150",
@@ -6177,7 +6624,10 @@
     "txfonts"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03834v1"
+   "abs": "https://arxiv.org/abs/2403.03834v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A151",
@@ -6206,7 +6656,10 @@
     "type1cm"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.04548v1"
+   "abs": "https://arxiv.org/abs/2403.04548v1",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A152",
@@ -6241,7 +6694,10 @@
     "wasysym"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2306.02103v2"
+   "abs": "https://arxiv.org/abs/2306.02103v2",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A153",
@@ -6264,7 +6720,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.15913v2"
+   "abs": "https://arxiv.org/abs/2403.15913v2",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A154",
@@ -6308,7 +6767,10 @@
     "tikz-cd"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2312.14266v2"
+   "abs": "https://arxiv.org/abs/2312.14266v2",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A155",
@@ -6343,7 +6805,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.01799v1"
+   "abs": "https://arxiv.org/abs/2502.01799v1",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A156",
@@ -6377,7 +6842,10 @@
     "newlfont"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2310.17008v2"
+   "abs": "https://arxiv.org/abs/2310.17008v2",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A157",
@@ -6407,7 +6875,10 @@
     "stackrel"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.24516v1"
+   "abs": "https://arxiv.org/abs/2505.24516v1",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A158",
@@ -6429,7 +6900,10 @@
     "mathabx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2411.07757v2"
+   "abs": "https://arxiv.org/abs/2411.07757v2",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A159",
@@ -6461,7 +6935,10 @@
     "mathrsfs"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.03025v1"
+   "abs": "https://arxiv.org/abs/2506.03025v1",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A160",
@@ -6485,7 +6962,10 @@
     "latexsym"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.03677v1"
+   "abs": "https://arxiv.org/abs/2506.03677v1",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A161",
@@ -6529,7 +7009,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2510.27396v1"
+   "abs": "https://arxiv.org/abs/2510.27396v1",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A162",
@@ -6577,7 +7060,10 @@
     "xcolor"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2511.01796v1"
+   "abs": "https://arxiv.org/abs/2511.01796v1",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A163",
@@ -6612,7 +7098,10 @@
     "todonotes"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.07952v3"
+   "abs": "https://arxiv.org/abs/2506.07952v3",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A164",
@@ -6645,7 +7134,10 @@
     "xcolor"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2408.11543v2"
+   "abs": "https://arxiv.org/abs/2408.11543v2",
+   "oai": {
+    "datestamp": "2025-11-06"
+   }
   },
   {
    "id": "A165",
@@ -6685,7 +7177,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2510.24678v2"
+   "abs": "https://arxiv.org/abs/2510.24678v2",
+   "oai": {
+    "datestamp": "2025-11-07"
+   }
   },
   {
    "id": "A166",
@@ -6728,7 +7223,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2602.23801v1"
+   "abs": "https://arxiv.org/abs/2602.23801v1",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A167",
@@ -6764,7 +7262,10 @@
     "xpatch"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2509.05810v4"
+   "abs": "https://arxiv.org/abs/2509.05810v4",
+   "oai": {
+    "datestamp": "2026-03-04"
+   }
   },
   {
    "id": "A168",
@@ -6795,7 +7296,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.03766v1"
+   "abs": "https://arxiv.org/abs/2603.03766v1",
+   "oai": {
+    "datestamp": "2026-03-05"
+   }
   },
   {
    "id": "A169",
@@ -6831,7 +7335,10 @@
     "tcolorbox"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00320v1"
+   "abs": "https://arxiv.org/abs/2403.00320v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A170",
@@ -6866,7 +7373,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.01379v1"
+   "abs": "https://arxiv.org/abs/2403.01379v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A171",
@@ -6892,7 +7402,10 @@
     "lineno"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02904v1"
+   "abs": "https://arxiv.org/abs/2403.02904v1",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A172",
@@ -6938,7 +7451,10 @@
     "todonotes"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03665v1"
+   "abs": "https://arxiv.org/abs/2403.03665v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A173",
@@ -6967,7 +7483,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2305.02714v2"
+   "abs": "https://arxiv.org/abs/2305.02714v2",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A174",
@@ -6991,7 +7510,10 @@
     "tikzscale"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.03871v1"
+   "abs": "https://arxiv.org/abs/2409.03871v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A175",
@@ -7010,7 +7532,10 @@
     "latexsym"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2407.12253v4"
+   "abs": "https://arxiv.org/abs/2407.12253v4",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A176",
@@ -7033,7 +7558,10 @@
     "graphicx"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2407.11362v4"
+   "abs": "https://arxiv.org/abs/2407.11362v4",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A177",
@@ -7063,7 +7591,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07303v1"
+   "abs": "https://arxiv.org/abs/2409.07303v1",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A178",
@@ -7084,7 +7615,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07728v1"
+   "abs": "https://arxiv.org/abs/2409.07728v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A179",
@@ -7111,7 +7645,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.00539v1"
+   "abs": "https://arxiv.org/abs/2502.00539v1",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A180",
@@ -7134,7 +7671,10 @@
     "qstyle"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.01974v1"
+   "abs": "https://arxiv.org/abs/2502.01974v1",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A181",
@@ -7179,7 +7719,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2408.09337v2"
+   "abs": "https://arxiv.org/abs/2408.09337v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A182",
@@ -7204,7 +7747,10 @@
     "epsfig"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.03980v1"
+   "abs": "https://arxiv.org/abs/2502.03980v1",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A183",
@@ -7230,7 +7776,10 @@
     "xfrac"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.01070v1"
+   "abs": "https://arxiv.org/abs/2506.01070v1",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A184",
@@ -7263,7 +7812,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.02238v1"
+   "abs": "https://arxiv.org/abs/2506.02238v1",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A185",
@@ -7289,7 +7841,10 @@
     "theorem"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2303.03762v4"
+   "abs": "https://arxiv.org/abs/2303.03762v4",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A186",
@@ -7330,7 +7885,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.08387v2"
+   "abs": "https://arxiv.org/abs/2505.08387v2",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A187",
@@ -7364,7 +7922,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2412.11552v1"
+   "abs": "https://arxiv.org/abs/2412.11552v1",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A188",
@@ -7420,7 +7981,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.00997v1"
+   "abs": "https://arxiv.org/abs/2506.00997v1",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A189",
@@ -7454,7 +8018,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.01613v2"
+   "abs": "https://arxiv.org/abs/2402.01613v2",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A190",
@@ -7494,7 +8061,10 @@
     "xurl"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.01008v1"
+   "abs": "https://arxiv.org/abs/2403.01008v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A191",
@@ -7545,7 +8115,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2411.01341v2"
+   "abs": "https://arxiv.org/abs/2411.01341v2",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A192",
@@ -7599,7 +8172,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06422v1"
+   "abs": "https://arxiv.org/abs/2409.06422v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A193",
@@ -7655,7 +8231,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.03856v1"
+   "abs": "https://arxiv.org/abs/2409.03856v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A194",
@@ -7713,7 +8292,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2312.15223v2"
+   "abs": "https://arxiv.org/abs/2312.15223v2",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A195",
@@ -7761,7 +8343,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07715v1"
+   "abs": "https://arxiv.org/abs/2409.07715v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A196",
@@ -7823,7 +8408,10 @@
     "xpatch"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.01884v1"
+   "abs": "https://arxiv.org/abs/2506.01884v1",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A197",
@@ -7869,7 +8457,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2510.05069v3"
+   "abs": "https://arxiv.org/abs/2510.05069v3",
+   "oai": {
+    "datestamp": "2026-03-03"
+   }
   },
   {
    "id": "A198",
@@ -7912,7 +8503,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.03141v1"
+   "abs": "https://arxiv.org/abs/2603.03141v1",
+   "oai": {
+    "datestamp": "2026-03-04"
+   }
   },
   {
    "id": "A199",
@@ -7970,7 +8564,10 @@
     "xspace"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2304.05364v2"
+   "abs": "https://arxiv.org/abs/2304.05364v2",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A200",
@@ -8009,7 +8606,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2408.01605v2"
+   "abs": "https://arxiv.org/abs/2408.01605v2",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A201",
@@ -8047,7 +8647,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2509.19084v2"
+   "abs": "https://arxiv.org/abs/2509.19084v2",
+   "oai": {
+    "datestamp": "2026-03-05"
+   }
   },
   {
    "id": "A202",
@@ -8083,7 +8686,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2301.10812v2"
+   "abs": "https://arxiv.org/abs/2301.10812v2",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A203",
@@ -8124,7 +8730,10 @@
     "zi4"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06620v1"
+   "abs": "https://arxiv.org/abs/2409.06620v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A204",
@@ -8155,7 +8764,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2208.12616v4"
+   "abs": "https://arxiv.org/abs/2208.12616v4",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A205",
@@ -8191,7 +8803,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2412.01791v2"
+   "abs": "https://arxiv.org/abs/2412.01791v2",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A206",
@@ -8230,7 +8845,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.03769v1"
+   "abs": "https://arxiv.org/abs/2409.03769v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A207",
@@ -8262,7 +8880,10 @@
     "zi4"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2409.07950v1"
+   "abs": "https://arxiv.org/abs/2409.07950v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A208",
@@ -8308,7 +8929,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00011v1"
+   "abs": "https://arxiv.org/abs/2403.00011v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A209",
@@ -8349,7 +8973,10 @@
     "url"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2403.01754v1"
+   "abs": "https://arxiv.org/abs/2403.01754v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A210",
@@ -8375,7 +9002,10 @@
     "subcaption"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02367v1"
+   "abs": "https://arxiv.org/abs/2403.02367v1",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A211",
@@ -8403,7 +9033,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2311.07619v2"
+   "abs": "https://arxiv.org/abs/2311.07619v2",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A212",
@@ -8428,7 +9061,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06507v1"
+   "abs": "https://arxiv.org/abs/2409.06507v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A213",
@@ -8472,7 +9108,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2407.03340v2"
+   "abs": "https://arxiv.org/abs/2407.03340v2",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A214",
@@ -8505,7 +9144,10 @@
     "titling"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2502.01270v1"
+   "abs": "https://arxiv.org/abs/2502.01270v1",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A215",
@@ -8538,7 +9180,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2310.15318v4"
+   "abs": "https://arxiv.org/abs/2310.15318v4",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A216",
@@ -8573,7 +9218,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.03614v1"
+   "abs": "https://arxiv.org/abs/2502.03614v1",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A217",
@@ -8608,7 +9256,10 @@
     "todonotes"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.22861v2"
+   "abs": "https://arxiv.org/abs/2505.22861v2",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A218",
@@ -8639,7 +9290,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.24200v2"
+   "abs": "https://arxiv.org/abs/2505.24200v2",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A219",
@@ -8688,7 +9342,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.17226v2"
+   "abs": "https://arxiv.org/abs/2505.17226v2",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A220",
@@ -8720,7 +9377,10 @@
     "xurl"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2503.08053v2"
+   "abs": "https://arxiv.org/abs/2503.08053v2",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A221",
@@ -8773,7 +9433,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.00408v1"
+   "abs": "https://arxiv.org/abs/2511.00408v1",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A222",
@@ -8800,7 +9463,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2509.06754v3"
+   "abs": "https://arxiv.org/abs/2509.06754v3",
+   "oai": {
+    "datestamp": "2025-11-06"
+   }
   },
   {
    "id": "A223",
@@ -8832,7 +9498,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2504.15360v1"
+   "abs": "https://arxiv.org/abs/2504.15360v1",
+   "oai": {
+    "datestamp": "2025-11-07"
+   }
   },
   {
    "id": "A224",
@@ -8873,7 +9542,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2602.23663v1"
+   "abs": "https://arxiv.org/abs/2602.23663v1",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A225",
@@ -8913,7 +9585,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2509.25565v2"
+   "abs": "https://arxiv.org/abs/2509.25565v2",
+   "oai": {
+    "datestamp": "2026-03-05"
+   }
   },
   {
    "id": "A226",
@@ -8935,7 +9610,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.04754v1"
+   "abs": "https://arxiv.org/abs/2603.04754v1",
+   "oai": {
+    "datestamp": "2026-03-06"
+   }
   },
   {
    "id": "A227",
@@ -8971,7 +9649,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00334v1"
+   "abs": "https://arxiv.org/abs/2403.00334v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A228",
@@ -8996,7 +9677,10 @@
     "todonotes"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.01025v1"
+   "abs": "https://arxiv.org/abs/2403.01025v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A229",
@@ -9026,7 +9710,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02765v1"
+   "abs": "https://arxiv.org/abs/2403.02765v1",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A230",
@@ -9051,7 +9738,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03890v1"
+   "abs": "https://arxiv.org/abs/2403.03890v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A231",
@@ -9070,7 +9760,10 @@
     "graphicx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.03770v1"
+   "abs": "https://arxiv.org/abs/2409.03770v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A232",
@@ -9099,7 +9792,10 @@
     "wrapfig"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06178v1"
+   "abs": "https://arxiv.org/abs/2409.06178v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A233",
@@ -9134,7 +9830,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07155v1"
+   "abs": "https://arxiv.org/abs/2409.07155v1",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A234",
@@ -9156,7 +9855,10 @@
     "longtable"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2401.09090v2"
+   "abs": "https://arxiv.org/abs/2401.09090v2",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A235",
@@ -9200,7 +9902,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.19063v1"
+   "abs": "https://arxiv.org/abs/2501.19063v1",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A236",
@@ -9258,7 +9963,10 @@
     "xspace"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2502.02407v1"
+   "abs": "https://arxiv.org/abs/2502.02407v1",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A237",
@@ -9292,7 +10000,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2410.03021v2"
+   "abs": "https://arxiv.org/abs/2410.03021v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A238",
@@ -9333,7 +10044,10 @@
     "xcolor"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2408.09429v3"
+   "abs": "https://arxiv.org/abs/2408.09429v3",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A239",
@@ -9375,7 +10089,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.02448v1"
+   "abs": "https://arxiv.org/abs/2506.02448v1",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A240",
@@ -9418,7 +10135,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.04089v1"
+   "abs": "https://arxiv.org/abs/2506.04089v1",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A241",
@@ -9453,7 +10173,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2510.26967v1"
+   "abs": "https://arxiv.org/abs/2510.26967v1",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A242",
@@ -9499,7 +10222,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.16791v4"
+   "abs": "https://arxiv.org/abs/2506.16791v4",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A243",
@@ -9542,7 +10268,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.17431v2"
+   "abs": "https://arxiv.org/abs/2409.17431v2",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A244",
@@ -9583,7 +10312,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.03165v1"
+   "abs": "https://arxiv.org/abs/2511.03165v1",
+   "oai": {
+    "datestamp": "2025-11-06"
+   }
   },
   {
    "id": "A245",
@@ -9620,7 +10352,10 @@
     "xurl"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.04221v1"
+   "abs": "https://arxiv.org/abs/2511.04221v1",
+   "oai": {
+    "datestamp": "2025-11-07"
+   }
   },
   {
    "id": "A246",
@@ -9657,7 +10392,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2204.10762v3"
+   "abs": "https://arxiv.org/abs/2204.10762v3",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A247",
@@ -9716,7 +10454,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.01694v1"
+   "abs": "https://arxiv.org/abs/2603.01694v1",
+   "oai": {
+    "datestamp": "2026-03-03"
+   }
   },
   {
    "id": "A248",
@@ -9766,7 +10507,10 @@
     "xcolor"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2603.04621v1"
+   "abs": "https://arxiv.org/abs/2603.04621v1",
+   "oai": {
+    "datestamp": "2026-03-06"
+   }
   },
   {
    "id": "A249",
@@ -9795,7 +10539,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00743v1"
+   "abs": "https://arxiv.org/abs/2403.00743v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A250",
@@ -9842,7 +10589,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2306.12497v2"
+   "abs": "https://arxiv.org/abs/2306.12497v2",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A251",
@@ -9875,7 +10625,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03501v1"
+   "abs": "https://arxiv.org/abs/2403.03501v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A252",
@@ -9905,7 +10658,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.03948v1"
+   "abs": "https://arxiv.org/abs/2409.03948v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A253",
@@ -9963,7 +10719,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2308.03312v9"
+   "abs": "https://arxiv.org/abs/2308.03312v9",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A254",
@@ -9999,7 +10758,10 @@
     "times"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2307.01310v2"
+   "abs": "https://arxiv.org/abs/2307.01310v2",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A255",
@@ -10034,7 +10796,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07623v1"
+   "abs": "https://arxiv.org/abs/2409.07623v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A256",
@@ -10063,7 +10828,10 @@
     "subfigure"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.19351v1"
+   "abs": "https://arxiv.org/abs/2501.19351v1",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A257",
@@ -10104,7 +10872,10 @@
     "youngtab"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2303.07036v3"
+   "abs": "https://arxiv.org/abs/2303.07036v3",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A258",
@@ -10147,7 +10918,10 @@
     "url"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2502.03869v1"
+   "abs": "https://arxiv.org/abs/2502.03869v1",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A259",
@@ -10185,7 +10959,10 @@
     "xpatch"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.03438v1"
+   "abs": "https://arxiv.org/abs/2603.03438v1",
+   "oai": {
+    "datestamp": "2026-03-05"
+   }
   },
   {
    "id": "A260",
@@ -10231,7 +11008,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2404.13963v1"
+   "abs": "https://arxiv.org/abs/2404.13963v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A261",
@@ -10254,7 +11034,10 @@
     "subfigure"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04548v1"
+   "abs": "https://arxiv.org/abs/2409.04548v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A262",
@@ -10289,7 +11072,10 @@
     "xcolor"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2403.03953v1"
+   "abs": "https://arxiv.org/abs/2403.03953v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A263",
@@ -10339,7 +11125,10 @@
     "youngtab"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04539v1"
+   "abs": "https://arxiv.org/abs/2409.04539v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A264",
@@ -10393,7 +11182,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2406.06447v2"
+   "abs": "https://arxiv.org/abs/2406.06447v2",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A265",
@@ -10457,7 +11249,10 @@
     "ytableau"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.02981v1"
+   "abs": "https://arxiv.org/abs/2511.02981v1",
+   "oai": {
+    "datestamp": "2025-11-06"
+   }
   },
   {
    "id": "A266",
@@ -10503,7 +11298,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.02320v1"
+   "abs": "https://arxiv.org/abs/2603.02320v1",
+   "oai": {
+    "datestamp": "2026-03-04"
+   }
   },
   {
    "id": "A267",
@@ -10540,7 +11338,10 @@
     "ytableau"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.04506v1"
+   "abs": "https://arxiv.org/abs/2603.04506v1",
+   "oai": {
+    "datestamp": "2026-03-06"
+   }
   },
   {
    "id": "A268",
@@ -10565,7 +11366,10 @@
     "srcltx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02152v1"
+   "abs": "https://arxiv.org/abs/2403.02152v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A269",
@@ -10594,7 +11398,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2309.14066v3"
+   "abs": "https://arxiv.org/abs/2309.14066v3",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A270",
@@ -10622,7 +11429,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.04056v1"
+   "abs": "https://arxiv.org/abs/2403.04056v1",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A271",
@@ -10667,7 +11477,10 @@
     "youngtab"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2406.15547v2"
+   "abs": "https://arxiv.org/abs/2406.15547v2",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A272",
@@ -10697,7 +11510,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2405.10362v3"
+   "abs": "https://arxiv.org/abs/2405.10362v3",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A273",
@@ -10722,7 +11538,10 @@
     "ytableau"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2404.19016v3"
+   "abs": "https://arxiv.org/abs/2404.19016v3",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A274",
@@ -10768,7 +11587,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.19014v1"
+   "abs": "https://arxiv.org/abs/2501.19014v1",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A275",
@@ -10814,7 +11636,10 @@
     "varioref"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02305v4"
+   "abs": "https://arxiv.org/abs/2403.02305v4",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A276",
@@ -10851,7 +11676,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2404.03748v4"
+   "abs": "https://arxiv.org/abs/2404.03748v4",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A277",
@@ -10904,7 +11732,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2410.11973v2"
+   "abs": "https://arxiv.org/abs/2410.11973v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A278",
@@ -10924,7 +11755,10 @@
     "latexrelease"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2505.24233v1"
+   "abs": "https://arxiv.org/abs/2505.24233v1",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A279",
@@ -10955,7 +11789,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2407.21550v5"
+   "abs": "https://arxiv.org/abs/2407.21550v5",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A280",
@@ -10991,7 +11828,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02206v1"
+   "abs": "https://arxiv.org/abs/2403.02206v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A281",
@@ -11025,7 +11865,10 @@
     "wasysym"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2307.04433v2"
+   "abs": "https://arxiv.org/abs/2307.04433v2",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A282",
@@ -11052,7 +11895,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03764v1"
+   "abs": "https://arxiv.org/abs/2403.03764v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A283",
@@ -11080,7 +11926,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2309.14889v1"
+   "abs": "https://arxiv.org/abs/2309.14889v1",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A284",
@@ -11106,7 +11955,10 @@
     "subcaption"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2308.03567v2"
+   "abs": "https://arxiv.org/abs/2308.03567v2",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A285",
@@ -11135,7 +11987,10 @@
     "natbib"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2407.03189v1"
+   "abs": "https://arxiv.org/abs/2407.03189v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A286",
@@ -11169,7 +12024,10 @@
     "xr"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06191v1"
+   "abs": "https://arxiv.org/abs/2409.06191v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A287",
@@ -11197,7 +12055,10 @@
     "soul"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06743v1"
+   "abs": "https://arxiv.org/abs/2409.06743v1",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A288",
@@ -11235,7 +12096,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2401.00363v4"
+   "abs": "https://arxiv.org/abs/2401.00363v4",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A289",
@@ -11294,7 +12158,10 @@
     "wasysym"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.01243v2"
+   "abs": "https://arxiv.org/abs/2403.01243v2",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A290",
@@ -11330,7 +12197,10 @@
     "times"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.04165v1"
+   "abs": "https://arxiv.org/abs/2502.04165v1",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A291",
@@ -11359,7 +12229,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.08602v2"
+   "abs": "https://arxiv.org/abs/2502.08602v2",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A292",
@@ -11389,7 +12262,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.13616v1"
+   "abs": "https://arxiv.org/abs/2501.13616v1",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A293",
@@ -11418,7 +12294,10 @@
     "soul"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.16926v1"
+   "abs": "https://arxiv.org/abs/2505.16926v1",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A294",
@@ -11459,7 +12338,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2503.12704v3"
+   "abs": "https://arxiv.org/abs/2503.12704v3",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A295",
@@ -11481,7 +12363,10 @@
     "hyperref"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2412.00859v1"
+   "abs": "https://arxiv.org/abs/2412.00859v1",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A296",
@@ -11508,7 +12393,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2508.16751v2"
+   "abs": "https://arxiv.org/abs/2508.16751v2",
+   "oai": {
+    "datestamp": "2025-11-07"
+   }
   },
   {
    "id": "A297",
@@ -11529,7 +12417,10 @@
     "placeins"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2602.23552v1"
+   "abs": "https://arxiv.org/abs/2602.23552v1",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A298",
@@ -11556,7 +12447,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2510.09331v2"
+   "abs": "https://arxiv.org/abs/2510.09331v2",
+   "oai": {
+    "datestamp": "2026-03-03"
+   }
   },
   {
    "id": "A299",
@@ -11596,7 +12490,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2504.19837v2"
+   "abs": "https://arxiv.org/abs/2504.19837v2",
+   "oai": {
+    "datestamp": "2026-03-04"
+   }
   },
   {
    "id": "A300",
@@ -11636,7 +12533,10 @@
     "xr"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2603.03392v1"
+   "abs": "https://arxiv.org/abs/2603.03392v1",
+   "oai": {
+    "datestamp": "2026-03-05"
+   }
   },
   {
    "id": "A301",
@@ -11664,7 +12564,10 @@
     "graphicx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00734v1"
+   "abs": "https://arxiv.org/abs/2403.00734v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A302",
@@ -11694,7 +12597,10 @@
     "xcolor"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2311.10469v2"
+   "abs": "https://arxiv.org/abs/2311.10469v2",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A303",
@@ -11722,7 +12628,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2308.09744v2"
+   "abs": "https://arxiv.org/abs/2308.09744v2",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A304",
@@ -11749,7 +12658,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03798v1"
+   "abs": "https://arxiv.org/abs/2403.03798v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A305",
@@ -11778,7 +12690,10 @@
     "threeparttable"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.04518v1"
+   "abs": "https://arxiv.org/abs/2403.04518v1",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A306",
@@ -11800,7 +12715,10 @@
     "wasysym"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.03869v1"
+   "abs": "https://arxiv.org/abs/2409.03869v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A307",
@@ -11828,7 +12746,10 @@
     "natbib"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2406.07798v1"
+   "abs": "https://arxiv.org/abs/2406.07798v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A308",
@@ -11865,7 +12786,10 @@
     "xcolor"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2404.09659v3"
+   "abs": "https://arxiv.org/abs/2404.09659v3",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A309",
@@ -11885,7 +12809,10 @@
     "graphicx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2207.13241v4"
+   "abs": "https://arxiv.org/abs/2207.13241v4",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A310",
@@ -11911,7 +12838,10 @@
     "ulem"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07729v1"
+   "abs": "https://arxiv.org/abs/2409.07729v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A311",
@@ -11940,7 +12870,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2408.14628v2"
+   "abs": "https://arxiv.org/abs/2408.14628v2",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A312",
@@ -11974,7 +12907,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.00852v1"
+   "abs": "https://arxiv.org/abs/2502.00852v1",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A313",
@@ -11998,7 +12934,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.01765v1"
+   "abs": "https://arxiv.org/abs/2502.01765v1",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A314",
@@ -12025,7 +12964,10 @@
     "soul"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.13805v2"
+   "abs": "https://arxiv.org/abs/2409.13805v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A315",
@@ -12045,7 +12987,10 @@
     "subfig"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.04264v1"
+   "abs": "https://arxiv.org/abs/2502.04264v1",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A316",
@@ -12077,7 +13022,10 @@
     "tabularx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.06483v2"
+   "abs": "https://arxiv.org/abs/2502.06483v2",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A317",
@@ -12098,7 +13046,10 @@
     "jcappub"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.01452v2"
+   "abs": "https://arxiv.org/abs/2502.01452v2",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A318",
@@ -12133,7 +13084,10 @@
     "txfonts"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2504.20475v1"
+   "abs": "https://arxiv.org/abs/2504.20475v1",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A319",
@@ -12161,7 +13115,10 @@
     "threeparttablex"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.03768v1"
+   "abs": "https://arxiv.org/abs/2506.03768v1",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A320",
@@ -12185,7 +13142,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.20648v2"
+   "abs": "https://arxiv.org/abs/2506.20648v2",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A321",
@@ -12214,7 +13174,10 @@
     "url"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2306.17045v3"
+   "abs": "https://arxiv.org/abs/2306.17045v3",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A322",
@@ -12246,7 +13209,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2509.09635v1"
+   "abs": "https://arxiv.org/abs/2509.09635v1",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A323",
@@ -12294,7 +13260,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2211.03094v3"
+   "abs": "https://arxiv.org/abs/2211.03094v3",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A324",
@@ -12354,7 +13323,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.14396v2"
+   "abs": "https://arxiv.org/abs/2402.14396v2",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A325",
@@ -12398,7 +13370,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2211.06794v2"
+   "abs": "https://arxiv.org/abs/2211.06794v2",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A326",
@@ -12440,7 +13415,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2510.12876v2"
+   "abs": "https://arxiv.org/abs/2510.12876v2",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A327",
@@ -12463,7 +13441,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2307.14645v1"
+   "abs": "https://arxiv.org/abs/2307.14645v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A328",
@@ -12507,7 +13488,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2102.04240v1"
+   "abs": "https://arxiv.org/abs/2102.04240v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A329",
@@ -12539,7 +13523,10 @@
     "orcidlink"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2203.05538v5"
+   "abs": "https://arxiv.org/abs/2203.05538v5",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A330",
@@ -12582,7 +13569,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04433v1"
+   "abs": "https://arxiv.org/abs/2409.04433v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A331",
@@ -12608,7 +13598,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2404.00871v1"
+   "abs": "https://arxiv.org/abs/2404.00871v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A332",
@@ -12636,7 +13629,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06058v1"
+   "abs": "https://arxiv.org/abs/2409.06058v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A333",
@@ -12663,7 +13659,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2311.11062v2"
+   "abs": "https://arxiv.org/abs/2311.11062v2",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A334",
@@ -12697,7 +13696,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.08038v1"
+   "abs": "https://arxiv.org/abs/2409.08038v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A335",
@@ -12754,7 +13756,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.19244v1"
+   "abs": "https://arxiv.org/abs/2501.19244v1",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A336",
@@ -12790,7 +13795,10 @@
     "ulem"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2105.04733v5"
+   "abs": "https://arxiv.org/abs/2105.04733v5",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A337",
@@ -12813,7 +13821,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.02510v1"
+   "abs": "https://arxiv.org/abs/2409.02510v1",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A338",
@@ -12856,7 +13867,10 @@
     "xr"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.24549v1"
+   "abs": "https://arxiv.org/abs/2505.24549v1",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A339",
@@ -12901,7 +13915,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.00606v1"
+   "abs": "https://arxiv.org/abs/2506.00606v1",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A340",
@@ -12924,7 +13941,10 @@
     "inputenc"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2506.02717v1"
+   "abs": "https://arxiv.org/abs/2506.02717v1",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A341",
@@ -12955,7 +13975,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.14965v1"
+   "abs": "https://arxiv.org/abs/2501.14965v1",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A342",
@@ -13004,7 +14027,10 @@
     "ulem"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2407.20865v2"
+   "abs": "https://arxiv.org/abs/2407.20865v2",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A343",
@@ -13046,7 +14072,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.07810v1"
+   "abs": "https://arxiv.org/abs/2506.07810v1",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A344",
@@ -13086,7 +14115,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2511.02602v1"
+   "abs": "https://arxiv.org/abs/2511.02602v1",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A345",
@@ -13139,7 +14171,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.15619v2"
+   "abs": "https://arxiv.org/abs/2402.15619v2",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A346",
@@ -13167,7 +14202,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.19386v1"
+   "abs": "https://arxiv.org/abs/2501.19386v1",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A347",
@@ -13237,7 +14275,10 @@
     "xfrac"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2207.05671v3"
+   "abs": "https://arxiv.org/abs/2207.05671v3",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A348",
@@ -13283,7 +14324,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.00335v2"
+   "abs": "https://arxiv.org/abs/2506.00335v2",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A349",
@@ -13321,7 +14365,10 @@
     "zref-clever"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2205.01593v3"
+   "abs": "https://arxiv.org/abs/2205.01593v3",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A350",
@@ -13354,7 +14401,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2204.08901v2"
+   "abs": "https://arxiv.org/abs/2204.08901v2",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A351",
@@ -13376,7 +14426,10 @@
     "macros"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2301.12357v3"
+   "abs": "https://arxiv.org/abs/2301.12357v3",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A352",
@@ -13417,7 +14470,10 @@
     "xurl"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2312.16201v3"
+   "abs": "https://arxiv.org/abs/2312.16201v3",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A353",
@@ -13475,7 +14531,10 @@
     "xr"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2211.12200v2"
+   "abs": "https://arxiv.org/abs/2211.12200v2",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A354",
@@ -13501,7 +14560,10 @@
     "siunitx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2304.05010v2"
+   "abs": "https://arxiv.org/abs/2304.05010v2",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A355",
@@ -13528,7 +14590,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.04365v1"
+   "abs": "https://arxiv.org/abs/2409.04365v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A356",
@@ -13565,7 +14630,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2405.00619v2"
+   "abs": "https://arxiv.org/abs/2405.00619v2",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A357",
@@ -13599,7 +14667,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06238v1"
+   "abs": "https://arxiv.org/abs/2409.06238v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A358",
@@ -13636,7 +14707,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.18450v4"
+   "abs": "https://arxiv.org/abs/2402.18450v4",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A359",
@@ -13692,7 +14766,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2401.15680v4"
+   "abs": "https://arxiv.org/abs/2401.15680v4",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A360",
@@ -13725,7 +14802,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2404.00820v2"
+   "abs": "https://arxiv.org/abs/2404.00820v2",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A361",
@@ -13762,7 +14842,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2405.15887v2"
+   "abs": "https://arxiv.org/abs/2405.15887v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A362",
@@ -13804,7 +14887,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2412.08606v2"
+   "abs": "https://arxiv.org/abs/2412.08606v2",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   },
   {
    "id": "A363",
@@ -13845,7 +14931,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.24235v1"
+   "abs": "https://arxiv.org/abs/2505.24235v1",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A364",
@@ -13880,7 +14969,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.07723v3"
+   "abs": "https://arxiv.org/abs/2402.07723v3",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A365",
@@ -13912,7 +15004,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.03050v1"
+   "abs": "https://arxiv.org/abs/2506.03050v1",
+   "oai": {
+    "datestamp": "2025-06-04"
+   }
   },
   {
    "id": "A366",
@@ -13956,7 +15051,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2510.27551v1"
+   "abs": "https://arxiv.org/abs/2510.27551v1",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A367",
@@ -13989,7 +15087,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2305.19102v1"
+   "abs": "https://arxiv.org/abs/2305.19102v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A368",
@@ -14023,7 +15124,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03089v1"
+   "abs": "https://arxiv.org/abs/2403.03089v1",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A369",
@@ -14057,7 +15161,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.02086v2"
+   "abs": "https://arxiv.org/abs/2409.02086v2",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A370",
@@ -14109,7 +15216,10 @@
     "wrapfig"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.05047v1"
+   "abs": "https://arxiv.org/abs/2409.05047v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A371",
@@ -14157,7 +15267,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.05937v1"
+   "abs": "https://arxiv.org/abs/2409.05937v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A372",
@@ -14183,7 +15296,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06867v1"
+   "abs": "https://arxiv.org/abs/2409.06867v1",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A373",
@@ -14223,7 +15339,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2212.04535v4"
+   "abs": "https://arxiv.org/abs/2212.04535v4",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A374",
@@ -14250,7 +15369,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.01939v1"
+   "abs": "https://arxiv.org/abs/2502.01939v1",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A375",
@@ -14285,7 +15407,10 @@
     "todonotes"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2401.15478v2"
+   "abs": "https://arxiv.org/abs/2401.15478v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A376",
@@ -14340,7 +15465,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.00925v1"
+   "abs": "https://arxiv.org/abs/2506.00925v1",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A377",
@@ -14387,7 +15515,10 @@
     "textcomp"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.03346v1"
+   "abs": "https://arxiv.org/abs/2506.03346v1",
+   "oai": {
+    "datestamp": "2025-06-05"
+   }
   },
   {
    "id": "A378",
@@ -14421,7 +15552,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2503.08069v1"
+   "abs": "https://arxiv.org/abs/2503.08069v1",
+   "oai": {
+    "datestamp": "2025-11-03"
+   }
   },
   {
    "id": "A379",
@@ -14449,7 +15583,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2509.13300v1"
+   "abs": "https://arxiv.org/abs/2509.13300v1",
+   "oai": {
+    "datestamp": "2025-11-04"
+   }
   },
   {
    "id": "A380",
@@ -14489,7 +15626,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2506.19865v2"
+   "abs": "https://arxiv.org/abs/2506.19865v2",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A381",
@@ -14551,7 +15691,10 @@
     "xcolor"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2403.03126v1"
+   "abs": "https://arxiv.org/abs/2403.03126v1",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A382",
@@ -14600,7 +15743,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03235v2"
+   "abs": "https://arxiv.org/abs/2403.03235v2",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A383",
@@ -14639,7 +15785,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2501.19059v1"
+   "abs": "https://arxiv.org/abs/2501.19059v1",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A384",
@@ -14673,7 +15822,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2503.12913v2"
+   "abs": "https://arxiv.org/abs/2503.12913v2",
+   "oai": {
+    "datestamp": "2025-11-05"
+   }
   },
   {
    "id": "A385",
@@ -14708,7 +15860,10 @@
     "verbatim"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2602.24260v1"
+   "abs": "https://arxiv.org/abs/2602.24260v1",
+   "oai": {
+    "datestamp": "2026-03-02"
+   }
   },
   {
    "id": "A386",
@@ -14760,7 +15915,10 @@
     "xurl"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2505.19551v3"
+   "abs": "https://arxiv.org/abs/2505.19551v3",
+   "oai": {
+    "datestamp": "2026-03-03"
+   }
   },
   {
    "id": "A387",
@@ -14809,7 +15967,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.00824v1"
+   "abs": "https://arxiv.org/abs/2502.00824v1",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A388",
@@ -14852,7 +16013,10 @@
     "upref"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2407.14111v2"
+   "abs": "https://arxiv.org/abs/2407.14111v2",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A389",
@@ -14878,7 +16042,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00379v1"
+   "abs": "https://arxiv.org/abs/2403.00379v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A390",
@@ -14901,7 +16068,10 @@
     "tabularx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02163v1"
+   "abs": "https://arxiv.org/abs/2403.02163v1",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A391",
@@ -14927,7 +16097,10 @@
     "todonotes"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.03891v1"
+   "abs": "https://arxiv.org/abs/2403.03891v1",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A392",
@@ -14978,7 +16151,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.05096v1"
+   "abs": "https://arxiv.org/abs/2409.05096v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A393",
@@ -15014,7 +16190,10 @@
     "wrapfig"
    ],
    "license": "CC BY-SA 4.0",
-   "abs": "https://arxiv.org/abs/2307.10506v1"
+   "abs": "https://arxiv.org/abs/2307.10506v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A394",
@@ -15045,7 +16224,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2405.13514v1"
+   "abs": "https://arxiv.org/abs/2405.13514v1",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A395",
@@ -15104,7 +16286,10 @@
     "ulem"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2211.01116v2"
+   "abs": "https://arxiv.org/abs/2211.01116v2",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A396",
@@ -15130,7 +16315,10 @@
     "pgfplots"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.05315v1"
+   "abs": "https://arxiv.org/abs/2409.05315v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A397",
@@ -15173,7 +16361,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2312.01209v2"
+   "abs": "https://arxiv.org/abs/2312.01209v2",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A398",
@@ -15202,7 +16393,10 @@
     "xcolor"
    ],
    "license": "CC0 1.0",
-   "abs": "https://arxiv.org/abs/2409.03979v1"
+   "abs": "https://arxiv.org/abs/2409.03979v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A399",
@@ -15267,7 +16461,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.10574v2"
+   "abs": "https://arxiv.org/abs/2402.10574v2",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A400",
@@ -15318,7 +16515,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07506v1"
+   "abs": "https://arxiv.org/abs/2409.07506v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A401",
@@ -15355,7 +16555,10 @@
     "tikz"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2407.05196v2"
+   "abs": "https://arxiv.org/abs/2407.05196v2",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A402",
@@ -15404,7 +16607,10 @@
     "xr"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2412.12610v2"
+   "abs": "https://arxiv.org/abs/2412.12610v2",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A403",
@@ -15438,7 +16644,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.17620v5"
+   "abs": "https://arxiv.org/abs/2402.17620v5",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A404",
@@ -15477,7 +16686,10 @@
     "xurl"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2411.03502v3"
+   "abs": "https://arxiv.org/abs/2411.03502v3",
+   "oai": {
+    "datestamp": "2025-06-02"
+   }
   },
   {
    "id": "A405",
@@ -15509,7 +16721,10 @@
     "setspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2503.17613v2"
+   "abs": "https://arxiv.org/abs/2503.17613v2",
+   "oai": {
+    "datestamp": "2025-06-03"
+   }
   },
   {
    "id": "A406",
@@ -15554,7 +16769,10 @@
     "xurl"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.04104v1"
+   "abs": "https://arxiv.org/abs/2403.04104v1",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A407",
@@ -15589,7 +16807,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2309.04116v2"
+   "abs": "https://arxiv.org/abs/2309.04116v2",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A408",
@@ -15639,7 +16860,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00009v1"
+   "abs": "https://arxiv.org/abs/2403.00009v1",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A409",
@@ -15670,7 +16894,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2208.01353v4"
+   "abs": "https://arxiv.org/abs/2208.01353v4",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A410",
@@ -15689,7 +16916,10 @@
    ],
    "packages": [],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.04775v2"
+   "abs": "https://arxiv.org/abs/2402.04775v2",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A411",
@@ -15724,7 +16954,10 @@
     "url"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.03762v1"
+   "abs": "https://arxiv.org/abs/2409.03762v1",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A412",
@@ -15768,7 +17001,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06514v1"
+   "abs": "https://arxiv.org/abs/2409.06514v1",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A413",
@@ -15810,7 +17046,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.06937v1"
+   "abs": "https://arxiv.org/abs/2409.06937v1",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A414",
@@ -15843,7 +17082,10 @@
     "xy"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2311.14219v4"
+   "abs": "https://arxiv.org/abs/2311.14219v4",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A415",
@@ -15875,7 +17117,10 @@
     "times"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2502.00024v1"
+   "abs": "https://arxiv.org/abs/2502.00024v1",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A416",
@@ -15913,7 +17158,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.04054v1"
+   "abs": "https://arxiv.org/abs/2403.04054v1",
+   "oai": {
+    "datestamp": "2024-03-08"
+   }
   },
   {
    "id": "A417",
@@ -15937,7 +17185,10 @@
     "ragged2e"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2402.08169v2"
+   "abs": "https://arxiv.org/abs/2402.08169v2",
+   "oai": {
+    "datestamp": "2024-03-04"
+   }
   },
   {
    "id": "A418",
@@ -15972,7 +17223,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2305.03090v2"
+   "abs": "https://arxiv.org/abs/2305.03090v2",
+   "oai": {
+    "datestamp": "2024-03-05"
+   }
   },
   {
    "id": "A419",
@@ -15999,7 +17253,10 @@
     "slashed"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.02351v1"
+   "abs": "https://arxiv.org/abs/2403.02351v1",
+   "oai": {
+    "datestamp": "2024-03-06"
+   }
   },
   {
    "id": "A420",
@@ -16032,7 +17289,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2310.20172v3"
+   "abs": "https://arxiv.org/abs/2310.20172v3",
+   "oai": {
+    "datestamp": "2024-03-07"
+   }
   },
   {
    "id": "A421",
@@ -16061,7 +17321,10 @@
     "subfigure"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2405.11296v2"
+   "abs": "https://arxiv.org/abs/2405.11296v2",
+   "oai": {
+    "datestamp": "2024-09-09"
+   }
   },
   {
    "id": "A422",
@@ -16101,7 +17364,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.05371v1"
+   "abs": "https://arxiv.org/abs/2409.05371v1",
+   "oai": {
+    "datestamp": "2024-09-10"
+   }
   },
   {
    "id": "A423",
@@ -16149,7 +17415,10 @@
     "xspace"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2211.01766v2"
+   "abs": "https://arxiv.org/abs/2211.01766v2",
+   "oai": {
+    "datestamp": "2024-09-11"
+   }
   },
   {
    "id": "A424",
@@ -16179,7 +17448,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2403.00021v2"
+   "abs": "https://arxiv.org/abs/2403.00021v2",
+   "oai": {
+    "datestamp": "2024-09-12"
+   }
   },
   {
    "id": "A425",
@@ -16198,7 +17470,10 @@
     "graphicx"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2409.07517v1"
+   "abs": "https://arxiv.org/abs/2409.07517v1",
+   "oai": {
+    "datestamp": "2024-09-13"
+   }
   },
   {
    "id": "A426",
@@ -16243,7 +17518,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2404.02940v6"
+   "abs": "https://arxiv.org/abs/2404.02940v6",
+   "oai": {
+    "datestamp": "2025-02-03"
+   }
   },
   {
    "id": "A427",
@@ -16283,7 +17561,10 @@
     "upgreek"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2311.12936v2"
+   "abs": "https://arxiv.org/abs/2311.12936v2",
+   "oai": {
+    "datestamp": "2025-02-04"
+   }
   },
   {
    "id": "A428",
@@ -16312,7 +17593,10 @@
     "wrapfig"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2410.01967v2"
+   "abs": "https://arxiv.org/abs/2410.01967v2",
+   "oai": {
+    "datestamp": "2025-02-05"
+   }
   },
   {
    "id": "A429",
@@ -16352,7 +17636,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2411.19740v3"
+   "abs": "https://arxiv.org/abs/2411.19740v3",
+   "oai": {
+    "datestamp": "2025-02-06"
+   }
   },
   {
    "id": "A430",
@@ -16391,7 +17678,10 @@
     "xcolor"
    ],
    "license": "CC BY 4.0",
-   "abs": "https://arxiv.org/abs/2411.07734v2"
+   "abs": "https://arxiv.org/abs/2411.07734v2",
+   "oai": {
+    "datestamp": "2025-02-07"
+   }
   }
  ]
 }
