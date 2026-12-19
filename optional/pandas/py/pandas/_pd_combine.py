@@ -152,16 +152,23 @@ def join_labels(indexes, how, sort, align=False, series=False):
     intersection).  Indexes of the very same repeated labels still join:
     pandas refuses those unless they are one object, and Sagebrush copies an
     index into each Series or frame, so it can't tell them apart.  A sorted
-    concat keeps the joins below."""
+    concat of equal indexes whose order the sort leaves (safe_sorted's)
+    keeps them by position too; a sort that moves labels keeps the joins
+    below."""
     from ._pd_index import Index
     first = indexes[0]
-    if not align and not sort and all(first.equals(ix) for ix in indexes[1:]):
-        if how == "inner" and not all(_same_labels(ix, first) for ix in indexes[1:]) and not first.is_unique:
-            if series:
-                raise ValueError("cannot reindex on an axis with duplicate labels")
-            from .errors import InvalidIndexError
-            raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
-        return None
+    if not align and all(first.equals(ix) for ix in indexes[1:]):
+        # (a sorted concat too, where the sort leaves the first index's order: pandas sorts it, then reindexes no piece
+        # whose index equals it, so the values stay by position; a sort that moves labels keeps the joins below)
+        labels = first.tolist()
+        unsorted = sort and _same_order(safe_sorted(labels), labels)
+        if not sort or unsorted:
+            if how == "inner" and not all(_same_labels(ix, first) for ix in indexes[1:]) and not first.is_unique:
+                if series:
+                    raise ValueError("cannot reindex on an axis with duplicate labels")
+                from .errors import InvalidIndexError
+                raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
+            return None
     # (the same labels by ==, not Index.equals: pandas' None-matches-NaN there would skip the joins below, and with
     # them its refusal of repeated labels in an inner or sorted concat)
     if all(_same_labels(ix, first) for ix in indexes[1:]):
@@ -216,6 +223,12 @@ def shared_dtype(indexes):
     if isinstance(d, str) and d in INTS + FLOATS and d not in ("int64", "float64") and all(x == d for x in ds):
         return d
     return None
+
+
+def _same_order(xs, ys):
+    # (the same labels at each position, each the same object: a sort that moved none of them; both lists from one
+    # tolist(), whose numbers are new objects at each call)
+    return len(xs) == len(ys) and all(x is y for x, y in zip(xs, ys))
 
 
 def _same_labels(a, b):

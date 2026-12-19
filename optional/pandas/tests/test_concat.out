@@ -462,3 +462,21 @@ None
 'InvalidIndexError'
 == times-integrity-before-rows
 ('ValueError', 'Indexes have overlapping values')
+== sorted-equal-none-nan
+([('NoneType', None)], [[2.0, 60.0]])
+== sorted-equal-object-none-nan
+([('NoneType', None)], [[2.0, 60.0]])
+== sorted-equal-object-nan-none
+([('float', nan)], [[2.0, 60.0]])
+== sorted-equal-a-none-a-nan
+([('str', 'a'), ('NoneType', None)], [[2.0, 60.0], [3.0, 61.0]])
+== sorted-equal-1-none-1-nan
+([('int', 1), ('NoneType', None)], [[2.0, 60.0], [3.0, 61.0]])
+== sorted-equal-frames-columns
+[[1, 2], [3, 4]]
+== sorted-equal-float-object
+([1.0, nan], [[1, 3], [2, 4]])
+== sorted-equal-float-object-inner
+([1.0, nan], [[1, 3], [2, 4]])
+== sorted-equal-float-object-axis0
+[[1, 2], [3, 4]]
