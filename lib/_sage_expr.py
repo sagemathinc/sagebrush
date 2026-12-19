@@ -9108,6 +9108,142 @@ class _Latex:
 latex = _Latex()
 
 
+# Sage's standard LaTeX macros (sage.misc.latex_macros), as latex_extra_preamble() lists them before \Bold
+_LATEX_MACROS = (
+    '\\newcommand{\\ZZ}{\\Bold{Z}}',
+    '\\newcommand{\\NN}{\\Bold{N}}',
+    '\\newcommand{\\RR}{\\Bold{R}}',
+    '\\newcommand{\\CC}{\\Bold{C}}',
+    '\\newcommand{\\QQ}{\\Bold{Q}}',
+    '\\newcommand{\\QQbar}{\\overline{\\QQ}}',
+    '\\newcommand{\\GF}[1]{\\Bold{F}_{#1}}',
+    '\\newcommand{\\Zp}[1]{\\Bold{Z}_{#1}}',
+    '\\newcommand{\\Qp}[1]{\\Bold{Q}_{#1}}',
+    '\\newcommand{\\Zmod}[1]{\\ZZ/#1\\ZZ}',
+    '\\newcommand{\\CDF}{\\Bold{C}}',
+    '\\newcommand{\\CIF}{\\Bold{C}}',
+    '\\newcommand{\\CLF}{\\Bold{C}}',
+    '\\newcommand{\\RDF}{\\Bold{R}}',
+    '\\newcommand{\\RIF}{\\Bold{I} \\Bold{R}}',
+    '\\newcommand{\\RLF}{\\Bold{R}}',
+    '\\newcommand{\\SL}{\\mathrm{SL}}',
+    '\\newcommand{\\PSL}{\\mathrm{PSL}}',
+    '\\newcommand{\\lcm}{\\mathop{\\operatorname{lcm}}}',
+    '\\newcommand{\\dist}{\\mathrm{dist}}',
+)
+
+
+def _bold_macro():
+    """The \\Bold macro as latex.blackboard_bold() has it."""
+    return "\\newcommand{\\Bold}[1]{\\%s{#1}}" % ("mathbb" if latex._bb else "mathbf")
+
+
+def latex_extra_preamble():
+    """The LaTeX that a document typesetting Sage's LaTeX needs before its
+    body: the extra preamble, Sage's standard macros (\\ZZ, \\QQ, ...),
+    \\Bold, then the extra macros (sage.misc.latex.latex_extra_preamble).
+
+    EXAMPLES::
+
+        sage: from sage.misc.latex import latex_extra_preamble
+        sage: latex_extra_preamble().splitlines()[1:3]
+        ['\\\\newcommand{\\\\ZZ}{\\\\Bold{Z}}', '\\\\newcommand{\\\\NN}{\\\\Bold{N}}']
+    """
+    return "\n".join([latex._preamble] + list(_LATEX_MACROS) + [_bold_macro(), latex._macros])
+
+
+class MathJaxExpr:
+    """The HTML of a MathJax display, as MathJax()(x) returns it: it shows
+    as that HTML (sage.misc.html.MathJaxExpr)."""
+
+    def __init__(self, y):
+        self._y = y
+
+    def __repr__(self):
+        return self._y
+
+    def __str__(self):
+        return self._y
+
+
+def _verb(s):
+    """A string as MathJax shows it: \\verb pieces, one per run of spaces
+    or of other characters (trailing spaces dropped), each delimited by the
+    first of | " ' that it doesn't contain."""
+    import re
+    parts = []
+    for run in re.findall(r" +|[^ ]+", s.rstrip()):
+        d = next((c for c in "|\"'" if c not in run), "|")
+        parts.append("\\verb%s%s%s" % (d, run, d))
+    return "".join(parts)
+
+
+class MathJax:
+    """MathJax()(x): x's LaTeX as HTML for MathJax, \\[...\\] in <html>,
+    after the \\Bold macro (when the LaTeX uses it) and the extra macros
+    (sage.misc.html.MathJax).
+
+    EXAMPLES::
+
+        sage: from sage.misc.html import MathJax
+        sage: mj = MathJax()
+        sage: mj(QQ)
+        <html>\\[\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\Bold{Q}\\]</html>
+        sage: mj('a string')
+        <html>\\[\\verb|a|\\verb| |\\verb|string|\\]</html>
+    """
+
+    def __call__(self, x, combine_all=False):
+        return self.eval(x, combine_all=combine_all)
+
+    def eval(self, x, globals=None, locals=None, combine_all=False):
+        body = _verb(x) if isinstance(x, str) and not isinstance(x, _LatexExpr) else str(latex(x))
+        pre = (_bold_macro() if "\\Bold" in body else "") + latex._macros
+        return MathJaxExpr("<html>\\[%s%s\\]</html>" % (pre, body))
+
+
+class _LatexExample:
+    """One of latex_examples' objects: its text is what to try, its LaTeX the
+    example (sage.misc.latex.LatexExamples)."""
+
+    def __init__(self, name, text, tex):
+        self._name, self._text, self._tex = name, text, tex
+
+    def __repr__(self):
+        return self._text
+
+    def _latex_(self):
+        return self._tex
+
+
+class LatexExamples:
+    """Examples of LaTeX that needs TeX packages (xypic, tikz, pstricks):
+    diagram(), graph(), pstricks() and knot() (sage.misc.latex.latex_examples).
+    Sagebrush shows their LaTeX; it does not typeset them.
+
+    EXAMPLES::
+
+        sage: from sage.misc.latex import latex_examples
+        sage: print(latex(latex_examples.knot()).splitlines()[0])
+        \\vtop{\\vbox{\\xygraph{!{0;/r1.5pc/:}
+    """
+
+    def diagram(self):
+        return _LatexExample('diagram', 'LaTeX example for testing display of a commutative diagram produced\nby xypic.\n\nTo use, try to view this object -- it will not work.  Now try\n\'latex.add_to_preamble("\\\\usepackage[matrix,arrow,curve,cmtip]{xy}")\',\nand try viewing again. You should get a picture (a part of the diagram arising\nfrom a filtered chain complex).', '\\xymatrix{\n& {} \\ar[d] & & \\ar[d] & & \\ar[d] \\\\\n\\ldots \\ar[r] & H_{p+q}(K^{p-2}) \\ar[r] \\ar[d] &\nH_{p+q}(K^{p-2}/K^{p-3}) \\ar[r] & H_{p+q-1}(K^{p-3}) \\ar[r] \\ar[d] &\nH_{p+q-1}(K^{p-3}/K^{p-4}) \\ar[r] & H_{p+q-2}(K^{p-4}) \\ar[r] \\ar[d] &\n\\ldots \\\\\n\\ldots \\ar[r]^{k \\quad \\quad } & H_{p+q}(K^{p-1}) \\ar[r] \\ar[d]^{i} &\nH_{p+q}(K^{p-1}/K^{p-2}) \\ar[r] & H_{p+q-1}(K^{p-2}) \\ar[r] \\ar[d] &\nH_{p+q-1}(K^{p-2}/K^{p-3}) \\ar[r] & H_{p+q-2}(K^{p-3}) \\ar[r] \\ar[d] &\n\\ldots \\\\\n\\ldots \\ar[r] & H_{p+q}(K^{p}) \\ar[r]^{j} \\ar[d] &\nH_{p+q}(K^{p}/K^{p-1}) \\ar[r]^{k} & H_{p+q-1}(K^{p-1}) \\ar[r] \\ar[d]^{i} &\nH_{p+q-1}(K^{p-1}/K^{p-2}) \\ar[r] & H_{p+q-2}(K^{p-2}) \\ar[r] \\ar[d] &\n\\ldots \\\\\n\\ldots \\ar[r] & H_{p+q}(K^{p+1}) \\ar[r] \\ar[d] &\nH_{p+q}(K^{p+1}/K^{p}) \\ar[r] & H_{p+q-1}(K^{p}) \\ar[r]^{j} \\ar[d] &\nH_{p+q-1}(K^{p}/K^{p-1}) \\ar[r]^{k} & H_{p+q-2}(K^{p-1}) \\ar[r] \\ar[d]^{i} &\n\\ldots \\\\\n& {} & {} & {} & {} & {} \\\\\n{} \\\\\n\\save "3,1"+DL \\PATH ~={**@{-}}\n    \'+<0pc,-1pc> \'+<4pc,0pc> \'+<0pc,-4pc> \'+<16pc,0pc>\n     \'+<0pc,-3pc> \'+<19pc,0pc>\n     \'+<0pc,-1pc>\n\\restore\n\\save "3,1"+DL \\PATH ~={**@{-}}\n    \'+<0pc,2pc> \'+<9pc,0pc> \'+<0pc,-3pc> \'+<18pc,0pc>\n     \'+<0pc,-4pc> \'+<18pc,0pc>\n     \'+<0pc,-4pc>\n\\restore\n}')
+
+    def graph(self):
+        return _LatexExample('graph', 'LaTeX example for testing display of graphs.\n\nTo use, first try calling \'view\' on this object -- it will not work.\nNow, make sure that you have the most recent version of the TeX\npackage pgf installed, along with the LaTeX package tkz-graph.  Run\n\'latex.add_to_preamble("\\\\usepackage{tkz-graph}")\', and try viewing it\nagain.  From the command line, this should pop open a nice window with\na picture of a graph.\n\n(LaTeX code taken from the documentation of the LaTeX package tkz-graph\nhttps://www.ctan.org/pkg/tkz-graph)\n', '\\begin{tikzpicture}[node distance   = 4 cm]\n   \\GraphInit[vstyle=Shade]\n   \\tikzset{LabelStyle/.style =   {draw,\n                                   fill  = yellow,\n                                   text  = red}}\n   \\Vertex{A}\n   \\EA(A){B}\n   \\EA(B){C}\n   \\tikzset{node distance   = 8 cm}\n   \\NO(B){D}\n   \\Edge[label=1](B)(D)\n   \\tikzset{EdgeStyle/.append style = {bend left}}\n   \\Edge[label=4](A)(B)\n   \\Edge[label=5](B)(A)\n   \\Edge[label=6](B)(C)\n   \\Edge[label=7](C)(B)\n   \\Edge[label=2](A)(D)\n   \\Edge[label=3](D)(C)\n\\end{tikzpicture}')
+
+    def pstricks(self):
+        return _LatexExample('pstricks', 'LaTeX example for testing display of pstricks output.\n\nTo use, first try calling \'view\' on this object -- it will not work. Now,\nmake sure that you have the most recent version of the TeX package\npstricks installed.  Run \'latex.add_to_preamble("\\usepackage{pstricks}")\'\nand try viewing it again. Call \'view\' with the option `engine=\'latex\'`\n-- the default behavior is to use lualatex, which does not work with\npstricks.  From the command line, this should pop open a nice window\nwith a picture of forces acting on a mass on a pendulum.', '\\begin{pspicture}(0,-4)(14,0)\n  \\psline{-}(0,0)(0,-4)\n  \\psline[linewidth=2pt]{-}(0,0)(1,-3)\n  \\qdisk(1,-3){3pt}\n  \\psarc{-}(0,0){0.6}{270}{292}\n  \\psline{->}(1,-3.3)(1,-4)\n  \\psline{->}(1.1,-2.7)(0.85,-1.95)\n  \\psline{-}(5,0)(5,-4)\n  \\psline[linewidth=2pt]{-}(5,0)(6,-3)\n  \\qdisk(6,-3){3pt}\n  \\psarc{-}(5,0){0.6}{270}{292}\n  \\psarc{-}(5,0){3.2}{270}{290}\n\\end{pspicture}')
+
+    def knot(self):
+        return _LatexExample('knot', 'LaTeX example for testing display of a knot produced by xypic.\n\nTo use, try to view this object -- it will not work.  Now try\n\'latex.add_to_preamble("\\\\usepackage[graph,knot,poly,curve]{xypic}")\',\nand try viewing again.\n\n(LaTeX code taken from the xypic manual)\n', "\\vtop{\\vbox{\\xygraph{!{0;/r1.5pc/:}\n [u] !{\\vloop<(-.005)\\khole||\\vcrossneg \\vunder- }\n [] !{\\ar @{-}@'{p-(1,0)@+}+(-1,1)}\n [ul] !{\\vcap[3]>\\khole}\n [rrr] !{\\ar @{-}@'{p-(0,1)@+}-(1,1)}\n}}}")
+
+
+latex_examples = LatexExamples()
+
+
 class SignError(ArithmeticError):
     """oo*0, oo - oo: arithmetic of infinity without a value (as Sage's
     sage.rings.infinity.SignError).
