@@ -1561,20 +1561,24 @@ def vectorize(signature=None, **kwargs):
           # doing its own lookup can have identical stacks. Let lexical lookup
           # distinguish them. Pass the actual caller's scope to the same
           # lookup check as the trace, before Tailcall drops this frame.
-          forward <- function(op) {
-            force(op)
+          forward <- function(name) {
+            op <- get(name)
             function(...) {
               args <- as.list(sys.call())[-1L]
-              if (length(args) == 2L)
+              if (length(args) == 2L) {
                 lookup(args[[1L]], identical(topenv(parent.frame()), globalenv()))
-              # These primitives need literal arguments. Tail-call
-              # a zero-argument function containing Tailcall(op, pkg, name)
-              # so neither the wrapper nor eval appears on the error stack.
-              invoke <- as.call(c(list(Tailcall, op), args))
+                # Pass literal arguments without leaving a wrapper or eval
+                # frame on the namespace error stack.
+                invoke <- as.call(c(list(Tailcall, op), args))
+              } else {
+                # Arity errors record the call itself. Resolve the operator
+                # by name in base so conditionCall keeps its symbol.
+                invoke <- as.call(c(list(as.name(name)), args))
+              }
               Tailcall(as.function(list(invoke), baseenv()))
             }
           }
-          operators <- list("::" = forward(get("::")), ":::" = forward(get(":::")))
+          operators <- list("::" = forward("::"), ":::" = forward(":::"))
           # Keep loaded namespaces on the primitive fast path. Remember cold
           # references across cells (a closure or promise may run later).
           # Parse only to decide when to expose the bindings. No expression
@@ -1584,13 +1588,14 @@ def vectorize(signature=None, **kwargs):
             cold <- setdiff(union(pending, pkgs), c(loadedNamespaces(), attempted))
             if (isFALSE(index)) cold <- character()
             if (is.matrix(index)) cold <- intersect(cold, rownames(index))
-            pending <<- cold[vapply(cold, needs.install, logical(1))]
+            remaining <- cold[vapply(cold, needs.install, logical(1))]
             # An unused reference must not slow later cells that only
             # name installed packages. Resume for a deferred call like f().
-            pause <- length(pending) && length(pkgs) && !any(pkgs %in% pending)
-            if (length(pending) && !pause) list2env(operators, loaders)
+            pause <- length(remaining) && length(pkgs) && !any(pkgs %in% remaining)
+            if (length(remaining) && !pause) list2env(operators, loaders)
             else if (exists("::", loaders, inherits = FALSE))
               rm(list = names(operators), envir = loaders)
+            pending <<- remaining
             pause
           }
           # An explicit install or another loader can settle a deferred
@@ -1598,16 +1603,25 @@ def vectorize(signature=None, **kwargs):
           settle <- function() {
             if (length(pending)) tryCatch(refresh(), error = function(e) NULL)
           }
-          prepare <- function(code) {
-            if (!nzchar(code)) return(refresh())
+          references <- function(code) {
+            # Only this parse needs tokens. The notebook's own parse will
+            # report any warnings with the person's options in effect.
+            old <- options(keep.parse.data = TRUE)
+            on.exit(options(old))
             data <- utils::getParseData(parse(text = code, keep.source = TRUE))
             terminal <- data$terminal & data$token != "COMMENT"
             ops <- which(data$token[terminal] %in% c("NS_GET", "NS_GET_INT"))
             tokens <- unique(data$text[terminal][ops - 1L])
-            pkgs <- vapply(tokens, function(token) as.character(parse(text = token)[[1L]]), "")
-            refresh(pkgs)
+            vapply(tokens, function(token) as.character(parse(text = token)[[1L]]), "")
           }
-          function(code) tryCatch(prepare(code), warning = function(w) FALSE, error = function(e) FALSE)
+          function(code, resume) {
+            # Parse before changing bindings, even when resuming a deferred
+            # call. A syntax error must leave the previous state intact.
+            tryCatch({
+              pkgs <- suppressWarnings(references(code))
+              refresh(pkgs)
+            }, error = function(e) resume)
+          }
         }, envir = new.env(parent = baseenv()))
       `);
       // An implicit graphics device must not open Rplots.pdf in the notebook.
@@ -1655,9 +1669,8 @@ def vectorize(signature=None, **kwargs):
       try {
         // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
         if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
-        const lookupCode = code.includes("::") ? code : "";
-        if (lookupCode || resumeLookup)
-          resumeLookup = await R.evalRBoolean("prepare(code)", { env: { prepare: prepareLookup, code: lookupCode } });
+        if (code.includes("::") || resumeLookup)
+          resumeLookup = await R.evalRBoolean("prepare(code, resume)", { env: { prepare: prepareLookup, code, resume: resumeLookup } });
         const since = performance.timeOrigin + performance.now();
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {

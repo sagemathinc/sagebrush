@@ -1022,6 +1022,56 @@ await asyncio.Future()`, 5000);
     check(settled.out === note + "[1] TRUE\n", "R: deferred lookup settled by " + install, settled);
   }
   await freshR();
+  const missingInternal = "[err]Error: object 'noSuchInternal' not found\n";
+  for (const prefix of [note, ""]) {
+    const result = await R("glue:::noSuchInternal");
+    check(result.info?.error === true && result.out === prefix + missingInternal && await requests() === "[1] 2\n",
+      "R: stock missing internal error on " + (prefix ? "first" : "later") + " lookup", result);
+  }
+  await freshR();
+  await R('if (FALSE) glue::glue("unused")');
+  for (const op of ["::", ":::"]) {
+    const expr = "`" + op + "`(glue)";
+    const arity = await R(`tryCatch(${expr}, error=function(e)
+      identical(conditionCall(e), quote(${expr})) &&
+      identical(conditionMessage(e), "1 argument passed to '${op}' which requires 2"))`);
+    check(arity.out === "[1] TRUE\n" && await requests() === "[1] 0\n",
+      "R: pending operator preserves conditionCall for " + expr, arity);
+  }
+  for (const install of ["library(glue)", "require(glue)", 'install.packages("glue")']) {
+    await freshR();
+    // Check before another cell's preparation could clean up the bindings.
+    const route = await R(`${install}; glue::glue("hi")
+      c(is.primitive(get("::")), is.primitive(get(":::")))
+      intersect(c("::", ":::"), conflicts())`);
+    const loading = install === "require(glue)" ? "[err]Loading required package: glue\n" : "";
+    check(route.info?.error === false && route.out === note + loading + "hi\n[1] TRUE TRUE\ncharacter(0)\n",
+      "R: both primitives and no operator conflicts after " + install, route);
+  }
+  await freshR();
+  const deferred = await R('f <- function() cat(glue::glue("hi"))');
+  const median = await R("stats::median(1:3)");
+  const syntax = await R("stats::");
+  const resumed = await R("f()");
+  check(deferred.info?.error === false && deferred.out === "" && median.out === "[1] 2\n" &&
+    syntax.info?.error === true && syntax.out === "[err]Error in parse(text = expr): <text>:2:0: unexpected end of line\n1: stats::\n   ^\n" &&
+    resumed.out === note + "hi\n" && await requests() === "[1] 2\n",
+    "R: a syntax error preserves a paused lookup across cells", [deferred, median, syntax, resumed]);
+
+  await freshR();
+  await R("options(keep.parse.data = FALSE)");
+  const noData = await R('cat(glue::glue("hi"))');
+  const option = await R('getOption("keep.parse.data")');
+  check(noData.out === note + "hi\n" && option.out === "[1] FALSE\n" && await requests() === "[1] 2\n",
+    "R: preparation gets tokens without changing keep.parse.data", [noData, option]);
+
+  await freshR();
+  const literal = await R('x <- 1.1L; cat(glue::glue("hi"))');
+  const literalWarning = "[err]Warning message in parse(text = expr): integer literal 1.1L contains decimal; using numeric value\n";
+  check(literal.out === literalWarning + note + "hi\n" && await requests() === "[1] 2\n",
+    "R: a parse warning appears once and still allows a forced lookup", literal);
+
+  await freshR();
   // Each expression runs first inside a namespace, with an unused copy in
   // the notebook, then in a fresh session as a notebook expression.
   const forwarded = [
