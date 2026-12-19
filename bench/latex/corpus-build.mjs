@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, rmSync, mkdtempSync } from "node:fs";
 import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
@@ -262,7 +263,7 @@ async function build() {
     ];
     let bad = 0;
     for (const [name, files, want] of cases) {
-      const dir = mkdtempSync(join(CACHE, "..", "selftest-"));
+      const dir = mkdtempSync(join(tmpdir(), "corpus-selftest-"));
       try {
         for (const [f, t] of Object.entries(files)) writeFileSync(join(dir, f), t);
         const got = classify(dir)?.main;
