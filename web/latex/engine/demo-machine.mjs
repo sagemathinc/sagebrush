@@ -191,6 +191,9 @@ export class Machine extends CoreMachine {
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
+  // (a conditional in the document's body on a name the preview gives no meaning to (\ifdefined\item, \ifx\pdfoutput
+  //  \undefined): LaTeX may take the other branch, so from here on an \end is not compared either (#19368's review))
+  condUnsure() { if (this.inBody && !this.getS("sb:envoff")) this.setS("sb:envoff", 1, true); }
   // (an environment's group closed by a brace, or a brace group by an \end: the preview's groups no longer follow
   //  LaTeX's (a verbatim argument it reads as code, \jverb{\begin{frame}}; beamer's \only<1>{\begin{x}}), so from here
   //  on an \end is not compared with the open environment (#19368): kept in the state, so a checkpoint carries it)
@@ -337,10 +340,11 @@ export class Machine extends CoreMachine {
     const put = (o) => (isCodeEnv(env) ? this.item(o, ap) : this.mark(o));
     if (!f || f.kind !== "file") { this.d("E-VERBATIM-IN-ARG"); put({ k: "verbenv", env, text: "", inarg: true }); return; }
     const esc = env.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp("\\\\end\\s*\\{" + esc + "\\}", "g");
     const restStart = f.line === null ? f.pos : f.lineStart + f.li;   // absolute offset of the rest of the current line
-    re.lastIndex = restStart;
-    const m = re.exec(f.text);
+    // (LaTeX ends it only at "\end{env}" exactly: "\end {verbatim}" inside is text (#19368's review); the spaced form
+    //  only when no exact one follows)
+    let m = null;
+    for (const re of [new RegExp("\\\\end\\{" + esc + "\\}", "g"), new RegExp("\\\\end\\s*\\{" + esc + "\\}", "g")]) { re.lastIndex = restStart; m = re.exec(f.text); if (m) break; }
     let text;
     let unterminated = false, truncated = false;
     if (!m) { this.d("E-UNTERMINATED-VERBATIM"); text = f.text.slice(restStart); f.pos = f.text.length; f.line = null; unterminated = true; }
@@ -432,7 +436,8 @@ export class Machine extends CoreMachine {
     const isVerb = (env) => VERBATIM.has(env);
     // \begin / \end: the core's behaviour, plus markers (the name is read here, then pushed back for the core)
     P.prim("begin", function (t) {
-      const ap = this.placeOf(), env = this.readArgString();
+      // (the name as written, spaces kept: LaTeX's \@currenvir, which an \end is compared with)
+      const ap = this.placeOf(), raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
       // verbatim: exactly the core's branch (its reader must be the file on top of the stack, not a pushed list)
       if (isVerb(env) && !(MAGMA_ENVS.has(env) && this.getS("m:" + env) !== undefined)) { this.charge(env.length); this.skipVerbatim(env, ap); return; }
       if (env === "document") {
@@ -444,8 +449,14 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
-      // (where it began, for an \end that doesn't match it: the main file's line, read now; in an \input file, none)
-      if (env !== "document") { let f; for (let i = this.stack.length - 1; i >= 0 && !f; i--) if (this.stack[i].kind === "file") f = this.stack[i]; const g = this.groups[this.groups.length - 1]; if (g?.env === env && f?.path === this.mainPath) g.bl = f.line === null ? f.pos : f.lineStart ?? 0; }
+      // (its name as written, and where it began, for an \end that doesn't match it: the main file's line, read now, as a
+      //  marker in the events, so a run that reuses them moves it with the text, as the "pos" markers (pipeline.mjs); in
+      //  an \input file, none)
+      if (env !== "document") {
+        let f; for (let i = this.stack.length - 1; i >= 0 && !f; i--) if (this.stack[i].kind === "file") f = this.stack[i];
+        const g = this.groups[this.groups.length - 1];
+        if (g?.env === env) { g.raw = raw; if (f?.path === this.mainPath) { g.bm = { k: "bpos", at: f.line === null ? f.pos : f.lineStart ?? 0, ep: POS_EPOCH }; this.mark(g.bm); } }
+      }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -463,16 +474,19 @@ export class Machine extends CoreMachine {
       this.defineMacro("sb@bdhook", meaning("macro", { pre: [], delims: [], body: old.concat(a), long: true, prot: false }), true);
     });
     P.prim("end", function (t) {
-      const env = this.readArgString();
+      const raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       // (an \end that isn't the open environment's, or \end{document} with one still open: LaTeX stops with
       //  "\begin{itemize} on input line 3 ended by \end{itemise}", so check says it (#19368). Only an environment's own
-      //  group on top is compared, as LaTeX compares \@currenvir; a user environment's \end runs its end code first, so
-      //  that one is not compared here)
-      const open = (g) => g?.kind === "env" && g.env !== "document" && !this.getS("sb:envoff");
-      if (env === "document") { for (let i = this.groups.length - 1; i >= 0 && open(this.groups[i]); i--) this.mark({ k: "err", code: "envend", name: this.groups[i].env, text: env, bl: this.groups[i].bl }); }
-      else if (this.getS("m:end" + env) === undefined) { const g = this.groups[this.groups.length - 1]; if (open(g) && g.env !== env) this.mark({ k: "err", code: "envend", name: g.env, text: env, bl: g.bl }); }
+      //  group on top is compared, as LaTeX compares \@currenvir, by the names as written; a user environment's \end runs
+      //  its end code first, so that one is not compared here. At \end{document}, each environment still open, under any
+      //  \begingroup or brace group)
+      const open = (g) => g?.kind === "env" && g.env !== "document";
+      const say = (g, end) => this.mark({ k: "err", code: "envend", name: g.raw ?? g.env, text: end, ...(g.bm ? { bm: g.bm } : {}) });
+      if (this.getS("sb:envoff")) { /* (the groups no longer LaTeX's: nothing compared) */ }
+      else if (env === "document") { for (let i = this.groups.length - 1; i >= 0 && this.groups[i].env !== "document"; i--) if (open(this.groups[i])) say(this.groups[i], "document"); }
+      else if (this.getS("m:end" + env) === undefined) { const g = this.groups[this.groups.length - 1]; if (open(g) && (g.raw ?? g.env) !== raw) say(g, raw); }
       this.pushArg(env);
       coreEnd.call(this, t);
     });
@@ -780,9 +794,14 @@ export class Machine extends CoreMachine {
     }
     // inline verbatim: the text is kept
     for (const nm of ["verb", "lstinline", "Verb"]) P.prim(nm, function () {
-      const f = this.stack[this.stack.length - 1];
+      // (from the file under any spent token list: \newcommand{\code}{\verb} then \code|x|, as LaTeX reads it; one still
+      //  being read is an argument's, where \verb can't be)
+      let k = this.stack.length - 1; while (k > 0 && this.stack[k].kind !== "file" && this.stack[k].i >= this.stack[k].toks.length) k--;
+      const f = this.stack[k];
       if (!f || f.kind !== "file" || f.line === null) { this.d("E-VERB-IN-ARG"); return; }
       const L = f.line; let star = false;
+      // (\verb |x|: the spaces after the control word are skipped, TeX's state S, so | is the delimiter)
+      if (f.st === 2) while (L[f.li] === " " || L[f.li] === "\t") f.li++;
       if (L[f.li] === "*") { f.li++; star = true; }
       if (nm !== "verb" && L[f.li] === "[") { const e = L.indexOf("]", f.li); f.li = e < 0 ? L.length : e + 1; }
       const d = L[f.li]; const close = d === "{" ? "}" : d;

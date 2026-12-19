@@ -188,6 +188,34 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   // (a theme's verbatim command the preview doesn't know, its argument read as code: from there on, not compared)
   const verb = said("\\begin{itemize}\n\\item \\myverb{\\begin{center}}\n\\end{itemize}");
   check(eq(verb.filter((p) => /ended by/.test(p[2])), []), "an \\begin in an unknown command's braces: not compared after it", verb);
+  // (the review's round 1: documents pdfLaTeX compiles say nothing; the ones it rejects are said)
+  const ended = (list) => list.filter((p) => /ended by/.test(p[2]));
+  for (const [body, pre, what] of [
+    ["\\verb |Use \\begin{itemize}|", "", "\\verb with a space before its delimiter: verbatim"],
+    ["\\code|\\begin{itemize}|", "\\newcommand{\\code}{\\verb}\n", "\\verb reached through a macro: verbatim"],
+    ["\\begin{center}\n\\begin{verbatim}\n\\end {verbatim}\n\\end{verbatim}\n\\end{center}", "", "\"\\end {verbatim}\" inside verbatim is text"],
+    ["\\begin{itemize}\\item a\\ifdefined\\item\\end{itemize}\\fi", "", "\\ifdefined on a name LaTeX defines: not compared after it"],
+    ["\\begin{itemize}\\item a\\ifx\\pdfoutput\\undefined\\else\\end{itemize}\\fi", "", "\\ifx on such a name: not compared after it"],
+  ]) { const r = ended(said(body, pre)); check(eq(r, []), what, r); }
+  const eqx = said("\\begin{equation}x=1\\end{equationx}");
+  check(eq(ended(eqx).map((p) => p[2]), ["\\begin{equation} on line 3 ended by \\end{equationx}: LaTeX stops here (\\end{equation} expected)"]), "in an equation (the walk draws it from its source): said", eqx);
+  const pic = said("\\begin{itemize}\\item a\\begin{picture}(1,1)");
+  check(eq(ended(pic).map((p) => p[2].split(":")[0]), ["\\begin{picture} on line 3 ended by \\end{document}", "\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended picture in an unended itemize: both said", pic);
+  const bg = said("\\begin{itemize}\\item a\\begingroup x");
+  check(eq(ended(bg).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended itemize under a \\begingroup: said", bg);
+  const sp = said("\\begin{itemize}\\item a\\end{itemize }");
+  check(eq(ended(sp).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{itemize }"]), "names compared as written, spaces kept", sp);
+  // (an edit above the \begin: the line said moves with it, the reused events' marker too)
+  {
+    const body = "\\section{One}\nabc\n\\section{Two}\n\\begin{itemize}\n\\item B\n\\end{itemise}";
+    const text = doc("", body), e = new Engine({});
+    e.update(text, {});
+    const at = text.indexOf("abc") + 1, text2 = text.slice(0, at) + "\n" + text.slice(at);
+    const r = e.update(text2, { edit: { start: at, end: at, text: "\n" } });
+    const res = checkResult("e.tex", text2, { outcome: "ok", beamer: false, problems: classify(r.problems, NAMES), frames: [], sage: [] }, []);
+    const got = ended(res.problems.map((p) => [p.line, p.severity, p.message]));
+    check(eq(got.map((p) => [p[0], p[2].split(":")[0]]), [[9, "\\begin{itemize} on line 7 ended by \\end{itemise}"]]), "after an edit above: the \\begin's line and the \\end's, as a fresh check says", got);
+  }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
