@@ -236,7 +236,12 @@ class Index(object):
             if d == "object":
                 return other.equals(self)
             return d in ("float64", "float32") and len(self) == 0 and len(other) == 0
-        return isinstance(other, Index) and self.tolist() == other.tolist()
+        if not isinstance(other, Index):
+            return False
+        # (pandas' array_equivalent: label by label, None and a float NaN of any width matching each other, NaT
+        # only NaT; a list's == missed them, a NaN never equal to a NaN, so equal indexes were joined apart)
+        xs, ys = self.tolist(), other.tolist()
+        return len(xs) == len(ys) and all(_same_label(x, y) for x, y in zip(xs, ys))
 
     def _pd_indexer(self, target):
         """For each label of target (an Index), its positions here (an int,
@@ -287,6 +292,20 @@ class Index(object):
         raise TypeError("Index does not support mutable operations")
 
     __hash__ = None
+
+
+def _null_label(v):
+    # (a label pandas' array_equivalent counts as null beside another: None or a float NaN (not NaT, not a Decimal))
+    return v is None or (isinstance(v, (float, np.floating)) and v != v)
+
+
+def _same_label(x, y):
+    # (two labels at the same position of equal indexes, as array_equivalent compares them)
+    if x is NaT or y is NaT:
+        return x is y
+    if _null_label(x) or _null_label(y):
+        return _null_label(x) and _null_label(y)
+    return bool(x == y)
 
 
 def _is_times(data, dtype):
