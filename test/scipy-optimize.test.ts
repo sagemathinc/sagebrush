@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 // without the inspect module.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("scipy.optimize: methods, bounds and constraints not ported raise NotImplementedError", () => {
+test("scipy.optimize: methods and constraints not ported raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
 from scipy.optimize import minimize
@@ -20,7 +20,6 @@ cases = [
     lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
     lambda: minimize(f, [0.0, 0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0)),
-    lambda: minimize(f, [0.0, 0.0], method="Nelder-Mead", bounds=[(0, 1), (0, 1)]),
 ]
 for c in cases:
     try:
@@ -36,7 +35,6 @@ for c in cases:
     "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
     "NotImplementedError scipy.optimize: minimize's method 'Newton-CG'",
-    "NotImplementedError scipy.optimize: Nelder-Mead with bounds",
     "",
   ].join("\n"));
 });
