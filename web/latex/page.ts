@@ -11,7 +11,7 @@ import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
-import { engineInputs, admitInput, type Known } from "./inputs";
+import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
@@ -482,7 +482,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // ---- a notebook opened while this page is up (from the files beside it, a row's menu, Open as a notebook, an
   // upload): the notebook page's openId() asks here first (index.html, in a LaTeX build only) and its page is opened
   // by URL instead, as a board's is; without this it would be loaded unseen under the editor
-  (globalThis as any).__sbTexOpen = (id: string) => { leaveBy("/?nb=" + encodeURIComponent(id)); return true; };
+  // (the notebook page's address: this page's own path on the CLI's page (/nb/<file>/, window.__SAGEBRUSH_LOCAL__), whose
+  //  server answers / with a listing; the site's root elsewhere)
+  (globalThis as any).__sbTexOpen = (id: string) => { leaveBy(((globalThis as any).__SAGEBRUSH_LOCAL__ ? location.pathname : "/") + "?nb=" + encodeURIComponent(id)); return true; };
   (globalThis as any).__sbTexLeave = leaveThen;
   // another .tex (from the files beside this page, New, an example): opened here, in place, its URL pushed; a new tab
   // as before (boot.ts's hook); unsaved changes asked about first
@@ -506,7 +508,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const go = () => {
       const q = new URLSearchParams(location.search); q.set("tex", e.fid!);
       const at = typeof history.state?.sbTex === "number" ? history.state.sbTex : shownAt;
-      history.pushState({ sbTex: at + 1, sbTexId: entryId() }, "", "/?" + q.toString());
+      history.pushState({ sbTex: at + 1, sbTexId: entryId() }, "", location.pathname + "?" + q.toString());
       openHere(e.fid!);
     };
     // (a switch past its decision, its mount waiting on this editor's close: nothing of this mount is left to settle,
@@ -704,8 +706,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
           if (!r) k = { why: "not readable" };
           else if (!now || now.fid !== e.fid || r.entry.fid !== e.fid || now.updated !== e.updated) k = { why: "changed while it was read" };
           else {
-            const count = [...inputs.known.values()].filter((x) => "text" in x).length;
-            k = admitInput(r.content, inputBytes, count);
+            const count = includedCount(inputs.known);
+            k = admitInput(r.content, inputBytes, count, undefined, p);
             if ("text" in k) inputBytes += r.content.length;
           }
         }

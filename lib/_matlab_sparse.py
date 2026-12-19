@@ -42,7 +42,7 @@ A_SAFE = 1 << 31
 E = min(E_TIME, A_SAFE // 32)
 assert A_SAFE >= 32 * E
 
-# (the first-use fix, plan r3 section 2; @sagebrush's ruling of Oct 29: an authorized admission exemption for
+# (the first-use fix, plan r3 section 2; the coordinator's ruling of Oct 29: an authorized admission exemption for
 # unmanaged allocations, NOT a safety guarantee) full() and the not-big dense solve whose whole peak need, counted as
 # their admitted routes count it plus each fill's chunk transients, is at most SMALL_NEED bytes run the same chunked
 # code with no capacity record, Ledger or _matlab_lu import (master never checked them either).  Larger needs, and
@@ -1423,7 +1423,7 @@ def legacy_band_route(n, kl, ku):
     return (2 * kl + ku + 1) * n <= MAX_FULL and n * (kl + 1) * (kl + ku + 1) <= MAX_BAND_WORK
 
 
-# MASTER'S LU, kept verbatim as an interim (@sagebrush's ruling (d) on M1b,
+# MASTER'S LU, kept verbatim as an interim (the coordinator's ruling (d) on M1b,
 # Oct 26 2026): where the capacity record does not cover the js-heap and
 # js-arraybuffer domains (the browser worker today), memory can't be
 # admitted, so the LU path keeps master's fixed caps and behaviour (no
@@ -2178,10 +2178,29 @@ def _spdiags_b(nargout, *args):
         drop = np.isin(_cols(A) - A.ir, np.array(ds, dtype=_I))
         rows, cols, vals = [A.ir[~drop]], [_cols(A)[~drop]], [_fvals(A)[~drop]]
     else:
-        # (checked as given, before int(): int(-0.5) is 0, which would pass a check made after it)
-        m, n = _m._scalar(args[2]), _m._scalar(args[3])
+        # (checked as given, before int(): int(-0.5) is 0, which would pass a check made after it; a size is one real
+        # number, so an empty or complex one is refused too rather than read as its real part or an index error, #16736)
+        # (text first, before any numeric conversion, whose own error would come first; a sparse size by its
+        # dimensions and class, never expanded: a huge one would allocate its full form; Codex on #18492)
+        sz = []
+        for a in (args[2], args[3]):
+            if _m._istext(a):
+                raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+            if type(a) is Sparse:
+                if a.m * a.n != 1 or a.pr.dtype.kind == "c":
+                    raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+                a = full(a)
+            v = _m._arr(a)
+            if v.size != 1 or v.dtype.kind == "c":
+                raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+            sz.append(_m._scalar(a))
+        m, n = sz
         if not all(0 <= v < _math.inf and v == _math.floor(v) for v in (m, n)):
             raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
+        if m * n > 2 ** 48 - 1 or max(m, n) > 2 ** 48 - 1:
+            # (the limit sparse(i, j, v, m, n) reports, on either dimension too, since 1e20-by-0 has no elements;
+            # 1e20 overflowed int() below)
+            raise _err("Requested %.15gx%.15g sparse matrix exceeds the maximum allowed size." % (m, n))
         m, n = int(m), int(n)
         rows, cols, vals = [], [], []
     if B.ndim == 1:

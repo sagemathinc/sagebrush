@@ -250,7 +250,7 @@ function runEnv(r) {
 // suites start; the ones running finish and are printed, and the first
 // failure's code is the run's.  A SIGTERM or SIGINT closes the queue first,
 // then goes to the suites running; they finish (and are printed), and the
-// run's code is the signal's (143, 130), whatever theirs (astra's
+// run's code is the signal's (143, 130), whatever theirs (the correctness review's
 // RUNNER-SIGNAL-1: a suite that cleaned up and exited 0 let the next start).
 // A solo suite (its header's "solo": one that asserts the main thread's
 // blocking or a wall-clock bound, which suites beside it would skew: #801's

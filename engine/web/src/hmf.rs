@@ -25,7 +25,7 @@ thread_local! {
 /// The weight [k1, k2] in "weight", other than [2, 2].
 fn weight(v: &Value) -> Result<Weight, String> {
     let k = v.get("weight").and_then(Value::as_array).ok_or("missing argument 'weight': [k1, k2]")?;
-    // the shape first (daybreak HARD-A95-2)
+    // the shape first (the hardening review HARD-A95-2)
     if k.len() != 2 {
         return Err("a weight is [k1, k2]".into());
     }
@@ -157,7 +157,7 @@ pub fn dispatch(f: &str, v: &Value) -> Result<Value, String> {
             Ok(json!({ "dim": s.dimension(), "cusp_dim": s.cusp_dimension() }))
         }
         // every argument is parsed before a space is built or cached
-        // (daybreak HARD-A95-3)
+        // (the hardening review HARD-A95-3)
         "hmf_hecke_matrix" => {
             let (n, p) = (ideal(v, "level")?, prime(v, "p")?);
             let s = space(&n)?;
@@ -319,7 +319,7 @@ mod tests {
         assert!(r.contains("parity"), "{}", r);
     }
 
-    /// daybreak HARD-DDD-1: requests whose coefficient bounds were once
+    /// the hardening review HARD-DDD-1: requests whose coefficient bounds were once
     /// infinite (and looped forever) or are merely enormous are refused at
     /// once.
     #[test]

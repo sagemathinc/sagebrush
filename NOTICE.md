@@ -382,6 +382,9 @@ no OpenBLAS implementation was ported.
 Sagebrush retains critical-time bounds in both directions and allocates
 dense workspace only upon a switch to BDF; those established behaviors
 take precedence where SciPy's wrapper differs.
+`src/runtime/odeint.ts` is the same port in TypeScript, statement by
+statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
+`odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
@@ -547,7 +550,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### ODEPACK (public domain)
 
-The LSODA solver that `lib/scipy/_lsoda.py` ports through SciPy is
+The LSODA solver that `lib/scipy/_lsoda.py` and `src/runtime/odeint.ts`
+port through SciPy is
 A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
 Livermore National Laboratory; the 12 November 2003 version at
 https://netlib.org/odepack/). Work performed under the auspices of the
@@ -644,6 +648,8 @@ PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ### seaborn (BSD 3-Clause)
+
+The CPython fallback distributes the unmodified seaborn 0.13.2 wheel (BSD 3-Clause).
 
 `lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
 has: its histogram bins (`seaborn/_stats/counting.py`), its KDE settings
@@ -1020,6 +1026,8 @@ Agreement.
 ```
 
 ### plotly.py 7.1.0 (MIT)
+
+The CPython fallback distributes the unmodified plotly 7.2.0 wheel (MIT).
 
 `lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
 `BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
@@ -1542,7 +1550,7 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
 
 ## Data
 
-- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 from John
+- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 and (in `lib/_sage_ec_qq.py`) twist tie choices through conductor 9999 from John
   Cremona's ecdata (github.com/JohnCremona/ecdata), Artistic License 2.0
   ([LICENSE-Artistic-2.0.txt](LICENSE-Artistic-2.0.txt), ecdata's own
   LICENSE file). It is in the Python package and the `sagebrush` npm
@@ -1552,6 +1560,15 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   Google LLC, 2019), Apache License 2.0
   ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
   matplotlib ships it.
+
+### Names of TeX packages and LaTeX commands (facts, names only)
+
+`web/latex/tex-names.ts` (made by `scripts/latex-tex-names.mjs`, Dec 7 2026) is two lists of names, nothing else:
+the `.sty` file names in TeX Live's package database (`tlpkg/texlive.tlpdb`, from CTAN's tlnet), and the `\command`
+names in the index entries of the LaTeX2e unofficial reference manual (`latex2e.texi`, CTAN
+`info/latex2e-help-texinfo`). Only names are included in the generated lists: no description, file content or macro
+body from either source. The
+LaTeX preview checks a document's `\usepackage` and its commands against them, to say what LaTeX would say.
 
 ## Used only by tests and benchmarks (not distributed in any package)
 

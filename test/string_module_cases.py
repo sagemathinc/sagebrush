@@ -75,7 +75,7 @@ show("subclass unused", lambda: Strict().format("{a}", a=1, extra=2))
 
 
 # Formatter over a str subclass with its own __len__ or __getitem__: the
-# string's characters (astra's CORR-484-1)
+# string's characters (the correctness review's CORR-484-1)
 class Short(str):
     def __len__(self):
         return 0

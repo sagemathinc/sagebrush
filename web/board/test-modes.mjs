@@ -93,7 +93,7 @@ try {
   check(JSON.stringify(cleaned) === "[null,null]", "a mode not a language, or on a note without code, is left out: " + JSON.stringify(cleaned));
 
   // an item moved to another language: its stored preview (the other
-  // language's output) is not shown held as this one's; it runs there (astra)
+  // language's output) is not shown held as this one's; it runs there (the correctness review)
   const PV = { title: "Preview", nodes: [{ id: "pv", code: "print(2^3)", preview: { at: "2026-10-15T10:00:00Z", ms: 12000, total: 12000, outputs: [{ output_type: "stream", name: "stdout", text: "STALE 1\n" }] } }] };
   await ev(`${B}.load(${JSON.stringify(PV)}).then(() => 1)`);
   check(await until(`${B}.outputs().then((os) => /STALE/.test(os.find((x) => x.id === 'pv')?.output ?? ''))`, 30000), "(an item with a stored preview: shown, held: " + JSON.stringify(await outputs()) + ")");
@@ -108,7 +108,7 @@ try {
   await sleep(300);
   const tool = await ev("[...document.querySelectorAll('.board-toolbar [data-tool=code][data-tip]')].map((e) => e.dataset.tip)");
   check(tool.length > 0 && tool.every((t) => /^Add a note with Magma code/.test(t)), "a Magma board: the Code tool says Magma: " + JSON.stringify(tool));
-  // (the toolbar's menu, drawn when it opens, on document.body: its Code row too; and as the board's language changes, astra's UI-231-1)
+  // (the toolbar's menu, drawn when it opens, on document.body: its Code row too; and as the board's language changes, the correctness review's UI-231-1)
   const menuRow = () => ev("document.querySelector('.board-toolbar-panel [data-tool=code][title]')?.title ?? null");
   await ev("document.querySelector('.board-toolbar .tb-more').click(), 1");
   check(/^Add a note with Magma code/.test((await menuRow()) ?? ""), "...and the Code row of the toolbar's menu: " + (await menuRow()));

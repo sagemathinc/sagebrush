@@ -97,10 +97,12 @@ by prime with point counts from `ap`. See
 **Class groups and units** (`engine/classgroup`, MIT/Apache, clean-room;
 see [its README](engine/classgroup/README.md) for the tables). Against
 PARI 2.17 on one core of an AMD EPYC 7B13. *Certified* uses the analytic
-proof by default (see [lib/_erh.py](lib/_erh.py)). Sage and Magma modes
-require a certificate and refuse probable primes in the maximal order.
+proof by default (see [lib/_erh.py](lib/_erh.py)). By default Sage and
+Magma modes require a certificate and proofs of the primes used for the
+maximal order. Miller's test handles large factors under GRH. Its work
+allowance (`poly.work`) is unlimited by default.
 In Sage mode, `proof=True, unconditional=True` selects the independent
-proof without RH. *Uncertified* uses `certify=False` and can depend on a
+class group certificate with the same maximal order checks. *Uncertified* uses `certify=False` and can depend on a
 heuristic stopping estimate, as in PARI's `quadclassunit`.
 
 - **Imaginary quadratic fields:** Jacobson's sieve.
@@ -873,3 +875,7 @@ submitted for inclusion in Sagebrush, as defined in the Apache-2.0 license,
 is dual licensed as above, without any additional terms or conditions.
 This doesn't apply to `web/cloud/`: changes to it are accepted only from SageMath, Inc. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Trademarks
+
+Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.
