@@ -673,6 +673,9 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (lib/_typing.py's C types' descriptors: types.ts's cTypeMember)
+  m._sagebrush_c_member = builtin(Ty.cTypeMember, "_sagebrush_c_member");
+  m._sagebrush_c_getset = builtin(Ty.cTypeGetset, "_sagebrush_c_getset");
   // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
   // TypeError for anything else)
   m._sagebrush_member_none = builtin((d: any) => {
@@ -2130,10 +2133,20 @@ newBuiltinModule("_pyjs_types", (m) => {
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are;
-  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s)
-  m.as_builtin = builtin((f: any, module: any, textSig: any = null) => {
+  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s; positional_only: a C function that takes
+  // no keywords, as _operator.index)
+  m.as_builtin = builtin((f: any, module: any, textSig: any = null, positionalOnly: any = false) => {
     standsForC(f);
-    return asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
+    const w = asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
+    // (a C function that takes no keywords, as _operator.index: METH_O's refusal, by its module and name)
+    if (positionalOnly) {
+      const name = String(getattr(f, "__name__")), kw = w.$kw;
+      w.$kw = (pos: any[], names: string[], values: any[]) => {
+        if (names.length) raise(T.TypeError, `${module}.${name}() takes no keyword arguments`);
+        return kw(pos, names, values);
+      };
+    }
+    return w;
   }, "as_builtin");
 });
 

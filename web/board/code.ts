@@ -74,7 +74,7 @@ function started(kernel: any, ms: number, waits: Set<() => void>): Promise<boole
   });
 }
 
-/** What an interpreter's completions may hold: no more names, nor longer, nor more text in all (daybreak2's HARD-CH-1). */
+/** What an interpreter's completions may hold: no more names, nor longer, nor more text in all (the hardening review's HARD-CH-1). */
 export const COMPLETION_LIMITS = { matches: 5_000, name: 256, total: 200_000 } as const; // (numpy's and Sage's names fit: dir(numpy) has some 600)
 /** An interpreter's answer to { complete: before }, taken only within
  * COMPLETION_LIMITS and as the contract says: a prefix that ends `before`,

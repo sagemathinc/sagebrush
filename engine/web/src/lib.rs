@@ -1343,6 +1343,10 @@ struct FareyAdmit(&'static str, Option<sagebrush_ledger::Reservation>);
 
 impl sagebrush_modsym::hecke_q::Admit for FareyAdmit {
     fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+        if let Some(r) = &mut self.1 {
+            // Keep live bytes covered, charging only the peak increase.
+            return r.grow(self.0, bytes.saturating_sub(r.amount())).map_err(|e| op_error(self.0, e));
+        }
         self.1 = Some(op_reserve(self.0, bytes)?);
         Ok(())
     }
@@ -1355,13 +1359,15 @@ fn farey_err(e: sagebrush_modsym::farey::Error) -> String {
 /// A ledger reservation for an op, a memory refusal recorded for call's
 /// typed "memory" reply (its text the error).
 fn op_reserve(what: &str, bytes: u64) -> Result<sagebrush_ledger::Reservation, String> {
-    match sagebrush_ledger::reserve(what, bytes) {
-        Ok(r) => Ok(r),
-        Err(sagebrush_ledger::EngineError::Memory(r)) => {
-            REFUSED.with(|c| *c.borrow_mut() = Some(r));
-            Err(format!("{}: the call's memory reservation was refused", what))
-        }
-        Err(e) => Err(e.to_string()),
+    sagebrush_ledger::reserve(what, bytes).map_err(|e| op_error(what, e))
+}
+
+fn op_error(what: &str, e: sagebrush_ledger::EngineError) -> String {
+    if let sagebrush_ledger::EngineError::Memory(r) = e {
+        REFUSED.with(|c| *c.borrow_mut() = Some(r));
+        format!("{}: the call's memory reservation was refused", what)
+    } else {
+        e.to_string()
     }
 }
 
@@ -1948,6 +1954,34 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
             let _held = op_reserve("Farey coordinate reply", f.paths.len() as u64 * 512)?;
             Ok(json!({"basis":f.basis, "paths":f.paths, "terms":f.terms}))
+        }
+        "_farey_sage" => {
+            let mut a = FareyAdmit("Farey presentation", None);
+            let s = sign(v)?;
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, s, &mut a).map_err(farey_err)?;
+            let kept = f.sage_basis(s, &mut a).map_err(farey_err)?;
+            drop(a);
+            let held = op_reserve("Farey basis reply", f.paths.len() as u64 * 896)?;
+            hold_for_reply(held);
+            Ok(json!({"points":f.points(), "kept":kept, "paths":f.paths, "terms":f.terms}))
+        }
+        "_farey_inverse" => {
+            let mut a = FareyAdmit("Farey inverse", None);
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut a).map_err(farey_err)?;
+            let ids = v["kept"].as_array().ok_or("missing basis")?;
+            if ids.len() != f.space.dim {
+                return Err("wrong basis dimension".into());
+            }
+            let kept = ids.iter().map(|x| x.as_u64().and_then(|i| usize::try_from(i).ok())
+                .ok_or("invalid basis index")).collect::<Result<Vec<_>, _>>()?;
+            let rows = f.sage_inverse(&kept, &mut a).map_err(farey_err)?;
+            let bytes = rows.iter().map(|r| r.len() as u64 * 256).sum::<u64>();
+            if bytes > u(v, "budget")? {
+                return Ok(json!({"need":bytes}));
+            }
+            // Keep the rows covered while serializing the reply.
+            hold_for_reply(op_reserve("Farey inverse reply", bytes)?);
+            Ok(json!({"rows":rows}))
         }
         "farey_hecke" => {
             let h = sagebrush_modsym::farey_hecke(level(v)?, sign(v)?, u(v, "p")?, &mut FareyAdmit("Farey Hecke matrix", None)).map_err(farey_err)?;

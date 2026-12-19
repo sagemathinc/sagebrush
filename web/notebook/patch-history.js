@@ -10,9 +10,9 @@ import { Session, createImmerDbCodec, decodePatchId, encodePatchId, makeClientId
 export { createImmerDbCodec, decodePatchId };
 
 // A patch the store refuses (too large, or too many waiting: notebook/stores.js) breaks the chain: the next patch
-// would name it as a parent, and a version built on it would be wrong once the page is reloaded (astra's
+// would name it as a parent, and a version built on it would be wrong once the page is reloaded (the correctness review's
 // CORR-896-1).  So, the invariant: no stored patch's parents reach a refused one.  After a refusal the history is
-// paused for this document, in state of a fixed size whatever is edited meanwhile (daybreak2's LIMIT-D761-1):
+// paused for this document, in state of a fixed size whatever is edited meanwhile (the hardening review's LIMIT-D761-1):
 // - the session is rebuilt from the store, so the refused version is gone from it (until then the open
 //   TimeTravel view passes over it: its one id the only one remembered);
 // - while paused, an edit never reaches the session: its document is offered to the store as a new root of its
@@ -21,10 +21,10 @@ export { createImmerDbCodec, decodePatchId };
 //   last one stored (its document the one thing remembered: `tail`), and the session is rebuilt from the store,
 //   one rebuild at a time, again until it holds the tail; one of them refused pauses the history again.  Until
 //   then the tail is the document as it is now (what's committed, the base of the journal's records and of the
-//   next patch: astra's CORR-BE4-1), and the versions stored by themselves are listed once the rebuild holds
-//   them, never before (a short lag, never a wrong version: @sagebrush's decision on daybreak2's LIMIT-BE4-1);
+//   next patch: the correctness review's CORR-BE4-1), and the versions stored by themselves are listed once the rebuild holds
+//   them, never before (a short lag, never a wrong version: the coordinator's decision on the hardening review's LIMIT-BE4-1);
 // - a rebuild is of one generation of the session: init(), clear() and close() start the next, and a rebuild of
-//   an earlier one is let go whole, no session swapped in, nothing subscribed (astra's CORR-BE4-2).
+//   an earlier one is let go whole, no session swapped in, nothing subscribed (the correctness review's CORR-BE4-2).
 // A synced document's paused history also resumes, without an edit, when the server's acknowledgement frees the
 // room (resumeAfterAck) or when another device's change arrives (init(), from journal/store.js's remoteArrived).
 // The versions before the refusal stay as they were; the refused ones are never offered, here or after a reload.
@@ -143,7 +143,7 @@ export class PatchHistory {
   on(f) { this.listeners.add(f); return () => this.listeners.delete(f); }
   emit() { for (const f of this.listeners) f(); }
   /** The records as they are now; null while the history is (re)opened (no session yet: nothing to base a version
-   *  on, so none is made; the next one, made once it is open, has every change since: astra's CORR-529-1). */
+   *  on, so none is made; the next one, made once it is open, has every change since: the correctness review's CORR-529-1). */
   committed() { return this.tail?.doc ?? (this.session ? this.session.getCommittedDocument() ?? this.codec.fromString("") : null); }
   /** Keep `next` (records) as a version, or, with `meta`, as a patch so marked; null if nothing changed. */
   commit(next, meta) {
@@ -153,7 +153,7 @@ export class PatchHistory {
     if (this.paused || this.tail) return this.admit ? { notAdmitted: { refused: "the history is paused" } } : this.commitDetached(next, meta);
     if (next.isEqual(this.committed())) return null;
     // (an admission check (the journal store's startSynced: the root's size): the envelope previewed, checked, and
-    // committed as previewed, or nothing committed or appended: {time, notAdmitted} (astra3's A-SA-2 on #353))
+    // committed as previewed, or nothing committed or appended: {time, notAdmitted} (the correctness review's A-SA-2 on #353))
     let preview;
     if (this.admit) {
       preview = this.session.previewCommit(next, meta ? { meta } : {});
