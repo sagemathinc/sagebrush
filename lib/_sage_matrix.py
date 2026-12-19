@@ -4920,10 +4920,9 @@ def block_matrix(*args, **kwds):
                 row_widths[i] = [heights[i] for _ in w]
             elif None in w:
                 # (the zero blocks fill the rest of the row. Several are allowed only side by side, where the
-                # split leaves the same entries; zeros apart, or two in rows of different lengths, are refused,
-                # as in Sage)
+                # split leaves the same entries; zeros apart are refused, as in Sage)
                 unknown = [k for k, x in enumerate(w) if x is None]
-                if len(unknown) > 1 and (ragged or unknown[-1] - unknown[0] != len(unknown) - 1):
+                if len(unknown) > 1 and unknown[-1] - unknown[0] != len(unknown) - 1:
                     raise ValueError("insufficient information to determine submatrix widths")
                 rest = total - sum(x for x in w if x is not None)
                 if rest < 0:

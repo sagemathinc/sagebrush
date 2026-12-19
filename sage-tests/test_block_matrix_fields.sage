@@ -108,3 +108,9 @@ for name, grid in [("[[A,0],[B,0],[0,A]]", [[Z1, 0], [B12, 0], [0, Z1]]), ("[[A1
                    ("[[A,0,A],[0,A,0]]", [[Z1, 0, Z1], [0, Z1, 0]]), ("[[0,A,0],[A,0,A]]", [[0, Z1, 0], [Z1, 0, Z1]])]:
     for sd in [False, True]:
         show("block_matrix(%s, subdivide=%s)" % (name, sd), lambda: block_matrix(grid, subdivide=sd))
+# (rows of different lengths: zeros side by side fill the rest, zeros apart are refused)
+R1 = matrix(ZZ, [[1]]); R12 = matrix(ZZ, [[2, 3]]); R14 = matrix(ZZ, [[4, 5, 6, 7]])
+for name, grid in [("[[A,B],[A,0,0]]", [[R1, R12], [R1, 0, 0]]), ("[[A,B],[0,A,0]]", [[R1, R12], [0, R1, 0]]), ("[[A,B],[0,0,A]]", [[R1, R12], [0, 0, R1]]),
+                   ("[[A,0,A,0],[D]]", [[R1, 0, R1, 0], [R14]]), ("[[A,0,0],[D]]", [[R1, 0, 0], [R14]]), ("[[0,0,A],[D]]", [[0, 0, R1], [R14]]),
+                   ("[[B,0,0,0],[D]]", [[R12, 0, 0, 0], [R14]])]:
+    show("block_matrix(%s, subdivide=False)" % name, lambda: block_matrix(grid, subdivide=False))
