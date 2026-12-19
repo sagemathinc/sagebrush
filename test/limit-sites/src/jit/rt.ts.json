@@ -1,4 +1,19 @@
 {
+ "src/jit/rt.ts ::  :: import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from \"./infer\"; #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Import the existing tuple type lattice bounds for argument classification"
+ },
+ "src/jit/rt.ts :: asFloat :: return Number.isFinite(f) ? f : bail(\"int too large for float\"); #0": {
+  "class": "coverage",
+  "owner": "jit",
+  "reason": "Deopt on an integer outside the finite float range so Python raises its own conversion error"
+ },
+ "src/jit/rt.ts :: classify :: if (depth >= MAX_TUPLE_DEPTH || x.length > MAX_TUPLE_WIDTH) return null; #0": {
+  "class": "coverage",
+  "owner": "jit",
+  "reason": "Use the inference widening rules for nested tuple signatures and fall back to Python before descending further"
+ },
  "src/jit/rt.ts :: rollback :: export const LOG_LIMIT = 65536; #0": {
   "class": "none",
   "owner": "jit phase 1 (design/jit.md)",
