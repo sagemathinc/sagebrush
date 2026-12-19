@@ -27,14 +27,14 @@ const dir = mkdtempSync(join(tmpdir(), "sb-table-layout-"));
 const MEASURE = `<pre id="sb-out"></pre><script>
 const out = { tables: [...document.querySelectorAll("table")].map((t) => [...t.rows].map((r) => [...r.cells].map((c) => {
   const g = document.createRange(); g.selectNodeContents(c); const b = g.getBoundingClientRect(), cb = c.getBoundingClientRect();
-  return { l: b.left, r: b.right, cl: cb.left, cr: cb.right };
+  return { l: b.left, r: b.right, cl: cb.left, cr: cb.right, y: (b.top + b.bottom) / 2, span: c.rowSpan };
 }))), sizes: {} };
 for (const w of ["Before", "After", "Outside"]) { const it = document.createTreeWalker(document.body, 4); for (let n; (n = it.nextNode());) if (n.data.includes(w)) { out.sizes[w] = parseFloat(getComputedStyle(n.parentElement).fontSize); break; } }
 document.getElementById("sb-out").textContent = JSON.stringify(out);
 </script>`;
-function layout(body) {
+function layout(body, pre = "") {
   const tex = join(dir, "t.tex"), html = join(dir, "t.html");
-  writeFileSync(tex, "\\documentclass{article}\n\\usepackage{tabularx}\n\\begin{document}\n" + body + "\n\\end{document}\n");
+  writeFileSync(tex, "\\documentclass{article}\n\\usepackage{tabularx}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n");
   execFileSync(process.execPath, [CLI, "latex", "render", tex, "-o", html], { stdio: "ignore" });
   // (the CLI's page forbids scripts: the measuring one is let in here, for this test only)
   writeFileSync(html, readFileSync(html, "utf8").replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, "").replace("</body>", MEASURE + "</body>"));
@@ -78,6 +78,26 @@ const gaps = (row) => row.slice(1).map((c, k) => c.l - row[k].r);
 {
   const m = layout("{\\large \\mbox{Before \\normalsize After} Outside}");
   check(m.sizes.Before > m.sizes.After && Math.abs(m.sizes.Before - m.sizes.Outside) < 0.01 && Math.abs(m.sizes.Before / m.sizes.After - 1.2) < 0.01, "\\normalsize inside a \\large \\mbox: 1/1.2 of the words around", m.sizes);
+}
+
+// ---- pdfLaTeX (TeX Live 2025): Pair halfway between Alpha and Beta,
+// East and West above South. A 54pt paragraph box takes 72 CSS pixels.
+{
+  const m = layout(String.raw`\begin{tabular}{lll}
+Alpha & \multirow{2}{*}{Pair} & East \\
+Beta & & West \\
+Gamma & End & South
+\end{tabular}
+
+\begin{tabular}{cr}
+\multirow{2}{54pt}{North\\Bound} & Red \\
+ & Blue
+\end{tabular}`, "\\usepackage{multirow}\n");
+  const [[a, pair, east], lower, [, end, south]] = m.tables[0], [b, west] = lower;
+  check(pair.span === 2 && b.y > a.y && Math.abs(pair.y - (a.y + b.y) / 2) < 1, "multirow centered between two rows", m.tables[0]);
+  check(lower.length === 2 && Math.abs(pair.l - end.l) < 1 && Math.abs(east.l - west.l) < 1 && Math.abs(west.l - south.l) < 1, "neighbors stay in their columns", m.tables[0]);
+  const [box, red] = m.tables[1][0];
+  check(Math.abs(box.r - box.l - 72) < 1 && box.r < red.l, "explicit multirow width", m.tables[1]);
 }
 
 rmSync(dir, { recursive: true, force: true });

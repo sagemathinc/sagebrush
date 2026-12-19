@@ -89,6 +89,8 @@ try {
 \begin{document}\begin{tabular}{l}A\\\addlinespace B\end{tabular}\end{document}`;
     const spaced = await ask({ text });
     check("bundled-booktabs-only", spaced?.ok && /padding-bottom:calc\(\.15em \+ 0.500em\)/.test(html(spaced)) && !probs(spaced).length, probs(spaced));
+    const span = await ask({ text: doc(String.raw`\begin{tabular}{ll}\multirow{2}*{Pair}&A\\&B\end{tabular}`, "\\usepackage{multirow}\n") });
+    check("bundled-multirow", span?.ok && /rowspan="2"[^>]*>Pair/.test(html(span)) && !probs(span).length, probs(span));
     const failed = await ask({ text }, { fail: ["sagebrush-latex-tables.js"] });
     check("bundled-booktabs-failed", failed?.ok && /could not be loaded/.test(html(failed)) && probs(failed).some((p) => p.kind === "tables"), probs(failed));
   }

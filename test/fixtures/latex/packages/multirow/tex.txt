@@ -1,0 +1,12 @@
+Alpha
+Pair
+East
+Beta
+West
+Gamma
+End
+South
+
+1
+
+

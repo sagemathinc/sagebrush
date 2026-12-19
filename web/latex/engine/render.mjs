@@ -1380,7 +1380,6 @@ class Renderer {
     // (without an X column the width only for l, c and r columns spread by \extracolsep{\fill}: p columns keep their
     //  widths, the extra space between them, which a table can't draw, so not taken)
     const spread = tw && (nX || (/\\extracolsep\s*\{\s*\\fill/.test(spec) && !cols.some((c) => c.w)));
-    let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
     const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
     // (an @ slot's cell; blank (its room only) where a \multicolumn replaced the template it belongs to)
     let rowStyle = "";
@@ -1391,10 +1390,9 @@ class Renderer {
     const sepsLead = (blank) => { let o = ""; for (let q = 0; q < slots.length && !slots[q].col; q++) if (slots[q].sep !== undefined) o += sepTd(slots[q], blank); return o; };
     const colAt = cols.map((c) => slots.indexOf(c));
     for (const r of rows) {
-      rowStyle = this.tableRowStyle?.(r) || "";
-      h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
-      let ci = 0, at = 0;   // (the next column, and the next slot to draw)
-      for (const cell of r.cells) {
+      r.style = this.tableRowStyle?.(r) || "";
+      let ci = 0;
+      r.cells = r.cells.map((cell) => {
         let span = 1, al = (cols[ci] || {}).al || "l", content = cell, mc = null;
         const mcLead = [], mcTrail = [];
         // \multicolumn{n}{spec}{text}, then what follows it in the cell (its text a group: the span's \bfseries not the
@@ -1418,26 +1416,43 @@ class Renderer {
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
           mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
+        const data = { ci, span, al, content, mc, mcLead, mcTrail };
+        ci += span;
+        return data;
+      });
+    }
+    this.planMultirows?.(rows, cols, cctx);
+    // .bl draws on the first td, which can be in column two under a span.
+    const useBl = borderL === 1 && !rows.some((r) => r.cells[0].covered);
+    let h = '<table class="tabular' + (useBl ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
+    for (const r of rows) {
+      rowStyle = r.style;
+      h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
+      for (const cell of r.cells) {
+        const { ci, span, al, content, mc, mcLead, mcTrail, blankSeps = !!mc } = cell;
         // (the row's leading @ material, before its first cell: blank under a \multicolumn there, whose own template
         //  replaces the first column's)
         const s0 = ci < cols.length ? colAt[ci] : slots.length;
-        if (ci === 0) h += sepsLead(!!mc);
+        if (ci === 0) h += sepsLead(blankSeps);
         const lastCol = Math.min(cols.length, ci + span) - 1, s1 = lastCol >= ci ? colAt[lastCol] : s0;
         const col = mc ? {} : cols[ci] || {}, last = slots[s1] || {};
-        const w = mc ? mc.w : col.w, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
+        const w = mc ? mc.w : col.w, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && !useBl ? borderL : 0;
         // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
         //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
         //  widens the column that needs it, as TeX widens an overfull one)
-        const style = rowStyle + (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
-          + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
+        const style = (cell.css || rowStyle) + (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
+          + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && useBl ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
           + (mc ? (mcLead.length ? "padding-left:0;" : "") + (mcTrail.length ? "padding-right:0;" : "") : (col.padL ? "padding-left:0;" : "") + ((span === 1 ? col.padR : last.padR) ? "padding-right:0;" : ""));
         // (a span takes every slot it covers: its columns and the material between them)
         const cs = Math.max(1, s1 - s0 + 1);
-        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map(atText).join("") + this.inline(content, cctx) + mcTrail.map(atText).join("") + "</td>";
+        if (!cell.covered) {
+          const body = cell.html ?? this.inline(content, cctx);
+          h += "<td" + (cell.rowspan ? ' rowspan="' + cell.rowspan + '"' : "") + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + mcLead.map(atText).join("")
+            + (cell.wrap ? cell.wrap(body) : body) + mcTrail.map(atText).join("") + "</td>";
+        }
         // (the @ material after the cell's last column, its template's: blank under a \multicolumn, whose own spec
         //  replaces it (an r@{\%} column's \multicolumn{1}{r}{250} is 250, not 250%); there even when the row stops here)
-        if (lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, !!mc);
-        ci += span; at = s1 + 1;
+        if (!cell.internal && lastCol >= ci && lastCol < cols.length) h += sepsAfter(lastCol, blankSeps);
       }
       h += "</tr>";
     }

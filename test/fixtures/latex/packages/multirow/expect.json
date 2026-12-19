@@ -1,0 +1,8 @@
+{
+ "recall": 1,
+ "stray": 0,
+ "problems": 0,
+ "strayTokens": [],
+ "missingTokens": [],
+ "note": "pdfLaTeX, TeX Live 2025, text extracted with mutool draw -F txt. Pair is centered between Alpha and Beta."
+}
