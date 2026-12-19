@@ -65,3 +65,24 @@ test("the pin is the machine's CPython 3.14.10 Lib/typing.py", (t) => {
   if (r[0] !== "3.14.10") return t.skip(`python3 is ${r[0]}, not 3.14.10`);
   assert.equal(upstreamOf(), readFileSync(r[1], "utf8"));
 });
+
+// (lib/_typing.py's hooks, sys._sagebrush_c_member / _c_getset: a heap type takes them, a class statement's or
+// type()'s alike, as CPython lets either have any descriptor set on it; a builtin type, a non-type or a missing slot is
+// refused (#10370's review))
+test("the C-type descriptor hooks take a heap type only", () => {
+  const src = [
+    "import sys, inspect",
+    'C = type("C", (), {"__slots__": ("x",)})',
+    'sys._sagebrush_c_member(C, "y", "x"); sys._sagebrush_c_getset(C, "z", lambda o: 1)',
+    "c = C(); c.x = 5",
+    "print(c.y, c.z, inspect.ismemberdescriptor(C.__dict__['y']), inspect.isgetsetdescriptor(C.__dict__['z']), repr(C.__dict__['y']))",
+    "for a in ((int, 'y', 'x'), (list, 'y', 'x'), (1, 'y', 'x'), (C, 'y', '_nope')):",
+    "    try: sys._sagebrush_c_member(*a)",
+    "    except TypeError as e: print(e)",
+    "try: sys._sagebrush_c_getset(list, 'zz', len)",
+    "except TypeError as e: print(e)",
+    "print(hasattr(list, 'zz'))",
+  ].join("\n");
+  const got = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", src], { encoding: "utf8" });
+  assert.equal(got, "5 1 True True <member 'y' of '__main__.C' objects>\na heap type expected\na heap type expected\na heap type expected\nno slot '_nope' of 'C'\na heap type expected\nFalse\n");
+});

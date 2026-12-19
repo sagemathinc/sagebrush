@@ -2,6 +2,9 @@
 // Append redistributable arXiv papers to the scoreboard and their attributions to LICENSES.md.
 //   node bench/latex/corpus-build.mjs --windows 2024-03-04:2024-03-08,2025-06-02:2025-06-05 [--per FIELD=N,...]
 //   node bench/latex/corpus-build.mjs --restore   # fetch the existing pins without changing the selection
+//   node bench/latex/corpus-build.mjs --provenance   # record each pinned paper's OAI datestamp, its license checked again
+//   ... --snapshot DIR   # read the licenses from arXiv's metadata snapshot (snapshot-filter.py's snapshot.jsonl and
+//                        # snapshot.json) instead of OAI-PMH; each paper's license is confirmed on its abs page first
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, rmSync, mkdtempSync } from "node:fs";
@@ -74,7 +77,28 @@ function windows(spec) {
 // One harvest per field's OAI set and window (an unfiltered week is too heavy: the service answers it only with 503s);
 // a record is kept under its primary category, once, whichever set listed it.
 const SETS = (field) => ["math", "cs", "stat", "q-bio", "eess", "econ", "q-fin"].includes(field) ? field : "physics:" + field;
+// (with --snapshot: the snapshot's papers updated in the window, as OAI's datestamp selects them; read once)
+let snap = null;
+function snapshot(dir) {
+  if (!snap) {
+    const meta = JSON.parse(readFileSync(join(dir, "snapshot.json"), "utf8"));
+    if (!/^https:\/\/huggingface\.co\/datasets\//.test(meta.source) || !/^[0-9a-f]{40}$/.test(meta.revision) || meta.license !== "CC0 1.0") throw new Error("Unexpected snapshot provenance");
+    // (the list must be the one its provenance names: snapshot-filter.py records the list's sha256 and line count)
+    const raw = readFileSync(join(dir, "snapshot.jsonl"));
+    const lines = raw.toString("utf8").split("\n").filter(Boolean);
+    if (!meta.list || sha256(raw) !== meta.list.sha256 || lines.length !== meta.list.lines) throw new Error("snapshot.jsonl is not the list snapshot.json describes: run snapshot-filter.py again");
+    const rows = lines.map((l) => JSON.parse(l));
+    snap = { meta, rows };
+  }
+  return snap;
+}
 async function records({ from, until }) {
+  const dir = arg("snapshot");
+  if (dir) {
+    return snapshot(dir).rows.filter((r) => r.updated >= from && r.updated <= until && /^\d{4}\.\d{4,5}$/.test(r.id) && /^v\d+$/.test(r.version)
+      && Object.hasOwn(FIELDS, r.field) && OK_LICENSES.has(r.license) && r.title && r.authors && publishable([r.title, r.authors]))
+      .map((r) => ({ id: r.id, version: r.version, field: r.field, license: OK_LICENSES.get(r.license), title: r.title, authors: r.authors, snapshot: true }));
+  }
   const out = [], ids = new Set();
   for (const field of Object.keys(FIELDS)) {
     for (const r of await recordsOf(SETS(field), from, until)) if (!ids.has(r.id)) { ids.add(r.id); out.push(r); }
@@ -95,7 +119,8 @@ async function recordsOf(set, from, until) {
       if (!/^\d{4}\.\d{4,5}$/.test(id) || !license || !v || !Object.hasOwn(FIELDS, field)) continue;
       if (tag(v[2], "size")[0] === "0kb" || /I/.test(tag(v[2], "source_type")[0] ?? "")) continue;
       const title = unxml(tag(rec, "title")[0] ?? ""), authors = unxml(tag(rec, "authors")[0] ?? "");
-      if (title && authors && publishable([title, authors])) out.push({ id, version: v[1], field, license, title, authors });
+      const datestamp = tag(rec, "datestamp")[0];
+      if (title && authors && publishable([title, authors])) out.push({ id, version: v[1], field, license, title, authors, datestamp });
     }
     const tok = tag(x, "resumptionToken")[0];
     url = tok ? `https://oaipmh.arxiv.org/oai?verb=ListRecords&resumptionToken=${encodeURIComponent(unxml(tok))}` : null;
@@ -192,6 +217,12 @@ export function append(prefix, additions, harvested = []) {
   for (const w of harvested) {
     if (!corpus.windows.some(({ from, until }) => from === w.from && until === w.until)) corpus.windows.push(w);
   }
+  // (where the licenses came from, when the snapshot was read: its source, revision, date, files' sha256 and license)
+  if (snap && rows.length) {
+    const m = snap.meta, entry = { source: m.source, revision: m.revision, date: m.date, license: m.license, files: m.files.map(({ name, sha256 }) => ({ name, sha256 })) };
+    corpus.metadata ??= [];
+    if (!corpus.metadata.some((x) => x.revision === entry.revision)) corpus.metadata.push(entry);
+  }
   const md = readFileSync(licenses, "utf8");
   const table = md.indexOf("## The scoreboard corpus");
   const last = md.indexOf(`\n| ${previous} | `, table);
@@ -206,8 +237,18 @@ export function append(prefix, additions, harvested = []) {
   }
 }
 
+// (a snapshot paper's license, as arXiv's abs page for that version shows it now: the snapshot can be stale)
+async function absLicense(key) {
+  const html = (await polite(`https://arxiv.org/abs/${key}`)).toString("utf8");
+  const href = /<div class="abs-license">\s*<a href="([^"]+)"/.exec(html)?.[1];
+  return href ? OK_LICENSES.get(href.replace(/^https:/, "http:")) : undefined;
+}
 async function paper(r) {
   const key = r.id + r.version, url = `https://export.arxiv.org/e-print/${key}`;
+  if (r.snapshot) {
+    const now = await absLicense(key);
+    if (now !== r.license) { console.error("  skip", key, "license on the abs page:", now ?? "not an allowed one"); return null; }
+  }
   const src = await source(key, url, polite);
   const f = src && classify(src.dir);
   if (!f) return null;
@@ -215,12 +256,14 @@ async function paper(r) {
     name: r.id, field: r.field, main: f.main, archive: { url, sha256: src.sha256 },
     engine: f.engine, cls: f.cls, tags: f.tags, packages: f.packages,
     license: r.license, abs: `https://arxiv.org/abs/${key}`,
+    // (where the license came from: OAI's record for the paper, and that record's datestamp, its last metadata update)
+    ...(r.datestamp ? { oai: { datestamp: r.datestamp } } : {}),
   };
   if (!publishable(doc)) return null;
   const authors = r.authors.split(",").length > 3 ? r.authors.split(",")[0].trim() + " et al." : r.authors;
   return {
     doc, description: `${r.title} (${authors})`.replace(/\|/g, "\\|"),
-    link: `[arXiv:${r.id}](${doc.abs})`, origin: "arXiv's license field",
+    link: `[arXiv:${r.id}](${doc.abs})`, origin: r.snapshot ? "arXiv's license, from its metadata snapshot, confirmed on the abs page" : "arXiv's license field",
   };
 }
 
@@ -236,6 +279,25 @@ function candidates(groups, field) {
 
 async function build() {
   const papers = corpus.docs.filter((d) => d.id.startsWith("A"));
+  // (--provenance: each pinned paper without its OAI datestamp gets it from OAI's GetRecord, one polite request each; the
+  //  license OAI gives must be the one pinned, or the paper is reported and left unchanged)
+  if (process.argv.includes("--provenance")) {
+    let added = 0;
+    const bad = [];
+    for (const d of papers) {
+      if (d.oai?.datestamp) continue;
+      const x = (await polite(`https://oaipmh.arxiv.org/oai?verb=GetRecord&metadataPrefix=arXivRaw&identifier=oai:arXiv.org:${d.name}`)).toString("utf8");
+      const datestamp = tag(x, "datestamp")[0], license = OK_LICENSES.get(tag(x, "license")[0]?.replace(/^https:/, "http:"));
+      if (!datestamp || license !== d.license) { bad.push(`${d.id} ${d.name}: OAI says ${license ?? "no allowed license"}, pinned ${d.license}`); continue; }
+      d.oai = { datestamp };
+      added++;
+    }
+    writeFileSync(manifest, JSON.stringify(corpus, null, 1) + "\n");
+    console.log(`${added} datestamps recorded`);
+    for (const b of bad) console.error("  license mismatch:", b);
+    if (bad.length) process.exitCode = 1;
+    return;
+  }
   if (process.argv.includes("--restore")) {
     for (const d of papers) {
       const src = await source(basename(d.archive.url), d.archive.url, polite, d.archive.sha256, false, true);

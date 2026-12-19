@@ -1,4 +1,24 @@
 {
+ "engine/py/src/lib.rs :: _farey_inverse :: fn _farey_inverse(py: Python<'_>, n: u64, sign: i32, kept: Vec<usize>, budget: u64) -> PyResult<Bound<'_, PyDict>> { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
+ },
+ "engine/py/src/lib.rs :: _farey_inverse :: if bytes > budget { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "modular symbols",
+  "reason": "Reserve the inverse reply against the remaining modular symbols allowance. An oversized reply reports the bytes needed to the memory guard."
+ },
  "engine/py/src/lib.rs :: call_bin :: if list.len() > BIN_MAX_PIECES { #0": {
   "class": "1",
   "disposition": {
