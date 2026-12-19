@@ -205,7 +205,9 @@ export const LATEX_LAZY_CAPS = {
   //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
   //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
+  //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
+  //  measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 58320, gzip: 22061 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

@@ -326,7 +326,7 @@ class Picture {
     return { bb: { frozen: false }, cf: { clip: null }, m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
       op: 1, dop: null, fop: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
-      isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
+      isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 1, minh: 1, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
       pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [PT_PER_CM, PT_PER_CM], nscale: 1, labels: [],
       inNode: false, tshape: false };
   }
@@ -411,6 +411,9 @@ class Picture {
       case "minimum height": st.minh = Math.max(0, dim(1)); return;
       case "minimum size": st.minw = st.minh = Math.max(0, dim(1)); return;
       case "shape": if (!SHAPES.has(val)) fail("a node shape the preview doesn't draw: " + val); st.shape = val; return;
+      // (shapes.geometric's regular polygon: its sides, 3 or more, 5 unless set; its rotation in degrees, 0 unless set)
+      case "regular polygon sides": { const n = num(val); if (!(Number.isInteger(n) && n >= 3 && n <= TIKZ_LIMITS.ITEMS)) fail("a regular polygon's sides the preview doesn't draw: " + val); st.polySides = n; return; }
+      case "regular polygon rotate": st.polyRot = num(val); return;
       case "font": Object.assign(st, fontOf(val)); return;
       case "text": { const c = colorRgb(val, this.colors); if (!c) fail("a colour the preview doesn't know: " + val); st.text = c; return; }
       case "align": if (!/^(?:flush )?(left|right|center)$/.test(val)) fail("a node alignment the preview doesn't know: " + val); st.align = val.replace("flush ", ""); return;
@@ -1036,6 +1039,14 @@ class Picture {
     if (nd.shape === "rectangle") { nd.hw = Math.max(tw / 2 + isx, minw / 2); nd.hh = Math.max((th + td) / 2 + isy, minh / 2); }
     else if (nd.shape === "circle") nd.r = Math.max(Math.hypot(tw / 2 + isx, (th + td) / 2 + isy), Math.max(minw, minh) / 2);
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
+    else if (nd.shape === "regular polygon") {
+      // (pdflatex 3.1.11a, measured: the polygon circumscribes the circle of radius sqrt 2 times the larger half side of
+      //  the text box with its inner sep; its circumradius at least half the larger minimum size. Corner 1 points up
+      //  for an odd count of sides, a side lies at the bottom for an even one; regular polygon rotate turns it)
+      nd.n = st.polySides ?? 5;
+      nd.r = Math.max((Math.SQRT2 * Math.max(tw / 2 + isx, (th + td) / 2 + isy)) / Math.cos(Math.PI / nd.n), Math.max(minw, minh) / 2);
+      nd.start = (nd.n % 2 ? 90 : 90 - 180 / nd.n) + (st.polyRot ?? 0);
+    }
     // where it goes: a point and the anchor put there; or right=of A (positioning) or right of=A (the old form)
     let p;
     const po = st.placeOf;
@@ -1072,6 +1083,12 @@ class Picture {
       // (a rectangle from the middle of its bottom edge, so each of its four corners joins two lines: rounded corners
       //  round all four, as TikZ's do)
       if (nd.shape === "rectangle") segs = [["M", [cx, cy - nd.hh]], ["L", [cx + nd.hw, cy - nd.hh]], ["L", [cx + nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy + nd.hh]], ["L", [cx - nd.hw, cy - nd.hh]], ["L", [cx, cy - nd.hh]], ["Z"]];
+      // (a polygon from corner 1, as TikZ draws it, so a dash pattern starts where TikZ's does; back to corner 1 and closed
+      //  as a ring, so rounded corners round corner 1 too and start just after it, as TikZ's do)
+      else if (nd.shape === "regular polygon") {
+        const P = polyCorners(nd, nd.r).map((q) => [cx + q[0], cy + q[1]]);
+        segs = P.map((q, k) => [k ? "L" : "M", q]).concat([["L", P[0]], ["Z"]]); segs.ring = true;
+      }
       else {
         const rx = nd.shape === "circle" ? nd.r : nd.rx, ry = nd.shape === "circle" ? nd.r : nd.ry;
         segs = ellipseArc(nd.c, rx, ry, 0, 360).map((sg, k) => (k === 0 ? ["M", sg[0]] : ["C", sg[0], sg[1], sg[2]])).concat([["Z"]]);
@@ -1128,6 +1145,8 @@ class Picture {
       else if (s[0] === "C") d += "C" + xy(P(s[1])) + " " + xy(P(s[2])) + " " + xy(P(s[3]));
       else if (s[0] === "Z") d += "Z";
     }
+    // (TeX's box takes a rounded corner's own point, as if it weren't rounded)
+    if (rounded !== segs) for (const s of segs) if (s[0] === "L") P(s[1]);
     const pad = st.doDraw ? st.lw / 2 : 0;
     bx = [bx[0] - pad, bx[1] - pad, bx[2] + pad, bx[3] + pad];
     if (st.doDraw) for (const [name, at] of [[st.arrows.end, endTangent(segs, false)], [st.arrows.start, endTangent(segs, true)]]) {
@@ -1265,7 +1284,7 @@ class Picture {
 
 // ------------------------------------------------------------------ nodes' helpers
 const INNER_SEP = 3.333;    // 0.3333em of TeX's 10pt
-const SHAPES = new Set(["rectangle", "circle", "ellipse", "coordinate"]);
+const SHAPES = new Set(["rectangle", "circle", "ellipse", "coordinate", "regular polygon"]);
 // (above=..., right=of A: the direction, the anchor put at the point, and, for "of", the other node's anchor it starts from)
 const PLACES = { above: [0, 1], below: [0, -1], left: [-1, 0], right: [1, 0], "above left": [-1, 1], "above right": [1, 1], "below left": [-1, -1], "below right": [1, -1] };
 const OPPOSITE = { above: "south", below: "north", left: "east", right: "west", "above left": "south east", "above right": "south west", "below left": "north east", "below right": "north west" };
@@ -1317,6 +1336,7 @@ function anchorVec(nd, a) {
   if (Object.hasOwn(COMPASS, a)) {
     const [ux, uy] = COMPASS[a];
     if (nd.shape === "rectangle") return [ux * (nd.hw + nd.os), uy * (nd.hh + nd.os)];
+    if (nd.shape === "regular polygon") return borderDir(nd, [ux / Math.hypot(ux, uy), uy / Math.hypot(ux, uy)]);
     const t = Math.atan2(uy, ux), rx = (nd.shape === "circle" ? nd.r : nd.rx) + nd.os, ry = (nd.shape === "circle" ? nd.r : nd.ry) + nd.os;
     return [rx * Math.cos(t), ry * Math.sin(t)];
   }
@@ -1331,12 +1351,27 @@ function borderDir(nd, u) {
     const k = Math.min(Math.abs(u[0]) > 1e-12 ? W / Math.abs(u[0]) : Infinity, Math.abs(u[1]) > 1e-12 ? H / Math.abs(u[1]) : Infinity);
     return [u[0] * k, u[1] * k];
   }
+  if (nd.shape === "regular polygon") {
+    // (the polygon pushed out by the outer sep, its corners at R = r + os / cos(pi / n): the side between the two corners
+    //  either side of u's angle, found from the angle alone, so a lookup costs the same for any count of sides)
+    const R = nd.r + nd.os / Math.cos(Math.PI / nd.n), step = 360 / nd.n, deg = Math.PI / 180;
+    const j = Math.floor(((((Math.atan2(u[1], u[0]) / deg - nd.start) % 360) + 360) % 360) / step);
+    const a = (nd.start + j * step) * deg, b = a + step * deg, p = [R * Math.cos(a), R * Math.sin(a)];
+    const ex = R * Math.cos(b) - p[0], ey = R * Math.sin(b) - p[1], den = u[0] * ey - u[1] * ex;
+    const k = Math.abs(den) > 1e-12 ? (p[0] * ey - p[1] * ex) / den : 0;
+    return [u[0] * k, u[1] * k];
+  }
   const rx = (nd.shape === "circle" ? nd.r : nd.rx) + nd.os, ry = (nd.shape === "circle" ? nd.r : nd.ry) + nd.os;
   const k = 1 / Math.hypot(u[0] / rx, u[1] / ry);
   return [u[0] * k, u[1] * k];
 }
+// (a regular polygon's corners at circumradius R, from its centre, corner 1 first, counter-clockwise)
+function polyCorners(nd, R) {
+  return Array.from({ length: nd.n }, (_, j) => { const a = ((nd.start + (360 * j) / nd.n) * Math.PI) / 180; return [R * Math.cos(a), R * Math.sin(a)]; });
+}
 // (its border's box, without the outer sep: what TeX's bounding box takes from a node not drawn)
 function borderBox(nd) {
+  if (nd.shape === "regular polygon") { const P = polyCorners(nd, nd.r), xs = P.map((q) => nd.c[0] + q[0]), ys = P.map((q) => nd.c[1] + q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
   const [cx, cy] = nd.c, w = nd.shape === "rectangle" ? nd.hw : nd.shape === "circle" ? nd.r : nd.rx, h = nd.shape === "rectangle" ? nd.hh : nd.shape === "circle" ? nd.r : nd.ry;
   return [cx - w, cy - h, cx + w, cy + h];
 }
@@ -1531,20 +1566,25 @@ function ellipseArc(c, rx, ry, a0, a1) {
   }
   return out;
 }
-// rounded corners: each corner between two straight segments cut back by r (at most half of either) and joined by a curve
+// rounded corners: each corner between two straight segments cut back by r (at most half of either, each measured from
+// the corners as given, not from a neighbour's cut, so equal sides round alike) and joined by a curve. A ring (a path
+// back to its start, then closed: a regular polygon) rounds its first corner too, starting just after it
 function roundCorners(segs, r) {
-  const out = [];
-  for (let k = 0; k < segs.length; k++) {
+  const out = [], end = (sg) => (sg[0] === "C" ? sg[3] : sg[1]);
+  const corner = (a, b, c) => {
+    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]), q = Math.min(r, l1 / 2, l2 / 2);
+    if (!(q > 0 && l1 > 0 && l2 > 0)) return null;
+    const p1 = [b[0] + ((a[0] - b[0]) * q) / l1, b[1] + ((a[1] - b[1]) * q) / l1], p2 = [b[0] + ((c[0] - b[0]) * q) / l2, b[1] + ((c[1] - b[1]) * q) / l2];
+    return [["L", p1], ["C", [(p1[0] + 2 * b[0]) / 3, (p1[1] + 2 * b[1]) / 3], [(p2[0] + 2 * b[0]) / 3, (p2[1] + 2 * b[1]) / 3], p2]];
+  };
+  const n = segs.length, first = segs.ring && n > 3 ? corner(segs[n - 3][1], segs[0][1], segs[1][1]) : null;
+  for (let k = 0; k < n; k++) {
     const s = segs[k], next = segs[k + 1];
-    if (s[0] === "L" && next && next[0] === "L") {
-      const prev = out[out.length - 1], a = prev[0] === "C" ? prev[3] : prev[1], b = s[1], c = next[1];
-      const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
-      const q = Math.min(r, l1 / 2, l2 / 2);
-      if (q > 0 && l1 > 0 && l2 > 0) {
-        const p1 = [b[0] + ((a[0] - b[0]) * q) / l1, b[1] + ((a[1] - b[1]) * q) / l1], p2 = [b[0] + ((c[0] - b[0]) * q) / l2, b[1] + ((c[1] - b[1]) * q) / l2];
-        out.push(["L", p1], ["C", [(p1[0] + 2 * b[0]) / 3, (p1[1] + 2 * b[1]) / 3], [(p2[0] + 2 * b[0]) / 3, (p2[1] + 2 * b[1]) / 3], p2]);
-        continue;
-      }
+    if (k === 0 && first) { out.push(["M", first[1][3]]); continue; }
+    if (first && k === n - 2) { out.push(...first); continue; }
+    if (s[0] === "L" && next && next[0] === "L" && k > 0) {
+      const rc = corner(end(segs[k - 1]), s[1], next[1]);
+      if (rc) { out.push(...rc); continue; }
     }
     out.push(s);
   }
