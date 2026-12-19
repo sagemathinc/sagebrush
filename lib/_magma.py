@@ -8391,33 +8391,20 @@ def _coefficient_ring(Q):
     return R
 
 
+# Empty isinstance targets until _magma_coeffpoly registers the two classes.
+_MCoeffPoly = _MCoeffPolyRing = ()
+
+
 @_signature("Polynomial", "SeqEnum", ret="RngUPolElt")
 def _polynomial_seq(Q):
-    """Constant term first. Only a null sequence lacks a coefficient ring."""
-    R = _coefficient_ring(Q)
-    if R is None:
-        raise _arg_error("Polynomial", "Argument 1 must be non-null")
-    return _polynomial_ring(R, Q)
+    import _magma_coeffpoly
+    return _magma_coeffpoly.polynomial_seq(Q)
 
 
 @_signature("Polynomial", "Rng", "SeqEnum", ret="RngUPolElt")
 def _polynomial_ring(R, Q):
-    """Polynomial(R, Q) uses R as the coefficient ring, even for R = Z[y]."""
-    if R is _ZZ or R is _QQ or isinstance(R, _MFinField):
-        P = PolynomialRing(R)
-    elif isinstance(R, (_MNumberField, _MPolyRingZQ, _MFFPolyRing)):
-        # As for a finite field, keep the one ring on the base itself.
-        P = getattr(R, "_polyring", None)
-        if P is None:
-            P = R._polyring = _MCoeffPolyRing(R)
-    else:
-        raise MagmaError("Polynomial over this coefficient ring is not supported yet", "'Polynomial'")
-    try:
-        return _coerce(P, Q)
-    except MagmaError as e:
-        if e.where != "'!'" or "not supported yet" in str(e):
-            raise
-        raise _arg_error("Polynomial", "Argument 2 is not coercible to a polynomial over argument 1")
+    import _magma_coeffpoly
+    return _magma_coeffpoly.polynomial_ring(R, Q)
 
 
 def _admit_poly_ranges(Q, F=None):
@@ -8451,72 +8438,6 @@ class _MPolyVariable:
             return self.name
         v = _global_name(self)
         return "%s.1" % v if v is not None else "$.1"
-
-
-class _MCoeffPolyRing(_MPolyVariable):
-    """A univariate parent for coefficients which are themselves polynomials
-    or number field elements. Keep them in their own ring, without converting
-    through the integer or rational polynomial backend."""
-
-    def __init__(self, base):
-        self.base, self.name = base, None
-
-    def __repr__(self):
-        var = "" if self.name is None else " in " + self.name
-        return "Univariate Polynomial Ring%s over %s" % (var, _global_name(self.base) or repr(self.base))
-
-    def _magma_gen(self, i):
-        if i != 1:
-            raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True)
-        return self._magma_coerce(MSeq([0, 1]))
-
-    def _accepts(self, x):
-        return (_int(x) or (isinstance(x, _MCoeffPoly) and x.R is self) or
-                (isinstance(x, (_MNFElt, _sp.Polynomial, _MFFPoly)) and Parent(x) is self.base))
-
-    def _magma_contains(self, x):
-        if self._accepts(x):
-            return True
-        raise MagmaError("membership of this value in this polynomial ring is not supported yet", "'in'")
-
-    def _magma_coerce(self, x):
-        if isinstance(x, _MCoeffPoly):
-            if x.R is self:
-                return x
-            raise MagmaError("coercion of a polynomial of another ring is not supported yet", "'!'")
-        ff = isinstance(self.base, _MFFPolyRing)
-        paid = _admit_poly_ranges(x, self.base.F if ff else None)
-        cs = []
-        for c in x if isinstance(x, (MSeq, MRange)) else [x]:
-            if ff:
-                v = self.base._magma_coerce(c, paid)
-            elif isinstance(self.base, _MPolyRingZQ) and isinstance(c, (MSeq, MRange)):
-                v = _coerce(self.base, c)
-            else:
-                v = _coerce_struct(c, self.base)
-            if v is _NOCOERCE or v is None:
-                raise MagmaError("Illegal coercion", "'!'")
-            cs.append(v)
-        while cs and cs[-1] == 0:
-            cs.pop()
-        return _MCoeffPoly(self, cs)
-
-
-class _MCoeffPoly:
-    def __init__(self, R, cs):
-        self.R, self.cs = R, cs
-
-    def _magma_parent(self):
-        return self.R
-
-    def _magma_degree(self):
-        return len(self.cs) - 1
-
-    def __repr__(self):
-        return _smod._poly_repr([repr(c) for c in self.cs], self.R._var(), atomic=False)
-
-    def __eq__(self, other):
-        return isinstance(other, _MCoeffPoly) and self.R is other.R and self.cs == other.cs
 
 
 # The procedure call being made with reference arguments (f(~x, y)), as the
@@ -15947,21 +15868,13 @@ _ARGS_FIRST = {
 }
 
 
-# Only these intrinsics know the representation of an outer polynomial.
-# Refuse others before a generic scalar or polynomial fallback can run.
-_COEFF_COMMON = frozenset("Type Sprint Sprintf BaseRing CoefficientRing".split())
-_COEFF_ELT = _COEFF_COMMON | frozenset("Parent Degree Coefficients Coefficient LeadingCoefficient Eltseq IsZero IsOne IsMinusOne IsUnit".split())
-_COEFF_RING = _COEFF_COMMON | {"AssignNames"}
-
-
 def _guarded(name, f):
     strs, bools = _STR_ARGS.get(name, ()), _BOOL_ARGS.get(name, ())
     ints = _INT_ARGS.get(name, ())
 
     def intrinsic(*args, **kw):
         for a in args:
-            if ((isinstance(a, _MCoeffPoly) and name not in _COEFF_ELT) or
-                    (isinstance(a, _MCoeffPolyRing) and name not in _COEFF_RING)):
+            if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing)) and name not in a._intrinsics:
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
         pre = _ARGS_BEFORE_PARAMS.get(name)
         if pre is not None and kw:
