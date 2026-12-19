@@ -129,12 +129,43 @@ export function install(proto, CMDS, deps) {
       this.ovWrap(a, spec, mode, ctx, flow);
       return j;
     },
-    // beamer's block, alertblock and exampleblock: {title}, then the body
-    bblock(n, ctx, flow) {
-      const j0 = this.spec(n.kids, -1); const [t, j] = this.arg(n.kids, j0);
-      const b = flow.open("div", ' class="bblock ' + n.env + '"', '<div class="bblock-title">' + this.inline(t, ctx) + "</div>");
-      const inner = flow.open("div", ' class="bblock-body"');
-      this.walk(n.kids.slice(j + 1), ctx, flow); flow.close(inner); flow.close(b);
+    // Beamer User Guide §12.4. The English environments share a counter even though the default
+    // template omits it. Register them before the preamble's own \newtheorem declarations.
+    beamerTheorems() {
+      const opts = optList(this.clsOpt).map(([k]) => k);
+      if (opts.includes("notheorems") || opts.includes("noamsthm")) return;
+      const within = opts.includes("envcountsect") ? "section" : null;
+      for (const name of ["theorem", "corollary", "fact", "lemma", "problem", "solution", "definition", "definitions", "example", "examples"]) {
+        const style = name.startsWith("example") ? "example" : name.startsWith("definition") ? "definition" : "plain";
+        this.thms[name] = { title: name[0].toUpperCase() + name.slice(1), style, shared: "theorem", within };
+      }
+    },
+    // A block takes {title}, a theorem [additional text], a proof [replacement name]. A single overlay
+    // can precede or follow the note and applies to the whole block (User Guide §§9.4, 12.4).
+    bblock(n, ctx, flow, th) {
+      let [j, spec, act] = this.ovSpec(n.kids, -1);
+      const [t, end] = th ? this.opt(n.kids, j) : this.arg(n.kids, j);
+      if (j < 0 && t) [j, spec, act] = this.ovSpec(n.kids, end);
+      else j = end;
+      const mode = act === "only" || act === "invisible" ? act : "uncover";
+      const ov = spec && act !== "alert" && act !== "structure" ? ' data-ov="' + esc(spec) + '" data-ovm="' + mode + '"' : "";
+      let title = t ? this.inline(t, ctx) : "", kind = n.env, id = "";
+      if (th) {
+        kind = th.style === "example" ? "exampleblock" : "block";
+        if (th.proof) {
+          if (!t) title = "Proof";
+          if (!/[.!?:;,](?:<\/[^>]+>)*$/.test(title)) title += ".";
+        } else {
+          id = ' id="' + this.theoremTarget(n, th).id + '"';
+          title = esc(th.title) + (title ? " (" + title + ")" : "");
+          ctx.st.i = th.style === "plain";
+        }
+      }
+      const b = flow.open("div", ' class="bblock ' + kind + (ov ? " ov" : "") + '"' + ov + id, '<div class="bblock-title">' + title + "</div>");
+      const inner = flow.open("div", ' class="bblock-body"'), body = n.kids.slice(j + 1);
+      if (th?.proof) this.proofBody(body, ctx, flow, '<span class="qed" style="float:right">□</span>', "\\square");
+      else this.walk(body, ctx, flow);
+      flow.close(inner); flow.close(b);
     },
     // the furniture of frame n: its sidebar (w "s"), headline ("h") or footline ("f"), as the theme draws it (THEMES),
     // from the short title, author, institute and date, the sections and the frame's number; none where the document

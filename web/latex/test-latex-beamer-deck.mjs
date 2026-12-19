@@ -16,6 +16,45 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + " " +
 const deck = (pre, body) => new Engine({}).update("\\documentclass[aspectratio=169]{beamer}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n", {});
 const html = (r) => r.chunks.join("");
 
+// ---- beamer User Guide §12.4, checked with pdflatex and pdftotext -layout on small frames.
+// The default template hides the numbers on the slides, but \ref still sees the counters.
+{
+  const pre = "\\newtheorem{proposition}{Proposition}\n";
+  const frame = (body) => "\\begin{frame}" + body + "\\end{frame}";
+  for (const [name, title, italic] of [
+    ["theorem", "Theorem", true], ["corollary", "Corollary", true], ["fact", "Fact", true], ["lemma", "Lemma", true],
+    ["problem", "Problem", true], ["solution", "Solution", true], ["proposition", "Proposition", true],
+    ["definition", "Definition", false], ["definitions", "Definitions", false], ["example", "Example", false], ["examples", "Examples", false],
+  ]) {
+    const r = deck(pre, frame("\\begin{" + name + "}Text.\\end{" + name + "}")), h = html(r);
+    const kind = name.startsWith("example") ? "exampleblock" : "block";
+    check(!r.problems.length && h.includes('class="bblock ' + kind + '"') && h.includes('<div class="bblock-title">' + title + '</div><div class="bblock-body"><div class="p">' + (italic ? '<span class="it">Text.</span>' : 'Text.') + '</div>'), name + ": unnumbered block, body font", { h, p: r.problems });
+  }
+  const refs = html(deck(pre, frame("\\begin{theorem}\\label{a}First.\\end{theorem}\\begin{definition}\\label{b}Second.\\end{definition}\\begin{example}\\label{c}Third.\\end{example}") +
+    frame("\\begin{proposition}\\label{d}Fourth.\\end{proposition}Refs: \\ref{a}, \\ref{b}, \\ref{c}, \\ref{d}.")));
+  check(refs.replace(/<[^>]+>/g, "").includes("Refs: 1, 2, 3, 1."), "shared theorem counter, proposition's own counter", refs);
+  const h = html(deck(pre, frame("\\begin{theorem}<2->[Fundamental Theorem, part 1]First.\\end{theorem}\\begin{proof}<3->Done.\\end{proof}")));
+  check(h.includes('data-steps="3"') && /class="bblock block ov" data-ov="2-" data-ovm="uncover"[^>]*><div class="bblock-title">Theorem \(Fundamental Theorem, part 1\)<\/div>/.test(h) && !h.includes("2-&gt;"), "theorem and its note uncovered together", h);
+  // The QED mark is drawn in the PDF (a hollow square at the right), absent from its extracted text.
+  check(/class="bblock block ov" data-ov="3-" data-ovm="uncover"[^>]*><div class="bblock-title">Proof\.<\/div>/.test(h) && /Done\.<span class="qed"[^>]*>□<\/span>/.test(h), "Proof. and its final square on step 3", h);
+  const s = html(deck(pre, frame("\\begin{proposition}[Test]<2->Second.\\end{proposition}\\begin{proof}[Sketch]<3->Done.\\qedhere\\end{proof}")));
+  check(s.includes('data-steps="3"') && /data-ov="2-"[^>]*><div class="bblock-title">Proposition \(Test\)<\/div>/.test(s) && /data-ov="3-"[^>]*><div class="bblock-title">Sketch\.<\/div>/.test(s) && (s.match(/□/g) ?? []).length === 1 && !s.includes("&gt;"), "spec after note or proof name, one square with \\qedhere", s);
+  const e = html(deck("", frame("\\begin{theorem}[]Again.\\end{theorem}\\begin{proof}[Explicit.]Here.\\end{proof}")));
+  check(e.includes('class="bblock-title">Theorem</div>') && e.includes('class="bblock-title">Explicit.</div>'), "empty note and already punctuated proof name", e);
+  const m = html(deck("", frame("\\begin{proof}Display \\[x\\qedhere\\]\\end{proof}")));
+  check(/class="katex-tag">.*□/.test(m) && !m.includes('class="qed"'), "display \\qedhere: the square on that row only", m);
+  const a = html(deck("", frame("\\begin{block}{Test}<2->Hi.\\end{block}\\begin{example}<only@3->[Sample]One.\\end{example}\\begin{lemma}<alert@4->Alert.\\end{lemma}")));
+  check(a.includes('data-steps="4"') && /data-ov="2-" data-ovm="uncover"[^>]*><div class="bblock-title">Test/.test(a) && /class="bblock exampleblock ov" data-ov="3-" data-ovm="only"[^>]*><div class="bblock-title">Example \(Sample\)/.test(a) && !a.includes('data-ov="4-"'), "block overlay and example action, alert leaves lemma visible", a);
+  const doc = (cls, pre, body) => new Engine({}).update("\\documentclass" + cls + "\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n", {});
+  const local = html(doc("[envcountsect]{beamer}", "", "\\section{One}" + frame("\\begin{lemma}\\label{a}One.\\end{lemma}\\begin{fact}\\label{b}Two.\\end{fact}") +
+    "\\section{Two}" + frame("\\begin{theorem}\\label{c}Three.\\end{theorem}Refs: \\ref{a}, \\ref{b}, \\ref{c}.")));
+  check(local.replace(/<[^>]+>/g, "").includes("Refs: 1.1, 1.2, 2.1."), "envcountsect: counter resets at the section", local);
+  const off = doc("[notheorems]{beamer}", "", frame("\\begin{theorem}Text.\\end{theorem}"));
+  check(off.problems.some((p) => p.kind === "environment" && p.name === "theorem"), "notheorems: no predefined theorem", off.problems);
+  const article = html(doc("{article}", "\\usepackage{amsthm}\n" + pre, "\\begin{proposition}[Test]Text.\\end{proposition}\\begin{proof}Done.\\end{proof}"));
+  check(!article.includes("bblock") && article.replace(/<[^>]+>/g, "").includes("Proposition 1 (Test). Text.Proof. Done."), "article: ordinary numbered theorem and proof", article);
+}
+
 // ---- columns: the [T] option consumed, and beamer's short form \column{width}
 {
   const r = deck("", "\\begin{frame}{F}\\begin{columns}[T]\n\\column{0.5\\textwidth} Left words.\n\\column{0.4\\textwidth} Right words.\n\\end{columns}\\end{frame}");

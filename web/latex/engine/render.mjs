@@ -159,8 +159,6 @@ const colWidth = (t) => {
   if (neg) return "0%";
   return /^(?:\d+\.?\d*|\.\d+)$/.test(u) ? Math.max(0, Math.min(100, parseFloat(u) * 100)).toFixed(2) + "%" : cssDim(u) || "100%";
 };
-// (an overlay spec's action, as in <alert@2>: its name, or "")
-const ovAction = (t) => (/<\s*([a-z]+)@/i.exec(t) ?? [])[1] ?? "";
 // (beamer's column alignments: the last of t, T, b, c in the options)
 const colAlign = (op) => { let a = ""; for (const x of op.split(",")) if (/^\s*[tTbc]\s*$/.test(x)) a = x.trim(); return a; };
 const dimPt = (s) => { const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px)?/.exec(String(s)); if (!m) return null; const k = { pt: 1, bp: 1.00375, pc: 12, mm: 2.84528, cm: 28.4528, in: 72.27, px: 0.75, em: 10, ex: 4.3 }[m[2] || "pt"]; const v = parseFloat(m[1]) * k; return Number.isFinite(v) ? Math.max(-5000, Math.min(5000, v)) : null; };
@@ -777,9 +775,9 @@ class Renderer {
     if (src.includes("qedhere") && /\\qedhere(?![A-Za-z@])/.test(src)) {
       const re = /\\qedhere(?![A-Za-z@])/g;
       if (!this.qed || this.qed.here) src = src.replace(re, "");
-      else if (!display) { src = src.replace(re, ""); this.qed.here = true; after = '<span class="qed">∎</span>'; }
+      else if (!display) { src = src.replace(re, ""); this.qed.here = true; after = this.qed.symbol; }
       else if (/\\(tag|notag|nonumber)(?![A-Za-z@])/.test(src)) { src = src.replace(re, ""); this.problem("not-rendered", "\\qedhere in a numbered display (the end-of-proof symbol is at the proof's end)"); }
-      else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$\\blacksquare$}") : "")); this.qed.here = true; }
+      else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$" + this.qed.math + "$}") : "")); this.qed.here = true; }
     }
     if (after) return this.math(src, display) + after;
     // (an environment KaTeX doesn't have, psmatrix's or tikzcd's in \[...\]: a placeholder naming it and its package,
@@ -886,7 +884,9 @@ class Renderer {
         } break;
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
-          this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls); break;
+          this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls);
+          if (beamer && this.cls === "beamer") this.beamerTheorems();
+          break;
         default: break;
       }
     }
@@ -1059,7 +1059,7 @@ class Renderer {
     const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st) });
     if (MATH_ENVS.has(env)) return this.mathEnv(n, ctx, flow);
     if (LIST_ENVS.has(env)) return this.list(n, c2, flow);
-    if (Object.hasOwn(this.thms, env)) return this.theorem(n, c2, flow);
+    if (Object.hasOwn(this.thms, env)) return this.ov ? this.bblock(n, c2, flow, this.thms[env]) : this.theorem(n, c2, flow);
     switch (env) {
       case "center": case "flushleft": case "flushright": {
         c2.st.al = env === "center" ? "c" : env === "flushleft" ? "l" : "r";
@@ -1076,15 +1076,12 @@ class Renderer {
         const b = flow.open("div", ' class="abstract"', '<div class="abshead">Abstract</div>'); this.walk(n.kids, c2, flow); flow.close(b); return;
       }
       case "proof": {
+        if (this.ov) return this.bblock(n, c2, flow, { proof: true });
         let kids = n.kids; let head = "Proof";
         const [o, j] = this.opt(kids, -1); if (o) { head = this.inline(o, ctx); kids = kids.slice(j + 1); }
         const b = flow.open("div", ' class="proof"');
         flow.html('<span class="proofhead">' + head + ".</span> ", c2.st);
-        // (\qedhere inside puts the symbol where it is, and then it isn't put at the end too: math(), qedhere)
-        const outer = this.qed; this.qed = { here: false };
-        let here = false;
-        try { this.walk(kids, c2, flow); } finally { here = this.qed.here; this.qed = outer; }
-        if (!here) { flow.ensure(c2.st); flow.html('<span class="qed">∎</span>', c2.st); }
+        this.proofBody(kids, c2, flow);
         flow.close(b); return;
       }
       case "multicols": case "multicols*": {
@@ -1110,14 +1107,14 @@ class Renderer {
         else {
           this.walk(kids.slice(0, at[0]), c2, flow);
           at.forEach((k, q) => {
-            const [js, spec] = this.ovSpec(kids, k), [po, j] = this.opt(kids, js), [w, j2] = this.arg(kids, j);
-            this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, ovAction(this.str(kids.slice(k + 1, js + 1))), Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
+            const [js, spec, act] = this.ovSpec(kids, k), [po, j] = this.opt(kids, js), [w, j2] = this.arg(kids, j);
+            this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, act, Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
           });
         }
         flow.close(b); return;
       }
       case "lrbox": { const [a, j] = this.arg(n.kids, -1); this.saveBox(a, () => this.inline(n.kids.slice(j + 1), c2)); return; }
-      case "column": { const [js, spec] = this.ovSpec(n.kids, -1), [po, j] = this.opt(n.kids, js), [w, j2] = this.arg(n.kids, j); this.column(n.kids.slice(j2 + 1), po, w, spec, ovAction(this.str(n.kids.slice(0, js + 1))), c2, flow); return; }
+      case "column": { const [js, spec, act] = this.ovSpec(n.kids, -1), [po, j] = this.opt(n.kids, js), [w, j2] = this.arg(n.kids, j); this.column(n.kids.slice(j2 + 1), po, w, spec, act, c2, flow); return; }
       case "minipage": {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
@@ -1186,13 +1183,13 @@ class Renderer {
     flow.close(bc);
   }
   // a beamer overlay specification <..> right after i: [its last index, its text normalized (step numbers, "+" and "." resolved
-  // with the frame's counter: "2-", "1,3-4", "-3"), or null]; outside a frame, the text as written
+  // with the frame's counter: "2-", "1,3-4", "-3"), or null, its action as in <alert@2>]; outside a frame, no step spec
   ovSpec(nodes, i) {
     const k = this.spec(nodes, i);
     if (k === i) return [i, null];
     let j = i + 1; while (j < nodes.length && this.isSp(nodes[j])) j++;
     let t = ""; for (let q = j + 1; q < k; q++) if (nodes[q].t === "x" && !isCs(nodes[q].v)) t += String.fromCodePoint(codeOf(nodes[q].v));
-    return [k, this.ovNorm(t)];
+    return [k, this.ovNorm(t), /^\s*([a-z]+)@/i.exec(t)?.[1]];
   }
   ovNorm(t) {
     const ov = this.ov; if (!ov) return null;
@@ -1334,10 +1331,14 @@ class Renderer {
     flow.close(b);
     this.lists.pop();
   }
-  theorem(n, ctx, flow) {
-    const th = this.thms[n.env];
-    let kids = n.kids; let note = "";
-    const [o, j] = this.opt(kids, -1); if (o) { note = " (" + this.inline(o, ctx) + ")"; kids = kids.slice(j + 1); }
+  // Shared by ordinary proofs and beamer's proof blocks. \qedhere places the symbol once, even in math.
+  proofBody(kids, ctx, flow, symbol = '<span class="qed">∎</span>', math = "\\blacksquare") {
+    const outer = this.qed, qed = this.qed = { here: false, symbol, math };
+    try { this.walk(kids, ctx, flow); } finally { this.qed = outer; }
+    if (!qed.here) flow.html(symbol, ctx.st);
+  }
+  // The counter and label target are the same even when a template hides the number.
+  theoremTarget(n, th) {
     let num = "";
     if (!th.star) {
       const key = th.shared || n.env;
@@ -1348,6 +1349,13 @@ class Renderer {
     }
     const id = this.nid("thm");
     this.setTarget(num, id, n.env);
+    return { num, id };
+  }
+  theorem(n, ctx, flow) {
+    const th = this.thms[n.env];
+    let kids = n.kids; let note = "";
+    const [o, j] = this.opt(kids, -1); if (o) { note = " (" + this.inline(o, ctx) + ")"; kids = kids.slice(j + 1); }
+    const { num, id } = this.theoremTarget(n, th);
     const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { i: th.style === "plain" ? true : ctx.st.i }) });
     const b = flow.open("div", ' class="thm thm-' + th.style + '" id="' + id + '"');
     flow.html('<span class="thmhead">' + esc(th.title) + (num ? " " + esc(num) : "") + "</span>" + note + (th.style === "remark" ? ". " : '<span class="thmhead">.</span> '), Object.assign({}, c2.st, { i: false }));
@@ -1994,7 +2002,7 @@ const CMDS = {
   //  inline flow (a box): nothing. A beamer frame's: none (style.ts))
   // (amsthm's \qedhere in a proof's text or list: the end-of-proof symbol here, not again at the proof's end; outside a
   //  proof, nothing. In math: math())
-  qedhere: function (nodes, i, ctx, flow) { if (this.qed && !this.qed.here) { this.qed.here = true; flow.html('<span class="qed">∎</span>', ctx.st); } return i; },
+  qedhere: function (nodes, i, ctx, flow) { if (this.qed && !this.qed.here) { this.qed.here = true; flow.html(this.qed.symbol, ctx.st); } return i; },
   newpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
   clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },
   cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) flow.pageBreak(); return i; },

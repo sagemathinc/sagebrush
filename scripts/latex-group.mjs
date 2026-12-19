@@ -191,7 +191,8 @@ export const LATEX_LAZY_CAPS = {
   //  on each; lazy: no growth for other documents)
   //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
   //  measured, + 64; lazy: a document without slides never pays for it)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
+  //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 13399, gzip: 5612 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
   //  tikzpicture (Dec 18 2026: moved out of the worker, whose bundle shrank by the same, 253,263 / 86,239 -> 203,381 /
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
