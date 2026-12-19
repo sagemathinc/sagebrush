@@ -471,6 +471,24 @@ __all__ += [
     "ss2tf", "ss2zpk", "step", "tf2ss", "zpk2ss",
 ]
 
+from ._spectral import (
+    ShortTimeFFT, check_COLA, check_NOLA, coherence, csd, istft, lombscargle, periodogram, spectrogram,
+    stft, welch,
+)
+
+__all__ += [
+    "ShortTimeFFT", "check_COLA", "check_NOLA", "coherence", "csd", "istft", "lombscargle", "periodogram",
+    "spectrogram", "stft", "welch",
+]
+
+from ._waveforms import (
+    chirp, gausspulse, max_len_seq, sawtooth, square, unit_impulse,
+)
+
+__all__ += [
+    "chirp", "gausspulse", "max_len_seq", "sawtooth", "square", "unit_impulse",
+]
+
 try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
