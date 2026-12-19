@@ -57,6 +57,9 @@ class _FractionField(_ParentMethods):
     def __hash__(self):
         return hash(("Frac", repr(self._R)))
 
+    def __getitem__(self, names):
+        return _sa().PolynomialRing(self, names)
+
     def __call__(self, num, den=None):
         """num/den as an element of the field.
 
@@ -219,16 +222,23 @@ class FractionFieldElement:
     def __init__(self, num, den, reduce=True):
         if not den:
             raise ZeroDivisionError("fraction field element division by zero")
-        if reduce and _over_zz(num.parent()):
-            # as Sage over ZZ: the gcd (its content included, its leading
-            # coefficient positive) cancelled and a denominator -1 moved up,
-            # no other sign or constant normalized: (6*x^2 - 6)/(-4*x - 4)
-            # is (3*x - 3)/-2
+        # Inexact coefficients retain the supplied numerator and denominator
+        # until an explicit reduce(). Never cancel near-equal factors.
+        if type(num).__name__ == "PolynomialInexact":
+            reduce = False
+        tower = type(num).__name__ == "_TowerPolynomial" and not num.parent()._field
+        if reduce and (tower or _over_zz(num.parent())):
+            # Over ZZ or a polynomial ring, cancel content too. Do not
+            # make the denominator monic: a nonunit cannot be inverted.
             g = num.gcd(den)
             if g != 1:
                 num, den = num // g, den // g
             if den == -1:
                 num, den = -num, -den
+            elif tower and den.is_constant() and den[0].degree() == 0 and den[0].base_ring().is_field():
+                k = den[0].constant_coefficient()
+                if k != 1:
+                    num, den = num * (1 / k), den.parent()(1)
         elif reduce:
             g = num.gcd(den)
             if g.degree() > 0:
@@ -238,6 +248,24 @@ class FractionFieldElement:
                 inv = 1 / _F(lc) if isinstance(lc, (int, _F)) or type(lc).__name__ in ("Integer", "Rational") else 1 / lc
                 num, den = num * inv, den * inv
         self._num, self._den = num, den
+
+    def reduce(self):
+        """Cancel common factors and normalize the denominator in place.
+
+        EXAMPLES::
+
+            sage: w = RR['w'].gen(); f = (w + 3)/(w^2 - 9)
+            sage: f.reduce(); f
+            1.00000000000000/(w - 3.00000000000000)
+        """
+        if type(self._num).__name__ == "PolynomialInexact":
+            # Reduce the binary coefficients as exact rationals, rounding
+            # only once on conversion back to the real polynomial ring.
+            R = self._num.parent()
+            Q = _sa().PolynomialRing(_sa().QQ, R.variable_name())
+            n, d = (Q([c.exact_rational() for c in f]) for f in (self._num, self._den))
+            q = FractionFieldElement(n, d)
+            self._num, self._den = R(q.numerator()), R(q.denominator())
 
     def numerator(self):
         """The numerator.
@@ -380,7 +408,15 @@ class FractionFieldElement:
             sage: R.<x> = QQ[]; (1/(x + 1))(1)
             1/2
         """
-        a, b = self._num(*args, **kwds), self._den(*args, **kwds)
+        num, den = self._num, self._den
+        if (type(den).__name__ == "Polynomial" and den.base_ring() is _sa().QQ
+                and any(type(v).__name__ == "Expression" for v in (*args, *kwds.values()))):
+            # In SR the denominator is primitive over ZZ. Clear its
+            # rational coefficients before substituting the symbol.
+            scale, _ = den._integral()
+            if scale != 1:
+                num, den = num * scale, den * scale
+        a, b = num(*args, **kwds), den(*args, **kwds)
         if hasattr(a, "parent") and hasattr(a, "gcd") and not isinstance(a, int):
             try:
                 return FractionField_(a.parent())(a, b)
@@ -936,8 +972,12 @@ def _base_is_domain(B, proof=None):
         return bool(f())
 
 
+def _polynomial_ring(self, names):
+    return _sa().PolynomialRing(self, names)
+
+
 def _install_ring_extras(cls):
-    for name, f in (("ideal", _ideal), ("objgen", _objgen), ("objgens", _objgens), ("__contains__", _contains),
+    for name, f in (("__getitem__", _polynomial_ring), ("ideal", _ideal), ("objgen", _objgen), ("objgens", _objgens), ("__contains__", _contains),
                     ("cyclotomic_polynomial", _cyclotomic_polynomial), ("quotient", _quotient),
                     ("quo", _quotient), ("quotient_ring", _quotient), ("fraction_field", _fraction_field),
                     ("is_integral_domain", _is_integral_domain)):

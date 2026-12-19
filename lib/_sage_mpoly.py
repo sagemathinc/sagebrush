@@ -707,6 +707,9 @@ class MPolynomialRing_(_ParentMethods):
         except (TypeError, ValueError):
             return False
 
+    def __getitem__(self, names):
+        return _sa().PolynomialRing(self, names)
+
     def fraction_field(self):
         """The field of fractions.
 
@@ -770,6 +773,8 @@ class MPolynomialRing_(_ParentMethods):
             NotImplementedError: converting 1000 terms into a ring of 1100 generators exceeds sagebrush's limit of 1048576 exponent entries
         """
         dom = self._dom
+        if type(x).__name__ == "_TowerPolynomial":
+            return x._flatten(self)
         if isinstance(x, MPolynomial):
             if x._ring is self:
                 return x
@@ -1547,6 +1552,9 @@ class MPolynomial:
     # ---- arithmetic
     def _coerce(self, o):
         R = self._ring
+        if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == R:
+            # Even a constant in R[t] keeps its outer parent in arithmetic.
+            return None
         if isinstance(o, MPolynomial):
             if o._ring is R:
                 return o
@@ -2888,32 +2896,41 @@ def _resultant(f, g, i):
     cf, cg = _content_split(f, i), _content_split(g, i)
     a = [cf.get(k, R.zero()) for k in range(m, -1, -1)]
     b = [cg.get(k, R.zero()) for k in range(n, -1, -1)]
+    return _sylvester(a, b, R, _exact_div)
+
+
+def _sylvester(a, b, R, divide):
+    """Resultant from descending coefficient lists over R."""
+    from _sage_matrix import _shape
+    m, n = len(a) - 1, len(b) - 1
     N = m + n
     if N == 0:
-        return R.one()
+        return R(1)
+    _shape(N, N)
+    zero = R(0)
     M = []
     for r in range(n):
-        M.append([R.zero()] * r + a + [R.zero()] * (N - r - len(a)))
+        M.append([zero] * r + a + [zero] * (N - r - len(a)))
     for r in range(m):
-        M.append([R.zero()] * r + b + [R.zero()] * (N - r - len(b)))
-    return _bareiss_det(M, R)
+        M.append([zero] * r + b + [zero] * (N - r - len(b)))
+    return _bareiss_det(M, R, divide)
 
 
-def _bareiss_det(M, R):
+def _bareiss_det(M, R, divide):
+    """Fraction-free elimination in place on a fresh Sylvester matrix."""
     n = len(M)
-    M = [list(r) for r in M]
     sign = 1
-    prev = R.one()
+    prev = R(1)
     for k in range(n - 1):
-        if not M[k][k]._d:
-            p = next((i for i in range(k + 1, n) if M[i][k]._d), None)
+        if not M[k][k]:
+            p = next((i for i in range(k + 1, n) if M[i][k]), None)
             if p is None:
-                return R.zero()
+                return R(0)
             M[k], M[p] = M[p], M[k]
             sign = -sign
         for i in range(k + 1, n):
             for j in range(k + 1, n):
-                M[i][j] = _exact_div(M[i][j] * M[k][k] - M[i][k] * M[k][j], prev)
+                M[i][j] = divide(M[i][j] * M[k][k] - M[i][k] * M[k][j], prev)
         prev = M[k][k]
     d = M[n - 1][n - 1]
     return d if sign > 0 else -d
@@ -3535,6 +3552,15 @@ class _FractionField:
     def __hash__(self):
         return hash(("Frac", self._R))
 
+    def __getitem__(self, names):
+        return _sa().PolynomialRing(self, names)
+
+    def is_field(self, proof=True):
+        return True
+
+    def gen(self, i=0):
+        return self(self._R.gen(i))
+
     def __call__(self, num, den=None):
         """The fraction num/den.
 
@@ -3654,6 +3680,9 @@ class MFraction:
             Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
         """
         return _FractionField(self._num._ring)
+
+    def __bool__(self):
+        return bool(self._num)
 
     def __repr__(self):
         if self._den == 1:

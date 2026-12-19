@@ -1133,7 +1133,23 @@ def PolynomialRing(base, *args, **kwds):
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
+    import _sage_tower
+    if _sage_tower.supports(base):
+        return _sage_tower.ring(base, names)
     raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
+
+
+def Frac(R):
+    """Return the fraction field of R.
+
+    EXAMPLES::
+
+        sage: Frac(QQ['s'])['t'].base_ring()
+        Fraction Field of Univariate Polynomial Ring in s over Rational Field
+    """
+    if R.is_field():
+        return R
+    return R.fraction_field()
 
 
 def polygen(base=None, name="x"):

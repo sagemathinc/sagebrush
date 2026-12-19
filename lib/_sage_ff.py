@@ -4371,6 +4371,9 @@ class PolynomialRing_ff_(_ParentMethods):
         """
         return self._name
 
+    def variable_names(self):
+        return (self._name,)
+
     def gen(self, i=0):
         """The variable.
 
@@ -4622,7 +4625,7 @@ class PolynomialRing_ff_(_ParentMethods):
             yield Polynomial_ff(self, c + [self._base.one()])
 
     def __getitem__(self, names):
-        raise NotImplementedError("iterated polynomial rings")
+        return _sa().PolynomialRing(self, names)
 
 
 def PolynomialRing_ff(base, name="x"):

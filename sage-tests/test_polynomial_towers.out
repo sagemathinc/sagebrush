@@ -1,0 +1,36 @@
+Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field True True
+(s + 2)*t^3 + (-s^2 - 1)*t + s^4 - 3 3 Univariate Polynomial Ring in s over Rational Field 0
+[s^4 - 3, -s^2 - 1, 0, s + 2] [s^4 - 3, -s^2 - 1, s + 2] (3*s + 6)*t^2 - s^2 - 1 t^3 - 2*s*t + 4*s^3
+s s^2*t^2 + t + s True s^4 - 2*s^2 + 8*s + 11
+Multivariate Polynomial Ring in s, t over Rational Field s^4 + s*t^3 - s^2*t + 2*t^3 - t - 3 (s + 2)*t^3 + (-s^2 - 1)*t + s^4 - 3 True
+t^3*s + s^4 + 2*t^3 - t*s^2 - t - 3 (s + 2)*t^3 + (-s^2 - 1)*t + s^4 - 3
+s^4 + 2*s^2*t + t^2 True
+m^2*n^2 + 2*m*n + 1 -12*m + 1
+q^2 + 4*p*q + 4*p^2 p^2 + 1
+Univariate Polynomial Ring in x over Multivariate Polynomial Ring in h, j, k, l over Rational Field j*x^2 + (h*j + k)*x + h*k
+-h*j^2 + 8*h^2*k j^2 - 8*h*k Multivariate Polynomial Ring in h, j, k, l over Rational Field
+j^2*k^2 - 4*h*k^3 + 8*j^3*l - 36*h*j*k*l - 108*h^2*l^2
+0 -j + k
+(t + 1) * (t + s)^2 s^2*t + 2*s*t^2 + t^3 + s^2 + 2*s*t + t^2
+True Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in s over Rational Field w + s 1/s*w (1/(s + 1))*w
+w - 1/s (w - 1/s, 0)
+s^2 - 8 (w + 1) * (w - s)^2
+r^2 + 2*s/t*r + s^2/t^2 r + s/t
+Univariate Quotient Polynomial Ring in wbar over Fraction Field of Univariate Polynomial Ring in s over Rational Field with modulus w^2 + s + 1
+(-1/(s + 1))*wbar (-1/(s + 1))*w (-s - 1)*w
+-2
+Univariate Polynomial Ring in v over Symbolic Ring (c + 1)*v + c [1, 2]
+[(-sqrt(c), 1), (sqrt(c), 1)] [(2, 2)]
+v^2 + v + 2
+Fraction Field of Univariate Polynomial Ring in r over Real Field with 53 bits of precision (r + 3.00000000000000)/(-r^2 + 9.00000000000000)
+-1.00000000000000/(r - 3.00000000000000) -0.500000000000000 r/r 1.00000000000000/(2.00000000000000*r + 1.00000000000000)
+t + s 1/s*t (1/(s + 1))*t 0
+(w - 1/s) * (w + 1/s) w^2 - s^2 0
+(-1) * (q + p) * (4*q + p) p^3
+-27*s^4 + 2048 0 1
+Univariate Polynomial Ring in r over Multivariate Polynomial Ring in h, j, k, l over Rational Field True
+Univariate Quotient Polynomial Ring in wbar over Fraction Field of Univariate Polynomial Ring in s over Rational Field with modulus w^2 + 3*s - 2 (-1/3/(s - 2/3))*w -1/(3*c - 2)
+[(-c, 1), (0, 1)] v^2 + c
+1.00000000000000/r^2 True (r + 2.00000000000000)/(r + 2.00000000000000)
+1 q + 4*p
+2*u^2 - 4 v

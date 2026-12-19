@@ -3,7 +3,7 @@
   "_sage_modular": 209,
   "_sage_modsym": 29,
   "_sage_hmf": 115,
-  "_sage_poly": 72,
+  "_sage_poly": 82,
   "_sage_nf": 85,
   "sage_permgroup": 63,
   "_sage_matrix": 128,
@@ -20,7 +20,7 @@
   "_sage_ffmat_more": 62,
   "_sage_qqbar": 37,
   "_sage_mpoly": 144,
-  "_sage_frac": 37,
+  "_sage_frac": 39,
   "_sage_real": 147,
   "_sage_rdf": 65,
   "_sage_series": 47,
@@ -51,5 +51,6 @@
   "_sage_ec_rr": 6,
   "_sage_ec_torsion": 10,
   "_parents": 11,
-  "sagebrush.poly": 4
+  "sagebrush.poly": 4,
+  "_sage_tower": 8
 }
