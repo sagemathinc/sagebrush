@@ -1304,6 +1304,34 @@ def vectorize(signature=None, **kwargs):
     }
   }
 
+  // Never trace R entry points. A connection may never be opened, and only R knows
+  // when to force arguments, warn, call a callback or signal a particular error.
+  // Explain an uncaught webR 0.6.1 failure only in the console, after captureR.
+  // Require a failed XHR for this URL during this run as well as the diagnostic.
+  // CSP enforces the policy. Leave even a path refusal on an allowed origin alone.
+  const rOrigins = new Set([new URL(PIN.pyodide.base).origin, new URL(PIN.webr.base).origin, "https://repo.r-wasm.org"]);
+  async function rNetworkError(R, condition, text, since) {
+    const match = /^Error in (?:base::)?(?:file|url|readLines|readBin|readChar|open\.connection)\(.*\): cannot open the connection to '([^'\n]+)'\. See the Javascript console for further information$/.exec(text)
+      ?? /^Error in (?:utils::)?download\.file\(.*\): download from '([^'\n]+)' failed$/.exec(text)
+      ?? /^Error: URL (.+\/PACKAGES\.rds): Download failed\. See the Javascript console for further information$/.exec(text);
+    if (!match || !/^\s*https?:\/\//i.test(match[1])) return text;
+    try {
+      const url = new URL(match[1]);
+      if (url.username || url.password || rOrigins.has(url.origin)) return text;
+      // Resource Timing belongs to the worker. Pass the script as data to R and
+      // quote the URL as a JS string. A missing or full timing buffer is fine.
+      const script = `String(performance.getEntriesByName(${JSON.stringify(url.href)}, "resource").some(e =>
+        e.initiatorType === "xmlhttprequest" && e.responseStatus === 0 && performance.timeOrigin + e.startTime >= ${since}))`;
+      const observed = await R.evalRString(`base::local({
+        if (identical(class(condition), c("simpleError", "error", "condition"))) webr::eval_js(script) else "false"
+      }, envir = base::list2env(base::list(condition = condition, script = script), parent = base::baseenv()))`,
+        { env: { condition, script } });
+      if (observed === "true")
+        return `Error: network access to other sites is off in the browser fallback (${url.host}); run in desktop R or upload the file`;
+    } catch { /* keep the original error */ }
+    return text;
+  }
+
   function webr(port, say, t0) {
     let R = null, through = 0, current = null;
     let chain = (async () => {
@@ -1490,12 +1518,14 @@ def vectorize(signature=None, **kwargs):
       try {
         // R's set.seed takes a signed integer. Use 31 bits of the cell hash.
         if (seed) await R.evalRVoid(`base::set.seed(${parseInt(seed.slice(0, 8), 16) >>> 1})`);
+        const since = performance.timeOrigin + performance.now();
         const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
         for (const o of cap.output) {
           if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
           else if (o.type === "message" || o.type === "warning" || o.type === "error") {
             if (o.type === "error") error = true;
-            const text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            let text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            if (o.type === "error") text = await rNetworkError(R, o.data, text, since);
             port.postMessage({ t: "out", id, text: text.endsWith("\n") ? text : text + "\n", err: true });
           }
         }
