@@ -89,7 +89,7 @@ test("magic syntax never changes valid Python: 400 generated cells with %, %% an
     const r = await s.run(src);
     assert.equal(r.out, want, src);
   }
-  // astra's cases (CORR-725-1)
+  // the correctness review's cases (CORR-725-1)
   for (const [src, want] of [
     ['s = "prefix\\\n%time suffix"\nprint(s)', "prefix%time suffix\n"],
     ["s = f\"{'''a\n%time literal\n'''}\"\nprint(repr(s))", "'a\\n%time literal\\n'\n"],
@@ -450,7 +450,7 @@ test("notebook session: importing a module Sagebrush does not include says so, a
 
 test("autoreload's check: which top-level classes may be updated (no __class__ cell), from the parsed source", () => {
   const rep = (src: string) => { const r = classCellReport(src); return r === null ? null : { ...r }; };
-  // astra's three layouts (CORR-725-4): a class header over lines, a comment at column 0, a method header over lines
+  // the correctness review's three layouts (CORR-725-4): a class header over lines, a comment at column 0, a method header over lines
   assert.deepEqual(rep("class Child(\n    Base,\n):\n    def value(self):\n        return super().value() + 1\n"), { Child: false });
   assert.deepEqual(rep("class Child(Base):\n# a comment at column 0\n    def value(self):\n        return super().value() + 1\n"), { Child: false });
   assert.deepEqual(rep("class Child(Base):\n    def value(\nself):\n        return super().value() + 1\n"), { Child: false });
@@ -488,7 +488,7 @@ test("notebook session: %autoreload 2 reloads changed modules; existing instance
     assert.equal(r.out, `${v} ${v} ${v} ${v} ${11 * v} ${11 * v} True True\n${10 * v + 1} ${10 * v + 1} ${10 * v + 1} ${11 * v} ${11 * v}\n`);
     // super() without arguments, in any spelling: said, not silently half-done
     for (const k of ["Zero", "Comment", "Paren", "Multi"]) assert.match(r.err, new RegExp(`\\[autoreload of sbar_mod: class ${k} uses super\\(\\) without arguments`));
-    // a class whose name is not its statement's (astra on 1427376): not tied, so not updated
+    // a class whose name is not its statement's (the correctness review on 1427376): not tied, so not updated
     assert.match(r.err, /\[autoreload of sbar_mod: class Named cannot be tied to a class statement of sbar_mod/);
   }
   // %autoreload 0: no more reloading; %autoreload now: once
