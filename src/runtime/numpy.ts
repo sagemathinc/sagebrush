@@ -2494,6 +2494,7 @@ function cdiv(a: number, b: number, c: number, d: number): [number, number] {
 // Model the strides seen by the loop. Explicit out= is still written
 // after computation, including for overlapping views.
 type ComplexLoop = {
+  spacing?: boolean;
   target?: NDArray | null; where?: NDArray | null; scalar?: boolean; ufunc?: boolean;
   order?: string; sources?: NDArray[] | null;
 };
@@ -2905,8 +2906,24 @@ function cpowAccurate(a: number, b: number, c: number, d: number): [number, numb
   }
   return [re, im];
 }
+// In single precision the sine and cosine used by complex logspace
+// round before multiplication by exp(x). For the smaller component use
+// a degree-7 sine on [-pi/4, pi/4] (relative minimax with slope 1 at
+// zero, by Remez exchange). Rounding the double sine instead can change
+// the float, e.g. the real part of 10 ** complex64(1j).
+function spacingExp32(x: number, y: number): [number, number] {
+  const e = f32(glibcExp(x));
+  if (!Number.isFinite(e)) return cexpFinite32(x, y);
+  const c = CR.cos(y), s = CR.sin(y);
+  const small = Math.abs(s) < Math.abs(c);
+  const t = small ? CR.atan2(s, Math.abs(c)) : CR.atan2(c, Math.abs(s));
+  const z = t * t;
+  const v = f32(t + t * z * (-0.16666654609548912 + z * (0.008332160761874341 - z * 0.0001951528319366775)));
+  return small ? [e * f32(c), e * v] : [e * v, e * f32(s)];
+}
+
 // The first evaluation (above): the formula as written in the result's precision, its special values C11's.
-function cpowFirst(a: number, b: number, c: number, d: number, single: boolean): [number, number] {
+function cpowFirst(a: number, b: number, c: number, d: number, single: boolean, spacing = false): [number, number] {
   const r = single ? f32 : (v: number) => v;
   const isInf = (v: number) => v === Infinity || v === -Infinity;
   let lr = isInf(a) || isInf(b) ? Infinity : NaN;
@@ -2922,6 +2939,7 @@ function cpowFirst(a: number, b: number, c: number, d: number, single: boolean):
     const [x, y] = cexpNonFinite(pr, pi);
     return [r(x), r(y)];
   }
+  if (spacing && single) return spacingExp32(pr, pi);
   return single ? cexpFinite32(pr, pi) : cexp(pr, pi);
 }
 
@@ -3455,7 +3473,18 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     // (and its powers as its scalar math's, C32's: an integer exponent's products and quotient each operation in
     // float, the rest cpow's single; NumPy 2.5.1's complex64 power loop and scalar power agreed bit for bit on 20,000
     // bases with |z| from 1e-41 to 1e30 and eleven integer exponents; 1e-40 to the power -1 is inf+nanj in both)
-    const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
+    // Spacing follows NumPy's intermediate roundings. For a logarithmic
+    // spiral, even a tiny residual after rotation is visible in repr.
+    const fc: CBin | undefined = call.spacing && op === "multiply" && ct === D.complex128
+      ? (p, q, u, v) => [fma64(p, u, -(q * v)), fma64(p, v, q * u)]
+      : call.spacing && op === "power" ? (p, q, u, v) => {
+          const single = ct === D.complex64;
+          if (single) { p = f32(p); q = f32(q); }
+          if ((p === 0 && q === 0) || (v === 0 && Number.isInteger(u) && Math.abs(u) < 100))
+            return single ? C32.power(p, q, u, v) : cpow(p, q, u, v);
+          return cpowFirst(p, q, u, v, single, true);
+        }
+      : ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
       : ct === D.complex64 && op === "multiply" ? c64MultiplyKernel([a, b], {
           ...call, scalar: !call.ufunc && !shape.length && scalar64(x) && scalar64(y),
         })
@@ -8409,23 +8438,52 @@ newBuiltinModule("_numpy", (m) => {
       start = 0;
     }
     if (step === null) step = 1;
+    const scalar = (v: any) => v instanceof NDArray && v.ndim === 0 ? pyScalarOf(v.dt, v.data, v.offset) : v;
+    start = scalar(start);
+    stop = scalar(stop);
+    step = scalar(step);
     const ws = [start, stop, step].map((v) => pyScalar(v));
     const isint = ws.every((w) => w && (w.kind === "i" || w.kind === "b") && (!w.dt || w.dt.isInt));
-    const s0 = toNum(start), s1 = toNum(stop), st = toNum(step);
-    if (st === 0) raise(T.ZeroDivisionError, "division by zero");
-    // (the length as NumPy's _calc_length: ceil((stop - start) / step); a
-    // quotient that underflows to 0 from a nonzero span is 1 element, or 0
-    // if negative; NaN or past intp refused)
-    const span = s1 - s0, q = span / st;
-    let n: number;
-    if (q === 0 && span !== 0) n = Object.is(q, -0) ? 0 : 1;
-    else {
+    const complex = ws.some((w) => w?.kind === "c");
+    const quotient = complex ? pyScalar(O.truediv(O.sub(stop, start), step)) : null;
+    if (complex && (!quotient || !ws[0])) raise(T.TypeError, "arange: expected scalar arguments");
+    if (quotient && !quotient.dt && objSpec(dtype)) raise(T.TypeError, "must be real number, not complex");
+    const dt = dtype !== null ? toDtype(dtype) : complex ? D.complex128 : isint ? D.int64 : D.float64;
+    // NumPy's _calc_length computes the quotient in the arguments' own
+    // arithmetic. For a complex output and a Python complex quotient
+    // (including complex128), use the smaller of the two ceilings.
+    const ceiling = (q: number) => {
       const c = Math.ceil(q);
       if (Number.isNaN(c)) raise(T.ValueError, "arange: cannot compute length");
       if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, "Maximum allowed size exceeded");
-      n = Math.max(0, c);
+      return Math.max(0, c);
+    };
+    let n: number, s0: number, second: number, im0 = 0, im1 = 0;
+    if (quotient) {
+      const q = quotient;
+      if (!dt.cplx && !q.dt) raise(T.TypeError, "must be real number, not complex");
+      // NumPy casts a complex64 quotient to real when computing length,
+      // as it does for a NumPy complex scalar with a real output dtype.
+      const realLength = !dt.cplx || q.dt === D.complex64;
+      if (realLength) warnComplexCast();
+      n = ceiling(q.v);
+      if (!realLength) n = Math.min(n, ceiling(q.im!));
+      const next = n > 1 ? pyScalar(O.add(start, step)) : null;
+      if (n > 1 && !next) raise(T.TypeError, "arange: expected scalar arguments");
+      s0 = ws[0]!.v;
+      im0 = ws[0]!.im ?? 0;
+      second = next?.v ?? 0;
+      im1 = next?.im ?? 0;
+    } else {
+      s0 = toNum(start);
+      const span = toNum(stop) - s0, st = toNum(step);
+      if (st === 0) raise(T.ZeroDivisionError, "division by zero");
+      const q = span / st;
+      // A quotient that underflows to 0 from a nonzero span gives one
+      // element, or none if negative.
+      n = q === 0 && span !== 0 ? (Object.is(q, -0) ? 0 : 1) : ceiling(q);
+      second = s0 + st;
     }
-    const dt = dtype !== null ? toDtype(dtype) : isint ? D.int64 : D.float64;
     // (an integer progression into int64/uint64: computed exactly, each
     // value admitted: arange(2**53, 2**53 + 4) never rounds)
     if (isint && isWide(dt)) {
@@ -8457,14 +8515,21 @@ newBuiltinModule("_numpy", (m) => {
     const a = empty([n], dt);
     const d = a.data, w = dt.cplx ? 2 : 1;
     if (n > 0) d[0] = castNum(dt, s0);
-    if (n > 1) d[w] = castNum(dt, s0 + st);
+    if (n > 1) d[w] = castNum(dt, second);
+    if (dt.cplx) {
+      if (n > 0) d[1] = im0;
+      if (n > 1) d[3] = im1;
+    }
     if (n > 2) {
       const x0 = d[0], x1 = d[w];
       if (dt.cplx) {
-        // (the imaginary parts are 0 + i * 0: real arguments only reach here)
-        const del = x1 - x0;
-        const f32 = dt.ctor === Float32Array;
-        for (let i = 2; i < n; i++) d[2 * i] = f32 ? Math.fround(x0 + Math.fround(Math.fround(i) * Math.fround(del))) : x0 + i * del;
+        // Both parts use the first two values after the dtype cast.
+        const round = dt.ctor === Float32Array ? Math.fround : (x: number) => x;
+        const re = round(x1 - x0), im = round(d[3] - d[1]);
+        for (let i = 2; i < n; i++) {
+          d[2 * i] = x0 + round(round(i) * re);
+          d[2 * i + 1] = d[1] + round(round(i) * im);
+        }
       } else if (dt.kind === "f" && dt.ctor === Float32Array) {
         // (float arithmetic, as C's: i converted to float, each operation rounded)
         const del = Math.fround(x1 - x0);
@@ -8486,6 +8551,8 @@ newBuiltinModule("_numpy", (m) => {
     }
     return a;
   });
+  fn("_logspace_power", (base: any, exponents: NDArray) => binary("power", base, exponents, null, false, { spacing: true }));
+  fn("_geomspace_rotate", (values: NDArray, phase: NDArray) => binary("multiply", values, phase, null, false, { spacing: true }));
   fn("linspace", (start: any, stop: any, num: any = 50, endpoint: any = true, dtype: any = null) => {
     // (num as operator.index takes it: an int, not a float; admitted before
     // anything is allocated or computed)

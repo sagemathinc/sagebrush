@@ -89,6 +89,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX and U64MAX, the ranges of NumPy's C conversion of a Python int (a C long; an unsigned long for uint32 and uint64), past which NumPy raises OverflowError; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: ceiling :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: NumPy's intp range for the length of arange, with its ValueError on overflow"
+ },
  "src/runtime/numpy.ts :: cmaxmin :: const bBetter = isMax ? br > ar || (br === ar && bi > ai) : br < ar || (br === ar && bi < ai); #0": {
   "class": "none",
   "owner": "NumPy shim",

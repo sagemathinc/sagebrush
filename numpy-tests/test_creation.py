@@ -1,3 +1,6 @@
+import sys
+import warnings
+sys.tracebacklimit = 0
 import numpy as np
 for a in [np.array([1, 2, 3]), np.array([1.0, 2, 3]), np.array([[1, 2], [3, 4]]), np.array([True, False]),
           np.array([1, 2.5]), np.array([1 + 2j, 3]), np.array(5), np.array(2.5), np.array([]), np.zeros((2, 0)),
@@ -44,3 +47,47 @@ for v in ([np.array([2.]), np.array(3.)], [np.array(3.), np.array([2.])], [[2.],
             print(repr(np.array(v, **kw)))
         except ValueError as e:
             print("ValueError", e)
+
+
+# Complex spacing, including the partitioning guide example. Compare
+# repr of the pair too: the step has its own dtype, independent of a cast.
+def show_spacing(f):
+    try:
+        print(repr(f()))
+    except Exception as e:
+        print(type(e).__name__, str(e))
+
+
+show_spacing(lambda: np.linspace(1+1.j, 4, 5, dtype=np.complex64))
+show_spacing(lambda: np.linspace(1, 3-2j, 4, retstep=True))
+show_spacing(lambda: np.linspace(1+2j, 4-3j, 4, endpoint=False, retstep=True, dtype=np.complex128))
+show_spacing(lambda: np.linspace(1j, 4, 4, retstep=True, dtype=np.complex64))
+show_spacing(lambda: np.linspace(np.complex64(1j), 4, 4, retstep=True, dtype=np.complex128))
+show_spacing(lambda: np.linspace(np.array([1j, 2j]), 4+1j, 3, axis=-1, retstep=True))
+for n in (0, 1):
+    for ep in (False, True):
+        show_spacing(lambda: np.linspace(1+1j, 3-2j, n, endpoint=ep, retstep=True))
+show_spacing(lambda: np.linspace([1j, 2j], 4, 3))
+show_spacing(lambda: np.linspace(1j, 2j, -1))
+show_spacing(lambda: np.linspace(1j, 2j, 3, dtype=int))
+show_spacing(lambda: np.arange(5+0j))
+show_spacing(lambda: np.arange(5+3j))
+show_spacing(lambda: np.arange(1+1j, 5+5j, 1+1j))
+show_spacing(lambda: np.arange(1+2j, 10+3j, 2-1j, dtype=np.complex64))
+show_spacing(lambda: np.arange(0, 5, 1-1j))
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", np.exceptions.ComplexWarning)
+    show_spacing(lambda: np.arange(np.complex64(5+3j)))
+    warnings.simplefilter("error", np.exceptions.ComplexWarning)
+    show_spacing(lambda: np.arange(np.complex64(5+3j)))
+show_spacing(lambda: np.arange(0, 5, 0j))
+show_spacing(lambda: np.arange(1j, 5+6j, dtype=float))
+show_spacing(lambda: np.logspace(1+1j, 4, 4))
+show_spacing(lambda: np.logspace(0, 1j, 3, endpoint=False, base=2, dtype=np.complex64))
+show_spacing(lambda: np.logspace(np.complex64(1j), 4, 4))
+show_spacing(lambda: np.geomspace(1j, 8j, 4))
+show_spacing(lambda: np.geomspace(1+1j, 4, 5))
+show_spacing(lambda: np.geomspace(np.complex64(1+1j), np.complex64(4), 4, dtype=np.complex64))
+show_spacing(lambda: np.geomspace(1, -1+0j, 5, dtype=np.complex64))
+show_spacing(lambda: np.geomspace(1j, -1j, 4, endpoint=False))
+show_spacing(lambda: np.geomspace(0j, 2j, 3))

@@ -1176,6 +1176,28 @@ def _linspace_kind(x):
     return None
 
 
+def _inexact_linspace(start, stop, num, endpoint, dt):
+    """Complex linspace and np.r_ in the endpoints' own inexact dtype.
+    NumPy 2.5.1, numpy/_core/function_base.py (BSD-3-Clause)."""
+    s, e = asarray(start, dtype=dt), asarray(stop, dtype=dt)
+    delta = e - s
+    y = arange(num, dtype=dt).reshape((num,) + (1,) * delta.ndim)
+    div = num - 1 if endpoint else num
+    if div > 0:
+        step = delta / div
+        if step.ndim == 0:
+            step = step[()]
+        # Divide before multiplying if a step underflows.
+        y = (y / div) * delta if any(step == 0) else y * step
+    else:
+        step = nan
+        y = y * delta
+    y = y + s
+    if endpoint and num > 1:
+        y[-1] = e
+    return y, step
+
+
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
     # (num's __index__ called once, as NumPy's: the index passed on; a num that has none, a float, to the runtime's
     # refusal)
@@ -1186,14 +1208,28 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
     # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype)
     if axis != 0:
         _normalize_axis_tuple(axis, 1 + _builtins.max(ndim(start), ndim(stop)), "destination")
-    a = _np.linspace(start, stop, n, endpoint, dtype)
     # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
     # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one
     # is a cast, and the result its own)
     # (num taken through its index, as NumPy's: an __index__ object, or an unsigned 0 without wrapping round; endpoints
     # other than numbers, a Fraction or a Decimal, are computed in object, so any dtype given is a cast)
+    if isinstance(start, (list, tuple, range)):
+        start = asarray(start)
+    if isinstance(stop, (list, tuple, range)):
+        stop = asarray(stop)
     s, t = _linspace_kind(start), _linspace_kind(stop)
-    computed = result_type(s, t, float(n)) if s is not None and t is not None else _dtype_of(object)
+    computed = result_type(s, t, 0.0) if s is not None and t is not None else _dtype_of(object)
+    if computed.kind == "c" and type(n) is _builtins.int:
+        if n < 0:
+            raise ValueError("Number of samples, %d, must be non-negative." % n)
+        a, step = _inexact_linspace(start, stop, n, endpoint, computed)
+        if dtype is not None and _dtype_of(dtype).kind in "iu":
+            raise TypeError("ufunc 'floor' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        if dtype is not None and computed != _dtype_of(dtype):
+            a = a.astype(dtype)
+    else:
+        a = _np.linspace(start, stop, n, endpoint, dtype)
     view = ((n - 1 if endpoint else n) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
     # (an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move that leaves the
     # layout as it was, the samples' own axis by another name, keeps an array that is not a view its own)
@@ -1204,23 +1240,55 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
     elif view:
         a = a.view()
     if retstep:
-        div = (num - 1) if endpoint else num
-        return a, ((stop - start) / div if div > 0 else nan)
+        if computed.kind != "c":
+            div = n - 1 if endpoint else n
+            step = (stop - start) / div if div > 0 else nan
+        return a, step
     return a
 
 
 def logspace(start, stop, num=50, endpoint=True, base=10.0, dtype=None, axis=0):
-    return power(base, linspace(start, stop, num, endpoint)).astype(dtype or float64)
+    y = linspace(start, stop, num, endpoint, axis=axis)
+    out = _np._logspace_power(base, y) if y.dtype.kind == "c" else power(base, y)
+    return out if dtype is None else out.astype(dtype, copy=False)
 
 
 def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
-    out = power(10.0, linspace(_math.log10(start), _math.log10(stop), num, endpoint))
+    # NumPy 2.5.1, numpy/_core/function_base.py (BSD-3-Clause).
+    # Rotate the start onto the positive real axis before taking logs.
+    s, t = asarray(start), asarray(stop)
+    if any(s == 0) or any(t == 0):
+        raise ValueError("Geometric sequence cannot include zero")
+    dt = result_type(s, t, float(num), _dtype_of(dtype or float64))
+    s, t = s.astype(dt), t.astype(dt)
+    if dt.kind == "c":
+        # The two real divisions of complex sign preserve signed zero.
+        phase, magnitude = empty_like(s), absolute(s)
+        phase.real[...] = s.real / magnitude
+        phase.imag[...] = s.imag / magnitude
+    else:
+        phase = sign(s)
+    s, t = s / phase, t / phase
+    if dt.kind == "c":
+        def log_endpoint(z):
+            # Near 1, compute log of a real magnitude with the single
+            # precision product (x - 1) * (x + 1) in log1p.
+            if dt == _dtype_of(complex64) and z.ndim == 0 and z.imag == 0 and 1 < z.real < 2:
+                x = z.real
+                return complex64(log1p((x - 1) * (x + 1)) * 0.5) * _math.log10(_math.e)
+            return log(z) * _math.log10(_math.e)
+        lo, hi = log_endpoint(s), log_endpoint(t)
+    else:
+        lo, hi = log10(s), log10(t)
+    out = logspace(lo, hi, num, endpoint, dtype=dt)
     if num > 0:
-        out[0] = start
+        out[0] = s
         if endpoint and num > 1:
-            out[-1] = stop
-    # (dtype applied to the result, as NumPy's)
-    return out if dtype is None else out.astype(dtype)
+            out[-1] = t
+    out = _np._geomspace_rotate(out, phase) if dt.kind == "c" else out * phase
+    if axis != 0:
+        out = moveaxis(out, 0, axis)
+    return out if dtype is None else out.astype(dtype, copy=False)
 
 
 def eye(N, M=None, k=0, dtype=float, order="C", *, like=None):
@@ -4607,31 +4675,9 @@ concat = concatenate
 
 
 def _r_linspace(start, stop, num):
-    """np.r_'s num points from start to stop inclusive, computed as NumPy 2.5.1's linspace computes them, in the
-    endpoints' own float dtype (result_type(start, stop, float)): delta = stop - start, the points
-    arange(num) * (delta / (num - 1)) + start, the last one stop (float32 endpoints: float32 arithmetic throughout,
-    so the points and an overflow, [nan, inf, stop], are NumPy's).  Ported from NumPy 2.5.1
-    (numpy/_core/function_base.py, linspace), BSD 3-Clause."""
     dt = result_type(start, stop, float(num))
-    s = asarray(start, dtype=dt)
-    e = asarray(stop, dtype=dt)
     with errstate(over="ignore", invalid="ignore"):
-        delta = e - s
-        y = arange(0, num, dtype=dt)
-        div = num - 1
-        if div > 0:
-            step = delta / div
-            if step == 0:
-                y = y / div
-                y = y * delta
-            else:
-                y = y * step
-        else:
-            y = y * delta
-        y = y + s
-    if num > 1:
-        y[-1] = e
-    return y
+        return _inexact_linspace(start, stop, num, True, dt)[0]
 
 
 class _AxisConcatenator:
