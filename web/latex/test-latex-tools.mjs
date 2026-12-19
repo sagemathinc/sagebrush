@@ -252,6 +252,10 @@ try {
     ["np-minipage", "\\begin{minipage}{5cm}A\\newpage B\\end{minipage}", 1],
     ["np-parbox", "\\parbox{3cm}{A\\newpage B}", 1],
     ["np-twocolumn", "A\\newpage B", 1, "[twocolumn]{article}"],
+    ["np-twocolumn-pages", "A\\newpage B\\newpage C", 2, "[twocolumn]{article}"],
+    ["np-onecolumn-again", "Paper\\clearpage\\onecolumn Appendix A\\newpage Appendix B", 3, "[twocolumn]{article}"],
+    ["np-thin-rule", "A\\newpage\\rule{8cm}{0.3pt}\\newpage B", 3],
+    ["np-empty-table", "A\\newpage\\begin{tabular}{|c|c|}\\hline & \\\\ \\hline & \\\\ \\hline\\end{tabular}\\newpage B", 3],
   ]) {
     const got = await pagesOf(name, body, cls);
     check(got.pages === want && got.n === want && got.ink.every((k) => k > 0) && got.dims.every((d) => d && d[0] === 816 && d[1] <= Math.round(816 * 1.294)),

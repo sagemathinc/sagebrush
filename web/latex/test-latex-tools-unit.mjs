@@ -173,6 +173,12 @@ test("newpage-twocolumn-is-a-column-break", () => {
   assert.equal(n(html("{article}", "A\\newpage B")), 1, "one column: a page break");
   assert.equal(n(html("[twocolumn]{article}", "A\\newpage B")), 0, "two columns: \\newpage ends the column");
   assert.equal(n(html("[twocolumn]{article}", "A\\clearpage B")), 1, "two columns: \\clearpage still ends the page");
+  // (the second column's \newpage ends the page; after \onecolumn, \newpage ends the page again; \twocolumn begins a
+  //  page in its first column)
+  assert.equal(n(html("[twocolumn]{article}", "A\\newpage B\\newpage C")), 1, "two columns, A | B, then C on page 2");
+  assert.equal(n(html("[twocolumn]{article}", "A\\newpage B\\newpage C\\newpage D\\newpage E")), 2, "two columns: A|B, C|D, E");
+  assert.equal(n(html("[twocolumn]{article}", "Paper\\clearpage\\onecolumn Appendix A\\newpage Appendix B")), 2, "after \\onecolumn: each \\newpage a page");
+  assert.equal(n(html("{article}", "A\\twocolumn B\\newpage C\\newpage D")), 2, "\\twocolumn: a page, then B | C, then D");
 });
 
 const only = process.argv[2];

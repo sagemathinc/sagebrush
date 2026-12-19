@@ -27,7 +27,8 @@ export function measurePage(page: Element): { h: number; cuts: [number, number][
     range.selectNodeContents(n);
     for (const q of range.getClientRects()) add(q.top, q.bottom);
   }
-  for (const e of page.querySelectorAll("img, svg, canvas, hr, .rule, .imgph, .placeholder, .tex-fbox")) { const q = e.getBoundingClientRect(); add(q.top, q.bottom); }
+  // (pictures, rules and boxed tables count however thin: a 0.3 pt rule, an empty ruled tabular)
+  for (const e of page.querySelectorAll("img, svg, canvas, hr, .rule, .imgph, .placeholder, .tex-fbox, table")) { const q = e.getBoundingClientRect(); if (q.width > 0 || q.height > 0) ink.push([q.top - top, Math.max(q.bottom, q.top + 1) - top]); }
   return { h: r.height, cuts, ink };
 }
 
