@@ -180,9 +180,12 @@ def test_10b_a_snipped_traceback_keeps_only_its_type():
 
 
 def test_4b_dynamic_code_is_refused():
-    for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')"):
+    for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
+                  "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",
+                  "(1).__getattribute__('real')", "preparse('1+1')"):
         assert extract.case_of([[final, ["2"]]]) is None, final
     assert extract.case_of([["1+1", ["2"]]])["reported"] == "2"
+    assert extract.case_of([["pari(2) + 1", ["3"]]])["reported"] == "3"  # pari on a value is fine
 
 
 def test_11_a_relative_limits_path_works_and_keys_by_content():

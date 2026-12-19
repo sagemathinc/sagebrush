@@ -51,6 +51,7 @@ UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choi
                     r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
                     r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
                     r"^\s*%|\bid\(|__import__|\b(exec|eval|compile)\(|"
+                    r"\bpari\s*\(\s*[rRbBfFuU]*['\"]|\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|\bpreparse\b|"
                     r"\._")
 NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
                       r"from |del |print\b|assert |return |@)")

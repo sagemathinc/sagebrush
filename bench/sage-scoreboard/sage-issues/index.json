@@ -6381,7 +6381,7 @@
 "number": 24971,
 "area": "other",
 "updatedAt": "2026-10-31T18:19:32Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 24988,
@@ -6633,7 +6633,7 @@
 "number": 25762,
 "area": "polynomials",
 "updatedAt": "2023-02-11T04:38:34Z",
-"cases": 2
+"cases": 1
 },
 {
 "number": 25789,
@@ -6771,7 +6771,7 @@
 "number": 26155,
 "area": "coercion",
 "updatedAt": "2023-07-06T09:31:19Z",
-"cases": 1
+"cases": 0
 },
 {
 "number": 26173,

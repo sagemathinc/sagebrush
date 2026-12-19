@@ -1537,12 +1537,6 @@
 "area": "polynomials"
 },
 {
-"issue": 24971,
-"id": "i24971_1",
-"key": "f2c9a2b15d3dc882",
-"area": "other"
-},
-{
 "issue": 24988,
 "id": "i24988_1",
 "key": "511cb5073cc57dd3",
@@ -1627,12 +1621,6 @@
 "area": "polynomials"
 },
 {
-"issue": 25762,
-"id": "i25762_2",
-"key": "acb3c8deba078f15",
-"area": "polynomials"
-},
-{
 "issue": 25836,
 "id": "i25836_1",
 "key": "fe65fc1974d63389",
@@ -1679,12 +1667,6 @@
 "id": "i26138_1",
 "key": "9dfd356b388d825f",
 "area": "symbolic"
-},
-{
-"issue": 26155,
-"id": "i26155_1",
-"key": "7f122ff5afd0374b",
-"area": "coercion"
 },
 {
 "issue": 26229,

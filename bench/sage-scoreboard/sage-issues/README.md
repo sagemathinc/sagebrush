@@ -14,8 +14,9 @@ reporter calls wrong. This folder turns those into checks of Sagebrush.
 2. **`extract.py`** classifies every issue by area (its `c:` component label, else keywords in its title) and extracts
    **cases**: one `sage:` session ending in a one-line expression whose output the issue shows.
    - A case is kept only if it's self-contained and deterministic: no files, network, timing, randomness (any
-     `random`-family call), magics, display, private (`._`) methods, dynamic code (`eval`, `exec`, `compile`,
-     `__import__`) or external programs, and a reported output that is a value or an exception.
+     `random`-family call), magics, display, private (`._`) methods, dynamic code (`eval`, `exec`, `compile`, `__import__`,
+     `getattr`, `sage_eval`, `preparse`, `libgap.eval`, `pari` on a string) or external programs, and a reported output that is a value or an
+     exception.
    - A setup prompt the issue shows raising is dropped: in the REPL the session went on after it.
    - Setups are canonical (no blank or comment-only lines, as the scoreboard's parser drops them); backslash
      continuations and triple-quoted strings can't round-trip, so they're refused.
