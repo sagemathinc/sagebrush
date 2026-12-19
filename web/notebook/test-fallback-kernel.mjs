@@ -72,6 +72,7 @@ try {
   check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
   check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
   const r = await ev("window.run()", 60000);
+  check(r?.octave === "k__sb2__ = [1 2]'; # kʹ2\n%{\nkʹ2\n%}\ndisp('kʹ2'); disp(k__sb2__)", "Octave: only identifiers change across transpose, comments and strings", r?.octave);
   const s = r?.separate;
   check(s?.a === "42" && /NameError/.test(s?.b) && s?.bState === "failed", "separate notebooks: one defines v, the other doesn't see it (NameError, failed)", s);
   check(s?.two === true && s?.same === true && s?.routerOfRouter === true && s?.inner === 0, "…each interpreter's router has its own fallback kernel, the same router for the same interpreter, a router never routed again; Sagebrush's interpreter asked nothing", s);
@@ -119,7 +120,7 @@ try {
     /routeFallback\(inner, \(\) => new FallbackKernel\(\{ files \}\)\)/.test(router),
     "the page: each interpreter gets its own fallback kernel with the notebook's file store");
   check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
-  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
+  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(m\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {
