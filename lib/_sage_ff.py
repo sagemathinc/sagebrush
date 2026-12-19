@@ -172,7 +172,25 @@ def _has_coefficients(x):
             return True
     return False
 
-class IntegerModRing_:
+def _ring_exponent_error(e):
+    """The TypeError for an exponent that is an element of Z/nZ or of a
+    finite field: such an exponent has no well-defined integer value
+    (exponents of a unit act modulo its order, not modulo n), so the power
+    is refused rather than taken at one lift. A deviation from Sage 10.10,
+    which lifts it (GF(5)(3)^GF(5)(3) is 2 there)."""
+    if isinstance(e, RingExtensionElement_ff):
+        e = e.backend()
+    P = e.parent()
+    if isinstance(e, IntegerMod):
+        name = ("GF(%d)" % P._n) if P._is_gf else ("Integers(%d)" % P._n)
+    else:
+        q = P._q
+        name = "GF(%d)" % q
+    return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
+
+
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class IntegerModRing_(_ParentMethods):
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
 
@@ -467,7 +485,7 @@ class IntegerModRing_:
             return self(x.lift())
         if isinstance(x, float) or type(x).__name__ in ("RealNumberMP", "_RealLiteralMP"):
             # (a real converts only when it is an integer, as in Sage:
-            # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], astra's
+            # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], the correctness review's
             # CORR-A1D-1)
             # (int()'s own ValueError for a float or RDF element, a NaN's
             # included, as Sage's Integer conversion gives it:
@@ -488,7 +506,7 @@ class IntegerModRing_:
             except OverflowError:
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             # (compared on the real's side: int == RR is not symmetric past
-            # the doubles, and RR("1e400") was taken as non-integral, astra's
+            # the doubles, and RR("1e400") was taken as non-integral, the correctness review's
             # CORR-ADD-1)
             if not (x == i):
                 if type(x).__name__ in ("RealNumber", "RealNumberMP", "_RealLiteralMP", "RealLiteral"):
@@ -1055,8 +1073,29 @@ class IntegerMod:
         return NotImplemented
 
     def __pow__(self, e, mod=None):
-        if isinstance(e, IntegerMod):
-            e = e._v
+        """A power with an integer exponent. An exponent in Z/nZ or a finite
+        field is refused: it has no well-defined integer value (a
+        deviation; Sage 10.10 gives GF(5)(3)^GF(5)(3) = 2).
+
+        EXAMPLES::
+
+            sage: GF(5)(3)^3, Mod(3, 7)^-1
+            (2, 5)
+            sage: GF(5)(3)^GF(5)(3)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+            sage: GF(7)(2)^GF(5)(2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+            sage: Mod(3, 7)^Mod(2, 5)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in Integers(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+        """
+        if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
+            raise _ring_exponent_error(e)
         if isinstance(e, _F) and e.denominator != 1:
             # (int() truncated it: pow(GF(5)(2), 3/2, 5) was 2), as Sage
             raise TypeError("no conversion of this rational to integer")
@@ -1494,6 +1533,38 @@ def _engine_bin(op, p, *polys):
     return None if r is None else _sbw1_reply(r)
 
 
+# engine/web bin_ops.rs caps of the composite ops (longer inputs keep the
+# Python paths)
+_ENGINE_POWMOD_MAX_LEN = 1 << 14
+_ENGINE_POWMOD_MAX_EXP = 64
+_ENGINE_IRRED_MAX_LEN = 1 << 12
+
+
+def _engine_bin_op(op, p, *args):
+    """The engine's binary op over GF(p) on polynomials (Polynomial_ff,
+    nonzero) or raw word arrays (array('Q')): its results as arrays('Q'), or
+    None when the engine lacks it: no binary entry point, or an engine
+    older than the op, whose reply is the wire's unknown-op error (code 3).
+    Any other error record raises as _sbw1_reply's do."""
+    if not _SBW1_LE:
+        return None
+    from _sagebrush_lib._engine import call_bin
+    o = op.encode()
+    parts = [b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(args)).to_bytes(4, "little"),
+             _sbw1_u641(_array.array("Q", (p,)))]
+    for a in args:
+        parts.append(_sbw1_u641(a if isinstance(a, _array.array) else _words(a)))
+    r = call_bin(b"".join(parts))
+    if r is None:
+        return None
+    err, out = _sbw1_parse(r)
+    if err is None:
+        return out
+    if err[0] == 3:
+        return None
+    raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
+
+
 def _words(f):
     """A Polynomial_ff's coefficients over GF(p) as an array('Q')."""
     raw = f._raw
@@ -1889,7 +1960,7 @@ def _eval_str(x, name, gen, const, names=None, decimals=False):
     # a power x^e is __p(x, e), its exponent computed exactly with its literals
     # as rationals: x^(4/2) is x^2 and 2^(1/10+2/10-3/10) is 1, as Sage; a
     # fractional exponent is an exact root of a constant (4^(1/2) is 2 and
-    # GF(7)'s 1^(1/2) is 1) or Sage's refusal (Astra's review; Codex's reviews
+    # GF(7)'s 1^(1/2) is 1) or Sage's refusal (the correctness review; Codex's reviews
     # of #11295)
     out = []
     i = 0
@@ -2129,7 +2200,7 @@ def _conway_charge(budget, cops, p, n):
 # Magma modes alike) does at most this much work, counted by _conway's budget
 # (prime-field coefficient operations).  Measured cold over every p^n <= 10^7
 # that GF admits (all 555 with n >= 2), the most is C_max = 594,117,177, for
-# GF(11^6); the bound is ceil(1.1 C_max) (daybreak2's ruling), so every
+# GF(11^6); the bound is ceil(1.1 C_max) (the hardening review's ruling), so every
 # field admitted before is admitted still.  A common field made inside an
 # embedding (_sage_ffsub) has that operation's budget instead.  It is the
 # session's ff.conway_work (lib/_limits.py): unlimited by default (plan-c0
@@ -2157,7 +2228,7 @@ def _conway(p, n, budget=None):
     # (transactional: every polynomial the search finds, the subfields'
     # too, is staged and committed only once the target is found, so a
     # refusal, an error or an interrupt leaves _CONWAY as it was;
-    # daybreak2 LIMIT-PR48-1)
+    # the hardening review LIMIT-PR48-1)
     stage = {}
     c = _conway_search(p, n, budget, stage)
     _CONWAY.update(stage)
@@ -2256,7 +2327,7 @@ def _padd(a, b, p):
 
 # ------------------------------------------------------------------ GF(p^n)
 
-class FiniteField_ext:
+class FiniteField_ext(_ParentMethods):
     """The finite field GF(p^n) = F_p[x]/(f), with f the Conway polynomial
     (or modulus=...), generated by the root of f.
 
@@ -3026,7 +3097,16 @@ class FiniteFieldElement:
     def __invert__(self):
         return self._inverse()
 
+    def __rpow__(self, base):
+        if not isinstance(base, int):
+            return NotImplemented
+        if any(self._c[1:]):
+            raise TypeError("not in prime subfield")
+        return self._parent(base) ** self._c[0]
+
     def __pow__(self, e, mod=None):
+        if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
+            raise _ring_exponent_error(e)
         e = int(e)
         K = self._parent
         if e < 0:
@@ -3469,7 +3549,7 @@ def _ff_nth_root(x, k, all):
             return []
         raise ValueError("")
     # (the exponent's bits, then ONE charge with the inverse, before the
-    # inverse or any power: astra CORR-FF2-3)
+    # inverse or any power: the correctness review CORR-FF2-3)
     st, r = S.root(x, abs(k), [S.WORK],
                    lambda: NotImplementedError("nth_root of an exponent of more than %d bits is not supported yet" % S.ROOT_BITS),
                    _ff_work("nth_root", x), invert=k < 0)
@@ -3501,7 +3581,7 @@ def _ff_extension(self, modulus, name=None, names=None, **kwds):
     if k < 1:
         raise ValueError("the order of a finite field must be a prime power")
     # (the size admitted on small integers before p^(n k) is formed:
-    # p^(n k) has at least n k (bits(p) - 1) + 1 bits; astra CORR-FF2-1)
+    # p^(n k) has at least n k (bits(p) - 1) + 1 bits; the correctness review CORR-FF2-1)
     if n * k > _FF_EXT_BITS or n * k * (p.bit_length() - 1) >= _FF_EXT_BITS:
         raise NotImplementedError("extension of a finite field to more than %d bits is not supported yet" % _FF_EXT_BITS)
     q = p ** (n * k)
@@ -3527,7 +3607,7 @@ _FF_EXT_BITS = 1024  # (as Magma mode's GF and ext< >: _magma._FF_BITS)
 # bases, are refused.
 
 # K.over(F) is K.over(F), as Sage's parents are unique: a small LRU of the
-# extensions made (daybreak2 LIMIT-FF2-4), each entry holding its fields
+# extensions made (the hardening review LIMIT-FF2-4), each entry holding its fields
 # themselves and checked by identity (an id() reused after a field is
 # collected never returns a stale extension); at most _OVER_MAX entries,
 # evicted least recently used first; a generator name of more than
@@ -3787,7 +3867,7 @@ class RingExtensionElement_ff:
         return RingExtensionElement_ff(self._L, -self._x)
 
     def __pow__(self, e):
-        return RingExtensionElement_ff(self._L, self._x ** int(e))
+        return RingExtensionElement_ff(self._L, self._x ** e)
 
     def __eq__(self, o):
         y = self._L._lift(o)
@@ -4045,7 +4125,7 @@ def _ff_hom(self, im_gens, codomain=None, check=True):
         raise ValueError("number of images must equal number of generators")
     C = codomain if codomain is not None else imgs[0].parent()
     # (no field map unless C has a subfield of this degree, check or not:
-    # astra CORR-PR53-1; a Horner check alone would admit GF(4) -> GF(9))
+    # the correctness review CORR-PR53-1; a Horner check alone would admit GF(4) -> GF(9))
     if not _is_finite_field(C) or _ff_char(C) != self._p or _ff_degree(C) % self._n:
         raise ValueError("No embedding of %r into %r" % (self, C))
     img = C(imgs[0])
@@ -4234,7 +4314,7 @@ def _poly_ring_from_names(base, names):
     return PolynomialRing_ff(base, str(names).strip())
 
 
-class PolynomialRing_ff_:
+class PolynomialRing_ff_(_ParentMethods):
     """Univariate polynomials over GF(q) or Z/nZ.
 
     EXAMPLES::
@@ -4868,6 +4948,22 @@ class Polynomial_ff:
         if mod is not None:
             mod = self._coerce(mod)
             b = b % mod
+            # in Rust (engine/web nmod_poly_powmod: one call for the whole
+            # power) over a prime field within its caps; an engine without the
+            # op, e = 0, a constant modulus or b = 0 keep the loop below
+            B = self._ring._base
+            p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+            lf, lb = _flen(mod), _flen(b)
+            if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \
+                    and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP:
+                ew = _array.array("Q")
+                t = e
+                while t:
+                    ew.append(t & 0xFFFFFFFFFFFFFFFF)
+                    t >>= 64
+                w = _engine_bin_op("nmod_poly_powmod", p, b, ew, mod)
+                if w is not None:
+                    return _from_words(self._ring, w[0])
         while e:
             if e & 1:
                 r = r * b
@@ -5699,6 +5795,14 @@ class Polynomial_ff:
             return False
         if n == 1:
             return True
+        # in Rust (engine/web nmod_poly_is_irreducible: Rabin's test in one
+        # call) over a prime field within its cap; an engine without the op
+        # keeps the Ben-Or loop below
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+        if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN:
+            w = _engine_bin_op("nmod_poly_is_irreducible", p, self)
+            if w is not None:
+                return bool(w[0][0])
         f = self.monic()
         q = int(self._ring._base.order())
         x = self._ring.gen()
@@ -5731,7 +5835,7 @@ class Polynomial_ff:
         sa, S = _sa(), _ffsub()
         P = sa.PolynomialRing(R, self._ring._name, _internal=True)
         # (the polynomial's own coefficient list: not copied, converted or
-        # visited before its work is charged; daybreak2 LIMIT-F3-2)
+        # visited before its work is charged; the hardening review LIMIT-F3-2)
         cs, B = self._c, self._ring._base
         if not cs:
             return P(0)
@@ -5786,7 +5890,7 @@ class Polynomial_ff:
             p, un, _ = S.pnq(U)
             sn = _ff_degree(D)
             # (charged from the number of coefficients before any is
-            # converted or mapped; daybreak2 LIMIT-F3-2)
+            # converted or mapped; the hardening review LIMIT-F3-2)
             each = 1 + (un if sn == 1 else sn * (S.mn(p, un) + un))
             refuse = _ff_bounded("map_coefficients", D, U)
             paid = [len(self._c) * each]

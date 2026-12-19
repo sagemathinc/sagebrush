@@ -274,3 +274,69 @@ Index(['a', 0], dtype='object')
 0  1  u
 1  2  v,    b    c
 7  w  0.5)
+== columns-none-nan
+
+       x    y
+NaN  NaN  3.0
+a    2.0  NaN
+NaN  NaN  3.0
+b    NaN  4.0
+== columns-none-nan.labels
+((4, 2), 'str', [('float', nan), ('str', 'a'), ('float', nan), ('str', 'b')])
+== columns-none-nan-sort
+((4, 2), 'str', [('str', 'a'), ('str', 'b'), ('float', nan), ('float', nan)])
+== columns-none-nan-inner
+((0, 2), 'object', [])
+== columns-nat-nan
+((4, 2), 'object', [('float', nan), ('str', 'b'), ('NaTType', NaT), ('str', 'c')])
+== columns-series-none-nan
+
+       x    y
+NaN  NaN  3.0
+a    2.0  NaN
+NaN  NaN  3.0
+b    NaN  4.0
+== columns-equal-none-nan
+(((1, 2), 'object', [('NoneType', None)]), [[2, 60]])
+== columns-equal-none-nan-inner
+(((1, 2), 'object', [('NoneType', None)]), [[2, 60]])
+== rows-equal-columns-none-nan
+([None], [[2], [60]])
+== columns-equal-nan-none
+(((1, 2), 'object', [('float', nan)]), [[2, 60]])
+== columns-equal-nan-none-inner
+(((1, 2), 'object', [('float', nan)]), [[2, 60]])
+== rows-equal-columns-nan-none
+([nan], [[2], [60]])
+== columns-equal-none-a-nan-a
+(((2, 2), 'object', [('NoneType', None), ('str', 'a')]), [[2, 60], [3, 61]])
+== columns-equal-none-a-nan-a-inner
+(((2, 2), 'object', [('NoneType', None), ('str', 'a')]), [[2, 60], [3, 61]])
+== rows-equal-columns-none-a-nan-a
+([None, 'a'], [[2, 3], [60, 61]])
+== columns-equal-a-none-a-nan
+(((2, 2), 'object', [('str', 'a'), ('NoneType', None)]), [[2, 60], [3, 61]])
+== columns-equal-a-none-a-nan-inner
+(((2, 2), 'object', [('str', 'a'), ('NoneType', None)]), [[2, 60], [3, 61]])
+== rows-equal-columns-a-none-a-nan
+(['a', None], [[2, 3], [60, 61]])
+== columns-equal-none-1-nan-1
+(((2, 2), 'object', [('NoneType', None), ('int', 1)]), [[2, 60], [3, 61]])
+== columns-equal-none-1-nan-1-inner
+(((2, 2), 'object', [('NoneType', None), ('int', 1)]), [[2, 60], [3, 61]])
+== rows-equal-columns-none-1-nan-1
+([None, 1], [[2, 3], [60, 61]])
+== columns-equal-names-differ
+None
+== columns-equal-complex-nan-left
+([1], [[2, 4]])
+== columns-equal-repeated-frames-inner
+'InvalidIndexError'
+== columns-equal-repeated-series-inner
+'ValueError'
+== columns-equal-repeated-frames-outer
+(((3, 2), 'object', [('NoneType', None), ('str', 'a'), ('str', 'a')]), [[2, 60], [7, 3], [5, 9]])
+== columns-equal-repeated-series-outer
+(((2, 2), 'object', [('NoneType', None), ('NoneType', None)]), [[2, 60], [7, 3]])
+== columns-same-unhashable-inner
+[[1, 1], [2, 2]]

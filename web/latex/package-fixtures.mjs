@@ -14,7 +14,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installFigures } from "./engine/render.mjs";
+import * as figuresCode from "./engine/figures.mjs";
 import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
 import { tokens, compare, htmlText } from "../../bench/latex/fidelity.mjs";
@@ -38,6 +39,7 @@ export function texTokens(name) {
 /** A fixture rendered by the preview's engine, with KaTeX's HTML (not its MathML, which would count math twice). */
 export function renderFixture(name) {
   setKatex((src, o) => katex.renderToString(src, { ...o, output: "html" }), katex.__renderToHTMLTree);
+  installFigures(figuresCode);
   const r = new Engine().update(readFileSync(join(FIXTURES, name, "main.tex"), "utf8"));
   const html = r.chunks.join("\n");
   // (the problems as check says them: packages and misspelt commands made exact with the names, as the editor's worker

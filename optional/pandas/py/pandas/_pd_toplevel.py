@@ -131,6 +131,7 @@ def _concat_rows(objs, join, ignore_index, sort):
     labels = CB.join_labels([f.columns for f in frames], join, sort)
     if labels is None:
         columns = frames[0].columns.copy()
+        columns._pd_name = CB.common_name([f.columns for f in frames])
         cols = [CB.join_columns([f._pd_cols[j] for f in frames]) for j in range(len(frames[0]._pd_cols))]
     else:
         columns = labels
@@ -154,10 +155,14 @@ def _concat_rows(objs, join, ignore_index, sort):
 
 def _concat_columns(objs, join, ignore_index, sort):
     from ._pd_frame import DataFrame
+    from ._pd_series import Series
     from ._pd_index import Index, default_index
     from . import _pd_combine as CB
-    rows = CB.join_labels([o.index for o in objs], join, sort)
+    rows = CB.join_labels([o.index for o in objs], join, sort, series=all(isinstance(o, Series) for o in objs))
+    # (equal indexes: the first one's labels, named as all of them, pandas' common name)
     index = objs[0].index.copy() if rows is None else rows
+    if rows is None:
+        index._pd_name = CB.common_name([o.index for o in objs])
     cols, labels = [], []
     unnamed = 0
     for o in objs:
@@ -202,8 +207,7 @@ def _aligned(col, old, new):
         return col.take(positions)
     # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
     from ._pd_dtypes import FLOATS
-    return column_from([float("nan") if p is None else col.value(p) for p in positions],
-                       col.dtype if col.dtype in FLOATS else None)
+    return column_from(col.reindexed(positions), col.dtype if col.dtype in FLOATS else None)
 
 
 def melt(frame, id_vars=None, value_vars=None, var_name=None, value_name="value", col_level=None, ignore_index=True):

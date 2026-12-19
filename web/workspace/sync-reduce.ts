@@ -131,7 +131,7 @@ const valid = (p: string) => {
     return false;
   }
 };
-/** Whether an entry may be at `p` (astra's CORR-7F4-1): never the root or Trash itself, and in Trash only
+/** Whether an entry may be at `p` (the correctness review's CORR-7F4-1): never the root or Trash itself, and in Trash only
  * as what was put there (`intoTrash`: directly in Trash), never anywhere else in it. */
 const placeable = (p: string, intoTrash: boolean) => p !== "/" && p !== TRASH && (intoTrash ? parentOf(p) === TRASH : !within(p, TRASH));
 /** How many names `p` has ("/" none). */

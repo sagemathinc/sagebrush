@@ -1,157 +1,348 @@
 #!/usr/bin/env node
-// The scoreboard's corpus: real arXiv sources whose license allows redistribution (CC BY, CC BY-SA, CC0), chosen
-// from arXiv's OAI-PMH metadata (arXivRaw: each paper's license and versions), downloaded from the export mirror at a
-// polite rate (one request every 3 seconds, as arXiv's bulk-access guidance asks), tagged by what they use, and
-// picked by field and feature. Writes corpus-large.json (each paper pinned: its version, its e-print's sha256) and
-// the license rows of LICENSES.md's "Scoreboard corpus" section. Nothing it downloads goes into the repository.
-//
-//   node bench/latex/corpus-build.mjs --from 2026-10-01 --until 2026-10-10 [--cache DIR] [--per FIELD=N,...]
-//
-// The sources are kept in --cache (default bench/latex/corpus-cache/arxiv), one folder per paper.
+// Append redistributable arXiv papers to the scoreboard and their attributions to LICENSES.md.
+//   node bench/latex/corpus-build.mjs --windows 2024-03-04:2024-03-08,2025-06-02:2025-06-05 [--per FIELD=N,...]
+//   node bench/latex/corpus-build.mjs --restore   # fetch the existing pins without changing the selection
+//   node bench/latex/corpus-build.mjs --provenance   # record each pinned paper's OAI datestamp, its license checked again
+//   ... --snapshot DIR   # read the licenses from arXiv's metadata snapshot (snapshot-filter.py's snapshot.jsonl and
+//                        # snapshot.json) instead of OAI-PMH; each paper's license is confirmed on its abs page first
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, renameSync, rmSync, mkdtempSync } from "node:fs";
+import { basename, join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 
-const here = new URL(".", import.meta.url).pathname;
-const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i > 0 ? process.argv[i + 1] : dflt; };
-const FROM = arg("from", "2026-10-01"), UNTIL = arg("until", "2026-10-07");
+const here = import.meta.dirname;
+export const arg = (name, dflt) => { const i = process.argv.indexOf("--" + name); return i > 0 ? process.argv[i + 1] : dflt; };
 const CACHE = arg("cache", join(here, "corpus-cache", "arxiv"));
-const UA = "sagebrush-latex-bench/1.0 (LaTeX preview fidelity benchmark)";
-mkdirSync(CACHE, { recursive: true });
+export const UA = "sagebrush-latex-bench/1.0 (LaTeX preview fidelity benchmark)";
+const manifest = join(here, "corpus-large.json"), licenses = join(here, "LICENSES.md");
+export const corpus = JSON.parse(readFileSync(manifest, "utf8"));
 
-// fields: the OAI set, a category prefix the paper's primary category must have, and how many to keep
-const FIELDS = [
-  ["math", "math", "math.", 24], ["cs", "cs", "cs.", 20], ["hep-th", "physics:hep-th", "hep-th", 8],
-  ["cond-mat", "physics:cond-mat", "cond-mat", 8], ["astro-ph", "physics:astro-ph", "astro-ph", 8],
-  ["quant-ph", "physics:quant-ph", "quant-ph", 8], ["stat", "stat", "stat.", 8], ["q-bio", "q-bio", "q-bio", 6],
-  ["eess", "eess", "eess.", 6], ["econ", "econ", "econ.", 4],
-];
-for (const kv of (arg("per", "") || "").split(",").filter(Boolean)) { const [f, n] = kv.split("="); const F = FIELDS.find((x) => x[0] === f); if (F) F[3] = +n; }
+// The total in each primary category, including papers already pinned.
+const FIELDS = {
+  math: 110, cs: 90, "hep-th": 30, "cond-mat": 30, "astro-ph": 30, "quant-ph": 30,
+  stat: 30, "q-bio": 20, eess: 20, econ: 15, "q-fin": 10, "gr-qc": 15,
+};
 const OK_LICENSES = new Map([
   ["http://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"], ["http://creativecommons.org/licenses/by-sa/4.0/", "CC BY-SA 4.0"],
   ["http://creativecommons.org/publicdomain/zero/1.0/", "CC0 1.0"], ["http://creativecommons.org/licenses/by/3.0/", "CC BY 3.0"],
 ]);
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let last = 0;
-// (every request, a retry too, at least `gap` ms after the one before: 3 s for arXiv)
-async function polite(url, gap = 3000) {
-  for (let k = 0; k < 4; k++) {
-    const wait = last + gap - Date.now(); if (wait > 0) await sleep(wait);
-    last = Date.now();
-    const r = await fetch(url, { headers: { "User-Agent": UA } });
-    if (r.status === 503) { await sleep(Number(r.headers.get("retry-after") ?? 10) * 1000); continue; }
+// Apply the same spacing to retries, redirects and fresh requests.
+let next = 0;
+async function polite(url) {
+  const origin = new URL(url).origin;
+  for (let k = 0; k < 8; k++) {
+    while (next > Date.now()) await sleep(next - Date.now());
+    next = Date.now() + 3000;
+    let r;
+    try { r = await fetch(url, { headers: { "User-Agent": UA }, redirect: "manual", signal: AbortSignal.timeout(600000) }); }
+    catch (e) { if (k === 7) throw e; next = Date.now() + Math.min(120000, 10000 * 2 ** k); continue; }
+    const retry = r.headers.get("retry-after");
+    if (retry) next = Math.max(next, /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry) || 0);
+    if (r.status === 503 || r.status === 429) {
+      // (the OAI service answers a busy harvest with 503s; back off up to about ten minutes in all)
+      if (!retry) next = Date.now() + Math.min(120000, 10000 * 2 ** k);
+      continue;
+    }
+    if ([301, 302, 307, 308].includes(r.status)) {
+      url = new URL(r.headers.get("location"), url);
+      if (url.origin !== origin) throw new Error("Unexpected redirect");
+      continue;
+    }
+    if (r.status >= 500 && k < 7) { next = Date.now() + Math.min(120000, 10000 * 2 ** k); continue; }
     if (!r.ok) throw new Error(`${r.status} ${url}`);
     return Buffer.from(await r.arrayBuffer());
   }
-  throw new Error(`503 ${url}`);
+  throw new Error(`Request failed after retries: ${url}`);
 }
+
 const tag = (x, t) => [...x.matchAll(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`, "g"))].map((m) => m[1].trim());
 const unxml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&apos;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
-// a fixed order that isn't arXiv's own, so a field's pick isn't the first few submissions of a day
 const order = (id) => sha256("sagebrush-latex-scoreboard:" + id);
+export const publishable = (value) => !/universit[y]|cu[p]|\/scr[a]tch\/|\/home\/use[r]|(?:astr[a]|daybrea[k]|gp[u]|grade[r]|macap[p])\d+|code[x]|claud[e]|chatgp[t]/i.test(JSON.stringify(value));
 
-async function records(set) {
+function windows(spec) {
+  return spec.split(",").map((pair) => {
+    const [from, until, extra] = pair.split(":");
+    const valid = (s) => /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
+    if (extra !== undefined || !valid(from) || !valid(until) || from > until) throw new Error(`Invalid window: ${pair}`);
+    return { from, until };
+  });
+}
+
+// One harvest per field's OAI set and window (an unfiltered week is too heavy: the service answers it only with 503s);
+// a record is kept under its primary category, once, whichever set listed it.
+const SETS = (field) => ["math", "cs", "stat", "q-bio", "eess", "econ", "q-fin"].includes(field) ? field : "physics:" + field;
+// (with --snapshot: the snapshot's papers updated in the window, as OAI's datestamp selects them; read once)
+let snap = null;
+function snapshot(dir) {
+  if (!snap) {
+    const meta = JSON.parse(readFileSync(join(dir, "snapshot.json"), "utf8"));
+    if (!/^https:\/\/huggingface\.co\/datasets\//.test(meta.source) || !/^[0-9a-f]{40}$/.test(meta.revision) || meta.license !== "CC0 1.0") throw new Error("Unexpected snapshot provenance");
+    // (the list must be the one its provenance names: snapshot-filter.py records the list's sha256 and line count)
+    const raw = readFileSync(join(dir, "snapshot.jsonl"));
+    const lines = raw.toString("utf8").split("\n").filter(Boolean);
+    if (!meta.list || sha256(raw) !== meta.list.sha256 || lines.length !== meta.list.lines) throw new Error("snapshot.jsonl is not the list snapshot.json describes: run snapshot-filter.py again");
+    const rows = lines.map((l) => JSON.parse(l));
+    snap = { meta, rows };
+  }
+  return snap;
+}
+async function records({ from, until }) {
+  const dir = arg("snapshot");
+  if (dir) {
+    return snapshot(dir).rows.filter((r) => r.updated >= from && r.updated <= until && /^\d{4}\.\d{4,5}$/.test(r.id) && /^v\d+$/.test(r.version)
+      && Object.hasOwn(FIELDS, r.field) && OK_LICENSES.has(r.license) && r.title && r.authors && publishable([r.title, r.authors]))
+      .map((r) => ({ id: r.id, version: r.version, field: r.field, license: OK_LICENSES.get(r.license), title: r.title, authors: r.authors, snapshot: true }));
+  }
+  const out = [], ids = new Set();
+  for (const field of Object.keys(FIELDS)) {
+    for (const r of await recordsOf(SETS(field), from, until)) if (!ids.has(r.id)) { ids.add(r.id); out.push(r); }
+  }
+  return out;
+}
+async function recordsOf(set, from, until) {
   const out = [];
-  let url = `https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&set=${encodeURIComponent(set)}&from=${FROM}&until=${UNTIL}`;
-  for (let page = 0; page < 6 && url; page++) {
+  let url = `https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&set=${encodeURIComponent(set)}&from=${from}&until=${until}`;
+  while (url) {
     const x = (await polite(url)).toString("utf8");
-    for (const rec of x.split("<record>").slice(1)) {
-      const id = tag(rec, "id")[0], lic = tag(rec, "license")[0], vs = [...rec.matchAll(/<version version="(v\d+)">([\s\S]*?)<\/version>/g)];
-      if (!id || !vs.length) continue;
-      const v = vs[vs.length - 1], src = /<source_type>([^<]*)</.exec(v[2])?.[1] ?? "";
-      out.push({ id, version: v[1], license: lic ?? "", title: unxml(tag(rec, "title")[0] ?? ""), authors: unxml(tag(rec, "authors")[0] ?? ""), cats: (tag(rec, "categories")[0] ?? "").split(/\s+/), withdrawn: /^0kb$/.test(/<size>([^<]*)</.exec(v[2])?.[1] ?? "") || /I/.test(src) });
+    if (/<error code="noRecordsMatch"/.test(x)) break;
+    if (!/<ListRecords[\s>]/.test(x)) throw new Error(`Invalid ListRecords response for ${from} to ${until}`);
+    for (const rec of tag(x, "record")) {
+      const id = tag(rec, "id")[0], license = OK_LICENSES.get(tag(rec, "license")[0]?.replace(/^https:/, "http:"));
+      const v = [...rec.matchAll(/<version version="(v\d+)">([\s\S]*?)<\/version>/g)].at(-1);
+      const field = tag(rec, "categories")[0]?.split(/[.\s]/)[0];
+      if (!/^\d{4}\.\d{4,5}$/.test(id) || !license || !v || !Object.hasOwn(FIELDS, field)) continue;
+      if (tag(v[2], "size")[0] === "0kb" || /I/.test(tag(v[2], "source_type")[0] ?? "")) continue;
+      const title = unxml(tag(rec, "title")[0] ?? ""), authors = unxml(tag(rec, "authors")[0] ?? "");
+      const datestamp = tag(rec, "datestamp")[0];
+      if (title && authors && publishable([title, authors])) out.push({ id, version: v[1], field, license, title, authors, datestamp });
     }
-    const tok = /<resumptionToken[^>]*>([^<]+)</.exec(x)?.[1];
-    url = tok ? `https://oaipmh.arxiv.org/oai?verb=ListRecords&resumptionToken=${encodeURIComponent(tok)}` : null;
+    const tok = tag(x, "resumptionToken")[0];
+    url = tok ? `https://oaipmh.arxiv.org/oai?verb=ListRecords&resumptionToken=${encodeURIComponent(unxml(tok))}` : null;
   }
   return out;
 }
 
-// the e-print: a gzipped tar of the source, or one gzipped .tex; unpacked into its folder
-function unpack(buf, dir) {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "..", dir.split("/").pop() + ".eprint"), buf);
-  const t = spawnSync("tar", ["-xzf", join(dir, "..", dir.split("/").pop() + ".eprint"), "-C", dir], { encoding: "utf8" });
-  if (t.status === 0 && readdirSync(dir).length) return "tar";
-  let raw; try { raw = gunzipSync(buf); } catch { return null; }
-  if (raw.subarray(0, 5).toString() === "%PDF-") return "pdf";
-  writeFileSync(join(dir, "main.tex"), raw);
-  return "tex";
-}
-const files = (dir, rel = "") => readdirSync(join(dir, rel)).flatMap((n) => statSync(join(dir, rel, n)).isDirectory() ? files(dir, join(rel, n)) : [join(rel, n)]);
-// the main file: a .tex with \documentclass and \begin{document}, the one with the most \input/\include, then the largest
-function mainOf(dir) {
-  const cands = files(dir).filter((f) => /\.tex$/i.test(f)).map((f) => ({ f, t: readFileSync(join(dir, f), "latin1") }))
-    .filter(({ t }) => /^[^%\n]*\\documentclass/m.test(t) && /\\begin\{document\}/.test(t));
-  cands.sort((a, b) => (b.t.match(/\\(input|include)\b/g)?.length ?? 0) - (a.t.match(/\\(input|include)\b/g)?.length ?? 0) || b.t.length - a.t.length);
-  return cands[0] ?? null;
-}
-function features(dir, main) {
-  const all = files(dir).filter((f) => /\.(tex|sty|cls)$/i.test(f)).map((f) => readFileSync(join(dir, f), "latin1")).join("\n").replace(/(^|[^\\])%.*$/gm, "$1");
-  const cls = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(main.t)?.[1].trim() ?? "?";
-  const pkgs = [...new Set([...all.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()).filter(Boolean)))].sort();
-  const t = [];
-  if (cls === "beamer") t.push("beamer");
-  if (/\\begin\{tikzpicture\}/.test(all)) t.push("tikz");
-  if (/\\begin\{axis\}/.test(all) || pkgs.includes("pgfplots")) t.push("pgfplots");
-  if (pkgs.includes("fontspec") || pkgs.includes("unicode-math")) t.push("xelatex");
-  if (files(dir).some((f) => /\.bib$/i.test(f))) t.push("bib");
-  if (files(dir).some((f) => /\.bbl$/i.test(f))) t.push("bbl");
-  return { cls, pkgs, tags: t, bytes: all.length };
+// Populate the same directory layout that scoreboard.mjs consumes. Only inspect regular .tex files.
+// An archive unpacked into `into` (made empty): a gzipped tar (a talk's: its top folder stripped), or one gzipped .tex as
+// main.tex; false when it is neither (or a PDF).
+function unpack(file, buf, talk, into) {
+  const t = spawnSync("tar", ["-xzf", file, "-C", into, "--no-same-owner", "--no-same-permissions", ...(talk ? ["--strip-components=1"] : [])]);
+  if (t.error) throw t.error;
+  const empty = !readdirSync(into).length;
+  if (t.status === 0 && !empty) return true;
+  if (talk || !empty) return false;
+  let raw;
+  try { raw = gunzipSync(buf); } catch { return false; }
+  if (raw.subarray(0, 5).toString() === "%PDF-" || raw.includes(0)) return false;
+  writeFileSync(join(into, "main.tex"), raw);
+  return true;
 }
 
-const pool = [];
-for (const [field, set, prefix, n] of FIELDS) {
-  const recs = (await records(set)).filter((r) => OK_LICENSES.has(r.license) && !r.withdrawn && r.cats[0].startsWith(prefix));
-  recs.sort((a, b) => order(a.id).localeCompare(order(b.id)));
-  console.error(`${field}: ${recs.length} redistributable`);
-  // a few more than kept, so a PDF-only or main-less source is passed over
-  let kept = 0;
-  for (const r of recs) {
-    if (kept >= Math.ceil(n * 1.6)) break;
-    const dir = join(CACHE, r.id.replace("/", "_") + r.version);
-    let buf;
-    const ep = join(CACHE, r.id.replace("/", "_") + r.version + ".eprint");
-    if (existsSync(ep)) buf = readFileSync(ep); else { try { buf = await polite(`https://export.arxiv.org/e-print/${r.id}${r.version}`); } catch (e) { console.error("  skip", r.id, e.message); continue; } }
-    const kind = existsSync(dir) && readdirSync(dir).length ? "cached" : unpack(buf, dir);
-    if (!kind || kind === "pdf") continue;
-    const main = mainOf(dir); if (!main) continue;
-    const f = features(dir, main);
-    pool.push({ field, n, ...r, sha256: sha256(buf), main: main.f, ...f });
-    kept++;
+// Populate the same directory layout that scoreboard.mjs consumes. Only inspect regular .tex files. With `fresh`
+// (--restore), the archive is unpacked into a new temporary folder (removed by done()), so a pin is verified against
+// the archive itself, never against an extracted copy left in the cache.
+export async function source(key, url, download, expected, talk = false, fresh = false) {
+  mkdirSync(CACHE, { recursive: true });
+  const dir = join(CACHE, key), file = dir + (talk ? ".tar.gz" : ".eprint");
+  const cached = existsSync(file), buf = cached ? readFileSync(file) : await download(url);
+  const hash = sha256(buf);
+  if (expected && hash !== expected) throw new Error(`Checksum mismatch for ${key}`);
+  if (!cached) writeFileSync(file, buf);
+  if (fresh) {
+    const tmp = mkdtempSync(dir + "-verify-");
+    const done = () => rmSync(tmp, { recursive: true, force: true });
+    try { if (!unpack(file, buf, talk, tmp)) { done(); return null; } } catch (e) { done(); throw e; }
+    return { dir: tmp, sha256: hash, done };
+  }
+  if (!existsSync(dir)) {
+    const tmp = mkdtempSync(dir + "-");
+    try {
+      if (!unpack(file, buf, talk, tmp)) return null;
+      renameSync(tmp, dir);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+  return { dir, sha256: hash, done: () => {} };
+}
+
+function files(dir, rel = "") {
+  return readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(rel, entry.name);
+    return entry.isDirectory() ? files(dir, path) : entry.isFile() ? [path] : [];
+  });
+}
+const classOf = (t) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/.exec(t)?.[1].trim();
+export function classify(dir, talk = false, pinned) {
+  const paths = files(dir);
+  const tex = paths.filter((f) => /\.tex$/i.test(f)).map((f) => ({
+    f, t: readFileSync(join(dir, f), "latin1").replace(/(^|[^\\])%.*$/gm, "$1"),
+  }));
+  let mains = tex.filter(({ f, t }) => (!pinned || pinned === f) && classOf(t) && /\\begin\{document\}/.test(t));
+  if (talk) {
+    mains = mains.filter(({ t }) => classOf(t) === "beamer");
+    if (mains.length > 1) mains = mains.filter(({ f }) => /demo|example|sample|slides|presentation|talk|^main\.tex$/i.test(basename(f)));
+  }
+  const inputs = (t) => t.match(/\\(input|include)\b/g)?.length ?? 0;
+  mains.sort((a, b) => inputs(b.t) - inputs(a.t) || b.t.length - a.t.length || a.f.localeCompare(b.f));
+  if (!mains.length) return null;
+  const main = mains[0].f, cls = classOf(mains[0].t);
+  const all = tex.map(({ t }) => t).join("\n");
+  const packages = [...new Set([...all.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g)]
+    .flatMap((m) => m[1].split(",").map((s) => s.trim()).filter((s) => /^[\w.-]+$/.test(s))))].sort();
+  const tags = [];
+  if (cls === "beamer") tags.push("beamer");
+  if (/\\begin\{tikzpicture\}/.test(all)) tags.push("tikz");
+  if (/\\begin\{axis\}/.test(all) || packages.includes("pgfplots")) tags.push("pgfplots");
+  if (packages.includes("fontspec") || packages.includes("unicode-math")) tags.push("xelatex");
+  for (const ext of ["bib", "bbl"]) if (paths.some((f) => f.toLowerCase().endsWith("." + ext))) tags.push(ext);
+  return { main, cls, tags, packages, engine: tags.includes("xelatex") ? "xelatex" : "pdf" };
+}
+
+// Preserve existing entries and rows. New paper titles and author names live only in LICENSES.md.
+export function append(prefix, additions, harvested = []) {
+  let n = Math.max(0, ...corpus.docs.filter((d) => d.id.startsWith(prefix)).map((d) => Number(d.id.slice(1))));
+  const previous = corpus.docs.at(-1).id, rows = [];
+  for (const { doc, description, link, origin } of additions) {
+    const id = prefix + String(++n).padStart(3, "0");
+    corpus.docs.push({ id, ...doc });
+    rows.push(`| ${id} | ${description} | ${link} | ${doc.license} (${origin}) |`);
+  }
+  for (const w of harvested) {
+    if (!corpus.windows.some(({ from, until }) => from === w.from && until === w.until)) corpus.windows.push(w);
+  }
+  // (where the licenses came from, when the snapshot was read: its source, revision, date, files' sha256 and license)
+  if (snap && rows.length) {
+    const m = snap.meta, entry = { source: m.source, revision: m.revision, date: m.date, license: m.license, files: m.files.map(({ name, sha256 }) => ({ name, sha256 })) };
+    corpus.metadata ??= [];
+    if (!corpus.metadata.some((x) => x.revision === entry.revision)) corpus.metadata.push(entry);
+  }
+  const md = readFileSync(licenses, "utf8");
+  const table = md.indexOf("## The scoreboard corpus");
+  const last = md.indexOf(`\n| ${previous} | `, table);
+  const end = md.indexOf("\n", last + 1);
+  if (table < 0 || last < 0 || end < 0) throw new Error("Scoreboard license table missing");
+  if (rows.length) writeFileSync(licenses, md.slice(0, end) + "\n" + rows.join("\n") + md.slice(end));
+  writeFileSync(manifest, JSON.stringify(corpus, null, 1) + "\n");
+  console.log(`${corpus.docs.length} documents (+${rows.length})`);
+  for (const [tag, goal] of [["tikz", 60], ["pgfplots", 15]]) {
+    const count = corpus.docs.filter((d) => d.tags.includes(tag)).length;
+    console.log(`${tag}: ${count} (target >= ${goal})`);
   }
 }
-// the pick: each field's quota, beamer, TikZ and pgfplots sources first, so each feature has documents
-const picked = [];
-for (const [field, , , n] of FIELDS) {
-  const mine = pool.filter((p) => p.field === field);
-  const pri = (p) => (p.tags.includes("beamer") ? 0 : p.tags.includes("pgfplots") ? 1 : p.tags.includes("tikz") ? 2 : 3);
-  mine.sort((a, b) => pri(a) - pri(b) || order(a.id).localeCompare(order(b.id)));
-  picked.push(...mine.slice(0, n));
+
+// (a snapshot paper's license, as arXiv's abs page for that version shows it now: the snapshot can be stale)
+async function absLicense(key) {
+  const html = (await polite(`https://arxiv.org/abs/${key}`)).toString("utf8");
+  const href = /<div class="abs-license">\s*<a href="([^"]+)"/.exec(html)?.[1];
+  return href ? OK_LICENSES.get(href.replace(/^https:/, "http:")) : undefined;
 }
-// (the talks and any other non-arXiv entries of the existing manifest are kept as they are, their archives fetched into the
-//  cache if missing and checked against their pins: GitHub's codeload, one request a second)
-const prev = existsSync(join(here, "corpus-large.json")) ? JSON.parse(readFileSync(join(here, "corpus-large.json"), "utf8")).docs.filter((d) => !d.id.startsWith("A")) : [];
-for (const d of prev) {
-  const dir = join(CACHE, d.dir), tgz = dir + ".tgz";
-  if (!existsSync(tgz)) writeFileSync(tgz, await polite(d.archive.url, 1000));
-  if (sha256(readFileSync(tgz)) !== d.archive.sha256) throw new Error(`${d.id}: ${d.archive.url} isn't its pinned sha256`);
-  if (!existsSync(dir)) { mkdirSync(dir, { recursive: true }); spawnSync("tar", ["-xzf", tgz, "-C", dir, "--strip-components=1"]); }
+async function paper(r) {
+  const key = r.id + r.version, url = `https://export.arxiv.org/e-print/${key}`;
+  if (r.snapshot) {
+    const now = await absLicense(key);
+    if (now !== r.license) { console.error("  skip", key, "license on the abs page:", now ?? "not an allowed one"); return null; }
+  }
+  const src = await source(key, url, polite);
+  const f = src && classify(src.dir);
+  if (!f) return null;
+  const doc = {
+    name: r.id, field: r.field, main: f.main, archive: { url, sha256: src.sha256 },
+    engine: f.engine, cls: f.cls, tags: f.tags, packages: f.packages,
+    license: r.license, abs: `https://arxiv.org/abs/${key}`,
+    // (where the license came from: OAI's record for the paper, and that record's datestamp, its last metadata update)
+    ...(r.datestamp ? { oai: { datestamp: r.datestamp } } : {}),
+  };
+  if (!publishable(doc)) return null;
+  const authors = r.authors.split(",").length > 3 ? r.authors.split(",")[0].trim() + " et al." : r.authors;
+  return {
+    doc, description: `${r.title} (${authors})`.replace(/\|/g, "\\|"),
+    link: `[arXiv:${r.id}](${doc.abs})`, origin: r.snapshot ? "arXiv's license, from its metadata snapshot, confirmed on the abs page" : "arXiv's license field",
+  };
 }
-const docs = picked.map((p, k) => ({
-  id: "A" + String(k + 1).padStart(3, "0"), name: p.id, field: p.field, main: p.main,
-  archive: { url: `https://export.arxiv.org/e-print/${p.id}${p.version}`, sha256: p.sha256 },
-  engine: p.tags.includes("xelatex") ? "xelatex" : "pdf", cls: p.cls, tags: p.tags, packages: p.pkgs,
-  license: OK_LICENSES.get(p.license), abs: `https://arxiv.org/abs/${p.id}${p.version}`, title: p.title, authors: p.authors,
-}));
-writeFileSync(join(here, "corpus-large.json"), JSON.stringify({ _: "The scoreboard's corpus (corpus-build.mjs): arXiv sources whose license allows redistribution, pinned by version and sha256, fetched from export.arxiv.org into corpus-cache/, and talks pinned by commit (kept from the manifest before). LICENSES.md has each one's license.", from: FROM, until: UNTIL, docs: docs.concat(prev) }, null, 1) + "\n");
-const rows = docs.map((d) => `| ${d.id} | ${d.title.replace(/\|/g, "\\|")} (${d.authors.split(",").length > 3 ? d.authors.split(",")[0].trim() + " et al." : d.authors}) | [arXiv:${d.name}](${d.abs}) | ${d.license} (arXiv's license field) |`);
-writeFileSync(join(here, "corpus-large.licenses.md"), rows.join("\n") + "\n");
-const by = (k) => Object.entries(docs.reduce((m, d) => ((m[k(d)] = (m[k(d)] ?? 0) + 1), m), {})).map(([a, b]) => a + " " + b).join(", ");
-console.log(`${docs.length} documents from a pool of ${pool.length}; fields: ${by((d) => d.field)}; classes: ${by((d) => d.cls)}`);
-console.log(`tags: beamer ${docs.filter((d) => d.tags.includes("beamer")).length}, tikz ${docs.filter((d) => d.tags.includes("tikz")).length}, pgfplots ${docs.filter((d) => d.tags.includes("pgfplots")).length}, xelatex ${docs.filter((d) => d.tags.includes("xelatex")).length}`);
+
+// Interleave the windows before sampling so even the smaller fields draw from several dates.
+function candidates(groups, field) {
+  const queues = groups.map((group) => group.filter((r) => r.field === field).sort((a, b) => order(a.id).localeCompare(order(b.id))));
+  const out = [];
+  for (let i = 0; queues.some((q) => q.length > i); i++) {
+    for (const q of queues) if (q[i]) out.push(q[i]);
+  }
+  return out;
+}
+
+async function build() {
+  const papers = corpus.docs.filter((d) => d.id.startsWith("A"));
+  // (--provenance: each pinned paper without its OAI datestamp gets it from OAI's GetRecord, one polite request each; the
+  //  license OAI gives must be the one pinned, or the paper is reported and left unchanged)
+  if (process.argv.includes("--provenance")) {
+    let added = 0;
+    const bad = [];
+    for (const d of papers) {
+      if (d.oai?.datestamp) continue;
+      const x = (await polite(`https://oaipmh.arxiv.org/oai?verb=GetRecord&metadataPrefix=arXivRaw&identifier=oai:arXiv.org:${d.name}`)).toString("utf8");
+      const datestamp = tag(x, "datestamp")[0], license = OK_LICENSES.get(tag(x, "license")[0]?.replace(/^https:/, "http:"));
+      if (!datestamp || license !== d.license) { bad.push(`${d.id} ${d.name}: OAI says ${license ?? "no allowed license"}, pinned ${d.license}`); continue; }
+      d.oai = { datestamp };
+      added++;
+    }
+    writeFileSync(manifest, JSON.stringify(corpus, null, 1) + "\n");
+    console.log(`${added} datestamps recorded`);
+    for (const b of bad) console.error("  license mismatch:", b);
+    if (bad.length) process.exitCode = 1;
+    return;
+  }
+  if (process.argv.includes("--restore")) {
+    for (const d of papers) {
+      const src = await source(basename(d.archive.url), d.archive.url, polite, d.archive.sha256, false, true);
+      const ok = src && classify(src.dir, false, d.main);
+      src?.done();
+      if (!ok) throw new Error(`Missing main for ${d.id}`);
+    }
+    console.log(`Verified ${papers.length} paper archives and mains`);
+    return;
+  }
+  for (const kv of arg("per", "").split(",").filter(Boolean)) {
+    const [field, count, extra] = kv.split("=");
+    if (!Object.hasOwn(FIELDS, field) || !/^\d+$/.test(count) || !Number.isSafeInteger(Number(count)) || extra !== undefined) throw new Error(`Invalid quota: ${kv}`);
+    FIELDS[field] = Number(count);
+  }
+  const requested = windows(arg("windows", process.argv.includes("--from") || process.argv.includes("--until")
+    ? `${arg("from")}:${arg("until")}`
+    : "2024-03-04:2024-03-08,2025-06-02:2025-06-05,2026-03-02:2026-03-06"));
+  const seen = new Set(papers.map((d) => d.name)), groups = [], additions = [];
+  const priority = ({ doc: { tags } }) => tags.includes("beamer") ? 0 : tags.includes("pgfplots") ? 1 : tags.includes("tikz") ? 2 : 3;
+  for (const [field, total] of Object.entries(FIELDS)) {
+    const have = papers.filter((d) => d.field === field).length, need = total - have;
+    if (need <= 0) continue;
+    if (!groups.length) {
+      for (const window of requested) {
+        const group = await records(window);
+        console.log(`${window.from} to ${window.until}: ${group.length} eligible records`);
+        groups.push(group);
+      }
+    }
+    const pool = [];
+    for (const r of candidates(groups, field)) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      try {
+        const p = await paper(r);
+        if (p) pool.push(p);
+      } catch (e) { console.error("  skip", r.id, e.message); }
+      if (pool.length >= Math.ceil(need * 1.6)) break;
+    }
+    pool.sort((a, b) => priority(a) - priority(b));
+    additions.push(...pool.slice(0, need));
+    console.log(`${field}: ${have + Math.min(pool.length, need)}/${total} from ${pool.length} new candidates`);
+  }
+  append("A", additions, groups.length ? requested : []);
+}
+
+if (import.meta.main) await build();

@@ -7,8 +7,11 @@
 //    page-order scoping's names shown as written; NumPy and a matplotlib figure; Stop: KeyboardInterrupt with every
 //    variable kept, the queued run skipped; a run that can't be interrupted (time.sleep) restarted.
 //  - R (GNU R): output before an error kept, the error failing the run; a message isn't an error; a warning as R says
-//    it; a base plot as PNG; Stop restarts R (webR 0.6.1 can't evaluate again after its interrupt).
+//    it; a base plot as PNG; add-on packages and the repository policy; Stop restarts R (webR 0.6.1 can't evaluate
+//    again after its interrupt).
 // Needs a built site (bun web/build.ts).  CHROME=google-chrome bun web/fallback/test-fallback-runtimes.mjs
+// Append --r-notebook lesson.ipynb to run only that notebook and print one JSON result.
+// Set NO_JSPI=1 to exercise browsers without WebAssembly stack switching.
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,20 +27,32 @@ const site = mkdtempSync(join(tmpdir(), "sb-fbrt-site-")), profile = mkdtempSync
 let server, chrome, ws, checks = 0;
 const fails = [];
 const check = (ok, what, detail) => { checks++; console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 500))); };
-try {
+async function run() {
   // (the built page and its headers, as the site serves them, and a harness page beside it)
   cpSync(join(dist, "fallback"), join(site, "fallback"), { recursive: true });
   cpSync(join(dist, "_headers"), join(site, "_headers"));
+  if (process.env.NO_JSPI) {
+    // Hide the browser API before Pyodide starts, updating only the inline
+    // script hash in this temporary site's policy.
+    const { scriptHashes } = await import("../csp.ts");
+    const file = join(site, "fallback", "index.html"), headers = join(site, "_headers");
+    const src = readFileSync(file, "utf8");
+    const patched = src.replace("function pyWorker(PIN, PY_HELPER, withFiles) {", "$& delete WebAssembly.Suspending; delete WebAssembly.promising;");
+    writeFileSync(file, patched);
+    writeFileSync(headers, readFileSync(headers, "utf8").replace(scriptHashes(src)[0], scriptHashes(patched)[0]));
+  }
   writeFileSync(join(site, "entry.js"), [
     `export { routeNotebookKernel } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
     `export { fallbackFiles } from ${J(join(web, "notebook/fallback-files.js"))};`,
     `export { Workspace } from ${J(join(web, "workspace/api.ts"))};`,
     `export { FakeFileSync } from ${J(join(web, "project/file-sync.ts"))};`,
+    `export { FallbackKernel } from ${J(join(web, "notebook", "fallback-kernel.js"))};`,
+    `export { createNotebook } from ${J(join(web, "notebook", "notebook.js"))};`,
   ].join("\n"));
   const built = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "kernel.js", target: "browser", format: "esm" });
   if (!built.success) throw new Error(String(built.logs));
   writeFileSync(join(site, "harness.js"), `
-import { routeNotebookKernel, fallbackFiles, Workspace, FakeFileSync } from "/kernel.js";
+import { routeNotebookKernel, fallbackFiles, Workspace, FakeFileSync, createNotebook, FallbackKernel } from "/kernel.js";
 window.store = await Workspace.open();
 const book = "/lesson/book.ipynb";
 const owner = (await store.stat(book) ?? await store.create(book)).ref;
@@ -53,14 +68,36 @@ window.refused = async (name) => {
   const snap = await files(() => true);
   try { await snap.save([[name, new Uint8Array()]]); return false; } catch (e) { return /relative data file/.test(e.message); }
 };
-const local = {}, stores = new WeakMap([[local, files]]);
-const remote = {};
+// (stand-ins for Sagebrush's own interpreters, local and remote: what the router calls on the kernel it wraps; every
+//  cell of these tests is a fallback mode's, so none of them runs there)
+const stand = () => ({ on: () => () => {}, execute() {}, ask: async () => null, warm() {}, interrupt() {}, restart() {}, pending: new Set() });
+const local = stand(), stores = new WeakMap([[local, files]]);
+const remote = stand();
 window.select = (useRemote) => { window.K = routeNotebookKernel(useRemote ? remote : local, local, stores); };
 select(false);
 window.exec = (mode, code, o = {}) => new Promise((res) => {
   const r = { out: "", disp: [] };
-  K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); } });
+  K.execute(code, { mode, ...o }, { start() {}, out(t, e) { r.out += (e ? "[err]" : "") + t; }, display(b) { r.disp.push(b["text/plain"] ?? (b["image/png"] ? "PNG" : "?")); }, done(ms, info) { r.info = info; res(r); }, stopped(m) { r.stopped = m; res(r); }, skipped() { r.skipped = true; res(r); } });
 });
+// Observe package traffic at the notebook boundary, without changing the runtime's CSP.
+window.requests = [];
+const direct = window.fetch;
+window.fetch = (url, options) => {
+  requests.push(String(url));
+  return window.corrupt && String(url).endsWith(".whl") ? new Response("changed wheel") : direct(url, options);
+};
+const nb = createNotebook(document.body.appendChild(document.createElement("div")), { kernel: K, reactive: false });
+// (K is the router's proxy, whose get trap always answers its own ask: record the fallback's answers at the class, so a
+//  Tab row waits for the very ask the notebook made)
+const ask = FallbackKernel.prototype.ask;
+FallbackKernel.prototype.ask = function (...args) { return window.answered = ask.apply(this, args); };
+window.prepare = (mode, text) => {
+  nb.load({ mode, cells: [{ code: text }] });
+  window.editor = nb.cells()[0].ta;
+  editor.focus();
+  editor.setSelectionRange(text.length, text.length);
+  window.answered = Promise.resolve();
+};
 window.ready = true;
 `);
   writeFileSync(join(site, "index.html"), '<!doctype html><meta charset="utf-8"><script type="module" src="/harness.js"></script>');
@@ -76,10 +113,10 @@ window.ready = true;
   let n = 0;
   const pending = new Map();
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); };
-  const send = (method, params = {}, ms = 15000) => new Promise((ok, no) => {
+  const send = (method, params = {}, ms = 15000, sessionId) => new Promise((ok, no) => {
     const id = ++n, t = setTimeout(() => { pending.delete(id); no(new Error("CDP timeout " + method)); }, ms);
     pending.set(id, (m) => { clearTimeout(t); pending.delete(id); ok(m.result ?? m.error); });
-    ws.send(J({ id, method, params }));
+    ws.send(J({ id, method, params, sessionId }));
   });
   const ev = async (expression, ms = 300000) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ms); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   // (localhost: a secure context, as the site is)
@@ -88,11 +125,158 @@ window.ready = true;
   const py = (code, o) => ev(`exec("cpython", ${J(code)}, ${J(o ?? {})})`);
   const R = (code, o) => ev(`exec("gnur", ${J(code)}, ${J(o ?? {})})`);
 
+  // Optional corpus probe: treat every code cell of one R notebook as GNU R.
+  // Use a fresh workspace and report the first failing cell (one-based, including text cells).
+  if (process.argv[2] === "--r-notebook") {
+    const { cells } = JSON.parse(readFileSync(process.argv[3], "utf8"));
+    let ran = 0;
+    for (const [i, cell] of cells.entries()) {
+      if (cell.cell_type !== "code") continue;
+      const result = await R(Array.isArray(cell.source) ? cell.source.join("") : cell.source);
+      ran++;
+      if (result.info?.error !== false) {
+        console.log(J({ ran, cell: i + 1, error: result.out || result.stopped || "cell did not finish" }));
+        process.exitCode = 1;
+        return;
+      }
+    }
+    console.log(J({ ran, error: null }));
+    return;
+  }
+
+  // Exercise Tab itself, including the prefix the editor replaces, in the same
+  // frame as the cells above. Wait for the answer even for an empty list.
+  const ask = (mode, line, ctx = {}) => ev(`K.ask(${J({ complete: line, ...ctx })}, ${J(mode)}, {})`);
+  // (a run, or nothing, within ms: {late: true} if it hasn't ended by then)
+  const within = (mode, code, ms) => ev(`Promise.race([exec(${J(mode)}, ${J(code)}), new Promise((r) => setTimeout(() => r({ late: true }), ${ms}))])`);
+  const tab = async (mode, text, expected) => {
+    await ev(`prepare(${J(mode)}, ${J(text)})`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    const actual = await ev("answered.then(() => editor.value)");
+    check(actual === expected, `${mode}: ${text} + Tab gives ${expected}`, actual);
+  };
+
   // ---- Python (CPython)
+  if (process.env.NO_JSPI) {
+    const sync = await py("from pyodide.ffi import can_run_sync; can_run_sync()");
+    check(sync.disp[0] === "False", "Python: stack switching is unavailable", sync);
+  }
   const a = await py('print("prefix", end="")'), b = await py('print("suffix")');
   check(a.out === "prefix" && b.out === "suffix\n", "Python: a partial line stays in its own run", [a, b]);
+  await py("import math\nmy_long_name = 1");
+  await tab("cpython", "math.sq", "math.sqrt");
+  await tab("cpython", "my_lo", "my_long_name");
+  await py("del my_long_name");
+  await tab("cpython", "my_lo", "my_lo");
+  await tab("cpython", "answer = pri", "answer = print");
+  await tab("cpython", "whil", "while");
+  await tab("cpython", "from math import sq", "from math import sqrt");
+  check((await ask("cpython", "import mat")).matches?.includes("math"), "Python: import offers math");
+  await py(`calls = []
+def f():
+    calls.append(1)
+    return obj
+class Example:
+    xattr = 1
+    def __dir__(self): return f()
+    def __getitem__(self, key): return f()
+    @property
+    def nested(self): return f()
+obj = Example()`);
+  await tab("cpython", "obj.xa", "obj.xattr");
+  await py("obj.child = Example()");
+  await tab("cpython", "obj.child.xa", "obj.child.xattr");
+  for (const line of ["f().x", "obj[0].x", "obj.nested.x"]) {
+    await py("calls.clear()");
+    const answer = await ask("cpython", line), calls = await py("len(calls)");
+    check(answer.matches?.length === 0 && J(calls.disp) === J(["0"]), `Python: ${line} runs nothing`, [answer, calls]);
+  }
+  await py("globals().update({'many_' + str(i): i for i in range(501)})");
+  check((await ask("cpython", "many_")).matches?.length === 500, "Python: at most 500 names");
+  // (the reviews of 2f445331 and 0e78b7c3: no code of the person's runs, and only what the cell can evaluate is offered)
+  await py(`calls = []
+class M(type):
+    def __getattribute__(cls, name):
+        calls.append(name)
+        return super().__getattribute__(name)
+class C(metaclass=M):
+    child = "hello"
+    cattr = "x"
+c = C()
+calls.clear()`);
+  const meta = [await ask("cpython", "c.child.upp"), await ask("cpython", "C.cattr.x"), await ask("cpython", "C.ca")], metaCalls = await py("calls");
+  check(meta[0].matches?.length === 0 && meta[1].matches?.length === 0 && J(meta[2].matches) === J(["C.cattr"]) && J(metaCalls.disp) === J(["[]"]), "Python: a metaclass's __getattribute__ never runs (c.child.upp, C.cattr.x: nothing past it; C.ca still completes)", [meta, metaCalls]);
+  await py(`class P:
+    name = property(lambda self: "Bob")
+pobj = P()
+class S:
+    __slots__ = ("s",)
+t = S()
+t.s = "str"`);
+  const desc = [await ask("cpython", "pobj.name.fg"), await ask("cpython", "t.s.__objc")];
+  check(desc.every((x) => Array.isArray(x.matches) && !x.matches.length), "Python: a property's or a slot's own attributes are never offered (pobj.name.fg, t.s.__objc)", desc);
+  await py("['old']");
+  await py("'new'");
+  const outs = [await ask("cpython", "_.app"), await ask("cpython", "_.upp")];
+  check(outs[0].matches?.length === 0 && J(outs[1].matches) === J(["_.upper"]), "Python: _ is the latest value shown (_.upp, never the list before it: _.app)", outs);
+  await py("_private_value = 42", { cell: "cell1", mangle: true, above: [] });
+  const own = { cell: "cell1", mangle: true, above: [] };
+  const priv = [await ask("cpython", "_priv", own), await ask("cpython", "_cell1_pr", own), await ask("cpython", "_priv", { ...own, cell: "cell2" })];
+  check(J(priv[0].matches) === J(["_private_value"]) && priv[1].matches?.length === 0 && priv[2].matches?.length === 0, "Python: a reactive cell's private names complete as it spells them (never mangled, never another cell's)", priv);
+  await py("a·private = 42");
+  await tab("cpython", "a·pri", "a·private");
+  await tab("cpython", "math.__cl", "math.__class__");
+  await tab("cpython", "from math import sin, sq", "from math import sin, sqrt");
+  const multi = await ask("cpython", "from math import sin, pri");
+  check(Array.isArray(multi.matches) && !multi.matches.includes("print"), "Python: from math import sin, pri offers no builtin", multi);
+  await py("globals().update({'wide_a' + str(i): i for i in range(500)})\nwide_b = 9");
+  await tab("cpython", "wide_", "wide_");
+  // Keep 4.5 million base-class visits in the unbounded lookup. A 3000-deep
+  // hierarchy can overflow Pyodide's Wasm stack during garbage collection
+  // (even during an unrelated SciPy import). Walk a shallower chain more times.
+  const hierarchy = `B = type('B0', (), {})
+for i in range(300): B = type('B', (B,), {})
+deep = B()
+deep.s = deep`;
+  const longLookup = "deep" + ".s".repeat(15000) + ".x";
+  await py(hierarchy);
+  const tz = Date.now(), huge = await ask("cpython", longLookup), hugeMs = Date.now() - tz;
+  const afterHuge = await within("cpython", "1 + 1", 30000), allMs = Date.now() - tz;
+  await py("del B, deep");
+  // (completing changes nothing in the session, whatever its path (a match, a refused receiver, nothing past a hook,
+  //  interrupted by the bound): every global, the same object, _ and sys.modules' names as they were)
+  await py(`import sys as sys_snap
+def __snap():
+    g = globals()
+    return ({k: g[k] for k in g if k != "__snapped"}, set(sys_snap.modules), g.get("_"), g.get("__"))
+${hierarchy}
+__snapped = __snap()`);
+  for (const line of ["math.sq", "my_l", "c.child.upp", "pobj.name.fg", "_.up", longLookup]) await ask("cpython", line);
+  const pySame = await py("(lambda s: (s[0].keys() == __snapped[0].keys() and all(s[0][k] is __snapped[0][k] for k in s[0]), s[1] == __snapped[1], s[2] is __snapped[2], s[3] is __snapped[3]))(__snap())");
+  check(J(pySame.disp) === J(["(True, True, True, True)"]), "Python: completing (a match, a refused receiver, one interrupted by the bound) leaves every global, _ and sys.modules as they were", pySame);
+  await py("del __snapped, B, deep");
+  // (interrupted from 1 s on, as Pyodide next checks its interrupt buffer: within the kernel's 2 s deadline; unbounded,
+  //  this lookup takes over 30 s)
+  check(huge.matches === undefined && hugeMs < 2100 && allMs < 3000 && J(afterHuge.disp) === J(["2"]), "Python: completion is bounded (KeyboardInterrupt from 1 s on): unavailable, and the next run isn't held up", { huge, hugeMs, allMs, afterHuge });
   const e = await py('x = 2\nraise ValueError("boom")');
   check(e.info?.error === true && /^\[err\]Traceback \(most recent call last\):\n  File "<cell>", line 2/.test(e.out) && !/_pyodide|_base\.py/.test(e.out), "Python: an error fails the run, its traceback from the cell on", e);
+  const shifted = await py("\n\n1/0");
+  check(shifted.info?.error && shifted.out.includes('File "<cell>", line 3'), "Python: leading blank lines count in a traceback", shifted);
+  const recordSource = "with open('rows.txt', 'a') as f: print('row', file=f)\nimport importlib\nparser = importlib.import_module('bs4')";
+  await ev(`store.create("/lesson/record.py", { content: ${J(recordSource)} }).then(() => true)`);
+  const record = await py("import record");
+  const rows = await ev('text("/lesson/rows.txt").catch(() => null)');
+  check(record.info?.error === false && rows === "row\n", "Python: one import saves exactly one row across a dynamic dependency", [record, rows]);
+  // A module can itself raise a named import error even when the dependency exists.
+  const brokenSource = "print('load once')\nraise ModuleNotFoundError('initialization failed', name='bs4')";
+  await ev(`store.create("/lesson/broken.py", { content: ${J(brokenSource)} }).then(() => true)`);
+  const broken = await py("import broken");
+  check(broken.info?.error && broken.out.startsWith("load once\n[err]") && broken.out.includes("ModuleNotFoundError: initialization failed"), "Python: a failing loader is never replayed", broken);
+  const dynamic = await py("import importlib; importlib.import_module('yaml').safe_load('42')");
+  check(dynamic.disp[0] === "42", "Python: dynamic import loads a locked package", dynamic);
+  const latin = await py("from pathlib import Path\nPath('latin.py').write_bytes('# coding: latin-1\\ns = \"é\"'.encode('latin-1'))");
+  const encoded = await py("from latin import s; s");
+  check(!latin.info?.error && encoded.disp[0] === "'é'", "Python: workspace source encoding is respected", [latin, encoded]);
   const g = await py('repr = "summary"\nglobals = {}\n__sb_v = 1\n42'), g2 = await py("__sb_v + 1");
   check(J(g.disp) === J(["42"]) && J(g2.disp) === J(["2"]), "Python: the person's globals rebind repr, globals and __sb_v without breaking a run", [g, g2]);
   await py("del repr, globals");
@@ -123,8 +307,84 @@ window.ready = true;
   check(J(o2.disp) === J(["10"]), "Python: outside the reactive notebook, _ is the last value shown", o2);
   const sc = await py("def fʹ2(): pass\nfʹ2.__name__", { cell: "c7", mangle: true, above: [], scoped: { "fʹ2": "f" } });
   check(J(sc.disp) === J(["'f'"]), "Python: page-order scoping's names shown as written", sc);
+  // Exercise IPython syntax before the first import of the plotting stack.
+  const inline = await py("%matplotlib inline\nimport matplotlib.pyplot as plt\nplt.plot([1, 4])\nplt.show()");
+  check(J(inline.disp) === J(["PNG"]) && !inline.info?.error, "Python: %matplotlib inline with a plot", inline);
+  check(inline.out === "", "Python: plt.show() is quiet", inline);
+  const warning = await py("import warnings\nwarnings.warn('keep this warning', UserWarning)");
+  check(warning.out.includes("UserWarning: keep this warning"), "Python: unrelated UserWarnings still reach stderr", warning);
+  const similar = await py("import warnings; warnings.warn('FigureCanvasAgg is non-interactive but I still need this', UserWarning)");
+  check(similar.out.includes("UserWarning: FigureCanvasAgg is non-interactive but I still need this"), "Python: preserve a warning sharing the Agg prefix", similar);
+  const auto = await py("%load_ext autoreload\n%reload_ext autoreload\n%autoreload 2\n%matplotlib\n17");
+  check(J(auto.disp) === J(["17"]), "Python: autoreload magics and bare %matplotlib", auto);
+  const help = await py("len?"), more = await py("len??");
+  check([help, more].every((r) => r.out.includes("Signature: len(obj, /)") && r.out.includes("Return the number of items in a container.") && !r.info?.error), "Python: IPython help and detailed help", [help, more]);
+  const getter = await py("events=[]\nclass A:\n    @property\n    def value(self):\n        \"\"\"Inspect the value.\"\"\"\n        events.append(42)\n        return 42\na=A()\na.value?");
+  const events = await py("events");
+  check(getter.out.includes("Type: property") && getter.out.includes("Inspect the value.") && events.disp[0] === "[]", "Python: property help leaves the getter untouched", [getter, events]);
+  const privateHelp = await py("_helper=len\n_helper?", { cell: "help", mangle: true, above: [] });
+  check(privateHelp.out.includes("Return the number of items in a container.") && !privateHelp.info?.error, "Python: help resolves a cell-private name", privateHelp);
+  const notFound = await py("x_undefined?");
+  check(notFound.out === "Object `x_undefined` not found.\n" && notFound.info?.error === false, "Python: missing help target succeeds with a message", notFound);
+  const unknown = await py("%made_up 3"), block = await py("%%made_up\npass");
+  check([unknown, block].every((r) => r.info?.error && /magic %%?made_up isn't available in this runtime/.test(r.out)), "Python: unsupported magics name the magic", [unknown, block]);
+  const shell = await py("ip = get_ipython()\nip.run_line_magic('matplotlib', 'inline')\nip.run_cell_magic('matplotlib', 'inline', 'answer = 42')\nip.user_ns is globals(), answer");
+  check(J(shell.disp) === J(["(True, 42)"]), "Python: get_ipython and the cell namespace", shell);
+  await ev('window.prompts = []; window.confirm = (msg) => { prompts.push(msg); return false; }; true');
+  const denied = await py("!pip install snowballstemmer"), deniedMagic = await py("%pip install snowballstemmer");
+  check([denied, deniedMagic].every((r) => r.info?.error && /confirm the Python install/.test(r.out) && !r.out.includes("SyntaxError")) && await ev('requests.length === 0 && prompts.length === 2 && prompts.every(m => m.includes("unreviewed code") && m.includes("snowballstemmer"))'), "Python: pip needs explicit approval and warns", [denied, deniedMagic]);
+  const conditional = await py("if True:\n    !pip install snowballstemmer\nprint('done')");
+  check(conditional.info?.error && conditional.out.includes("confirm the Python install") && !conditional.out.includes("done") && await ev("prompts.length === 3 && requests.length === 0"), "Python: conditional pip waits for the existing consent decision", conditional);
+  await ev("window.confirm = () => true; true");
+  const allowed = await py("!pip install snowballstemmer==3.2.1\nimport snowballstemmer\nsnowballstemmer.stemmer('english').stemWord('playing')");
+  check(J(allowed.disp) === J(["'play'"]) && !allowed.info?.error && await ev('requests.some(u => u.endsWith(".whl"))'), "Python: confirmed pip install through micropip", allowed);
+  await ev("window.confirm = () => false; requests.length = 0");
+  const again = await py("%pip install snowballstemmer");
+  check(again.info?.error && again.out.includes("confirm the Python install") && await ev("requests.length === 0"), "Python: consent ends with the install", again);
+  await ev("delete window.confirm");
+  const absent = await py("import missing_course_package");
+  check(absent.info?.error && absent.out.endsWith("ModuleNotFoundError: No module named 'missing_course_package'\n") && await ev("requests.length === 0"), "Python: an unknown import never asks for a free-form install", absent);
+  // Write the helper in the runtime workspace. Only the second cell imports it.
+  const write = await py("from pathlib import Path\nimport sys\nassert 'scipy' not in sys.modules\nevents = []\nPath('course_helper.py').write_text('import scipy.special as sp\\ndef count(n):\\n    return int(sp.factorial(n))\\n')");
+  const indirect = await py("events.append(1)\nimport course_helper\nevents, course_helper.count(5)");
+  check(!write.info?.error && J(indirect.disp) === J(["([1], 120)"]), "Python: a workspace module imports SciPy without replaying the cell", [write, indirect]);
+  const detailed = await py("course_helper.count??");
+  check(detailed.out.includes("Source: def count(n):") && detailed.out.includes("return int(sp.factorial(n))"), "Python: detailed help includes workspace source", detailed);
+  const shim = await py("import numba\nfrom numba import njit, jit, prange, vectorize\nfrom numba.typed import List, Dict\n@njit\ndef squares(n):\n    s = 0\n    for i in prange(n): s += i*i\n    return s\n@vectorize(['int64(int64)'])\ndef twice(i): return i*2\nd = Dict()\nd['a'] = jit()(squares)(5)\n'compatibility shim' in numba.__doc__, d, twice(List([2,3])).tolist()");
+  check(J(shim.disp) === J(["(True, {'a': 30}, [4, 6])"]), "Python: numba compatibility shim, njit loop, typed containers and vectorize", shim);
+  check((shim.out.match(/no JIT compilation/g) ?? []).length === 1, "Python: the numba shim says once, on import, that it doesn't compile", shim.out);
+  const numbaAgain = await py("import numba\nfrom numba import njit\n@njit\ndef one(): return 1\none()");
+  check(!numbaAgain.out.includes("no JIT compilation") && J(numbaAgain.disp) === J(["1"]), "Python: …and says nothing on a later import or call", numbaAgain);
+  const reload = await py("import numba, importlib\nimportlib.reload(numba)");
+  check(reload.info?.error === false && !reload.out.includes("no JIT compilation"), "Python: explicit reload does not repeat the numba notice", reload);
+  const half = await py("@vectorize(['float64(int64)'])\ndef half(x): return 0 if x == 0 else x/2\nhalf([0,1,2]).tolist()");
+  check(half.disp[0] === "[0.0, 0.5, 1.0]", "Python: vectorize honors the declared output even after an integer zero", half);
+  const empty = await py("import numpy as np\ny = half(np.array([], dtype=np.int64))\ny.dtype.name, y.tolist()");
+  check(empty.disp[0] === "('float64', [])", "Python: vectorize knows the dtype of an empty result", empty);
+  const cast = await py("@vectorize(['float64(float64)'])\ndef increment(x): return x + 1\nincrement(np.array([2**53 + 1], dtype=np.int64)).tolist()");
+  check(cast.disp[0] === "[9007199254740992.0]", "Python: vectorize casts inputs before calling the function", cast);
+  const unsafeCast = await py("half([1.5])");
+  check(unsafeCast.info?.error && unsafeCast.out.includes("TypeError:"), "Python: vectorize refuses unsafe input casts", unsafeCast);
+  const npMasked = await py("import io\n@vectorize(['float64(float64)'])\ndef dbl(x): return 2*x\nm = dbl(np.ma.masked_equal([1., -999., 3.], -999.))\ng = dbl(np.genfromtxt(io.StringIO('1,\\n3,4'), delimiter=',', usemask=True))\n(m.tolist(), float(m.mean()), g.tolist(), float(g.sum()))");
+  check(npMasked.disp[0] === "([2.0, None, 6.0], 4.0, [[2.0, None], [6.0, 8.0]], 16.0)", "Python: vectorize keeps NumPy masks (masked_equal and genfromtxt usemask), the missing element and the aggregate as Numba's", npMasked);
+  const overload = await py("from numba import float64, int64\n@vectorize([float64(float64), int64(int64)])\ndef identity(x): return x\nidentity([1]).dtype.name, half(1).item()");
+  check(overload.disp[0] === "('float64', 0.5)", "Python: vectorize selects the first safe signature and handles scalars", overload);
+  check(await ev('!requests.some(u => u.endsWith(".whl"))'), "Python: neither plotting wheel loads before import");
+  await ev("window.corrupt = true");
+  const corrupt = await py("import seaborn");
+  check(corrupt.info?.error && corrupt.out.includes("failed its SHA-256 check"), "Python: changed wheel bytes are refused before unpacking", corrupt);
+  await ev("window.corrupt = false");
+  const sns = await py("import seaborn as sns\nsns.histplot([1, 1, 2, 3], bins=3)\nsns.__version__");
+  check(J(sns.disp) === J(["'0.13.2'", "PNG"]), "Python: seaborn histogram", sns);
+  const px = await py("import plotly.express as px\nimport plotly\nfig = px.scatter(x=[1, 2], y=[4, 3])\nplotly.__version__, type(fig).__name__, fig.data[0].type, fig.data[0].y.tolist()");
+  check(J(px.disp) === J(["('7.2.0', 'Figure', 'scatter', [4, 3])"]), "Python: Plotly Express scatter figure", px);
+  const input = await py("input('Name? ')");
+  check(input.info?.error && /RuntimeError: input\(\) is unavailable.*no stdin channel/.test(input.out), "Python: input explains the missing stdin channel", input);
   const np = await py("import numpy as np\nimport matplotlib.pyplot as plt\nplt.plot(np.arange(4))\nint(np.arange(4).sum())");
   check(J(np.disp) === J(["6", "PNG"]) && !np.info?.error, "Python: NumPy, and a matplotlib figure as PNG", np);
+  const imported = await py("from IPython import get_ipython; get_ipython().user_ns is globals()");
+  const afterImport = await py("%matplotlib inline");
+  check(imported.disp[0] === "True" && !afterImport.info?.error, "Python: imported shell accessor shares the cell namespace", [imported, afterImport]);
   await py("kept = 7");
   const loop = ev('(async () => { const a = exec("cpython", "n = 0\\nwhile True:\\n    n += 1"), b = exec("cpython", "print(\\"queued\\")"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return [await a, await b]; })()');
   const [l1, l2] = await loop;
@@ -134,9 +394,92 @@ window.ready = true;
   const fresh = await py("'kept' in globals()");
   check(typeof slp.stopped === "string" && J(fresh.disp) === J(["False"]), "Python: a run Stop can't interrupt (time.sleep) is restarted 2 s later, the runtime fresh", [slp, fresh]);
 
+  await ev('store.create("/lesson/pkg/__init__.py", { content: "import scipy.special as sp; count=sp.factorial(5)" }).then(() => true)');
+  const pkg = await py("import pkg; pkg.count");
+  check(["120.0", "np.float64(120.0)"].includes(pkg.disp[0]), "Python: preload a workspace package initializer dependency", pkg);
   // ---- R (GNU R)
   const r1 = await R('print(1)\ncat("two\\n")\nstop("three")');
   check(r1.info?.error === true && r1.out === "[1] 1\ntwo\n[err]Error: three\n", "R: output before an error kept, the error failing the run", r1);
+  await R("my_long_name <- 1; obj <- list(field = 1); calls <- 0; side <- function() { calls <<- calls + 1; obj }");
+  await tab("gnur", "my_lo", "my_long_name");
+  await tab("gnur", "seq_al", "seq_along");
+  await tab("gnur", "stats::rno", "stats::rnorm");
+  await tab("gnur", "obj$", "obj$field");
+  const arg = await ask("gnur", "x <- rnorm(4, me");
+  check(arg.prefix === "me" && arg.matches?.includes("mean="), "R: function argument completion", arg);
+  await R(`custom <- function(unique_arg) NULL
+makeActiveBinding("active_fn", function() { calls <<- calls + 1; custom }, globalenv())
+delayedAssign("lazy_fn", { calls <<- calls + 1; custom })
+path_before <- search()`);
+  await tab("gnur", "custom(unique_ar", "custom(unique_arg=");
+  await ask("gnur", "active_fn(unique_ar");
+  await ask("gnur", "lazy_fn(unique_ar");
+  check((await R("calls == 0 && identical(search(), path_before)")).out === "[1] TRUE\n", "R: argument lookup leaves active and delayed bindings and the search path alone");
+  await R("calls <- 0");
+  const unsafe = await ask("gnur", "side()$fi");
+  check(unsafe.matches?.length === 0 && (await R("calls")).out === "[1] 0\n", "R: a call before $ is not run", unsafe);
+  // (a $ method that loops: completion stops it within R's 1 s limit, answers nothing, and R stays usable)
+  await R('slow <- structure(list(a = 1), class = "slowc")\n.DollarNames.slowc <- function(x, pattern) { repeat {} }');
+  const t0 = Date.now(), loopy = await ask("gnur", "slow$");
+  const after = await R("1 + 1");
+  check(loopy.matches === undefined && Date.now() - t0 < 2500 && after.out === "[1] 2\n" && !after.info?.error, "R: a looping .DollarNames method is stopped by the 1 s bound (unavailable) and R stays usable", { loopy, ms: Date.now() - t0, after });
+  await tab("gnur", "slow$", "slow$    ");
+  // (the reviews of 2f445331 and 0e78b7c3)
+  await R('y <- 42; busy <- structure(list(field = 1), class = "busy")\n.DollarNames.busy <- function(x, pattern = "") { try(Sys.sleep(1.5), silent = TRUE); repeat {} }');
+  const tc = Date.now(), caught = await ask("gnur", "busy$"), yRun = await within("gnur", "y", 6000);
+  check(caught.matches === undefined && yRun.out === "[1] 42\n" && Date.now() - tc < 5000, "R: a method that catches the bound (try) and keeps looping is still stopped; the next run finishes", { caught, yRun, ms: Date.now() - tc });
+  if (yRun.late) await ev("K.interrupt()");
+  await R('oops <- structure(list(field = 1), class = "oops")\n.DollarNames.oops <- function(x, pattern = "") stop("oops")');
+  await tab("gnur", "oops$f", "oops$f    ");
+  await R("setTimeLimit(elapsed = 0.4); unique_testvar <- 123");
+  await tab("gnur", "unique_testv", "unique_testvar");
+  const lim = await R("Sys.sleep(0.9); 42");
+  await R("setTimeLimit(elapsed = Inf)");
+  check(/reached elapsed time limit/.test(lim.out) && lim.info?.error === true, "R: Tab leaves the person's own time limit as it was", lim);
+  await R('v <- 1; delayedAssign("lazy", list(field = v))\nact_calls <- 0; makeActiveBinding("act", function() { act_calls <<- act_calls + 1; list(field = 1) }, globalenv())');
+  await tab("gnur", "lazy$fi", "lazy$fi");
+  await ask("gnur", "act$fi");
+  const lz = await R("v <- 2; lazy$field"), ac = await R("act_calls");
+  check(lz.out === "[1] 2\n" && ac.out === "[1] 0\n", "R: completing $ never forces a delayed assignment or calls an active binding (lazy$fi, act$fi)", [lz, ac]);
+  await R("f7 <- function(x, unique_arg = 1) x");
+  const named = await ask("gnur", "f7(x=unique_ar");
+  check(Array.isArray(named.matches) && !named.matches.includes("unique_arg="), "R: f7(x=unique_ar is a value, not an argument name", named);
+  await tab("gnur", "f7(c(1), unique_ar", "f7(c(1), unique_arg=");
+  const nested = [await ask("gnur", "rnorm(length(y), me"), await ask("gnur", "rnorm(sqrt(4), me"), await ask("gnur", "mean(c(1,2), tr")];
+  check(nested[0].matches?.includes("mean=") && nested[1].matches?.includes("mean=") && nested[2].matches?.includes("trim="), "R: argument names after nested calls (rnorm(length(y), me, rnorm(sqrt(4), me, mean(c(1,2), tr)", nested);
+  await R('qcalls <- 0; qx <- structure(list(field = 1), class = "slowq")\n.DollarNames.slowq <- function(x, pattern = "") { qcalls <<- qcalls + 1; Sys.sleep(1.3); "field" }');
+  const qr = await ev(`(async () => {
+    const t0 = Date.now(), a = K.ask({ complete: "qx$" }, "gnur", {});
+    await new Promise((r) => setTimeout(r, 100));
+    const t1 = Date.now(), b = await K.ask({ complete: "qx$" }, "gnur", {}), bMs = Date.now() - t1;
+    await a;
+    const r = await exec("gnur", "qcalls");
+    return { b, bMs, r, ms: Date.now() - t0 };
+  })()`);
+  check(J(qr.b) === "{}" && qr.bMs < 300 && qr.r.out === "[1] 1\n" && qr.ms < 2500, "R: a second question while one runs is declined at once: one lookup, and the next run isn't held up", qr);
+  // (completing changes nothing in the session, whatever its path: a match, an error, a timeout in Sys.sleep, one in
+  //  repeat {}, one that try() catches: every global (i, .Random.seed), options() and the search path as they were)
+  await R(`i <- c(2, 4); set.seed(7); sess_mode <- "ok"
+sess <- structure(list(field = 1), class = "sess")
+.DollarNames.sess <- function(x, pattern = "") switch(sess_mode, ok = "field", err = stop("e"), sleep = { Sys.sleep(3); "field" }, loop = repeat {}, tried = { try(Sys.sleep(1.5), silent = TRUE); repeat {} })
+sess_state <- function() {
+  e <- globalenv()
+  n <- sort(ls(e, all.names = TRUE))
+  n <- n[!vapply(n, bindingIsActive, NA, e) & n != ".sess_snap"]
+  list(n, mget(n, envir = e), options(), search())
+}
+invisible(sess_state())`);
+  const sessKept = [];
+  for (const path of ["ok", "err", "sleep", "loop", "tried"]) {
+    await R(`sess_mode <- "${path}"; .sess_snap <- sess_state()`);
+    await ask("gnur", "sess$f");
+    const same = await within("gnur", "c(identical(sess_state(), .sess_snap), identical(i, c(2, 4)), identical((11:15)[i], c(12L, 14L)))", 8000);
+    sessKept.push([path, same.out ?? same]);
+    if (same.late) await ev("K.interrupt()");
+  }
+  check(sessKept.every(([, out]) => out === "[1] TRUE TRUE TRUE\n"), "R: completing (a match, an error, a timeout in Sys.sleep or repeat {}, one try() catches) leaves the session as it was: i, .Random.seed, every global, options(), search()", sessKept);
+  await R('for (i in 1:501) assign(paste0("many_", i), i)');
+  check((await ask("gnur", "many_")).matches?.length === 500, "R: at most 500 names");
   const r2 = await R('f <- function(v) stop("bad v")\nf(1)');
   check(r2.out === "[err]Error in f(1): bad v\n", "R: an error in a function says its call", r2);
   const r3 = await R('message("informational"); 42L');
@@ -145,11 +488,201 @@ window.ready = true;
   check(r4.out === "[err]Warning message: careful\n[1] 1\n" && !r4.info?.error, "R: a warning as R says it", r4);
   const r5 = await R("y <- 5\nplot(1:3)");
   check(J(r5.disp) === J(["PNG"]), "R: a base plot as PNG", r5);
+  const repos = await R('identical(getOption("repos"), c(CRAN = "https://repo.r-wasm.org/")) && identical(getOption("webr_pkg_repos"), "https://repo.r-wasm.org/")');
+  check(repos.out === "[1] TRUE\n", "R: both repository options name only the webR binary repository", repos);
+  // The attached loaders have base's signatures. Namespace lookup stays in base.
+  // Stock webR 0.6.1 loading, including nonstandard evaluation and invisible results.
+  for (const [code, expected] of [
+    ["identical(formals(library), formals(base::library)) && identical(formals(require), formals(base::require)) && identical(requireNamespace, base::requireNamespace)", "[1] TRUE\n"],
+    ['do.call(function() warning("careful"), list())', "[err]Warning message: careful\n"],
+    ['stats <- "splines"; library(stats, character.only=TRUE); print("package:splines" %in% search())', "[1] TRUE\n"],
+    ['stats <- "grid"; print(require(stats, character.only=TRUE, quietly=TRUE)); print("package:grid" %in% search())', "[1] TRUE\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, logical.return=TRUE) })", "[1] TRUE\n"],
+    ["identical(withVisible(library())$visible, withVisible(base::library())$visible)", "[1] TRUE\n"],
+    ["is.matrix(library()$results)", "[1] TRUE\n"],
+    ['class(library(help="stats"))', '[1] "packageInfo"\n'],
+    ['library(package="stats", logical.return=TRUE)', "[1] TRUE\n"],
+    ['print(require(package="stats", quietly=TRUE))', "[1] TRUE\n"],
+    ["library(stats, verbose=TRUE, logical.return=TRUE)", "[err]Warning message in library(stats, verbose = TRUE, logical.return = TRUE): package ‘stats’ already present in search()\n[1] TRUE\n"],
+    ['if (!requireNamespace("sagebrushNoSuchPkg", quietly=TRUE)) print("fallback")', '[1] "fallback"\n'],
+    ['print(requireNamespace("sagebrushNoSuchPkg", quietly=TRUE))', "[1] FALSE\n"],
+    ["print(require(sagebrushNoSuchPkg, quietly=TRUE))", "[1] FALSE\n"],
+    ["library(sagebrushNoSuchPkg, logical.return=TRUE)", "[err]Warning message in library(sagebrushNoSuchPkg, logical.return = TRUE): there is no package called ‘sagebrushNoSuchPkg’\n[1] FALSE\n"],
+    ['tryCatch({library(sagebrushNoSuchPkg); "loaded"}, error=function(e) "caught")', '[1] "caught"\n'],
+  ]) {
+    const result = await R(code);
+    check(result.info?.error === false && result.out === expected, "R: " + code, { error: result.info?.error, length: result.out.length });
+  }
+  const missing = await R("m <- 0; library(sagebrushNoSuchPkg); m <- 1; print(m)");
+  const m = await R("m");
+  check(missing.info?.error === true && missing.out === "[err]Error in library(sagebrushNoSuchPkg): there is no package called ‘sagebrushNoSuchPkg’\n" && m.out === "[1] 0\n",
+    "R: missing library stops the cell before the assignment", [missing, m]);
+
+  const installGlue = async (code) => {
+    const before = await R('length(find.package("glue", quiet = TRUE))');
+    const install = await R(code);
+    const glue = await R('library(glue); glue("a{1+1}")');
+    check(before.out === "[1] 0\n" && install.info?.error === false && glue.out === "a2\n", "R: " + code + " installs glue in a fresh library", [before, install, glue]);
+  };
+  await installGlue('install.packages("glue")');
+  const dplyr = await R('install.packages("dplyr", dependencies=TRUE); library(dplyr)');
+  const total = await R("data.frame(x = 1:3) |> mutate(y = x * 2) |> summarise(total = sum(y))");
+  check(dplyr.info?.error === false && total.out === "  total\n1    12\n", "R: install dplyr with dependencies, mutate and summarise", [dplyr, total]);
+
+  for (const code of [
+    'lapply("sagebrushNoSuchPkg", install.packages)',
+    'inst <- install.packages; inst("sagebrushNoSuchPkg")',
+    'suppressWarnings(install.packages("sagebrushNoSuchPkg"))',
+    'install.packages(c("glue", "sagebrushNoSuchPkg"))',
+  ]) {
+    const [failed, next] = await ev(`Promise.all([exec("gnur", ${J(code + "; print(88)")}, {stopGroup: "install"}), exec("gnur", "print(99)", {stopGroup: "install"})])`);
+    check(failed.info?.error === true && failed.out === "[err]Error: Requested package sagebrushNoSuchPkg not found in webR binary repo.\n" && next.skipped && next.out === "",
+      "R: Run all stops inside the cell and skips the next after " + code, [failed, next]);
+  }
+  const caughtInstall = await R('tryCatch({install.packages("sagebrushNoSuchPkg"); "installed"}, error=function(e) "caught")');
+  check(caughtInstall.info?.error === false && caughtInstall.out === '[1] "caught"\n', "R: tryCatch handles a failed install", caughtInstall);
+  const ordinary = await R('warning(simpleWarning("Requested package example not found in webR binary repo.", quote(install.packages("example"))))');
+  check(ordinary.info?.error === false, "R: the same text outside the installer is still just a warning", ordinary);
+  const baseMissing = await R("base::library(sagebrushNoSuchPkg)");
+  check(baseMissing.info?.error === true && baseMissing.out === "[err]Error in base::library(sagebrushNoSuchPkg): there is no package called ‘sagebrushNoSuchPkg’\n", "R: explicit base::library keeps R's own missing-package error", baseMissing);
+
+  const networkMessage = host => `network access to other sites is off in the browser fallback (${host}); run in desktop R or upload the file`;
+  const packages = await R(`pkgs <- c("curl", "httr", "jsonlite", "data.table", "readr", "vroom")
+    install.packages(pkgs)
+    stopifnot(all(vapply(pkgs, requireNamespace, logical(1), quietly=TRUE)))`);
+  check(packages.info?.error === false, "R: install and load URL readers from the allowed repository", packages);
+  const localRead = await R(`writeLines(c("v", "42"), "local.csv")
+    read.csv("local.csv")$v + read.csv(paste0("file://", normalizePath("local.csv")))$v`);
+  check(localRead.out === "[1] 84\n", "R: a local file and its file URL", localRead);
+  const allowedRead = await R('length(readLines("https://REPO.R-WASM.ORG:443/", n=1, warn=FALSE))');
+  check(allowedRead.out === "[1] 1\n", "R: a repository URL with an explicit default port", allowedRead);
+
+  // Count actual XHR opens (including allowed requests) in this worker until Stop.
+  const watch = await R(`invisible(webr::eval_js("self.opens = 0;
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (...args) {
+      self.opens++;
+      return open.apply(this, args);
+    };
+    true"))`);
+  check(watch.info?.error === false, "R: watching worker requests", watch);
+
+  // Stock webR 0.6.1, including the conditions seen by R handlers. A URL in an
+  // argument does not imply a request, and a failed transfer need not throw.
+  const u = "https://blocked.invalid/x.csv";
+  const row = async (code, expected, opens = 0) => {
+    const result = await R(`local({
+      u <- "${u}"; U <- sub("https", "HTTPS", u)
+      a <- "https://repo.r-wasm.org/"; f <- paste0("file://", normalizePath("local.csv"))
+      describe <- function(e) paste(paste(class(e), collapse="/"), is.null(conditionCall(e)), conditionMessage(e))
+      before <- webr::eval_js("self.opens")
+      value <- tryCatch({ ${code} }, error=describe)
+      cat(value, "XHR", webr::eval_js("self.opens") - before)
+    })`);
+    check(result.info?.error === false && result.out === `${expected} XHR ${opens}\n`, "R: " + code, result);
+  };
+  await row(`x <- curl::multi_download(c(f,u), c("y.txt","z.txt"), timeout_ms=100, progress=FALSE)
+    c(x$success, file.exists("y.txt"), identical(readLines("y.txt"), readLines("local.csv")))`, "TRUE FALSE TRUE TRUE");
+  await row(`failed <- FALSE; curl::curl_fetch_multi(u, fail=function(e) failed <<- TRUE)
+    curl::multi_run(); failed`, "TRUE");
+  await row('length(readLines(url(a, method=c("default","internal","libcurl","wininet")), n=1, warn=FALSE))', "1", 1);
+  await row('con <- file(a, method=c("default","xhr")); c(isOpen(con), length(readLines(con,n=1,warn=FALSE)))', "0 1", 1);
+  await row('s <- ""; download.file({s<-paste0(s,"U");a}, {s<-paste0(s,"D");tempfile()}, quiet=TRUE); s', "DU", 1);
+  for (const code of ['file("missing.txt","r")', 'readLines("missing.txt")', 'read.csv("missing.txt")'])
+    await row(`tryCatch(${code}, warning=describe)`, "simpleWarning/warning/condition FALSE cannot open file 'missing.txt': No such file or directory");
+  for (const [code, arg] of [["download.file(u)", "destfile"], ["url()", "description"]])
+    await row(code, `getvarError/missingArgError/error/condition FALSE argument "${arg}" is missing, with no default`);
+  for (const arg of ["repos=U", "contriburl=U", "repos=u"])
+    await row(`suppressWarnings(nrow(available.packages(${arg})))`, "0", 3);
+  for (const code of ["url(u)", "base::file(u)"]) await row(`isOpen(${code})`, "FALSE");
+  const simple = "simpleError/error/condition FALSE ";
+  const connection = simple + `cannot open the connection to '${u}'. See the Javascript console for further information`;
+  for (const code of [
+    "readLines(url(u,method=NULL))", 'readLines(file(u,open=c(mode="")))', 'url(u, "r")', 'file(u, "r")',
+    "readLines(u)", "readLines(url(u))", 'readBin(u, "raw")', "read.csv(u)", "utils::read.csv2(u)",
+    "utils::read.table(u)", "utils::read.delim(u)", "utils::read.fwf(u, 1:2)", "utils::read.DIF(u)",
+    "utils::read.delim2(u)", "readChar(u, 1)", "dget(u)", "scan(u)", "source(u)", "load(url(u))",
+    "readRDS(url(u))", 'file(u, "r", method="xhr")', 'readLines(gzcon(url(u, "rb")))',
+    "jsonlite::fromJSON(u)", "jsonlite::read_json(u)",
+  ]) await row(code, connection, 1);
+  const download = (url) => simple + `download from '${url}' failed`;
+  for (const [code, url] of [
+    ['download.file(paste0(" ",u), tempfile(), quiet=TRUE)', " " + u],
+    ['local({old <- options(download.file.method="libcurl"); on.exit(options(old)); download.file(u, tempfile(), method=NULL, quiet=TRUE)})', u],
+    ['utils::download.file(u, tempfile(), "auto", quiet=TRUE)', u],
+    ['download.file(u, tempfile(), method="xhr", quiet=TRUE)', u],
+    ["download.file(toupper(u), tempfile(), quiet=TRUE)", u.toUpperCase()],
+    ["data.table::fread(u)", u],
+  ]) await row(`suppressWarnings(${code})`, download(url), 1);
+  await row('tryCatch(curl::curl_fetch_memory(u,handle=curl::new_handle(timeout_ms=100)), error=function(e) paste(paste(class(e),collapse="/"),is.null(conditionCall(e))))',
+    "curl_error_operation_timedout/curl_error/error/condition FALSE");
+  await row(`w <- ""; n <- withCallingHandlers(nrow(available.packages(repos=u, method="libcurl")),
+    warning=function(e) {w <<- describe(e); invokeRestart("muffleWarning")}); c(n,w)`,
+    `0 simpleWarning/warning/condition TRUE unable to access index for repository ${u}/src/contrib:\n  download.file(method = "libcurl") is not supported on this platform`);
+  await row('readLines(url("HTTP://blocked.invalid/x"))', simple + "URL scheme unsupported by this method");
+  await row('tryCatch(file("HTTP://blocked.invalid/x","r"), warning=describe)',
+    "simpleWarning/warning/condition FALSE cannot open file 'HTTP://blocked.invalid/x': No such file or directory");
+
+  // Only the displayed error changes. Keep download.file's original warning.
+  for (const [code, host] of [
+    ['readLines("http://Other.INVALID:80/a?b")', "other.invalid"],
+    ['read.csv("https://repo.r-wasm.org.invalid/x")', "repo.r-wasm.org.invalid"],
+    ['readLines(url("https://repo.r-wasm.org:8443/x"))', "repo.r-wasm.org:8443"],
+    [`readLines(url("${u}",method=NULL))`, "blocked.invalid"],
+    [`readLines(file("${u}",open=c(mode="")))`, "blocked.invalid"],
+  ]) {
+    const result = await R(code);
+    check(result.info?.error === true && result.out === "[err]Error: " + networkMessage(host) + "\n", "R: explain " + code, result);
+  }
+  const upper = " HTTP://blocked.invalid/x";
+  const downloaded = await R(`download.file("${upper}", tempfile(), quiet=TRUE)`);
+  check(downloaded.info?.error === true && downloaded.out ===
+    `[err]Warning message in download.file("${upper}", tempfile(), quiet = TRUE): URL ${upper}: Download failed. See the Javascript console for further information\n[err]Error: ${networkMessage("blocked.invalid")}\n`,
+    "R: explain a refused download after the warning", downloaded);
+  const index = u + "/PACKAGES.rds";
+  const imitation = `URL ${index}: Download failed. See the Javascript console for further information`;
+  const fake = await R(`tryCatch(readLines("${index}"), error=function(e) NULL)
+    stop(errorCondition("${imitation}", class="otherError"))`);
+  check(fake.info?.error === true && fake.out === "NULL\n[err]Error: " + imitation + "\n", "R: another error class after a refused read", fake);
+  const unrelated = await R(`stop("${imitation}", call.=FALSE)`);
+  check(unrelated.info?.error === true && unrelated.out === "[err]Error: " + imitation + "\n", "R: earlier requests cannot relabel a later error", unrelated);
+  const unsupported = await R('tryCatch(download.file("https://blocked.invalid/", tempfile(), method="libcurl"), error=function(e) cat(conditionMessage(e)))');
+  check(unsupported.out === 'download.file(method = "libcurl") is not supported on this platform\n', "R: unsupported download method retains its own diagnostic", unsupported);
+  const blocked = await R('install.packages("digest", repos = "https://blocked.invalid/")');
+  check(blocked.info?.error === true && blocked.out === "[err]Error: " + networkMessage("blocked.invalid") + "\n", "R: a blocked repository fails the cell visibly", blocked);
+  const [failedRead, skippedRead] = await ev(`Promise.all([exec("gnur", 'read.csv("https://blocked.invalid/x.csv"); print(88)', {stopGroup:"network"}), exec("gnur", "print(99)", {stopGroup:"network"})])`);
+  check(failedRead.info?.error === true && failedRead.out === "[err]Error: " + networkMessage("blocked.invalid") + "\n" && skippedRead.skipped,
+    "R: a blocked read stops Run all with one line", [failedRead, skippedRead]);
+  const blockedCaught = await R('tryCatch({suppressWarnings(install.packages("digest", repos="https://blocked.invalid/")); "installed"}, error=function(e) "caught")');
+  check(blockedCaught.info?.error === false && blockedCaught.out === '[1] "caught"\n', "R: an inaccessible repository raises a catchable error even with warnings suppressed", blockedCaught);
+
+  // A long session can fill Resource Timing. Give the next XHR no room in
+  // the buffer, even in a fresh worker. Stop below replaces this worker.
+  const full = await R(`invisible(webr::eval_js("performance.setResourceTimingBufferSize(0); true"))
+    readLines("${index}")`);
+  check(full.info?.error === true && full.out === "[err]Error: " + networkMessage(new URL(index).host) + "\n",
+    "R: explain a refusal even with a full resource timing buffer", full);
+  const stale = await R(`tryCatch(readLines("${u}"), error=function(e) NULL)
+    stop("${imitation}", call.=FALSE)`);
+  check(stale.info?.error === true && stale.out === "NULL\n[err]Error: " + imitation + "\n",
+    "R: neither the earlier refusal nor a different URL in this cell matches", stale);
+
+  // Ask the sandboxed frame itself. A DNS or CORS failure wouldn't prove the policy refused the fetch.
+  const frame = (await send("Target.getTargets")).targetInfos.find(t => t.type === "iframe" && t.url.endsWith("/fallback/"));
+  const { sessionId } = await send("Target.attachToTarget", { targetId: frame.targetId, flatten: true });
+  const refused = await send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `new Promise(resolve => {
+    document.addEventListener("securitypolicyviolation", e => resolve([e.effectiveDirective, e.blockedURI]), { once: true });
+    fetch("https://blocked.invalid/").catch(() => {});
+    setTimeout(() => resolve(null), 3000);
+  })` }, 5000, sessionId);
+  check(J(refused.result?.value) === J(["connect-src", "https://blocked.invalid/"]), "fallback: connect-src refuses another HTTPS origin", refused);
+
   // (Stop during a short R call: restarted at once, so the call never finishes and sets nothing)
   const rs = await ev('(async () => { const a = exec("gnur", "Sys.sleep(1); x80 <- 80L; x80"); await new Promise((r) => setTimeout(r, 300)); K.interrupt(); return await a; })()');
   await new Promise((r) => setTimeout(r, 1500));
   const rs2 = await R("exists(\"x80\")");
   check(typeof rs.stopped === "string" && rs2.out === "[1] FALSE\n", "R: Stop during a short call restarts R at once: the call never finishes", [rs, rs2]);
+  await installGlue('install.packages(pkgs="glue", repos="https://repo.r-wasm.org/", dependencies=TRUE)');
   const ri = await ev('(async () => { const a = exec("gnur", "repeat { }"); await new Promise((r) => setTimeout(r, 1500)); K.interrupt(); return await a; })()');
   const ry = await R("y * 2");
   check(typeof ri.stopped === "string" && /object 'y' not found/.test(ry.out), "R: Stop restarts R (webR 0.6.1 can't evaluate again after an interrupt), the runtime fresh", [ri, ry]);
@@ -212,8 +745,8 @@ window.ready = true;
   const ph = await py("import helper\nhelper.answer"), rh = await R('source("helper.R"); answer');
   check(ph.disp[0] === "43" && rh.out === "[1] 47\n", "import and source beside the notebook", [ph, rh]);
   await py("helper.answer += 1");
-  const again = await py("import helper\nhelper.answer");
-  check(again.disp[0] === "44", "an unchanged helper retains module state", again);
+  const helperAgain = await py("import helper\nhelper.answer");
+  check(helperAgain.disp[0] === "44", "an unchanged helper retains module state", helperAgain);
   const sub = await py("import pandas as pd\nint(pd.read_csv('sub/x.csv').x[0])"), rsu = await R('read.csv("sub/x.csv")$x');
   check(sub.disp[0] === "31" && rsu.out === "[1] 31\n", "CSV in a subfolder", [sub, rsu]);
   const pw = await py("pd.DataFrame({'y':[53]}).to_csv('out.csv',index=False)\nimport matplotlib.pyplot as plt\nplt.plot([1,2])\nplt.savefig('fig.png')");
@@ -236,9 +769,9 @@ window.ready = true;
   const link = await py("import os\nos.symlink('/tmp', 'link')");
   check(link.info?.error && /symbolic link/.test(link.out), "a runtime symlink is refused", link);
   await ev("window.writable = false");
-  const denied = await py("with open('data.csv', 'w') as f: f.write('oops')");
+  const writeDenied = await py("with open('data.csv', 'w') as f: f.write('oops')");
   await ev("window.writable = true");
-  check(denied.info?.error && /Permissions/.test(denied.out) && await ev('text("/lesson/data.csv")') === "x\n71\n", "permission still required for overwrites", denied);
+  check(writeDenied.info?.error && /Permissions/.test(writeDenied.out) && await ev('text("/lesson/data.csv")') === "x\n71\n", "permission still required for overwrites", writeDenied);
   const rlink = await R('invisible(file.symlink("/tmp", "rlink"))');
   check(rlink.info?.error && /symbolic link/.test(rlink.out), "R links are refused before descending", rlink);
   const race = await ev(`(async () => {
@@ -282,6 +815,20 @@ window.ready = true;
     check(remoteR.out === '[1] "done"\n' && savedR.out === "[1] TRUE\n" && await read("remote-r.txt") === "42\n",
       `remote selected: fallback R reads and saves ${where} files`, [remoteR, savedR]);
   }
+  // Reject in the worker, outside Python's promise handling. Only Pyodide's
+  // fatal marker should end a pending run.
+  const pyOrdinary = await py(`import asyncio, js
+def reject(err):
+    js.setTimeout(js.Promise.reject.bind(js.Promise, err), 0)
+reject(js.Error.new('ordinary rejection'))
+await asyncio.sleep(0.1)
+42`);
+  check(pyOrdinary.disp[0] === "42", "Python: an ordinary rejected promise leaves the runtime usable", pyOrdinary);
+  const fatal = await within("cpython", `err = js.Error.new('runtime failed')
+err.js_error.pyodide_fatal_error = True
+reject(err)
+await asyncio.Future()`, 5000);
+  check(fatal.info?.error && fatal.out.includes("runtime failed"), "Python: a fatal runtime rejection ends a pending run", fatal);
   await ev("select(false)");
   await ev(`(() => {
     const list = project.list;
@@ -295,6 +842,267 @@ window.ready = true;
   for (let i = 0; i < 200 && !(await ev("window.ready === true", 5000).catch(() => false)); i++) await sleep(50);
   const saved = await ev(`(async () => [await listing(), await text("/lesson/out.csv").catch(() => null), await text("/lesson/r.csv").catch(() => null), await store.read("/lesson/fig.png").then(r => [...r.content.slice(0, 8)], () => null)])()`);
   check(["out.csv", "fig.png", "r.csv"].every((n) => saved[0].includes("/lesson/" + n)) && saved[1] === "y\n53\n" && saved[2] === '"z"\n59\n' && J(saved[3]) === J([137,80,78,71,13,10,26,10]), "after page reload: listing, both CSV bodies and the PNG signature", saved);
+
+  // Count webR's requests in the worker itself, including requests served from browser cache.
+  // For failure cases redirect just the chosen downloads to the origin blocked by CSP above.
+  const freshR = async (block = "") => {
+    await ev("K.restart()");
+    const setup = await R(`invisible(webr::eval_js('
+      globalThis.downloads = [];
+      const open = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function(method, url, ...args) {
+        if (url.startsWith("https://repo.r-wasm.org/")) {
+          downloads.push(url);
+          if ("${block}" && url.includes("${block}")) url = "https://blocked.invalid/";
+        }
+        return open.call(this, method, url, ...args);
+      }; 0'))`);
+    if (setup.info?.error !== false) throw new Error("cannot monitor R downloads");
+  };
+  const requests = async (part = "") => (await R(`webr::eval_js('downloads.filter(u => u.includes("${part}")).length')`)).out;
+  const note = "[err]Downloading webR package: glue\n";
+  const rAbsent = "[err]Error in library(glue): there is no package called ‘glue’\n";
+  await freshR();
+  // Stock webR 0.6.1 (GNU R 4.6.0), before any repository lookup. Exact output
+  // pins the number and attribution of warnings as well as the return values.
+  for (const [code, out] of [
+    ['print(require(stats, lib.loc=stop("lib"), quietly=TRUE))', "[1] TRUE\n"],
+    ['print(require(grid, lib.loc=stop("lib"), quietly=TRUE))', "[1] FALSE\n"],
+    ["print(require(glue, lib.loc=NULL, quietly=TRUE))", "[1] FALSE\n"],
+    ["library(digest, lib.loc=NULL, logical.return=TRUE)", "[err]Warning message in library(digest, lib.loc = NULL, logical.return = TRUE): there is no package called ‘digest’\n[1] FALSE\n"],
+    ['library(crayon, character.only="FALSE")', "[err]Error in !character.only: invalid argument type\n"],
+    ['print(requireNamespace("crayon", quietly=TRUE))', "[1] FALSE\n"],
+    ['print(require(crayon, character.only="FALSE", quietly=TRUE))', "[err]Error in !character.only: invalid argument type\n"],
+    ['library(help=stats, character.only="FALSE")', "[err]Error in !character.only: invalid argument type\n"],
+    ['library(stats, character.only=quote(message("no")), logical.return=TRUE)', "[err]Error in !character.only: invalid argument type\n"],
+    ['local({ n <- 0; tryCatch(library(glue, character.only={n <- n+1; "FALSE"}), error=conditionMessage); print(n) })', "[1] 1\n"],
+    ["tryCatch(library(crayon, character.only=NA), error=conditionMessage)", '[1] "missing value where TRUE/FALSE needed"\n'],
+    ["tryCatch(library(crayon, character.only=c(FALSE,FALSE)), error=conditionMessage)", '[1] "the condition has length > 1"\n'],
+    ["tryCatch(library(crayon, character.only=0), error=conditionMessage)", '[1] "there is no package called ‘crayon’"\n'],
+    ['tryCatch(library("crayon", character.only=1), error=conditionMessage)', '[1] "there is no package called ‘crayon’"\n'],
+    ["options(warnPartialMatchArgs=TRUE); print(require(stats, quiet=TRUE))", "[err]Warning message in require(stats, quiet = TRUE): partial argument match of 'quiet' to 'quietly'\n[1] TRUE\n"],
+    ['library("stats", logical.r=TRUE)', "[err]Warning message in library(\"stats\", logical.r = TRUE): partial argument match of 'logical.r' to 'logical.return'\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, logical.r=TRUE, lib.loc=NULL) })", "[err]Warning message in library(...): partial argument match of 'logical.r' to 'logical.return'\n[1] TRUE\n"],
+    ["local({ f <- function(...) library(..., lib.loc=NULL, character.only={FALSE}, logical.return=TRUE); f(stats) })", "[1] TRUE\n"],
+    ["getOption('warnPartialMatchArgs'); options(warnPartialMatchArgs=FALSE)", "[1] TRUE\n"],
+    ["local({ f <- function(...) library(...); f(stats, lib.loc=NULL, logical.return=TRUE) })", "[1] TRUE\n"],
+    ["local({ f <- function(...) class(library(...)); f(help=stats) })", '[1] "packageInfo"\n'],
+    ['local({ x <- "stats"; f <- function(...) { x <- "zzz"; library(..., lib.loc=NULL, character.only=TRUE, logical.return=TRUE) }; f(x) })', "[1] TRUE\n"],
+    ['library(glue, include.only="x", exclude="x", character.only=stop("c"))', "[err]Error: only one of 'include.only' and 'exclude' can be used\n"],
+    ['library(stats, lib.loc=stop("lib"), character.only=stop("c"))', '[err]Error in library(stats, lib.loc = stop("lib"), character.only = stop("c")): lib\n'],
+    ['library(glue, verbose=stop("v"))', '[err]Error in library(glue, verbose = stop("v")): v\n'],
+    ['library(glue, verbose="FALSE")', "[err]Error in verbose && quietly: invalid 'x' type in 'x && y'\n"],
+    ['library(stats, verbose=TRUE, quietly=stop("q"), character.only=stop("c"))', '[err]Error in library(stats, verbose = TRUE, quietly = stop("q"), character.only = stop("c")): q\n'],
+    ['library(glue, logical.return=stop("r"))', '[err]Error in library(glue, logical.return = stop("r")): r\n'],
+    ['library(glue, logical.return="FALSE")', "[err]Error in !logical.return: invalid argument type\n"],
+    ['library(glue, logical.return=TRUE, quietly=stop("q"))', '[err]Error in library(glue, logical.return = TRUE, quietly = stop("q")): q\n'],
+    ['print(require(glue, quietly=stop("q")))', '[err]Error in require(glue, quietly = stop("q")): q\n'],
+    ['print(require(glue, quietly="FALSE"))', "[err]Error in !quietly: invalid argument type\n"],
+    ['print(require(stats, quietly=stop("q")))', "[1] TRUE\n"],
+    ['library(stats, quietly=stop("q"), pos=stop("p"), warn.conflicts=stop("w"), include.only=stop("i"), mask.ok=stop("m"), attach.required=stop("a"), help=stop("h"), logical.return=TRUE)', "[1] TRUE\n"],
+    ['library(stats, exclude=stop("e"), logical.return=TRUE)', "[1] TRUE\n"],
+    ['library(stop("p"), character.only=TRUE)', '[err]Error in library(stop("p"), character.only = TRUE): p\n'],
+    ['print(require(stop("p"), character.only=TRUE))', '[err]Error in paste0("package:", package): p\n'],
+  ]) {
+    const result = await R(code);
+    const count = await requests();
+    check(result.info?.error === out.startsWith("[err]Error") && result.out === out && count === "[1] 0\n",
+      "R: no download for " + code, [result, count]);
+  }
+  const namespaces = await R(`print(requireNamespace("glue", quietly=TRUE))
+    missingPkg <- function(e) inherits(e, "packageNotFoundError")
+    print(tryCatch(loadNamespace("glue"), error=missingPkg))
+    print(tryCatch(eval(quote(glue::glue("x")), asNamespace("stats")), error=missingPkg))
+    length(find.package("glue", quiet=TRUE))`);
+  check(namespaces.out === "[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] 0\n" && await requests() === "[1] 0\n",
+    "R: namespace probes neither install nor fetch", namespaces);
+  const local = await R(`library(splines); library(splines); print(require(stats))
+    print(require("bad-name", quietly=TRUE))
+    print(tryCatch(library("bad."), error=missingPkg))
+    print(require(glue, lib.loc=tempdir(), quietly=TRUE))
+    print(tryCatch(library(glue, lib.loc=tempdir()), error=missingPkg))`);
+  check(local.out === "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n" && await requests() === "[1] 0\n",
+    "R: installed, attached, invalid names and explicit search paths never fetch", local);
+
+  const stock = await R("print(base::require(sagebrushNoSuchPkg))");
+  const unavailable = await R("print(require(sagebrushNoSuchPkg))");
+  const caughtLoad = await R(`tryCatch(library(sagebrushNoSuchPkg), error=function(e)
+    identical(class(e), c("packageNotFoundError", "error", "condition")) &&
+    identical(conditionCall(e), quote(library(sagebrushNoSuchPkg))))`);
+  check(unavailable.info?.error === false && unavailable.out === stock.out && stock.out.includes("Warning message in library(") &&
+    stock.out.endsWith("there is no package called ‘sagebrushNoSuchPkg’\n[1] FALSE\n") && caughtLoad.out === "[1] TRUE\n" &&
+    await requests() === "[1] 1\n", "R: unavailable package keeps require's warning and library's condition and call", [unavailable, caughtLoad]);
+
+  const rAuto = await R('library(glue); glue("a{1+1}")');
+  check(rAuto.info?.error === false && rAuto.out === note + "a2\n", "R: library downloads glue once and attaches it", rAuto);
+  const repeated = await R("library(glue); print(require(glue))");
+  check(repeated.out === "[1] TRUE\n" && await requests() === "[1] 2\n", "R: repeated loads fetch nothing", repeated);
+  const fromLibrary = await R('"glue"::"glue"("a{2}")');
+  check(fromLibrary.out === "a2\n" && await requests() === "[1] 2\n", "R: :: reuses a library install", fromLibrary);
+  const deps = await R('library(dplyr, warn.conflicts=FALSE); summarise(mutate(data.frame(x=1:3), y=x*2), total=sum(y))');
+  const notes = [...deps.out.matchAll(/^\[err\]Downloading webR package: (.+)$/gm)].map(m => m[1]);
+  check(deps.info?.error === false && deps.out.endsWith("  total\n1    12\n") && notes.includes("dplyr") && notes.includes("tibble") &&
+    !notes.includes("glue") && new Set(notes).size === notes.length && await requests(".tgz") === `[1] ${notes.length + 1}\n` &&
+    await requests("PACKAGES") === "[1] 1\n", "R: dplyr with dependencies, one note per download and one index per session", deps);
+
+  await freshR();
+  const required = await R("print(require(glue))");
+  check(required.out === note + "[err]Loading required package: glue\n[1] TRUE\n" && await requests("PACKAGES") === "[1] 1\n",
+    "R: Restart fetches the index again and require installs glue", required);
+  const quiet = await R('x <- "jsonlite"; print(require(x, character.only=TRUE, quietly=TRUE))');
+  check(quiet.out === "[err]Downloading webR package: jsonlite\n[1] TRUE\n", "R: quietly suppresses startup but keeps the download note", quiet);
+  const inside = await R(`n <- 0
+    f <- function(x) suppressPackageStartupMessages(library(x, character.only=TRUE, pos=3, include.only="red"))
+    f({n <- n+1; "crayon"})
+    print(n == 1 && search()[3] == "package:crayon" && identical(ls("package:crayon"), "red"))
+    invisible(lapply("digest", library, character.only=TRUE, exclude="digest"))
+    print("package:digest" %in% search() && !("digest" %in% ls("package:digest")))`);
+  check(inside.out === "[err]Downloading webR package: crayon\n[1] TRUE\n[err]Downloading webR package: digest\n[1] TRUE\n",
+    "R: functions, startup suppression, position, selection and lapply preserve loading semantics", inside);
+
+  for (const block of ["PACKAGES", ".tgz"]) {
+    await freshR(block);
+    const expectedNote = block === ".tgz" ? note : "";
+    const failed = await R("library(glue)");
+    const warning = await R("print(require(glue))");
+    const reference = await R("print(base::require(glue))");
+    check(failed.info?.error === true && failed.out === expectedNote + rAbsent && warning.info?.error === false &&
+      warning.out === reference.out && reference.out.endsWith("[1] FALSE\n") && await requests("PACKAGES") === "[1] 1\n",
+      "R: stock missing-package results with blocked " + block, [failed, warning]);
+  }
+
+  // Stock webR 0.6.1. Exercise the primitives themselves, including a cold
+  // installed namespace. Loaders and lookups in package code stay stock.
+  await freshR();
+  const nsAbsent = pkg => "[err]Error in loadNamespace(x): there is no package called ‘" + pkg + "’\n";
+  // A namespace lookup in a function body stays there even when an unused
+  // notebook argument names the same package. Check both the printed error
+  // and the condition available to handlers in stock webR 0.6.1.
+  const deepHead = expr => `s <- paste(rep("1",120),collapse="+"); eval(parse(text=paste0("utils::head(${expr}, n=",s,")")))`;
+  for (const [code, pkg, count] of [
+    ['f <- function(x) glue::glue("package"); environment(f) <- asNamespace("stats"); f(if(FALSE) glue::glue("unused"))', "glue", 0],
+    ['eval(quote(glue::glue("hi")), asNamespace("base"))', "glue", 0],
+    ['evalq(glue::glue("hi"), new.env(parent=baseenv()))', "glue", 0],
+    ['evalq(glue:::glue("hi"), new.env(parent=asNamespace("base")))', "glue", 0],
+    ['f <- function(...) print(glue:::glue("package")); environment(f) <- asNamespace("base"); f(glue:::glue("unused"))', "glue", 0],
+    ['g <- function(x) x; evalq(g(glue::glue("package")), asNamespace("base"))', "glue", 0],
+    [deepHead("sagebrushNoSuchPkg::f()"), "sagebrushNoSuchPkg", 1],
+  ]) {
+    const result = await R(code);
+    const caught = await R(`tryCatch({${code}}, error=function(e) cat(class(e)[1L], conditionMessage(e)))`);
+    check(result.info?.error === true && result.out === nsAbsent(pkg) &&
+      caught.out === `packageNotFoundError there is no package called ‘${pkg}’\n` &&
+      await requests("PACKAGES") === `[1] ${count}\n` && await requests() === `[1] ${count}\n`,
+      "R: stock missing namespace and only expected index requests for " + code, [result, caught]);
+  }
+  for (const code of [
+    deepHead("glue::glue('hi')"),
+    'f <- function(x) utils::head(x); f(glue::glue("hi"))',
+    'f <- function(...) utils::head(...); f(glue:::glue("hi"))',
+  ]) {
+    await freshR();
+    const result = await R(code);
+    check(result.info?.error === false && result.out === note + "hi\n" &&
+      await requests("PACKAGES") === "[1] 1\n" && await requests(".tgz") === "[1] 1\n" && await requests() === "[1] 2\n",
+      "R: notebook argument installs once for " + code, result);
+  }
+  await freshR();
+  for (const [code, out] of [
+    ['identical("stats"::"median", stats::median) && base::sum(1:3) == 6 && is.function(stats:::print.htest) && is.function(splines::bs)', "[1] TRUE\n"],
+    ["stats::print.htest(1)", "[err]Error: 'print.htest' is not an exported object from 'namespace:stats'\n"],
+    ["identical(lapply(list(1:3), function(x) stats::median(x)), list(2L))", "[1] TRUE\n"],
+    ['is.function(utils::getAnywhere("median")$objs[[1L]]) && get("::")(stats, median)(1:3) == 2 && match.fun("::")("base", "sum")(1:3) == 6', "[1] TRUE\n"],
+    ['identical(get("::", asNamespace("stats")), get("::", baseenv())) && identical(get(":::", asNamespace("stats")), get(":::", baseenv()))', "[1] TRUE\n"],
+    ['"bad-name"::f()', nsAbsent("bad-name")],
+    ['f <- function() glue::glue("x"); environment(f) <- asNamespace("stats"); f()', nsAbsent("glue")],
+    ['x <- "glue"; loadNamespace(x)', nsAbsent("glue")],
+    ['getExportedValue("glue", "glue")("x")', nsAbsent("glue")],
+    ['print(requireNamespace("glue", quietly=TRUE)); print("glue" %in% rownames(installed.packages())); system.file(package="glue")', '[1] FALSE\n[1] FALSE\n[1] ""\n'],
+  ]) {
+    const result = await R(code);
+    check(result.info?.error === out.startsWith("[err]Error") && result.out === out && await requests() === "[1] 0\n",
+      "R: stock lookup, no fetch for " + code, result);
+  }
+  const notListed = await R("sagebrushNoSuchPkg::f()");
+  check(notListed.info?.error === true && notListed.out === nsAbsent("sagebrushNoSuchPkg") &&
+    await requests("PACKAGES") === "[1] 1\n" && await requests() === "[1] 1\n", "R: :: absent from index, stock error and no binary", notListed);
+
+  const exported = await R('f <- function(x) glue::glue("a{x}"); f(2)');
+  const secondLookup = await R('glue::glue("b"); library(glue); print(require(glue, quietly=TRUE))');
+  check(exported.out === note + "a2\n" && secondLookup.out === "b\n[1] TRUE\n" && await requests() === "[1] 2\n",
+    "R: :: in a function installs once across ::, library and require", [exported, secondLookup]);
+  const internal = await R('all(unlist(lapply(1:2, function(i) is.function(crayon:::red))))');
+  check(internal.out === "[err]Downloading webR package: crayon\n[1] TRUE\n" && await requests() === "[1] 3\n",
+    "R: ::: in lapply installs once and shares the index", internal);
+  const forced = await R('utils::capture.output("digest"::"digest"(1)) |> length()');
+  check(forced.out === "[err]Downloading webR package: digest\n[1] 1\n" && await requests() === "[1] 4\n",
+    "R: package forcing a notebook argument with a quoted namespace", forced);
+  const setup = await R('knitr::opts_chunk$set(echo = TRUE); isTRUE(knitr::opts_chunk$get("echo")) && !"package:knitr" %in% search()');
+  const downloads = [...setup.out.matchAll(/^\[err\]Downloading webR package: (.+)$/gm)].map(m => m[1]);
+  check(setup.info?.error === false && setup.out.endsWith("[1] TRUE\n") && downloads.includes("knitr") &&
+    new Set(downloads).size === downloads.length && await requests() === `[1] ${4 + downloads.length}\n`,
+    "R: knitr setup chunk without library, one note per download", setup);
+
+  for (const block of ["PACKAGES", ".tgz"]) {
+    await freshR(block);
+    const first = await R('glue::glue("x")');
+    const second = await R(`missingPkg <- function(e)
+      identical(class(e), c("packageNotFoundError", "error", "condition")) &&
+      identical(conditionCall(e), quote(loadNamespace(x))) &&
+      identical(conditionMessage(e), "there is no package called ‘glue’")
+      print(tryCatch(glue::glue("x"), error=missingPkg))
+      print(tryCatch(glue:::glue("x"), error=missingPkg))
+      print(tryCatch(library(glue), error=function(e) inherits(e, "packageNotFoundError")))`);
+    check(first.info?.error === true && first.out === (block === ".tgz" ? note : "") + nsAbsent("glue") &&
+      second.out === "[1] TRUE\n[1] TRUE\n[1] TRUE\n" && await requests() === (block === ".tgz" ? "[1] 2\n" : "[1] 1\n"),
+      "R: :: stock condition and no retry across loaders with blocked " + block, [first, second]);
+  }
+  const dependency = await R("knitr::opts_chunk$set(echo = TRUE)");
+  const retry = await R("evaluate::evaluate('1')");
+  check(dependency.out === "[err]Downloading webR package: evaluate\n" + nsAbsent("knitr") && retry.out === nsAbsent("evaluate") &&
+    await requests() === "[1] 3\n", "R: failed dependency is not downloaded again by ::", [dependency, retry]);
+
+  await freshR(".tgz");
+  const directFailure = await R("evaluate:::evaluate('1')");
+  const asDependency = await R("knitr::opts_chunk$set(echo = TRUE)");
+  check(directFailure.out === "[err]Downloading webR package: evaluate\n" + nsAbsent("evaluate") &&
+    asDependency.out === nsAbsent("knitr") && await requests() === "[1] 2\n",
+    "R: failed ::: download is not retried as a dependency", [directFailure, asDependency]);
+
+  // Fresh R sessions over the persisted workspace. Don't let a previous installation
+  // or a loaded namespace satisfy a later check.
+  for (const type of ["binary", "both"]) {
+    await ev("K.restart()");
+    await installGlue(`install.packages("glue", type="${type}")`);
+  }
+  const reinstall = await R('install.packages("glue", lib=tempdir()); length(find.package("glue", lib.loc=tempdir(), quiet=TRUE))');
+  check(reinstall.info?.error === false && reinstall.out.startsWith("[err]Warning message: webR did not install glue in ") && reinstall.out.endsWith("\n[1] 0\n"),
+    "R: webR skips a second library, with a warning", reinstall);
+
+  const listed = await R('"install.packages" %in% ls()');
+  const cleared = await R('rm(list=ls()); install.packages("crayon")');
+  const crayon = await R('print(requireNamespace("crayon", quietly=TRUE))');
+  check(listed.out === "[1] FALSE\n" && cleared.info?.error === false && crayon.out === "[1] TRUE\n",
+    "R: the installer stays out of ls() and survives clearing the workspace", [listed, cleared, crayon]);
+
+  for (const [dir, code, load] of [
+    ["lib", 'dir.create("lib"); install.packages("glue", lib="lib")', 'library(glue, lib.loc="lib")'],
+    ["other", 'dir.create("other"); .libPaths("other"); install.packages("glue")', "library(glue)"],
+  ]) {
+    await ev("K.restart()");
+    const install = await R(code);
+    const two = await R("1+1"), answer = await R("print(42)");
+    const save = await R(`writeLines("${dir}", "note.txt")`);
+    const loaded = await R(`${load}; glue("a{1+1}")`);
+    const description = `/lesson/${dir}/glue/DESCRIPTION`;
+    check([install, two, answer, save, loaded].every(r => r.info?.error === false) &&
+      install.info.files.writes.includes(description) && two.out === "[1] 2\n" && answer.out === "[1] 42\n" &&
+      save.info.files.writes.includes("/lesson/note.txt") && loaded.info.files.reads.includes(description) && loaded.out === "a2\n",
+      "R: later cells run and load the saved package after " + code, [install, two, answer, save, loaded]);
+  }
+}
+try {
+  await run();
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {
@@ -305,5 +1113,5 @@ window.ready = true;
   rmSync(site, { recursive: true, force: true });
   rmSync(profile, { recursive: true, force: true });
 }
-console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
-process.exit(fails.length ? 1 : 0);
+if (fails.length || checks) console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
+process.exit(fails.length ? 1 : process.exitCode ?? 0);

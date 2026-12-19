@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, column_of_rows, refuse_complex_colu
 from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
 from ._pd_series import Series, aligned, _hold_value, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
+    with_na_value, object_filled, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
 from ._pd_datetime import DT, NAT_INT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -454,11 +454,21 @@ class DataFrame(object):
         if isinstance(data, dict) and copy is False and any(isinstance(v, np.ndarray) for v in data.values()):
             raise _unsupported("DataFrame(..., copy=False) with an ndarray")
         want = resolve_dtype(dtype)
-        if data is None:
-            labels = [] if columns is None else list(ensure_index(columns).tolist())
-            idx = default_index(0) if index is None else ensure_index(index)
-            cols = [_missing_column(len(idx), want) for _ in labels]
-            self._pd_init(cols, Index(labels) if columns is not None else _empty_columns(), idx)
+        if data is None or (type(data) is dict and not data):
+            # (the columns as given: an object Index of numbers stays object, a range a RangeIndex; the cells
+            # missing, object unless dtype= says otherwise, an integer dtype float64 where there are rows; an
+            # empty dict is no data)
+            # (a copy of an Index given, as master's #12249: the frame's columns never the caller's own object)
+            labels = _empty_columns() if columns is None else _given_index(columns).copy()
+            idx = default_index(0) if index is None else _given_index(index)
+            cell = want if want else "object"
+            if len(idx) and cell in INTS:
+                cell = "float64"
+            if not len(idx) and (cell in INTS or cell in FLOATS):
+                cols = [Column(cell, np.empty(0, dtype=cell)) for _ in range(len(labels))]
+            else:
+                cols = [_missing_column(len(idx), cell) for _ in range(len(labels))]
+            self._pd_init(cols, labels, idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:
@@ -468,9 +478,10 @@ class DataFrame(object):
             return
         if isinstance(data, Series):
             label = 0 if data.name is None else data.name
-            s = data if index is None else data._pd_reindex(ensure_index(index))
+            idx = data._pd_index if index is None else ensure_index(index)
+            s = data if index is None else aligned(data, idx)
             col = _astype(s._pd_col, want) if want else s._pd_col.copy()
-            self._pd_init([col], Index([label]), s._pd_index.copy())
+            self._pd_init([col], Index([label]), idx.copy())
             if columns is not None:
                 raise _unsupported("DataFrame(Series, columns=)")
             return
@@ -583,10 +594,9 @@ class DataFrame(object):
                 # (cast, then aligned: a label it lacks is missing in the cast dtype's way, so bool becomes object,
                 # int64 float64, and an int cast to str stays '1')
                 v = Series._pd_new(_astype(v._pd_col, want), v._pd_index, v._pd_name)
-                cols.append(v._pd_col if v.index.equals(idx) else v._pd_reindexed_column(idx))
+                cols.append(aligned(v, idx)._pd_col)
             elif isinstance(v, Series):
-                s = v if v.index.equals(idx) else v._pd_reindex(idx)
-                col = s._pd_col.copy()
+                col = aligned(v, idx)._pd_col.copy()
                 if not want and isinstance(data.get(k), dict) and col.dtype == "object":
                     # (a nested dict's values as selected by the index, as pandas infers them)
                     pending.append(col._pd_values)
@@ -699,6 +709,15 @@ class DataFrame(object):
         as na_value if given (without dtype, the missing values). Read-only
         where pandas' is a view of its one block (see below)."""
         filling = na_value is not RS.NO_VALUE and not (isinstance(na_value, float) and na_value != na_value)
+        if dtype is None and na_value is not RS.NO_VALUE and any(c.dtype == "object" for c in self._pd_cols) and \
+                all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
+            # (object columns, with numeric or bool ones or not: pandas' object array of them all, interleaved, then
+            # its missing values na_value, NaN and None too; a writable copy. A Decimal or complex NaN is missing in
+            # pandas, not in this subset's isna: refused, as master refused the export)
+            if any(_odd_nan(v) for c in self._pd_cols if c.dtype == "object" for v in c.tolist()):
+                raise _unsupported("DataFrame.to_numpy() of a frame with str/object columns")
+            cols = [object_filled(c, na_value) for c in self._pd_cols]
+            return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
         if dtype is None and not filling:
             # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
             return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))
@@ -753,8 +772,19 @@ class DataFrame(object):
         if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
             # (a str or object target: master's, the missing values filled, then the export)
             string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
-            filled = [with_na_value(c, na_value) for c in cols] if filling else cols
-            if string_target and filled and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in filled):
+            if string_target and filling and any(c.dtype == "object" for c in cols):
+                # (object columns with numeric or bool neighbors: pandas' object block of the values, so each value's
+                # own text, the object columns' missing values filled; never a common numeric dtype first, which
+                # the filled object columns would otherwise get below: '1' for True, '5.0' for 5). A NaN of a numeric
+                # neighbor is filled too in pandas, as the text of na_value itself ('3' for 3): refused, as the
+                # base refused it, rather than 'nan' or '3.0'
+                if any((c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") and c.isna().any() for c in cols):
+                    raise _unsupported("DataFrame.to_numpy(dtype=str, na_value=) of object columns with missing values in numeric columns")
+                filled =[c if c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" else with_na_value(c, na_value) for c in cols]
+            else:
+                filled = [with_na_value(c, na_value) for c in cols] if filling else cols
+            if string_target and filled and not any(c.dtype == "object" for c in cols) and \
+                    all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in filled):
                 # Extension neighbors retain the base's common-dtype conversion before Unicode casting.
                 target = np.result_type(*[c._pd_values.dtype for c in filled])
                 a = export_as(filled, target, what, len(self)).astype(str)
@@ -827,6 +857,19 @@ class DataFrame(object):
             return np.array(rows, dtype=str) if rows else np.empty((0, len(self._pd_cols)), dtype="<U1")
         if any(c.dtype is STR for c in self._pd_cols) and not all(c.is_list for c in self._pd_cols):
             raise _unsupported("%s of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
+        if any(c.dtype == "object" for c in self._pd_cols) and \
+                all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
+            # (object columns, with numeric or bool ones or not: an object array of the values, Python's numbers for
+            # the numeric columns' as NumPy's astype(object) gives them; read-only where pandas' is a view of its
+            # one object block)
+            n, m = self.shape
+            a = np.empty((n, m), dtype=object)
+            for j, c in enumerate(self._pd_cols):
+                for i, v in enumerate(c.tolist()):
+                    a[i, j] = v
+            if not copy and all(c.dtype == "object" for c in self._pd_cols):
+                a.flags.writeable = False
+            return a
         d = _common_dtype(self._pd_cols)
         if (d not in INTS and d not in FLOATS and d != "bool") or any(c.is_list for c in self._pd_cols):
             raise _unsupported("%s of a frame with %s columns" % (what, "str/object" if any(c.is_list for c in self._pd_cols) else "mixed bool"))
@@ -974,6 +1017,9 @@ class DataFrame(object):
             col = Column("int64", np.array([int(v) for v in vals], dtype=np.int64))
         elif numeric_only and any(self._pd_cols[j].dtype == "float64" for j in keep) and op in ("sum", "mean"):
             col = Column("float64", np.array([float(v) for v in vals], dtype=np.float64))
+        elif op != "count" and any(self._pd_cols[j].dtype == "object" for j in keep):
+            # (with an object column, pandas' result is object, its values as they come, a mean a Python float)
+            col = Column("object", [float(v) for v in vals] if op == "mean" else list(vals))
         elif vals and all(isinstance(v, np.float32) for v in vals):
             # (float32 results alone stay float32, as pandas' frame of float32 sums)
             col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
@@ -1105,9 +1151,13 @@ class DataFrame(object):
           that isn't a number, in row order, raising TypeError;
         - no columns: pandas' ValueError.
 
-        Datetime and category columns, and missing values in an object
-        array (pandas fills or propagates them differently per operation),
-        are refused."""
+        Missing values in an object array, as nanops: with skipna=False the
+        sum adds them too (NaN on a TypeError), the mean (after converting
+        the values) is np.float64 NaN and min and max NaN; with skipna=True,
+        in the row-ordered copy pandas fills, the sum takes them as 0, the
+        mean as 0.0 over the count of the others, and min and max as the
+        first other value (NaN when there is none).  Datetime and
+        category columns are refused."""
         if not sel:
             raise ValueError("no types given")
         from . import _pd_category as CT
@@ -1121,16 +1171,57 @@ class DataFrame(object):
             return R.reduce_column(Column(d, flat), op, skipna)
         if all(d is STR for d in ds):
             return R.reduce_column(Column(STR, [v for c in sel for v in c._pd_values]), op, skipna)
-        if any(bool(c.isna().any()) for c in sel):
-            raise _unsupported("DataFrame.%s(axis=None) of a frame of mixed dtypes with missing values" % op)
         vals = self._pd_values_in_block_order(sel)
+        # (missing values in the object array, as pandas' nanops treats them; with skipna=True pandas fills a copy of
+        # the values, which numpy makes row after row, where the frame's own values come column after column)
+        missing = [is_missing(v) for v in vals]
+        gaps = any(missing)
+        rows = self._pd_values_in_block_order(sel, row_major=True) if gaps or op == "mean" else None
         if op == "mean":
-            for v in self._pd_values_in_block_order(sel, row_major=True):
+            for v in rows:
+                if is_missing(v):
+                    continue
                 if isinstance(v, str):
                     raise TypeError("Could not convert %r to numeric" % (v,))
                 if not isinstance(v, (bool, int, float, np.bool_, np.integer, np.floating)):
                     raise _unsupported("DataFrame.mean(axis=None) of a frame holding %s values" % type(v).__name__)
-            return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+            if not gaps:
+                return R.reduce_column(Column("float64", np.array([float(v) for v in vals], dtype=np.float64)), op, skipna)
+            # (pandas converts the values to float64 first (an int past a float's range raises OverflowError), the
+            # missing ones NaN; with skipna=False the sum is NaN; else the row-ordered copy, its missing values 0,
+            # summed as numpy sums float64 (pairwise), divided by the count of the others)
+            filled = [0.0 if is_missing(v) else float(v) for v in rows]
+            if not skipna:
+                return np.float64("nan")
+            count = len(rows) - sum(missing)
+            if not count:
+                return float("nan")
+            total = R.reduce_column(Column("float64", np.array(filled, dtype=np.float64)), "sum", True)
+            return np.float64(total) / np.float64(count)
+        if gaps:
+            if op == "sum":
+                if skipna:
+                    # (the row-ordered copy, its missing values 0, added one after another)
+                    vals = [0 if is_missing(v) else v for v in rows]
+                else:
+                    # (pandas adds the values themselves, missing ones too, so a missing value that adds (NaN, NaT,
+                    # a float32 NaN) gives its own result, an error other than TypeError raises, and one that
+                    # can't be added (None) makes the sum NaN, as does a TypeError; a lone value is the sum)
+                    r = vals[0]
+                    try:
+                        for v in vals[1:]:
+                            r = r + v
+                    except TypeError:
+                        return float("nan")
+                    return r
+            else:
+                if not skipna or all(missing):
+                    return float("nan")
+                # (pandas fills each missing value with the first other value, row after row, in a new array
+                # numpy makes row after row, and compares them all in that order: a tie or an error comes out as
+                # with that value in place)
+                fill = next(v for v in rows if not is_missing(v))
+                vals = [fill if is_missing(v) else v for v in rows]
         if not vals:
             return 0 if op == "sum" else float("nan")
         r = vals[0]
@@ -1419,13 +1510,14 @@ class DataFrame(object):
         if axis not in (0, "index", "rows", 1, "columns"):
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))
         if len(self) == 0 or not self._pd_cols:
-            # (pandas' empty result: func of an empty float64 Series, whatever the columns' dtypes; a value is
+            # (pandas' empty result: probe a float64 Series, empty for columns, indexed for rows; a value is
             # broadcast over the other axis's labels (nan where there are none), a Series result gives a copy)
             agg = self._pd_columns if axis in (0, "index", "rows") else self._pd_index
             reduce = False
             state = _apply_state(self)
             try:
-                r = func(Series([], dtype="float64"), *args, **kwargs)
+                probe = Series([], dtype="float64") if axis in (0, "index", "rows") else Series(index=self._pd_columns, dtype="float64")
+                r = func(probe, *args, **kwargs)
                 reduce = not isinstance(r, Series)
             except Exception:
                 pass
@@ -1434,6 +1526,9 @@ class DataFrame(object):
                 return self.copy()
             if not len(agg):
                 return Series([], index=agg.copy(), dtype="float64")
+            # The inference result determines shape only. The reduction gets a fresh empty argument.
+            r = func(Series([], dtype="float64"), *args, **kwargs)
+            _apply_check(self, state)
             return Series(r, index=agg.copy())
         state = _apply_state(self)
         if axis in (0, "index", "rows"):
@@ -1542,7 +1637,11 @@ class DataFrame(object):
             if name in labels:
                 raise ValueError("cannot insert %s, already exists" % (name,))
             cols = [self._pd_index._pd_column().copy()] + cols
-            columns = Index([name] + labels)
+            # (pandas inserts the label into the columns' index: its name kept, and an object index with labels
+            # stays object; an empty one infers the label's dtype)
+            old = self._pd_columns
+            keep = labels and old._pd_column().dtype == "object"
+            columns = Index([name] + labels, dtype="object" if keep else None, name=old.name)
         else:
             columns = self._pd_columns.copy()
         out = DataFrame._pd_new(cols, columns, default_index(len(self)))
@@ -1594,7 +1693,7 @@ class DataFrame(object):
                 raise ValueError("The column label '%s' is not unique." % (lab,))
             cols.append(self._pd_cols[p])
         # (one flag applies to every key; a list has one flag per key)
-        if not isinstance(ascending, (list, tuple)):
+        if not S.is_sequence(ascending):
             flags = flags * len(labels)
         elif len(flags) != len(labels):
             raise ValueError("Length of ascending (%d) != length of by (%d)" % (len(flags), len(labels)))
@@ -1778,13 +1877,21 @@ class DataFrame(object):
     def info(self, verbose=None, buf=None, max_cols=None, memory_usage=None, show_counts=None):
         return INF.frame_info(self, verbose, buf, max_cols, memory_usage, show_counts)
 
+    def clip(self, lower=None, upper=None, *, axis=None, inplace=False, **kwargs):
+        """The values bounded below by lower and above by upper, each column
+        (see _pd_clip)."""
+        from . import _pd_clip as CL
+        return CL.clip_frame(self, lower, upper, axis, inplace, kwargs)
+
     def __getattr__(self, name):
         if not name.startswith("_pd_") and not name.startswith("__"):
-            if name in self._pd_columns:
-                return self[name]
+            # (a pandas method or property comes before a column of that name, as pandas' class attributes do: a
+            # column named 'where' doesn't make df.where a Series)
             from ._pd_names import DATAFRAME
             if name in DATAFRAME:
                 raise unsupported_name("DataFrame.%s" % name)
+            if name in self._pd_columns:
+                return self[name]
         # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
         # AttributeError, with its name and obj, as pandas')
         if name.startswith("_") or type(self) is not DataFrame:
@@ -2123,8 +2230,9 @@ class DataFrame(object):
             rows = value.index.copy()
             col = value._pd_col.copy()
         elif isinstance(value, Series):
-            s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
-            col = s._pd_col.copy()
+            # (aligned as pandas' reindex aligns it: equal indexes by position, else the value's labels unique and
+            # each found as get_indexer finds it)
+            col = aligned(value, self._pd_index)._pd_col.copy()
         elif _is_scalar(value):
             refuse_complex([value])
             # (a numpy scalar keeps its dtype, as pandas' column of it; no rows: still the scalar's dtype)
@@ -2464,6 +2572,23 @@ class DataFrame(object):
 
 def _empty_columns():
     return RangeIndex(0, 0)
+
+
+def _odd_nan(v):
+    # (a NaN pandas' isna sees in an object column and this subset's doesn't: a Decimal NaN, a complex one)
+    from decimal import Decimal
+    if isinstance(v, Decimal):
+        return v.is_nan()
+    if isinstance(v, (complex, np.complexfloating)):
+        return v.real != v.real or v.imag != v.imag
+    return False
+
+
+def _given_index(labels):
+    # (a range as a RangeIndex, as pandas' Index(range) makes it)
+    if type(labels) is range:
+        return RangeIndex(labels.start, labels.stop, labels.step)
+    return ensure_index(labels)
 
 
 def _is_all(k):

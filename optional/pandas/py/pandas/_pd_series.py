@@ -11,7 +11,8 @@ from ._pd_column import Column, column_from, set_values, check_hold, astype_colu
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
-from ._pd_index import Index, RangeIndex, default_index, ensure_index, appended
+from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
+    unique_labels, all_tuples, inferred_index, NAT_STRINGS
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -58,14 +59,6 @@ def _array_op_values(col, values, n):
     return column_from(values) if values else Column("object", [])
 
 
-def _array_fill(col, value):
-    # (pandas' fill_binop sets fill_value into the aligned arrays: a float one takes a bool or a string as numpy's
-    # setitem converts it, float('0') for '0', numpy's ValueError for one that isn't a number)
-    if col.dtype in FLOATS and isinstance(value, (bool, np.bool_, str)):
-        return float(value)
-    return value
-
-
 def _flex_args(name, level, axis):
     # (a named arithmetic method's level and axis: level= needs a MultiIndex; axis as pandas' _get_axis_number
     # takes it, None too)
@@ -96,6 +89,13 @@ def _compare_values(values, n, broadcast):
 
 
 _HINT = hint("pandas.Series")
+
+
+def _equivalent(xs, ys):
+    # (pandas' Index.equals, as align asks it before joining: the same labels in the same order, a missing label
+    # matching a missing one of any kind (its array_equivalent), so the two are lined up by position)
+    return len(xs) == len(ys) and all(is_missing(y) if is_missing(x) else (not is_missing(y) and x == y)
+                                      for x, y in zip(xs, ys))
 
 
 def _missing_kinds(labels):
@@ -144,17 +144,21 @@ class Series(object):
             raise _unsupported("Series(..., copy=False) with an ndarray")
         if isinstance(data, DataFrame):
             raise _unsupported("Series(DataFrame)")
+        if name is None and isinstance(data, (Index, Series)):
+            name = data.name
+        _check_name(name, type(self))
         data = listed(data)
         if isinstance(data, Series):
             if index is not None:
-                col = data._pd_reindex(ensure_index(index))._pd_col
+                # (aligned as pandas' reindex aligns it: a label it lacks missing, the dtype kept where it can hold
+                # that (an all-missing datetime or str Series stays one))
                 idx = ensure_index(index)
+                s = aligned(data, idx)
+                col = s._pd_col.copy() if s is data else s._pd_col
             else:
                 col, idx = data._pd_col.copy(), data._pd_index.copy()
             if dtype is not None:
                 col = _astype(col, dtype)
-            if name is None:
-                name = data._pd_name
         elif isinstance(data, dict):
             keys = list(data.keys())
             if index is None:
@@ -166,9 +170,29 @@ class Series(object):
                 idx = ensure_index(index)
                 col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
             else:
-                idx = ensure_index(index)
-                vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
-                col = column_from(vals, dtype)
+                idx = ensure_index(index) if isinstance(index, Index) or not isinstance(index, (list, tuple)) else \
+                    inferred_index(list(index))
+                times = _dated_labels(keys, idx.tolist())
+                whole = _dict_series(keys, list(data.values())) if times is None else None
+                if times is None and whole is None:
+                    vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
+                    col = column_from(vals, dtype)
+                elif times is None:
+                    # (pandas builds the Series of the dict, on Index(keys) as it infers that, then reindexes it on
+                    # index (aligned, as Series(Series, index=)): equal indexes by position, else the keys unique, and
+                    # each label found as get_indexer finds it; #17987.  Its reindex returns the Series as it is where
+                    # the indexes are identical (equal, of one type, dtype and name): the keys' index then kept, a
+                    # None key over a NaN label)
+                    s = aligned(whole, idx)
+                    col = s._pd_col
+                    if s is whole and _identical_index(whole._pd_index, idx):
+                        idx = whole._pd_index
+                else:
+                    # (pandas infers the dtype from all of the dict's values, then reindexes them on the times)
+                    at = {k: i for i, k in enumerate(keys)}
+                    positions = [-1 if t is NaT else at.get(t, -1) for t in times]
+                    whole = Series._pd_new(column_from(list(data.values()), dtype), default_index(len(keys)))
+                    col = _values_at(whole, positions, idx)._pd_col
             if dtype is None:
                 # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
                 refuse_complex(list(data.values()))
@@ -230,6 +254,7 @@ class Series(object):
 
     @name.setter
     def name(self, value):
+        _check_name(value, type(self))
         self._pd_name = value
 
     @property
@@ -472,11 +497,7 @@ class Series(object):
                 raise ValueError("Lengths must be equal")
             right = column_from(right.copy() if isinstance(right, np.ndarray) else list(right))
         if fill_value is not None:
-            lm, rm = left.isna().tolist(), right.isna().tolist()
-            lf = dict((p, _array_fill(left, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b)
-            rf = dict((p, _array_fill(right, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a)
-            left = RS.fill_positions(left, lf)
-            right = RS.fill_positions(right, rf)
+            left, right = RS.fill_binop(left, right, fill_value)
         return Series._pd_new(R.compare(left, right, op, None), index, name)
 
     def __eq__(self, other):
@@ -592,35 +613,23 @@ class Series(object):
         if self_cat or other_cat:
             raise CT.arith_error(op, reflected, other, self_cat, other_cat)
         owner = "Series.%s" % (("r" if reflected else "") + op)
+        if isinstance(other, Index):
+            return self._pd_arith_index(other, op, reflected, fill_value, method, owner)
         other = A.operand(other, owner, method)
         # (pandas' flex methods take a Series, list, tuple or array argument through their own path: its length
         # checked first, and numpy's op without the zero division masks; a range, an Index, a scalar (a 0-d array
         # too) and the operators keep the operator's path, numpy's broadcast message and the masks)
         flex = method and isinstance(other, (Series, list, tuple, np.ndarray))
-        if fill_value is not None and method and isinstance(other, Index):
-            # (pandas' flex method with an Index: `if isna(other)`, the truth of its array, so one label only (else
-            # numpy's ValueError); a missing one gives op(self, fill_value), this Series' own missing values kept)
-            miss = other._pd_column().isna()
-            if len(miss) != 1:
-                raise ValueError("The truth value of an empty array is ambiguous. Use `array.size > 0` to check that "
-                                 "an array is not empty." if not len(miss) else
-                                 "The truth value of an array with more than one element is ambiguous. Use a.any() "
-                                 "or a.all()")
-            if bool(miss[0]):
-                other, fill_value = fill_value, None
         left, right, index, name = self._pd_operand(other, owner)
         if flex and not isinstance(other, Series) and len(right) != len(left):
             raise ValueError("Lengths must be equal")
         if fill_value is not None and flex and not isinstance(right, Column):
             # (pandas' flex path makes a list, tuple or array a Series first, so fill_value fills either side)
-            right = column_from(right.copy() if isinstance(right, np.ndarray) else list(right))
+            right = A.operand_column(right)
         if fill_value is not None and isinstance(right, Column):
-            # (fill_value where one side is missing and the other isn't, each column keeping its dtype)
-            lm, rm = left.isna().tolist(), right.isna().tolist()
-            lf = dict((p, _array_fill(left, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b)
-            rf = dict((p, _array_fill(right, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a)
-            left = RS.fill_positions(left, lf)
-            right = RS.fill_positions(right, rf)
+            # (fill_value where one side is missing and the other isn't, set as numpy sets it: a float column
+            # keeps its dtype, False is 0.0 there)
+            left, right = RS.fill_binop(left, right, fill_value)
         elif fill_value is not None:
             if not isinstance(right, (list, tuple, range, np.ndarray)) and is_missing(right):
                 # (pandas: a missing scalar is replaced by fill_value, and this Series' own missing values stay)
@@ -629,6 +638,54 @@ class Series(object):
                 left = RS.fill_column(left, fill_value)
         mask_zero = not flex
         return Series._pd_new(A.binary(left, right, op, reflected, owner, mask_zero), index, name)
+
+    def _pd_arith_index(self, other, op, reflected, fill_value, method, owner):
+        """This Series op an Index, as pandas 3.1 computes it: the Index's
+        labels as an array of its own dtype (a float32 Index stays float32)
+        with numpy's broadcasting, the result on this Series' index (pandas'
+        length error when the broadcast changes its length; a str operand's
+        own lengths error, as pandas' str array checks them before numpy
+        broadcasts); an object Index is object values; the name kept
+        only when the Index has the same one. A named method takes an Index
+        as a scalar for fill_value: when isna(index) is true (an Index of one
+        missing label) the result is this Series op fill_value, else this
+        Series is filled first; an Index of other than one label makes
+        pandas' truth-value ValueError."""
+        from . import _pd_arith as A
+        if method and fill_value is not None:
+            na = other.isna()
+            if len(na) == 0:
+                raise ValueError("The truth value of an empty array is ambiguous. Use `array.size > 0` to check that "
+                                 "an array is not empty.")
+            if len(na) > 1:
+                raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() "
+                                 "or a.all()")
+            if bool(na[0]):
+                return self._pd_arith(fill_value, op, reflected)
+            self = Series._pd_new(RS.fill_column(self._pd_col, fill_value), self._pd_index.copy(), self._pd_name)
+        right = other._pd_column()
+        n, m = len(self), len(right)
+        if m != n:
+            if m != 1 and n != 1:
+                shapes = (m, n) if reflected else (n, m)
+                raise ValueError("operands could not be broadcast together with shapes (%d,) (%d,) " % shapes)
+            if self._pd_col.dtype is STR or right.dtype is STR:
+                # (pandas' str array checks the lengths itself, its own first: the Index's when only it is str, or
+                # when both are and it is the left operand)
+                first = m if right.dtype is STR and (reflected or self._pd_col.dtype is not STR) else n
+                raise ValueError("Lengths of operands do not match: %d != %d" % (first, m + n - first))
+            if m != 1:
+                raise ValueError("Length of values (%d) does not match length of index (%d)" % (m, n))
+            # (one label, broadcast to this Series' length)
+            d = right.dtype
+            if d == "object":
+                right = Column("object", right.tolist() * n)
+            elif isinstance(d, str):
+                right = Column(d, np.full(n, right._pd_values[0], dtype=d))
+            else:
+                right = column_from(right.tolist() * n, None if d == "object" else d)
+        name = self._pd_name if self._pd_name == other.name else None
+        return Series._pd_new(A.binary(self._pd_col, right, op, reflected, owner), self._pd_index.copy(), name)
 
     def __add__(self, other):
         return self._pd_arith(other, "add")
@@ -781,6 +838,11 @@ class Series(object):
         _flex_args("rpow", level, axis)
         return self._pd_arith(other, "pow", True, fill_value, method=True)
 
+    def clip(self, lower=None, upper=None, *, axis=None, inplace=False, **kwargs):
+        """The values bounded below by lower and above by upper (see _pd_clip)."""
+        from . import _pd_clip as CL
+        return CL.clip_series(self, lower, upper, axis, inplace, kwargs)
+
     def __getattr__(self, name):
         if name == "dt":
             raise AttributeError("Can only use .dt accessor with datetimelike values")
@@ -839,30 +901,26 @@ class Series(object):
         if all(p >= 0 for p in positions):
             # (every label found: the values taken, the dtype kept (int8 stays int8), as pandas' reindex)
             return col.take(positions)
-        vals = [float("nan") if p < 0 else col.value(p) for p in positions]
+        vals = col.reindexed([None if p < 0 else p for p in positions])
         # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
         return column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([])
 
     def _pd_reindexed_column(self, index):
         """The column on index for a constructor that aligns an already cast
         column (Series(dict, index=, dtype=), DataFrame({k: Series}, index=,
-        dtype=)): a label it lacks is missing as pandas' reindex makes it from
-        the dtype: object stays object, bool becomes object, an integer
+        dtype=)), aligned as pandas' reindex aligns it (reindexer): the column
+        as it is where its index equals index, else each label found as
+        get_indexer finds it; a label it lacks is missing as reindex makes it
+        from the dtype: object stays object, bool becomes object, an integer
         float64, str, float and datetime keep theirs."""
         from . import _pd_category as CT
         col = self._pd_col
+        positions = reindexer(self._pd_index, index)
+        if positions is None:
+            return col.copy()
         d = col.dtype
         if isinstance(col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or d is STR or d is DT):
-            return self._pd_reindex(index)._pd_col
-        positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
-                p = -1
-            if isinstance(p, list):
-                raise ValueError("cannot reindex on an axis with duplicate labels")
-            positions.append(p)
+            return self._pd_column_at(positions)
         return self._pd_reindexed_column_at(positions)
 
     def _pd_reindexed_column_at(self, positions):
@@ -940,7 +998,13 @@ class Series(object):
         col = self._pd_col
         d = col.dtype
         if isinstance(col, CT.CatColumn) or d is DT:
-            if isinstance(value, Series) or not _is_listlike(value) or len(value) != n:
+            if isinstance(value, Series):
+                al = _mask_aligned(value, self._pd_index, len(positions) < n)
+                if al is None:
+                    _by_position(positions, value, n)
+                self._pd_set_positions(positions, value if al is None else al._pd_take(positions))
+                return
+            if not _is_listlike(value) or len(value) != n:
                 self._pd_set_positions(positions, value, align=True)
                 return
             if len(positions) != n:
@@ -952,11 +1016,12 @@ class Series(object):
             self._pd_set_positions(positions, value)
             return
         if isinstance(value, Series):
-            if not value._pd_index.equals(self._pd_index) and not value._pd_index.is_unique:
-                # (pandas can't align on duplicate labels: it sets the values by position, as .iloc)
+            al = _mask_aligned(value, self._pd_index, len(positions) < n)
+            if al is None:
+                _by_position(positions, value, n)
                 self._pd_set_positions(positions, value)
                 return
-            new = _hold_value(aligned(value, self._pd_index))
+            new = _hold_value(al)
         elif isinstance(value, np.ndarray):
             new = value
         elif isinstance(value, Index):
@@ -1006,8 +1071,23 @@ class Series(object):
             refuse_complex([value])
         # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
         col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
+        datetime_label = False
+        if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
+            from ._pd_datetime import Timestamp
+            try:
+                parsed = Timestamp(label)
+                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
+                if parsed is not NaT or label == label.strip():
+                    label = parsed
+                    datetime_label = True
+            except (TypeError, ValueError):
+                pass
         self._pd_col = col
-        self._pd_index = appended(self._pd_index, label, "insert")
+        if datetime_label:
+            # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64)
+            self._pd_index = Index(column_from(self._pd_index.tolist() + [label], DT), name=self._pd_index.name)
+        else:
+            self._pd_index = appended(self._pd_index, label, "insert")
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
@@ -1021,7 +1101,7 @@ class Series(object):
             elif col.dtype != "object":
                 # (at one label, pandas aligns it on all the labels and takes the value at that one; a Series on
                 # exactly the Series' own labels is taken whole: a sequence, unless one value into a numpy dtype)
-                if value._pd_index.equals(self._pd_index) and (len(value) != 1 or isinstance(col, CT.CatColumn) or
+                if same_labels(value._pd_index, self._pd_index) and (len(value) != 1 or isinstance(col, CT.CatColumn) or
                                                                col.dtype is STR):
                     raise ValueError("setting an array element with a sequence.")
                 value = aligned(value, self._pd_index)._pd_col.value(positions[0])
@@ -1199,9 +1279,7 @@ class Series(object):
         inplace = inplace_given(inplace, "Series.sort_values")
         if axis not in (0, "index", "rows") or key is not None:
             raise _unsupported("Series.sort_values(axis=, key=)")
-        flags = S.check_ascending(ascending)
-        if len(flags) != 1:
-            raise ValueError("Length of ascending (%d) must be 1 for Series" % len(flags))
+        flags = [S.series_ascending(ascending)]
         S.check_na_position(na_position)
         S.check_kind(kind)
         out = self._pd_take(S.sort_positions([self._pd_col], flags, na_position))
@@ -1215,30 +1293,45 @@ class Series(object):
     def value_counts(self, normalize=False, sort=True, ascending=False, bins=None, dropna=True):
         """Each distinct value's count (or share of all, normalize=True),
         most frequent first, ties in order of first appearance (pandas'
-        stable sort); the values become the index, named after the Series.
-        The flags are read as pandas' value_counts_internal reads them, in
-        its order: normalize's, dropna's and sort's truth, then ascending as
-        Series.sort_values checks it (one flag, or a list-like of one)."""
+        stable sort); the values become the index, named after the Series
+        (its public name). Each flag's truth is read as often, and in the
+        order, as pandas 3.1's value_counts_internal reads it: normalize's
+        for the name, then dropna's (twice for str and datetime64 values),
+        sort's (twice, the first before pandas builds the counts' Series,
+        which raises where the table's keys and counts differ in length;
+        once for str), then ascending as Series.sort_values checks it (one
+        flag, or a list-like of one) and normalize's again for the
+        division."""
         if bins is not None:
             raise _unsupported("Series.value_counts(bins=) (an IntervalIndex)")
-        CB.truth(normalize)
-        # (sort's truth is read before pandas builds the counts' Series, which raises where the table's keys and
-        # counts differ in length)
-        flags = []
-        first, counts = CB.count_values(self._pd_col, CB.truth(dropna), then=lambda: flags.append(CB.truth(sort)))
+        index_name = self.name
+        name = "proportion" if CB.truth(normalize) else "count"
+        d = self._pd_col.dtype
+        if d is STR:
+            # (str: the missing values dropped first, then dropna given to the hash table again; either drops them)
+            drop = CB.truth(dropna)
+            drop = CB.truth(dropna) or drop
+        elif d is DT:
+            # (datetime64: tested twice, the second test decides)
+            CB.truth(dropna)
+            drop = CB.truth(dropna)
+        else:
+            drop = CB.truth(dropna)
+        # (sort's first truth, where pandas reads it twice, is read before pandas builds the counts' Series)
+        first, counts = CB.count_values(self._pd_col, drop, then=None if d is STR else lambda: CB.truth(sort))
         order = list(range(len(counts)))
-        if flags[0]:
+        if CB.truth(sort):
             if CB.is_list_like(ascending):
                 if len(ascending) != 1:
                     raise ValueError("Length of ascending (%d) must be 1 for Series" % len(ascending))
                 ascending = ascending[0]
             up = CB.truth(CB.validate_ascending(ascending))
             order.sort(key=lambda k: counts[k] if up else -counts[k])
-        index = Index(self._pd_col.take([first[k] for k in order]), name=self._pd_name)
+        index = Index(self._pd_col.take([first[k] for k in order]), name=index_name)
         n = np.array([counts[k] for k in order], dtype=np.int64)
         if CB.truth(normalize):
-            return Series._pd_new(Column("float64", n / n.sum() if len(n) else np.array([], dtype=np.float64)), index, "proportion")
-        return Series._pd_new(Column("int64", n), index, "count")
+            return Series._pd_new(Column("float64", n / n.sum() if len(n) else np.array([], dtype=np.float64)), index, name)
+        return Series._pd_new(Column("int64", n), index, name)
 
     def rank(self, axis=0, method="average", numeric_only=False, na_option="keep", ascending=True, pct=False):
         """The values' ranks, 1 to n, as float64 (pandas' rank_1d; see
@@ -1320,7 +1413,7 @@ class Series(object):
         if not isinstance(other, Series):
             raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
-        if not self._pd_index.equals(other._pd_index):
+        if not self._pd_index.equals(other._pd_index) and not _equivalent(self._pd_index.tolist(), other._pd_index.tolist()):
             # (pandas' inner join: self's labels in order, each with every position of it in other, in order;
             # labels compared by value, so 1.0 finds a RangeIndex's 1, as pandas' common dtype finds it)
             mine, theirs = self._pd_index.tolist(), other._pd_index
@@ -1329,8 +1422,17 @@ class Series(object):
                 # (pandas tells None, NaN and NaT apart in some joins and not in others)
                 raise _unsupported("%s aligning labels None, NaN and NaT of different kinds" % what)
             look = theirs._pd_positions if not isinstance(theirs, RangeIndex) else (lambda lab: Index._pd_positions(theirs, lab))
+            # (a missing label, one kind on each side (checked above): pandas joins two unique indexes through a hash
+            # table, where None, NaN and NaT are different keys (a str index's missing label is NaN), and others by
+            # factorizing, where every missing label is the same one)
+            gone = [v for v in theirs.tolist() if is_missing(v)][:1]
+            same = not (self._pd_index.is_unique and theirs.is_unique)
             pa, pb = [], []
             for i, lab in enumerate(mine):
+                if is_missing(lab) and gone:
+                    if not same and _missing_kinds([lab]) != _missing_kinds(gone):
+                        continue
+                    lab = gone[0]
                 try:
                     q = look(lab)
                 except KeyError:
@@ -1371,6 +1473,15 @@ class Series(object):
         if args or kwargs:
             raise _unsupported("Series.to_string arguments")
         return _pd_repr.series_repr(self)
+
+
+def _check_name(name, cls):
+    """pandas' maybe_extract_name and validate_all_hashable: a Series' name
+    is hashable."""
+    try:
+        hash(name)
+    except TypeError:
+        raise TypeError("%s.name must be a hashable type" % cls.__name__)
 
 
 class _ObjectDtypeType(object):
@@ -1416,19 +1527,25 @@ def _export(col, what, readonly=True):
     """to_numpy()/.values of one column: a read-only copy of a numeric
     column (r7 §C3's table). A str column without missing values gives a
     '<U' array of its strings, where pandas gives an object array
-    (Sagebrush's numpy has no object dtype yet); object
-    columns and str with missing values are rejected, and so is a datetime
-    column: pandas gives a numpy datetime64 array, which Sagebrush's numpy
-    doesn't have yet (never the microsecond ints in its place)."""
+    (Sagebrush's numpy has no object dtype yet); an object column gives an
+    object array of its values; str with missing values are rejected, and so
+    is a datetime column: pandas gives a numpy datetime64 array, which
+    Sagebrush's numpy doesn't have yet (never the microsecond ints in its
+    place)."""
     if col.dtype is DT:
         raise _unsupported("%s of a datetime64[us] column (Sagebrush's numpy has no datetime64 yet)" % what)
     if col.dtype is STR:
         if any(is_missing(v) for v in col._pd_values):
             raise _unsupported("%s of a str column with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
         return np.array(list(col._pd_values), dtype=str) if len(col) else np.array([], dtype="<U1")
-    if col.is_list:
-        raise _unsupported("%s of a%s %s column" % (what, "n" if col.dtype == "object" else "", col.dtype))
-    a = col._pd_values.copy()
+    if col.dtype == "object":
+        a = np.empty(len(col), dtype=object)
+        for i, v in enumerate(col._pd_values):
+            a[i] = v
+    elif col.is_list:
+        raise _unsupported("%s of a %s column" % (what, col.dtype))
+    else:
+        a = col._pd_values.copy()
     if readonly:
         a.flags.writeable = False
     return a
@@ -1466,6 +1583,13 @@ def _intp(v):
     if isinstance(v, (str, bool, int, float, np.integer, np.floating, np.bool_)):
         return int(v)
     raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '%s'" % type(v).__name__)
+
+
+def object_filled(col, na_value):
+    """An object column with its missing values replaced by na_value, still
+    object (a frame's to_numpy() without dtype: pandas' object block, filled;
+    NaN as na_value too)."""
+    return Column("object", [na_value if m else v for v, m in zip(col.tolist(), col.isna().tolist())])
 
 
 def with_na_value(col, na_value):
@@ -1798,33 +1922,162 @@ def _hold_value(value):
     return value
 
 
-def aligned(value, labels):
-    """The Series value on labels (an Index), as pandas' setting aligns one
-    (its reindex): a label it lacks is missing (an int64 or bool Series
-    becomes float64 or object, str, float and object keep their dtype); a
-    bool label matches only a bool; pandas' ValueError where its labels
-    repeat."""
+
+def _values_at(value, positions, labels):
+    # (value's values at positions (-1 a missing value) labelled by labels, missing in the dtype's way as pandas'
+    # reindex makes them: _pd_reindexed_column_at)
     from . import _pd_category as CT
-    src = value._pd_index
-    if src.equals(labels):
-        return value
-    if not src.is_unique:
-        raise ValueError("cannot reindex on an axis with duplicate labels")
     d = value._pd_col.dtype
     if isinstance(value._pd_col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or
                                                         d is STR or d is DT):
-        return value._pd_reindex(labels)
-    have = src.tolist()
-    positions = []
-    for lab in labels.tolist():
-        try:
-            p = src._pd_positions(lab)
-        except KeyError:
-            p = -1
-        if p >= 0 and isinstance(have[p], (bool, np.bool_)) != isinstance(lab, (bool, np.bool_)):
-            p = -1
-        positions.append(p)
+        return Series._pd_new(value._pd_column_at(positions), labels, value._pd_name)
     return Series._pd_new(value._pd_reindexed_column_at(positions), labels, value._pd_name)
+
+
+def aligned(value, labels):
+    """The Series value on labels (an Index), as pandas' setting with .loc
+    (df[col] =, and the constructors' index=) aligns one: its reindex.
+    The value as it is where its index equals labels (same_labels), else
+    each label found as get_indexer finds it, a label it lacks missing
+    (an int64 Series becomes float64, a bool one object; a datetime or
+    str one keeps its dtype); a ValueError where the value's labels
+    repeat."""
+    src = value._pd_index
+    look = labels
+    if same_labels(src, labels):
+        return value
+    if not unique_labels(src):
+        # (checked on the labels as given, before any date parsing: parsed labels equal to repeated dates would
+        # otherwise take the equal-index shortcut and set the repeated values silently)
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
+        # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none (' ' none), a
+        # missing one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned.  A
+        # date format Sagebrush doesn't parse ('2024-01', '2024/01/01') stays refused (DatetimeIndex's
+        # NotImplementedError), never looked up as a string)
+        if not any(_reads_nat_alone(v) for v in labels.tolist()):
+            try:
+                look = DatetimeIndex(labels.tolist())
+            except (TypeError, ValueError):
+                pass
+    positions = reindexer(src, look)
+    if positions is None:
+        return value if look is labels else _values_at(value, list(range(len(src))), labels)
+    return _values_at(value, positions, labels)
+
+
+def _reads_nat_alone(v):
+    # (a string Sagebrush reads as NaT that pandas doesn't parse as a time, ' ' or ' NaT ': pandas then parses none of
+    # the labels)
+    if not isinstance(v, str) or v in NAT_STRINGS:
+        return False
+    from ._pd_datetime import Timestamp
+    try:
+        return Timestamp(v) is NaT
+    except Exception:
+        return False
+
+
+def _by_position(positions, value, n):
+    # (pandas' errors where s[mask] = Series sets the values by position (_mask_aligned) and their number isn't the
+    # positions': numpy's where the value has the Series' length)
+    if len(value) != len(positions):
+        if len(value) == n:
+            raise ValueError("setting an array element with a sequence.")
+        raise ValueError("cannot set using a list-like indexer with a different length than the value")
+
+
+def _mask_aligned(value, labels, partial):
+    """The Series value on labels (the Series' whole index), as pandas'
+    s[mask] = value aligns it (a left join of labels with the value's
+    index, join_positions): the value as it is where labels equal its
+    index; None where the join repeats a label (pandas then sets the
+    values by position, as .iloc).  A float index of NaNs alone equals a
+    DatetimeIndex of NaTs, not the other way: there pandas sets a part of
+    the Series (of more than one value) only with numpy's ValueError.
+    Where one index is all tuples and the other not, pandas' MultiIndex
+    join (all_tuples)."""
+    if same_labels(labels, value._pd_index):
+        if partial and len(labels) > 1 and not same_labels(value._pd_index, labels):
+            raise ValueError("setting an array element with a sequence.")
+        return value
+    src = value._pd_index
+    if all_tuples(labels) != all_tuples(src):
+        # (pandas joins an index of tuples alone as a MultiIndex: against another index, its NotImplementedError where
+        # that one repeats a label; else on the Series' tuples nothing found, on the value's the values by position)
+        if not unique_labels(src if all_tuples(labels) else labels):
+            raise NotImplementedError("Index._join_level on non-unique index is not implemented")
+        return _values_at(value, [-1] * len(labels), labels) if all_tuples(labels) else None
+    rows = join_positions(labels, src)
+    if any(len(r) > 1 for r in rows):
+        return None
+    return _values_at(value, [r[0] if r else -1 for r in rows], labels)
+
+
+def _dict_series(keys, values):
+    """The Series Series(dict, index=) without dtype= reindexes on index
+    (#17987): the values, their dtype inferred from all of them, on
+    Index(keys) as pandas infers it (inferred_index: None and NaT keys
+    alone a DatetimeIndex of NaTs); None where it looks each label up as
+    a key: no keys; keys all Timestamps (_dated_labels: labels it doesn't
+    read as times are looked up as given, so none is found); keys whose
+    index or values Sagebrush doesn't hold together (a uint8 among ints,
+    an int beyond 2**53 among them: the values selected may still be
+    held)."""
+    from ._pd_datetime import Timestamp
+    if not keys or all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return None
+    try:
+        return Series._pd_new(column_from(values), inferred_index(keys))
+    except NotImplementedError:
+        return None
+
+
+def _identical_index(a, b):
+    # (pandas' a.identical(b) of two equal indexes (same_labels): of one type, dtype and name)
+    return type(a) is type(b) and a._pd_column().dtype == b._pd_column().dtype and a.name == b.name
+
+
+def _dated_labels(keys, labels):
+    """The labels Series(dict, index=labels) looks up as times, or None
+    where it looks them up as given.  Its dict keys all Timestamps make a
+    DatetimeIndex, and pandas' reindex then reads the labels as times:
+    Timestamps as they are, dates and datetimes as their Timestamps, None,
+    NaN, NaT and the strings '', 'NaT', 'nat', 'NAT', 'nan', 'NaN' and
+    'NAN' as NaT (never a key), and strings all or none:
+    one that isn't a time as written (one of spaces, ' NaT ', or one
+    Sagebrush can't read) leaves the labels as given, so none is found, as
+    do strings alongside NaT, Timestamps or dates."""
+    from ._pd_datetime import Timestamp
+    import datetime
+    if not keys or not labels or not all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return None
+    if any(isinstance(lab, str) for lab in labels) and \
+            any(lab is NaT or isinstance(lab, (Timestamp, datetime.date)) for lab in labels):
+        # (strings alongside NaT or times: pandas reads none of the strings, the labels are looked up as given)
+        return None
+    out = []
+    for lab in labels:
+        if lab is None or lab is NaT or (isinstance(lab, float) and lab != lab):
+            out.append(NaT)
+        elif isinstance(lab, Timestamp):
+            out.append(lab)
+        elif isinstance(lab, datetime.date):
+            out.append(Timestamp(lab))
+        elif isinstance(lab, str):
+            if lab in NAT_STRINGS:
+                out.append(NaT)
+                continue
+            try:
+                t = Timestamp(lab)
+            except (ValueError, TypeError, NotImplementedError):
+                return None
+            if t is NaT:
+                return None
+            out.append(t)
+        else:
+            return None
+    return out
 
 
 def _as_array(value):

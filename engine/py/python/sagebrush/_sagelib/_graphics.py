@@ -494,7 +494,7 @@ def _tex_svg(tex):
     def render(ts, style, nested=True):
         # (a group's contents: {...}, a style, a script, an accent.  There a
         # fraction cannot see its neighbours, so it is always grouped:
-        # 2{\\frac{1}{3}} is 2(1/3), {\\frac{a}{b}}^2 is (a/b)^2, astra's
+        # 2{\\frac{1}{3}} is 2(1/3), {\\frac{a}{b}}^2 is (a/b)^2, the correctness review's
         # CORR-578-1; a fraction's own parts are judged by _tex_simple)
         style = dict(style, nested=nested)
         sub = list(ts)
@@ -560,7 +560,7 @@ def _tex_svg(tex):
                     out.append(render(group(), style) + mark)
                 elif name == "frac":
                     # inline, as a/b, grouped wherever a slash alone would
-                    # read as another expression (astra's CORR-578-1:
+                    # read as another expression (the correctness review's CORR-578-1:
                     # \\frac{x+1}{y+1} was drawn x + 1/y + 1)
                     na, nb = group(), group()
                     a, b = render(na, style, False), render(nb, style, False)
@@ -572,7 +572,7 @@ def _tex_svg(tex):
                     # (and the whole fraction grouped when a factor or a
                     # script is next to it: 2\\frac{1}{3} is 2(1/3), not 21/3)
                     # (spacing skipped on both sides: 1/\\,\\frac{a}{b} is
-                    # 1/(a/b), astra's CORR-578-1)
+                    # 1/(a/b), the correctness review's CORR-578-1)
                     rest = [t for t in toks[pos[0]:] if not t.isspace() and t not in _TEX_SPACING]
                     import re
                     before = re.sub(r"<[^>]*>", "", "".join(out)).rstrip("\u200b\u2009\u2005\u2003\u00a0 ")
@@ -886,30 +886,47 @@ class Points(Primitive):
         if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
             # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
             raise o["later"][0](*o["later"][1:])
+        r = o.get("size", 3.5)
+        sz = o.get("sizes")
+        r0 = r if sz is None else sz[0] if len(sz) == 1 else 0.0
+        if o.get("finite_size") and not math.isfinite(r0):
+            # (scatter's, where it asks (finite_size): as matplotlib's drawing refuses its one marker size when it
+            # isn't finite or is negative (a NaN radius here))
+            raise ValueError("a marker size must be finite and not negative, not %r" % (r0,))
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
         face, edge = _marker_colors(o, to_color(o.get("color"), "#1f77b4"))
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
                         o.get("colors") or face, o.get("alpha"),
-                        o.get("sizes"), edge or (o["edgecolor"] if isinstance(o.get("edgecolor"), list)
-                                                 else to_color(o.get("edgecolor"))),
+                        o.get("sizes"), edge or _edge_css(o.get("edgecolor")),
                         o.get("marker_edge_width", o.get("linewidth")), _line_stroke(o, edge))
 
     def describe(self):
-        n = len(self.xs)
+        # (scatter's points left out (its count option) not counted, though they keep their places in the lists)
+        n = self.options.get("count", len(self.xs))
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
+def _edge_css(edge):
+    """a markers' edge color as drawn: one, or a list of one per point"""
+    return [to_color(e) for e in edge] if isinstance(edge, list) else to_color(edge)
+
+
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
-    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
-    ew = 0.8 if ew is None else abs(ew)
+    # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge one color, or a list of one per point;
+    # every list (colors, sizes, edges, widths) read at the point's own index, cycled, a point left out (no position)
+    # keeping its place, as matplotlib draws a collection's masked points)
+    widths = isinstance(ew, list)
+    ew = [abs(w) for w in ew] if widths else 0.8 if ew is None else abs(ew)
     out = []
     many = isinstance(color, list)
     if marker != "," and sizes is None and isinstance(r, (int, float)) and not math.isfinite(r):
         return ""  # (markers of a NaN or infinite size: not drawn, as matplotlib draws none)
-    # (an edge color per point, scatter's edgecolors as a list: each marker drawn on its own, cycling them)
+    # (an edge color per point, scatter's edgecolors as a list: each marker drawn on its own, cycling them; an empty
+    # list no edge)
     edges = edge if isinstance(edge, list) else None
-    plain = not many and edges is None and sizes is None and marker in (",", "o", ".", None, True, "circle", "s", "square")
+    plain = not many and edges is None and not widths and sizes is None and marker in (
+        ",", "o", ".", None, True, "circle", "s", "square")
     # (circles: their centers' text in one loop, _mapped_text, where it applies)
     sx, sy = _mapped_text(P, xs, ys) if plain and marker not in (",", "s", "square") else (None, None)
     pts = None if sx is not None else P.map_all(xs, ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(xs, ys)]
@@ -948,7 +965,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
                 if p is not None:
                     out.append('<rect x="' + f(p[0] - r) + '" y="' + f(p[1] - r) + tail)
         else:
-            tail = '" r="%s" fill="%s"%s/>' % (f(max(1.0, r * 0.45)) if marker == "." else f(r), c, st)
+            # (a '.' at least a unit across, but none at size 0, as matplotlib's)
+            tail = '" r="%s" fill="%s"%s/>' % (f(max(1.0, r * 0.45) if r > 0 else 0.0) if marker == "." else f(r), c, st)
             if sx is not None:
                 for a, b in zip(sx, sy):
                     if a is not None:
@@ -968,7 +986,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None,
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
             e = (edges[i % len(edges)] if edges else None) if edges is not None else edge
-            out.append(_marker(marker, p[0], p[1], rr, c, e, ew, line_stroke))
+            out.append(_marker(marker, p[0], p[1], rr, c, e, ew[i % len(ew)] if widths else ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -1105,7 +1123,7 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
     X, Y, R = _fmt(x), _fmt(y), _fmt(r)
     if m in ("o", ".", None, True, "circle"):
         if m == ".":
-            R = _fmt(max(1.0, r * 0.45))
+            R = _fmt(max(1.0, r * 0.45) if r > 0 else 0.0)
         return '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (X, Y, R, c, st)
     if m in ("s", "square"):
         return '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
@@ -2960,6 +2978,8 @@ class Panel:
             return True
         if a is None:
             return self._axes_room("x", guess) or self._axes_room("y", guess)
+        if o.get(a + "label"):
+            return True  # (a frameless axis's label takes its room, ticks in view or not, as matplotlib's, #17038)
         lo, hi = sorted(guess[0:2] if a == "x" else guess[2:4])
         # (ticks with neither a mark nor a label drawn (tick_params bottom=False, labelbottom=False) take none)
         shown = lambda k: o.get(a + k + "_marks") is not False or o.get(a + k + "_labels") is not False

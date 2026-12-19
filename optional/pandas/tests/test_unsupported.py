@@ -5,6 +5,7 @@
 import builtins
 import io
 import math
+from decimal import Decimal
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -51,6 +52,10 @@ case("dt.format-year-0", lambda: pd.to_datetime("0000-01-01", format="%Y-%m-%d")
 case("c3.series-str-to_numpy-object", lambda: ss.to_numpy(dtype=object))
 case("c3.series-object-to_numpy", lambda: so.to_numpy())
 case("c3.series-object-values", lambda: so.values)
+# (a Decimal or complex NaN in an object column is missing in pandas, not in the subset's isna: a frame export with
+# na_value would keep it, so it is refused, as before)
+case("c3.frame-object-decimal-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([Decimal("NaN")], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
+case("c3.frame-object-complex-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([complex(float("nan"), 1)], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
 case("c3.frame-str-to_numpy", lambda: dfs.to_numpy())
 case("c3.frame-str-values", lambda: dfs.values)
 case("c3.frame-numeric-to_numpy-object", lambda: df.to_numpy(dtype=object))
@@ -112,6 +117,17 @@ for name in ["str", "rolling", "cumsum", "mode", "map", "nlargest", "plot", "nun
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
 case("name.DataFrame.unknown-is-AttributeError", lambda: df.no_such_name)
+# (a column named as a pandas method outside the subset: the method's refusal, not the column)
+for name in ["where", "mask"]:
+    case("name.DataFrame.column-" + name, lambda name=name: getattr(pd.DataFrame({name: [-3]}), name))
+
+# clip's refusals: inplace, columns other than numbers, a bool bound (a 2-D one too), a frame bound of other labels
+case("clip.inplace", lambda: pd.Series([0, 5]).clip(1, inplace=True))
+case("clip.bool-column", lambda: pd.Series([True, False]).clip(1))
+case("clip.str-column", lambda: pd.DataFrame({"s": ["a"]}).clip("b"))
+case("clip.bool-bound", lambda: pd.Series([0, 5]).clip(True))
+case("clip.frame-other-labels", lambda: pd.DataFrame({"x": [0]}).clip(pd.DataFrame({"y": [1]})))
+case("clip.bool-2d-bound", lambda: pd.DataFrame({"a": [0]}).clip(np.array([[True]])))
 
 # Sorting and reshaping's refusals: forms of those methods outside the subset, and the dtypes they don't take yet
 su = pd.Series([1, 2]).astype("uint8")
@@ -196,13 +212,11 @@ case("arith.with-frame", lambda: s + df)
 case("arith.datetime", lambda: sdt - sdt)
 case("arith.level", lambda: s.add(s, level=0))
 case("arith.matmul", lambda: s @ s)
-case("arith.object-add", lambda: pd.Series([1, None], dtype=object) + 1)
-case("arith.object-radd", lambda: 1 + pd.Series([1, None], dtype=object))
-case("arith.object-str", lambda: pd.Series(["a", "b"], dtype=object) + "x")
-case("arith.object-nan", lambda: pd.Series([1, np.nan], dtype=object) + 1)
-case("arith.with-object-series", lambda: s + pd.Series([1, None], dtype=object))
+case("arith.object-numpy-zero-divisor", lambda: pd.Series([np.int8(2), np.uint8(3)]) // 0)
 case("arith.object-neg", lambda: -pd.Series([1, None], dtype=object))
-# (more than 16 repeated str labels out of order against an empty index: numpy's introsort orders their rows)
+# (more than 16 repeated str labels out of order against an empty index: numpy's introsort orders their rows;
+# not refused where only the join's labels count: a frame of those rows takes pandas' ValueError, a zero-column
+# frame the sorted labels)
 sl = pd.Series(np.arange(18.0), index=pd.Index(list("bdxdbcdbdddccxxdac"), dtype="str"))
 se = pd.Series([], dtype=float, index=pd.Index([], dtype="str"))
 case("arith.empty-repeated-unsorted", lambda: pd.Series([], dtype="float64") + pd.Series([1, 2, 3], index=[1, 0, 1]))
@@ -264,7 +278,13 @@ case("frame-arith.repeated-columns", lambda: pd.DataFrame([[1, 2]], columns=["a"
 case("frame-arith.level", lambda: df.add(1, level=0))
 case("frame-arith.3d", lambda: df + np.ones((2, 1, 1)))
 case("frame-arith.matmul", lambda: df @ df)
-case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, "x"])
+case("frame-arith.object-block-rpow-one", lambda: pd.DataFrame({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(1))
+case("frame-arith.object-block-pow-zero", lambda: pd.DataFrame({"a": [None, 2], "b": [np.nan, 3]}, dtype=object) ** 0)
+case("frame-arith.object-block-add", lambda: pd.DataFrame({"a": [None, 2], "b": [None, 3]}, dtype=object) + 1)
+case("frame-arith.object-block-frame", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object) + pd.DataFrame({"a": [1], "b": [1]}))
+case("frame-arith.object-block-row", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object) + pd.Series([1, 1], index=["a", "b"]))
+case("frame-arith.object-block-column", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object).add(pd.Series([1]), axis=0))
+case("frame-arith.object-block-object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + pd.Series([1, None], index=["a", "b"], dtype=object))
 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
@@ -272,11 +292,10 @@ case("param.Series.sum-axis", lambda: s.sum(axis=1))
 case("param.DataFrame.sum-axis1-str", lambda: dfs.sum(axis=1))
 case("param.DataFrame.sum-axis1-unsigned", lambda: pd.DataFrame({"a": np.array([255], dtype="uint8"), "b": np.array([2], dtype="uint8")}).sum(axis=1))
 case("param.DataFrame.mean-axis1-str", lambda: dfs.mean(axis=1))
-# (axis=None, over both axes: datetime and category columns, missing values among mixed dtypes, and the mean of
-# object values that are neither numbers nor str)
+# (axis=None, over both axes: datetime and category columns, and the mean of object values that are neither
+# numbers nor str)
 case("param.DataFrame.sum-axis-none-datetime", lambda: pd.DataFrame({"a": [1, 2], "d": sdt}).sum(axis=None))
 case("param.DataFrame.min-axis-none-category", lambda: pd.DataFrame({"c": pd.Categorical(["a", "b"])}).min(axis=None))
-case("param.DataFrame.sum-axis-none-mixed-missing", lambda: pd.DataFrame({"a": [1, 2], "s": ["x", None]}).sum(axis=None))
 case("param.DataFrame.mean-axis-none-object", lambda: pd.DataFrame({"a": [1, 2], "o": pd.Series([__import__("decimal").Decimal(1), __import__("decimal").Decimal(2)], dtype=object)}).mean(axis=None))
 # (a row across a categorical holding missing values whose common dtype is an integer or bool: pandas casts them to it)
 case("param.DataFrame.T-category-missing-int", lambda: pd.DataFrame({"c": pd.Categorical([1, None]), "n": [1, 2]}).T)
@@ -293,11 +312,12 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
-# past the labels, pandas' results depend on its internals)
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols by position, a label as index_col or
+# a position past the labels, pandas' results depend on its internals)
 case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
 case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
-case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
+case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=[1]))
+case("csv.implicit-index-usecols-empty", lambda: rc("a,b\n1,2,3\n", usecols=[]))
 case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, dtype={"a": "object"}))
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
@@ -743,3 +763,33 @@ for _fname, _first in _UP:
         _run, _after = _derived(_upcast(_first), _write)
         case("setting.upcast-%s.%s" % (_fname, _nname), _run)
         case("setting.upcast-%s.%s.state" % (_fname, _nname), _after)
+# A Series on a DatetimeIndex aligned on string labels in a date format Sagebrush doesn't parse ('2024-01',
+# '2024/01/01'): pandas parses them and finds the dates; Sagebrush refuses, never looks them up as strings (which
+# would set NaN silently, #18463 Codex round 2), and .loc[:] = keeps the target's values (the .state rows)
+_ALIGN_DT = lambda: pd.Series([10, 20], index=pd.DatetimeIndex(["2024-01-01", "2024-02-01"]))
+for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/01", "2024/02/01"])]:
+    def _aloc(_alabels=_alabels, _keep=None):
+        d = pd.Series([1., 2.], index=_alabels)
+        try:
+            d.loc[:] = _ALIGN_DT()
+        finally:
+            if _keep is not None:
+                _keep.append(d.tolist())
+        return d.tolist()
+
+    def _astate(_aloc=_aloc):
+        kept = []
+        try:
+            _aloc(_keep=kept)
+        except NotImplementedError:
+            pass
+        return kept
+
+    def _adf(_alabels=_alabels):
+        df = pd.DataFrame({"a": [1., 2.]}, index=_alabels)
+        df["b"] = _ALIGN_DT()
+        return df["b"].tolist()
+    case("align.dates-format-%s.loc" % _aname, _aloc)
+    case("align.dates-format-%s.loc.state" % _aname, _astate)
+    case("align.dates-format-%s.ctor" % _aname, lambda _alabels=_alabels: pd.Series(_ALIGN_DT(), index=_alabels).tolist())
+    case("align.dates-format-%s.column" % _aname, _adf)

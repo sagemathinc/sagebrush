@@ -530,7 +530,7 @@ def test_live_fetch_with_no_node_on_path():
     assert first["method"] == "agent.ready" and first["params"]["agent"]["version"] == REAL["AGENT"]["version"], p.stdout[:300]
 
 
-# ---- provider endpoints (sec2's secret-destination audit, Dec 11 2026): refused at the runner's start, stripped from
+# ---- provider endpoints (the security review's secret-destination audit, Dec 11 2026): refused at the runner's start, stripped from
 # the agent's child, both unless --allow-agent-endpoint
 
 def test_endpoint_refusals():

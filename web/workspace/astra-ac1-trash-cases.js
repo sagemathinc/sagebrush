@@ -1,5 +1,5 @@
-// astra's probes on sync-ops ac1c27eb (CORR-AC1-1/2; the pending Trash destination control), verbatim from
-// /scratch/sagebrush-reviews/evidence/sync-ops-ac1-astra/astra-ac1-trash-cases.js
+// the correctness review's probes on sync-ops ac1c27eb (CORR-AC1-1/2; the pending Trash destination control), verbatim from
+// a review evidence folder
 import * as W from './ws.js';
 const enc=s=>new TextEncoder().encode(s),dec=b=>new TextDecoder().decode(b),H=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
 export async function run(){localStorage.clear();const w=await W.Workspace.open({name:'astra-ac1-recovery',mainName:'astra-ac1-recovery-main'}),b=enc('recover me'),sha=await H(b),dest='/Recovered/cut.bin';
