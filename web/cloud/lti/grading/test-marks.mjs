@@ -163,7 +163,7 @@ const A = (points_c, state = "active") => ({ points_c, state });
     const charge = commentCharge(worst, key);
     check(`comment: the worst accepted comment at ${chars} chars equals maxCommentCharge`, charge === maxCommentCharge(chars), `${charge} vs ${maxCommentCharge(chars)}`);
     check(`comment: maxCommentCharge(${chars}) = 1,024 + 2 × (3c + 600 + 6,169 + 160)`, maxCommentCharge(chars) === 1024 + 2 * (3 * chars + 600 + 6169 + 160));
-    // astra's escaped cases are accepted now, and stay within the bound
+    // the correctness review's escaped cases are accepted now, and stay within the bound
     for (const fill of ['"', "\\"]) {
       const e = validateComment({ text: "\u{4E2D}".repeat(chars), reason: "\u{4E2D}".repeat(200), anchors: Array(8).fill(fill.repeat(max)) }, chars);
       check(`comment: 8 anchors of ${max} ${JSON.stringify(fill)} at ${chars} chars are within the bound`, commentCharge(e, key) <= maxCommentCharge(chars));
