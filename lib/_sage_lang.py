@@ -863,6 +863,19 @@ class RealNumber(float):
         from _sage_poly import _norm
         return _norm(Fraction(float(self)))
 
+    def simplest_rational(self):
+        """Return the simplest rational that rounds to this real number.
+
+        EXAMPLES::
+
+            sage: RR(0).simplest_rational().parent()
+            Rational Field
+            sage: RR(1/3).simplest_rational(), RR(0.1).simplest_rational()
+            (1/3, 1/10)
+        """
+        from _sage_real import _simplest_real
+        return _simplest_real(self)
+
     def prec(self):
         """53.
 
@@ -1576,7 +1589,8 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-class _RealField:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
     EXAMPLES::
@@ -1628,6 +1642,11 @@ class _RealField:
         try:
             f = float(x)
         except OverflowError:
+            f = None
+        if f is not None and getattr(getattr(x, "_R", None), "_rnd", "RNDN") != "RNDN":
+            # (float() of a number of a field with directed rounding rounds in that
+            # mode, as Sage's mpfr_get_d; RR rounds to nearest: RR of 0.1 rounded down
+            # at 100 bits is 0.1, not the double below it, and 1e400 stays 1e400)
             f = None
         if f is not None:
             # (strictly above 2^-1022: (2^53 - 1)/2^1075 is an RR number

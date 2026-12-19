@@ -3039,12 +3039,13 @@ test("Divisors of a factorization changed by := is admitted by its divisors' siz
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(out, /The divisors of this factorization needs about .* but Sagebrush allows/, out);
   assert.ok(out.includes(" 42 ") && out.trim().endsWith("9"), out);
-  // (powers of 1 add no size: 30001 divisors; 2^26200's divisors past the heap's room: refused in words, never a
-  // heap abort)
-  const u = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "F := Factorization(2); F[1] := <1, 30000>; print #Divisors(F);\nprint 42;\nF[1] := <2, 26200>; print #Divisors(F);\nprint 43;\n", encoding: "utf8", timeout: WALL(120000) });
+  // (powers of 1 add no size: 20001 divisors, under the collection allowance at its smallest (20480, when the load
+  // heap reaches the budget's ceiling), so the row doesn't depend on how much the load took; 2^26200's divisors past
+  // the heap's room: refused in words, never a heap abort)
+  const u = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "F := Factorization(2); F[1] := <1, 20000>; print #Divisors(F);\nprint 42;\nF[1] := <2, 26200>; print #Divisors(F);\nprint 43;\n", encoding: "utf8", timeout: WALL(120000) });
   const uo = u.stdout.replace(/\s+/g, " ");
   assert.equal(u.status, 0, u.stderr + u.stdout);
-  assert.ok(uo.startsWith("30001 42 ") && uo.trim().endsWith("43"), uo);
+  assert.ok(uo.startsWith("20001 42 ") && uo.trim().endsWith("43"), uo);
 });
 
 test("a map applied to a structure (its image, h(G)) is refused in words, not Bad argument types from 'in' (Magma Handbook worked examples)", () => {
@@ -3193,6 +3194,19 @@ test("every row file under test/magma/ is loaded, and every Magma test name is u
   const lines = r.stdout.split("\n").filter((l: string) => /^[\u2714\u2716\u25b6]/.test(l));
   assert.ok(lines.some((l: string) => /magma\.test\.js \(/.test(l)), `the skip-everything run didn't load the file:\n${r.stdout}${r.stderr}`);
   assert.deepEqual(lines.filter((l: string) => !/magma\.test\.js \(/.test(l)), [], "a test not selected by any shard runs here");
+});
+
+test("MaximalOrder of a polynomial and ClassNumber of an integer, which Magma has, are refused in words; other number-field intrinsics of them are Magma's Bad argument types", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"],
+    { input: "P<x> := PolynomialRing(Integers());\nMaximalOrder(x^2 + 5);\nClassNumber(5);\nSignature(x^2 + 5);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout;
+  assert.match(out, /Runtime error in 'MaximalOrder': MaximalOrder of a polynomial is not supported\s+yet/);
+  assert.match(out, /Runtime error in 'ClassNumber': ClassNumber of an integer is not supported\s+yet/);
+  assert.match(out, /Runtime error in 'Signature': Bad argument types\nArgument types given: RngUPolElt\[RngInt\]/);
+  assert.match(out, /AFTER\n$/);
 });
 
 test("ext< F | ... : Param > is parsed, its parameter refused in words (Magma Handbook worked examples)", () => {

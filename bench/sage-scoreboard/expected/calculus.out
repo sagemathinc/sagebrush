@@ -43,7 +43,7 @@ series-method	1 + 1*x + 1*x^2 + 1*x^3 + 1*x^4 + Order(x^5)
 series-laurent	1*x^(-1) + 1/6*x + 7/360*x^3 + Order(x^4)
 series-truncate	1/6*x^3 + 1/2*x^2 + x + 1
 sum-finite	5050
-sum-closed-form	1/4*(n + 1)^2*n^2
+sum-closed-form	1/4*(m + 1)^2*m^2
 sum-basel	1/6*pi^2
 sum-divergent	!ValueError
 desolve-first-order	_C*e^x

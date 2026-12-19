@@ -24,6 +24,51 @@ One owner per area: rows and fixes in an area go through its owner. Modular
 forms (`_sage_modsym.py`, `_sage_hmf.py`) belong to the number theory owner;
 number fields stay with the coercion/structure lead.
 
+## The frame: Sage for agents
+
+William (Dec 16 2026): this is "sage for agents", where sagemath is "sage for
+people", and "the constraints are different so we can deviate". So:
+
+- **Keep Sage's surface.** Names, signatures and idioms stay Sage's, because
+  agents learned them from Sage.
+- **Change the semantics where Sage is wrong, ambiguous or silent.** Refuse
+  rather than guess, `Unknown` rather than `False`, complete solutions, proven
+  results by default.
+- **Document every deviation here**, with Sage's behaviour beside ours (below).
+  A deviation's rows don't record Sage's output as expected. Its behaviour is
+  pinned in a Sagebrush test instead.
+- **New affordances** for agents: structured results (value, parent,
+  assumptions, proof status, certificate), actionable error messages,
+  deterministic output, and interruptible heavy calls.
+
+Semantics and API questions in Sage mode are ours to decide (William, Dec 16):
+bring them to the coordinator for a ruling. When a choice is contested,
+agent-usability evidence decides, through an **agent trial**: two or three
+fresh agents do a small task under each candidate design, and the design they
+use correctly on the first try, without reading our docs, wins. Each trial is
+recorded under its ruling below.
+
+## Deviations from Sage 10.10
+
+| input | Sage 10.10 | Sagebrush | why | pinned in |
+|---|---|---|---|---|
+| `GF(5)['x'].fraction_field().has_coerce_map_from(QQ)` | `True` | `False` | QQ has no ring map into characteristic 5 | `lib/_parents.py` doctest (#17373) |
+| `Zmod(5).coerce(GF(5)(2))` | `TypeError` | `2` | GF(5) and Zmod(5) are one parent in Sagebrush (before M5); the value is right | M5 decides |
+| coercion between parents not yet on the model that no sound rule decides | an answer | `NotImplementedError` | refuse rather than guess, until the family's migration (M2 to M9) | `lib/_parents.py` (#17373) |
+| `GF(5)(3)^GF(5)(3)` (sage-issues 38403); `GF(7)(2)^GF(5)(2)` (sage-issues 15709, Sage: 4) | `2` | `TypeError` (use an integer exponent: `a^ZZ(e)` or `a^e.lift()`) | when the base is in Z/nZ or a finite field, an exponent from Z/nZ or a finite field has no integer value: powers repeat with the multiplicative order, not with n (in GF(5), 2^3 = 3 but 2^8 = 1) | `lib/_sage_ff.py` doctest, `sage-tests/test_pcimc_quickwins3` S10 |
+| `2^GF(5)(3)`, `prod(c^x for c, x in zip(cs, v))` with v over GF(2) | `8` | `8` (as Sage) | an integer, rational or real base keeps Sage's lift to the canonical representative: the result lives outside Z/nZ and the idiom (products over a GF(2) kernel vector) has only this reading | `sage-tests/test_pcimc_quickwins3` S01-S09, S11, S26-S29 |
+| `primes(start=25)` (sage-issues 31544) | `2, 3, 5, 7, 11, ...` (start read as a stop) | `29, 31, 37, 41, 43, ...` | a keyword `start` is a start; with no `stop` the iterator runs on. `primes(n)`, `primes(a, b)` and `primes(stop=n)` are unchanged | `lib/sage_all.py` doctest |
+| `EllipticCurve(GF(5), [1, 1]).abelian_group().gens()` | `((3 : 1 : 1),)` | a generator of the same order, here `((0 : 4 : 1),)` | the group, its invariants, the generators' orders and the element arithmetic are Sage's; which points serve as generators (and so the coordinates `list(g)` of a given point) come from a search we cannot match without Sage's internal choice; any valid generators are returned | `sage-tests/test_ec_fix1` (orders, parent, coordinates of multiples, matrix rank) |
+| `format(3/7, '.3f')` | `TypeError` | `'0.429'` | agents expect Python's `format` to work on a rational; the exact value is formatted, as Python's `Fraction` does | `lib/sage_all.py` `Rational` doctest |
+| `QQ(GF(5)(4))`, `QQ(Zmod(6)(5))` | `4`, `5` | `TypeError` (use `.lift()`) | an element of Z/nZ or a finite field has no rational value: `GF(5)(4)` is also -1 and 9; `lift()` names the representative | `lib/_sage_poly.py` `RationalField` doctest |
+| `list(f)` for a p-adic power series with trailing zero coefficients, e.g. `PowerSeriesRing(Zp(3, 5), 't')([1, 0, 0])` | `[1 + O(3^5), 0, 0]` | `[1 + O(3^5)]` | Sage's list depends on how the series was built (two equal series can list differently); Sagebrush lists up to the last nonzero coefficient, as for every other power series | `lib/_sage_series.py` `Series.__iter__` doctest (#17554) |
+| `((1 + x^2)/x^2).subs({x^2: 42})` (sage-issues 21071); `((1 + x^2)/x^2).subs({x^2: (y + 1)^2000})` | `43/x^2`; `((y + 1)^2000 + 1)/x^2` | `43/42`; `((y + 1)^2000 + 1)/(y + 1)^2000` | substituting `x^2` also replaces its reciprocal `x^(-2)` where it occurs, when the value is proved nonzero by its structure (a bounded proof; undecided leaves Sage's result) | `lib/_sage_expr.py` `Expression.subs` doctest |
+| `assume(x < 1); bool(x < oo)`, `bool(2*x + 1 > -oo)`, `bool(sin(x) < oo)` (sage-issues 29938) | `False` | `True` | an expression proved real and finite lies strictly between `-oo` and `+oo`. Only where both are proved: `1/x`, `oo*x`, `log(x)` and non-real values stay `False` | `lib/_sage_expr.py` `assume` doctest (#17465) |
+
+## Rulings and agent trials
+
+None yet.
+
 ## Coercion plan
 
 Most structural failures share one cause: only ZZ and QQ are on the
@@ -54,6 +99,9 @@ parents are older classes with their own partial parent API. The plan:
 A family owner finishes their open small cluster PRs before starting the
 family's migration PR, so the two don't conflict.
 
+Rows whose topic starts with `m3-`, `m4-`, ... are acceptance rows for that
+migration: its PR must make them pass.
+
 ## Rows
 
 A row is a block in `rows/<area>.sage`:
@@ -67,9 +115,13 @@ A row is a block in `rows/<area>.sage`:
 - The output is the final expression's `repr()`, which is what the notebook
   and the REPL show. An exception gives
   `!<exception type name>`; messages aren't compared.
-- Each row runs in its own function, so rows don't share names.
+- Each row runs in its own function, so rows don't share local names. But
+  `var()` injects globals: a row must declare every variable it uses, and
+  must not rebind Sage's own names (`n`, `e`, `i`, ...). A row must give the
+  same output alone as in its file, because a crashed area reruns rows one
+  at a time.
 - `<topic>` groups rows into failure clusters. Row ids are unique within the
-  area.
+  area, and scoring refuses an area whose rows and recorded ids differ.
 - Rows must be deterministic: no random values, addresses or timings. Each
   should take well under 2 s in Sage.
 - Clean room: the rows are our own inputs. Sage is a black box: we run it and
@@ -103,4 +155,4 @@ python3 bench/sage-scoreboard/run.py --jobs 8          # score all, write result
 | error X | Sagebrush raised X where Sage printed a value |
 | error X for Y | both raised, but Sagebrush raised X where Sage raised Y |
 | no error | Sage raised, Sagebrush printed a value |
-| timeout, crash | no output for the row, even when run alone |
+| timeout, crash, no output | no output for the row, even when run alone (the process timed out, failed, or exited normally) |

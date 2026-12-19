@@ -42,7 +42,7 @@ M
 #@ construct mat-immutable-hash
 M = matrix(ZZ, 2, [1, 2, 3, 4])
 M.set_immutable()
-M.is_immutable()
+(M.is_immutable(), {M: 1}[M])
 
 #@ construct mat-block
 A = matrix(QQ, 2, [1, 2, 3, 4])
@@ -299,3 +299,150 @@ matrix(ZZ, 3, [2, 0, 0, 0, 4, 0, 0, 0, 6]).elementary_divisors()
 
 #@ decomposition mat-hermite-form
 matrix(ZZ, 2, 3, [3, 6, 9, 2, 5, 7]).hermite_form()
+
+#@ gf-matrix mat-gf-det-inverse
+A = matrix(GF(7), 3, [1, 2, 3, 4, 5, 6, 0, 1, 1])
+(A.det(), A.inverse())
+
+#@ gf-matrix mat-gf-solve
+A = matrix(GF(5), 3, [1, 1, 1, 1, 2, 3, 1, 4, 4])
+A.solve_right(vector(GF(5), [1, 0, 2]))
+
+#@ gf-matrix mat-gf-rank-echelon
+A = matrix(GF(2), 3, 4, [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1])
+(A.rank(), A.echelon_form())
+
+#@ gf-matrix mat-gf-charpoly-factor
+matrix(GF(5), 3, [0, 1, 0, 0, 0, 1, 1, 1, 0]).charpoly().factor()
+
+#@ gf-matrix mat-gf-power
+matrix(GF(3), 2, [1, 1, 0, 1])^10
+
+#@ gf-matrix mat-gf-kernel
+matrix(GF(3), 2, 3, [1, 2, 0, 0, 1, 1]).right_kernel()
+
+#@ arithmetic mat-hadamard-elementwise
+A = matrix(ZZ, 2, [1, 2, 3, 4])
+A.elementwise_product(A)
+
+#@ arithmetic mat-commutator
+A = matrix(QQ, 2, [1, 2, 3, 4])
+B = matrix(QQ, 2, [0, 1, 1, 0])
+A*B - B*A
+
+#@ arithmetic mat-scalar-add
+matrix(QQ, 2, [1, 2, 3, 4]) + 5
+
+#@ arithmetic mat-negation
+-matrix(ZZ, 2, [1, -2, 3, 0])
+
+#@ arithmetic mat-kronecker
+matrix(ZZ, 2, [1, 2, 3, 4]).tensor_product(matrix(ZZ, 2, [0, 1, 1, 0]))
+
+#@ arithmetic mat-augment-stack
+A = matrix(QQ, 2, [1, 2, 3, 4])
+(A.augment(vector(QQ, [5, 6])), A.stack(vector(QQ, [7, 8])))
+
+#@ arithmetic mat-columns-rows
+A = matrix(ZZ, 2, 3, range(6))
+(A.rows(), A.columns())
+
+#@ arithmetic mat-apply-map
+matrix(ZZ, 2, [1, 2, 3, 4]).apply_map(lambda t: t^2)
+
+#@ arithmetic vec-arith
+u = vector(QQ, [1, 2, 3])
+(2*u, u + u, u - vector(QQ, [1, 1, 1]), u * u)
+
+#@ arithmetic vec-pairwise-product
+vector(ZZ, [1, 2, 3]).pairwise_product(vector(ZZ, [4, 5, 6]))
+
+#@ det mat-det-zz-4x4
+matrix(ZZ, 4, [2, 1, 0, 0, 1, 2, 1, 0, 0, 1, 2, 1, 0, 0, 1, 2]).det()
+
+#@ det mat-det-identity-large
+identity_matrix(QQ, 12).det()
+
+#@ det mat-adjugate
+matrix(QQ, 2, [1, 2, 3, 4]).adjugate()
+
+#@ det mat-minors
+matrix(ZZ, 3, [1, 2, 3, 4, 5, 6, 7, 8, 10]).minors(2)
+
+#@ rank mat-rank-rectangular
+matrix(QQ, 2, 4, [1, 2, 3, 4, 2, 4, 6, 8]).rank()
+
+#@ rank mat-nullity-left
+matrix(QQ, 3, 2, [1, 2, 2, 4, 3, 6]).left_nullity()
+
+#@ echelon mat-echelon-rational-entries
+matrix(QQ, 2, [1/2, 1/3, 1/4, 1/5]).echelon_form()
+
+#@ echelon mat-rref-zero-rows
+matrix(QQ, 3, [0, 0, 0, 1, 2, 3, 2, 4, 6]).rref()
+
+#@ inverse mat-inverse-3x3-qq
+matrix(QQ, 3, [2, 0, 1, 1, 1, 0, 0, 3, 1]).inverse()
+
+#@ inverse mat-inverse-check
+A = matrix(QQ, 3, [2, 0, 1, 1, 1, 0, 0, 3, 1])
+A * ~A == 1
+
+#@ solve mat-solve-many-rhs
+A = matrix(QQ, 2, [1, 1, 1, -1])
+A.solve_right(matrix(QQ, 2, 3, [2, 3, 4, 0, 1, 2]))
+
+#@ solve mat-solve-zz-integral
+matrix(ZZ, 2, [1, 1, 0, 1]).solve_right(vector(ZZ, [3, 1]))
+
+#@ kernel mat-kernel-basis-matrix
+matrix(QQ, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]).right_kernel().basis_matrix()
+
+#@ kernel mat-kernel-dimension
+matrix(QQ, 2, 5, range(10)).right_kernel().dimension()
+
+#@ kernel mat-image-dimension
+matrix(QQ, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]).image().dimension()
+
+#@ charpoly mat-charpoly-companion
+companion_matrix([1, 0, 2, 1], format='right')
+
+#@ charpoly mat-trace-power
+(matrix(QQ, 2, [1, 1, 1, 0])^5).trace()
+
+#@ eigen mat-eigenvalues-symmetric
+matrix(QQ, 2, [2, 1, 1, 2]).eigenvalues()
+
+#@ eigen mat-eigenvectors-left
+matrix(QQ, 2, [2, 0, 1, 3]).eigenvectors_left()
+
+#@ eigen mat-eigenvalues-rdf-symmetric
+sorted(matrix(RDF, 2, [2, 1, 1, 2]).eigenvalues())
+
+#@ eigen mat-diagonalization
+D, P = matrix(QQ, 2, [2, 1, 1, 2]).diagonalization()
+(D, P)
+
+#@ properties mat-is-diagonal-triangular
+A = matrix(QQ, 2, [1, 0, 0, 2])
+(A.is_diagonal(), matrix(QQ, 2, [1, 2, 0, 3]).is_triangular())
+
+#@ properties mat-is-one-is-scalar
+(identity_matrix(QQ, 3).is_one(), (2*identity_matrix(QQ, 2)).is_scalar(2))
+
+#@ properties mat-is-skew-symmetric
+matrix(QQ, 2, [0, 1, -1, 0]).is_skew_symmetric()
+
+#@ decomposition mat-cholesky-qq
+matrix(QQ, 2, [4, 2, 2, 3]).cholesky()
+
+#@ decomposition mat-qr-rdf
+Q, R = matrix(RDF, 2, [3, 0, 4, 5]).QR()
+(Q.nrows(), R.ncols())
+
+#@ norms mat-norm-frobenius
+matrix(QQ, 2, [3, 0, 0, 4]).norm('frob')
+
+#@ norms vec-norms
+v = vector(QQ, [3, -4])
+(v.norm(), v.norm(1), v.norm(Infinity))

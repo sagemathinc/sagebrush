@@ -197,7 +197,7 @@ try {
     ok(await t.until(`true`, 100) && (await (async () => { for (let i = 0; i < 150; i++) { if (SCI.every((f) => s.bytes.get(f) === size(f))) return true; await sleep(100); } return false; })()), "a numpy notebook: sci's two files fetched in full at idle: " + JSON.stringify(await t.ev("sagebrush.preload")));
     await sleep(1000);
     ok(JSON.stringify([...new Set(s.asked)].sort()) === JSON.stringify([...SCI].sort()) && SCI.every((f) => count(s.asked, f) === 1), "...exactly those two, each once: " + JSON.stringify(s.asked));
-    ok((await t.ev("window.__warms.length")) === 0 && !/\[\d+\]/.test(await t.ev("sagebrush.notebook.cells()[0].n.textContent")), "...and nothing ran: no warm-up message, the cell never executed");
+    ok((await t.ev("window.__warms.length")) === 0 && await t.ev("sagebrush.notebook.cells()[0].ms == null"), "...and nothing ran: no warm-up message, the cell never executed");
     const out = await t.run(0);
     ok(out.includes("[0 1 2]"), "its Run: " + JSON.stringify(out));
     ok(SCI.every((f) => count(s.asked, f) === 1 && s.bytes.get(f) === size(f)), "...fetched neither file again (each asked once, its bytes once): " + JSON.stringify(s.asked));

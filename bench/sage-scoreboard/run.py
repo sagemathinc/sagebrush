@@ -68,7 +68,7 @@ def _sb_emit(i, f):
         s = repr(f())
     except Exception as e:
         s = "!" + type(e).__name__
-    _sb_sys.stdout.write("@@" + i + "\\t" + s.replace("\\\\", "\\\\\\\\").replace("\\n", "\\\\n") + "\\n")
+    _sb_sys.stdout.write("\\n@@" + i + "\\t" + s.replace("\\\\", "\\\\\\\\").replace("\\n", "\\\\n") + "\\n")
     _sb_sys.stdout.flush()
 '''
 
@@ -90,7 +90,8 @@ def run_program(cmd, rows, timeout):
             f.write(program(rows))
         try:
             p = subprocess.run(cmd + [path], cwd=d, capture_output=True, timeout=timeout)
-            out, status = p.stdout.decode(errors="replace"), "crash"
+            out = p.stdout.decode(errors="replace")
+            status = "crash" if p.returncode else "no output"
         except subprocess.TimeoutExpired as e:
             out, status = (e.stdout or b"").decode(errors="replace"), "timeout"
     got = {}
@@ -161,7 +162,12 @@ def score(areas, jobs, timeout, write):
         if exp is None:
             print("%-12s no expected/%s.out yet (run --record %s)" % (area, area, area))
             continue
-        rows = [r for r in parse(area) if r[1] in exp]
+        rows = parse(area)
+        ids = [r[1] for r in rows]
+        if set(ids) != set(exp):
+            sys.exit("%s: rows and expected/%s.out differ (re-record it): only in rows: %s; only recorded: %s"
+                     % (area, area, ", ".join(sorted(set(ids) - set(exp))) or "-",
+                        ", ".join(sorted(set(exp) - set(ids))) or "-"))
         todo.append((area, rows, exp))
     results = {}
     with cf.ThreadPoolExecutor(jobs) as ex:
@@ -207,7 +213,7 @@ def report(results):
         lines.append("| %s | %d | %d | %d | %d | %d | %.1f%% |" % (
             a, len(res), p, c(lambda k: k == "wrong"),
             c(lambda k: k is not None and k.startswith("error")),
-            c(lambda k: k in ("no error", "timeout", "crash")),
+            c(lambda k: k in ("no error", "timeout", "crash", "no output")),
             100.0 * p / max(len(res), 1)))
     clusters = {}
     for a in order:

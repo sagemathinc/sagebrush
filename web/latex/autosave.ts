@@ -139,7 +139,7 @@ export class AutoSaver {
   /** On open: the drafts of this file that edits never reached it (any writer: another tab, a closed one). One: put
    * in the editor and written (made on an older revision: the page's bar asks first, nothing written). Several: each
    * kept as a version first, none chosen; their count returned. Drafts equal to the file are dropped. The editor is
-   * read-only until this is resolved (astra U8-RECOVERY-1), and a draft never replaces text edited meanwhile. */
+   * read-only until this is resolved (the correctness review U8-RECOVERY-1), and a draft never replaces text edited meanwhile. */
   async recover(savedText: string): Promise<{ recovered: number; kept: number }> {
     const gen0 = this.gen;
     this.ui.readOnly(true);
@@ -154,7 +154,7 @@ export class AutoSaver {
       if (live.length === 1 && this.gen === gen0 && !this.ui.blocked()) {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
-        //  chooses (astra U8-RECOVERY-2))
+        //  chooses (the correctness review U8-RECOVERY-2))
         if (d.baseRev !== this.ui.rev()) this.ui.stale();
         this.ui.adopt(d.text);
         this.edited();
@@ -171,7 +171,7 @@ export class AutoSaver {
     } finally { if (!this.disposed) this.ui.readOnly(false); }
   }
 
-  /** Before a controlled close or switch is released (astra U8-DURABLE-CLOSE-1): the latest edit either written (an
+  /** Before a controlled close or switch is released (the correctness review U8-DURABLE-CLOSE-1): the latest edit either written (an
    * acknowledged save, nothing pending) or durable as a draft of the current gen, the latest put waited for (a large
    * draft's IndexedDB write). A newer edit made meanwhile is settled too. False when neither: the write didn't happen
    * (blocked, read-only, refused) and the draft's put failed, so the edit lives only in the editor. */

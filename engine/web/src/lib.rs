@@ -189,7 +189,8 @@ pub unsafe extern "C" fn sb_call(ptr: *const u8, len: usize) -> *const u8 {
 }
 
 /// A symbolic-engine call (engine/sym/src/api.rs: "op\x1fargs..."); the
-/// reply is in the same buffer as sb_call's.
+/// reply is in the same buffer as sb_call's. This also carries enclose_ball's
+/// exact dyadic endpoints without a conversion to JavaScript numbers.
 #[no_mangle]
 // SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
 // the symbol unique);
@@ -1173,6 +1174,7 @@ fn assumes(w_proven: bool, certified: bool) -> Value {
     assumes_with(w_proven, certified, &[])
 }
 
+/// Keep GRH in the engine data. See lib/_erh.py for the proof policy.
 /// assumes, and the probable primes the maximal order's maximality assumes
 /// prime (BPSW, above 2^64; the systematic review's NFD-F4).
 fn assumes_with(w_proven: bool, certified: bool, primes: &[sagebrush_bigint::BigInt]) -> Value {
@@ -1332,6 +1334,22 @@ fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
             Ok(json!({ "inv": x.as_ref().map(hex) }))
         }
     }
+}
+
+/// The Farey ops' admission: their peak bytes reserved in the ledger and
+/// held until the op returns (op_reserve records a refusal for call's
+/// typed "memory" reply). A later admission replaces an earlier one.
+struct FareyAdmit(&'static str, Option<sagebrush_ledger::Reservation>);
+
+impl sagebrush_modsym::hecke_q::Admit for FareyAdmit {
+    fn admit(&mut self, _work: u64, bytes: u64) -> Result<(), String> {
+        self.1 = Some(op_reserve(self.0, bytes)?);
+        Ok(())
+    }
+}
+
+fn farey_err(e: sagebrush_modsym::farey::Error) -> String {
+    e.to_string()
 }
 
 /// A ledger reservation for an op, a memory refusal recorded for call's
@@ -1921,6 +1939,26 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let eps = character(n, v)?.minimal();
             let sp = GeneralSpace::new(n, k, &eps, sign)?;
             Ok(json!({ "dim": sp.dimension(), "ell": sp.p, "zeta": sp.zeta, "charpoly": sp.hecke_charpoly(q)? }))
+        }
+        "farey_space" => {
+            let f = sagebrush_modsym::farey_space(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
+            Ok(json!({"dim":f.dim, "gens":f.gens, "t":f.t, "s":f.s, "r":f.r}))
+        }
+        "farey_coordinates" => {
+            let f = sagebrush_modsym::farey_coordinates(level(v)?, sign(v)?, &mut FareyAdmit("Farey presentation", None)).map_err(farey_err)?;
+            let _held = op_reserve("Farey coordinate reply", f.paths.len() as u64 * 512)?;
+            Ok(json!({"basis":f.basis, "paths":f.paths, "terms":f.terms}))
+        }
+        "farey_hecke" => {
+            let h = sagebrush_modsym::farey_hecke(level(v)?, sign(v)?, u(v, "p")?, &mut FareyAdmit("Farey Hecke matrix", None)).map_err(farey_err)?;
+            let d = h.len() as u64;
+            let _held = op_reserve("Farey matrix reply", d.saturating_mul(64 + 80*d))?;
+            let mut rows = Vec::with_capacity(h.len());
+            for row in h {
+                sagebrush_interrupt::check();
+                rows.push(json!(row));
+            }
+            Ok(Value::Array(rows))
         }
         // ---- sagebrush.modsym: weight 2, trivial character, sign +1 ----
         "ec_modsym" => {

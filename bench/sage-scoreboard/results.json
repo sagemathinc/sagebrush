@@ -318,8 +318,8 @@
   {
    "id": "sum-closed-form",
    "kind": null,
-   "sage": "1/4*(n + 1)^2*n^2",
-   "sagebrush": "1/4*(n + 1)^2*n^2",
+   "sage": "1/4*(m + 1)^2*m^2",
+   "sagebrush": "1/4*(m + 1)^2*m^2",
    "topic": "sums"
   },
   {
@@ -1373,6 +1373,55 @@
    "sage": "[0, 1, 2]",
    "sagebrush": "[0, 1, 2]",
    "topic": "structure"
+  },
+  {
+   "id": "aa-into-rr",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-realfield-100",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-realfield-20",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-realfield-53-rndd",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "aa-into-rdf",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m4-aa-into-reals"
+  },
+  {
+   "id": "realfield-rndd-into-rr",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m3-rounding-modes"
+  },
+  {
+   "id": "realfield-rndd-into-rdf",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "m3-rounding-modes"
   }
  ],
  "ellcurves": [
@@ -1568,8 +1617,8 @@
   {
    "id": "ec-lift-x-fail",
    "kind": null,
-   "sage": "(2 : -3 : 1)",
-   "sagebrush": "(2 : -3 : 1)",
+   "sage": "!ValueError",
+   "sagebrush": "!ValueError",
    "topic": "points"
   },
   {
@@ -1972,10 +2021,17 @@
    "topic": "finite-field"
   },
   {
+   "id": "ec-ff-point-order-exact",
+   "kind": null,
+   "sage": "(96, 12)",
+   "sagebrush": "(96, 12)",
+   "topic": "finite-field"
+  },
+  {
    "id": "ec-ff-random-element-order",
    "kind": null,
-   "sage": "0",
-   "sagebrush": "0",
+   "sage": "True",
+   "sagebrush": "True",
    "topic": "finite-field"
   },
   {
@@ -2012,6 +2068,146 @@
    "sage": "4*x^3 - 4*x",
    "sagebrush": "!AttributeError",
    "topic": "maps"
+  },
+  {
+   "id": "ecnf-repr",
+   "kind": "error NotImplementedError",
+   "sage": "Elliptic Curve defined by y^2 = x^3 + i*x + 1 over Number Field in i with defining polynomial x^2 + 1 with i = 1*I",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-invariants",
+   "kind": "error NotImplementedError",
+   "sage": "(64*i - 432, -186624/745*i + 27648/745)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-conductor",
+   "kind": "error NotImplementedError",
+   "sage": "Fractional ideal (-64*i + 432)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-conductor-norm",
+   "kind": "error NotImplementedError",
+   "sage": "16152209",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-local-data-kodaira",
+   "kind": "error NotImplementedError",
+   "sage": "[(2, II), (5, I1), (149, I1)]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-tamagawa",
+   "kind": "error NotImplementedError",
+   "sage": "[1, 1, 1]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-bad-reduction-type",
+   "kind": "error NotImplementedError",
+   "sage": "[(31, 1), (521039, 1)]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-base-change-conductor",
+   "kind": "error NotImplementedError",
+   "sage": "Fractional ideal (11)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-base-change-cm",
+   "kind": "error NotImplementedError",
+   "sage": "(1728, True)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-point-add",
+   "kind": "error NotImplementedError",
+   "sage": "((0 : 0 : 1), True)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-is-global-minimal",
+   "kind": "error NotImplementedError",
+   "sage": "False",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-global-minimal-model",
+   "kind": "error NotImplementedError",
+   "sage": "Elliptic Curve defined by y^2 = x^3 + x + 1 over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-has-global-minimal",
+   "kind": "error NotImplementedError",
+   "sage": "True",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-torsion-order",
+   "kind": "error NotImplementedError",
+   "sage": "8",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-torsion-structure",
+   "kind": "error NotImplementedError",
+   "sage": "(3, 3)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-torsion-cubic",
+   "kind": "error NotImplementedError",
+   "sage": "6",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-reduction",
+   "kind": "error NotImplementedError",
+   "sage": "Elliptic Curve defined by y^2 = x^3 + ibar*x + 1 over Residue field in ibar of Fractional ideal (3)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-good-reduction",
+   "kind": "error NotImplementedError",
+   "sage": "[True, False, True, True]",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-wild-two",
+   "kind": "error NotImplementedError",
+   "sage": "(III, 11, 2)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
+  },
+  {
+   "id": "ecnf-wild-three",
+   "kind": "error NotImplementedError",
+   "sage": "(IV*, 3, 1)",
+   "sagebrush": "!NotImplementedError",
+   "topic": "number-field"
   }
  ],
  "linalg": [
@@ -2102,8 +2298,8 @@
   {
    "id": "mat-immutable-hash",
    "kind": null,
-   "sage": "True",
-   "sagebrush": "True",
+   "sage": "(True, 1)",
+   "sagebrush": "(True, 1)",
    "topic": "construct"
   },
   {
@@ -2665,6 +2861,314 @@
    "sage": "[1 1 2]\\n[0 3 3]",
    "sagebrush": "[1 1 2]\\n[0 3 3]",
    "topic": "decomposition"
+  },
+  {
+   "id": "mat-gf-det-inverse",
+   "kind": null,
+   "sage": "(3, [2 5 6]\\n[1 5 2]\\n[6 2 6])",
+   "sagebrush": "(3, [2 5 6]\\n[1 5 2]\\n[6 2 6])",
+   "topic": "gf-matrix"
+  },
+  {
+   "id": "mat-gf-solve",
+   "kind": null,
+   "sage": "(4, 0, 2)",
+   "sagebrush": "(4, 0, 2)",
+   "topic": "gf-matrix"
+  },
+  {
+   "id": "mat-gf-rank-echelon",
+   "kind": null,
+   "sage": "(2, [1 0 1 1]\\n[0 1 1 0]\\n[0 0 0 0])",
+   "sagebrush": "(2, [1 0 1 1]\\n[0 1 1 0]\\n[0 0 0 0])",
+   "topic": "gf-matrix"
+  },
+  {
+   "id": "mat-gf-charpoly-factor",
+   "kind": null,
+   "sage": "(x + 3) * (x^2 + 2*x + 3)",
+   "sagebrush": "(x + 3) * (x^2 + 2*x + 3)",
+   "topic": "gf-matrix"
+  },
+  {
+   "id": "mat-gf-power",
+   "kind": null,
+   "sage": "[1 1]\\n[0 1]",
+   "sagebrush": "[1 1]\\n[0 1]",
+   "topic": "gf-matrix"
+  },
+  {
+   "id": "mat-gf-kernel",
+   "kind": null,
+   "sage": "Vector space of degree 3 and dimension 1 over Finite Field of size 3\\nBasis matrix:\\n[1 1 2]",
+   "sagebrush": "Vector space of degree 3 and dimension 1 over Finite Field of size 3\\nBasis matrix:\\n[1 1 2]",
+   "topic": "gf-matrix"
+  },
+  {
+   "id": "mat-hadamard-elementwise",
+   "kind": "error AttributeError",
+   "sage": "[ 1  4]\\n[ 9 16]",
+   "sagebrush": "!AttributeError",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-commutator",
+   "kind": null,
+   "sage": "[-1 -3]\\n[ 3  1]",
+   "sagebrush": "[-1 -3]\\n[ 3  1]",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-scalar-add",
+   "kind": null,
+   "sage": "[6 2]\\n[3 9]",
+   "sagebrush": "[6 2]\\n[3 9]",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-negation",
+   "kind": null,
+   "sage": "[-1  2]\\n[-3  0]",
+   "sagebrush": "[-1  2]\\n[-3  0]",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-kronecker",
+   "kind": "error AttributeError",
+   "sage": "[0 1|0 2]\\n[1 0|2 0]\\n[---+---]\\n[0 3|0 4]\\n[3 0|4 0]",
+   "sagebrush": "!AttributeError",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-augment-stack",
+   "kind": null,
+   "sage": "([1 2 5]\\n[3 4 6], [1 2]\\n[3 4]\\n[7 8])",
+   "sagebrush": "([1 2 5]\\n[3 4 6], [1 2]\\n[3 4]\\n[7 8])",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-columns-rows",
+   "kind": null,
+   "sage": "([(0, 1, 2), (3, 4, 5)], [(0, 3), (1, 4), (2, 5)])",
+   "sagebrush": "([(0, 1, 2), (3, 4, 5)], [(0, 3), (1, 4), (2, 5)])",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-apply-map",
+   "kind": "error AttributeError",
+   "sage": "[ 1  4]\\n[ 9 16]",
+   "sagebrush": "!AttributeError",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "vec-arith",
+   "kind": null,
+   "sage": "((2, 4, 6), (2, 4, 6), (0, 1, 2), 14)",
+   "sagebrush": "((2, 4, 6), (2, 4, 6), (0, 1, 2), 14)",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "vec-pairwise-product",
+   "kind": "error AttributeError",
+   "sage": "(4, 10, 18)",
+   "sagebrush": "!AttributeError",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "mat-det-zz-4x4",
+   "kind": null,
+   "sage": "5",
+   "sagebrush": "5",
+   "topic": "det"
+  },
+  {
+   "id": "mat-det-identity-large",
+   "kind": null,
+   "sage": "1",
+   "sagebrush": "1",
+   "topic": "det"
+  },
+  {
+   "id": "mat-adjugate",
+   "kind": "error AttributeError",
+   "sage": "[ 4 -2]\\n[-3  1]",
+   "sagebrush": "!AttributeError",
+   "topic": "det"
+  },
+  {
+   "id": "mat-minors",
+   "kind": "error AttributeError",
+   "sage": "[-3, -6, -3, -6, -11, -4, -3, -2, 2]",
+   "sagebrush": "!AttributeError",
+   "topic": "det"
+  },
+  {
+   "id": "mat-rank-rectangular",
+   "kind": null,
+   "sage": "1",
+   "sagebrush": "1",
+   "topic": "rank"
+  },
+  {
+   "id": "mat-nullity-left",
+   "kind": null,
+   "sage": "2",
+   "sagebrush": "2",
+   "topic": "rank"
+  },
+  {
+   "id": "mat-echelon-rational-entries",
+   "kind": null,
+   "sage": "[1 0]\\n[0 1]",
+   "sagebrush": "[1 0]\\n[0 1]",
+   "topic": "echelon"
+  },
+  {
+   "id": "mat-rref-zero-rows",
+   "kind": null,
+   "sage": "[1 2 3]\\n[0 0 0]\\n[0 0 0]",
+   "sagebrush": "[1 2 3]\\n[0 0 0]\\n[0 0 0]",
+   "topic": "echelon"
+  },
+  {
+   "id": "mat-inverse-3x3-qq",
+   "kind": null,
+   "sage": "[ 1/5  3/5 -1/5]\\n[-1/5  2/5  1/5]\\n[ 3/5 -6/5  2/5]",
+   "sagebrush": "[ 1/5  3/5 -1/5]\\n[-1/5  2/5  1/5]\\n[ 3/5 -6/5  2/5]",
+   "topic": "inverse"
+  },
+  {
+   "id": "mat-inverse-check",
+   "kind": null,
+   "sage": "True",
+   "sagebrush": "True",
+   "topic": "inverse"
+  },
+  {
+   "id": "mat-solve-many-rhs",
+   "kind": null,
+   "sage": "[1 2 3]\\n[1 1 1]",
+   "sagebrush": "[1 2 3]\\n[1 1 1]",
+   "topic": "solve"
+  },
+  {
+   "id": "mat-solve-zz-integral",
+   "kind": null,
+   "sage": "(2, 1)",
+   "sagebrush": "(2, 1)",
+   "topic": "solve"
+  },
+  {
+   "id": "mat-kernel-basis-matrix",
+   "kind": null,
+   "sage": "[ 1 -2  1]",
+   "sagebrush": "[ 1 -2  1]",
+   "topic": "kernel"
+  },
+  {
+   "id": "mat-kernel-dimension",
+   "kind": null,
+   "sage": "3",
+   "sagebrush": "3",
+   "topic": "kernel"
+  },
+  {
+   "id": "mat-image-dimension",
+   "kind": "error AttributeError",
+   "sage": "2",
+   "sagebrush": "!AttributeError",
+   "topic": "kernel"
+  },
+  {
+   "id": "mat-charpoly-companion",
+   "kind": "error NameError",
+   "sage": "[ 0  0 -1]\\n[ 1  0  0]\\n[ 0  1 -2]",
+   "sagebrush": "!NameError",
+   "topic": "charpoly"
+  },
+  {
+   "id": "mat-trace-power",
+   "kind": null,
+   "sage": "11",
+   "sagebrush": "11",
+   "topic": "charpoly"
+  },
+  {
+   "id": "mat-eigenvalues-symmetric",
+   "kind": null,
+   "sage": "[3, 1]",
+   "sagebrush": "[3, 1]",
+   "topic": "eigen"
+  },
+  {
+   "id": "mat-eigenvectors-left",
+   "kind": "wrong",
+   "sage": "[(3, [\\n(1, 1)\\n], 1), (2, [\\n(1, 0)\\n], 1)]",
+   "sagebrush": "[(3, [(1, 1)], 1), (2, [(1, 0)], 1)]",
+   "topic": "eigen"
+  },
+  {
+   "id": "mat-eigenvalues-rdf-symmetric",
+   "kind": null,
+   "sage": "[1.0, 3.0]",
+   "sagebrush": "[1.0, 3.0]",
+   "topic": "eigen"
+  },
+  {
+   "id": "mat-diagonalization",
+   "kind": null,
+   "sage": "([3 0]\\n[0 1], [ 1  1]\\n[ 1 -1])",
+   "sagebrush": "([3 0]\\n[0 1], [ 1  1]\\n[ 1 -1])",
+   "topic": "eigen"
+  },
+  {
+   "id": "mat-is-diagonal-triangular",
+   "kind": "error AttributeError",
+   "sage": "(True, False)",
+   "sagebrush": "!AttributeError",
+   "topic": "properties"
+  },
+  {
+   "id": "mat-is-one-is-scalar",
+   "kind": "error AttributeError",
+   "sage": "(True, True)",
+   "sagebrush": "!AttributeError",
+   "topic": "properties"
+  },
+  {
+   "id": "mat-is-skew-symmetric",
+   "kind": "error AttributeError",
+   "sage": "True",
+   "sagebrush": "!AttributeError",
+   "topic": "properties"
+  },
+  {
+   "id": "mat-cholesky-qq",
+   "kind": "error AttributeError",
+   "sage": "[                 2                  0]\\n[                 1 1.414213562373095?]",
+   "sagebrush": "!AttributeError",
+   "topic": "decomposition"
+  },
+  {
+   "id": "mat-qr-rdf",
+   "kind": null,
+   "sage": "(2, 2)",
+   "sagebrush": "(2, 2)",
+   "topic": "decomposition"
+  },
+  {
+   "id": "mat-norm-frobenius",
+   "kind": "error AttributeError",
+   "sage": "5.0",
+   "sagebrush": "!AttributeError",
+   "topic": "norms"
+  },
+  {
+   "id": "vec-norms",
+   "kind": null,
+   "sage": "(5, 7, 4)",
+   "sagebrush": "(5, 7, 4)",
+   "topic": "norms"
   }
  ],
  "numtheory": [
@@ -3390,11 +3894,11 @@
    "topic": "diophantine"
   },
   {
-   "id": "qfsolve",
+   "id": "qf-is-positive-definite",
    "kind": "error NameError",
    "sage": "False",
    "sagebrush": "!NameError",
-   "topic": "diophantine"
+   "topic": "quadratic-forms"
   },
   {
    "id": "padic-ring",
@@ -4413,6 +4917,286 @@
    "kind": null,
    "sage": "a*b + b",
    "sagebrush": "a*b + b",
+   "topic": "multivariate"
+  },
+  {
+   "id": "poly-gf-gcd-lcm",
+   "kind": null,
+   "sage": "(x + 4, x^2 + 4)",
+   "sagebrush": "(x + 4, x^2 + 4)",
+   "topic": "gf-poly"
+  },
+  {
+   "id": "poly-gf-quo-rem",
+   "kind": null,
+   "sage": "(x^3 + 6*x, 4*x + 2)",
+   "sagebrush": "(x^3 + 6*x, 4*x + 2)",
+   "topic": "gf-poly"
+  },
+  {
+   "id": "poly-gf-irreducible-count",
+   "kind": "error AttributeError",
+   "sage": "3",
+   "sagebrush": "!AttributeError",
+   "topic": "gf-poly"
+  },
+  {
+   "id": "poly-gf-roots-multiplicity",
+   "kind": null,
+   "sage": "[(2, 1), (1, 3)]",
+   "sagebrush": "[(2, 1), (1, 3)]",
+   "topic": "gf-poly"
+  },
+  {
+   "id": "poly-gf-derivative-char-p",
+   "kind": null,
+   "sage": "0",
+   "sagebrush": "0",
+   "topic": "gf-poly"
+  },
+  {
+   "id": "poly-gf-monic-inverse",
+   "kind": null,
+   "sage": "x^2 + 9",
+   "sagebrush": "x^2 + 9",
+   "topic": "gf-poly"
+  },
+  {
+   "id": "poly-nf-roots",
+   "kind": null,
+   "sage": "[(a, 1), (-a, 1)]",
+   "sagebrush": "[(a, 1), (-a, 1)]",
+   "topic": "nf-poly"
+  },
+  {
+   "id": "poly-nf-factor",
+   "kind": null,
+   "sage": "(t - a) * (t + a)",
+   "sagebrush": "(t - a) * (t + a)",
+   "topic": "nf-poly"
+  },
+  {
+   "id": "poly-nf-gcd",
+   "kind": null,
+   "sage": "t - a",
+   "sagebrush": "t - a",
+   "topic": "nf-poly"
+  },
+  {
+   "id": "poly-from-roots",
+   "kind": null,
+   "sage": "x^3 - 6*x^2 + 11*x - 6",
+   "sagebrush": "x^3 - 6*x^2 + 11*x - 6",
+   "topic": "construct"
+  },
+  {
+   "id": "poly-cyclotomic",
+   "kind": null,
+   "sage": "x^4 - x^2 + 1",
+   "sagebrush": "x^4 - x^2 + 1",
+   "topic": "construct"
+  },
+  {
+   "id": "poly-random-free-lagrange",
+   "kind": "error AttributeError",
+   "sage": "x^2 + 1",
+   "sagebrush": "!AttributeError",
+   "topic": "construct"
+  },
+  {
+   "id": "poly-power-mod",
+   "kind": null,
+   "sage": "-1",
+   "sagebrush": "-1",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "poly-mod-ideal",
+   "kind": null,
+   "sage": "-1",
+   "sagebrush": "-1",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "poly-compose-variable",
+   "kind": null,
+   "sage": "x^2 + 3*x + 2",
+   "sagebrush": "x^2 + 3*x + 2",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "poly-evaluate-list",
+   "kind": null,
+   "sage": "[3, 0, 3]",
+   "sagebrush": "[3, 0, 3]",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "poly-mul-mixed-rings",
+   "kind": null,
+   "sage": "1/2*x + 1/2",
+   "sagebrush": "1/2*x + 1/2",
+   "topic": "arithmetic"
+  },
+  {
+   "id": "poly-factor-content-negative",
+   "kind": null,
+   "sage": "(-1) * 2 * (x - 1) * (x + 1)",
+   "sagebrush": "(-1) * 2 * (x - 1) * (x + 1)",
+   "topic": "factor"
+  },
+  {
+   "id": "poly-factor-degree-2-gf",
+   "kind": null,
+   "sage": "(x + 5) * (x + 8)",
+   "sagebrush": "(x + 5) * (x + 8)",
+   "topic": "factor"
+  },
+  {
+   "id": "poly-factor-large-integer-coeffs",
+   "kind": null,
+   "sage": "(x - 1000000) * (x - 1)",
+   "sagebrush": "(x - 1000000) * (x - 1)",
+   "topic": "factor"
+  },
+  {
+   "id": "poly-factor-unit",
+   "kind": null,
+   "sage": "5",
+   "sagebrush": "5",
+   "topic": "factor"
+  },
+  {
+   "id": "poly-roots-cubic-qqbar",
+   "kind": null,
+   "sage": "[(1.259921049894873?, 1), (-0.6299605249474365? - 1.091123635971722?*I, 1), (-0.6299605249474365? + 1.091123635971722?*I, 1)]",
+   "sagebrush": "[(1.259921049894873?, 1), (-0.6299605249474365? - 1.091123635971722?*I, 1), (-0.6299605249474365? + 1.091123635971722?*I, 1)]",
+   "topic": "roots"
+  },
+  {
+   "id": "poly-roots-multiple-rr",
+   "kind": null,
+   "sage": "[(-1.41421356237310, 1), (1.00000000000000, 2), (1.41421356237310, 1)]",
+   "sagebrush": "[(-1.41421356237310, 1), (1.00000000000000, 2), (1.41421356237310, 1)]",
+   "topic": "roots"
+  },
+  {
+   "id": "poly-roots-zz-ring",
+   "kind": null,
+   "sage": "[(1, 1)]",
+   "sagebrush": "[(1, 1)]",
+   "topic": "roots"
+  },
+  {
+   "id": "poly-real-roots",
+   "kind": "error AttributeError",
+   "sage": "[-1.00000000000000, 0.000000000000000, 1.00000000000000]",
+   "sagebrush": "!AttributeError",
+   "topic": "roots"
+  },
+  {
+   "id": "poly-complex-roots",
+   "kind": "error AttributeError",
+   "sage": "[-1.00000000000000*I, 1.00000000000000*I]",
+   "sagebrush": "!AttributeError",
+   "topic": "roots"
+  },
+  {
+   "id": "poly-valuation",
+   "kind": "error AttributeError",
+   "sage": "3",
+   "sagebrush": "!AttributeError",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-padded-list",
+   "kind": "error AttributeError",
+   "sage": "[1, 0, 1, 0, 0]",
+   "sagebrush": "!AttributeError",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-constant-coefficient",
+   "kind": null,
+   "sage": "7",
+   "sagebrush": "7",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-number-of-terms",
+   "kind": "error AttributeError",
+   "sage": "3",
+   "sagebrush": "!AttributeError",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-is-square",
+   "kind": "error AttributeError",
+   "sage": "(True, False)",
+   "sagebrush": "!AttributeError",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-sqrt",
+   "kind": "error AttributeError",
+   "sage": "x + 1",
+   "sagebrush": "!AttributeError",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-nth-root",
+   "kind": "error AttributeError",
+   "sage": "x - 1",
+   "sagebrush": "!AttributeError",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-hash-dict-key",
+   "kind": null,
+   "sage": "'a'",
+   "sagebrush": "'a'",
+   "topic": "misc"
+  },
+  {
+   "id": "poly-sorting",
+   "kind": "error TypeError",
+   "sage": "[3, x, x^2, x^3 - 1]",
+   "sagebrush": "!TypeError",
+   "topic": "misc"
+  },
+  {
+   "id": "mpoly-lex-groebner-elimination",
+   "kind": null,
+   "sage": "[a - 1/3, b - 1/3, c - 1/3]",
+   "sagebrush": "[a - 1/3, b - 1/3, c - 1/3]",
+   "topic": "multivariate"
+  },
+  {
+   "id": "mpoly-variety",
+   "kind": null,
+   "sage": "[{b: -1, a: -1}, {b: 1, a: 1}]",
+   "sagebrush": "[{b: -1, a: -1}, {b: 1, a: 1}]",
+   "topic": "multivariate"
+  },
+  {
+   "id": "mpoly-resultant",
+   "kind": null,
+   "sage": "2*b^2 - 1",
+   "sagebrush": "2*b^2 - 1",
+   "topic": "multivariate"
+  },
+  {
+   "id": "mpoly-total-degree",
+   "kind": null,
+   "sage": "4",
+   "sagebrush": "4",
+   "topic": "multivariate"
+  },
+  {
+   "id": "mpoly-coefficient",
+   "kind": null,
+   "sage": "5*b",
+   "sagebrush": "5*b",
    "topic": "multivariate"
   }
  ],
@@ -5598,8 +6382,8 @@
   {
    "id": "sum-symbolic",
    "kind": null,
-   "sage": "1/3*n^3 + 1/2*n^2 + 1/6*n",
-   "sagebrush": "1/3*n^3 + 1/2*n^2 + 1/6*n",
+   "sage": "1/3*m^3 + 1/2*m^2 + 1/6*m",
+   "sagebrush": "1/3*m^3 + 1/2*m^2 + 1/6*m",
    "topic": "functions"
   },
   {

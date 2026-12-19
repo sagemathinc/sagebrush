@@ -222,7 +222,7 @@ R.<x> = QQ[]
 xgcd(x^2 - 1, x^3 - 1)
 #@ diophantine cf-sqrt2-period
 list(continued_fraction(sqrt(2))[:6])
-#@ diophantine qfsolve
+#@ quadratic-forms qf-is-positive-definite
 QuadraticForm(ZZ, 3, [1, 0, 0, 1, 0, -2]).is_positive_definite()
 #@ p-adics padic-ring
 Zp(7)

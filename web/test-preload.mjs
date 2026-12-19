@@ -268,20 +268,17 @@ const body = (chunks, hang = false, signal) => ({ getReader: () => { let i = 0; 
   ok(J(d5) === "[]" && J(asked5) === '["q0"]' && dt >= 130 && dt < 1000, `a file that sends a piece at 60 ms and then nothing (stall 80 ms): abandoned ~140 ms in (${dt} ms), the next never started`);
 }
 
-// the LaTeX editor's two files: only where the editor is on (web/latex/boot.ts latexOn: the host exactly in the build's
-// list) and the workspace has a .tex; off, the workspace isn't even listed (@sagebrush-latex's pin, Nov 5)
+// the LaTeX editor's two files: in a build with the editor, on any host (no host list: William, Nov 2 and Dec 17 2026),
+// when the workspace has a .tex; in a build without it, nothing, and the workspace isn't even listed (the LaTeX lane's
+// pin, Nov 5)
 {
-  const hosts = ["sagebrush.space", "dev.sagebrush.space"];
   let listed = 0;
-  const L = (o) => latexExtra({ latex: true, hosts, host: "sagebrush.space", hasTex: async () => (listed++, true), base: "https://sagebrush.space/", ...o });
-  ok(J((await L({}))?.urls) === J(["https://sagebrush.space/sagebrush-latex.js", "https://sagebrush.space/sagebrush-latex-worker.js"]), "latex: on here, a .tex: the editor's two files");
+  const L = (o) => latexExtra({ latex: true, hasTex: async () => (listed++, true), base: "https://sagebrush.space/", ...o });
+  ok(J((await L({}))?.urls) === J(["https://sagebrush.space/sagebrush-latex.js", "https://sagebrush.space/sagebrush-latex-worker.js"]), "latex: a .tex: the editor's two files");
+  ok(J((await L({ base: "http://127.0.0.1:41959/" }))?.urls) === J(["http://127.0.0.1:41959/sagebrush-latex.js", "http://127.0.0.1:41959/sagebrush-latex-worker.js"]), "latex: on the CLI's page and a dev server too (127.0.0.1)");
   listed = 0;
-  const off = await Promise.all([
-    L({ host: "example.com" }), L({ host: "x.sagebrush.space" }), L({ host: "sagebrush.space.example.com" }), L({ host: "SAGEBRUSH.space" }),
-    L({ hosts: [] }), L({ latex: false }),
-  ]);
-  ok(off.every((x) => x === null) && listed === 0, `latex: a host where the editor is off (another, a subdomain, a suffix, another case, an empty list), or a build without it: nothing, the workspace never listed (${listed})`);
-  ok((await L({ hasTex: async () => false })) === null, "latex: on here, no .tex: nothing");
+  ok((await L({ latex: false })) === null && listed === 0, `latex: a build without it: nothing, the workspace never listed (${listed})`);
+  ok((await L({ hasTex: async () => false })) === null, "latex: no .tex: nothing");
 }
 
 // preloadSoon, the whole path with a stub page: a stub `extra`'s files (the LaTeX editor's, say) are fetched with the

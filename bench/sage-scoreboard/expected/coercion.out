@@ -135,3 +135,10 @@ sets-union	{1, 2, 3}
 range-srange	([0, 1/4, 1/2, 3/4], Integer Ring)
 xsrange	[1, 4, 7]
 zz-range-in	[0, 1, 2]
+aa-into-rr	True
+aa-into-realfield-100	True
+aa-into-realfield-20	True
+aa-into-realfield-53-rndd	True
+aa-into-rdf	True
+realfield-rndd-into-rr	True
+realfield-rndd-into-rdf	True
