@@ -17693,10 +17693,11 @@
     "url": "https://codeload.github.com/tuna/THU-Beamer-Theme/tar.gz/061f088d1c7e4b2d2f1f581f3745945ecbb63f25",
     "sha256": "efb236a6517718b251c9ad052edfe5a0b454ca37a484f4ce303d1ea4bfbeeba5"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "LPPL-1.3c",
@@ -17714,10 +17715,11 @@
     "url": "https://codeload.github.com/FvNCCR228/SCU-Beamer-Theme/tar.gz/dfe9dd08b7583a0612fb57dd158823cc16f0dc28",
     "sha256": "35410a29421c185dfcce24759a5be7d53769caea93d4a47686cf47c9d6ee4921"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "LPPL-1.3c",
@@ -17756,11 +17758,12 @@
     "url": "https://codeload.github.com/mholson/sthlmNordBeamerTheme/tar.gz/c369a82e2d4f26a463ad5f8108fb7937523af72a",
     "sha256": "6493092ad31040e75a59f565497ee460a93b61be7b34677cee33a6234c4d8518"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
     "tikz",
+    "xelatex",
     "bib"
    ],
    "license": "GPL-3.0",
@@ -17861,12 +17864,13 @@
     "url": "https://codeload.github.com/sonnyhcl/beamerthemefdu/tar.gz/b71b0c9bab91af3cf7956cb63bd1133eb48be63c",
     "sha256": "520add04032a83156a3646d4fca74e0c372e4e803ba2d3a74087f85d1956cd9d"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
     "tikz",
     "pgfplots",
+    "xelatex",
     "bib"
    ],
    "license": "Apache-2.0",
@@ -17894,27 +17898,6 @@
    "abs": "https://github.com/gbaydin/oxford-poster/tree/11dd39013047acfca8989f5eb222cf11017a1c89",
    "title": "oxford-poster demo talk",
    "authors": "gbaydin"
-  },
-  {
-   "id": "B020",
-   "name": "sano-jin/express-beamer",
-   "dir": "gh_sano-jin_express-beamer_e503e4b5",
-   "field": "talks",
-   "main": "fig/zh-cn/sample-02.tex",
-   "archive": {
-    "url": "https://codeload.github.com/sano-jin/express-beamer/tar.gz/e503e4b561b93dbd21fcf7efc7cba4ea2045b779",
-    "sha256": "f79d86193636c22107587e4075fd3074088619ed6a798a70b4406d6fb7de05ca"
-   },
-   "engine": "pdf",
-   "cls": "beamer",
-   "tags": [
-    "beamer",
-    "bib"
-   ],
-   "license": "MIT",
-   "abs": "https://github.com/sano-jin/express-beamer/tree/e503e4b561b93dbd21fcf7efc7cba4ea2045b779",
-   "title": "express-beamer demo talk",
-   "authors": "sano-jin"
   },
   {
    "id": "B021",
@@ -17967,36 +17950,17 @@
     "url": "https://codeload.github.com/GohUnTsuan/RUC-Beamer-Theme/tar.gz/cb04e44c9f66ba000a63615993d052ed389200ea",
     "sha256": "849c09c0922aa69b30fe678179f0d1f5c335036b05dc650d1d327b81c3d176b8"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "MIT",
    "abs": "https://github.com/GohUnTsuan/RUC-Beamer-Theme/tree/cb04e44c9f66ba000a63615993d052ed389200ea",
    "title": "RUC-Beamer-Theme demo talk",
    "authors": "GohUnTsuan"
-  },
-  {
-   "id": "B024",
-   "name": "StickCui/XDUstyle-Beamer-Theme",
-   "dir": "gh_StickCui_XDUstyle-Beamer-Theme_52ccc6b5",
-   "field": "talks",
-   "main": "Demo.tex",
-   "archive": {
-    "url": "https://codeload.github.com/StickCui/XDUstyle-Beamer-Theme/tar.gz/52ccc6b574ad482464ffe7b53e57a76fd71795db",
-    "sha256": "97295653f919499432e8140f02127d16fd891c672a7b874556c6a9faed3ea045"
-   },
-   "engine": "pdf",
-   "cls": "beamer",
-   "tags": [
-    "beamer"
-   ],
-   "license": "LPPL-1.3c",
-   "abs": "https://github.com/StickCui/XDUstyle-Beamer-Theme/tree/52ccc6b574ad482464ffe7b53e57a76fd71795db",
-   "title": "XDUstyle-Beamer-Theme demo talk",
-   "authors": "StickCui"
   },
   {
    "id": "B025",
@@ -18008,10 +17972,11 @@
     "url": "https://codeload.github.com/Adarsh-Barik/SimpleBeamerTheme/tar.gz/b575507d825d67b208be91cdf6581baff29a74c4",
     "sha256": "f2443f54abfa1050631e8cdc8cac91f32a717e84a4f05ceeead78699b185dd42"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
-    "beamer"
+    "beamer",
+    "xelatex"
    ],
    "license": "MIT",
    "abs": "https://github.com/Adarsh-Barik/SimpleBeamerTheme/tree/b575507d825d67b208be91cdf6581baff29a74c4",
@@ -18049,11 +18014,12 @@
     "url": "https://codeload.github.com/hithesis/HITBeamer/tar.gz/f8ac19a25e0ca5549be7b7e98513188b817a4828",
     "sha256": "9603533d455f1f2fc14380eb40f497f88d48ba0f448c7d1034bc08b03247bc96"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
     "tikz",
+    "xelatex",
     "bib"
    ],
    "license": "LPPL-1.3c",
@@ -18071,10 +18037,11 @@
     "url": "https://codeload.github.com/EagleoutIce/beamer-themes/tar.gz/479afdbe459275b82e46ee9f2f17123acc2b0b6d",
     "sha256": "4b7a438daf3b2ae9177d50fd8f42214eefdb1a0d77bcd31a4811d0816a085589"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "GPL-3.0",
@@ -18133,10 +18100,11 @@
     "url": "https://codeload.github.com/iamjarryfeng/Waseda-Beamer-Slide/tar.gz/6a58e437647349262fc6a2ec464671514cc0bfd9",
     "sha256": "b1012afa569c93932a87a348b5661ad7dbed5b13aea5a79b50c5e153e3cf60c7"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "LPPL-1.3c",
@@ -18174,10 +18142,11 @@
     "url": "https://codeload.github.com/Allenpandas/BJTU-Beamer-Theme/tar.gz/fd8795557b290a89d9d0e7ac5e0d00cabf55c15e",
     "sha256": "6fc456d9401ae97731c078a9a15a6dcadc0a0b791376f6529d6f5701ba63323c"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "LPPL-1.3c",
@@ -18215,10 +18184,11 @@
     "url": "https://codeload.github.com/103yiran/XDUtheme/tar.gz/4ebb453ca4d1eda5bf8267f989e674cc16146543",
     "sha256": "bbf90fc2a73702bac08b82d7b70cfa125d17679f13219a5bcb8597d05746b03b"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bbl"
    ],
    "license": "GPL-3.0",
@@ -18280,11 +18250,12 @@
     "url": "https://codeload.github.com/XD111ds/sii-beamer-theme/tar.gz/c5d9c643e6377aa66aad35ab78d8184c9f626d15",
     "sha256": "a3a4d3bbdb0515fa4bb61cd032003ed905968f02b0f68b0ab7b1102b878292c7"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
-    "tikz"
+    "tikz",
+    "xelatex"
    ],
    "license": "GPL-3.0",
    "abs": "https://github.com/XD111ds/sii-beamer-theme/tree/c5d9c643e6377aa66aad35ab78d8184c9f626d15",
@@ -18301,10 +18272,11 @@
     "url": "https://codeload.github.com/HFUTTUG/HFUT-Beamer/tar.gz/dddbfc74b97b3014157bd5953cf956d06f7cdb71",
     "sha256": "33e9f70c95ace6a71caa47cd4727befc8eef5553262f0f739aba85cb2d6262cd"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "LPPL-1.3c",
@@ -18322,16 +18294,37 @@
     "url": "https://codeload.github.com/xinchen13/WHU-Beamer-Theme/tar.gz/3d9b331449ab91e90cdbb1744cd9772396f41815",
     "sha256": "a99ab98a3fcf070beda68c32cb8044fe9245d50eb4beb1efaa50952082b98da6"
    },
-   "engine": "pdf",
+   "engine": "xelatex",
    "cls": "beamer",
    "tags": [
     "beamer",
+    "xelatex",
     "bib"
    ],
    "license": "LPPL-1.3c",
    "abs": "https://github.com/xinchen13/WHU-Beamer-Theme/tree/3d9b331449ab91e90cdbb1744cd9772396f41815",
    "title": "WHU-Beamer-Theme demo talk",
    "authors": "xinchen13"
+  },
+  {
+   "id": "B041",
+   "name": "pmichaillat/latex-presentation",
+   "dir": "gh_pmichaillat_latex-presentation_78cb7f56",
+   "field": "talks",
+   "main": "presentation.tex",
+   "archive": {
+    "url": "https://codeload.github.com/pmichaillat/latex-presentation/tar.gz/78cb7f5667d7c6d0cb66397180c9bc1a377b1f0d",
+    "sha256": "031f2844a570e5f7525325ade649f26da513e729ddb901b6ac1209e7041acd8b"
+   },
+   "engine": "pdf",
+   "cls": "beamer",
+   "tags": [
+    "beamer"
+   ],
+   "license": "MIT",
+   "abs": "https://github.com/pmichaillat/latex-presentation/tree/78cb7f5667d7c6d0cb66397180c9bc1a377b1f0d",
+   "title": "latex-presentation demo talk",
+   "authors": "pmichaillat"
   }
  ]
 }
