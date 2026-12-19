@@ -969,7 +969,9 @@ class Parser {
         case "for": return this.forStmt();
         case "while": return this.whileStmt();
         case "repeat": return this.repeatStmt();
-        case "case": return this.caseStmt();
+        case "case":
+          if (!this.caseExprAhead()) return this.caseStmt();
+          break;
         case "break": return this.jump("break");
         case "continue": return this.jump("continue");
         case "return": return this.returnStmt();
@@ -1132,13 +1134,18 @@ class Parser {
       const save = this.i, saveW = this.witnessDepths.length;
       this.next();
       const gens: string[] = [], at: Tok[] = [this.toks[save]];
-      while (this.peek().t === "id") {
+      const sequence = this.eat("[");
+      if (sequence) {
+        at.push(this.peek());
+        gens.push(this.ident());
+        this.expect("]");
+      } else while (this.peek().t === "id") {
         at.push(this.peek());
         gens.push(this.next().v);
         if (!this.eat(",")) break;
       }
       // (and in a multiple assignment, G<g>, m := ext<F | 3>, the values at their places)
-      if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name), at };
+      if (this.eat(">") && (this.at(":=") || this.at(","))) return { kind: "gens", sequence, py: pyName(name), gens: gens.map(pyName), names: gens, read: pyName(name), at };
       this.i = save; this.witnessDepths.length = saveW;
       return null;
     }
@@ -1253,6 +1260,14 @@ class Parser {
     this.emit(`${g.py} = ${value}`);
     // (AssignNames' errors at the <, Name's at the name it refuses: g.at)
     const pos = (t: Tok) => `(${t.line}, ${t.col})`;
+    if (g.sequence) {
+      const x = g.gens![0];
+      this.declareGlobal(x);
+      this.emit(`${x} = _m._gen_sequence(${g.py}, ${JSON.stringify(g.names![0])}, ${pos(g.at![0])})`);
+      this.wrote(g.py);
+      this.wrote(x);
+      return;
+    }
     this.emit(`_m._assign_gen_names(${g.py}, ${JSON.stringify(g.names)}, ${pos(g.at![0])})`);
     this.wrote(g.py);
     g.gens!.forEach((x, k) => { this.declareGlobal(x); this.emit(`${x} = _m._gen_name(${g.py}, ${k + 1}, ${pos(g.at![k + 1])})`); this.wrote(x); });
@@ -1283,14 +1298,19 @@ class Parser {
 
   forStmt() {
     this.expect("for");
-    const v = pyName(this.ident());
-    this.declareGlobal(v);
-    // (a loop's variable is the loop's own: at the top level, what the name held before (a value, the library's
-    // binding, or nothing) is its again after the loop, whether the body ran or not, as Magma 2.18-5's)
+    const vars = [pyName(this.ident())];
+    while (this.eat(",")) vars.push(pyName(this.ident()));
+    const [v] = vars;
     const top = this.atTop();
-    const saved = top ? this.fresh() : "";
-    if (top) this.emit(`${saved} = _m._loop_save(globals(), ${JSON.stringify(v)})`);
-    if (this.eat(":=")) {
+    // Each top-level loop variable gives its name back when the loop ends.
+    const saved = vars.map((name) => {
+      this.declareGlobal(name);
+      if (!top) return "";
+      const tmp = this.fresh();
+      this.emit(`${tmp} = _m._loop_save(globals(), ${JSON.stringify(name)})`);
+      return tmp;
+    });
+    if (vars.length === 1 && this.eat(":=")) {
       const a = this.expr();
       this.expect("to");
       const b = this.expr();
@@ -1302,17 +1322,29 @@ class Parser {
       const s = this.expr();
       this.expect("do");
       this.hasIterators = true;
-      this.emit(`_miters.append(_m._loop_iter(${s}))`);
-      this.loop(v, () => this.emit(`for ${v} in _miters[-1]:`), () => {
-        this.block(() => this.statements(["end"]));
-        // Close a suspended iterator on break, before loop() propagates a labelled jump.
-        this.emit("_miters.pop().close()");
-      });
+      // Evaluate S once. Each variable gets a fresh iterator, the last varying fastest.
+      const source = vars.length === 1 ? s : this.fresh();
+      if (vars.length > 1) this.emit(`${source} = ${s}`);
+      this.forIn(vars, 0, source);
+      if (vars.length > 1) this.emit(`del ${source}`);
     }
     this.expect("end");
     this.expect("for");
     this.expect(";");
-    if (top) this.emit(`_m._loop_restore(globals(), ${JSON.stringify(v)}, ${saved})`);
+    if (top) vars.forEach((name, k) => this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved[k]})`));
+  }
+
+  forIn(vars: string[], k: number, source: string) {
+    const v = vars[k];
+    this.emit(`_miters.append(_m._loop_iter(${source}))`);
+    this.loop(v, () => this.emit(`for ${v} in _miters[-1]:`), () => {
+      this.block(() => {
+        if (k + 1 < vars.length) this.deeper(() => this.forIn(vars, k + 1, source));
+        else this.statements(["end"]);
+      });
+      // Close a suspended iterator on break, before loop() propagates a labelled jump.
+      this.emit("_miters.pop().close()");
+    });
   }
 
   whileStmt() {
@@ -1341,6 +1373,18 @@ class Parser {
       this.emit(`if _m._bool(${c}):`);
       this.block(() => this.emit("break"));
     }));
+  }
+
+  // At statement start, distinguish case<... | ...> from case <a,b>: when ...
+  caseExprAhead(): boolean {
+    if (!this.at("<", 1)) return false;
+    let depth = 1;
+    for (let k = 2; this.peek(k).t !== "eof"; k++) {
+      if (this.at("<", k)) depth++;
+      if (this.at(">", k) && --depth === 0) return false;
+      if (depth === 1 && this.at("|", k)) return true;
+    }
+    return false;
   }
 
   caseStmt() {
@@ -2192,6 +2236,27 @@ class Parser {
     return null;
   }
 
+  /** Evaluate the selector once, and only the selected result, even inside a comprehension. */
+  caseExpr(): string {
+    this.expect("case");
+    this.expect("<");
+    const v = this.fresh(), selector = this.expr();
+    this.expect("|");
+    const arms: string[] = [];
+    while (this.peek().t !== "id" || this.peek().v !== "default") {
+      const key = this.expr();
+      this.expect(":");
+      const value = this.expr();
+      arms.push(`(${value} if _m._eq(${v}, ${key}) else `);
+      this.expect(",");
+    }
+    this.next();
+    this.expect(":");
+    const fallback = this.expr();
+    this.expect(">");
+    return `(lambda ${v}: ${arms.join("")}${fallback}${")".repeat(arms.length)})(${selector})`;
+  }
+
   primary(): string {
     const t = this.peek();
     if (t.t === "num") { this.next(); return t.v; }
@@ -2207,6 +2272,7 @@ class Parser {
       // (a witness exists(t){ } may have unassigned: Magma's error, not its old value)
       return this.witnesses.has(t.v) ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
     }
+    if (this.at("case")) return this.caseExpr();
     if (this.at("assigned")) return this.assignedExpr(this.next());
     if (this.eat("true")) return "True";
     if (this.eat("false")) return "False";
@@ -2844,6 +2910,7 @@ interface Target {
   tok?: Tok; // the name's token
   path?: PathEl[];
   gens?: string[];
+  sequence?: boolean; // R<[t]> binds one sequence of generators
   names?: string[];
   name?: string;
   at?: Tok[]; // a gens target's < and its names' tokens

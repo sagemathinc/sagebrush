@@ -312,7 +312,8 @@ test("the parser's recursion: every cycle passes a charge, and at most 12 calls 
   // (the tenth: the operand of !, tightOperand; then #'s operand in cardExpr, a # of a # and a # in a tight
   // operand, and the operands of @ and @@: fourteen)
   // (and a generator's computed index, G.n, G.(n), G.#X: fifteen)
-  assert.equal(a.charged, 15);
+  // (another variable of for x, y in S: sixteen)
+  assert.equal(a.charged, 16);
   // (the audit itself: a charge taken away, or made beside the recursive call, is a cycle with none)
   for (const [from, to] of [
     ["const a = this.deeper(() => this.selectExpr());", "const a = this.selectExpr();"],
