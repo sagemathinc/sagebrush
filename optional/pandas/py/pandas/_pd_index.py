@@ -345,6 +345,32 @@ class DatetimeIndex(Index):
             # (the label as given, as pandas' KeyError has it)
             raise KeyError(label) from None
 
+    def _pd_scalar_positions(self, label):
+        """The positions of one label looked up alone, as pandas' get_loc:
+        a NaT, None or NaN finds the NaTs (one its row, several their rows),
+        else _pd_positions. Only scalar lookups (.loc[x], s[x], x in index,
+        get_loc) read a missing label as NaT; lists, alignment, drop and the
+        other label checks keep _pd_positions' miss, as pandas does."""
+        if label is None or label is NaT or (isinstance(label, (float, np.floating)) and label != label):
+            try:
+                return Index._pd_positions(self, NaT)
+            except KeyError:
+                raise KeyError(label) from None
+        return self._pd_positions(label)
+
+    def get_loc(self, key):
+        p = self._pd_scalar_positions(key)
+        if isinstance(p, list):
+            raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
+        return p
+
+    def __contains__(self, key):
+        try:
+            self._pd_scalar_positions(key)
+            return True
+        except (KeyError, TypeError):
+            return False
+
     def equals(self, other):
         """pandas 3.1's DatetimeIndex.equals: the same times (NaT equal to
         NaT); an object index is converted first when its labels are all
