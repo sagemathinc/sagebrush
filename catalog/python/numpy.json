@@ -11,6 +11,7 @@
       }
     ],
     "differs": [
+      "Fixed-width bytes, void, structured and non-native multi-byte dtypes raise NotImplementedError. This includes bytes inferred from the input.",
       "Does not accept the argument ndmax, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
@@ -29,6 +30,7 @@
       }
     ],
     "differs": [
+      "Fixed-width bytes, void, structured and non-native multi-byte dtypes raise NotImplementedError. This includes bytes inferred from the input.",
       "Does not accept the argument device, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
@@ -3503,7 +3505,7 @@
   {
     "name": "numpy.dtype",
     "kind": "function",
-    "signature": "(obj)",
+    "signature": "(dtype, align=False, copy=False)",
     "summary": "A data type: float64, int64, complex128, bool, ...",
     "examples": [
       {
@@ -3516,7 +3518,26 @@
       }
     ],
     "differs": [
+      "Fixed-width bytes, void, structured and subarray dtypes, non-native multi-byte dtypes, align=True, copy=True and metadata raise NotImplementedError.",
       "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndarray",
+    "kind": "class",
+    "signature": "(shape, dtype=float, buffer=None, offset=0, strides=None, order=None)",
+    "summary": "An array with a given shape and data type.",
+    "examples": [
+      {
+        "code": "np.ndarray((2, 3), 'i2').shape",
+        "expected": "(2, 3)\n"
+      }
+    ],
+    "differs": [
+      "Only positional shape and an optional positional numeric dtype are supported. Keyword arguments, buffer, offset, strides and order raise NotImplementedError.",
+      "Storage is native little-endian. A non-native multi-byte dtype raises NotImplementedError."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
