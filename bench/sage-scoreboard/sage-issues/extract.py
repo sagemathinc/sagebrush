@@ -12,8 +12,11 @@ Clean room: only the user-visible input (the `sage:` lines) and the reported beh
 is reduced to its exception type: traceback lines quote Sage's source, which is never read or stored. Linked PRs,
 comments and diffs are never fetched (see fetch.py).
 """
-import json, os, re, sys
+import io, json, os, re, sys, tokenize
 
+if sys.version_info < (3, 12):
+    # (code_lines relies on the tokenizer's f-string rules, which changed in Python 3.12)
+    sys.exit("extract.py needs Python 3.12 or newer")
 CACHE = os.environ.get("SAGE_ISSUES_CACHE", os.path.expanduser("~/.cache/sagebrush-sage-issues"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,11 +53,13 @@ UNSAFE = re.compile(r"\w*random\w*|\brand(int|range|om)\b|\b(shuffle|sample|choi
                     # (external programs: not self-contained)
                     r"maxima|mathematica|maple|magma|macaulay2|octave|giac|gp|gap|gap3|version|banner|copying|license|kash|lie|matlab|mupad|qepcad|"
                     r"scilab|singular|polymake|frobby|four_ti_2|latte|qsieve|ecm|maxima_calculus|axiom|fricas)\b|"
-                    r"^\s*%|\bid\(|"
+                    r"^\s*%|\?\s*$|\bid\(|__import__|\b(exec|eval|compile)\b(?!\s*=[^=])|"
+                    r"\blibgap\.eval\b|\bsage_eval\b|\bgetattr\b|__getattribute__|"
+                    r"\bpreparse\b|"
                     r"\._")
 NOT_EXPR = re.compile(r"^(\w[\w\.]*(\[[^\]]*\])?\s*(,\s*\w+\s*)*=[^=]|def |class |for |while |if |with |try:|import |"
                       r"from |del |print\b|assert |return |@)")
-EXC = re.compile(r"^(\w+(?:Error|Exception|Warning)|KeyboardInterrupt|StopIteration)\b")
+EXC = re.compile(r"^(\w*(?:Error|Exception|Warning)|KeyboardInterrupt|StopIteration)\b")
 
 
 def area_of(issue):
@@ -81,10 +86,15 @@ def sessions(body):
     Continuation lines (....:) join their prompt. The session's case ends at its LAST prompt that shows output."""
     blocks, cur, fenced = [], [], False
     for line in body.replace("\r\n", "\n").split("\n"):
-        if line.strip().startswith("```") or line.strip() in ("{{{", "}}}"):
+        if FENCE.match(line) or line.strip() in ("{{{", "}}}"):
             if cur:
                 blocks.append(cur)
             cur, fenced = [], not fenced
+        elif re.match(r"\s*(In \[\d*\]:|>>>)", line):
+            # (an IPython or Python prompt: another session; the sage: block before it ends here)
+            if cur:
+                blocks.append(cur)
+            cur = []
         elif not fenced and not line.strip():
             if cur:
                 blocks.append(cur)
@@ -111,12 +121,25 @@ def sessions(body):
     return out
 
 
-def reported_value(rep):
-    """The reported output of the final prompt: a traceback becomes '!<Type>' (its lines quote source: dropped)."""
+def names_in(prompt):
+    """The names whose value the prompt is, as a whole: the prompt is that bare name, or declares it with var()
+    (var('Error') prints Error). A name inside a guard, a call's arguments or a string elsewhere doesn't count."""
+    code = split_code_comment(prompt.strip())[0].strip()
+    if re.fullmatch(r"\w+", code):
+        return {code}
+    m = re.fullmatch(r"(?:\w+\s*=\s*)?(?:SR\.)?var\s*\(\s*(['\"])(\w+)\1\s*(?:,.*)?\)", code)
+    return {m.group(2)} if m else set()
+
+
+def reported_value(rep, prompt=""):
+    """The reported output of the final prompt: a traceback becomes '!<Type>' (its lines quote source: dropped). A
+    lone word the prompt itself names (var('Error') prints Error) is a value, not an exception."""
     rep = [l for l in rep if l.strip()]
     if not rep:
         return None
     tail = EXC.match(rep[-1].strip())
+    if tail and len(rep) == 1 and rep[0].strip() == tail.group(1) and tail.group(1) in names_in(prompt):
+        tail = None
     if tail and (len(rep) > 1 or ":" in rep[-1] or rep[-1].strip() == tail.group(1)):
         # (a traceback, whole or snipped: only its exception type is kept; its other lines quote source)
         return "!" + tail.group(1)
@@ -126,13 +149,28 @@ def reported_value(rep):
             if m:
                 return "!" + m.group(1)
         return None
-    if len(rep) > 40:
-        return None
+    if len(rep) > 40 or all(re.fullmatch(r"\s*(\.\.\.|…)\s*", l) for l in rep):
+        return None  # (too long, or elided: "...")
     text = "\n".join(rep)
     # (a crash dump, an IPython or tokenizer error, or a local path: not a value a row can compare)
     if re.search(r"^(ERROR:|;;;|\*\*\*)|/home/|/Users/|site-packages|Segmentation fault|Unhandled SIG", text, re.M):
         return None
     return "\n".join(l.rstrip() for l in rep)
+
+
+def split_code_comment(line):
+    """(code, comment) of one line, with the comment found by Python's tokenizer (it knows f-strings, where a "#"
+    inside a replacement field is code); split_comment's quote scan when the line can't be tokenized."""
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(line + "\n").readline):
+            if t.type == tokenize.COMMENT:
+                # (a multi-line prompt is never split: it keeps every line, and is refused as a final expression)
+                if "\n" not in line:
+                    return line[:t.start[1]].rstrip(), t.string[1:].strip()
+                return line, ""
+    except (tokenize.TokenError, SyntaxError):
+        return split_comment(line)
+    return line, ""
 
 
 def split_comment(line):
@@ -157,11 +195,64 @@ def split_comment(line):
     return line, ""
 
 
-def raised(output):
-    """Whether a step's reported output is an exception (fetch.py reduces a traceback to its type's name)."""
+def code_lines(prompt):
+    """The prompt's lines with comments removed, as Python's tokenizer finds them (it knows f-strings and every
+    quoting rule), or None when it can't tokenize them. Strings and all other tokens are kept."""
+    lines = prompt.split("\n")
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(prompt + "\n").readline):
+            if t.type == tokenize.ERRORTOKEN and t.string.strip():
+                return None  # (e.g. IPython's "obj?" help syntax: not Python)
+            if t.type == tokenize.COMMENT:
+                row, col = t.start
+                lines[row - 1] = lines[row - 1][:col]
+    except (tokenize.TokenError, SyntaxError):
+        return None
+    return lines
+
+
+# a fence: ``` or ~~~ at any indent (nested list fences are indented), except a Python 3.11+ traceback marker: a
+# line of only ~ and ^ with at least one ^ ("    ~~~~^^^^"), which annotates the source line above it
+FENCE = re.compile(r"^\s*```|^\s*~~~(?![~^]*\^[~^]*\s*$)")
+def unsafe(prompt):
+    """Whether a prompt is refused: it can't be tokenized, or its code (comments aside) matches UNSAFE. A line
+    whose code holds an f-string, and which holds a "#", is matched whole, comment included."""
+    lines = code_lines(prompt)
+    if lines is None:
+        return True
+    toks = list(tokenize.generate_tokens(io.StringIO(prompt + "\n").readline))
+    if not pari_ok(toks):
+        return True
+    fstring_rows = {t.start[0] for t in toks if t.type == tokenize.FSTRING_START}
+    raw = prompt.split("\n")
+    return any(UNSAFE.search(raw[i] if i + 1 in fstring_rows and "#" in raw[i] else l) for i, l in enumerate(lines))
+
+
+def pari_ok(toks):
+    """Whether every pari(...) call takes exactly one number token (optionally signed) and nothing else: anything
+    else may be a string, which PARI evaluates as GP code."""
+    code = [t for t in toks if t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT, tokenize.INDENT,
+                                              tokenize.DEDENT, tokenize.ENDMARKER)]
+    for i, t in enumerate(code):
+        if t.type == tokenize.NAME and t.string == "pari" and i + 1 < len(code) and code[i + 1].string == "(":
+            rest = code[i + 2:]
+            if rest and rest[0].type == tokenize.OP and rest[0].string in "+-":
+                rest = rest[1:]
+            if not (len(rest) >= 2 and rest[0].type == tokenize.NUMBER and rest[1].string == ")"):
+                return False
+    return True
+
+
+def raised(output, prompt=""):
+    """Whether a step's reported output is an exception (fetch.py reduces a traceback to its type's name). A lone
+    word the prompt itself names (var('Error') prints Error) is output, not an exception."""
     lines = [l.strip() for l in output if l.strip()]
-    return bool(lines) and bool(EXC.match(lines[-1])) and (lines[-1] == EXC.match(lines[-1]).group(1)
-                                                             or ":" in lines[-1])
+    if not lines or not EXC.match(lines[-1]):
+        return False
+    name = EXC.match(lines[-1]).group(1)
+    if lines[-1] == name:
+        return not (len(lines) == 1 and name in names_in(prompt))
+    return ":" in lines[-1]
 
 
 def case_of(steps):
@@ -171,17 +262,17 @@ def case_of(steps):
       stop the tested line from running (Codex #6).
     - Setup is canonical: blank and comment-only lines are dropped, as the scoreboard's parser drops them, so a row
       round-trips exactly (Codex #2). Backslash continuations and triple-quoted strings can't round-trip: refused."""
-    prompts = [p for p, out in steps[:-1] if not raised(out)] + [steps[-1][0]]
+    prompts = [p for p, out in steps[:-1] if not raised(out, p)] + [steps[-1][0]]
     rep = steps[-1][1]
     if not prompts or len(prompts) > 25:
         return None
-    final, comment = split_comment(prompts[-1].strip())
+    final, comment = split_code_comment(prompts[-1].strip())
     if re.search(r"\b(correct|right|expected|works|fine|ok|good)\b", comment, re.I) and not re.search(
             r"\b(incorrect|wrong|not|bug|should)\b", comment, re.I):
         return None
     if "\n" in final or not final or NOT_EXPR.match(final) or final.endswith(";") or final.endswith(":"):
         return None
-    if any(UNSAFE.search(p) for p in prompts):
+    if any(unsafe(p) for p in prompts):
         return None
     if any(l.rstrip().endswith("\\") or '"""' in l or "'''" in l for p in prompts for l in p.split("\n")):
         return None
@@ -191,7 +282,7 @@ def case_of(steps):
     if any(l[:1].isspace() for l in setup) and not all(
             re.match(r"(def |for |while |if |class |with |try)", p.strip()) or "\n" not in p for p in prompts[:-1]):
         return None
-    value = reported_value(rep)
+    value = reported_value(rep, steps[-1][0])
     if value is None:
         return None
     return {"setup": setup, "final": final, "reported": value}

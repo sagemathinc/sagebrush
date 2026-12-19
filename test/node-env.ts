@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 // and the test fails with a confusing diff. This says why, in one line, before anything else runs.
 // (the child's answer between markers with a nonce of this call's own, so output from a NODE_OPTIONS preload, even
 // one in the marker's form, can't be mistaken for it (#6728); and a child that didn't start or failed is reported as
-// that, never as secure mode: Codex and tests6 on #6704)
+// that, never as secure mode: Codex and the test review on #6704)
 export function assertNodeSees(name: "TMPDIR" | "TZDIR"): void {
   const probe = "/sagebrush-env-probe";
   const nonce = randomUUID();

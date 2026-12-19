@@ -24,7 +24,7 @@ test("wide NumPy integer scalar operators and ufuncs match NumPy 2.5.1", () => {
   for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `wide scalar row ${i + 1}`);
 });
 
-// (astra CORR-76A-1/2: the protocols a Python object is converted
+// (the correctness review CORR-76A-1/2: the protocols a Python object is converted
 // through, counted, and the float64 products' order)
 test("a Python object into int64 or uint64 converts through NumPy's protocol, once", () => {
   const name = "numpy_int64_protocol_cases.py";
@@ -34,7 +34,7 @@ test("a Python object into int64 or uint64 converts through NumPy's protocol, on
   for (let i = 0; i < Math.max(w.length, g.length); i++) assert.equal(g[i], w[i], `${name} line ${i + 1}`);
 });
 
-// (astra CORR-3D5-1: float64 and complex128 products in NumPy's
+// (the correctness review CORR-3D5-1: float64 and complex128 products in NumPy's
 // reduction order over transposed, reversed and Fortran layouts, axes
 // and initial=, her 384-case grids)
 // (CORR-948-1: broadcast axes' zero strides, and her 648-case probe of
@@ -97,7 +97,7 @@ for v in (1e20, -1e20, float("nan"), float("inf"), -float("inf"), 2.0**63, 2.0**
   assert.equal(got, want);
 });
 
-// (astra CORR-1B4-2: a float32 product over several axes of a view whose
+// (the correctness review CORR-1B4-2: a float32 product over several axes of a view whose
 // order NumPy's iterator chooses (reordered axes, flipped strides) is
 // refused, never a product in another order)
 test("a float32 product NumPy orders by its iterator is refused", () => {
