@@ -239,7 +239,7 @@ try {
   const kf = [await out(1), await out(2), await out(3), await out(4)];
   ok(JSON.stringify(r?.errors) === "[]" && JSON.stringify(kf) === JSON.stringify(["3", "(7, 11)", "Number Field in a with defining polynomial x^7 - 11", "a^2"]), `K.<a> defined twice: the cells below read the second, named a as written: ${JSON.stringify(kf)}`);
 
-  // review findings (sagebrush-codex, REACT-F1..F3)
+  // review findings (the Codex review, REACT-F1..F3)
   await fileNew();
   await set(["v = []", "x = 1", "v.append(x)", "print(v)", "α = 7", "print(α)"]);
   await run([0, 1, 2, 3, 4, 5]);
@@ -714,7 +714,7 @@ try {
   // (the initialization reads no name of the cell's but the previous one:
   // a user's hasattr is not called; it comes after a docstring and a
   // __future__ import; a `global w` outside functions stays legal:
-  // sagebrush-codex's REACT-8C82-1, -2)
+  // the Codex review's REACT-8C82-1, -2)
   await set(["w = 1\nhasattr = 7\n__import__ = 8", "'''doc'''\nfrom __future__ import annotations\nglobal w\nif False:\n    w = 2\nprint('W', w, __doc__)", "print('V', w)"]);
   r = await run([0, 1, 2]);
   ok(JSON.stringify(r?.errors) === "[]" && /^W 1 (doc|None)$/.test(await out(1)) && (await out(2)) === "V 1", `the initialization after the prologue, with a global and a user's hasattr (${await out(1)}, ${await out(2)}; ${JSON.stringify(r)})`);

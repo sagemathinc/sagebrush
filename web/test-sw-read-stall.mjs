@@ -148,7 +148,7 @@ try {
   // (T565-RELEASE, the test review: the stalled read's reservation released, so stalls can't drain the budget into reserve())
   const after = await until(async () => (await hook())?.budgetUsed === fixed.budget, 3000);
   ok(after, `…its reservation released: the budget back to ${fixed.budget} B (now ${(await hook())?.budgetUsed} B)`);
-  // (T565-KEPT, grader: a stalled read isn't a wrong copy: the entry stays)
+  // (T565-KEPT, the test review: a stalled read isn't a wrong copy: the entry stays)
   ok(fixed.deleted === 0 && (await kept(A)), `…and the kept copy is left as it was: not deleted (${fixed.deleted} deletes), still there`);
   // (T565-SERIAL, the test review's advisory: two requests for the held URL at once: the second waits its turn behind the
   // stalled check, then reads the copy; both answered, the chain of checks empty after)
