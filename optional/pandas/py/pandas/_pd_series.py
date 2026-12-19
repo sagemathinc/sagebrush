@@ -14,7 +14,7 @@ from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, re
 from ._pd_datetime import DT, NaT, FIELDS, Timestamp
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
-    unique_labels, all_tuples, NAT_STRINGS
+    unique_labels, all_tuples, inferred_index, NAT_STRINGS
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -409,15 +409,26 @@ class Series(object):
                 # (index= given as a list inferred as pandas infers it, as the keys are: _keys_index)
                 idx = ensure_index(index) if isinstance(index, Index) or not isinstance(index, (list, tuple)) else \
                     _keys_index(list(index))
-                if keys and (_is_times_index(idx) or any(isinstance(k, (date, Timestamp)) or is_missing(k) for k in keys)
-                             or any(is_missing(v) for v in idx.tolist())):
-                    # (date-like or missing keys, an index of times, or a missing label: the values inferred from all
-                    # of them, then aligned as Series(Series(data), index=) aligns them, #15948; pandas' reindex
-                    # returns the Series as it is where the indexes are identical (equal, of one type, dtype and
-                    # name): the keys' index then kept, a None key over a NaN label)
+                dated = keys and (_is_times_index(idx) or any(isinstance(k, (date, Timestamp)) and k is not NaT for k in keys))
+                whole = None if dated else _dict_series(keys, list(data.values()))
+                if dated:
+                    # (date-like keys or an index of times: the values inferred from all of them, then aligned as
+                    # Series(Series(data), index=) aligns them, date-like labels read as times or refused, #15948;
+                    # pandas' reindex returns the Series as it is where the indexes are identical (equal, of one
+                    # type, dtype and name): the keys' index then kept)
                     whole = Series._pd_new(column_from(list(data.values())), _keys_index(keys))
                     col = whole._pd_reindexed_column(idx, not isinstance(index, Index))
                     if same_labels(whole._pd_index, idx) and _identical_index(whole._pd_index, idx):
+                        idx = whole._pd_index
+                elif whole is not None:
+                    # (no date in the keys or index: pandas builds the Series of the dict, on Index(keys) as it infers
+                    # that, its dtype from all the values, then reindexes it on index (aligned, as Series(Series,
+                    # index=)): equal indexes by position, else the keys unique, each label found as get_indexer
+                    # finds it (True never 1), a None key over a NaN label where the indexes are identical; #17987,
+                    # #18463)
+                    s = aligned(whole, idx)
+                    col = s._pd_col
+                    if s is whole and _identical_index(whole._pd_index, idx):
                         idx = whole._pd_index
                 else:
                     vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
@@ -2241,6 +2252,25 @@ def _mask_aligned(value, labels, partial):
     if any(len(r) > 1 for r in rows):
         return None
     return _values_at(value, [r[0] if r else -1 for r in rows], labels)
+
+
+def _dict_series(keys, values):
+    """The Series Series(dict, index=) without dtype= reindexes on index
+    (#17987): the values, their dtype inferred from all of them, on
+    Index(keys) as pandas infers it (inferred_index: None and NaT keys
+    alone a DatetimeIndex of NaTs); None where it looks each label up as
+    a key: no keys; keys all Timestamps (_dated_labels: labels it doesn't
+    read as times are looked up as given, so none is found); keys whose
+    index or values Sagebrush doesn't hold together (a uint8 among ints,
+    an int beyond 2**53 among them: the values selected may still be
+    held)."""
+    from ._pd_datetime import Timestamp
+    if not keys or all(isinstance(k, Timestamp) and k is not NaT for k in keys):
+        return None
+    try:
+        return Series._pd_new(column_from(values), inferred_index(keys))
+    except NotImplementedError:
+        return None
 
 
 def _as_array(value):
