@@ -58,12 +58,14 @@ function collect(R, root) {
         questions.set(number, item);
         if (bonus) totals.numbonusquestions++;
       }
-      if (opt && add) {
+      // (the label shows with or without addpoints, as pdflatex prints it; addpoints only decides what the totals count)
+      if (opt) {
         const raw = R.str(opt).trim(), points = value(raw);
         if (!Number.isFinite(points)) { item.invalid = opt; continue; }
         if (raw.includes(".")) decimals = true;
         item.points = points;
         item.text = raw.replace(/\\half$/, "½");
+        if (!add) continue;
         if (bonus) totals.numbonuspoints += points;
         else { totals.numpoints += points; question.total += points; }
       }

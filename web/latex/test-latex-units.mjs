@@ -350,7 +350,7 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
 }
 
 // ---- exam. Minimal documents run twice through pdfLaTeX (TeX Live 2025), pdftotext -layout,
-// whitespace folded. The preview's addpoints display gate and decimal input are tested separately.
+// whitespace folded. Point labels show with or without addpoints (it only decides the totals); decimal input is tested separately.
 {
   installExam(await import("./engine/exam.mjs"));
   const doc = (body, pre = "", opt = "addpoints") => "\\documentclass[" + opt + "]{exam}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}";
@@ -428,8 +428,8 @@ Refs: \ref{a}, \ref{b}, \ref{c}, \ref{d}.`),
 \begin{questions}
 \question[1] A \addpoints\question[2] B
 \noaddpoints\question[4] C \bonusquestion[1] D
-\addpoints\question[3] E\end{questions}`, "", ""), "N=5, Q=5, P=0, B=0. 1. A 2. (2 points) B 3. C 4. D 5. (3 points) E");
-  row("switch-in-parts", doc(String.raw`\begin{questions}\question[1] A\begin{parts}\part[2] B\noaddpoints\part[3] C\end{parts}\question[4] D\end{questions} N=\numpoints.`), "1. (1 point) A (a) (2 points) B (b) C 2. D N=3.");
+\addpoints\question[3] E\end{questions}`, "", ""), "N=5, Q=5, P=0, B=0. 1. (1 point) A 2. (2 points) B 3. (4 points) C 4. (1 point (bonus)) D 5. (3 points) E");
+  row("switch-in-parts", doc(String.raw`\begin{questions}\question[1] A\begin{parts}\part[2] B\noaddpoints\part[3] C\end{parts}\question[4] D\end{questions} N=\numpoints.`), "1. (1 point) A (a) (2 points) B (b) (3 points) C 2. (4 points) D N=3.");
   // The class accepts \half for counting, the preview also accepts decimals and counts bonus questions.
   row("decimal-and-bonus", doc(String.raw`\numpoints, \numbonuspoints, \numbonusquestions.
 \begin{questions}\question[1.5] A \totalpoints.\bonusquestion[2.5] B\end{questions}`),
