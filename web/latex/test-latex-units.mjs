@@ -1338,6 +1338,25 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     check("own-providecommand-url-still-shows-the-address", t === "See https://example.org/z now." && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
   }
+  // (Codex round 1 of #19527: \url and \href are the machine's, read as hyperref reads them, so \providecommand leaves
+  //  them and only them; \ifdefined, \let and an unrelated \providecommand behave as before, and a % in an address is kept;
+  //  each line is pdflatex's)
+  {
+    const rows = [
+      ["href-percent-address-in-a-provided-bbl-href", "\\usepackage{hyperref}", "\\begin{thebibliography}{2} \\providecommand{\\href}{\\begingroup\\catcode37=12\\relax\\linktext} \\providecommand{\\linktext}[2]{\\endgroup#2} \\bibitem{a}\\href{a%20b.pdf}{Read} End. \\bibitem{b}Next. \\end{thebibliography}", "References [1] Read End. [2] Next."],
+      ["provided-href-is-defined-to-ifdefined", "\\usepackage{hyperref}\\providecommand{\\href}[2]{#2}", "\\ifdefined\\href \\href{doc.pdf}{Read}\\else Missing\\fi.", "Read."],
+      ["let-to-a-provided-command-keeps-it", "\\usepackage{hyperref}\\providecommand{\\texorpdfstring}[2]{#1}\\let\\mytitle\\texorpdfstring", "A \\mytitle{word}{PDF}.", "A word."],
+      ["unrelated-providecommand-keeps-its-content", "\\providecommand{\\note}[1]{#1}", "Before \\note{important} after.", "Before important after."],
+      ["beamer-name-providecommand-in-an-article", "\\providecommand{\\alt}[2]{#2}", "A \\alt{draft}{final} B.", "A final B."],
+      ["href-options-dropped", "\\usepackage{hyperref}", "A \\href[page=2]{doc.pdf}{word} B.", "A word B."],
+      ["href-percent-address", "\\usepackage{hyperref}", "\\href{a%20b.pdf}{Read} End.", "Read End."],
+    ];
+    for (const [name, pre, body, want] of rows) {
+      const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });
+      const t = r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
+      check(name, t === want && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
+    }
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");

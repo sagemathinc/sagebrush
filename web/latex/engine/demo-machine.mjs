@@ -87,10 +87,6 @@ let INPUT_RESOLVE = null, INPUT_JOB = null;
 //  \let to them, core/machine.mjs extMean; none until it is set)
 let EXT_KNOWN = null;
 export function setExtKnown(f) { EXT_KNOWN = f; }
-// (the commands the renderer draws itself, \url and \href among them: defined, for \providecommand, as LaTeX's are once
-//  their package is loaded; set by render.mjs)
-let HOST_CMDS = null;
-export function setHostCommands(f) { HOST_CMDS = f; }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
@@ -102,7 +98,6 @@ export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
     this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
-    this.hostDefines = (name) => !!HOST_CMDS && HOST_CMDS(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
@@ -868,6 +863,18 @@ export class Machine extends CoreMachine {
     // \index and \glossary read their argument with the short verbatim characters as other characters, as LaTeX's
     // \@sanitize does (makeindex's "|" in \index{x|(}, amsldoc's first index entry, was a \verb to the end of the line
     // that took the closing brace); then the command and its argument go on as before (render.mjs GOBBLE drops them)
+    // \url{address} and \href[options]{address}{text}, as hyperref and url read them: the address with %, #, &, ~, _, ^
+    // and $ as other characters (a .bbl's doi:10.1000/a%2Fb kept, not a comment to the end of the line); hyperref's
+    // options dropped; then the command and its address go on to the renderer as before. Defined here, so a .bbl's
+    // \providecommand\url and \href (apsrev's, whose \endgroup closes the bibliography's group) leave them, as LaTeX
+    // leaves hyperref's, and \ifdefined and \let see them
+    const URL_CPS = [37, 35, 38, 126, 95, 94, 36];
+    for (const nm of ["url", "href"]) P.prim(nm, function (t) {
+      if (nm === "href") this.readOptRaw();
+      const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
+      let arg; try { arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
+      this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
+    });
     for (const nm of ["index", "glossary"]) P.prim(nm, function (t) {
       const cps = [...(this.getS("svchars") ?? "")].map((c) => c.codePointAt(0));
       const saved = cps.map((cp) => this.cat(cp)); for (const cp of cps) this.setS("cat:" + cp, CAT.OTHER, true);
