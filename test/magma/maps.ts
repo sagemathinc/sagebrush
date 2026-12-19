@@ -113,6 +113,69 @@ test("graph targets reject invalid coercions and use the collection universe", (
     rejected(rational) + rejected(integer) + "FldQuadElt\ntrue\nRngIntElt\n");
 });
 
+test("graph maps store matrices over the collection's base ring", () => {
+  const { spawnSync } = require("node:child_process");
+  // Magma 2.18-5. Equal entries alone cannot distinguish these images.
+  const checks = [
+    "[ IsUnit(Determinant(g(i))) : i in [1,2] ];",
+    "BaseRing(g(1)); BaseRing(g(2));",
+  ];
+  const input = [
+    "A := Matrix(Integers(),2,2,[1,2,3,4]);",
+    "B := Matrix(Rationals(),2,2,[1,2,3,4]);",
+    "D := [Parent(B) | B];",
+    "g := map<{1,2} -> D | 1 -> A, 2 -> B>;",
+    ...checks,
+    "g := map<{1,2} -> D | [<1, A>, <2, B>]>;",
+    ...checks,
+    "D := {Parent(B) | B};",
+    "g := map<{1,2} -> D | 1 -> A, 2 -> B>;",
+    ...checks,
+    "g := map<{1,2} -> D | [<1, A>, <2, B>]>;",
+    ...checks,
+    "g := map<{1,2} -> [B] | 1 -> A, 2 -> B>;",
+    ...checks,
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "[ true, true ]\nRational Field\nRational Field\n".repeat(5));
+});
+
+test("graph maps check membership after converting to the collection universe", () => {
+  const { spawnSync } = require("node:child_process");
+  const outside = "g := map<{1} -> [F | 3] | 1 -> 11>;";
+  const input = [
+    "Q := Rationals(); F := GF(7); K<a> := QuadraticField(5); R := Integers(7);",
+    "g := map<{1} -> [Q | 2] | 1 -> 2>; Parent(g(1));",
+    "g := map<{1} -> {F | 3} | 1 -> 10>; Parent(g(1)); g(1);",
+    "g := map<{1} -> [K | 2] | 1 -> 2>; Parent(g(1)) eq K;",
+    "g := map<{1} -> [R | 3] | 1 -> 10>; Parent(g(1)) eq R; g(1);",
+    outside,
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout,
+    "Rational Field\nFinite field of size 7\n3\ntrue\ntrue\n3\n" +
+    "\n>> " + outside + "\n           ^\nRuntime error in map< ... >: argument 1 does not yield a pair or a set or \nsequence of pairs in the map's graph\n\n");
+});
+
+test("graph validation preserves a conversion refusal", () => {
+  const { spawnSync } = require("node:child_process");
+  const py = [
+    "import _magma as m",
+    "class RefusingSpace:",
+    "    def _magma_coerce(self, x):",
+    "        raise NotImplementedError('budget exceeded')",
+    "try:",
+    "    m._validate_map_graph([(1, 2)], 'map', m.MSeq([1]), RefusingSpace(), 'map< ... >')",
+    "except NotImplementedError as e:",
+    "    print(e)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "budget exceeded\n");
+});
+
 test("a range rule and its inverse reject structures without taking the range length", () => {
   const { spawnSync } = require("node:child_process");
   const calls = [

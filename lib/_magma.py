@@ -3620,9 +3620,18 @@ def _normalize_map_graph(graph, pairs, where):
 
 
 def _map_graph_target(target, codomain, where):
-    # A collection still requires membership. Store the value in its
-    # universe when known (e.g. 10 in { GF(7) | 3 } represents 3).
     if isinstance(codomain, (MSet, MSeq)):
+        # Coerce as for a direct codomain before testing membership.
+        # Equal matrices can have different base rings, even after _lift.
+        space = _fixed_universe(codomain)
+        if space is None:
+            w = _universe(codomain)
+            if w and (hasattr(w[1], "parent") or hasattr(w[1], "_magma_parent")):
+                space = Parent(w[1])
+        if _is_ring(space) or isinstance(space, _MATRIX_SPACES) or hasattr(space, "_magma_coerce"):
+            _check_map_codomain(space, where)
+            target = _map_graph_target(target, space, where)
+            return _map_argument(target, codomain, "codomain", where)
         target = _map_argument(target, codomain, "codomain", where)
         return _lift(where, codomain, target)
     space = _ZZ if isinstance(codomain, MRange) else codomain
@@ -3662,7 +3671,7 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
             raise MagmaError(bad_pair, where)
         try:
             target = _map_graph_target(target, codomain, where)
-        except MemoryError:
+        except (MemoryError, NotImplementedError):
             raise
         except Exception as e:
             if hasattr(e, "need_bytes") or (isinstance(e, MagmaError) and "not supported yet" in str(e)):
