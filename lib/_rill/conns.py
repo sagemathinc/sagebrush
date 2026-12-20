@@ -1,7 +1,7 @@
 """R-80 family #9: text connections, read-only files and console output.
 
 A connection is an integer with class c(kind, "connection"). The session table holds the lines and a position.
-A file is read through the Python file layer on first use. No host descriptor survives a call (design §9).
+Only an explicitly opened file keeps a cursor. No host descriptor survives a call (design §9).
 """
 import os
 import re
@@ -199,18 +199,23 @@ def file_exists(sess, call, args):
         return RVector("logical", [_exists(home, p) for _, v in args if v is not NULL for p in v.data])
 
 
-class _FileIn:
-    __slots__ = ("path", "lines", "pos", "incomplete")
+def _file_path(sess, description):
+    if not isinstance(description, RVector) or description.type != "character" or len(description.data) != 1:
+        raise NotSupported("a file description other than one string")
+    path = description.data[0]
+    if not path or "\0" in path:
+        raise NotSupported("an empty or invalid file description")
+    home = _home(sess)
+    with mem.reserve(1, "character", extra_bytes=12 * (len(home) + len(path))):
+        return _expand(home, path)
 
-    def __init__(self, sess, description):
-        if not isinstance(description, RVector) or description.type != "character" or len(description.data) != 1:
-            raise NotSupported("a file description other than one string")
-        path = description.data[0]
-        if not path or "\0" in path:
-            raise NotSupported("an empty or invalid file description")
-        home = _home(sess)
-        with mem.reserve(1, "character", extra_bytes=12 * (len(home) + len(path))):
-            self.path = _expand(home, path)
+
+class _FileIn:
+    __slots__ = ("path", "lines", "pos", "incomplete", "opened")
+
+    def __init__(self, path):
+        self.path = path
+        self.opened = False
         self.lines = None
         self.pos = 0
         self.incomplete = False
@@ -218,7 +223,7 @@ class _FileIn:
 
 def file_(sess, call, args):
     _options("file", args)
-    state = _FileIn(sess, _arg(args, "description"))
+    state = _FileIn(_file_path(sess, _arg(args, "description")))
     mode = _arg(args, "open")
     if mode is not MISSING and mode.data == ["r"]:
         # (open = "r" opens now: a missing file is an error here, not at the first read)
@@ -230,6 +235,7 @@ def _open(sess, state, where, frames=None):
     """Loads a file connection's lines; on failure R's warning(s) and "cannot open the connection" at where."""
     try:
         _load(state)
+        state.opened = True
     except OSError as exc:
         if isinstance(exc, IsADirectoryError):
             sess.warn("'raw = FALSE' but '%s' is not a regular file" % state.path, where)
@@ -292,19 +298,23 @@ def _load(state):
 
 
 def _input(sess, con, call):
-    direct = isinstance(con, RVector) and con.type == "character"
-    state = _FileIn(sess, con) if direct else _connection(sess, con, call)[1]
+    if isinstance(con, RVector) and con.type == "character":
+        state = _FileIn(_file_path(sess, con))
+        where = Lang(sym("file"), [(None, sym("file" if call.fn.name == "scan" else "con")), (None, chr_(["r"]))])
+        _open(sess, state, where, [call.fn.name, "file"])
+        return state
+    state = _connection(sess, con, call)[1]
     if isinstance(state, _TextIn):
         return state
     if not isinstance(state, _FileIn):
         raise NotSupported("%s() from the console" % call.fn.name)
-    if state.lines is None:
-        if direct:
-            where = Lang(sym("file"), [(None, sym("file" if call.fn.name == "scan" else "con")), (None, chr_(["r"]))])
-            _open(sess, state, where, [call.fn.name, "file"])
-        else:
-            _open(sess, state, call)
-    return state
+    if state.lines is not None:
+        return state
+    # file(path) is opened only for this call. Keep its close status, but no input buffer or cursor.
+    current = _FileIn(state.path)
+    _open(sess, current, call)
+    state.opened = True
+    return current
 
 
 def readLines(sess, call, args):
@@ -381,7 +391,7 @@ def close(sess, call, args):
     del _table(sess)[k]
     sess.visible = False
     # (a file connection that was ever opened closes with status 0L, R 4.5.3; others with NULL)
-    return RVector("integer", [0]) if isinstance(state, _FileIn) and state.lines is not None else NULL
+    return RVector("integer", [0]) if isinstance(state, _FileIn) and state.opened else NULL
 
 
 # ---------------------------------------------------------------- scan

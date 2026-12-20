@@ -1357,7 +1357,7 @@ cases = [
     ("home", 'Sys.setenv(HOME = "' + p + '"); file.exists(c("~", "~/absent", NA_character_), "~/lines.txt"); readLines("~/lines.txt", 1)'),
     ("close", 'f <- file("unused"); close(f); tryCatch(readLines(f), error = function(e) conditionMessage(e))'),
     ("position", 'f <- file("' + p + '/numbers.txt", "r"); readLines(f, 1); scan(f, quiet = TRUE); readLines(f); close(f)'),
-    ("partial", 'f <- file("' + p + '/short.txt"); readLines(f, 1); readLines(f); readLines(f); close(f)'),
+    ("partial", 'f <- file("' + p + '/short.txt", "r"); readLines(f, 1); readLines(f); readLines(f); close(f)'),
     ("missing", 'readLines("' + p + '/absent")'),
     ("directory", 'scan("' + p + '")'),
     ("fields", 'scan("' + p + '/fields.csv", what = "", sep = ",", quiet = TRUE)[1:3]'),
@@ -1452,7 +1452,11 @@ def run(code, cap):
     assert not fds and not mem.open_bytes()
     return [status, peak, reserved, len(requests), "".join(out)]
 ample = 256 << 20
-assert run('f <- file("data", "r")', ample)[0] == 0 and not requests
+# A lazy file uses the read gate anew on every call, even after a scan to EOF.
+assert run('g <- file("data")', ample)[0] == 0 and not requests
+for code in ['z <- readLines(g, 1)', 'z <- scan(g, quiet = TRUE)', 'z <- readLines(g, 1)']:
+    assert run(code, ample)[0] == 0 and requests, code
+assert run('f <- file("data", "r")', ample)[0] == 0 and requests
 rows = {}
 for code in ['z <- readLines(f)', 'z <- scan("data", quiet = TRUE)', 'z <- file.exists(paths)']:
     rows[code] = [run(code, 0), run(code, ample)]

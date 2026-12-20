@@ -1464,7 +1464,7 @@
   },
   "builtin:readLines": {
    "decision": "gated",
-   "why": "reads session text or buffered lines. A file is loaded once through the Python read gate"
+   "why": "reads session text or buffered lines. Implicit opens use the Python read gate on each call"
   },
   "builtin:writeLines": {
    "decision": "internal",
@@ -1484,7 +1484,7 @@
   },
   "builtin:scan": {
    "decision": "gated",
-   "why": "reads session text or buffered lines. A file is loaded once through the Python read gate"
+   "why": "reads session text or buffered lines. Implicit opens use the Python read gate on each call"
   },
   "preflight:scan": {
    "decision": "internal",
@@ -1499,8 +1499,8 @@
    "why": "textConnection(open = \"w\"/\"a\") binds a variable as output: refused until a later slice"
   },
   "builtin:file": {
-   "decision": "internal",
-   "why": "records a path in the session. Only a read can open it, through the Python file layer"
+   "decision": "gated",
+   "why": "records a path in the session. An explicit read mode opens it immediately through the Python file layer"
   },
   "preflight:file": {
    "decision": "internal",
