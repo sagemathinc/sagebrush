@@ -1,6 +1,6 @@
 """Order conversion, triangular systems and primary components of polynomial ideals."""
 
-from _sage_mpoly import MPolynomial, PolynomialSequence, _divide, _monic, _primitive_int, _sa
+from _sage_mpoly import MPolynomial, MPolynomialRing_, PolynomialSequence, _divide, _monic, _primitive_int, _sa
 
 
 def _field(I, method):
@@ -16,6 +16,62 @@ def _primitive(g):
 
 def _leader(e):
     return next(i for i, d in enumerate(e) if d)
+
+
+def _initials(S, G, nested=False):
+    """Nonconstant initials, starting with the least lex monomial."""
+    for g in reversed(G):
+        chain = []
+        while True:
+            e = g._leading()[0]
+            i = _leader(e)
+            if not any(e[i+1:]):
+                break
+            g = g.coefficient({S.gen(i): e[i]})
+            chain.append((i, g))
+            if not nested:
+                break
+        # Lazard splits a coefficient's own initial first, e.g. at
+        # z for the equation x*y*z.
+        yield from reversed(chain)
+
+
+def _lazard(S, G):
+    """Split the triangular part below each leader before lifting."""
+    pending = [list(G)]
+    while pending:
+        rows = pending.pop()
+        for i, h in _initials(S, rows, nested=True):
+            # Lower splits can already have made h zero or a unit.
+            cut = next(j for j, g in enumerate(rows) if _leader(g._leading()[0]) > i)
+            E = S.ideal(rows[cut:])
+            if not E.reduce(h):
+                continue
+            H = S.ideal(h)
+            A = E + H
+            if A.is_one():
+                continue
+            # Specialize only the elimination ideal. Reducing higher
+            # equations now can shorten a repeated fibre before its
+            # own initial has split it. Keep both branches even when
+            # they coincide (e.g. splitting y^2 at y).
+            for K in (A, E.quotient(H)):
+                pending.append(rows[:cut] + list(K._groebner()))
+            break
+        else:
+            yield S.ideal(rows)
+
+
+def _factor_generator(g):
+    """Primitive factor in the variable order of the triangular system."""
+    f = _primitive(g)
+    if g._ring._base is _sa().QQ and not f.is_homogeneous():
+        # An inhomogeneous factor is oriented by its last variable
+        # first, whereas homogeneous factors retain the lex sign.
+        e = max(f._d, key=lambda t: t[::-1])
+        if f._d[e] < 0:
+            return -f
+    return f
 
 
 def triangular(I, algorithm):
@@ -38,20 +94,15 @@ def triangular(I, algorithm):
         G = J._groebner()
         if G[0].is_constant():
             continue
-        # Lazard splitting at a nonconstant initial h.  The equations
-        # below x_i generate the elimination ideal E. On its variety
-        # either h vanishes or all of E:h vanish. Split the lowest
-        # such variable first, so E is already triangular.
-        for g in reversed(G):
-            e = g._leading()[0]
-            i = _leader(e)
-            if any(e[i+1:]):
-                h = g.coefficient({S.gen(i): e[i]})
+        if len(G) > S._n:
+            if algorithm == "singular:triangM":
+                # Moeller splits the entire ideal at the least leading
+                # monomial involving the first non-triangular variable.
+                _, h = min(_initials(S, G), key=lambda pair: pair[0])
                 H = S.ideal(h)
-                E = S.ideal([f for f in G if _leader(f._leading()[0]) > i])
-                K = J.quotient(H) if algorithm == "singular:triangM" else J + E.quotient(H)
-                pending.extend([(J + H, True), (K, True)])
-                break
+                pending.extend([(J + H, True), (J.quotient(H), True)])
+            else:
+                pending.extend((K, True) for K in _lazard(S, G))
         else:
             if algorithm == "singular:triangLfak":
                 for g in reversed(G):
@@ -60,7 +111,7 @@ def triangular(I, algorithm):
                         pending.extend((J + S.ideal(f), True) for f, m in factors)
                         break
                 else:
-                    out.append([_primitive(g) for g in reversed(G)])
+                    out.append([_factor_generator(g) for g in reversed(G)])
                 continue
             out.append([_primitive(g) if integral else g for g in reversed(G)])
     # Compare the leading coefficient of the difference, including
@@ -83,10 +134,19 @@ def transformed(I, algorithm, other_ring):
     R = _field(I, "transformed_basis")
     S = R.change_ring(order="lex")
     if algorithm == "fglm":
-        if I.dimension() > 0:
-            raise TypeError("The ideal has to be 0-dimensional")
         if other_ring is not None:
             S = other_ring
+            # A general ring conversion can rename variables by position
+            # or change coefficients. FGLM changes only the term order
+            # and permits a permutation of the same variables.
+            if not isinstance(S, MPolynomialRing_) or S._n != R._n:
+                raise TypeError("rings must have same number of variables")
+            if set(S._names) != set(R._names):
+                raise TypeError("variable names do not agree")
+            if S._base != R._base:
+                raise TypeError("source ring and current ring are incompatible")
+        if I.dimension() > 0:
+            raise TypeError("The ideal has to be 0-dimensional")
         # The engine's zero-dimensional lex conversion uses FGLM.
         return PolynomialSequence(S, [_primitive(g) if g else g
                                       for g in I.change_ring(S).groebner_basis()])
@@ -111,9 +171,9 @@ def transformed(I, algorithm, other_ring):
                 eliminants[i] = I.elimination_ideal(R.gens()[:i+1])._groebner()
             lead = R.monomial(*e)
             f = lead + _divide(f - lead, list(eliminants[i]))[1]
-        # Clearing denominators on the walk's faces leaves the pure
-        # univariate eliminant monic.
-        if f == R(g) and any(sum(t) >= sum(e) and any(t[i+1:]) for t in f._d):
+        # Only a tail term can tie or overtake the leading term on
+        # the degree face. A mixed leading term itself does not count.
+        if f == R(g) and any(t != e and sum(t) >= sum(e) and any(t[i+1:]) for t in f._d):
             f = R(_primitive(g))
         if f._leading()[0] == e:
             fixed.append(f)
@@ -228,6 +288,12 @@ def _zero_components(I):
                 g = Q.elimination_ideal([y for y in R.gens() if y != x]).gen(0)
             factors = _factors(g)
             if len(factors) > 1:
+                # A binary split of a later independent coordinate over
+                # QQ takes the smaller rational root first. A projection
+                # onto the first coordinate uses the usual factor order.
+                if (R._base is _sa().QQ and roots and len(factors) == 2
+                        and all(h.degree() == 1 for h, m in factors)):
+                    factors.sort(key=lambda hm: -hm[0].constant_coefficient() / hm[0].lc())
                 break
             h, m = factors[0]
             roots.append(h)
@@ -278,6 +344,19 @@ def primary(I, algorithm, method):
         q, prime = pairs[0]
         scales = {_monic(f): (-f if R._dom._is_negative(f._leading()[1]) else f)
                   for f in I._gens if f}
+        # Back substitute linear pivots without dividing by their
+        # leading coefficients. Only use a scale for the corresponding
+        # monic generator, leaving the associated prime unchanged.
+        pivots = {}
+        linear = (g for g in I._gens if g and g.degree() == 1)
+        for f in sorted(linear, key=lambda g: R._key(g._leading()[0])):
+            for e, pivot in pivots.items():
+                if e in f._d:
+                    f = f*pivot._leading()[1] - pivot*f._d[e]
+            if f and f.degree() == 1:
+                e, c = f._leading()
+                pivots[e] = f
+                scales[_monic(f)] = -f if R._dom._is_negative(c) else f
         q = R.ideal([scales.get(g, g) for g in q._gens])
         return [(q, prime)]
     return pairs
@@ -332,7 +411,12 @@ def _plot_range(f, i):
             return False
         return _sturm_real_roots([sums.get(k, Fraction(0)) for k in range(degree+1)]) > 0
 
-    _admit_terms(1 + max(max(e) for e in f._d), "A slice of the implicit curve")
+    if not f and not (f._ring._base is _sa().RR and i == 1):
+        base = f._ring._base
+        kind = ("integer.Integer" if base is _sa().ZZ else
+                "real_mpfr.RealNumber" if base is _sa().RR else "rational.Rational")
+        raise AttributeError("'sage.rings.%s' object has no attribute 'univariate_polynomial'" % kind)
+    _admit_terms(1 + max((max(e) for e in f._d), default=0), "A slice of the implicit curve")
     terms = [(e, Fraction(float(c)) if f._ring._dom.generic else c) for e, c in f._d.items()]
     lo = next((t for t in range(-10, 10) if meets(t)), -9)
     hi = next((t for t in range(10, -11, -1) if meets(t)), 9)
@@ -346,8 +430,8 @@ def plot_ideal(I, args, kwds):
         raise NotImplementedError
     if R._n != 2:
         raise TypeError("ideal generator does not have two variables")
-    if R._base is not _sa().QQ and R._base is not _sa().RR:
-        raise NotImplementedError("plot of an ideal is implemented over QQ and RR")
+    if R._base not in (_sa().ZZ, _sa().QQ, _sa().RR):
+        raise NotImplementedError("plot of an ideal is implemented over ZZ, QQ and RR")
     if len(args) > 2:
         raise TypeError("Expected up to 2 optional parameters but got %s." % len(args))
     ranges = {}
@@ -357,16 +441,15 @@ def plot_ideal(I, args, kwds):
         var, a, b = arg
         if not isinstance(var, MPolynomial) or var not in R.gens():
             raise TypeError("Optional parameter must contain variable of ideal generator.")
-        if a == b:
-            raise ValueError("plot start point and end point must be different")
-        ranges[R._var_index(var)] = (b, a) if a > b else (a, b)
+        ranges[R._var_index(var)] = (a, b)
     f = I.gen(0)
-    if not f:
-        if R._base is _sa().QQ:
-            raise AttributeError("'sage.rings.rational.Rational' object has no attribute 'univariate_polynomial'")
-        raise NotImplementedError("plot of the zero ideal is not implemented")
     for i in range(2):
-        if i not in ranges:
+        if i in ranges:
+            a, b = ranges[i]
+            if a == b:
+                raise ValueError("plot start point and end point must be different")
+            ranges[i] = (b, a) if a > b else (a, b)
+        else:
             ranges[i] = _plot_range(f, i)
     # Evaluate the polynomial on the floating-point grid without a
     # conversion from the base field at every sample.
