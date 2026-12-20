@@ -403,7 +403,8 @@ _t = SR("1/10^400")
 assert (bool(_t == 0), bool(_t != 0), bool(_t > 0)) == (False, True, True)
 assert bool(SR(10**20 + 1) > SR(10**20))
 _s = sin(SR(10**20 + 1))
-assert str(floor(_s)).startswith("floor(")  # undecided, not a wrong integer
+# The 256-bit enclosure certifies 0.2942281712961859... (Sage 10.10, 200 bits).
+assert str(floor(_s)) == "0"
 raises(ValueError, limit, exp(_s * var("x")), x=oo)
 _x = var("x")
 assert diff(abs(1 + I * _x), _x).subs(x=0) == 0

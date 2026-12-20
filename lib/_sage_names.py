@@ -297,6 +297,7 @@ NAMES = {
 DEPS = {
     '_sage_balls': ('_sage_enclosure', '_sage_real'),
     '_sage_crystals': ('_sage_lie',),
+    '_sage_expr': ('_sage_enclosure',),
     '_sage_ff': ('_sage_frac',),
     '_sage_ffmat': ('_sage_ff',),
     '_sage_graph': ('sage_plot',),
