@@ -4999,7 +4999,7 @@ def _resolved(x):
 
 def _ff_clash(F, K):
     """Distinct presentations of the same order have no implicit identification."""
-    return F is not K and F.q == K.q and (F.explicit or K.explicit)
+    return F is not K and F.q == K.q and (F.tower_base is not None or K.tower_base is not None)
 
 
 def _ff_conflict(fields):
@@ -9088,8 +9088,7 @@ def Degree(f, sub=None):
     if sub is not None:
         if not isinstance(f, _MFinField) or not isinstance(sub, _MFinField):
             raise _fferr("Degree with these arguments is not supported yet", "Degree")
-        _check_ff_presentation(sub, f, "Degree")
-        if not _ffsub.is_subfield(sub.K, f.K):
+        if not _ff_is_subfield(sub, f, "Degree"):
             raise _fferr("Argument 2 is not a subfield of argument 1", "Degree")
         return f.n // sub.n
     if isinstance(f, _MFunRatElt):
@@ -11387,10 +11386,28 @@ def _check_ff_presentation(F, K, name):
         raise _ff_refuse(what, F, K, "'%s'" % name, None if name in ("in", "cat") else _call_pos(name))()
 
 
+def _ff_is_subfield(F, K, name):
+    _check_ff_presentation(F, K, name)
+    if not _ffsub.is_subfield(F.K, K.K):
+        return False
+    if F.n == 1 or F is K:
+        return True
+    # Only Conway fields have implicit subfields of every dividing degree.
+    # In an explicit tower each proper step strictly decreases the degree.
+    if K.tower_base is not None:
+        while K.n > F.n and K.tower_base is not None:
+            K = K.tower_base
+        return F is K
+    if F.tower_base is not None:
+        return False
+    if not (_ffsub.conway_ok(F.K) and _ffsub.conway_ok(K.K)):
+        raise _fferr("%s between these field presentations is not supported yet" % name, name)
+    return True
+
+
 def IsSubfield(F, K):
     if isinstance(F, _MFinField) and isinstance(K, _MFinField):
-        _check_ff_presentation(F, K, "IsSubfield")
-        return _ffsub.is_subfield(F.K, K.K)
+        return _ff_is_subfield(F, K, "IsSubfield")
     raise _fferr("IsSubfield of these arguments is not supported yet", "IsSubfield")
 
 
@@ -11511,7 +11528,7 @@ def _ext_polynomial(F, f, where, pos):
         K = _sff.GF(q, name="modulus", modulus=f.p)
     except ValueError:
         raise MagmaError("ext< ... > by a reducible polynomial is not supported yet", where, True, pos)
-    return _ffwrap(K, explicit=True)
+    return _ffwrap(K, tower_base=F)
 
 
 def _ext(F, args, pos, params=()):
@@ -11539,6 +11556,10 @@ def _ext(F, args, pos, params=()):
             raise MagmaError("Extension degree should be a small integer greater than 0", where, True, pos)
         try:
             G = F if k == 1 else GF(F.p, F.n * k)
+            if k > 1 and F.tower_base is not None:
+                # Keep the checked Conway arithmetic, but give each base its
+                # own cached parent so even Parent(G.1) retains the tower.
+                G = _ffwrap(_sff.GF(G.q, name="tower%d" % id(F)), tower_base=F)
         except MagmaError as e:
             raise MagmaError(str(e), where, True, pos)
     return _multi([G, _MExtMap(F, G, rule=lambda y: _coerce(G, y))])
@@ -12150,8 +12171,9 @@ class _MFinField:
     names it everywhere.  From Magma's documentation (Finite Fields) and
     checked against Magma."""
 
-    def __init__(self, K, explicit=False):
-        self.K, self.explicit = K, explicit
+    def __init__(self, K, tower_base=None):
+        self.K, self.tower_base = K, tower_base
+        self.explicit = tower_base is not None and tower_base.n == 1
         self.q, self.p, self.n = int(K.order()), int(K.characteristic()), int(K.degree())
         self.name = None  # the generator's name, once assigned
 
@@ -12282,10 +12304,10 @@ class _MFinField:
 _PLAIN_UNIVERSES = (_IntegerRing, _RationalField, RealField_, _MFinField)
 
 
-def _ffwrap(K, explicit=False):
+def _ffwrap(K, tower_base=None):
     w = _FF.get(id(K))
     if w is None:
-        w = _FF[id(K)] = _MFinField(K, explicit)
+        w = _FF[id(K)] = _MFinField(K, tower_base)
     return w
 
 
@@ -12299,7 +12321,7 @@ def _ffwrap(K, explicit=False):
 def _ff_refuse(what, A, B, where, pos=None):
     """The refusal (a function making it) for subfield work past F1's
     bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work."""
-    if A is not B and (A.explicit or B.explicit) and min(A.n, B.n) > 1:
+    if A is not B and (A.tower_base is not None or B.tower_base is not None) and min(A.n, B.n) > 1:
         return lambda: _FFRefusal("%s between these field presentations is not supported yet" % what, where, where != "'!'", pos)
     return lambda: _FFRefusal("%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != "'!'", pos)
 

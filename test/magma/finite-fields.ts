@@ -37,6 +37,53 @@ true
 `);
 });
 
+test("subfields and relative degrees follow the chosen tower (Magma 2.18-5)", () => {
+  assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<z> := GF(9);
+E := ext<F | 2>; IsSubfield(K, E);
+Degree(E, K);
+E3 := ext<F | 3>; Degree(E3, K);
+E2 := ext<K | 2>; Degree(E2, F);
+Degree(GF(81), F);
+Degree(GF(81), K);
+IsSubfield(F, E); Degree(E, F);
+IsSubfield(GF(3), E);
+`), `false
+
+>> Degree(E, K);
+         ^
+Runtime error in 'Degree': Argument 2 is not a subfield of argument 1
+
+
+>> E3 := ext<F | 3>; Degree(E3, K);
+                           ^
+Runtime error in 'Degree': Argument 2 is not a subfield of argument 1
+
+
+>> E2 := ext<K | 2>; Degree(E2, F);
+                           ^
+Runtime error in 'Degree': Argument 2 is not a subfield of argument 1
+
+
+>> Degree(GF(81), F);
+         ^
+Runtime error in 'Degree': Argument 2 is not a subfield of argument 1
+
+2
+true
+2
+true
+`);
+});
+
+test("nested extensions keep their ancestors through identity extensions and element parents", () => {
+  assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<z> := GF(9);
+E := ext<F | 2>; T := ext<E | 2>; H := ext<F | 1>;
+<IsSubfield(F,T), Degree(T,H), Degree(T,E), Degree(T,T), IsSubfield(K,T)>;
+<IsSubfield(GF(81),T), IsSubfield(E,GF(3,8)), IsSubfield(F,GF(81)), IsSubfield(GF(2),T)>;
+<Degree(Parent(E.1),F), IsSubfield(K,Parent(E.1)), IsSubfield(GF(3,2),GF(81)), Degree(GF(3,4),K)>;
+`), "<true, 4, 2, 1, false>\n<false, false, false, false>\n<2, false, true, 2>\n");
+});
+
 test("explicit roots retain their coordinates and minimal polynomial (arithmetic checked with Sage 10.10)", () => {
   assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | 2*x^2+2>;
 K<z> := GF(9); w; z; w+1; Order(w); DefiningPolynomial(F); MinimalPolynomial(w);
