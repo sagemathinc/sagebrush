@@ -1,0 +1,191 @@
+"""attach() and detach() of a data frame, list or environment: a copy of its objects on the search path, found after
+the global environment's (R 4.5.3, fitted black-box: its documentation and observed output only).
+
+An attached object is a map at the front of sess.values, beside the attached packages' (library.py), and its name
+is an entry of sess.attached (a Database, where a package is a plain name), so search() lists it at its position."""
+
+import collections
+
+from .eval import NotSupported, RError, force_arg, LazyArg
+from .values import NULL, Lang, RList, RVector, Sym, REnv, has_class
+
+
+class Database:
+    """An attached data frame, list or environment: its name on the search path."""
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
+
+    def __repr__(self):
+        return "Database(%r)" % self.name
+
+
+def _arg(args, name):
+    for tag, v in args:
+        if tag == name:
+            return v
+    return None
+
+
+def _value(sess, v):
+    return force_arg(sess, v) if isinstance(v, LazyArg) else v
+
+
+def _flag(v, what, call):
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+        return v.data[0]
+    raise NotSupported("%s = other than TRUE or FALSE" % what)
+
+
+def _objects(sess, what, call):
+    """The name -> value map attach() copies from a data frame, list or environment."""
+    if isinstance(what, RList):
+        names = what.attrs.get("names") if what.attrs else None
+        if what.data and (names is None or any(n is None or n == "" for n in names.data)):
+            raise RError("all elements of a list must be named", call)
+        return dict(zip(names.data, what.data)) if what.data else {}
+    if isinstance(what, REnv):
+        from .envs import _bindings, _frame
+        from .eval import _Promise
+        bindings = _bindings(sess, _frame(sess, what, call, "attach()"), "attach()")
+        if any(isinstance(v, _Promise) for v in bindings.values()):
+            raise NotSupported("attach() of an environment holding unforced promises")
+        return dict(bindings)
+    if what is NULL:
+        raise NotSupported("attach(NULL)")
+    raise RError("'attach' only works for lists, data frames and environments", call)
+
+
+def _deparse(sess, expr):
+    from .fmt import deparse
+    return deparse(expr)
+
+
+def _env_of_map(objects):
+    """The environment attach() and detach() return (invisibly): one holding the attached objects."""
+    from .eval import EnvFrame
+    frame = EnvFrame(None, None)
+    frame.bindings = objects
+    return REnv(frame)
+
+
+def _plural(names):
+    return "The following object is" if len(names) == 1 else "The following objects are"
+
+
+def attach(sess, call, args):
+    """attach(what, pos = 2, name = deparse1(substitute(what)), warn.conflicts = TRUE)."""
+    for tag, _ in args:
+        if tag not in (None, "what", "pos", "name", "warn.conflicts"):
+            raise NotSupported("attach(%s =)" % tag)
+    positional = [v for tag, v in args if tag is None]
+    what_arg = _arg(args, "what") or (positional[0] if positional else None)
+    if what_arg is None:
+        raise NotSupported("attach() without what")
+    rest = positional[1:] if _arg(args, "what") is None else positional
+    pos_arg = _arg(args, "pos") or (rest[0] if rest else None)
+    expr = what_arg.expr if isinstance(what_arg, LazyArg) else what_arg
+    what = _value(sess, what_arg)
+    objects = _objects(sess, what, call)
+    name_arg = _arg(args, "name")
+    if name_arg is not None:
+        nm = _value(sess, name_arg)
+        if not (isinstance(nm, RVector) and nm.type == "character" and len(nm.data) == 1 and nm.data[0]):
+            raise NotSupported("attach(name =) of this kind")
+        name = nm.data[0]
+    else:
+        name = _deparse(sess, expr)
+    pos = 2
+    if pos_arg is not None:
+        p = _value(sess, pos_arg)
+        if not (isinstance(p, RVector) and p.type in ("integer", "double") and len(p.data) == 1
+                and p.data[0] is not None and p.data[0] == int(p.data[0])):
+            raise NotSupported("attach(pos =) of this kind")
+        pos = int(p.data[0])
+    warn = True
+    if _arg(args, "warn.conflicts") is not None:
+        warn = _flag(_value(sess, _arg(args, "warn.conflicts")), "warn.conflicts", call)
+    k = pos - 2
+    if k < 0 or k > len(sess.attached):
+        # (before the global environment, or among the packages R attaches at startup, which Rill doesn't model)
+        raise NotSupported("attach(pos = %d)" % pos)
+    maps = sess.values.maps if isinstance(sess.values, collections.ChainMap) else [sess.values]
+    entry = Database(name)
+    sess.attached.insert(k, entry)
+    sess.values = collections.ChainMap(*(maps[:k] + [objects] + maps[k:]))
+    if warn:
+        _conflicts(sess, entry, objects, k)
+    sess.visible = False
+    return _env_of_map(objects)
+
+
+def _conflicts(sess, entry, objects, k):
+    """R's messages for the new objects that an earlier search position hides (the global environment) and the ones
+    they hide further down (another attached data frame, list or environment)."""
+    names = sorted(objects)
+    glob = [n for n in names if n in sess.globals]
+    if glob:
+        sess.write_err("%s masked _by_ .GlobalEnv:\n\n    %s\n\n" % (_plural(glob), ", ".join(glob)))
+    maps = sess.values.maps
+    seen = set()
+    for j in range(k + 1, len(sess.attached)):
+        other = sess.attached[j]
+        if not isinstance(other, Database):
+            continue
+        hit = [n for n in names if n in maps[j] and n not in seen]
+        if not hit:
+            continue
+        seen.update(hit)
+        label = other.name
+        if sum(1 for a in sess.attached if isinstance(a, Database) and a.name == other.name) > 1:
+            label += " (pos = %d)" % (j + 2)
+        sess.write_err("%s masked from %s:\n\n    %s\n\n" % (_plural(hit), label, ", ".join(hit)))
+
+
+def detach(sess, call, args):
+    """detach(name, pos = 2): an attached data frame, list or environment, by its search name (a bare name is taken
+    as written: detach(d)) or position.  Packages aren't detached (refused)."""
+    for tag, _ in args:
+        if tag not in (None, "name", "pos"):
+            raise NotSupported("detach(%s =)" % tag)
+    positional = [v for tag, v in args if tag is None]
+    name_arg = _arg(args, "name") or (positional[0] if positional else None)
+    pos_arg = _arg(args, "pos")
+    k = 0
+    if name_arg is not None:
+        expr = name_arg.expr if isinstance(name_arg, LazyArg) else name_arg
+        if isinstance(expr, Sym):
+            target = expr.name
+        else:
+            v = _value(sess, name_arg)
+            if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
+                target = v.data[0]
+            elif isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1:
+                k = int(v.data[0]) - 2
+                target = None
+            else:
+                raise NotSupported("detach() of this kind")
+        if target is not None:
+            hits = [j for j, a in enumerate(sess.attached) if isinstance(a, Database) and a.name == target]
+            if not hits:
+                if any(a == target or ("package:" + a) == target for a in sess.attached if isinstance(a, str)):
+                    raise NotSupported("detach() of a package")
+                raise RError("invalid 'name' argument", call)
+            k = hits[0]
+    elif pos_arg is not None:
+        p = _value(sess, pos_arg)
+        if not (isinstance(p, RVector) and p.type in ("integer", "double") and len(p.data) == 1):
+            raise NotSupported("detach(pos =) of this kind")
+        k = int(p.data[0]) - 2
+    if k < 0 or k >= len(sess.attached) or not isinstance(sess.attached[k], Database):
+        raise NotSupported("detach() of a package or the global environment")
+    maps = list(sess.values.maps)
+    objects = maps.pop(k)
+    entry = sess.attached.pop(k)
+    sess.values = collections.ChainMap(*maps)
+    sess.visible = False
+    return _env_of_map(objects)
+
+
+ENTRIES = {"attach": attach, "detach": detach}

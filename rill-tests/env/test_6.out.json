@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "attach-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 155\n[1] \".GlobalEnv\"    \"d\"             \"package:stats\"\n[1] 50 60\n[1] \".GlobalEnv\"    \"package:stats\"\n[1] FALSE\n"
+  },
+  {
+   "id": "attach-global-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 150 160\n"
+  },
+  {
+   "id": "attach-list-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] \"L\"\n[1] FALSE\n"
+  },
+  {
+   "id": "attach-environment-copy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n[1] FALSE\n"
+  },
+  {
+   "id": "attach-function-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16\n"
+  },
+  {
+   "id": "attach-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] FALSE\n"
+  },
+  {
+   "id": "attach-masked-by-global",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    a\n\n",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "attach-masks-attached",
+   "status": 0,
+   "stderr": "The following object is masked from list(u = 1):\n\n    u\n\nThe following objects are masked from d (pos = 3):\n\n    height, weight\n\n",
+   "stdout": "[1] 2\n[1] \".GlobalEnv\"         \"d\"                  \"d\"                 \n[4] \"list(u = 2, v = 3)\"\n"
+  },
+  {
+   "id": "attach-pos-and-quiet",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"list(k = 1)\" \"list(k = 2)\"\n[1] 1\n"
+  },
+  {
+   "id": "attach-not-a-list",
+   "status": 1,
+   "stderr": "Error in attach(1:3) : \n  'attach' only works for lists, data frames and environments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attach-unnamed-element",
+   "status": 1,
+   "stderr": "Error in attach(list(1, z = 2)) : all elements of a list must be named\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "detach-unknown-name",
+   "status": 1,
+   "stderr": "Error in detach(\"nope\") : invalid 'name' argument\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/env/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

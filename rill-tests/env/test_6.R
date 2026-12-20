@@ -1,0 +1,33 @@
+# Rill corpus: attach() and detach() of a data frame, list or environment (R-80 environments & scoping).
+# Each case runs in a fresh R session; its recorded output is test_6.out.json (run.py --regen).
+#-- attach-data-frame
+d <- data.frame(height = c(150, 160), weight = c(50, 60))
+attach(d); mean(height); search()[1:3]; weight
+detach(d); search()[1:2]; exists("height")
+#-- attach-global-first
+d <- data.frame(height = c(150, 160))
+attach(d)
+height <- 1; height; rm(height); height
+#-- attach-list-named
+attach(list(a = 1, b = 2), name = "L"); a + b; search()[2]; detach("L"); exists("a")
+#-- attach-environment-copy
+e <- new.env(); assign("zz", 9, e); attach(e); zz; detach(); exists("zz")
+#-- attach-function-in-list
+attach(list(sq = function(x) x^2)); sq(4)
+#-- attach-in-function
+f <- function() { attach(list(inner = 5)); on.exit(detach()); inner * 2 }
+f(); exists("inner")
+#-- attach-masked-by-global
+a <- 1; attach(list(a = 2, b = 3)); a; b
+#-- attach-masks-attached
+attach(list(u = 1)); attach(list(u = 2, v = 3)); u
+d <- data.frame(height = 1:2, weight = 3:4); attach(d); attach(d); search()[1:4]
+#-- attach-pos-and-quiet
+attach(list(k = 1), pos = 2); attach(list(k = 2), pos = 3, warn.conflicts = FALSE); k; search()[2:3]
+attach(list(u = 1), name = "one"); attach(list(u = 2), name = "two", warn.conflicts = FALSE); detach("two"); u
+#-- attach-not-a-list
+attach(1:3)
+#-- attach-unnamed-element
+attach(list(1, z = 2))
+#-- detach-unknown-name
+detach("nope")
