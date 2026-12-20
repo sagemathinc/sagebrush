@@ -562,7 +562,7 @@ class _AlgebraicField(_ParentMethods):
         return "Algebraic Field"
 
     def _latex_(self):
-        return r"\overline{\Bold{Q}}"
+        return r"\overline{\QQ}"
 
     def __getitem__(self, names):
         """The polynomial ring in the given variables over this field.
