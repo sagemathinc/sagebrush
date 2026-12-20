@@ -1483,6 +1483,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["sweep-setcounter-on-a-shared-theorem-counter", doc("\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}", "\\setcounter{thm}{2}\\begin{lem}A.\\end{lem}\\addtocounter{thm}{3}\\begin{thm}B.\\end{thm}"), "Lemma 3 A. Theorem 7 B."],
       ["sweep-verb-star-shows-its-spaces", doc("", "Use \\verb*|a b| here."), "Use a␣b here."],
     ]) { const g = T(d); check(name, g === want, g); }
+    // (latex check: \setcounter or \addtocounter of a theorem's counter, its own or shared, is no problem)
+    {
+      const { checkResult: cr3 } = await import("./check.ts");
+      const probs = (src) => { const r = new Engine().update(src, { cold: true }); return [r.problems.length, cr3("a.tex", src, { outcome: "ok", beamer: false, problems: r.problems, frames: [], sage: [] }, []).problems.length]; };
+      const a = probs(doc("\\newtheorem{claim}{Claim}", "\\setcounter{claim}{4}\\begin{claim}A.\\end{claim}")), b = probs(doc("\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}", "\\addtocounter{thm}{2}\\begin{lem}A.\\end{lem}"));
+      check("sweep-setcounter-on-a-theorem-is-no-check-problem", a[0] === 0 && a[1] === 0 && b[0] === 0 && b[1] === 0, { a, b });
+    }
     // (\thepage, a documented difference pinned side by side: pdflatex "Page 1. Page 2."; the preview doesn't lay out
     //  pages, so a mark saying why, data-thepage for a pass after layout, never a made-up number nor \arabic shown)
     const r = new Engine().update(doc("", "Page \\thepage.\\clearpage Page \\thepage."), { cold: true }), h = r.chunks.join("");
