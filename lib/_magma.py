@@ -7022,6 +7022,11 @@ def _order_tuple_str(v, col, indent, tail):
     tuples and sequences of tuples."""
     raw = []
     _order_tuple_tokens(v, raw)
+    return _order_tokens_str(raw, col, indent, tail)
+
+
+def _order_tokens_str(raw, col, indent, tail):
+    """_order_tuple_str's layout of the tokens _order_tuple_tokens gives (words before them are "w" tokens)."""
     toks, glue = [], ""
     for text, kind in raw:
         if kind == "<":
@@ -13785,16 +13790,35 @@ class _ClassGroupMap:
     def _str(self, col, indent, tail):
         if _making_string() or _IN_REC[0]:
             return repr(self) + tail
-        head = "Mapping from: %s to " % _struct_name(self.G)
+        # (one flow of words from where the map starts: a written-out group's lines but its last are its own; an
+        # equation order's polynomial, broken inside, continues four deeper, as the order printed alone does)
+        lines = ("Mapping from: %s to " % _struct_name(self.G)).split("\n")
+        out = ""
+        for line in lines[:-1]:
+            out += _wrap(line, col, indent, indent) + "\n"
+            col = 0
+        text = lines[-1]
         target = self._target()
+        O = self.O
         if target is not None:
-            return _wrap(head + target + tail, col, indent, indent)
-        if self.ideals:
-            return _wrap(head + "Set of ideals of %r" % self.O + tail, col, indent, indent)
-        # (the order laid out as it prints alone, from the column the head ends at)
-        last = head.rsplit("\n", 1)
-        at = (col if len(last) == 1 else 0) + len(last[-1])
-        return head + self.O._str(at, indent, tail)
+            pieces = [(text + target + tail, indent)]
+        else:
+            text += "Set of ideals of " if self.ideals else ""
+            if isinstance(O, _MOrder) and not O.K._quadratic and _SPRINT[0] is None:
+                # (a written-out group's last line keeps its indentation, written before the stream's words)
+                lead = len(text) - len(text.lstrip(" "))
+                raw = [[w, "w"] for w in text.split(" ") if w]
+                _order_tuple_tokens(O, raw)
+                return out + " " * lead + _order_tokens_str(raw, col + lead, indent, tail)
+            written = repr(O)
+            at = written.find(" with defining polynomial ")
+            end = written.rfind(" over ")
+            if at >= 0 and end > at and _SPRINT[0] is None:
+                at += len(" with defining polynomial ")
+                pieces = [(text + written[:at], indent), (written[at:end], indent + 4), (written[end:] + tail, indent)]
+            else:
+                pieces = [(text + written + tail, indent)]
+        return out + _flow(_cont_words(pieces), col, indent, indent)
 
 
 def ClassGroup(K, *, Bound=None, Proof=None):
