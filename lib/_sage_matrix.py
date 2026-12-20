@@ -3667,6 +3667,11 @@ class _AmbientZZ(FreeModule_):
     def __init__(self, n):
         self._base, self._degree = _sa().ZZ, n
 
+    def __eq__(self, other):
+        if isinstance(other, _AmbientZZ):
+            return self._degree == other._degree
+        return super().__eq__(other)
+
     @property
     def _basis(self):
         # (built when asked for: vector(range(10^6)).parent() would build

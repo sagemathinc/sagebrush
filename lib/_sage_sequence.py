@@ -12,32 +12,56 @@ class _Objects:
 _objects = _Objects()
 
 
+def _common_parent(u, v, left, right):
+    from sage_all import ZZ, QQ, SR, I
+    from _sage_ffmat import _num_kind, _num_pushout, _complexified, _mod_ring, _mod_pushout
+    from _sage_poly import PolynomialRing_
+
+    if _mod_ring(u) and _mod_ring(v):
+        return _mod_pushout(u, v)
+    if _num_kind(u) and _num_kind(v):
+        return _num_pushout(u, v)
+    if u is SR or v is SR:
+        scalar, expr = (v, left) if u is SR else (u, right)
+        if _num_kind(scalar):
+            # I lives in SR here, but meets a numerical field in its
+            # complex field. A free variable keeps the result symbolic.
+            return _complexified(scalar) if expr is I else SR
+        return SR if scalar in (ZZ, QQ, int, bool, float, complex) else None
+    if type(u) is type(v) and u == v:
+        # Matrix and vector parents need not be interned.
+        return u
+    for ring, scalar in ((v, u), (u, v)):
+        if isinstance(ring, PolynomialRing_) and ring.base_ring() is ZZ and scalar is QQ:
+            return ring.change_ring(QQ)
+        # A Python class can itself be the parent, for example for QQ.
+        # Its unbound has_coerce_map_from is not a parent method.
+        if not isinstance(ring, type) and hasattr(ring, "has_coerce_map_from") and ring.has_coerce_map_from(scalar):
+            return ring
+    if u in (ZZ, QQ, bool, int, float, complex) and v in (ZZ, QQ, bool, int, float, complex):
+        return complex if complex in (u, v) else float
+    return None
+
+
 def _universe(items, check):
-    from sage_all import parent, ZZ, QQ, RR, SR
+    from sage_all import parent
     if not items:
         return _objects
     u = parent(items[0])
+    # With check=False only successful pairwise coercions survive. If a
+    # later pair has no common parent, keep all the original elements.
+    pairs = items.copy() if not check else items
     for i in range(1, len(items)):
         v = parent(items[i])
         if u is v:
             continue
-        # SR accepts scalars but does not participate in the parent model.
-        if u is SR or v is SR:
-            scalar = v if u is SR else u
-            if scalar not in (ZZ, QQ, RR, int, bool, float, complex):
-                return _objects
-            u = SR
-        elif hasattr(v, "has_coerce_map_from") and v.has_coerce_map_from(u):
-            u = v
-        elif not (hasattr(u, "has_coerce_map_from") and u.has_coerce_map_from(v)):
-            if u in (ZZ, QQ, bool, int, float, complex) and v in (ZZ, QQ, bool, int, float, complex):
-                u = complex if complex in (u, v) else float
-            else:
-                return _objects
-        # Even when the final check is disabled, adjacent elements are
-        # coerced in pairs while finding their common parent.
+        u = _common_parent(u, v, pairs[i - 1], items[i])
+        if u is None:
+            return _objects
         if not check:
-            items[i-1], items[i] = u(items[i-1]), u(items[i])
+            pairs[i - 1], pairs[i] = u(pairs[i - 1]), u(pairs[i])
+    if not check:
+        items[:] = pairs
     return u
 
 
@@ -45,11 +69,15 @@ def Sequence(x, universe=None, check=True, immutable=False, cr=False, cr_str=Non
     """Make a list over a specified universe, or infer one by coercion."""
     if universe is None and isinstance(x, Sequence_generic):
         universe = x.universe()
+    # Sage mode uses int for both ZZ and native integers. A range
+    # unambiguously supplies Python ints.
+    if universe is None and isinstance(x, range) and x and not use_sage_types:
+        universe = int
     items = list(x)
     if universe is None:
         if use_sage_types:
             from sage_all import ZZ, RDF, CDF
-            types = {int: ZZ, float: RDF, complex: CDF}
+            types = {bool: ZZ, int: ZZ, float: RDF, complex: CDF}
             items = [types[type(t)](t) if type(t) in types else t for t in items]
         universe = _universe(items, check)
     return Sequence_generic(items, universe, check, immutable, cr, cr_str)
@@ -67,7 +95,7 @@ class Sequence_generic(list):
         # The class itself is also a displayable value, never a list.
         self._display_as_list = True
         self._cr_str = cr if cr_str is None else cr_str
-        list.__init__(self, [universe(x) for x in items] if check else items)
+        list.__init__(self, [x if type(x) is universe else universe(x) for x in items] if check else items)
 
     def universe(self):
         return self._universe
@@ -90,10 +118,12 @@ class Sequence_generic(list):
         return Sequence(self, self._universe, False, self._immutable, self._cr, self._cr_str)
 
     def __deepcopy__(self, memo):
-        # Copy basis vectors without rebuilding their coefficient fields.
         import copy
-        return Sequence([copy.copy(x) for x in self], self._universe, False,
-                        self._immutable, self._cr, self._cr_str)
+        result = Sequence([], self._universe, False, self._immutable, self._cr, self._cr_str)
+        memo[id(self)] = result
+        memo[id(self._universe)] = self._universe
+        list.extend(result, (copy.deepcopy(x, memo) for x in self))
+        return result
 
     def __hash__(self):
         if not self._immutable:

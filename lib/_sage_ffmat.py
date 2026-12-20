@@ -1666,6 +1666,13 @@ class FFVector:
     def __copy__(self):
         return FFVector(self._base, self._e)
 
+    def __deepcopy__(self, memo):
+        # Keep the coefficient field (especially extension fields) and
+        # subspace while copying the vector's mutable entry storage.
+        v = self.__copy__()
+        v._space = self._space
+        return v
+
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
             return getattr(self, name)
