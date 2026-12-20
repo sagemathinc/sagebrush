@@ -214,3 +214,38 @@ for B in (GF(3), GF(4), Zmod(8)):
     show(lambda: R.gen() + '1')
     show(lambda: '1' * R.gen())
     show(lambda: R.gen() + R('1'))
+
+# Integer quotients and fractions meet the polynomial in its characteristic.
+R = ZZ['x']
+x = R.gen()
+a = R.quotient(x^2 + 1, 'a').gen()
+p = GF(5)['x'].gen()
+show(lambda: (4*a + p, p + 4*a, (4*a + p).parent()))
+show(lambda: ((5/x)*p, p*(5/x), ((5/x)*p).parent()))
+show(lambda: (p - 6*a, 6*a - p, a*p, p*a, a/p, p/a))
+show(lambda: (p - 5/x, 5/x - p, (1/x)/p, p/(1/x)))
+show(lambda: (6*a == p, p == 6*a, 6*x^2/x == p, p == 6*x^2/x))
+show(lambda: p/(5/x))
+show(lambda: p/(a+2))
+q = GF(4)['x'].gen() + GF(4).gen()
+show(lambda: (a + q, q + a, q/(1/x), (1/x)*q))
+r = Zmod(8)['x'].gen()
+show(lambda: (7*a + r, (r+1)/(2*a+1), (r*a).parent()))
+show(lambda: a/r)
+show(lambda: (1/x) + r)
+
+# An explicit lift does not establish a common parent.
+Q = QQ['x']
+t = Q.gen()
+u = Q.fraction_field().gen()
+b = Q.quotient(t^2 + 1, 'b').gen()
+show(lambda: (Q(p), p in Q, p in b.parent(), p in R, p in a.parent()))
+show(lambda: (u == p, p == u, u != p, p != u))
+show(lambda: (b == p, p == b, b != p, p != b))
+show(lambda: (GF(4)['x'](0) in Q, r in Q, r == u, b == r))
+show(lambda: u + p)
+show(lambda: p - b)
+s = Zmod(5)['y'].gen()
+show(lambda: (s in R, s in a.parent(), a == s, s == 1/x, s - s in R))
+show(lambda: p in Q.ideal(t))
+show(lambda: (p + 1 in R.ideal(x + 6), r in R.ideal(2*x + 1), r in R.ideal(2*x)))
