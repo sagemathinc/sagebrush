@@ -8021,27 +8021,49 @@ newBuiltinModule("_numpy", (m) => {
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
   Ty.getset(A, "real", (a: NDArray) => (isO(a) ? objRefuse() : realPart(a)), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
   Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
-  // (a noncontiguous array's .flat is a copy: read-only, so that a write
-  // raises instead of being silently lost)
-  Ty.getset(A, "flat", (a: NDArray) => {
+  // A non-C copy (including tile with all counts one) has no linear
+  // C-order view. Resolve flat integer accesses against the original array
+  // so writes reach the right element without a full-size temporary.
+  class FlatIter {
+    index = 0;
+    constructor(readonly base: ArrayValue) {}
+    copy(dtype: any = null) {
+      const a = this.base;
+      return rs(castCopy(a, dtype === null ? a.dt : anySpec(dtype)), [a.size]);
+    }
+  }
+  const FI = Ty.builtinTypeFor("flatiter", FlatIter, "numpy", () => raise(T.TypeError, "cannot create 'numpy.flatiter' instances"));
+  const flatAt = (a: ArrayValue, k: any) => {
+    const p = itemPos(a, [k]);
+    return isO(a) ? a.data[p] : isS(a) ? strScalarOf(a.data[p]) : pyScalarOf(a.dt, a.data, p);
+  };
+  Ty.getset(FI, "base", (it: FlatIter) => it.base);
+  Ty.method(FI, "__len__", (it: FlatIter) => it.base.size);
+  Ty.method(FI, "__iter__", (it: FlatIter) => it);
+  Ty.method(FI, "__next__", (it: FlatIter) => it.index < it.base.size ? flatAt(it.base, it.index++) : raise(T.StopIteration));
+  Ty.method(FI, "__getitem__", (it: FlatIter, k: any) => {
+    it.index = 0;
+    const a = it.base;
+    if (isIntLike(k)) return flatAt(a, k);
+    const r = it.copy();
+    return isS(r) ? strGetitem(r, k) : isO(r) ? objGetitem(r, k) : getitem(r, k);
+  });
+  Ty.method(FI, "__setitem__", (it: FlatIter, k: any, value: any) => {
+    it.index = 0;
+    const a = it.base;
+    if (a.ro) raise(T.ValueError, "underlying array is read-only");
+    if (!isIntLike(k)) raise(T.NotImplementedError, "non-integer flat assignment on a non-C array is not supported yet");
+    const x = isS(a) ? N(a) : isO(a) ? NO(a) : a;
+    const v = new NDArray(x.dt, x.data, [1], [1], itemPos(x, [k]), x);
+    if (isS(a)) strSetitem(strView(v), 0, value);
+    else if (isO(a)) objSetitem(objView(v), 0, value);
+    else setitem(v, 0, value);
+    return null;
+  });
+  Ty.getset(A, "flat", (a: ArrayValue) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
     if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
-    if (isO(a)) {
-      if (a.isC()) return objReshape(a, [a.size]);
-      const c = objReshape(objCopy(a), [a.size]);
-      c.ro = true;
-      return c;
-    }
-    if (isS(a)) {
-      if (a.isC()) return strReshape(a, [a.size]);
-      const c = strReshape(strCopy(a), [a.size]);
-      c.ro = true;
-      return c;
-    }
-    if (a.isC()) return ravel(a);
-    const c = ravel(copy(a));
-    c.ro = true;
-    return c;
+    return a.isC() ? rs(a, [a.size]) : new FlatIter(a);
   });
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
@@ -8296,7 +8318,9 @@ newBuiltinModule("_numpy", (m) => {
     const minDims = intNum(ndmin);
     if (minDims > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     let r: any;
-    if (anyArray(obj)) {
+    if (obj instanceof FlatIter) {
+      r = obj.copy(dtype);
+    } else if (anyArray(obj)) {
       const dt = dtype === null ? obj.dt : anySpec(dtype);
       // A dtype conversion in np.array preserves axis order unless C or F
       // was requested explicitly. astype(order="A") still chooses C or F.
@@ -8318,6 +8342,7 @@ newBuiltinModule("_numpy", (m) => {
     return r;
   }));
   fn("asarray", (obj: any, dtype: any = null) => dtypeScope(() => {
+    if (obj instanceof FlatIter) return obj.copy(dtype);
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
     if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
     // (with a dtype, a new array, as NumPy's for a string array)

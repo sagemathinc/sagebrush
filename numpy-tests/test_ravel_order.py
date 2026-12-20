@@ -158,3 +158,11 @@ for dt in ("|S3", "datetime64[D]", "timedelta64[h]", "float16"):
                 assert y.dtype == np.dtype(dt)
                 assert tuple(s // y.itemsize for s in y.strides) == tuple(s // ref.itemsize for s in ref.strides)
                 assert y.ravel("K").astype("int64").tolist() == ref.ravel("K").tolist()
+
+# Copies with Fortran strides still support independent logical flat writes.
+for dt in ("int16", "complex64", "<U2", object):
+    a = np.arange(6).astype(dt).reshape(2, 3)
+    for b in copies(a, "F"):
+        f = b.flat
+        f[1], f[-1] = 9, 8
+        print(f[1], f[::2].tolist(), b.tolist(), a.tolist(), np.array(f).tolist())
