@@ -984,7 +984,7 @@ case("unchecked-slice", lambda: la.svd(np.stack((I, I * np.nan)), check_finite=F
 case("empty-lstsq", lambda: la.lstsq(np.empty((0, 3, 2), dtype="complex64"), np.ones(3, dtype="float32")))
 case("empty-complex-chol", lambda: la.cholesky(empty.astype("complex64")))
 case("spread-log-extreme", lambda: la.logm(np.diag([1.e250, 1.e-250])))
-case("spread-zero-cutoff", lambda: la.pinv(np.ones((3, 2)), rtol=0, return_rank=True))
+case("spread-zero-cutoff", lambda: la.pinv(np.array([[1., 0.], [0., 1e-20], [0., 0.]]), rtol=0, return_rank=True))
 case("work-complex", lambda: la.schur(I, output="complex", lwork=1))
 case("work-rq-wide", lambda: la.rq(np.eye(2, 3), lwork=2))
 case("work-qr-boundary", lambda: la.qr(I, lwork=2))

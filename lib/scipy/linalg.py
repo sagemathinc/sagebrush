@@ -1218,8 +1218,9 @@ def _right(a, v, tau):
         a -= np.outer(tau * (a @ v), v.conj())
 
 
-class error(Exception):
-    """Invalid argument to a LAPACK wrapper."""
+# (a LAPACK wrapper's invalid-argument error, as SciPy's private _flapack.error; it is not a public
+# scipy.linalg name)
+_flapack_error = type("error", (Exception,), {"__doc__": "Invalid argument to a LAPACK wrapper.", "__module__": "_flapack"})
 
 
 def _lapack_prefix(a, force_complex=False):
@@ -1295,7 +1296,7 @@ def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):
     m, n = a.shape
     if a.size and lwork not in (None, -1) and (lwork < m or (mode == "full" and lwork < n)):
         routine = "gerqf" if lwork < m else ("ungrq" if a.dtype.kind == "c" else "orgrq")
-        raise error("(lwork>=m||lwork==-1) failed for 1st keyword lwork: %s%s:lwork=%s"
+        raise _flapack_error("(lwork>=m||lwork==-1) failed for 1st keyword lwork: %s%s:lwork=%s"
                     % (_lapack_prefix(a), routine, lwork))
 
     def flip(x):
@@ -1528,7 +1529,7 @@ def schur(a, output="real", lwork=None, overwrite_a=False, sort=None, check_fini
     if a.size and lwork not in (None, -1):
         prefix = _lapack_prefix(a, output in ("c", "complex"))
         if lwork < 2 * len(a):
-            raise error("((lwork==-1)||(lwork >= MAX(1,2*n))) failed for 3rd keyword lwork: %sgees:lwork=%s"
+            raise _flapack_error("((lwork==-1)||(lwork >= MAX(1,2*n))) failed for 3rd keyword lwork: %sgees:lwork=%s"
                         % (prefix, lwork))
         if prefix in ("s", "d") and lwork < 3 * len(a):
             raise ValueError("illegal value in 13-th argument of internal gees")
