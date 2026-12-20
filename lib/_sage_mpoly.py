@@ -5064,8 +5064,13 @@ class MPolynomialIdeal:
             sage: len(I.variety(CC)), I.variety(CC)[1]
             (4, {c: 1.68179283050743, b: 1.18920711500272, a: 1.41421356237310})
 
-        An ill-conditioned system (the sagebook, p. 212), whose three real
-        points AA also gives (Sage's own floating answer there is wrong):
+        An ill-conditioned system (the sagebook, p. 212). Its three real
+        points are the ones AA gives, each rounded to 51 bits. Sage 10.10's
+        own answer at this precision is the single point
+        ``[{y: 396340.890166545, x: -35.0231212211684}]``, where both
+        generators have residual about 6.46e10, so it is not a solution;
+        Sage 10.10 over AA also finds three points. This is a documented
+        divergence: Sagebrush keeps the certified points.
 
             sage: R.<x,y> = QQ[]; J = ideal([x^7 - (100*x - 1)^2, y - x^7 + 1])
             sage: J.variety(RealField(51))
