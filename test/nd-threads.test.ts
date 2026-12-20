@@ -6,10 +6,10 @@ import { join } from "node:path";
 
 // engine/nd's thread pool and large matrix products (threads r2, PR (1): src/runtime/nd.ts ndMatmul, the helper
 // src/runtime/nd-helper.ts, the module's pool record and checks engine/nd/src/boundary.rs check_part): the same bytes
-// on 1 thread and on every pool size, partition edges included (grader r1.1 pin 1); 20 runs at 8 threads in one
+// on 1 thread and on every pool size, partition edges included (the test review r1.1 pin 1); 20 runs at 8 threads in one
 // process (pin 2: CI's runners have about 4 cores, so this oversubscribes; each scenario has a time budget, pin 7);
 // a helper lost mid-job, a late helper writing after the failover (its sentinel only in the abandoned memory), a
-// fresh memory that can't be made, a second or malformed bootstrap (pins 4, r2.1 3 and 5, daybreak3's sentinel and
+// fresh memory that can't be made, a second or malformed bootstrap (pins 4, r2.1 3 and 5, the hardening review's sentinel and
 // oversubscription after a fallback); the test hooks out of production code's reach (pin 5); and the public
 // product's cutoff (pin 6). Each scenario runs in a fresh process: the pool is per session.
 const ND = join(__dirname, "..", "src", "runtime", "nd.js");
@@ -158,7 +158,7 @@ out.exited = T.exited;`);
 });
 
 // (the clock: the job's first sample, or a later one, not finite or going back, fails the job at once, not at the
-// stall bound: helper 1 never finishes, so only the clock check can end the wait early; daybreak3 E1)
+// stall bound: helper 1 never finishes, so only the clock check can end the wait early; the hardening review E1)
 for (const [what, clock] of [
   ["a first sample that isn't finite", "(k, t) => (k === 0 ? NaN : t)"],
   ["a later sample that isn't finite", "(k, t) => (k === 1 ? Infinity : t)"],
@@ -271,7 +271,7 @@ out.counts = [T.teams, T.failovers, T.made, T.terminated];`);
   });
 }
 
-// (grader r775 A, N7: production never asks ndThreads(), which also marks a pool ready; products alone must reach threads)
+// (the test review r775 A, N7: production never asks ndThreads(), which also marks a pool ready; products alone must reach threads)
 test("the pool becomes ready through products alone, never asking ndThreads(): a later product runs threaded, with the one-thread bytes (grader N7)", { timeout: 60000 }, () => {
   const r = scenario(`
 nd.ndTest({ helpers: 2 });
@@ -286,7 +286,7 @@ out.again = fnv(product());`);
   assert.equal(r.bytes, oneThread().hashes[1]);
 });
 
-// (grader r775 B: the host's count, with no helpers hook: min(cores - 1, 8) helpers, one core none; N22, N23, N23b)
+// (the test review r775 B: the host's count, with no helpers hook: min(cores - 1, 8) helpers, one core none; N22, N23, N23b)
 for (const [cores, want] of [[1, 0], [2, 1], [3, 2], [9, 8], [16, 8]]) {
   test(`${cores} core${cores > 1 ? "s" : ""}: ${want} helper${want === 1 ? "" : "s"} (the host's count, no hook)`, { timeout: 60000 }, () => {
     const r = scenario(`
@@ -302,7 +302,7 @@ out.threads = nd.ndThreads();`);
   });
 }
 
-// (grader r775 C: a helper refusing a message while the caller waits in the job: the wait ends on the BROKEN word, well
+// (the test review r775 C: a helper refusing a message while the caller waits in the job: the wait ends on the BROKEN word, well
 // inside the stall bound; helper 1 is asleep in the job, so only BROKEN can end it early; N5, N15, P7)
 test("a helper refusing a second bootstrap during a job: the caller's wait ends on BROKEN, inside the stall bound, with the one-thread bytes", { timeout: 60000 }, () => {
   const r = scenario(`
@@ -321,7 +321,7 @@ out.after = nd.ndThreads();`);
   assert.match(r.after.why, /^a helper refused a message$|^the pool's helper takes one bootstrap only$/);
 });
 
-// (grader r775 D, astra's case: a step back from the sample before that stays above the last progress; N14c, N14d.
+// (the test review r775 D, the correctness review's case: a step back from the sample before that stays above the last progress; N14c, N14d.
 // Helper 2's progress comes in the first samples, so the step comes late: samples 0, 1000, 1100, ..., 2900 (20
 // samples, 100 apart), then 2850; helper 1 is dead, so without the check the job runs on to the stall bound)
 test("the clock: a sample going back from the one before, though not from the last progress, fails the job at once", { timeout: 60000 }, () => {
@@ -344,7 +344,7 @@ out.after = nd.ndThreads();`);
   assert.deepEqual(r.after, { threads: 1, state: "off", why: "the clock failed" });
 });
 
-// (grader r775 E, N6: a helper that never counts in: past startupMs, the next product fails over, one-thread bytes)
+// (the test review r775 E, N6: a helper that never counts in: past startupMs, the next product fails over, one-thread bytes)
 test("a pool that never becomes ready: past its startup bound the next product fails over, with the one-thread bytes", { timeout: 60000 }, () => {
   const r = scenario(`
 nd.ndTest({ helpers: 2, fault: "silent", startupMs: 300 });
@@ -360,7 +360,7 @@ out.counts = [T.teams, T.failovers, T.made, T.terminated];`);
   assert.deepEqual(r.counts, [0, 1, 2, 2]);
 });
 
-// (grader r775 F: each of the helper's bootstrap checks refuses, and the pool fails over cleanly; P3-P6, P11)
+// (the test review r775 F: each of the helper's bootstrap checks refuses, and the pool fails over cleanly; P3-P6, P11)
 for (const how of ["id16", "ctl32", "ctlEnd", "unshared", "fault"]) {
   test(`a malformed bootstrap (${how}) is refused: the pool is torn down, the next product fails over cleanly`, { timeout: 60000 }, () => {
     const r = scenario(`
@@ -380,7 +380,7 @@ out.counts = [T.teams, T.failovers, T.made, T.terminated];`);
   });
 }
 
-// (grader r775 F, P9: a helper on a stack outside the pool's slots (a spare one no participant uses, so nothing else
+// (the test review r775 F, P9: a helper on a stack outside the pool's slots (a spare one no participant uses, so nothing else
 // is disturbed): the module refuses exactly its part, the job fails over)
 test("a helper on a stack outside its slot: the module refuses its part, and the product fails over with the one-thread bytes", { timeout: 60000 }, () => {
   const r = scenario(`
@@ -395,7 +395,7 @@ out.after = nd.ndThreads();`);
   assert.deepEqual(r.after, { threads: 1, state: "off", why: "1 helper(s) failed a matrix product" });
 });
 
-// (grader r775b N5: a helper refuses while this thread is blocked, so its message can't arrive: the BROKEN word alone
+// (the test review r775b N5: a helper refuses while this thread is blocked, so its message can't arrive: the BROKEN word alone
 // tells the next product's live() to fail over, before any job is started)
 test("a refusal seen only through the BROKEN word: the next product fails over before starting a job", { timeout: 60000 }, () => {
   const r = scenario(`
@@ -412,7 +412,7 @@ out.after = nd.ndThreads();`);
   assert.deepEqual(r.after, { threads: 1, state: "off", why: "a helper refused a message" });
 });
 
-// (grader r775 G, Y4: a batched product on engine/nd, each batch its own product's bytes)
+// (the test review r775 G, Y4: a batched product on engine/nd, each batch its own product's bytes)
 test("a batched product on engine/nd: each batch is that batch's own product, to the byte", () => {
   const code = [
     "import numpy as np",

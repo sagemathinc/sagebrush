@@ -114,3 +114,18 @@ for args in (lambda: ((Counted(), [3]),), lambda: (([Counted()], [[3]]),), lambd
 s(lambda: np.concatenate(([1, 2], [3.5])))
 s(lambda: np.concatenate(([True], [2])))
 s(lambda: np.concatenate(([[1, 2]], [[3, 4]]), axis=1))
+
+# The sort path assigns object and string flags through an index array. Shape and
+# bounds errors precede conversion, and empty selections never cast the value.
+def put_int(key, values):
+    r = np.zeros(2, dtype=int)
+    r[key] = values
+    return r
+for values in (o(None), np.array(['bad'])):
+    s(lambda: put_int(slice(None), np.repeat(values, 3)))
+    s(lambda: put_int([8], np.repeat(values, 3)))
+    s(lambda: put_int([8], values))
+    s(lambda: put_int([False, False], values))
+    s(lambda: put_int(slice(0, 0), values))
+s(lambda: put_int([1, 0], np.array(['4', '7'])))
+s(lambda: put_int(slice(None), o(4, 7)))

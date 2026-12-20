@@ -95,7 +95,7 @@ badg = bytearray(S["gzip"]); badg[-5] ^= 1
 err("bad crc", lambda: zlib.decompressobj(31).decompress(bytes(badg)))
 badl = bytearray(S["gzip"]); badl[-1] ^= 1
 err("bad length", lambda: zlib.decompressobj(31).decompress(bytes(badl)))
-# gzip headers: reserved flags, FHCRC right and wrong, with FEXTRA, FNAME and FCOMMENT (daybreak3's ZLIB687-GZIPHDR-1)
+# gzip headers: reserved flags, FHCRC right and wrong, with FEXTRA, FNAME and FCOMMENT (the hardening review's ZLIB687-GZIPHDR-1)
 g = S["gzip"]
 def withflags(flg, extra=b"", name=b"", comment=b"", hcrc=None, flip=False):
     h = g[:3] + bytes([flg]) + g[4:10] + extra + name + comment
@@ -119,7 +119,7 @@ print(type(zlib.decompressobj()).__name__, type(zlib.decompressobj()).__module__
 for name in ("zlib6", "zlib1", "zlib0", "raw9", "gzip", "gzipname", "empty", "bomb"):
     print("oneshot", name, h(zlib.decompress(S[name], W[name])))
 
-# grader's r687d pins: header errors as each byte comes, FDICT, the window size, a distance too far back
+# the test review's r687d pins: header errors as each byte comes, FDICT, the window size, a distance too far back
 def bytewise(label, wbits, s):
     d = zlib.decompressobj(wbits)
     out = []
@@ -189,7 +189,7 @@ def ml1(s):
 err("far ml1", lambda: ml1(fa))
 for p in (1, 2):
     err("far pieces %d" % p, lambda p=p: [zlib.decompressobj(-15).decompress(fa[i:i + p]) for i in range(0, len(fa), p)] and 0)
-# (grader's r687e W2: CINFO 8 asks for a 64 KiB window, past any zlib's: refused even where wbits takes the header's own)
+# (the test review's r687e W2: CINFO 8 asks for a 64 KiB window, past any zlib's: refused even where wbits takes the header's own)
 w64 = bytes([0x88, 0x1C]) + z[2:]
 for wb in (0, 32):
     err("w64 wbits %d oneshot" % wb, lambda wb=wb: h(zlib.decompress(w64, wb)))

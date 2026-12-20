@@ -1,5 +1,5 @@
-// astra's probes on sync-ops ac1c27eb (CORR-AC1-1/2; the pending Trash destination control), verbatim from
-// /scratch/sagebrush-reviews/evidence/sync-ops-ac1-astra/astra-ac1-cases.js
+// the correctness review's probes on sync-ops ac1c27eb (CORR-AC1-1/2; the pending Trash destination control), verbatim from
+// a review evidence folder
 import * as W from './ws.js';
 const enc=s=>new TextEncoder().encode(s);
 const put=(w,key,b)=>new Promise((ok,no)=>{const tx=w.main.transaction('files','readwrite');tx.objectStore('files').put(b,key);tx.oncomplete=ok;tx.onerror=()=>no(tx.error)});

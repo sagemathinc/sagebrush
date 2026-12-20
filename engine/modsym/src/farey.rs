@@ -11,6 +11,7 @@ use crate::{
     p1::{gcd, P1List},
 };
 use crate::hecke_q::Admit;
+mod sage;
 use sagebrush_interrupt::check;
 use std::collections::VecDeque;
 

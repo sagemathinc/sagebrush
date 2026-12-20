@@ -543,7 +543,9 @@ function hasattr(o: any, name: string): boolean {
 export function importStar(m: any, g: any) {
   const all = getattr(m, "__all__", null);
   let names: any[];
-  if (all !== null) names = O.toArray(all);
+  // (__all__ indexed, as CPython's import_all_from reads it with PySequence_GetItem: a list's stored items, a
+  // subclass's own __iter__ not called)
+  if (all !== null) names = Array.isArray(all) ? all.slice() : O.toArray(all);
   else {
     const d = getattr(m, "__dict__", null);
     if (d === null) raise(T.ImportError, "from-import-* object has no __dict__ and no __all__");
@@ -673,6 +675,9 @@ newBuiltinModule("sys", (m) => {
       Ty.annotateState.fake = was;
     }
   }, "_sagebrush_fake_annotate");
+  // (lib/_typing.py's C types' descriptors: types.ts's cTypeMember)
+  m._sagebrush_c_member = builtin(Ty.cTypeMember, "_sagebrush_c_member");
+  m._sagebrush_c_getset = builtin(Ty.cTypeGetset, "_sagebrush_c_getset");
   // (a __slots__ member made a CPython T_OBJECT member: unset, it reads None and deletes quietly; the member, or a
   // TypeError for anything else)
   m._sagebrush_member_none = builtin((d: any) => {
@@ -1305,7 +1310,11 @@ newBuiltinModule("math", (m) => {
   fn(m, "trunc", intOr("__trunc__", Math.trunc));
   fn(m, "isfinite", (x: any) => Number.isFinite(F(x)));
   fn(m, "isinf", (x: any) => Math.abs(F(x)) === Infinity);
-  fn(m, "isnan", (x: any) => F(x) !== F(x));
+  // (x converted once: a __float__ with side effects is called once, as CPython's PyFloat_AsDouble)
+  fn(m, "isnan", (x: any) => {
+    const v = F(x);
+    return v !== v;
+  });
   // (CPython's math_isclose_impl: rel_tol and abs_tol keyword-only)
   const isclose = (a: any, b: any, relTol = 1e-9, absTol = 0.0) => {
     if (relTol < 0.0 || absTol < 0.0) raise(T.ValueError, "tolerances must be non-negative");
@@ -1665,7 +1674,7 @@ newBuiltinModule("math", (m) => {
   fn(m, "fsum", (it: any) => {
     const p: number[] = [];
     let n = 0, specialSum = 0.0, infSum = 0.0;
-    O.forEach(it, (v) => {
+    O.forEachIterated(it, (v) => {
       let x = F(v);
       const xsave = x;
       let i = 0;
@@ -1962,7 +1971,10 @@ newBuiltinModule("math", (m) => {
     return O.mkfloat(up - v);
   });
   fn(m, "dist", (p: any, q: any) => {
-    const a = O.toArray(p).map(F), b = O.toArray(q).map(F);
+    // (as CPython's math_dist: a tuple, a subclass's too, by its stored items; anything else through
+    // PySequence_Tuple, which iterates)
+    const items = (x: any) => (Array.isArray(x) && (x as any).$t === true ? x.slice() : O.toArray(x));
+    const a = items(p).map(F), b = items(q).map(F);
     if (a.length !== b.length) raise(T.ValueError, "both points must have the same number of dimensions");
     return O.mkfloat(CR.hypotN(a.map((v, i) => v - b[i])));
   });

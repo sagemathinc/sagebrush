@@ -382,7 +382,7 @@ class IntegerRing_class(_Ring, _parents.Parent):
 ZZ = IntegerRing_class("Integer Ring", False)
 _parents._ZZ[0] = ZZ
 # The largest degree QQ[a] builds: the number field and every qqbar step on
-# the way (daybreak2's HARD-EC1-1; degree 16 takes 0.2 s, 32 took 8 s).
+# the way (the hardening review's HARD-EC1-1; degree 16 takes 0.2 s, 32 took 8 s).
 _QQ_ALGEBRAIC_MAX_DEGREE = 16
 
 
@@ -465,7 +465,7 @@ def _algebraic_extension(R, gens):
         # Sage makes QQ[sin(pi/7)] a number field (it is algebraic) and
         # refuses QQ[log(2)] (not a name); sagebrush tells neither apart
         # here, so it refuses both (a polynomial ring "in sin(1/7*pi)" was
-        # a wrong answer: astra's report on ec120478)
+        # a wrong answer: the correctness review's report on ec120478)
         raise NotImplementedError("QQ[%s]: %s is not recognised as an algebraic number in sagebrush, and is not a variable name" % (cs[0], cs[0])) from None
     if len(gs) > 1:
         raise NotImplementedError("%s[%s]: relative number fields are not available in sagebrush yet" % ("QQ" if R._field else "ZZ", ", ".join(map(str, gs))))
@@ -798,13 +798,7 @@ class PolynomialRing_(_ParentMethods):
         if type(x).__name__ == "MPolynomial" and hasattr(x, "_ring") and hasattr(x._ring, "_names"):
             # ZZ['x'](x) for x in ZZ['x', 'y']: in the variable of this
             # ring's name, else a constant, as Sage converts
-            names = list(x._ring._names)
-            k = names.index(self._name) if self._name in names else None
-            cs = {}
-            for e, c in x._d.items():
-                if any(v for i, v in enumerate(e) if i != k):
-                    raise TypeError("cannot convert nonconstant polynomial")
-                cs[e[k] if k is not None else 0] = x._ring._dom._out(c)
+            cs = _mpoly_coeffs(x, self._name)
             # the coefficient list is dense: refused past the limit before
             # it is made (one term of degree 2000000 made 2000001
             # coefficients, the review's HARD-0FE-1)
@@ -925,6 +919,18 @@ def _dict_coefficient(B, c):
             except ValueError:
                 raise TypeError("unable to convert %r to a real number" % c) from None
     return B(c)
+
+
+def _mpoly_coeffs(x, name):
+    """Sparse univariate coefficients, rejecting any other active variable."""
+    names = x._ring._names
+    k = names.index(name) if name in names else None
+    cs = {}
+    for e, c in x._d.items():
+        if any(v for i, v in enumerate(e) if i != k):
+            raise TypeError("cannot convert nonconstant polynomial")
+        cs[e[k] if k is not None else 0] = x._ring._dom._out(c)
+    return cs
 
 
 def _dict_coeffs(B, terms, indexed=False, padic=False):
@@ -1898,7 +1904,7 @@ class Polynomial:
         refuse = lambda: NotImplementedError("change_ring of a polynomial of degree %d to %r is not supported yet (work)" % (self.degree(), R))
         if R is QQ or R is ZZ:
             # (a word each, charged before any coefficient is visited, by the
-            # shared core's budget; daybreak2 LIMIT-F3-2)
+            # shared core's budget; the hardening review LIMIT-F3-2)
             S.charge([S.WORK], len(self._c), refuse)
             if R is QQ:
                 return self._ring.change_ring(R)(self._c)
@@ -1935,7 +1941,7 @@ class Polynomial:
             4*x^2 + 2
         """
         # (each coefficient as an element of this ring, as Sage passes it: an
-        # integral one of a polynomial over QQ is QQ's, not an int; astra
+        # integral one of a polynomial over QQ is QQ's, not an int; the correctness review
         # CORR-F3-1)
         B = self._ring._base
         T = B if new_base_ring is None else new_base_ring

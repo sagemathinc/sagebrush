@@ -6,7 +6,7 @@
 // table for the length of one op: a row is read once, the reducer works on the cached objects (and mutates some in
 // place, and undoes through the same maps), and only what differs from what was read is written, after the op.
 //
-// Every row read or written is charged to a Budget (daybreak2 / daybreak3: 100,000 per alarm step, or per live op):
+// Every row read or written is charged to a Budget (the hardening review / the hardening review: 100,000 per alarm step, or per live op):
 // the charge that would pass it throws BudgetStop *before* the read or write, which the caller turns into a rollback
 // of its transaction; the reducer's own catch can't hide it, since the budget remembers that it stopped.
 
@@ -28,12 +28,12 @@ export const IX_BYTES_MAX = 1 << 20;
 export const IX_ENTRIES_MAX = 100_000;
 export const IX_GONE_MAX = 100_000;
 export const IX_FOLDER_MAX = 10_000;
-/** a page of `list`, and the rows one call may examine (astra's read condition) */
+/** a page of `list`, and the rows one call may examine (the correctness review's read condition) */
 export const IX_PAGE_MAX = 1000;
 export const IX_EXAMINED_MAX = 20_000;
 /** rows a job reads in one page (a subtree op in steps, below) */
 export const IX_JOB_PAGE_MAX = 500;
-/** a list's continuations: kept per grant (the newest), and for how long (astra's S1 on #913: a cursor is an id the
+/** a list's continuations: kept per grant (the newest), and for how long (the correctness review's S1 on #913: a cursor is an id the
  * server keeps, never a path) */
 export const IX_CURSORS_MAX = 32;
 export const IX_CURSOR_MS_MAX = 15 * 60_000;
@@ -276,7 +276,7 @@ class ChildrenMap extends Map<string, Set<string>> {
 
 const encEntry = (e: SyncEntry) => JSON.stringify(e);
 
-// ---- subtree ops in steps (#904 D1, daybreak3's ENGINE ruling (a)): the reducer, unchanged, run so that a folder it
+// ---- subtree ops in steps (#904 D1, the hardening review's ENGINE ruling (a)): the reducer, unchanged, run so that a folder it
 // moves or forgets is touched alone, its descendants left where they are in storage; their part is staged after, in
 // bounded steps, while the index answers 503 index_building. The reducer sees the op's result as it would whole: what
 // is under a folder that moved is read (and written) through that move, a "region": storage keeps the old paths until

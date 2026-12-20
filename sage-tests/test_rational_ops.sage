@@ -198,7 +198,7 @@ except Exception as e:
 
 a = 2; b = 3; m = 5; n = 7; lambda0 = (b-a)/m % n; print('crt ->', a + lambda0 * m)
 
-# mixed operands (astra's probes on 08b6327f): bools are integers, a Python
+# mixed operands (the correctness review's probes on 08b6327f): bools are integers, a Python
 # float floors as a float, RDF divides, RR has no //, and divmod converts the
 # other operand exactly to QQ, with a Python int 0 as the remainder
 def mixed(label, f):
@@ -238,7 +238,7 @@ mixed('divmod(7/2, SR(2))', lambda: divmod(7/2, SR(2)))
 for xn, x in [('RR(0.1)', RR(0.1)), ('RDF(0.1)', RDF(0.1)), ('RealField(100)(0.1)', RealField(100)(0.1)), ('RealField(20)(0.1)', RealField(20)(0.1)), ('RR(pi)', RR(pi)), ('RDF(exp(1))', RDF(exp(1))), ('RR(1e300)', RR(1e300)), ('RealField(20)(2^53 + 1)', RealField(20)(2^53 + 1)), ('RR(-1/3)', RR(-1/3)), ('float(0.1)', float(0.1)), ('float(1/3)', float(1/3))]:
     mixed('divmod(1/1, %s)' % xn, lambda: divmod(1/1, x))
 # a real number in divmod is the simplest rational in its field's own
-# rounding interval, for every rounding mode and both signs (astra's
+# rounding interval, for every rounding mode and both signs (the correctness review's
 # CORR-F2B-2); a float in x % q is taken the same way (CORR-F2B-1)
 for rnd in ['RNDN', 'RNDD', 'RNDU', 'RNDZ', 'RNDA']:
     for prec in [2, 3, 10]:

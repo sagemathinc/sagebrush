@@ -94,7 +94,7 @@ ok((await preloadRoom(1000, {})) === true, "no storage estimate: room");
   ok(J(importTops(["import csv", "x".repeat(10) + "\nimport numpy"])) === '["csv","numpy"]', "scan: (control) a small document: every cell scanned");
   ok(J(importTops(["import csv, nosuch, numpy", "from constructor import x", "import __proto__"], (n) => Object.hasOwn(T.tops, n))) === '["csv","numpy"]', "scan: `known`: only the names it accepts (the table's, never an object's own properties)");
   ok(J(intentGroups(T, "python", ["import constructor, toString, __proto__, hasOwnProperty"])) === "[]", "scan: names that are an object's properties, not the table's: no group");
-  // (the grader's five, on 0c39a707: a tab separates, CRLF lines, the name characters, a module's text, each name once)
+  // (the test review's five, on 0c39a707: a tab separates, CRLF lines, the name characters, a module's text, each name once)
   for (const [code, want] of [["import\tnumpy", '["numpy"]'], ["import numpy\r\nx = 1", '["numpy"]'], ["import numpy.x!", "[]"], ["from numpy.a-b import c", "[]"], ["import a\nimport a", '["a"]']])
     ok(J(importTops([code])) === want, `scan: ${J(code)}: ${want} (${J(importTops([code]))})`);
   ok(J(importTops(["import a.b as c, d", "from e.f import g", "from . import h", "from .i import j", "import k l", "import m;", "xfrom n import o", "importp"])) === '["a","d","e"]', "scan: the forms it takes, and those it doesn't (relative, malformed, not a statement start)");
@@ -127,20 +127,20 @@ ok((await preloadRoom(1000, {})) === true, "no storage estimate: room");
   ok(pkgIntent(wide(PKG_LIMITS.modules), ["m0"], base).urls.length === 1 && pkgIntent(wide(PKG_LIMITS.modules + 1), ["m0"], base).urls.length === 0, `pkg: ${PKG_LIMITS.modules} modules: found; ${PKG_LIMITS.modules + 1}: nothing`);
   const fan = (k) => ({ packages: { a: { modules: ["a"], src: { sha256: h("a"), size: 1 }, requires: Array.from({ length: k }, () => "b") }, b: { modules: ["b"], src: { sha256: h("b"), size: 1 }, requires: [] } } });
   ok(J(pkgIntent(fan(PKG_LIMITS.requiresEdges), ["a"], base).urls) === J([P("a"), P("b")]) && pkgIntent(fan(PKG_LIMITS.requiresEdges + 1), ["a"], base).urls.length === 0, `pkg: ${PKG_LIMITS.requiresEdges} requires edges (one package named ${PKG_LIMITS.requiresEdges} times, queued once): both; ${PKG_LIMITS.requiresEdges + 1}: nothing`);
-  // (astra's: one package requiring 20,000 missing ones, a 200 KB index under the byte cap)
+  // (the correctness review's: one package requiring 20,000 missing ones, a 200 KB index under the byte cap)
   const missing = { packages: { a: { modules: ["a"], src: { sha256: h("a"), size: 1 }, requires: Array.from({ length: 20_000 }, (_, i) => `missing${i}`) } } };
   const t0 = performance.now(), r0 = pkgIntent(missing, ["a"], base), ms0 = performance.now() - t0;
   ok(J(r0.urls) === "[]" && ms0 < 50, `pkg: one package requiring 20,000 missing ones: nothing, in ${ms0.toFixed(1)} ms`);
   ok(J(pkgIntent({ packages: { a: { modules: ["a"], src: { sha256: h("a"), size: 1 }, requires: "b" } } }, ["a"], base).urls) === "[]" && J(pkgIntent({ packages: { a: { modules: "a", src: { sha256: h("a"), size: 1 } } } }, ["a"], base).urls) === "[]" && J(pkgIntent({ packages: [] }, ["a"], base).urls) === "[]", "pkg: malformed metadata (requires or modules not a list, packages a list): nothing");
   ok(J(pkgIntent({ packages: { a: { modules: ["a"], src: { sha256: h("a"), size: 1 }, requires: ["constructor", "__proto__", "toString"] } } }, ["a"], base).urls) === J([P("a")]), "pkg: requires naming an object's properties: never a package");
-  // (the grader's K12 and K10, on 3803c922: packages as a list of package objects; sizes that aren't a positive safe
+  // (the test review's K12 and K10, on 3803c922: packages as a list of package objects; sizes that aren't a positive safe
   // integer count nothing)
   ok(J(pkgIntent({ packages: [{ modules: ["a"], src: { sha256: h("a"), size: 1 }, requires: [] }] }, ["a"], base)) === J({ urls: [], bytes: 0 }), "pkg: packages as a list of package objects (not an index's shape): nothing");
   for (const size of [-5, "100", 1e300, 2 ** 53, 0, 1.5, null])
     ok(J(pkgIntent({ packages: { a: { modules: ["a"], src: { sha256: h("a"), size }, requires: [] } } }, ["a"], base)) === J({ urls: [P("a")], bytes: 0 }), `pkg: a size of ${J(size)}: its file, and no bytes counted`);
 }
 
-// the package set's index is read only if its bytes have its id's SHA-256 (the grader's H1, on 3803c922)
+// the package set's index is read only if its bytes have its id's SHA-256 (the test review's H1, on 3803c922)
 {
   const text = JSON.stringify({ packages: { a: { modules: ["a"], src: { sha256: "a".repeat(64), size: 1 }, requires: [] } } });
   const bytes = new TextEncoder().encode(text);
@@ -178,7 +178,7 @@ ok((await preloadRoom(1000, {})) === true, "no storage estimate: room");
     const e = await preloadBytes(at("/exact"), 1000);
     ok(e?.length === 1000, "index: (control) exactly the cap: its bytes");
     ok((await preloadBytes(at("/long"), 1000)) === null, "index: an advertised length over the cap: refused");
-    // (the grader's B1: the length alone refuses it, before any body comes, well inside the stall time: a raw server
+    // (the test review's B1: the length alone refuses it, before any body comes, well inside the stall time: a raw server
     // that sends its headers, a length over the cap, and then nothing)
     const raw = createServer((sock) => { sock.on("data", () => sock.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 999999\r\n\r\n")); sock.on("error", () => {}); });
     await new Promise((r) => raw.listen(0, "127.0.0.1", r));
