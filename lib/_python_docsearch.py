@@ -22,7 +22,8 @@ import sys as _sys
 MODULES = [
     ("numpy", "numpy", ""), ("numpy.linalg", "numpy", "linalg"), ("numpy.fft", "numpy", "fft"),
     ("numpy.random", "numpy", "random"), ("numpy.polynomial", "numpy", "polynomial"),
-    ("scipy.integrate", "scipy.integrate", ""), ("scipy.io", "scipy.io", ""), ("scipy.linalg", "scipy.linalg", ""),
+    ("scipy.integrate", "scipy.integrate", ""), ("scipy.io", "scipy.io", ""),
+    ("scipy.io.wavfile", "scipy.io.wavfile", ""), ("scipy.linalg", "scipy.linalg", ""),
     ("scipy.signal", "scipy.signal", ""),
     ("scipy.spatial", "scipy.spatial", ""), ("scipy.spatial.distance", "scipy.spatial.distance", ""),
     ("math", "math", ""), ("cmath", "cmath", ""), ("fractions", "fractions", ""), ("itertools", "itertools", ""),

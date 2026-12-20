@@ -1,5 +1,5 @@
 {
- "src/runtime/zlib.ts ::  :: import { ARRAY_LIMITS } from \"./numpy\"; #0": {
+ "src/runtime/zlib.ts ::  :: import { admitWork, ARRAY_LIMITS } from \"./numpy\"; #0": {
   "class": "2",
   "disposition": {
    "2": {
