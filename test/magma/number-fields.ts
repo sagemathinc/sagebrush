@@ -262,3 +262,52 @@ Runtime error in 'Append': Cannot coerce element into the universe
 [ 1, 0 ]
 `);
 });
+
+test("order collections keep the order basis after Append and Include (Magma 2.18-5)", () => {
+  assert.equal(run(...split,
+    "T := Generators(I); S := []; for t in T do Append(~S,t); end for; Eltseq(S[2]); Eltseq(&+S);",
+    "D := {@g@}; Include(~D,2*g); Eltseq(D[2]); Universe(D) eq O;",
+  ), "[ 5, 2 ]\n[ 16, 2 ]\n[ 10, 4 ]\ntrue\n");
+});
+
+test("order and field universes govern later writes (Magma 2.18-5)", () => {
+  assert.equal(run(...split,
+    "U := []; Insert(~U,1,g); Insert(~U,1,2*g); U[2] := 3*g; Eltseq(U[1]); Eltseq(U[2]);",
+    "V := []; V[2] := g; V[1] := 2*g; Eltseq(V[1]); Universe(V) eq O;",
+    "W := [g,a]; Eltseq(W[1]); W[2] := g; Eltseq(W[2]);",
+    "X := [K | ]; Insert(~X,1,g); Eltseq(X[1]); Include(~X,2*g); Eltseq(X[2]);",
+    "Y := {@a@}; Include(~Y,g); Eltseq(Y[2]);",
+  ), "[ 10, 4 ]\n[ 15, 6 ]\n[ 10, 4 ]\ntrue\n[ 4, 1 ]\n[ 4, 1 ]\n[ 4, 1 ]\n[ 8, 2 ]\n[ 4, 1 ]\n");
+});
+
+const fractions = [...split, "h := g^(-1); F := Parent(h);"];
+
+test("fraction field collections coerce scalars and retain their parent (Magma 2.18-5)", () => {
+  assert.equal(run(...fractions,
+    "A := [F | 2,h]; [Norm(t) : t in A]; Type(Parent(A[1]));",
+    "B := [2,h]; Type(Universe(B)); Eltseq(B[2]); Type(Universe([g,1/2]));",
+    "C := [F | ]; Append(~C,2); Insert(~C,2,h); C[1] := 3; [Norm(t) : t in C];",
+    "E := {@F | 2@}; Include(~E,h); [Norm(t) : t in E]; h in E;",
+    "Eltseq([h,a][1]);",
+  ), "[ 4, 1/11 ]\nFldOrd\nFldOrd\n[ 3/11, -2/11 ]\nFldOrd\n[ 9, 1/11 ]\n[ 4, 1/11 ]\ntrue\n[ 4/11, -1/11 ]\n");
+});
+
+test("fraction field membership and printing use the named order (Magma 2.18-5)", () => {
+  assert.equal(run(...fractions,
+    "h in F; F; h; [g in F, a in F, 1/2 in F];",
+    "F!a/2; Norm(F!2); Trace(h);",
+    "true in F;",
+  ), `true
+Field of Fractions of O
+3/11*F.1 - 2/11*F.2
+[ true, true, true ]
+1/2*F.1 + 1/1*F.2
+4
+8/11
+
+>> true in F;
+        ^
+Runtime error in 'in': Bad argument types
+
+`);
+});
