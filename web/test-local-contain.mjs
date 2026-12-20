@@ -1,7 +1,7 @@
 // ci: web-runner order=120
 // `sagebrush notebook DIR` (src/notebook.ts) reads, writes and lists only what is really inside DIR: a symbolic link in
 // DIR to elsewhere (a folder, a file, or one that points nowhere) is no way out, for api/file's GET and PUT, the
-// listing and the notebook page alike (astra's LOCAL-RENAME-1, found on #531's rename, for every route: @sagebrush).
+// listing and the notebook page alike (the correctness review's LOCAL-RENAME-1, found on #531's rename, for every route: the coordinator).
 // A link inside DIR to something inside DIR still works.
 //   node web/test-local-contain.mjs [bundle]     (default build/cli/pyjs.cjs)
 import { spawn } from "node:child_process";
@@ -57,12 +57,12 @@ try {
   ok(r.status === 404 && !r.text.includes("secret"), `the listing of a folder linked out of DIR: refused (${r.status})`);
   r = await page("/nb/jump/secret.ipynb/");
   ok(r.status === 400, `the notebook page of a file linked out of DIR: refused (${r.status})`);
-  // (astra's LOCAL-CONTAIN-1) a link already at the old temporary name (x.ipynb.sagebrush-tmp) to a file outside: the
+  // (the correctness review's LOCAL-CONTAIN-1) a link already at the old temporary name (x.ipynb.sagebrush-tmp) to a file outside: the
   // write uses a fresh name, made exclusively, and never goes through it
   symlinkSync(join(outside, "secret.ipynb"), join(dir, "sub", "x.ipynb.sagebrush-tmp"));
   ok((await put("sub/x.ipynb", '{"cells": ["mine"]}')) === 200 && readFileSync(join(dir, "sub", "x.ipynb"), "utf8").includes("mine") && readFileSync(join(outside, "secret.ipynb"), "utf8") === SECRET, "a link at the old temporary name to a file outside: the PUT writes in DIR only, the file outside untouched");
   ok(!readdirSync(join(dir, "sub")).some((f) => /\.sagebrush-tmp-/.test(f)), "…and leaves no temporary file");
-  // (astra's LOCAL-CONTAIN-2) a link in the path switched to elsewhere while the body is still coming: checked again
+  // (the correctness review's LOCAL-CONTAIN-2) a link in the path switched to elsewhere while the body is still coming: checked again
   // when it has come, so refused, nothing made outside
   mkdirSync(join(dir, "sub2"));
   symlinkSync(join(dir, "sub2"), join(dir, "alias2"));
