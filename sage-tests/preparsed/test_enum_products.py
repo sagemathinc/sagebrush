@@ -279,3 +279,24 @@ show(convert_union)
 show(lambda: wrapped_pair(wrapped([Family([_sage_const_1 , _sage_const_2 ], Permutations)]),
                           wrapped([Family([_sage_const_1 , _sage_const_2 ], Permutations)])))
 show(lambda: wrapped_union()(DisjointUnionEnumeratedSets([IntegerRange(_sage_const_8 , _sage_const_9 )], facade=False).first()))
+
+
+def independent_families():
+    A = Family(IntegerRange(_sage_const_3 ), lambda i: i + _sage_const_1 )
+    B = Family(IntegerRange(_sage_const_3 ), lambda i: i + _sage_const_2 )
+    X, Y = cartesian_product([A]), cartesian_product([B])
+    U = DisjointUnionEnumeratedSets(Family(IntegerRange(_sage_const_2 ), lambda i: IntegerRange(i + _sage_const_1 )))
+    V = DisjointUnionEnumeratedSets(Family(IntegerRange(_sage_const_2 ), lambda i: IntegerRange(i + _sage_const_2 )))
+    return X.list(), Y.list(), U.list(), V.list()
+
+
+def repeated_access():
+    F = Family([_sage_const_3 , _sage_const_1 , _sage_const_3 ], lambda i: i*i)
+    return (F.cardinality(), F.first(), F.last(), F.unrank(_sage_const_2 ), F.rank(_sage_const_1 ),
+            F.values(), list(F.items()), F.list(), F.last(), F.unrank(-_sage_const_1 ),
+            F.cardinality(), len(F))
+
+
+show(independent_families)
+show(repeated_access)
+show(lambda: Family([_sage_const_3 , _sage_const_1 , _sage_const_3 ], lambda i: i*i).unrank(-_sage_const_1 ))
