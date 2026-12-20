@@ -1763,13 +1763,13 @@ def _literal_parent(items, kind, pos):
         return inf
     c = next((x for x in items if x is not _UNDEF and not _num(x)), None)
     where = _UNIVERSE_FAIL[kind]
-    if isinstance(c, _MPerm):
+    if isinstance(c, _MPerm) or (kind == "set" and isinstance(c, (_smat.Matrix, _MFFMat)) and not c.is_square()):
         first = next((i for i, x in enumerate(items) if _int(x)), None)
         if first is not None:
             if kind == "seq":
                 raise MagmaError("No valid universe containing all elements", where, True, pos)
-            perm = next(i for i, x in enumerate(items) if isinstance(x, _MPerm))
-            raise MagmaError("Cannot coerce argument %d into the universe" % (max(first, perm) + 1), where, True, pos)
+            other = next(i for i, x in enumerate(items) if x is c)
+            raise MagmaError("Cannot coerce argument %d into the universe" % (max(first, other) + 1), where, True, pos)
     if not isinstance(c, (_smat.Matrix, _MFFMat)):
         return inf
     if isinstance(c, _MFFMat):
@@ -1911,7 +1911,16 @@ def _mset(items, universe=None, derived=False, pos=None):
         items = _zq_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
     items = _into_universe(list(items), universe, "multi")
     inf = _literal_parent(items, "multi", pos) if universe is None else None
-    m = MSet(_set_universe(_as_inferred(items, inf)), "multi", universe)
+    mixed = isinstance(inf, (_smat.MatrixSpace_, _MFFMatSpace)) and any(_int(x) for x in items)
+    if mixed:
+        # Magma 2.18-5 counts a scalar and its matrix once in an integer-first
+        # pair. Other orders, longer mixtures and other rings are unverified.
+        if not (len(items) == 2 and _int(items[0]) and isinstance(inf, _smat.MatrixSpace_) and inf.base_ring() is _sa.ZZ):
+            raise MagmaError("this mixture of integers and matrices in a multiset is not supported yet", "{* ... *}", True, pos)
+    items = _as_inferred(items, inf)
+    if mixed and _key(items[0]) == _key(items[1]):
+        items = items[1:]
+    m = MSet(_set_universe(items), "multi", universe)
     if universe is None:
         m._inf = inf
         if not items and not derived:
@@ -6136,6 +6145,12 @@ def _multiplicity(x, s):
     if e is None:
         e = next((s.keys[_key(y)] for y in s.items if _cmpeq(x, y)), None)
     return 0 if e is None else e[1]
+
+
+def Multiplicity(s, x):
+    if not isinstance(s, MSet) or s.kind != "multi":
+        raise _bad_types("Multiplicity", (s, x))
+    return _multiplicity(_lift("Multiplicity", s, x), s)
 
 
 def _multi_counts(a, b, count):

@@ -43,7 +43,7 @@ test("integers enter the matrix algebra before lookup, counting and comparison i
       "print #Include(S,I), Exclude(T,1) eq [A], #Include({k,A},I), Exclude({A,k},I) eq {A};",
       "print #{k,A,I}, {I,A} eq {A,k}, k in {I}, 0 notin {I}, Universe({k,A}) eq U;",
       "J := {@A,k,I@}; print #J, Index(J,1), Position(J,I), J[2] eq I, k in J;",
-      "M := {*k,A,I*}; print #M, M eq {*A,I,I*}, Exclude(M,1) eq {*A,I*}, #Include(M,1);",
+      "M := {*I,A,I*}; print #M, M eq {*A,I,I*}, Exclude(M,1) eq {*A,I*}, #Include(M,1);",
       "print {k} eq {I}, [I] eq [k], {*I,I*} eq {*k,1*}, {k,1} eq {I};",
     );
   }
@@ -58,18 +58,55 @@ test("integers enter the matrix algebra before lookup, counting and comparison i
   assert.equal(session(lines), expected.repeat(3) + "1 true true 0\n2 FldRatElt true\n");
 });
 
+test("Magma 2.18-5 counts a scalar and its matrix once but keeps homogeneous repetitions", () => {
+  const out = session([
+    "A:=Matrix([[0,1],[1,0]]); I:=A^2;",
+    "M := {*1,I*}; M; Universe(M); #M; Multiplicity(M, I); Multiplicity(M, 1);",
+    "N := {*I,I*}; N; M eq N;",
+    "{*1,A*} eq {*I,A*};",
+    "{* 1, 1 *} eq {* I, I *};",
+    "print Multiplicity(N,I), Multiplicity({*1,1*},1), #Include(M,1), #Exclude(M,I);",
+  ]);
+  assert.equal(out, [
+    "{*", "    [1 0]", "    [0 1]", "*}",
+    "Full Matrix Algebra of degree 2 over Integer Ring", "1", "1", "1",
+    "{*", "    [1 0]", "    [0 1]^^2", "*}",
+    "false", "true", "true", "2 2 2 0", "",
+  ].join("\n"));
+});
+
+test("mixed matrix multisets refuse unverified orders, longer mixtures and other rings", () => {
+  const out = session([
+    "A:=Matrix([[0,1],[1,0]]); I:=A^2;",
+    "#{*I,1*};", "#{*1,A,I*};", "#{*1,1,I*};",
+    "#{*1,Matrix(Rationals(),[[1]])*};", "#{*1,Matrix(GF(3),[[1]])*};",
+    '"continued";',
+  ]).replace(/\s+/g, " ");
+  assert.equal(out.match(/this mixture of integers and matrices in a multiset is not supported yet/g)?.length, 5, out);
+  assert.match(out, /continued $/);
+});
+
+test("Magma 2.18-5 points to the set when a rectangular matrix cannot share an integer universe", () => {
+  const out = session(["R:=Matrix([[1,2]]); #{1,R};", "#{R,R};"]);
+  assert.equal(out, [
+    "", ">> R:=Matrix([[1,2]]); #{1,R};",
+    "                        ^",
+    "Runtime error in { ... }: Cannot coerce argument 2 into the universe", "",
+    "1", "",
+  ].join("\n"));
+});
+
 test("mixed literals refuse non-square matrices and incompatible permutations, then continue", () => {
   const out = session([
-    "R := Matrix([[1,2]]);", "[1,R];", "#{R,1};", "1 in {R};",
+    "R := Matrix([[1,2]]);", "[1,R];", "#{R,1};", "#{1,2,R};", "1 in {R};",
     "F := Matrix(GF(3),[[1,2]]);", "#{F,1};",
     "p := Sym(3)!(1,2);", "#{p,1};", "#{@1,2,p@};", "#{*p,1*};", "[1,p];",
     '"continued";',
   ]).replace(/\s+/g, " ");
-  assert.equal(out.match(/this mixture of integers and matrices is not supported yet/g)?.length, 2, out);
+  assert.match(out, /this mixture of integers and matrices is not supported yet/);
   assert.match(out, /'in': No valid universe containing all elements/);
-  assert.match(out, /a set of matrices or vectors over a finite field is not supported yet/);
-  assert.equal(out.match(/Cannot coerce argument 2 into the universe/g)?.length, 2, out);
-  assert.match(out, /Cannot coerce argument 3 into the universe/);
+  assert.equal(out.match(/Cannot coerce argument 2 into the universe/g)?.length, 4, out);
+  assert.equal(out.match(/Cannot coerce argument 3 into the universe/g)?.length, 2, out);
   assert.match(out, /No valid universe containing all elements continued /);
 });
 
