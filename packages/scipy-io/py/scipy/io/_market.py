@@ -114,7 +114,11 @@ def _symmetry(a, symmetry):
     if a.shape[0] == a.shape[1]:
         if np.array_equal(a, a.T):
             return "symmetric"
-        if a.dtype.kind != "b" and np.array_equal(a, -a.T):
+        # The minimum signed integer negates to itself, but skew storage
+        # always discards the diagonal. No nonzero uint64 in the supported
+        # range has a representable unsigned opposite.
+        if (a.dtype.kind != "b" and a.dtype.name != "uint64"
+                and not a.diagonal().any() and np.array_equal(a, -a.T)):
             return "skew-symmetric"
         if a.dtype.kind == "c" and np.array_equal(a, a.T.conj()):
             return "hermitian"

@@ -22,7 +22,7 @@ def case(label, fn):
 
 def guide():
     # scipy.io user guide, in page order. Record dtype sections are
-    # separate so their expected refusal cannot hide subsequent results.
+    # separate because full structured dtypes are unavailable.
     mat_contents = sio.loadmat("octave_a.mat")
     print(repr(mat_contents))
     oct_a = mat_contents["a"]
@@ -239,8 +239,7 @@ def market_examples():
 
 
 def guide_records():
-    # Oracle-only rows for the structured dtype sections. The Node test
-    # checks the named refusal until NumPy gains record arrays.
+    # Oracle-only rows for full structured dtypes. Field access is tested separately.
     mat_contents = sio.loadmat("octave_struct.mat")
     print(mat_contents)
     oct_struct = mat_contents["my_struct"]
@@ -311,3 +310,88 @@ case("MM shape", lambda: sio.mmwrite(BytesIO(), np.arange(3)))
 case("MM text", lambda: sio.mmwrite(StringIO(), np.eye(2)))
 case("MM short", lambda: sio.mmread(StringIO("%%MatrixMarket matrix array real general\n2 2\n1\n")))
 case("MM number", lambda: sio.mmread(StringIO("%%MatrixMarket matrix array real general\n1 1\nx\n")))
+
+
+def default_struct():
+    d = sio.loadmat("octave_struct.mat")
+    print(d["my_struct"]["field1"][0, 0].item())
+    d = sio.loadmat("octave_struct.mat", struct_as_record=True)
+    print(d["my_struct"]["field2"][0, 0].item())
+    d = sio.loadmat("octave_struct.mat", squeeze_me=True)
+    print(d["my_struct"]["field1"])
+
+
+def saved(fmt, x, **kw):
+    f = BytesIO()
+    sio.savemat(f, {"x": x}, format=fmt, **kw)
+    return f.getvalue()
+
+
+def char_file(width, tag, payload):
+    # An independent small data element so the writer cannot normalize
+    # the reader's NUL or transcode its 16-bit units.
+    flags = struct.pack("<4I", 6, 8, 4, 0)
+    dims = struct.pack("<4I", 5, 8, 1, width)
+    name = struct.pack("<HH4s", 1, 1, b"x")
+    body = flags + dims + name + struct.pack("<HH4s", tag, len(payload), payload)
+    return BytesIO(b"MATLAB 5.0 MAT-file".ljust(124, b"\0") + b"\0\1IM" + struct.pack("<II", 14, len(body)) + body)
+
+
+def nul_chars():
+    print(sio.loadmat(char_file(3, 16, b"a\0b"))["x"].tolist())
+    for fmt in ("4", "5"):
+        mat(fmt, {"x": "a\0b"})
+
+
+def uint16_chars():
+    for codec in ("utf-16-le", "utf-16"):
+        f = char_file(2, 4, struct.pack("<HH", 65, 937))
+        print(sio.loadmat(f, uint16_codec=codec)["x"].tolist())
+
+
+def duplicates(fmt):
+    first = saved(fmt, 1)
+    second = BytesIO()
+    sio.savemat(second, {"x": 2, "y": 3}, format=fmt)
+    data = first + second.getvalue()[128 if fmt == "5" else 0:]
+    for names in ("x", None, ["x", "y"], ["x", "x"]):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            d = sio.loadmat(BytesIO(data), variable_names=names)
+            print(names, d["x"].item(), d["y"].item() if "y" in d else None)
+            print([(i.category.__name__, str(i.message)) for i in w])
+
+
+def empty_arrays(fmt):
+    for order in ("row", "column"):
+        f = BytesIO()
+        d = {"x": [], "matrix": np.empty((0, 2))}
+        if fmt == "5":
+            d["cell"] = np.array([], object)
+        sio.savemat(f, d, format=fmt, oned_as=order)
+        print(sio.whosmat(f))
+        loaded = sio.loadmat(f)
+        print([loaded[k].shape for k in d])
+
+
+def v4_chars():
+    mat("4", {"x": ["a", "b"], "grid": np.array([["a", "b"], ["c", "d"]])})
+    mat("4", {"x": ["a", "b"]}, oned_as="column")
+
+
+for dtype, minimum in (("int8", -128), ("int16", -32768), ("int32", -2147483648)):
+    case("Market minimum " + dtype, lambda: market(np.array([[minimum, 1], [-1, 0]], dtype=dtype)))
+case("MAT default struct", default_struct)
+case("MAT empty string", lambda: mat("5", {"x": "", "words": ["", ""]}))
+case("MAT NUL", nul_chars)
+case("MAT uint16 codec", uint16_chars)
+case("MAT native", lambda: print(sio.loadmat(BytesIO(saved("5", 2)), byte_order="native")["x"].tolist()))
+case("MAT early stop", lambda: print(sio.loadmat(BytesIO(saved("5", [1, 2]) + b"12345678"),
+                                                variable_names="x")["x"].tolist()))
+for fmt in ("4", "5"):
+    case("MAT duplicates " + fmt, lambda: duplicates(fmt))
+    case("MAT empty arrays " + fmt, lambda: empty_arrays(fmt))
+case("MAT v4 chars", v4_chars)
+case("MAT bytes", lambda: mat("5", {"x": b"abc", "padded": b"a\0b"}))
+case("Market uint64", lambda: market(np.array([[1, 2], [3, 4]], dtype="uint64")))
+case("Market uint64 zero diagonal", lambda: market(np.array([[0, 2], [3, 0]], dtype="uint64")))

@@ -5,7 +5,8 @@ use the same filesystem as NumPy. Binary streams work in memory too.
 
 * `loadmat`, `savemat` and `whosmat` handle Level 4 and 5 files. Level 5
   adds zlib compression, object arrays as cells, and dictionaries as
-  structs. Read structs with `struct_as_record=False` for attribute access
+  structs. Default struct loading preserves dictionary field access (a
+  list of dictionaries for multiple records). Use `struct_as_record=False` for attribute access
   or `simplify_cells=True` for dictionaries. Record dtypes, sparse data and
   HDF5 files are unavailable.
 * `wavfile.read` and `wavfile.write` handle PCM and IEEE floating point.

@@ -11,7 +11,7 @@
       }
     ],
     "differs": [
-      "Level 4 and 5 dense arrays only. Use struct_as_record=False or simplify_cells=True for structs. HDF5, forced byte order and structured dtypes are unavailable."
+      "Level 4 and 5 dense arrays only. Default structs use dictionaries for field access. Use struct_as_record=False for attributes. HDF5, forced non-native byte order and structured dtypes are unavailable."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"

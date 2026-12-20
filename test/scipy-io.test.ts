@@ -24,7 +24,7 @@ test("scipy.io guide, docstrings, file bytes and errors against SciPy 1.18.1", (
   }
 });
 
-test("record structs, sparse arrays and unsupported file formats give named refusals", () => {
+test("sparse arrays and unsupported file formats give named refusals", () => {
   const out = execFileSync(process.execPath, [cli, "-c", `
 import scipy.io as sio
 from io import StringIO
@@ -36,9 +36,6 @@ def refusal(feature, fn):
     else:
         raise AssertionError(feature)
 
-for squeeze in (False, True):
-    refusal("structured dtypes", lambda: sio.loadmat("octave_struct.mat", squeeze_me=squeeze))
-refusal("structured dtypes", lambda: sio.loadmat("teststruct.mat", struct_as_record=True))
 refusal("scipy.sparse", lambda: sio.loadmat("sparse.mat"))
 refusal("scipy.sparse", lambda: sio.mmread(StringIO("%%MatrixMarket matrix coordinate real general\\n1 1 1\\n1 1 5\\n"), spmatrix=False))
 refusal("mmap", lambda: sio.wavfile.read("stereo.wav", mmap=True))

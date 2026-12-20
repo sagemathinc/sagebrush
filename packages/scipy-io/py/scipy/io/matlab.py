@@ -6,17 +6,22 @@ The data in both formats is column-major. Level 5 uses tagged elements
 
 import math
 import struct
+import sys
 import time
 import warnings
 import zlib
 import numpy as np
 from numpy.exceptions import ComplexWarning
 
-__all__ = ["loadmat", "savemat", "whosmat", "mat_struct", "MatReadError", "MatWriteWarning"]
+__all__ = ["loadmat", "savemat", "whosmat", "mat_struct", "MatReadError", "MatReadWarning", "MatWriteWarning"]
 
 
 class MatReadError(Exception):
     pass
+
+
+class MatReadWarning(UserWarning):
+    __module__ = "scipy.io.matlab._miobase"
 
 
 class MatWriteWarning(UserWarning):
@@ -102,12 +107,10 @@ def _simplify(obj):
 class _Loader:
     def __init__(self, version, squeeze_me=False, chars_as_strings=True, mat_dtype=False,
                  struct_as_record=True, simplify_cells=False, matlab_compatible=False,
-                 byte_order=None, verify_compressed_data_integrity=True, uint16_codec=None, **kw):
+                 verify_compressed_data_integrity=True, uint16_codec=None, **kw):
         if kw:
             reader = "MatFile5Reader" if version == 5 else "MatFileReader"
             raise TypeError("%s.__init__() got an unexpected keyword argument %r" % (reader, next(iter(kw))))
-        if byte_order is not None:
-            raise NotImplementedError("MATLAB forced byte order")
         self.squeeze = simplify_cells or (squeeze_me and not matlab_compatible)
         self.strings = chars_as_strings and not matlab_compatible
         self.cast = mat_dtype or matlab_compatible
@@ -135,12 +138,13 @@ class _Loader:
     def chars(self, text, dims):
         if len(text) != math.prod(dims):
             raise MatReadError("invalid MATLAB character dimensions")
-        a = _reshape(np.array(list(text), dtype="U1"), dims)
         if not self.strings:
-            return a
-        width = dims[-1]
-        rows = ["".join(row) for row in a.reshape((-1, width)).tolist()] if width else []
-        return np.array(rows, dtype="U%d" % max(width, 1)).reshape(dims[:-1])
+            return _reshape(np.array(list(text), dtype="U1"), dims)
+        # Collect complete strings in column-major order. Converting each
+        # character to U1 first loses embedded NULs as trailing padding.
+        count = math.prod(dims[:-1])
+        rows = [text[i::count] for i in range(count)] if dims[-1] else []
+        return _reshape(np.array(rows, dtype="U%d" % max(dims[-1], 1)), dims[:-1])
 
     def nested(self, r):
         tag, raw = r.element()
@@ -171,6 +175,9 @@ class _Loader:
             elif tag in (miUTF16, miUTF32):
                 encoding = "utf-16" if tag == miUTF16 else "utf-32"
                 text = data.decode(encoding + ("-le" if r.e == "<" else "-be"))
+            elif tag == 4 and self.codec and len("A".encode(self.codec)) - len("".encode(self.codec)) == 2:
+                # A two-byte codec needs the original uint16 payload, including both bytes of each unit.
+                text = data.decode(self.codec)
             else:
                 units = _numbers(tag, data, r.e).tolist()
                 text = bytes(units).decode(self.codec) if self.codec else "".join(chr(c) for c in units)
@@ -181,11 +188,13 @@ class _Loader:
             raise NotImplementedError("MATLAB array class %d" % cls)
         fields = None
         if cls == 2:
-            if self.record:
-                raise NotImplementedError(_RECORD)
             width = int(r.numbers()[0])
             tag, data = r.element()
             fields = [data[i:i + width].split(b"\0")[0].decode("latin1") for i in range(0, len(data), width)]
+            if self.record:
+                # Keep dictionary field access until NumPy has record dtypes.
+                records = [{key: self.nested(r) for key in fields} for _ in range(math.prod(dims))]
+                return records[0] if len(records) == 1 else records
         # Assign separately so equal-shaped arrays remain individual objects.
         values = np.empty(math.prod(dims), dtype=object)
         for i in range(values.size):
@@ -199,7 +208,7 @@ class _Loader:
                 values[i] = obj
         return self.finish(_reshape(values, dims))
 
-    def read5(self, r, names, listing):
+    def read5(self, r, names, listing, loaded):
         while r.p < len(r.data):
             tag, data = r.element()
             if tag == miCOMPRESSED:
@@ -211,6 +220,10 @@ class _Loader:
                 raise ValueError("Expecting miMATRIX type here, got %d" % tag)
             matrix = _Reader(data, r.e)
             name, dims, flags = _header(matrix)
+            if not listing and name in loaded:
+                warnings.warn('Duplicate variable name "%s" in stream - replacing previous with new\n'
+                              'Considerscipy.io.matlab.varmats_from_mat to split file into single variable files' % name,
+                              MatReadWarning)
             if names is not None and name not in names:
                 continue
             if listing:
@@ -286,8 +299,14 @@ def _read(f, appendmat, listing, names, kw):
     if not any(data[:20]):
         raise MatReadError("Mat file appears to be corrupt (first 20 bytes == 0)")
     out = {}
+    order = kw.pop("byte_order", None)
+    if order == "native":
+        order = "<" if sys.byteorder == "little" else ">"
+    elif order is not None:
+        raise NotImplementedError("MATLAB forced byte order")
     if 0 in data[:4]:
-        r = _Reader(data, ">" if data[:2] == b"\0\0" and data[2:4] != b"\0\0" else "<")
+        endian = ">" if data[:2] == b"\0\0" and data[2:4] != b"\0\0" else "<"
+        r = _Reader(data, order or endian)
         variables = _Loader(4, **kw).read4(r, names, listing)
     else:
         if len(data) < 128:
@@ -298,16 +317,20 @@ def _read(f, appendmat, listing, names, kw):
             raise NotImplementedError(_HDF)
         if major != 1:
             raise ValueError("Unknown mat file type, version %d, %d" % (major, minor))
-        r = _Reader(data, "<" if little else ">")
+        r = _Reader(data, order or ("<" if little else ">"))
         r.p = 128
         out = {"__header__": data[:116].rstrip(b" \0"), "__version__": "1.%d" % minor, "__globals__": []}
-        variables = _Loader(5, **kw).read5(r, names, listing)
+        variables = _Loader(5, **kw).read5(r, names, listing, out)
     if listing:
         return [(name, shape, kind) for name, (shape, kind), flag in variables]
     for name, value, is_global in variables:
         out[name] = value
         if is_global:
             out["__globals__"].append(name)
+        if names is not None:
+            names.remove(name)
+            if not names:
+                break
     return out
 
 
@@ -318,6 +341,8 @@ def loadmat(file_name, mdict=None, appendmat=True, variable_names=None, squeeze_
     names = variable_names
     if isinstance(names, str):
         names = [names]
+    elif names is not None:
+        names = list(names)
     out = _read(file_name, appendmat, False, names, kwargs)
     if mdict is not None:
         mdict.update(out)
@@ -346,6 +371,8 @@ def _dimensions(a, oned_as):
         return (1, 1)
     if a.ndim > 1:
         return a.shape
+    if not a.size:
+        return (0, 0)
     if oned_as == "row":
         return (1, a.size)
     if oned_as == "column":
@@ -353,13 +380,17 @@ def _dimensions(a, oned_as):
     raise ValueError('1-D option "%s" is strange' % oned_as)
 
 
-def _characters(a):
+def _characters(a, v4_order=None):
     width = a.itemsize // 4 if a.dtype.kind == "U" else a.itemsize
     rows = a.ravel(order="F").tolist()
     if a.dtype.kind == "S":
         rows = [s.decode("ascii") for s in rows]
+    if v4_order is None and not any(rows):
+        return (0, 0), ""
+    if v4_order is not None and width == 1:
+        return _dimensions(a, v4_order), "".join(s or " " for s in rows)
     # MATLAB uses space padding and stores the character axis last.
-    padded = [s.ljust(width) for s in rows]
+    padded = [s.replace("\0", " ").ljust(width) for s in rows]
     return (a.shape or (1,)) + (width,), "".join("".join(col) for col in zip(*padded))
 
 
@@ -371,7 +402,7 @@ def _write4(name, a, oned_as):
         raise TypeError("Cannot save object arrays in Mat4")
     imag = a.dtype.kind == "c"
     if a.dtype.kind in "SU":
-        dims, text = _characters(a)
+        dims, text = _characters(a, oned_as)
         mopt, data = 51, text.encode("latin1")
     else:
         dims = _dimensions(a, oned_as)
@@ -415,6 +446,10 @@ class _Writer:
             obj = {k: getattr(obj, k) for k in obj._fieldnames}
         if isinstance(obj, dict):
             flags, dims, data = 2, (1, 1), self.fields(obj)
+        elif isinstance(obj, bytes):
+            # A scalar byte string is already the byte payload of miUTF8.
+            raw = obj.replace(b"\0", b" ") or b" "
+            flags, dims, data = 4, (1, len(raw)), _elem(miUTF8, raw)
         else:
             if obj is None:
                 raise TypeError("Could not convert None (type <class 'NoneType'>) to array")

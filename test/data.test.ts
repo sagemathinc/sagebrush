@@ -36,8 +36,8 @@ test("scipy.io.loadmat reads MATLAB 5 files (compressed too) as scipy does; save
 sio.savemat("${dir}/a.mat", {"A": np.arange(12.).reshape(3, 4), "i": np.array([[1, -2]], dtype=np.int32), "s": "text",
             "st": {"x": 2.5}, "c": np.array([[1 + 2j]])}, do_compression=True)`);
   const out = cli("-c", `import scipy.io as sio
-d = sio.loadmat("${dir}/a.mat", struct_as_record=False)
-print(d["A"].shape, d["A"][2, 3], d["i"].dtype, d["i"].tolist(), d["s"], d["st"][0, 0].x.tolist(), d["c"][0, 0])
+d = sio.loadmat("${dir}/a.mat")
+print(d["A"].shape, d["A"][2, 3], d["i"].dtype, d["i"].tolist(), d["s"], d["st"]["x"].tolist(), d["c"][0, 0])
 sio.savemat("${dir}/b.mat", {"B": d["A"] * 2, "t": "ok"})
 `);
   assert.equal(out.trim(), "(3, 4) 11.0 int32 [[1, -2]] ['text'] [[2.5]] (1+2j)");
