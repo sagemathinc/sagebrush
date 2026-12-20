@@ -4398,11 +4398,17 @@ def corrcoef(x, y=None, rowvar=True):
 # ------------------------------------------------------------------ shapes
 
 def shape(a):
-    return asarray(a).shape
+    try:
+        return a.shape
+    except AttributeError:
+        return asarray(a).shape
 
 
 def ndim(a):
-    return asarray(a).ndim
+    try:
+        return a.ndim
+    except AttributeError:
+        return asarray(a).ndim
 
 
 def size(a, axis=None):
@@ -6060,6 +6066,16 @@ def _dot2(a, b):
 def dot(a, b, out=None):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
+        if a.dtype.kind == "O" or b.dtype.kind == "O":
+            # NumPy's object loop multiplies Python objects, including operators opting out of ufuncs.
+            left = a.ndim == 0
+            scalar, values = (a.item(), b) if left else (b.item(), a)
+            r = empty(values.shape, dtype=object)
+            flat = r.reshape(-1)
+            for i in range(values.size):
+                v = values.item(i)
+                flat[i] = scalar * v if left else v * scalar
+            return _out(r if r.ndim else r[()], out)
         r = multiply(a, b)
         return _out(r if r.ndim else r[()], out)
     if b.ndim > 2:
@@ -6088,6 +6104,9 @@ def matmul(*args, out=_NoValue, **kw):
             raise TypeError("return arrays must be of ArrayType")
     elif out is _NoValue:
         out = None
+    for x in args[:2]:
+        if getattr(type(x), "__array_ufunc__", _NoValue) is None:
+            raise TypeError("operand '%s' does not support ufuncs (__array_ufunc__=None)" % type(x).__name__)
     a, b = asarray(args[0]), asarray(args[1])
     if out is not None:
         return _matmul_into(a, b, out)
