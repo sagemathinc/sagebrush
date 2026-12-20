@@ -1790,7 +1790,7 @@ export function hashAny(x: any): number {
   }
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
-    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
+    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeName(x)}'`);
     let r = f(x);
     if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)

@@ -224,11 +224,6 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact (here: null where a rounded stride's exact value is lost, so the doubles are kept as before)"
  },
- "src/runtime/numpy.ts :: flatAt :: if (!isIntLike(k)) raise(T.NotImplementedError, \"non-integer flat assignment on a non-C array is not supported yet\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "Non-C flat assignment supports integer indices only. Other index types need scatter assignment."
- },
  "src/runtime/numpy.ts :: flatFromPy :: if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -449,7 +444,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
- "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+ "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (x instanceof FlatIter || typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"

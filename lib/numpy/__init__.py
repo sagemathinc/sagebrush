@@ -13,10 +13,11 @@ import operator as _operator
 import builtins as _builtins
 import itertools as _itertools
 import _numpy as _np
-from _numpy import ndarray, dtype
+from _numpy import ndarray, dtype, flatiter
 from _pyjs_types import stands_for_c as _stands_for_c, c_name as _c_name
 # (ndarray, a C type in NumPy: messages name it by its tp_name, 'numpy.ndarray' object has no attribute ...)
 _c_name(ndarray, "numpy.ndarray")
+_c_name(flatiter, "numpy.flatiter")
 try:
     from _not_yet import missing as _missing
 except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
@@ -280,7 +281,7 @@ def _binop(name, rev=False):
     pyop = _PYOPS.get(name)
 
     def f(self, other):
-        if not isinstance(other, (int, float, complex, ndarray, generic)):
+        if not isinstance(other, (int, float, complex, ndarray, generic, flatiter)):
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
             no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
@@ -2046,7 +2047,8 @@ class ufunc:
         # (the loop NumPy selects, #14613, included: dtype=complex64 or a
         # complex64 signature computes in compute_loop, under the hint)
         hint = (order != "K" or (pairs is not None and dt == complex64) or (self._op == "square" and not bare)
-                or (self._op == "multiply" and (out is not None or where is not True)))
+                or (self._op == "multiply" and (out is not None or where is not True))
+                or (where is not True and self._op in ("less", "less_equal", "greater", "greater_equal")))
         if hint:
             sources = None if pairs is None else [x for x, _ in pairs]
             _np.out_hint(out[0] if isinstance(out, tuple) else out,
@@ -4965,6 +4967,9 @@ def vsplit(ary, n):
 def take(a, indices, axis=None):
     a = asarray(a)
     ind = asarray(indices)
+    # An empty sequence is an integer index, even though asarray([]) defaults to float.
+    if isinstance(indices, (list, tuple)) and not ind.size:
+        ind = ind.astype(intp)
     # (a scalar index takes one element, a scalar or a smaller array, as NumPy's)
     if ind.ndim == 0 and ind.dtype.kind in "iu":
         ind = ind.item()
