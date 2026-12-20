@@ -36,3 +36,35 @@ one pass [(1, 3), (1, 4)]
 repeat ([(1, 3), (2, 3)], [(1, 3), (2, 3)])
 prefix [(0, 0), (0, 1), (1, 0), (1, 1), (-1, 0), (-1, 1)]
 size (6, 200000000000000000000, 0)
+wide (False, False, False)
+wide edge [True, True, False]
+wide constraints (False, False)
+polar (4, [[-2.0, 0.0], [0.0, -2.0], [0.0, 2.0], [2.0, 0.0]])
+exact polar ValueError
+polar orientation [True, True, False]
+opposite (1, 0, 1)
+translate True
+unconstrained [Integer Ring, Integer Ring, Rational Field]
+equations [[-1, 0, 1], [-1, 1, 0]]
+point order ([[-1, 0, 0, 1], [-1, 0, 1, 0], [-1, 1, 0, 0]], [[1, -1, 0], [0, 1, 0]])
+real iteration NotImplementedError
+other fields NotImplementedError
+real diagonal NotImplementedError
+real sample (1.0, 1)
+add (2, 2)
+multiply (1, 1)
+scalar (2, 2)
+components ((6, 2/3), (-1, -1), True)
+integer action ((-1, -1), (1, 1), (3, 3))
+residue (4, 1)
+permutation ([1, 2, 3], 1)
+empty permutation ([], 1)
+arrangement AttributeError
+group (1, ())
+vectors 8
+matrices 32
+rectangular 2187
+drain ([], [])
+middle ([], [2, 3])
+range overflow OverflowError
+large integer range (0,)

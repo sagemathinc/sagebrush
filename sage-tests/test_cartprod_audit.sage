@@ -84,3 +84,60 @@ show("prefix", lambda: list(itertools.islice(cartesian_product_iterator([ZZ, ran
 show("size", lambda: (len(cartesian_product_iterator([range(3), range(2)])),
                      cartesian_product_iterator([IntegerRange(10^20), [1, 2]]).cardinality(),
                      cartesian_product_iterator([ZZ, []]).cardinality()))
+
+
+def product_geometry():
+    unit = Polyhedron(vertices=[[0], [1]])
+    wide = Polyhedron(vertices=[[0], [2000000]], base_ring=RDF)
+    show("wide", lambda: ((wide * unit).contains([2000001, 0]),
+                          wide.contains([2000001]), wide.interior_contains([2000001])))
+    show("wide edge", lambda: [wide.contains([2000000 + d]) for d in [0, 1/10^7, 1/10^5]])
+    explicit = Polyhedron(ieqs=[[2000000, -1], [0, 1]], base_ring=RDF)
+    show("wide constraints", lambda: (explicit.contains([2000001]), (explicit * unit).contains([2000001, 0])))
+    real = Polyhedron(vertices=[[0], [1]], base_ring=RDF)
+    show("polar", lambda: ((real * unit).polar().n_vertices(),
+                           sorted((real * unit).polar().vertices_list())))
+    show("exact polar", lambda: (unit * unit).polar().n_vertices())
+    triangle = Polyhedron(vertices=[[0, 0], [3, 0], [0, 3]], base_ring=RDF)
+    show("polar orientation", lambda: [triangle.polar().contains(p)
+                                       for p in [[-1, 0], [1, 1], [-1, -1]]])
+    affine = Polyhedron(vertices=[[0, 1]], rays=[[1, 0], [-1, 0]])
+    show("opposite", lambda: (affine * Polyhedron(vertices=[[0]], base_ring=RDF)).f_vector())
+    cdd = Polyhedron(vertices=[[1]], base_ring=QQ, backend="cdd")
+    show("translate", lambda: isinstance(cdd.translation([1]) * cdd, type(cdd)))
+    show("unconstrained", lambda: [(unit * p).base_ring() for p in
+                                  [Polyhedron(ieqs=[], ambient_dim=1),
+                                   Polyhedron(eqns=[], ambient_dim=1),
+                                   Polyhedron(ieqs=[], ambient_dim=1, base_ring=QQ)]])
+    point = Polyhedron(vertices=[[1]])
+    show("equations", lambda: (point * point).equations_list())
+    show("point order", lambda: ((point * point * point).equations_list(), (unit * point).inequalities_list()))
+
+
+try:
+    product_geometry()
+except Exception as e:
+    print(type(e).__name__, str(e))
+
+show("real iteration", lambda: next(iter(cartesian_product_iterator([RDF]))))
+show("other fields", lambda: next(iter(cartesian_product_iterator([RR]))))
+show("real diagonal", lambda: next(iter(RDF.cartesian_product(ZZ))))
+show("real sample", lambda: RDF.cartesian_product(ZZ).an_element())
+show("add", lambda: (lambda p: p.one() + p.one())(ZZ.cartesian_product(QQ)))
+show("multiply", lambda: (lambda p: p.one() * p.one())(ZZ.cartesian_product(QQ)))
+show("scalar", lambda: ZZ.cartesian_product(QQ)(2))
+show("components", lambda: (lambda p: (p((2, 1/3)) * p((3, 2)), p(-2) + p.one(),
+                                       (p.one() + p.one()).parent() is p))(ZZ.cartesian_product(QQ)))
+show("integer action", lambda: (lambda p: (-p.one(), p(2) - p.one(), 3 * p.one()))(ZZ.cartesian_product(QQ)))
+show("residue", lambda: ZZ.cartesian_product(GF(3))(4))
+show("permutation", lambda: Permutations(3).cartesian_product(ZZ).one())
+show("empty permutation", lambda: Permutations(0).cartesian_product(ZZ).one())
+show("arrangement", lambda: Permutations(3, 2).cartesian_product(ZZ).one())
+show("group", lambda: ZZ.cartesian_product(SymmetricGroup(3)).one())
+show("vectors", lambda: VectorSpace(GF(2), 2).cartesian_product(GF(2)).cardinality())
+show("matrices", lambda: MatrixSpace(GF(2), 2).cartesian_product(GF(2)).cardinality())
+show("rectangular", lambda: MatrixSpace(GF(3), 2, 3).cartesian_product(GF(3)).cardinality())
+show("drain", lambda: (lambda it: (list(cartesian_product_iterator([it, []])), list(it)))(iter([1, 2, 3])))
+show("middle", lambda: (lambda it: (list(cartesian_product_iterator([it, [], [1]])), list(it)))(iter([1, 2, 3])))
+show("range overflow", lambda: next(iter(cartesian_product_iterator([range(10^20)]))))
+show("large integer range", lambda: next(iter(cartesian_product_iterator([IntegerRange(10^20)]))))

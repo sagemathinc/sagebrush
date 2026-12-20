@@ -1623,6 +1623,11 @@ class Permutations(_FiniteFamily):
             raise ValueError("Invalid permutation")
         return self._element(values)
 
+    def __getattr__(self, name):
+        if name == "one" and self._standard:
+            return lambda: Permutation(self._m)
+        return object.__getattribute__(self, name)
+
     def an_element(self):
         if self._standard:
             return Permutation(self._m[-1:] + self._m[:-1])

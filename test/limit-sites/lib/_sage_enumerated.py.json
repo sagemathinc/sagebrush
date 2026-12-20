@@ -58,5 +58,10 @@
   },
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
+ },
+ "lib/_sage_enumerated.py :: _factor_iterator :: raise NotImplementedError(\"object does not support iteration\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Reject non-iterable ring factors instead of constructing polynomial rings by integer indexing."
  }
 }

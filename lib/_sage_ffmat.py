@@ -12,6 +12,7 @@ import random as _random
 from math import gcd as _gcd
 
 import _sage_ff as _ff
+from _parents import ParentMethods as _ParentMethods
 from fractions import Fraction as _F
 
 
@@ -3621,6 +3622,15 @@ def _packed_from_ints(base, rows, m, n):
     return _packed(base, m, n, w)
 
 
+def _space_cardinality(base, dimension):
+    # The dimension can be large even when no vector has been built.
+    from _sage_matrix import _allocation_allowance, _check_allocation
+    q = int(base.order())
+    bits = (q - 1).bit_length() * dimension
+    _check_allocation("The cardinality", bits // 8 + 1, _allocation_allowance(), "one integer")
+    return _sa().Integer(q ** dimension)
+
+
 class FFMatrixSpace:
     """The m x n matrices over a finite field.
 
@@ -3632,6 +3642,8 @@ class FFMatrixSpace:
         [1 2]
         [3 4]
     """
+
+    cartesian_product = _ParentMethods.cartesian_product
 
     def __init__(self, base, nrows, ncols):
         self._base, self._nrows, self._ncols = base, nrows, ncols
@@ -3732,7 +3744,7 @@ class FFMatrixSpace:
             sage: MatrixSpace(GF(2), 2).cardinality()
             16
         """
-        return _sa().Integer(int(self._base.order()) ** (self._nrows * self._ncols))
+        return _space_cardinality(self._base, self._nrows * self._ncols)
 
     def __eq__(self, o):
         return isinstance(o, FFMatrixSpace) and (o._base, o._nrows, o._ncols) == (self._base, self._nrows, self._ncols)
@@ -3848,6 +3860,8 @@ class FFVectorSpace:
         sage: V([1, 1, 0, 0, 0, 0, 0, 0])
         (1, 1, 0, 0, 0, 0, 0, 0)
     """
+
+    cartesian_product = _ParentMethods.cartesian_product
 
     def __init__(self, base, n):
         self._base, self._n = base, n
@@ -4021,7 +4035,7 @@ class FFVectorSpace:
             sage: VectorSpace(GF(2), 3).cardinality()
             8
         """
-        return _sa().Integer(int(self._base.order()) ** self._n)
+        return _space_cardinality(self._base, self._n)
 
     def __iter__(self):
         _admit_vector(self._base, self._n)

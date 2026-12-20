@@ -522,6 +522,29 @@ class _ProductElement(_Wrapped):
 
     __hash__ = _Wrapped.__hash__
 
+    def _binary(self, other, op, identity):
+        if not isinstance(other, _ProductElement) or other._parent != self._parent:
+            return NotImplemented
+        if not hasattr(self._parent, identity):
+            return NotImplemented
+        return _ProductElement(self._parent, tuple(op(a, b) for a, b in zip(self, other)))
+
+    def __add__(self, other):
+        return self._binary(other, lambda a, b: a + b, "zero")
+
+    def __sub__(self, other):
+        return self._binary(other, lambda a, b: a - b, "zero")
+
+    def __neg__(self):
+        return self._parent.zero() - self
+
+    def __mul__(self, other):
+        if isinstance(other, int) and hasattr(self._parent, "zero"):
+            return _ProductElement(self._parent, tuple(a * other for a in self))
+        return self._binary(other, lambda a, b: a * b, "one")
+
+    __rmul__ = __mul__
+
     def _compare(self, other, op):
         if isinstance(other, _ProductElement) and self._parent == other._parent:
             other = other.value
@@ -582,6 +605,10 @@ def cartesian_product(sets):
     The last coordinate varies fastest if all but the first factor are
     finite. Otherwise traverse diagonals of increasing total rank.
     """
+    if not hasattr(sets, "__len__"):
+        from _sage_matrix import _bounded_list
+        sets = _bounded_list(_factor_iterator(sets), what="factors")
+    _admit_list(len(sets))
     factors = tuple(_factor(x) for x in sets)
     sizes = tuple(_size(x) for x in factors)
     if not factors or any(f is _sa().QQ for f in factors):
@@ -644,8 +671,13 @@ class _Product:
     def __call__(self, x):
         if isinstance(x, _ProductElement) and x.parent() == self:
             return x
-        values = tuple(x)
-        if len(values) != len(self._factors):
+        n = len(self._factors)
+        if isinstance(x, int) and hasattr(self, "zero") and hasattr(self, "one"):
+            values = (x,) * n
+        else:
+            # One extra coordinate proves a length mismatch, even for a stream.
+            values = tuple(_it.islice(iter(x), n + 1))
+        if len(values) != n:
             raise ValueError("%r should be of length %d" % (values, len(self._factors)))
         result = []
         for f, v in zip(self._factors, values):
@@ -668,7 +700,7 @@ class _Product:
                 raise _EmptySetError()
             if hasattr(f, "an_element"):
                 return f.an_element()
-            return next(iter(f))
+            return next(_factor_iterator(f))
         return _ProductElement(self, tuple(sample(f) for f in self._factors))
 
     def random_element(self):
@@ -693,7 +725,7 @@ class _Product:
         # At diagonal d, the coordinate indices sum to d. Generate positive
         # parts of d + k and subtract one, retaining a prefix of each factor.
         k = len(self._factors)
-        streams = [iter(f) for f in self._factors]
+        streams = [_factor_iterator(f) for f in self._factors]
         prefixes = [[] for f in self._factors]
         for d in _it.count():
             _admit_list(d + 1, k)
@@ -704,19 +736,37 @@ class _Product:
                     yield _ProductElement(self, tuple(pool[j - 1] for pool, j in zip(prefixes, parts)))
 
 
+def _factor_iterator(f):
+    # Indexing a ring constructs polynomial rings, never its elements.
+    if isinstance(f, _ParentMethods) and not hasattr(type(f), "__iter__"):
+        raise NotImplementedError("object does not support iteration")
+    return iter(f)
+
+
 def _lexicographic(factors):
     # Keep one iterator per factor instead of pooling the factors (a
     # single one may have n! elements). Stop on an empty inner factor
     # even if the outer factor is infinite.
     k = len(factors)
     _admit_list(k)
+    for f in factors:
+        if isinstance(f, range):
+            len(f)  # Python range lengths must fit in Py_ssize_t.
     stack, values = [], []
     while True:
         while len(stack) < k:
-            stream = iter(factors[len(stack)])
+            stream = _factor_iterator(factors[len(stack)])
             try:
                 values.append(next(stream))
             except StopIteration:
+                if len(stack) == k - 1:
+                    # A final empty loop consumes finite outer iterators.
+                    # Never drain an arbitrary (possibly infinite) stream.
+                    finite = (type(iter([])), type(iter(())), type(iter(range(0))))
+                    for f, outer in zip(factors, stack):
+                        if f is outer and isinstance(outer, finite):
+                            for _ in outer:
+                                pass
                 return
             stack.append(stream)
         yield tuple(values)

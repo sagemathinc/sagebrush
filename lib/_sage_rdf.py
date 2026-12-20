@@ -142,6 +142,8 @@ class RealDoubleField_(_ParentMethods):
         """
         return RealDoubleElement(1.0)
 
+    an_element = one
+
     def is_exact(self):
         """False.
 
