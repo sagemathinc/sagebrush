@@ -9,6 +9,11 @@
   "owner": "Sage kernel",
   "reason": "Inverting an infinite family would require enumerating all its values."
  },
+ "lib/_sage_enumerated.py :: Family.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Matches the exception for this operation on the corresponding Sage enumerated set."
+ },
  "lib/_sage_enumerated.py :: Family.values :: raise NotImplementedError() #0": {
   "class": "coverage",
   "owner": "Sage kernel",

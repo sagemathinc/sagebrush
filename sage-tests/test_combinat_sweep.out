@@ -90,3 +90,30 @@ StopIteration
 Compositions of nonnegative integers
 (True, Compositions of 4, Compositions of the integer 4 satisfying constraints length=2)
 (65536, 65536)
+[[1000000000000]]
+[[1000000000000]]
+(True, [4], [4])
+(True, [1, 1, 1, 1], [1, 1, 1, 1])
+ValueError
+(True, True, Compositions of 3, Compositions of nonnegative integers, True)
+(True, True, Compositions of the integer 3 satisfying constraints length=2, Compositions of nonnegative integers, False)
+ValueError
+ValueError
+[1, 2]
+(2, 2)
+NotImplementedError
+NotImplementedError
+(2, Symbolic Ring, 2, 2)
+ZeroDivisionError
+Partitions of the integer 5 with parts in [0, 1]
+[1, 1, 1, 1, 1]
+ZeroDivisionError
+GAPError
+TypeError
+([3], [1, 2], [])
+[True, True, True]
+[-2, 1]
+([], [-1], [])
+True
+(Partitions of the integer 5 of length 2, Partitions of 5 having length 2 and whose parts are at most 3)
+[False, True]

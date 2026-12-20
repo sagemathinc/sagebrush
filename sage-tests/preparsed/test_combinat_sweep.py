@@ -1,5 +1,5 @@
 # Generated from ../test_combinat_sweep.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_11 = Integer(11); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17)# Sage 10.10. Exercise both direct constructors and elements from families.
+_sage_const_0 = Integer(0); _sage_const_11 = Integer(11); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_12 = Integer(12); _sage_const_1p0 = RealNumber('1.0')# Sage 10.10. Exercise both direct constructors and elements from families.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -137,3 +137,49 @@ row(lambda: Composition([_sage_const_1 , _sage_const_2 ]).reversed().parent())
 row(lambda: (Composition([]).parent() is Compositions(), Compositions(_sage_const_4 ).unrank(_sage_const_2 ).reversed().parent(),
              Compositions(_sage_const_4 , length=_sage_const_2 ).first().complement().parent()))
 row(lambda: (len(Composition([_sage_const_17 ]).finer().list()), len(Composition([_sage_const_1 ]*_sage_const_17 ).fatter().list())))
+
+
+def composition_parent(P):
+    x = P.first()
+    return (x.parent() == P, Composition(x) is x, Composition(x).parent(),
+            Compositions()(x).parent(), x.parent() == Compositions(_sage_const_3 ))
+
+
+def shared_listing(P, Q):
+    xs = P.list()
+    return P is Q, xs[-_sage_const_1 ], Q.unrank(-_sage_const_1 )
+
+
+def specialize():
+    z = var("z")
+    a = Partition([_sage_const_2 , _sage_const_1 ]).centralizer_size(t=z, q=z)
+    return a, a.parent(), a.subs(z=_sage_const_1 ), a.subs(z=-_sage_const_1 )
+
+
+row(lambda: Compositions(_sage_const_10 **_sage_const_12 , length=_sage_const_1 ).list())
+row(lambda: Compositions(_sage_const_10 **_sage_const_12 , min_part=_sage_const_10 **_sage_const_12 ).list())
+row(lambda: shared_listing(Compositions(_sage_const_4 ), Compositions(_sage_const_4 )))
+row(lambda: shared_listing(Partitions(_sage_const_4 , parts_in=[_sage_const_1 , _sage_const_2 ]), Partitions(_sage_const_4 , parts_in=[_sage_const_2 , _sage_const_1 , _sage_const_2 ])))
+row(lambda: shared_listing(Compositions(_sage_const_4 , length=_sage_const_2 ), Compositions(_sage_const_4 , length=_sage_const_2 )))
+row(lambda: composition_parent(Compositions(_sage_const_3 )))
+row(lambda: composition_parent(Compositions(_sage_const_3 , length=_sage_const_2 )))
+row(lambda: Composition([QQ(_sage_const_1 ), Integer(_sage_const_2 )]))
+row(lambda: Composition([_sage_const_1p0 , _sage_const_2 ]))
+row(lambda: Composition([True, int(_sage_const_2 )]))
+row(lambda: (len(Composition([_sage_const_1 , _sage_const_2 ]).finer()), len(Composition([_sage_const_1 , _sage_const_2 ]).fatter())))
+row(lambda: c in c.finer())
+row(lambda: c in c.fatter())
+row(specialize)
+row(lambda: Partition([_sage_const_2 , _sage_const_1 ]).centralizer_size(t=_sage_const_1 , q=_sage_const_1 ))
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_0 , _sage_const_1 ]))
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_0 , _sage_const_1 ]).first())
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_0 , _sage_const_1 ]).list())
+row(lambda: Partitions(_sage_const_5 , parts_in=[_sage_const_0 , _sage_const_1 ]).cardinality())
+row(lambda: Partitions(_sage_const_5 , parts_in=None))
+row(lambda: (Compositions(_sage_const_3 ).last(), Compositions(_sage_const_3 , length=_sage_const_2 ).last(), Compositions().an_element()))
+row(lambda: [P.is_finite() for P in (Compositions(_sage_const_3 ), Partitions(_sage_const_3 ), Permutations(_sage_const_3 ))])
+row(lambda: Partitions(_sage_const_0 , length=_sage_const_1 , max_part=_sage_const_1 ).an_element())
+row(lambda: (Partitions(-_sage_const_1 ).list(), Partitions(-_sage_const_1 ).first(), Partitions(-_sage_const_1 ).last()))
+row(lambda: Partitions(_sage_const_4 , parts_in=[_sage_const_2 , _sage_const_3 ]) == Partitions(_sage_const_4 , parts_in=[_sage_const_3 , _sage_const_2 ]))
+row(lambda: (Partitions(_sage_const_5 , length=_sage_const_2 ), Partitions(_sage_const_5 , length=_sage_const_2 , max_part=_sage_const_3 )))
+row(lambda: [Composition([_sage_const_3 , _sage_const_1 ]).is_finer(x) for x in ([_sage_const_4 , -_sage_const_1 , _sage_const_1 ], [_sage_const_3 , _sage_const_0 , _sage_const_1 ])])

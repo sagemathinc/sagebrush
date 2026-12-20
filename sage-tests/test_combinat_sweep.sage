@@ -136,3 +136,49 @@ row(lambda: Composition([1, 2]).reversed().parent())
 row(lambda: (Composition([]).parent() is Compositions(), Compositions(4).unrank(2).reversed().parent(),
              Compositions(4, length=2).first().complement().parent()))
 row(lambda: (len(Composition([17]).finer().list()), len(Composition([1]*17).fatter().list())))
+
+
+def composition_parent(P):
+    x = P.first()
+    return (x.parent() == P, Composition(x) is x, Composition(x).parent(),
+            Compositions()(x).parent(), x.parent() == Compositions(3))
+
+
+def shared_listing(P, Q):
+    xs = P.list()
+    return P is Q, xs[-1], Q.unrank(-1)
+
+
+def specialize():
+    z = var("z")
+    a = Partition([2, 1]).centralizer_size(t=z, q=z)
+    return a, a.parent(), a.subs(z=1), a.subs(z=-1)
+
+
+row(lambda: Compositions(10**12, length=1).list())
+row(lambda: Compositions(10**12, min_part=10**12).list())
+row(lambda: shared_listing(Compositions(4), Compositions(4)))
+row(lambda: shared_listing(Partitions(4, parts_in=[1, 2]), Partitions(4, parts_in=[2, 1, 2])))
+row(lambda: shared_listing(Compositions(4, length=2), Compositions(4, length=2)))
+row(lambda: composition_parent(Compositions(3)))
+row(lambda: composition_parent(Compositions(3, length=2)))
+row(lambda: Composition([QQ(1), Integer(2)]))
+row(lambda: Composition([1.0, 2]))
+row(lambda: Composition([True, int(2)]))
+row(lambda: (len(Composition([1, 2]).finer()), len(Composition([1, 2]).fatter())))
+row(lambda: c in c.finer())
+row(lambda: c in c.fatter())
+row(specialize)
+row(lambda: Partition([2, 1]).centralizer_size(t=1, q=1))
+row(lambda: Partitions(5, parts_in=[0, 1]))
+row(lambda: Partitions(5, parts_in=[0, 1]).first())
+row(lambda: Partitions(5, parts_in=[0, 1]).list())
+row(lambda: Partitions(5, parts_in=[0, 1]).cardinality())
+row(lambda: Partitions(5, parts_in=None))
+row(lambda: (Compositions(3).last(), Compositions(3, length=2).last(), Compositions().an_element()))
+row(lambda: [P.is_finite() for P in (Compositions(3), Partitions(3), Permutations(3))])
+row(lambda: Partitions(0, length=1, max_part=1).an_element())
+row(lambda: (Partitions(-1).list(), Partitions(-1).first(), Partitions(-1).last()))
+row(lambda: Partitions(4, parts_in=[2, 3]) == Partitions(4, parts_in=[3, 2]))
+row(lambda: (Partitions(5, length=2), Partitions(5, length=2, max_part=3)))
+row(lambda: [Composition([3, 1]).is_finer(x) for x in ([4, -1, 1], [3, 0, 1])])

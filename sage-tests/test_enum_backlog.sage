@@ -139,3 +139,69 @@ row(infinite_maps)
 row(lambda: past_start(Permutations([4, 1, 4])))
 row(lambda: past_start(Compositions(4, length=2)))
 row(lambda: past_start(Partitions(5, parts_in=[2, 3])))
+
+
+def fresh_orders(values):
+    P = Permutations(values)
+    F = Family(P)
+    C = cartesian_product([P, [0]])
+    xs = list(P)
+    fresh = [P.unrank(i) for i in range(len(xs))]
+    before = (fresh, [P.rank(x) for x in fresh], P.first(), P.last(), P[-1],
+              F[0], F.unrank(0), C.first(), C.last(), C[-1], C.unrank(0))
+    ys = P.list()
+    ys.pop()
+    Q = Permutations(tuple(values))
+    return (before, Q is P, Q.unrank(-1), Q.unrank(0), Q.rank(Q.unrank(0)),
+            Q[-1], F[0], C.unrank(0), P.unrank(0) is Q.unrank(0))
+
+
+def list_product():
+    P = Permutations([7, 1, 7])
+    C = cartesian_product([P])
+    xs = C.list()
+    return C.unrank(0), P.unrank(0), xs[-1]
+
+
+def inverse_snapshot():
+    v = [8, 9]
+    F = Family([0, 1], lambda i: v[i], lazy=True)
+    old = F.inverse_family()
+    v[0] = int(7)
+    return old is F.inverse_family(), F.inverse_family(), F[0]
+
+
+def repeated_keys():
+    F = Family([3, 1, 3], lambda i: i*i)
+    P = cartesian_product([F])
+    before = P.cardinality(), P[-1], P.last()
+    return before, P.list(), P.cardinality(), P[-1]
+
+
+row(lambda: fresh_orders([6, 1, 6]))
+row(lambda: fresh_orders(["b", "a", "b"]))
+row(lambda: fresh_orders([2, QQ(1)/2, 2]))
+row(lambda: (Permutations([2, 1, 2]).list()[0], Permutations([2, 1, 2]).unrank(-1)))
+row(lambda: Permutations([6, 6, 1]).unrank(0))
+row(lambda: Permutations([6, 1, 6], 3).unrank(0))
+row(lambda: Permutations([1, "y", 1]).unrank(0))
+row(lambda: Family(Permutations([1, "y", 1]))[0])
+row(lambda: cartesian_product([Permutations([1, "y", 1])]).unrank(0))
+row(lambda: fresh_orders([1, "y", 1]))
+row(lambda: listed(Permutations([1, "y", 1]), -1))
+row(lambda: Permutations([1, "y", 1]).rank([1, 1, "y"]))
+row(list_product)
+row(lambda: cartesian_product([Partitions(5, parts_in=[2])]).last())
+row(lambda: cartesian_product([[3], Family([])]).last())
+row(inverse_snapshot)
+row(lambda: listed(Family([10, 20]), -1))
+row(repeated_keys)
+row(lambda: listed(Subsets(3), -1))
+row(lambda: Subsets(3).unrank(-1))
+row(lambda: Combinations(3, 2).unrank(-1))
+row(lambda: Combinations(3, 2)[-4])
+row(lambda: Combinations(3, 2)[-1])
+row(lambda: cartesian_product([])[0])
+row(lambda: cartesian_product([QQ, [1]])[0])
+P = product()
+row(lambda: P.cartesian_projection(1) is P.cartesian_projection(1))

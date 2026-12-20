@@ -336,8 +336,10 @@ class Family(_Enumerated):
     def inverse_family(self):
         if not self.is_finite():
             raise NotImplementedError("cannot invert an infinite family")
-        _admit_list(int(self.cardinality()))
-        return Family({self[key]: key for key in self._keys})
+        if not hasattr(self, "_inverse"):
+            _admit_list(len(self._keys) if self._mapping is not None else int(self.cardinality()))
+            self._inverse = Family({self[key]: key for key in self._keys})
+        return self._inverse
 
     def keys(self):
         return self._keys[:] if isinstance(self._keys, list) else self._keys
@@ -383,20 +385,15 @@ class Family(_Enumerated):
         return super().__len__()
 
     def list(self):
-        if self._mapping is None:
-            return super().list()
-        values = self.values()
-        self._listed = True
-        return values
+        if not self.is_finite():
+            raise NotImplementedError("cannot list an infinite set")
+        return self._list(count=len(self._keys) if self._mapping is not None else None)
 
     def unrank(self, i):
         if self._mapping is None:
             return super().unrank(i)
         i = _int(i)
-        n = len(self._keys)
-        if i < 0 and getattr(self, "_listed", False):
-            i += n
-        if not 0 <= i < n:
+        if not 0 <= i < len(self._keys):
             raise ValueError("rank out of range")
         return self[self._keys[i]]
 
@@ -406,12 +403,16 @@ class Family(_Enumerated):
             raise AttributeError("infinite enumeration has no last element")
         if not n:
             raise UnboundLocalError("empty family has no last element")
+        if self._mapping is not None:
+            return self[self._keys[-1]]
+        if self._function is None and hasattr(self._sequence, "last"):
+            return self._sequence.last()
         return self.unrank(n - 1)
 
     def cardinality(self):
         if self._mapping is not None:
             # Explicit listing switches cardinality to the number of positions.
-            return _Z(len(self._keys) if getattr(self, "_listed", False) else len(self._mapping))
+            return _Z(len(self._listed) if hasattr(self, "_listed") else len(self._mapping))
         if self._keys is _sa().ZZ or self._keys is _sa().QQ:
             return _sa().oo
         if hasattr(self._keys, "cardinality"):
@@ -629,9 +630,6 @@ def _factor(x):
 def _size(factor):
     if factor is _sa().QQ or factor is _sa().ZZ:
         return None
-    # A repeated key still occupies a position in the product.
-    if isinstance(factor, Family) and factor._mapping is not None:
-        return len(factor._keys)
     n = factor.cardinality()
     return None if n is _sa().oo else int(n)
 
@@ -676,6 +674,10 @@ def cartesian_product(sets):
 class _Product:
     def __init__(self, factors, sizes, key):
         self._factors, self._sizes, self._key = factors, sizes, key
+        self._projections = {}
+
+    def __getitem__(self, i):
+        raise AttributeError("Cartesian product has no attribute 'list'")
 
     def __eq__(self, other):
         return type(self) is type(other) and self._key == other._key
@@ -697,20 +699,28 @@ class _Product:
     def cartesian_projection(self, i):
         if i not in range(len(self._factors)):
             raise ValueError("invalid factor index %s" % i)
-        return lambda x: x.cartesian_projection(i)
+        if i not in self._projections:
+            self._projections[i] = lambda x: x.cartesian_projection(i)
+        return self._projections[i]
 
     def is_finite(self):
         return self.cardinality() is not _sa().oo
 
     def cardinality(self):
+        if hasattr(self, "_listed"):
+            return _Z(len(self._listed))
         if 0 in self._sizes:
             return _Z(0)
         if None in self._sizes:
             return _sa().oo
         n = 1
-        for size in self._sizes:
+        for size in self._rank_sizes():
             n *= size
         return _Z(n)
+
+    def _rank_sizes(self):
+        # Listing a family can change its cardinality after construction.
+        return tuple(_size(f) if isinstance(f, Family) else n for f, n in zip(self._factors, self._sizes))
 
     def __contains__(self, x):
         if isinstance(x, _ProductElement):
@@ -812,24 +822,29 @@ class _InfiniteProduct(_Product):
 
 
 class _FiniteProduct(_Product, _IndexedFamily):
+    __getitem__ = _IndexedFamily.__getitem__
+
     def __len__(self):
         return int(self.cardinality())
 
     def last(self):
-        n = self.cardinality()
-        if not n:
-            raise _EmptySetError()
-        return self.unrank(n - 1)
+        def endpoint(f):
+            if hasattr(f, "last"):
+                return f.last()
+            i = f.cardinality() - 1
+            return f.unrank(i) if hasattr(f, "unrank") else _FiniteFamily.unrank(f, i)
+        return _ProductElement(self, tuple(endpoint(f) for f in self._factors))
 
     def list(self):
-        if not hasattr(self, "_listed"):
-            _admit_list(int(self.cardinality()), len(self._factors))
-            self._listed = tuple(self)
-        return list(self._listed)
+        # Iteration visits repeated keys even before cardinality counts them.
+        count = 1
+        for f, size in zip(self._factors, self._sizes):
+            count *= len(f._keys) if isinstance(f, Family) and f._mapping is not None else size
+        return self._list(len(self._factors), count)
 
     def rank(self, x):
         r = 0
-        for f, size, v in zip(self._factors, self._sizes, self(x)):
+        for f, size, v in zip(self._factors, self._rank_sizes(), self(x)):
             j = f.rank(v) if hasattr(f, "rank") else _FiniteFamily.rank(f, v)
             r = r * size + int(j)
         return _Z(r)
@@ -839,15 +854,10 @@ class _FiniteProduct(_Product, _IndexedFamily):
             i = _int(i)
         except ValueError:
             raise TypeError("rank must be an integer")
-        if hasattr(self, "_listed"):
-            try:
-                return self._listed[i]
-            except IndexError:
-                raise ValueError("rank out of range")
         if i < 0:
             raise IndexError("rank must be nonnegative")
         values = []
-        for f, size in zip(reversed(self._factors), reversed(self._sizes)):
+        for f, size in zip(reversed(self._factors), reversed(self._rank_sizes())):
             i, j = divmod(i, size)
             values.append(f.unrank(j) if hasattr(f, "unrank") else _FiniteFamily.unrank(f, j))
         if i:

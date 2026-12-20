@@ -1,5 +1,5 @@
 # Generated from ../test_enum_backlog.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_28 = Integer(28); _sage_const_33 = Integer(33); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_150 = Integer(150); _sage_const_155 = Integer(155)# Sage 10.10. Explicit .list() can change later unrank lookups.
+_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_28 = Integer(28); _sage_const_33 = Integer(33); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_150 = Integer(150); _sage_const_155 = Integer(155); _sage_const_20 = Integer(20)# Sage 10.10. Explicit .list() can change later unrank lookups.
 import itertools
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
@@ -140,3 +140,69 @@ row(infinite_maps)
 row(lambda: past_start(Permutations([_sage_const_4 , _sage_const_1 , _sage_const_4 ])))
 row(lambda: past_start(Compositions(_sage_const_4 , length=_sage_const_2 )))
 row(lambda: past_start(Partitions(_sage_const_5 , parts_in=[_sage_const_2 , _sage_const_3 ])))
+
+
+def fresh_orders(values):
+    P = Permutations(values)
+    F = Family(P)
+    C = cartesian_product([P, [_sage_const_0 ]])
+    xs = list(P)
+    fresh = [P.unrank(i) for i in range(len(xs))]
+    before = (fresh, [P.rank(x) for x in fresh], P.first(), P.last(), P[-_sage_const_1 ],
+              F[_sage_const_0 ], F.unrank(_sage_const_0 ), C.first(), C.last(), C[-_sage_const_1 ], C.unrank(_sage_const_0 ))
+    ys = P.list()
+    ys.pop()
+    Q = Permutations(tuple(values))
+    return (before, Q is P, Q.unrank(-_sage_const_1 ), Q.unrank(_sage_const_0 ), Q.rank(Q.unrank(_sage_const_0 )),
+            Q[-_sage_const_1 ], F[_sage_const_0 ], C.unrank(_sage_const_0 ), P.unrank(_sage_const_0 ) is Q.unrank(_sage_const_0 ))
+
+
+def list_product():
+    P = Permutations([_sage_const_7 , _sage_const_1 , _sage_const_7 ])
+    C = cartesian_product([P])
+    xs = C.list()
+    return C.unrank(_sage_const_0 ), P.unrank(_sage_const_0 ), xs[-_sage_const_1 ]
+
+
+def inverse_snapshot():
+    v = [_sage_const_8 , _sage_const_9 ]
+    F = Family([_sage_const_0 , _sage_const_1 ], lambda i: v[i], lazy=True)
+    old = F.inverse_family()
+    v[_sage_const_0 ] = int(_sage_const_7 )
+    return old is F.inverse_family(), F.inverse_family(), F[_sage_const_0 ]
+
+
+def repeated_keys():
+    F = Family([_sage_const_3 , _sage_const_1 , _sage_const_3 ], lambda i: i*i)
+    P = cartesian_product([F])
+    before = P.cardinality(), P[-_sage_const_1 ], P.last()
+    return before, P.list(), P.cardinality(), P[-_sage_const_1 ]
+
+
+row(lambda: fresh_orders([_sage_const_6 , _sage_const_1 , _sage_const_6 ]))
+row(lambda: fresh_orders(["b", "a", "b"]))
+row(lambda: fresh_orders([_sage_const_2 , QQ(_sage_const_1 )/_sage_const_2 , _sage_const_2 ]))
+row(lambda: (Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).list()[_sage_const_0 ], Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).unrank(-_sage_const_1 )))
+row(lambda: Permutations([_sage_const_6 , _sage_const_6 , _sage_const_1 ]).unrank(_sage_const_0 ))
+row(lambda: Permutations([_sage_const_6 , _sage_const_1 , _sage_const_6 ], _sage_const_3 ).unrank(_sage_const_0 ))
+row(lambda: Permutations([_sage_const_1 , "y", _sage_const_1 ]).unrank(_sage_const_0 ))
+row(lambda: Family(Permutations([_sage_const_1 , "y", _sage_const_1 ]))[_sage_const_0 ])
+row(lambda: cartesian_product([Permutations([_sage_const_1 , "y", _sage_const_1 ])]).unrank(_sage_const_0 ))
+row(lambda: fresh_orders([_sage_const_1 , "y", _sage_const_1 ]))
+row(lambda: listed(Permutations([_sage_const_1 , "y", _sage_const_1 ]), -_sage_const_1 ))
+row(lambda: Permutations([_sage_const_1 , "y", _sage_const_1 ]).rank([_sage_const_1 , _sage_const_1 , "y"]))
+row(list_product)
+row(lambda: cartesian_product([Partitions(_sage_const_5 , parts_in=[_sage_const_2 ])]).last())
+row(lambda: cartesian_product([[_sage_const_3 ], Family([])]).last())
+row(inverse_snapshot)
+row(lambda: listed(Family([_sage_const_10 , _sage_const_20 ]), -_sage_const_1 ))
+row(repeated_keys)
+row(lambda: listed(Subsets(_sage_const_3 ), -_sage_const_1 ))
+row(lambda: Subsets(_sage_const_3 ).unrank(-_sage_const_1 ))
+row(lambda: Combinations(_sage_const_3 , _sage_const_2 ).unrank(-_sage_const_1 ))
+row(lambda: Combinations(_sage_const_3 , _sage_const_2 )[-_sage_const_4 ])
+row(lambda: Combinations(_sage_const_3 , _sage_const_2 )[-_sage_const_1 ])
+row(lambda: cartesian_product([])[_sage_const_0 ])
+row(lambda: cartesian_product([QQ, [_sage_const_1 ]])[_sage_const_0 ])
+P = product()
+row(lambda: P.cartesian_projection(_sage_const_1 ) is P.cartesian_projection(_sage_const_1 ))
