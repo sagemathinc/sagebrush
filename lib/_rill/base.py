@@ -1694,6 +1694,8 @@ def _lazy(module, name):
             from .sysenv import ENTRIES
         elif module == "conns":
             from .conns import ENTRIES
+        elif module == "paths":
+            from .paths import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -1794,6 +1796,12 @@ conns_close = _lazy("conns", "close")
 conns_stdout = _lazy("conns", "stdout")
 conns_stderr = _lazy("conns", "stderr")
 conns_scan = _lazy("conns", "scan")
+# (R-80 family #9's first slice: paths, no file touched, paths.py)
+paths_tempfile = _lazy("paths", "tempfile")
+paths_tempdir = _lazy("paths", "tempdir")
+paths_basename = _lazy("paths", "basename")
+paths_dirname = _lazy("paths", "dirname")
+paths_path_expand = _lazy("paths", "path.expand")
 sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
 sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
 sysenv_R_Version = _lazy("sysenv", "R.Version")
@@ -2486,6 +2494,16 @@ FORMALS["stderr"] = Closure()
 FORMALS["scan"] = Closure("file", "what", "nmax", "n", "sep", "quote", "dec", "skip", "nlines", "na.strings", "flush",
                           "fill", "strip.white", "quiet", "blank.lines.skip", "multi.line", "comment.char",
                           "allowEscapes", "fileEncoding", "encoding", "text", "skipNul")
+BUILTINS["tempfile"] = paths_tempfile
+BUILTINS["tempdir"] = paths_tempdir
+BUILTINS["basename"] = paths_basename
+BUILTINS["dirname"] = paths_dirname
+BUILTINS["path.expand"] = paths_path_expand
+FORMALS["tempfile"] = Closure("pattern", "tmpdir", "fileext")
+FORMALS["tempdir"] = Closure("check")
+FORMALS["basename"] = Closure("path", required=("path",))
+FORMALS["dirname"] = Closure("path", required=("path",))
+FORMALS["path.expand"] = Closure("path", required=("path",))
 BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
 BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
 BUILTINS["R.Version"] = sysenv_R_Version
