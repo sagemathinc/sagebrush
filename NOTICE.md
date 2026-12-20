@@ -438,7 +438,7 @@ and/or other materials provided with the distribution.
 must include the following acknowledgment:
 
    "This product includes software developed by the University of Chicago,
-   as Operator of Argonne National Laboratory."
+   as Operator of Argonne National Laboratory.
 
 Alternately, this acknowledgment may appear in the software itself, if and
 wherever such third-party acknowledgments normally appear.
