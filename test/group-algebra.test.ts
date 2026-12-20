@@ -364,3 +364,28 @@ for f in [lambda:Z.one()+C.one(), lambda:C.one()*Z.one(), lambda:Z(g),
     "AssertionError",
   ]);
 });
+
+test("streamed bases of alternating and explicitly generated groups (Sage 10.10)", () => {
+  const out = sage(`
+from itertools import islice
+for G in [AlternatingGroup(12), PermutationGroup(['(1,2)','(1,2,3,4,5,6,7,8,9,10,11,12)'])]:
+    B=G.algebra(QQ).basis()
+    print((next(iter(B)),len(set(g for b in islice(B,30) for g in b.support()))))
+for G in [PermutationGroup(['(1,2)(3,4)','(1,3)(2,4)','(1,4)(2,3)']), PermutationGroup(['(1,2,3,4,5)','(1,2,3)']), PermutationGroup([])]:
+    A=G.algebra(QQ)
+    print((len(A.basis()), set(g for b in A.basis() for g in b.support())==set(G)))
+H=PermutationGroup(['(1,2,3,4)','(1,2)']).algebra(QQ)
+print((H.basis().list()[1],H.an_element()))
+B=SymmetricGroup(4).algebra(QQ).basis()
+print((len(B),len(list(B)),len(tuple(B)),next(iter(B))))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "((), 30)",
+    "((), 30)",
+    "(4, True)",
+    "(60, True)",
+    "(1, True)",
+    "((1,4)(2,3), () + 3*(1,2)(3,4) + (1,3,4) + 2*(1,4)(2,3))",
+    "(24, 24, 24, ())",
+  ]);
+});

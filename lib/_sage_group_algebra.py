@@ -65,6 +65,34 @@ def _generators(G):
     return tuple(dict.fromkeys(G.gens()))
 
 
+def _transversals(G):
+    """Right cosets of successive point stabilizers, without listing G."""
+    H = G
+    factors = []
+    size = 0
+    for i in range(G._n):
+        if H.order() == 1:
+            break
+        gens = [G._elt(g) for g in H._gens]
+        if all(g._im[i] == i for g in gens):
+            continue
+        # One representative per image of i. Generators fixing i can
+        # move its other images and must also participate in the search.
+        reps = [G.one()]
+        seen = {i}
+        for h in reps:
+            for g in gens:
+                point = g._im[h._im[i]]
+                if point not in seen:
+                    seen.add(point)
+                    _guard((size + len(seen))*(128 + 16*G._n), "Group basis transversals")
+                    reps.append(h*g)
+        factors.append(reps)
+        size += len(reps)
+        H = H.stabilizer(i+1)
+    return factors
+
+
 def _basis_keys(G):
     """Iterate coset representatives, with the smallest factor varying first."""
     n = G._n
@@ -111,18 +139,35 @@ def _basis_keys(G):
         t = G((2, 3, 4))
         factors = [[r**-i for i in range(5)], [G.one(), t, G((2, 5, 4)), t.inverse()],
                    [G.one(), s.inverse(), s]]
-    elif type(G) is PermutationGroup and G.is_abelian() and len(G.gens()) > 1:
-        factors = []
-        size = 1
-        for g in _generators(G):
-            size *= g.order()
-            if size > G.order():
-                yield from G
-                return
-            _guard(int(size)*(128 + 16*n), "Group basis transversals")
-            factors.append([g**-j for j in range(g.order())])
     else:
-        yield from G
+        gens = _generators(G)
+        if len(gens) == 1:
+            g = G.one()
+            for _ in range(G.order()):
+                yield g
+                g *= gens[0]
+            return
+        if (n == 4 and len(gens) == 2 and G.order() == 24
+                and sorted(g.order() for g in gens) == [2, 4]):
+            # S4 given by an edge swap and a square rotation. Use the
+            # Klein four series in the coordinates of these generators.
+            a, r = sorted(gens, key=lambda g: g.order())
+            b = r**2 * a * r**2
+            v, t = a*b, r*a
+            factors = [[G.one(), r.inverse()*v*r, v, r**2],
+                       [G.one(), t.inverse(), t], [G.one(), b]]
+        elif type(G) is PermutationGroup and gens and G.is_abelian():
+            from math import prod
+            orders = [int(g.order()) for g in gens]
+            if prod(orders) == G.order():
+                _guard(sum(orders)*(128 + 16*n), "Group basis transversals")
+                factors = [[g**-j for j in range(d)] for g, d in zip(gens, orders)]
+            else:
+                factors = _transversals(G)
+        else:
+            factors = _transversals(G)
+    if not factors:
+        yield G.one()
         return
     # pyjs itertools.product materializes every word before yielding.
     # Advance the first transversal fastest and multiply in reverse order.
