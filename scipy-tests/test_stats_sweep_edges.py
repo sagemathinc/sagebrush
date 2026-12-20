@@ -7,6 +7,7 @@ from scipy import stats
 
 sys.tracebacklimit = 0
 warnings.simplefilter("ignore")
+f = np.float32
 
 
 def check(label, fn):
@@ -24,3 +25,68 @@ check("upper adjacent", lambda: b.ppf([1 - 2.**-i for i in range(46, 54)], 1000,
 for fn in (b.ppf, b.isf):
     check("plateau " + fn.__name__, lambda: fn(1 - 2.**-53, [500, 1000, 2000, 5000, 10000], .5))
 check("sparse sf", lambda: b.sf([1, 29, 30, 31, 32, 33], 10**10, 3.24e-9))
+lo, hi = stats.describe([1, np.nan, 4], nan_policy="omit").minmax
+check("diff", lambda: hi - lo)
+check("equal", lambda: lo == 1)
+check("reverse", lambda: 5 - hi)
+lo, hi = stats.describe([[1, np.nan], [3, np.nan]], nan_policy="omit").minmax
+check("sum", lambda: np.sum(lo))
+check("add", lambda: np.add(lo, 1))
+check("masked diff", lambda: hi - lo)
+check("masked comparison", lambda: hi >= 2)
+check("mean", lambda: np.mean(lo))
+check("sum keepdims", lambda: np.sum(lo, keepdims=True))
+check("masked scalar", lambda: np.sum(lo[1]))
+for convert in (np.array, np.asarray):
+    for flag in (np.bool_(True), 1):
+        copy = convert(lo, copy=flag)
+        copy[0] = 100
+        check("source after copy", lambda: lo)
+
+sample = np.array([[1, np.nan, 0], [2, np.nan, 4]], f)
+lo, hi = stats.describe(sample, nan_policy="omit").minmax
+check("reverse array", lambda: np.arange(3) + lo)
+check("reverse compare", lambda: np.arange(3) < lo)
+check("division", lambda: hi / lo)
+check("power", lambda: lo**2)
+check("min", lambda: np.min(lo))
+check("max", lambda: np.max(hi))
+check("masked columns", lambda: stats.describe(sample, nan_policy="omit").mean)
+
+a = [1, 2, 2**53 + 1]
+check("wide JB", lambda: stats.jarque_bera(a).pvalue)
+check("wide t", lambda: stats.ttest_ind(a, [1, 2, 3], axis=None).statistic)
+a = [[2**53 + 1, 2], [2**53 + 5, 3]]
+# A scalar can hold every int64. An array may explicitly decline a
+# nonrepresentable value, but may never return a rounded integer.
+try:
+    extrema = stats.describe(a).minmax
+except NotImplementedError as exc:
+    assert str(exc) == "scipy.stats.describe: extrema do not fit exact integer array storage"
+else:
+    assert all(v.dtype == np.int64 for v in extrema)
+    assert [v.tolist() for v in extrema] == [[9007199254740993, 2], [9007199254740997, 3]]
+for i in (0, 1):
+    check("wide scalar", lambda: stats.describe(a, axis=None).minmax[i])
+    check("wide interior", lambda: stats.describe([[1, 2], [2**53 + 1, 3], [2**53 + 4, 4]]).minmax[i])
+x = 1e6 + np.arange(40, dtype=f).reshape(20, 2)/16
+check("columns t", lambda: stats.ttest_ind(x, x + .5).statistic)
+check("columns p", lambda: stats.ttest_ind(x, x + .5).pvalue)
+a = np.array([[1, 2, 3], [1, 2, np.nan]], f)
+c = np.array([[4, 5, 6], [4, 5, 6]], f)
+for policy in ("omit", "propagate"):
+    for key in ("statistic", "pvalue", "df"):
+        check(policy + " " + key, lambda: getattr(stats.ttest_ind(a, c, axis=-1, nan_policy=policy), key))
+check("masked mean", lambda: stats.describe(np.array([np.nan, 1e8, 1, 1, -1e8], f), nan_policy="omit").mean)
+x = np.arange(2, dtype=f)
+check("student", lambda: stats.ttest_ind(x, x + 2).pvalue)
+u = np.arange(20, dtype=f)
+check("F", lambda: stats.levene(u, 2*u, 3*u, 4*u).pvalue)
+x = np.arange(50, dtype=f)
+check("JB columns", lambda: stats.jarque_bera(np.stack([x, x], axis=1), axis=0).statistic)
+
+cycle = []
+cycle.append(cycle)
+check("cycle describe", lambda: stats.describe(cycle))
+check("cycle JB", lambda: stats.jarque_bera(cycle))
+check("cycle t", lambda: stats.ttest_ind(cycle, [1, 2]))

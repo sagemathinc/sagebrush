@@ -24,6 +24,11 @@
   "owner": "scipy.stats",
   "reason": "The extrema, a mask on a maximum, and recovery from unsupported array storage refuse nothing."
  },
+ "lib/_scipy_stats_py.py :: _floating_sample :: except NotImplementedError as exc: #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
  "lib/_scipy_stats_py.py :: _hg_pdf :: if (P > 1 and _DBL_MAX / P < chain[-1]) or (P < 1 and _DBL_MIN / P > chain[-1]): #0": {
   "class": "none",
   "owner": "python",
@@ -84,15 +89,35 @@
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
  },
+ "lib/_scipy_stats_py.py :: describe :: except NotImplementedError as exc: #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
  "lib/_scipy_stats_py.py :: describe :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "scipy.stats",
   "reason": "The extrema, a mask on a maximum, and recovery from unsupported array storage refuse nothing."
  },
- "lib/_scipy_stats_py.py :: describe :: mins, maxs = extrema if extrema is not None else (np.min(arr, axis=-1), np.max(arr, axis=-1)) #0": {
+ "lib/_scipy_stats_py.py :: describe :: maxs = np.array([max(row) for row in rows], dtype=integer).reshape(shape) #0": {
   "class": "none",
   "owner": "scipy.stats",
-  "reason": "The extrema, a mask on a maximum, and recovery from unsupported array storage refuse nothing."
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
+ "lib/_scipy_stats_py.py :: describe :: mins, maxs = integer(min(values)), integer(max(values)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
+ "lib/_scipy_stats_py.py :: describe :: mins, maxs = np.min(arr, axis=-1), np.max(arr, axis=-1) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
+ "lib/_scipy_stats_py.py :: describe :: raise NotImplementedError(\"scipy.stats.describe: extrema do not fit exact integer array storage\") from None #0": {
+  "class": "coverage",
+  "owner": "scipy.stats",
+  "reason": "Numeric integer arrays cannot store every int64 exactly."
  },
  "lib/_scipy_stats_py.py :: describe :: return DescribeResult(n, (mins, maxs), means, vars_, sk, ku) #0": {
   "class": "none",

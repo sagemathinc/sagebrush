@@ -959,6 +959,11 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if copy is not None:
+        if isinstance(copy, str):
+            raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
+        if copy:
+            return _np.array(a, dtype, True, 0)
     return _np.asarray(a, dtype)
 
 
@@ -1878,6 +1883,10 @@ _LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator
              "greater": _operator.gt, "greater_equal": _operator.ge}
 
 
+class _MaskedArray:
+    """Private dispatch marker for masked reductions and elementwise calls."""
+
+
 class ufunc:
     def __init__(self, name, nin, op=None, identity=None):
         self.__name__ = name
@@ -1894,6 +1903,12 @@ class ufunc:
         return "<ufunc '%s'>" % self.__name__
 
     def __call__(self, *args, out=_omitted, dtype=_omitted, where=_omitted, casting=_omitted, signature=_omitted, **kw):
+        if len(args) == self.nin:
+            for a in args:
+                if isinstance(a, _MaskedArray):
+                    opts = {k: v for k, v in (("out", out), ("dtype", dtype), ("where", where),
+                                              ("casting", casting), ("signature", signature)) if v is not _omitted}
+                    return a._masked_ufunc(self, args, **opts, **kw)
         # A bare scalar square can take the cached scalar loop. Even an
         # explicit where=True takes the ordinary array loop.
         bare = out is dtype is where is casting is signature is _omitted and not kw
@@ -3319,6 +3334,10 @@ def _no_identity(a, axis, where, name):
 
 
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
+    if isinstance(a, _MaskedArray):
+        if where is not True or initial is not _NoValue:
+            raise TypeError("MaskedArray.sum() does not accept where or initial")
+        return a.sum(axis, dtype, out, keepdims)
     _high_out(out)
     where = _where_once(where)  # (the mask converted before the operand, as NumPy's, #3941)
     # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
@@ -3471,6 +3490,10 @@ def _divided(r, n):
 
 
 def mean(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
+    if isinstance(a, _MaskedArray):
+        if where is not True:
+            raise TypeError("MaskedArray.mean() does not accept where or initial")
+        return a.mean(axis, dtype, out, keepdims)
     _high_out(out)
     a = asarray(a)
     if where is not True:
@@ -3714,10 +3737,18 @@ def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
 
 
 def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+    if isinstance(a, _MaskedArray):
+        if where is not True or initial is not None:
+            raise TypeError("MaskedArray.max() does not accept where or initial")
+        return a.max(axis, out, keepdims)
     return _amaxmin(a, axis, out, keepdims, initial, where, True)
 
 
 def amin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+    if isinstance(a, _MaskedArray):
+        if where is not True or initial is not None:
+            raise TypeError("MaskedArray.min() does not accept where or initial")
+        return a.min(axis, out, keepdims)
     return _amaxmin(a, axis, out, keepdims, initial, where, False)
 
 
