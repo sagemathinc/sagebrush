@@ -1314,7 +1314,8 @@ class PermutationGroup:
             elements = self._symmetric_elements(gens, sorted(support))
             if elements is not None:
                 return elements
-        raise NotImplementedError("permutation group enumeration order for these generators")
+        # (other groups: every element, in the engine's order, as before; Sage's order for them isn't modelled)
+        return [self._elt(g) for g in self._q("elements", limit=10 ** 6)]
 
     def __iter__(self):
         return iter(self.list())

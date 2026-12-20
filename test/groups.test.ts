@@ -691,3 +691,12 @@ print(PermutationGroup([(1,2,3,4), (1,4,3,2)]).list())
     "[(), (1,3)(2,4), (1,4,3,2), (1,2,3,4)]",
   ]);
 });
+
+test("groups whose Sage enumeration order isn't modelled still list and iterate every element", () => {
+  const out = cli("--sage", "-c", `
+G = AlternatingGroup(5)
+print(len(G.list()), len(set(G)), G.identity() in G.list())
+print(len(list(PermutationGroup([(1,2,3,4,5,6,7),(1,2)]))))
+`);
+  assert.deepEqual(out.trim().split("\n"), ["60 60 True", "5040"]);
+});

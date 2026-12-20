@@ -49,9 +49,5 @@
   "class": "coverage",
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
- },
- "lib/sage_permgroup.py :: PermutationGroup.list :: raise NotImplementedError(\"permutation group enumeration order for these generators\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
  }
 }
