@@ -51,6 +51,11 @@ def _clear_pair(a, b, k):
             [u * x + v * y for x, y in zip(a, b)])
 
 
+def _constant(f):
+    # (GF(p)[x] polynomials have degree() but no is_constant())
+    return f.degree() <= 0
+
+
 def polynomial_divisors(M, R, n, budget=None):
     """Smith diagonal over a Euclidean polynomial ring, including units.
     Clear rows and columns, then insert each diagonal entry into
@@ -96,7 +101,7 @@ def polynomial_divisors(M, R, n, budget=None):
         # final 1 x 1 block keeps its scalar for a nonunit predecessor's
         # gcd step: diag(t, 2) gives (1, 2*t), diag(2, t) gives (1, t).
         pivot = M[k][k]
-        if pivot.is_constant() and (k + 1 < m or k + 1 < n or (out and out[-1].is_constant())):
+        if _constant(pivot) and (k + 1 < m or k + 1 < n or (out and _constant(out[-1]))):
             pivot = R(1)
         out.append(pivot)
     # Only a nondividing pair needs a monic gcd. Keep its unit in
