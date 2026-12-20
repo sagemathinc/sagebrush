@@ -150,11 +150,6 @@
    "reason": "tapply() (A3: apply family); with() itself is supported (rill-tests/env/test_2.R)",
    "sha256": "20b79ab08cfdc612577a30d7d356356256cb075141095356c672bc987b671f79"
   },
-  "rill-tests/df/test_1.R#df-17": {
-   "class": "not-implemented",
-   "reason": "subset(), which evaluates its condition in the frame (A3: subset)",
-   "sha256": "feda21e6023b45f7160b487cbf232ab75393c1d91170ea70a9009dd8726dce76"
-  },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
    "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
