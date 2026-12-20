@@ -1717,7 +1717,18 @@ class RealNumberMP:
         if self._m < 0 and raw[2] > 0:
             # A negative even integer, possibly far too large to expand.
             return self._R(0)
-        return _from_mpf(self._R, mpf_zeta(raw, self._R._prec + 20, "n"))
+        # Keep the direction of corrections smaller than the working
+        # ulp. At large s, 0 < zeta(s)-1 <= 2^-s (1 + 2/(s-1)).
+        # Near zero zeta(0) = -1/2 and zeta'(0) = -log(2*pi)/2.
+        p = self._R._prec
+        if self._m and self > p + 3:
+            m, e = _round_int((1 << (p + 3)) + 1, -p - 3, p, self._R._rnd)
+            return RealNumberMP(self._R, m, e)
+        if self._m and raw[2] + raw[3] < -p - 3:
+            sticky = -1 if self._m > 0 else 1
+            m, e = _round_int(-(1 << (p + 3)) + sticky, -p - 4, p, self._R._rnd)
+            return RealNumberMP(self._R, m, e)
+        return _from_mpf(self._R, mpf_zeta(raw, p + 20, "n"))
 
     def _signbit(self):
         """Whether the sign is negative, a zero's (-0) and a NaN's included."""
@@ -4385,6 +4396,25 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
     return ComplexField(prec)(*parts)
 
 
+def _complex_contains(field, x):
+    # Explicit conversion also accepts strings and lifts of residues.
+    # Neither makes these elements of a complex field.
+    if isinstance(x, (str, bytes, RealIntervalElement)):
+        return False
+    if hasattr(x, "constant_coefficient") and hasattr(x, "is_constant"):
+        return x.is_constant() and _complex_contains(field, x.constant_coefficient())
+    if isinstance(x, (RealNumberMP, ComplexNumberMP, float, complex)):
+        return True
+    try:
+        parent = getattr(x, "parent", None)
+        if callable(parent) and getattr(parent(), "characteristic", lambda: 0)():
+            return False
+        field(x)
+        return True
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 class ComplexField_(_ParentMethods):
     """A complex field of a given precision.
 
@@ -4399,11 +4429,7 @@ class ComplexField_(_ParentMethods):
 
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _complex_contains(self, x)
 
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].
@@ -5655,6 +5681,8 @@ def _ev(s, R, prec):
     if tag.startswith("fun:"):
         name = tag[4:]
         a = args[0]
+        if name == "max" and not cx:
+            return max(args)
         if name == "zeta" and len(args) == 1 and isinstance(a, RealNumberMP):
             return a.zeta()
         # the remaining special functions: gamma and log_gamma of real arguments only

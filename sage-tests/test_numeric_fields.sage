@@ -39,3 +39,52 @@ row('small exponent', lambda: mp.mpf(RR(2)^(-1500)) == mp.mpf(2)^(-1500))
 row('root', lambda: find_root(x^2-5, 0, 4, full_output=True)[1].iterations)
 row('zeta digits', lambda: str(zeta(N(5, digits=1100)))[-35:])
 row('tangent', lambda: find_root((x-1)^2+1e-17, 0, 2, full_output=True))
+
+row('root options', lambda: find_root(x^2-2, 0, 2, 1e-5))
+row('reverse', lambda: find_root(lambda t: t^2-2, 2, 0, full_output=True)[1].iterations)
+row('xtol', lambda: find_root(x, 0, 2, xtol=0))
+row('rtol', lambda: find_root(x^2-2, 0, 2, rtol=0))
+row('iterations', lambda: find_root(x, 0, 2, maxiter=-1))
+row('coincident', lambda: find_root(x, 0, 0))
+row('nan bounds', lambda: find_root(lambda t: float('nan'), 0, 1))
+row('nan inside', lambda: find_root(lambda t: float('nan') if t == 1 else t-1, 0, 2))
+row('tiny signs', lambda: find_root(lambda t: (t-2)*1e-200, 0, 1, full_output=True))
+row('constant root', lambda: find_root(SR(0), 3, 5, full_output=True))
+row('constant miss', lambda: find_root(SR(1), 0, 1))
+row('relation', lambda: find_root(x < 1, 0, 2))
+row('dimension', lambda: find_root(x + var('y'), 0, 2))
+row('imaginary', lambda: (x + 1e-12*I).find_root(-1, 1))
+row('complex miss', lambda: find_root(x + I, 0, 2))
+
+def arity():
+    try:
+        return ComplexDoubleElement(2)
+    except TypeError:
+        return 'TypeError'
+
+row('arity', arity)
+row('membership', lambda: [[t in C for t in (GF(5)(2), Zmod(6)(3), '1', RIF(1), QQ['u'](2), RR(2)^1500)]
+                           for C in (CC, ComplexField(80))])
+row('zeta rounding', lambda: [(RealField(20, rnd=k)(1000).zeta() > 1, RealField(20, rnd=k)(2^(-90)).zeta())
+                             for k in ('RNDD', 'RNDU', 'RNDZ', 'RNDN')])
+row('zeta dispatch', lambda: (zeta(RR(1/2)) == RR(1/2).zeta(), zeta(RR(2)^1500), zeta(RR(-261.5))))
+with mp.workprec(130):
+    row('constants', lambda: (mp.mpf(pi), mp.mpf(sqrt(2))))
+
+row('empty max', lambda: max_symbolic())
+row('singleton', lambda: max_symbolic([x]))
+row('reduce', lambda: max_symbolic(1, x, 3, var('y'), -1))
+row('nested max', lambda: (max_symbolic(x, 1) + 2).subs(x=0))
+row('complex max', lambda: max_symbolic(x, 1).subs(x=I))
+row('symbolic max', lambda: (max_symbolic(pi, 3), max_symbolic(pi, 3).n(), max_symbolic(SR(1), 2).parent()))
+row('operator', lambda: max_symbolic(x, 1).operator() == max_symbolic)
+
+def column_data(K):
+    M = matrix(K, 2)
+    M.set_column(0, [1, 2])
+    return M.list()
+
+row('negative', lambda: matrix(RDF, 2).set_column(-1, [1, 2]))
+row('empty column', lambda: matrix(RDF, 0).set_column(0, []))
+row('exact columns', lambda: [column_data(K) for K in (ZZ, QQ, GF(5))])
+row('incompatible', lambda: matrix(ZZ, 2).set_column(0, [1, 1/3]))

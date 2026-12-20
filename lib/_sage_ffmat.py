@@ -2057,10 +2057,8 @@ class FFMatrix:
             sage: M = matrix(RDF, 2); M.set_column(1, [-1, 3]); M.column(1)
             (-1.0, 3.0)
         """
-        if len(values) != self.nrows():
-            raise ValueError("list of new entries must be of length %d (not %d)" % (self.nrows(), len(values)))
-        for i in range(self.nrows()):
-            self[i, j] = values[i]
+        from _sage_matrix import _set_column
+        _set_column(self, j, values)
 
     def columns(self):
         """The columns, as vectors.

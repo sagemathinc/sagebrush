@@ -9,10 +9,20 @@
   "owner": "sage kernel",
   "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
  },
+ "lib/_sage_expr.py ::  :: _OPERATORS[\"max\"] = max_symbolic #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
  "lib/_sage_expr.py ::  :: _SUM_SHIFT_LIMIT = 2000 # work limit of the shifted closed forms #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
+ },
+ "lib/_sage_expr.py :: Expression._fast_callable :: if self._s.startswith(\"F4:@max\") and self._op()[0] == \"fun:max\": #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
  },
  "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
   "class": "none",
@@ -29,20 +39,25 @@
   "owner": "symbolic engine",
   "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
- "lib/_sage_expr.py :: Expression.find_root :: def find_root(self, a, b, var=None, xtol=1e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False): #0": {
+ "lib/_sage_expr.py :: Expression.find_root :: def find_root(self, a, b, var=None, xtol=1e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Brent iteration count is a solver parameter. Exhaustion signals nonconvergence."
+  "reason": "Brent solver arguments and validation."
  },
- "lib/_sage_expr.py :: Expression.find_root :: return find_root(self, a, b, var, xtol, maxiter, full_output, rtol) #0": {
+ "lib/_sage_expr.py :: Expression.find_root :: return _find_root(self, a, b, xtol, rtol, maxiter, full_output, imaginary_tolerance) #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Brent iteration count is a solver parameter. Exhaustion signals nonconvergence."
+  "reason": "Brent solver arguments and validation."
  },
  "lib/_sage_expr.py :: Expression.n :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "n() past the doubles: the 53-bit MP evaluation can't give this value (unsupported, a constant or function with no MP form, or an arithmetic error), so the doubles' NaN stays, as before; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: Expression.n :: if self._s.startswith(\"F4:@max\") and self._op()[0] == \"fun:max\": #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
  },
  "lib/_sage_expr.py :: Expression.n :: raise NotImplementedError(\"numerical quadrature is available at machine precision\") #0": {
   "class": "coverage",
@@ -64,10 +79,10 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
- "lib/_sage_expr.py :: Expression.subs :: if result._s.startswith(\"F4:@max\") and result._op()[0] == \"fun:max\": #0": {
+ "lib/_sage_expr.py :: Expression.subs :: return _reduce_maxima(result) if \"F4:@max\" in result._s else result #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The symbolic maximum is a mathematical operation."
+  "reason": "Symbolic maximum evaluation."
  },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
@@ -114,20 +129,40 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
  },
- "lib/_sage_expr.py :: _find_root :: def _find_root(f, a, b, var, xtol, maxiter, full_output, rtol): #0": {
+ "lib/_sage_expr.py :: _find_root :: def _find_root(f, a, b, xtol, rtol, maxiter, full_output, imaginary_tolerance): #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Brent iteration count is a solver parameter. Exhaustion signals nonconvergence."
+  "reason": "Brent solver arguments and validation."
+ },
+ "lib/_sage_expr.py :: _find_root :: if maxiter < 0: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Brent solver arguments and validation."
+ },
+ "lib/_sage_expr.py :: _find_root :: maxiter = index(maxiter) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Brent solver arguments and validation."
+ },
+ "lib/_sage_expr.py :: _find_root :: raise NotImplementedError(\"root finding currently only implemented in 1 dimension.\") #0": {
+  "class": "coverage",
+  "owner": "Sage numerics",
+  "reason": "Unsupported symbolic argument or dimension."
  },
  "lib/_sage_expr.py :: _find_root :: raise RuntimeError(\"Failed to converge after %d iterations.\" % maxiter) #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Brent iteration count is a solver parameter. Exhaustion signals nonconvergence."
  },
- "lib/_sage_expr.py :: _find_root :: return brentq(g, a, b, xtol=float(xtol), rtol=float(rtol), maxiter=int(maxiter), full_output=True) #0": {
+ "lib/_sage_expr.py :: _find_root :: raise ValueError(\"maxiter must be >= 0\") #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Brent iteration count is a solver parameter. Exhaustion signals nonconvergence."
+  "reason": "Brent solver arguments and validation."
+ },
+ "lib/_sage_expr.py :: _find_root :: return brentq(g, a, b, xtol=xtol, rtol=rtol, maxiter=maxiter, full_output=True) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Brent solver arguments and validation."
  },
  "lib/_sage_expr.py :: _finite_real :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
   "class": "none",
@@ -268,6 +303,26 @@
   "owner": "sage kernel",
   "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
  },
+ "lib/_sage_expr.py :: _reduce_maxima :: args[i] = _reduce_maxima(t) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: _reduce_maxima :: def _reduce_maxima(expr): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: _reduce_maxima :: if \"F4:@max\" in t._s: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_expr.py :: _reduce_maxima :: if op[0] == \"fun:max\": #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
  "lib/_sage_expr.py :: _ring_roots :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
   "class": "none",
   "owner": "symbolic engine",
@@ -318,6 +373,11 @@
   "owner": "symbolic sums",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
  },
+ "lib/_sage_expr.py :: _symbolic_max :: return _one(\"fun\", \"max\", *[v._s for v in terms]) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Symbolic maximum evaluation."
+ },
  "lib/_sage_expr.py :: _symbolic_sum :: r = f.limit(**{vn: a}) #0": {
   "class": "none",
   "owner": "Sage-mode symbolic sums",
@@ -328,15 +388,15 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
- "lib/_sage_expr.py :: find_root :: def find_root(f, a, b, var=None, xtol=1e-12, maxiter=100, full_output=False, rtol=8.881784197001252e-16): #0": {
+ "lib/_sage_expr.py :: find_root :: def find_root(f, a, b, xtol=1e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False): #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Brent iteration count is a solver parameter. Exhaustion signals nonconvergence."
+  "reason": "Brent solver arguments and validation."
  },
- "lib/_sage_expr.py :: find_root :: return _find_root(f, a, b, var, xtol, maxiter, full_output, rtol) #0": {
+ "lib/_sage_expr.py :: find_root :: return _find_root(f, a, b, xtol, rtol, maxiter, full_output, 1e-8) #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "Brent iteration count is a solver parameter. Exhaustion signals nonconvergence."
+  "reason": "Brent solver arguments and validation."
  },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
@@ -358,10 +418,10 @@
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
  },
- "lib/_sage_expr.py :: max_symbolic :: return _one(\"fun\", \"max\", *[_expr(v)._s for v in args]) #0": {
-  "class": "none",
+ "lib/_sage_expr.py :: max_symbolic :: raise NotImplementedError(\"symbolic maximum of an empty iterator\") #0": {
+  "class": "coverage",
   "owner": "Sage numerics",
-  "reason": "The symbolic maximum is a mathematical operation."
+  "reason": "Unsupported symbolic argument or dimension."
  },
  "lib/_sage_expr.py :: max_symbolic :: sage: max_symbolic(x, 3) #0": {
   "class": "none",
@@ -373,10 +433,20 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
- "lib/_sage_expr.py :: nintegral :: if rel < 50 * _EPS or limit < 1: #0": {
+ "lib/_sage_expr.py :: nintegral :: if not isinstance(maximum_num_subintervals, (int, str)) or limit < 0: #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_expr.py :: nintegral :: if rel < 50 * _NINTEGRAL_EPS or limit == 0: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_expr.py :: nintegral :: raise TypeError(\"maximum_num_subintervals must be a nonnegative integer\") #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
  "lib/_sage_expr.py :: nintegral :: raise ValueError(\"Maxima (via quadpack) cannot compute the integral\") #0": {
   "class": "coverage",
@@ -388,57 +458,82 @@
   "owner": "Sage numerics",
   "reason": "The numerical integral requires finite bounds and a single free variable."
  },
+ "lib/_sage_expr.py :: nintegral :: raise ValueError(\"Maxima (via quadpack) cannot compute the integral\") from None #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
  "lib/_sage_expr.py :: nintegral :: rel, limit = float(desired_relative_error), int(maximum_num_subintervals) #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
- "lib/_sage_expr.py :: nintegral :: return _adaptive(g, a, b, 0.0, rel, limit, _GK21, True) #0": {
+ "lib/_sage_expr.py :: nintegral :: return _adaptive(g, a, b, 0.0, rel, limit, _GK21, True, _NINTEGRAL_EPS) #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
- "lib/_sage_expr.py :: numerical_integral :: algorithm, max_points = max_points, 87 #0": {
+ "lib/_sage_expr.py :: numerical_integral :: def numerical_integral(func, a, b=None, algorithm=\"qag\", max_points=87, params=None, eps_abs=1e-6, eps_rel=1e-6, rule=6): #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
- "lib/_sage_expr.py :: numerical_integral :: def numerical_integral(f, a, b=None, max_points=87, params=None, eps_abs=1e-6, eps_rel=1e-6, rule=6, algorithm=\"qag\"): #0": {
+ "lib/_sage_expr.py :: numerical_integral :: if limit < 0: #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
- "lib/_sage_expr.py :: numerical_integral :: if isinstance(max_points, str): #0": {
+ "lib/_sage_expr.py :: numerical_integral :: if limit > 2 * _sys.maxsize + 1: #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
- "lib/_sage_expr.py :: numerical_integral :: if limit < 1: #0": {
+ "lib/_sage_expr.py :: numerical_integral :: if not -_sys.maxsize - 1 <= rule <= _sys.maxsize: #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
- "lib/_sage_expr.py :: numerical_integral :: limit = 87 if max_points is None else int(max_points) #0": {
+ "lib/_sage_expr.py :: numerical_integral :: if not limit: #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_expr.py :: numerical_integral :: limit = _quadrature_integer(max_points) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
  "lib/_sage_expr.py :: numerical_integral :: max_points intervals. Rules 1 through 6 use 15, 21, 31, 41, 51 and #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
+ "lib/_sage_expr.py :: numerical_integral :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_expr.py :: numerical_integral :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_expr.py :: numerical_integral :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
  "lib/_sage_expr.py :: numerical_integral :: raise ValueError(\"max_points must be positive\") #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
- "lib/_sage_expr.py :: numerical_integral :: sage: numerical_integral(sqrt(x), 0, 1, max_points=1) #0": {
+ "lib/_sage_expr.py :: numerical_integral :: return _integrate(g, a, b, float(eps_abs), float(eps_rel), limit, rule, algorithm) #0": {
   "class": "none",
   "owner": "Sage numerics",
-  "reason": "The subdivision count and convergence thresholds are quadrature parameters."
+  "reason": "Quadrature arguments, their reference types and convergence tests."
  },
- "lib/_sage_expr.py :: numerical_integral :: value, error = _integrate(g, a, b, float(eps_abs), float(eps_rel), limit, min(6, max(1, int(rule))), algorithm) #0": {
+ "lib/_sage_expr.py :: numerical_integral :: sage: numerical_integral(sqrt(x), 0, 1, max_points=1) #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."

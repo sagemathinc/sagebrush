@@ -913,7 +913,7 @@ class ComplexDoubleElement:
 
     __slots__ = ("_z",)
 
-    def __init__(self, re, im=0.0):
+    def __init__(self, re, im):
         self._z = complex(float(re), float(im))
 
     def __repr__(self):

@@ -304,14 +304,19 @@ def _extrapolate(table, history, value, eps):
     return best, max(error, 5 * eps * abs(best))
 
 
-def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False):
+def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EPS):
     # Keep the larger-error half in the original slot. Sum the final
     # areas in slot order, independently of the running tolerance test.
-    eps = _NINTEGRAL_EPS if extrapolate and rule is _GK21 else _EPS
     area, err, absolute, deviation = _pair(f, a, b, rule, eps)
     count = 2 * len(rule[0]) - 1
     target = max(eps_abs, eps_rel * abs(area))
     if not math.isfinite(area) or not math.isfinite(err):
+        # QAG bisects once before stopping on a nonfinite error. An
+        # isolated pole at the midpoint is no longer sampled on either half.
+        if not extrapolate and limit > 1 and math.isinf(area):
+            mid = (a + b) * 0.5
+            area = _pair(f, a, mid, rule, eps)[0] + _pair(f, mid, b, rule, eps)[0]
+            count *= 3
         return area, math.nan, count, 3
     if limit == 1:
         return area, err, count, 1
@@ -347,7 +352,7 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False):
             area += both - old
             err += errors - old_err
         if err <= max(eps_abs, eps_rel * abs(area)):
-            status = 0
+            status = 1 if extrapolate and len(parts) == limit else 0
             break
         if d1 != e1 and d2 != e2:
             if abs(old - both) <= 1e-5 * abs(both) and errors >= 0.99 * old_err:
@@ -394,11 +399,18 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False):
 def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm):
     if eps_abs <= 0 and eps_rel < 50 * _EPS:
         return 0.0, 0.0
-    if algorithm == "qng":
-        if math.isinf(a) or math.isinf(b):
+    # Extrapolating rules reserve a workspace slot after the first
+    # bisection. The count passed directly by nintegral includes every slot.
+    infinite = math.isinf(a) or math.isinf(b)
+    if limit > 2 and (algorithm == "qags" or infinite):
+        limit -= 1
+    if algorithm != "qag":
+        if infinite:
             return math.nan, math.nan
-        return _qng(f, a, b, eps_abs, eps_rel)
-    if math.isinf(a) or math.isinf(b):
+        if algorithm == "qng":
+            return _qng(f, a, b, eps_abs, eps_rel)
+        return _adaptive(f, a, b, eps_abs, eps_rel, limit, _GK21, True)[:2]
+    if infinite:
         if math.isinf(a) and math.isinf(b):
             def g(t):
                 x = (1 - t) / t

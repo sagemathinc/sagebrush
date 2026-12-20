@@ -26,3 +26,27 @@ default subdivisions 10553
 nested (0.5000000000000002, 5.551115123125785e-15)
 divergence (-1.0, 9.094947017729282e-13, 231, 5)
 log pole (13.950953452990209, 9.350560373140226, 399, 1)
+positional (0.6666668625761593, 4.0514966681224663e-05)
+keyword (6.0, 6.661338147750939e-14)
+algorithm TypeError invalid integration algorithm
+trivial ((0.0, 0.0), (3.0, 0.0))
+points TypeError an integer is required
+unsigned OverflowError can't convert negative value to size_t
+rule type TypeError an integer is required
+rule range OverflowError value too large to convert to int
+tolerance type TypeError must be real number, not str
+missing params ValueError Integrand has parameters but no parameters specified
+builtin TypeError must be real number, not Function_sin
+qags (0.6666666666666669, 7.401486830834379e-16)
+workspace ((0.6666683599745999, 0.0017500040912244988), (0.9999997801894638, 0.0035321593051941824))
+backwards (nan, nan)
+midpoint (23213.919887763896, nan)
+domain (nan, nan)
+maximum (0.75, 8.326672684688674e-15)
+fractional count TypeError
+threshold (0.0, 0.0, 0, 6)
+last split (1.0, 1.1102230246251565e-14, 63, 1)
+inverse root (1.9999999999999984, 5.773159728050814e-15, 231, 0)
+fourth root (0.8000000000000003, 8.881784197001256e-16, 231, 0)
+interior pole ValueError Maxima (via quadpack) cannot compute the integral
+variable ValueError Maxima (via quadpack) cannot compute the integral

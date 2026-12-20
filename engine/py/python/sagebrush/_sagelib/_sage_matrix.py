@@ -962,6 +962,20 @@ def _no_generalized(m, other):
         _sage_matrix_more.refuse_generalized(m)
 
 
+def _set_column(M, j, values):
+    if len(values) != M.nrows():
+        raise ValueError("list of new entries must be of length %d (not %d)" % (M.nrows(), len(values)))
+    if not 0 <= j < M.ncols():
+        raise ValueError("column number must be between 0 and %d (inclusive), not %s" % (M.ncols() - 1, j))
+    for i in range(M.nrows()):
+        try:
+            M[i, j] = values[i]
+        except TypeError:
+            from sage_all import parent
+            raise TypeError("Cannot set column with %s elements over %s, use change_ring first."
+                            % (parent(values[i]), M.base_ring())) from None
+
+
 class Matrix:
     """A dense matrix over ZZ or QQ.
 
@@ -1291,6 +1305,16 @@ class Matrix:
         if r1:
             return self._vector(self._rows[rs[0]])
         return Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols())
+
+    def set_column(self, j, values):
+        """Replace column j by the given entries.
+
+        EXAMPLES::
+
+            sage: M = matrix(ZZ, 2); M.set_column(0, [4, -2]); M.column(0)
+            (4, -2)
+        """
+        _set_column(self, j, values)
 
     def __setitem__(self, ij, v):
         """M[i, j] = x, M[i] = row, and a block: rows and columns selected
@@ -6373,11 +6397,8 @@ class ComplexField_(_ParentMethods):
     _numeric = True
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        from _sage_real import _complex_contains
+        return _complex_contains(self, x)
 
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].

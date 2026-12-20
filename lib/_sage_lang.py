@@ -208,6 +208,11 @@ class RealNumber(float):
         sage: with localcontext(rounding=ROUND_DOWN, capitals=0): print(format(RR(2.675), '.2f'), format(RR('1e-25'), '.1'))
         2.67 1e-25
 
+    Zeta can return a finite result beyond the double range::
+
+        sage: zeta(RR(-261.5))
+        -6.87233763418254e310
+
     Where sagebrush has no MP value, an error, never a double's infinity or
     zero (Sage has values for these)::
 
@@ -223,10 +228,6 @@ class RealNumber(float):
         Traceback (most recent call last):
         ...
         NotImplementedError: the value of erfc(30) in RR (the doubles give 0.0): erfc at more than 53 bits is not available in sagebrush yet
-        sage: zeta(RR(-261.5))  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: zeta(-261.500000000000): the value in RR, past the double range, is not available in sagebrush yet
         sage: sin(RR(10)^(10^6))  # sagebrush only
         Traceback (most recent call last):
         ...

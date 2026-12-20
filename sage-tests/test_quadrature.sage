@@ -50,3 +50,38 @@ row('default subdivisions', evaluations)
 row('nested', lambda: numerical_integral(lambda u: numerical_integral(lambda t: t+u, 0, u)[0], 0, 1))
 row('divergence', lambda: nintegral(x^(-2), x, 0, 1))
 row('log pole', lambda: nintegral(1/x, x, 0, 1, maximum_num_subintervals=10))
+
+# Signature, option validation and shortcuts.
+row('positional', lambda: numerical_integral(sqrt(x), 0, 1, 'qag', 1))
+row('keyword', lambda: numerical_integral(func=x, a=[2, 4], b=0))
+row('algorithm', lambda: numerical_integral(x, 0, 1, 3))
+row('trivial', lambda: (numerical_integral(x, 1, 1, algorithm='bad'),
+                        numerical_integral(3, 0, 1, algorithm='bad')))
+row('points', lambda: numerical_integral(x, 0, 1, max_points=None))
+row('unsigned', lambda: numerical_integral(x, 0, 1, max_points=-1))
+row('rule type', lambda: numerical_integral(x, 0, 1, rule='1'))
+row('rule range', lambda: numerical_integral(x, 0, 1, rule=2^32))
+row('tolerance type', lambda: numerical_integral(x, 0, 1, eps_abs='0'))
+row('missing params', lambda: numerical_integral(lambda t, c=1: t*c, 0, 1))
+row('builtin', lambda: numerical_integral(sin, 0, pi))
+row('qags', lambda: numerical_integral(sqrt(x), 0, 1, algorithm='qags'))
+row('workspace', lambda: (numerical_integral(sqrt(x), 0, 1, 'qags', 3),
+                          numerical_integral(exp(-x), 0, oo, max_points=3)))
+row('backwards', lambda: numerical_integral(exp(-x), oo, 0))
+row('midpoint', lambda: numerical_integral(1/x^2, -1, 1))
+row('domain', lambda: numerical_integral(sqrt(x), -1, 1))
+row('maximum', lambda: numerical_integral(max_symbolic(x, 1-x), 0, 1))
+
+def invalid_count():
+    try:
+        return nintegral(x, x, 0, 1, maximum_num_subintervals=1.5)
+    except TypeError:
+        return 'TypeError'
+
+row('fractional count', invalid_count)
+row('threshold', lambda: nintegral(x, x, 0, 1, 1.1102230246251565e-14))
+row('last split', lambda: nintegral(abs(x), x, -1, 1, maximum_num_subintervals=2))
+row('inverse root', lambda: nintegral(1/sqrt(x), x, 0, 1))
+row('fourth root', lambda: nintegral(x^(1/4), x, 0, 1))
+row('interior pole', lambda: nintegral(1/x, x, -1, 1))
+row('variable', lambda: nintegral(x^2, 'x', 0, 1))
