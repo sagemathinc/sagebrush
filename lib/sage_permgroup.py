@@ -1205,6 +1205,11 @@ class _SymmetricClass:
     def __repr__(self):
         return "Conjugacy class of cycle type %s in %s" % (self._partition, self._group)
 
+    def __eq__(self, other):
+        if not isinstance(other, _SymmetricClass):
+            return NotImplemented
+        return self._partition == other._partition and self._group == other._group
+
     def representative(self):
         images = []
         for size in self._partition:
