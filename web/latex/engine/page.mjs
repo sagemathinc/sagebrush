@@ -72,9 +72,8 @@ export function pageOf(cls, clsOpt, geom) {
   const g = geom ? keyvals(geom.join(",")) : null;
   if (g) {
     // ---- geometry: its options in order, a later one over an earlier, a Boolean as true, =true or =false; the class's
-    //  options without a value first (a global option is geometry's too: a paper, twoside), and reset back to them. A
-    //  named paper keeps the class's landscape; one given by its dimensions doesn't; geometry's own landscape turns the
-    //  page last
+    //  options without a value first (a global option is geometry's too: a paper, twoside, landscape), and reset back
+    //  to them
     const L = (v) => (v == null ? null : len(v, pt)), on = (v) => v == null || v === "true";
     const step = (s, key, v) => {
       let m;
@@ -122,18 +121,19 @@ export function pageOf(cls, clsOpt, geom) {
         case "footskip": case "foot": s.fskip = L(v) ?? s.fskip; break;
         case "marginparwidth": case "marginpar": s.mpw = L(v); break;
         case "marginparsep": s.mpsep = L(v) ?? s.mpsep; break;
-        default: if (on(v) && (m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; }
+        default: if ((m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; }
       }
     };
-    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: hf[0], hsep: hf[1], fskip: hf[2], mpsep: hf[3], mpw: null, size: PAPER.letter.map((x) => x * MM), named: true, land: false, two: side2 };
+    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: hf[0], hsep: hf[1], fskip: hf[2], mpsep: hf[3], mpw: null, size: PAPER.letter.map((x) => x * MM), named: true, land, two: side2 };
     for (const o of co) if (o && !o.includes("=") && o !== "landscape" && o !== "portrait") step(base, o, null);
     let s = { ...base };
     for (const [key, v] of g) { if (key === "reset") { if (on(v)) s = { ...base }; } else step(s, key, v); }
     side2 = s.two;
     if (!s.pass) {
       [pw, ph] = s.size;
-      if (s.named && land) [pw, ph] = [ph, pw];
-      if (s.land) [pw, ph] = [ph, pw];
+      // (one turn at most: a named paper is landscape when geometry's orientation, the class's by default, is; a paper
+      //  given by its dimensions turns only when geometry's own orientation differs from the class's)
+      if (s.named ? s.land : s.land !== land) [pw, ph] = [ph, pw];
       // (one side's two margins and its total body (text, and the head and foot or the marginal notes included): both
       //  margins over a body given; a body given, or a scale, and the margins from it at the ratio; one margin alone and
       //  a ratio given, the other from it; one margin alone, the other the default scale's (0.7) margin times the

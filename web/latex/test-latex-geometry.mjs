@@ -133,6 +133,19 @@ const LETTER = [614.295, 794.96999], A4 = [597.50787, 845.04684];
     ["reset, then scale", "article", "", "\\usepackage[margin=2cm]{geometry}\\geometry{reset,scale=.8}", 614.295, 794.96999, 491.43787, 635.97841, -10.84143, -8.67337],
     ["reset keeps the class's a4paper", "article", "a4paper", "\\usepackage[margin=2cm]{geometry}\\geometry{reset,scale=.8}", 597.50787, 845.04684, 478.00812, 676.04005, -12.52011, -4.6673],
     ["reset drops geometry's own a4paper", "article", "", "\\usepackage[a4paper,margin=2cm]{geometry}\\geometry{reset,scale=.8}", 614.295, 794.96999, 491.43787, 635.97841, -10.84143, -8.67337],
+    // (the narrow: the orientation turned once at most, the class's and geometry's together)
+    ["landscape in the class and in geometry: turned once", "article", "landscape", "\\usepackage[landscape]{geometry}", 794.96999, 614.295, 556.47656, 430.00462, 46.97672, 1.44614],
+    ["a4paper,landscape class, geometry's landscape and margin (the review's input)", "article", "a4paper,landscape", "\\usepackage[landscape,margin=2cm]{geometry}", 845.04684, 597.50787, 731.23584, 483.69687, -15.36449, -15.36449],
+    ["Letter: landscape in both, with margin", "article", "landscape", "\\usepackage[landscape,margin=2cm]{geometry}", 794.96999, 614.295, 681.15898, 500.484, -15.36449, -15.36449],
+    ["the class's landscape, geometry's a4paper and landscape", "article", "landscape,a4paper", "\\usepackage[landscape,margin=2cm]{geometry}", 845.04684, 597.50787, 731.23584, 483.69687, -15.36449, -15.36449],
+    ["geometry's portrait over the class's landscape", "article", "landscape", "\\usepackage[portrait]{geometry}", 614.295, 794.96999, 430.00462, 556.47656, 19.8752, 23.12738],
+    ["geometry's a4paper and portrait over the class's landscape", "article", "landscape", "\\usepackage[a4paper,portrait]{geometry}", 597.50787, 845.04684, 418.25368, 591.5302, 17.3571, 29.13666],
+    ["a paper by its dimensions, landscape in both: not turned", "article", "landscape", "\\usepackage[paperwidth=20cm,paperheight=30cm,landscape]{geometry}", 569.05511, 853.58267, 398.33684, 597.50526, 13.08914, 30.16095],
+    ["a paper by its dimensions, portrait over the class's landscape: turned", "article", "landscape", "\\usepackage[paperwidth=30cm,paperheight=20cm,portrait]{geometry}", 569.05511, 853.58267, 398.33684, 597.50526, 13.08914, 30.16095],
+    ["a paper by its dimensions, portrait alone: as given", "article", "", "\\usepackage[paperwidth=30cm,paperheight=20cm,portrait]{geometry}", 853.58267, 569.05511, 597.50526, 398.33684, 55.7687, -3.9827],
+    ["landscape then portrait: the later", "article", "", "\\usepackage[landscape,portrait,a4paper]{geometry}", 597.50787, 845.04684, 418.25368, 591.5302, 17.3571, 29.13666],
+    ["\\geometry{landscape} after the class's landscape", "article", "landscape", "\\usepackage[a4paper]{geometry}\\geometry{landscape}", 845.04684, 597.50787, 591.5302, 418.25368, 54.48833, -0.56833],
+    ["a4paper=false still names the paper", "article", "", "\\usepackage[a4paper=false,margin=2cm]{geometry}", 597.50787, 845.04684, 483.69687, 731.23584, -15.36449, -15.36449],
   ];
   for (const [what, cls, opt, pre, pw, ph, tw, th, osm, top] of rows) {
     const p = page(pre, cls, opt);
