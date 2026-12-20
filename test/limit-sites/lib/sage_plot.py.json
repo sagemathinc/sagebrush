@@ -74,6 +74,11 @@
   "owner": "Sage graphics",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: _Arc :: bbox = _minmax #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The arc view follows its reported geometric extent."
+ },
  "lib/sage_plot.py :: _admit_samples :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -119,10 +124,10 @@
   "owner": "Sage graphics",
   "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
  },
- "lib/sage_plot.py :: histogram :: raise NotImplementedError(\"histogram supports unstacked bars\") #0": {
+ "lib/sage_plot.py :: histogram :: raise NotImplementedError(\"histogram does not support %s=%r\" % (key, value)) #0": {
   "class": "coverage",
   "owner": "Sage graphics",
-  "reason": "The histogram renderer draws unstacked bars only."
+  "reason": "The histogram renderer names options it cannot draw, including stacking, step outlines and automatic bin selection."
  },
  "lib/sage_plot.py :: histogram :: raise ValueError(\"max must be larger than min in range parameter.\") #0": {
   "class": "none",

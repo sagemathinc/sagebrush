@@ -42,3 +42,41 @@ implicit levels [ContourPlot defined by a 13 x 17 data grid]
 implicit fill [ContourPlot defined by a 15 x 15 data grid, ContourPlot defined by a 15 x 15 data grid]
 implicit curves [ContourPlot defined by a 15 x 15 data grid]
 equations TypeError unable to convert [x == 1, y == 1] to a symbolic expression
+integer contours 2
+zero border 1
+style alone TypeError 'None' must be a Color, list, tuple, or string
+zero line 0
+array bars (Graphics object consisting of 1 graphics primitive, BarChart defined by a 3 datalist, 'automatic', (0.0, 3.0, 1.0, 3.0))
+tuple bars TypeError can only concatenate tuple (not "list") to tuple
+equal arc (-2.0, 2.0, -1.0, 1.0)
+equal disk (-1.0, 1.0, -1.0, 1.0)
+signed disk (-2.0, 2.0, -2.0, 2.0)
+signed weights (1.0, 3.0, -5.0, 1.0)
+negative groups (-5.0, 0.0, 0.0, 1.0)
+group weights (0.0, 4.0, 0.0, 2.0)
+weight matrix ValueError weights should have the same shape as a.
+weight save ValueError weights should have the same shape as x
+aligned range (0.0, 5.0, 0.0, 2.0)
+bar options Histogram defined by a data list of size 3
+cumulative range (1.0, 3.0, 0.0, 2.0)
+ragged groups ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+ragged scatter ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+marker styles (['red', 'blue'], [10, 20])
+bad sizes ValueError s must be a scalar, or float array-like with the same size as x and y
+negative semilogy True
+negative loglog True
+negative list True
+narrow log True
+paired bases (Graphics object consisting of 1 graphics primitive, 'loglog', [2, 3], Point set defined by 3 point(s), [5.0, 6.0, 7.0])
+tuple scale automatic
+invalid ticks ValueError The base of the logarithm must be greater than 1
+empty log None
+plot scale TypeError sage.plot.plot.plot() got multiple values for keyword argument 'scale'
+list scale TypeError sage.plot.plot.list_plot() got multiple values for keyword argument 'scale'
+implicit cmap ['red']
+hue [(1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0)]
+arc style (2, 'green')
+step style (2, 'red')
+bad scale tuple ValueError If the input is a tuple, it must be of the form (scale, base) or (scale, basex, basey)
+level endpoints True
+one group True

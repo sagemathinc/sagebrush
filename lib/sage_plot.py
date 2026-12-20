@@ -29,6 +29,15 @@ def _split(options):
     return g, p
 
 
+def _scale(options):
+    scale = options.get("scale")
+    base = options.get("base", 10)
+    if isinstance(scale, (list, tuple)) and scale:
+        base = scale[1] if len(scale) == 2 else scale[1:]
+        scale = scale[0]
+    return scale, base
+
+
 def _aspect_figsize(r):
     """A figure size (inches) whose plot area has the shape of data r times
     as wide as high, plus room for tick labels: the picture Sage saves, its
@@ -313,14 +322,21 @@ class Graphics(_InlineFigure):
                 p["xticks"], p["yticks"] = _int_ticks(lims[0], lims[1]), _int_ticks(lims[2], lims[3])
         if o.get("show_legend") is False:
             p["legend"] = False
-        sc = o.get("scale")
+        if isinstance(o.get("scale"), (list, tuple)) and len(o["scale"]) not in (2, 3):
+            raise ValueError("If the input is a tuple, it must be of the form (scale, base) or (scale, basex, basey)")
+        sc, base = _scale(o)
         if sc in ("loglog", "semilogx"):
             p["xscale"] = "log"
         if sc in ("loglog", "semilogy"):
             p["yscale"] = "log"
-        if "base" in o:
-            base = o["base"]
+        if "xscale" in p or "yscale" in p:
             p["xbase"], p["ybase"] = base if isinstance(base, (list, tuple)) else (base, base)
+            if any(not math.isfinite(float(b)) or float(b) <= 1 for b in (p["xbase"], p["ybase"])):
+                raise ValueError("The base of the logarithm must be greater than 1")
+            # Bars starting at zero need a margin below the smallest
+            # positive count so the shortest bar remains visible.
+            if any(isinstance(q, _Histogram) and q.options.get("log") for q in self._primitives):
+                p["ymargin" if sc == "semilogy" else "xmargin"] = 0.05
         t = o.get("ticks")
         if t:
             xt, yt = (list(t) + [None, None])[:2]
@@ -496,11 +512,16 @@ def _g(prim, gopts, **defaults):
 
 
 def _color(p, default="blue"):
+    if "hue" in p:
+        from sage_all import hue
+        return hue(p.pop("hue"))
     return p.pop("color", p.pop("rgbcolor", default))
 
 
 def _line_options(p, default_color="blue"):
-    o = {"color": _color(p, default_color), "thickness": p.pop("thickness", p.pop("linewidth", 1.0)) * 1.5,
+    color = _color(p, default_color)
+    thickness = p.pop("thickness", p.pop("linewidth", 1.0))
+    o = {"color": color, "rgbcolor": color, "thickness": thickness, "stroke_width": thickness * 1.5,
          "linestyle": p.pop("linestyle", "-"), "alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None)}
     m = p.pop("marker", None)
@@ -969,7 +990,7 @@ def parametric_plot(funcs, *args, **options):
     prims += _piece_lines(_pieces(good, cuts), lo)
     # (Sage's parametric plots have aspect ratio 1.0, W42; with one log axis
     # it is 'automatic', as Sage's)
-    if gopts.get("scale") not in ("semilogx", "semilogy"):
+    if _scale(gopts)[0] not in ("semilogx", "semilogy"):
         gopts.setdefault("aspect_ratio", 1.0)
     return Graphics(prims, **gopts)
 
@@ -1098,51 +1119,48 @@ def list_plot(data, plotjoined=False, **options):
         ([1.0, 3.0], [2.0, 0.0])
     """
     pts = _pairs(data, plotjoined)
+    if not pts:
+        return Graphics()
     if plotjoined:
         return line(pts, **options)
     return point(pts, **options)
 
 
+def _log_plot(fn, scale, args, kwds):
+    if "scale" in kwds:
+        raise TypeError("sage.plot.plot.%s() got multiple values for keyword argument 'scale'" % fn.__name__)
+    kwds.setdefault("base", 10)
+    return fn(*args, scale=scale, **kwds)
+
+
 def list_plot_loglog(data, plotjoined=False, **kwds):
     """Like list_plot, with both axes on a logarithmic scale."""
-    kwds.setdefault("base", 10)
-    kwds["scale"] = "loglog"
-    return list_plot(data, plotjoined, **kwds)
+    return _log_plot(list_plot, "loglog", (data, plotjoined), kwds)
 
 
 def list_plot_semilogx(data, plotjoined=False, **kwds):
     """Like list_plot, with the x axis on a logarithmic scale."""
-    kwds.setdefault("base", 10)
-    kwds["scale"] = "semilogx"
-    return list_plot(data, plotjoined, **kwds)
+    return _log_plot(list_plot, "semilogx", (data, plotjoined), kwds)
 
 
 def list_plot_semilogy(data, plotjoined=False, **kwds):
     """Like list_plot, with the y axis on a logarithmic scale."""
-    kwds.setdefault("base", 10)
-    kwds["scale"] = "semilogy"
-    return list_plot(data, plotjoined, **kwds)
+    return _log_plot(list_plot, "semilogy", (data, plotjoined), kwds)
 
 
 def plot_loglog(funcs, *args, **kwds):
     """Like plot, with both axes on a logarithmic scale."""
-    kwds.setdefault("base", 10)
-    kwds["scale"] = "loglog"
-    return plot(funcs, *args, **kwds)
+    return _log_plot(plot, "loglog", (funcs, *args), kwds)
 
 
 def plot_semilogx(funcs, *args, **kwds):
     """Like plot, with the x axis on a logarithmic scale."""
-    kwds.setdefault("base", 10)
-    kwds["scale"] = "semilogx"
-    return plot(funcs, *args, **kwds)
+    return _log_plot(plot, "semilogx", (funcs, *args), kwds)
 
 
 def plot_semilogy(funcs, *args, **kwds):
     """Like plot, with the y axis on a logarithmic scale."""
-    kwds.setdefault("base", 10)
-    kwds["scale"] = "semilogy"
-    return plot(funcs, *args, **kwds)
+    return _log_plot(plot, "semilogy", (funcs, *args), kwds)
 
 
 def plot_step_function(v, vertical_lines=True, **kwds):
@@ -1215,7 +1233,24 @@ class _PointSet(Points):
         return "Point set defined by %d point(s)" % len(self.xs)
 
 
+def _rectangular(data):
+    # Scatter and histogram first form a rectangular array of samples.
+    width = len(data[0]) if data and _seq(data[0]) else None
+    if any((len(q) if _seq(q) else None) != width for q in data):
+        raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous shape "
+                         "after 1 dimensions. The detected shape was (%d,) + inhomogeneous part." % len(data))
+
+
 class _ScatterPlot(Points):
+    def svg(self, P):
+        sizes, colors = self.options.get("sizes"), self.options.get("colors")
+        if sizes is not None and len(sizes) != len(self.xs):
+            raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
+        if colors is not None and len(colors) not in (1, len(self.xs)):
+            raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d."
+                             % (len(colors), len(self.xs)))
+        return super().svg(P)
+
     def __repr__(self):
         return "Scatter plot graphics primitive on %d data points" % len(self.xs)
 
@@ -1223,6 +1258,7 @@ class _ScatterPlot(Points):
 def scatter_plot(datalist, **options):
     """Plot the first two columns as markers with separate face and edge colors."""
     pts = _listed(datalist)
+    _rectangular(pts)
     gopts, p = _split(options)
     if not pts:
         return Graphics([], **gopts)
@@ -1233,8 +1269,17 @@ def scatter_plot(datalist, **options):
     p.setdefault("marker", "o")
     p.setdefault("markersize", 50)
     p.setdefault("zorder", 5)
-    p["color"] = p["facecolor"]
-    p["size"] = math.sqrt(float(p["markersize"])) * 50 / 72
+    from _graphics import to_color
+    face = p["facecolor"]
+    if _seq(face) and len(face) and (isinstance(face[0], str) or _seq(face[0])):
+        p["colors"] = [to_color(c) for c in face]
+    else:
+        p["color"] = tuple(face) if _seq(face) else face
+    size = p["markersize"]
+    if _seq(size) and len(size) != 1:
+        p["sizes"] = [math.sqrt(float(v)) * 50 / 72 for v in size]
+    else:
+        p["size"] = math.sqrt(float(size[0] if _seq(size) else size)) * 50 / 72
     return _g(_ScatterPlot([q[0] for q in pts], [q[1] for q in pts], **p), gopts)
 
 
@@ -1419,6 +1464,8 @@ polygon2d = polygon
 
 def _arc(center, r, a, b, n=120):
     cx, cy = float(center[0]), float(center[1])
+    if a == b:
+        n = 1
     return [(cx + r * math.cos(a + (b - a) * i / n), cy + r * math.sin(a + (b - a) * i / n)) for i in range(n + 1)]
 
 
@@ -1429,13 +1476,14 @@ class _Ellipse(Polygon):
 
 class _Arc(Line):
     def _minmax(self):
-        # Sage reports the extent in parameter angles, but draws the arc
-        # between the actual rays. Keep the renderer's box for the latter.
+        # The view uses parameter angles, the path uses the actual rays.
         a, b = self.sector
         if a == b or b - a >= 2 * math.pi:
             a, b = 0, 2 * math.pi
         xs, ys = _ellipse_points(self.center, self.radii, self.angle, a, b)
         return min(xs), max(xs), min(ys), max(ys)
+
+    bbox = _minmax
 
     def __repr__(self):
         return ("Arc with center (%s,%s) radii (%s,%s) angle %s inside the sector (%s,%s)"
@@ -1448,7 +1496,7 @@ def _ellipse_points(center, radii, angle, start, end):
     x, y = center
     a, b = radii
     c, s = math.cos(angle), math.sin(angle)
-    ts = [start + (end - start) * i / 120 for i in range(121)]
+    ts = [start, end] if start == end else [start + (end - start) * i / 120 for i in range(121)]
     for t in (math.atan2(-b*s, a*c), math.atan2(b*c, a*s)):
         for u in (t, t + math.pi):
             v = start + (u - start) % (2 * math.pi)
@@ -1463,7 +1511,7 @@ def _ellipse_points(center, radii, angle, start, end):
 
 
 def _round_shape(prim, gopts):
-    if gopts.get("scale") not in ("semilogx", "semilogy"):
+    if _scale(gopts)[0] not in ("semilogx", "semilogy"):
         gopts.setdefault("aspect_ratio", 1.0)
     return _g(prim, gopts)
 
@@ -1483,6 +1531,8 @@ def ellipse(center, r1, r2, angle=0, **options):
                     edgecolor=color or p.get("edgecolor", "blue"), thickness=float(p.get("thickness", 1)) * 1.5,
                     alpha=p.get("alpha"), edge_alpha=p.get("alpha"), linestyle=p.get("linestyle", "-"),
                     zorder=p.get("zorder", 5), legend_label=p.get("legend_label"))
+    if color is not None:
+        prim.options["rgbcolor"] = color
     prim.center, prim.radii, prim.angle = center, radii, angle
     return _round_shape(prim, gopts)
 
@@ -1502,8 +1552,12 @@ def arc(center, r1, r2=None, angle=0.0, sector=(0.0, 2 * math.pi), **options):
     # The sector specifies rays in the ellipse's local frame. Convert
     # their angles to the parameter of (a cos(t), b sin(t)).
     u, v = (math.atan2(a * math.sin(t), b * math.cos(t)) for t in (start, end))
-    span = (end - start) % (2 * math.pi)
-    v = u + ((v - u) % (2 * math.pi) if span else 2 * math.pi)
+    if start == end:
+        v = u
+    elif (end - start) % (2 * math.pi):
+        v = u + (v - u) % (2 * math.pi)
+    else:
+        v = u + 2 * math.pi
     xs, ys = _ellipse_points(center, (a, b), angle, u, v)
     gopts, p = _split(options)
     prim = _Arc(xs, ys, zorder=p.get("zorder", 5), **_line_options(p))
@@ -1547,7 +1601,7 @@ def disk(center, radius, angle=(0, 2 * math.pi), **options):
     x, y = map(float, center)
     a, b = map(float, angle)
     r = float(radius)
-    span = (b - a) % (2 * math.pi) or 2 * math.pi
+    span = (b - a) % (2 * math.pi) or (0 if a == b else 2 * math.pi)
     pts = _arc((x, y), r, a, a + span)
     if span < 2 * math.pi:
         pts.insert(0, (x, y))
@@ -1555,7 +1609,7 @@ def disk(center, radius, angle=(0, 2 * math.pi), **options):
     prim = _Disk([q[0] for q in pts], [q[1] for q in pts], color=color, edgecolor=color,
                  fill=p.get("fill", True), thickness=float(p.get("thickness", 0)) * 1.5,
                  alpha=p.get("alpha"), edge_alpha=p.get("alpha"), legend_label=p.get("legend_label"),
-                 data_bbox=(x-r, x+r, y-r, y+r))
+                 data_bbox=(x-abs(r), x+abs(r), y-abs(r), y+abs(r)))
     prim.center, prim.radius, prim.angle = (x, y), r, (a, b)
     return _round_shape(prim, gopts)
 
@@ -1581,8 +1635,16 @@ arrow2d = arrow
 
 
 class _Histogram(Rects):
-    def _minmax(self):
+    def bbox(self):
+        # The view uses the original counts even when the bars accumulate.
+        if self.extent is None:
+            raise ValueError("weights should have the same shape as a.")
         return self.extent
+
+    def svg(self, P):
+        if self.datasets and self.datasets > 1 and self.options.get("weights") is not None:
+            raise ValueError("weights should have the same shape as x")
+        return super().svg(P)
 
     def __repr__(self):
         if self.datasets:
@@ -1595,13 +1657,33 @@ def histogram(datalist, **options):
     import numpy as np
     gopts, p = _split(options)
     data = _listed(datalist)
+    _rectangular(data)
     nested = bool(data) and _seq(data[0])
     groups = data if nested else [data]
     groups = [list(map(float, group)) for group in groups]
     n = len(groups)
     bins = p.setdefault("bins", 10)
-    if p.get("histtype", "bar") != "bar" or p.get("stacked"):
-        raise NotImplementedError("histogram supports unstacked bars")
+    for key, value in p.items():
+        if key in ("align", "weights", "range", "density", "cumulative", "rwidth", "orientation", "bottom", "log",
+                   "color", "edgecolor", "alpha", "linewidth", "fill", "zorder", "legend_label"):
+            continue
+        if (key == "bins" and not isinstance(value, str) or
+                key == "histtype" and value == "bar" or key == "stacked" and not value):
+            continue
+        raise NotImplementedError("histogram does not support %s=%r" % (key, value))
+    orientation = p.get("orientation", "vertical")
+    if orientation not in ("vertical", "horizontal"):
+        raise ValueError("orientation must be 'horizontal' or 'vertical'")
+    horizontal = orientation == "horizontal"
+    if p.get("log"):
+        gopts["scale"] = "semilogx" if horizontal else "semilogy"
+    fraction = p.get("rwidth")
+    if fraction is None:
+        fraction = 1 if n == 1 else 0.8
+    fraction = max(0.0, min(1.0, float(fraction)))
+    bottom = p.get("bottom")
+    if bottom is None:
+        bottom = 0
     interval = None
     if _seq(bins):
         edges = list(map(float, bins))
@@ -1630,23 +1712,27 @@ def histogram(datalist, **options):
     shift = shifts[p["align"]]
     weights = p.get("weights")
     rects, colors = [], []
-    peak = 0
+    low = peak = 0
+    # Sage measures each group against the same weights. A matrix of
+    # weights therefore fails when the bounds are requested.
+    bad_weights = weights is not None and (len(weights) != len(groups[0]) or any(_seq(w) for w in weights))
     from _graphics import to_color
     for i, group in enumerate(groups):
-        w = weights if weights is None or n == 1 else weights[i]
-        if w is not None and len(w) != len(group):
-            raise ValueError("weights should have the same shape as x")
-        heights, boundaries = np.histogram(group, bins=edges, weights=w, density=p.get("density", False),
+        if bad_weights:
+            break
+        heights, boundaries = np.histogram(group, bins=edges, weights=weights, density=p.get("density", False),
                                            range=interval if isinstance(edges, int) else None)
         edges, heights = boundaries.tolist(), heights.tolist()
         # The reported height is the peak before accumulation. For a
         # list of datasets Sage measures each sample in its own range,
         # while the picture uses shared edges and side-by-side bars.
         if n > 1 and interval is None and not _seq(bins):
-            counts, _ = np.histogram(group, bins=count, weights=w, density=p.get("density", False))
-            peak = max(peak, max(counts.tolist()))
+            counts, _ = np.histogram(group, bins=count, weights=weights, density=p.get("density", False))
+            group_peak = max(counts.tolist())
         else:
-            peak = max(peak, max(heights))
+            group_peak = max(heights)
+        peak = max(peak, group_peak)
+        low = min(low, group_peak if nested else min(heights))
         cumulative = p.get("cumulative")
         if cumulative:
             if p.get("density"):
@@ -1659,15 +1745,19 @@ def histogram(datalist, **options):
         color = p.get("color", TAB10[i % len(TAB10)])
         if n > 1 and isinstance(color, list):
             color = color[i]
-        for a, b, h in zip(edges, edges[1:], heights):
-            width = (b - a) * (1 if n == 1 else 0.8) / n
+        if _seq(bottom) and len(bottom) not in (1, len(heights)):
+            raise ValueError("bottom must have one value per bin")
+        for j, (a, b, h) in enumerate(zip(edges, edges[1:], heights)):
+            width = (b - a) * fraction / n
             left = a + (0.5 + shift) * (b - a) + (i - n / 2) * width
-            rects.append((left, 0, width, h))
-            colors.append(to_color(color))
+            base = bottom[j % len(bottom)] if _seq(bottom) else bottom
+            rects.append((base, left, h, width) if horizontal else (left, base, width, h))
+            colors.append(to_color(color) if p.get("fill", True) else "none")
     p.setdefault("edgecolor", "black")
     prim = _Histogram(rects, colors=colors, **p)
     prim.datasets, prim.count = n if nested else None, len(data)
-    prim.extent = (min(0, edges[0]) if nested else edges[0], edges[-1], 0, peak)
+    prim.extent = None if bad_weights else (min(0, edges[0]) if nested else edges[0],
+                                            max(0, edges[-1]) if nested else edges[-1], low, peak)
     return _g(prim, gopts)
 
 
@@ -1688,14 +1778,16 @@ def bar_chart(datalist, width=0.5, **options):
         Graphics object consisting of 1 graphics primitive
     """
     gopts, p = _split(options)
-    # Sage adds a trailing zero to a three-element data list.
-    datalist = list(datalist)
+    # Addition concatenates lists, broadcasts for arrays and rejects tuples.
+    if not hasattr(datalist, "__len__"):
+        datalist = list(datalist)
     if len(datalist) == 3:
-        datalist.append(0)
+        datalist = datalist + [0]
+    datalist = list(datalist)
     rects = [(i - width / 2, 0, width, float(v)) if v >= 0 else (i - width / 2, float(v), width, -float(v))
              for i, v in enumerate(datalist)]
     o = {"color": _color(p), "legend_label": p.pop("legend_label", None)}
-    prim = _BarChart(rects, width=width, **o)
+    prim = _BarChart(rects, width=width, rgbcolor=o["color"], **o)
     prim.values = datalist
     return _g(prim, gopts)
 

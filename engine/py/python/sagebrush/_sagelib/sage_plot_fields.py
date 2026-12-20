@@ -15,7 +15,7 @@ boundary lines agree exactly.
 import math
 
 from collections.abc import Mapping as _Mapping
-from _graphics import Line, Patches, Segments, colormap, nice_ticks, to_color
+from _graphics import Line, Patches, Segments, colormap, mpl_ticks, nice_ticks, to_color
 from sage_plot import Graphics, _split, GRAPHICS_OPTIONS as _GRAPHICS_OPTIONS
 
 __all__ = ["complex_plot", "contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
@@ -250,7 +250,7 @@ def _isolines(xs, ys, vals, level):
             pts = []
             for k in range(3):
                 p, q = tri[k - 1], tri[k]
-                if (p[2] < level) != (q[2] < level):
+                if (p[2] <= level) != (q[2] <= level):
                     pts.append(_mix(p, q, level))
             if len(pts) == 2:
                 segs.append(((pts[0][0], pts[0][1]), (pts[1][0], pts[1][1])))
@@ -320,8 +320,14 @@ def _levels(lo, hi, contours):
         ticks, _ = nice_ticks(lo, hi, 8)
         return [t for t in ticks if lo < t < hi] or [(lo + hi) / 2]
     if isinstance(contours, (int,)) and not isinstance(contours, bool):
-        k = max(1, int(contours))
-        return [lo + (hi - lo) * (i + 1) / (k + 1) for i in range(k)]
+        from sage_plot import _admit_samples
+        intervals = int(contours) + 1
+        if intervals < 0:
+            raise ValueError("math domain error")
+        if intervals == 0:
+            raise ZeroDivisionError("float division by zero")
+        _admit_samples(intervals + 2)
+        return mpl_ticks(lo, hi, intervals, contour=True)
     return sorted(float(c) for c in contours)
 
 
@@ -460,6 +466,9 @@ class _ContourPlot(Patches):
         return "ContourPlot defined by a %d x %d data grid" % self._shape
 
     def svg(self, P):
+        cmap = self.options.get("cmap")
+        if isinstance(cmap, (list, tuple)) and any(c is None for c in cmap):
+            raise TypeError("'None' must be a Color, list, tuple, or string")
         return "".join(layer.svg(P) for layer in self._layers)
 
     def describe(self):
@@ -565,16 +574,20 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     if fill:
         colors = [colormap(k / max(1, nb - 1), cmap) for k in range(nb)]
         prims.append(_filled(xs, ys, vals, levels, colors, what, (xa, xb, ya, yb)))
-    for k, lev in enumerate(levels):
+    for lev in levels:
         lx, ly = _isolines(xs, ys, vals, lev)
-        if not lx:
+        if not lx or linewidths == 0:
             continue
         if fill:
             color, th = "#000000", 0.6
         else:
-            color = p.get("color") or colormap((k + 1) / max(1, nb - 1), cmap if cmap != "gray" else "viridis")
+            t = (lev - levels[0]) / (levels[-1] - levels[0]) if levels[-1] > levels[0] else 0.0
+            if isinstance(cmap, (list, tuple)):
+                color = cmap[min(int(t * len(cmap)), len(cmap) - 1)]
+            else:
+                color = p.get("color") or colormap(t, cmap)
             th = 1.2
-        prims.append(Line(lx, ly, color=color, thickness=float(linewidths or th), alpha=0.6 if fill else None,
+        prims.append(Line(lx, ly, color=color, thickness=float(th if linewidths is None else linewidths), alpha=0.6 if fill else None,
                           linestyle=linestyles or "-"))
     return Graphics([_ContourPlot(nx, ny, box, prims)], **_frame_opts(gopts, box))
 
@@ -624,8 +637,10 @@ def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue
     style = p.pop("linestyle", "-")
     if not fill:
         gopts.setdefault("axes", False)
+        cmap = p.get("cmap", [color])
         g = contour_plot(f, xrange, yrange, plot_points=plot_points, fill=False, contours=contours,
-                         color=color, linewidths=float(width) * 1.5, linestyles=style, **gopts)
+                         cmap=cmap, linewidths=float(width) * 1.5, linestyles=style, **gopts)
+        g[0].options.update(contours=contours, linewidths=linewidth, cmap=cmap)
         if p.get("legend_label"):
             g[0].options.update(legend_label=p["legend_label"], color=color)
         return g
@@ -676,11 +691,13 @@ def _region(G, box, plot_points, gopts, what, incol, outcol, bordercol, borderwi
     layer = _filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
                     what, box, alpha if alpha != 1 else None)
     prims = [_ContourPlot(nx, ny, box, [layer])]
-    if any(v is not None for v in (bordercol, borderwidth, borderstyle)):
+    if bordercol or borderwidth or borderstyle:
         lx, ly = _isolines(xs, ys, vals, 0.0)
         layers = [Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5,
                        linestyle=borderstyle or "-")] if lx else []
-        prims.append(_ContourPlot(nx, ny, box, layers))
+        border = _ContourPlot(nx, ny, box, layers)
+        border.options["cmap"] = [bordercol]
+        prims.append(border)
     gopts.setdefault("frame", False)
     gopts.setdefault("axes", True)
     return Graphics(prims, **_frame_opts(gopts, box))

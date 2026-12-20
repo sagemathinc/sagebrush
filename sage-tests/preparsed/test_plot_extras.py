@@ -1,5 +1,5 @@
 # Generated from ../test_plot_extras.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_36 = Integer(36); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13); _sage_const_15 = Integer(15)# Sage 10.10. Check the primitive and its data as well as the Graphics count.
+_sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_36 = Integer(36); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13); _sage_const_15 = Integer(15); _sage_const_0p5 = RealNumber('0.5'); _sage_const_20 = Integer(20)# Sage 10.10. Check the primitive and its data as well as the Graphics count.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 x = var("x")
@@ -77,3 +77,64 @@ row("implicit levels", lambda: list(implicit_plot(x*y,X,Y,contours=[-_sage_const
 row("implicit fill", lambda: list(implicit_plot(x*y,X,Y,fill=True,plot_points=_sage_const_15 )))
 row("implicit curves", lambda: list(implicit_plot((x**_sage_const_2 +y**_sage_const_2 -_sage_const_1 )*(x-y),X,Y,plot_points=_sage_const_15 )))
 row("equations", lambda: implicit_plot([x==_sage_const_1 ,y==_sage_const_1 ],X,Y))
+
+import numpy as np
+import os, tempfile
+
+def saved(g):
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "plot.svg")
+        g.save(path)
+        return "<svg" in open(path).read()
+
+row("integer contours", lambda: implicit_plot(x,X,Y,contours=_sage_const_2 ,plot_points=_sage_const_9 )[_sage_const_0 ].options()["contours"])
+row("zero border", lambda: len(region_plot(x>y,X,Y,plot_points=_sage_const_9 ,borderwidth=_sage_const_0 )))
+row("style alone", lambda: saved(region_plot(x>y,X,Y,plot_points=_sage_const_9 ,borderstyle="--")))
+row("zero line", lambda: implicit_plot(x-y,X,Y,plot_points=_sage_const_9 ,linewidth=_sage_const_0 )[_sage_const_0 ].options()["linewidths"])
+row("array bars", lambda: shape(bar_chart(np.array([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ]))))
+row("tuple bars", lambda: bar_chart((_sage_const_1 ,_sage_const_2 ,_sage_const_3 )))
+
+row("equal arc", lambda: bounds(arc((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,sector=(_sage_const_0 ,_sage_const_0 ))))
+row("equal disk", lambda: bounds(disk((_sage_const_0 ,_sage_const_0 ),_sage_const_1 ,(_sage_const_0 ,_sage_const_0 ))))
+row("signed disk", lambda: bounds(disk((_sage_const_0 ,_sage_const_0 ),-_sage_const_2 ,(_sage_const_0 ,pi))))
+row("signed weights", lambda: bounds(histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ,weights=[_sage_const_1 ,-_sage_const_2 ,-_sage_const_3 ])))
+row("negative groups", lambda: bounds(histogram([[-_sage_const_5 ,-_sage_const_4 ],[-_sage_const_3 ,-_sage_const_2 ]],bins=_sage_const_2 )))
+row("group weights", lambda: bounds(histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]],bins=_sage_const_2 ,weights=[_sage_const_1 ,_sage_const_2 ])))
+row("weight matrix", lambda: bounds(histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]],bins=_sage_const_2 ,weights=[[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]])))
+row("weight save", lambda: saved(histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]],bins=_sage_const_2 ,weights=[_sage_const_1 ,_sage_const_2 ])))
+row("aligned range", lambda: bounds(histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ,range=(_sage_const_0 ,_sage_const_5 ),align="left",rwidth=_sage_const_0p5 )))
+row("bar options", lambda: histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ,stacked=False,orientation="horizontal",bottom=_sage_const_1 ,log=True)[_sage_const_0 ])
+row("cumulative range", lambda: bounds(histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ,cumulative=True)))
+row("ragged groups", lambda: histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ,_sage_const_5 ]],bins=_sage_const_2 ))
+row("ragged scatter", lambda: scatter_plot([(_sage_const_1 ,_sage_const_2 ),(_sage_const_3 ,_sage_const_4 ,_sage_const_5 )]))
+
+def markers():
+    opts = scatter_plot([(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_3 )],facecolor=["red","blue"],markersize=[_sage_const_10 ,_sage_const_20 ])[_sage_const_0 ].options()
+    return opts["facecolor"], opts["markersize"]
+
+row("marker styles", markers)
+row("bad sizes", lambda: saved(scatter_plot([(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_3 )],markersize=[_sage_const_10 ,_sage_const_20 ,_sage_const_30 ])))
+
+row("negative semilogy", lambda: saved(plot_semilogy(-x,(x,_sage_const_1 ,_sage_const_2 ),**K)))
+row("negative loglog", lambda: saved(plot_loglog(-x,(x,_sage_const_1 ,_sage_const_2 ),**K)))
+row("negative list", lambda: saved(list_plot_semilogy([-_sage_const_2 ,-_sage_const_1 ])))
+row("narrow log", lambda: saved(list_plot_loglog([(_sage_const_5 ,_sage_const_5 ),(_sage_const_6 ,_sage_const_6 ),(_sage_const_7 ,_sage_const_7 )],base=_sage_const_2 )))
+row("paired bases", lambda: scales(list_plot_loglog([(_sage_const_5 ,_sage_const_5 ),(_sage_const_6 ,_sage_const_6 ),(_sage_const_7 ,_sage_const_7 )],base=[_sage_const_2 ,_sage_const_3 ])))
+row("tuple scale", lambda: ellipse((_sage_const_3 ,_sage_const_4 ),_sage_const_2 ,_sage_const_1 ,scale=("semilogy",_sage_const_2 )).aspect_ratio())
+row("invalid ticks", lambda: saved(list_plot_semilogy([_sage_const_1 ,_sage_const_2 ,_sage_const_4 ,_sage_const_8 ],base=_sage_const_1 ,ticks=[None,[_sage_const_1 ,_sage_const_2 ,_sage_const_4 ,_sage_const_8 ]])))
+row("empty log", lambda: list_plot_loglog([])._extra_kwds.get("scale"))
+row("plot scale", lambda: plot_semilogx(x,(x,_sage_const_1 ,_sage_const_4 ),base=_sage_const_2 ,scale="linear"))
+row("list scale", lambda: list_plot_semilogy([_sage_const_1 ,_sage_const_2 ],scale="linear"))
+row("implicit cmap", lambda: implicit_plot(x-y,X,Y,cmap=["red"],plot_points=_sage_const_9 )[_sage_const_0 ].options()["cmap"])
+row("hue", lambda: [g[_sage_const_0 ].options()["rgbcolor"] for g in
+    [ellipse((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,fill=True,hue=_sage_const_0 ),arc((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,hue=_sage_const_0 ),bar_chart([_sage_const_1 ,_sage_const_2 ],hue=_sage_const_0 ),plot_step_function(steps,hue=_sage_const_0 )]])
+
+def style(g):
+    o = g[_sage_const_0 ].options()
+    return o["thickness"], o["rgbcolor"]
+
+row("arc style", lambda: style(arc((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,thickness=_sage_const_2 ,color="green")))
+row("step style", lambda: style(plot_step_function(steps,thickness=_sage_const_2 ,color="red")))
+row("bad scale tuple", lambda: saved(ellipse((_sage_const_3 ,_sage_const_4 ),_sage_const_2 ,_sage_const_1 ,scale=("semilogy",))))
+row("level endpoints", lambda: saved(implicit_plot(x,X,Y,contours=_sage_const_3 ,plot_points=_sage_const_9 )))
+row("one group", lambda: saved(histogram([[_sage_const_1 ,_sage_const_2 ,_sage_const_3 ]],bins=_sage_const_2 ,weights=[_sage_const_1 ,-_sage_const_2 ,-_sage_const_3 ])))

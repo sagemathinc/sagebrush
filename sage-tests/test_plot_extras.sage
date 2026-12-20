@@ -76,3 +76,64 @@ row("implicit levels", lambda: list(implicit_plot(x*y,X,Y,contours=[-1,0,1],plot
 row("implicit fill", lambda: list(implicit_plot(x*y,X,Y,fill=True,plot_points=15)))
 row("implicit curves", lambda: list(implicit_plot((x^2+y^2-1)*(x-y),X,Y,plot_points=15)))
 row("equations", lambda: implicit_plot([x==1,y==1],X,Y))
+
+import numpy as np
+import os, tempfile
+
+def saved(g):
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "plot.svg")
+        g.save(path)
+        return "<svg" in open(path).read()
+
+row("integer contours", lambda: implicit_plot(x,X,Y,contours=2,plot_points=9)[0].options()["contours"])
+row("zero border", lambda: len(region_plot(x>y,X,Y,plot_points=9,borderwidth=0)))
+row("style alone", lambda: saved(region_plot(x>y,X,Y,plot_points=9,borderstyle="--")))
+row("zero line", lambda: implicit_plot(x-y,X,Y,plot_points=9,linewidth=0)[0].options()["linewidths"])
+row("array bars", lambda: shape(bar_chart(np.array([1,2,3]))))
+row("tuple bars", lambda: bar_chart((1,2,3)))
+
+row("equal arc", lambda: bounds(arc((0,0),2,1,sector=(0,0))))
+row("equal disk", lambda: bounds(disk((0,0),1,(0,0))))
+row("signed disk", lambda: bounds(disk((0,0),-2,(0,pi))))
+row("signed weights", lambda: bounds(histogram([1,2,3],bins=2,weights=[1,-2,-3])))
+row("negative groups", lambda: bounds(histogram([[-5,-4],[-3,-2]],bins=2)))
+row("group weights", lambda: bounds(histogram([[1,2],[3,4]],bins=2,weights=[1,2])))
+row("weight matrix", lambda: bounds(histogram([[1,2],[3,4]],bins=2,weights=[[1,2],[3,4]])))
+row("weight save", lambda: saved(histogram([[1,2],[3,4]],bins=2,weights=[1,2])))
+row("aligned range", lambda: bounds(histogram([1,2,3],bins=2,range=(0,5),align="left",rwidth=0.5)))
+row("bar options", lambda: histogram([1,2,3],bins=2,stacked=False,orientation="horizontal",bottom=1,log=True)[0])
+row("cumulative range", lambda: bounds(histogram([1,2,3],bins=2,cumulative=True)))
+row("ragged groups", lambda: histogram([[1,2],[3,4,5]],bins=2))
+row("ragged scatter", lambda: scatter_plot([(1,2),(3,4,5)]))
+
+def markers():
+    opts = scatter_plot([(1,2),(2,3)],facecolor=["red","blue"],markersize=[10,20])[0].options()
+    return opts["facecolor"], opts["markersize"]
+
+row("marker styles", markers)
+row("bad sizes", lambda: saved(scatter_plot([(1,2),(2,3)],markersize=[10,20,30])))
+
+row("negative semilogy", lambda: saved(plot_semilogy(-x,(x,1,2),**K)))
+row("negative loglog", lambda: saved(plot_loglog(-x,(x,1,2),**K)))
+row("negative list", lambda: saved(list_plot_semilogy([-2,-1])))
+row("narrow log", lambda: saved(list_plot_loglog([(5,5),(6,6),(7,7)],base=2)))
+row("paired bases", lambda: scales(list_plot_loglog([(5,5),(6,6),(7,7)],base=[2,3])))
+row("tuple scale", lambda: ellipse((3,4),2,1,scale=("semilogy",2)).aspect_ratio())
+row("invalid ticks", lambda: saved(list_plot_semilogy([1,2,4,8],base=1,ticks=[None,[1,2,4,8]])))
+row("empty log", lambda: list_plot_loglog([])._extra_kwds.get("scale"))
+row("plot scale", lambda: plot_semilogx(x,(x,1,4),base=2,scale="linear"))
+row("list scale", lambda: list_plot_semilogy([1,2],scale="linear"))
+row("implicit cmap", lambda: implicit_plot(x-y,X,Y,cmap=["red"],plot_points=9)[0].options()["cmap"])
+row("hue", lambda: [g[0].options()["rgbcolor"] for g in
+    [ellipse((0,0),2,1,fill=True,hue=0),arc((0,0),2,1,hue=0),bar_chart([1,2],hue=0),plot_step_function(steps,hue=0)]])
+
+def style(g):
+    o = g[0].options()
+    return o["thickness"], o["rgbcolor"]
+
+row("arc style", lambda: style(arc((0,0),2,1,thickness=2,color="green")))
+row("step style", lambda: style(plot_step_function(steps,thickness=2,color="red")))
+row("bad scale tuple", lambda: saved(ellipse((3,4),2,1,scale=("semilogy",))))
+row("level endpoints", lambda: saved(implicit_plot(x,X,Y,contours=3,plot_points=9)))
+row("one group", lambda: saved(histogram([[1,2,3]],bins=2,weights=[1,-2,-3])))

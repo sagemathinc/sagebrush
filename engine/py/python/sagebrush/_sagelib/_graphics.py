@@ -828,7 +828,7 @@ class Line(Primitive):
         if parts:
             dash = o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)
             out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="%s"%s%s/>' % (
-                "".join(parts), _esc(color), _fmt(o.get("thickness", 1.5)), o.get("cap", "round"),
+                "".join(parts), _esc(color), _fmt(o.get("stroke_width", o.get("thickness", 1.5))), o.get("cap", "round"),
                 ' stroke-dasharray="%s"' % dash if dash else "",
                 ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
@@ -2325,7 +2325,7 @@ def _mpl_set_lim(lo, hi):
 _MPL_STEPS = (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20)
 
 
-def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
+def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False, contour=False):
     """The ticks matplotlib's AutoLocator puts on an axis from vmin to vmax
     with room for `nbins` intervals (MaxNLocator.tick_values with at least
     two ticks in range; ported from matplotlib.ticker, NOTICE.md), including
@@ -2340,7 +2340,9 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
     offset = 0 if abs(meanv) / dv < 100 else math.copysign(10 ** (math.log10(abs(meanv)) // 1), meanv)
     scale = 10 ** (math.log10(dv / nbins) // 1)
     _vmin, _vmax = vmin - offset, vmax - offset
-    steps = [s * scale for s in _MPL_STEPS]
+    # Contours use MaxNLocator's full set of steps.
+    steps = (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if contour else _MPL_STEPS
+    steps = [s * scale for s in steps]
     raw = (_vmax - _vmin) / nbins
     if three_d:
         raw = raw * 23 / 24
@@ -2358,7 +2360,7 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
         d, m = divmod(_vmax - best_vmin, step)
         high = d if abs(m / step) < tol(step) else d + 1
         ticks = [k * step + best_vmin for k in _frange(low, high + 1)]
-        if sum(1 for t in ticks if _vmin <= t <= _vmax) >= 2:
+        if contour or sum(1 for t in ticks if _vmin <= t <= _vmax) >= 2:
             break
     return [t + offset for t in ticks]
 
@@ -2533,7 +2535,7 @@ def _mpl_log_format(locs, vmin, vmax):
 
 
 def _mathdefault_svg(s):
-    """SVG of a tick label _mpl_log_format writes: c x 10 with the power raised, as _pow10_label draws 10^k"""
+    """SVG of a tick label _mpl_log_format writes: c x 10 with the power raised, as _power_label draws 10^k"""
     import re
     m = re.match(r"\$\\mathdefault\{(-?)(?:([^\\{}]*)\\times)?10\^\{(-?\d+)\}\}\$$", s)
     if not m:
@@ -2544,15 +2546,27 @@ def _mathdefault_svg(s):
         ("\u2212%d" % -k) if k < 0 else k)
 
 
+def _sage_log_range(lo, hi, base):
+    base = float(base)
+    if lo is None or lo <= 0:
+        return 1.0, base
+    a = math.log(lo) / math.log(base)
+    b = math.log(hi) / math.log(base)
+    if math.ceil(a - 1e-9) > math.floor(b + 1e-9):
+        try:
+            return base ** math.floor(a) or lo, base ** math.ceil(b)
+        except OverflowError:
+            pass
+    return lo, hi
+
+
 def _log_ticks(lo, hi):
     a, b = math.floor(math.log10(lo) + 1e-9), math.ceil(math.log10(hi) - 1e-9)
     return [10.0 ** k for k in range(a, b + 1) if lo * (1 - 1e-9) <= 10.0 ** k <= hi * (1 + 1e-9)]
 
 
-def _pow10_label(v):
-    # (as matplotlib: 10 with the exponent raised)
-    k = int(round(math.log10(v)))
-    return '10<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (("\u2212%d" % -k) if k < 0 else k)
+def _power_label(base, k):
+    return _num(base) + '<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (("\u2212%d" % -k) if k < 0 else k)
 
 
 class Panel:
@@ -2659,6 +2673,12 @@ class Panel:
             if not mlog:
                 if xs and ys:
                     xlo, xhi, ylo, yhi = min(xs), max(xs), min(ys), max(ys)
+                # Sage leaves out-of-domain data invisible and gives a
+                # narrow log axis room for its enclosing powers.
+                if xlog and "xbase" in o:
+                    xlo, xhi = _sage_log_range(xlo, xhi, o["xbase"])
+                if ylog and "ybase" in o:
+                    ylo, yhi = _sage_log_range(ylo, yhi, o["ybase"])
             else:
                 if xlog:
                     xlo, xhi = (min(xs), max(xs)) if xs else (None, None)
@@ -2839,16 +2859,17 @@ class Panel:
                 b = math.floor(math.log(hi) / math.log(base) + 1e-9)
                 # Select powers at the requested tick density, even for bases near 1.
                 stride = max(1, math.ceil((b - a) / target))
-                pos = [base ** k for k in range(a, b + 1, stride)]
+                powers = range(a, b + 1, stride)
+                pos = [base ** k for k in powers]
                 self._majors[axis] = pos
-                return [(v, _num(v)) for v in pos]
+                return [(v, _power_label(base, k)) for v, k in zip(pos, powers)]
             t = _log_ticks(lo, hi)
             if len(t) >= 2:
                 # (every major tick: the decades just outside the view too, as matplotlib's LogLocator gives them)
                 self._majors[axis] = [t[0] / 10.0] + t + [t[-1] * 10.0]
                 if strfmt is not None:
                     return list(zip(t, (rich(s) for s in _strfmt_labels(strfmt, t))))
-                return [(v, _pow10_label(v)) for v in t]
+                return [(v, _power_label(10, int(round(math.log10(v))))) for v in t]
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
@@ -3864,7 +3885,7 @@ class Panel:
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("thickness", 1.5)),
+                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("stroke_width", p.options.get("thickness", 1.5))),
                     (' stroke-dasharray="%s"' % dash + (' stroke-dashoffset="%s"' % _fmt(p.options["dash_offset"])
                                                         if p.options.get("dash_offset") else "")) if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
