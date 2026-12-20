@@ -547,20 +547,27 @@ def _incomparable_keys(inc, t):
 
 
 def _labels(v):
-    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3)."""
+    """Before choosing a common type, match and %in% use factor labels and Date text on either side."""
     from .factors import is_factor, labels_of
-    return RVector("character", labels_of(v)) if is_factor(v) else v
+    if is_factor(v):
+        return RVector("character", labels_of(v))
+    if has_class(v, "Date"):
+        from .dates import text_of
+        return RVector("character", text_of(v))
+    return v
 
 
-def _label_extra(*vs):
-    """The reservation for factor operands' labels (each a character vector as long as the factor)."""
+def _label_reserve(*vs):
+    """Keep both character vectors reserved through matching, including numeric text for out-of-range dates."""
     from .factors import is_factor
-    return [(len(v.data), "character") for v in vs if is_factor(v)]
+    labels = [v for v in vs if is_factor(v) or has_class(v, "Date")]
+    return mem.reserve(0, "character", *[(len(v.data), "character") for v in labels],
+                       extra_bytes=sum(mem.text_extra(v) for v in labels))
 
 
 def match(sess, call, args):
     x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
-    with mem.reserve(0, "character", *_label_extra(x, table)):
+    with _label_reserve(x, table):
         return _match(sess, call, args, _labels(x), _labels(table))
 
 
@@ -595,7 +602,7 @@ def _match(sess, call, args, x, table):
 
 def in_(sess, call, args):
     x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
-    with mem.reserve(0, "character", *_label_extra(x, table)):
+    with _label_reserve(x, table):
         return _in(_labels(x), _labels(table))
 
 
