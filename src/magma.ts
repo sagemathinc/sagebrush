@@ -63,7 +63,7 @@ const RESERVED_NAMES = new Set(("adj assert2 assert3 catch default exists forall
   "random read readi requirege requirerange restore save try vprintf vtime").split(" "));
 
 // longest first
-const OPS = [":->", "@@", "+:=", "-:=", "*:=", "/:=", "^:=", ":=", "::", "..", "->", "{@", "@}", "{*", "*}", "[*", "*]", "$$", "<", ">", "(", ")", "[", "]", "{", "}",
+const OPS = [":->", "@@", "+:=", "-:=", "*:=", "/:=", "^:=", ":=", "::", "..", "->", "{@", "@}", "{*", "*}", "[*", "*]", "$$", "$", "<", ">", "(", ")", "[", "]", "{", "}",
   ",", ";", ":", "|", "#", "&", "~", "+", "-", "*", "/", "^", ".", "!", "`", "@", "=", "\\"];
 
 // A real literal's text as Python reads it: 1. as 1.0, 1.e5 as 1.0e5
@@ -2210,6 +2210,11 @@ class Parser {
     if (this.at("assigned")) return this.assignedExpr(this.next());
     if (this.eat("true")) return "True";
     if (this.eat("false")) return "False";
+    // $.i uses the constructor's base, with the same postfix as G.i.
+    if (this.at("$") && this.at(".", 1)) {
+      this.next();
+      return `_m._ctor_base((${t.line}, ${t.col}))`;
+    }
     if (this.eat("$$")) {
       // (in a func< >, the func< > itself)
       const sf = this.shortSelf[this.shortSelf.length - 1];
@@ -2243,10 +2248,14 @@ class Parser {
     if (this.at("{*")) return this.collection("{*", "*}", "_m._mset");
     if (this.at("[*")) return this.listLiteral();
     if (this.eat("<")) {
-      const parts: string[] = [];
-      if (!this.at(">")) {
-        do parts.push(this.tupleElem()); while (this.eat(","));
+      if (this.eat(">")) return "_m.MTuple([])";
+      const h0 = this.uses.length;
+      const parts = [this.tupleElem()];
+      if (this.eat(":")) {
+        const { loops, cond } = this.comprehension(h0, ">", true);
+        return `_m.MTuple(_m._collect((${parts[0]} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
       }
+      while (this.eat(",")) parts.push(this.tupleElem());
       this.expect(">");
       return `_m.MTuple([${parts.join(", ")}])`;
     }
@@ -2330,6 +2339,17 @@ class Parser {
     this.fail(t.t === "eof" ? "unexpected end of input" : `unexpected '${t.v}'`);
   }
 
+  /** Constructor parameters, including a bare flag (: Optimize). */
+  private ctorParams(): string {
+    if (!this.eat(":")) return "";
+    const params: string[] = [];
+    do {
+      const name = this.ident();
+      params.push(`(${JSON.stringify(name)}, ${this.eat(":=") ? this.expr() : "True"})`);
+    } while (this.eat(","));
+    return `, [${params.join(", ")}]`;
+  }
+
   /**
    * name< ... >: a constructor (Magma has no `<` operator, so an identifier
    * followed by `<` always starts one).  Records are implemented; the
@@ -2389,16 +2409,9 @@ class Parser {
             args.push(this.expr());
           } while (this.eat(","));
         }
-        // (its parameters, ext< F | f : Check := false >: their names, refused in words by _ext)
-        const params: string[] = [];
-        if (this.eat(":")) {
-          do {
-            params.push(JSON.stringify(this.ident()));
-            if (this.eat(":=")) this.expr();
-          } while (this.eat(","));
-        }
+        const params = this.ctorParams();
         this.expect(">");
-        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params.length ? `, [${params.join(", ")}]` : ""})`;
+        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`;
       }
       this.i = start; this.witnessDepths.length = startW;
     }
@@ -2410,11 +2423,12 @@ class Parser {
       if (this.eat("|")) {
         const gens: string[] = [];
         const w0 = this.witnessDepths.length, depth = this.capturing;
-        if (!this.at(">")) {
+        if (!this.at(">") && !this.at(":")) {
           do {
             gens.push(this.expr());
           } while (this.eat(","));
         }
+        const params = t.v === "sub" ? this.ctorParams() : "";
         this.expect(">");
         // (it returns the group and a map: in an expression, the group, as a
         // call's first value)
@@ -2424,8 +2438,8 @@ class Parser {
         const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
         const kind = JSON.stringify(t.v), at = `(${lt.line}, ${lt.col})`;
         const call = binds
-          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at})`
-          : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at})`;
+          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at}${params})`
+          : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at}${params})`;
         const e = `_m._first(${call})`;
         this.calls.set(e, call);
         return e;

@@ -8636,15 +8636,18 @@ _ZQ_RINGS = {}
 def PolynomialRing(R, n=1, order=None):
     """The polynomial ring over R; its variable prints as $.1 until named.
     Over the integers and the rationals it is the session's one ring
-    (_ZQ_RINGS); over a finite field, the field's."""
+    (_ZQ_RINGS); over a finite or number field, the field's."""
     # (one variable only: PolynomialRing(Q, 3) is not a univariate ring)
     if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not _is_ring(R) or
                               isinstance(n, bool) or not isinstance(n, int)):
         # (an order that isn't a string, a base that isn't a ring, or a rank that isn't an integer: Magma's;
-        # another ring, Integers(8), a number field, is refused in words below)
+        # another ring, Integers(8), is refused in words below)
         raise _bad_types("PolynomialRing", (R, n, order), _located("PolynomialRing"))
     if n != 1 or isinstance(n, bool) or order is not None:
         raise MagmaError("PolynomialRing in more than one variable (or with weights) is not supported yet", "'PolynomialRing'")
+    if isinstance(R, _MNumberField):
+        import _magma_coeffpoly
+        return _magma_coeffpoly.coefficient_parent(R)
     if isinstance(R, _MFinField):
         out = _ffpoly_ring(R)
         key = _fun_base_key(R)
@@ -8653,7 +8656,7 @@ def PolynomialRing(R, n=1, order=None):
         return out
     base = _sp.ZZ if R is _ZZ else _sp.QQ if R is _QQ else None
     if base is None:
-        raise MagmaError("PolynomialRing over a %s (not the integers, the rationals or a finite field) is not supported yet" % _type_of(R), "'PolynomialRing'")
+        raise MagmaError("PolynomialRing over a %s is not supported yet" % _type_of(R), "'PolynomialRing'")
     out = _zq_ring(base)
     _fun_remember_poly(_fun_base_key(R), out)
     return out
@@ -11268,11 +11271,14 @@ def _ext(F, args, pos, params=()):
     """ext<F | k>: GF(p^(m k)) (its Conway field, as Magma's), and the
     embedding of F; the construction bounded as GF's (its bit size, then the
     shared Conway budget).  ext<F | > is the polynomial ring over F, as
-    Magma's (PolynomialRing(F) itself).  ext<F | f> by a polynomial, and
-    any parameter (: Check := false), are refused."""
+    Magma's (PolynomialRing(F) itself). Optimize is a hint for a finite
+    field extension by degree. Polynomial extensions are refused."""
     where = "ext< ... >"
-    if params:
-        raise MagmaError("ext< ... > with the parameter %s is not supported yet" % params[0], where, True, pos)
+    for name, value in params:
+        if name != "Optimize" or not isinstance(F, _MFinField) or len(args) != 1 or not _int(args[0]):
+            raise MagmaError("ext< ... > with the parameter %s is not supported yet" % name, where, True, pos)
+        if not isinstance(value, bool):
+            raise MagmaError("Bad type for parameter 'Optimize'", None, True, pos)
     if not args:
         return PolynomialRing(F)
     if len(args) != 1:
@@ -14185,7 +14191,7 @@ def _vector_seq(Q):
 
 def _vector_space(name, args, field):
     """VectorSpace(K, n), KSpace(K, n) (field) and RSpace(R, n): the full
-    space of degree n over the rationals (or, RSpace, the integers), as
+    space of degree n over a finite field, the rationals or (RSpace) the integers, as
     Magma's; the degree at most _COLLECT_MAX, since V.i makes n entries."""
     if name != "RSpace" and ((len(args) == 1 and isinstance(args[0], MModSym)) or (len(args) == 2 and all(isinstance(a, _MFinField) for a in args))):
         # (a space of modular symbols' own vector space; a field as a vector space over a subfield: not modelled)
@@ -14196,12 +14202,14 @@ def _vector_space(name, args, field):
     R, n = args
     if field and R is _ZZ:
         raise _arg_error(name, "Argument 1 is not a field")
-    if R is not _ZZ and R is not _QQ:
-        raise MagmaError("%s over a ring other than the integers or the rationals is not supported yet" % name, "'%s'" % name)
+    if R is not _ZZ and R is not _QQ and not isinstance(R, _MFinField):
+        raise MagmaError("%s over a %s is not supported yet" % (name, _type_of(R)), "'%s'" % name)
     if n < 0:
         raise _arg_error(name, "Argument 2 (%d) should be >= 1" % n)
     if n > _COLLECT_MAX:
         raise MagmaError("a vector space of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % name)
+    if isinstance(R, _MFinField):
+        return _MFFVecSpace(R, n)
     return _MVectorSpace(_sa.QQ if R is _QQ else _sa.ZZ, n)
 
 
@@ -14749,8 +14757,9 @@ class _MSubspace:
 
     _magma_block = True  # (printed on a line of its own after other values, as Magma's)
 
-    def __init__(self, ambient, rows):
+    def __init__(self, ambient, rows, gens=None):
         self.A, self.rows = ambient, [list(r) for r in rows]
+        self.gens = gens  # sub<V | ...> keeps its nonzero generators in input order
         self.n, self.d = ambient.n, len(self.rows)
         self.ff = isinstance(ambient, _MFFVecSpace)
         self.base = ambient.F if self.ff else ambient.base
@@ -14758,13 +14767,22 @@ class _MSubspace:
     def _cat(self):
         return "ModTupRng" if not self.ff and self.base is _sa.ZZ else "ModTupFld"
 
-    def __repr__(self):
+    def _heading(self):
+        if self.gens is not None and self._full():
+            return repr(self.A)
         if self.ff:
             ring = _gf_name(self.base)
         else:
             ring = "Integer Ring" if self.base is _sa.ZZ else "Rational Field"
         kind = "RSpace" if self._cat() == "ModTupRng" else "Vector space"
-        head = "%s of degree %d, dimension %d over %s" % (kind, self.n, self.d, ring)
+        return "%s of degree %d, dimension %d over %s" % (kind, self.n, self.d, ring)
+
+    def __repr__(self):
+        head = self._heading()
+        if self.gens is not None:
+            head += "\nGenerators:\n" + "\n".join(repr(v) for v in self.gens)
+            if self._full():
+                return head
         if not self.d:
             return head
         flat = [x for r in self.rows for x in r]
@@ -14810,9 +14828,10 @@ class _MSubspace:
     def _magma_gen(self, i):
         if isinstance(i, bool) or not isinstance(i, int):
             raise _bad_types(".", (self, i))
-        if not 1 <= i <= self.d:
-            raise MagmaError("Argument 2 (%d) should be in the range [1 .. %d]" % (i, self.d), "'.'", True)
-        return self._vec(self.rows[i - 1])
+        n = self.d if self.gens is None else len(self.gens)
+        if not 1 <= i <= n:
+            raise MagmaError("Argument 2 (%d) should be in the range [1 .. %d]" % (i, n), "'.'", True)
+        return self._vec(self.rows[i - 1] if self.gens is None else self.gens[i - 1].v)
 
     def _basis(self):
         return [self._vec(r) for r in self.rows]
@@ -14852,15 +14871,34 @@ class _MSubspace:
         return self._vec(v.v if self.ff else list(v))
 
 
+def _vector_subspace(V, gens, pos):
+    """sub<V | ...> over a finite field, with the inclusion into V."""
+    if len(gens) == 1 and isinstance(gens[0], MSeq):
+        gens = gens[0]
+    _vspace_admit(V, len(gens), "sub< ... >")
+    if any(not isinstance(g, _MFFVec) or g.F is not V.F or len(g.v) != V.n for g in gens):
+        raise MagmaError("sub< ... > with these generators is not supported yet", "sub< ... >", True, pos)
+    gens = [g for g in gens if any(x != 0 for x in g.v)]
+    rows = []
+    if gens:
+        M = _ffm_new(V.F, [g.v for g in gens])
+        _ffm_elim(M, "sub< ... >")
+        rows = [r for r in M.M.echelon_form()._rows if any(x != 0 for x in r)]
+    S = _MSubspace(V, rows, gens)
+    return _multi([S, _MInclusion(S, V)])
+
+
 class _MInclusion(MMap):
-    """Kernel's second value: the inclusion of the subspace into its full
+    """Kernel's or sub's second value: the inclusion of the subspace into its full
     space, printed as Magma prints it (no rule)."""
 
     def __init__(self, S, V):
         MMap.__init__(self, S, V)
 
     def __repr__(self):
-        return "Mapping from: %s to %s" % (_struct_name(self.dom), _struct_name(self.cod))
+        dom = self.dom
+        name = dom._heading() if isinstance(dom, _MSubspace) and _global_name(dom) is None else _struct_name(dom)
+        return "Mapping from: %s to %s" % (name, _struct_name(self.cod))
 
     def __call__(self, x):
         # (a vector is in its domain or not, Magma's "Could not coerce into
@@ -15707,7 +15745,18 @@ class _MSymGroup:
 
     def __repr__(self):
         name = _global_name(self)
-        return "Symmetric group %sacting on a set of cardinality %d\n%s" % (name + " " if name else "", self.n, _order_text(_math.factorial(self.n)))
+        text = "Symmetric group %sacting on a set of cardinality %d\n%s" % (name + " " if name else "", self.n, _order_text(_math.factorial(self.n)))
+        if self._shown:
+            text += "\n" + "\n".join(_groups().generator_lines(self, _groups().gens_of(self)))
+        return text
+
+    _shown = False
+
+    def _magma_gen(self, i):
+        g = _groups().generator(self, _groups().gens_of(self), i)
+        if i:
+            self._shown = True  # Magma prints the generators once asked for
+        return g
 
     def __eq__(self, other):
         # (DihedralGroup(3) is Sym(3): one element of a set, as Magma's)
@@ -16056,7 +16105,15 @@ def _groups():
     return _magma_groups
 
 
-def _group_ctor(kind, first, gens, pos):
+def _ctor_base(pos):
+    """The enclosing constructor's base for $.i, even inside G!x."""
+    for base, degree in reversed(_CYCLE_CTX):
+        if degree is None:
+            return base
+    raise MagmaError("Bad dollar structure", None, True, pos)
+
+
+def _group_ctor(kind, first, gens, pos, params=()):
     """PermutationGroup< n | gens > and sub< G | gens > (lib/_magma_groups.py):
     gens (a function of no arguments) evaluated in a permutation group's
     context, so that a cycle written there is made (_cycle), as Magma's."""
@@ -16065,7 +16122,7 @@ def _group_ctor(kind, first, gens, pos):
         gens = gens()
     finally:
         _CYCLE_CTX.pop()
-    return _group_built(kind, first, gens, pos)
+    return _group_built(kind, first, gens, pos, params)
 
 
 def _ctx_group(first, pos=None):
@@ -16094,15 +16151,26 @@ def _ctx_push(first, pos=None):
     return first
 
 
-def _group_ctor_after(kind, first, gens, pos):
+def _group_ctor_after(kind, first, gens, pos, params=()):
     """_group_ctor for generators evaluated in place (_ctx_push)."""
     _CYCLE_CTX.pop()
-    return _group_built(kind, first, gens, pos)
+    return _group_built(kind, first, gens, pos, params)
 
 
-def _group_built(kind, first, gens, pos):
+def _group_built(kind, first, gens, pos, params):
     if kind == "PermutationGroup":
         return _groups().construct(first, gens, pos)
+    if params:
+        if isinstance(first, _MFFVecSpace):
+            raise MagmaError("No parameters are possible", None, True, pos)
+        name = params[0][0]
+        # Optimize is a field option. Other parameters (e.g. Order)
+        # can change the reported group order and cannot be ignored.
+        if name == "Optimize" and _is_perm_group(first):
+            raise MagmaError("Parameter 'Optimize' is not defined for this function", None, True, pos)
+        raise MagmaError("sub< ... > with the parameter %s is not supported yet" % name, "sub< ... >", True, pos)
+    if isinstance(first, _MFFVecSpace):
+        return _vector_subspace(first, gens, pos)
     return _groups().sub(first, gens, pos)
 
 
