@@ -3,7 +3,7 @@
 //   bun host/test/test-verbs.mjs
 // ci: checks.1 order=53 runner=bun
 import { ERR } from "../src/protocol.ts";
-import { int, obj, str, VerbError, VerbTable } from "../src/verbs.ts";
+import { CLIENT_KINDS, int, obj, str, VerbError, VerbTable } from "../src/verbs.ts";
 import { check } from "./kit.mjs";
 
 const { ok, done } = check("verbs");
@@ -29,7 +29,9 @@ const bp = await r("chat.echo", { text: "x".repeat(11) });
 ok(bp.error?.code === ERR.BAD_PARAMS && /text must be a string of at most 10/.test(bp.error.message), "params that fail the check: BAD_PARAMS with the reason", bp);
 ok((await r("chat.echo", [])).error?.code === ERR.BAD_PARAMS, "params that aren't an object: BAD_PARAMS");
 ok((await r("chat.echo", { text: "a", n: 6 })).error?.code === ERR.BAD_PARAMS, "an integer out of range: BAD_PARAMS");
-ok((await r("chat.echo", { text: "a" }, ctx("host"))).error?.code === ERR.NOT_ALLOWED, "a verb for browsers only, called by a peer host: NOT_ALLOWED");
+ok((await r("chat.echo", { text: "a" }, ctx("host"))).error?.code === ERR.NOT_ALLOWED, "a verb for the person's clients (the default), called by a peer host: NOT_ALLOWED");
+ok((await r("chat.echo", { text: "a" }, ctx("cli"))).result === "a" && (await r("chat.echo", { text: "a" }, ctx("app"))).result === "a", "the default admits every client kind (browser, cli, app), never only a browser");
+ok(JSON.stringify(CLIENT_KINDS) === '["browser","cli","app"]', "the client kinds");
 const boom = await r("fs.boom", {}, ctx("host"));
 ok(boom.error?.code === ERR.INTERNAL && boom.error.message === "fs.boom failed: disk on fire" && logged.some((l) => /disk on fire/.test(l)), "a handler's own error: INTERNAL, one line to the caller, the whole of it in the log", boom);
 const den = await r("fs.denied", {});

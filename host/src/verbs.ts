@@ -9,14 +9,31 @@
 //     log).
 import { ERR, familyOf } from "./protocol.ts";
 
+/** The kinds of the person's own clients (the protocol never assumes a browser: native clients, a terminal client and
+ *  an app, speak it too), and a peer host's. A client says its kind at hello; the host keeps the kind it paired with. */
+export const CLIENT_KINDS = ["browser", "cli", "app"] as const;
+export type ClientKind = (typeof CLIENT_KINDS)[number];
+export type PeerKind = ClientKind | "host";
+
+/** The connection a call came on (transport.ts): its channel's device key, and the way in. Only hello pairs it. */
+export type ConnInfo = {
+  /** the device's Noise static key, base64url: who the caller is, whichever way it came */
+  key: string;
+  via: "relay" | "loopback";
+  readonly paired: boolean;
+  /** hello only: the connection is now this device's, at this protocol version */
+  pair(kind: ClientKind, protocol: number): void;
+};
+
 /** Who is calling and over what: filled in by the transport (P1); verbs read it, never trust params for it. */
 export type CallContext = {
-  /** the paired peer: a browser of the person's, or a peer host */
-  peer: { kind: "browser" | "host"; id: string };
-  /** the version negotiated at hello */
+  /** the paired peer: one of the person's clients (its id is its device key), or a peer host */
+  peer: { kind: PeerKind; id: string };
+  /** the version negotiated at hello (0 during hello itself) */
   protocol: number;
   /** the call's own abort signal (the connection closed, or a stop) */
   signal: AbortSignal;
+  conn?: ConnInfo;
 };
 
 export type Verb<P, R> = {
@@ -24,8 +41,8 @@ export type Verb<P, R> = {
   /** checks and narrows params; throw a VerbError (or any Error) with a plain reason to refuse them */
   params: (raw: unknown) => P;
   handler: (params: P, ctx: CallContext) => R | Promise<R>;
-  /** which peers may call it (default: browsers only) */
-  peers?: ReadonlyArray<"browser" | "host">;
+  /** which peers may call it (default: the person's own clients, CLIENT_KINDS; never a peer host unless named) */
+  peers?: ReadonlyArray<PeerKind>;
 };
 
 export class VerbError extends Error {
@@ -51,7 +68,7 @@ export class VerbTable {
   async call(name: string, raw: unknown, ctx: CallContext): Promise<Reply> {
     const v = typeof name === "string" ? this.verbs.get(name) : undefined;
     if (!v) return { error: { code: ERR.UNKNOWN_METHOD, message: typeof name === "string" ? `no method ${JSON.stringify(name.slice(0, 80))}` : "the method name must be text" } };
-    if (!(v.peers ?? ["browser"]).includes(ctx.peer.kind)) return { error: { code: ERR.NOT_ALLOWED, message: `${name} isn't for a ${ctx.peer.kind}` } };
+    if (!(v.peers ?? CLIENT_KINDS).includes(ctx.peer.kind)) return { error: { code: ERR.NOT_ALLOWED, message: `${name} isn't for a ${ctx.peer.kind}` } };
     let params: unknown;
     try { params = v.params(raw); } catch (e) { return { error: { code: e instanceof VerbError ? e.code : ERR.BAD_PARAMS, message: short(e) } }; }
     try { return { result: await v.handler(params, ctx) }; }
