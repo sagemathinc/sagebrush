@@ -134,3 +134,50 @@ show("zero roots", lambda: [m for z,m in C(u^2*(u-1)^2).roots()])
 show("distinct doubles", lambda: len(C((u-1)^2).roots(multiplicities=False)))
 show("lift residues", lambda: ((GF(7)['v'].gen()+4)*R).gens())
 show("radical generators", lambda: R.ideal(u-v^2,v^3-1).radical().gens())
+
+# Equal leading monomials on either side of a larger divisor.
+show("sequence gap", lambda: (u+v).reduce(R.ideal(u+v,u^2+v,2*u+v).gens()))
+a,b = ZZ['a,b'].gens()
+show("integer gap", lambda: (a+b).reduce([a+b,a^2+b,a-b+1]))
+show("centered", lambda: [(k*a).reduce([a^2,2*a+1]) for k in (-5,-1,1,3,6)])
+show("coefficient priority", lambda: [(k*a).reduce([5*a+1,7*a+b]) for k in (3,6,9,35)])
+show("fraction weights", lambda: (u^2*v).reduce([u*v+u+v+2,2*u+v+1]))
+for K in (QQ, ZZ, GF(7), GF(9,'c'), AA, QQbar):
+    A = PolynomialRing(K,'a,b')
+    a,b = A.gens()
+    show("extension order", lambda: (a^2).reduce([a+1,a^2]))
+    for L in ([a+b,a^2+b,a+1], [a^2+1,a+2,a+b], [b+1,a+b,a+2], [a+1,a+2,a+3,a+4],
+              [a+1,a+b+1,a+3,a^2], [a+b+1,a*b+2,a+1], [2*a+1,3*a+b,2*a+2],
+              [a^2+b,a*b+1,a-b,a+2], [a+b,0*a,a+1]):
+        show("divisors", lambda: (a.reduce(L),(a^2+b).reduce(A.ideal(L).gens()),(b^3+a).reduce(L)))
+
+# Changing arity can change the lift, even for a constant.
+P = GF(5)['u,v,w']
+h,k,w = P.gens()
+show("contract", lambda: (((h-1)*R).gens(), ((h-1)*R).gen(0)(1,0)))
+show("contract signs", lambda: R(3*h^2-2*k-1))
+show("lost variable", lambda: ((h-w)*R).gens())
+show("coefficient lift", lambda: R(GF(5)['v,u'].gen()-1))
+show("constant lift", lambda: ((GF(5)['w'](4)*R).gens(), (P(4)*R).gens()))
+show("unmapped lift", lambda: (GF(5)['w'].gen()*R).gens())
+E = GF(9,'c')
+show("subfield lift", lambda: R(E['u,v,w'].gen()-1))
+show("extension lift", lambda: R(E.gen()*E['u,v,w'].gen()))
+show("foreign list", lambda: R.ideal(u).saturation([T.gen()]))
+show("constant parent", lambda: R(1).subs(u=CDF(2),v=T.gen()).parent())
+show("middle generator", lambda: R.ideal(v-u^2,v^4-v).radical().gens())
+def imaginary_point():
+    A = CDF['r,s']
+    r,s = A.gens()
+    j = CDF(0,1)
+    with contextlib.redirect_stdout(io.StringIO()):
+        pts = A.ideal(r-j,s).variety()
+    return len(pts), pts[0][r] == j, pts[0][s] == 0
+show("imaginary point", imaginary_point)
+
+show("named extension", lambda: QQ['u,c'](E.gen()*E['u,v,w'].gen()-1))
+for p in (536870909,536870923):
+    h = GF(p)['u,v,w'].gen()
+    show("prime representation", lambda: (R(h-1),(h^2).reduce([h+1,h^2])))
+a,b = QQbar['a,b'].gens()
+show("signed algebraic", lambda: a.reduce([a+3*b,a+2]))
