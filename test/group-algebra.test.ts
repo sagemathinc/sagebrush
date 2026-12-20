@@ -297,13 +297,14 @@ for f in [lambda: u/QQ(1/5), lambda: u/QQ(5), lambda: u*QQ(2)]:
 test("live parent identity and collection across commands (Sage 10.10)", () => {
   // JS keeps weak targets alive for the current job. Collect in the next
   // command. Sage retains some named groups and caches its algebras more
-  // strongly. Here both caches should release otherwise unreachable values.
+  // strongly. Sage 10.10 prints (True, True, True) then False. Here
+  // both caches should release otherwise unreachable values.
   const code = `
 import gc, weakref
 G=SymmetricGroup(3)
 A=G.algebra(QQ)
 refs=[weakref.ref(SymmetricGroup(i)) for i in range(3,43)]
-parents=[weakref.ref(CyclicPermutationGroup(i).algebra(QQ)) for i in range(4,9)]
+parents=[weakref.ref(CyclicPermutationGroup(i).algebra(QQ)) for i in range(3,43)]
 `;
   const input = "_ = gc.collect(); print((G is SymmetricGroup(3), A is G.algebra(QQ), any(r() is None for r in refs))); print(any(r() is None for r in parents))\n";
   const out = execFileSync(process.execPath, ["--expose-gc", __dirname + "/../src/cli.js", "--sage", "-q", "-i", "-c", code], { input, encoding: "utf8" });
@@ -410,5 +411,20 @@ print(list((2+SymmetricGroup(4).algebra(QQ).gen()).inverse().support()))
     "[(2,4), (3,4), (4,5), (3,5), (2,5), (1,5), (1,4), (1,3), (1,2), (2,3)]",
     "[[()], [(1,2)(3,4), (1,3)(2,4), (1,4)(2,3)], [(1,2,3), (1,4,2), (1,3,4), (2,4,3)], [(1,2,4), (1,4,3), (2,3,4), (1,3,2)]]",
     "[(), (1,3)(2,4), (1,4,3,2), (1,2,3,4)]",
+  ]);
+});
+
+test("zero conversion across coefficient rings (Sage 10.10)", () => {
+  const out = sage(`
+G=SymmetricGroup(3)
+for R in [ZZ,QQ,GF(3),RR,CC]:
+    print([G.algebra(R)(r(0)) for r in [ZZ,QQ,RR,CC,GF(2),GF(3),GF(5)]])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[0, 0, 0, (), 0, 0, 0]",
+    "[0, 0, 0, (), (), (), ()]",
+    "[0, (), (), (), (), 0, ()]",
+    "[0, 0, 0, 0, 1.00000000000000*(), 1.00000000000000*(), 1.00000000000000*()]",
+    "[0, 0, 0, 0, 1.00000000000000*(), 1.00000000000000*(), 1.00000000000000*()]",
   ]);
 });

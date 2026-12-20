@@ -368,12 +368,14 @@ class _Algebra:
         try:
             return self.term(self.one_basis(), self._scalar(x))
         except TypeError:
-            # Zero may convert explicitly to ZZ even without a
-            # canonical coercion. Otherwise a foreign zero denotes
-            # the empty permutation (e.g. QQ(0) over a prime field).
+            # Some foreign zeros convert explicitly even without a
+            # canonical coercion. Otherwise zero denotes the empty
+            # permutation (e.g. QQ(0) over a prime field).
             from _sage_ff import IntegerMod
             if not x and isinstance(x, (float, Fraction, complex, IntegerMod)):
-                if self._R is ZZ and not isinstance(x, complex):
+                if ((self._R is ZZ and not isinstance(x, complex))
+                        or (self._R is QQ and isinstance(x, float))
+                        or (self._R is RR and isinstance(x, complex))):
                     return self.zero()
                 return self.one()
             raise
