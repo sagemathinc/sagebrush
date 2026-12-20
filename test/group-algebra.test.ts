@@ -306,3 +306,36 @@ parents=[weakref.ref(CyclicPermutationGroup(i).algebra(QQ)) for i in range(4,9)]
   const out = execFileSync(process.execPath, ["--expose-gc", __dirname + "/../src/cli.js", "--sage", "-q", "-i", "-c", code], { input, encoding: "utf8" });
   assert.match(out, /\(True, True, True\)\nTrue/);
 });
+
+test("coefficient construction, maps, division and exponent range (Sage 10.10)", () => {
+  const out = sage(`
+G=SymmetricGroup(3); g=G('(1,2)')
+D=G.algebra(ZZ); F=G.algebra(GF(3)); B=G.algebra(RR)
+print((D(GF(3)(0)), F(QQ(0)), F(RR(0)), F(GF(3)(0)), D(QQ(0))))
+print((F.term(g,3), F.sum_of_terms([(g,3)]), F._from_dict({g:3})))
+print((F.term(g,3).coefficient(g).parent(), F.sum_of_terms([(g,2),(g,1)]), B.term(g,2), B.term(g)))
+print((F(g).map_coefficients(lambda c:QQ(1/2)), F(g).map_coefficients(lambda c:3)))
+print(((2*D(g))/QQ(2), D(g)/QQ(1/2), D(g)/QQ(2), (D(g)/QQ(2)).parent() is D))
+for f in [lambda:F(g).map_coefficients(lambda c:QQ(1/3)), lambda:F(g)*QQ(1/2), lambda:D(g)/2]:
+    try:
+        print(f())
+    except Exception as exc:
+        print(type(exc).__name__)
+for v in ['1e-400','1e400']:
+    print((2+RR(v)*B(g)).inverse())
+print((CC('-1e-6')*G.algebra(CC)(g), CC('1e-6')*G.algebra(CC)(g), RR('-1e-6')*B(g)))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(0, (), (), 0, 0)",
+    "(3*(1,2), 3*(1,2), 3*(1,2))",
+    "(Integer Ring, 3*(1,2), 2*(1,2), 1.00000000000000*(1,2))",
+    "(2*(1,2), 0)",
+    "((1,2), 2*(1,2), 1/2*(1,2), True)",
+    "ZeroDivisionError",
+    "TypeError",
+    "ValueError",
+    "0.500000000000000*() - 2.50000000000000e-401*(1,2)",
+    "-2.00000000000000e-800*() + 1.00000000000000e-400*(1,2)",
+    "(-(1.00000000000000e-6)*(1,2), (1.00000000000000e-6)*(1,2), -1.00000000000000e-6*(1,2))",
+  ]);
+});

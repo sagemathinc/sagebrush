@@ -262,7 +262,7 @@ class _Algebra:
             keys = [G.one(), r.inverse(), third]
         else:
             keys = islice(_basis_keys(G), 3)
-        return self.sum_of_terms([(g, 1)] + [(h, i+1) for i, h in enumerate(keys)])
+        return self.sum_of_terms([(g, self._R(1))] + [(h, self._R(i+1)) for i, h in enumerate(keys)])
 
     def _key(self, x):
         if not isinstance(x, PermutationGroupElement):
@@ -303,7 +303,7 @@ class _Algebra:
             if not A.group().is_subgroup(self._G):
                 raise TypeError("incompatible groups")
             self._scalar(A.base_ring()(1))
-            return self.sum_of_terms(x)
+            return self.sum_of_terms((g, self._R(c)) for g, c in x)
         if isinstance(x, (PermutationGroupElement, list, tuple, str)):
             if (isinstance(self._G, SymmetricGroup) and isinstance(x, PermutationGroupElement)
                     and len(x._im) > self._G._n and x.parent() is not None
@@ -313,20 +313,24 @@ class _Algebra:
         if x is None or isinstance(x, dict) and not x:
             return self.one()
         try:
-            return self.term(self.one_basis(), x)
+            return self.term(self.one_basis(), self._scalar(x))
         except TypeError:
-            # A noncoercible false object may still denote the empty
-            # permutation. Real and rational zeros embed as scalar zero.
-            if not x and isinstance(x, (float, Fraction)):
-                return self.zero()
-            if not x and hasattr(x, "parent"):
-                from _sage_ff import IntegerMod
-                if isinstance(x, (complex, IntegerMod)):
-                    return self.one()
+            # Zero may convert explicitly to ZZ even without a
+            # canonical coercion. Otherwise a foreign zero denotes
+            # the empty permutation (e.g. QQ(0) over a prime field).
+            from _sage_ff import IntegerMod
+            if not x and isinstance(x, (float, Fraction, complex, IntegerMod)):
+                if self._R is ZZ and not isinstance(x, complex):
+                    return self.zero()
+                return self.one()
             raise
 
-    def term(self, g, c=1):
-        g, c = self._key(g), self._scalar(c)
+    def term(self, g, c=None):
+        # Explicit term builders preserve the supplied coefficients.
+        # Scalar arithmetic and coefficient maps convert at their boundary.
+        g = self._key(g)
+        if c is None:
+            c = self._R(1)
         return self._element({g: c} if c else {})
 
     def monomial(self, g):
@@ -335,12 +339,12 @@ class _Algebra:
     def sum_of_terms(self, terms):
         d = {}
         for g, c in terms:
-            g, c = self._key(g), self._scalar(c)
+            g = self._key(g)
             d[g] = d[g]+c if g in d else c
         return self._element({g: c for g, c in d.items() if c})
 
     def sum_of_monomials(self, keys):
-        return self.sum_of_terms((g, 1) for g in keys)
+        return self.sum_of_terms((g, self._R(1)) for g in keys)
 
     def _from_dict(self, d):
         return self.sum_of_terms(d.items())
@@ -389,7 +393,7 @@ class _Element:
             value = self._data[g]
             c = str(value)
             label = "B[%s]" % g if isinstance(self._A, _Center) else str(g)
-            if " + " in c or " - " in c:
+            if " + " in c or " - " in c or (isinstance(value, complex) and "e-" in c):
                 negative = c.startswith("-")
                 if negative:
                     c = str(-value)
@@ -451,7 +455,8 @@ class _Element:
         return self._A.term(g, self[g])
 
     def map_coefficients(self, f):
-        return self._A.sum_of_terms((g, f(c)) for g, c in self)
+        R = self._A.base_ring()
+        return self._A.sum_of_terms((g, R(f(c))) for g, c in self)
 
     def _pair(self, other):
         # Explicit construction also accepts cycle syntax and empty
@@ -466,7 +471,7 @@ class _Element:
         if not isinstance(other, _Element):
             if isinstance(self._A, _Center):
                 return self, self._A(other)
-            return self, self._A.term(self._A.one_basis(), other)
+            return self, self._A.term(self._A.one_basis(), self._A._scalar(other))
         if self._A is other._A:
             return self, other
         if isinstance(self._A, _Center):
@@ -554,6 +559,10 @@ class _Element:
         # Division can reduce a rational modulo p when its denominator
         # is invertible. This is not an implicit QQ -> GF(p) coercion.
         R = A.base_ring()
+        if R is ZZ and isinstance(c, Fraction):
+            # A rational divisor acts coefficient-wise in QQ, even
+            # when the resulting coefficients are not integral.
+            return A.sum_of_terms((g, QQ(x)/c) for g, x in self)
         c = R(c) if isinstance(c, Fraction) and R not in (ZZ, QQ, RR, CC) else A._scalar(c)
         if not c:
             raise ZeroDivisionError("division by zero")
@@ -591,7 +600,7 @@ class _Element:
                 c = QQ(z.real.as_integer_ratio())
                 imag = QQ(z.imag.as_integer_ratio())
             elif R is RR:
-                c = QQ(float(c).as_integer_ratio())
+                c = RR(c).exact_rational()
             for j, h in enumerate(keys):
                 i = index[g*h]
                 rows[i][j] = c
@@ -606,7 +615,7 @@ class _Element:
             if any(c != int(c) for c in sol):
                 raise ValueError("nonintegral inverse")
             sol = map(int, sol)
-        return A.sum_of_terms(zip(keys, sol))
+        return A.sum_of_terms((g, R(c)) for g, c in zip(keys, sol))
 
     __invert__ = inverse
 
@@ -693,7 +702,7 @@ class _Center(_Algebra):
     def __call__(self, x):
         if isinstance(x, _Element):
             return x if x.parent() is self else self.retract(self._ambient(x))
-        return self.term(0, x)
+        return self.term(0, self._scalar(x))
 
     def _element(self, d):
         return _CentralElement(self, d)
@@ -703,7 +712,7 @@ class _Center(_Algebra):
         return tuple(self.basis())
 
     def an_element(self):
-        return self.one() + self.sum_of_terms((i, i+1) for i in range(min(3, self.dimension())))
+        return self.one() + self.sum_of_terms((i, self._R(i+1)) for i in range(min(3, self.dimension())))
 
     def product_on_basis(self, g, h):
         return self.monomial(g)*self.monomial(h)
