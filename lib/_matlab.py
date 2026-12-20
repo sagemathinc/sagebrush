@@ -13031,12 +13031,14 @@ def trapz_n(*args):
             # (the halved sum of the pair sums, trapz(Y), times X: a scalar X gives X*trapz(Y) on
             # MathWorks' trapz page, finite where X times a pair sum would overflow, and nonzero
             # where X / 2 would underflow)
-            q = np.sum(A[1:] + A[:-1], axis=0) / 2
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(A[1:] + A[:-1], axis=0) / 2
             if x is not None:
                 q = _scalar(x) * q
         else:
             dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
-            q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
     else:
         q = np.zeros(A.shape[1])
     q = q.reshape((1, -1)) if dim == 1 else q.reshape((-1, 1))
