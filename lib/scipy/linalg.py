@@ -14,22 +14,22 @@ import numpy as np
 from numpy.linalg import LinAlgError
 
 __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh", "inv", "solve", "det", "norm",
-           "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm", "solve_triangular",
-           "solve_banded", "solveh_banded", "pinv", "pinvh", "diagsvd", "cho_factor", "cho_solve", "rq", "schur",
-           "rsf2csf", "hessenberg", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm", "null_space", "orth",
-           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion"]
+           "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm",
+           "solve_triangular", "solve_banded", "solveh_banded", "pinv", "pinvh", "diagsvd", "cho_factor",
+           "cho_solve", "rq", "schur", "rsf2csf", "hessenberg", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm",
+           "null_space", "orth", "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert",
+           "companion", "issymmetric", "ishermitian", "bandwidth", "fractional_matrix_power", "polar",
+           "eigh_tridiagonal", "eigvalsh_tridiagonal", "eig_banded", "eigvals_banded", "orthogonal_procrustes",
+           "subspace_angles", "cholesky_banded", "cho_solve_banded", "matmul_toeplitz", "solve_toeplitz",
+           "solve_circulant", "solve_sylvester", "solve_lyapunov", "solve_continuous_lyapunov", "solve_discrete_lyapunov",
+           "solve_continuous_are", "solve_discrete_are", "ldl"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
-_NOT_YET = ("bandwidth", "cdf2rdf", "cho_solve_banded", "cholesky_banded", "clarkson_woodruff_transform",
-            "convolution_matrix", "coshm", "cossin", "dft", "eig_banded", "eigh_tridiagonal", "eigvals_banded",
-            "eigvalsh_tridiagonal", "expm_cond", "expm_frechet", "fiedler", "fiedler_companion",
-            "fractional_matrix_power", "hadamard", "helmert", "invpascal", "ishermitian", "issymmetric",
-            "khatri_rao", "ldl", "leslie", "matmul_toeplitz", "matrix_balance", "ordqz", "orthogonal_procrustes",
-            "pascal", "polar", "qr_delete", "qr_insert", "qr_multiply", "qr_update", "qz", "signm", "sinhm",
-            "solve_circulant", "solve_continuous_are", "solve_continuous_lyapunov", "solve_discrete_are",
-            "solve_discrete_lyapunov", "solve_lyapunov", "solve_sylvester", "solve_toeplitz", "subspace_angles",
-            "tanhm")
+_NOT_YET = ("cdf2rdf", "clarkson_woodruff_transform", "convolution_matrix", "coshm", "cossin", "dft",
+            "expm_cond", "expm_frechet", "fiedler", "fiedler_companion", "hadamard", "helmert", "invpascal",
+            "khatri_rao", "leslie", "matrix_balance", "ordqz", "pascal", "qr_delete", "qr_insert",
+            "qr_multiply", "qr_update", "qz", "signm", "sinhm", "tanhm")
 
 
 class LinAlgWarning(RuntimeWarning):
@@ -1859,6 +1859,381 @@ def companion(a):
     m[..., 0, :] = row
     m[..., 1:, :] = np.eye(n-1, n)
     return m
+
+
+# ---------------------------------------------------------------- symmetry and spectral functions
+
+def _symmetric(a, hermitian, atol, rtol):
+    a = np.asarray(a)
+    if a.ndim < 2:
+        raise ValueError("Input array must be a 2D NumPy array.")
+    if a.ndim > 2:
+        name = "ishermitian" if hermitian else "issymmetric"
+        return _batch(lambda x: _symmetric(x, hermitian, atol, rtol), (a, 2), wrapped=name)
+    _square_or_raise(a, "Input array must be square.")
+    other = _adj(a) if hermitian else a.T
+    if (atol is not None or rtol is not None) and a.dtype.kind in "fc":
+        return bool(np.allclose(a, other, atol=atol or 0., rtol=rtol or 0.))
+    if hermitian and a.dtype.kind == "c" and np.diag(a).imag.any():
+        return False
+    # The exact comparison skips the diagonal, even for NaNs.
+    return bool(np.array_equal(np.triu(a, 1), np.triu(other, 1)))
+
+
+def issymmetric(a, atol=None, rtol=None):
+    return _symmetric(a, False, atol, rtol)
+
+
+def ishermitian(a, atol=None, rtol=None):
+    return _symmetric(a, True, atol, rtol)
+
+
+def bandwidth(a):
+    """Distances of the outermost nonzero diagonals from the main diagonal."""
+    a = np.asarray(a)
+    if a.ndim < 2:
+        raise ValueError("Input array must be at least 2D.")
+    if a.ndim > 2:
+        return _batch(bandwidth, (a, 2), wrapped="bandwidth")
+    i, j = np.nonzero(a)
+    if not len(i):
+        return 0, 0
+    return max(0, int((i-j).max())), max(0, int((j-i).max()))
+
+
+def fractional_matrix_power(A, t):
+    """Integer powers and the principal real power of a Hermitian matrix."""
+    a = _validated(A)
+    _square_or_raise(a, "expected square array_like input")
+    if a.ndim > 2:
+        return _batch(lambda x: fractional_matrix_power(x, t), (a, 2), wrapped="fractional_matrix_power")
+    if int(t) == t:
+        return np.linalg.matrix_power(a, int(t))
+    if not ishermitian(a):
+        raise _unsupported("fractional_matrix_power of a non-Hermitian matrix")
+    w, v = eigh(_work(a))
+    if w.size and (abs(w) <= len(w) * np.finfo(float).eps * abs(w).max()).any():
+        raise _unsupported("fractional_matrix_power near a zero eigenvalue")
+    if (w < 0).any():
+        w = w.astype(complex)
+    return (v * (w ** t)) @ _adj(v)
+
+
+def polar(a, side="right"):
+    """Polar decomposition from the thin SVD."""
+    if side not in ("right", "left"):
+        raise ValueError("`side` must be either 'right' or 'left'")
+    a = _validated(a)
+    if a.ndim < 2:
+        raise ValueError("`a` must be a 2-D array.")
+    if a.ndim > 2:
+        return _batch(lambda x: polar(x, side), (a, 2), wrapped="polar")
+    u, s, vh = svd(a, full_matrices=False)
+    basis = u if side == "left" else _adj(vh)
+    return u @ vh, (basis * s) @ _adj(basis)
+
+
+def _selected_eigh(a, only, select, bounds, lower):
+    if select in ("a", "all", 0):
+        bounds = None
+    elif select not in ("i", "index", 2, "v", "value", 1):
+        raise ValueError("invalid argument for select")
+    elif np.shape(bounds) != (2,) or bounds[0] > bounds[1]:
+        raise ValueError("select_range must be a 2-element array-like in nondecreasing order")
+    by_index = select in ("i", "index", 2)
+    if by_index and (bounds[0] < 0 or bounds[1] >= len(a)):
+        raise ValueError("select_range out of bounds")
+    return eigh(a, lower=lower, eigvals_only=only, driver="evd" if bounds is None else None,
+                subset_by_index=bounds if by_index else None,
+                subset_by_value=None if by_index else bounds)
+
+
+def eigh_tridiagonal(d, e, eigvals_only=False, select="a", select_range=None, check_finite=True,
+                     tol=0., lapack_driver="auto"):
+    """Symmetric tridiagonal eigenproblem, using dense workspace."""
+    d, e = _validated(d, check_finite), _validated(e, check_finite)
+    if d.ndim > 1 or e.ndim > 1:
+        return _batch(lambda x, y: eigh_tridiagonal(x, y, eigvals_only, select, select_range, False,
+                                                    tol, lapack_driver), (d, 1), (e, 1), wrapped="eigh_tridiagonal")
+    if d.dtype.kind == "c" or e.dtype.kind == "c":
+        raise TypeError("Only real arrays currently supported")
+    if d.ndim != 1 or e.ndim != 1:
+        raise ValueError("expected a 1-D array")
+    if len(d) != len(e)+1:
+        raise ValueError("d (%d) must have one more element than e (%d)" % (len(d), len(e)))
+    drivers = ("auto", "stemr", "sterf", "stebz", "stev", "stevd")
+    if lapack_driver not in drivers:
+        raise ValueError("lapack_driver must be one of %s, got %s" % (drivers, lapack_driver))
+    if tol or lapack_driver != "auto":
+        raise _unsupported("eigh_tridiagonal with explicit tolerance or LAPACK driver")
+    if len(d) == 1 and select == "a":
+        return d.copy() if eigvals_only else (d.copy(), np.eye(1, dtype=d.dtype))
+    a = np.diag(d.astype(_lapack_dtype(d, e))) + np.diag(e, -1)
+    return _selected_eigh(a, eigvals_only, select, select_range, True)
+
+
+def eigvalsh_tridiagonal(d, e, select="a", select_range=None, check_finite=True, tol=0., lapack_driver="auto"):
+    return eigh_tridiagonal(d, e, True, select, select_range, check_finite, tol, lapack_driver)
+
+
+def _unpack_band(ab, lower):
+    rows, n = ab.shape
+    a = np.zeros((n, n), dtype=ab.dtype)
+    for k in range(min(rows, n)):
+        i = np.arange(n-k)
+        if lower:
+            a[i+k, i] = ab[k, :n-k]
+        else:
+            a[i, i+k] = ab[rows-1-k, k:]
+    return a
+
+
+def eig_banded(a_band, lower=False, eigvals_only=False, overwrite_a_band=False, select="a",
+               select_range=None, max_ev=0, check_finite=True):
+    """Hermitian band eigenproblem, using dense workspace."""
+    ab = _validated(a_band, check_finite)
+    if ab.ndim > 2:
+        return _batch(lambda x: eig_banded(x, lower, eigvals_only, False, select, select_range, max_ev, False),
+                      (ab, 2), wrapped="eig_banded")
+    if max_ev or ab.ndim != 2 or not ab.shape[0]:
+        raise _unsupported("eig_banded with max_ev or malformed band storage")
+    return _selected_eigh(_unpack_band(ab, lower), eigvals_only, select, select_range, lower)
+
+
+def eigvals_banded(a_band, lower=False, overwrite_a_band=False, select="a", select_range=None, check_finite=True):
+    return eig_banded(a_band, lower, True, overwrite_a_band, select, select_range, check_finite=check_finite)
+
+
+def orthogonal_procrustes(A, B, check_finite=True):
+    a, b = _validated(A, check_finite), _validated(B, check_finite)
+    if a.ndim > 2 or b.ndim > 2:
+        return _batch(orthogonal_procrustes, (a, 2), (b, 2), wrapped="orthogonal_procrustes")
+    if a.ndim != 2:
+        raise ValueError("expected ndim to be 2, but observed %d" % a.ndim)
+    if a.shape != b.shape:
+        raise ValueError("the shapes of A and B differ (%s vs %s)" % (a.shape, b.shape))
+    u, s, vh = svd(_adj(a) @ b)
+    return u @ vh, s.sum()
+
+
+def subspace_angles(A, B):
+    """Principal angles, computing small angles from the orthogonal residual."""
+    a, b = _validated(A), _validated(B)
+    if a.ndim > 2 or b.ndim > 2:
+        return _batch(subspace_angles, (a, 2), (b, 2), wrapped="subspace_angles")
+    if len(a) != len(b):
+        raise ValueError("A and B must have the same number of rows, got %d and %d" % (len(a), len(b)))
+    u, v = orth(a), orth(b)
+    if u.shape[1] < v.shape[1]:
+        u, v = v, u
+    cross = _adj(u) @ v
+    c = svdvals(cross)[::-1]
+    s = svdvals(v - u @ cross)
+    return np.where(c > _math.sqrt(.5), np.arcsin(np.minimum(s, 1)), np.arccos(np.minimum(c, 1)))
+
+
+# ---------------------------------------------------------------- structured solvers
+
+def cholesky_banded(ab, overwrite_ab=False, lower=False, check_finite=True):
+    """Factor a positive definite band, leaving unused padding intact."""
+    ab = _validated(ab, check_finite)
+    if ab.ndim > 2:
+        return _batch(lambda x: cholesky_banded(x, lower=lower), (ab, 2), wrapped="cholesky_banded")
+    if ab.ndim != 2 or not ab.shape[0]:
+        raise _unsupported("cholesky_banded with malformed band storage")
+    a = _work(_unpack_band(ab, lower))
+    try:
+        c = _chol(a, upper=not lower)
+    except LinAlgError:
+        raise LinAlgError("%d-th leading minor not positive definite" % _pd_info(a if lower else _adj(a))) from None
+    rows, n = ab.shape
+    out = ab.astype(_lapack_dtype(ab))
+    for k in range(min(rows, n)):
+        if lower:
+            out[k, :n-k] = np.diag(c, -k)
+        else:
+            out[rows-1-k, k:] = np.diag(c, k)
+    return _reuse(ab, out, overwrite_ab)
+
+
+def cho_solve_banded(cb_and_lower, b, overwrite_b=False, check_finite=True):
+    cb, lower = cb_and_lower
+    cb, b = _validated(cb, check_finite), _validated(b, check_finite)
+    if cb.ndim > 2 or b.ndim > 2:
+        return _batch(lambda x, y: cho_solve_banded((x, lower), y), (cb, 2), (b, min(b.ndim, 2)),
+                      wrapped="cho_solve_banded")
+    if cb.ndim != 2 or not b.ndim or cb.shape[1] != len(b):
+        raise ValueError("shapes of cb and b are not compatible.")
+    return cho_solve((_unpack_band(cb, lower), lower), b, overwrite_b, False)
+
+
+def _toeplitz_system(c_or_cr, x, check_finite, square):
+    if isinstance(c_or_cr, tuple):
+        c, r = c_or_cr
+        r = _validated(r, check_finite)
+    else:
+        c, r = c_or_cr, None
+    c, x = _validated(c, check_finite), _validated(x, check_finite)
+    if c.ndim != 1 or (r is not None and r.ndim != 1) or x.ndim not in (1, 2):
+        raise _unsupported("batched Toeplitz systems")
+    if r is None:
+        r = c.conj()
+    if len(x) != len(r) or (square and len(c) != len(r)):
+        raise ValueError("Incompatible dimensions.")
+    dtype = complex if any(v.dtype.kind == "c" for v in (c, r, x)) else float
+    return toeplitz(c.astype(dtype), r.astype(dtype)), x.astype(dtype)
+
+
+def matmul_toeplitz(c_or_cr, x, check_finite=False, workers=None):
+    if workers == 0:
+        raise ValueError("workers must not be zero")
+    a, x = _toeplitz_system(c_or_cr, x, check_finite, False)
+    return a @ x
+
+
+def solve_toeplitz(c_or_cr, b, check_finite=True):
+    """Eliminate without pivoting so a singular leading minor stops the solve."""
+    a, x = _toeplitz_system(c_or_cr, b, check_finite, True)
+    for k in range(len(a)):
+        if a[k, k] == 0:
+            raise LinAlgError("Singular principal minor")
+        factors = a[k+1:, k] / a[k, k]
+        a[k+1:, k+1:] -= np.outer(factors, a[k, k+1:])
+        x[k+1:] -= (factors if x.ndim == 1 else factors[:, None]) * x[k]
+    return _tri_solve(a, x, False)
+
+
+def solve_circulant(c, b, singular="raise", tol=None, caxis=-1, baxis=0, outaxis=0):
+    """Diagonalize by FFT, dropping small eigenvalues for a least-squares solve."""
+    c, b = np.asarray(c), np.asarray(b)
+    n = c.shape[caxis]
+    if n != b.shape[baxis]:
+        raise ValueError("Shapes of c %s and b %s are incompatible" % (c.shape, b.shape))
+    fc = np.fft.fft(np.moveaxis(_work(c), caxis, -1))
+    fb = np.fft.fft(np.moveaxis(_work(b), baxis, -1))
+    if tol is None:
+        tol = n * np.finfo(float).eps * abs(fc).max(axis=-1, keepdims=True)
+    small = abs(fc) <= tol
+    if small.any() and singular == "raise":
+        raise LinAlgError("near singular circulant matrix.")
+    x = np.fft.ifft(np.where(small, 0, fb / np.where(small, 1, fc)))
+    if c.dtype.kind != "c" and b.dtype.kind != "c":
+        x = x.real
+    return np.moveaxis(x, -1, outaxis)
+
+
+def _matrix_equation(a, b, q, discrete):
+    # Row-major vectorization: vec(A X B) = (A kron B.T) vec(X).
+    if q.shape != (len(a), len(b)):
+        raise _unsupported("incompatible matrix equation dimensions")
+    import _numpy
+    _numpy._admit_work(96 * q.size**2, "matrix equation")
+    if discrete:
+        op = np.eye(q.size) - np.kron(_work(a), _work(b).T)
+    else:
+        op = np.kron(_work(a), np.eye(len(b))) + np.kron(np.eye(len(a)), _work(b).T)
+    try:
+        result = _dense_solve(op, _work(q).ravel()).reshape(q.shape)
+    except LinAlgError:
+        if discrete:
+            raise LinAlgError("A singular matrix detected.") from None
+        raise _unsupported("Sylvester equation with overlapping spectra") from None
+    single = not discrete and all(_single(x) and x.dtype.kind not in "iu" for x in (a, b, q))
+    return _back(result, single)
+
+
+def solve_sylvester(a, b, q):
+    a, b, q = _validated(a), _validated(b), _validated(q)
+    if max(a.ndim, b.ndim, q.ndim) > 2:
+        return _batch(solve_sylvester, (a, 2), (b, 2), (q, 2), wrapped="solve_sylvester")
+    _square_or_raise(a, "expected square matrix")
+    _square_or_raise(b, "expected square matrix")
+    return _matrix_equation(a, b, q, False)
+
+
+def solve_continuous_lyapunov(a, q):
+    a, q = _validated(a), _validated(q)
+    if max(a.ndim, q.ndim) > 2:
+        return _batch(solve_continuous_lyapunov, (a, 2), (q, 2), wrapped="solve_continuous_lyapunov")
+    _square_or_raise(a, "Matrix a should be square.")
+    _square_or_raise(q, "Matrix q should be square.")
+    if a.shape != q.shape:
+        raise ValueError("Matrix a and q should have the same shape.")
+    return _matrix_equation(a, _adj(a), q, False)
+
+
+solve_lyapunov = solve_continuous_lyapunov
+
+
+def solve_discrete_lyapunov(a, q, method=None):
+    a, q = _validated(a), _validated(q)
+    if max(a.ndim, q.ndim) > 2:
+        return _batch(lambda x, y: solve_discrete_lyapunov(x, y, method), (a, 2), (q, 2),
+                      wrapped="solve_discrete_lyapunov")
+    if method is not None and method.lower() != "direct":
+        if method.lower() == "bilinear":
+            raise _unsupported("solve_discrete_lyapunov by the bilinear method")
+        raise ValueError("Unknown solver %s" % method)
+    if a.shape != q.shape or a.ndim != 2 or len(a) != a.shape[1]:
+        raise _unsupported("solve_discrete_lyapunov with incompatible shapes")
+    return _matrix_equation(a, _adj(a), q, True)
+
+
+def _diagonal_are(a, b, q, r, e, s, discrete):
+    """Stabilizing root of each independent scalar Riccati equation."""
+    args = [_validated(x) for x in (a, b, q, r)]
+    if (e is not None or s is not None or
+            any(x.ndim != 2 or x.shape != args[0].shape or len(x) != x.shape[1] or x.dtype.kind == "c"
+                or bandwidth(x) != (0, 0) for x in args)):
+        raise _unsupported("Riccati equations outside real diagonal systems with e=s=None")
+    a, b, q, r = [np.diag(_work(x)) for x in args]
+    if not discrete and (r == 0).any():
+        raise ValueError("Matrix r is numerically singular.")
+    if (r <= 0).any() or (q <= 0).any() or (b == 0).any():
+        raise _unsupported("diagonal Riccati equations without positive weights and nonzero controls")
+    # g*x**2 - h*x - q = 0. Rationalize the root for negative h.
+    g = b*b / r
+    h = a*a - 1 + g*q if discrete else 2*a
+    delta = np.sqrt(h*h + 4*g*q)
+    x = np.where(h >= 0, (h + delta)/(2*g), 2*q/(delta-h))
+    if not np.isfinite(x).all() or (x <= 0).any():
+        raise _unsupported("ill-scaled diagonal Riccati equation")
+    return np.diag(x)
+
+
+def solve_continuous_are(a, b, q, r, e=None, s=None, balanced=True):
+    return _diagonal_are(a, b, q, r, e, s, False)
+
+
+def solve_discrete_are(a, b, q, r, e=None, s=None, balanced=True):
+    return _diagonal_are(a, b, q, r, e, s, True)
+
+
+def ldl(A, lower=True, hermitian=True, overwrite_a=False, check_finite=True):
+    """Symmetric indefinite factorization for unpermuted scalar pivots."""
+    a = _validated(A, check_finite)
+    _square_or_raise(a, 'The input array "a" should be square.')
+    if a.ndim > 2:
+        return _batch(lambda x: ldl(x, lower, hermitian), (a, 2), wrapped="ldl")
+    if not lower:
+        l, d, p = ldl(a[::-1, ::-1], True, hermitian)
+        return l[::-1, ::-1], d[::-1, ::-1], p
+    w = _work(a)
+    n = len(w)
+    l = np.eye(n, dtype=w.dtype)
+    d = np.zeros_like(w)
+    for k in range(n):
+        pivot = w[k, k].real if hermitian else w[k, k]
+        col = w[k+1:, k]
+        # Bunch-Kaufman's sufficient test for accepting the diagonal.
+        if col.size and abs(pivot) < (1 + _math.sqrt(17))/8 * (abs(col.real) + abs(col.imag)).max():
+            raise _unsupported("ldl requiring pivot selection or a 2 by 2 block")
+        d[k, k] = pivot
+        if pivot:
+            v = col / pivot
+            l[k+1:, k] = v
+            w[k+1:, k+1:] -= np.outer(v, col.conj() if hermitian else col)
+    return _back(l, _single(a)), _back(d, _single(a)), np.arange(n)
 
 
 try:
