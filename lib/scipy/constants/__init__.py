@@ -30,3 +30,9 @@ def test(label="fast", verbose=1, extra_argv=None, doctests=False, coverage=Fals
          tests=None, parallel=None):
     """SciPy's own pytest suite is not bundled."""
     raise NotImplementedError("scipy.constants.test: running SciPy's tests is not supported in Sagebrush")
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
