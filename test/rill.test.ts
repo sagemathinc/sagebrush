@@ -1404,6 +1404,51 @@ print(json.dumps(res))
   assert.equal(res["scan retry"][4], '[1] "1"\n', "the refused scan left its lines to be read again");
 });
 
+// (#19486's review) the path functions admit their whole result before building it: ~ expanded to a long HOME, and
+// patterns stored four bytes a character. Measured on the host's CPython.
+test("§8.5: path.expand, basename, dirname and tempfile admit their whole result before building it (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(lambda t: None, out.append)
+_rill._run(s, 'Sys.setenv(HOME = paste(rep("x", 1024), collapse = "")); p <- rep("~/y", 2048); e <- rep(paste(rep("\\\\U1F600", 480), collapse = ""), 2048); invisible(basename("a"))', out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+res = {}
+for code in ["z <- path.expand(p)", "z <- basename(p)", "z <- dirname(p)", "z <- tempfile(e)"]:
+    for key, cap in (("zero", 0), ("ample", 64 << 20)):
+        mem._allowance = lambda cap=cap: (cap, None)
+        reserved[0] = 0
+        tracemalloc.start()
+        st = _rill._run(s, code, out.append)
+        res[code + " " + key] = [st, tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+        tracemalloc.stop()
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [key, [st, peak, reserved, open]] of Object.entries<any>(res)) {
+    if (key.endsWith(" zero")) {
+      assert.equal(st, 1, `${key}: refused`);
+      assert.ok(peak < 1000000, `${key}: refused having held ${peak} bytes, before building the result`);
+    } else {
+      assert.equal(st, 0, `${key}: ran`);
+      assert.ok(peak <= reserved, `${key}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+    assert.equal(open, 0, `${key}: nothing left open`);
+  }
+});
+
 test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
   const src = `
 import json, sys, tracemalloc
