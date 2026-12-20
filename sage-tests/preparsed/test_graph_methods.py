@@ -466,3 +466,9 @@ def graph_parents():
 
 row("graph-parents", graph_parents)
 row("tuple-point", lambda: Graph([((_sage_const_0 ,_sage_const_1 ),(_sage_const_0 ,_sage_const_3 )),((_sage_const_0 ,_sage_const_3 ),(_sage_const_1 ,_sage_const_3 ))]).automorphism_group().gen()((_sage_const_0 ,_sage_const_1 )))
+
+# Automorphism groups compare with an ordinary SymmetricGroup: membership,
+# subgroup and hashing of equal permutations from different parents.
+A = Graph([(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_3 )]).automorphism_group(); S = SymmetricGroup(_sage_const_3 )
+p = A.gen(); q = S('(1,3)')
+print(A.gen() in S, A.is_subgroup(S), p == q, len({p, q}))

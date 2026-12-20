@@ -465,3 +465,9 @@ def graph_parents():
 
 row("graph-parents", graph_parents)
 row("tuple-point", lambda: Graph([((0,1),(0,3)),((0,3),(1,3))]).automorphism_group().gen()((0,1)))
+
+# Automorphism groups compare with an ordinary SymmetricGroup: membership,
+# subgroup and hashing of equal permutations from different parents.
+A = Graph([(1,2),(2,3)]).automorphism_group(); S = SymmetricGroup(3)
+p = A.gen(); q = S('(1,3)')
+print(A.gen() in S, A.is_subgroup(S), p == q, len({p, q}))
