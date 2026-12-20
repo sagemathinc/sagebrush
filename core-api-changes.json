@@ -309,7 +309,7 @@
    "name": "sage_all.MixedIntegerLinearProgram.new_variable",
    "old": "(self, binary=, integer=, real=, nonnegative=, name=, indices=, **kwds=)",
    "new": "(self, real=, binary=, integer=, nonnegative=, name=, indices=)",
-   "reason": "Match Sage 10.10's positional order and reject unknown keywords. new_variable(True) declares a real family.",
+   "reason": "Sage 10.10 positional order; was binary-first. new_variable(True) now declares a real family and new_variable(False, True) a binary one, as in Sage; an unknown keyword raises TypeError, as in Sage.",
    "pr": 0
   }
  ]

@@ -48,6 +48,7 @@ True False
 True
 True 2.0
 True
+TypeError
 ValueError Exactly one of the available types has to be True
 IndexError 1 does not index a component of MIPVariable with 1 real component
 IndexError 0 does not index a component of MIPVariable with 0 real components

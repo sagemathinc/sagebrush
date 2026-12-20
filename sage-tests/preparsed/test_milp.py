@@ -142,6 +142,12 @@ p.set_objective(z)
 p.add_constraint(z <= _sage_const_2 )
 print(p.is_real(z), p.solve())
 print(p.is_binary(p.new_variable(False, True)[_sage_const_0 ]))
+# Sage 10.10 takes new_variable(real, binary, integer, ...) positionally and
+# rejects an unknown keyword with TypeError (the message wording differs).
+try:
+    p.new_variable(foo=_sage_const_1 )
+except TypeError as e:
+    print(type(e).__name__)
 attempt(lambda: p.new_variable(real=True, binary=True))
 attempt(lambda: p.new_variable(indices=[_sage_const_0 ])[_sage_const_1 ])
 attempt(lambda: p.new_variable(indices=[])[_sage_const_0 ])
