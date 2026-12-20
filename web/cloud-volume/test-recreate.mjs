@@ -95,6 +95,10 @@ function fakeMount(o = {}) {
   m.o.first.tell({ state: "volume-missing", status: 404 });
   await tick(10);
   ok(asked.length === 1 && JSON.stringify(m.mounts) === JSON.stringify([OLD]) && !ws.calls.some((c) => c[0] === "rename") && m.o.first.stopped, "no: no new volume, no folder renamed, the gone volume's sync stopped", { mounts: m.mounts, calls: ws.calls });
+  globalThis.document.visibilityState = "visible";
+  await tick(2300);
+  globalThis.document.visibilityState = "hidden";
+  ok(m.o.first.syncs === 0, "…and no more pulls at a volume that isn't there", m.o.first.syncs);
 }
 
 // ---- yes, then the passphrase cancelled: nothing changed
