@@ -111,6 +111,16 @@
   "class": "coverage",
   "owner": "number fields"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.composite_fields :: raise NotImplementedError(\"composita with partial splitting\") from e #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.composite_fields :: raise NotImplementedError(\"composita with specified embeddings or maps\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
+ },
  "lib/_sage_nf.py :: NumberField_absolute.embeddings :: raise NotImplementedError(\"unsupported target for number field embeddings\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -146,7 +156,7 @@
  "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units of higher degree are not available yet\") #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "Explicit units in positive rank currently require a real quadratic or quartic cyclotomic model."
+  "reason": "The engine gives compact units only. Explicit generators for positive rank above degree two are unavailable."
  },
  "lib/_sage_nf.py :: NumberField_absolute.zeta_order :: raise NotImplementedError(\"the order of the roots of unity was not certified\") #0": {
   "class": "coverage",
@@ -203,10 +213,20 @@
   "owner": "number fields",
   "reason": "The free coordinates require a verified explicit unit basis."
  },
+ "lib/_sage_nf.py :: _FieldMap.is_surjective :: raise NotImplementedError(\"surjectivity queries for relative maps\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Surjectivity of maps involving relative fields has different reference behavior."
+ },
  "lib/_sage_nf.py :: _IdealClass.ideal :: raise NotImplementedError(\"no prime representative for this product\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "A product class may have no known prime representative."
+ },
+ "lib/_sage_nf.py :: _NumberFieldHomset.__init__ :: raise NotImplementedError(\"only number field targets are supported\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Image validation and enumeration require a number field target."
  },
  "lib/_sage_nf.py :: _ResidueField.__init__ :: raise NotImplementedError(\"no residue power basis found among the integral generators\") #0": {
   "class": "coverage",
@@ -217,6 +237,36 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "The norm cannot separate valuations above the same rational prime."
+ },
+ "lib/_sage_nf.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"absolute presentation requires an integral monic top equation\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The absolute maps require a primitive element in the reference presentation."
+ },
+ "lib/_sage_nf.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"the generator difference is not primitive\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The absolute maps require a primitive element in the reference presentation."
+ },
+ "lib/_sage_nf.py :: _TowerField.degree :: raise NotImplementedError(\"specify relative or absolute degree\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A tower has separate relative and absolute degrees."
+ },
+ "lib/_sage_nf.py :: _TowerField.discriminant :: raise NotImplementedError(\"specify relative or absolute discriminant\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A tower has separate relative and absolute discriminants."
+ },
+ "lib/_sage_nf.py :: _TowerField.polynomial :: raise NotImplementedError(\"specify relative or absolute polynomial\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A tower has separate relative and absolute polynomials."
+ },
+ "lib/_sage_nf.py :: _TowerField.relative_discriminant :: raise NotImplementedError(\"relative discriminant ideal requires additional local data\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The discriminant ideal needs local computations beyond coprime discriminants and the quadratic norm argument."
  },
  "lib/_sage_nf.py :: _class_representatives :: raise NotImplementedError(\"ideal representatives for these class invariants are unavailable\") #0": {
   "class": "coverage",
@@ -272,5 +322,10 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Mixed relations among nonprincipal primes require a basis for the valuation lattice."
+ },
+ "lib/_sage_nf.py :: _tower :: raise NotImplementedError(\"towers over a relative base field are not available\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The quotient implementation requires an absolute base field."
  }
 }
