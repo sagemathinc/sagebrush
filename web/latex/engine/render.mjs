@@ -892,7 +892,9 @@ class Renderer {
         // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
         case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
           this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls);
-          if (/^ams(art|book|proc)$/.test(n.cls)) this.amsthm = true;
+          // (classes that load amsthm themselves, as pdflatex's theorem heads show ("Claim 1."): the AMS classes, acmart,
+          //  elsarticle, and beamer unless [noamsthm]; revtex4-2 and llncs don't ("Claim 1"))
+          if (/^(ams(art|book|proc)|acmart|elsarticle)$/.test(n.cls) || (n.cls === "beamer" && !/(^|,)\s*noamsthm\s*(,|$)/.test(this.clsOpt))) this.amsthm = true;
           if (beamer && this.cls === "beamer") this.beamerTheorems();
           break;
         default: break;

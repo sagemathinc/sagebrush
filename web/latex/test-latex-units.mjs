@@ -1419,6 +1419,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("sweep-amsthm-theorem-head-keeps-its-period", t12a === "Claim 1. Text. Claim 2 (Rain). More.", t12a);
     const [t12b] = txt(doc("\\newtheorem{thm}{Theorem}[section]", "\\section{Red}\\begin{thm}One.\\end{thm}\\section{Blue}\\begin{thm}Two.\\end{thm}"));
     check("sweep-plain-theorem-within-section", t12b === "1 Red Theorem 1.1 One. 2 Blue Theorem 2.1 Two.", t12b);
+    // (and the classes that load amsthm themselves, as pdflatex's heads show: acmart and elsarticle "Claim 1.", revtex4-2
+    //  and llncs "Claim 1")
+    const head = (cls, env) => { const [s] = txt("\\documentclass{" + cls + "}\n\\newtheorem{" + env + "}{Claim}\n\\begin{document}\n\\begin{" + env + "}Text.\\end{" + env + "}\n\\end{document}\n"); return /Claim 1\.? ?Text/.exec(s)?.[0] ?? s; };
+    const heads = { acmart: head("acmart", "claim"), elsarticle: head("elsarticle", "claim"), revtex: head("revtex4-2", "claim"), llncs: head("llncs", "myclaim") };
+    check("sweep-theorem-head-by-class", heads.acmart === "Claim 1. Text" && heads.elsarticle === "Claim 1. Text" && heads.revtex === "Claim 1 Text" && heads.llncs === "Claim 1 Text", heads);
     // (item 4: the document's own \thesection, in the heading and in \ref; a subsection under it, I.1)
     const [t4] = txt(doc("\\renewcommand{\\thesection}{\\Roman{section}}", "\\section{North}\\label{n}See \\ref{n}.\\subsection{Sub}\\label{s}See \\ref{s}."));
     check("sweep-roman-thesection-in-heading-and-ref", t4 === "I North See I. I.1 Sub See I.1.", t4);
@@ -1430,6 +1435,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     // (item 7: an explicit page break sets the page's footnotes first)
     const [t7] = txt(doc("", "First\\footnote{Short.}.\\newpage Second."));
     check("sweep-footnote-before-newpage", t7 === "First 1. 1 Short. Second.", t7);
+    // (in two columns \newpage ends the column, and the column's footnotes come first: "A1 1x B.")
+    const [t7b] = txt("\\documentclass[twocolumn]{article}\n\\begin{document}\\pagestyle{empty}\nA\\footnote{x}\\newpage B.\n\\end{document}\n");
+    check("sweep-footnote-before-newpage-in-twocolumn", t7b === "A 1 1 x B.", t7b);
     // (item 1, a documented difference, pinned side by side: pdflatex prints "See page 2." and "See page 1."; the preview
     //  doesn't lay out pages, so \pageref is ↑ with a title saying why and data-pageref carrying the key for a pass after
     //  layout; never a made-up number)
