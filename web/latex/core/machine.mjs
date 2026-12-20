@@ -23,6 +23,7 @@ const isCs = (t) => t < 0;
 const SPACE_TOK = mkChar(CAT.SPACE, 32);
 const XSPACE_CHARS = new Set([..."',./?;:!~-)"].map((c) => c.codePointAt(0)));
 const XSPACE_CS = new Set(["\u0001~", " ", "/", "footnote", "footnotemark", "space", "bgroup", "egroup", "@sptoken", "@xobeysp"]);
+const XSPACE_VERB = new Set(["verb", "lstinline", "Verb"]);
 
 export class Intern {
   constructor() { this.names = []; this.ids = new Map(); this.bytes = 0; }
@@ -842,13 +843,26 @@ export class Machine {
     P.prim("closeout", function () { this.scanInt(); });
     P.prim("openin", function () { this.scanInt(); this.skipEquals(); this.readFileName(); this.d("I-OPENIN-NOT-MODELLED-IN-D4"); });
     // --- native LaTeX kernel subset (D3 §2.2)
-    // xspace's \xspace: a space unless the next token is one its documentation excepts (punctuation, a closing brace or
-    //  quote, a space, ~, -, /, \ , \/, \footnote, \footnotemark, \space, \bgroup and \egroup), read without expanding
-    P.xprim("xspace", function () {
-      const t = this.nextRaw(); if (t === null) return; this.back(t);
-      if (isCs(t)) { if (XSPACE_CS.has(this.intern.name(t))) return; }
-      else { const c = catOf(t); if (c === CAT.SPACE || c === CAT.EGROUP || XSPACE_CHARS.has(codeOf(t))) return; }
-      this.back(SPACE_TOK);
+    // xspace's \xspace: a space unless what follows is one its documentation excepts: punctuation (, . ' / ? ; : ! - ),
+    //  a brace, a space, ~, \ , \/, \footnote, \footnotemark, \space, \bgroup, \egroup), also through a \let alias or
+    //  as an active character; a macro or conditional is expanded first, as the package does. A \verb (or \lstinline)
+    //  after it is left unread, its line as it was, for its own reader. Installed as \sb@xspace; \usepackage{xspace}
+    //  makes it \xspace (demo-machine.mjs), never over a document's own
+    P.xprim("sb@xspace", function () {
+      for (let k = 0; k < 32; k++) {
+        // (the file the next token comes from, past any finished token lists (\sam's own body): its place, to put back)
+        let f = null; for (let j = this.stack.length - 1; j >= 0; j--) { const g = this.stack[j]; if (g.kind === "file") { f = g; break; } if (g.i < g.toks.length) break; }
+        const at = f ? { line: f.line, li: f.li, st: f.st, pos: f.pos } : null;
+        const t = this.nextRaw(); if (t === null) return;
+        if (!isCs(t)) { this.back(t); const c = catOf(t); if (c === CAT.SPACE || c === CAT.EGROUP || c === CAT.BGROUP || XSPACE_CHARS.has(codeOf(t))) return; this.back(SPACE_TOK); return; }
+        const nm = this.intern.name(t), m = this.mean(t);
+        if (XSPACE_VERB.has(nm) && at && this.stack[this.stack.length - 1] === f) { Object.assign(f, at); this.back(SPACE_TOK); return; }
+        if (XSPACE_CS.has(nm) || (nm.startsWith("\u0001") && XSPACE_CHARS.has(nm.codePointAt(1)))) { this.back(t); return; }
+        if (m && m.type === "char") { this.back(t); const c = catOf(m.tok); if (c === CAT.SPACE || c === CAT.EGROUP || c === CAT.BGROUP || XSPACE_CHARS.has(codeOf(m.tok))) return; this.back(SPACE_TOK); return; }
+        if (m && (m.type === "prim" || m.type === "xprim") && XSPACE_CS.has(m.name)) { this.back(t); return; }
+        if (m && (m.type === "macro" || m.type === "lmacro" || (m.type === "xprim" && m.name !== "sb@xspace"))) { this.back(t); this.nextXOnce(); continue; }
+        this.back(t); this.back(SPACE_TOK); return;
+      }
     });
     P.prim("makeatletter", function () { this.setS("cat:64", CAT.LETTER, false); });
     P.prim("makeatother", function () { this.setS("cat:64", CAT.OTHER, false); });
