@@ -1457,7 +1457,21 @@ def _binom_tail(k, n, p, upper):
         return 1 - x**a if invert else x**a
     if (a - (a+b)*x if a < b else (a+b)*y - b) < 0:
         a, b, x, y, invert = b, a, y, x, not invert
-    if b < 40 and y != 1:
+    if b < 40 and a >= np.iinfo(np.int32).max:
+        # Beyond the integer-indexed binomial sum, start with I_x(a, 1)
+        # and step b up (DLMF 8.17.21). Keep y itself even when 1-y
+        # rounds to 1: raising the rounded x to n magnifies its error.
+        if y >= 1:
+            return None
+        r = _binom_power(1., a, y, x)
+        if r is None or not _math.isfinite(r) or r <= np.finfo(float).tiny:
+            return None
+        step = term = 1.
+        for j in range(1, int(b) - 1):
+            term *= (a + j) * y / (j + 1)
+            step += term
+        tail = _math.exp(a * _math.log1p(-y)) + r * step
+    elif b < 40 and y != 1:
         # Boost's binomial_ccdf finite sum, starting at n. If that term underflows, use
         # the general incomplete beta, which can still resolve the tail.
         tail = term = x**n
@@ -1538,6 +1552,7 @@ class binom_gen(rv_discrete):
                 z = -z
             start = ni*pi + z*_math.sqrt(ni*pi*(1-pi)) + (1-2*pi)*(z*z-1)/6
             lo, hi = -1, int(ni)
+            tie = None
             k = min(max(_math.ceil(start), 0), hi - 1)
             while hi - lo > 1:
                 t = _binom_tail(float(k), ni, pi, upper)
@@ -1552,14 +1567,19 @@ class binom_gen(rv_discrete):
                 else:
                     sign = t - qi
                 if sign == 0:
-                    hi = k
-                    break
-                if (sign < 0) == upper:
+                    # SciPy selects the last k on a plateau of equal
+                    # rounded probabilities near one. Keep bisecting
+                    # above this tie, including for the survival function.
+                    if qi <= 0.5:
+                        hi = k
+                        break
+                    lo = tie = k
+                elif (sign < 0) == upper:
                     hi = k
                 else:
                     lo = k
                 k = (lo + hi) // 2
-            out.flat[i] = hi
+            out.flat[i] = hi if tie is None else tie
         return out
 
     def _isf(self, q, n, p):
