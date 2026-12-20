@@ -2097,12 +2097,13 @@ class ufunc:
         if op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift", "floor_divide", "remainder"):
             return args
         args = tuple(asarray(x) if isinstance(x, (list, tuple)) else x for x in args)
-        isbool = [isinstance(x, (_builtins.bool, bool_)) or (isinstance(x, ndarray) and x.dtype.kind == "b") for x in args]
+        isbool = [isinstance(x, (_builtins.bool, bool_)) or (isinstance(x, ndarray) and x.dtype.kind == "b")
+                  or (isinstance(x, flatiter) and x.base.dtype.kind == "b") for x in args]
         if not _builtins.all(isbool):
             return args
         if op in ("positive", "sign"):
             raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types <class 'numpy.dtypes.BoolDType'> -> None" % self.__name__)
-        return tuple(asarray(x).astype(int8) if isinstance(x, ndarray) else int8(x) for x in args)
+        return tuple(asarray(x).astype(int8) if isinstance(x, (ndarray, flatiter)) else int8(x) for x in args)
 
     def _loop(self, dtype):
         """dtype's loop, or NumPy's TypeError where the ufunc has none (a

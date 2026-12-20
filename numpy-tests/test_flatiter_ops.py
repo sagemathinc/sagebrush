@@ -41,6 +41,15 @@ for dtype in ("int64", "complex128", "<U3", object):
     show("flat transpose", lambda: overlap(dtype))
 show("flat reverse rows", reverse_rows)
 
+for m in (np.array([True, False]), np.array([[True, False], [True, False]]).T):
+    f = m.flat
+    if m.ndim > 1:
+        next(f)
+    show("bool square", lambda: np.square(f))
+    show("bool positive", lambda: np.positive(f))
+    show("bool sign", lambda: np.sign(f))
+    print("bool cursor", f.index, f.coords)
+
 
 def assign(a, f, k, v):
     f[k] = v
