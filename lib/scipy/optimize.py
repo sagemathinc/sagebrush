@@ -354,7 +354,10 @@ def _dense_difference(fun, x0, f0, h, use_one_sided, method, workers):
                 yield xc
         k = 0
         for i, (f1, hi) in enumerate(zip(workers(fun, x_generator_cs(x0, h)), h)):
-            J_transposed[i] = f1.imag / hi
+            # A 1-D worker result yields NumPy scalars. Their .imag here is a
+            # Python float, which would round to float32 before division by hi.
+            imag = np.imag(f1) if isinstance(f1, np.generic) else f1.imag
+            J_transposed[i] = imag / hi
             k += 1
         nfev += k
     else:
@@ -496,7 +499,9 @@ class MemoizeJac:
 
 
 
-_epsilon = sqrt(np.finfo(float).eps)
+# SciPy uses numpy.sqrt here. A Python float would make the absolute-step
+# check x0 + eps - x0 round in float32 and spuriously choose a relative step.
+_epsilon = np.sqrt(np.finfo(float).eps)
 
 
 
@@ -4106,6 +4111,10 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         meth = method.lower()
     if options is None:
         options = {}
+    # Newton-CG requires a supplied gradient. minimize discards finite
+    # difference strings for this method before the solver checks jac.
+    if meth == 'newton-cg' and not callable(jac) and jac is not True:
+        raise ValueError('Jacobian is required for Newton-CG method')
     if meth not in _PORTED and meth != '_custom':
         _unsupported("minimize's method %r" % method)
     if meth in ('nelder-mead', 'powell', 'cobyla', 'cobyqa') and bool(jac):
