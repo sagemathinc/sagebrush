@@ -887,6 +887,33 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
       const got = compact(new Engine().update(doc, { cold: true }).chunks.join(""));
       check(name, got === compact(tex), [got, compact(tex)]);
     }
+    // (round 1 of the review: each input pdflatex's text, as above. Book's matter under \thechapter and \ref too; the
+    //  title on a page of its own (book, report, article's titlepage option) numbering its notes, which come before the
+    //  body; notitlepage keeping the symbols; a page break ending the title's page (its notes) and the footnotes'; the
+    //  marks in \maketitle's order, a replaced author's notes gone; amsart's and amsproc's notes closed by a period unless
+    //  punctuated, amsbook's as written, amsart's \and joined, amsproc without the date; headings' punctuation kept, no
+    //  period for an empty title)
+    for (const [name, doc, tex] of [
+      ["classes-r1-matter-counters", D("book", "", "\\frontmatter\\chapter{Preface}\\mainmatter\\chapter{Story}\\label{x}See \\ref{x} and \\thechapter."), "Preface Chapter 1 Story See 1 and 1."],
+      ["classes-r1-titlepage-book", D("book", "\\title{Rain}\\author{Robin\\thanks{Writer}}\\date{}", "\\maketitle\\thispagestyle{empty} Body."), "Rain Robin1 1 Writer Body."],
+      ["classes-r1-titlepage-report", D("report", "\\title{Rain}\\author{Robin\\thanks{Writer}}\\date{}", "\\maketitle\\thispagestyle{empty} Body."), "Rain Robin1 1 Writer Body."],
+      ["classes-r1-titlepage-option", D("article", "\\title{Rain}\\author{Robin\\thanks{Writer}}\\date{}", "\\maketitle\\thispagestyle{empty} Body.").replace("{article}", "[titlepage]{article}"), "Rain Robin1 1 Writer Body."],
+      ["classes-r1-notitlepage", D("report", "\\title{Rain}\\author{Robin\\thanks{Writer}}\\date{}", "\\maketitle\\thispagestyle{empty} Body.").replace("{report}", "[notitlepage]{report}"), "Rain Robin∗ Body. ∗ Writer"],
+      ["classes-r1-pagebreak-notes", D("article", "\\title{Rain}\\author{Robin\\thanks{Writer}}\\date{}", "\\maketitle\\thispagestyle{empty} Body.\\par\\pagebreak Next."), "Rain Robin∗ Body. ∗ Writer Next."],
+      ["classes-r1-marks-field-order", D("article", "\\author{Robin\\thanks{Writer}}\\title{Rain\\thanks{Title}}\\date{}", "\\maketitle\\thispagestyle{empty} Body."), "Rain∗ Robin† Body. ∗ Title † Writer"],
+      ["classes-r1-replaced-author", D("article", "\\title{Rain}\\author{Robin\\thanks{Writer}}\\author{Lee\\thanks{Other}}\\date{}", "\\maketitle\\thispagestyle{empty} Body."), "Rain Lee∗ Body. ∗ Other"],
+      ["classes-r1-amsart-thanks-period", D("amsart", "\\title{T}\\author{Ann}\\thanks{Help}", "\\maketitle\\thispagestyle{empty} Body."), "T ANN Body. Help."],
+      ["classes-r1-amsart-and-punct", D("amsart", "\\title{T}\\author{Ann \\and Lee \\and Kim}\\thanks{Help}\\date{May:}\\keywords{Data;}", "\\maketitle\\thispagestyle{empty} Body."), "T ANN, LEE, AND KIM Body. Date: May: Key words and phrases. Data; Help."],
+      ["classes-r1-amsproc", D("amsproc", "\\title{T}\\author{Ann}\\author{Lee}\\author{Kim}\\thanks{Help}\\date{May}\\keywords{clouds}", "\\maketitle\\thispagestyle{empty} Body."), "T Ann, Lee, and Kim Body. Key words and phrases. clouds. Help."],
+      ["classes-r1-amsbook-title", D("amsbook", "\\title{T}\\author{Ann}\\author{Lee}\\keywords{clouds}\\thanks{Help.}\\date{May}", "\\maketitle\\thispagestyle{empty} Body."), "T Ann Lee Key words and phrases. clouds Help. Body."],
+      ["classes-r1-heading-punct", D("amsart", "", "\\section{One}\\subsection{Next,}A.\\subsection{}B.\\subsection{Why?}C."), "1. One 1.1. Next, A. 1.2. B. 1.3. Why? C."],
+      ["classes-r1-footnote-before-address", D("amsart", "\\title{T}\\author{A}\\address{North}", "\\maketitle\\thispagestyle{empty} First.\\footnote{Note.}\\newpage Next."), "T A First.1 1 Note. Next. North"],
+      ["classes-r1-footnote-before-newpage", D("article", "", "First.\\footnote{Fn.}\\newpage Second."), "First.1 1 Fn. Second."],
+      ["classes-r1-amsart-date-pagebreak", D("amsart", "\\title{T}\\author{A}\\date{May}", "\\maketitle\\thispagestyle{empty} First.\\par\\pagebreak Second."), "T A First. Date: May. Second."],
+    ]) {
+      const got = compact(new Engine().update(doc, { cold: true }).chunks.join(""));
+      check(name, got === compact(tex), [got, compact(tex)]);
+    }
     // (\frontmatter outside the book classes: LaTeX has no such command there; the numbering stays the article's)
     const art = compact(new Engine().update(D("article", "", "\\frontmatter\\section{One}Text."), { cold: true }).chunks.join(""));
     check("classes-matter-only-in-book-classes", art === "1onetext.", art);

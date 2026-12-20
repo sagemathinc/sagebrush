@@ -666,13 +666,19 @@ export class Machine extends CoreMachine {
       P.prim(nm, function () {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
-        if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
+        //  \ref follow), still in the contents)
+        const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
+        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
-        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null });
+        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eot")]));
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    // (book's matter switches: in the book class only (elsewhere LaTeX has no such command, and amsbook, memoir and
+    //  scrbook number their matter their own ways: nothing here))
+    for (const [nm, v] of [["frontmatter", "front"], ["mainmatter", "main"], ["backmatter", "back"]]) P.prim(nm, function () { if (this.getS("sb:cls") === "book") this.setS("sb:matter", v, true); });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
     // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
     // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
