@@ -8,6 +8,7 @@
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { packageCommands } from "./engine/demo-machine.mjs";
+import "./engine/implied.mjs";
 import { setKatex } from "./engine/render.mjs";
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";

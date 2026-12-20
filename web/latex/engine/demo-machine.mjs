@@ -4,7 +4,6 @@
 // class). Markers are plain objects; tokens are the core's integers. Each unit carries its events (unit.ev), so the D4
 // incremental layer reuses a converged suffix's events together with its units.
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
-import { IMPLIED } from "./implied.mjs";
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
 import { needsSaying } from "./packages.mjs";
@@ -100,6 +99,10 @@ export function packageCommands(spec) { PKG_CMDS.push(spec); }
 // (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
 //  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
 //  a class's options as the document gives them change that: "cls:acmart[natbib=false]" is "-natbib")
+// (the table itself is implied.mjs, out of the main group: it installs itself when imported, and a chunk that
+//  registers commands (packageCommands) imports it first; with nothing registered, nothing reads it)
+let IMPLIED = {};
+export function setImplied(t) { IMPLIED = t; }
 export function impliedBy(kind, name, opts = "") {
   const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
   if (kind === "cls") for (const o of opts.split(",").map((x) => x.replace(/\s+/g, "")).filter(Boolean))
