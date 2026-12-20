@@ -157,8 +157,39 @@ show(lambda: [attrcall('count', 1) == f for f in
               (attrcall('index', 1), attrcall('count', 2), attrcall('count', 1, x=2))])
 show(lambda: SymmetricGroup(3).conjugacy_classes()[1] == SymmetricGroup(3).conjugacy_classes()[1])
 show(lambda: SymmetricGroup(3).conjugacy_classes()[1] == SymmetricGroup(3).conjugacy_classes()[2])
+# Keep this parent listed for the Sage 10.10 bracket row below. Fresh Sage
+# starts at [1, 1, 2]. Sagebrush always starts at [2, 1, 1], as in list().
+P = Permutations([2, 1, 1])
+xs = P.list()
 show(lambda: [Permutations([2, 1, 1])[i] for i in range(-3, 3)])
 show(lambda: Permutations([2, 1, 2], 2).unrank(1.5))
 show(lambda: Subsets(3, 2).unrank(4.0))
 show(lambda: Compositions(3)([1.0, 2]))
 show(lambda: Compositions(3, length=2)([1.0, 2]))
+
+# Multisets enumerate groups in order of first appearance. Sage 10.10
+# switches to list order after listing. Sagebrush uses it even when fresh,
+# so unrank, indexing and slicing agree regardless of previous calls.
+show(lambda: (xs[0], P[0], P.unrank(0)))
+# Fresh unrank(-1) raises ValueError in Sage 10.10. Sagebrush always
+# accepts valid negative positions, as Sage does after listing.
+show(lambda: P.unrank(-1))
+show(lambda: Permutations([3, 1, 1])[-2:])
+P = Permutations([2, 1, 2])
+show(lambda: P[:])
+# Fresh Permutations([2, 1, 2]).unrank(0): Sage 10.10 [1, 2, 2],
+# Sagebrush [2, 2, 1] to match list()[0]. Both give [2, 2, 1] here.
+show(lambda: Permutations([2, 1, 2]).unrank(0))
+show(lambda: (P[0], P[-1], P[::-1], P[::2]))
+
+
+def multiset_access(P):
+    xs = P.list()
+    return (list(P) == xs, P[::-2] == xs[::-2],
+            all(P[i] == P.unrank(i) == xs[i] for i in range(-len(xs), len(xs))))
+
+
+show(lambda: multiset_access(Permutations([3, 1, 3, 2, 1])))
+show(lambda: multiset_access(Permutations([2, 1, 2], 2)))
+show(lambda: Permutations([3, 1, 3, 2, 1])[1::7])
+show(lambda: Permutations([2, 'x', 2])[:])

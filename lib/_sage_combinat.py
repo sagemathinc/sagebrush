@@ -1741,6 +1741,10 @@ class Permutations(_FiniteFamily):
         return self._element(random.sample(self._m, k))
 
     def unrank(self, i):
+        # Multiset positions follow list order, including negative indices,
+        # whether or not this parent has already been listed.
+        if self._kind in (_MultisetPermutation, _MultisetArrangement) and hasattr(i, "__index__") and i < 0:
+            i = i.__index__() + int(self.cardinality())
         if self._kind is _MultisetArrangement:
             return super().unrank(i)
         if self._kind is _MultisetPermutation:
@@ -1749,7 +1753,9 @@ class Permutations(_FiniteFamily):
             if not hasattr(i, "__index__"):
                 raise TypeError("rank must be an integer")
             i = i.__index__()
-            pool = sorted(self._m)
+            # Keep equal copies contiguous for block skipping, in the
+            # same first-occurrence order as __iter__. rank() uses values.
+            pool = [x for x, c in zip(self._reps, self._counts) for _ in range(c)]
         else:
             try:
                 i = _int(i)
@@ -1764,7 +1770,7 @@ class Permutations(_FiniteFamily):
         for _ in range(k):
             if self._kind is _MultisetPermutation:
                 # The block for a value occupies its fraction of the
-                # sorted pool, as in rank(). Skip all preceding blocks.
+                # remaining pool. Skip all preceding blocks.
                 x = pool[i * len(pool) // count]
                 j = pool.index(x)
                 i -= count * j // len(pool)
