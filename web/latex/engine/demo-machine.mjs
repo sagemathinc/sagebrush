@@ -329,16 +329,19 @@ export class Machine extends CoreMachine {
   }
   readOptRaw() {            // [ ... ] if present (else null): short for a short argument, else the core's
     if (this.nextLong()) return super.readOptRaw();
+    return this.shortOpt(91, 93);
+  }
+  shortOpt(open, close) {
     const t = this.skipSpacesRaw();
     if (t === null) return null;
-    if (t !== mkChar(CAT.OTHER, 91)) { this.back(t); return null; }
+    if (t !== mkChar(CAT.OTHER, open)) { this.back(t); return null; }
     const out = []; let depth = 0;
     for (;;) {
       const u = this.nextRaw();
-      if (u === null) { this.d("E-RUNAWAY"); throw new RunawayArg("[" + this.toks2str(out)); }
-      if (isCs(u) && this.intern.name(u) === "par") { this.d("E-RUNAWAY-PAR"); this.back(u); throw new RunawayArg("[" + this.toks2str(out)); }
+      if (u === null) { this.d("E-RUNAWAY"); throw new RunawayArg(String.fromCharCode(open) + this.toks2str(out)); }
+      if (isCs(u) && this.intern.name(u) === "par") { this.d("E-RUNAWAY-PAR"); this.back(u); throw new RunawayArg(String.fromCharCode(open) + this.toks2str(out)); }
       if (!isCs(u)) { const c = catOf(u); if (c === CAT.BGROUP) depth++; else if (c === CAT.EGROUP) depth--; }
-      if (depth === 0 && u === mkChar(CAT.OTHER, 93)) return out;
+      if (depth === 0 && u === mkChar(CAT.OTHER, close)) return out;
       out.push(u); this.charge(1);
       if (out.length > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
     }
@@ -592,8 +595,9 @@ export class Machine extends CoreMachine {
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {
+      const o = this.getS("sb:cls") === "beamer" && this.shortOpt(60, 62);
       const key = this.readArgString();
-      this.mark({ k: "label", key });
+      this.mark({ k: "label", key, spec: o ? this.toks2str(o) : undefined });
       this.pushArg(key);
       coreLabel.call(this, t);
     });
@@ -798,7 +802,14 @@ export class Machine extends CoreMachine {
     for (const nm of ["setcounter", "addtocounter"]) {
       const f = core(nm);
       P.prim(nm, function (t) {
-        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        const name = this.readArgString();
+        // Beamer's theorem counter steps in the renderer. Pass additions as deltas, not stale totals.
+        if (name === "theorem" && this.getS("sb:cls") === "beamer" && this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax")));
+          this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
+          return;
+        }
+        this.pushArg(name); f.call(this, t);
         const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });
       });
     }
