@@ -196,7 +196,7 @@ export function buildTree(events, items = []) {
       case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
       case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
-      case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, ...(e.fmt !== undefined ? { fmt: e.fmt } : {}), kids: [] }; top().kids.push(n); st.push(n); break; }
+      case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
@@ -216,7 +216,8 @@ export function buildTree(events, items = []) {
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
-      case "lblenum": top().kids.push({ t: "lblenum", lvl: e.lvl, tpl: e.tpl }); break;
+      case "fmt": top().kids.push({ t: "fmt", name: e.name, tpl: e.tpl }); break;
+      case "amsthm": top().kids.push({ t: "amsthm" }); break;
       case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name }); break;
@@ -582,6 +583,9 @@ class Renderer {
     this.cls = "article"; this.book = false; this.clsOpt = ""; this.nat = null;
     // (amsthm, the package or an AMS class: its theorem heads end with a period, "Claim 1."; LaTeX's own don't, "Claim 1")
     this.amsthm = false;
+    // (the document's own formats, \thesection's, \labelenumi's, by name: in force from where they're defined to the
+    //  end of their group or environment, as TeX scopes them; null for one this can't read, LaTeX's own used then)
+    this.fmt = {};
     // (frames: a beamer document's frames, in order {n, title, at}; problems: what the preview can't show or found wrong,
     //  each {kind, name, at} with at the source offset of the nearest node before it, or -1: `sagebrush latex check`)
     this.frameList = []; this.problems = []; this.lastPos = -1; this.lastFile = null; this.ov = null;
@@ -829,18 +833,18 @@ class Renderer {
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
-        case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
+        case "g": { const t0 = this.target, f0 = this.fmt; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); this.fmt = f0; break; }
+        case "fmt": this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
+        case "amsthm": this.amsthm = true; break;
         case "K": this.counterTarget(n); break;
         case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
         case "e": {
-          const t0e = this.target;
+          const t0e = this.target, f0e = this.fmt;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
-          this.groupTarget(t0e);
+          this.groupTarget(t0e); this.fmt = f0e;
           break;
         }
         case "s": this.sec(n, ctx, flow); break;
-        // (the document's own enumerate label for a level, \labelenumi: the lists after it use it)
-        case "lblenum": (this.lblEnum ??= {})[n.lvl] = n.tpl; break;
         case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
@@ -1001,7 +1005,7 @@ class Renderer {
     if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); flow.html("<sup>*</sup>", ctx.st); return; }
     const level = SEC_LEVEL[n.cmd];
     const names = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
-    let num = "";
+    let num = "", numbered = false;
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = roman(this.ctr.part).toUpperCase(); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
     else if (n.num !== undefined) num = this.counterText(n.num);
@@ -1016,15 +1020,19 @@ class Renderer {
       if (n.cmd === "chapter") { this.ctr.equation = 0; this.ctr.figure = 0; this.ctr.table = 0; this.ctr.footnote = 0; }
       if (n.cmd === "section" && this.eqWithin === "section") this.ctr.equation = 0;
       for (const [k, th] of Object.entries(this.thms)) if (th.within === n.cmd) this.thmCtr[k] = 0;
-      // (the document's own \the<level>, as the machine read it (n.fmt): "I" for \Roman{section}; the appendix's letters,
-      //  LaTeX's \appendix redefining \thesection, stay the renderer's)
-      if (!n.star && (this.book || level >= 1)) num = n.fmt !== undefined && !this.appendix ? this.counterText(n.fmt) : this.secNum(level);
+      // (the document's own format for this level or one above it, \thesection as \Roman{section}: filled in from the
+      //  renderer's counters, an empty one an empty number; else, or when it can't be read, LaTeX's default)
+      if (!n.star && (this.book || level >= 1)) {
+        const own = names.slice(this.book ? 0 : 1, level + 1).some((c) => Object.hasOwn(this.fmt, "the" + c));
+        const f = own ? this.evalFmt("the" + n.cmd) : null;
+        num = f ?? this.secNum(level); numbered = true;
+      }
     }
     if (n.cmd === "chapter" && this.book) this.flushFootnotes(flow);
     const id = this.nid("sec");
     // (only a numbered heading is a label's target: a \label after a starred one, or one past secnumdepth, is the last
     //  numbered one's, as in TeX)
-    if (num) this.setTarget(num, id, n.cmd);
+    if (num || numbered) { this.setTarget(num, id, n.cmd); if (num === "") this.target.empty = true; }
     const title = this.inline(n.kids, ctx);
     this.labelName = noHt(title);
     // (an unstarred part says "Part" with its numeral, which TeX leaves empty at 0 or less)
@@ -1134,7 +1142,9 @@ class Renderer {
         [o, j] = this.opt(n.kids, j); [o, j] = this.opt(n.kids, j);
         const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%";
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
-        this.walk(n.kids.slice(j2 + 1), c2, flow); flow.close(b); return;
+        this.inMini = (this.inMini || 0) + 1;
+        try { this.walk(n.kids.slice(j2 + 1), c2, flow); } finally { this.inMini--; }
+        flow.close(b); return;
       }
       case "figure": case "figure*": case "table": case "table*": case "wrapfigure": case "wraptable": {
         let kids = n.kids; let cls = "float";
@@ -1309,8 +1319,12 @@ class Renderer {
         const d = depth;
         lbl = d === 1 ? nums[0] + "." : d === 2 ? "(" + alph(nums[1]) + ")" : d === 3 ? roman(nums[2]) + "." : Alph(nums[3]) + ".";
         lbl = esc(lbl);
-        const own = tpl === null ? this.lblEnum?.[d] : undefined;
-        if (tpl !== null) { lbl = this.labelHtml(labelFill(tpl, L.n), false); } else if (own !== undefined) lbl = this.labelHtml(labelFill(own, L.n), false);
+        if (tpl !== null) { lbl = this.labelHtml(labelFill(tpl, L.n), false); }
+        // (the document's own \labelenumi or \theenumi, in force here: filled in; else LaTeX's)
+        else {
+          const r = ["i", "ii", "iii", "iv"][d - 1];
+          if (r && (Object.hasOwn(this.fmt, "labelenum" + r) || Object.hasOwn(this.fmt, "theenum" + r))) { const s = this.evalFmt("labelenum" + r, this.enumVals()); if (s !== null) lbl = this.labelHtml(s, false); }
+        }
         // (what \ref gives, as LaTeX composes it, \p@enumN\theenumN: each level's \theenum is enumitem's ref= or
         //  label= filled in, else LaTeX's own (1, a, i, A); the prefix is LaTeX's, from the levels above: none, then
         //  \theenumi, then \theenumi(\theenumii), then that and \theenumiii. So T1) above a default list's (a) above i
@@ -1566,7 +1580,30 @@ class Renderer {
   }
   amsShort(nodes, i) { return this.ams() ? this.opt(nodes, i) : [null, i]; }
   // (a list's \theenumN for its item now: enumitem's ref= or label= filled in, else LaTeX's own for its depth)
-  theOf(X) { return X.refTpl != null ? this.labelHtml(labelFill(X.refTpl, X.n), true) : X.depth === 1 ? String(X.n) : X.depth === 2 ? alph(X.n) : X.depth === 3 ? roman(X.n) : Alph(X.n); }
+  // (a format filled in, the document's own where it gave one, else LaTeX's (\thesubsection is \thesection.\arabic
+  //  {subsection}, \labelenumi \theenumi.): \the<name> replaced, then each \arabic, \alph, \Alph, \roman, \Roman of a
+  //  counter with the renderer's own value (a heading's, a figure's, the enclosing items' in vals); null when anything
+  //  else is left in it, or a counter this doesn't know, so the caller numbers as LaTeX's default does)
+  evalFmt(name, vals = {}) {
+    const book = this.book, R = { chapter: "\\arabic{chapter}", section: book ? "\\thechapter.\\arabic{section}" : "\\arabic{section}", subsection: "\\thesection.\\arabic{subsection}",
+      subsubsection: "\\thesubsection.\\arabic{subsubsection}", paragraph: "\\thesubsubsection.\\arabic{paragraph}", subparagraph: "\\theparagraph.\\arabic{subparagraph}",
+      enumi: "\\arabic{enumi}", enumii: "\\alph{enumii}", enumiii: "\\roman{enumiii}", enumiv: "\\Alph{enumiv}" };
+    const L = { i: "\\theenumi.", ii: "(\\theenumii)", iii: "\\theenumiii.", iv: "\\theenumiv." };
+    const def = (k) => (Object.hasOwn(this.fmt, k) ? this.fmt[k] : k.startsWith("labelenum") ? L[k.slice(9)] : R[k.slice(3)]);
+    let s = def(name), bad = false;
+    if (s == null) return null;
+    for (let k = 0; k < 10 && /\\the[A-Za-z]/.test(s); k++) s = s.replace(/\\the([A-Za-z]+) ?/g, (m, c) => { const v = def("the" + c); if (v == null) { bad = true; return ""; } return v; });
+    s = s.replace(/\\(arabic|roman|Roman|alph|Alph) *\{([^{}]*)\}/g, (m, f, c) => { c = c.trim(); const v = Object.hasOwn(vals, c) ? vals[c] : Object.hasOwn(this.ctr, c) ? this.ctr[c] : undefined; if (typeof v !== "number") { bad = true; return ""; } return labelFill("\\" + f + "*", v); });
+    return bad || /[\\{}]/.test(s) ? null : s.trim();
+  }
+  // (the enclosing enumerate items' numbers, by counter: enumi, enumii, ...)
+  enumVals() { const v = {}; this.lists.filter((x) => x.kind === "enum").forEach((x, k) => { if (k < 4) v["enum" + ["i", "ii", "iii", "iv"][k]] = x.n; }); return v; }
+  theOf(X) {
+    const r = ["i", "ii", "iii", "iv"][X.depth - 1];
+    if (X.refTpl == null && r && Object.hasOwn(this.fmt, "theenum" + r)) { const s = this.evalFmt("theenum" + r, this.enumVals()); if (s !== null) return s; }
+    return this.theOf0(X);
+  }
+  theOf0(X) { return X.refTpl != null ? this.labelHtml(labelFill(X.refTpl, X.n), true) : X.depth === 1 ? String(X.n) : X.depth === 2 ? alph(X.n) : X.depth === 3 ? roman(X.n) : Alph(X.n); }
   // (a list label from enumitem's template, its number put in: the shape switches \textup, \upshape, \normalfont and the
   //  like dropped, \textbf and \textit or \emph kept, the rest as a citation's note is typeset; plain: the text alone)
   labelHtml(t, plain) {
@@ -1643,7 +1680,8 @@ class Renderer {
       const t = this.tagRef(L, plain), pre = r.cmd === "autoref" ? "Equation " : "", body = r.cmd === "eqref" ? "(" + t + ")" : t;
       return plain ? pre + body : L.id ? '<a class="ref" href="#' + L.id + '">' + pre + body + "</a>" : pre + body;
     }
-    let txt = L.text || "??";
+    // (an empty number, \renewcommand{\thesection}{}, is empty, not unknown)
+    let txt = L.text || (L.empty ? "" : "??");
     if (r.cmd === "eqref") txt = "(" + txt + ")";
     if (r.cmd === "pageref") txt = "↑";
     if (r.cmd === "autoref") {
@@ -1924,7 +1962,11 @@ const CMDS = {
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
     return i;
   },
-  appendix: function (nodes, i) { this.appendix = true; if (this.book) this.ctr.chapter = 0; else if (this.cls !== "beamer") this.ctr.section = 0; return i; },
+  appendix: function (nodes, i) {
+    // (LaTeX's \appendix sets \thesection (\thechapter in a book) to \Alph: where the document has formats of its own,
+    //  in theirs; a format the document gives after it wins)
+    if (Object.keys(this.fmt).some((k) => /^the(chapter|section|subsection|subsubsection|paragraph|subparagraph)$/.test(k))) this.fmt = Object.assign({}, this.fmt, this.book ? { thechapter: "\\Alph{chapter}" } : { thesection: "\\Alph{section}" });
+    this.appendix = true; if (this.book) this.ctr.chapter = 0; else if (this.cls !== "beamer") this.ctr.section = 0; return i; },
   url: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const u = this.str(a).replace(/\\([#%&_~$])/g, "$1"); const s = safeUrl(u); flow.html(s ? '<a class="url" href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + "</a>" : '<span class="url">' + esc(u) + "</span>", ctx.st); return j; },
   nolinkurl: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="url">' + esc(this.str(a)) + "</span>", ctx.st); return j; },
   // hyperref's \hyperlink{name}{text} (a link to \hypertarget{name}{text}'s text; the kernel's \MakeLinkTarget*{name} a
@@ -2006,10 +2048,11 @@ const CMDS = {
   // (amsthm's \qedhere in a proof's text or list: the end-of-proof symbol here, not again at the proof's end; outside a
   //  proof, nothing. In math: math())
   qedhere: function (nodes, i, ctx, flow) { if (this.qed && !this.qed.here) { this.qed.here = true; flow.html(this.qed.symbol, ctx.st); } return i; },
-  // (an explicit page break: the page's footnotes first, at its foot, as TeX sets them, then the break)
-  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) { this.flushFootnotes(flow); flow.pageBreak(); } return i; },
-  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) { this.flushFootnotes(flow); flow.pageBreak(); } return i; },
-  cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) { this.flushFootnotes(flow); flow.pageBreak(); } return i; },
+  // (an explicit page break: the page's footnotes first, at its foot, as TeX sets them, then the break; inside a
+  //  minipage, the page's footnotes stay where they are)
+  newpage: function (nodes, i, ctx, flow) { if (!flow.inline) { if (!this.inMini) this.flushFootnotes(flow); flow.pageBreak(); } return i; },
+  clearpage: function (nodes, i, ctx, flow) { if (!flow.inline) { if (!this.inMini) this.flushFootnotes(flow); flow.pageBreak(); } return i; },
+  cleardoublepage: function (nodes, i, ctx, flow) { if (!flow.inline) { if (!this.inMini) this.flushFootnotes(flow); flow.pageBreak(); } return i; },
   pagebreak: function (nodes, i, ctx, flow) {
     const [a, j] = this.opt(nodes, i);
     if ((a ? this.str(a).trim() : "4") !== "4" || flow.inline) return j;

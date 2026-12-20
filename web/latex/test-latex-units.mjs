@@ -1445,6 +1445,29 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const h1 = r1.chunks.join("");
     check("sweep-pageref-known-difference", t1 === "See page ↑. 1 Data" && /<a class="ref pageref" data-pageref="sec" title="page numbers aren’t known until the document is laid out in pages"/.test(h1), [t1, "pdflatex: See page 2. 1 Data"]);
   }
+  // (Codex round 1 of #20921, each line pdflatex's: the document's formats are filled in by the renderer from its own
+  //  counters and scoped by group as TeX scopes them; \providecommand of one LaTeX defines changes nothing; one this can't
+  //  read is LaTeX's default; amsthm through ntheorem's option or a macro; a minipage's break leaves the page's footnotes)
+  {
+    const T = (d) => new Engine().update(d, { cold: true }).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,)\]])/g, "$1").replace(/\[ /g, "[").trim();
+    const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n";
+    for (const [name, d, want] of [
+      ["fmt-unnumbered-heading-doesnt-step", doc("", "\\setcounter{secnumdepth}{0}\\section{Skip}\\setcounter{secnumdepth}{3}\\section{First}\\label{x}See \\ref{x}."), "Skip 1 First See 1."],
+      ["fmt-skipped-level-resets", doc("", "\\section{A}\\subsubsection{X}\\section{B}\\subsubsection{Y}\\label{y}See \\ref{y}."), "1 A 1.0.1 X 2 B 2.0.1 Y See 2.0.1."],
+      ["fmt-label-in-a-group-ends-with-it", doc("", "{\\renewcommand\\labelenumi{X}\\begin{enumerate}\\item A\\end{enumerate}}\\begin{enumerate}\\item B\\end{enumerate}"), "X A 1. B"],
+      ["fmt-providecommand-of-a-latex-label-is-nothing", doc("", "\\providecommand\\labelenumi{X}\\begin{enumerate}\\item More\\end{enumerate}"), "1. More"],
+      ["fmt-unreadable-label-is-latexs", doc("", "\\renewcommand\\labelenumi{X}\\renewcommand\\labelenumi{\\textbf{\\arabic{enumi}.}}\\begin{enumerate}\\item More\\end{enumerate}"), "1. More"],
+      ["fmt-amsthm-through-ntheorem", doc("\\usepackage[amsthm]{ntheorem}\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}"), "Claim 1. Text."],
+      ["fmt-amsthm-through-a-macro", doc("\\newcommand{\\thmpkg}{amsthm}\\usepackage{\\thmpkg}\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}"), "Claim 1. Text."],
+      ["fmt-minipage-break-keeps-the-pages-footnotes", doc("", "A\\footnote{Note.}\\par\\begin{minipage}{3cm}B\\newpage C\\end{minipage}\\par D."), "A 1 B C D. 1 Note."],
+      ["fmt-empty-thesection", doc("", "\\section{A}\\renewcommand{\\thesection}{}\\section{B}\\label{x}See [\\ref{x}]."), "1 A B See []."],
+      ["fmt-from-a-figure-counter", doc("", "\\renewcommand\\thesection{\\arabic{figure}.\\arabic{section}}\\begin{figure}[h]\\caption{A}\\end{figure}\\section{B}"), "Figure 1: A 1.1 B"],
+      ["fmt-after-appendix-wins", doc("", "\\appendix\\renewcommand\\thesection{S\\arabic{section}}\\section{Data}\\label{x}See \\ref{x}."), "S1 Data See S1."],
+      ["fmt-appendix-letters-own-subsection", doc("", "\\renewcommand{\\thesubsection}{\\thesection-\\roman{subsection}}\\appendix\\section{Data}\\subsection{More}"), "A Data A-i More"],
+      ["fmt-chain-to-subparagraph", doc("", "\\renewcommand\\thesection{\\Roman{section}}\\setcounter{secnumdepth}{5}\\section{A}\\subparagraph{B}C."), "I A I.0.0.0.1 B C."],
+      ["fmt-own-theenumi-in-label-and-ref", doc("", "\\renewcommand\\theenumi{\\Roman{enumi}}\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\label{a}\\end{enumerate}See \\ref{a}."), "[I] A See I."],
+    ]) { const g = T(d); check(name, g === want, g); }
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");
