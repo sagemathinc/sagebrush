@@ -1342,6 +1342,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("cite-note-expands-the-documents-macro", note("article", "\\newcommand{\\apj}{Local}", "See \\cite[\\apj]{test}.") === "See [1, Local].", note("article", "\\newcommand{\\apj}{Local}", "See \\cite[\\apj]{test}."));
     // (the note's text as pdflatex's "See (1, ApJ)." has it; mnras's round brackets are the class's citation style, apart)
     check("cite-note-journal-in-the-class-form", /^See .1, ApJ.\.$/.test(note("mnras", "", "See \\cite[\\apj]{test}.") ?? ""), note("mnras", "", "See \\cite[\\apj]{test}."));
+    // (a note's tie, after the note is expanded: still a non-breaking space, as LaTeX's ~ is; pdflatex "See [1, p. 5].")
+    {
+      const r = new Engine().update("\\documentclass{article}\n\n\\begin{document}\nSee \\cite[p.~5]{test}.\n\\begin{thebibliography}{1}\\bibitem{test} Author, 2020.\\end{thebibliography}\n\\end{document}\n", { cold: true });
+      const t = r.chunks.join("").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "\u00a0").match(/See [^\n]*?\]\./)?.[0];
+      check("cite-note-tie-stays-a-non-breaking-space", t === "See [1, p.\u00a05].", JSON.stringify(t));
+    }
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
