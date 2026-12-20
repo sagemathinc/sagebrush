@@ -42,8 +42,7 @@ test("object arrays: a function that needs numbers refuses an object array, neve
   out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
 });
 
-test("object arrays: an array inside the data that the result's shape cuts off refuses, never stores its parts", () => {
-  // (NumPy assigns such an array whole into its place, broadcasting, or raises; not here yet)
+test("object arrays: arrays cut off by shape discovery broadcast as in NumPy 2.5.1", () => {
   const cases = [
     "np.array([np.zeros((2, 2)), np.zeros((2, 3))], dtype=object)",
     "np.array([[deep(63, 1)]], dtype=object)",
@@ -57,11 +56,17 @@ test("object arrays: an array inside the data that the result's shape cuts off r
     "    a[...] = 'e'",
     "    return a",
   ]
-    .concat(cases.map((c) => `try:\n    ${c}\n    print("computed")\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
+    .concat(cases.map((c) => `try:\n    a = ${c}\n    print(a.ndim, a.size, a.item())\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
     .join("\n");
   const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
-  assert.equal(out.length, cases.length);
-  out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
+  // Two outer lists leave 62 axes for the array. NumPy drops the first unit axis.
+  const prefix = "1,".repeat(61);
+  assert.deepEqual(out, [
+    "ValueError: could not broadcast input array from shape (2,2) into shape (2,)",
+    "64 1 e",
+    `ValueError: could not broadcast input array from shape (${prefix}2) into shape (${prefix}1)`,
+    "64 1 e",
+  ]);
 });
 
 // (shared sublists make the walk's levels grow as 2**depth from a few bytes: each level is admitted, as the
