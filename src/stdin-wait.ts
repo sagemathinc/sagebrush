@@ -5,7 +5,7 @@
 // 0 of the shared interrupt word) ends it; and a Stop wins over an answer: it
 // is checked after every wake and again just before a line or the end of
 // input is taken, so a Stop and a late answer landing during the same wait is
-// a KeyboardInterrupt, never the line (daybreak3's INPUT-DB3-1).
+// a KeyboardInterrupt, never the line (the hardening review's INPUT-DB3-1).
 
 export type StdinResult = string | null | { interrupted: true };
 
