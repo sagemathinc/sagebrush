@@ -65,3 +65,38 @@ test("the subgroup search admits its growing set of conjugates against the colle
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "3\n4\nTrue\nTrue\n");
 });
+
+test("subgroup counts cannot leak placeholder identities through hashing or nested equality", () => {
+  const out = run([
+    "G := Sym(1); R := Subgroups(G); N := NormalSubgroups(G);",
+    "print Type(R), #R, #N;",
+    "#{R[1],Subgroups(G)[1]};",
+    "#{N,NormalSubgroups(G)};",
+    "[R] eq [R];",
+    "[N] eq [N];",
+    "[[R]] eq [[R]];",
+    "[<N>] eq [<N>];",
+    "#Seqset(N);",
+    "print #R, #N;",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.match(out, /^SeqEnum 1 1 /);
+  assert.equal(out.match(/subgroup records beyond the sequence count is not supported yet/g)?.length, 7, out);
+  assert.match(out, /1 1$/);
+});
+
+test("a refused permutation group comparison cannot report equal products as unequal", () => {
+  // The two transpositions generate Sym(3). Different generators force
+  // a membership check whose first orbit alone needs 12000^2 images.
+  const out = run([
+    "G := Sym(3); H := sub<G | (1,2),(2,3)>; C := CyclicGroup(12000);",
+    "D := DirectProduct(C,G); F := DirectProduct(C,H);",
+    "print G eq H, #D, #F;",
+    "[D] eq [F];",
+    "D in [F];",
+    "[<F>] eq [<D>];",
+    "print [G] eq [H], [G] eq [Alt(3)];",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.match(out, /^true 72000 72000 /);
+  assert.equal(out.match(/This computation is larger than Sagebrush allows|Not enough memory for this computation/g)?.length, 3, out);
+  assert.match(out, /true false$/);
+});

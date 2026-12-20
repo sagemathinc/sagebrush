@@ -28,7 +28,7 @@ WIDTH = 80
 def _memory_error(e):
     """A memory guard's refusal (a SagebrushMemoryError) as Magma's runtime
     error: its text, and its fields on the MagmaError (the same objects)."""
-    m = MagmaError(str(e))
+    m = _Refusal(str(e))
     for k in ("what", "need_bytes", "limit_bytes", "allowance_for", "record", "partial", "checkpoint", "fixed"):
         setattr(m, k, getattr(e, k))
     return m
@@ -46,6 +46,11 @@ class MagmaError(Exception):
         self.where = where
         self.blank = blank
         self.pos = pos  # (line, col) of the failing operation, if known
+
+
+class _Refusal(MagmaError):
+    """A guard or an unmodelled value prevented a decision. Propagate
+    through nested comparisons, where incompatible elements compare false."""
 
 
 class _UserError(MagmaError):
@@ -5115,6 +5120,8 @@ def _ge(a, b, pos=None):
 def _cmpeq(a, b):
     try:
         return _eq(a, b)
+    except (_Refusal, MemoryError):
+        raise
     except Exception:
         return False
 
@@ -16257,7 +16264,7 @@ class _ValueNotModelled(_IsoNotModelled):
         self.msg, self.where = msg, where
 
     def _refuse(self, *args):
-        raise MagmaError(self.msg, self.where)
+        raise _Refusal(self.msg, self.where)
 
     __repr__ = __str__ = __call__ = _refuse
 

@@ -438,6 +438,22 @@ def direct_product(G, H):
     return MPermGroup(n, gens, order(G) * order(H))
 
 
+class _SubgroupCounts(_m._ValueNotModelled):
+    """Only the length is known. Never give opaque records identities that
+    set construction or nested comparisons could mistake for values."""
+
+    _lazy_magma_type = _lazy_ext_type = "SeqEnum"
+
+    def __init__(self, count, name):
+        super().__init__("using subgroup records beyond the sequence count is not supported yet", "'%s'" % name)
+        self.count = count
+
+    def __len__(self):
+        return self.count
+
+    _magma_index = _magma_contains = __iter__ = __hash__ = _m._ValueNotModelled._refuse
+
+
 class _SmallGroup:
     """The multiplication table of a permutation group. Subgroups are sets
     of indices into the engine's element list. Keep the table, elements
@@ -554,8 +570,7 @@ class _SmallGroup:
         # The sequence can be assigned and counted. The order and fields
         # of Magma's records cannot be inferred from our representatives.
         name = "NormalSubgroups" if normal else "Subgroups"
-        msg = "using subgroup records beyond the sequence count is not supported yet"
-        return MSeq(_m._ValueNotModelled(msg, "'%s'" % name) for _ in range(count))
+        return _SubgroupCounts(count, name)
 
     def mark_conjugates(self, K, seen):
         # Reserve one row of membership slots per subgroup before keeping
