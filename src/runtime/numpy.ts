@@ -8857,11 +8857,9 @@ newBuiltinModule("_numpy", (m) => {
     return pyScalarOf(D.int64, [t], 0);
   });
   // searchsorted(a, v, side) of a 1-D real numeric array a and a real numeric array v (choice's cdf and its uniforms,
-  // say): lib/numpy's bisection over a.tolist() for each element of v (bisect_left or bisect_right), its very probes
-  // and comparisons, in doubles, which hold every stored value exactly as Python's int or float compare them (a NaN
-  // compares false either way, as there), over a's values copied once; an int64 array of v's shape. None
-  // for any other operand, a 0-d v, or an a of 2**31 knots or more (a broadcast view, say: lib/numpy's path, whose
-  // a.tolist() refuses one past a JS array's length with its MemoryError)
+  // say): bisect over a's values copied once, in sort order (a NaN follows every non-NaN, two NaNs tie).
+  // An int64 array of v's shape. None for any other operand, a 0-d v, or an a of 2**31 knots or more
+  // (lib/numpy's a.tolist() refuses a broadcast view past a JS array's length with its MemoryError)
   fn("searchsorted_real", (a: any, v: any, left: any) => {
     const real = (x: any) => x instanceof NDArray && (x.dt.kind === "i" || x.dt.kind === "u" || x.dt.kind === "f");
     if (!real(a) || !real(v) || a.ndim !== 1 || v.ndim === 0 || !(a.shape[0] < 2 ** 31) || (a.strides as any).exact !== undefined) return null;
@@ -8878,6 +8876,7 @@ newBuiltinModule("_numpy", (m) => {
       ad[i] = src[ao + i * as];
       if ((i & 1023) === 1023) O.pollInterrupt();
     }
+    const less = (x: number, y: number) => x < y || (x === x && y !== y);
     const xd = vd.data, xo = vd.offset, lft = !!left;
     for (let k = 0, m = od.length; k < m; k++) {
       const x = xd[xo + k];
@@ -8885,13 +8884,13 @@ newBuiltinModule("_numpy", (m) => {
       if (lft) {
         while (lo < hi) {
           const mid = (lo + hi) >>> 1;
-          if (ad[mid] < x) lo = mid + 1;
+          if (less(ad[mid], x)) lo = mid + 1;
           else hi = mid;
         }
       } else {
         while (lo < hi) {
           const mid = (lo + hi) >>> 1;
-          if (x < ad[mid]) hi = mid;
+          if (less(x, ad[mid])) hi = mid;
           else lo = mid + 1;
         }
       }

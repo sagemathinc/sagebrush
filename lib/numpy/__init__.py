@@ -5416,26 +5416,64 @@ def lexsort(keys, axis=-1):
     # (a new array owning its data, as NumPy's)
     return array(moveaxis(order, -1, axis), dtype=int64, order="C")
 
+
+def _search_key(x):
+    # sort's complex order: non-NaN components first, then missing imaginary, real, both.
+    # Components that are NaN tie, so compare the remaining component within each group.
+    r, i = x.real, x.imag
+    r_nan, i_nan = r != r, i != i
+    return (r_nan, i_nan, 0 if r_nan else r, 0 if i_nan else i)
+
+
+def _search_objects(a, values, left):
+    # NumPy's object comparison ties unordered pairs. Its generic search reuses the
+    # previous bound, observable for a batch containing NaNs (numpy#15499).
+    def before(x, y):
+        return x < y or (not left and not (x > y))
+
+    result = []
+    lo = 0
+    for x in values:
+        hi = len(a)
+        if result and not before(prev, x):
+            hi = _builtins.min(lo + 1, hi)
+            lo = 0
+        prev = x
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if before(a[mid], x):
+                lo = mid + 1
+            else:
+                hi = mid
+        result.append(lo)
+    return result
+
+
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
     a = asarray(a)
     # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
     if a.ndim != 1:
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
-    # (real numbers: the same bisection, each element's, in the runtime)
-    vv = None
+    vv = asarray(v)
+    left = side == "left"
     if sorter is None:
-        vv = asarray(v)
-        r = _np.searchsorted_real(a, vv, side == "left")
+        r = _np.searchsorted_real(a, vv, left)
         if r is not None:
             return r
+    kinds = a.dtype.kind + vv.dtype.kind
     a = a.tolist()
     if sorter is not None:
         a = [a[i] for i in asarray(sorter).tolist()]
-    f = bisect.bisect_left if side == "left" else bisect.bisect_right
-    if vv is None:
-        vv = asarray(v)
-    res = [f(a, x) for x in vv.ravel().tolist()]
+    values = vv.ravel().tolist()
+    if "O" in kinds:
+        res = _search_objects(a, values, left)
+    else:
+        f = bisect.bisect_left if left else bisect.bisect_right
+        if "c" in kinds or "f" in kinds:
+            res = [f(a, _search_key(x), key=_search_key) for x in values]
+        else:
+            res = [f(a, x) for x in values]
     if not vv.ndim:
         return int64(res[0])
     # (an empty v: a new empty array, NumPy's all-zero strides, not reshape's)
@@ -5503,6 +5541,10 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
             flags = flags & ~(nans & concatenate([array([False]), nans[:-1]]))
     u = s[flags]
     if not (return_index or return_inverse or return_counts):
+        # NumPy 2.5.1's plain unique keeps the first NaN in input order. With
+        # indices or counts it keeps the first in sort order, which can differ.
+        if equal_nan and s.dtype.kind == "c" and s.size and nans[-1]:
+            u[-1] = a[argmax(isnan(a))]
         return u
     res = [u]
     starts = flatnonzero(flags)
@@ -5519,7 +5561,8 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
 
 def isin(element, test_elements, assume_unique=False, invert=False):
     e = asarray(element)
-    t = set(asarray(test_elements).ravel().tolist())
+    # Set membership can match a NaN by identity. NumPy requires element equality.
+    t = {v for v in asarray(test_elements).ravel().tolist() if v == v}
     r = array([v in t for v in e.ravel().tolist()], dtype=bool_).reshape(e.shape)
     return ~r if invert else r
 
@@ -6159,12 +6202,25 @@ def bincount(x, weights=None, minlength=0):
 
 
 def digitize(x, bins, right=False):
-    b = asarray(bins).tolist()
-    increasing = len(b) < 2 or b[1] >= b[0]
+    x, bins = asarray(x), asarray(bins)
+    if x.dtype.kind == "c":
+        raise TypeError("x may not be complex")
+    if not can_cast(bins.dtype, float64):
+        raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % bins.dtype)
+    # NumPy checks monotonicity with ordinary comparisons, then searches in sort
+    # order. Skip initial ties. A NaN at the first change selects decreasing.
+    b = bins.tolist()
+    i = 1
+    while i < len(b) and b[i] == b[0]:
+        i += 1
+    increasing = i >= len(b) or b[i] > b[0]
+    for j in range(i + 1, len(b)):
+        if (b[j] < b[j - 1] if increasing else b[j] > b[j - 1]):
+            raise ValueError("bins must be monotonically increasing or decreasing")
     side = "left" if right else "right"
     if increasing:
-        return searchsorted(b, x, side=side)
-    return len(b) - searchsorted(b[::-1], x, side="left" if side == "right" else "right")
+        return searchsorted(bins, x, side=side)
+    return len(b) - searchsorted(bins[::-1], x, side=side)
 
 
 # ------------------------------------------------------------------ products
