@@ -2819,8 +2819,11 @@ def _round_scale(places):
 
 
 def _around0(a, decimals=0, out=None):
-    decimals = _round_digits(decimals)
-    a = asarray(a)
+    # (a plain int within a C int is its own value: _round_digits' checks all pass)
+    if _type(decimals) is not _builtins.int or not -2147483648 <= decimals < 2147483648:
+        decimals = _round_digits(decimals)
+    if _type(a) is not ndarray:
+        a = asarray(a)
     if out is not None:
         return _around_out(a, decimals, out)
     if a.dtype.kind in "iub" and decimals >= 0:
