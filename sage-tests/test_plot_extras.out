@@ -105,3 +105,7 @@ bad face ((1.0, 2.0, 1.0, 2.0), 'ValueError')
 bad marker ((1.0, 2.0, 1.0, 2.0), 'ValueError')
 primitive bounds [(-2.0, 2.0, -1.0, 1.0), (1.414214, 2.0, 0.0, 0.707107), (1.0, 3.0, 0.0, 2.0), (1.0, 1.0, 2.0, 3.0), (-1.0, 1.0, -1.0, 1.0), (0.0, 2.0, 2.0, 2.0)]
 shape widths [2, 2]
+step widths ([(1, 2), (1, 2)], 'TypeError')
+polar widths [2, 2]
+group palette (True, True)
+legend widths [(2, 1), (2, 1), (2, 1)]

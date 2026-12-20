@@ -764,6 +764,8 @@ g.save('${dir}/contour.svg')
 complex_plot(arg(z),(-1,1),(-1,1),plot_points=3).save('${dir}/phase.svg')
 p = polar_plot([1,2],(x,0,pi),color=(1,0,0),legend_label="curve",linestyle=['-','--'])
 p.save('${dir}/polar.svg')
+a = polar_plot([1,2],(x,0,pi),legend_label='automatic',color='automatic',linestyle='automatic')
+a.save('${dir}/automatic.svg', axes=False)
 `);
     const contour = readFileSync(join(dir, "contour.svg"), "utf8");
     assert.match(contour, /data-xr="0.0 1.0" data-yr="0.0 1.0"/);
@@ -774,7 +776,23 @@ p.save('${dir}/polar.svg')
     assert.equal(polar.match(/<path [^>]*fill="none" stroke="#ff0000"/g)?.length, 2);
     assert.match(polar, /fill="none" stroke="#ff0000"[^>]*stroke-dasharray=/);
     assert.equal(polar.match(/>curve<\/text>/g)?.length, 2);
+    const automatic = readFileSync(join(dir, "automatic.svg"), "utf8");
+    assert.doesNotMatch(automatic, />automatic<\/text>/);
+    assert.match(automatic, />1<\/text>/);
+    assert.match(automatic, />2<\/text>/);
+    assert.match(automatic, /fill="none" stroke="#0000cc"/);
+    assert.match(automatic, /fill="none" stroke="#3ccc00"[^>]*stroke-dasharray=/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("Sage stroke scaling applies once to both the primitive and its legend", () => {
+  const svgs = cli("--sage", "-c", `
+opts = dict(color="red", thickness=2, legend_label="curve")
+for g in [polar_plot(1,(x,0,pi),**opts), ellipse((0,0),2,1,**opts), disk((0,0),1,(0,pi),**opts)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.equal(svgs.length, 3);
+  for (const svg of svgs) assert.equal(svg.match(/stroke="red" stroke-width="3"/g)?.length, 2);
 });

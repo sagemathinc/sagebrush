@@ -196,3 +196,33 @@ row("primitive bounds", lambda: [bounds(g[_sage_const_0 ]) for g in [ellipse((_s
     histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ),scatter_plot([(_sage_const_1 ,_sage_const_2 ),(_sage_const_1 ,_sage_const_3 )]),disk((_sage_const_0 ,_sage_const_0 ),_sage_const_1 ,(_sage_const_0 ,pi)),bar_chart([_sage_const_2 ,_sage_const_2 ])]])
 row("shape widths", lambda: [g[_sage_const_0 ].options()["thickness"] for g in
     [ellipse((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,thickness=_sage_const_2 ),disk((_sage_const_0 ,_sage_const_0 ),_sage_const_1 ,(_sage_const_0 ,pi),thickness=_sage_const_2 )]])
+
+def step_widths():
+    g = plot_step_function(steps,vertical_lines=False,thickness=(_sage_const_1 ,_sage_const_2 ))
+    return [p.options()["thickness"] for p in g], error_class(lambda: saved(g))
+
+def default_palette():
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "groups.svg")
+        histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]],bins=_sage_const_2 ).save(path)
+        svg = open(path).read()
+        return "#1f77b4" in svg, "#ff7f0e" in svg
+
+row("step widths", step_widths)
+row("polar widths", lambda: [p.options()["thickness"] for p in
+    polar_plot([_sage_const_1 ,_sage_const_2 ],(x,_sage_const_0 ,pi),thickness=_sage_const_2 ,legend_label="automatic")])
+row("group palette", default_palette)
+
+def legend_widths(g):
+    import re
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "legend.svg")
+        g.save(path, axes=False)
+        strokes = [tag for tag in open(path).read().split(">") if 'stroke="red"' in tag or "stroke: #ff0000" in tag]
+        widths = [re.search('stroke-width[=": ]+([0-9.]+)', tag).group(_sage_const_1 ) for tag in strokes]
+        return len(widths), len(set(widths))
+
+row("legend widths", lambda: [legend_widths(g) for g in [
+    polar_plot(_sage_const_1 ,(x,_sage_const_0 ,pi),thickness=_sage_const_2 ,legend_label="P",color="red"),
+    ellipse((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,thickness=_sage_const_2 ,legend_label="E",color="red"),
+    disk((_sage_const_0 ,_sage_const_0 ),_sage_const_1 ,(_sage_const_0 ,pi),thickness=_sage_const_2 ,legend_label="D",color="red")]])

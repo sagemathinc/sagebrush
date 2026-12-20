@@ -534,9 +534,12 @@ def _color(p, default="blue"):
 def _line_options(p, default_color="blue"):
     color = _color(p, default_color)
     thickness = p.pop("thickness", p.pop("linewidth", 1.0))
-    o = {"color": color, "rgbcolor": color, "thickness": thickness, "stroke_width": thickness * 1.5,
+    o = {"color": color, "rgbcolor": color, "thickness": thickness,
          "linestyle": p.pop("linestyle", "-"), "alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None)}
+    # Keep Sage's thickness on each primitive. Only drawing requires a number.
+    if not isinstance(thickness, (list, tuple)):
+        o["stroke_width"] = thickness * 1.5
     m = p.pop("marker", None)
     if m and m != "None":
         o["marker"] = m
@@ -809,6 +812,8 @@ def _curve_option(value, i, default=None):
         return value.get(i, default)
     if isinstance(value, (list, tuple)):
         return value[i] if i < len(value) else default
+    if isinstance(value, str) and value == "automatic":
+        return default
     return value
 
 
@@ -823,7 +828,12 @@ def _plot_many(draw, functions, args, options):
     for i, fi in enumerate(functions):
         o = dict(options)
         color = colors if rgb else _curve_option(colors, i)
-        o["color"] = color if color is not None else TAB10[i % len(TAB10)]
+        if color is None:
+            # Sage spaces successive hues by the golden ratio, starting at blue.
+            from _sage_interact import Color
+            from sage_all import hue
+            color = Color(hue(0.66666666666666 + i * 0.61803398875, 1, 0.8))
+        o["color"] = color
         if "legend_label" in o:
             o["legend_label"] = _curve_option(o["legend_label"], i, str(fi))
         if "linestyle" in o:
@@ -1056,7 +1066,6 @@ def polar_plot(r, *args, **options):
     fillcolor = p.pop("fillcolor", None)
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
-    lo["rgbcolor"] = lo["color"]
     prims = []
     if fill is not None and fill is not False and good:
         # Trace the other radius backwards, then the sampled curve.

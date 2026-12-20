@@ -3968,7 +3968,7 @@ class Panel:
                     ec, fc = _without_alpha(ec), _without_alpha(fc)
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
                     _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
-                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("thickness", 1)))
+                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("stroke_width", p.options.get("thickness", 1))))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s">%s</text>' % (
                 _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), mk.svg(s, 11 * k) if mk else _rich(s)))

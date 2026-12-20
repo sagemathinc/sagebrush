@@ -195,3 +195,33 @@ row("primitive bounds", lambda: [bounds(g[0]) for g in [ellipse((0,0),2,1),arc((
     histogram([1,2,3],bins=2),scatter_plot([(1,2),(1,3)]),disk((0,0),1,(0,pi)),bar_chart([2,2])]])
 row("shape widths", lambda: [g[0].options()["thickness"] for g in
     [ellipse((0,0),2,1,thickness=2),disk((0,0),1,(0,pi),thickness=2)]])
+
+def step_widths():
+    g = plot_step_function(steps,vertical_lines=False,thickness=(1,2))
+    return [p.options()["thickness"] for p in g], error_class(lambda: saved(g))
+
+def default_palette():
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "groups.svg")
+        histogram([[1,2],[3,4]],bins=2).save(path)
+        svg = open(path).read()
+        return "#1f77b4" in svg, "#ff7f0e" in svg
+
+row("step widths", step_widths)
+row("polar widths", lambda: [p.options()["thickness"] for p in
+    polar_plot([1,2],(x,0,pi),thickness=2,legend_label="automatic")])
+row("group palette", default_palette)
+
+def legend_widths(g):
+    import re
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "legend.svg")
+        g.save(path, axes=False)
+        strokes = [tag for tag in open(path).read().split(">") if 'stroke="red"' in tag or "stroke: #ff0000" in tag]
+        widths = [re.search('stroke-width[=": ]+([0-9.]+)', tag).group(1) for tag in strokes]
+        return len(widths), len(set(widths))
+
+row("legend widths", lambda: [legend_widths(g) for g in [
+    polar_plot(1,(x,0,pi),thickness=2,legend_label="P",color="red"),
+    ellipse((0,0),2,1,thickness=2,legend_label="E",color="red"),
+    disk((0,0),1,(0,pi),thickness=2,legend_label="D",color="red")]])

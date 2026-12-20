@@ -153,3 +153,37 @@ row("polar indices", indexed)
 row("frame sums", lambda: ((animate([x])+animate([x**_sage_const_2 ]))[_sage_const_0 ],
                            (animate([[x]])+animate([[x**_sage_const_2 ]]))[_sage_const_0 ]))
 row("float period", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),x)],var=x).fourier_series_partial_sum(_sage_const_1 ,_sage_const_0p5 ))
+
+def branch(f):
+    data = complex_plot(f,(_sage_const_0 ,_sage_const_2 ),(-_sage_const_1 ,_sage_const_1 ),plot_points=_sage_const_3 )[_sage_const_0 ].rgb_data
+    return [[int(_sage_const_1000 *t+_sage_const_1 /_sage_const_2 ) for t in data[i,j]] for i,j in [(_sage_const_0 ,_sage_const_0 ),(_sage_const_1 ,_sage_const_0 ),(_sage_const_2 ,_sage_const_0 ),(_sage_const_1 ,_sage_const_1 )]]
+
+row("negative magnitude", lambda: branch(arg(-abs(z))))
+row("shifted square root", lambda: branch(sqrt(z**_sage_const_2 -_sage_const_1 )))
+row("square phase", lambda: branch(arg(z**_sage_const_2 )))
+row("fourth power phase", lambda: branch(arg(-z**_sage_const_4 )))
+row("product phase", lambda: branch(arg(-z*abs(z))))
+row("negative coefficient", lambda: branch(arg(-_sage_const_2 *abs(z))))
+row("nested phase", lambda: branch(arg(arg(-abs(z)))))
+
+def automatic_polar():
+    g = polar_plot([_sage_const_1 ,_sage_const_2 ,x,x**_sage_const_2 ,sin(x)],(x,_sage_const_0 ,pi),legend_label='automatic',
+                   color='automatic',linestyle='automatic',plot_points=_sage_const_3 )
+    return [(p.options()['legend_label'], p.options()['rgbcolor'].html_color(),
+             p.options()['linestyle']) for p in g]
+
+row("automatic polar", automatic_polar)
+row("automatic labels", lambda: [p.options()['legend_label'] for p in
+    polar_plot([_sage_const_1 ,_sage_const_2 ],(x,_sage_const_0 ,pi),legend_label='automatic')])
+
+def polar_thickness():
+    import tempfile
+    g = polar_plot([_sage_const_1 ,_sage_const_2 ],(x,_sage_const_0 ,pi),thickness=[_sage_const_1 ,_sage_const_2 ])
+    print(len(g), [p.options()['thickness'] for p in g])
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            g.save(d + '/thick.svg')
+        except TypeError as e:
+            return type(e).__name__
+
+row("polar thickness", polar_thickness)

@@ -152,3 +152,37 @@ row("polar indices", indexed)
 row("frame sums", lambda: ((animate([x])+animate([x^2]))[0],
                            (animate([[x]])+animate([[x^2]]))[0]))
 row("float period", lambda: piecewise([((-1,1),x)],var=x).fourier_series_partial_sum(1,0.5))
+
+def branch(f):
+    data = complex_plot(f,(0,2),(-1,1),plot_points=3)[0].rgb_data
+    return [[int(1000*t+1/2) for t in data[i,j]] for i,j in [(0,0),(1,0),(2,0),(1,1)]]
+
+row("negative magnitude", lambda: branch(arg(-abs(z))))
+row("shifted square root", lambda: branch(sqrt(z^2-1)))
+row("square phase", lambda: branch(arg(z^2)))
+row("fourth power phase", lambda: branch(arg(-z^4)))
+row("product phase", lambda: branch(arg(-z*abs(z))))
+row("negative coefficient", lambda: branch(arg(-2*abs(z))))
+row("nested phase", lambda: branch(arg(arg(-abs(z)))))
+
+def automatic_polar():
+    g = polar_plot([1,2,x,x^2,sin(x)],(x,0,pi),legend_label='automatic',
+                   color='automatic',linestyle='automatic',plot_points=3)
+    return [(p.options()['legend_label'], p.options()['rgbcolor'].html_color(),
+             p.options()['linestyle']) for p in g]
+
+row("automatic polar", automatic_polar)
+row("automatic labels", lambda: [p.options()['legend_label'] for p in
+    polar_plot([1,2],(x,0,pi),legend_label='automatic')])
+
+def polar_thickness():
+    import tempfile
+    g = polar_plot([1,2],(x,0,pi),thickness=[1,2])
+    print(len(g), [p.options()['thickness'] for p in g])
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            g.save(d + '/thick.svg')
+        except TypeError as e:
+            return type(e).__name__
+
+row("polar thickness", polar_thickness)
