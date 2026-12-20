@@ -102,3 +102,6 @@ for space in (QQ**_sage_const_2 , GF(_sage_const_5 )**_sage_const_2 , RR**_sage_
     print(gen(space), objgen(space))
 error(lambda: gen(QQ**_sage_const_0 ))
 error(lambda: charpoly((_sage_const_1 , _sage_const_2 )))
+for space in (K, F):
+    error(lambda: space.basis()[:].__setitem__(_sage_const_0 , [_sage_const_1 , _sage_const_2 , _sage_const_3 ]))
+print(Sequence([x, I, RR(_sage_const_1 )]), Sequence([RR(_sage_const_1 ), I, x]), Sequence([RR(_sage_const_1 ), -I]).universe())

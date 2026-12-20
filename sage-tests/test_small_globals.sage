@@ -101,3 +101,6 @@ for space in (QQ^2, GF(5)^2, RR^2):
     print(gen(space), objgen(space))
 error(lambda: gen(QQ^0))
 error(lambda: charpoly((1, 2)))
+for space in (K, F):
+    error(lambda: space.basis()[:].__setitem__(0, [1, 2, 3]))
+print(Sequence([x, I, RR(1)]), Sequence([RR(1), I, x]), Sequence([RR(1), -I]).universe())

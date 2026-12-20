@@ -12,8 +12,8 @@ class _Objects:
 _objects = _Objects()
 
 
-def _common_parent(u, v, left, right):
-    from sage_all import ZZ, QQ, SR, I
+def _common_parent(u, v, symbolic):
+    from sage_all import ZZ, QQ, SR
     from _sage_ffmat import _num_kind, _num_pushout, _complexified, _mod_ring, _mod_pushout
     from _sage_poly import PolynomialRing_
 
@@ -22,11 +22,11 @@ def _common_parent(u, v, left, right):
     if _num_kind(u) and _num_kind(v):
         return _num_pushout(u, v)
     if u is SR or v is SR:
-        scalar, expr = (v, left) if u is SR else (u, right)
+        scalar = v if u is SR else u
         if _num_kind(scalar):
             # I lives in SR here, but meets a numerical field in its
             # complex field. A free variable keeps the result symbolic.
-            return _complexified(scalar) if expr is I else SR
+            return SR if symbolic else _complexified(scalar)
         return SR if scalar in (ZZ, QQ, int, bool, float, complex) else None
     if type(u) is type(v) and u == v:
         # Matrix and vector parents need not be interned.
@@ -43,24 +43,34 @@ def _common_parent(u, v, left, right):
     return None
 
 
-def _universe(items, check):
-    from sage_all import parent
+def _universe(items):
+    from sage_all import parent, SR
     if not items:
         return _objects
     u = parent(items[0])
-    # With check=False only successful pairwise coercions survive. If a
-    # later pair has no common parent, keep all the original elements.
-    pairs = items.copy() if not check else items
+    # Exact Gaussian numbers (including I) are encoded as z in SR here.
+    # Once a different symbolic element occurs the universe stays symbolic.
+    symbolic = u is SR and not getattr(items[0], "_s", "").startswith("z")
+    # Infer by coercing adjacent pairs even with check=False. Work on
+    # a copy so a later failed pair restores every original element.
+    pairs = items
     for i in range(1, len(items)):
         v = parent(items[i])
+        if v is SR and not getattr(items[i], "_s", "").startswith("z"):
+            symbolic = True
         if u is v:
             continue
-        u = _common_parent(u, v, pairs[i - 1], items[i])
-        if u is None:
+        common = _common_parent(u, v, symbolic)
+        if common is None:
             return _objects
-        if not check:
-            pairs[i - 1], pairs[i] = u(pairs[i - 1]), u(pairs[i])
-    if not check:
+        if pairs is items:
+            pairs = items.copy()
+        if common is not u:
+            pairs[i - 1] = common(pairs[i - 1])
+        if common is not v:
+            pairs[i] = common(pairs[i])
+        u = common
+    if pairs is not items:
         items[:] = pairs
     return u
 
@@ -79,7 +89,7 @@ def Sequence(x, universe=None, check=True, immutable=False, cr=False, cr_str=Non
             from sage_all import ZZ, RDF, CDF
             types = {bool: ZZ, int: ZZ, float: RDF, complex: CDF}
             items = [types[type(t)](t) if type(t) in types else t for t in items]
-        universe = _universe(items, check)
+        universe = _universe(items)
     return Sequence_generic(items, universe, check, immutable, cr, cr_str)
 
 

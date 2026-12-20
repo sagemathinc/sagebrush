@@ -3334,6 +3334,9 @@ class FreeModule_:
         if isinstance(x, int) and x == 0:
             _admit_plain_vector(self._degree)
             x = [0] * self._degree
+        if hasattr(x, "__len__") and len(x) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        _admit_plain_vector(self._degree)
         v = self._element(self._base(t) for t in _bounded_list(x, self._degree))
         if v not in self:
             raise TypeError("element %s is not in free module" % list(v))

@@ -73,3 +73,6 @@ Integer Ring <class 'int'>
 (1.00000000000000, 0.000000000000000) (Vector space of dimension 2 over Real Field with 53 bits of precision, (1.00000000000000, 0.000000000000000))
 ValueError Generator 0 not defined.
 NotImplementedError computation of charpoly of M (=(1, 2)) not implemented
+TypeError entries must be a list of length 2
+TypeError x must be a list of the right length
+[x, I, 1.00000000000000] [1.00000000000000, 1.00000000000000*I, x] Complex Field with 53 bits of precision
