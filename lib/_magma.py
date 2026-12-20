@@ -1259,6 +1259,8 @@ def _key(x):
     if isinstance(x, MTuple):
         return ("tup",) + tuple(_key(y) for y in x)
     if isinstance(x, MSet):
+        if x.kind == "multi":
+            return ("mset", frozenset((k, v[1]) for k, v in x.keys.items()))
         return ("set", frozenset(x.keys))
     if isinstance(x, bool):
         return ("bool", x)
@@ -1286,7 +1288,7 @@ def _sortkey(x):
     raise TypeError
 
 
-def _ff_universe(items, where):
+def _ff_universe(items, where, pos=None):
     """Finite fields' elements in one collection (CORR-581-4), at any depth:
     each slot's elements (a tuple coordinate's, or the collection's own) go
     into the smallest field containing them, before the items are keyed,
@@ -1294,7 +1296,7 @@ def _ff_universe(items, where):
     GF(64)<d>; {P!1, F!1} is over GF(4); #{{a}, {b^5}} = 1): _ff_norm,
     under one budget.  Another characteristic in one slot has no common
     universe, as Magma says."""
-    r = _ff_norm(items, "a collection", where, None, "No valid universe containing all elements")
+    r = _ff_norm(items, "a collection", where, pos, "No valid universe containing all elements")
     return items if r is None else r
 
 
@@ -1316,7 +1318,7 @@ def _ff_into(U, x, budget=None, where="'!'"):
         if x.parent() is U.K:
             return x
         Kx = _ffwrap(x.parent())
-        if Kx.p != U.p:
+        if Kx.p != U.p or _ff_clash(Kx, U):
             return None
         if Kx.n == 1:
             return U.K(int(x))
@@ -1752,24 +1754,24 @@ def _as_inferred(items, inf):
     return items
 
 
-def _set_universe(items):
+def _set_universe(items, pos=None):
     """Magma refuses a set of values with no hashing algorithm (records,
     Rationals(), real fields, polynomial rings)."""
-    items = _ff_universe(items, "{ ... }")
+    items = _ff_universe(items, "{ ... }", pos)
     for x in items:
         if isinstance(x, (MRec, _RationalField, RealField_, _sp.PolynomialRing_)):
             raise MagmaError("Invalid set universe (no hashing algorithm)", "{ ... }")
     return items
 
 
-def _set(items, universe=None, derived=False):
+def _set(items, universe=None, derived=False, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "set")
         items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
-    m = MSet(_set_universe(_as_inferred(items, inf)), "set", universe)
+    m = MSet(_set_universe(_as_inferred(items, inf), pos), "set", universe)
     if universe is None:
         m._inf = inf
         if not items and not derived:
@@ -4050,7 +4052,7 @@ def _ff_check(op, a, b, pos):
         Ky = _ffwrap(y.parent())
         if x.parent() is y.parent() or (Kx.p == Ky.p and 1 in (Kx.n, Ky.n)):
             return True
-        if Kx.p != Ky.p:
+        if Kx.p != Ky.p or _ff_clash(Kx, Ky):
             raise _incompatible("C", o, a, b, pos)
         # (Magma computes in the smallest field containing both: admitted
         # here, made before the operation goes ahead)
@@ -4934,43 +4936,24 @@ def _ff_clash(F, K):
     return F is not K and F.q == K.q and (F.explicit or K.explicit)
 
 
-def _ff_universe_clash(a, b):
-    """Check the fields before a length or an earlier tuple entry decides equality.
-    A sequence or multiset has one universe, a tuple one per coordinate."""
-    def witness(s):
-        u = _fixed_universe(s)
-        if isinstance(u, _MFinField):
-            return u
-        if isinstance(u, _MPairUniverse):
-            return u.ring
-        w = _universe(s)
-        return w[1] if w else None
+def _ff_conflict(fields):
+    by_order = {}
+    for F in fields:
+        K = by_order.setdefault(F.q, F)
+        if _ff_clash(K, F):
+            return K, F
+    return None
 
-    def field(x):
-        if _is_ff(x):
-            return _ffwrap(x.parent())
-        if isinstance(x, _MFFMat):
-            return x.F
-        return x if isinstance(x, _MFinField) else None
 
-    stack = [iter([(witness(a), witness(b))])]
-    seen = set()
-    while stack:
-        pair = next(stack[-1], None)
-        if pair is None:
-            stack.pop()
-            continue
-        x, y = pair
-        if isinstance(x, MTuple) and isinstance(y, MTuple):
-            key = (id(x), id(y))
-            if key not in seen:
-                seen.add(key)
-                stack.append(zip(x, y))
-        else:
-            F, K = field(x), field(y)
-            if F is not None and K is not None and _ff_clash(F, K):
-                return True
-    return False
+def _ff_universe_clash(a, b, op, pos):
+    """Check each tuple coordinate before a length or earlier value can decide
+    equality. Empty inner collections can leave the field to a later row."""
+    nodes, fields, _, _ = _ff_nest_scan([a, b], {}, universes=True)
+    if nodes > _COLLECT_MAX:
+        # Keep the set operation's existing admission error (_ff_norm).
+        what = "a set operation" if isinstance(a, MSet) else "checking the universes"
+        raise MagmaError("%s of collections this large is not supported yet" % what, "'%s'" % op, True, pos)
+    return any(_ff_conflict(slot.values()) for slot in fields.values() if len(slot) > 1)
 
 
 def _eq(a, b, pos=None, op="eq"):
@@ -5060,8 +5043,9 @@ def _eq(a, b, pos=None, op="eq"):
         if len(a) != len(b) or any(_eq_kind(x) != _eq_kind(y) for x, y in zip(a, b)):
             raise MagmaError("Arguments are not compatible\nArgument types given: Tup, Tup", "'%s'" % op, True, pos)
         return all(_eq(x, y) for x, y in zip(a, b))
-    if ka in ("seq", "mset") and not isinstance(a, MRange) and not isinstance(b, MRange) and _ff_universe_clash(a, b):
-        msg = "Incompatible sequences" if ka == "seq" else "Arguments 1 and 2 have incompatible universes"
+    if ka in ("seq", "set", "mset") and _ff_universe_clash(a, b, op, pos):
+        msg = {"seq": "Incompatible sequences", "set": "Arguments 1 and 2 have incompatible universal sets",
+               "mset": "Arguments 1 and 2 have incompatible universes"}[ka]
         raise _FFRefusal(msg, "'%s'" % op, True, pos)
     if ka == "seq":
         if len(a) and len(b):
@@ -5085,6 +5069,8 @@ def _order(a, b, op, pos):
     orders Magma has on polynomials and matrices are not modelled: refused."""
     if any(isinstance(x, (_MFFPoly, _MFFPolyRing, _MCoeffPoly, _MCoeffPolyRing) + _FFLINALL) for x in (a, b)):
         raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % op, True, pos)
+    if _is_ff(a) and _is_ff(b) and _ff_clash(_ffwrap(a.parent()), _ffwrap(b.parent())):
+        raise _incompatible("C", op, a, b, pos)
     if isinstance(a, _MResElt):
         return a._magma_cmp(b, op)
     if isinstance(b, _MResElt):
@@ -5111,6 +5097,8 @@ def _order(a, b, op, pos):
     if op == "ge" and ka == "tup" and type(b) is int:
         raise _UserError("")
     if ka == kb == "seq":
+        if _ff_universe_clash(a, b, op, pos):
+            raise _FFRefusal("Incompatible sequences", "'%s'" % op, True, pos)
         if len(a) and len(b):
             d, e = _desc(a[0]), _desc(b[0])
             if (d is None) != (e is None) or (d is not None and _common(d, e)):
@@ -5298,6 +5286,8 @@ def _in(x, s, pos=None, op="in"):
         if U is not None and not (_is_ff(x) and x.parent() is U.K):
             if (_is_ff(x) and _ffwrap(x.parent()).p != U.p) or (isinstance(x, _Fraction) and x.denominator % U.p == 0):
                 raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+            if _is_ff(x):
+                _check_ff_presentation(_ffwrap(x.parent()), U, "in")
             x = _ff_into(U, x)
             if x is None:
                 return False
@@ -5331,6 +5321,7 @@ def _in(x, s, pos=None, op="in"):
                     W = fx[sl][k]
                     if W.p != U.p:
                         raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+                    _check_ff_presentation(W, U, "in")
                     total += _ff_into_cost_n(U, W, c, seen, hits, "'%s'" % op)
                 _ffsub.charge(budget, total, refuse)
                 _ffsub.keep(hits)
@@ -5408,7 +5399,10 @@ def _ff_walk(x):
     """The members of x, lazily, in the order _ff_scan, _ff_leaves and
     _ff_rebuild all use: a multiset's with their multiplicities."""
     if isinstance(x, MSet):
-        return iter(x) if x.kind == "multi" else iter(x.items)
+        # Field normalization needs the counts, never Magma's display order.
+        if x.kind == "multi":
+            return (y for y, count in x.keys.values() for _ in range(count))
+        return iter(x.items)
     return iter(x)
 
 
@@ -5426,7 +5420,7 @@ def _ff_slot(intern, parent, i):
     return s
 
 
-def _ff_nest_scan(xs, intern):
+def _ff_nest_scan(xs, intern, universes=False):
     """The preflight of nested collections (LIMIT-PR45-3/4): an iterative
     walk (an explicit stack, never recursion) over the list xs and its sets,
     sequences and tuples, allocating nothing but O(1) per node: per-slot
@@ -5459,15 +5453,32 @@ def _ff_nest_scan(xs, intern):
             k = id(x.parent())
             fields.setdefault(here, {}).setdefault(k, _ffwrap(x.parent()))
             counts[(here, k)] = counts.get((here, k), 0) + 1
+        elif universes and isinstance(x, _FFLINALL):
+            fields.setdefault(here, {}).setdefault(id(x.F.K), x.F)
         elif isinstance(x, (MSet, MSeq, MTuple)):
             if d > _NEST_MAX:
                 raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
-            u = getattr(x, "universe", None)
+            u = _fixed_universe(x) if universes else getattr(x, "universe", None)
+            if universes and isinstance(u, (_MFFVecSpace, _MFFMatSpace)):
+                u = u.F
             if isinstance(u, _MFinField):
                 fields.setdefault(here, {}).setdefault(id(u.K), u)
             elif isinstance(u, _MPairUniverse) and isinstance(u.ring, _MFinField):
                 fields.setdefault(_ff_slot(intern, here, 0), {}).setdefault(id(u.ring.K), u.ring)
-            stack.append((iter(enumerate(x)), d + 1, here, True) if isinstance(x, MTuple) else (_ff_walk(x), d + 1, here, False))
+            if isinstance(x, MTuple):
+                stack.append((iter(enumerate(x)), d + 1, here, True))
+            else:
+                members = _ff_walk(x)
+                if universes:
+                    # For comparisons and cat, one scalar represents its whole
+                    # collection. A declared universe or a retained witness
+                    # survives removal. Nested rows can be only partly typed.
+                    w = _universe(x)
+                    if w is None or w[0] == "struct":
+                        continue
+                    if not isinstance(w[1], (MSeq, MSet, MTuple)):
+                        members = iter([w[1]])
+                stack.append((members, d + 1, here, False))
             tallest = max(tallest, len(stack))
     return nodes, fields, counts, tallest
 
@@ -5530,6 +5541,14 @@ def _ff_norm(xs, what, where, pos, message):
     for Ws in todo.values():
         if len({W.p for W in Ws}) > 1:
             raise MagmaError(message, where, True, pos)
+        clash = _ff_conflict(Ws)
+        if clash:
+            F, K = clash
+            if where == "{ ... }":
+                for i, x in enumerate(xs, 1):
+                    if _is_ff(x) and x.parent() is K.K:
+                        raise _FFRefusal("Cannot coerce argument %d into the universe" % i, where, True, pos)
+            raise _ff_refuse(what, F, K, where, pos)()
     _ffsub.charge(budget, nodes, size)
     plans, total = {}, 0
     for sl, Ws in todo.items():
@@ -5553,6 +5572,8 @@ def _ff_sets(a, b, op, pos, message):
     Normalize multisets together too, before comparing multiplicities."""
     if (a.kind == "multi") != (b.kind == "multi"):
         return a, b
+    if (not a.items or not b.items) and _ff_universe_clash(a, b, op, pos):
+        raise _FFRefusal(message, "'%s'" % op, True, pos)
     r = _ff_norm([a, b], "a set operation", "'%s'" % op, pos, message)
     return (a, b) if r is None else (r[0], r[1])
 
@@ -5765,6 +5786,8 @@ def _subset(a, b, pos=None, op="subset"):
         return r if op == "subset" else not r
     _set_pair(op, a, b, pos, "Arguments 1 and 2 have incompatible universal sets")
     a, b = _ff_sets(a, b, op, pos, "Arguments 1 and 2 have incompatible universal sets")
+    if a.kind == "multi":
+        return all(count <= _multiplicity(x, b) for x, count in a.keys.values())
     return all(_cmpeq_in(x, b) for x in a)
 
 
@@ -5830,6 +5853,8 @@ def _cat(a, b, pos=None, replacing=False):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
+        if _ff_universe_clash(a, b, "cat", pos):
+            raise _FFRefusal("Incompatible sequences", "'cat'", True, pos)
         for s in (a, b):
             u = getattr(s, "universe", None)
             if isinstance(u, _MPairUniverse):
@@ -5966,8 +5991,8 @@ def _cat_field(a, b, pos, old=0):
     if rational or len({F.p for F in fields}) > 1:
         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
     U = max(fields, key=lambda F: F.n)
-    for F in fields:
-        _check_ff_presentation(F, U, "cat")
+    if _ff_conflict(fields):
+        raise _FFRefusal("Incompatible sequences", "'cat'", True, pos)
     if any(U.n % F.n for F in fields):
         n = 1
         for F in fields:
@@ -12189,6 +12214,9 @@ def _ff_promote(xs, what, where, pos=None):
     admitted whole first), refused in Magma's words."""
     Ws = list({id(x.parent()): _ffwrap(x.parent()) for x in xs if _is_ff(x)}.values())
     refuse = _ff_refuse(what, Ws[0], Ws[1] if len(Ws) > 1 else Ws[0], where, pos)
+    clash = _ff_conflict(Ws)
+    if clash:
+        raise _ff_refuse(what, clash[0], clash[1], where, pos)()
     out, U = _ffsub.promote(xs, refuse)
     return out, _ffwrap(U)
 
@@ -14471,17 +14499,6 @@ def _mmat(M):
     return _MMatrix(M._base, M._rows, M.ncols())
 
 
-def _ff_fits(F, x):
-    """Whether x goes into the finite field F (Magma's coercion)."""
-    if isinstance(x, (bool, str)):
-        return False
-    try:
-        F._magma_coerce(x)
-        return True
-    except MagmaError:
-        return False
-
-
 def _vector_universe_base(V):
     if isinstance(V, _MFFVecSpace):
         return V.F
@@ -14513,21 +14530,21 @@ def _matrix_shape(m, n, name):
         raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'%s'" % name)
 
 
-def _matrix_entries(m, n, ent, err, fits=None):
+def _matrix_entries(m, n, ent, err, coerce=None):
     """Matrix(R, m, n, Q)'s Q in Magma's other documented forms, as a flat
     list of m*n entries: a sequence of m rows of length n ([[1, 2], [3,
     4]], a row a range too), or a sequence of triples <i, j, x> (the other
     entries 0; a later triple for the same place wins, each checked first:
-    fits(x) says x goes into the ring).  Anything else is returned as is:
+    coerce(x) returns its image or None).  Anything else is returned as is:
     a flat range never listed (its length is the caller's to check), in
     Magma's words (checked against Magma 2.18)."""
     if isinstance(ent, MRange):
         return ent
     size = lambda r: r.size() if isinstance(r, MRange) else len(r)
     items = list(ent)
-    # With a supplied ring (fits), check the vector count before treating
+    # With a supplied ring (coerce), check the vector count before treating
     # the vectors as lists of entries (Magma 2.18-5).
-    if fits is not None and _matrix_vector_base(ent) is not None:
+    if coerce is not None and _matrix_vector_base(ent) is not None:
         if len(items) != m:
             raise err("Length of argument 4 is not %d" % m)
         if items and isinstance(items[0], _MFFVec):
@@ -14543,8 +14560,10 @@ def _matrix_entries(m, n, ent, err, fits=None):
             for c, v, top in ((1, i, m), (2, j, n)):
                 if not _int(v) or not 1 <= v <= top:
                     raise err("Component %d of sequence entry %d (%s) is not in range [1 .. %d]" % (c, k, _inline(v), top))
-            if fits is not None and not fits(x):
-                raise err("Component 3 of sequence entry %d not coercible into ring" % k)
+            if coerce is not None:
+                x = coerce(x)
+                if x is None:
+                    raise err("Component 3 of sequence entry %d not coercible into ring" % k)
             out[(i - 1) * n + (j - 1)] = x
         return out
     if items and all(isinstance(r, (MSeq, MRange, list)) for r in items):
@@ -14595,7 +14614,7 @@ def Matrix(*args):
                 raise err("Length of argument 3 is not %d" % m)
             if isinstance(base, _MFinField):
                 return _ffm_matrix(base, (m, n, [r.v for r in ent]))
-        ent = _matrix_entries(m, n, ent, err, None if R is None else (lambda x: _matrix_fits(R, x)))
+        ent = _matrix_entries(m, n, ent, err, None if R is None else (lambda x: x if _matrix_fits(R, x) else None))
         k = size(ent)
         if k == 0:
             # An empty vector sequence supplies its ring even without rows.
@@ -15192,6 +15211,20 @@ def _ffm_matrix(F, args):
     """Matrix(F, m, n, Q) and Matrix(F, Q) (Q a sequence of rows), F a
     finite field: each entry coerced into F, as Magma's (its words)."""
     err = lambda msg: MagmaError(msg, "'Matrix'", True)
+    # All descents share one allowance, including overwritten sparse entries.
+    # Keep each triple's image so flattening never pays for a descent twice.
+    budget = [_ffsub.WORK]
+
+    def entry(c):
+        if _is_ff(c):
+            return _ff_into(F, c, budget, "'Matrix'")
+        try:
+            return F._magma_coerce(c, budget)
+        except _FFRefusal:
+            raise
+        except MagmaError:
+            return None
+
     if F.n > 1 and F.q > _FF_POWERS_MAX:
         # (Magma prints their entries as polynomials in the generator, in
         # widths not modelled)
@@ -15203,7 +15236,7 @@ def _ffm_matrix(F, args):
         if m < 0 or n < 0:
             raise err("Argument %d (%d) should be >= 0" % ((2, m) if m < 0 else (3, n)))
         _matrix_shape(m, n, "Matrix")
-        Q = _matrix_entries(m, n, Q, err, lambda x: _ff_fits(F, x))
+        Q = _matrix_entries(m, n, Q, err, entry)
         # (its length first: a long range is never expanded)
         k = Q.size() if isinstance(Q, MRange) else len(Q)
         if k != m * n and k != 0:
@@ -15233,20 +15266,11 @@ def _ffm_matrix(F, args):
         raise MagmaError("Matrix over a finite field with these arguments is not supported yet", "'Matrix'")
     if m == 0 or n == 0:
         raise MagmaError("a matrix with no rows or no columns is not supported yet", "'Matrix'")
-    # As for V!v, share one budget across all entries, including across
-    # vector rows. Only a failed coercion (None) gets the indexed error.
-    budget = [_ffsub.WORK]
     out = []
     for i, r in enumerate(rows):
         row = []
         for j, c in enumerate(r):
-            if _is_ff(c):
-                y = _ff_into(F, c, budget, "'Matrix'")
-            else:
-                try:
-                    y = F._magma_coerce(c)
-                except MagmaError:
-                    y = None
+            y = entry(c)
             if y is None:
                 raise err("Cannot coerce sequence element %d into the coefficient ring" % (i * n + j + 1))
             row.append(y)

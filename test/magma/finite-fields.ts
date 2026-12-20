@@ -68,7 +68,7 @@ w^2;
   for (const name of ["PrimitiveElement", "Index"]) {
     assert.ok(out.includes(`Runtime error in '${name}': the choice of generator for this field is not supported yet`), out);
   }
-  assert.match(out, /coercion between these field presentations is not supported yet/);
+  assert.match(out, /No embedding known into LHS field LHS: FldFin RHS: FldFinElt/);
   assert.equal(out.match(/Argument 2 is not a subfield/g)?.length, 2, out);
   assert.equal(out.match(/entries, rows or columns is not supported yet/g)?.length, 2, out);
   assert.match(out, / 2 $/);
@@ -196,13 +196,16 @@ M ne Parent(A); A in KMatrixSpace(K,2,2);
 `).replace(/\s+/g, " ");
   assert.ok(out.includes("Runtime error in 'ne': Arguments have no covering field"), out);
   assert.ok(out.includes("Runtime error in 'ne': Bad argument types Argument types given: ModMatFld, AlgMat[FldFin]"), out);
-  assert.equal(out.match(/membership between these field presentations is not supported yet/g)?.length, 3, out);
-  for (const op of ["eq", "+", "IsSubfield", "Degree", "Generator", "Embed", "cat", "[ ... ]", "!"]) {
+  assert.equal(out.match(/membership between these field presentations is not supported yet/g)?.length, 4, out);
+  for (const op of ["eq", "+"]) {
+    assert.ok(out.includes(`Runtime error in '${op}': Arguments are not compatible Argument types given: FldFinElt, FldFinElt`), out);
+  }
+  for (const op of ["IsSubfield", "Degree", "Generator", "Embed", "[ ... ]"]) {
     const name = op === "[ ... ]" ? op : `'${op}'`;
     assert.ok(out.includes(`Runtime error in ${name}:`) && out.split(`Runtime error in ${name}:`)[1].split(">>")[0].includes(
       "between these field presentations is not supported yet"), out);
   }
-  assert.equal(out.match(/Incompatible sequences/g)?.length, 3, out);
+  assert.equal(out.match(/Incompatible sequences/g)?.length, 4, out);
   assert.ok(out.endsWith("<true, true, true, true, true> "), out);
 });
 
@@ -216,8 +219,9 @@ Q<y> := PolynomialRing(F); R<t> := PolynomialRing(K);
 [y^2+1] eq [t^2+1];
 [w^2] eq [F!2]; [w] eq [w+1]; {*w,w*} eq {*w*};
 `).replace(/\s+/g, " ");
-  assert.equal(out.match(/between these field presentations is not supported yet/g)?.length, 2, out);
-  for (const kind of ["vectors", "matrices", "polynomials"]) {
+  assert.equal(out.match(/Incompatible sequences/g)?.length, 2, out);
+  assert.match(out, /a set operation between these field presentations is not supported yet/);
+  for (const kind of ["matrices", "polynomials"]) {
     assert.ok(out.includes(`comparison of ${kind} over two finite fields`), out);
   }
   assert.ok(out.endsWith("true false false "), out);
@@ -243,4 +247,127 @@ H := ext<GF(2)|x^83+x^2+1>;
 F<a> := ext<GF(2)|x^3+x+1>; a^7;
 `).replace(/\s+/g, " ");
   assert.match(out, /by this polynomial is not supported yet \(work\) 1 $/);
+});
+
+test("multisets keep nested counts and compare without enumeration (Magma 2.18-5)", () => {
+  assert.equal(run(`F<a4>:=GF(4); K16<b>:=GF(16); A:={*a4*}; B:={*b^5,b^5*};
+{*A*} eq {*B*};
+{*{*a4*}*} eq {*{*a4,a4*}*};
+{*a4,a4*} subset {*a4*};
+V:=VectorSpace(Rationals(),2); S:={*V.1,V.2*};
+S eq S;
+S2:={*Sym(3),Sym(4)*};
+S2 eq S2;
+{*{*a4,a4*}*} eq {*B*};
+{*V.1,V.2*} eq {*V.2,V.1*};
+{*a4*} subset B;
+`), "false\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n");
+});
+
+test("explicit Conway roots and collection universes stay distinct (Magma 2.18-5)", () => {
+  assert.equal(run(`P<x>:=PolynomialRing(GF(3)); L<u>:=ext<GF(3)|x^2+2*x+2>; K9<z>:=GF(9);
+u eq z;
+u-z;
+K9!u;
+#{u,z};
+F9<w>:=ext<GF(3)|x^2+1>;
+[<1,w>] cat [<1,z>];
+[VectorSpace(F9,1).1] cat [KSpace(K9,1).1];
+[<1,[w]>] eq [<2,[z]>];
+Basis(KSpace(F9,0)) eq Basis(KSpace(K9,0));
+C:={w}; D:={z}; Exclude(~C,w); Exclude(~D,z);
+C eq D;
+`), `
+>> u eq z;
+     ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: FldFinElt, FldFinElt
+
+
+>> u-z;
+    ^
+Runtime error in '-': Arguments are not compatible
+Argument types given: FldFinElt, FldFinElt
+
+
+>> K9!u;
+     ^
+Runtime error in '!': No embedding known into LHS field
+LHS: FldFin
+RHS: FldFinElt
+
+>> #{u,z};
+    ^
+Runtime error in { ... }: Cannot coerce argument 2 into the universe
+
+
+>> [<1,w>] cat [<1,z>];
+           ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> [VectorSpace(F9,1).1] cat [KSpace(K9,1).1];
+                         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> [<1,[w]>] eq [<2,[z]>];
+             ^
+Runtime error in 'eq': Incompatible sequences
+
+
+>> Basis(KSpace(F9,0)) eq Basis(KSpace(K9,0));
+                       ^
+Runtime error in 'eq': Incompatible sequences
+
+
+>> C eq D;
+     ^
+Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets
+
+`);
+});
+
+test("presentation checks are symmetric and also cover updates and prime-valued entries", () => {
+  const out = run(`P<x>:=PolynomialRing(GF(3)); K<z>:=GF(9); L<u>:=ext<GF(3)|x^2+2*x+2>;
+z ne u; u+z; z*u; u/z; z lt u; u ge z; u^4 eq z^4;
+L!z;
+#{z,z,u};
+A:=u; A+:=z;
+[[], [u]] cat [[], [z]];
+[<0,[]>,<1,[u]>] eq [<2,[]>,<3,[z]>];
+C:={u}; D:={z}; Exclude(~C,u); Exclude(~D,z);
+C subset D;
+Y<t>:=PolynomialRing(L);
+Evaluate(t+1,z);
+A; u eq u; z eq z;
+`).replace(/\s+/g, " ");
+  for (const op of ["ne", "+", "*", "/", "lt", "ge", "eq"]) {
+    assert.ok(out.includes(`Runtime error in '${op}': Arguments are not compatible Argument types given: FldFinElt, FldFinElt`), out);
+  }
+  assert.match(out, /No embedding known into LHS field LHS: FldFin RHS: FldFinElt/);
+  assert.match(out, /Cannot coerce argument 3 into the universe/);
+  assert.match(out, /Runtime error in 'cat': Incompatible sequences/);
+  assert.match(out, /Runtime error in 'eq': Incompatible sequences/);
+  assert.match(out, /Runtime error in 'subset': Arguments 1 and 2 have incompatible universal sets/);
+  assert.match(out, /evaluation between these field presentations is not supported yet/);
+  assert.ok(out.endsWith("u true true "), out);
+});
+
+test("rectangular matrix coercion charges every descent once, even overwritten triples", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ff-matrix-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "limits.json");
+  const check = (work: number) => {
+    writeFileSync(file, JSON.stringify({ "ff.work": work }));
+    return run(`F<a>:=GF(4); G<b>:=GF(2,10); M:=KMatrixSpace(F,1,2);
+M![[[b^341],[b^682]]];
+M![<1,1,b^341>,<1,1,b^682>];
+M![<1,1,b^341>,<1,2,b^682>];
+M![b^341,b^682];
+`, "--limits", file);
+  };
+  const out = check(192191).replace(/\s+/g, " ");
+  assert.equal(out.match(/coercion of elements of GF\(2\^10\) and GF\(2\^2\).*?bounded amount of work/g)?.length, 4, out);
+  assert.equal(check(192192), "[  a a^2]\n[a^2   0]\n[  a a^2]\n[  a a^2]\n");
 });
