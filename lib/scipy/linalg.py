@@ -21,15 +21,15 @@ __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh",
            "companion", "issymmetric", "ishermitian", "bandwidth", "fractional_matrix_power", "polar",
            "eigh_tridiagonal", "eigvalsh_tridiagonal", "eig_banded", "eigvals_banded", "orthogonal_procrustes",
            "subspace_angles", "cholesky_banded", "cho_solve_banded", "matmul_toeplitz", "solve_toeplitz",
-           "solve_circulant", "solve_sylvester", "solve_lyapunov", "solve_continuous_lyapunov", "solve_discrete_lyapunov",
-           "solve_continuous_are", "solve_discrete_are", "ldl"]
+           "solve_circulant", "solve_sylvester", "solve_lyapunov", "solve_continuous_lyapunov",
+           "solve_discrete_lyapunov", "solve_continuous_are", "solve_discrete_are", "ldl", "hadamard", "pascal",
+           "invpascal", "helmert", "leslie", "fiedler", "fiedler_companion", "convolution_matrix", "khatri_rao",
+           "clarkson_woodruff_transform", "sinhm", "coshm", "tanhm", "signm", "expm_frechet", "expm_cond"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
-_NOT_YET = ("cdf2rdf", "clarkson_woodruff_transform", "convolution_matrix", "coshm", "cossin", "dft",
-            "expm_cond", "expm_frechet", "fiedler", "fiedler_companion", "hadamard", "helmert", "invpascal",
-            "khatri_rao", "leslie", "matrix_balance", "ordqz", "pascal", "qr_delete", "qr_insert",
-            "qr_multiply", "qr_update", "qz", "signm", "sinhm", "tanhm")
+_NOT_YET = ("cdf2rdf", "cossin", "dft", "matrix_balance", "ordqz", "qr_delete", "qr_insert", "qr_multiply",
+            "qr_update", "qz")
 
 
 class LinAlgWarning(RuntimeWarning):
@@ -2234,6 +2234,244 @@ def ldl(A, lower=True, hermitian=True, overwrite_a=False, check_finite=True):
             l[k+1:, k] = v
             w[k+1:, k+1:] -= np.outer(v, col.conj() if hermitian else col)
     return _back(l, _single(a)), _back(d, _single(a)), np.arange(n)
+
+
+# ---------------------------------------------------------------- special matrices
+
+def hadamard(n, dtype=int):
+    """Sylvester construction, doubling the leading block at each step."""
+    if n < 1 or int(n) != n or int(n) & (int(n)-1):
+        raise ValueError("n must be a positive integer, and n must be a power of 2")
+    n = int(n)
+    h = np.empty((n, n), dtype=dtype)
+    h[0, 0] = 1
+    k = 1
+    while k < n:
+        h[:k, k:2*k] = h[k:2*k, :k] = h[:k, :k]
+        h[k:2*k, k:2*k] = -h[:k, :k]
+        k *= 2
+    return h
+
+
+def _pascal(n, kind, exact, inverse):
+    if kind not in ("symmetric", "lower", "upper"):
+        if inverse:
+            raise ValueError("'kind' must be 'symmetric', 'lower' or 'upper'.")
+        raise ValueError("kind must be 'symmetric', 'lower', or 'upper'")
+    # SciPy switches both exact families to Python integers at order 35.
+    dtype = object if n >= 35 else (np.int64 if inverse else np.uint64)
+    a = np.zeros((n, n), dtype=dtype if exact else float)
+    for i in range(n):
+        for j in range(i+1):
+            if kind == "symmetric":
+                if inverse:
+                    value = sum(_math.comb(k, i) * _math.comb(k, j) for k in range(i, n))
+                else:
+                    value = _math.comb(i+j, j)
+            else:
+                value = _math.comb(i, j)
+            if inverse and (i-j) % 2:
+                value = -value
+            a[i, j] = value if exact else float(value)
+            if kind == "symmetric":
+                a[j, i] = a[i, j]
+    return a.T if kind == "upper" else a
+
+
+def pascal(n, kind="symmetric", exact=True):
+    return _pascal(n, kind, exact, False)
+
+
+def invpascal(n, kind="symmetric", exact=True):
+    return _pascal(n, kind, exact, True)
+
+
+def helmert(n, full=False):
+    h = np.zeros((n, n))
+    if not n:
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
+    h[0] = 1 / _math.sqrt(n)
+    for i in range(1, n):
+        scale = 1 / _math.sqrt(i * (i+1))
+        h[i, :i] = scale
+        h[i, i] = -i * scale
+    return h if full else h[1:]
+
+
+def leslie(f, s):
+    f, s = np.atleast_1d(f), np.atleast_1d(s)
+    if f.shape[-1] != s.shape[-1]+1:
+        raise ValueError("Incorrect lengths for f and s. The length of s along the last axis must be "
+                         "one less than the length of f.")
+    if not s.shape[-1]:
+        raise ValueError("The length of s must be at least 1.")
+    if f.ndim > 1 or s.ndim > 1:
+        return _batch(leslie, (f, 1), (s, 1), wrapped="leslie")
+    a = np.zeros((len(f), len(f)), dtype=np.result_type(f, s))
+    a[0] = f
+    a[1:, :-1] = np.diag(s)
+    return a
+
+
+def fiedler(a):
+    a = np.atleast_1d(a)
+    if a.ndim == 1 and len(a) <= 1:
+        return np.zeros((len(a), len(a)))
+    return abs(a[..., :, None] - a[..., None, :])
+
+
+def fiedler_companion(a):
+    """Pentadiagonal companion of a polynomial in descending order."""
+    a = np.atleast_1d(a)
+    if a.ndim > 1:
+        return _batch(fiedler_companion, (a, 1), wrapped="fiedler_companion")
+    n = len(a)-1
+    if n <= 0:
+        return np.empty((0, 0) if n == 0 else (0,), dtype=a.dtype)
+    if n > 1 and a[0] == 0:
+        raise ValueError("Leading coefficient is zero.")
+    a = a / a[0]
+    c = np.zeros((n, n), dtype=a.dtype)
+    c[0, 0] = -a[1]
+    for i in range(1, n):
+        if i % 2:
+            c[i, max(0, i-2)] = 1
+            c[i-1, i] = -a[i+1]
+        else:
+            c[i-2, i] = 1
+            c[i, i-1] = -a[i+1]
+    return c
+
+
+def convolution_matrix(a, n, mode="full"):
+    """Toeplitz operator for the selected slice of a linear convolution."""
+    a = np.atleast_1d(a)
+    if a.ndim > 1:
+        return _batch(lambda x: convolution_matrix(x, n, mode), (a, 1), wrapped="convolution_matrix")
+    m = len(a)
+    if not m:
+        raise ValueError("len(a) must be at least 1.")
+    if n < 1 or not hasattr(n, "__index__"):
+        raise ValueError("n must be a positive integer.")
+    if mode == "full":
+        start, rows = 0, n+m-1
+    elif mode == "valid":
+        start, rows = min(m, n)-1, abs(m-n)+1
+    elif mode == "same":
+        start, rows = (min(m, n)-1)//2, max(m, n)
+    else:
+        raise ValueError("'mode' argument must be one of ('full', 'valid', 'same')")
+    i = np.arange(start, start+rows)[:, None] - np.arange(n)
+    return np.where((i >= 0) & (i < m), a[i % m], np.zeros((), dtype=a.dtype))
+
+
+def khatri_rao(a, b):
+    """Columnwise Kronecker product."""
+    a, b = np.asarray(a), np.asarray(b)
+    if a.ndim < 2 or b.ndim < 2:
+        raise ValueError("The both arrays should be 2-dimensional.")
+    if a.ndim > 2 or b.ndim > 2:
+        return _batch(khatri_rao, (a, 2), (b, 2), wrapped="khatri_rao")
+    if a.shape[1] != b.shape[1]:
+        raise ValueError("The number of columns for both arrays should be equal.")
+    return (a[:, None, :] * b[None, :, :]).reshape(len(a)*len(b), a.shape[1])
+
+
+def clarkson_woodruff_transform(input_matrix, sketch_size, rng=None, *, seed=None):
+    """Apply a signed row sketch without materializing the sparse matrix."""
+    a = np.asarray(input_matrix)
+    if a.ndim < 2 or rng is not None or not isinstance(seed, int):
+        raise _unsupported("clarkson_woodruff_transform outside dense matrices with integer seed")
+    state = np.random.RandomState(seed)
+    rows = state.randint(0, sketch_size, a.shape[-2])
+    signs = state.choice([1, -1], a.shape[-2])
+    out = np.zeros(a.shape[:-2] + (sketch_size, a.shape[-1]), dtype=np.result_type(a, signs))
+    for i in range(len(rows)):
+        out[..., rows[i], :] += signs[i] * a[..., i, :]
+    return out
+
+
+# ---------------------------------------------------------------- functions of a matrix
+
+def _hyperbolic(A, name):
+    a = np.asarray(A)
+    _square_or_raise(a, "expected square array_like input")
+    if a.ndim > 2:
+        return _batch(lambda x: _hyperbolic(x, name), (a, 2), wrapped=name)
+    plus, minus = expm(a), expm(-a)
+    if name == "tanhm":
+        return solve((plus + minus)/2, (plus - minus)/2)
+    return (plus + minus)/2 if name == "coshm" else (plus - minus)/2
+
+
+def sinhm(A):
+    return _hyperbolic(A, "sinhm")
+
+
+def coshm(A):
+    return _hyperbolic(A, "coshm")
+
+
+def tanhm(A):
+    return _hyperbolic(A, "tanhm")
+
+
+def signm(A):
+    """Matrix sign on the Hermitian and diagonal cases."""
+    a = _validated(A)
+    _square_or_raise(a, "expected square array_like input")
+    if a.ndim > 2:
+        return _batch(signm, (a, 2), wrapped="signm")
+    if bandwidth(a) == (0, 0):
+        w, v = np.diag(_work(a)), np.eye(len(a))
+    elif ishermitian(a):
+        w, v = eigh(_work(a))
+    else:
+        raise _unsupported("signm of a non-Hermitian nondiagonal matrix")
+    single = _single(a) and a.dtype.kind not in "iu"
+    eps = np.finfo(np.float32 if single else float).eps
+    cutoff = 1000 * eps * (abs(w).max() if w.size else 0)
+    signs = np.where(abs(w.real) > cutoff, np.sign(w.real), 0.)
+    result = (v * signs) @ _adj(v)
+    return _back(result.astype(complex) if a.dtype.kind == "c" else result, single)
+
+
+def expm_frechet(A, E, method=None, compute_expm=True, check_finite=True):
+    """Extract the derivative from the upper block of a block exponential."""
+    a, e = _validated(A, check_finite), _validated(E, check_finite)
+    if a.ndim > 2 or e.ndim > 2:
+        return _batch(lambda x, y: expm_frechet(x, y, method, compute_expm, False),
+                      (a, 2), (e, 2), wrapped="expm_frechet")
+    _square_or_raise(a, "expected A to be a square matrix")
+    _square_or_raise(e, "expected E to be a square matrix")
+    if a.shape != e.shape:
+        raise ValueError("expected A and E to be the same shape")
+    if method not in (None, "SPS", "blockEnlarge"):
+        raise ValueError("Unknown implementation %s" % method)
+    n = len(a)
+    block = np.zeros((2*n, 2*n), dtype=np.result_type(_work(a), _work(e)))
+    block[:n, :n] = block[n:, n:] = a
+    block[:n, n:] = e
+    value = expm(block)
+    derivative = value[:n, n:]
+    return (value[:n, :n], derivative) if compute_expm else derivative
+
+
+def expm_cond(A, check_finite=True):
+    """Relative condition number in Frobenius norm."""
+    a = _validated(A, check_finite)
+    _square_or_raise(a, "expected a square matrix")
+    if a.ndim > 2:
+        return _batch(expm_cond, (a, 2), wrapped="expm_cond")
+    a = _work(a)
+    jac = np.empty((a.size, a.size), dtype=a.dtype)
+    e = np.zeros_like(a)
+    for i in range(a.size):
+        index = divmod(i, len(a))
+        e[index] = 1
+        jac[:, i] = expm_frechet(a, e, compute_expm=False).ravel()
+        e[index] = 0
+    return svdvals(jac)[0] * norm(a) / norm(expm(a))
 
 
 try:
