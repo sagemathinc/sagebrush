@@ -2754,6 +2754,13 @@ function fdivmod(a: number, b: number): [number, number] {
   return [floordiv, mod];
 }
 
+// Complex comparisons order by real part, breaking ties by imaginary
+// part. A NaN in either component makes every ordered comparison false.
+function orderedComparison(f: Bin) {
+  const c: CBin = (a, b, x, y) => [b !== b || y !== y ? 0 : a === x ? f(b, y) : f(a, x), 0];
+  return { f, c, out: "bool" as const };
+}
+
 // (complex maximum/minimum (skip: fmax/fmin), as NumPy's loops: ordered by the real part, then the imaginary part; a
 // NaN in either part of either operand propagates (the first operand's when both are), or is passed over (fmax/fmin);
 // on equality the first operand, so a reduction keeps its accumulator)
@@ -2764,12 +2771,6 @@ function cmaxmin(isMax: boolean, skip: boolean): CBin {
     const bBetter = isMax ? br > ar || (br === ar && bi > ai) : br < ar || (br === ar && bi < ai);
     return bBetter ? [br, bi] : [ar, ai];
   };
-}
-// Complex comparisons order by real part, breaking ties by imaginary
-// part. A NaN in either component makes every ordered comparison false.
-function orderedComparison(f: Bin) {
-  const c: CBin = (a, b, x, y) => [b !== b || y !== y ? 0 : a === x ? f(b, y) : f(a, x), 0];
-  return { f, c, out: "bool" as const };
 }
 const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
   add: { f: (x, y) => x + y, c: (a, b, c, d) => [a + c, b + d] },
