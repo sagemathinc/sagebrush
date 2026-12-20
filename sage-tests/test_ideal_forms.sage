@@ -181,3 +181,19 @@ for p in (536870909,536870923):
     show("prime representation", lambda: (R(h-1),(h^2).reduce([h+1,h^2])))
 a,b = QQbar['a,b'].gens()
 show("signed algebraic", lambda: a.reduce([a+3*b,a+2]))
+
+# Compare monic coefficient weights during head reduction only.
+for q in (4, 8, 9, 25, 27, 49):
+    K = GF(q)
+    z = K.gen()
+    A = K['u,v']
+    u,v = A.gens()
+    D = [u+v, u+z*v]
+    I = A.ideal(D)
+    show("extension ties", lambda: (I.gens(), (u+v).reduce(D), (u+v).reduce(I.gens()), (v^2+u).reduce(D)))
+    show("extension weights", lambda: (u.reduce([u+z*v, u+(z+1)*v]), u.reduce([z*u+z*v, u+z*v]), u.reduce([u+v+1, u+(z+1)*v])))
+    J = A.ideal((u+z*v)^2, v-z)
+    show("extension basis", lambda: (J.groebner_basis(), J.elimination_ideal(v).gens()))
+    show("extension ideals", lambda: (J.radical().gens(), J.quotient(A.ideal(u+z*v)).gens()))
+    if K.degree() == 3:
+        show("cubic weights", lambda: (u.reduce([u+z*v, u+z^2*v]), u.reduce([u+(z+1)*v, u+z^2*v]), A.ideal(z^2*u+v).gens()))
