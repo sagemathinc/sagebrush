@@ -1,5 +1,5 @@
 # Generated from ../test_set_order.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7)# Finite enumeration and lazy parents, pinned with Sage 10.10.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100)# Finite enumeration and lazy parents, pinned with Sage 10.10.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -70,3 +70,62 @@ check(lambda: Subsets([_sage_const_1 , _sage_const_9 , _sage_const_2 , _sage_con
 check(lambda: (Set(IntegerRange(oo)), Set(IntegerRange(_sage_const_2 , oo, _sage_const_3 ))[_sage_const_1 :_sage_const_5 ]))
 check(lambda: Set(NonNegativeIntegers())[_sage_const_1 :_sage_const_6 ])
 check(lambda: Set(cartesian_product([ZZ, [_sage_const_0 ]])))
+
+# Membership uses both the hash and equality. Rank uses equality alone.
+check(lambda: Set([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]).cardinality())
+check(lambda: (_sage_const_1 /_sage_const_2  in Set([_sage_const_0p5 ]), _sage_const_0p5  in Set([_sage_const_1 /_sage_const_2 ]), Set([_sage_const_1 /_sage_const_2 ]).rank(_sage_const_0p5 )))
+check(lambda: (Set([_sage_const_1 /_sage_const_2 ]) == Set([_sage_const_0p5 ]), Set([_sage_const_1 /_sage_const_2 ]).issubset(Set([_sage_const_0p5 ]))))
+check(lambda: ((Set([_sage_const_1 /_sage_const_2 ]) + Set([_sage_const_0p5 ])).list(), Set([_sage_const_1 /_sage_const_2 , _sage_const_0p5 ]) - Set([_sage_const_0p5 ])))
+check(lambda: (Set([Mod(_sage_const_0 , _sage_const_4 ), Mod(_sage_const_0 , _sage_const_6 )]).cardinality(), Mod(_sage_const_1 , _sage_const_6 ) in Set([Mod(_sage_const_1 , _sage_const_4 )])))
+check(lambda: (Mod(_sage_const_0 , _sage_const_5 ) in Set([Mod(_sage_const_0 , _sage_const_4 )]), Mod(_sage_const_2 , _sage_const_4 ) in Set([Mod(_sage_const_0 , _sage_const_2 )])))
+check(lambda: (Set([float(_sage_const_0 ), GF(_sage_const_2 )(_sage_const_0 )]).cardinality(), float(_sage_const_0 ) in Set([GF(_sage_const_2 )(_sage_const_0 )])))
+check(lambda: (_sage_const_0p0  in Set([GF(_sage_const_2 )(_sage_const_0 )]), float(_sage_const_1 ) in Set([GF(_sage_const_2 )(_sage_const_1 )])))
+check(lambda: Set([float('nan'), float('nan')]).cardinality())
+check(lambda x=float('nan'): (len(Set([x, x])), x in Set([x]), float('nan') in Set([x])))
+
+# Parent membership and the keys used in set operations can differ.
+check(lambda: (_sage_const_2  in Set(GF(_sage_const_2 )), _sage_const_2  in Set(list(GF(_sage_const_2 ))), Set([_sage_const_2 ]) - Set(GF(_sage_const_2 ))))
+check(lambda: (-_sage_const_1  in Set(GF(_sage_const_3 )), _sage_const_1 /_sage_const_2  in Set(GF(_sage_const_3 )), _sage_const_4  in Set(Zmod(_sage_const_4 ))))
+check(lambda: Set(Compositions(_sage_const_1 )).cardinality())
+check(lambda: ([_sage_const_1 ] in Set(Partitions(_sage_const_1 )), [_sage_const_2 , _sage_const_1 ] in Set(Partitions(_sage_const_3 )), [_sage_const_1 , _sage_const_2 ] in Set(Partitions(_sage_const_3 ))))
+check(lambda: ([_sage_const_1 , _sage_const_2 ] in Set(Compositions(_sage_const_3 )), [_sage_const_3 ] in Set(Compositions(_sage_const_2 ))))
+check(lambda: Set(Partitions(_sage_const_3 )).an_element())
+
+# Unequal enumerated sets compare less in both directions, even for inclusion.
+A, B, E = Set([_sage_const_1 ]), Set([_sage_const_2 ]), Set([_sage_const_1 , _sage_const_8 ])
+check(lambda: (A < B, B < A, A <= B, A > B, A >= B, A.issubset(B)))
+check(lambda: (A < E, E < A, E >= A, E.issuperset(A), E < Set([_sage_const_8 , _sage_const_1 ]), E >= Set([_sage_const_8 , _sage_const_1 ])))
+check(lambda: A.union([_sage_const_2 ]))
+check(lambda: A <= [_sage_const_1 ])
+check(lambda: A >= [_sage_const_1 ])
+check(lambda: (A >= {_sage_const_1 }, A <= {_sage_const_1 }, A < {_sage_const_1 }, A > {_sage_const_1 }, A >= frozenset([_sage_const_1 ])))
+check(lambda: A <= {_sage_const_1 , _sage_const_2 })
+check(lambda: A >= {_sage_const_2 })
+check(lambda: Set([_sage_const_0 , _sage_const_1 ]) - iter([_sage_const_1 ]))
+check(lambda: Set([_sage_const_0 , _sage_const_1 ]) - iter([_sage_const_1 , _sage_const_0 ]))
+check(lambda: Set([_sage_const_1 /_sage_const_2 ]) - [_sage_const_0p5 ])
+
+
+def remainder(it):
+    return Set([_sage_const_1 , _sage_const_2 ]) - it, list(it)
+
+
+check(lambda: remainder(iter([_sage_const_1 , _sage_const_2 , _sage_const_3 ])))
+check(lambda: (E, E.list(), E.an_element(), E[_sage_const_0 ], E[-_sage_const_1 ], E[:], A + B))
+check(lambda: A[_sage_const_1 ])
+check(lambda: A[-_sage_const_2 ])
+check(lambda: (A.rank(_sage_const_1 ), A.unrank(_sage_const_0 ), A.first(), A.last()))
+check(lambda: (E.rank(_sage_const_1 ), E.rank(_sage_const_2 ), E.unrank(_sage_const_1 ), E.first(), E.last()))
+check(lambda: E.unrank(-_sage_const_1 ))
+check(lambda: E.unrank(_sage_const_1 /_sage_const_2 ))
+check(lambda: Set().an_element())
+check(lambda: Set().first())
+check(lambda: Set().last())
+check(lambda: (Set(None), Set(category=None)))
+check(lambda: Set([[]]))
+check(lambda: (Set([[_sage_const_1 ], [_sage_const_1 ]]).cardinality(), [] in Set([[]]), Set([[]]).an_element()))
+check(lambda: Set(vector([_sage_const_1 ])))
+check(lambda: Set(False))
+check(lambda: Set(Compositions(_sage_const_100 )).cardinality())
+check(lambda: (Mod(_sage_const_0 , _sage_const_5 ) in Set(range(_sage_const_5 , _sage_const_7 )), Set([_sage_const_1 /_sage_const_2 ]) - {_sage_const_0p5 }))
+check(lambda: float(_sage_const_0 ) in Set(GF(_sage_const_4 , 'a')))
