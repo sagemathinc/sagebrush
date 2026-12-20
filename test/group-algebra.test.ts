@@ -226,6 +226,12 @@ H = SymmetricGroup(1)
 A = G.algebra(QQ)
 B = H.algebra(QQ)
 print((A is B, A, B, A.group() is G, B.group() is H))
+G = PermutationGroup(['(1,2)'])
+H = PermutationGroup(['(1,2)'],domain=[1,2,3])
+A = G.algebra(QQ)
+B = H.algebra(QQ)
+print((A is B, A.group().degree(), B.group().degree(), B(H('(1,2)'))))
+print(SymmetricGroup(2).algebra(QQ)(H('(1,2)')))
 G = CyclicPermutationGroup(3)
 H = SymmetricGroup(3)
 A = G.algebra(QQ)
@@ -254,6 +260,7 @@ for f in [lambda: A.monomial([2,1,3]), lambda: A.sum_of_terms([([2,1,3],2)]),
 `);
   assert.deepEqual(out.trim().split("\n"), [
     "(False, Symmetric group algebra of order 0 over Rational Field, Symmetric group algebra of order 1 over Rational Field, True, True)",
+    "(True, 2, 2, (1,2))", "(1,2)",
     "((1,2,3), True, False, False)",
     "TypeError", "TypeError", "TypeError", "TypeError",
     "(True, (1,3,2))",

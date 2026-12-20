@@ -306,7 +306,9 @@ class _Algebra:
             self._scalar(A.base_ring()(1))
             return self.sum_of_terms(x)
         if isinstance(x, (PermutationGroupElement, list, tuple, str)):
-            if isinstance(x, PermutationGroupElement) and len(x._im) > self._G._n:
+            if (isinstance(self._G, SymmetricGroup) and isinstance(x, PermutationGroupElement)
+                    and len(x._im) > self._G._n and x.parent() is not None
+                    and not x.parent().is_subgroup(self._G)):
                 raise AssertionError("permutation domain exceeds the group domain")
             return self.monomial(self._permutation(x))
         if x is None or isinstance(x, dict) and not x:
