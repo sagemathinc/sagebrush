@@ -580,13 +580,13 @@ class _FiniteFamily:
         return self.unrank(random.randrange(int(self.cardinality())))
 
 
-def _integer_lists(n, minp, maxp, lo, hi, slope):
-    """Positive parts in decreasing lexicographic order. A partition has
+def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=()):
+    """Nonnegative parts in decreasing lexicographic order. A partition has
     slope <= 0. A composition can start afresh at maxp after each part.
     Bound the next part using the number of slots still available. Keep
     one iterator per part on an explicit stack (B71-F20)."""
-    if not n:
-        if lo <= 0 <= hi:
+    if not n and lo <= 0:
+        if hi >= 0:
             yield []
         return
 
@@ -596,6 +596,10 @@ def _integer_lists(n, minp, maxp, lo, hi, slope):
             return iter(())
         top = min(top, remaining - minp * max(0, lo - depth - 1))
         bottom = max(minp, remaining - maxp * (slots - 1))
+        if depth < len(floor):
+            bottom = max(bottom, floor[depth])
+        if depth < len(ceiling):
+            top = min(top, ceiling[depth])
         if slope is not None and slope <= 0:
             bottom = max(bottom, (remaining + slots - 1) // slots)
         return iter(range(top, bottom - 1, -1))
@@ -609,7 +613,7 @@ def _integer_lists(n, minp, maxp, lo, hi, slope):
             stack.pop()
             if parts:
                 parts.pop()
-        elif remaining == k:
+        elif remaining == k and len(stack) >= lo:
             yield parts + [k]
         else:
             parts.append(k)
@@ -878,18 +882,6 @@ class Compositions(_FiniteFamily):
             return all(v >= 0 for v in parts)
         return (self._lo <= len(parts) <= self._hi and all(self._min <= v <= self._max for v in parts)
                 and (self._slope is None or all(b - a <= self._slope for a, b in zip(parts, parts[1:]))))
-
-
-class IntegerListsLex(Compositions):
-    """Integer lists of a fixed sum with positive parts in decreasing lex order."""
-
-    def __init__(self, n, *, min_part=0, **bounds):
-        if min_part < 1:
-            raise NotImplementedError("IntegerListsLex requires positive parts in Sagebrush")
-        super().__init__(n, min_part=min_part, **bounds)
-
-    def __repr__(self):
-        return "Integer lists of sum %d satisfying certain constraints" % self._n
 
 
 class _AttrCall:

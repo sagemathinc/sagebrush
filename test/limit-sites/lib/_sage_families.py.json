@@ -1,0 +1,62 @@
+{
+ "lib/_sage_families.py :: IntegerListsLex.__contains__ :: and all(self._min <= v <= self._max for v in a) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: def __init__(self, n, *, length=None, min_length=0, max_length=None, #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: elif max_length is not None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: min_part=0, max_part=None, floor=(), ceiling=(), max_slope=None): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: self._hi = _int(max_length) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: self._max = self._n if max_part is None else _int(max_part) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.__init__ :: self._slope = None if max_slope is None else _int(max_slope) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex._parts :: yield from _integer_lists(self._n, self._min, self._max, self._lo, #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: IntegerListsLex.cardinality :: if (self._lo == self._hi and self._max >= self._n and self._slope is None #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
+ },
+ "lib/_sage_families.py :: SetPartitions.__init__ :: raise NotImplementedError(\"Set partitions with prescribed block sizes\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "This constructor variant is outside the supported combinatorial families."
+ },
+ "lib/_sage_families.py :: SymmetricFunctions.__init__ :: raise NotImplementedError(\"Symmetric functions require QQ\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "This constructor variant is outside the supported combinatorial families."
+ },
+ "lib/_sage_families.py :: oeis :: raise NotImplementedError(\"OEIS lookup requires network access\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Offline Sage mode has no network service or external viewer."
+ }
+}

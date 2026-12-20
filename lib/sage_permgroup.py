@@ -274,6 +274,8 @@ class PermutationGroupElement:
             sage: [g(i) for i in range(1, 6)]
             [2, 3, 1, 5, 4]
         """
+        if self._parent is not None and hasattr(self._parent, "_labels"):
+            return self._parent._labels[self._im[self._parent._positions[i]]]
         i = int(i)
         return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
 
@@ -315,7 +317,10 @@ class PermutationGroupElement:
                 c.append(x + 1)
                 x = self._im[x]
             if len(c) > 1 or singletons:
-                out.append(tuple(_Int(v) for v in c))
+                if self._parent is not None and hasattr(self._parent, "_labels"):
+                    out.append(tuple(self._parent._labels[v - 1] for v in c))
+                else:
+                    out.append(tuple(_Int(v) for v in c))
         return out
 
     def cycle_string(self):
@@ -484,14 +489,34 @@ class PermutationGroup:
             ims = [_images(g) for g in gens]
             n = max(1, max(map(len, ims), default=0))
         else:
+            from _sage_combinat import Subsets
+            if isinstance(domain, Subsets):
+                from _sage_enumerated import _admit_list
+                _admit_list(int(domain.cardinality()), domain._k or domain._n)
             dom = list(domain)
             n = len(dom)
-            if dom != list(range(1, n + 1)):
+            if isinstance(domain, Subsets):
+                # A permutation on subsets is given by its images in
+                # enumeration order. Keep the engine's 1-based coordinates.
+                self._labels = dom
+                self._positions = {x: i for i, x in enumerate(dom)}
+                gens = [self._coordinates(g) for g in gens]
+            elif dom != list(range(1, n + 1)):
                 raise NotImplementedError("only the domain 1..n is supported")
             ims = [_images(g, n, exact_domain=True) for g in gens]
         self._n = n
         self._gens = [tuple(i + list(range(len(i), n))) for i in ims]
         self._cache = {}
+
+    def _coordinates(self, g):
+        if isinstance(g, PermutationGroupElement):
+            return g
+        if len(g) != len(self._labels):
+            raise ValueError("expected an image for every subset")
+        try:
+            return [self._positions[x] + 1 for x in g]
+        except KeyError:
+            raise ValueError("image outside the permutation domain")
 
     # --- the engine
     def _q(self, *what, **args):
@@ -539,6 +564,8 @@ class PermutationGroup:
             sage: PermutationGroup(['(1,2,3)']).domain()
             [1, 2, 3]
         """
+        if hasattr(self, "_labels"):
+            return list(self._labels)
         return [_Int(i) for i in range(1, self._n + 1)]
 
     def gens(self):
@@ -593,6 +620,8 @@ class PermutationGroup:
             sage: G('(1,2)'), G([(1,2,3)]), G([2, 3, 1])
             ((1,2), (1,2,3), (1,2,3))
         """
+        if hasattr(self, "_labels"):
+            g = self._coordinates(g)
         return PermutationGroupElement(g, self, check=check)
 
     def order(self):
@@ -695,6 +724,8 @@ class PermutationGroup:
 
     def __contains__(self, g):
         try:
+            if hasattr(self, "_labels"):
+                g = self._coordinates(g)
             im = _images(g, self._n)
         except (TypeError, ValueError):
             return False
