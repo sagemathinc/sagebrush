@@ -498,12 +498,21 @@ class t_gen(rv_continuous):
     def _tail(self, z, df):
         # (P(T > |z|): the one-sided tail)
         z2 = z * z
-        near = z2 < df
+        # At df=2, I_x(1, 1/2) = 1 - sqrt(1-x). Use expm1 as in
+        # stdtr, retaining the last bits that decide ties in KS tests.
+        two = df == 2
+        near = (z2 < df) & ~two
         w = np.empty(z.shape)
+        if np.any(two):
+            v = z2[two]
+            x = 2 / (2 + v)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                u = np.where(v < 1, v / (2 + v), 1 - x)
+                w[two] = -0.5 * np.expm1(0.5 * np.where(x < 0.5, np.log1p(-x), np.log(u)))
         if np.any(near):
             u = z2[near] / (df[near] + z2[near])
             w[near] = 0.5 * _sc.betaincc(0.5, df[near] / 2, u)
-        far = ~near
+        far = ~(near | two)
         if np.any(far):
             v = df[far] / (df[far] + z2[far])
             w[far] = 0.5 * _sc.betainc(df[far] / 2, 0.5, v)
@@ -1067,7 +1076,7 @@ class cauchy_gen(rv_continuous):
             return np.where(az < 1e150, -np.log(np.pi) - np.log1p(z * z), -np.log(np.pi) - 2 * np.log(az))
 
     def _cdf(self, z):
-        return np.where(z < -1, np.arctan(-1.0 / z) / np.pi, 0.5 + np.arctan(z) / np.pi)
+        return np.arctan2(1., -z) / np.pi
 
     def _sf(self, z):
         return self._cdf(-z)

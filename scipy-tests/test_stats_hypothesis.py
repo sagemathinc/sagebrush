@@ -168,3 +168,32 @@ check("kstwo saturated isf", stats.kstwo.isf(1e-20, [10, 100, 500]), 2e-14)
 check("kstwo near saturation", stats.kstwo.isf([1e-16, 1e-12], 100), 2e-11)
 check("kstwo Pelz-Good derivative", stats.kstwo.pdf(3.9/141**.5, 141), 1e-12)
 check("kstwo large n isf", stats.kstwo.isf([1e-16, 1e-12, 1e-10], [141, 500, 1000]), 2e-11)
+
+# A strided float32 reduction can fall on the other side of p=0.05
+# from a separate test of the same column.
+columns = np.random.default_rng(42).normal(size=(1000, 2)).astype(np.float32)
+columns[0, 1] = 4.6254
+for label, values, axis in (("columns", columns, 0), ("odd columns", columns[:-1], 0),
+                            ("single column", columns[:, 1], 0), ("rows", columns.T.copy(), 1)):
+    r = stats.shapiro(values, axis=axis)
+    check("shapiro " + label + " W", r.statistic, 0)
+    check("shapiro " + label + " p", r.pvalue, 0)
+
+for z in (.8, 1., 1.2, 1.5, 3.):
+    ks("symmetric t", stats.kstest([-z, z], "t", args=(2,)))
+ks("symmetric cauchy", stats.kstest([-.3, .3], "cauchy"))
+ks("symmetric callable", stats.ks_1samp([-.3, .3], stats.cauchy.cdf))
+
+# One ulp below 1/2, the derivative straddles the Pomeranz/Smirnov switch.
+left = np.nextafter(.5, 0.)
+check("kstwo left pdf", stats.kstwo.pdf(left, np.arange(4, 17)), 0)
+check("kstwo left logpdf", stats.kstwo.logpdf(left, [8, 9]), 1e-15)
+
+for r in (stats.ks_2samp([0, 1, 2], [1, 2, 3], keepdims=True),
+          stats.kstest([0, 1, 2], "norm", keepdims=True),
+          stats.ks_1samp([[0., 1.], [2., 3.]], stats.norm.cdf, axis=None, keepdims=True)):
+    print("kept metadata", repr(r.statistic_location), repr(r.statistic_sign))
+
+fit = stats.anderson([1, 2, 3]).fit_result
+print("invalid data", fit.nllf(data=[1., np.nan]))
+print("invalid location", fit.nllf((np.nan, 1.)))

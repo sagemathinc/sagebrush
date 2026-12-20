@@ -594,16 +594,22 @@ def _blas_dot(a, b):
     each product rounded to float32 and summed in float64 (sdot), larger float32 in Haswell order. Float64 below
     16 a plain sum in order; from there OpenBLAS's kernel lanes: here the correctly rounded sum of the exact
     products, which a near-perfect fit's 1 - r^2 needs (an overflow or an infinity of each sign: the plain sum's inf
-    or nan).  Strided: float64 as ddot's loop, products in fours summed in two accumulators; float32 a plain sum in
-    float32 (sdot's below 4 elements)"""
+    or nan).  Strided: float64 as ddot's loop, products in fours summed in two accumulators; float32 adjacent pairs summed in
+    float32, accumulated in float64"""
     f = np.result_type(a, b).type
     n = a.size
     size = np.dtype(f).itemsize
     sa = a.strides[0] if a.ndim == 1 and n > 1 else size
     sb = b.strides[0] if b.ndim == 1 and n > 1 else size
     if sa <= 0 or sb <= 0 or sa != size or sb != size:
-        p = (a * b).tolist()
-        if sa > 0 and sb > 0 and f is not np.float32:
+        products = a * b
+        if sa > 0 and sb > 0 and f is np.float32:
+            # Haswell's strided sdot rounds each adjacent pair before accumulation.
+            k = n & -2
+            pairs = products[:k:2] + products[1:k:2]
+            return f(sum(pairs.tolist()) + (float(products[k]) if k < n else 0.))
+        p = products.tolist()
+        if sa > 0 and sb > 0:
             n1 = n & -4
             t1 = t2 = 0.0
             for i in range(0, n1, 4):
@@ -1489,7 +1495,7 @@ def _anp_add_axes(res, reduced_axes, keepdims):
         return list(res)
     out = []
     for o in res:
-        if isinstance(o, int):
+        if type(o) is int:
             out.append(o)
             continue
         axis = reduced_axes if isinstance(reduced_axes, tuple) else (reduced_axes,)
@@ -2696,6 +2702,9 @@ def _swilk(x, axis=-1):
     if n > 5000:
         warnings.warn("scipy.stats.shapiro: For N > 5000, computed p-value may not be accurate. Current N is %d." % n)
     y = _promote_float(np.sort(x, axis=-1) - x[..., n//2:n//2+1])[0]
+    # NumPy sort keeps the order of the axes in memory. Column reductions
+    # therefore use strided vecdot even after sorting and shifting.
+    y = _lay(y, x)
     if n == 3:
         c = _math.sqrt(2) / 2
         a = np.asarray([-c, 0, c])
@@ -2758,7 +2767,8 @@ class FitResult:
         loc, scale = self.params if params is None else params
         if not scale > 0:
             return _INF
-        return -np.sum(norm.logpdf(self._data if data is None else data, loc, scale))
+        value = -np.sum(norm.logpdf(self._data if data is None else data, loc, scale))
+        return _INF if np.isnan(value) else value
 
 
 def anderson(x, dist="norm", *, method=None):
@@ -2799,6 +2809,13 @@ def _smirnov(n, x, density=False):
         return 0.
     if n*x >= n-1:
         return n*(1-x)**(n-1) if density else (1-x)**n
+    if not density and n <= 140 and x >= 0.5:
+        # Here the binomial factors fit in float64. Evaluate the positive
+        # terms directly so the derivative across 1/2 avoids log-gamma error.
+        t = n*x
+        return _math.fsum([(1-x)**n] + [
+            x * _math.comb(n, j) * ((t+j)/n)**(j-1) * ((n-j-t)/n)**(n-j)
+            for j in range(1, n-int(t))])
     if n > 1000000:  # SciPy special.smirnov's large-n approximation
         p = _math.exp(-(6*n*x + 1)**2 / (18*n))
         return p * (6*n*x + 1) * 2/3 if density else p
@@ -2863,6 +2880,52 @@ def _durbin(n, t):
             p *= 2.**128
             exponent -= 128
     return _math.ldexp(p, exponent)
+
+
+def _pomeranz(n, t):
+    """Pomeranz recursion for the intermediate finite KS CDF (SciPy _ksstats)."""
+    k = int(t)
+    f = t - k
+    g = min(f, 1-f)
+    up, half = int(f > 0), int(f > 0.5)
+
+    def powers(step):
+        p = [1.]
+        for j in range(1, 2*k+2):
+            p.append(p[-1] * step / j)
+        return np.asarray(p)
+
+    edge, odd, even = powers(g/n), powers(2*g/n), powers((1-2*g)/n)
+    # Keep only the nonzero band of each row. The convolution starts
+    # at the previous row's lower bound and ends at the new upper bound.
+    row = np.zeros(edge.size)
+    row[0] = 1.
+    start = exponent = 0
+    for i in range(1, 2*n+2):
+        j = (i+1)//2
+        if i == 2*n+1:
+            lo, hi = n-k-up+1, n
+        elif i % 2:
+            lo, hi = j-k-half, j+k+up-2
+        else:
+            lo, hi = j-k, j+k+half-1
+        lo, hi = max(lo, 0), min(hi, n)
+        p = edge if i in (1, 2*n+1) else odd if i % 2 else even
+        width = hi-start+1
+        band = np.convolve(row[:width], p[:width])[lo-start:width]
+        row.fill(0.)
+        row[:band.size] = band
+        start = lo
+        if 0 < np.max(row) < 2.**-128:
+            row *= 2.**128
+            exponent -= 128
+    prob = float(row[n-start])
+    for i in range(1, n+1):
+        if prob > 2.**128:
+            prob *= 2.**-128
+            exponent += 128
+        prob *= i
+    return _math.ldexp(prob, exponent)
 
 
 def _pelz_good(n, z):
@@ -2944,8 +3007,10 @@ def _ks_prob(x, n, sf):
     elif x >= 0.5 or (n <= 140 and z2 > 4) or (n > 140 and sf and z2 >= 2.2):
         tail = min(1., 2*_smirnov(n, x))
         return tail if sf else 1-tail
+    elif n <= 140 and z2 > 0.754693:
+        # The last bits of these probabilities matter in the five-point PDF.
+        cdf = _pomeranz(n, t)
     elif n <= 140 or (n <= 100000 and n*x**1.5 <= 1.4):
-        # Durbin also covers the intermediate region where SciPy uses Pomeranz.
         cdf = _durbin(n, t)
     elif z2 >= 18:
         cdf = 1.
