@@ -50,3 +50,13 @@ removeData("b"); mean(height)
 #-- attach-typed-lookup-datasets
 attach(data.frame(rivers = c("A", "B")), warn.conflicts = FALSE)
 exists("rivers", mode = "numeric"); length(get0("rivers", mode = "numeric"))
+#-- attach-detach-dots-names
+add <- function(...) attach(..., warn.conflicts = FALSE); rem <- function(...) detach(...)
+a <- list(x = 10); add(a); search()[2]
+attach(list(z = 1), name = "my data"); `my data` <- list(z = 2); add(`my data`); rem(`my data`); z
+add(list(first_column = 1, second_column = 2, third_column = 3, fourth_column = 4, fifth_column = 5))
+rem("list(first_column = 1, second_column = 2, third_column = 3, fourth_column = 4, fifth_column = 5)"); exists("first_column")
+tryCatch(rem(Inf), error = function(e) conditionMessage(e))
+#-- attach-typed-miss-not-found
+attach(list(x = 1)); exists("pi", mode = "function"); get0("letters", mode = "numeric", ifnotfound = 42)
+tryCatch(get("pi", mode = "character"), error = function(e) conditionMessage(e))

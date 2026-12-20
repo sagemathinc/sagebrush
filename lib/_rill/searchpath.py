@@ -68,8 +68,12 @@ def _objects(sess, what, call):
 
 
 def _deparse(sess, expr):
-    from .fmt import deparse
-    return deparse(expr)
+    """The search name R gives an expression: a symbol's own name (no backticks), anything else deparsed on one line
+    (R 4.5.3: a long list(...) call's name has no line break)."""
+    if isinstance(expr, Sym):
+        return expr.name
+    from .fmt import deparse_lines
+    return " ".join(line.strip() for line in deparse_lines(expr))
 
 
 def _env_of_map(objects):
@@ -187,6 +191,8 @@ def detach(sess, call, args):
             e = expr.data[0]
             if e is None or (expr.type == "double" and e != e):
                 raise RError("invalid 'name' argument", call)
+            if expr.type == "double" and abs(e) == float("inf"):
+                raise RError("subscript out of bounds", call)
             if expr.type == "character":
                 target = e
             elif expr.type in ("integer", "double") and e == int(e):

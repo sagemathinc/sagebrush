@@ -95,6 +95,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[1] 141\n"
+  },
+  {
+   "id": "attach-detach-dots-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] 1\n[1] FALSE\n[1] \"subscript out of bounds\"\n"
+  },
+  {
+   "id": "attach-typed-miss-not-found",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] 42\n[1] \"object 'pi' of mode 'character' was not found\"\n"
   }
  ],
  "file": "rill-tests/env/test_6.R",
