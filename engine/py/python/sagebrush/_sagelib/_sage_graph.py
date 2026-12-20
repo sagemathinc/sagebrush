@@ -383,6 +383,15 @@ class GenericGraph:
 
     num_verts = n_vertices = order
 
+    def _edge_endpoints(self, u, v, sort_vertices=True):
+        if sort_vertices:
+            try:
+                return (v, u) if v < u else (u, v)
+            except TypeError:
+                pass
+        # Without a label ordering, the higher vertex slot comes first.
+        return (v, u) if self._mapped.get(v, v) > self._mapped.get(u, u) else (u, v)
+
     def edges(self, vertices=None, labels=True, sort=True, key=None, sort_vertices=True):
         """The edges (u, v, label), sorted by default.
 
@@ -402,13 +411,7 @@ class GenericGraph:
                     if (v, u) in seen:
                         continue
                     seen.add((u, v))
-                    a, b = (u, v)
-                    try:
-                        if b < a:
-                            a, b = b, a
-                    except TypeError:
-                        if repr(b) < repr(a):
-                            a, b = b, a
+                    a, b = self._edge_endpoints(u, v, sort_vertices)
                     out.append((a, b, l))
                 else:
                     out.append((u, v, l))
@@ -1002,8 +1005,8 @@ class GenericGraph:
         return r is not None
 
     def __eq__(self, o):
-        return isinstance(o, GenericGraph) and o._directed == self._directed and set(self._adj) == set(o._adj) and \
-            sorted(map(repr, self.edges(sort=False))) == sorted(map(repr, o.edges(sort=False)))
+        # Equal undirected graphs can present mixed endpoints in opposite orders.
+        return isinstance(o, GenericGraph) and o._directed == self._directed and self._adj == o._adj
 
     def __hash__(self):
         return hash((self._directed, len(self._adj)))
@@ -1016,29 +1019,29 @@ class GenericGraph:
             sage: G = graphs.GridGraph([2, 2]); G.relabel(); G.vertices(sort=True)
             [0, 1, 2, 3]
         """
+        if not inplace:
+            H = self.copy()
+            H.relabel(perm)
+            return H
         vs = list(self)
         if perm is None:
             perm = {v: i for i, v in enumerate(vs)}
-        elif isinstance(perm, dict):
-            perm = {v: perm.get(v, v) for v in vs}
         else:
-            perm = dict(zip(sorted(vs), perm))
-        H = type(self)()
-        H._name = self._name
-        H._weighted = self._weighted
-        if self._pos is not None:
-            H._pos = {perm[v]: self._pos[v] for v in vs if v in self._pos}
-        for v in vs:
-            H.add_vertex(perm[v])
-        for u, v, l in self.edges(sort=False):
-            H.add_edge(perm[u], perm[v], l)
-        if inplace:
-            self._adj, self._in = H._adj, H._in
-            self._mapped, self._slots = H._mapped, H._slots
-            self._capacity, self._free = H._capacity, H._free
-            self._pos = H._pos
-            return None
-        return H
+            perm = dict(perm) if isinstance(perm, dict) else dict(zip(sorted(vs), perm))
+            for v in vs:
+                perm.setdefault(v, v)
+            if len(set(perm.values())) != len(perm):
+                raise NotImplementedError("Non injective relabeling")
+
+        # Rename existing slots, including those with integer labels. Adding
+        # the vertices afresh would change traversal order and fill holes.
+        def renamed(adj):
+            return {perm[v]: {perm[w]: label for w, label in adj[v].items()} for v in vs}
+
+        mapped = {perm[v]: self._mapped.get(v, v) for v in vs}
+        pos = None if self._pos is None else {perm[v]: self._pos[v] for v in vs if v in self._pos}
+        self._adj, self._in = renamed(self._adj), renamed(self._in)
+        self._mapped, self._pos = mapped, pos
 
 
 _NO_EDGE = object()  # "no such edge" (never equal to a user's label)
@@ -1482,7 +1485,7 @@ class Graph(GenericGraph):
                 g.add_vertex(v)
         # Selectors pick edges. The predicate sees each actual graph edge
         # once, in its usual orientation, even for reversed selectors.
-        selected = self.edges(sort=False) if edges is None else edges
+        selected = self.edges(sort=False, sort_vertices=False) if edges is None else edges
         tested = set()
         for e in selected:
             u, v, label = _edge_spec(e, False)
@@ -1496,7 +1499,7 @@ class Graph(GenericGraph):
                     if (u, v) in tested or (v, u) in tested:
                         continue
                     tested.add((u, v))
-                    u, v = _sorted((u, v))
+                    u, v = self._edge_endpoints(u, v)
                 if not edge_property((u, v, actual)):
                     continue
             g.add_edge(u, v, actual)

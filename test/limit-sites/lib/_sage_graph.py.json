@@ -29,6 +29,11 @@
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
  },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Sage rejects non-injective relabeling to prevent vertex and edge loss."
+ },
  "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"explicit edge connectivity algorithm\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
