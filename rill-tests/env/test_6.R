@@ -42,3 +42,11 @@ tryCatch(detach(NA_character_), error = function(e) conditionMessage(e)); exists
 d <- list(a = list(z = 1)); attach(d$a); search()[2]; detach(d$a); exists("z")
 tryCatch(detach(pos = NA_integer_), error = function(e) conditionMessage(e))
 tryCatch(attach(), error = function(e) conditionMessage(e))
+#-- attach-detach-through-dots
+a <- data.frame(height = c(1, 3)); b <- data.frame(height = c(5, 7))
+add <- function(...) attach(..., warn.conflicts = FALSE); removeData <- function(...) detach(...)
+add(a); attach(b, warn.conflicts = FALSE); search()[2:3]
+removeData("b"); mean(height)
+#-- attach-typed-lookup-datasets
+attach(data.frame(rivers = c("A", "B")), warn.conflicts = FALSE)
+exists("rivers", mode = "numeric"); length(get0("rivers", mode = "numeric"))

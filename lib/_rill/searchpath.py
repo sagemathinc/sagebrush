@@ -28,6 +28,16 @@ def _arg(args, name):
     return None
 
 
+def _written(arg):
+    """An argument's expression as the caller wrote it: through ... it is a promise of the caller's own expression
+    (R's substitute() sees that: f <- function(...) detach(...); f("b") detaches b, R 4.5.3)."""
+    from .eval import _Promise
+    expr = arg.expr if isinstance(arg, LazyArg) else arg
+    while isinstance(expr, _Promise):
+        expr = expr.expr
+    return expr
+
+
 def _value(sess, v):
     return force_arg(sess, v) if isinstance(v, LazyArg) else v
 
@@ -85,7 +95,7 @@ def attach(sess, call, args):
         raise RError('argument "what" is missing, with no default', call)
     rest = positional[1:] if _arg(args, "what") is None else positional
     pos_arg = _arg(args, "pos") or (rest[0] if rest else None)
-    expr = what_arg.expr if isinstance(what_arg, LazyArg) else what_arg
+    expr = _written(what_arg)
     what = _value(sess, what_arg)
     objects = _objects(sess, what, call)
     name_arg = _arg(args, "name")
@@ -167,7 +177,7 @@ def detach(sess, call, args):
     pos_arg = _arg(args, "pos")
     k = 0
     if name_arg is not None:
-        expr = name_arg.expr if isinstance(name_arg, LazyArg) else name_arg
+        expr = _written(name_arg)
         target = None
         if isinstance(expr, Sym):
             target = expr.name

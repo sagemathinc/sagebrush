@@ -214,11 +214,9 @@ def _beyond(sess, name, mode, what, probe=False):
         for m in sess.values.maps:
             if name in m and _matches(sess, m[name], mode):
                 return m[name]
-        if name in sess.builtins:
-            v = RBuiltin(name)
-            return v if _matches(sess, v, mode) else _NOT_FOUND
-        return _NOT_FOUND
-    if name in sess.values:
+        # (none of the search path's own bindings is of the mode: base's functions and the datasets next,
+        # R 4.5.3: attach(data.frame(rivers = c("A", "B"))); exists("rivers", mode = "numeric") is TRUE)
+    if name in sess.values and (mode == "any" or not hasattr(sess.values, "maps")):
         v = sess.values[name]
     elif name in sess.builtins or name == "ifelse":
         v = RBuiltin(name)

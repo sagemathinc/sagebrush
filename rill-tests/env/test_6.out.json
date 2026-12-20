@@ -83,6 +83,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"invalid 'name' argument\"\n[1] TRUE\n[1] \"invalid 'name' argument\"\n[1] TRUE\n[1] \"d$a\"\n[1] FALSE\n[1] \"subscript out of bounds\"\n[1] \"argument \\\"what\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "attach-detach-through-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\" \"a\"\n[1] 2\n"
+  },
+  {
+   "id": "attach-typed-lookup-datasets",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 141\n"
   }
  ],
  "file": "rill-tests/env/test_6.R",
