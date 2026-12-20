@@ -104,6 +104,11 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so a log_gamma whose part leaves them is refused rather than given as an infinity (an unsupported case, not a cap)"
  },
+ "lib/_sage_real.py :: _certified_n :: except (NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "real numbers",
+  "reason": "The real domain check can fall back to the existing enclosure evaluator."
+ },
  "lib/_sage_real.py :: _certified_n :: except NotImplementedError: #0": {
   "class": "coverage",
   "owner": "symbolic numerical evaluation",

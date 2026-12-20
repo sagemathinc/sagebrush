@@ -223,6 +223,9 @@ class RealDoubleField_(_ParentMethods):
             return False
 
 
+from _sage_lang import _field_compare
+
+
 class RealDoubleElement(float):
     """An element of RDF.
 
@@ -356,6 +359,19 @@ class RealDoubleElement(float):
         if self._num(o) is None:
             return NotImplemented
         return o / self, _sa().ZZ(0)
+
+    __eq__ = _field_compare(float.__eq__)
+    __ne__ = _field_compare(float.__ne__)
+    __lt__ = _field_compare(float.__lt__)
+    __le__ = _field_compare(float.__le__)
+    __gt__ = _field_compare(float.__gt__)
+    __ge__ = _field_compare(float.__ge__)
+
+    def __pos__(self):
+        return self
+
+    def __invert__(self):
+        return 1 / self
 
     def __neg__(self):
         return RealDoubleElement(-float(self))
@@ -533,7 +549,8 @@ class RealDoubleElement(float):
             sage: RDF(1/2).arcsin()
             0.5235987755982989
         """
-        return RealDoubleElement(math.asin(float(self)))
+        x = float(self)
+        return RealDoubleElement(math.nan if abs(x) > 1 else math.asin(x))
 
     def arccos(self):
         """The arccosine.
@@ -543,7 +560,8 @@ class RealDoubleElement(float):
             sage: RDF(1/2).arccos()
             1.0471975511965979
         """
-        return RealDoubleElement(math.acos(float(self)))
+        x = float(self)
+        return RealDoubleElement(math.nan if abs(x) > 1 else math.acos(x))
 
     def sinh(self):
         """The hyperbolic sine.
@@ -657,6 +675,47 @@ class RealDoubleElement(float):
         """
         return math.isnan(self)
 
+    def trunc(self):
+        """Round towards zero.
+
+        EXAMPLES::
+
+            sage: RDF(-1.5).trunc()
+            -1
+        """
+        return _sa().ZZ(int(self))
+
+    def frac(self):
+        """The signed fractional part.
+
+        EXAMPLES::
+
+            sage: RDF(-1.5).frac()
+            -0.5
+        """
+        x = float(self)
+        return RDF(x - int(x))
+
+    def ulp(self):
+        """The unit in the last place.
+
+        EXAMPLES::
+
+            sage: RDF(1).ulp()
+            2.220446049250313e-16
+        """
+        return RDF(math.ulp(float(self)))
+
+    def sign(self):
+        """The sign.
+
+        EXAMPLES::
+
+            sage: RDF(-2).sign()
+            -1
+        """
+        return 1 if self > 0 else (0 if self == 0 else -1)
+
     def real(self):
         """The number itself.
 
@@ -698,7 +757,7 @@ class RealDoubleElement(float):
         if prec is None and digits is None:
             return _sa().RR(float(self))
         import _sage_real
-        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if digits is not None else prec, 53)
+        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if prec is None and digits is not None else prec, 53)
         return _sage_real.N(float(self), p)
 
     numerical_approx = N = n
@@ -1265,7 +1324,7 @@ class ComplexDoubleElement:
         if prec is None and digits is None:
             return _sa().CC(self._z.real, self._z.imag)
         import _sage_real
-        p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+        p = _sage_real.digits_to_prec(digits) if prec is None and digits is not None else int(prec)
         return _sage_real.ComplexField(p)(self._z.real, self._z.imag)
 
 

@@ -5631,6 +5631,9 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
+from _sage_real import _complex_order
+
+
 class ComplexNumber(complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
@@ -6016,6 +6019,20 @@ class ComplexNumber(complex):
             return NotImplemented
         return _cc_sum(c - complex(self), c, complex(self), "-")
 
+    def n(self, prec=None, digits=None):
+        """An approximation in a complex field of at most 53 bits.
+
+        EXAMPLES::
+
+            sage: CC(1, 2).n(10)
+            1.0 + 2.0*I
+        """
+        if prec is None and digits is None:
+            return self
+        return self._as_mp().n(prec, digits)
+
+    numerical_approx = N = n
+
     def _as_mp(self):
         from _sage_real import _complex_mp_field
         return _complex_mp_field(53)(self)
@@ -6132,6 +6149,11 @@ class ComplexNumber(complex):
         z = self._as_mp().__rpow__(b)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
+    __lt__ = _complex_order(tuple.__lt__)
+    __gt__ = _complex_order(tuple.__gt__)
+    __le__ = _complex_order(tuple.__le__)
+    __ge__ = _complex_order(tuple.__ge__)
+
     def __eq__(self, o):
         # (an element of RR past the doubles compares by its value: its
         # own __eq__)
@@ -6150,6 +6172,8 @@ class ComplexNumber(complex):
             # Expression._rel does when the operands are reversed.
             relation._sides = self, o
             return relation
+        if isinstance(o, (int, _F)):
+            return self._as_mp() == o
         return complex.__eq__(self, o)
 
     def __abs__(self):

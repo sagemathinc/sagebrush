@@ -1,0 +1,109 @@
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, False, False, False, True)
+(True, True, True)
+TypeError cannot evaluate symbolic expression numerically
+TypeError cannot evaluate symbolic expression numerically
+TypeError cannot evaluate symbolic expression numerically
+TypeError cannot evaluate symbolic expression numerically
+1.00000000000000
+(Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, Complex Field with 53 bits of precision)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.00000000000000 + 1.00000000000000*I, -2.00000000000000 + 1.00000000000000*I, -1.00000000000000*I)
+(Complex Double Field, Complex Double Field, Complex Double Field, Complex Double Field)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.0 + 1.0*I, -2.0 + 1.0*I, -1.0*I)
+(Complex Field with 20 bits of precision, Complex Field with 20 bits of precision, Complex Field with 20 bits of precision, Complex Field with 20 bits of precision)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.0000 + 1.0000*I, -2.0000 + 1.0000*I, -1.0000*I)
+(Complex Field with 90 bits of precision, Complex Field with 90 bits of precision, Complex Field with 90 bits of precision, Complex Field with 90 bits of precision)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+(1.0000000000000000000000000 + 1.0000000000000000000000000*I, -2.0000000000000000000000000 + 1.0000000000000000000000000*I, -1.0000000000000000000000000*I)
+(Real Field with 53 bits of precision, Real Field with 53 bits of precision, Integer Ring, Real Field with 53 bits of precision, Real Field with 53 bits of precision)
+(Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Real Field with 53 bits of precision, Integer Ring, Real Field with 53 bits of precision)
+(-1.50000000000000, -0.500000000000000, -1)
+(Real Double Field, Real Double Field, Real Double Field, Real Double Field, Real Double Field)
+(Real Double Field, Real Double Field, Real Double Field, Real Double Field, Integer Ring, Real Double Field)
+(-1.5, -0.5, -1)
+(Real Field with 25 bits of precision, Real Field with 25 bits of precision, Integer Ring, Real Field with 25 bits of precision, Real Field with 25 bits of precision)
+(Real Field with 25 bits of precision, Real Field with 25 bits of precision, Real Field with 25 bits of precision, Real Field with 25 bits of precision, Integer Ring, Real Field with 25 bits of precision)
+(-1.500000, -0.5000000, -1)
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+TypeError
+TypeError
+Algebraic Real Field
+TypeError
+TypeError
+TypeError
+TypeError
+(Symbolic Ring, Symbolic Ring, Symbolic Ring, Symbolic Ring)
+Algebraic Field
+Algebraic Field
+Algebraic Field
+Algebraic Field
+TypeError
+TypeError
+Algebraic Field
+(Symbolic Ring, Algebraic Field)
+(Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, Finite Field of size 5, 1, 4)
+(Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, Finite Field of size 7, 1, 6)
+(Finite Field of size 11, Finite Field of size 11, Finite Field of size 11, Finite Field of size 11, Finite Field of size 11, 1, 10)
+Finite Field of size 5
+Finite Field of size 5
+TypeError
+(NaN, NaN, NaN, 1.57079632679490 - 1.31695789692482*I)
+(0.000000000000000, NaN)
+0.904556894302381 - 1.06127506190504*I
+(NaN, NaN, NaN, NaN)
+(Complex Field with 53 bits of precision, Complex Field with 53 bits of precision, 3.14159265358979*I, 1.00000000000000*I)
+(NaN, NaN, NaN, NaN)
+(Complex Double Field, Complex Double Field, 3.14159265358979*I, 1.00000000000000*I)
+(NaN, NaN, NaN, NaN)
+(Complex Field with 80 bits of precision, Complex Field with 80 bits of precision, 3.14159265358979*I, 1.00000000000000*I)
+TypeError cannot approximate to a precision of 53 bits, use at most 20 bits
+ValueError number of digits must be positive
+ValueError number of digits must be positive
+(3.1, 0.34, 3.1, 0.333)
+(2.0, 1.0)
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+ValueError can only convert signed infinity to RR
+(-infinity, +infinity, +infinity, NaN)
+(NaN, +infinity, NaN)
+ValueError psi_eval(): simple pole
+ArithmeticError
+1
+2
+3
+2
+ValueError
+2
+7

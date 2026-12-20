@@ -2185,6 +2185,8 @@ def QuadraticField(D, name="a", names=None, **kwds):
     r = math.isqrt(abs(D))
     root = str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))
     emb = root if D > 0 else root + "*I"
+    if kwds.get("embedding") is False:
+        emb = None
     return _unique(NumberField_absolute([-D, 0, 1], str(name), emb))
 
 

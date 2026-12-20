@@ -644,7 +644,13 @@ class IntegerModRing_(_ParentMethods):
 
             sage: GF(23).multiplicative_generator(), Integers(18).multiplicative_generator()
             (5, 11)
+            sage: Zmod(1).multiplicative_generator()
+            Traceback (most recent call last):
+            ...
+            ArithmeticError
         """
+        if self._n == 1:
+            raise ArithmeticError
         return _elt(self, int(primitive_root(self._n)))
 
     def primitive_element(self):
@@ -984,7 +990,8 @@ class IntegerMod:
         """(ring, a, b) for a binary operation, the smaller modulus winning."""
         refuse_inexact(self, b, op, rev)
         if isinstance(b, IntegerMod) and b._parent is not self._parent and self._parent._n % b._parent._n == 0:
-            R = b._parent
+            # At equal modulus the reduction Zmod(p) -> GF(p) is canonical.
+            R = self._parent if self._parent._is_gf and self._parent._n == b._parent._n else b._parent
             return R, self._v % R._n, b._v
         v = self._other(b, op)
         if v is None:

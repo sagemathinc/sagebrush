@@ -611,6 +611,12 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
+        if t not in (float, complex) and issubclass(t, (float, complex)):
+            from _sage_matrix import ComplexNumber as CCElement
+            from _sage_rdf import RealDoubleElement
+            if issubclass(t, (RealNumber, RealDoubleElement, CCElement)):
+                # Compare in the inexact field, including reflected order.
+                return NotImplemented
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
@@ -2267,7 +2273,7 @@ def n(x, prec=None, digits=None, algorithm=None):
         import _sage_real
         # (the precision as given goes to N, which names it in a refusal:
         # 54.2 bits, not 54)
-        q = _sage_real.digits_to_prec(digits) if digits is not None else prec
+        q = _sage_real.digits_to_prec(digits) if prec is None and digits is not None else prec
         # (converted once: an __int__ is called once, as in Sage)
         p = _sage_real._prec_int(q)
         q = _sage_real._Bits(p, q)
@@ -4719,7 +4725,9 @@ def factorial(n):
         sage: factorial(SR(20)), factorial(SR(100)) / factorial(SR(98))
         (2432902008176640000, 9900)
     """
-    from _sage_expr import Expression, gamma
+    from _sage_expr import Expression, gamma, _exp_in_own_field
+    if _exp_in_own_field(n):
+        return gamma(n + 1)
     if isinstance(n, Expression):
         try:
             value = n.pyobject()
@@ -4886,6 +4894,9 @@ def sqrt(x):
         True
     """
     if isinstance(x, float):
+        from _sage_rdf import RealDoubleElement
+        if isinstance(x, RealDoubleElement):
+            return x.sqrt()
         if isinstance(x, _RealBig):
             # an element of RR past the doubles: its root in the MP field
             # (CC holds doubles only)

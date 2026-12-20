@@ -985,6 +985,17 @@ class AlgebraicNumber:
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
 
     def _binop(self, o, op, rev=False):
+        # Explicit conversion of a radical is possible, but mixed arithmetic
+        # with SR belongs to SR. Expression also handles the generator I.
+        if not isinstance(o, (AlgebraicNumber, int, _F)):
+            import _sage_expr
+            from _sage_nf import NumberFieldElement
+            if isinstance(o, _sage_expr.Expression):
+                return NotImplemented
+            if isinstance(o, NumberFieldElement):
+                if not self.parent().has_coerce_map_from(o.parent()):
+                    return NotImplemented
+                o = self.parent()(o)
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1204,7 +1215,7 @@ class AlgebraicNumber:
         # not 4.88017e-17)
         if prec is not None or digits is not None:
             import _sage_real
-            p = _sage_real.digits_to_prec(digits) if digits is not None else int(prec)
+            p = _sage_real.digits_to_prec(digits) if prec is None and digits is not None else int(prec)
             R = sa.RealField(p)
             re, im = self._rounded(R, p)
             if self._is_real() or im == 0:
@@ -1221,6 +1232,20 @@ class AlgebraicNumber:
     def _sym(self):
         re = self._approx(60)[0]
         return _sa().Rational._from_coprime_ints(re.numerator, re.denominator) if re.denominator != 1 else _sa().Integer(re.numerator)
+
+    def _mixed_symbolic(self):
+        """Exact SR operand for mixed arithmetic, including real quadratic radicals."""
+        v = self._symbolic_()
+        if v is not None:
+            return v
+        if self._is_real_gen():
+            g = self._gen.g
+            if len(g) == 3 and not g[1]:
+                root = _sa().sqrt(_sa().QQ(-g[0]) / g[2])
+                if self._gen.z[0] < 0:
+                    root = -root
+                return self._c[0] + self._c[1] * root
+        raise NotImplementedError("no exact symbolic form for this algebraic number in sagebrush")
 
     def _symbolic_(self, R=None):
         """SR(self): a rational number or a Gaussian rational a + b*I exactly,
@@ -1924,8 +1949,22 @@ def _from_expr(e):
 
 def _from_nf_element(x):
     K = x.parent()
-    f = _primitive(K._poly) if hasattr(K, "_poly") else None
-    raise TypeError("Illegal initializer for algebraic number")
+    if not QQbar.has_coerce_map_from(K):
+        raise TypeError("Illegal initializer for algebraic number")
+    n = getattr(K, "_cyclotomic_order", None)
+    _check_degree(K.degree(), "an algebraic number")
+    if n is not None:
+        # The primitive root with least positive argument is already
+        # isolated by the cyclotomic polynomial. No need to factor x^n-1.
+        root = _root_of_unity(n) if n <= 2 else _root_near([(K._f, 1)], AlgebraicNumber)
+    elif len(K._uf) == 3 and K._uf[1:] == (0, 1):
+        root = QQbar(-K._uf[0]).sqrt()
+    else:
+        raise NotImplementedError("this number field embedding is not available in sagebrush")
+    value = QQbar(0)
+    for c in reversed(x._c):
+        value = value * root + c
+    return value
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)
