@@ -681,6 +681,17 @@ probe(lambda: C.conjugacy_class(S('(1,3)')) == D.conjugacy_class(S('(1,3)')))
   ]);
 });
 
+test("Sage 10.10 group membership respects the degree of combinatorial permutations", () => {
+  const out = cli("--sage", "-c", `
+S = SymmetricGroup(3)
+print(Permutation([2,1,3,4]) in S)
+print(sum(p in S for p in Permutations(4)))
+print([Permutation(v) in S for v in ([2,1], [2,1,3], [1,2,3,4])])
+print(SymmetricGroup(4)('(1,2)') in S)
+`);
+  assert.deepEqual(out.trim().split("\n"), ["False", "0", "[True, True, False]", "True"]);
+});
+
 test("Sage 10.10 cyclotomic character arithmetic, hashing and constituent order", () => {
   const out = cli("--sage", "-c", `
 def probe(f):

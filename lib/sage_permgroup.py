@@ -836,6 +836,10 @@ class PermutationGroup:
         return G
 
     def __contains__(self, g):
+        # A combinatorial permutation keeps its degree even when its
+        # last points are fixed. Group elements can drop fixed points.
+        if _is_combinatorial_permutation(g) and len(g) > self._n:
+            return False
         try:
             im = _images(_membership_input(g), self._n)
         except (TypeError, ValueError):
