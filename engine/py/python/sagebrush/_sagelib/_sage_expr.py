@@ -1121,6 +1121,11 @@ class Expression:
             h = _log_form(self, hashing=True)
             if isinstance(h, tuple):
                 h, value = h
+        # Both literal rationals and certified scalar reductions use
+        # Fraction internally. Their keys must hash like Sage rationals.
+        if isinstance(value, _Fraction) and value.denominator != 1:
+            from sage_all import Rational
+            h = hash(Rational(value))
         certified = h is not None
         if h is None and not self.is_relational():
             terms = _sr_poly_terms(self, sorted(self._names()))

@@ -1138,6 +1138,16 @@ def _set_equal(x, y, identity=True):
     return (int(x) - int(y)) % d == 0
 
 
+def _integer_key(v):
+    # Only the prime subfield has integer representatives. The base-p
+    # encoding of a general field element is not an integer lift.
+    from _sage_ff import FiniteFieldElement
+    if isinstance(v, FiniteFieldElement):
+        from _sage_ffsub import prime_value
+        return prime_value(v)
+    return v
+
+
 def _place(slots, v, action="insert"):
     """Probe once for lookup, insertion or deletion. During a resize the
     keys are already distinct. A toggle returns -1 for removal, 0 for
@@ -1270,7 +1280,10 @@ class Set_object_enumerated:
     def _build(self, elts, subset=False):
         slots, used, ordered = _collect_set(elts)
         self._size = used
-        self._slots = slots if subset else _compact(slots, used)
+        # A finite parent is frozen directly. Ordinary iterables go
+        # through a set copy, which can change the order after growth.
+        direct = subset or self._parent is not None or isinstance(elts, _FiniteFamily)
+        self._slots = slots if direct else _compact(slots, used)
         if ordered is not None:
             self._order = _sorted_members(ordered)
 
@@ -1335,12 +1348,16 @@ class Set_object_enumerated:
     def __contains__(self, v):
         if self._parent is not None:
             from _sage_enumerated import _IntegerRange
-            if isinstance(self._parent, (Partitions, Compositions, _IntegerRange)):
+            from _sage_ff import IntegerModRing_
+            if isinstance(self._parent, _IntegerRange):
+                return _integer_key(v) in self._parent
+            if isinstance(self._parent, (Partitions, Compositions)):
                 return v in self._parent
             if type(v) in (float, complex):
                 return type(v) is float and v == 0
             try:
-                return _set_equal(self._parent(v), v)
+                key = _integer_key(v) if isinstance(self._parent, IntegerModRing_) else v
+                return key is not None and _set_equal(self._parent(key), v)
             except (TypeError, ValueError, ZeroDivisionError):
                 return False
         return self._has(v)
@@ -1353,6 +1370,9 @@ class Set_object_enumerated:
         if self._range is not None:
             if isinstance(v, int):
                 return v in self._range
+            v = _integer_key(v)
+            if v is None:
+                return False
             h = hash(v)
             try:
                 n = int(v)
@@ -1418,9 +1438,11 @@ class Set_object_enumerated:
         if isinstance(other, (_InfiniteSet, _sa().Primes)):
             return _SetUnion(self, other)
         _require_set(other)
-        if not self and other._slots is None:
+        # Only a range already uses key membership without a table.
+        # A finite parent's membership can include other representatives.
+        if not self and other._range is not None:
             return other
-        if not other and self._slots is None:
+        if not other and self._range is not None:
             return self
         total = len(self) + len(other)
         _admit_set(total)
@@ -1569,6 +1591,8 @@ def _require_set(v):
 class _InfiniteSet:
     """An infinite parent viewed as a set, without enumerating it."""
 
+    _category_name = "Set_object_with_category"
+
     def __init__(self, parent):
         self._parent = parent
 
@@ -1626,21 +1650,24 @@ class _InfiniteSet:
     def __bool__(self):
         return True
 
+    def _enumerated(self):
+        return self._parent is _sa().ZZ or isinstance(self._parent, _IndexedFamily)
+
     def __len__(self):
-        if self._parent is _sa().QQ or not hasattr(type(self._parent), "__iter__"):
-            raise TypeError("object of type 'Set_object_with_category' has no len()")
+        if not self._enumerated():
+            raise TypeError("object of type '%s' has no len()" % self._category_name)
         raise NotImplementedError("infinite set")
 
     def list(self):
-        if self._parent is _sa().QQ or not hasattr(type(self._parent), "__iter__"):
-            raise AttributeError("set has no attribute 'list'")
+        if not self._enumerated():
+            raise AttributeError("'%s' object has no attribute 'list'" % self._category_name)
         raise NotImplementedError("cannot list an infinite set")
 
     def __getitem__(self, k):
         from _sage_enumerated import _IntegerRange
         direct = self._parent is _sa().ZZ or isinstance(self._parent, _IntegerRange)
-        if not direct and not isinstance(self._parent, _IndexedFamily) and not isinstance(self, _SetUnion):
-            raise AttributeError("set has no attribute 'list'")
+        if not self._enumerated():
+            return self.list()[k]
         if isinstance(k, slice):
             if k.stop is None or k.stop < 0 or (k.start is not None and k.start < 0):
                 raise NotImplementedError("cannot list an infinite set")
@@ -1664,6 +1691,8 @@ class _InfiniteSet:
 class _SetUnion(_InfiniteSet):
     """A formal union with at least one infinite operand."""
 
+    _category_name = "Set_object_union_with_category"
+
     def __init__(self, left, right):
         self._parent = (left, right)
 
@@ -1675,6 +1704,11 @@ class _SetUnion(_InfiniteSet):
 
     def __iter__(self):
         return _it.chain.from_iterable(self._parent)
+
+    def _enumerated(self):
+        # Indexing requires both operands to be enumerated, even for
+        # a prefix contained entirely in the left operand.
+        return all(not isinstance(s, _InfiniteSet) or s._enumerated() for s in self._parent)
 
 
 class _UnhashableSet:
@@ -1693,13 +1727,16 @@ class _UnhashableSet:
         return iter(self._source)
 
     def cardinality(self):
-        return _Z(len(self._source))
+        return _Z(len(self._source)) if self.is_finite() else _sa().Infinity
 
     def is_finite(self):
-        return True
+        return hasattr(type(self._source), "__len__")
 
     def is_empty(self):
-        return len(self) == 0
+        if not self.is_finite():
+            return False
+        # A sized source supplies cardinality, but its wrapper has no len.
+        raise TypeError("object of type 'Set_object_with_category' has no len()")
 
     def __eq__(self, other):
         return isinstance(other, _UnhashableSet) and self._source == other._source

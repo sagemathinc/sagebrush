@@ -1,5 +1,5 @@
 # Generated from ../test_set_order.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_13 = Integer(13); _sage_const_30030 = Integer(30030); _sage_const_80 = Integer(80); _sage_const_9000000 = Integer(9000000); _sage_const_9900000 = Integer(9900000); _sage_const_9899999 = Integer(9899999); _sage_const_8999999 = Integer(8999999); _sage_const_14 = Integer(14)# Finite enumeration and lazy parents, pinned with Sage 10.10.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_13 = Integer(13); _sage_const_30030 = Integer(30030); _sage_const_80 = Integer(80); _sage_const_9000000 = Integer(9000000); _sage_const_9900000 = Integer(9900000); _sage_const_9899999 = Integer(9899999); _sage_const_8999999 = Integer(8999999); _sage_const_14 = Integer(14); _sage_const_20 = Integer(20)# Finite enumeration and lazy parents, pinned with Sage 10.10.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -245,3 +245,54 @@ try:
     show(({_sage_const_3 , _sage_const_1 , _sage_const_2 }, {_sage_const_1 : frozenset([_sage_const_3 , _sage_const_1 , _sage_const_2 ])}))
 except Exception as e:
     print(type(e).__name__)
+
+# Exact symbolic keys share the hash of their rational value.
+def rational_keys(r):
+    t = SR(r)
+    return len(Set([r, t])), Set([r]) - Set([t]), {r: _sage_const_1 }.get(t), {t: _sage_const_1 }.get(r), Subsets([r, t]).cardinality()
+
+
+check(lambda: rational_keys(_sage_const_1 /_sage_const_2 ))
+check(lambda: rational_keys(-_sage_const_1 /_sage_const_3 ))
+check(lambda: len(Set([(_sage_const_2 /_sage_const_3 ,), (SR(_sage_const_2 /_sage_const_3 ),)])))
+check(lambda: {_sage_const_1 /_sage_const_2 : _sage_const_1 }.get(log(_sage_const_2 )/log(_sage_const_4 )))
+
+
+# Union uses the enumerated keys even before the parent has been listed.
+def empty_union(parent):
+    s = Set(parent)
+    before = _sage_const_4  in s.union(Set()), _sage_const_4  in Set().union(Set(parent))
+    s.list()
+    return before, (_sage_const_4  in s.union(Set()), _sage_const_4  in Set().union(s)), _sage_const_4  in s
+
+
+check(lambda: empty_union(GF(_sage_const_3 )))
+check(lambda: empty_union(Zmod(_sage_const_4 )))
+check(lambda s=Set(IntegerRange(_sage_const_0 , _sage_const_20 , _sage_const_4 )): (s.rank(_sage_const_4 ), s.unrank(_sage_const_1 ), s.last()))
+check(lambda: Set(Partitions(_sage_const_4 )).rank(Partition([_sage_const_4 ])))
+check(lambda s=Set(IntegerRange(_sage_const_0 , _sage_const_20 , _sage_const_4 )): (s.list(), (s + Set()).list(), (Set() + s).list()))
+check(lambda: Set(Permutations(_sage_const_3 )).list())
+check(lambda: Set(Subsets(_sage_const_4 , _sage_const_2 )).list())
+
+
+def representatives(K):
+    return [(v in Set(IntegerRange(_sage_const_1 , _sage_const_6 )), v in Set(Zmod(_sage_const_4 )), v in Set(Zmod(_sage_const_6 )), v in Set(range(_sage_const_1 , _sage_const_6 )))
+            for v in (K(_sage_const_1 ), K(_sage_const_0 ), K.gen())]
+
+
+check(lambda: representatives(GF(_sage_const_4 , 'a')))
+check(lambda: representatives(GF(_sage_const_9 , 'b')))
+check(lambda: (Set([_sage_const_1 ]) + Set(QQ))[:_sage_const_3 ])
+check(lambda: (Set([_sage_const_1 ]) + Set(RR))[:_sage_const_3 ])
+check(lambda: (Set(QQ) + Set([_sage_const_1 ]))[_sage_const_0 ])
+check(lambda: (Set(ZZ) + Set(RR) + Set([_sage_const_1 ]))[:_sage_const_1 ])
+check(lambda: (Set([_sage_const_1 ]) + Set(ZZ))[:_sage_const_3 ])
+
+
+def iterator_metadata(s):
+    return s.cardinality(), s.is_finite(), s.is_empty(), list(s)
+
+
+check(lambda: iterator_metadata(Set(iter([[_sage_const_1 ], [_sage_const_2 ]]))))
+check(lambda: iterator_metadata(Set(iter([[_sage_const_1 ]]))))
+check(lambda: Set([[_sage_const_1 ], [_sage_const_2 ]]).is_empty())

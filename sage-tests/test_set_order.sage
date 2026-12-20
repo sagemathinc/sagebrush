@@ -244,3 +244,54 @@ try:
     show(({3, 1, 2}, {1: frozenset([3, 1, 2])}))
 except Exception as e:
     print(type(e).__name__)
+
+# Exact symbolic keys share the hash of their rational value.
+def rational_keys(r):
+    t = SR(r)
+    return len(Set([r, t])), Set([r]) - Set([t]), {r: 1}.get(t), {t: 1}.get(r), Subsets([r, t]).cardinality()
+
+
+check(lambda: rational_keys(1/2))
+check(lambda: rational_keys(-1/3))
+check(lambda: len(Set([(2/3,), (SR(2/3),)])))
+check(lambda: {1/2: 1}.get(log(2)/log(4)))
+
+
+# Union uses the enumerated keys even before the parent has been listed.
+def empty_union(parent):
+    s = Set(parent)
+    before = 4 in s.union(Set()), 4 in Set().union(Set(parent))
+    s.list()
+    return before, (4 in s.union(Set()), 4 in Set().union(s)), 4 in s
+
+
+check(lambda: empty_union(GF(3)))
+check(lambda: empty_union(Zmod(4)))
+check(lambda s=Set(IntegerRange(0, 20, 4)): (s.rank(4), s.unrank(1), s.last()))
+check(lambda: Set(Partitions(4)).rank(Partition([4])))
+check(lambda s=Set(IntegerRange(0, 20, 4)): (s.list(), (s + Set()).list(), (Set() + s).list()))
+check(lambda: Set(Permutations(3)).list())
+check(lambda: Set(Subsets(4, 2)).list())
+
+
+def representatives(K):
+    return [(v in Set(IntegerRange(1, 6)), v in Set(Zmod(4)), v in Set(Zmod(6)), v in Set(range(1, 6)))
+            for v in (K(1), K(0), K.gen())]
+
+
+check(lambda: representatives(GF(4, 'a')))
+check(lambda: representatives(GF(9, 'b')))
+check(lambda: (Set([1]) + Set(QQ))[:3])
+check(lambda: (Set([1]) + Set(RR))[:3])
+check(lambda: (Set(QQ) + Set([1]))[0])
+check(lambda: (Set(ZZ) + Set(RR) + Set([1]))[:1])
+check(lambda: (Set([1]) + Set(ZZ))[:3])
+
+
+def iterator_metadata(s):
+    return s.cardinality(), s.is_finite(), s.is_empty(), list(s)
+
+
+check(lambda: iterator_metadata(Set(iter([[1], [2]]))))
+check(lambda: iterator_metadata(Set(iter([[1]]))))
+check(lambda: Set([[1], [2]]).is_empty())

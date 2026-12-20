@@ -154,3 +154,24 @@ ValueError
 [16, 17, 18, 14, 15]
 [{1, 2, 3}]
 ({1, 2, 3}, {1: frozenset({1, 2, 3})})
+(1, {}, 1, 1, 2)
+(1, {}, 1, 1, 2)
+1
+1
+((False, False), (False, False), True)
+((False, False), (False, False), True)
+(1, 4, 16)
+2
+([0, 4, 8, 12, 16], [0, 16, 4, 8, 12], [0, 16, 4, 8, 12])
+[[1, 3, 2], [1, 2, 3], [2, 1, 3], [3, 2, 1], [3, 1, 2], [2, 3, 1]]
+[{3, 4}, {1, 4}, {2, 3}, {1, 2}, {2, 4}, {1, 3}]
+[(True, True, True, True), (False, True, True, False), (False, False, False, False)]
+[(True, False, True, True), (False, False, True, False), (False, False, False, False)]
+AttributeError
+AttributeError
+AttributeError
+AttributeError
+[1, 0, 1]
+(+Infinity, False, False, [[2]])
+(+Infinity, False, False, [])
+TypeError
