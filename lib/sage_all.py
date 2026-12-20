@@ -49,7 +49,8 @@ __all__ = [
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
     "binomial", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
-    "IntegerListsLex", "attrcall",
+    "IntegerListsLex", "attrcall", "Arrangements", "cartesian_product",
+    "FiniteEnumeratedSet", "Family", "DisjointUnionEnumeratedSets", "IntegerRange", "NonNegativeIntegers",
     "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",

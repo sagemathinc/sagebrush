@@ -554,6 +554,9 @@ class _FiniteFamily:
             i += int(self.cardinality())
         return self.unrank(i)
 
+    def first(self):
+        return next(iter(self))
+
     def rank(self, x):
         return next((i for i, y in enumerate(self) if y == x), None)
 
@@ -1031,6 +1034,8 @@ class Set_object_enumerated:
         self._s = frozenset(elts)
 
     def _sorted(self):
+        if hasattr(self, "_order"):
+            return list(self._order)
         if self._s and all(isinstance(v, (int, Set_object_enumerated)) for v in self._s):
             return _frozenset_order(self._s)
         try:
@@ -1137,7 +1142,11 @@ def Set(X=()):
     return Set_object_enumerated(X)
 
 
-class Subsets(_FiniteFamily):
+class _IndexedFamily(_FiniteFamily):
+    """A ground set that Subsets can index directly, without pooling it."""
+
+
+class Subsets(_IndexedFamily):
     """The subsets of a finite set (or of {1, ..., n}), optionally of a
     given size.
 
@@ -1157,11 +1166,17 @@ class Subsets(_FiniteFamily):
         if submultiset:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         self._k = None if k is None else _nonneg(k, "k")
-        if isinstance(s, Subsets):
+        from _sage_enumerated import _Product
+        if isinstance(s, _Product) and s.cardinality() is _sa().oo:
+            raise ValueError("the ground set must be finite")
+        if isinstance(s, _IndexedFamily):
             # Preserve the inner indexing. Even the ground set can be far
             # too large to materialize.
             self._elts = s
-            self._n = int(s.cardinality())
+            n = s.cardinality()
+            if n is _sa().oo:
+                raise ValueError("the ground set must be finite")
+            self._n = int(n)
             return
         if _is_int(s):
             s = range(1, _nonneg(s) + 1)
@@ -1174,12 +1189,12 @@ class Subsets(_FiniteFamily):
         self._n = len(self._elts)
 
     def __repr__(self):
-        base = (repr(self._elts) if isinstance(self._elts, Subsets) else
+        base = (repr(self._elts) if isinstance(self._elts, _IndexedFamily) else
                 "{" + ", ".join(repr(v) for v in self._elts) + "}")
         return "Subsets of " + base + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
-        if isinstance(self._elts, Subsets):
+        if isinstance(self._elts, _IndexedFamily):
             for i in range(int(self.cardinality())):
                 yield self.unrank(i)
             return
@@ -1207,7 +1222,7 @@ class Subsets(_FiniteFamily):
             return False
         if self._k is not None and len(v) != self._k:
             return False
-        base = self._elts if isinstance(self._elts, Subsets) else self._indices
+        base = self._elts if isinstance(self._elts, _IndexedFamily) else self._indices
         return all(x in base for x in v)
 
     def __call__(self, v):
@@ -1228,7 +1243,7 @@ class Subsets(_FiniteFamily):
         elif k != self._k:
             raise ValueError("%s is not a subset of length %s" % (v, self._k))
         try:
-            positions = [int(self._elts.rank(t)) if isinstance(self._elts, Subsets)
+            positions = [int(self._elts.rank(t)) if isinstance(self._elts, _IndexedFamily)
                          else self._indices[t] for t in v]
         except KeyError as e:
             raise IndexError("%s not in self" % e.args[0])
@@ -1267,11 +1282,18 @@ class Subsets(_FiniteFamily):
                     lo = mid
                 else:
                     hi = mid
-            result.append(self._elts[n - 1 - lo])
+            pos = n - 1 - lo
+            result.append(self._elts.unrank(pos) if isinstance(self._elts, _IndexedFamily)
+                          else self._elts[pos])
             remainder -= _binom(lo, k)
             top = lo
             k -= 1
-        return Set(result)
+        subset = Set(result)
+        # String hashes are randomized. With an explicit enumeration, use
+        # its order for a reproducible display of a subset of strings.
+        if isinstance(self._elts, _IndexedFamily) and result and all(isinstance(x, str) for x in result):
+            subset._order = tuple(dict.fromkeys(result))
+        return subset
 
     def an_element(self):
         # Middle rank. For odd n it starts the middle size block. For
@@ -1527,6 +1549,12 @@ class Permutations(_FiniteFamily):
         sage: Permutations([1, 1, 2]).list(), Permutations(4).cardinality()
         ([[1, 1, 2], [1, 2, 1], [2, 1, 1]], 24)
     """
+
+    def __new__(cls, n=None, k=None):
+        if cls is Permutations and n is None and k is None:
+            from _sage_enumerated import _AllPermutations
+            return _AllPermutations()
+        return object.__new__(cls)
 
     def __init__(self, n, k=None):
         if _is_int(n):

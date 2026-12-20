@@ -1,0 +1,139 @@
+# Generated from ../test_enum_products.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_6 = Integer(6); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_24 = Integer(24); _sage_const_14 = Integer(14); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_100 = Integer(100); _sage_const_37 = Integer(37); _sage_const_18 = Integer(18); _sage_const_10 = Integer(10); _sage_const_22 = Integer(22)# Sage 10.10. Check random draws by parent, membership and rank.
+import sys
+import itertools
+sys.tracebacklimit = int(_sage_const_0 )
+
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+
+def check(P):
+    xs = P.list()
+    return (P.cardinality(), P.first(), P.an_element(), P[-_sage_const_1 ],
+            xs == list(P), all(P.rank(x) == i and P.unrank(i) == x
+                               for i, x in enumerate(xs)),
+            all(x in P and P.unrank(P.rank(x)) == x
+                for x in [P.random_element() for _ in range(_sage_const_6 )]))
+
+
+def element(P):
+    x = P.unrank(_sage_const_3 )
+    return (x, x.parent() is P, x.value, x.cartesian_projection(_sage_const_1 ),
+            x == tuple(x), tuple(x) in P, list(x) in P, isinstance(x, tuple))
+
+
+def lazy():
+    calls = []
+    def square(i):
+        calls.append(i)
+        return i*i
+    F = Family([_sage_const_4 , _sage_const_1 ], square)
+    G = Family(range(_sage_const_4 ), square)
+    H = Family([_sage_const_2 , _sage_const_7 ], square, lazy=True)
+    return (list(calls), F[_sage_const_1 ], G[_sage_const_2 ], H[_sage_const_7 ], H[_sage_const_7 ], calls)
+
+
+def union(facade, keepkey):
+    U = DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_3 , _sage_const_5 )],
+                                    facade=facade, keepkey=keepkey)
+    x = U.unrank(_sage_const_2 )
+    return (U.list(), x in U, U.rank(x), _sage_const_3  in U, (_sage_const_1 , _sage_const_3 ) in U,
+            U.rank(_sage_const_3 ), U.rank((_sage_const_1 , _sage_const_3 )), facade or x.parent() is U)
+
+
+def grid():
+    A = Graph([(_sage_const_1 , _sage_const_2 , 'a')])
+    A.add_vertex(_sage_const_4 )
+    P = A.cartesian_product(graphs.PathGraph(_sage_const_2 ))
+    return (P, P.vertices(sort=True), P.edges(sort=True))
+
+
+show(lambda: FiniteEnumeratedSet([_sage_const_5 , _sage_const_1 , _sage_const_5 , _sage_const_3 ]))
+show(lambda: check(FiniteEnumeratedSet(['z', 'x', 'y'])))
+show(lambda: FiniteEnumeratedSet([_sage_const_3 , _sage_const_1 , _sage_const_3 ]).rank(_sage_const_3 ))
+show(lambda: FiniteEnumeratedSet([_sage_const_1 ]).rank(_sage_const_0 ))
+show(lambda: FiniteEnumeratedSet([_sage_const_1 ]).unrank(_sage_const_1 ))
+show(lambda: FiniteEnumeratedSet([]).random_element())
+show(lambda: FiniteEnumeratedSet([[_sage_const_1 ]]))
+show(lambda: [IntegerRange(n) for n in (_sage_const_0 , _sage_const_1 , _sage_const_5 , _sage_const_6 )])
+show(lambda: (IntegerRange(_sage_const_12 , -_sage_const_6 , -_sage_const_3 ), IntegerRange(_sage_const_2 , _sage_const_24 , _sage_const_4 ).list()))
+show(lambda: check(IntegerRange(_sage_const_14 , -_sage_const_5 , -_sage_const_4 )))
+show(lambda: IntegerRange(_sage_const_8 , _sage_const_1 , -_sage_const_2 ).rank(_sage_const_3 ))
+show(lambda: IntegerRange(_sage_const_2 , _sage_const_9 , _sage_const_0 ))
+show(lambda: IntegerRange(_sage_const_5 ).unrank(-_sage_const_6 ))
+show(lambda: IntegerRange(_sage_const_5 )[:_sage_const_2 ])
+show(lambda: (IntegerRange(_sage_const_7 , oo, _sage_const_3 ), IntegerRange(_sage_const_7 , oo, _sage_const_3 ).cardinality(),
+              IntegerRange(_sage_const_7 , oo, _sage_const_3 ).rank(_sage_const_100 ), IntegerRange(_sage_const_7 , oo, _sage_const_3 ).an_element()))
+show(lambda: list(itertools.islice(IntegerRange(_sage_const_5 , -oo, -_sage_const_2 ), _sage_const_5 )))
+show(lambda: IntegerRange(oo).list())
+show(lambda: IntegerRange(oo).unrank(-_sage_const_1 ))
+show(lambda: (Family((_sage_const_4 , _sage_const_7 )), Family([_sage_const_3 , _sage_const_1 ]).keys(), Family([])))
+show(lambda: (Family({'z': _sage_const_1 , 'a': _sage_const_2 }), Family({'z': _sage_const_1 , 'a': _sage_const_2 }).keys(),
+              Family({'z': _sage_const_1 , 'a': _sage_const_2 }).list()))
+show(lambda: Family([_sage_const_3 , _sage_const_1 ], lambda i: i + _sage_const_1 ))
+show(lambda: Family([_sage_const_3 , _sage_const_1 ], lambda i: i + _sage_const_1 )[_sage_const_0 ])
+show(lambda: Family(range(_sage_const_4 ), lambda i: i + _sage_const_1 ))
+show(lazy)
+show(lambda: Family(NonNegativeIntegers(), Permutations))
+show(lambda: Family(NonNegativeIntegers(), Permutations)[_sage_const_37 ])
+show(lambda: [union(f, k) for f in (False, True) for k in (False, True)])
+show(lambda: DisjointUnionEnumeratedSets({'z': IntegerRange(_sage_const_1 ), 'a': IntegerRange(_sage_const_2 )}, keepkey=True).list())
+show(lambda: check(DisjointUnionEnumeratedSets([Compositions(_sage_const_3 ), Permutations(_sage_const_2 )], keepkey=True)))
+show(lambda: DisjointUnionEnumeratedSets(Family(NonNegativeIntegers(), Permutations)).cardinality())
+show(lambda: DisjointUnionEnumeratedSets(Family(NonNegativeIntegers(), Permutations)).list())
+show(lambda: (Permutations(), list(itertools.islice(Permutations(), _sage_const_6 ))))
+show(lambda: Arrangements([_sage_const_3 , _sage_const_1 , _sage_const_3 ], _sage_const_2 ).list())
+show(lambda: cartesian_product([[_sage_const_4 , _sage_const_2 ], range(_sage_const_3 )]).list())
+show(lambda: cartesian_product([range(_sage_const_2 )] * _sage_const_3 ))
+show(lambda: cartesian_product([QQ, QQ]))
+show(lambda: list(itertools.islice(cartesian_product([QQ, QQ]), _sage_const_6 )))
+show(lambda: check(cartesian_product([IntegerRange(_sage_const_2 , _sage_const_8 , _sage_const_2 ), ['x', 'y']])))
+show(lambda: check(cartesian_product([Subsets(_sage_const_3 , _sage_const_1 ), Permutations(_sage_const_3 )])))
+show(lambda: check(cartesian_product([Compositions(_sage_const_3 ), Partitions(_sage_const_4 )])))
+show(lambda: check(cartesian_product([Set([_sage_const_1 , _sage_const_3 ]), {_sage_const_4 , _sage_const_5 }])))
+show(lambda: element(cartesian_product([[_sage_const_3 , _sage_const_7 ], range(_sage_const_3 )])))
+show(lambda: cartesian_product([range(_sage_const_2 ), range(_sage_const_3 )]).rank((_sage_const_1 , _sage_const_2 )))
+show(lambda: cartesian_product([range(_sage_const_2 ), range(_sage_const_3 )]).rank((_sage_const_1 , _sage_const_3 )))
+show(lambda: cartesian_product([[_sage_const_1 ]]).unrank(-_sage_const_1 ))
+show(lambda: cartesian_product([[_sage_const_1 ]]).unrank(_sage_const_1 ))
+show(lambda: cartesian_product([[_sage_const_1 ], []]).first())
+show(lambda: cartesian_product([[_sage_const_1 ], []]).random_element())
+show(lambda: cartesian_product([[_sage_const_1 ], []]).list())
+show(lambda: list(cartesian_product([])))
+show(lambda: list(itertools.islice(cartesian_product([IntegerRange(oo)] * _sage_const_2 ), _sage_const_8 )))
+show(lambda: cartesian_product([DihedralGroup(_sage_const_3 )] * _sage_const_2 ).cardinality())
+show(lambda: cartesian_product([Permutations(_sage_const_18 ), Compositions(_sage_const_9 )]).cardinality())
+show(lambda: cartesian_product([Arrangements([_sage_const_5 , _sage_const_7 , _sage_const_4 ], _sage_const_2 ), IntegerRange(_sage_const_3 )]).first())
+show(lambda: Subsets(cartesian_product([range(_sage_const_4 ), range(_sage_const_3 )]), _sage_const_3 ).cardinality())
+show(grid)
+show(lambda: graphs.PathGraph(_sage_const_3 ).cartesian_product(graphs.PathGraph(_sage_const_2 )).is_isomorphic(graphs.GridGraph([_sage_const_3 , _sage_const_2 ])))
+show(lambda: DiGraph(_sage_const_2 ).cartesian_product(Graph(_sage_const_3 )))
+show(lambda: list(itertools.islice(cartesian_product([IntegerRange(oo), range(_sage_const_3 )]), _sage_const_6 )))
+show(lambda: list(itertools.islice(cartesian_product([range(_sage_const_3 ), IntegerRange(oo)]), _sage_const_6 )))
+show(lambda: cartesian_product([Permutations(_sage_const_3 ), Permutations(_sage_const_3 )]))
+show(lambda: cartesian_product([Compositions(_sage_const_3 ), Permutations(_sage_const_2 )]).rank(([_sage_const_1 , _sage_const_2 ], [_sage_const_2 , _sage_const_1 ])))
+show(lambda: Subsets(FiniteEnumeratedSet([_sage_const_1 , _sage_const_1 , _sage_const_2 ]), _sage_const_1 ).list())
+show(lambda: Subsets(cartesian_product([[_sage_const_3 , _sage_const_1 ], [_sage_const_4 , _sage_const_7 ]]), _sage_const_2 ))
+show(lambda: Subsets(cartesian_product([[_sage_const_3 , _sage_const_1 ], [_sage_const_4 , _sage_const_7 ]]), _sage_const_2 ).rank(Set([(_sage_const_3 , _sage_const_1 ), (_sage_const_3 , _sage_const_4 )])))
+show(lambda: NonNegativeIntegers()[:_sage_const_4 ])
+show(lambda: Family(ZZ, lambda i: i + _sage_const_2 ).cardinality())
+show(lambda: DisjointUnionEnumeratedSets([IntegerRange(_sage_const_3 )], keepkey=True)((_sage_const_0 , _sage_const_1 )))
+show(lambda: FiniteEnumeratedSet([_sage_const_4 , _sage_const_5 ])[-_sage_const_3 ])
+show(lambda: Family(IntegerRange(_sage_const_2 ), lambda i: i + _sage_const_1 , name="successor"))
+show(lambda: DisjointUnionEnumeratedSets([]))
+show(lambda: DisjointUnionEnumeratedSets([FiniteEnumeratedSet([])]).random_element())
+show(lambda: IntegerRange(_sage_const_4 ).unrank("1"))
+show(lambda: cartesian_product([IntegerRange(_sage_const_2 ), Permutations(_sage_const_3 )]).rank((_sage_const_1 , [_sage_const_3 , _sage_const_2 , _sage_const_1 ])))
+show(lambda: list(itertools.islice(cartesian_product([IntegerRange(oo), []]), _sage_const_2 )))
+show(lambda: cartesian_product([IntegerRange(_sage_const_10 **_sage_const_12 ), range(_sage_const_3 )]).unrank(_sage_const_3 *_sage_const_10 **_sage_const_12  - _sage_const_1 ))
+show(lambda: IntegerRange(_sage_const_4 , oo, _sage_const_5 ).unrank(_sage_const_10 **_sage_const_22 ))
+show(lambda: DiGraph([(_sage_const_1 , _sage_const_2 )]).cartesian_product(DiGraph([(_sage_const_3 , _sage_const_4 )])).edges(sort=True))
+show(lambda: [cartesian_product([DihedralGroup(i)] * _sage_const_2 ).an_element() for i in range(_sage_const_1 , _sage_const_7 )])
+show(lambda: [cartesian_product([DihedralGroup(i), [_sage_const_0 ]]).list() for i in (_sage_const_1 , _sage_const_2 , _sage_const_4 )])
+show(lambda: [x[_sage_const_0 ](_sage_const_1 ) for x in cartesian_product([DihedralGroup(_sage_const_12 ), [_sage_const_0 ]])])
+show(lambda: check(cartesian_product([DihedralGroup(_sage_const_4 ), [_sage_const_1 , _sage_const_2 ]])))
