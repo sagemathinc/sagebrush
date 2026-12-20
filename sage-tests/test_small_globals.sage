@@ -93,3 +93,11 @@ for pair in ([RR(1), RDF(1)], [GF(5)(1), Mod(3, 5)], [RR(1), I], [ZZ['t'].gen(),
         print(S.universe(), S)
 print(Sequence([1, 2/3, 'a'], check=False)[0].parent())
 print(Sequence([True], use_sage_types=True).universe(), Sequence(range(3)).universe())
+
+print(flatten(basis(QQ^2)), flatten([factor(12)]))
+print(flatten([factor(12)], ltypes=type(factor(12))))
+print(add(basis(QQ^2)), add(basis(GF(5)^2)))
+for space in (QQ^2, GF(5)^2, RR^2):
+    print(gen(space), objgen(space))
+error(lambda: gen(QQ^0))
+error(lambda: charpoly((1, 2)))

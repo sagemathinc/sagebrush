@@ -65,3 +65,11 @@ Category of objects [Rational Field, Integer Ring]
 Category of objects [Integer Ring, Rational Field]
 Integer Ring
 Integer Ring <class 'int'>
+[(1, 0), (0, 1)] [2^2 * 3]
+[(2, 2), (3, 1)]
+(1, 1) (1, 1)
+(1, 0) (Vector space of dimension 2 over Rational Field, (1, 0))
+(1, 0) (Vector space of dimension 2 over Finite Field of size 5, (1, 0))
+(1.00000000000000, 0.000000000000000) (Vector space of dimension 2 over Real Field with 53 bits of precision, (1.00000000000000, 0.000000000000000))
+ValueError Generator 0 not defined.
+NotImplementedError computation of charpoly of M (=(1, 2)) not implemented

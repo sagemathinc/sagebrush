@@ -1372,11 +1372,15 @@ class FFVector:
     # dimensions and rings checked first, _vector_op; a list or tuple is not
     # a vector, as in Sage)
     def __add__(self, o):
+        if isinstance(o, int) and o == 0:
+            return self
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(self, o, "+")
 
     def __radd__(self, o):
+        if isinstance(o, int) and o == 0:
+            return self
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(o, self, "+")
@@ -3924,6 +3928,13 @@ class FFVectorSpace:
 
     base_field = base_ring
 
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        v = self.zero()
+        v[i] = self._base.one()
+        return v
+
     def basis(self):
         """The standard basis.
 
@@ -4127,6 +4138,13 @@ class FFSubspace(FFVectorSpace):
         for v in vectors:
             v._space = self
         return _Basis(vectors, self)
+
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        v = FFVector(self._base, self._basis[i])
+        v._space = self
+        return v
 
     def __call__(self, x=0):
         v = super().__call__(x)

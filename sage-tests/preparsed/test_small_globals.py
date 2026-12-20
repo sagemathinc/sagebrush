@@ -94,3 +94,11 @@ for pair in ([RR(_sage_const_1 ), RDF(_sage_const_1 )], [GF(_sage_const_5 )(_sag
         print(S.universe(), S)
 print(Sequence([_sage_const_1 , _sage_const_2 /_sage_const_3 , 'a'], check=False)[_sage_const_0 ].parent())
 print(Sequence([True], use_sage_types=True).universe(), Sequence(range(_sage_const_3 )).universe())
+
+print(flatten(basis(QQ**_sage_const_2 )), flatten([factor(_sage_const_12 )]))
+print(flatten([factor(_sage_const_12 )], ltypes=type(factor(_sage_const_12 ))))
+print(add(basis(QQ**_sage_const_2 )), add(basis(GF(_sage_const_5 )**_sage_const_2 )))
+for space in (QQ**_sage_const_2 , GF(_sage_const_5 )**_sage_const_2 , RR**_sage_const_2 ):
+    print(gen(space), objgen(space))
+error(lambda: gen(QQ**_sage_const_0 ))
+error(lambda: charpoly((_sage_const_1 , _sage_const_2 )))

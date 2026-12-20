@@ -398,7 +398,7 @@
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
  },
- "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % x) #0": {
+ "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % (x,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel"
  },
@@ -410,7 +410,7 @@
   "class": "none",
   "owner": "Sage kernel"
  },
- "lib/sage_all.py :: flatten :: if len(stack) - 1 < max_level and isinstance(item, ltypes): #0": {
+ "lib/sage_all.py :: flatten :: descend = len(stack) - 1 < max_level and isinstance(item, ltypes) #0": {
   "class": "none",
   "owner": "Sage kernel"
  },

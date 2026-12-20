@@ -189,7 +189,14 @@ class Vector(list):
     # vector arithmetic, as in Sage (a list would concatenate); with a
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
+    def __radd__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self
+        return NotImplemented
+
     def __add__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
@@ -3588,6 +3595,13 @@ class VectorSpace_QQ(FreeModule_):
         return w
 
     gens = basis
+
+    def gen(self, i=0):
+        if not 0 <= i < self._degree:
+            raise ValueError("Generator %s not defined." % i)
+        v = self.zero()
+        v[i] = 1
+        return v
 
     def dimension(self):
         """The dimension.
