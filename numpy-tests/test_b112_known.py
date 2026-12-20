@@ -32,7 +32,10 @@ for r in known["rows"]:
     A, b = np.array(r["a"]), np.array(r["b"])
     x, _, rank, _ = np.linalg.lstsq(A, b, rcond=r["rcond"])
     res = residual(A, x, b)
-    print(r["row"], r["shape"], "rcond", r["rcond"], "rank within one:", abs(int(rank) - r["numpy_rank"]) <= 1)
+    if r["rcond"] == 1:
+        print(r["row"], "numpy#33427: separate rank and residual for the unit cutoff")
+    else:
+        print(r["row"], r["shape"], "rcond", r["rcond"], "rank within one:", abs(int(rank) - r["numpy_rank"]) <= 1)
     if r["residual_check"]:
         print("  residual within tolerance:", res <= r["numpy_residual"] * (1 + tol))
     else:

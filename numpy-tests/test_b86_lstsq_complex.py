@@ -1,6 +1,6 @@
 # numpy.linalg.lstsq with a complex a or b (B86): zgelsd's problem, taken where either input is complex (a real
 # a and b keep the real dgelsd path); a real a with a complex b (polyfit's complex y), single precision, an array
-# rcond broadcast as the real path's, cutoffs of 0 or less or 1 or more (LAPACK's eps, 2^-53), the checks.
+# rcond broadcast as the real path's, cutoffs of 0 or less or above 1 (LAPACK's eps, 2^-53), the checks.
 # Then the complex KNOWN rows: each side checks its own recorded result and exits 1 on a change (see NUMPY.md).
 import math
 import sys
@@ -48,11 +48,17 @@ show(lambda: np.linalg.lstsq(A.astype(np.complex64), Ar[:, 0].astype(np.float32)
 show(lambda: np.linalg.lstsq(Ar.astype(np.float32), bc))
 show(lambda: np.linalg.lstsq(A[:2], bc[:2]))
 show(lambda: np.linalg.lstsq(A.T, bc[:2]))
-# rank deficient, cutoffs: the default, 0 or less and 1 or more (machine precision, 2^-53: a singular value ratio
+# rank deficient, cutoffs: the default, 0 or less and above 1 (machine precision, 2^-53: a singular value ratio
 # of 1.5 * 2^-53 kept), a NaN one, a Python int and bool
 d = np.diag([1, 1.5 * 2.0 ** -53]).astype(complex)
 for rc in (None, -1, 0, 1, 2.5, np.nan, 1e-300, True):
-    show(lambda: np.linalg.lstsq(d, [1j, 1], rcond=rc))
+    if rc == 1:  # numpy#33427, also True
+        x, res, rank, sv = np.linalg.lstsq(d, [1j, 1], rcond=rc)
+        assert rank == (1 if sagebrush else 2)
+        assert np.allclose(x, [1j, 0 if sagebrush else 1/d[1,1]])
+        assert res.size == 0 and np.array_equal(sv, d.diagonal().real)
+    else:
+        show(lambda: np.linalg.lstsq(d, [1j, 1], rcond=rc))
 show(lambda: np.linalg.lstsq(np.diag([1., 1.5 * 2.0 ** -53]), [1j, 1], rcond=-1))
 show(lambda: np.linalg.lstsq([[1j, 1j], [2j, 2j], [0, 0]], [1, 2, 3]))
 # an array rcond: broadcast as the gufunc's third input (one cutoff: x, residuals and s stacked, rank an array);

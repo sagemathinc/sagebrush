@@ -5,6 +5,7 @@ import warnings
 import numpy as np
 
 L = np.linalg
+sagebrush = sys.implementation.name == "pyjs"
 
 
 def fmt(x):
@@ -65,10 +66,13 @@ def show(name, f):
         print(name, "raises", type(e).__name__, e)
 
 
-# lstsq: the rank rule (one singular value: rank 1 unless it is 0; rcond <= 0 or >= 1 means 2^-53)
+# lstsq: the rank rule (one singular value: rank 1 unless it is 0; rcond <= 0 or > 1 means 2^-53)
 show("lstsq rcond=1", lambda: L.lstsq([[1.0]], [1.0], rcond=1))
 show("lstsq rcond=-1", lambda: L.lstsq(np.diag([1.0, 0]), [1.0, 1], rcond=-1))
-show("lstsq rcond=1 2x2", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=1))
+# numpy#33427
+x, res, rank, sv = L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=1)
+assert rank == (1 if sagebrush else 2) and x.tolist() == [0.5, 0. if sagebrush else 1.]
+assert res.size == 0 and sv.tolist() == [2., 1.]
 show("lstsq rcond=.5 equal", lambda: L.lstsq(np.diag([1.0, 0.5]), [1.0, 1], rcond=0.5))
 show("lstsq rcond=.5 cutoff 1.0", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=0.5))
 show("lstsq rcond=.4", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=0.4))
@@ -141,13 +145,20 @@ show("pinv rtol broadcast", lambda: L.pinv(np.ones((2, 1, 1)), rtol=[0, 2]))
 show("pinv rcond array", lambda: L.pinv(np.ones((2, 1, 1)), rcond=np.array([0, 2])))
 show("pinv rtol=None", lambda: L.pinv(np.diag([1, 5e-16]), rtol=None)[1, 1] / 1e15)
 show("pinv default", lambda: L.pinv(np.diag([1, 5e-16]))[1, 1])
-show("pinv rtol=None int", lambda: L.pinv(np.eye(2, dtype=int), rtol=None))
+# numpy#30917
+try:
+    inverse = L.pinv(np.eye(2, dtype=int), rtol=None)
+except ValueError as exc:
+    assert not sagebrush and "finfo" in str(exc)
+else:
+    assert sagebrush and np.array_equal(inverse, np.eye(2))
 show("pinv rcond and rtol", lambda: L.pinv([[1.0]], rcond=0.1, rtol=0.1))
 show("pinv []", lambda: L.pinv([]))
 show("pinv 1-d", lambda: L.pinv([1.0, 2]))
 show("pinv float32", lambda: L.pinv(np.float32([[1, 2], [3, 4]])).dtype)
 show("pinv float32 rtol=None", lambda: L.pinv(np.diag(np.float32([1, 1e-7])), rtol=None))
-show("pinv empty", lambda: L.pinv(np.zeros((0, 3), dtype=int)))
+empty = L.pinv(np.zeros((0, 3), dtype=int))  # numpy#18527
+assert empty.shape == (3, 0) and empty.dtype == (np.float64 if sagebrush else np.int64)
 show("pinv empty stack float32", lambda: L.pinv(np.zeros((0, 2, 3), dtype=np.float32)))
 show("pinv rtol unbroadcastable", lambda: L.pinv(np.ones((2, 1, 1)), rtol=[0, 2, 3]))
 show("pinv rtol too many", lambda: L.pinv(np.eye(2), rtol=[0.5, 2, 3]))
@@ -209,28 +220,19 @@ show("vector_norm fro", lambda: L.vector_norm(np.ones(2), ord="fro"))
 show("vector_norm duplicate", lambda: L.vector_norm(np.ones((2, 2)), axis=(0, 0)))
 show("norm [] inf", lambda: L.norm([], ord=np.inf))
 show("norm [] -inf", lambda: L.norm([], ord=-np.inf))
-show("norm -2 zero", lambda: L.norm([0.0, 1], ord=-2))
-show("norm -1 zero", lambda: L.norm([0.0, 1], ord=-1))
-
-
-def raised():
-    with np.errstate(all="raise"):
-        return L.norm([0.0, 1], ord=-2)
-
-
-show("norm -2 errstate raise", raised)
-def raised_float():
-    with np.errstate(divide="raise"):
-        return L.norm([0.0, 1], ord=-1.0)
-
-
-def raised_int():
-    with np.errstate(divide="raise"):
-        return L.norm([0.0, 1], ord=-1)
-
-
-show("norm -1.0 errstate raise", raised_float)
-show("norm -1 errstate raise", raised_int)
+# numpy#5422, including reciprocal and power with divide="raise"
+for order in (-2, -1, -1.0):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        assert L.norm([0., 1.], order) == 0
+    assert [x.category for x in w] == ([] if sagebrush else [RuntimeWarning])
+    try:
+        with np.errstate(all="raise"):
+            value = L.norm([0., 1.], order)
+    except FloatingPointError as exc:
+        assert not sagebrush and "divide by zero" in str(exc)
+    else:
+        assert sagebrush and value == 0
 show("norm [] -2", lambda: L.norm(np.zeros(0), ord=-2))
 show("norm 3 float32", lambda: L.norm(np.float32([3, 4]), ord=3))
 show("norm 2 float32 matrix", lambda: L.norm(np.float32([[3, 4], [1, 2]]), ord=2))

@@ -182,3 +182,83 @@ b = b'MATLAB 5.0 MAT-file'.ljust(124) + bytes([0,1,73,77]) + bytes.fromhex(
     '01000000060000000100010063000000040000000c0000006100e400f600fc00df00e90000000000')
 print(j.loadmat(BytesIO(b))['c'].tolist())
 `);
+
+row("numpy#7906", "1", "0", `
+v = np.array([0.,0.,1e-14])
+print(n.matrix_rank(v,1e-13))
+assert n.matrix_rank(v[None,:],1e-13) == 0
+assert n.matrix_rank([3.,4.], tol=[4.5,5.]).tolist() == [1,0]
+assert n.matrix_rank([3j,4.], rtol=1.) == 0
+assert type(n.matrix_rank([3.,4.],1.)) is type(n.matrix_rank([3.,4.])) is int
+for v in ([np.nan,1.], [np.inf,1.]):
+    assert n.matrix_rank(v,1e-13) == n.matrix_rank(v,rtol=1e-13) == 1
+assert n.matrix_rank([0.,0.],-1.) == n.matrix_rank([],1.) == 0
+`);
+
+row("numpy#30917", "ValueError (int32 finfo)", "[[-2.0, 1.0], [1.5, -0.5]]", `
+a = np.array([[1,2],[3,4]],dtype=np.int32)
+x = n.pinv(a,rtol=None)
+print(np.round(x,12).tolist())
+assert x.dtype == np.float64 and np.allclose(n.pinv(a) @ a, np.eye(2))
+`);
+
+row("numpy#18527", "(0, 3) int32", "(0, 3) float64", `
+x = n.pinv(np.empty((3,0),np.int32))
+print(x.shape, x.dtype)
+x = n.pinv(np.empty((2,0,3),np.int32),rtol=None)
+assert x.shape == (2,3,0) and x.dtype == np.float64
+`);
+
+row("numpy#33427", "2 [1.0, 1.0]", "1 [1.0, 0.0]", `
+a = np.diag([2.,1.])
+x, res, rank, sv = n.lstsq(a,[2.,1.],rcond=1.)
+print(rank, x.tolist())
+assert sv.tolist() == [2.,1.] and res.size == 0
+assert n.lstsq(a,[2.,1.],rcond=.75)[2] == 1
+assert n.lstsq(np.eye(2),[2.,1.],rcond=1.)[2] == 2
+assert n.lstsq(a.astype(complex),[2.,1.],rcond=1.)[2] == 1
+`);
+
+row("numpy#5422", "0.0 ['RuntimeWarning']", "0.0 []", `
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    a = n.norm(np.arange(9)-4,-2)
+print(float(a), [x.category.__name__ for x in w])
+with np.errstate(divide="raise"):
+    assert np.allclose(n.norm([[0.,1.],[3.,4.]],-2,axis=1), [0.,2.4])
+`);
+
+row("numpy#19097", "inf 0.0", "2e+200 2e-200", `
+print(float(n.norm(np.full((2,2),1e200),"fro")), float(n.norm(np.full(4,1e-200))))
+x = np.array([[3e200,4e200],[3e-200,4e-200],[0.,0.]])
+with np.errstate(over="raise"):
+    y = n.vector_norm(x, axis=1, keepdims=True)
+    assert y.shape == (3,1) and np.allclose(y[:,0], [5e200,5e-200,0.], atol=0)
+    assert math.isclose(n.matrix_norm(x[:1]), 5e200)
+    assert math.isclose(n.norm([3e200j,4e200]), 5e200)
+    assert isinstance(n.norm([3e200,4e200]), np.float64)
+    assert abs(n.norm([3e-320j,4e-320]) - 5e-320) <= 5e-324
+    assert math.isclose(n.norm(np.array([3e30,4e30],np.float32)), 5e30, rel_tol=1e-6)
+`);
+
+row("numpy#28707", "True (Haswell)", "True", `
+print(np.allclose(n.pinv(np.ones((2,2)),rcond=0.), np.full((2,2),.25)))
+`);
+
+row("numpy#33488", "ValueError list.remove(x): x not in list", "True", `
+a, b = np.eye(4).reshape(2,2,2,2), np.eye(2)
+x = n.tensorsolve(a,b,axes=(-2,-1))
+print(np.array_equal(x,b) and np.array_equal(x,n.tensorsolve(a,b,axes=(2,3))))
+`);
+
+// Open contracts. Guard the observed behavior without changing it.
+row("numpy#20280", "[-0.14142136, 0.14142136]", "True", `
+print(bool(np.all(np.isnan(n.eigvalsh([[np.nan,.1],[.1,1.]])))))
+`);
+
+row("numpy#4280", "0", "LinAlgError", `
+try:
+    print(n.matrix_rank([[np.inf,0],[0,1]]))
+except n.LinAlgError as e:
+    print(type(e).__name__)
+`);

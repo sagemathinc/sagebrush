@@ -1025,11 +1025,11 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
 
 // LAPACK's dlalsd on the n x n bidiagonal (d, e), lower when lower (rotated to upper first, B with it), and the
 // row-major n x k B, overwritten by the solution: singular values s <= rcnd max(s) dropped (rcnd = rcond, or
-// dlamch("E") when rcond <= 0 or rcond >= 1). Returns the rank, d becoming the singular values, descending; -1
+// dlamch("E") when rcond <= 0 or rcond > 1). At 1 keep all maxima (numpy#33427). Returns the rank, d becoming the singular values, descending; -1
 // when the bidiagonal SVD doesn't converge. Past 25 (dlalsd's smlsiz) its divide and conquer's preparation: |d| at
 // least eps, the bidiagonal split where |e| < eps, each block by the implicit QR
 function lalsd(lower: boolean, n: number, d: Float64Array, e: Float64Array, B: Float64Array, k: number, rcond: number): number {
-  const rcnd = rcond <= 0 || rcond >= 1 ? LS_EPS : rcond;
+  const rcnd = rcond <= 0 || rcond > 1 ? LS_EPS : rcond;
   if (n === 1) {
     if (d[0] === 0) {
       B.fill(0, 0, k);
@@ -1083,7 +1083,7 @@ function lalsd(lower: boolean, n: number, d: Float64Array, e: Float64Array, B: F
   const tol = rcnd * big;
   let rank = 0;
   for (let i = 0; i < n; i++) {
-    if (Math.abs(d[i]) <= tol) B.fill(0, i * k, (i + 1) * k);
+    if (rcnd === 1 ? Math.abs(d[i]) < big : Math.abs(d[i]) <= tol) B.fill(0, i * k, (i + 1) * k);
     else {
       lascl(B, d[i], 1, i * k, k);
       rank++;
