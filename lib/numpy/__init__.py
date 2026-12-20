@@ -7079,14 +7079,17 @@ def matmul(*args, out=_NoValue, **kw):
             raise TypeError("return arrays must be of ArrayType")
     elif out is _NoValue:
         out = None
-    # (matmul is a ufunc in NumPy, so its operands and out= are asked first, NEP 13, as ufunc.__call__ asks them)
-    if not _np._no_override(args[0], args[1]) or (out is not None and not _np._no_override(*(out if type(out) is tuple else (out,)))):
+    # (matmul is a ufunc in NumPy, so its operands and out= are asked first, NEP 13, as ufunc.__call__ asks them;
+    # two plain arrays and no out= ask nothing)
+    x, y = args[0], args[1]
+    if (out is not None or type(x) is not ndarray or type(y) is not ndarray) and \
+            (not _np._no_override(x, y) or (out is not None and not _np._no_override(*(out if type(out) is tuple else (out,))))):
         outs = _outs(_omitted if out is None else out)
         if outs is not _NOOVR:
             found = _overriders((args[0], args[1]) + tuple(outs))
             if found:
-                return _dispatch(matmul, "__call__", (args[0], args[1]), {"out": tuple(outs)} if outs else {}, found)
-    a, b = asarray(args[0]), asarray(args[1])
+                return _dispatch(matmul, "__call__", (x, y), {"out": tuple(outs)} if outs else {}, found)
+    a, b = (x, y) if type(x) is ndarray and type(y) is ndarray else (asarray(x), asarray(y))
     if out is not None:
         return _matmul_into(a, b, out)
     return _np.matmul(a, b)
