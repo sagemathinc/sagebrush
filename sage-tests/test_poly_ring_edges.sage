@@ -143,3 +143,74 @@ show(lambda: PolynomialRing(QQ, -1, 'u'))
 show(lambda: PolynomialRing(QQ, 'u', 'v'))
 show(lambda: PolynomialRing(QQ, 'u', names='v'))
 show(lambda: PolynomialRing(QQ, 'u', names=('u',)))
+
+# Polynomial division needs an embedding. Scalar division and addition
+# can still meet in a larger extension.
+x = GF(4)['x'].gen()
+y = GF(8)['x'].gen()
+show(lambda: x / y)
+show(lambda: y / x)
+show(lambda: (x / GF(16)['x'].gen()).parent())
+show(lambda: (x + y).parent())
+show(lambda: (x / GF(8)(1)).parent())
+
+# Validate a zero modulus in the original extension before coercion.
+for B in (GF(4), GF(9)):
+    x = B['x'].gen()
+    show(lambda: pow(x, 2, QQ(0)))
+    show(lambda: pow(x, 0, GF(5)['x'](0)))
+
+# After coercion, GF2X distinguishes a zero base from a zero remainder.
+x = Zmod(8)['x'].gen()
+for A in (GF(2), Zmod(2), Zmod(6)):
+    R = A['x']
+    show(lambda: pow(x, 0, R(1)))
+    show(lambda: pow(x, -1, R.gen()))
+    show(lambda: pow(2*x, -1, R.gen()))
+    show(lambda: pow(2*x, 0, R(0)))
+v = Zmod(1)['x'].gen()
+show(lambda: (pow(x, 2, v), pow(x, -1, v).parent()))
+
+# Name validation precedes the zero ideal shortcut.
+for B in (QQ, ZZ, GF(5), GF(4), Zmod(8)):
+    R = B['x']
+    show(lambda: R.quotient(0, '_x'))
+    show(lambda: R.quotient(0, ()))
+    show(lambda: R.quotient(R.gen(), ('a', 'b')))
+    show(lambda: R.quotient(R.ideal(0), [' a ']) is R)
+    show(lambda: R.quotient([R.gen()]).modulus())
+R = QQ['x']
+show(lambda: R.quotient([2, 1]).modulus())
+show(lambda: R.quotient([R.gen()^2, R.gen()]).modulus())
+show(lambda: R.quotient(GF(5)['x'].gen() + 1).modulus())
+show(lambda: ZZ['x'].quotient(Zmod(6)['x'].gen() + 5).modulus())
+
+# Keep trailing exact zeros, without changing the mathematical degree.
+for B in (Qp(5,5), Zp(5,5)):
+    x = B['x'].gen()
+    f = (x^3)[:2]
+    show(lambda: (f.list(), f, f.degree(secure=True), bool(f), f[:].list()))
+    show(lambda: ((x^4 + 1)[:3], (x^4 + 1)[:3].list()))
+
+# Positional counts use exact integer conversion, in either position.
+show(lambda: PolynomialRing(QQ, Zmod(3)(2)))
+show(lambda: PolynomialRing(QQ, Zmod(3)(2), 't'))
+show(lambda: PolynomialRing(QQ, 2.0, 't'))
+show(lambda: PolynomialRing(QQ, '0x2', 't'))
+show(lambda: PolynomialRing(QQ, True, 't'))
+show(lambda: PolynomialRing(ZZ, 'u', False))
+show(lambda: PolynomialRing(GF(5), 'u', GF(3)(2)))
+show(lambda: PolynomialRing(QQ, 't', 2.5))
+show(lambda: PolynomialRing(QQ, name='a', names='b'))
+show(lambda: PolynomialRing(ZZ, name='a', names='a'))
+show(lambda: PolynomialRing(QQ, 'x', n=2))
+show(lambda: PolynomialRing(QQ, 2, 'x', n=2))
+
+# Strings require explicit conversion. Constants in differently named
+# polynomial rings do not compare equal.
+for B in (GF(3), GF(4), Zmod(8)):
+    R = B['x']
+    show(lambda: (R(1) == B['y'](1), R(0) == B['y'](0), R(1) == '1'))
+    show(lambda: R.gen() + '1')
+    show(lambda: '1' * R.gen())
+    show(lambda: R.gen() + R('1'))

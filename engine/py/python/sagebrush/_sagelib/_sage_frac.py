@@ -889,6 +889,12 @@ def _quotient(self, f, names=None):
         4*a^2
         sage: R.<x> = QQ[]; R.quotient(3*x + 1).modulus()
         x + 1/3
+        sage: R.quotient([2, 1]).modulus(), R.quotient([x]).modulus()
+        (1, x)
+        sage: R.quotient(0, ())
+        Traceback (most recent call last):
+        ...
+        IndexError: the number of names must equal the number of generators
         sage: R.<x> = ZZ[]; R.quotient(0) is R
         True
         sage: R.quotient(3*x)
@@ -896,6 +902,20 @@ def _quotient(self, f, names=None):
         ...
         TypeError: polynomial must have unit leading coefficient
     """
+    from _sage_poly import ring_names
+    if names is None:
+        names = self.variable_name() + "bar"
+    names = ring_names(names)
+    if len(names) != 1:
+        raise IndexError("the number of names must equal the number of generators")
+    if isinstance(f, (list, tuple)):
+        # Several generators over a nonfield give a general quotient,
+        # even when only one is nonzero. A zero ideal still gives R.
+        if len(f) > 1 and not self.base_ring().is_field():
+            if any(self(g) for g in f):
+                raise NotImplementedError("quotients by several generators over a nonfield are not available in sagebrush")
+            return self
+        f = self.ideal(f)
     if isinstance(f, PrincipalIdeal):
         f = f.gen()
     f = self(f)
@@ -909,11 +929,7 @@ def _quotient(self, f, names=None):
         unit = abs(lc) == 1 if B is _sa().ZZ else lc.is_unit()
         if not unit:
             raise TypeError("polynomial must have unit leading coefficient")
-    if names is None:
-        names = self.variable_name() + "bar"
-    if isinstance(names, (list, tuple)):
-        names = names[0]
-    return QuotientRing_(self, f, str(names))
+    return QuotientRing_(self, f, names[0])
 
 
 def _fraction_field(self):

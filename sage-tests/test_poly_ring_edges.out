@@ -230,3 +230,82 @@ ValueError: number of variables must be nonnegative
 TypeError: variable names specified twice: 'u' and 'v'
 TypeError: variable names specified twice inconsistently: ('u',) and 'v'
 Univariate Polynomial Ring in u over Rational Field
+TypeError: unsupported operand type(s) for /: 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX' and 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX'
+TypeError: unsupported operand type(s) for /: 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX' and 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX'
+Fraction Field of Univariate Polynomial Ring in x over Finite Field in z4 of size 2^4
+Univariate Polynomial Ring in x over Finite Field in z6 of size 2^6
+Univariate Polynomial Ring in x over Finite Field in z6 of size 2^6
+ZeroDivisionError: modulus must be nonzero
+ZeroDivisionError: modulus must be nonzero
+ZeroDivisionError: modulus must be nonzero
+ZeroDivisionError: modulus must be nonzero
+0
+ZeroDivisionError: fraction field element division by zero
+0
+1
+0
+ZeroDivisionError: fraction field element division by zero
+0
+1
+0
+ZeroDivisionError: fraction field element division by zero
+0
+1
+(0, Univariate Polynomial Ring in x over Ring of integers modulo 1)
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+1
+x
+x + 1
+x + 5
+([0, 0], 0*x, -1, False, [0])
+(0*x^2 + 1 + O(5^5), [1 + O(5^5), 0, 0])
+([0, 0], 0*x, -1, False, [0])
+(0*x^2 + 1 + O(5^5), [1 + O(5^5), 0, 0])
+TypeError: you must specify the names of the variables
+Multivariate Polynomial Ring in t0, t1 over Rational Field
+Multivariate Polynomial Ring in t0, t1 over Rational Field
+Multivariate Polynomial Ring in t0, t1 over Rational Field
+Multivariate Polynomial Ring in t over Rational Field
+Multivariate Polynomial Ring in no variables over Integer Ring
+Multivariate Polynomial Ring in u0, u1 over Finite Field of size 5
+TypeError: variable names specified twice: 't' and 2.50000000000000
+TypeError: keyword argument 'name' cannot be combined with 'names'
+TypeError: keyword argument 'name' cannot be combined with 'names'
+TypeError: _single_variate() got an unexpected keyword argument 'n'
+TypeError: _multi_variate() got an unexpected keyword argument 'n'
+(False, False, False)
+TypeError: unsupported operand type(s) for +: 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint' and 'str'
+TypeError: can't multiply sequence by non-int of type 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint'
+x + 1
+(False, False, False)
+TypeError: unsupported operand type(s) for +: 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX' and 'str'
+TypeError: can't multiply sequence by non-int of type 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX'
+x + 1
+(False, False, False)
+TypeError: unsupported operand type(s) for +: 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint' and 'str'
+TypeError: can't multiply sequence by non-int of type 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint'
+x + 1

@@ -795,6 +795,11 @@ class PolynomialRing_(_ParentMethods):
             if self._base is ZZ and any(_F(a).denominator != 1 for a in x._c):
                 raise TypeError("no conversion of this rational to integer")
             return Polynomial(self, x._c)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(x, ff.Polynomial_ff):
+            # Explicit coefficient conversion uses the same lifts and
+            # work budget as change_ring, including for quotient ideals.
+            return self(x.change_ring(self._base))
         if type(x).__name__ == "MPolynomial" and hasattr(x, "_ring") and hasattr(x._ring, "_names"):
             # ZZ['x'](x) for x in ZZ['x', 'y']: in the variable of this
             # ring's name, else a constant, as Sage converts
@@ -1080,6 +1085,12 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in x over Rational Field
         sage: PolynomialRing(ZZ, 't')
         Univariate Polynomial Ring in t over Integer Ring
+        sage: PolynomialRing(QQ, Zmod(3)(2), 't') is PolynomialRing(QQ, '0x2', 't')
+        True
+        sage: PolynomialRing(QQ, name='a', names='a')
+        Traceback (most recent call last):
+        ...
+        TypeError: keyword argument 'name' cannot be combined with 'names'
         sage: QQ[' t '] is QQ['t']
         True
         sage: PolynomialRing(QQ, names=[])
@@ -1094,41 +1105,48 @@ def PolynomialRing(base, *args, **kwds):
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
     """
     internal = kwds.pop("_internal", False)
+    if "name" in kwds and "names" in kwds:
+        raise TypeError("keyword argument 'name' cannot be combined with 'names'")
     n = None
-    names = None
+    names = [kwds["name"]] if "name" in kwds else None
     for a in args:
-        # A positional integer (including a decimal string) is the
-        # arity. Names supplied by keyword never specify an arity.
-        count = None
-        if isinstance(a, int) and not isinstance(a, bool):
-            count = int(a)
-        elif type(a).__name__ == "Rational":
-            count = a.__index__()
-        elif isinstance(a, str):
-            digits = a.strip().replace("_", "")
-            if digits.lstrip("+-").isdecimal():
-                count = int(digits)
+        if a is None:
+            raise TypeError("invalid arguments %r for PolynomialRing" % (args,))
+        # Positional arguments convertible to ZZ specify the arity.
+        # This includes integral reals, residues and base-prefixed strings.
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(a, ff.FiniteFieldElement):
+            count = ff._ffsub().prime_value(a)
+        else:
+            try:
+                count = int(ZZ(a))
+            except (TypeError, ValueError):
+                count = None
         if count is not None:
             if n is not None:
                 raise TypeError("number of variables specified twice: %s and %r" % (n, a))
             if count < 0:
                 raise ValueError("number of variables must be nonnegative")
             n = count
-        elif a is not None:
+        else:
             if names is not None:
                 raise TypeError("variable names specified twice: %r and %r" % (names, a))
             names = a
-    given = kwds.get("names", kwds.get("name"))
     if names is None:
-        names = given
-    elif given is not None:
+        if "names" not in kwds:
+            raise TypeError("you must specify the names of the variables")
+        names = kwds["names"] if kwds["names"] is not None else "None"
+    elif "names" in kwds:
+        given = kwds["names"]
         normalized = tuple(ring_names(names, n))
         if normalized != given:
             raise TypeError("variable names specified twice inconsistently: %r and %r" % (normalized, given))
-    if names is None:
-        raise TypeError("you must specify the names of the variables")
     order = kwds.get("order")
     multi = n is not None or (isinstance(names, (list, tuple)) and len(names) != 1) or (isinstance(names, str) and "," in names)
+    for key in kwds:
+        if key not in ("names", "name", "order", "implementation", "sparse"):
+            kind = "_multi_variate" if multi else "_single_variate"
+            raise TypeError("%s() got an unexpected keyword argument %r" % (kind, key))
     if multi:
         import _sage_mpoly
         if not internal:
@@ -1190,8 +1208,8 @@ def poly_hash(terms):
     return hash(frozenset((m, hash(c)) for m, c in t.items()))
 
 
-def _polynomial_slice(f, s):
-    """A prefix in the same parent, with the stop interpreted as a degree."""
+def _polynomial_slice_stop(f, s):
+    """The number of coefficients in the requested prefix."""
     if s.step is not None:
         raise IndexError("polynomial slicing with a step is not defined")
     if s.start is not None:
@@ -1204,8 +1222,12 @@ def _polynomial_slice(f, s):
             from _sage_series import _sage_type_name
             raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(stop))
         stop = stop.__index__()
-    stop = max(0, stop)
-    return type(f)(f.parent(), f._c[:stop])
+    return max(0, stop)
+
+
+def _polynomial_slice(f, s):
+    """A prefix in the same parent, with the stop interpreted as a degree."""
+    return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
 class Polynomial:

@@ -4668,6 +4668,14 @@ class Polynomial_ff:
         sage: R.<x> = GF(7)[]
         sage: pow(x, -2, x)
         0
+        sage: pow(Zmod(8)['x'].gen(), 0, GF(2)['x'](1))
+        0
+        sage: pow(GF(9)['x'].gen(), 2, QQ(0))
+        Traceback (most recent call last):
+        ...
+        ZeroDivisionError: modulus must be nonzero
+        sage: GF(3)['x'](1) == GF(3)['y'](1)
+        False
         sage: pow(x, -2, x^2)
         Traceback (most recent call last):
         ...
@@ -4910,6 +4918,16 @@ class Polynomial_ff:
         """Find a common parent before converting a scalar. Explicit
         conversion into the base can also reduce rationals and lift
         residues of unrelated characteristic, neither a coercion."""
+        if isinstance(b, str):
+            # Only explicit conversion parses strings in the coefficient ring.
+            if op == "==":
+                return self, None
+            from _sage_ff_inexact import sage_polynomial_class
+            cls = sage_polynomial_class(self.base_ring()) or "sage.rings.polynomial.polynomial_element.Polynomial_generic_dense"
+            if op == "*":
+                raise TypeError("can't multiply sequence by non-int of type '%s'" % cls)
+            left, right = ("str", cls) if rev else (cls, "str")
+            raise TypeError("unsupported operand type(s) for %s: '%s' and '%s'" % (op, left, right))
         if op != "==":
             refuse_inexact(self, b, op, rev)
         B = self._ring._base
@@ -5063,11 +5081,16 @@ class Polynomial_ff:
             return self._ring(0)
         b = self
         if mod is not None:
-            zero = not mod
-            self, mod = self._power_modulus(mod, binary)
-            B = self._ring._base
+            # Extension polynomials reject a zero even in an unrelated parent.
+            if isinstance(B, FiniteField_ext) and not mod:
+                raise ZeroDivisionError("modulus must be nonzero")
+            a, mod = self._power_modulus(mod, binary)
+            if a._ring is not self._ring:
+                # Both operands now have the same parent. Apply its zero
+                # ring and GF2X rules, including a base that became zero.
+                return pow(a, e, mod)
             if not mod:
-                if binary or (isinstance(B, FiniteField_ext) and zero):
+                if binary:
                     raise ZeroDivisionError("modulus must be nonzero")
                 raise ZeroDivisionError
             if isinstance(B, IntegerModRing_) and not mod.leading_coefficient().is_unit():
@@ -5168,8 +5191,17 @@ class Polynomial_ff:
 
     def __truediv__(self, b):
         B = self._ring._base
-        if isinstance(b, Polynomial_ff) and B is not b.base_ring() and not B.is_field() and not b.base_ring().is_field():
-            _no_coercion("/", self, b)
+        if isinstance(b, Polynomial_ff) and B is not b.base_ring():
+            A = b.base_ring()
+            if not B.is_field() and not A.is_field():
+                _no_coercion("/", self, b)
+            # Polynomial division requires an embedding in one direction.
+            # Addition and scalar actions can use a larger common extension.
+            if (isinstance(A, FiniteField_ext) and isinstance(B, FiniteField_ext)
+                    and not (_ff_embeds(A, B) or _ff_embeds(B, A))):
+                from _sage_ff_inexact import sage_polynomial_class
+                raise TypeError("unsupported operand type(s) for /: '%s' and '%s'" %
+                                (sage_polynomial_class(B), sage_polynomial_class(A)))
         self, b2 = self._pair(b, "/")
         if b2 is None:
             return NotImplemented
@@ -5197,17 +5229,11 @@ class Polynomial_ff:
     def __eq__(self, b):
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
-        if not isinstance(b, Polynomial_ff) or b._ring._name == self._ring._name:
-            self, b = self._pair(b, "==")
-            if b is None:
-                return NotImplemented
-        if b._ring is not self._ring:
-            # in different rings, equal only as equal constants (x in
-            # GF(7)['x'] was y in GF(7)['y']: the systematic review's API-F3)
-            if len(self._c) > 1 or len(b._c) > 1:
-                return False
-            if self._ring.base_ring() is not b._ring.base_ring():
-                return NotImplemented
+        if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
+            return False
+        self, b = self._pair(b, "==")
+        if b is None:
+            return NotImplemented
         return self._c == b._c
 
     def __ne__(self, b):
