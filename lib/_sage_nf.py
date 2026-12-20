@@ -870,6 +870,36 @@ class NumberField_absolute(_ParentMethods):
                     done.append("reduced forms")
             self._bnf_proof_check = tuple(done)
 
+    def narrow_class_group(self):
+        """Abstract narrow group where the signatures determine its structure."""
+        orders = self.class_group().invariants()
+        r = self.signature()[0]
+        # With at most one real place, -1 realizes every required sign.
+        if r <= 1:
+            return _AbelianGroup(orders)
+        if r == 2:
+            if self.degree() == 2:
+                if self.units()[0].norm() == -1:
+                    return _AbelianGroup(orders)
+                return _AbelianGroup(_narrow_quadratic(self.discriminant(), orders))
+            # A negative norm unit together with -1 generates all four
+            # signatures. Check simple units without assuming a unit basis.
+            a = self.gen()
+            for u in (a, a+1, a-1):
+                if u.norm() == -1 and u.is_integral():
+                    return _AbelianGroup(orders)
+        raise NotImplementedError("narrow class group needs the unit signatures")
+
+    @property
+    def hilbert_class_field(self):
+        """Only quadratic fields expose this relative construction."""
+        if self.degree() != 2:
+            raise AttributeError("hilbert_class_field")
+        return self._hilbert_class_field
+
+    def _hilbert_class_field(self, names):
+        raise NotImplementedError("Hilbert class fields are unavailable")
+
     def class_group(self, proof=None, names="c", *, unconditional=False):
         """The class group, proven by default (see lib/_erh.py).
 
@@ -2115,6 +2145,23 @@ class _AbelianElement:
         return self * ~other
 
 
+def _narrow_quadratic(D, orders):
+    """Real quadratic, no unit of norm -1. The kernel has order two."""
+    # Genus theory gives the narrow 2-rank: one less than the number
+    # of distinct ramified primes. In passing to the ordinary group one
+    # cyclic 2-factor was halved. Undo that only when unambiguous.
+    rank = len(list(_sa().factor(D, proof=True))) - 1
+    even = [n for n in orders if n % 2 == 0]
+    if rank == len(even) + 1:
+        if len(even) < len(orders):
+            i = len(even)
+            return orders[:i] + (2 * orders[i],) + orders[i+1:]
+        return orders + (2,)
+    if rank == len(even) and even and len({n & -n for n in even}) == 1:
+        return (2 * orders[0],) + orders[1:]
+    raise NotImplementedError("the genus rank does not determine the narrow invariants")
+
+
 class _AbelianGroup:
     """Abstract group, also used for the narrow class group."""
     _prefix = "f"
@@ -2135,6 +2182,9 @@ class _AbelianGroup:
         return self._orders
 
     invariants = gens_orders
+
+    def elementary_divisors(self):
+        return self.gens_orders()[::-1]
 
     def ngens(self):
         return len(self.gens_orders())
