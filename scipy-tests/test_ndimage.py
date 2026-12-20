@@ -205,3 +205,67 @@ show("rotation center", lambda: nd.rotate(np.arange(16).reshape(4, 4), -45, resh
 show("mapping tail", lambda: nd.geometric_transform(b, lambda p: (1, 0, 1), order=0))
 show("scalar extrema", lambda: nd.extrema(a, a, np.array(1)))
 show("plain float type", lambda: nd.fourier_gaussian(a, 1, output=float))
+
+# Converged binary morphology. The center is only diagonally connected
+# to the border, and the propagation marker is frozen outside the mask.
+import time
+
+path = np.eye(5, dtype=bool)
+marker = np.zeros_like(path)
+marker[0, 0] = True
+for connectivity in (1, 2):
+    structure = nd.generate_binary_structure(2, connectivity)
+    show(("holes", connectivity), lambda: nd.binary_fill_holes(~path, structure).astype(int).tolist())
+    show(("propagate", connectivity), lambda: nd.binary_propagation(
+        marker, structure, mask=path & ~marker).astype(int).tolist())
+
+line = np.array([[0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], dtype=np.int16)
+show("directed in-place", lambda: (nd.binary_propagation(
+    line, [1, 1], origin=-1, axes=(1,), output=line) is line, line.tolist()))
+dest = np.empty_like(line).T
+show("holes output", lambda: (nd.binary_fill_holes(
+    line.T, [1, 1], axes=(0,), origin=-1, output=dest), dest.tolist()))
+show("border and barrier", lambda: nd.binary_propagation(
+    [0] * 7, [1, 1], origin=-1, mask=[1, 1, 1, 0, 1, 1, 1], border_value=-1).tolist())
+show("wide structure", lambda: nd.binary_propagation(
+    [[1, 0], [0, 0], [0, 0]], [1, 1, 0], axes=(1,), origin=-1,
+    mask=[[1, 1], [1, 0], [0, 0]]).tolist())
+show("empty", lambda: nd.binary_fill_holes(np.zeros((2, 0))).shape)
+show("scalar", lambda: nd.binary_propagation(np.array(True)).item())
+for brute in (False, True):
+    show(("numeric mask", brute), lambda: nd.binary_dilation(
+        [1, 0, 0, 0, 0], iterations=0, mask=[1, .5, 1, .5, 1], brute_force=brute).tolist())
+    show(("float erosion", brute), lambda: nd.binary_erosion(
+        [0, 1, 1, 1, 1], iterations=-2, mask=[1, 1, 0, 1, 1], output=np.empty(5),
+        border_value=1, brute_force=brute).tolist())
+
+
+def checksum(x):
+    return int(x.sum()), int((x.ravel() * np.arange(x.size)).sum())
+
+
+# A single 4-connected path, with the connectors alternating ends.
+snake = np.zeros((96, 96), dtype=bool)
+snake[1::2, 1:-1] = True
+snake[2::4, -2] = True
+snake[4::4, 1] = True
+start = np.zeros_like(snake)
+start[1, 1] = True
+show("snake propagation", lambda: checksum(nd.binary_propagation(start, mask=snake)))
+show("snake dilation", lambda: checksum(nd.binary_dilation(start, iterations=0, mask=snake)))
+show("snake erosion", lambda: checksum(nd.binary_erosion(~start, iterations=-2, mask=snake, border_value=1)))
+show("snake holes", lambda: checksum(nd.binary_fill_holes(~snake)))
+
+
+def timed_flood(f, *args, **kwargs):
+    t = time.perf_counter()
+    result = f(*args, **kwargs)
+    elapsed = time.perf_counter() - t
+    return checksum(result), elapsed < 1 or elapsed
+
+
+image = np.random.default_rng(129).random((512, 512)) < .4
+start = np.zeros_like(image)
+start[:, 0] = ~image[:, 0]
+show("512 holes", lambda: timed_flood(nd.binary_fill_holes, image))
+show("512 propagation", lambda: timed_flood(nd.binary_propagation, start, mask=~image))

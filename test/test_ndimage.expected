@@ -960,3 +960,23 @@ mapping tail array([[2, 2],
        [2, 2]])
 scalar extrema (np.int64(1), np.int64(1), (np.int64(0),), (np.int64(0),))
 plain float type RuntimeError output type not supported
+('holes', 1) [[0, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 0]]
+('propagate', 1) [[1, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+('holes', 2) [[0, 1, 1, 1, 1], [1, 0, 1, 1, 1], [1, 1, 0, 1, 1], [1, 1, 1, 0, 1], [1, 1, 1, 1, 0]]
+('propagate', 2) [[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1]]
+directed in-place (True, [[0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0]])
+holes output (None, [[0, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0]])
+border and barrier [True, True, True, False, False, False, False]
+wide structure [[True, True], [True, False], [False, False]]
+empty (2, 0)
+scalar True
+('numeric mask', False) [True, True, True, False, False]
+('float erosion', False) [0.0, 0.0, 0.0, 0.0, 0.0]
+('numeric mask', True) [True, True, True, True, True]
+('float erosion', True) [0.0, 0.0, 1.0, 1.0, 1.0]
+snake propagation (4559, 21224471)
+snake dilation (4559, 21224471)
+snake erosion (4657, 21238249)
+snake holes (4657, 21238249)
+512 holes ((137354, 18003925694), True)
+512 propagation ((91246, 13747123614), True)

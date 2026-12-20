@@ -739,7 +739,75 @@ def iterate_structure(structure, iterations, origin=None):
     return r, [o * iterations for o in _seq(origin, s.ndim)]
 
 
-def _binary(input, structure, iterations, mask, output, border, origin, axes, grow):
+def _binary_flood(a, r, mask, grow, axes, shape, center, offsets, brute_force):
+    # The first pass handles borders and frozen markers. Only changed
+    # pixels can affect the next pass. Traverse the sampling offsets in
+    # reverse, flooding ones for dilation and zeros for erosion.
+    available = ~r if grow else r
+    if mask is not None:
+        # The default frontier uses an int8 mask after the first pass.
+        available = available & (mask if brute_force else mask.astype(np.int8) != 0)
+    if not brute_force and any(n > a.shape[i] for i, n in zip(axes, shape)):
+        return _binary_wide(a, r, available, grow, axes, shape, center, offsets)
+
+    # Pad with blocked cells so every neighbor is a single flat addition.
+    padded = list(a.shape)
+    inner = [slice(None)] * a.ndim
+    for axis, n, c in zip(axes, shape, center):
+        padded[axis] += n - 1
+        inner[axis] = slice(n - 1 - c, padded[axis] - c)
+    _budget(_m.prod(padded), 128)
+    strides = [_m.prod(padded[axis+1:]) for axis in axes]
+    steps = [_b.sum((c - x) * stride for c, x, stride in zip(center, p, strides))
+             for p in offsets if p != center]
+    inner = tuple(inner)
+    work = np.zeros(tuple(padded), dtype=bool)
+    work[inner] = a != r
+    queue = np.flatnonzero(work).tolist()
+    work[inner] = available
+    cells = work.ravel().tolist()
+    # Appending while iterating visits the queue in breadth-first order.
+    for i in queue:
+        for step in steps:
+            j = i + step
+            if cells[j]:
+                cells[j] = False
+                queue.append(j)
+    changed = available & ~np.asarray(cells, dtype=bool).reshape(tuple(padded))[inner]
+    return r ^ changed
+
+
+def _binary_wide(a, r, available, grow, axes, shape, center, offsets):
+    # On axes shorter than the footprint, SciPy's frontier uses the
+    # reflected center as the last boundary lookup. Keep logical positions
+    # separate from storage offsets and always bound the flat index.
+    _budget(a.size, 192 + 32 * len(axes))
+    sizes = tuple(a.shape[i] for i in axes)
+    strides = [_m.prod(a.shape[i+1:]) for i in axes]
+    last = [n - 1 - c if n > m else m - 1 for n, c, m in zip(shape, center, sizes)]
+    steps = []
+    for p in offsets:
+        if p != center:
+            delta = tuple(c - x for c, x in zip(center, p))
+            steps.append((_b.sum(d * s for d, s in zip(delta, strides)), delta))
+    queue = []
+    for i in np.flatnonzero(a != r).tolist():
+        pos = _coords(i, a.shape)
+        queue.append((i, tuple(pos[k] for k in axes)))
+    cells = available.ravel().tolist()
+    result = r.ravel().tolist()
+    for i, pos in queue:
+        edge = tuple(min(x, end) for x, end in zip(pos, last))
+        for step, delta in steps:
+            j = i + step
+            if 0 <= j < a.size and cells[j] and _inside(edge, delta, sizes):
+                cells[j] = False
+                result[j] = grow
+                queue.append((j, tuple(x + d for x, d in zip(pos, delta))))
+    return np.asarray(result, dtype=bool).reshape(a.shape)
+
+
+def _binary(input, structure, iterations, mask, output, border, origin, axes, grow, brute_force):
     a = _array(input)
     if np.iscomplexobj(a):
         raise TypeError("Complex type not supported")
@@ -749,7 +817,7 @@ def _binary(input, structure, iterations, mask, output, border, origin, axes, gr
     if s.ndim != len(axes) or not s.size:
         raise RuntimeError("structure and input must have same dimensionality")
     if grow:
-        s = np.flip(s)
+        s = np.asarray(np.flip(s))
         origin = [-o - int(n % 2 == 0) for n, o in zip(s.shape, _seq(origin, len(axes)))]
     axes, origins = _footprint_axes(a, axes, origin)
     if not isinstance(output, np.ndarray):
@@ -761,11 +829,13 @@ def _binary(input, structure, iterations, mask, output, border, origin, axes, gr
     if iterations < 1 and not s[center]:
         raise NotImplementedError("scipy.ndimage binary convergence without a central element")
     if mask is not None:
-        mask = np.asarray(mask, dtype=bool)
+        mask = np.asarray(mask, dtype=bool if iterations > 0 or brute_force else None)
         if mask.shape != a.shape:
             raise RuntimeError("mask and input must have equal sizes")
     _budget(s.size, 128 + 32 * s.ndim)
     offsets = [_coords(i, s.shape) for i, on in enumerate(s.ravel().tolist()) if on]
+    if iterations < 1 and not a.size:
+        return _put(_out(a, output), a)
     step = 0
     while True:
         v = _windows(a, s.shape, axes, origins, "constant", bool(border))
@@ -780,19 +850,26 @@ def _binary(input, structure, iterations, mask, output, border, origin, axes, gr
         step += 1
         if step == iterations or np.array_equal(a, r):
             return _put(_out(a, output), r)
+        if iterations < 1:
+            # SciPy's erosion frontier treats masked floating-point ones
+            # as available after the first pass.
+            if not grow and not brute_force and isinstance(output, np.ndarray) and output.dtype.kind == "f":
+                mask = None
+            r = _binary_flood(a, r, mask, grow, axes, s.shape, center, offsets, brute_force)
+            return _put(_out(a, output), r)
         a = r
 
 
 def binary_erosion(input, structure=None, iterations=1, mask=None, output=None, border_value=0,
                    origin=0, brute_force=False, *, axes=None):
     """Keep foreground where the entire structure fits."""
-    return _binary(input, structure, iterations, mask, output, border_value, origin, axes, False)
+    return _binary(input, structure, iterations, mask, output, border_value, origin, axes, False, brute_force)
 
 
 def binary_dilation(input, structure=None, iterations=1, mask=None, output=None, border_value=0,
                     origin=0, brute_force=False, *, axes=None):
     """Expand foreground by a structure."""
-    return _binary(input, structure, iterations, mask, output, border_value, origin, axes, True)
+    return _binary(input, structure, iterations, mask, output, border_value, origin, axes, True, brute_force)
 
 
 def binary_opening(input, structure=None, iterations=1, output=None, origin=0, mask=None,
