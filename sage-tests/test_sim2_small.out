@@ -6,9 +6,9 @@ S06 t^2 - 2*t - 4
 S07 ERR TypeError: cannot evaluate symbolic expression numerically
 S08 ERR TypeError: Illegal initializer for algebraic number
 S10 x - 3/2
-S11 ERR NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt
-S12 ERR NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt
-S13 ERR NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt
+S11 Number Field in a0 with defining polynomial x^2 - 2 over its base field
+S12 4
+S13 Number Field in None0 with defining polynomial x^2 - 2 over its base field
 S14 ERR NameError: name 'simplify_full' is not defined
 S15 False
 S16 1
