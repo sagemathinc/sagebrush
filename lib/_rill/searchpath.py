@@ -82,7 +82,7 @@ def attach(sess, call, args):
     positional = [v for tag, v in args if tag is None]
     what_arg = _arg(args, "what") or (positional[0] if positional else None)
     if what_arg is None:
-        raise NotSupported("attach() without what")
+        raise RError('argument "what" is missing, with no default', call)
     rest = positional[1:] if _arg(args, "what") is None else positional
     pos_arg = _arg(args, "pos") or (rest[0] if rest else None)
     expr = what_arg.expr if isinstance(what_arg, LazyArg) else what_arg
@@ -91,18 +91,27 @@ def attach(sess, call, args):
     name_arg = _arg(args, "name")
     if name_arg is not None:
         nm = _value(sess, name_arg)
-        if not (isinstance(nm, RVector) and nm.type == "character" and len(nm.data) == 1 and nm.data[0]):
+        if not (isinstance(nm, RVector) and nm.type == "character" and len(nm.data) == 1):
             raise NotSupported("attach(name =) of this kind")
+        if not nm.data[0]:
+            raise RError("invalid 'name' argument", call)
         name = nm.data[0]
     else:
         name = _deparse(sess, expr)
     pos = 2
     if pos_arg is not None:
         p = _value(sess, pos_arg)
-        if not (isinstance(p, RVector) and p.type in ("integer", "double") and len(p.data) == 1
-                and p.data[0] is not None and p.data[0] == int(p.data[0])):
+        if not (isinstance(p, RVector) and p.type in ("integer", "double", "logical") and len(p.data) == 1):
             raise NotSupported("attach(pos =) of this kind")
-        pos = int(p.data[0])
+        e = p.data[0]
+        if e is None or e != e:
+            raise RError("missing value where TRUE/FALSE needed", call)
+        if abs(e) == float("inf"):
+            sess.warn("NAs introduced by coercion to integer range", call)
+            raise RError("'pos' must be an integer", call)
+        if e != int(e):
+            raise NotSupported("attach(pos =) of a fractional position")
+        pos = int(e)
     warn = True
     if _arg(args, "warn.conflicts") is not None:
         warn = _flag(_value(sess, _arg(args, "warn.conflicts")), "warn.conflicts", call)
@@ -110,6 +119,10 @@ def attach(sess, call, args):
     if k < 0 or k > len(sess.attached):
         # (before the global environment, or among the packages R attaches at startup, which Rill doesn't model)
         raise NotSupported("attach(pos = %d)" % pos)
+    from . import mem
+    # (the copy: a binding per object, and the environment attach() returns, R 4.5.3 holding them twice)
+    with mem.reserve(2 * len(objects), "list"):
+        objects = dict(objects)
     maps = sess.values.maps if isinstance(sess.values, collections.ChainMap) else [sess.values]
     entry = Database(name)
     sess.attached.insert(k, entry)
@@ -123,7 +136,7 @@ def attach(sess, call, args):
 def _conflicts(sess, entry, objects, k):
     """R's messages for the new objects that an earlier search position hides (the global environment) and the ones
     they hide further down (another attached data frame, list or environment)."""
-    names = sorted(objects)
+    names = list(objects)
     glob = [n for n in names if n in sess.globals]
     if glob:
         sess.write_err("%s masked _by_ .GlobalEnv:\n\n    %s\n\n" % (_plural(glob), ", ".join(glob)))
@@ -155,17 +168,25 @@ def detach(sess, call, args):
     k = 0
     if name_arg is not None:
         expr = name_arg.expr if isinstance(name_arg, LazyArg) else name_arg
+        target = None
         if isinstance(expr, Sym):
             target = expr.name
-        else:
-            v = _value(sess, name_arg)
-            if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
-                target = v.data[0]
-            elif isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1:
-                k = int(v.data[0]) - 2
-                target = None
+        elif isinstance(expr, RVector) and len(expr.data) == 1:
+            # (a constant as written: a string names an entry, a number is its position, R 4.5.3; NA or NaN
+            # is "invalid 'name' argument")
+            e = expr.data[0]
+            if e is None or (expr.type == "double" and e != e):
+                raise RError("invalid 'name' argument", call)
+            if expr.type == "character":
+                target = e
+            elif expr.type in ("integer", "double") and e == int(e):
+                k = int(e) - 2
             else:
-                raise NotSupported("detach() of this kind")
+                raise RError("invalid 'name' argument", call)
+        else:
+            # (any other expression is its own text, not evaluated, R 4.5.3: detach(d$a) after attach(d$a);
+            # detach(search()[2]) is "invalid 'name' argument")
+            target = _deparse(sess, expr)
         if target is not None:
             hits = [j for j, a in enumerate(sess.attached) if isinstance(a, Database) and a.name == target]
             if not hits:
@@ -177,7 +198,12 @@ def detach(sess, call, args):
         p = _value(sess, pos_arg)
         if not (isinstance(p, RVector) and p.type in ("integer", "double") and len(p.data) == 1):
             raise NotSupported("detach(pos =) of this kind")
-        k = int(p.data[0]) - 2
+        e = p.data[0]
+        if e is None or e != e:
+            raise RError("subscript out of bounds", call)
+        if abs(e) == float("inf") or e != int(e):
+            raise NotSupported("detach(pos =) of this kind")
+        k = int(e) - 2
     if k < 0 or k >= len(sess.attached) or not isinstance(sess.attached[k], Database):
         raise NotSupported("detach() of a package or the global environment")
     maps = list(sess.values.maps)

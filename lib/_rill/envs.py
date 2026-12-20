@@ -208,6 +208,16 @@ def _beyond(sess, name, mode, what, probe=False):
     if probe and mode == "any" and (name in sess.values or name in sess.builtins or name in DATASETS
                                     or name in NAMES or name == "ifelse"):
         return True
+    if mode != "any" and name in sess.values and hasattr(sess.values, "maps"):
+        # (a typed lookup goes on down the search path past a binding of another mode, R 4.5.3:
+        # attach(list(mean = 5)); exists("mean", mode = "function") is TRUE)
+        for m in sess.values.maps:
+            if name in m and _matches(sess, m[name], mode):
+                return m[name]
+        if name in sess.builtins:
+            v = RBuiltin(name)
+            return v if _matches(sess, v, mode) else _NOT_FOUND
+        return _NOT_FOUND
     if name in sess.values:
         v = sess.values[name]
     elif name in sess.builtins or name == "ifelse":

@@ -31,3 +31,14 @@ attach(1:3)
 attach(list(1, z = 2))
 #-- detach-unknown-name
 detach("nope")
+#-- attach-library-and-typed-lookup
+attach(list(x = 1)); library(stats)[1]; length(library(stats))
+attach(list(mean = 5)); exists("mean", mode = "function")
+attach(list(x = "A"), warn.conflicts = FALSE); get("x", mode = "numeric")
+#-- detach-name-not-evaluated
+attach(list(x = 1), name = "A")
+tryCatch(detach(search()[2]), error = function(e) conditionMessage(e)); exists("x")
+tryCatch(detach(NA_character_), error = function(e) conditionMessage(e)); exists("x")
+d <- list(a = list(z = 1)); attach(d$a); search()[2]; detach(d$a); exists("z")
+tryCatch(detach(pos = NA_integer_), error = function(e) conditionMessage(e))
+tryCatch(attach(), error = function(e) conditionMessage(e))

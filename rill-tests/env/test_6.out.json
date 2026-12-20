@@ -71,6 +71,18 @@
    "status": 1,
    "stderr": "Error in detach(\"nope\") : invalid 'name' argument\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "attach-library-and-typed-lookup",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"stats\"\n[1] 7\n[1] TRUE\n[1] 1\n"
+  },
+  {
+   "id": "detach-name-not-evaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'name' argument\"\n[1] TRUE\n[1] \"invalid 'name' argument\"\n[1] TRUE\n[1] \"d$a\"\n[1] FALSE\n[1] \"subscript out of bounds\"\n[1] \"argument \\\"what\\\" is missing, with no default\"\n"
   }
  ],
  "file": "rill-tests/env/test_6.R",
