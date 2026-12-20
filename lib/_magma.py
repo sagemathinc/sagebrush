@@ -15746,10 +15746,8 @@ class _MSymGroup:
         return hash(("Sym", self.n))
 
     def _magma_gen(self, i):
-        gens = _groups().gens_of(self)
-        if not _int(i) or not 1 <= i <= len(gens):
-            raise MagmaError("this symmetric group generator index is not supported yet", "'.'", True)
-        return _MPerm(self, gens[i - 1])
+        groups = _groups()
+        return groups._generator(self, groups.gens_of(self), i)
 
     def _magma_card(self):
         return _math.factorial(self.n)

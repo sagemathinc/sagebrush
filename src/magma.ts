@@ -81,6 +81,9 @@ const ZERO_NOT_AFTER = new Set(["(", "[", "{", "{@", "{*", "[*", ".", "$", "$$",
 const ZERO_KW_AFTER = new Set(("eq ne lt le gt ge in notin subset notsubset cmpeq cmpne div mod and or xor join meet diff sdiff " +
   "then do to by select else where").split(" "));
 
+const OPEN = new Set(["(", "[", "{", "{@", "{*", "[*", "<"]);
+const SHUT = new Set([")", "]", "}", "@}", "*}", "*]", ">"]);
+
 export function lex(src: string): Tok[] {
   const out: Tok[] = [];
   let i = 0, line = 1, col = 1;
@@ -1323,10 +1326,16 @@ class Parser {
       this.expect("do");
       this.hasIterators = true;
       // Evaluate S once. Each variable gets a fresh iterator, the last varying fastest.
-      const source = vars.length === 1 ? s : this.fresh();
-      if (vars.length > 1) this.emit(`${source} = ${s}`);
-      this.forIn(vars, 0, source);
-      if (vars.length > 1) this.emit(`del ${source}`);
+      if (vars.length === 1) this.forIn(vars, 0, s);
+      else {
+        const source = this.fresh();
+        this.emit(`${source} = ${s}`);
+        this.emit("try:");
+        this.block(() => this.forIn(vars, 0, source));
+        // A labelled jump can leave this loop before its last iterator falls through.
+        this.emit("finally:");
+        this.block(() => this.emit(`del ${source}`));
+      }
     }
     this.expect("end");
     this.expect("for");
@@ -1380,9 +1389,11 @@ class Parser {
     if (!this.at("<", 1)) return false;
     let depth = 1;
     for (let k = 2; this.peek(k).t !== "eof"; k++) {
-      if (this.at("<", k)) depth++;
-      if (this.at(">", k) && --depth === 0) return false;
-      if (depth === 1 && this.at("|", k)) return true;
+      const t = this.peek(k);
+      if (t.t !== "op") continue;
+      if (OPEN.has(t.v)) depth++;
+      else if (SHUT.has(t.v) && --depth === 0) return false;
+      else if (depth === 1 && t.v === "|") return true;
     }
     return false;
   }
@@ -1536,7 +1547,6 @@ class Parser {
    * by readDefaults; there it must end at the same place): a function or procedure in it to its `end`, whatever its
    * body holds. */
   skipExpr(close: string) {
-    const open = new Set(["(", "[", "{", "{@", "{*", "[*", "<"]), shut = new Set([")", "]", "}", "@}", "*}", "*]", ">"]);
     const blocks = new Set(["function", "procedure", "if", "for", "while", "try", "repeat"]);
     let depth = 0;
     const start = this.i;
@@ -1544,8 +1554,8 @@ class Parser {
       const t = this.peek();
       if (t.t === "eof") break;
       if (t.t === "op" && depth === 0 && (t.v === "," || t.v === close) && this.i > start) break;
-      if (t.t === "op" && open.has(t.v)) depth++;
-      else if (t.t === "op" && shut.has(t.v)) depth--;
+      if (t.t === "op" && OPEN.has(t.v)) depth++;
+      else if (t.t === "op" && SHUT.has(t.v)) depth--;
       else if (t.t === "kw" && (blocks.has(t.v) || (t.v === "case" && !this.at("<", 1)))) depth++;
       else if (t.t === "kw" && t.v === "until") depth--;
       else if (t.t === "kw" && t.v === "end") {
@@ -1652,9 +1662,10 @@ class Parser {
    * Its free names are captured when the def runs (keyword-only default
    * arguments, copied): Magma's functions take their values when they are
    * made.  `own` is the function's Magma name, which its body reads as the
-   * function itself (recursion).
+   * function itself (recursion). With `late`, collect the captures for the
+   * caller to pass to a factory at the point of evaluation.
    */
-  functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame) {
+  functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame, late?: string[]) {
     this.expect("(");
     const p = this.params(")", true);
     this.expect(")");
@@ -1742,7 +1753,9 @@ class Parser {
     // references also takes _mal, which of them the call passed one variable at)
     const capNames = free;
     const mal = fn.procedure && fn.refs.length >= 2 ? ["_mal=None"] : [];
-    const kwonly = [...p.opts, ...(caps.length ? [`_mcaps=(${caps.map((c) => c.slice(c.indexOf("=") + 1)).join(", ")},)`] : []), ...mal];
+    const captures = caps.map((c) => c.slice(c.indexOf("=") + 1));
+    if (late) late.push(...captures);
+    const kwonly = [...p.opts, ...(caps.length ? [late ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal];
     const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
@@ -2236,25 +2249,39 @@ class Parser {
     return null;
   }
 
-  /** Evaluate the selector once, and only the selected result, even inside a comprehension. */
+  private inCase = false;
+
+  /** Keep witness assignments in the surrounding scope. Only the first comparison evaluates the selector. */
   caseExpr(): string {
-    this.expect("case");
+    const at = this.expect("case");
     this.expect("<");
-    const v = this.fresh(), selector = this.expr();
+    const selector = this.expr();
     this.expect("|");
-    const arms: string[] = [];
-    while (this.peek().t !== "id" || this.peek().v !== "default") {
+    const arms: { key: string; value: string }[] = [];
+    while (!this.at(">")) {
+      const t = this.peek();
+      if (t.t === "id" && !t.quoted && t.v === "default") {
+        this.next();
+        this.expect(":");
+        const fallback = this.expr();
+        this.expect(">");
+        if (!arms.length) return `(${selector}, ${fallback})[1]`;
+        const v = this.fresh();
+        const first = arms.length === 1 ? selector : `(${v} := ${selector})`;
+        const chain = arms.map(({ key, value }, i) => `(${value} if _m._eq(${i ? v : first}, ${key}) else `);
+        const result = chain.join("") + fallback + ")".repeat(arms.length);
+        // A temporary at module level would otherwise keep the selector alive in the session.
+        return arms.length === 1 ? result : `(${result}, (${v} := None))[0]`;
+      }
       const key = this.expr();
       this.expect(":");
-      const value = this.expr();
-      arms.push(`(${value} if _m._eq(${v}, ${key}) else `);
+      arms.push({ key, value: this.expr() });
+      if (this.at(">")) break;
       this.expect(",");
     }
-    this.next();
-    this.expect(":");
-    const fallback = this.expr();
     this.expect(">");
-    return `(lambda ${v}: ${arms.join("")}${fallback}${")".repeat(arms.length)})(${selector})`;
+    this.reject(at, "A default must be given");
+    return "None";
   }
 
   primary(): string {
@@ -2272,7 +2299,11 @@ class Parser {
       // (a witness exists(t){ } may have unassigned: Magma's error, not its old value)
       return this.witnesses.has(t.v) ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
     }
-    if (this.at("case")) return this.caseExpr();
+    if (this.at("case")) {
+      const saved = this.inCase;
+      this.inCase = true;
+      try { return this.caseExpr(); } finally { this.inCase = saved; }
+    }
     if (this.at("assigned")) return this.assignedExpr(this.next());
     if (this.eat("true")) return "True";
     if (this.eat("false")) return "False";
@@ -2383,13 +2414,21 @@ class Parser {
       const frame: Frame = { label: this.fnLabel?.i === this.i ? this.fnLabel.name : null, line: ft.line };
       const kind = this.next().v as "function" | "procedure";
       const name = this.fresh("_mf");
-      const lines = this.functionBody(kind, name, undefined, frame);
+      const late: string[] | undefined = this.inCase ? [] : undefined;
+      const lines = this.functionBody(kind, name, undefined, frame, late);
       if (this.ruleDepth) {
         // its definition would be hoisted out of the rule and read later
         // globals: refuse rather than capture wrongly
         return `_m._not_supported("a function expression inside a map rule", (${ft.line}, ${ft.col}))`;
       }
-      this.hoisted[this.hoisted.length - 1].push(...lines);
+      const hoist = this.hoisted[this.hoisted.length - 1];
+      if (late) {
+        // Hoist only the factory. Take the function's snapshots when its case arm is selected.
+        const fac = this.fresh("_mfac");
+        hoist.push(`def ${fac}(*_mvalues):`, ...lines.map((l) => "    " + l), `    return ${name}`);
+        return `${fac}(${late.join(", ")})`;
+      }
+      hoist.push(...lines);
       return name;
     }
     if (this.at("-")) return this.unary();
