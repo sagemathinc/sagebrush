@@ -689,6 +689,20 @@ _POW_ENTRY_BITS = 1 << 21
 _POW_TOTAL_BITS = 1 << 23
 
 
+def _base_extend(obj, R):
+    # SR accepts ring elements but does not implement the parent map API.
+    if R is not obj._base and R is not _sa().SR and not R.has_coerce_map_from(obj._base):
+        raise TypeError("no base extension defined")
+    return obj.change_ring(R)
+
+
+def _empty_space_list(space):
+    # Only enumerated matrix spaces expose list(), even in dimension zero.
+    if space._base is not _sa().ZZ and not _ffmat()._mod_ring(space._base):
+        raise AttributeError("'MatrixSpace_with_category' object has no attribute 'list'")
+    return [space.zero()]
+
+
 class MatrixSpace_:
     """The space of m x n matrices over a ring.
 
@@ -722,15 +736,15 @@ class MatrixSpace_:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        if R is not self._base and not R.has_coerce_map_from(self._base):
-            raise TypeError("no base extension defined")
-        return self.change_ring(R)
+        return _base_extend(self, R)
 
     def change_ring(self, R):
         """The same dimensions over R."""
         return _sa().MatrixSpace(R, self._nrows, self._ncols)
 
     def list(self):
+        if not self._nrows or not self._ncols:
+            return _empty_space_list(self)
         raise NotImplementedError("cannot list an infinite set")
 
     def basis(self):
@@ -1608,9 +1622,7 @@ class Matrix:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        if R is not self._base and not R.has_coerce_map_from(self._base):
-            raise TypeError("no base extension defined")
-        return self.change_ring(R)
+        return _base_extend(self, R)
 
     def matrix_from_rows_and_columns(self, rows, columns):
         """Select rows and columns in the given orders, retaining repeats."""
@@ -2716,6 +2728,9 @@ class Matrix:
         from _sage_poly import Polynomial
         poly = next((x for row in self._rows for x in row if isinstance(x, Polynomial)), None)
         if poly is not None:
+            # A singleton is already in Smith form over any coefficient ring.
+            if self.dimensions() == (1, 1):
+                return [poly]
             if poly.base_ring() is not QQ:
                 raise NotImplementedError("polynomial elementary divisors require QQ coefficients")
             from _sage_matrix_more import polynomial_divisors
@@ -4418,7 +4433,10 @@ def _maxspin(A, v):
     # Test independence in the seed's space. With an integral seed,
     # lift finite-field products to integer representatives and work over QQ.
     prime = None
+    rational_seed = ff._nf_base(R) and seed in (_sa().ZZ, _sa().QQ)
+    check_product = rational_seed
     if ff._mod_ring(R) and R.is_field():
+        check_product = R != seed and R.degree() > 1
         if seed is _sa().ZZ:
             _shape(2 * n, n)
             prime = R.prime_subfield()
@@ -4428,7 +4446,17 @@ def _maxspin(A, v):
     charge = ff._entry_charge(R)
     room, used = _allocation_allowance(), 0
     basis, out = [], []
-    for _ in range(n):
+    # Even after n independent rows, the next product must belong to
+    # the seed space before it can be discarded as dependent.
+    for _ in range(n + int(check_product)):
+        if rational_seed and out:
+            # Validate over QQ but retain the number-field vectors and
+            # their coordinate charges for the actual computation.
+            try:
+                for x in v:
+                    _sa().QQ(x)
+            except TypeError:
+                raise TypeError("each element of basis must be in the ambient vector space") from None
         if prime is not None and out:
             try:
                 entries = [R(prime(x).lift()) for x in v]
@@ -4436,6 +4464,8 @@ def _maxspin(A, v):
                 raise TypeError("each element of basis must be in the ambient vector space") from None
         else:
             entries = [R(x) for x in v]
+        if len(out) == n:
+            break
         r = entries
         for j, b in basis:
             if r[j]:
@@ -4454,7 +4484,7 @@ def _maxspin(A, v):
             _check_allocation("Krylov basis entries", used, room, "one matrix")
         basis.append((pivot, r))
         out.append(v)
-        if len(out) < n:
+        if len(out) < n or check_product:
             v = v * A
     return out
 

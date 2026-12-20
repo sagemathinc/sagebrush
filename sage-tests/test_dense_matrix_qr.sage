@@ -16,3 +16,7 @@ B = matrix(RDF,[[1,2],[0,3]])
 Q, R = B.QR()
 print(Q, R, Q*R == B, sep="\n")
 print(matrix(RDF,[[2]]) * matrix(RDF,[[3]]), RR(0).str(digits=8))
+
+# A subnormal column still has a finite unit Householder vector.
+Q, R = matrix(RDF,[[1e-310],[1e-310]]).QR()
+print((Q*R).list())

@@ -40,11 +40,21 @@ def refuse_generalized_numeric():
     raise NotImplementedError("the generalized eigenvalue problem (other=B) over RDF and CDF is not available in sagebrush yet")
 
 
+def _clear_pair(a, b, k):
+    """Clear b[k] with a determinant-one operation on two rows or columns."""
+    q, r = b[k].quo_rem(a[k])
+    if not r:
+        return a, [y - q * x for x, y in zip(a, b)]
+    g, s, t = a[k].xgcd(b[k])
+    u, v = -b[k] // g, a[k] // g
+    return ([s * x + t * y for x, y in zip(a, b)],
+            [u * x + v * y for x, y in zip(a, b)])
+
+
 def polynomial_divisors(M, R, n, budget=None):
     """Smith diagonal over a Euclidean polynomial ring, including units.
-    Reduce a row and column by division. If the cleared pivot does not
-    divide the remaining block, bring an offending entry into its row
-    so the next division strictly lowers the pivot degree."""
+    Clear rows and columns, then insert each diagonal entry into
+    the divisibility chain of the trailing block."""
     from _sage_matrix import _allocation_allowance, _check_allocation, _SLOT_BYTES
     out = []
     m = len(M)
@@ -58,34 +68,41 @@ def polynomial_divisors(M, R, n, budget=None):
                 budget -= cost * (1 + degree)
                 if budget < 0:
                     raise NotImplementedError("polynomial Smith reduction exceeds the matrix work budget")
-            pos = [(M[i][j].degree(), i, j) for i in range(k, m) for j in range(k, n) if M[i][j]]
-            if not pos:
-                return out + [R(0)] * (min(m, n) - k)
-            _, i, j = min(pos)
-            M[k], M[i] = M[i], M[k]
-            for r in M:
-                r[k], r[j] = r[j], r[k]
-            piv = M[k][k]
-            clean = True
+            # Signed swaps and Bezout steps have determinant one. Keep
+            # the pivot's unit when it already divides the other entries.
+            if not M[k][k]:
+                pos = next(((i, j) for j in range(k, n) for i in range(k, m) if M[i][j]), None)
+                if pos is None:
+                    break
+                i, j = pos
+                if i != k:
+                    M[k], M[i] = M[i], [-x for x in M[k]]
+                if j != k:
+                    for row in M:
+                        row[k], row[j] = -row[j], row[k]
             for i in range(k + 1, m):
                 if M[i][k]:
-                    q = M[i][k] // piv
-                    M[i] = [a - q * b for a, b in zip(M[i], M[k])]
-                    clean = clean and not M[i][k]
+                    M[k], M[i] = _clear_pair(M[k], M[i], k)
             for j in range(k + 1, n):
                 if M[k][j]:
-                    q = M[k][j] // piv
-                    for r in M:
-                        r[j] = r[j] - q * r[k]
-                    clean = clean and not M[k][j]
-            if not clean:
-                continue
-            bad = next((i for i in range(k + 1, m) for j in range(k + 1, n) if M[i][j] % piv), None)
-            if bad is None:
+                    a, b = _clear_pair([r[k] for r in M], [r[j] for r in M], k)
+                    for row, x, y in zip(M, a, b):
+                        row[k], row[j] = x, y
+            if not any(M[i][k] for i in range(k + 1, m)):
                 break
-            M[k] = [a + b for a, b in zip(M[k], M[bad])]
-        out.append(M[k][k].monic())
-    return out
+        if not M[k][k]:
+            break
+        out.append(M[k][k])
+    # Only a nondividing pair needs a monic gcd. Keep its unit in
+    # the complementary factor so the product is unchanged.
+    for k in reversed(range(len(out) - 1)):
+        for j in range(k, len(out) - 1):
+            a, b = out[j], out[j + 1]
+            if not b % a:
+                break
+            g = a.gcd(b)
+            out[j], out[j + 1] = g, (a // g) * b
+    return out + [R(0)] * (min(m, n) - len(out))
 
 
 def _wide_row_order(A):

@@ -1560,18 +1560,25 @@ def _real_qr(M):
     for k in range(min(m, n)):
         a = R[k][k]
         tail = [R[i][k] for i in range(k + 1, m)]
-        norm = math.hypot(*tail)
-        if not norm:
+        # A power of two keeps the reflector unchanged. Scale before
+        # taking the norm so even the smallest subnormal retains its
+        # direction, and neither a - beta nor its reciprocal overflows.
+        peak = max(map(abs, tail), default=0.0)
+        if not peak:
             for i in range(k + 1, m):
                 Q[i][k] = -0.0 * R[i][k]
             continue
+        exponent = math.frexp(max(abs(a), peak))[1]
+        a = math.ldexp(a, -exponent)
+        tail = [math.ldexp(t, -exponent) for t in tail]
+        norm = math.hypot(*tail)
         hi, lo = max(abs(a), norm), min(abs(a), norm)
         ratio = lo / hi
         beta = -math.copysign(hi * math.sqrt(1.0 + ratio * ratio), a)
         tau = (beta - a) / beta
         inv = 1.0 / (a - beta)
         v = [1.0] + [t * inv for t in tail]
-        R[k][k] = beta
+        R[k][k] = math.ldexp(beta, exponent)
         for i in range(k + 1, m):
             R[i][k] = 0.0
         reflectors.append((k, v, tau))

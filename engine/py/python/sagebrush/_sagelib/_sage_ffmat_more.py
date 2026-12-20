@@ -996,7 +996,7 @@ class FFMatrixMethods:
         x = R.gen()
         M = [[(x if i == j else R(0)) - R(self._rows[i][j]) for j in range(n)] for i in range(n)]
         from _sage_matrix_more import polynomial_divisors
-        return [d for d in polynomial_divisors(M, R, n) if d.degree() > 0]
+        return [d.monic() for d in polynomial_divisors(M, R, n) if d.degree() > 0]
 
     def rational_form(self, format="right", subdivide=True):
         """The rational canonical (Frobenius) form: a companion block for

@@ -159,3 +159,14 @@ NotImplementedError
 [[0, 0], [1, 0], [0, 1], [2, 0], [1, 1], [0, 2], [2, 1], [1, 2], [2, 2]]
 [[0, 0], [a, 0], [0, a], [a + 1, 0], [a, a], [0, a + 1], [1, 0], [a + 1, a], [a, a + 1], [0, 1], [1, a], [a + 1, a + 1], [a, 1], [1, a + 1], [a + 1, 1], [1, 1]]
 NotImplementedError
+[2*t] [z]
+[1, 4*t] [1, 2*t, 12*t^2 + 3*t]
+(0, 2) (0, 2) True [(0, 2), (0, 2)]
+[] (0, 10000000000)
+True True
+('TypeError', True) ('ValueError', True)
+('TypeError', True)
+[True]
+Symbolic Ring Symbolic Ring
+[(0, 2)]
+[[0], [1]]

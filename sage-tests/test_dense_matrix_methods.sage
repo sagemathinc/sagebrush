@@ -129,3 +129,42 @@ print([m.list() for m in MatrixSpace(GF(2),2).list()])
 print([m.list() for m in MatrixSpace(GF(3),1,2).list()])
 print([m.list() for m in MatrixSpace(GF(4,'a'),1,2).list()])
 failure(lambda: MatrixSpace(ZZ,2).list())
+
+# Smith factors retain their units, including the last complementary factor.
+t = PolynomialRing(QQ,'t').gen()
+z = PolynomialRing(ZZ,'z').gen()
+print((2*t*identity_matrix(1)).elementary_divisors(), (z*identity_matrix(1)).elementary_divisors())
+B = matrix([[t+1,t-1],[t-1,t+1]])
+C = matrix([[2*t,0,0],[0,3*t,0],[0,0,4*t+1]])
+print(B.elementary_divisors(), C.elementary_divisors())
+
+# Empty shapes and transformation dispatch on a fresh residue ring.
+A = matrix(GF(3),0,2)
+H, U = A.echelon_form(transformation=True)
+binary = matrix(GF(2),0,2).echelon_form(transformation=True)
+print(H.dimensions(), A.base_extend(GF(9,'b')).dimensions(), U*A == H, [M.dimensions() for M in binary])
+A = matrix(GF(3),0,10^10)
+print(A.elementary_divisors(), A.echelon_form(transformation=True)[0].dimensions())
+A = matrix(Zmod(13),[[1,2],[2,4]])
+fresh = isinstance(A.echelon_form(transformation=True), tuple)
+A.base_ring().is_field()
+print(fresh, isinstance(A.echelon_form(transformation=True), tuple))
+
+# Check the seed space even for the first dependent product.
+def spin_error(A, R):
+    before = A.list()
+    try:
+        A.maxspin(vector(R,[1,0]))
+    except (TypeError, ValueError) as err:
+        return type(err).__name__, A.list() == before
+
+K = GF(4,'a')
+A = matrix(K,[[0,1],[K.gen(),0]])
+print(spin_error(A, ZZ), spin_error(A, GF(2)))
+K = QuadraticField(2,'a')
+print(spin_error(matrix(K,[[0,K.gen()],[1,0]]), ZZ))
+
+print(matrix(ZZ,[[2]]).str(lambda x: str(x.is_prime())))
+print(matrix(ZZ,[[1]]).base_extend(SR).base_ring(), MatrixSpace(ZZ,1).base_extend(SR).base_ring())
+print([m.dimensions() for m in MatrixSpace(ZZ,0,2).list()])
+print(DisjointUnionEnumeratedSets([MatrixSpace(GF(2),1)]).list())

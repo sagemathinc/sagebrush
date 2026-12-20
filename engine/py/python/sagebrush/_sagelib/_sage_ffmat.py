@@ -1708,6 +1708,8 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
     want_rows is false and the engine computed the rest.  lim (a numerical
     field's) takes pivots only in the first lim columns."""
     nrows = len(rows)
+    if not nrows:
+        return [], [], base.one()
     B = _ech_bin(base, nrows, ncols)
     p = B._ech_bin_route(base, nrows, ncols, want_rows, B._ech_out_cost(base, nrows, ncols) if want_rows else 0) if B else None
     if p:
@@ -1819,6 +1821,12 @@ def _ff_index(k, n):
     if not -n <= k < n:
         raise IndexError("matrix index out of range")
     return k
+
+
+def _binary_extension(base):
+    # The dense binary-extension matrix class has distinct copy and
+    # empty echelon conventions. Larger degrees use generic matrices.
+    return isinstance(base, _ff.FiniteField_ext) and base._p == 2 and base._n <= 16
 
 
 class FFMatrix:
@@ -1985,7 +1993,7 @@ class FFMatrix:
         for r in self._rows:
             row = []
             for x in r:
-                if rep_mapping is not None and self._base is _sa().QQ:
+                if rep_mapping is not None and self._base in (_sa().ZZ, _sa().QQ):
                     x = self._base(x)
                 s = cell(x)
                 size += 64 + 4 * len(s)
@@ -2029,7 +2037,7 @@ class FFMatrix:
             i, j = ij
             if -r <= i < r and -c <= j < c:
                 return _ff._elt(self._base, w[(i % r) * c + j % c])
-        from _sage_matrix import _read_key
+        from _sage_matrix import _count, _read_key
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
             # an IndexError, B[1.5, 2] a TypeError)
@@ -2039,7 +2047,8 @@ class FFMatrix:
             j = _ff_index(_read_key(ij[1]), self._ncols)
             if isinstance(i, slice) or isinstance(j, slice):
                 rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
-                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows])
+                width = _count(j, self._ncols)
+                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows], width)
             return self._rows[i][j]
         if isinstance(ij, slice):
             return FFMatrix(self._base, self._rows[ij], self._ncols)
@@ -2165,8 +2174,7 @@ class FFMatrix:
         m = FFMatrix(self._base, self._rows, self._ncols)
         sd = getattr(self, "_subdiv", None)
         B = self._base
-        drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or (
-            isinstance(B, _ff.FiniteField_ext) and B._p == 2 and B._n <= 16)
+        drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or _binary_extension(B)
         if sd is not None and not drop:
             m._subdiv = (list(sd[0]), list(sd[1]))
         return m
@@ -2388,6 +2396,8 @@ class FFMatrix:
             # (over a prime field, from the product's shape alone: the
             # engine's nmod_mat_mul, or its memory error, never this loop)
             r, k, c = A.nrows(), A._ncols, o.ncols()
+            if not r:
+                return FFMatrix(A._base, [], c)
             B = _mul_bin(A._base, r, k, c)
             p = B._mul_bin_route(A._base, r, k, c) if B else None
             if p:
@@ -2477,7 +2487,11 @@ class FFMatrix:
             [0 1 1]
             [0 0 0]
         """
-        if transformation and getattr(self._base, "_prime", False) and int(self._base.order()) != 2:
+        B = self._base
+        if transformation and not all(self.dimensions()):
+            if (isinstance(B, _ff.IntegerModRing_) and B.order() == 2) or _binary_extension(B):
+                return self.copy(), self.copy()
+        if transformation and isinstance(B, _ff.IntegerModRing_) and B.order() != 2 and B.is_field():
             m, n = self.dimensions()
             _check_field_work(self._base, m * m * (m + n), "echelon form")
             _admit_size(self._base, m, n + m)
@@ -3291,9 +3305,8 @@ class FFMatrix:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        if R is not self._base and not R.has_coerce_map_from(self._base):
-            raise TypeError("no base extension defined")
-        return self.change_ring(R)
+        from _sage_matrix import _base_extend
+        return _base_extend(self, R)
 
     def maxspin(self, v):
         """The independent initial segment of the row Krylov sequence."""
@@ -3311,6 +3324,8 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 6]]).change_ring(ZZ)
             [1 6]
         """
+        if not self.nrows():
+            return _sa().matrix(R, 0, self._ncols)
         if _is_ff(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
@@ -3743,23 +3758,29 @@ class FFMatrixSpace:
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""
-        if R is not self._base and not R.has_coerce_map_from(self._base):
-            raise TypeError("no base extension defined")
-        return self.change_ring(R)
+        from _sage_matrix import _base_extend
+        return _base_extend(self, R)
 
     def change_ring(self, R):
         """The same dimensions over R."""
         return _sa().MatrixSpace(R, self._nrows, self._ncols)
 
+    def __iter__(self):
+        # Use the same ordering and up-front allocation check as list().
+        return iter(self.list())
+
     def list(self):
         """Enumerate by total degree in the indices of the field elements,
         breaking ties by decreasing lexicographic order (row major)."""
         from _sage_matrix import _allocation_allowance, _check_allocation, _ROW_BYTES
+        m, n = self.dims()
+        if not m or not n:
+            from _sage_matrix import _empty_space_list
+            return _empty_space_list(self)
         if not _mod_ring(self._base):
             raise NotImplementedError("cannot list an infinite set")
-        m, n = self.dims()
         q, d = int(self._base.order()), m * n
-        if not d or q == 1:
+        if q == 1:
             return [self.zero()]
         # Charge the whole list, without first computing an unbounded q^d.
         limit = _allocation_allowance()
