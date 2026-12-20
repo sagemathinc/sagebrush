@@ -62,10 +62,15 @@ class _MMRing(_MMValue):
     def _magma_gen(self, i):
         if not _int(i) or not 1 <= i <= self.n:
             _refuse(".", "this generator index")
-        return _MMPoly(self, self.P.gen(i - 1))
+        return _MMPoly(self, i - 1)
 
     def __repr__(self):
-        _refuse("Sprint", "printing a multivariate polynomial ring")
+        if self.names is None:
+            _refuse("Sprint", "printing an unnamed multivariate polynomial ring")
+        base = _m._gf_name(self.base) if isinstance(self.base, _MFinField) else str(self.base)
+        _poly_admit(sum(len(s) + 2 for s in self.names) * 8, "Printing a multivariate polynomial ring")
+        return "Polynomial ring of rank %d over %s\nOrder: Lexicographical\nVariables: %s" % (
+            self.n, base, ", ".join(self.names))
 
     def scalar(self, x):
         if self.base is _QQ and _num(x):
@@ -85,13 +90,21 @@ class _MMRing(_MMValue):
             self.scalar(x)
         return True
 
-    def admit_items(self, items):
+    def admit_length(self, size):
+        # Even when every element is already in this ring, the result needs slots.
+        _poly_admit(size * _m._COLLECT_COST, "A multivariate polynomial computation")
+
+    def admit_constants(self, count):
         # Coercing each scalar needs its own constant exponent tuple.
-        _admit(self.n, items.size() if isinstance(items, MRange) else sum(1 for x in items if not isinstance(x, _MMPoly)))
+        _admit(self.n, count)
+
+    def admit_items(self, items):
+        self.admit_constants(items.size() if isinstance(items, MRange) else sum(1 for x in items if not isinstance(x, _MMPoly)))
 
     def _magma_coerce(self, x):
         if isinstance(x, _MMPoly) and x.R is self:
             return x
+        _admit(self.n, 1)
         return _MMPoly(self, self.P(self.scalar(x)))
 
 
@@ -101,7 +114,19 @@ class _MMPoly(_MMValue):
         "Derivative Factorization Factorisation IsZero IsOne").split())
 
     def __init__(self, R, p):
-        self.R, self.p = R, p
+        # A generator needs only its index. Never retain a rank-sized
+        # exponent tuple per generator in a sequence such as [R.i : i in I].
+        self.R, self._value = R, p
+
+    @property
+    def p(self):
+        if isinstance(self._value, int):
+            _admit(self.R.n, 1)
+            return self.R.P.gen(self._value)
+        return self._value
+
+    def exponent_bytes(self):
+        return 0 if isinstance(self._value, int) else 32 * self.R.n * len(self._value)
 
     def _magma_parent(self):
         return self.R
@@ -135,8 +160,12 @@ class _MMPoly(_MMValue):
     def __lt__(self, other):
         # The ring's lex order compares monomials independently of their
         # display names. No coefficient ordering is assumed.
-        if isinstance(other, _MMPoly) and self.R is other.R and self.p.is_monomial() and other.p.is_monomial():
-            return self.p < other.p
+        if isinstance(other, _MMPoly) and self.R is other.R:
+            f, g = self.p, other.p
+            if f and g:
+                a, b = f._leading()[0], g._leading()[0]
+                if a != b or f == g:
+                    return a < b
         _refuse("lt", "ordering multivariate values")
 
     def __gt__(self, other):
@@ -247,7 +276,8 @@ class _MMIdeal(_MMValue):
         if len(gens) == 1 and isinstance(gens[0], MSeq):
             gens = gens[0]
         self.R = R
-        R.admit_items(gens)
+        # The ideal retains the expanded generators, unlike a sequence.
+        _admit(R.n, len(gens))
         self.gens = [R._magma_coerce(g).p for g in gens]
 
     def __repr__(self):

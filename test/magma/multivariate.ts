@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { test, assert, CLI, WALL } from "./_shared";
 
-function session(input: string) {
-  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+function session(input: string, options: string[] = []) {
+  const r = spawnSync(process.execPath, [...options, CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
@@ -207,7 +207,7 @@ Q<a,b> := PolynomialRing(Rationals(),2);
 T := [Integers()|x];
 I := ideal<Q|a,b>; J := ideal<Q|a+b,b>;
 [I] eq [J]; I in [J];
-Sort([a+b,b]);
+Sort([a+b,a]);
 P!1 in Rationals();
 T := [P|] cat [1..10^15];
 `).replace(/\s+/g, " ");
@@ -217,4 +217,92 @@ T := [P|] cat [1..10^15];
   assert.match(out, /membership of a constant polynomial in this ring is not supported yet/);
   assert.match(out, /A multivariate polynomial computation needs/);
   assert.doesNotMatch(out, /TypeError|_MM/);
+});
+
+test("Magma 2.18-5 nested polynomial rows and the universe fixed by the first write", () => {
+  const out = session(`Q<a,b>:=PolynomialRing(GF(5),2);
+T:=[[a],[6]]; T[2][1]+1; T[2]:=[6]; T[2][1]+1;
+T:=[]; T[1]:=a; Append(~T,6); T;
+T:=[]; T[1]:=a; T cat [6];
+`);
+  assert.equal(out, `2
+2
+[
+    a,
+    1
+]
+[
+    a,
+    1
+]
+`);
+});
+
+test("Magma 2.18-5 multivariate ring display, sequence operations and distinct lex leaders", () => {
+  const out = session(`P<x,y>:=PolynomialRing(Rationals(),2);
+Append([x],y); Insert([x],1,y); Include([x],y);
+P; Sprint(P);
+Sort([x,2*y]); Min([x+y,y]); Max([x,y+1]);
+`);
+  assert.equal(out, `[
+    x,
+    y
+]
+[
+    y,
+    x
+]
+[
+    x,
+    y
+]
+Polynomial ring of rank 2 over Rational Field
+Order: Lexicographical
+Variables: x, y
+Polynomial ring of rank 2 over Rational Field
+Order: Lexicographical
+Variables: x, y
+[
+    2*y,
+    x
+]
+y
+2
+x
+1
+`);
+});
+
+test("Magma 2.18-5 polynomial constants, directional membership and factor pairs", () => {
+  const out = session(`P<x,y>:=PolynomialRing(Rationals(),2); Q<a,b>:=PolynomialRing(GF(5),2);
+[Rationals()|t:t in [P!1,P!2]];
+Q!1 in [6]; 6 in [Q!1];
+F:=Factorization(x^2-y^2); F cat [<x+y,1>];
+`);
+  assert.equal(out, `[ 1, 2 ]
+false
+true
+[
+    <x - y, 1>,
+    <x + y, 1>,
+    <x + y, 1>
+]
+`);
+});
+
+test("multivariate generator sequences fit a 128 MiB heap", () => {
+  const out = session(`R:=PolynomialRing(Rationals(),6000); S:=[R.i : i in [1..6000]]; #S; "after";
+S[6000] eq R.6000; S[1] eq R.6000;
+`, ["--max-old-space-size=128"]);
+  assert.equal(out, "6000\nafter\ntrue\nfalse\n");
+});
+
+test("multivariate doubling refuses before copying and leaves the session alive", () => {
+  // Magma 2.18-5 prints 8388608 and after. Here the last successful power of two survives.
+  const out = session(`Q<a,b>:=PolynomialRing(GF(5),2);
+S:=[a]; for i in [1..23] do S cat:= S; end for; #S; "after";
+`, ["--max-old-space-size=128"]);
+  assert.match(out, /A multivariate polynomial computation needs/);
+  const n = Number(out.match(/\n(\d+)\nafter\n$/)?.[1]);
+  assert.ok(n > 1 && n < 8388608 && Number.isInteger(Math.log2(n)), out);
 });

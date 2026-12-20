@@ -872,9 +872,13 @@ class _MPairUniverse:
                 if x is _UNDEF:
                     continue
                 if not (isinstance(x, MTuple) and len(x) == 2 and
-                        (_num(x[0]) or _is_ff(x[0]) or isinstance(x[0], (_MFFPoly, _sp.Polynomial)))):
+                        (_num(x[0]) or _is_ff(x[0]) or isinstance(x[0], (_MFFPoly, _MMPoly, _sp.Polynomial)))):
                     raise MagmaError("Incompatible sequences", "'cat'", True, pos)
                 target = target.common(_MPairUniverse(Parent(x[0])), pos)
+        if isinstance(target.ring, _MMRing):
+            target.ring.admit_length(len(a) + len(b))
+            if u != target:
+                target.ring.admit_items(x[0] for x in other if x is not _UNDEF)
         budget = [_ffsub.WORK]
 
         def pair(x):
@@ -1167,7 +1171,7 @@ def _in_ctx(x, k=None):
     Magma's words for the collection when it isn't in U (a malformed cycle keeps its own). Check polynomials
     going into a rational sequence here too, while the opening bracket's position is available."""
     U, pos, kind = _UNIVS[-1]
-    if kind == "seq" and U is _QQ and isinstance(x, _MMPoly) and x.R.base is _QQ:
+    if kind in ("seq", "seq-comp") and U is _QQ and isinstance(x, _MMPoly) and x.R.base is _QQ:
         if not x.p.is_constant():
             raise MagmaError(*_UNIVERSE_ERRORS[kind], pos)
         return _qelt(x.p.constant_coefficient())
@@ -1536,7 +1540,7 @@ class _NoUniverse(Exception):
 
 def _usig(x, depth=1):
     """What the universe of the value x is, as far as a sequence of sequences needs it (#17046): ("n", _ZZ) or
-    ("n", _QQ) for a number, ("bool",), ("str",), ("cat",), ("o",) for any other element or value, ("seq", e)
+    ("n", _QQ) for a number, ("n", R) for a multivariate polynomial, ("bool",), ("str",), ("cat",), ("o",) for any other element or value, ("seq", e)
     for a sequence whose elements' is e (None while it has none: empty, no universe yet); _DEEP past
     the nesting bound (then nothing is decided).  A sequence's elements share one universe already, so a
     sequence of scalars is read from its fixed universe and first element, never scanned; a sequence of
@@ -1561,7 +1565,7 @@ def _usig(x, depth=1):
         return _DEEP
     u = getattr(x, "universe", None)
     if u is not None:
-        return ("seq", ("n", u) if u is _ZZ or u is _QQ else ("o",))
+        return ("seq", ("n", u) if u is _ZZ or u is _QQ or isinstance(u, _MMRing) else ("o",))
     kept = getattr(x, "_usig", None)
     if kept is not None:
         return kept
@@ -1622,22 +1626,35 @@ def _usig_meet(a, b):
         e = _usig_meet(a[1], b[1])
         return a if e is a[1] else b if e is b[1] else ("seq", e)
     if a[0] == "n":
+        for p, q in ((a, b), (b, a)):
+            if isinstance(p[1], _MMRing):
+                if q[1] is p[1] or q[1] is _ZZ or q[1] is p[1].base:
+                    return p
+                raise _NoUniverse()
         return a if a[1] is _QQ else b
     return a
 
 
-def _usig_rational(g):
-    """Whether g has rationals at its numbers (sequences of sequences of rationals, all the way down)."""
+def _usig_needs_lift(g):
+    """Whether the rows need lifting into a common rational or polynomial ring."""
     while g is not None and g[0] == "seq":
         g = g[1]
-    return g is not None and g[0] == "n" and g[1] is _QQ
+    return g is not None and g[0] == "n" and (g[1] is _QQ or isinstance(g[1], _MMRing))
 
 
 def _usig_into(x, g, made, strict=False):
-    """The sequence x made one whose universe is g, a rational one (#17046): integer sequences, ranges and
-    emptied ones as rational sequences, sequences of them made so the same way; a sequence already over g,
-    or with a declared universe, as it is.  made[0] counts the elements made so far, bounded as one collection is."""
-    if x is _UNDEF or getattr(x, "universe", None) is not None:
+    """Lift rows into their common rational or polynomial universe, including ranges and empty rows.
+    Count the elements made across all rows against one collection allowance."""
+    if x is _UNDEF:
+        return x
+    if g[0] == "seq" and g[1] is not None and g[1][0] == "n" and isinstance(g[1][1], _MMRing):
+        R = g[1][1]
+        if _fixed_universe(x) is R:
+            return x
+        made[0] += x.size() if isinstance(x, MRange) else len(x)
+        R.admit_constants(made[0])
+        return MSeq(_into_universe(x, R, "seq"), R)
+    if getattr(x, "universe", None) is not None:
         return x
     if g == ("seq", ("n", _QQ)):
         if _usig(x) == g:
@@ -1702,7 +1719,7 @@ def _nested_universe(items, kind):
                 return items
     except _NoUniverse:
         raise _UserErrorAt("Could not find a valid universe for the %s" % kind)
-    if not _usig_rational(g):
+    if not _usig_needs_lift(g):
         return items
     made, memo = [0], {}
     return [_usig_into_once(x, g, made, memo) for x in items]
@@ -1915,7 +1932,14 @@ def _collect(gen):
     """A comprehension's elements, refused once there are more than
     _COLLECT_MAX of them, before the collection is built (HARD-FCC-1)."""
     v = []
+    exponents = 0
     for x in gen:
+        if _MMPoly and isinstance(x, _MMPoly):
+            # Expanded results such as R.i + 1 retain dense tuples even
+            # though a generator alone needs only its index.
+            exponents += x.exponent_bytes()
+            if exponents >= _HEAP_CHECK_BYTES:
+                _poly_admit(exponents, "A multivariate polynomial computation")
         if len(v) == _COLLECT_MAX:
             # (the elements let go first: the refusal reads the capacity,
             # D0, in what is left of the heap, never on top of them)
@@ -2532,6 +2556,10 @@ def _settle(s):
     once: while nothing is defined a scan finds only holes.)"""
     if getattr(s, "_inf", None) is None:
         s._inf = _infer_from(s.items if isinstance(s, MSet) else s)
+        if _MMPoly and s._inf is _NOINF and isinstance(s, MSeq) and s.universe is None:
+            first = _first_defined(s)
+            if isinstance(first, _MMPoly):
+                s.universe = first.R
     if s._inf is not None and getattr(s, "_null", False) is True:
         s._null = False  # (its elements fixed a universe: no longer null)
     # (a field's mark stays: an integer put in doesn't make it the
@@ -2680,6 +2708,8 @@ def _like(c, val, refuse, depth=2):
             # (a range becomes a sequence of its elements: bounded first)
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
         u = _fixed_universe(c)
+        if isinstance(u, _MMRing) and isinstance(c, MSeq):
+            return MSeq(_into_universe(val, u, "seq"), u)
         known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse)))
         budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None
         # (else the elements are made like c's first defined element; an
@@ -2950,6 +2980,11 @@ def _assign_path(obj, path, val):
         # grows or changes: a refused write leaves the whole path as it
         # was, CORR-BCFD-1)
         if len(path) == 1:
+            if i > len(obj):
+                if isinstance(obj.universe, _MMRing):
+                    obj.universe.admit_length(i)
+                elif isinstance(val, _MMPoly):
+                    val.R.admit_length(i)
             if val is not _DELETE and isinstance(obj.universe, _MVectorSpace):
                 _vspace_admit(obj.universe, max(len(obj), i), ":=")  # (its length after the write)
             new = val if val is _DELETE else _own(_admit_element(obj, val, pos))
@@ -5276,6 +5311,15 @@ def _in(x, s, pos=None, op="in"):
         if isinstance(x, (_MMPoly, _MMRing, _MMIdeal)):
             raise _bad_types(op, (x, s), pos)
         return x in s
+    if isinstance(x, _MMPoly) and isinstance(s, (MSeq, MRange)) and _coefficient_ring(s) is _ZZ:
+        # Membership goes into the sequence's universe. Never reduce its
+        # integers modulo the characteristic of the query polynomial.
+        p = x.p
+        if not p.is_constant():
+            return False
+        x = p.constant_coefficient()
+        if _is_ff(x):
+            x = int(x)
     if isinstance(s, MSeq) and isinstance(s.universe, _MMRing):
         y = s.universe._magma_coerce(x)
         return any(z is not _UNDEF and y == z for z in s)
@@ -5847,6 +5891,7 @@ def _cat(a, b, pos=None, replacing=False):
                         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
                     if v is not None and v is not u and v is not _ZZ and v is not u.base:
                         raise MagmaError("concatenating these polynomial sequences is not supported yet", "'cat'", True, pos)
+                    u.admit_length(len(s) + (other.size() if isinstance(other, MRange) else len(other)))
                     items = other if v is u else _into_universe(other, u, "seq")
                     left, right = (s, items) if s is a else (items, s)
                     return _carry(MSeq(_itertools.chain(left, right), u), a, b)
@@ -12448,6 +12493,8 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     """x converted into the universe of s, for Include, Exclude, Append and
     Insert (the declared universe, else that of an element); Magma's
     errors if not."""
+    if isinstance(s, MSeq) and isinstance(s.universe, _MMRing) and name in ("Append", "Insert", "Include"):
+        s.universe.admit_length(len(s) + 1)
     w = _universe(s, True)
     if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MMRing, _MResRing, _MPairUniverse)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
@@ -12507,7 +12554,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                     try:
                         if g is not _DEEP and g[1] is not _DEEP:
                             _usig_meet(g[1], _usig(y))
-                            if _usig_rational(g[1]):
+                            if _usig_needs_lift(g[1]):
                                 y = _usig_into(y, g[1], [0], True)
                     except (_NoUniverse, _Refused):
                         ok = False
@@ -16519,6 +16566,9 @@ def _guarded(name, f):
 
     def intrinsic(*args, **kw):
         for a in args:
+            if (isinstance(a, _MMPoly) and name in ("Append", "Insert", "Include")
+                    and isinstance(args[0], MSeq) and a is args[-1]):
+                continue  # the sequence's universe checks the new element
             if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing, _MMRing, _MMPoly, _MMIdeal)) and name not in a._intrinsics:
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
         pre = _ARGS_BEFORE_PARAMS.get(name)
