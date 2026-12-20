@@ -4,7 +4,7 @@
 // (first: what PDF.js calls that an older browser lacks, ./polyfill.ts)
 import "./polyfill";
 import * as lib from "../vendor/pdfjs/pdf.min.mjs";
-import { fitScale as fitFor, shownWidth, STEP, zoomStep } from "./zoom";
+import { drawScale, fitScale as fitFor, shownWidth, STEP, stepFrom, zoomStep } from "./zoom";
 
 const pdfjs: any = lib;
 // (the worker is the vendored one, copied beside this chunk by the build as sagebrush-pdf-worker.js, after the same
@@ -160,7 +160,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
   const zoomBy = (f: number) => {
     if (!page) return;
     // (from the scale drawn: Fit width's, measured again now, can differ once a scrollbar took some of the width)
-    const now = mode === "fit" ? shownScale || fitScale(page.getViewport({ scale: 1 }).width) : zoom;
+    const now = stepFrom(mode, shownScale, () => fitScale(page.getViewport({ scale: 1 }).width), zoom);
     zoom = zoomStep(now, f);
     mode = "zoom";
     redraw();
@@ -185,7 +185,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       if (disposed || g !== generation) return;
       page = p;
       const base = p.getViewport({ scale: 1 });
-      const css = mode === "fit" ? fitScale(base.width) : zoom;
+      const css = drawScale(mode, () => fitScale(base.width), zoom);
       const dpr = Math.max(1, globalThis.devicePixelRatio || 1);
       const viewport = p.getViewport({ scale: capped(base.width, base.height, css * dpr) });
       // (a fresh canvas size clears it; drawn into, then shown at its CSS size)
@@ -201,6 +201,8 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       render = null;
       root.dataset.page = String(current);
       root.dataset.scale = String(css);
+      // (the drawings landed: a test waits for the next one, never for a time)
+      root.dataset.draws = String(Number(root.dataset.draws ?? 0) + 1);
     } catch (err) {
       if (disposed || g !== generation || (err as Error)?.name === "RenderingCancelledException") return;
       throw err;

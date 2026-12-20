@@ -17,3 +17,12 @@ export function zoomStep(now: number, factor: number): number {
 
 /** A page's width on screen at `scale`, as the viewer sizes its canvas: whole pixels, at least one. */
 export const shownWidth = (pageWidth: number, scale: number): number => Math.max(1, Math.round(pageWidth * scale));
+
+/** The scale a drawing uses: in Fit width, Fit width's measured now (the viewer's width can have changed); else the
+ * zoom chosen, as it is (a step already kept it within its bounds, and a small page's fit past MAX_ZOOM stays). */
+export const drawScale = (mode: "fit" | "zoom", fit: () => number, zoom: number): number => (mode === "fit" ? fit() : zoom);
+
+/** The scale a step starts from: in Fit width, the scale shown (Fit width measured again can differ, once a scrollbar
+ * took some of the width, and a step from it could shrink what's shown); measured only if nothing is shown yet; else
+ * the zoom chosen. */
+export const stepFrom = (mode: "fit" | "zoom", shownScale: number, fit: () => number, zoom: number): number => (mode === "fit" ? shownScale || fit() : zoom);

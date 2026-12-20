@@ -4,7 +4,7 @@
 // and flaked when a scrollbar came or went between them (#13505). Here the same assertion holds at every viewer width,
 // scrollbar or not: a small page's Fit width is past MAX_ZOOM, and Zoom in from it never draws the page smaller.
 //   bun web/pdf/test-pdf-zoom.mjs
-import { fitScale, MAX_ZOOM, MIN_ZOOM, shownWidth, STEP, zoomStep } from "./zoom.ts";
+import { drawScale, fitScale, MAX_ZOOM, MIN_ZOOM, shownWidth, STEP, stepFrom, zoomStep } from "./zoom.ts";
 
 let failures = 0, checks = 0;
 const ok = (c, msg, detail) => { checks++; if (!c) { failures++; console.log("FAIL " + msg + (detail !== undefined ? "  " + JSON.stringify(detail) : "")); } };
@@ -13,7 +13,7 @@ const ok = (c, msg, detail) => { checks++; if (!c) { failures++; console.log("FA
 //  15 px scrollbar taking width: a 72 x 72 point page at Fit width, then Zoom in)
 {
   const bad = [];
-  for (let view = 200; view <= 2400; view += 7) {
+  for (let view = 200; view <= 2400; view++) {
     for (const bar of [0, 15]) {
       const fit = fitScale(view - bar, 72), w0 = shownWidth(72, fit), w1 = shownWidth(72, zoomStep(fit, STEP));
       if (!(w0 > 0 && w1 >= w0)) bad.push({ view, bar, w0, w1 });
@@ -43,6 +43,29 @@ const ok = (c, msg, detail) => { checks++; if (!c) { failures++; console.log("FA
   // (14400 x 10 points in a 400 px viewer: 0.27 px high unrounded, drawn as a pixel)
   ok(shownWidth(10, fitScale(400, 14400)) === 1 && shownWidth(14400, fitScale(400, 14400)) >= 1, "a 14400 x 10 point strip at Fit width: at least a pixel high, never zero", shownWidth(10, fitScale(400, 14400)));
   ok(fitScale(0, 72) > 0 && fitScale(8, 72) > 0, "Fit width is never zero or negative, even in a viewer with no room");
+}
+
+// (the bounds and the step, pinned to their values, and a page's widths at them in pixels, computed independently:
+//  612 pt in an 800 px viewer fits at 792 px; one step in, 990; one step out, 634)
+{
+  ok(MIN_ZOOM === 0.25 && MAX_ZOOM === 6 && STEP === 1.25, "the zoom bounds and step: 0.25, 6, 1.25", { MIN_ZOOM, MAX_ZOOM, STEP });
+  const fit = fitScale(800, 612);
+  const px = [shownWidth(612, fit), shownWidth(612, zoomStep(fit, STEP)), shownWidth(612, zoomStep(fit, 1 / STEP))];
+  ok(JSON.stringify(px) === "[792,990,634]", "612 pt in 800 px: Fit width 792 px, Zoom in 990, Zoom out 634", px);
+  ok(zoomStep(5.5, STEP) === 6 && zoomStep(0.3, 1 / STEP) === 0.25, "a step past a bound stops at it: 6 and 0.25", [zoomStep(5.5, STEP), zoomStep(0.3, 1 / STEP)]);
+}
+
+// (the viewer's choices (Codex round 1 on #19500): a step from Fit width starts at the scale shown, never at Fit width
+//  measured again after the width changed; a drawing at a zoom draws that zoom, never clamped again)
+{
+  // (#13505's case: shown at 829 px in an 837 px viewer, then a scrollbar takes 15 px)
+  const shown = fitScale(837, 72), refit = () => fitScale(822, 72);
+  const from = stepFrom("fit", shown, refit, 1);
+  ok(from === shown && shownWidth(72, zoomStep(from, STEP)) === 829, "Zoom in from Fit width after a scrollbar came: from the scale shown, still 829 px (not 814)", shownWidth(72, zoomStep(from, STEP)));
+  ok(stepFrom("fit", 0, () => 2, 1) === 2, "nothing shown yet: from Fit width measured now");
+  ok(stepFrom("zoom", 11.5, () => 9, 7) === 7, "at a zoom: from that zoom");
+  ok(drawScale("zoom", () => 3, shown) === shown && shownWidth(72, drawScale("zoom", () => 3, zoomStep(shown, STEP))) === 829, "a drawing at a zoom past MAX_ZOOM (a small page's fit kept): drawn at it, 829 px, not clamped to 432", shownWidth(72, drawScale("zoom", () => 3, zoomStep(shown, STEP))));
+  ok(drawScale("fit", () => 2.5, 7) === 2.5, "a drawing in Fit width: Fit width measured now");
 }
 
 console.log(failures ? `FAIL: ${failures} of ${checks} checks` : `ok: the PDF viewer's zoom rules, ${checks} checks`);
