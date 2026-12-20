@@ -516,10 +516,13 @@ export class Machine extends CoreMachine {
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
-      //  [authoryear])
+      //  [authoryear], and it doesn't load natbib at all with [nonatbib])
       if (NATBIB_CLASSES.test(cls)) {
-        const co = opt ? this.toks2str(opt) : "", off = cls === "acmart" && lastClassOpt(co, "natbib") === "false";
-        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: "numbers" }); }
+        const co = opt ? this.toks2str(opt) : "";
+        const off = (cls === "acmart" && lastClassOpt(co, "natbib") === "false") || (cls === "elsarticle" && lastClassOpt(co, "nonatbib") !== null);
+        // (elsarticle passes its sort, compress and sort&compress on to natbib, as pdflatex's [see 1–3, p. 5] shows)
+        const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
+        if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
       }
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
