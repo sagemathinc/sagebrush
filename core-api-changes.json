@@ -304,6 +304,13 @@
    "new": "(*args=, **kwds=)",
    "reason": "Sage's primes(start=2, stop=None, step=None, *, proof=None), read as Sage does (primes(n) and primes(n, None) are the primes below n, primes() is empty, the third positional argument is step, a bool there is read as proof), plus the one documented deviation: a keyword start with no stop at all runs on from start. Telling a keyword start from a positional one needs *args/**kwds; every existing call keeps its meaning.",
    "pr": 17481
+  },
+  {
+   "name": "numpy.empty_like",
+   "old": "(a, dtype=, order=, subok=, shape=)",
+   "new": "(prototype, dtype=, order=, subok=, shape=, *, device=)",
+   "reason": "The signature matches NumPy 2.5.1's empty_like(prototype, dtype=None, order='K', subok=True, shape=None, *, device=None), and since a= was never a NumPy keyword for empty_like, no NumPy-valid call changes meaning.",
+   "pr": 20917
   }
  ]
 }
