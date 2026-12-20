@@ -436,23 +436,23 @@ try {
   await P.until(`!!document.querySelector('dialog.delegate-dlg[open]')`);
   await P.ev(`[...document.querySelectorAll('dialog.delegate-dlg[open] button')].find((b) => b.textContent === 'Turn on').click()`);
   await P.until(`document.querySelector('#delegate-switch').textContent === 'Tasks: on'`);
-  await P.draft("Plot the data");
+  // The old UTF-16 cut left a lone surrogate and tasks.list rejected the new task.
+  const prompt = "x".repeat(78) + "😀z";
+  await P.draft(prompt);
   await P.ev(`document.querySelector('#delegate').click()`);
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
   const runs = await P.ev(`(() => { const r = document.querySelector('dialog.sheet[open] #delegate-run'); return { disabled: r.disabled, checked: r.checked, note: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code') }; })()`);
   ok(runs.threadRuns && !runs.disabled && runs.checked && runs.note === "Fixed for this task once it starts.", "an agent that offers delegate.run: May run code can be chosen, and starts ticked as the thread may run code", runs);
-  // At the old cut, the emoji's high surrogate alone made tasks.list reject the new task.
-  const prompt = "a".repeat(78) + "😀z";
+  ok(await P.ev(`document.querySelector('dialog.sheet[open] #delegate-task').textContent`) === prompt, "the dialog shows all 80 code points from the composer");
   await P.ev(`(() => {
-    document.querySelector('#delegate-prompt').value = ${JSON.stringify(prompt)};
-    document.querySelector('#delegate-title').value = '';
     document.querySelector('#delegate-add').value = 'work/notes.txt';
     document.querySelector('dialog.sheet[open] button[type=submit]').click();
   })()`);
   await P.until(`!document.querySelector('dialog.sheet[open]')`);
   const listed = await P.ev(`document.querySelector('#tasks .task.on .t')?.textContent`);
   const opened = await P.ev(`document.querySelector('#task-view')?.offsetParent && document.querySelector('#task-view h2')?.textContent`);
-  ok(listed === prompt && opened === prompt, "blank title at the emoji boundary: task listed and opened with its full first line", { listed, opened });
+  const sent = H.got.findLast((m) => m.method === "tasks.start")?.params;
+  ok(sent?.prompt === prompt && sent.title === prompt && listed === prompt && opened === prompt, "emoji at the boundary: full prompt and title sent, listed and opened", { listed, opened });
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
