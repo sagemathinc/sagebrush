@@ -67,3 +67,36 @@ test("readmatrix consumes the UTF-8 byte order mark before parsing the first fie
     "disp(mat2str(readmatrix('s.csv','Delimiter',';')))",
   ], { "r.csv": "\uFEFF1,2\n", "s.csv": '\uFEFF"3";4\n5;6\n' }), "[1 2]\n[3 4;5 6]\n");
 });
+
+test("fread with a skip reads whole characters in the file's encoding", () => {
+  assert.equal(run([
+    "f = fopen('one.txt','r','n','UTF-8'); [x,n] = fread(f,'*char',1); disp([double(x) n]), fclose(f);",
+    "f = fopen('two.txt'); [x,n] = fread(f,'*char',1); disp(mat2str(double(x))), disp(n), fclose(f);",
+  ], { "one.txt": Buffer.from([0xc3, 0xa9]), "two.txt": Buffer.from([0xc3, 0xa9, 0x20, 0x41]) }),
+  "   233     1\n[233;65]\n     2\n");
+});
+
+test("fgets reads fopen's encoding and a stray byte never takes the next line", () => {
+  assert.equal(run([
+    "f = fopen('latin.txt','r','n','ISO-8859-1'); disp(double(fgets(f,2))), disp(double(fgets(f))), fclose(f);",
+    "f = fopen('latin.txt'); disp(double(fgets(f,2))), disp(double(fgets(f))), fclose(f);",
+    "f = fopen('w.txt','w','n','ISO-8859-1'); fprintf(f,'%s',char(233)); fclose(f);",
+    "f = fopen('w.txt'); disp(fread(f)), fclose(f);",
+    "try, fopen('latin.txt','r','n','Shift_JIS'); catch e, disp(e.message), end",
+  ], { "latin.txt": Buffer.from([0xe9, 0x0a, 0x41, 0x0a]) }),
+  "   233    10\n    65    10\n       65533          10\n    65    10\n   233\n"
+  + "fopen: the encoding 'Shift_JIS' is not supported in Sagebrush yet.\n");
+});
+
+test("fread and fwrite read long as 64 bits in the 'a' and 's' machine formats, fopen's or the call's", () => {
+  assert.equal(run([
+    "f = fopen('be.bin'); [x,n] = fread(f,'long','s'); disp([x n]), fclose(f);",
+    "f = fopen('le.bin'); [x,n] = fread(f,'ulong','a'); disp([x n]), fclose(f);",
+    "f = fopen('be.bin','r','s'); [x,n] = fread(f,'long'); disp([x n]), fclose(f);",
+    "f = fopen('short.bin','r','s'); disp(fread(f,'uint16')), fclose(f);",
+    "f = fopen('o.bin','w','a'); disp(fwrite(f,1,'long')), fclose(f); f = fopen('o.bin'); disp(numel(fread(f))), fclose(f);",
+  ], {
+    "be.bin": Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), "le.bin": Buffer.from([1, 0, 0, 0, 0, 0, 0, 0]),
+    "short.bin": Buffer.from([1, 2, 3]),
+  }), "     1     1\n     1     1\n     1     1\n   258\n     1\n     8\n");
+});

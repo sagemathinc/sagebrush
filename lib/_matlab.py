@@ -14592,32 +14592,44 @@ def fileread_(f, *opts):
 
 
 class _MFile:
-    __slots__ = ("fh", "name", "mode", "big")
+    __slots__ = ("fh", "name", "mode", "big", "l64")
 
 
 class _ByteFile:
     """an open file as MATLAB has it: bytes (fread, fwrite), with the text functions' reads and writes (fgetl, fgets,
-    fprintf) in UTF-8 over them; MATLAB opens every file in binary, its 't' changing only line endings on Windows"""
-    __slots__ = ("raw", "eof")
+    fprintf) in the encoding fopen was given (UTF-8 by default) over them; MATLAB opens every file in binary, its 't'
+    changing only line endings on Windows"""
+    __slots__ = ("raw", "eof", "enc")
 
-    def __init__(self, raw):
+    def __init__(self, raw, enc="utf-8"):
         self.raw = raw
         self.eof = False
+        self.enc = enc
 
     def write(self, s):
-        return self.raw.write(s.encode("utf-8"))
+        return self.raw.write(s.encode(self.enc, "replace"))
 
     def readchar(self):
-        # (fgets and fread count UTF-8 characters, leaving the next byte for either kind of read)
+        # (fgets and fread count characters, leaving the next byte for either kind of read: in UTF-8 a lead byte takes
+        # only the continuation bytes after it, so a stray byte never swallows the next line; other encodings here are
+        # one byte per character)
         b = self.raw.read(1)
         if not b:
             self.eof = True
             return ""
+        if self.enc != "utf-8":
+            return b.decode(self.enc, "replace")
         lead = b[0]
         more = 0 if lead < 0x80 else 1 if lead >> 5 == 6 else 2 if lead >> 4 == 14 else 3 if lead >> 3 == 30 else 0
-        b += self.raw.read(more)
-        if len(b) < more + 1:
-            self.eof = True
+        for _ in range(more):
+            c = self.raw.read(1)
+            if not c:
+                self.eof = True
+                break
+            if c[0] >> 6 != 2:
+                self.raw.seek(-1, 1)
+                break
+            b += c
         return b.decode("utf-8", "replace")
 
     def readline(self, n=None):
@@ -14625,7 +14637,7 @@ class _ByteFile:
             line = self.raw.readline()
             if not line.endswith(b"\n"):
                 self.eof = True
-            return line.decode("utf-8", "replace")
+            return line.decode(self.enc, "replace")
         chars = []
         while len(chars) < n:
             c = self.readchar()
@@ -14648,6 +14660,20 @@ class _ByteFile:
 _next_fid = [3]
 
 
+def _file_encoding(e):
+    """fopen's encoding argument as a Python codec: UTF-8, US-ASCII and ISO-8859-1 (latin-1); any other encoding is
+    refused rather than read as something else"""
+    import codecs
+    name = _text(e) if _istext(e) else ""
+    try:
+        c = codecs.lookup(name).name
+    except LookupError:
+        c = ""
+    if c in ("utf-8", "ascii", "latin-1", "iso8859-1"):
+        return c
+    raise _err("fopen: the encoding '%s' is not supported in Sagebrush yet." % name)
+
+
 @_bi("fopen")
 def fopen_(nargout, f, mode=None, *rest):
     # (fopen(fid): a file's name; a file name, which as a char array is numlike too, opens it)
@@ -14668,8 +14694,9 @@ def fopen_(nargout, f, mode=None, *rest):
     fmt = _text(rest[0]).lower() if rest and _istext(rest[0]) else "n"
     if fmt not in ("n", "native", "l", "ieee-le", "b", "ieee-be", "a", "s", "ieee-le.l64", "ieee-be.l64"):
         raise _err("Invalid machine format.", "MATLAB:fopen:InvalidMachineFormat")
+    enc = _file_encoding(rest[1]) if len(rest) >= 2 else "utf-8"
     try:
-        fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]))
+        fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]), enc)
     except OSError as e:
         # (the system's message, without Python's "[Errno 2]" and file name)
         if nargout >= 2:
@@ -14681,7 +14708,8 @@ def fopen_(nargout, f, mode=None, *rest):
     mf.fh = fh
     mf.name = t
     mf.mode = m
-    mf.big = fmt in ("b", "ieee-be", "ieee-be.l64")
+    mf.big = fmt in ("b", "ieee-be", "s", "ieee-be.l64")
+    mf.l64 = fmt in ("a", "s", "ieee-le.l64", "ieee-be.l64")
     _files[fid] = mf
     return float(fid) if nargout <= 1 else [float(fid), Char("")]
 

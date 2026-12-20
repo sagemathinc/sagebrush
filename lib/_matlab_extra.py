@@ -33,7 +33,18 @@ _PRECISIONS = {
 }
 
 
-def _precision(p, default="uint8"):
+def _machine(h, machinefmt, err):
+    """a read's or write's byte order and whether long is 64 bits: the file's own (fopen's machine format) unless the
+    call gives one; 'a' and 's' are the 64-bit-long little- and big-endian formats (MATLAB's fopen page)"""
+    if machinefmt is None:
+        return h.big, h.l64
+    fmt = _text(machinefmt).lower()
+    if fmt not in ("n", "native", "l", "ieee-le", "a", "ieee-le.l64", "b", "ieee-be", "s", "ieee-be.l64"):
+        raise _err("Invalid machine format.", err)
+    return fmt in ("b", "ieee-be", "s", "ieee-be.l64"), fmt in ("a", "s", "ieee-le.l64", "ieee-be.l64")
+
+
+def _precision(p, default="uint8", l64=False):
     """a precision's (struct code, bytes, input class, output class): 'int16' reads int16 into double, '*int16' keeps
     int16, 'int16=>single' converts to single (MATLAB's fread page)"""
     t = (_text(p) if p is not None and not (_isnumlike(p) and _numel(p) == 0) else default).strip().lower()
@@ -45,6 +56,8 @@ def _precision(p, default="uint8"):
     if t not in _PRECISIONS or (out is not None and out not in _PRECISIONS):
         raise _err("Invalid precision.", "MATLAB:fread:InvalidPrecision")
     code, size, cls = _PRECISIONS[t]
+    if l64 and t in ("long", "ulong"):
+        code, size, cls = ("q", 8, "int64") if t == "long" else ("Q", 8, "uint64")
     if out is not None:
         ocls = _PRECISIONS[out][2]
     elif keep:
@@ -69,13 +82,8 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
         size, precision, skip, machinefmt = None, size, precision, skip
     if _istext(skip) and machinefmt is None:
         skip, machinefmt = None, skip
-    code, nbytes, cls, ocls = _precision(precision)
-    big = h.big
-    if machinefmt is not None:
-        fmt = _text(machinefmt).lower()
-        big = fmt in ("b", "ieee-be", "s", "ieee-be.l64")
-        if not big and fmt not in ("n", "native", "l", "ieee-le", "a", "ieee-le.l64"):
-            raise _err("Invalid machine format.", "MATLAB:fread:InvalidMachineFormat")
+    big, l64 = _machine(h, machinefmt, "MATLAB:fread:InvalidMachineFormat")
+    code, nbytes, cls, ocls = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
     if gap < 0:
         raise _err("fread: the number of bytes to skip must be nonnegative.")
@@ -97,13 +105,15 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
     # NaN's quiet bit, Codex train review on #12160)
     keep32 = code == "f" and ocls == "single"
     bits32 = []
-    if cls == "char" and not gap:
-        # (characters in UTF-8: as many as asked for, each of its bytes)
+    if cls == "char":
+        # (characters in the file's encoding: as many as asked for, a skip after each whole character)
         while want is None or len(vals) < want:
             c = h.fh.readchar()
             if not c:
                 break
             vals.extend(ord(ch) for ch in c)
+            if gap:
+                raw.seek(gap, 1)
         want = len(vals) if want is None else want
     while want is None or len(vals) < want:
         b = raw.read(nbytes)
@@ -148,8 +158,8 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
-    code, nbytes, cls, _o = _precision(precision)
-    big = h.big if machinefmt is None else _text(machinefmt).lower() in ("b", "ieee-be", "ieee-be.l64")
+    big, l64 = _machine(h, machinefmt, "MATLAB:fwrite:InvalidMachineFormat")
+    code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
     if type(A) is Char or type(A) is Str:
         vals = [float(b) for b in _text(A).encode("utf-8")] if type(A) is Str else [float(ord(c)) for c in "".join(_text(A))]
