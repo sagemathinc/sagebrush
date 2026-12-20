@@ -1,0 +1,450 @@
+('fft', None) array([ 8.         -1.j        , -4.52545781 -0.54711351j,
+       -3.49318053 -0.02249685j,  3.11121452+11.11266679j,
+        1.90742382 +0.45694357j])
+('ifft', None) array([ 1.6       -0.2j       ,  0.38148476+0.09138871j,
+        0.6222429 +2.22253336j, -0.69863611-0.00449937j,
+       -0.90509156-0.1094227j ])
+('rfft', None) array([ 6.        +0.j        ,  0.30901699+0.67354196j,
+       -0.80901699-7.46969485j])
+('irfft', None) array([ 1.4       ,  1.85739672,  0.55005862, -2.0916994 , -0.71575593])
+('hfft', None) array([  7.        ,  -3.57877966, -10.45849702,   2.75029308,
+         9.28698359])
+('ihfft', None) array([ 1.2      +0.j        ,  0.0618034-0.13470839j,
+       -0.1618034+1.49393897j])
+('dct', 1, None) array([  7.,   2.,   4., -13.])
+('dct', 2, None) array([ 12.        ,  -1.71644287,   5.65685425, -11.53489592])
+('dct', 3, None) array([  6.77631753,  -1.26650854,   8.92336279, -10.43317178])
+('dct', 4, None) array([  6.28882988,  -0.02902345,   1.09782439, -14.11540145])
+('idct', 1, None) array([ 1.16666667,  0.33333333,  0.66666667, -2.16666667])
+('idct', 2, None) array([ 0.84703969, -0.15831357,  1.11542035, -1.30414647])
+('idct', 3, None) array([ 1.5       , -0.21455536,  0.70710678, -1.44186199])
+('idct', 4, None) array([ 0.78610373, -0.00362793,  0.13722805, -1.76442518])
+('dst', 1, None) array([  7.77996556,   0.17151343,   8.33499466, -13.03727668])
+('dst', 2, None) array([  5.67459339,   2.82842712,   8.47342846, -16.        ])
+('dst', 3, None) array([  5.31248942,   3.62113348,   3.13585211, -11.17279195])
+('dst', 4, None) array([ 8.24400584, -0.43626604, 11.20118414, -6.81025062])
+('idst', 1, None) array([ 0.77799656,  0.01715134,  0.83349947, -1.30372767])
+('idst', 2, None) array([ 0.66406118,  0.45264169,  0.39198151, -1.39659899])
+('idst', 3, None) array([ 0.70932417,  0.35355339,  1.05917856, -2.        ])
+('idst', 4, None) array([ 1.03050073, -0.05453325,  1.40014802, -0.85128133])
+('fft', 'backward') array([ 8.         -1.j        , -4.52545781 -0.54711351j,
+       -3.49318053 -0.02249685j,  3.11121452+11.11266679j,
+        1.90742382 +0.45694357j])
+('ifft', 'backward') array([ 1.6       -0.2j       ,  0.38148476+0.09138871j,
+        0.6222429 +2.22253336j, -0.69863611-0.00449937j,
+       -0.90509156-0.1094227j ])
+('rfft', 'backward') array([ 6.        +0.j        ,  0.30901699+0.67354196j,
+       -0.80901699-7.46969485j])
+('irfft', 'backward') array([ 1.4       ,  1.85739672,  0.55005862, -2.0916994 , -0.71575593])
+('hfft', 'backward') array([  7.        ,  -3.57877966, -10.45849702,   2.75029308,
+         9.28698359])
+('ihfft', 'backward') array([ 1.2      +0.j        ,  0.0618034-0.13470839j,
+       -0.1618034+1.49393897j])
+('dct', 1, 'backward') array([  7.,   2.,   4., -13.])
+('dct', 2, 'backward') array([ 12.        ,  -1.71644287,   5.65685425, -11.53489592])
+('dct', 3, 'backward') array([  6.77631753,  -1.26650854,   8.92336279, -10.43317178])
+('dct', 4, 'backward') array([  6.28882988,  -0.02902345,   1.09782439, -14.11540145])
+('idct', 1, 'backward') array([ 1.16666667,  0.33333333,  0.66666667, -2.16666667])
+('idct', 2, 'backward') array([ 0.84703969, -0.15831357,  1.11542035, -1.30414647])
+('idct', 3, 'backward') array([ 1.5       , -0.21455536,  0.70710678, -1.44186199])
+('idct', 4, 'backward') array([ 0.78610373, -0.00362793,  0.13722805, -1.76442518])
+('dst', 1, 'backward') array([  7.77996556,   0.17151343,   8.33499466, -13.03727668])
+('dst', 2, 'backward') array([  5.67459339,   2.82842712,   8.47342846, -16.        ])
+('dst', 3, 'backward') array([  5.31248942,   3.62113348,   3.13585211, -11.17279195])
+('dst', 4, 'backward') array([ 8.24400584, -0.43626604, 11.20118414, -6.81025062])
+('idst', 1, 'backward') array([ 0.77799656,  0.01715134,  0.83349947, -1.30372767])
+('idst', 2, 'backward') array([ 0.66406118,  0.45264169,  0.39198151, -1.39659899])
+('idst', 3, 'backward') array([ 0.70932417,  0.35355339,  1.05917856, -2.        ])
+('idst', 4, 'backward') array([ 1.03050073, -0.05453325,  1.40014802, -0.85128133])
+('fft', 'forward') array([ 1.6       -0.2j       , -0.90509156-0.1094227j ,
+       -0.69863611-0.00449937j,  0.6222429 +2.22253336j,
+        0.38148476+0.09138871j])
+('ifft', 'forward') array([ 8.         -1.j        ,  1.90742382 +0.45694357j,
+        3.11121452+11.11266679j, -3.49318053 -0.02249685j,
+       -4.52545781 -0.54711351j])
+('rfft', 'forward') array([ 1.2      +0.j        ,  0.0618034+0.13470839j,
+       -0.1618034-1.49393897j])
+('irfft', 'forward') array([  7.        ,   9.28698359,   2.75029308, -10.45849702,
+        -3.57877966])
+('hfft', 'forward') array([ 1.4       , -0.71575593, -2.0916994 ,  0.55005862,  1.85739672])
+('ihfft', 'forward') array([ 6.        +0.j        ,  0.30901699-0.67354196j,
+       -0.80901699+7.46969485j])
+('dct', 1, 'forward') array([ 1.16666667,  0.33333333,  0.66666667, -2.16666667])
+('dct', 2, 'forward') array([ 1.5       , -0.21455536,  0.70710678, -1.44186199])
+('dct', 3, 'forward') array([ 0.84703969, -0.15831357,  1.11542035, -1.30414647])
+('dct', 4, 'forward') array([ 0.78610373, -0.00362793,  0.13722805, -1.76442518])
+('idct', 1, 'forward') array([  7.,   2.,   4., -13.])
+('idct', 2, 'forward') array([  6.77631753,  -1.26650854,   8.92336279, -10.43317178])
+('idct', 3, 'forward') array([ 12.        ,  -1.71644287,   5.65685425, -11.53489592])
+('idct', 4, 'forward') array([  6.28882988,  -0.02902345,   1.09782439, -14.11540145])
+('dst', 1, 'forward') array([ 0.77799656,  0.01715134,  0.83349947, -1.30372767])
+('dst', 2, 'forward') array([ 0.70932417,  0.35355339,  1.05917856, -2.        ])
+('dst', 3, 'forward') array([ 0.66406118,  0.45264169,  0.39198151, -1.39659899])
+('dst', 4, 'forward') array([ 1.03050073, -0.05453325,  1.40014802, -0.85128133])
+('idst', 1, 'forward') array([  7.77996556,   0.17151343,   8.33499466, -13.03727668])
+('idst', 2, 'forward') array([  5.31248942,   3.62113348,   3.13585211, -11.17279195])
+('idst', 3, 'forward') array([  5.67459339,   2.82842712,   8.47342846, -16.        ])
+('idst', 4, 'forward') array([ 8.24400584, -0.43626604, 11.20118414, -6.81025062])
+('fft', 'ortho') array([ 3.57770876-0.4472136j , -2.02384626-0.2446766j ,
+       -1.56219783-0.0100609j ,  1.39137743+4.96973567j,
+        0.85302586+0.20435138j])
+('ifft', 'ortho') array([ 3.57770876-0.4472136j ,  0.85302586+0.20435138j,
+        1.39137743+4.96973567j, -1.56219783-0.0100609j ,
+       -2.02384626-0.2446766j ])
+('rfft', 'ortho') array([ 2.68328157+0.j        ,  0.1381966 +0.30121712j,
+       -0.3618034 -3.34054909j])
+('irfft', 'ortho') array([ 3.13049517,  4.15326532,  1.22996846, -4.67718205, -1.60047892])
+('hfft', 'ortho') array([ 3.13049517, -1.60047892, -4.67718205,  1.22996846,  4.15326532])
+('ihfft', 'ortho') array([ 2.68328157+0.j        ,  0.1381966 -0.30121712j,
+       -0.3618034 +3.34054909j])
+('dct', 1, 'ortho') array([ 2.61859172,  0.30919064,  2.47850306, -4.11149622])
+('dct', 2, 'ortho') array([ 3.        , -0.6068542 ,  2.        , -4.07820156])
+('dct', 3, 'ortho') array([ 2.54223665, -0.30133178,  3.30133178, -3.54223665])
+('dct', 4, 'ortho') array([ 2.22343713, -0.01026134,  0.38813954, -4.99054804])
+('idct', 1, 'ortho') array([ 2.61859172,  0.30919064,  2.47850306, -4.11149622])
+('idct', 2, 'ortho') array([ 2.54223665, -0.30133178,  3.30133178, -3.54223665])
+('idct', 3, 'ortho') array([ 3.        , -0.6068542 ,  2.        , -4.07820156])
+('idct', 4, 'ortho') array([ 2.22343713, -0.01026134,  0.38813954, -4.99054804])
+('dst', 1, 'ortho') array([ 2.46024113,  0.05423731,  2.63575674, -4.12274888])
+('dst', 2, 'ortho') array([ 2.00627173,  1.        ,  2.99580936, -4.        ])
+('dst', 3, 'ortho') array([ 2.46403509,  0.69447758,  1.69447758, -4.53596491])
+('dst', 4, 'ortho') array([ 2.91469622, -0.15424334,  3.96021663, -2.4077872 ])
+('idst', 1, 'ortho') array([ 2.46024113,  0.05423731,  2.63575674, -4.12274888])
+('idst', 2, 'ortho') array([ 2.46403509,  0.69447758,  1.69447758, -4.53596491])
+('idst', 3, 'ortho') array([ 2.00627173,  1.        ,  2.99580936, -4.        ])
+('idst', 4, 'ortho') array([ 2.91469622, -0.15424334,  3.96021663, -2.4077872 ])
+fft2 array([[ 3.75      -0.j        , -0.375     +0.21650635j,
+        -0.375     -0.21650635j],
+       [-2.        -1.25j      ,  0.07216878+0.125j     ,
+        -0.07216878+0.125j     ],
+       [ 1.25      -0.j        , -0.125     +0.07216878j,
+        -0.125     -0.07216878j],
+       [-2.        +1.25j      , -0.07216878-0.125j     ,
+         0.07216878-0.125j     ]])
+ifft2 array([[ 45.        -0.j        ,  -4.5       -2.59807621j,
+         -4.5       +2.59807621j],
+       [-24.       +15.j        ,   0.8660254 -1.5j       ,
+         -0.8660254 -1.5j       ],
+       [ 15.        -0.j        ,  -1.5       -0.8660254j ,
+         -1.5       +0.8660254j ],
+       [-24.       -15.j        ,  -0.8660254 +1.5j       ,
+          0.8660254 +1.5j       ]])
+rfft2 array([[ 3.75      +0.j        , -0.375     +0.21650635j,
+        -0.375     -0.21650635j],
+       [-2.        -1.25j      ,  0.07216878+0.125j     ,
+        -0.07216878+0.125j     ],
+       [ 1.25      +0.j        , -0.125     +0.07216878j,
+        -0.125     -0.07216878j]])
+irfft2 array([[ 60.        ,  -6.        ,  -6.        ],
+       [-24.        ,   1.73205081,  -1.73205081],
+       [  0.        ,   0.        ,   0.        ],
+       [-24.        ,  -1.73205081,   1.73205081]])
+fftn array([[ 3.75      -0.j        , -0.375     +0.21650635j,
+        -0.375     -0.21650635j],
+       [-2.        -1.25j      ,  0.07216878+0.125j     ,
+        -0.07216878+0.125j     ],
+       [ 1.25      -0.j        , -0.125     +0.07216878j,
+        -0.125     -0.07216878j],
+       [-2.        +1.25j      , -0.07216878-0.125j     ,
+         0.07216878-0.125j     ]])
+ifftn array([[ 45.        -0.j        ,  -4.5       -2.59807621j,
+         -4.5       +2.59807621j],
+       [-24.       +15.j        ,   0.8660254 -1.5j       ,
+         -0.8660254 -1.5j       ],
+       [ 15.        -0.j        ,  -1.5       -0.8660254j ,
+         -1.5       +0.8660254j ],
+       [-24.       -15.j        ,  -0.8660254 +1.5j       ,
+          0.8660254 +1.5j       ]])
+rfftn array([[ 3.75      +0.j        , -0.375     +0.21650635j,
+        -0.375     -0.21650635j],
+       [-2.        -1.25j      ,  0.07216878+0.125j     ,
+        -0.07216878+0.125j     ],
+       [ 1.25      +0.j        , -0.125     +0.07216878j,
+        -0.125     -0.07216878j]])
+irfftn array([[ 60.        ,  -6.        ,  -6.        ],
+       [-24.        ,   1.73205081,  -1.73205081],
+       [  0.        ,   0.        ,   0.        ],
+       [-24.        ,  -1.73205081,   1.73205081]])
+dctn array([[19.79898987, -4.46088499,  0.        , -0.31702534],
+       [-8.        ,  0.        ,  0.        ,  0.        ]])
+idctn array([[ 8.002949  , -4.74281333,  1.50017264, -0.76030832],
+       [-5.53787337,  2.05356693, -0.81092624,  0.29523268]])
+dstn array([[ 9.14594075, -2.82842712,  3.7883727 , -2.        ],
+       [-7.39103626,  0.        , -3.06146746,  0.        ]])
+idstn array([[ 7.01591034, -0.27179809,  0.49596886, -0.16607018],
+       [-2.96104449, -1.28646199, -0.4684425 , -0.19327754]])
+dct array([  8.48528137,   0.72654253,   1.29179607,   3.07768354,
+       -14.70820393])
+dct array([ 2.69867061-1.2654783j ,  0.57735027+0.33820396j,
+       -1.54397007+4.39137595j])
+idct array([ 0.85867667, -0.14314591,  0.54142136,  0.67320222, -1.22304755])
+idct array([ 2.30940108-0.57735027j,  0.70710678+0.70710678j,
+       -2.04124145+4.4907312j ])
+dst array([  7.94427191,  -0.72654253,   9.94427191,   3.07768354,
+       -11.3137085 ])
+dst array([ 2.52956863-1.43458027j,  0.81649658+1.05564289j,
+       -1.71307205+4.22227397j])
+idst array([ 0.85171297,  0.13860231,  0.6       , -0.06220911, -1.37531976])
+idst array([ 2.85773803-2.04124145j,  0.70710678+0.70710678j,
+       -1.15470054+4.04145188j])
+('fft', 'float32') array([ 6.-0.j,  3.+1.j, -8.-0.j,  3.-1.j], dtype=complex64)
+('ifft', 'float32') array([ 1.5 -0.j  ,  0.75-0.25j, -2.  -0.j  ,  0.75+0.25j],
+      dtype=complex64)
+('irfft', 'float32') array([ 1.1666667 ,  0.33333334,  0.6666667 , -2.1666667 ,  0.6666667 ,
+        0.33333325], dtype=float32)
+('hfft', 'float32') array([  7.       ,   2.       ,   4.       , -13.       ,   4.       ,
+         1.9999995], dtype=float32)
+('dct', 'float32') array([ 12.       ,  -1.7164426,   5.656854 , -11.534895 ], dtype=float32)
+('idct', 'float32') array([ 0.8470396 , -0.15831354,  1.1154203 , -1.3041464 ], dtype=float32)
+('dst', 'float32') array([  5.674593,   2.828427,   8.473428, -16.      ], dtype=float32)
+('idst', 'float32') array([ 0.6640612 ,  0.45264167,  0.39198154, -1.3965989 ], dtype=float32)
+('fft', 'complex64') array([ 6.+0.j,  3.+1.j, -8.+0.j,  3.-1.j], dtype=complex64)
+('ifft', 'complex64') array([ 1.5 +0.j  ,  0.75-0.25j, -2.  +0.j  ,  0.75+0.25j],
+      dtype=complex64)
+('irfft', 'complex64') array([ 1.1666667 ,  0.33333334,  0.6666667 , -2.1666667 ,  0.6666667 ,
+        0.33333325], dtype=float32)
+('hfft', 'complex64') array([  7.       ,   2.       ,   4.       , -13.       ,   4.       ,
+         1.9999995], dtype=float32)
+('dct', 'complex64') array([ 12.       +0.j,  -1.7164426+0.j,   5.656854 +0.j, -11.534895 +0.j],
+      dtype=complex64)
+('idct', 'complex64') array([ 0.8470396 +0.j, -0.15831354+0.j,  1.1154203 +0.j, -1.3041464 +0.j],
+      dtype=complex64)
+('dst', 'complex64') array([  5.674593+0.j,   2.828427+0.j,   8.473428+0.j, -16.      +0.j],
+      dtype=complex64)
+('idst', 'complex64') array([ 0.6640612 +0.j,  0.45264167+0.j,  0.39198154+0.j, -1.3965989 -0.j],
+      dtype=complex64)
+rfft array([2. +0.j      , 0.5-4.330127j], dtype=complex64)
+ihfft array([0.6666667 +0.j       , 0.16666667+1.4433756j], dtype=complex64)
+axis array([[ 4.-0.j,  6.-0.j,  8.-0.j, 10.-0.j],
+       [-4.-0.j, -4.-0.j, -4.-0.j, -4.-0.j]])
+input array([[ 0,  1,  2,  3],
+       [ 4,  5,  6,  7],
+       [ 8,  9, 10, 11]])
+scalar s array([2. -0.j        , 0.5-4.33012702j, 0.5+4.33012702j])
+scalar axes array([[ 2.40000000e+01,  3.00000000e+01,  3.60000000e+01,
+         4.20000000e+01],
+       [-1.38564065e+01, -1.38564065e+01, -1.38564065e+01,
+        -1.38564065e+01],
+       [-1.77635684e-15, -1.77635684e-15, -1.77635684e-15,
+        -1.77635684e-15]])
+empty axes array([[ 0,  1,  2,  3],
+       [ 4,  5,  6,  7],
+       [ 8,  9, 10, 11]])
+irfft array([1.])
+irfftn array([1.])
+fftfreq array([ 0.,  2.,  4., -4., -2.])
+rfftfreq array([0., 2., 4.])
+shift array([[ 8,  9, 10, 11],
+       [ 0,  1,  2,  3],
+       [ 4,  5,  6,  7]])
+unshift array([[ 6,  7,  4,  5],
+       [10, 11,  8,  9],
+       [ 2,  3,  0,  1]])
+fast 0 False 0 0
+fast 0 True 0 0
+fast 1 False 1 1
+fast 1 True 1 1
+fast 7 False 7 7
+fast 7 True 6 8
+fast 11 False 11 11
+fast 11 True 10 12
+fast 13 False 12 14
+fast 13 True 12 15
+fast 23 False 22 24
+fast 23 True 20 24
+fast 113 False 112 120
+fast 113 True 108 120
+fast 93059 False 92928 93170
+fast 93059 True 92160 93312
+scaled matrix array([[ 0.5+0.000000e+00j,  0.5-0.000000e+00j],
+       [ 0.5+0.000000e+00j, -0.5-6.123234e-17j]])
+mean array([[-4., -4., -4., -4.],
+       [ 0.,  0.,  0.,  0.],
+       [ 4.,  4.,  4.,  4.]])
+piecewise True
+linear True
+round array([0.33+0.67j, 1.  -1.33j, 0.  +0.33j, 1.33+0.j  ])
+fft ValueError Invalid norm value 'bad', should be "backward", "ortho" or "forward"
+fft ValueError invalid number of data points (-1) specified
+ifft ValueError Invalid norm value 'bad', should be "backward", "ortho" or "forward"
+ifft ValueError invalid number of data points (-1) specified
+rfft ValueError Invalid norm value 'bad', should be "backward", "ortho" or "forward"
+rfft ValueError invalid number of data points (-1) specified
+irfft ValueError Invalid norm value 'bad', should be "backward", "ortho" or "forward"
+irfft ValueError invalid number of data points (0) specified
+dct ValueError Invalid norm value 'bad', should be "backward", "ortho" or "forward"
+dct ValueError invalid number of data points (-1) specified
+dst ValueError Invalid norm value 'bad', should be "backward", "ortho" or "forward"
+dst ValueError invalid number of data points (-1) specified
+dct ValueError invalid DCT type
+idct ValueError invalid DCT type
+dst ValueError invalid DST type
+idst ValueError invalid DST type
+empty ValueError invalid number of data points (0) specified
+zero ValueError invalid number of data points (0) specified
+single ValueError Invalid number of data points (0) specified
+zero shape ValueError invalid number of data points ([0, 3]) specified
+axes ValueError axes exceeds dimensionality of input
+duplicate ValueError all axes must be unique
+mismatch ValueError when given, axes and shape arguments have to be of the same length
+shape ValueError shape requires more axes than are present
+shape ValueError shape must be a scalar or iterable of integers
+empty axes ValueError at least 1 axis must be transformed
+real TypeError x must be a real sequence
+real TypeError x must be a real sequence
+plan NotImplementedError Passing a precomputed plan is not yet supported by scipy.fft functions
+workers ValueError workers must not be zero
+negative ValueError Target length must be positive
+fraction TypeError 'float' object cannot be interpreted as an integer
+device ValueError device parameter is not supported for input array type
+empty batch array([], shape=(0, 3), dtype=complex128)
+empty batch array([], shape=(0, 3), dtype=float64)
+empty matrix array([], shape=(0, 0), dtype=complex128)
+bad scale ValueError scale must be None, 'sqrtn', or 'n'; 'unknown' is not valid.
+breakpoint ValueError Breakpoints must be less than length of data along given axis.
+complex ortho array([ 4.       -0.5j       , -1.1480503-0.04642729j,
+        1.       +2.5j       , -2.7716386+3.80760351j])
+odd transform array([  5.73432927,   7.42290873,   0.04836692,   2.82842712,
+        11.79762283,   4.80028636, -12.71962661])
+singleton array([1.])
+singleton array([2.82842712])
+three axes array([[[ 276. -0.j        ,  -12.+12.j        ,  -12. -0.j        ,
+          -12.-12.j        ],
+        [ -48.+27.71281292j,    0. +0.j        ,    0. +0.j        ,
+            0. +0.j        ],
+        [ -48.-27.71281292j,    0. -0.j        ,    0. -0.j        ,
+            0. -0.j        ]],
+
+       [[-144. -0.j        ,    0. +0.j        ,    0. -0.j        ,
+            0. -0.j        ],
+        [   0. +0.j        ,    0. +0.j        ,    0. +0.j        ,
+            0. +0.j        ],
+        [   0. -0.j        ,    0. -0.j        ,    0. -0.j        ,
+            0. -0.j        ]]])
+strides array([[ 6.-0.j,  2.-2.j,  2.-0.j,  2.+2.j],
+       [22.-0.j,  2.-2.j,  2.-0.j,  2.+2.j],
+       [38.-0.j,  2.-2.j,  2.-0.j,  2.+2.j]])
+axes ValueError axes must be a scalar or iterable of integers
+axis IndexError tuple index out of range
+fast bound ValueError Target length is too large to perform an FFT: 4611686018427387904
+axes (3, 2) True
+stems 3 . 4
+colors [0.25, 0.75] twilight [0.25, 0.75]
+hfft2 array([[10., -2.],
+       [-4.,  0.]])
+('hfft2', 'axes') array([[ 27.        ,  -4.5       ,  -4.5       ],
+       [ 10.41640786,  -0.77977278,  -4.07432919],
+       [-16.41640786,   1.9451249 ,  -0.09102294],
+       [-16.41640786,  -0.09102294,   1.9451249 ],
+       [ 10.41640786,  -4.07432919,  -0.77977278]])
+hfftn array([[10., -2.],
+       [-4.,  0.]])
+('hfftn', 'axes') array([[ 27.        ,  -4.5       ,  -4.5       ],
+       [ 10.41640786,  -0.77977278,  -4.07432919],
+       [-16.41640786,   1.9451249 ,  -0.09102294],
+       [-16.41640786,  -0.09102294,   1.9451249 ],
+       [ 10.41640786,  -4.07432919,  -0.77977278]])
+ihfft2 array([[ 2.5+0.j, -0.5+0.j],
+       [-1. +0.j,  0. +0.j]])
+('ihfft2', 'axes') array([[ 1.        +0.j        , -0.2       -0.11547005j,
+        -0.2       +0.11547005j],
+       [ 0.4472136 +0.76084521j, -0.07599243-0.17068178j,
+        -0.18581097-0.01952952j],
+       [-0.4472136 +0.4702282j ,  0.0148375 -0.06980493j,
+        -0.0530341 -0.04775212j]])
+ihfftn array([[ 2.5+0.j, -0.5+0.j],
+       [-1. +0.j,  0. +0.j]])
+('ihfftn', 'axes') array([[ 1.        +0.j        , -0.2       -0.11547005j,
+        -0.2       +0.11547005j],
+       [ 0.4472136 +0.76084521j, -0.07599243-0.17068178j,
+        -0.18581097-0.01952952j],
+       [-0.4472136 +0.4702282j ,  0.0148375 -0.06980493j,
+        -0.0530341 -0.04775212j]])
+complex hfftn array([[ 4.33012702, -2.02072594, -3.75277675,  2.59807621],
+       [ 1.1160254 , -3.77072594, -0.03867513,  4.84807621],
+       [ 0.6160254 , -0.27072594, -0.53867513,  0.34807621]])
+complex ihfft2 TypeError x must be a real sequence
+('large IV', 'dct', 'float64') array([9.23879533e+307, 3.82683432e+307])
+('large IV', 'dct', 'float32') array([1.847759e+38, 7.653668e+37], dtype=float32)
+('large IV', 'dst', 'float64') array([3.82683432e+307, 9.23879533e+307])
+('large IV', 'dst', 'float32') array([7.653668e+37, 1.847759e+38], dtype=float32)
+('large IV', 'idct', 'float64') array([9.23879533e+307, 3.82683432e+307])
+('large IV', 'idct', 'float32') array([1.847759e+38, 7.653668e+37], dtype=float32)
+('large IV', 'idst', 'float64') array([3.82683432e+307, 9.23879533e+307])
+('large IV', 'idst', 'float32') array([7.653668e+37, 1.847759e+38], dtype=float32)
+large odd IV array([7.88675135e+307, 5.77350269e+307, 2.11324865e+307])
+cropped layout (32, 8) (16, 64)
+sine layout (24, 8)
+nonfinite ValueError array must not contain infs or NaNs
+unchanged [1.0, nan, 3.0]
+infinite ValueError array must not contain infs or NaNs
+large fit array([0., 0., 0.])
+('breaks', -1) ValueError Shape mismatch: a and b should have the same number of rows (1 != 0).
+('breaks', []) TypeError 'numpy.float64' object cannot be interpreted as an integer
+('breaks', [2.0]) TypeError 'numpy.float64' object cannot be interpreted as an integer
+empty fit ValueError cannot reshape array of size 0 into shape (0,newaxis)
+layout (48, 16) [3.0, 5.0, 7.0, -3.0, -3.0, -3.0]
+layout (32, 16) [3.0, 12.0, -1.5, -1.5]
+layout (32, 16) [1.5, -1.5, 2.5, -1.5, 3.5, -1.5]
+singleton layout (48, 16)
+tiny array([1.41421356e-310-0.j, 0.00000000e+000-0.j])
+restored raise
+zero signs hfft [False, False]
+zero signs hfft [False, True]
+zero signs irfft [False, False]
+zero signs irfft [False, True]
+worker limit array([ 3.-0.j, -1.-0.j])
+worker range ValueError workers value out of range; got below, must not be less than minimum
+orthogonalize RuntimeError Unable to cast Python instance of type <class 'str'> to C++ type '?' (#define PYBIND11_DETAILED_ERROR_MESSAGES or compile in debug mode for details)
+unhashable norm TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+fractional n TypeError slice indices must be integers or None or have an __index__ method
+none axis TypeError tuple indices must be integers or slices, not NoneType
+negative sqrt ValueError expected a nonnegative input, got -1.0
+next array TypeError unhashable type: 'numpy.ndarray'
+prev array TypeError unhashable type: 'numpy.ndarray'
+legend order ['L', 'S']
+stem label S _nolegend_
+default base - True
+visible True
+hidden False
+no marker 'None'
+horizontal [[3.0, 0.0], [1.0, 0.0]]
+positional [[0.0, 0.0, 0.0, 1.0]]
+format override [[0.0, 0.0, 1.0, 1.0]]
+extra format TypeError stem() takes 1-3 positional arguments but 4 were given
+masked [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]]
+explicit [[1.0, 0.0, 0.0, 1.0]]
+mapped int64 [[0.0, 0.0, 0.0, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [1.0, 1.0, 1.0, 1.0]]
+remapped [[0.0, 0.0, 0.0, 1.0], [0.25098039215686274, 0.25098039215686274, 0.25098039215686274, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]
+needs mask True ['#000000', '#ffffff']
+in place [0.0, 0.5, 1.0] [[0.0, 0.0, 0.0, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [1.0, 1.0, 1.0, 1.0]]
+nan in place [nan, 0.5, 1.0] [[0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [1.0, 1.0, 1.0, 1.0]]
+set masked True [[0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [0.0, 0.0, 0.0, 0.0]] ['#808080']
+cleared None ['#1f77b4', '#1f77b4', '#1f77b4']
+before draw [0.0, 0.5, 1.0] [[0.0, 0.0, 0.0, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [1.0, 1.0, 1.0, 1.0]]
+svg strokes ['#000000', '#808080', '#ffffff']
+nonfinite edits [[1.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]] ['#ffffff', '#000000']
+constant range [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]] ['#000000', '#000000', '#000000']
+explicit mask True
+masked constant [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]] ['#000000', '#000000']
+nan legend ['nan']
+nan colorbar 0.0 1.0 True (0.0, 1.0) [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]]
+nan bar limits (-1.0, 3.0) [[0.25098039215686274, 0.25098039215686274, 0.25098039215686274, 1.0], [0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]
+nan bar rescaled 0.0 1.0 (0.0, 1.0) [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]]
+nan autoscale_None (-1.0, 3.0) [[0.25098039215686274, 0.25098039215686274, 0.25098039215686274, 1.0], [0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]
+nan autoscale (0.0, 1.0) [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]]
+nan set_clim (0.0, 2.0) [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]
+explicit legend ['explicit']
+explicit colorbar 0.9 1.1 True (0.9, 1.1) [[0.0, 0.0, 0.0, 0.0], [0.4980392156862745, 0.4980392156862745, 0.4980392156862745, 1.0], [0.4980392156862745, 0.4980392156862745, 0.4980392156862745, 1.0]]
+explicit bar limits (-1.0, 3.0) [[0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]
+explicit bar rescaled 0.9 1.1 (0.9, 1.1) [[0.0, 0.0, 0.0, 0.0], [0.4980392156862745, 0.4980392156862745, 0.4980392156862745, 1.0], [0.4980392156862745, 0.4980392156862745, 0.4980392156862745, 1.0]]
+explicit autoscale_None (-1.0, 3.0) [[0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]
+explicit autoscale (1.0, 1.0) [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]]
+explicit set_clim (0.0, 2.0) [[0.0, 0.0, 0.0, 0.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]
+all masked -0.1 0.1 True (-0.1, 0.1) [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+empty with bar (0.0, 1.0) (0.0, 1.0)
+no array TypeError You must first set_array for mappable
+no array None TypeError You must first set_array for mappable
+empty bounds (None, None)
+partial bounds (1.0, 4.0)
+live nan bounds (nan, nan)
