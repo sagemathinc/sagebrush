@@ -390,6 +390,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   let anchor: string | null = null;
   // (U4: the rows being dragged within the list, by path; their drag data's type, which a drop from outside never has)
   let dragging: string[] | null = null;
+  // (the rows a drag or Move to… began with, as they were then: a move acts on what the person saw, never on what a
+  //  refresh meanwhile shows at that path (a project's file replaced elsewhere is a new entry, refused))
+  let draggingSeen: Entry[] = [];
   const MOVE_TYPE = "application/x-sagebrush-paths";
   const selAll = h("input", { type: "checkbox" });
   selAll.setAttribute("aria-label", "Select all shown");
@@ -566,6 +569,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.addEventListener("dragstart", (ev) => {
         if (renamingNow || !ev.dataTransfer) return void ev.preventDefault();
         dragging = selected.has(e.path) ? [...selected] : [e.path];
+        draggingSeen = entries.filter((x) => dragging!.includes(x.path));
         ev.dataTransfer.setData(MOVE_TYPE, JSON.stringify(dragging));
         ev.dataTransfer.effectAllowed = "move";
       });
@@ -604,7 +608,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         if (!(latex && g.__sbTex?.(e, true)) && !g.__sbCode?.(e, true) && !latex) host.openFile?.(e, true);
         return;
       }
-      if (ev.button === 1 && e.kind !== "folder" && e.kind !== "file") host.open(e, "tab");
+      if (ev.button === 1 && e.kind !== "folder" && e.kind !== "file" && !trashView) host.open(e, "tab");
     };
     r.onkeydown = (ev) => {
       if (ev.target !== r) return;
@@ -623,7 +627,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     };
     r.oncontextmenu = (ev) => { ev.preventDefault(); rowMenu(r, e); };
     more.onclick = (ev) => { ev.stopPropagation(); rowMenu(more, e); };
-    if (e.kind === "folder" && !trashView && (can("rename") || can("upload"))) dropTarget(r, e.path);
+    if (e.kind === "folder" && !trashView && (can("rename") || can("upload") || (remote && writable))) dropTarget(r, e.path);
     return r;
   }
 
@@ -849,7 +853,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     try { folders = (await w.list("/", { recursive: true })).filter((x) => x.kind === "folder" && !x.trashed && x.path !== TRASH && !x.path.startsWith(TRASH + "/")).map((x) => x.path); } catch (err) { return fail(err); }
     const to = ["/", ...folders.sort((a, b) => a.localeCompare(b))].filter((f) => movableOf(paths, f).length);
     if (!to.length) return say(`There's no folder to move ${paths.length === 1 ? "it" : "them"} to`);
-    popup(at, to.map((f): Item => [f === "/" ? "Top folder" : f.slice(1), () => void moveInto(f, movableOf(paths, f))]));
+    const seenNow = entries.filter((x) => paths.includes(x.path));
+    popup(at, to.map((f): Item => [f === "/" ? "Top folder" : f.slice(1), () => void moveInto(f, movableOf(paths, f), seenNow)]));
   }
 
   async function download(e: Entry) {
@@ -887,7 +892,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         dropped: (name, open) => {
           const text = `“${name}” was moved to Trash, so it wasn't opened.`;
           void w.stat(moved!.path).then((x) => {
-            if (!x || x.created !== moved!.created || x.fid !== moved!.fid) return say(text);
+            if (!can("restore") || !x || x.created !== moved!.created || x.fid !== moved!.fid) return say(text);
             say(text, async () => {
               try { await w.restore(moved!.path, moved!); } catch (err) { await refresh(); return fail(err); }
               await refresh();
@@ -1012,6 +1017,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // row opens it: sage's n8 walkthrough found the page left on the notebook before, and typing went there; a folder
   // stays as it is.  mode: a notebook's language, as MATLAB notebook's)
   async function make(folder: string, kind: "notebook" | "board" | "folder", mode?: string) {
+    // (on a project's files: made from Trash or while searching, shown where it's made, so it's never made unseen)
+    if (remote && (trashView || query)) { trashView = false; query = ""; search.value = ""; await refresh(); }
     const taken = new Set(entries.map((x) => x.path));
     const [base, ext] = kind === "notebook" ? ["Untitled", ".ipynb"] : kind === "board" ? ["Untitled board", ".board.json"] : ["New folder", ""];
     const p = freePath(folder, base, ext, (x) => taken.has(x));
@@ -1023,7 +1030,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       await refresh();
       const opens = (now: Entry | null) => { if (now && kind !== "folder") host.open(now, "here"); };
       const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`);
-      if (r) startRename(r, e, opens);
+      if (r && can("rename")) startRename(r, e, opens);
       else opens(e);
     } catch (err) { fail(err); }
   }
@@ -1114,7 +1121,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         el.classList.remove("drop");
         const to = at(ev), paths = movable(to);
         dragging = null;
-        if (paths.length) void moveInto(to, paths);
+        if (paths.length) void moveInto(to, paths, draggingSeen);
         return;
       }
       if (!ev.dataTransfer?.files.length) return;
@@ -1130,7 +1137,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       upload([...ev.dataTransfer.files], at(ev));
     });
   }
-  if (can("rename") || can("upload")) dropTarget(tree, (ev) => {
+  if (can("rename") || can("upload") || (remote && writable)) dropTarget(tree, (ev) => {
     const r = (ev.target as Element | null)?.closest?.<HTMLElement>(".frow[data-path]");
     return r ? parentOf(r.dataset.path!) : "/";
   });
@@ -1144,12 +1151,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (U4: rows moved into a folder, one at a time, each the way Rename moves one: a document found by its id wherever it
   // is now, checked holding the lock, the page told so it retitles what it has open. A name already taken there, or a
   // move that fails, is said and the rest still move; Undo moves back what moved)
-  async function moveInto(folder: string, paths: string[]) {
+  async function moveInto(folder: string, paths: string[], seenAt: Entry[] = []) {
     const where = folder === "/" ? "the top folder" : `"${nameOf(folder)}"`;
     const moved: { from: string; to: string; e: Entry }[] = [], problems: string[] = [];
     const expect = (e: Entry) => ({ kind: e.kind, ref: e.ref, fid: e.fid, created: e.created });
     for (const p of paths) {
-      const e = entries.find((x) => x.path === p);
+      const e = seenAt.find((x) => x.path === p) ?? entries.find((x) => x.path === p);
       if (!e) { problems.push(`"${nameOf(p)}" is gone`); continue; }
       try {
         const from = (e.kind === "notebook" || e.kind === "board") && e.ref ? await w.pathOf(e.kind, e.ref) : e.path;

@@ -525,6 +525,67 @@ try {
   check(wr.trashed && wr.trashedInProject && /moved to Trash/.test(wr.toast) && !wr.undo, "Move to Trash: gone from the list, in the project's Trash, said, no Undo it couldn't honour: " + JSON.stringify({ trashed: wr.trashed, inProject: wr.trashedInProject, toast: wr.toast, undo: wr.undo }));
   check(wr.inTrash && wr.trashMenu.length === 0 && !wr.emptyTrash, "Trash: listed, no Restore or Delete for good offered, no Empty Trash: " + JSON.stringify({ inTrash: wr.inTrash, menu: wr.trashMenu, empty: wr.emptyTrash }));
 
+  // Codex round 1 on #19484, the browser's part: New from Trash shows what it makes (#15); a middle-click in Trash opens
+  // nothing (#14); a session with New folder only: no rename editor (#9), and dropped files answered in words (#10)
+  const cr = await ev(`(async () => {
+    localStorage.removeItem("sagebrush-files-open");
+    const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+    const close = () => document.querySelectorAll(".sbfmenu").forEach((m) => m.sbClose?.());
+    const until2 = async (c) => { for (let i = 0; i < 100 && !c(); i++) await tick(50); return c(); };
+    const mount = (files, opened) => { const box = document.createElement("div"); box.style.cssText = "width:400px;height:600px"; document.body.append(box); return { box, b: mountBrowser(box, { ws: files, heading: "This project", open: (e, how) => opened.push(e.path + " " + how) }) }; };
+    const r = {};
+    // (#15, #14: all writes on; a notebook in Trash)
+    {
+      const fake = fakeSession({ files: { "a.txt": "a", "n.ipynb": "{}" } });
+      const f = new ProjectFiles(fake.files, { poll: { visible: 3600e3, hidden: 3600e3 }, write: true });
+      const opened = [];
+      const { box, b } = mount(f, opened);
+      await b.refresh();
+      const q = (p) => box.querySelector('.frow[data-path="' + CSS.escape(p) + '"]');
+      await f.remove("/n.ipynb", (await f.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/n.ipynb"));
+      [...box.querySelectorAll(".ffoot button")].find((x) => x.textContent === "Trash").click();
+      await until2(() => q("/Trash/n.ipynb"));
+      q("/Trash/n.ipynb").dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
+      await tick(50);
+      r.trashOpened = opened.slice();
+      close(); box.querySelector(".fh button[aria-label=New]").click(); await tick();
+      [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Folder").click();
+      r.fromTrashShown = await until2(() => q("/New folder") && box.querySelector(".frow input"));
+      r.backToAll = !q("/Trash/n.ipynb");
+      box.querySelector(".frow input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      close(); b.destroy(); box.remove();
+    }
+    // (#9, #10: a session giving mkdir only)
+    {
+      const fake = fakeSession({ files: { "a.txt": "a", "data/x.csv": "1" } });
+      const only = { list: fake.files.list, read: fake.files.read, mkdir: fake.files.mkdir };
+      const f = new ProjectFiles(only, { poll: { visible: 3600e3, hidden: 3600e3 }, write: true });
+      const { box, b } = mount(f, []);
+      await b.refresh();
+      const q = (p) => box.querySelector('.frow[data-path="' + CSS.escape(p) + '"]');
+      close(); box.querySelector(".fh button[aria-label=New]").click(); await tick();
+      [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Folder").click();
+      r.mkdirOnlyMade = await until2(() => q("/New folder"));
+      await tick(100);
+      r.mkdirOnlyEditor = !!box.querySelector(".frow input");
+      const dt = new DataTransfer(); dt.items.add(new File(["x"], "up.txt"));
+      const tree = box.querySelector(".frow").parentElement;
+      tree.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const drop = new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true });
+      q("/data").dispatchEvent(drop);
+      await tick(50);
+      r.dropAnswered = drop.defaultPrevented;
+      r.dropSaid = box.querySelector(".ftoast span")?.textContent ?? "";
+      close(); b.destroy(); box.remove();
+    }
+    localStorage.removeItem("sagebrush-files-open");
+    return r;
+  })()`);
+  check(cr.trashOpened.length === 0, "#14: a middle-click on a notebook in Trash opens nothing: " + JSON.stringify(cr.trashOpened));
+  check(cr.fromTrashShown && cr.backToAll, "#15: New folder from Trash: back to all files, the new folder shown and named in place: " + JSON.stringify({ shown: cr.fromTrashShown, back: cr.backToAll }));
+  check(cr.mkdirOnlyMade && !cr.mkdirOnlyEditor, "#9: a session with New folder only: made, and no rename editor it couldn't honour: " + JSON.stringify({ made: cr.mkdirOnlyMade, editor: cr.mkdirOnlyEditor }));
+  check(cr.dropAnswered && /can't be uploaded into this project/.test(cr.dropSaid), "#10: files dropped where no upload is offered: taken (not left to the browser) and said: " + JSON.stringify({ answered: cr.dropAnswered, said: cr.dropSaid }));
+
   // this browser's own workspace: a time of 0 is a time (Jan 1 1970), shown, and Recent as before
   const reg = await ev(`(async () => {
     const box = document.createElement("div"); box.style.cssText = "width:400px;height:400px"; document.body.append(box);

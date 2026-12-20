@@ -159,5 +159,95 @@ const names = async (fake, dir = "") => (await fake.files.list(dir)).map((e) => 
   ok(said({ code: "SOMETHING_NEW", message: "odd" }, "“a”").message === "“a”: odd", "an unknown code: its message, never silent");
 }
 
+// ---- Codex round 1 on #19484: what the person acted on, never what's at the path now
+{
+  // (#2, #3: a row's version is the one it was drawn with: a replacement listed since, or a list read that failed, never
+  //  lets a rename or Trash act on the changed file)
+  const { fake, files } = await project();
+  const rowA = (await files.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/a.txt");
+  fake.touch("a.txt", "replaced elsewhere");
+  await files.list("/", { recursive: true, open: new Set() }); // (a refresh meanwhile: the new version recorded)
+  const r = await refusal(files.rename("/a.txt", "/c.txt", { expect: { kind: rowA.kind, fid: rowA.fid } }));
+  ok(r.code === "conflict" && (await names(fake)).includes("a.txt"), "#2: a rename begun on a row, the file replaced and listed since: refused, not moved", r);
+  const rowB = (await files.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/b.txt");
+  fake.touch("b.txt", "changed elsewhere");
+  fake.fail("OFFLINE", { times: 1, verbs: ["list"] });
+  await files.list("/", { recursive: true, open: new Set() }).catch(() => {});
+  const t = await refusal(files.remove("/b.txt", rowB));
+  ok(t.code === "conflict" && (await names(fake)).includes("b.txt"), "#3: Delete after a failed list read, the file changed: refused (the row's version), not trashed", t);
+  // (no row, and the list's last read of that folder failed: refused, never a fresh read)
+  fake.fail("OFFLINE", { times: 1, verbs: ["list"] });
+  await files.list("/", { recursive: true, open: new Set() }).catch(() => {});
+  const u = await refusal(files.rename("/b.txt", "/e.txt"));
+  ok(u.code === "conflict" && (await names(fake)).includes("b.txt"), "#3: no row, the folder's last read failed: refused, not renamed", u);
+  // (no row and no current record: refused, never a fresh read)
+  const fresh = new ProjectFiles(fake.files, { poll: POLL, write: true });
+  const n = await refusal(fresh.remove("/b.txt"));
+  ok(n.code === "conflict" && /read the list again/.test(n.message), "a write with no row and no list read: refused, asking for the list to be read", n);
+}
+{
+  // (#4: Undo moves back only the entry that moved, not a replacement made where it went)
+  const { fake, files } = await project();
+  const row = (await files.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/a.txt");
+  const moved = await files.rename("/a.txt", "/data/a.txt", { expect: { kind: row.kind, fid: row.fid } });
+  await fake.files.rename("data/a.txt", "elsewhere.txt");
+  fake.touch("data/a.txt", "someone else's");
+  const undo = await refusal(files.rename("/data/a.txt", "/a.txt", { expect: { kind: moved.kind, fid: moved.fid } }));
+  ok(undo.code === "conflict" && (await names(fake, "data")).includes("a.txt") && !(await names(fake)).includes("a.txt"), "#4: Undo after the moved file was replaced: refused, the replacement left where it is", undo);
+}
+{
+  // (#5: a folder made elsewhere between the check and mkdir is never taken over)
+  const fake = fakeSession({ files: START });
+  const racing = { ...fake.files, mkdir: async (path) => { fake.touch(path + "/their.txt", "theirs"); return fake.files.mkdir(path); } };
+  const files = new ProjectFiles(racing, { poll: POLL, write: true });
+  const r = await refusal(files.mkdir("/New folder"));
+  ok(r.code === "exists" && /made elsewhere just now/.test(r.message), "#5: New folder racing another writer's folder of that name: refused, theirs left as it is", r);
+  ok((await names(fake, "New folder")).includes("their.txt"), "…their file where they put it");
+  // (#6: New folder here in a folder moved elsewhere since: refused, the old folder not made again)
+  await fake.files.rename("data", "moved");
+  const m = await refusal(files.mkdir("/data/New folder"));
+  ok(m.code === "missing" && /the folder it was to go in is no longer there/.test(m.message) && !(await names(fake)).includes("data"), "#6: New folder in a folder gone since: refused, saying so, the folder not recreated", m);
+}
+{
+  // (#7: the page's veto on Trash (an open document): asked, and a no refuses)
+  const { fake, files } = await project();
+  const row = (await files.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/notes.ipynb");
+  for (const gate of [{ still: () => false }, { still: async () => false }, { recheck: () => false }]) {
+    const r = await refusal(files.remove("/notes.ipynb", row, undefined, gate));
+    ok(r.code === "conflict" && (await names(fake)).includes("notes.ipynb"), "#7: Trash with the page's veto " + Object.keys(gate)[0] + ": refused, not trashed", r);
+  }
+  let asked = 0;
+  await files.remove("/notes.ipynb", row, undefined, { still: () => (asked++, true), recheck: () => (asked++, true) });
+  ok(asked === 2 && !(await names(fake)).includes("notes.ipynb"), "…and with the page's yes, trashed", asked);
+}
+{
+  // (#1: a project folder of its own named Trash is ordinary: its files read, never the project's Trash)
+  const { fake, files } = await project({ session: { files: { ...START, "Trash/n.txt": "abc", ".local/share/sagebrush/trash/n.txt": "a" } } });
+  const got = await files.readUpTo("/Trash/n.txt", 3).then((x) => new TextDecoder().decode(x.content), (e) => "error " + e?.code);
+  ok(got === "abc", "#1: a file in the project's own Trash folder reads (not the project's Trash)", got);
+  const readsBefore = fake.calls.read ?? 0, big = await refusal(files.readUpTo("/Trash/n.txt", 2));
+  ok(big.code === "limit" && (fake.calls.read ?? 0) === readsBefore, "…and one over the bound is refused before it's read", { big, reads: fake.calls.read, readsBefore });
+}
+{
+  // (#12: the refusals on the way to a move (the destination check, Move to's folders) said in words)
+  const { fake, files } = await project();
+  fake.fail("RATE_LIMITED", { times: 1, verbs: ["list"], retryMs: 3800 });
+  const st = await refusal(files.stat("/data/b.txt"));
+  ok(st.ws && /try again in 4 s/.test(st.message), "#12: the destination check rate-limited: said, with its retry", st);
+  fake.fail("AUTH_LAPSED", { times: 1, verbs: ["list"] });
+  const mv = await refusal(files.list("/", { recursive: true }));
+  ok(mv.ws && /sign in again/.test(mv.message), "#12: Move to's folders with the sign-in lapsed: said, sign in again", mv);
+}
+{
+  // (#13: a folder renamed whose read-back fails: returned as a folder, never guessed a file)
+  const fake = fakeSession({ files: START });
+  let after = false;
+  const flaky = { ...fake.files, rename: async (...a) => { await fake.files.rename(...a); after = true; }, list: async (d) => { if (after) throw Object.assign(new Error("offline"), { code: "OFFLINE" }); return fake.files.list(d); } };
+  const files = new ProjectFiles(flaky, { poll: POLL, write: true });
+  const row = (await files.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/deep");
+  const e = await files.rename("/deep", "/deeper", { expect: { kind: row.kind, fid: row.fid } });
+  ok(e.kind === "folder" && e.path === "/deeper" && e.ref === null, "#13: a folder renamed, the read-back failing: still a folder", e);
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nall ok");
 process.exit(failures ? 1 : 0);

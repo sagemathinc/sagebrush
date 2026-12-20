@@ -90,6 +90,10 @@ const sigOf = (shown: Listed[]) => shown.map((x) => `${x.name}\0${x.isDir ? 1 : 
 // (a folder in the change check that couldn't be read last time: any read after it tells the watchers)
 const UNREAD = "\0unread";
 const joinProject = (where: string, name: string) => (where === "" ? name : where + "/" + name);
+// (an entry's fid: its path and the version listed; versionIn reads the version back, only for that same path)
+const fidOf = (path: string, version: string) => (version ? `${path}\n${version}` : path);
+const versionIn = (fid: string | undefined, path: string): string | undefined => (fid?.startsWith(path + "\n") ? fid.slice(path.length + 1) : undefined);
+const listedKind = (x: Listed, name: string): Entry["kind"] => (x.isDir ? "folder" : /\.ipynb$/i.test(name) ? "notebook" : "file");
 
 export class ProjectFiles {
   /** The browser's mark for a project's files (browser.ts). */
@@ -121,7 +125,9 @@ export class ProjectFiles {
     const kind = x.isDir ? "folder" : /\.ipynb$/i.test(x.name) ? "notebook" : "file";
     // (a notebook's ref is its path: the page opens it by path; ids aren't kept by the project, so a path is all there is.
     //  No time: list() gives none, so the browser shows no times and no Recent)
-    return { path, kind, ref: x.isDir ? null : path, size: x.isDir ? undefined : x.size, created: 0, updated: 0, fid: path, ident: path };
+    // (fid: the path and the version this listing showed, so a write on this row acts only on what the person saw:
+    //  versionIn; a file replaced or changed elsewhere since is a new fid)
+    return { path, kind, ref: x.isDir ? null : path, size: x.isDir ? undefined : x.size, created: 0, updated: 0, fid: fidOf(path, x.version), ident: path };
   }
 
   // (whether a read asked at `seq` may still be kept for `where`: neither it nor a folder holding it closed since)
@@ -188,7 +194,7 @@ export class ProjectFiles {
    * the tree as recorded (tree); without, a walk read once (Move to…'s folders). /Trash itself is the project's Trash. */
   async list(folder = "/", opts: { recursive?: boolean; open?: ReadonlySet<string> } = {}): Promise<Entry[]> {
     const where = folder === TRASH ? PROJECT_TRASH : toProject(folder);
-    if (!opts.open) return this.walk(folder, where, opts, false);
+    if (!opts.open) return this.walk(folder, where, opts, false).catch((e) => { throw said(e, "The project's folders"); });
     this.shownFolders = new Set();
     await this.walk(folder, where, opts, true);
     // (a record of a folder this listing didn't reach goes: it isn't shown, nor checked, until it's read again)
@@ -234,7 +240,7 @@ export class ProjectFiles {
   async stat(p: string): Promise<Entry | undefined> {
     if (p === "/") return undefined;
     const dir = parentOf(p);
-    const got = shownOf(await this.fs.list(dir === TRASH ? PROJECT_TRASH : toProject(dir)).catch((e) => { if ((e as any)?.code === "NOT_FOUND") return []; throw e; }));
+    const got = shownOf(await this.fs.list(toProject(dir)).catch((e) => { if ((e as any)?.code === "NOT_FOUND") return []; throw said(e, `\u201c${nameOf(p)}\u201d`); }));
     const x = got.find((y) => y.name === p.slice(p.lastIndexOf("/") + 1));
     return x && this.entry(dir, x);
   }
@@ -304,13 +310,22 @@ export class ProjectFiles {
     try { return shownOf(await this.fs.list(toProject(folder))); } catch (e) { if ((e as any)?.code === "NOT_FOUND") return []; throw e; }
   }
 
-  // (the version of `p` the person saw: the browser's latest listing of its folder, or, when that folder isn't recorded,
-  //  read now; gone: refused, nothing changed)
-  private async seenVersion(p: string): Promise<string> {
-    const name = nameOf(p);
-    const x = this.records.get(toProject(parentOf(p)))?.shown.find((y) => y.name === name) ?? (await this.listedNow(parentOf(p))).find((y) => y.name === name);
-    if (!x) throw new WorkspaceError("missing", `\u201c${name}\u201d is no longer there: moved or deleted elsewhere`);
-    return x.version;
+  // (the version of `p` the person acted on: the row's own (its fid, from the listing that drew it), else the browser's
+  //  latest listing of its folder if that read succeeded; never a fresh read, which would be whatever is there now.
+  //  Not known: refused, nothing changed)
+  private seen(p: string, fid?: string): { version: string; kind?: Entry["kind"] } {
+    const fromRow = versionIn(fid, p);
+    if (fromRow !== undefined) return { version: fromRow };
+    const name = nameOf(p), rec = this.records.get(toProject(parentOf(p)));
+    const x = rec && rec.sig !== UNREAD ? rec.shown.find((y) => y.name === name) : undefined;
+    if (!x) throw new WorkspaceError("conflict", `\u201c${name}\u201d isn't in the list as last read: read the list again`);
+    return { version: x.version, kind: listedKind(x, name) };
+  }
+
+  // (a page's veto on a Trash (the open document, TrashGate): asked just before the move, as the workspace asks it)
+  private static async gate(g: { still?: () => boolean | Promise<boolean>; recheck?: () => boolean } | undefined) {
+    if (g?.still && !(await g.still())) throw new WorkspaceError("conflict", "the page changed meanwhile (a document in it was opened), so it wasn't moved to Trash");
+    if (g?.recheck && !g.recheck()) throw new WorkspaceError("conflict", "the page changed meanwhile (a document in it was opened), so it wasn't moved to Trash");
   }
 
   private need(v: ProjectWrite) { if (!this.can.has(v)) throw notHere(); }
@@ -321,34 +336,50 @@ export class ProjectFiles {
     this.need("mkdir");
     const name = nameOf(p), what = `Folder \u201c${name}\u201d`;
     try {
-      if ((await this.listedNow(parentOf(p))).some((x) => x.name === name)) throw new WorkspaceError("exists", `${what}: that name is already taken there`);
+      // (the folder it goes in: there (mkdir would make it again, recursively), and the name free in it)
+      let here: Listed[];
+      try { here = parentOf(p) === "/" ? shownOf(await this.fs.list("")) : shownOf(await this.fs.list(toProject(parentOf(p)))); }
+      catch (e) { if ((e as any)?.code === "NOT_FOUND") throw new WorkspaceError("missing", `${what}: the folder it was to go in is no longer there`); throw e; }
+      if (here.some((x) => x.name === name)) throw new WorkspaceError("exists", `${what}: that name is already taken there`);
       await this.fs.mkdir!(toProject(p));
+      // (mkdir accepts a folder that's already there: one made elsewhere in between, with something in it, isn't
+      //  taken as ours, so it's never renamed or written into as a new folder)
+      if (shownOf(await this.fs.list(toProject(p))).length) throw new WorkspaceError("exists", `${what}: a folder of that name was made elsewhere just now; it's left as it is`);
     } catch (e) { throw said(e, what); }
     return (await this.stat(p).catch(() => undefined)) ?? this.entry(parentOf(p), { name, isDir: true, size: 0, version: "" });
   }
 
   /** Rename or move `from` to `to` (Rename, Move to…, a drag): only the version the person saw (ifVersion); a name
    * already taken at `to` is refused, never written over. */
-  async rename(from: string, to: string, _opts?: unknown): Promise<Entry> {
+  async rename(from: string, to: string, opts?: { expect?: { kind?: Entry["kind"]; fid?: string } }): Promise<Entry> {
     this.need("rename");
     const what = `\u201c${nameOf(from)}\u201d`;
+    let kind: Entry["kind"] | undefined = opts?.expect?.kind;
     try {
-      const ifVersion = await this.seenVersion(from);
+      const seen = this.seen(from, opts?.expect?.fid);
+      kind ??= seen.kind;
       if ((await this.listedNow(parentOf(to))).some((x) => x.name === nameOf(to))) throw new WorkspaceError("exists", `${what}: \u201c${nameOf(to)}\u201d is already taken there`);
-      await this.fs.rename!(toProject(from), toProject(to), { ifVersion });
+      await this.fs.rename!(toProject(from), toProject(to), { ifVersion: seen.version });
     } catch (e) { throw said(e, what); }
-    return (await this.stat(to).catch(() => undefined)) ?? this.entry(parentOf(to), { name: nameOf(to), isDir: false, size: 0, version: "" });
+    // (as it is now; if it can't be read back, what it was, never a guess at its kind)
+    return (await this.stat(to).catch(() => undefined)) ?? { path: to, kind: kind ?? "file", ref: kind === "folder" ? null : to, created: 0, updated: 0, fid: to, ident: to };
   }
 
   /** Move `p` to the project's Trash (only the version the person saw); the entry as it is in Trash now. */
-  async remove(p: string, ..._: unknown[]): Promise<Entry> {
+  async remove(p: string, expect?: { kind?: Entry["kind"]; fid?: string }, _signal?: unknown, gate?: { still?: () => boolean | Promise<boolean>; recheck?: () => boolean }): Promise<Entry> {
     this.need("trash");
     const what = `\u201c${nameOf(p)}\u201d`;
-    let trashedAs: string;
-    try { ({ trashedAs } = await this.fs.trash!(toProject(p), { ifVersion: await this.seenVersion(p) })); } catch (e) { throw said(e, what); }
+    let trashedAs: string, kind: Entry["kind"] | undefined = expect?.kind;
+    try {
+      const seen = this.seen(p, expect?.fid);
+      kind ??= seen.kind;
+      await ProjectFiles.gate(gate);
+      ({ trashedAs } = await this.fs.trash!(toProject(p), { ifVersion: seen.version }));
+    } catch (e) { throw said(e, what); }
+    // (where it went, as the project's Trash lists it (never through a project folder of its own named Trash))
     const rest = trashedAs.startsWith(PROJECT_TRASH + "/") ? trashedAs.slice(PROJECT_TRASH.length + 1) : nameOf("/" + trashedAs);
-    const at = TRASH + "/" + rest;
-    return (await this.stat(at).catch(() => undefined)) ?? this.entry(TRASH, { name: rest, isDir: false, size: 0, version: "" });
+    const x = await this.fs.list(PROJECT_TRASH).then((l) => l.find((y) => y.name === rest), () => undefined);
+    return x ? this.entry(TRASH, x) : { path: TRASH + "/" + rest, kind: kind ?? "file", ref: null, created: 0, updated: 0, fid: TRASH + "/" + rest, ident: TRASH + "/" + rest };
   }
 
   // (the writes not offered on a project's files yet (M2b): refused, and the browser offers none of them)
