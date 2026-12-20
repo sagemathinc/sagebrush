@@ -263,7 +263,8 @@
         "tags": []
       },
       "suites": [
-        "scipy-tests/test_special.py"
+        "scipy-tests/test_special.py",
+        "scipy-tests/test_special_more.py"
       ],
       "search": "scipy.special"
     },
