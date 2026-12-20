@@ -19,11 +19,11 @@ import { langOf } from "../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../doc-mode";
 import { runningTurn, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
 import { ChatSession } from "../workspace/agent-chat/session";
-import { userNode as viewUserNode, turnNode as viewTurnNode, artifactIcon, artifactLabel, diffHtml, mirrorSectionNode } from "../workspace/agent-chat/view";
-import { Mirror, MIRROR_COPY, mirrorTitle, type RemoteConversation, type Section } from "../workspace/agent-chat/mirror";
+import { userNode as viewUserNode, turnNode as viewTurnNode, artifactIcon, artifactLabel, diffHtml } from "../workspace/agent-chat/view";
 import { mountDictation } from "./dictation";
 import { startFakeTurn } from "./fake-agent";
-import { AgentError, RELOAD_KEY, type AgentPairing, type Created, type Kept } from "../workspace/agent-pair";
+import { AgentError, RELOAD_KEY, RUN_VERBS, type AgentPairing, type Created, type Kept, type PairState, type RunSide } from "../workspace/agent-pair";
+import type { Grant } from "../workspace/agent-grant";
 import type { NotebookEdit } from "../workspace/notebook-edit";
 import { mountAgentPairing, RELEASED, type RestoreState } from "../workspace/agent-ui";
 import { createdRunner } from "../workspace/agent-made";
@@ -44,7 +44,9 @@ import { chatHere } from "./chat-here";
 import { filesIcon, modeSwitch, answerAgentsLive, agentsTabLive, agentsTabRemembered, releaseAgentsTab, FILES_TAB } from "../workspace/mode-switch";
 import { icon as panelIcon } from "../workspace/files-toggle";
 import { entryUrl } from "../workspace/entry-url";
-import { threadMarkdown, turnMarkdown, userMarkdown } from "../workspace/agent-chat/transcript";
+import { mountBrowser } from "../workspace/browser";
+import type { Entry } from "../workspace/api";
+import { handoffMarkdown, threadMarkdown, turnMarkdown, userMarkdown } from "../workspace/agent-chat/transcript";
 import { DelegateTasks } from "./delegate";
 import { mountDelegate } from "./delegate-ui";
 import { ownClaudeCommand } from "./own-claude";
@@ -55,21 +57,38 @@ import { ATTACH_COPY, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import { inApp } from "../tauri-ipc";
 
+// (the /linux/ prototype's state, declared before anything renders: localhost only, see offerLinuxClaude below)
+const LINUX_PROTO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && (location.port === "41959" || (() => { try { return localStorage.getItem("lp-proto") === "1"; } catch { return false; } })());
+// (the in-browser agents (client.mjs): each chat's own agent, chosen per chat; nothing starts until a turn needs it)
+type LinuxAgents = {
+  agentOf(chat: string): { name: string; short: string } | null;
+  turn(prompt: string, emit: (d: import("../workspace/agent-chat/events").Draft) => void, chat: string): import("../workspace/agent-chat/session").LocalTurn;
+  choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
+  showChat(chat: string): void;
+  clear?(chat: string): void;
+  setPreamble?(chat: string, log: string): void;
+};
+let linuxClaude: LinuxAgents | null = null;
+/** The chat's in-browser agent, if it has one. */
+const linuxOf = (chat: string) => linuxClaude?.agentOf(chat) ?? null;
+let linuxProtoOpen = false;
+// (the message typed before Claude in browser was running: sent once it is signed in and ready)
+let pendingFirst: string | null = null;
+// (the composer's placeholder, once the composer is mounted: renderHeader names the agent in it, for later renders too)
+let placeholderTo: ((text: string) => void) | null = null;
+
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
 void mountVersionStamp(document.getElementById("sbversion"));
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
-declare const __SB_LATEX_HOSTS__: string[];
 const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // (the 3D view, in builds that have it and where ../workspace/space-gate.ts offers it (web/build.ts's SPACE_DEFINE and
 //  SPACE_HOSTS, never the desktop app); its code is a chunk of its own, fetched when a .space.json is shown)
 declare const __SB_SPACE__: boolean | undefined;
 
 const STORE = "sagebrush-agents-preview-v1";
-// (the log mirror's cursors, by conversation: local and non-secret, M2)
-const MIRROR_CURSORS = "sagebrush-agents-mirror-v1";
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
 // written alone into the record as read then, so another tab's drafts of other chats stay. Bounded, so the chats' own
@@ -159,12 +178,14 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = 
 // The conversation (agent-chat/session.ts): its threads, the queue, the paired agent's turns and cards; this page's
 // scripted demo, drawing and words around it
 
+let storeFullSaid = 0;
 let saveTimer = 0;
 let pairing: AgentPairing | null = null;
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 let workspace: Workspace | null = null; // this browser's workspace: where the paired agent's files are
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
-const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || "Claude";
+// (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
+const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 let openArtifact: string | null = null;
 let fullscreen = false;
 
@@ -183,12 +204,18 @@ const session = new ChatSession({
       storeWaiting = false;
       try {
         localStorage.setItem(STORE, JSON.stringify(s));
-      } catch {} // (storage full: the chats stay here, kept at the next save that fits)
+      } catch {
+        // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)
+        if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
+      }
     }, 300);
   },
   pairing: () => pairing,
-  demo: (prompt, emit) => startFakeTurn(prompt, emit, speed()),
-  mayDemo: (t) => mayDemo(t),
+  // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
+  demo: (prompt, emit, chat) => (linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
+  mayDemo: (t) => (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
+  localAgent: (threadId) => linuxOf(threadId)?.name ?? null,
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
@@ -210,13 +237,9 @@ const session = new ChatSession({
         );
       }
     }
-    // (a turn of the agent's that ended live: the log mirror uploads what it has)
-    if (d.type === "turn_finished" && !replayed && !session.readOnly(thread)) void mirror.kick(thread.id);
     if (thread.id === state.current) schedule();
   },
   changed: (all) => (all ? renderAll() : renderComposer()),
-  // (a replay with a tag is the log mirror's, never the display's)
-  tagged: (params, from) => { mirror.onReplay(params, from); },
   notSent(why) {
     // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
     if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
@@ -234,67 +257,102 @@ const current = () => session.current();
 const interrupt = (thread: Thread) => session.interrupt(thread);
 
 // ---------------------------------------------------------------------------
-// The log mirror (M2, agent-chat/mirror.ts): with it on, this page uploads its agent's log to the person's account,
-// and lists and shows (read-only) what the account holds that this browser doesn't. Nothing of it shows where the
-// site's mirror isn't available to the person.
-
-const mirror = new Mirror({
-  fetch: (path, init) => fetch(path, init),
-  pairing: () => pairing,
-  loadCursors() {
-    try {
-      return JSON.parse(localStorage.getItem(MIRROR_CURSORS) ?? "");
-    } catch {
-      return null;
-    }
-  },
-  storeCursors(c) {
-    try {
-      localStorage.setItem(MIRROR_CURSORS, JSON.stringify(c));
-    } catch {}
-  },
-  changed: () => {
-    renderSidebar();
-    renderMirrorSettings();
-    renderHeader(); // (the status's popover says where the chats are kept)
-  },
-});
-/** The mirrored conversation shown instead of a thread of this browser's, or null. */
-let mirrorOpen: { conversation: string; locator: string; title: string; sections: Section[] } | null = null;
-const mirrorTitles = new Map<string, string>();
-let mirrorDeleting = false;
-
-async function openMirror(c: RemoteConversation) {
-  // (a task's view shown: it gives the main pane to the mirrored conversation, closed first, as a thread's click does)
-  if (delegateUi.showing() !== null) delegateUi.close();
-  if (!mirrorOpen && !(await mayLeaveThread())) return;
-  const r = await mirror.readConversation(c.conversation).catch(() => null);
-  // (a task opened while the conversation was read: the person's later choice stands)
-  if (delegateUi.showing() !== null) return;
-  if (!r) return toast(MIRROR_COPY.gap);
-  const title = mirrorTitle(r.sections);
-  mirrorTitles.set(c.conversation, title);
-  mirrorOpen = { conversation: c.conversation, locator: r.locator, title, sections: r.sections };
-  openArtifact = null;
-  $("#mirror-log").dataset.conv = ""; // (drawn again, as read now: new sections, new marks)
-  renderAll();
-  document.body.classList.remove("nav-open");
-}
-function closeMirror() {
-  mirrorOpen = null;
-}
-
-// ---------------------------------------------------------------------------
 // Sending
 
+// ---------------------------------------------------------------------------
+// The /linux/ prototype (localhost:41959 only, served by the prototype's own server): with no agent connected, the
+// first message offers "Claude in browser", Claude Code in Linux in this tab (/linux-proto/client.mjs, not part of the
+// site's build). Once it is running, chats go to it (the session's local turn, `demo` above).
+async function offerLinuxClaude(): Promise<void> {
+  if (linuxProtoOpen || linuxClaude) return;
+  linuxProtoOpen = true;
+  try {
+    const m = await import(/* @vite-ignore */ new URL("/linux-proto/client.mjs", location.href).href);
+    m.offer({
+      ready: (c: typeof linuxClaude) => {
+        linuxClaude = c;
+        renderComposer();
+        renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
+      },
+      // (Sagebrush's tools for the agent in browser: the workspace as that agent sees it (forAgent: its changes credited to
+      //  its own actor, agent:claude-in-browser or agent:codex-in-browser), served to the guest as an MCP server; null
+      //  until the page has a workspace)
+      workspace: (actor: string) => (workspace && /^agent:(claude|codex)-in-browser$/.test(actor) ? workspace.forAgent(actor) : null),
+      // (the run verbs for the agent in browser, as the pairing agent has them (run-verbs.ts through runVerbsFor): a
+      //  notebook run in the chat's pane, its outputs shown and saved; a file run in the page's sandbox. The call is
+      //  bound to the chat shown and its running turn, as a pairing's run.context binds it. The prototype has no grant
+      //  dialog yet (#15053 c): the grant here is the whole workspace with "May run code", for this page only)
+      run: (actor: string, method: string, params: unknown) => linuxRun(actor, method, params),
+    });
+  } catch (e) {
+    linuxProtoOpen = false;
+    toast(`Couldn't load the agent in browser: ${String((e as Error)?.message ?? e)}`, 8000);
+  }
+}
+
+// (the run verbs for the workspace they were made for: made again when the page's workspace is another)
+let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | null = null;
+/** The run verbs the in-browser agent's tools offer (its MCP server's run_notebook and run_file), and no others. */
+const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file", "workspace.latex_build"]);
+/** An in-browser agent's run verb call: its result, or { error: { code, message } }. */
+function linuxRun(actor: string, method: string, params: unknown): Promise<unknown> {
+  return new Promise((resolve) => {
+    if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
+    if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
+    if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
+    const verbs = linuxRunVerbs.verbs;
+    const thread = current(), turn = runningTurn(thread);
+    const now = Date.now();
+    const mine = linuxOf(thread.id);
+    const grant: Grant = { id: "linux-proto", agent: mine?.name ?? "agent in browser", client: mine?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };
+    let done = false;
+    const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
+    const side: RunSide = {
+      grant, agent: grant.agent, actor, now: () => Date.now(),
+      current: (g) => g === grant && !!linuxClaude,
+      live: { state: () => (linuxClaude ? "granted" : "closed") as PairState, grant: () => grant, closeReason: () => "" },
+      onChange: () => () => {},
+      reply: (result) => end({ result }),
+      fail: (code, message) => end({ error: { code, message } }),
+      ...(turn ? { context: { conversation: thread.id, turnId: turn.turn_id } } : {}),
+    };
+    verbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
+  });
+}
+
+/** The prototype's agent chooser for the chat shown (the header's status opens it; a first message with no agent too):
+ *  its agent set, the header and the composer drawn for it, and the message that opened it sent. */
+async function chooseLinuxAgent(sendAfter = false) {
+  if (!linuxClaude) await offerLinuxClaude();
+  if (!linuxClaude) return;
+  const thread = current(), chat = thread.id;
+  const before = linuxOf(chat)?.short ?? null;
+  // (C7: a chat that has turns, switched to the other agent: a line says so, and (ticked by default) the new agent is
+  //  given the conversation so far, as the transcript Copy chat makes, at its next turn)
+  const history = thread.entries.some((e) => e.kind === "turn");
+  let carry: boolean | null = null;
+  const got = await linuxClaude.choose(chat, { history, carry: (on) => { carry = on; } });
+  const after = linuxOf(chat)?.short ?? null;
+  if (got && carry !== null && before && after && before !== after) {
+    if (carry) linuxClaude.setPreamble?.(chat, handoffMarkdown(thread, { agent: before }));
+    addMarker(thread, "agent-switched", carry ? `Switched to ${after}, which was given the conversation so far` : `Switched to ${after}, starting fresh`);
+  }
+  renderComposer();
+  renderHeader();
+  if (got && sendAfter && current().id === chat && pendingFirst && editor.value.trim() === pendingFirst) submit("sent");
+  pendingFirst = null;
+}
+
 function submit(mode: UserEntry["mode"]) {
-  // (a mirrored conversation is read-only: nothing is sent from it)
-  if (mirrorOpen) return;
+  if (LINUX_PROTO && !live() && mode !== "note" && !linuxOf(current().id)) {
+    pendingFirst = editor.value.trim() || null;
+    void chooseLinuxAgent(true);
+    return;
+  }
   // (not connected, in a chat the demo may not answer: Send is inert and the draft stays, A14 C1; a note still posts)
   // (dictating stops as the message or note goes, its words heard so far in it: none is added after it)
   dictation.finish();
   if (!session.submit(editor.value, mode)) return;
-  if (mode !== "note") void mirror.kick(current().id);
   editor.value = "";
   putDraft(draftOf || current().id, "", true);
   renderAll();
@@ -336,66 +394,134 @@ function md(src: string): string {
 
 function renderAll() {
   renderSidebar();
-  renderMirrorView();
   renderThread();
   renderArtifacts();
   renderComposer();
+  // (the prototype: each chat its own agent, so the header says the shown chat's)
+  if (LINUX_PROTO) renderHeader();
 }
 
+/** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
+/** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
+function addMarker(t: Thread, marker: NonNullable<UserEntry["marker"]>, text: string) {
+  t.entries.push({ kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+  save();
+  if (t.id === current().id) renderAll();
+}
+function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement) {
+  document.querySelector(".tmenu")?.remove();
+  const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
+  menu.setAttribute("role", "menu");
+  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = () => { menu.remove(); fn(); }; menu.append(b); };
+  item("Rename", () => renameThread(t, rowBtn));
+  item(t.pinned ? "Unpin" : "Pin", () => { t.pinned = !t.pinned; save(); renderSidebar(); });
+  // (C8: the agent starts over at the next message; what was said stays visible, above a "Context cleared" line)
+  if (LINUX_PROTO && linuxOf(t.id) && t.entries.some((e) => e.kind === "turn")) item("Clear", () => {
+    if (isRunning(t)) { toast("Stop this chat's agent before clearing its context.", 5000); return; }
+    linuxClaude?.clear?.(t.id);
+    addMarker(t, "context-cleared", "Context cleared");
+  });
+  item("Delete", () => void deleteThread(t), true);
+  const r = at.getBoundingClientRect();
+  Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
+  document.body.append(menu);
+  const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
+  addEventListener("pointerdown", off, true);
+}
+function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
+  // (the chat's row as it is now: a streaming reply redraws the list on every chunk, so the row the menu was opened from
+  //  may be gone by the click, and an input put in its place would never be seen, #18026)
+  const row = rowBtn.isConnected ? rowBtn : [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === t.id);
+  if (!row) return;
+  const input = Object.assign(document.createElement("input"), { className: "trename", value: t.title });
+  input.setAttribute("aria-label", "Chat name");
+  row.replaceWith(input);
+  input.focus(); input.select();
+  let done = false;
+  const finish = (keep: boolean) => { if (done) return; done = true; const v = input.value.trim().slice(0, 120); if (keep && v) { t.title = v; save(); } input.remove(); sidebarKey = ""; renderSidebar(); };
+  input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } };
+  input.onblur = () => finish(true);
+}
+async function deleteThread(t: Thread) {
+  if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
+  if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
+  if (t.id === state.current && !(await mayLeaveThread())) return;
+  state.threads = state.threads.filter((x) => x.id !== t.id);
+  try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
+  // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
+  if (!state.threads.length) { session.newThread(); openArtifact = null; save(); renderAll(); return; }
+  if (state.current === t.id) { state.current = state.threads.at(-1)!.id; openArtifact = lastOpen(current()); }
+  save();
+  renderAll();
+}
+
+// The chat list is drawn again only when what it shows changes (the chats, their names, order, pins, which is shown and
+// which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
+// press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
+// And while the pointer is pressed in the list, a redraw waits for the release.
+let sidebarKey = "", sidebarPressed = false, sidebarPending = false, artifactsPending = false;
 function renderSidebar() {
   const list = $("#threads");
+  // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
+  if (list.querySelector("input.trename")) return;
+  if (sidebarPressed) { sidebarPending = true; return; }
+  const key = JSON.stringify([state.current, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)])]);
+  if (key === sidebarKey) return;
+  sidebarKey = key;
   list.innerHTML = "";
-  for (const t of [...state.threads].reverse()) {
+  // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
+  const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
+  const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
+  if (pinned.length) { group("Pinned"); pinned.forEach(row); group("Recent"); }
+  rest.forEach(row);
+  function row(t: Thread) {
+    const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
-    a.className = "thread" + (t.id === state.current && !mirrorOpen ? " on" : "");
+    a.className = "thread" + (t.id === state.current ? " on" : "");
+    a.dataset.thread = t.id;
     a.textContent = t.title;
     if (isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = async () => {
       // (a task's view shown: back to the chats, this one)
       if (delegateUi.showing() !== null) delegateUi.close();
-      if (t.id === state.current && !mirrorOpen) return;
-      if (!mirrorOpen && !(await mayLeaveThread())) return;
-      closeMirror();
+      if (t.id === state.current) return;
+      if (!(await mayLeaveThread())) return;
       state.current = t.id;
-      openArtifact = t.artifacts.at(-1)?.id ?? null;
+      // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)
+      openArtifact = lastOpen(t);
       save();
       renderAll();
       scrollToEnd(true);
       document.body.classList.remove("nav-open");
     };
-    list.append(a);
-  }
-  // (a chat of this browser's that the account also holds: its mirrored copy stays readable, apart, never merged)
-  const copy = mirror.cached().find((c) => c.conversation === current().id && c.streams.some((x) => x.next_n > 1));
-  const cb = $("#mirror-copy");
-  cb.hidden = !copy || !!mirrorOpen;
-  setText(cb, MIRROR_COPY.viewCopy);
-  cb.onclick = () => { if (copy) void openMirror(copy); };
-  // (the account's mirrored conversations this browser doesn't have: the same list, each with a small badge, Q2)
-  const here = new Set(state.threads.map((t) => t.id));
-  for (const c of mirror.cached()) {
-    if (here.has(c.conversation) || !c.streams.some((x) => x.next_n > 1)) continue;
-    const a = document.createElement("button");
-    a.className = "thread mirror" + (mirrorOpen?.conversation === c.conversation ? " on" : "");
-    a.textContent = mirrorTitles.get(c.conversation) ?? MIRROR_COPY.untitled;
-    a.append(Object.assign(document.createElement("span"), { className: "badge", textContent: MIRROR_COPY.badge }));
-    a.onclick = () => void openMirror(c);
-    list.append(a);
+    const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: "Rename, pin or delete this chat" });
+    more.setAttribute("aria-label", `More for ${t.title}`);
+    more.onclick = (e) => { e.stopPropagation(); threadMenu(t, more, a); };
+    if (t.pinned) wrap.append(Object.assign(document.createElement("span"), { className: "tpin", textContent: "📌", title: "Pinned" }));
+    wrap.prepend(a);
+    wrap.append(more);
+    list.append(wrap);
   }
 }
-
-/** A mirrored conversation, in place of the thread: its sections, read-only, with no composer. */
-function renderMirrorView() {
-  const m = mirrorOpen;
-  const view = $("#mirror-log");
-  $("#log").hidden = !!m;
-  view.hidden = !m;
-  $(".composer-wrap").hidden = !!m;
-  $("#mirror-readonly").hidden = !m;
-  if (!m) return void (view.dataset.conv = "");
-  if (view.dataset.conv === m.conversation) return;
-  view.dataset.conv = m.conversation;
-  view.replaceChildren(...m.sections.map((sec) => mirrorSectionNode(sec, agentName())));
+{
+  // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
+  //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
+  //  gets its release (a right-click's menu dismissed, the button let go in another tab or window) holds nothing: only
+  //  the primary button holds, and the window losing focus, the page hidden, or the next press end the hold)
+  const up = () => {
+    if (!sidebarPressed) return;
+    sidebarPressed = false;
+    if (sidebarPending) { sidebarPending = false; setTimeout(renderSidebar, 0); }
+    if (artifactsPending) { artifactsPending = false; setTimeout(renderArtifacts, 0); }
+  };
+  addEventListener("pointerdown", (e) => {
+    up();
+    if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
+  }, true);
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", up, true);
+  addEventListener("blur", up);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
 }
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
@@ -417,10 +543,15 @@ function renderThread() {
   const nearEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const seen = new Set<string>();
   let prev: HTMLElement | null = null;
+  // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
+  const inline = new Map<string, UserEntry>();
+  for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") { const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); if (u) inline.set(u.id, u); }
   for (const entry of thread.entries) {
+    if (entry.kind === "user" && inline.has(entry.id)) continue;
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
     seen.add(eid);
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away]);
+    const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers]);
     let r = rendered.get(eid);
     if (!r || r.key !== key) {
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
@@ -443,7 +574,7 @@ function scrollToEnd(force: boolean) {
 }
 
 function userNode(e: UserEntry): HTMLElement {
-  return withCopy(viewUserNode(e, md), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
@@ -452,6 +583,11 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     openArtifact: (id) => { openArtifact = id; renderArtifacts(); },
     md,
   });
+  // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
+  for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
+    const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
+    if (u) withCopy(el, () => userMarkdown(u));
+  }
   return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
 }
 
@@ -646,6 +782,8 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 // #1792: an artifact's tab closed (its ×, or a middle click), its host saved or kept first as when the pane closes: the
 // next tab is shown, or the pane closes with the last. The artifact stays in the chat: its card there, the pane's All
 // artifacts, or the agent's writing it again bring the tab back.
+/** The thread's latest artifact whose tab the person hasn't closed (null: none). */
+const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
 const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {
   const c = closedOf(t);
@@ -752,10 +890,12 @@ function artifactBrowser() {
 }
 
 function renderArtifacts() {
+  // (a press in the chat list holds the pane too: an artifact opening mid-press narrows the list (or collapses it), so the
+  //  release would land elsewhere and the press make no click; it opens on the release, #18052)
+  if (sidebarPressed) { artifactsPending = true; return; }
   const thread = current();
   const pane = $("#artifacts");
-  // (a mirrored conversation shown: no pane, not even the hidden chat's)
-  const a = mirrorOpen ? undefined : thread.artifacts.find((x) => x.id === openArtifact);
+  const a = thread.artifacts.find((x) => x.id === openArtifact);
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
@@ -814,7 +954,10 @@ function renderArtifacts() {
     if (a.path && workspace)
       void workspace.stat(a.path).then((e) => {
         const url = e && entryUrl(e);
-        if (url && open.isConnected) {
+        // (a .tex opens in the LaTeX editor, which is on in every build that has it: in one without, no Open, as the
+        //  page it goes to couldn't open it)
+        const texOff = !!url && url.startsWith("/?tex=") && !__SB_LATEX__;
+        if (url && !texOff && open.isConnected) {
           Object.assign(open, { href: url, hidden: false });
           open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
         }
@@ -894,6 +1037,37 @@ function mountHost(threadId: string, a: Artifact, h: Host) {
     void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
     return;
   }
+  // (a board the person opened from the sidebar: the board page itself in a frame of this site, as a .tex is the LaTeX
+  //  editor's page (William, Dec 15: a .board.json "should work the same as .tex or .ipynb"). Only on the person's own
+  //  click (an artifact of no turn): a board the agent made stays the card below, opened by the person, as reviewed.
+  //  A board it can't find in the workspace says so. Copy: the board's JSON, read at open)
+  if (a.kind === "board" && a.path && workspace && !a.turn_id) {
+    const ws = workspace, path = a.path, name = path.split("/").pop()!;
+    const head = document.createElement("div"), body = document.createElement("div");
+    head.className = "file-path";
+    head.append(path);
+    body.className = "file-body";
+    h.el.replaceChildren(head, body);
+    void ws.stat(path).catch(() => undefined).then((e) => {
+      if (hosts.get(h.key) !== h) return;
+      if (e?.kind !== "board" || !e.ref) return void (body.textContent = "Couldn't find this board in your files.");
+      const frame = document.createElement("iframe");
+      frame.className = "board-frame";
+      frame.title = name;
+      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+      frame.src = "/board/?doc=local:" + encodeURIComponent(e.ref) + "&embed=1";
+      // (in a host the pane's layout fills, as the LaTeX editor's frame is: the frame takes the pane's whole height)
+      const host = document.createElement("div");
+      host.className = "board-host";
+      host.append(frame);
+      body.append(host);
+    });
+    let json: string | null = null;
+    void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
+    h.copy = () => json ?? "";
+    keepFocus();
+    return;
+  }
   // (a board the agent made: said as what the agent did, with Open, a link to the board page in a tab of its own, so
   //  the person's click opens it as any link (where its code runs), and View source for its JSON)
   if (a.kind === "board" && a.path && workspace) {
@@ -945,10 +1119,10 @@ function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
-  // (a .tex, where this host serves the LaTeX editor's page (the build's hosts, as web/latex/boot.ts's latexOn): that
+  // (a .tex, in a build with the LaTeX editor's page (on wherever it is built): that
   //  page in a frame, embedded (web/latex page.ts's embed): Run, the PDF, comments and its leave guard, as on the LaTeX
   //  page; mountTexFrame. Elsewhere (the CLI's page) the editor itself, in mountFile)
-  if (a.path && workspace && __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname) && /\.tex$/i.test(a.path)) {
+  if (a.path && workspace && __SB_LATEX__ && /\.tex$/i.test(a.path)) {
     const head = document.createElement("div"), body = document.createElement("div");
     head.className = "file-path";
     head.append(a.path);
@@ -1511,16 +1685,17 @@ function toast(text: string, ms = 1500) {
 // ---------------------------------------------------------------------------
 // The page
 
-const editor = mountComposer({
+const editor: ReturnType<typeof mountComposer> = mountComposer({
   submit,
   stop: () => interrupt(current()),
   render: md,
   typeset: (el) => typeset(el),
   changed: (v) => { if (draftOf) putDraft(draftOf, v); },
 });
+placeholderTo = (text) => editor.setPlaceholder(text);
 // (dictation into the draft, #1791: a mic by Send where the browser turns speech into text)
 const dictation = mountDictation({
-  before: $("#send"),
+  before: $("#row-gap"),
   conversation: () => draftOf || current().id,
   // (the words heard, at the end of the draft of the chat they were spoken for: the composer's if it is shown)
   append: (conv, text) => {
@@ -1545,7 +1720,7 @@ function showDraft() {
 draftOf = "";
 showDraft();
 // (an image pasted or dropped into the composer: saved in its chat's folder, its path added to that chat's draft)
-mountAttach({
+const attachments = mountAttach({
   composer: $(".composer"),
   conversation: () => draftOf || current().id,
   create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
@@ -1558,6 +1733,13 @@ mountAttach({
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
 });
+// (the composer's +: pick images, attached as a paste or drop would)
+{
+  const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
+  document.body.append(pick);
+  pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
+  $("#attach-add").onclick = () => pick.click();
+}
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
 const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
 const delegateUi = mountDelegate({
@@ -1581,15 +1763,13 @@ const delegateUi = mountDelegate({
   },
   // (a task's turns are the paired agent's, on this computer: never shown as the scripted demo's)
   turnNode: (thread, turn) => viewTurnNode(thread, { ...turn, agent: turn.agent ?? agentName() }, { answer: () => {}, openArtifact: () => {}, md }),
-  // (a task shown takes the main pane from a mirrored conversation too: the mirror closes, as when a thread is opened)
   shown: (on) => {
     document.body.classList.toggle("task-shown", on);
-    if (on && mirrorOpen) { closeMirror(); renderAll(); }
     if (!on) renderAll();
   },
   site: new URL("../", import.meta.url),
   // (a proposal's .tex rendered under its diff, where this page has the LaTeX editor, as an artifact's .tex is)
-  latex: __SB_LATEX__ && __SB_LATEX_HOSTS__.includes(location.hostname) ? () => import(/* @vite-ignore */ LATEX_URL) : null,
+  latex: __SB_LATEX__ ? () => import(/* @vite-ignore */ LATEX_URL) : null,
   // (a proposal's .md rendered under its diff with this page's own Markdown renderer, the chat's: safe HTML, remote
   //  pictures click-to-load)
   markdown: md,
@@ -1629,13 +1809,96 @@ async function toFiles() {
   }
 }
 // (Files…, at the foot of the chat list; and the switch's own Files, through the same way out)
+// (the sidebar's sections: each folds to its heading, kept in this browser; the Files section mounts the workspace's
+//  file browser once the workspace is open)
+for (const sec of document.querySelectorAll<HTMLElement>("nav.side .side-sec")) {
+  const key = `sb-side-${sec.id}`, h = sec.querySelector<HTMLButtonElement>(".sec-h")!;
+  const set = (open: boolean) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
+  try { if (localStorage.getItem(key) === "0") set(false); } catch {}
+  h.onclick = () => set(!sec.classList.contains("open"));
+}
+// (C1: the handle between Agents and Files: drag, or the arrow keys, set the Agents section's height in pixels, kept
+//  in this browser and clamped to what the sidebar can hold)
+{
+  const nav = document.querySelector<HTMLElement>("nav.side")!, split = document.querySelector<HTMLElement>("#side-split"), agentsSec = document.querySelector<HTMLElement>("#side-agents");
+  const KEY = "sb-side-agents-h";
+  const setH = (px: number, keep = true) => {
+    const max = Math.max(120, nav.clientHeight - 200);
+    const h = Math.round(Math.min(max, Math.max(90, px)));
+    nav.style.setProperty("--agents-h", `${h}px`);
+    if (keep) try { localStorage.setItem(KEY, String(h)); } catch {}
+  };
+  try { const v = Number(localStorage.getItem(KEY)); if (v > 0) setH(v, false); } catch {}
+  if (split && agentsSec) {
+    split.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      split.setPointerCapture(e.pointerId);
+      split.classList.add("drag");
+      const top = agentsSec.getBoundingClientRect().top;
+      const move = (ev: PointerEvent) => setH(ev.clientY - top);
+      const up = () => { split.classList.remove("drag"); split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); split.removeEventListener("pointercancel", up); };
+      split.addEventListener("pointermove", move);
+      split.addEventListener("pointerup", up);
+      split.addEventListener("pointercancel", up);
+    });
+    split.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      setH(agentsSec.getBoundingClientRect().height + (e.key === "ArrowDown" ? 24 : -24));
+    });
+    split.addEventListener("dblclick", () => { nav.style.removeProperty("--agents-h"); try { localStorage.removeItem(KEY); } catch {} });
+  }
+}
+let sideFiles: ReturnType<typeof mountBrowser> | null = null;
+function mountSideFiles() {
+  if (sideFiles || !workspace) return;
+  sideFiles = mountBrowser($("#side-files-body"), {
+    ws: workspace, heading: "This browser",
+    open: (e, how) => void openFromSide(e, how),
+    // (a file: Markdown and code files in the pane (the rest: the browser's own preview))
+    openFile: (e, tab) => { if (!sideOpens(e)) return false; void openFromSide(e, tab ? "tab" : "here"); return true; },
+    // (a click opens the file beside the chat, the .tex too (William, Dec 15: "SHOULD open the tex file as an artifact
+    //  next to the chat"), before the LaTeX editor's own hook would take it to its page)
+    openFileFirst: true,
+  });
+}
+const TEXT_KINDS: Record<string, string> = { md: "markdown", markdown: "markdown" };
+const sideOpens = (e: Entry) => { const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase(); return e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (!!TEXT_KINDS[ext] || !!entryUrl(e))); };
+/** A file opened from the sidebar: a notebook, Markdown or code file in the pane beside the chat (the chat and its agent
+ *  stay as they are); anything else on its own page, in a new tab. */
+async function openFromSide(e: Entry, how: "here" | "tab") {
+  const url = entryUrl(e);
+  const ext = (/\.([A-Za-z0-9]+)$/.exec(e.path)?.[1] ?? "").toLowerCase();
+  // (a .tex: in the pane too, where this site has the LaTeX editor: the pane's tab is that editor, as for a .tex the agent
+  //  wrote (mountTexFrame); elsewhere its own page, as before)
+  const texHere = __SB_LATEX__;
+  const code = e.kind === "file" && !!url && !TEXT_KINDS[ext] && (texHere || !/\.tex$/i.test(e.path));
+  const inPane = how === "here" && workspace && (e.kind === "notebook" || e.kind === "board" || (e.kind === "file" && (TEXT_KINDS[ext] || code)));
+  if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }
+  const thread = current();
+  if (!thread.artifacts.some((a) => a.id === e.path)) {
+    // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
+    //  large file kept in the record would overflow the browser's storage and stop the chat being saved)
+    const body = e.kind === "notebook" ? "notebook" : "";
+    const title = e.path.split("/").pop()!;
+    thread.artifacts.push(e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext });
+    save();
+  }
+  openArtifact = e.path;
+  renderArtifacts();
+}
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
+// (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
+//  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it)
+const newFromFiles = () => {
+  const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
+  if (delegateUi.showing() === null && current().entries.length === 0 && !draft) { openArtifact = null; renderAll(); editor.focus(); return; }
+  $("#new").click();
+};
 $("#new").onclick = async () => {
   if (delegateUi.showing() !== null) delegateUi.close();
-  // (from a mirrored conversation: nothing of this browser's to leave; it closes)
-  if (!mirrorOpen && !(await mayLeaveThread())) return;
-  closeMirror();
+  if (!(await mayLeaveThread())) return;
   session.newThread();
   openArtifact = null;
   renderAll();
@@ -1663,6 +1926,8 @@ $("#new").onclick = async () => {
     set(!hidden());
   });
 }
+// (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
+if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
   b.onclick = () => {
     editor.value = b.dataset.try!;
@@ -1676,8 +1941,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && fullscreen) {
     fullscreen = false;
     renderArtifacts();
-  } else if (e.key === "Escape" && !mirrorOpen && isRunning(current()) && !editor.field) {
-    // (never while a mirrored conversation is shown over the chat: Escape there stops nothing of the hidden chat's)
+  } else if (e.key === "Escape" && isRunning(current()) && !editor.field) {
     interrupt(current());
   }
 });
@@ -1704,6 +1968,9 @@ async function openWorkspace(again = false): Promise<boolean> {
   let why = "";
   try {
     workspace = await Workspace.open();
+    mountSideFiles();
+    // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
+    if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {
     workspace = null;
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -1968,13 +2235,6 @@ function mountPairing(ws: Workspace) {
           granted = true;
           // (what this page missed while it was away, from the agent's log; an agent without one: away turns end)
           session.resume();
-          // (the log mirror: the runner's log checked against what the account holds (the runner wins), then what the
-          //  account doesn't have yet uploaded)
-          void mirror.refresh().then(async () => {
-            if (pairing !== p) return;
-            await mirror.reconcile().catch(() => {});
-            for (const t of state.threads) if (session.marked(t) && !session.readOnly(t)) void mirror.kick(t.id);
-          });
           if (connBar) setConn(null);
           if (connectFrom) {
             connectFrom = null;
@@ -2015,6 +2275,11 @@ answerAgentsLive(() => pairing?.state === "granted", {
   //  is all a message on the channel can do, #1550)
   remembered: () => !!agentUi?.releasable(),
   release: () => void agentUi?.release(),
+  // (the Files tab's Agents section: the chat chosen there, or a new chat, opened here as that tab closes)
+  openChat: (id) => {
+    if (id === null) { newFromFiles(); return; }
+    if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; openArtifact = lastOpen(current()); save(); renderAll(); }
+  },
 });
 // (and asks the same of the others: while another Agents tab has the agent and this one has none, the bar says so, and
 //  goes once that tab no longer does; asked at load, each time this tab is shown again, and every few seconds while
@@ -2071,89 +2336,6 @@ $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
 //  origin by default, as on a DEV or preview site (#1604))
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
-// ---- the log mirror's settings (design §5): the switch, what it means, the storage line; turning it off deletes
-let mirrorConfirm = false;
-function fmtBytes(n: number): string {
-  const u = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1000 && i < u.length - 1) (n /= 1000), i++;
-  return `${i === 0 ? n : n < 10 ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
-}
-function renderMirrorSettings() {
-  const st = mirror.status;
-  $("#mirror-btn").hidden = !st.available;
-  const box = $("#mirror-settings");
-  const on = mirror.on();
-  const sw = $<HTMLInputElement>("#mirror-switch");
-  sw.checked = on;
-  setText($("#mirror-about"), on ? MIRROR_COPY.on : MIRROR_COPY.off);
-  const lines: string[] = [];
-  if (on) lines.push(MIRROR_COPY.storage(fmtBytes(st.bytes ?? 0), st.quota !== undefined ? fmtBytes(st.quota) : null));
-  if (on && mirror.full) lines.push(MIRROR_COPY.full);
-  if (on && live() && !mirror.agentCan()) lines.push(MIRROR_COPY.updateAgent);
-  // ("deleted" only from a status read that says nothing is pending; one that couldn't be read says nothing more)
-  if (!on && mirrorDeleting) lines.push(st.available && st.pending === 0 ? MIRROR_COPY.deleted : MIRROR_COPY.deleting);
-  $("#mirror-lines").replaceChildren(...lines.map((t) => Object.assign(document.createElement("div"), { textContent: t })));
-  $("#mirror-confirm").hidden = !mirrorConfirm;
-  box.toggleAttribute("data-on", on);
-}
-$("#mirror-btn").onclick = () => {
-  mirrorConfirm = false;
-  void mirror.refresh();
-  renderMirrorSettings();
-  $<HTMLDialogElement>("#mirror-dlg").showModal();
-};
-$("#mirror-close").onclick = () => $<HTMLDialogElement>("#mirror-dlg").close();
-$<HTMLInputElement>("#mirror-switch").onchange = async (e) => {
-  const sw = e.target as HTMLInputElement;
-  if (sw.checked) {
-    mirrorDeleting = false;
-    await mirror.enable();
-    await mirror.remote(true).catch(() => []);
-    if (live()) for (const t of state.threads) if (session.marked(t)) void mirror.kick(t.id);
-  } else {
-    // (turning it off deletes the copy: asked first, in the panel's own words)
-    sw.checked = true;
-    mirrorConfirm = true;
-  }
-  renderMirrorSettings();
-};
-$("#mirror-confirm-no").onclick = () => {
-  mirrorConfirm = false;
-  renderMirrorSettings();
-};
-$("#mirror-confirm-yes").onclick = async () => {
-  mirrorConfirm = false;
-  mirrorDeleting = true;
-  if (await mirror.disable()) {
-    closeMirror();
-    renderAll();
-    // ("deleted" only once the account's object says nothing is pending)
-    for (let i = 0; i < 100 && !(mirror.status.available && mirror.status.pending === 0) && !mirror.on(); i++) {
-      await new Promise((r) => setTimeout(r, 3000));
-      await mirror.refresh();
-    }
-  }
-  renderMirrorSettings();
-};
-$("#mirror-delete-one").textContent = MIRROR_COPY.deleteOne;
-$("#mirror-delete-one").onclick = async () => {
-  const m = mirrorOpen;
-  if (!m) return;
-  if (await mirror.deleteConversation(m.locator)) {
-    closeMirror();
-    renderAll();
-  }
-};
-setText($("#mirror-readonly-text"), MIRROR_COPY.readOnly);
-setText($("#mirror-switch-label"), MIRROR_COPY.switch);
-setText($("#mirror-confirm-text"), MIRROR_COPY.confirmOff);
-setText($("#mirror-confirm-yes"), MIRROR_COPY.confirmOffButton);
-// (every 30 s of a running turn, the mirror uploads what the log has so far)
-setInterval(() => {
-  for (const t of state.threads) if (isRunning(t)) void mirror.kick(t.id);
-}, 30_000);
-void mirror.refresh().then(() => mirror.remote()).catch(() => {});
 $("#all-arts-chat").onclick = () => artifactBrowser();
 $("#copychat").onclick = () => { const t = current(); void copyText(async () => threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }), "Copied the chat"); };
 
@@ -2166,13 +2348,19 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string) {
   who.replaceChildren(d, ...(name ? [document.createTextNode(name + " ")] : []), s);
 }
 
-/** Where the chats are kept, for the status's popover: "mirrored" only while uploads are actually under way (mirror.ts). */
+/** Where the chats are kept, for the status's popover. */
 function keptWhere() {
-  return mirror.keptLine();
+  return "Chats are kept in this browser only.";
 }
 
 function renderHeader() {
   const who = $("#who");
+  // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
+  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4))
+  if (LINUX_PROTO) {
+    $("#howto").hidden = true; $("#connect").hidden = true; $("#send-hint").hidden = true;
+    linuxClaude?.showChat(current().id);
+  }
   if (live() && pairing?.link) {
     whoText(who, "on", agentName(), `on ${pairing.computer}`);
   } else if (live()) {
@@ -2185,16 +2373,22 @@ function renderHeader() {
     whoText(who, "", "Claude", "in another tab");
   } else if (inert(current())) {
     who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
+  } else if (LINUX_PROTO && linuxOf(current().id)) {
+    whoText(who, "on", linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude", "in your browser");
+  } else if (LINUX_PROTO) {
+    whoText(who, "", "Choose an agent", "");
   } else {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = `Message ${agentName()}…`;
+  placeholderTo?.(`Message ${agentName()}…`);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
+  $("#attach-add").title = $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
   $("#stop").textContent = stopLabel(agentName());
   $("#connect").toggleAttribute("disabled", live());
   $("#who-info").innerHTML = live()
-    ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; ${mirror.uploading() ? "chats are kept in this browser and mirrored to your Sagebrush account" : "chats are kept in this browser"}.`
+    ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; chats are kept in this browser.`
     : connBar?.kind === "restoring"
     ? "Reconnecting to Claude on your computer…"
     : pairing && pairing.state === "paired" && connectingTo === null
@@ -2219,14 +2413,27 @@ function renderHeader() {
     who.setAttribute("aria-expanded", String(on));
     if (on) place();
   };
-  who.addEventListener("click", () => show(info.hidden));
+  // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4))
+  who.addEventListener("click", () => { if (LINUX_PROTO) { show(false); void chooseLinuxAgent(); return; } show(info.hidden); });
   addEventListener("resize", () => { if (!info.hidden) place(); });
   addEventListener("pointerdown", (e) => { if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
   // (first, and taken: Escape that closes it doesn't also stop a running turn or leave full screen)
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.hidden) { e.preventDefault(); show(false); who.focus(); } }, true);
 }
 renderHeader();
-openArtifact = current().artifacts.at(-1)?.id ?? null;
+// (from the Files page's Agents section: ?chat=<id> shows that chat, ?new a new one; the address then made plain)
+{
+  const q = new URLSearchParams(location.search), want = q.get("chat");
+  if (want && state.threads.some((t) => t.id === want) && want !== state.current) {
+    state.current = want;
+    openArtifact = lastOpen(current());
+    save();
+    renderAll();
+  }
+  if (q.has("new")) newFromFiles();
+  if (want !== null || q.has("new")) history.replaceState(history.state, "", location.pathname);
+}
+openArtifact = lastOpen(current());
 mountLayout();
 renderAll();
 scrollToEnd(true);

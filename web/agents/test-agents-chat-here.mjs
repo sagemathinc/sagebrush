@@ -250,7 +250,10 @@ try {
 
   // a chat turn through the leg
   await ev(`document.querySelector('#new').click()`);
-  await until(`!!document.querySelector('[data-try]')?.offsetParent`);
+  // (the example buttons must all be shown: every [data-try], by checkVisibility with visibility and opacity, as a
+  // hidden one would still take a programmatic click below (#16369); offsetParent alone misses visibility:hidden)
+  const TRIES_SHOWN = "(() => { const b = [...document.querySelectorAll('[data-try]')]; return b.length > 0 && b.every((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: true })); })()";
+  ok(await until(TRIES_SHOWN), "a new chat shows its example buttons, every one", await ev(`[...document.querySelectorAll('[data-try]')].map((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: true }))`).catch((e) => String(e)));
   await ev(`document.querySelector('[data-try]').click()`);
   ok(await until(`document.body.innerText.includes('hello from laptop')`), "a message goes to the agent on laptop, and its turn comes back");
 

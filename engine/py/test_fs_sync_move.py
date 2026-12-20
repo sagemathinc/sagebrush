@@ -97,7 +97,7 @@ def test_rename_noreplace():
 
 
 def test_no_fallback_when_the_filesystem_cant():
-    # (@sagebrush) another filesystem, or a refused flag: refused, never a plain rename or a copy (a seam on the call)
+    # (the coordinator) another filesystem, or a refused flag: refused, never a plain rename or a copy (a seam on the call)
     d = tmp()
     real = M._rename
     try:
@@ -191,7 +191,7 @@ def test_holding_folder():
         assert stat.S_IMODE(os.stat(os.path.join(e.state, "trash")).st_mode) == 0o700
         assert stat.S_IMODE(os.stat(e.held).st_mode) == 0o700
         assert e.holding.same_filesystem(e.root)
-        # (astra 1) trash/ itself, already there with a looser mode: set to 0700 through its handle
+        # (the correctness review 1) trash/ itself, already there with a looser mode: set to 0700 through its handle
         os.chmod(os.path.join(e.state, "trash"), 0o755)
         M.Holding(e.state, "20261108-1501").close()
         assert stat.S_IMODE(os.stat(os.path.join(e.state, "trash")).st_mode) == 0o700
@@ -237,7 +237,7 @@ def test_move_aside():
         assert read(os.path.join(e.held, "notes", "a.tex")) == b"mine"
         assert stat.S_IMODE(os.stat(os.path.join(e.held, "notes")).st_mode) == 0o700
         assert stat.S_IMODE(os.stat(os.path.join(e.local, "notes")).st_mode) == 0o755    # LOCAL_DIR's folders: unchanged
-        # (astra 1) a folder inside the holding folder already there and looser, or not ours: fixed, or refused
+        # (the correctness review 1) a folder inside the holding folder already there and looser, or not ours: fixed, or refused
         tree(e.local, {"loose/x.txt": b"x", "theirs/y.txt": b"y"})
         os.makedirs(os.path.join(e.held, "loose"), mode=0o755)
         os.chmod(os.path.join(e.held, "loose"), 0o755)
@@ -253,7 +253,7 @@ def test_move_aside():
         finally:
             os.getuid = saved_uid
         assert read(os.path.join(e.local, "theirs", "y.txt")) == b"y"
-        # (astra 2) the planned size is checked before a byte is read: a file that grew is moved back unread
+        # (the correctness review 2) the planned size is checked before a byte is read: a file that grew is moved back unread
         tree(e.local, {"grew.bin": b"z" * 4096})
         hashed, real_hash = [], M._hash
         M._hash = lambda *a: hashed.append(a) or real_hash(*a)
@@ -274,7 +274,7 @@ def test_move_aside():
         finally:
             M._hash, M.MAX_FILE_BYTES = real_hash, saved_cap
         assert hashed == [] and read(os.path.join(e.local, "grew.bin")) == b"z" * 4096
-        # (grader Z3) exactly at the (lowered) cap: hashed and moved aside
+        # (the test review Z3) exactly at the (lowered) cap: hashed and moved aside
         M.MAX_FILE_BYTES = 4096
         try:
             M.move_aside(e.root, "grew.bin", e.holding, sha(b"z" * 4096), 4096)
@@ -327,7 +327,7 @@ def test_links_on_the_way_are_never_followed():
         assert read(os.path.join(outside, "f.txt")) == b"theirs" and not os.path.exists(os.path.join(e.held, "d"))
         os.unlink(os.path.join(e.local, "d"))
         os.rename(os.path.join(e.local, "d.real"), os.path.join(e.local, "d"))
-        # (sync-client) a link planted inside trash/<run id>/: refused, never followed
+        # (the sync client review) a link planted inside trash/<run id>/: refused, never followed
         os.symlink(outside, os.path.join(e.held, "d"))
         try:
             M.move_aside(e.root, "d/f.txt", e.holding, sha(b"f"), len(b"f"))
@@ -340,7 +340,7 @@ def test_links_on_the_way_are_never_followed():
 
 
 def test_names_as_spelled_on_disk():
-    # (sync-client, §4.4) an NFD name is moved aside and restored under its NFD bytes, never its NFC form
+    # (the sync client review, §4.4) an NFD name is moved aside and restored under its NFD bytes, never its NFC form
     nfd = unicodedata.normalize("NFD", "café.txt")
     assert nfd != unicodedata.normalize("NFC", nfd)
     e = Env({nfd: b"crema"})
@@ -381,7 +381,7 @@ def test_install():
         except M.InstalledBeside as b:
             assert b.rel == "notes/a (conflict, laptop) (2).tex", b.rel
         assert read(os.path.join(e.local, "notes", "a (conflict, laptop) (2).tex")) == b"theirs 3"
-        # (grader I3) every conflict name taken as it is tried (a seam): MAX_CONFLICT_TRIES names, then Occupied, with
+        # (the test review I3) every conflict name taken as it is tried (a seam): MAX_CONFLICT_TRIES names, then Occupied, with
         # the target, the temp and every racer's file intact
         tree(e.local, {"notes/" + tmp_name: b"theirs 4"})
         real_conflict, racers = M.conflict_name, []
@@ -416,7 +416,7 @@ def test_restore():
         tree(e.local, {"c.txt": b"newer"})                              # occupied now
         os.rmdir(os.path.join(e.local, "gone"))
         tree(e.local, {"gone": b"a file where the folder was"})         # a file where a folder should be
-        os.chmod(os.path.join(e.held, "sub"), 0o755)                    # (grader R3) a held folder gone looser
+        os.chmod(os.path.join(e.held, "sub"), 0o755)                    # (the test review R3) a held folder gone looser
         left = sorted(M.restore(e.root, e.holding))
         assert left == ["c.txt", "gone/d.txt"], left
         assert stat.S_IMODE(os.stat(os.path.join(e.held, "sub")).st_mode) == 0o700

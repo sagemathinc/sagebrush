@@ -1,0 +1,7 @@
+{
+ "lib/_sage_integer.py :: perfect_power :: \"\"\"A pair (b, e) with n = b^e and e maximal, taking e = 1 for 0 and units. #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "The docstring defines a mathematical extremum."
+ }
+}

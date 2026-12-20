@@ -74,7 +74,7 @@ const STAND = withModule(stand);
 // never answered (its fetch hangs until cancelled; the server counts the open ones): the starts Stop's grace
 // must end, not merely abandon (CORR-BASH-S2-R2-1)
 const NEVER = withModule("export function start(port) { port.onmessage = () => {}; }");
-// (r2, astra5 B3-A5-1: modules that say ready, then answer the init malformed, or never answer it)
+// (r2, the correctness review B3-A5-1: modules that say ready, then answer the init malformed, or never answer it)
 const CONF_BAD = withModule(`export function start(port) { port.onmessage = (e) => { if (e.data.init) port.postMessage({ name: "shell.configured", payload: {} }); }; port.postMessage({ name: "shell.ready", payload: { version: "conf-bad" } }); }`);
 const CONF_NEVER = withModule(`export function start(port) { port.onmessage = () => {}; port.postMessage({ name: "shell.ready", payload: { version: "conf-never" } }); }`);
 const HANG = "f".repeat(64);

@@ -663,12 +663,93 @@ def _lay(r, ref):
     return np.transpose(np.ascontiguousarray(np.transpose(r, perm)), inv)
 
 
+# (the fast paths of pearsonr and linregress, #17197: a plain call, two 1-d samples of float64 or integers with the
+# default axis (and nan_policy and keepdims), as in a resampling loop, skips the general path's broadcasting, axis
+# moves, layouts, _vecdot's index loop and the axis/nan_policy decorator: the same arithmetic on the same arrays in
+# the same order, so the same bits.  Any sample the general path warns about or treats apart (constant or nearly
+# constant, a NaN or an infinity, an overflow, catastrophic cancellation, too short) is declined, with no warning
+# given, and the general path takes it from the start.)
+
+_F64 = np.dtype(np.float64)
+_PEARSON_THRESHOLD = None
+
+
+def _plain_1d(a):
+    """a 1-d ndarray (not a subclass) of float64 or of integers: what the fast paths take"""
+    return type(a) is np.ndarray and a.ndim == 1 and (a.dtype == _F64 or a.dtype.kind in "iu")
+
+
+def _fast_samples(x, y):
+    """the two samples as float64, as _promote_float gives them (an integer type and float64 promote to float64), if
+    both are plain 1-d and of one length n >= 2, with their means (np.mean's sum, the one pairwise sum along the one
+    axis whether or not it is named), if both are finite; else None"""
+    if not (_plain_1d(x) and _plain_1d(y)):
+        return None
+    n = x.shape[0]
+    if y.shape[0] != n or n < 2:
+        return None
+    if x.dtype != _F64:
+        x = x.astype(_F64)
+    if y.dtype != _F64:
+        y = y.astype(_F64)
+    xmean = np.mean(x)
+    ymean = np.mean(y)
+    # (a finite mean: no NaN, no infinity and no overflow in the sum)
+    if not (_math.isfinite(xmean) and _math.isfinite(ymean)):
+        return None
+    return x, y, n, xmean, ymean
+
+
+def _pearsonr_1d(x, y, alternative):
+    """pearsonr's general path for two plain 1-d samples, step for step (the keepdims arrays of one element as
+    scalars, the same operations on them), or None where it declines"""
+    global _PEARSON_THRESHOLD
+    with np.errstate(all="ignore"):
+        s = _fast_samples(x, y)
+        if s is None:
+            return None
+        x, y, n, xmean, ymean = s
+        if bool(np.all(x == x[0])) or bool(np.all(y == y[0])):
+            return None
+        xm = x - xmean
+        ym = y - ymean
+        xmax = np.max(np.abs(xm))
+        ymax = np.max(np.abs(ym))
+        if not (_math.isfinite(xmax) and _math.isfinite(ymax)):
+            return None
+        ux, uy = xm / xmax, ym / ymax
+        normxm = xmax * np.sqrt(np.sum(ux * ux))
+        normym = ymax * np.sqrt(np.sum(uy * uy))
+        if not (_math.isfinite(normxm) and _math.isfinite(normym)):
+            return None
+        if _PEARSON_THRESHOLD is None:
+            _PEARSON_THRESHOLD = np.finfo(_F64).eps ** 0.75
+        if normxm < _PEARSON_THRESHOLD * np.abs(xmean) or normym < _PEARSON_THRESHOLD * np.abs(ymean):
+            return None
+        r = _blas_dot(xm / normxm, ym / normym)
+        # (np.clip's: r is not NaN here)
+        r = 1.0 if r > 1.0 else -1.0 if r < -1.0 else float(r)
+    if n == 2:
+        return _pearsonr_finish(np.asarray(r, dtype=_F64), np.asarray(n, dtype=_F64), _F64, alternative, x, y, -1)
+    # (_pearsonr_finish for n > 2 and r not NaN, in floats: the same float64 operations, and betainc and betaincc's
+    # scalar loop, the value of their 'd' loop)
+    ab = n / 2 - 1
+    p = _get_pvalue(r, lambda v: _sc.betainc._real(ab, ab, float((v - -1) / 2)),
+                    lambda v: _sc.betaincc._real(ab, ab, float((v - -1) / 2)), alternative)
+    return PearsonRResult(statistic=np.float64(r), pvalue=np.float64(p), n=np.asarray(n, dtype=_F64),
+                          alternative=alternative, x=x, y=y, axis=-1)
+
+
 def pearsonr(x, y, *, alternative="two-sided", method=None, axis=0):
     """Pearson's r and its p-value under a bivariate normal's independence, as SciPy's, step for step and in the
     samples' type (float32 stays float32): r from the samples centred and scaled by their norms (each slice along
     axis, broadcast), clipped to [-1, 1]; the p-value from r's beta distribution on [-1, 1] with a = b = n/2 - 1;
     ConstantInputWarning (r NaN) and NearConstantInputWarning"""
     import warnings
+    if method is None and type(axis) is int and axis == 0:
+        fast = _pearsonr_1d(x, y, alternative)
+        if fast is not None:
+            return fast
     x, y = _promote_float(x, y)
     dtype = x.dtype
     if axis is None:
@@ -734,6 +815,11 @@ def pearsonr(x, y, *, alternative="two-sided", method=None, axis=0):
         r = _vecdot(_lay(xm / normxm, x), _lay(ym / normym, y))
     r = np.clip(r, -1., 1.)
     r = np.where(const_xy, np.nan, r).astype(dtype, copy=False)
+    return _pearsonr_finish(r, n, dtype, alternative, x, y, axis)
+
+
+def _pearsonr_finish(r, n, dtype, alternative, x, y, axis):
+    """pearsonr's p-value from r (an array) and its result"""
     # (r's null distribution, a beta on (-1, 1) with a = b = n/2 - 1: SciPy's _SimpleBeta(ab, ab, loc=-1, scale=2))
     ab = np.asarray(n / 2 - 1, dtype=dtype)
     with np.errstate(invalid="ignore"):
@@ -1119,12 +1205,69 @@ def _linregress(x, y, axis=-1, alternative="two-sided"):
     return LinregressResult(*outs[:5], intercept_stderr=outs[5])
 
 
+def _t_cdf1(tv, dv):
+    """float(scipy.stats.t.cdf(tv, dv)) for a float tv (not NaN) and dv > 0 (not NaN), as its general evaluation
+    gives it (loc 0 and scale 1, so z = tv): 0 and 1 at the infinities, else t's _cdf on the one point"""
+    import scipy.stats as st
+    if tv == _INF:
+        return 1.0
+    if tv == -_INF:
+        return 0.0
+    return float(st.t._cdf(np.array([tv], dtype=float), np.array([dv], dtype=float))[0])
+
+
+def _stdtr1(df, t):
+    """_stdtr(df, t) for a 0-d float64 df and a float64 scalar t"""
+    tv, dv = float(t), float(df)
+    return np.float64(_NAN if (dv <= 0 or tv != tv or dv != dv) else _t_cdf1(tv, dv))
+
+
+def _linregress_1d(x, y, alternative):
+    """linregress's general path (_axis_nan_policy, then _linregress) for two plain 1-d samples, step for step, or
+    None where it declines: _vecdot of two 1-d arrays is their _blas_dot, _stdtr of a scalar is _stdtr1"""
+    with np.errstate(all="ignore"):
+        s = _fast_samples(x, y)
+        if s is None:
+            return None
+        x, y, n, xmean, ymean = s
+        TINY = 1.0e-20
+        x_ = x - xmean
+        # (_demean's catastrophic cancellation, whose warning the general path gives (n > 1 here))
+        if np.max(np.abs(x_)) / np.abs(xmean) < np.finfo(_F64).eps * 10:
+            return None
+        y_ = y - ymean
+        # (the means as the general path's np.squeeze leaves them, 0-d arrays)
+        xmean = np.asarray(xmean)
+        ymean = np.asarray(ymean)
+        ssxm = _blas_dot(x_, x_) / n
+        ssym = _blas_dot(y_, y_) / n
+        ssxym = _blas_dot(x_, y_) / n
+        degenerate = (ssxm == 0.0) | (ssym == 0.0)
+        nan = np.asarray(np.nan, dtype=ssxym.dtype)
+        r = np.where(~degenerate, np.clip(ssxym / np.sqrt(ssxm * ssym), -1.0, 1.0), np.where(ssxym == 0, nan, 0.0))
+        r = np.asarray(r, dtype=ssxym.dtype)
+        slope = ssxym / ssxm
+        intercept = ymean - slope * xmean
+        df = n - 2
+        t = r * np.sqrt(df / ((1.0 - r + TINY) * (1.0 + r + TINY)))
+        dft = np.asarray(df, dtype=t.dtype)
+        prob = np.asarray(_get_pvalue(t, lambda v: _stdtr1(dft, v), lambda v: _stdtr1(dft, -v), alternative))
+        slope_stderr = np.sqrt((1 - r ** 2) * ssym / ssxm / df)
+        intercept_stderr = slope_stderr * np.sqrt(ssxm + xmean ** 2)
+    outs = [_sq(np.asarray(o, dtype=_F64)) for o in (slope, intercept, r, prob, slope_stderr, intercept_stderr)]
+    return LinregressResult(*outs[:5], intercept_stderr=outs[5])
+
+
 def linregress(x, y, alternative="two-sided", *, axis=0, nan_policy="propagate", keepdims=False):
     """The least-squares line through (x, y), with r, the p-value of a zero slope (t on n - 2 degrees of
     freedom) and the standard errors of the slope and the intercept, as SciPy's (paired samples broadcast against
     each other, each slice along axis: an int, a tuple or None): its formulas in their order, in the samples'
     floating type (float32 stays float32, its sums of products as OpenBLAS's sdot); its sample checks (a NaN under
     nan_policy, too small a sample's SmallSampleWarning and NaNs)."""
+    if type(axis) is int and axis == 0 and type(nan_policy) is str and nan_policy == "propagate" and keepdims is False:
+        fast = _linregress_1d(x, y, alternative)
+        if fast is not None:
+            return fast
     from decimal import Decimal
     from fractions import Fraction
     if nan_policy not in ("propagate", "omit", "raise"):

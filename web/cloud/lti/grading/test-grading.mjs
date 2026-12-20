@@ -59,7 +59,7 @@ function fixture(name, s, value, want) {
 // §2.3's ten fixtures, with exact expected allocations
 
 {
-  // 1. astra's trace: template q1 = (A; x), q2 = (B; y); submitted B, y, A, new, x
+  // 1. the correctness review's trace: template q1 = (A; x), q2 = (B; y); submitted B, y, A, new, x
   const s = setup(["A", "x", "B", "y"], [["q1", "A", ["x"]], ["q2", "B", ["y"]]]);
   fixture("1 astra's trace", s, ["B", "y", "A", "new", "x"], {
     cards: { q1: ["A", ["new", "x"], []], q2: ["B", ["y"], ["reordered"]] },

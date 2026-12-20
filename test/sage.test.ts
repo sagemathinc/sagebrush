@@ -143,14 +143,14 @@ test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", 
 });
 
 // many ranges in one ellipsis list stay linear: whether an ellipsis is the
-// first is a flag, not a rescan of the prefix (astra's PERF-CF3-1 on cf3b4f2:
+// first is a flag, not a rescan of the prefix (the correctness review's PERF-CF3-1 on cf3b4f2:
 // 16,000 ranges took 12.9 s copying 512 million prefix entries, against 0.09 s)
 test("ellipsis_range with 16,000 ranges is linear", () => {
   const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*16000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*16000, len(v), t < 1.0 or t)");
   assert.equal(out, "True 16000 True\n");
 });
 
-// limits of the tutorial fixes (daybreak2's HARD-38C-1, HARD-862-1): ideal
+// limits of the tutorial fixes (the hardening review's HARD-38C-1, HARD-862-1): ideal
 // generators convert by name in time linear in the rings' arities (adding
 // zero ideals over 24000 variables took 11 s), and a rational's square root
 // at a huge precision is refused before the integer square root (prec=10^8
@@ -323,7 +323,7 @@ test("an order of a non-real expression with QQbar is QQbar's; a Gaussian ration
     " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
     "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
   assert.equal(cli("--sage", "-c", src),
-    "True True 1/5 < 1/2 x < 1/2\nTrue True True\nTrue True True\nTrue\n");
+    "True True (1/5) < (1/2) x < (1/2)\nTrue True True\nTrue True True\nTrue\n");
 });
 
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {

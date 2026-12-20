@@ -1,0 +1,310 @@
+-- Finite Field of size 5
+block_matrix([[A]], subdivide=False) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5
+block_matrix([[A]], subdivide=True) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5
+block_matrix([[A,C],[B,D]], subdivide=False) | (3, 3) [1, 4, 2, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 5
+block_matrix([[A,C],[B,D]], subdivide=True) | (3, 3) [1, 4, 2, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 5
+block_matrix([[A,0],[0,D]], subdivide=False) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 5
+block_matrix([[A,0],[0,D]], subdivide=True) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 5
+block_matrix([[D,1],[1,D]], subdivide=False) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
+block_matrix([[D,1],[1,D]], subdivide=True) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
+block_matrix([[A,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[E],[D]], subdivide=False) | (2, 2) [1, 2, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+block_matrix([[E],[D]], subdivide=True) | (2, 2) [1, 2, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+block_matrix([[D,B]], subdivide=False) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 5
+block_matrix([[D,B]], subdivide=True) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 5
+block_matrix([[A,g],[B,D]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A,g],[B,D]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix(F, [[1,2],[3,4]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False) | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+block_matrix(2, 2, [D, D, D, D], subdivide=False) | (4, 4) [1, 2, 1, 2, 3, 4, 3, 4, 1, 2, 1, 2, 3, 4, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
+-- Finite Field of size 101
+block_matrix([[A]], subdivide=False) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 101
+block_matrix([[A]], subdivide=True) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 101
+block_matrix([[A,C],[B,D]], subdivide=False) | (3, 3) [1, 4, 2, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 101
+block_matrix([[A,C],[B,D]], subdivide=True) | (3, 3) [1, 4, 2, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 101
+block_matrix([[A,0],[0,D]], subdivide=False) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 101
+block_matrix([[A,0],[0,D]], subdivide=True) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 101
+block_matrix([[D,1],[1,D]], subdivide=False) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 101
+block_matrix([[D,1],[1,D]], subdivide=True) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 101
+block_matrix([[A,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[E],[D]], subdivide=False) | (2, 2) [1, 2, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 101
+block_matrix([[E],[D]], subdivide=True) | (2, 2) [1, 2, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 101
+block_matrix([[D,B]], subdivide=False) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 101
+block_matrix([[D,B]], subdivide=True) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 101
+block_matrix([[A,g],[B,D]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A,g],[B,D]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix(F, [[1,2],[3,4]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False) | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 101
+block_matrix(2, 2, [D, D, D, D], subdivide=False) | (4, 4) [1, 2, 1, 2, 3, 4, 3, 4, 1, 2, 1, 2, 3, 4, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 101
+-- Finite Field in c of size 3^2
+block_matrix([[A]], subdivide=False) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field in c of size 3^2
+block_matrix([[A]], subdivide=True) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field in c of size 3^2
+block_matrix([[A,C],[B,D]], subdivide=False) | (3, 3) [1, 1, c, 2, 1, c, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field in c of size 3^2
+block_matrix([[A,C],[B,D]], subdivide=True) | (3, 3) [1, 1, c, 2, 1, c, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field in c of size 3^2
+block_matrix([[A,0],[0,D]], subdivide=False) | (3, 3) [1, 0, 0, 0, 1, c, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field in c of size 3^2
+block_matrix([[A,0],[0,D]], subdivide=True) | (3, 3) [1, 0, 0, 0, 1, c, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field in c of size 3^2
+block_matrix([[D,1],[1,D]], subdivide=False) | (4, 4) [1, c, 1, 0, 0, 1, 0, 1, 1, 0, 1, c, 0, 1, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field in c of size 3^2
+block_matrix([[D,1],[1,D]], subdivide=True) | (4, 4) [1, c, 1, 0, 0, 1, 0, 1, 1, 0, 1, c, 0, 1, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field in c of size 3^2
+block_matrix([[A,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[E],[D]], subdivide=False) | (2, 2) [1, c, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+block_matrix([[E],[D]], subdivide=True) | (2, 2) [1, c, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+block_matrix([[D,B]], subdivide=False) | (2, 3) [1, c, 2, 0, 1, 0] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field in c of size 3^2
+block_matrix([[D,B]], subdivide=True) | (2, 3) [1, c, 2, 0, 1, 0] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field in c of size 3^2
+block_matrix([[A,g],[B,D]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A,g],[B,D]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix(F, [[1,2],[3,4]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False) | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+block_matrix(2, 2, [D, D, D, D], subdivide=False) | (4, 4) [1, c, 1, c, 0, 1, 0, 1, 1, c, 1, c, 0, 1, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field in c of size 3^2
+-- Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A]], subdivide=False) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A]], subdivide=True) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A,C],[B,D]], subdivide=False) | (3, 3) [1, 4, a, 2, 1, a, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A,C],[B,D]], subdivide=True) | (3, 3) [1, 4, a, 2, 1, a, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A,0],[0,D]], subdivide=False) | (3, 3) [1, 0, 0, 0, 1, a, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A,0],[0,D]], subdivide=True) | (3, 3) [1, 0, 0, 0, 1, a, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[D,1],[1,D]], subdivide=False) | (4, 4) [1, a, 1, 0, 3, 4, 0, 1, 1, 0, 1, a, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[D,1],[1,D]], subdivide=True) | (4, 4) [1, a, 1, 0, 3, 4, 0, 1, 1, 0, 1, a, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[E],[D]], subdivide=False) | (2, 2) [1, a, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[E],[D]], subdivide=True) | (2, 2) [1, a, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[D,B]], subdivide=False) | (2, 3) [1, a, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[D,B]], subdivide=True) | (2, 3) [1, a, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A,g],[B,D]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A,g],[B,D]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix(F, [[1,2],[3,4]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False) | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix(2, 2, [D, D, D, D], subdivide=False) | (4, 4) [1, a, 1, a, 3, 4, 3, 4, 1, a, 1, a, 3, 4, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Number Field in a with defining polynomial t^2 - 2
+-- Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A]], subdivide=False) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A]], subdivide=True) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A,C],[B,D]], subdivide=False) | (3, 3) [1, 4, b, 2, 1, b, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A,C],[B,D]], subdivide=True) | (3, 3) [1, 4, b, 2, 1, b, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A,0],[0,D]], subdivide=False) | (3, 3) [1, 0, 0, 0, 1, b, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A,0],[0,D]], subdivide=True) | (3, 3) [1, 0, 0, 0, 1, b, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[D,1],[1,D]], subdivide=False) | (4, 4) [1, b, 1, 0, 3, 4, 0, 1, 1, 0, 1, b, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[D,1],[1,D]], subdivide=True) | (4, 4) [1, b, 1, 0, 3, 4, 0, 1, 1, 0, 1, b, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[E],[D]], subdivide=False) | (2, 2) [1, b, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[E],[D]], subdivide=True) | (2, 2) [1, b, 3, 4] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[D,B]], subdivide=False) | (2, 3) [1, b, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[D,B]], subdivide=True) | (2, 3) [1, b, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix([[A,g],[B,D]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A,g],[B,D]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix(F, [[1,2],[3,4]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix(F, 2, 2, [A, 0, 0, A], subdivide=False) | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in b with defining polynomial t^3 - 2
+block_matrix(2, 2, [D, D, D, D], subdivide=False) | (4, 4) [1, b, 1, b, 3, 4, 3, 4, 1, b, 1, b, 3, 4, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Number Field in b with defining polynomial t^3 - 2
+-- mixed fields
+block_matrix([[A5, A7]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix([[A7, A5]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+block_matrix(2, 2, [A5, A7, A5, A5]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix([[A5], [A7]], subdivide=False) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix(GF(7), [[A5, A5]]) | (2, 4) [1, 2, 1, 2, 3, 4, 3, 4] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 7
+block_matrix(GF(7), [[A5, 1]]) | (2, 4) [1, 2, 1, 0, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 7
+block_matrix(GF(25), [[A5, 1]]) | (2, 4) [1, 2, 1, 0, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field in z of size 5^2
+block_matrix(GF(5), [[A5, A7]]) | (2, 4) [1, 2, 1, 2, 3, 4, 3, 4] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5
+-- scalar-only rows and columns
+block_matrix([[A5, 7]]) | (2, 4) [1, 2, 2, 0, 3, 4, 0, 2] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5
+block_matrix([[AK, 1/3]]) | (2, 4) [1, a, 1/3, 0, 0, 1, 0, 1/3] | Full MatrixSpace of 2 by 4 dense matrices over Number Field in a with defining polynomial t^2 - 2
+block_matrix([[A5, 1], [1, 0]]) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
+block_matrix([[Z, 1], [1, 0]]) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[Z, 1], [1, 0]], subdivide=False) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[Z, 0]]) | ValueError | insufficient information to determine dimensions.
+block_matrix([[Z, 0], [0, 1]]) | ValueError | insufficient information to determine dimensions.
+block_matrix([[Z, 2, 0], [0, 0, 3]]) | ValueError | insufficient information to determine dimensions.
+block_matrix([[1,2],[3,4]], subdivide=True) | ValueError | insufficient information to determine dimensions.
+block_matrix([[1,2],[3,4]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[Z],[0]], subdivide=True) | ValueError | insufficient information to determine dimensions.
+block_matrix([[Z],[0]], subdivide=False) | ValueError | insufficient information to determine submatrix heights
+block_matrix([[1,1],[1,Z]], subdivide=True) | (4, 4) [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[1,1],[1,Z]], subdivide=False) | (4, 4) [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[0,1],[1,Z]], subdivide=True) | (4, 4) [0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[0,1],[1,Z]], subdivide=False) | (4, 4) [0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 2, 0, 1, 3, 4] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[2]], subdivide=True) | ValueError | insufficient information to determine dimensions.
+block_matrix([[2]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+-- sizing, then block rows by themselves
+block_matrix([[A,1],[1,1]], subdivide=False) | (3, 4) [1, 2, 3, 1, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 3 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,1],[1,0]], subdivide=False) | (4, 4) [1, 2, 3, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[1,0]], subdivide=True) | (4, 4) [1, 2, 3, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[0,1]], subdivide=False) | (2, 4) [1, 2, 3, 1, 0, 0, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[0,1]], subdivide=True) | (2, 4) [1, 2, 3, 1, 0, 0, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+block_matrix([[A,0],[1,1]], subdivide=False) | (4, 6) [1, 2, 3, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1] | Full MatrixSpace of 4 by 6 dense matrices over Integer Ring
+block_matrix([[A,0],[1,1]], subdivide=True) | (4, 6) [1, 2, 3, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1] | Full MatrixSpace of 4 by 6 dense matrices over Integer Ring
+block_matrix([[A,B1],[1,1]], subdivide=False) | (3, 4) [1, 2, 3, 7, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 3 by 4 dense matrices over Integer Ring
+block_matrix([[A,B1],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,1],[2,0]], subdivide=False) | (4, 4) [1, 2, 3, 1, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[2,0]], subdivide=True) | (4, 4) [1, 2, 3, 1, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[Z,1],[0,1]], subdivide=False) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[Z,1],[0,1]], subdivide=True) | (4, 4) [1, 2, 1, 0, 3, 4, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[Z,1],[0,0]], subdivide=False) | ValueError | insufficient information to determine submatrix heights
+block_matrix([[Z,1],[0,0]], subdivide=True) | ValueError | insufficient information to determine dimensions.
+block_matrix([[Z],[1]], subdivide=False) | (4, 2) [1, 2, 3, 4, 1, 0, 0, 1] | Full MatrixSpace of 4 by 2 dense matrices over Integer Ring
+block_matrix([[Z],[1]], subdivide=True) | (4, 2) [1, 2, 3, 4, 1, 0, 0, 1] | Full MatrixSpace of 4 by 2 dense matrices over Integer Ring
+block_matrix([[A],[1]], subdivide=False) | (4, 3) [1, 2, 3, 1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 4 by 3 dense matrices over Integer Ring
+block_matrix([[A],[1]], subdivide=True) | (4, 3) [1, 2, 3, 1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 4 by 3 dense matrices over Integer Ring
+block_matrix([[A,1],[1,1],[1,1]], subdivide=False) | (5, 4) [1, 2, 3, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 5 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[1,1],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[Z3,1],[1,1]], subdivide=False) | (6, 6) [0, 1, 2, 1, 0, 0, 3, 4, 5, 0, 1, 0, 6, 7, 8, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1] | Full MatrixSpace of 6 by 6 dense matrices over Integer Ring
+block_matrix([[Z3,1],[1,1]], subdivide=True) | (6, 6) [0, 1, 2, 1, 0, 0, 3, 4, 5, 0, 1, 0, 6, 7, 8, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1] | Full MatrixSpace of 6 by 6 dense matrices over Integer Ring
+block_matrix([[W,1],[1,1]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[W,1],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[W,1],[1,0]], subdivide=False) | (5, 5) [0, 1, 2, 1, 0, 3, 4, 5, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0] | Full MatrixSpace of 5 by 5 dense matrices over Integer Ring
+block_matrix([[W,1],[1,0]], subdivide=True) | (5, 5) [0, 1, 2, 1, 0, 3, 4, 5, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0] | Full MatrixSpace of 5 by 5 dense matrices over Integer Ring
+block_matrix([[1,A],[1,1]], subdivide=False) | (3, 4) [1, 1, 2, 3, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 3 by 4 dense matrices over Integer Ring
+block_matrix([[1,A],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[1,1],[A,1]], subdivide=False) | (3, 4) [1, 0, 1, 0, 0, 1, 0, 1, 1, 2, 3, 1] | Full MatrixSpace of 3 by 4 dense matrices over Integer Ring
+block_matrix([[1,1],[A,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[1,0],[A,1]], subdivide=False) | (4, 4) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[1,0],[A,1]], subdivide=True) | (4, 4) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[1,2]], subdivide=False) | (3, 4) [1, 2, 3, 1, 1, 0, 2, 0, 0, 1, 0, 2] | Full MatrixSpace of 3 by 4 dense matrices over Integer Ring
+block_matrix([[A,1],[1,2]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[Z,0],[1,1]], subdivide=False) | (4, 4) [1, 2, 0, 0, 3, 4, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[Z,0],[1,1]], subdivide=True) | (4, 4) [1, 2, 0, 0, 3, 4, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+block_matrix([[A,1,1],[1,1,1]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A,1,1],[1,1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,0],[0,Z]], subdivide=False) | (3, 5) [1, 2, 3, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 3, 4] | Full MatrixSpace of 3 by 5 dense matrices over Integer Ring
+block_matrix([[A,0],[0,Z]], subdivide=True) | (3, 5) [1, 2, 3, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 3, 4] | Full MatrixSpace of 3 by 5 dense matrices over Integer Ring
+block_matrix([[AQ,1],[1,1]], subdivide=False) | (3, 4) [1, 2, 3, 1, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+block_matrix([[AQ,1],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A5r,1],[1,1]], subdivide=False) | (3, 4) [1, 2, 3, 1, 1, 0, 1, 0, 0, 1, 0, 1] | Full MatrixSpace of 3 by 4 dense matrices over Finite Field of size 5
+block_matrix([[A5r,1],[1,1]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A5r,1],[1,0]], subdivide=False) | (4, 4) [1, 2, 3, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
+block_matrix([[A5r,1],[1,0]], subdivide=True) | (4, 4) [1, 2, 3, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] | Full MatrixSpace of 4 by 4 dense matrices over Finite Field of size 5
+block_matrix([[A2,1],[B2,C3]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A2,1],[B2,C3]], subdivide=True) | ValueError | incompatible submatrix widths
+-- matrix blocks checked first; rows built by themselves
+block_matrix([[A22,0],[A13,0]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0],[A13,0]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A22,0],[A22,0]], subdivide=True) | ValueError | insufficient information to determine dimensions.
+block_matrix([[A22,0],[A22,0]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A22,1],[A13,0]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,1],[A13,0]], subdivide=False) | (3, 4) [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+block_matrix([[A22,A12],[0,0]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A22,A12],[0,0]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A22,A13],[0,0]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A22,A13],[0,0]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A22,0],[A12,A13]], subdivide=True) | (3, 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 5 dense matrices over Rational Field
+block_matrix([[A22,0],[A12,A13]], subdivide=False) | (3, 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 5 dense matrices over Rational Field
+block_matrix([[A22,A21],[A13,0]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,A21],[A13,0]], subdivide=False) | (3, 3) [0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A22,0],[0,A13],[A12,0]], subdivide=True) | (4, 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 4 by 5 dense matrices over Rational Field
+block_matrix([[A22,0],[0,A13],[A12,0]], subdivide=False) | (4, 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 4 by 5 dense matrices over Rational Field
+block_matrix([[0,A22],[0,A13]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[0,A22],[0,A13]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A22,0],[1,A13]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A22,0],[1,A13]], subdivide=False) | (3, 4) [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+block_matrix([[A22,0],[2,A12]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A22,0],[2,A12]], subdivide=False) | (3, 3) [0, 0, 0, 0, 0, 0, 2, 0, 0] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A22,0,0],[A11,0,A12]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0,0],[A11,0,A12]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A22,0],[1,1],[A12,A13]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0],[1,1],[A12,A13]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A22,1],[0,A13]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,1],[0,A13]], subdivide=False) | (3, 4) [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+block_matrix([[A21,0],[A13,0]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A21,0],[A13,0]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A22,0,0],[A11,A12,A13]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0,0],[A11,A12,A13]], subdivide=False) | (3, 6) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 6 dense matrices over Rational Field
+block_matrix([[A22,0,0],[A12,A12,A12]], subdivide=True) | (3, 6) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 6 dense matrices over Rational Field
+block_matrix([[A22,0,0],[A12,A12,A12]], subdivide=False) | (3, 6) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 6 dense matrices over Rational Field
+block_matrix([[A22,0],[A13,A12]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0],[A13,A12]], subdivide=False) | (3, 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 5 dense matrices over Rational Field
+block_matrix([[A22,A21],[A13,A11]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,A21],[A13,A11]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0],[A13,A11]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0],[A13,A11]], subdivide=False) | (3, 4) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+block_matrix([[A22,1,0],[A12,A12,A12]], subdivide=True) | (3, 6) [0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 6 dense matrices over Rational Field
+block_matrix([[A22,1,0],[A12,A12,A12]], subdivide=False) | (3, 6) [0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 6 dense matrices over Rational Field
+block_matrix([[1,A13],[A22,0]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[1,A13],[A22,0]], subdivide=False) | (3, 4) [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+block_matrix([[A22,0],[1,A12]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A22,0],[1,A12]], subdivide=False) | (3, 3) [0, 0, 0, 0, 0, 0, 1, 0, 0] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A22,0],[1,0],[0,A13]], subdivide=True) | (5, 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 5 by 5 dense matrices over Rational Field
+block_matrix([[A22,0],[1,0],[0,A13]], subdivide=False) | (5, 5) [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] | Full MatrixSpace of 5 by 5 dense matrices over Rational Field
+-- zero blocks between matrices
+block_matrix(diag over Integer Ring, subdivide=False) | (3, 3) [2, 0, 0, 0, 2, 0, 0, 0, 2] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix(diag over Integer Ring, subdivide=True) | (3, 3) [2, 0, 0, 0, 2, 0, 0, 0, 2] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix(diag over Rational Field, subdivide=False) | (3, 3) [2, 0, 0, 0, 2, 0, 0, 0, 2] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix(diag over Rational Field, subdivide=True) | (3, 3) [2, 0, 0, 0, 2, 0, 0, 0, 2] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix(diag over Finite Field of size 5, subdivide=False) | (3, 3) [2, 0, 0, 0, 2, 0, 0, 0, 2] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 5
+block_matrix(diag over Finite Field of size 5, subdivide=True) | (3, 3) [2, 0, 0, 0, 2, 0, 0, 0, 2] | Full MatrixSpace of 3 by 3 dense matrices over Finite Field of size 5
+block_matrix([[A,0],[B,0],[0,A]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A,0],[B,0],[0,A]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A12,0,A11,0],[1,A13,A11,A11]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A12,0,A11,0],[1,A13,A11,A11]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[0,A11,0],[A13,A12,A11]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[0,A11,0],[A13,A12,A11]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A22,0,0],[A11,A12,A13]], subdivide=False) | (3, 6) [1, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0, 5, 1, 2, 1, 2, 3] | Full MatrixSpace of 3 by 6 dense matrices over Integer Ring
+block_matrix([[A22,0,0],[A11,A12,A13]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,0,A],[0,A,0]], subdivide=False) | (2, 3) [2, 0, 2, 0, 2, 0] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[A,0,A],[0,A,0]], subdivide=True) | (2, 3) [2, 0, 2, 0, 2, 0] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[0,A,0],[A,0,A]], subdivide=False) | (2, 3) [0, 2, 0, 2, 0, 2] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[0,A,0],[A,0,A]], subdivide=True) | (2, 3) [0, 2, 0, 2, 0, 2] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[A,B],[A,0,0]], subdivide=False) | (2, 3) [1, 2, 3, 1, 0, 0] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[A,B],[0,A,0]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A,B],[0,0,A]], subdivide=False) | (2, 3) [1, 2, 3, 0, 0, 1] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[A,0,A,0],[D]], subdivide=False) | ValueError | insufficient information to determine submatrix widths
+block_matrix([[A,0,0],[D]], subdivide=False) | (2, 4) [1, 0, 0, 0, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+block_matrix([[0,0,A],[D]], subdivide=False) | (2, 4) [0, 0, 0, 1, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+block_matrix([[B,0,0,0],[D]], subdivide=False) | (2, 4) [2, 3, 0, 0, 4, 5, 6, 7] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+-- integer and rational blocks among field blocks
+block_matrix(GF(5), [[M1]]) | (1, 1) [2] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5
+block_matrix(GF(5), [[M22, 1]]) | (2, 4) [2, 2, 1, 0, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5
+block_matrix(GF(5), [[Q5]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Zmod(6), [[M8 - 1]]) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Ring of integers modulo 6
+block_matrix(K2, [[Q1, KA]]) | (1, 2) [1/2, i] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[G1, M8]]) | (1, 2) [2, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[M8, G1]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[G1, M8], [3, 0]]) | (2, 2) [2, 3, 3, 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 5
+block_matrix([[Q1, KA]]) | (1, 2) [1/2, i] | Full MatrixSpace of 1 by 2 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[KB, M2]]) | (2, 3) [i, 1, 1, 0, i, 2] | Full MatrixSpace of 2 by 3 dense matrices over Number Field in i with defining polynomial t^2 + 1
+block_matrix([[G1, Q1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+block_matrix([[Q1, G1]]) | TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 5'
+block_matrix([[M1, G7, G1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+block_matrix([[G1, M1, Q1]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+-- common parents with scalars, field extensions and denominators
+block_matrix([[Z, G, 1/2]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Rational Field'
+block_matrix([[Z, G, GF(7)(3)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Finite Field of size 7'
+block_matrix([[Z, G, E(1)]]) | (1, 3) [2, 3, 1] | Full MatrixSpace of 1 by 3 dense matrices over Finite Field in b of size 5^2
+block_matrix([[Z, GF(5)(3)]]) | (1, 2) [2, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[G, 2]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[Q1, E(1)]]) | TypeError | no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field in b of size 5^2'
+block_matrix([[Z, G, Eb]]) | (1, 3) [2, 3, b] | Full MatrixSpace of 1 by 3 dense matrices over Finite Field in b of size 5^2
+block_matrix([[Eb, G]]) | (1, 2) [b, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in b of size 5^2
+block_matrix([[G, GF(125) block]]) | (1, 2) [3, 1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in c of size 5^3
+block_matrix([[GF(25) block, GF(125) block]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field in b of size 5^2' and 'Finite Field in c of size 5^3'
+block_matrix([[GF(25) block, GF(625) block]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field in b of size 5^2' and 'Finite Field in d of size 5^4'
+block_matrix([[Zmod(5) block, GF(25) block]]) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in b of size 5^2
+block_matrix([[Zmod(5) block, G]]) | (1, 2) [1, 3] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+block_matrix([[QQ, AA, QQbar blocks]]) | (1, 3) [1/2, 1, 1] | Full MatrixSpace of 1 by 3 dense matrices over Algebraic Field
+block_matrix([[QQbar, AA blocks]]) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Algebraic Field
+block_matrix([[K3 block, QQbar block]]) | TypeError | no common canonical parent for objects with parents: 'Number Field in j with defining polynomial t^2 + 1' and 'Algebraic Field'
+block_matrix([[K3 block, AA block]]) | TypeError | no common canonical parent for objects with parents: 'Number Field in j with defining polynomial t^2 + 1' and 'Algebraic Real Field'
+block_matrix([[Z, K3 block, j3]]) | (1, 3) [-13, j, j] | Full MatrixSpace of 1 by 3 dense matrices over Number Field in j with defining polynomial t^2 + 1
+block_matrix([[G, RDF block]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix(Finite Field in a of size 3^2, [[matrix(QQ, [[1/3]])]]) | ZeroDivisionError | division by zero in finite field
+block_matrix(Ring of integers modulo 6, [[matrix(QQ, [[1/2]])]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Finite Field of size 65521, [[matrix(QQ, [[1/65521]])]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Finite Field of size 94906249, [[matrix(QQ, [[1/94906249]])]]) | TypeError | matrix denominator not coprime to modulus
+block_matrix(Finite Field of size 94906297, [[matrix(QQ, [[1/94906297]])]]) | ZeroDivisionError | inverse of Mod(0, 94906297) does not exist
+block_matrix(Finite Field of size 2147483647, [[matrix(QQ, [[1/2147483647]])]]) | ZeroDivisionError | inverse of Mod(0, 2147483647) does not exist
+block_matrix(Ring of integers modulo 1000000000000, [[matrix(QQ, [[1/1000000000000]])]]) | ZeroDivisionError | inverse of Mod(0, 1000000000000) does not exist
+block_matrix([[Z, GF(5)(2), float(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix([[G, float(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Real Double Field'
+block_matrix([[G, complex(2)]]) | TypeError | no common canonical parent for objects with parents: 'Finite Field of size 5' and 'Complex Double Field'
+block_matrix([[G, int(2)]]) | (1, 2) [3, 2] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5

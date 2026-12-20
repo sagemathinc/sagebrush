@@ -71,12 +71,15 @@ Copyright (c) 2001 Python Software Foundation. See
   over Sagebrush's package registry; `lib/importlib/util.py`: CPython 3.14's
   `resolve_name`; `lib/importlib/resources/__init__.py`: CPython 3.14's
   `files` and `as_file`, over a module's directory.
-- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` `literal_eval`, over node classes with the names, bases, `_fields`,
-  `_attributes` and repr of CPython's `_ast` (`Python/Python-ast.c`).
+- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` (`literal_eval`, `dump`, `walk`, `NodeVisitor`, `NodeTransformer`,
+  `unparse` and the location and docstring helpers; `parse` written over Sagebrush's parser), over node classes with
+  the names, bases, `_fields`, `_attributes`, `__match_args__` and repr of CPython's `_ast` (`Python/Python-ast.c`);
+  `lib/_ast_unparse.py`: CPython 3.14.10's `Lib/_ast_unparse.py`, with the node classes imported from `ast` and a
+  character's escape taken from its repr.
 - `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
   `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
 - `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C
-  module (`Modules/blake2module.c`); the algorithm is RFC 7693's.
+  module (`Modules/blake2module.c`); the algorithm is RFC 7693's. `lib/_blake2.py`: that module's names.
 - `lib/_pytime.py`: CPython 3.14's `time` module, a C module there
   (`Modules/timemodule.c` and the struct sequence of `Objects/structseq.c`:
   `struct_time`, `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
@@ -241,9 +244,12 @@ as `linspace` computes them
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
-(`numpy/_core/src/umath/scalarmath.c.src`), and quotient, `cdiv32`, from its `CFLOAT` divide loop in
-`numpy/_core/src/umath/` (Smith's division); the complex reciprocal,
-`crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
+(`numpy/_core/src/umath/scalarmath.c.src`), the quotient `cdiv32` from its `CFLOAT` divide loop
+(Smith's division), the reciprocal `crecip` and the complex64 multiply and square loops from
+`numpy/_core/src/umath/loops.c.src` and `numpy/_core/src/umath/loops_arithm_fp.dispatch.c.src`,
+their dispatch and scalar cache from `numpy/_core/src/umath/ufunc_object.c`,
+`numpy/_core/src/multiarray/nditer_constr.c` and `numpy/_core/src/multiarray/nditer_api.c`,
+and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
 `numpy/_core/src/multiarray/number.c`; `arange`'s length and values, from
 `_calc_length` and `PyArray_ArangeObj` in `numpy/_core/src/multiarray/ctors.c`
@@ -360,7 +366,9 @@ its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
-`trapezoid`, `cumulative_trapezoid` and `simpson`.
+`trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
+is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
+TypeScript, statement by statement, which `ode` runs by default.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
@@ -374,6 +382,9 @@ no OpenBLAS implementation was ported.
 Sagebrush retains critical-time bounds in both directions and allocates
 dense workspace only upon a switch to BDF; those established behaviors
 take precedence where SciPy's wrapper differs.
+`src/runtime/odeint.ts` is the same port in TypeScript, statement by
+statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
+`odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
@@ -539,7 +550,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### ODEPACK (public domain)
 
-The LSODA solver that `lib/scipy/_lsoda.py` ports through SciPy is
+The LSODA solver that `lib/scipy/_lsoda.py` and `src/runtime/odeint.ts`
+port through SciPy is
 A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
 Livermore National Laboratory; the 12 November 2003 version at
 https://netlib.org/odepack/). Work performed under the auspices of the
@@ -636,6 +648,8 @@ PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ### seaborn (BSD 3-Clause)
+
+The CPython fallback distributes the unmodified seaborn 0.13.2 wheel (BSD 3-Clause).
 
 `lib/seaborn` follows seaborn 0.13.2's statistics and defaults for the subset it
 has: its histogram bins (`seaborn/_stats/counting.py`), its KDE settings
@@ -1012,6 +1026,8 @@ Agreement.
 ```
 
 ### plotly.py 7.1.0 (MIT)
+
+The CPython fallback distributes the unmodified plotly 7.2.0 wheel (MIT).
 
 `lib/plotly/express/__init__.py`'s `Figure.update_traces` is ported from plotly.py 7.1.0's
 `BaseFigure.update_traces`, `select_traces`, `_selector_matches` and `_perform_update` and
@@ -1420,6 +1436,51 @@ https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6
     OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
     DAMAGE.
 
+### networkx 3.6.1 (BSD-3-Clause), from PyPI
+
+`packages/pypi-networkx/py/` is the Python source of networkx 3.6.1's wheel, unchanged but for
+Sagebrush's overlay (packages/pypi-networkx/overlay.patch, 2 files):
+https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl
+(SHA-256 d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762). Its license:
+
+    NetworkX is distributed with the 3-clause BSD license.
+
+    ::
+
+       Copyright (c) 2004-2025, NetworkX Developers
+       Aric Hagberg <hagberg@lanl.gov>
+       Dan Schult <dschult@colgate.edu>
+       Pieter Swart <swart@lanl.gov>
+       All rights reserved.
+
+       Redistribution and use in source and binary forms, with or without
+       modification, are permitted provided that the following conditions are
+       met:
+
+         * Redistributions of source code must retain the above copyright
+           notice, this list of conditions and the following disclaimer.
+
+         * Redistributions in binary form must reproduce the above
+           copyright notice, this list of conditions and the following
+           disclaimer in the documentation and/or other materials provided
+           with the distribution.
+
+         * Neither the name of the NetworkX Developers nor the names of its
+           contributors may be used to endorse or promote products derived
+           from this software without specific prior written permission.
+
+       THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+       "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+       LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+       A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+       OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+       SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+       LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+       DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+       THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+       (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+       OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ### sortedcontainers 2.4.0 (Apache-2.0), from PyPI
 
 `packages/pypi-sortedcontainers/py/` is the Python source of sortedcontainers 2.4.0's wheel, unchanged:
@@ -1489,7 +1550,7 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
 
 ## Data
 
-- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 from John
+- `packages/cremona-small/py/_cremona_small.py`: elliptic curves of conductor below 1000 and (in `lib/_sage_ec_qq.py`) twist tie choices through conductor 9999 from John
   Cremona's ecdata (github.com/JohnCremona/ecdata), Artistic License 2.0
   ([LICENSE-Artistic-2.0.txt](LICENSE-Artistic-2.0.txt), ecdata's own
   LICENSE file). It is in the Python package and the `sagebrush` npm
@@ -1499,6 +1560,15 @@ https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10
   Google LLC, 2019), Apache License 2.0
   ([LICENSE-APACHE](LICENSE-APACHE)), the table as published and as
   matplotlib ships it.
+
+### Names of TeX packages and LaTeX commands (facts, names only)
+
+`web/latex/tex-names.ts` (made by `scripts/latex-tex-names.mjs`, Dec 7 2026) is two lists of names, nothing else:
+the `.sty` file names in TeX Live's package database (`tlpkg/texlive.tlpdb`, from CTAN's tlnet), and the `\command`
+names in the index entries of the LaTeX2e unofficial reference manual (`latex2e.texi`, CTAN
+`info/latex2e-help-texinfo`). Only names are included in the generated lists: no description, file content or macro
+body from either source. The
+LaTeX preview checks a document's `\usepackage` and its commands against them, to say what LaTeX would say.
 
 ## Used only by tests and benchmarks (not distributed in any package)
 

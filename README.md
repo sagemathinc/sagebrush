@@ -59,7 +59,7 @@ These define what Sagebrush is.
    number. The goal is to win on the large computations that research needs,
    not on toy sizes.
 5. **Proven, or labelled.** Every result says what it rests on: *proven*,
-   *conditional on GRH*, or *heuristic*.
+   *proven (ERH)*, or *heuristic*.
 6. **Familiar, checked interfaces.** Sage's and Magma's APIs are consistent,
    documented and known to mathematicians, so Sagebrush speaks both. The test
    suites check printed output byte for byte against Sage and Magma
@@ -96,10 +96,14 @@ by prime with point counts from `ap`. See
 
 **Class groups and units** (`engine/classgroup`, MIT/Apache, clean-room;
 see [its README](engine/classgroup/README.md) for the tables). Against
-PARI 2.17 on one core of an AMD EPYC 7B13. *Certified* is the default call:
-under GRH, with an analytic certificate. *Uncertified* is
-`certify=False`, conditional on GRH and a heuristic stopping rule like
-PARI's `quadclassunit`, which does not certify:
+PARI 2.17 on one core of an AMD EPYC 7B13. *Certified* uses the analytic
+proof by default (see [lib/_erh.py](lib/_erh.py)). By default Sage and
+Magma modes require a certificate and proofs of the primes used for the
+maximal order. Miller's test handles large factors under GRH. Its work
+allowance (`poly.work`) is unlimited by default.
+In Sage mode, `proof=True, unconditional=True` selects the independent
+class group certificate with the same maximal order checks. *Uncertified* uses `certify=False` and can depend on a
+heuristic stopping estimate, as in PARI's `quadclassunit`.
 
 - **Imaginary quadratic fields:** Jacobson's sieve.
   - Certified: faster than PARI from about 10^27, and 18-32x faster at
@@ -229,8 +233,10 @@ modes `w` and `a` and binary `wb` and `ab`, with a `str` path. Any other
 unclosed file is written when a notebook cell or the program ends. That
 includes one released by `del`, by rebinding or by a function's return, and a
 write inside a larger expression, such as `print(open(f, "w").write(s))`, or
-in a lambda. Opening the same path again doesn't write it first, as CPython
-doesn't. A held file writes its whole contents when flushed, not from its
+in a lambda. Before a file is opened for reading, its unclosed writers show
+what they hold, so `json.dump(x, open(p, "w"))` then `json.load(open(p))`
+reads `x` back, as in CPython. A file still held shows too, where CPython's
+buffer would hold a small write back (design/python-deviations.md). A held file writes its whole contents when flushed, not from its
 position. At an `open(f, m).write(s)` statement, a write error such as a full
 disk raises there, where CPython's small buffered write reports it only when
 the file is finalized. pyjs writes UTF-8 with `"\n"` newlines, CPython's
@@ -639,7 +645,7 @@ fn main() -> Result<(), String> {
     // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (the quadratic sieve)
     let n: BigInt = (BigInt::from(1) << 128u32) + 1;
     println!("{:?}", sagebrush_classgroup::api::factor_integer(&n)?);
-    // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (assuming GRH: see k.certified)
+    // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (see k.certified and k.assumed_primes)
     let k = sagebrush_classgroup::api::bnf(&z(&[-11, 0, 0, 1]))?;
     println!("h = {}, cyc = {:?}, R = {}", k.h, k.cyc, k.regulator);
     // a_p of 11a1 for p <= 30 (None at the bad prime 11)
@@ -869,3 +875,7 @@ submitted for inclusion in Sagebrush, as defined in the Apache-2.0 license,
 is dual licensed as above, without any additional terms or conditions.
 This doesn't apply to `web/cloud/`: changes to it are accepted only from SageMath, Inc. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Trademarks
+
+Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.
