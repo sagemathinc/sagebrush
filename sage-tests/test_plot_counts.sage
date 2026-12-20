@@ -151,3 +151,4 @@ def indexed():
 row("polar indices", indexed)
 row("frame sums", lambda: ((animate([x])+animate([x^2]))[0],
                            (animate([[x]])+animate([[x^2]]))[0]))
+row("float period", lambda: piecewise([((-1,1),x)],var=x).fourier_series_partial_sum(1,0.5))

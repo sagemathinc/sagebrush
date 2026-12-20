@@ -1,5 +1,5 @@
 # Generated from ../test_plot_counts.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_3 = Integer(3); _sage_const_1000 = Integer(1000); _sage_const_8 = Integer(8); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_4 = Integer(4); _sage_const_0p2 = RealNumber('0.2'); _sage_const_20 = Integer(20); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p4 = RealNumber('0.4'); _sage_const_3p00001 = RealNumber('3.00001'); _sage_const_3p000011 = RealNumber('3.000011'); _sage_const_3000001 = Integer(3000001); _sage_const_1000000 = Integer(1000000)# Sage 10.10. Count the primitives and check the data they actually plot.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_3 = Integer(3); _sage_const_1000 = Integer(1000); _sage_const_8 = Integer(8); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_4 = Integer(4); _sage_const_0p2 = RealNumber('0.2'); _sage_const_20 = Integer(20); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p4 = RealNumber('0.4'); _sage_const_3p00001 = RealNumber('3.00001'); _sage_const_3p000011 = RealNumber('3.000011'); _sage_const_3000001 = Integer(3000001); _sage_const_1000000 = Integer(1000000); _sage_const_0p5 = RealNumber('0.5')# Sage 10.10. Count the primitives and check the data they actually plot.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -152,3 +152,4 @@ def indexed():
 row("polar indices", indexed)
 row("frame sums", lambda: ((animate([x])+animate([x**_sage_const_2 ]))[_sage_const_0 ],
                            (animate([[x]])+animate([[x**_sage_const_2 ]]))[_sage_const_0 ]))
+row("float period", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),x)],var=x).fourier_series_partial_sum(_sage_const_1 ,_sage_const_0p5 ))

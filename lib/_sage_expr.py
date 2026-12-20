@@ -6453,8 +6453,11 @@ class _Piecewise:
         total = coefficient(1)
         for k in range(1, int(N) + 1):
             angle = k * pi * v / L
-            for basis in (cos(angle), sin(angle)):
-                total += 2 * coefficient(basis) * basis
+            # Use the integral harmonic number for the quadrature so
+            # exact bounds stay exact even when L was given as a float.
+            harmonic = 2 * k * int(periods) * pi * v / width
+            for trig in (cos, sin):
+                total += 2 * coefficient(trig(harmonic)) * trig(angle)
         return total
 
 
