@@ -1937,6 +1937,10 @@ FORMALS = {
                        "args.legend", DOTS, required=("height",)),
     "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
                        "log", "pars", "ann", "horizontal", "add", "at", "data", required=("x",)),
+    "ppoints": Closure("n", "a", required=("n",)),
+    "qqnorm": Closure("y", "ylim", "main", "xlab", "ylab", "plot.it", "datax", DOTS, required=("y",)),
+    "qqline": Closure("y", "datax", "distribution", "probs", "qtype", DOTS, required=("y",)),
+    "qqplot": Closure("x", "y", "plot.it", "xlab", "ylab", DOTS, "conf.level", "conf.args", required=("x", "y")),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2405,6 +2409,10 @@ BUILTINS["curve"] = curve_g
 BUILTINS["hist"] = hist_g
 BUILTINS["barplot"] = barplot_g
 BUILTINS["boxplot"] = boxplot_g
+BUILTINS["ppoints"] = _lazy("graphics", "ppoints")
+BUILTINS["qqnorm"] = _lazy("graphics", "qqnorm")
+BUILTINS["qqline"] = _lazy("graphics", "qqline")
+BUILTINS["qqplot"] = _lazy("graphics", "qqplot")
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -2578,8 +2586,8 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
-    "barplot"))
+    # (bars for counts, or plot.table for a one-way table)
+    "barplot", "plot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)
