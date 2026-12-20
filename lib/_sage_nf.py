@@ -1051,6 +1051,13 @@ class NumberField_absolute(_ParentMethods):
                 cs = [c % q["p"] for c in cs]
             return self._from_model(cs)
         out = [PrimeIdeal(self, q["p"], q["e"], q["f"], pi(q)) for q in _primes_above(tuple(self._f), p)]
+        # In the square-root presentation with odd discriminant, the
+        # primes dividing Norm((y-1)/2) split as (p, (y-1)/2) and
+        # (p, (y+1)/2), distinct since the second generators differ by 1.
+        if (self._n == 2 and len(out) == 2 and self._f[1] == 0
+                and (self._f[0]+1) % (4*p) == 0 and self._nfdata()["index"] == 2):
+            y = self._d * self.gen()
+            out = [PrimeIdeal(self, p, 1, 1, (y+s)/2) for s in (-1, 1)]
         out = _sort_primes(out)
         if degree is not None:
             out = [P for P in out if P.residue_class_degree() == degree]
@@ -1972,114 +1979,6 @@ def _cyc_repr(cyc):
     return " x ".join("C%d" % c for c in cyc)
 
 
-class ClassGroup:
-    """The class group of a number field.
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: C = NumberField(x^2 + 23, 'a').class_group(); C
-        Class group of order 3 with structure C3 of Number Field in a with defining polynomial x^2 + 23
-        sage: C.order(), C.is_cyclic()
-        (3, True)
-    """
-    def __init__(self, K, h=None, cyc=None):
-        # Use the exact data chosen by class_group.
-        self._K = K
-        if cyc is None:
-            d = K._bnfdata()
-            h, cyc = d["h"], d["cyc"]
-        self._h = int(h)
-        self._cyc = tuple(int(c) for c in cyc)
-
-    def __repr__(self):
-        h = self.order()
-        if h == 1:
-            return "Class group of order 1 of %r" % self._K
-        return "Class group of order %d with structure %s of %r" % (h, _cyc_repr(self._cyc), self._K)
-
-    def order(self):
-        """The class number.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 23, 'a').class_group().order()
-            3
-        """
-        return self._h
-
-    cardinality = order
-
-    def invariants(self):
-        """The orders of the cyclic factors.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 84, 'a').class_group().invariants()
-            (2, 2)
-        """
-        return self._cyc
-
-    gens_orders = invariants
-
-    def elementary_divisors(self):
-        """Cyclic factors in divisibility order."""
-        return self._cyc[::-1]
-
-    def exponent(self):
-        """Least positive integer killing every class."""
-        return self._cyc[0] if self._cyc else 1
-
-    def ngens(self):
-        """The number of cyclic factors.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 84, 'a').class_group().ngens()
-            2
-        """
-        return len(self._cyc)
-
-    def is_trivial(self):
-        """Whether the class number is 1.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 163, 'a').class_group().is_trivial()
-            True
-        """
-        return self.order() == 1
-
-    def is_cyclic(self):
-        """Whether the class group is cyclic.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 84, 'a').class_group().is_cyclic()
-            False
-        """
-        return len(self._cyc) <= 1
-
-    def number_field(self):
-        """The number field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 23, 'a').class_group().number_field()
-            Number Field in a with defining polynomial x^2 + 23
-        """
-        return self._K
-
-    def __len__(self):
-        return self.order()
-
-
 class _AbelianElement:
     """Coordinates in a product of cyclic groups, with 0 denoting Z."""
 
@@ -2209,6 +2108,252 @@ class _AbelianGroup:
         return tuple(self.gen(i) for i in range(self.ngens()))
 
 
+def _imaginary_key(P):
+    """Reduced positive form of a degree-one prime in an imaginary quadratic field."""
+    K, a = P._K, P._p
+    D = K.discriminant()
+    # Write pi = c + r omega, omega = (D mod 2 + sqrt(D))/2.
+    # Since (p, pi) has norm p, r is invertible modulo p. Replace
+    # pi modulo p by omega + c/r to get the primitive norm form.
+    r = int(P._pi._c[1] * K._nfdata()["index"])
+    c = (int(P._pi.trace()) - r * (D % 2)) // 2
+    b = (D % 2) + 2 * (c * pow(r, -1, a) % a)
+    while True:
+        b = a - (a - b) % (2 * a)
+        c = (b*b - D) // (4*a)
+        if a <= c:
+            return (a, abs(b) if a == c else b)
+        a, b = c, -b
+
+
+def _nonprincipal_norm(p, ramified):
+    # At each odd ramified q the norm of an integer is a square mod q.
+    # Both possible signs of a generator's norm must be excluded.
+    return all(any(pow(n, (q-1)//2, q) == q-1 for q in ramified) for n in (p, -p))
+
+
+def _class_representatives(C):
+    """Certified prime representatives for small quadratic groups."""
+    from math import isqrt
+    K = C.number_field()
+    orders = C.invariants()
+    if K.degree() != 2 or orders not in ((2,), (3,), (2, 2)):
+        raise NotImplementedError("ideal representatives for these class invariants are unavailable")
+    D = K.discriminant()
+    if D > 0:
+        if orders != (2,):
+            raise NotImplementedError("real quadratic representatives need class relations")
+        ramified = [int(q) for q, _ in _sa().factor(D, proof=True) if q != 2]
+        if not any(q % 4 == 1 for q in ramified) and len(ramified) < 2:
+            raise NotImplementedError("no separating odd norm characters")
+    # Look among primes up to the quadratic Minkowski bound, rounded
+    # outwards using 2/pi < 2/3. Inert primes are principal. Prefer split
+    # representatives, then the ramified ones in increasing norm.
+    bound = isqrt(D) // 2 if D > 0 else isqrt(-4*D) // 3
+    split, ram = {}, {}
+    p = 2
+    while p <= bound:
+        primes = K.primes_above(p, degree=1)
+        if primes:
+            P = primes[-1] if D > 0 else primes[0]
+            if D > 0:
+                if _nonprincipal_norm(p, ramified):
+                    if len(primes) == 2:
+                        return {(1,): P}
+                    ram.setdefault(1, P)
+            else:
+                key = _imaginary_key(P)
+                if key[0] != 1:
+                    if orders == (3,):
+                        # A nonidentity element generates a group of
+                        # prime order, and its conjugate is the inverse.
+                        if len(primes) != 2:
+                            raise ArithmeticError("inconsistent ramified class of odd order")
+                        return {(1,): P, (2,): primes[1]}
+                    (split if len(primes) == 2 else ram).setdefault(key, P)
+        p = int(_sa().next_prime(p))
+    reps = list(split.values()) + [P for key, P in ram.items() if key not in split]
+    if orders == (2,) and reps:
+        return {(1,): reps[0]}
+    if orders == (2, 2) and len(reps) >= 2:
+        # Distinct nonzero elements in C2 x C2 form a basis.
+        return dict(zip([(1, 0), (0, 1), (1, 1)], reps))
+    raise NotImplementedError("no certified prime basis found for this class group")
+
+
+class _IdealClass(_AbelianElement):
+    def __init__(self, group, exps, ideal=None):
+        super().__init__(group, exps)
+        self._ideal = ideal
+
+    def ideal(self):
+        """An ideal representing the class, retaining an input ideal."""
+        if self._ideal is not None:
+            return self._ideal
+        if self.is_one():
+            return self._group.number_field().ideal(1)
+        P = self._group._representatives().get(self._e)
+        if P is None:
+            raise NotImplementedError("no prime representative for this product")
+        return P
+
+    def __repr__(self):
+        if self.is_one():
+            return "Trivial principal fractional ideal class"
+        return "Fractional ideal class (%s)" % ", ".join(repr(g) for g in self.ideal().gens())
+
+
+class ClassGroup(_AbelianGroup):
+    """The class group of a number field.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x')
+        sage: C = NumberField(x^2 + 23, 'a').class_group(); C
+        Class group of order 3 with structure C3 of Number Field in a with defining polynomial x^2 + 23
+        sage: C.order(), C.is_cyclic()
+        (3, True)
+    """
+    def __init__(self, K, h=None, cyc=None):
+        # Use the exact data chosen by class_group.
+        self._K = K
+        if cyc is None:
+            d = K._bnfdata()
+            h, cyc = d["h"], d["cyc"]
+        self._h = int(h)
+        self._cyc = tuple(int(c) for c in cyc)
+
+    _element = _IdealClass
+
+    def __eq__(self, other):
+        return isinstance(other, ClassGroup) and self._K is other._K and self._cyc == other._cyc
+
+    def _representatives(self):
+        if not hasattr(self, "_reps"):
+            self._reps = _class_representatives(self)
+        return self._reps
+
+    def gen(self, i=0):
+        """A generator with a verified ideal representative."""
+        g = super().gen(i)
+        g.ideal()
+        return g
+
+    def __call__(self, ideal):
+        if isinstance(ideal, _IdealClass) and ideal.parent() == self:
+            return ideal
+        if not isinstance(ideal, (NumberFieldIdeal, PrimeIdeal)):
+            ideal = self._K.ideal(ideal)
+        if ideal.number_field() is not self._K or not ideal.norm():
+            raise TypeError("expected a nonzero ideal of this field")
+        zero = [0] * self.ngens()
+        if self.is_trivial() or isinstance(ideal, NumberFieldIdeal) or ideal._f == self._K.degree():
+            return _IdealClass(self, zero, ideal)
+        if self._K.degree() == 2:
+            D = self._K.discriminant()
+            if D < 0:
+                key = _imaginary_key(ideal)
+                if key[0] == 1:
+                    return _IdealClass(self, zero, ideal)
+                for e, P in self._representatives().items():
+                    if key == _imaginary_key(P):
+                        return _IdealClass(self, e, ideal)
+                if self._cyc == (2, 2):
+                    return _IdealClass(self, (1, 1), ideal)
+            elif self._cyc == (2,):
+                qs = [int(q) for q, _ in _sa().factor(D, proof=True) if q != 2]
+                if _nonprincipal_norm(ideal._p, qs):
+                    return _IdealClass(self, (1,), ideal)
+        raise NotImplementedError("the ideal class of this prime is undetermined")
+
+    def __repr__(self):
+        h = self.order()
+        if h == 1:
+            return "Class group of order 1 of %r" % self._K
+        return "Class group of order %d with structure %s of %r" % (h, _cyc_repr(self._cyc), self._K)
+
+    def order(self):
+        """The class number.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 23, 'a').class_group().order()
+            3
+        """
+        return self._h
+
+    cardinality = order
+
+    def invariants(self):
+        """The orders of the cyclic factors.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 84, 'a').class_group().invariants()
+            (2, 2)
+        """
+        return self._cyc
+
+    gens_orders = invariants
+
+    def elementary_divisors(self):
+        """Cyclic factors in divisibility order."""
+        return self._cyc[::-1]
+
+    def exponent(self):
+        """Least positive integer killing every class."""
+        return self._cyc[0] if self._cyc else 1
+
+    def ngens(self):
+        """The number of cyclic factors.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 84, 'a').class_group().ngens()
+            2
+        """
+        return len(self._cyc)
+
+    def is_trivial(self):
+        """Whether the class number is 1.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 163, 'a').class_group().is_trivial()
+            True
+        """
+        return self.order() == 1
+
+    def is_cyclic(self):
+        """Whether the class group is cyclic.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 84, 'a').class_group().is_cyclic()
+            False
+        """
+        return len(self._cyc) <= 1
+
+    def number_field(self):
+        """The number field.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 23, 'a').class_group().number_field()
+            Number Field in a with defining polynomial x^2 + 23
+        """
+        return self._K
+
+    def __len__(self):
+        return self.order()
+
+
 class _UnitElement(_AbelianElement):
     def value(self):
         return self._group.exp(self._e)
@@ -2282,6 +2427,7 @@ class UnitGroup(_AbelianGroup):
         return (self.torsion_generator_order(),) + (0,) * self.rank()
 
     invariants = gens_orders
+    elementary_divisors = gens_orders
 
     def torsion_generator(self):
         """Generator of the roots of unity, as a group element."""

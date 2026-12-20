@@ -2,7 +2,7 @@
 x = polygen(QQ, 'x')
 for K in [NumberField(f,'a') for f in [x^2+1, x^2+3, x^2+5, 3*x^2+1, x^2-2, x^2-3, x^2-1/2]] + [CyclotomicField(3)]:
     U = K.unit_group()
-    print(U.gens(), U.gens_orders(), U.invariants(), U.order())
+    print(U.gens(), U.gens_orders(), U.invariants(), U.elementary_divisors(), U.order())
     print(U.torsion_generator(), U.gen().order(), U.gen().value(), U.roots_of_unity())
     print(U.fundamental_units(), U.gens_values(), U.exp([]), U.exp([2,-2]))
     print(U.log(-1), U(-1), U.one(), U.one().value(), U(1).is_one())

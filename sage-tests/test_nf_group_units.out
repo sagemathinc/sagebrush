@@ -1,4 +1,4 @@
-(u,) (4,) (4,) 4
+(u,) (4,) (4,) (4,) 4
 u 4 a [a, -1, -a, 1]
 [] [a] 1 -1
 (2,) u^2 1 1 True
@@ -9,7 +9,7 @@ u 4 a [a, -1, -a, 1]
 ValueError
 ValueError
 ValueError
-(u,) (6,) (6,) 6
+(u,) (6,) (6,) (6,) 6
 u 6 -1/2*a + 1/2 [-1/2*a + 1/2, -1/2*a - 1/2, -1, 1/2*a - 1/2, 1/2*a + 1/2, 1]
 [] [-1/2*a + 1/2] 1 -1/2*a - 1/2
 (3,) u^3 1 1 True
@@ -22,7 +22,7 @@ u 6 -1/2*a + 1/2 [-1/2*a + 1/2, -1/2*a - 1/2, -1, 1/2*a - 1/2, 1/2*a + 1/2, 1]
 ValueError
 ValueError
 ValueError
-(u,) (2,) (2,) 2
+(u,) (2,) (2,) (2,) 2
 u 2 -1 [-1, 1]
 [] [-1] 1 1
 (1,) u 1 1 True
@@ -31,7 +31,7 @@ u 2 -1 [-1, 1]
 ValueError
 ValueError
 ValueError
-(u,) (6,) (6,) 6
+(u,) (6,) (6,) (6,) 6
 u 6 -3/2*a + 1/2 [-3/2*a + 1/2, -3/2*a - 1/2, -1, 3/2*a - 1/2, 3/2*a + 1/2, 1]
 [] [-3/2*a + 1/2] 1 -3/2*a - 1/2
 (3,) u^3 1 1 True
@@ -44,7 +44,7 @@ u 6 -3/2*a + 1/2 [-3/2*a + 1/2, -3/2*a - 1/2, -1, 3/2*a - 1/2, 3/2*a + 1/2, 1]
 ValueError
 ValueError
 ValueError
-(u0, u1) (2, 0) (2, 0) +Infinity
+(u0, u1) (2, 0) (2, 0) (2, 0) +Infinity
 u0 2 -1 [-1, 1]
 [a + 1] [-1, a + 1] 1 -2*a + 3
 (1, 0) u0 1 1 True
@@ -53,7 +53,7 @@ u0 2 -1 [-1, 1]
 ValueError
 ValueError
 ValueError
-(u0, u1) (2, 0) (2, 0) +Infinity
+(u0, u1) (2, 0) (2, 0) (2, 0) +Infinity
 u0 2 -1 [-1, 1]
 [a + 2] [-1, a + 2] 1 -4*a + 7
 (1, 0) u0 1 1 True
@@ -62,7 +62,7 @@ u0 2 -1 [-1, 1]
 ValueError
 ValueError
 ValueError
-(u0, u1) (2, 0) (2, 0) +Infinity
+(u0, u1) (2, 0) (2, 0) (2, 0) +Infinity
 u0 2 -1 [-1, 1]
 [2*a + 1] [-1, 2*a + 1] 1 -4*a + 3
 (1, 0) u0 1 1 True
@@ -71,7 +71,7 @@ u0 2 -1 [-1, 1]
 ValueError
 ValueError
 ValueError
-(u,) (6,) (6,) 6
+(u,) (6,) (6,) (6,) 6
 u 6 zeta3 + 1 [zeta3 + 1, zeta3, -1, -zeta3 - 1, -zeta3, 1]
 [] [zeta3 + 1] 1 zeta3
 (3,) u^3 1 1 True
