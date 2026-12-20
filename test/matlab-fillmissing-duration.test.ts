@@ -46,3 +46,22 @@ test("fillmissing refuses a MaxGap whose type does not match the sample points",
     "try, fillmissing([1 NaN 3],'linear','MaxGap',caldays(5)), catch e, disp(e.message), end",
   ]), msg + msg + msg + "fillmissing: a calendarDuration MaxGap is not supported in Sagebrush.\n");
 });
+
+test("fillmissing measures a run at either end from the nearest sample points; a single one there is 0", () => {
+  assert.equal(run([
+    "disp(mat2str(fillmissing([NaN NaN 3 4 NaN NaN],'linear','SamplePoints',seconds(1:6),'MaxGap',seconds(1))))",
+    "disp(mat2str(fillmissing([NaN NaN 3 4 NaN NaN],'linear','SamplePoints',1:6,'MaxGap',1)))",
+    "disp(mat2str(fillmissing([NaN NaN 3 4 NaN NaN],'linear','SamplePoints',1:6,'MaxGap',2)))",
+    "disp(mat2str(fillmissing([NaN 2 3 4 5 NaN],'linear','MaxGap',0.5)))",
+    "disp(mat2str(fillmissing([NaN NaN 3 4 5 NaN NaN NaN],'linear','MaxGap',2)))",
+  ]), "[NaN NaN 3 4 NaN NaN]\n[NaN NaN 3 4 NaN NaN]\n[1 2 3 4 5 6]\n[1 2 3 4 5 6]\n[1 2 3 4 5 NaN NaN NaN]\n");
+});
+
+test("fillmissing requires vector sample points, numeric or timed", () => {
+  const msg = "SamplePoints must be a numeric, datetime or duration vector.\n";
+  assert.equal(run([
+    "try, fillmissing([1 NaN NaN 4],'linear','SamplePoints',seconds([1 3;2 4]),'MaxGap',seconds(3)), catch e, disp(e.message), end",
+    "try, fillmissing([1 NaN NaN 4],'linear','SamplePoints',[1 3;2 4],'MaxGap',3), catch e, disp(e.message), end",
+    "disp(mat2str(fillmissing([1 NaN NaN 4],'linear','SamplePoints',[1;2;3;4])))",
+  ]), msg + msg + "[1 2 3 4]\n");
+});
