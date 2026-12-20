@@ -756,7 +756,7 @@
       }
     ],
     "differs": [
-      "Dense matrix results support display, indexing and array conversion only."
+      "Two-dimensional matrices with scalar, slice and simple integer vector indexing."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -908,6 +908,36 @@
       "Supported output formats are coo, csr, csc, dia, lil and dok."
     ],
     "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.SparseWarning",
+    "kind": "class",
+    "signature": "",
+    "summary": "Base class for sparse matrix warnings.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nissubclass(s.SparseWarning, Warning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.SparseEfficiencyWarning",
+    "kind": "class",
+    "signature": "",
+    "summary": "Warn about inefficient sparse format conversions or updates.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nissubclass(s.SparseEfficiencyWarning, s.SparseWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
     "upstream_version": "SciPy 1.18.1"
   }
 ]

@@ -234,7 +234,7 @@
       }
     ],
     "differs": [
-      "Uses dense work arrays for ordinary sizes. Last bits can differ from SciPy."
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -301,5 +301,105 @@
     "tags": [
       "linear algebra"
     ]
+  },
+  {
+    "name": "scipy.sparse.linalg.MatrixRankWarning",
+    "kind": "class",
+    "signature": "",
+    "summary": "Warn when a sparse system is exactly singular.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nissubclass(s.linalg.MatrixRankWarning, UserWarning)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.SuperLU",
+    "kind": "class",
+    "signature": "",
+    "summary": "Inspect sparse LU factors and permutations or solve with the factors.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nlu = s.linalg.splu(s.eye(2, format='csc'))\nisinstance(lu, s.linalg.SuperLU)",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.factorized",
+    "kind": "function",
+    "signature": "(A)",
+    "summary": "Factor a square matrix once and return a callable for repeated solves.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\nsolve = s.linalg.factorized(s.csc_matrix([[2, 0], [0, 3]]))\nsolve(np.array([4, 9]))",
+        "expected": "array([2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.splu",
+    "kind": "function",
+    "signature": "(A, permc_spec=None, diag_pivot_thresh=None, relax=None, panel_size=None, options=None)",
+    "summary": "Compute a sparse LU factorization with threshold pivoting.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.linalg.splu(s.eye(3, format='csc')).perm_c",
+        "expected": "array([0, 1, 2], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.spilu",
+    "kind": "function",
+    "signature": "(A, drop_tol=None, fill_factor=None, drop_rule=None, permc_spec=None, diag_pivot_thresh=None, relax=None, panel_size=None, options=None)",
+    "summary": "Compute an incomplete sparse LU factorization.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.linalg.spilu(s.eye(3, format='csc')).nnz",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "Supports independent supernodes. Dropping between supernodes is unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.sparse.linalg.use_solver",
+    "kind": "function",
+    "signature": "(**kwargs)",
+    "summary": "Select the default sparse direct solver.",
+    "examples": [
+      {
+        "code": "import scipy.sparse as s\ns.linalg.use_solver(useUmfpack=False)\nprint(s.linalg.factorized(s.eye(1, format='csc'))(np.ones(1)))",
+        "expected": "[1.]\n"
+      }
+    ],
+    "differs": [
+      "The optional UMFPACK package is unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
   }
 ]

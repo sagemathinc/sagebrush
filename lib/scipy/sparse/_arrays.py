@@ -4,6 +4,16 @@ explicit zeros and duplicates. A vector uses row zero internally.
 """
 import numpy as np
 import operator
+import warnings
+from bisect import bisect_left
+
+
+class SparseWarning(Warning):
+    """Base class for sparse matrix warnings."""
+
+
+class SparseEfficiencyWarning(SparseWarning):
+    """An operation would be more efficient in another format."""
 
 
 def _unsupported(what):
@@ -40,6 +50,16 @@ def _index(n, k):
     if k < -n or k >= n:
         raise IndexError("index (%d) out of range" % k)
     return k % n
+
+
+def _pairs(rows, cols):
+    if len(rows) == 1:
+        return [(rows[0], j) for j in cols]
+    if len(cols) == 1:
+        return [(i, cols[0]) for i in rows]
+    if len(rows) != len(cols):
+        raise ValueError("shape mismatch: objects cannot be broadcast to a single shape")
+    return list(zip(rows, cols))
 
 
 def _idx(shape, large=False):
@@ -113,13 +133,23 @@ class _Sparse:
             if self.format == "csc" and not self._matrix:
                 raise ValueError("CSC arrays don't support 1D input. Use 2D")
             _unsupported("1D " + type(self).__name__)
-        self.dtype = np.dtype(dtype if dtype is not None else float)
-        if self.dtype.kind not in "biufc":
-            _unsupported("sparse dtype " + str(self.dtype))
+        half = isinstance(dtype, str) and dtype in ("float16", "f2", "e")
+        if not half:
+            self.dtype = np.dtype(dtype if dtype is not None else float)
+        if half or self.dtype.kind not in "biufc" or self.dtype.name == "float16":
+            raise ValueError("scipy.sparse does not support dtype %s. The only supported types are: "
+                             "bool, int8, uint8, int16, uint16, int32, uint32, int64, uint64, "
+                             "longlong, ulonglong, float32, float64, longdouble, complex64, "
+                             "complex128, clongdouble." % ("float16" if half else self.dtype))
         self._index = _idx(shape, index is not None and np.dtype(index).itemsize > 4 and not self._matrix)
         self.maxprint = 50
 
     def __init__(self, arg1, shape=None, dtype=None, copy=False, *, maxprint=None):
+        if self.format == "lil" and isinstance(arg1, tuple):
+            if len(arg1) != 2 or not all(np.isscalar(i) for i in arg1):
+                raise TypeError("unrecognized lil_array constructor usage")
+            if any(isinstance(i, (float, np.floating)) for i in arg1):
+                raise ValueError("Inexact indices into sparse matrices are not allowed")
         if issparse(arg1):
             self._setup(arg1.shape, arg1.dtype if dtype is None else dtype, arg1._index)
             if arg1.format == self.format and not copy and self.dtype == arg1.dtype:
@@ -168,7 +198,7 @@ class _Sparse:
             if self._matrix and a.ndim < 2:
                 a = a.reshape(1, -1)
             self._setup(a.shape, a.dtype)
-            if shape is not None and tuple(shape) != a.shape:
+            if self.format != "lil" and shape is not None and tuple(shape) != a.shape:
                 if self.format not in ("csr", "csc"):
                     raise ValueError("inconsistent shapes: %s != %s" % (shape, a.shape))
                 old = self._major()
@@ -254,7 +284,7 @@ class _Sparse:
                 self.rows[i], self.data[i] = [], []
             for i, j, v in _ordered(entries):
                 self.rows[i].append(j)
-                self.data[i].append(self.dtype.type(v).item())
+                self.data[i].append(v if raw else self.dtype.type(v).item())
         elif fmt == "dia":
             offsets = sorted(set(j - i for i, j, v in entries))
             width = max((j + 1 for i, j, v in entries), default=0)
@@ -389,6 +419,8 @@ class _Sparse:
         return self.asformat("dok", copy)
 
     def copy(self):
+        if self.format == "lil":
+            return self[:, :]
         if self.format == "dia":
             return type(self)((self.data.copy(), self.offsets.copy()), shape=self.shape)
         return _new(self.format, self._matrix, self.shape, self.dtype, self._entries(), self._index, raw=True)
@@ -442,6 +474,10 @@ class _Sparse:
         if len(key) > self.ndim:
             raise IndexError("Only %dD arrays supported" % self.ndim)
         key += (slice(None),) * (self.ndim - len(key))
+        if self.format == "lil" and all(isinstance(k, (int, np.integer)) for k in key):
+            for axis, k, n in zip(("row", "column"), key, self.shape):
+                if k < -n or k >= n:
+                    raise IndexError("%s index (%d) out of bounds" % (axis, k))
         axes, shape = [], []
         for k, n in zip(key, self.shape):
             if isinstance(k, slice):
@@ -452,6 +488,16 @@ class _Sparse:
                 r = range(i, i + 1)
                 if self._matrix:
                     shape.append(1)
+            elif self.format == "lil" and self._matrix:
+                idx = np.asarray(k)
+                if idx.ndim != 1 or idx.dtype.kind not in "iu" and idx.size:
+                    _unsupported("LIL indexing beyond integer vectors")
+                r = idx.tolist()
+                if r and (max(r) >= n or min(r) < -n):
+                    bad = max(r) if max(r) >= n else min(r)
+                    raise ValueError("%s index %d out of bounds" % ("column" if axes else "row", bad))
+                r = [i % n for i in r]
+                shape.append(len(r))
             else:
                 _unsupported("sparse fancy indexing")
             axes.append(r)
@@ -468,11 +514,32 @@ class _Sparse:
             i, j = rows[0], cols[0]
             if self.format == "dok":
                 return self._dict.get((i, j), self.dtype.type(0))
+            if self.format == "lil":
+                row = self.rows[i]
+                pos = bisect_left(row, j)
+                return self.dtype.type(self.data[i][pos] if pos < len(row) and row[pos] == j else 0)
             total = self.dtype.type(0)
             for x, y, v in self._entries():
                 if x == i and y == j:
                     total += v
             return total
+        if self.format == "lil" and len(shape) == 2:
+            if isinstance(cols, list):
+                if isinstance(rows, list):
+                    pairs = _pairs(rows, cols)
+                    entries = [(0, y, self[i, j].item()) for y, (i, j) in enumerate(pairs)]
+                    shape = (1, len(pairs))
+                else:
+                    _workspace("LIL selection", 96 * len(rows) * len(cols))
+                    entries = [(x, y, self[i, j].item()) for x, i in enumerate(rows) for y, j in enumerate(cols)]
+                return _new("lil", True, shape, self.dtype, (e for e in entries if e[2] != 0), raw=True)
+            # Work in stored coordinates even for a slice spanning billions of columns.
+            entries = []
+            for x, i in enumerate(rows):
+                for j, v in zip(self.rows[i], self.data[i]):
+                    if j in cols:
+                        entries.append((x, (j - cols.start) // cols.step, v))
+            return _new("lil", self._matrix, shape, self.dtype, entries, raw=True)
         entries = []
         for i, j, v in self._entries():
             if i in rows and j in cols:
@@ -481,11 +548,74 @@ class _Sparse:
         return _new("coo" if len(shape) != self.ndim else self.format, self._matrix,
                     shape, self.dtype, entries, self._index)
 
+    def _lil_insert(self, i, j, v):
+        row, data = self.rows[i], self.data[i]
+        pos = bisect_left(row, j)
+        if pos < len(row) and row[pos] == j:
+            if v == 0:
+                row.pop(pos)
+                data.pop(pos)
+            else:
+                data[pos] = v
+        elif v != 0:
+            row.insert(pos, j)
+            data.insert(pos, v)
+
     def __setitem__(self, key, value):
         if self.format in ("coo", "dia"):
             raise TypeError("'%s' object does not support item assignment" % type(self).__name__)
         rows, cols, shape, last = self._selection(key)
+        if self.format == "lil":
+            if issparse(value):
+                if key == (slice(None), slice(None)) and value.shape == self.shape:
+                    other = type(self)(value, dtype=self.dtype)
+                    self.rows, self.data = other.rows, other.data
+                    return
+                value = value.toarray()
+            if isinstance(key, tuple) and len(key) == 2 and all(np.isscalar(k) for k in key):
+                if isinstance(value, np.ndarray):
+                    value = value.item()
+                if self.dtype.kind in "iu" and isinstance(value, (complex, np.complexfloating)):
+                    value = int(value)
+                v = self.dtype.type(value)
+                if isinstance(v, np.ndarray) and v.size > 1:
+                    raise ValueError("Trying to assign a sequence to an item")
+                self._lil_insert(rows[0], cols[0], v)
+                return
+            a = np.asarray(value, dtype=self.dtype)
+            if isinstance(rows, list) and isinstance(cols, list):
+                pairs = _pairs(rows, cols)
+                a = np.broadcast_to(a, (len(pairs),))
+                for (i, j), v in zip(pairs, a):
+                    self._lil_insert(i, j, v.item())
+                return
+            target = (len(rows), len(cols))
+            if not a.ndim and a.item() == 0:
+                for i in rows:
+                    for j in self.rows[i][:]:
+                        if j in cols:
+                            self._lil_insert(i, j, 0)
+                return
+            _workspace("Sparse slice assignment", 96 * len(rows) * len(cols))
+            if a.size == len(rows) * len(cols) and 1 in target:
+                a = a.reshape(target)
+            a = np.broadcast_to(a, target)
+            for x, i in enumerate(rows):
+                for y, j in enumerate(cols):
+                    self._lil_insert(i, j, a[x, y].item())
+            return
         scalar = np.isscalar(value)
+        if self.format in ("csr", "csc") and scalar and len(rows) == len(cols) == 1:
+            major, minor = (cols[0], rows[0]) if self.format == "csc" else (rows[0], cols[0])
+            positions = [t for t in range(int(self.indptr[major]), int(self.indptr[major+1]))
+                         if self.indices[t] == minor]
+            if len(positions) == 1:
+                self.data[positions[0]] = value
+                return
+            if not positions:
+                warnings.warn("Changing the sparsity structure of a %s is expensive. "
+                              "lil and dok are more efficient." % type(self).__name__,
+                              SparseEfficiencyWarning, stacklevel=2)
         if not scalar:
             a = np.broadcast_to(value, shape).reshape(len(rows), len(cols))
         values = self._dict if self.format == "dok" else _combine(self._entries())
@@ -518,6 +648,10 @@ class _Sparse:
         if a.ndim:
             n = min(n, len(a))
         _workspace("Sparse diagonal entries", 96 * n)
+        if self.format == "lil":
+            for t in range(n):
+                self[i + t, j + t] = a[t] if a.ndim else values
+            return
         entries = [(x, y, v) for x, y, v in self._entries() if y - x != k or x >= i + n]
         for t in range(n):
             v = a[t] if a.ndim else a.item()
@@ -901,7 +1035,15 @@ class _Compressed(_Numeric):
         return self._sorted(False)
 
     def sort_indices(self):
-        self._store(_ordered(self._entries(), self.format == "csc"), raw=True)
+        if not self.has_sorted_indices:
+            for t, (i, j, v) in enumerate(_ordered(self._entries(), self.format == "csc")):
+                self.indices[t] = i if self.format == "csc" else j
+                self.data[t] = v
+
+    def sorted_indices(self):
+        result = self.copy()
+        result.sort_indices()
+        return result
 
 
 class sparray:
@@ -911,6 +1053,31 @@ class sparray:
 class spmatrix:
     """Base class of sparse matrices."""
     _matrix = True
+
+    def _get_line(self, index, row):
+        n = self.shape[0 if row else 1]
+        i = operator.index(index)
+        if i < 0:
+            i += n
+        if not 0 <= i < n:
+            if self.format in ("csr", "csc"):
+                raise IndexError("index (%d) out of range" % i)
+            raise IndexError("index out of bounds")
+        if self.format in ("csr", "csc"):
+            return self[i, :].tocsr() if row else self[:, i]
+        # The generic matrix operation multiplies by a sparse unit vector.
+        # Its accumulator emits the nonzeros in reverse insertion order.
+        if row:
+            entries = [(0, j, v) for x, j, v in self._entries() if x == i and v != 0]
+            return _new("csr", True, (1, self.shape[1]), self.dtype, reversed(entries), raw=True)
+        return _new("csr", True, (self.shape[0], 1), self.dtype,
+                    ((x, 0, v) for x, j, v in self._entries() if j == i and v != 0))
+
+    def getrow(self, i):
+        return self._get_line(i, True)
+
+    def getcol(self, j):
+        return self._get_line(j, False)
 
     def getformat(self):
         return self.format
@@ -946,6 +1113,16 @@ class dia_array(_Sparse, sparray):
 
 class lil_array(_Sparse, sparray):
     format = "lil"
+
+    def getrow(self, i):
+        if not -self.shape[0] <= i < self.shape[0]:
+            raise IndexError("row index out of bounds")
+        return self.getrowview(i).copy()
+
+    def getrowview(self, i):
+        view = type(self)((1, self.shape[1]), dtype=self.dtype)
+        view.rows[0], view.data[0] = self.rows[i], self.data[i]
+        return view
 
 
 class _Dictionary(_Sparse):
@@ -986,6 +1163,7 @@ class dia_matrix(spmatrix, _Sparse):
 
 class lil_matrix(spmatrix, _Sparse):
     format = "lil"
+    getrowview = lil_array.getrowview
 
 
 class dok_matrix(spmatrix, _Dictionary):

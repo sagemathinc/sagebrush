@@ -1,5 +1,5 @@
 """Sparse arrays and matrices, with graph algorithms in csgraph and linear algebra in linalg."""
-from ._arrays import (sparray, spmatrix, coo_array, csr_array, csc_array, dia_array,
+from ._arrays import (SparseWarning, SparseEfficiencyWarning, sparray, spmatrix, coo_array, csr_array, csc_array, dia_array,
                       lil_array, dok_array, coo_matrix, csr_matrix, csc_matrix,
                       dia_matrix, lil_matrix, dok_matrix, issparse, isspmatrix,
                       isspmatrix_csr, isspmatrix_csc, isspmatrix_coo, isspmatrix_dia,

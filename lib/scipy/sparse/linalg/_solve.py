@@ -250,25 +250,6 @@ def _action(a, b, exponential=False):
     return y[:n] + 1j * y[n:]
 
 
-def spsolve(A, b, permc_spec=None, use_umfpack=True):
-    """Solve a square system for a vector or a dense block of right hand sides."""
-    if permc_spec not in (None, "NATURAL", "MMD_ATA", "MMD_AT_PLUS_A", "COLAMD"):
-        raise ValueError("invalid value for 'ColPerm' parameter")
-    a, rhs = _dense(A), _dense(b)
-    if a.shape[0] != a.shape[1]:
-        raise ValueError(f"matrix must be square (has shape {a.shape})")
-    if rhs.shape[0] != a.shape[0]:
-        raise ValueError(f"matrix - rhs dimension mismatch ({a.shape} - {rhs.shape[0]})")
-    if rhs.ndim == 2 and rhs.shape[1] == 1:
-        rhs = rhs.ravel()
-    if rhs.ndim == 2 and hasattr(b, "toarray"):
-        _unsupported("sparse multi-column right hand side")
-    try:
-        return _action(a, rhs)
-    except np.linalg.LinAlgError:
-        return np.full(rhs.shape, np.nan, dtype=np.result_type(a.dtype, rhs.dtype, 1.))
-
-
 def inv(A):
     """Return the inverse in the input sparse container."""
     if not hasattr(A, "toarray"):

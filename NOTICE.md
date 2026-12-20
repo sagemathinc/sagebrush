@@ -427,6 +427,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The sparse direct solver wrappers in `lib/scipy/sparse/linalg/_direct.py`
+and list-of-lists operations in `lib/scipy/sparse/_arrays.py` adapt SciPy
+1.18.1's `sparse/linalg/_dsolve/linsolve.py` and `sparse/_lil.py`. The
+ordering and numerical factorization routines are independent implementations.
+
 `lib/_matlab_ode.py` (ode45 and ode23) takes its step size control from
 SciPy's `scipy/integrate/_ivp/rk.py` and `common.py` (1.18): the starting
 step (`select_initial_step`, after Hairer, Norsett and Wanner) and the
