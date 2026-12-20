@@ -77,7 +77,7 @@ def _factory(p, prec, field, type, print_mode, print_pos, print_alphabet, print_
             raise ValueError("the digit alphabet is too short for the prime")
         alphabet = alphabet[:p]
         print_pos = True
-    return _parent(p, prec, field, mode, print_pos is not False, print_max_terms, alphabet, name, sep, show_prec)
+    return _parent(p, prec, field, mode, p == 2 or print_pos is not False, print_max_terms, alphabet, name, sep, show_prec)
 
 
 def Zp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=None, print_sep=None,
@@ -781,7 +781,8 @@ class pAdicCappedRelativeElement:
                 return str(u * p ** x.v) + suffix
             den = _term_str(1, name, -x.v, latex)
             return "%d/%s" % (u, den) + suffix
-        return _digits_str(x, mode, P) + suffix
+        digits = _digits_str(x, mode, P)
+        return digits + suffix if digits else big or "0"
 
     def _latex_(self):
         return self._repr_(latex=True)
@@ -1535,15 +1536,16 @@ def _digits_str(x, mode, P):
     dig = dict(x.balanced_digits() if bars and not P._pos else x.digits())
     high = A - 1
     if not dots:
-        if P._max_terms is not None:
-            high = min(high, max(v + P._max_terms, 0) - 1)
-        before_trim = high
+        # Trim the full expansion before truncating. A zero at the
+        # truncation boundary is still a displayed digit.
+        limit = A if P._max_terms is None else min(A, max(v + P._max_terms, 0))
         while high >= v and not dig.get(high):
             high -= 1
+        high = min(high, limit - 1)
         if high < v and not v:
             if bars:
                 raise IndexError("empty digit display")
-            return alphabet[0]
+            return ""
     out = []
     if v < 0 and high < 0:
         if bars:
@@ -1554,10 +1556,10 @@ def _digits_str(x, mode, P):
                 high = -1
         elif dots:
             out.extend(["?", "."] + ["?"] * -A)
-        elif before_trim < 0 and high == before_trim:
-            out.extend([alphabet[0], "."] + [alphabet[0]] * (-1 - before_trim))
+        elif limit <= 0 and high == limit - 1:
+            out.extend([alphabet[0], "."] + [alphabet[0]] * (-limit))
         else:
-            out.extend(["."] + [alphabet[0]] * max(0, -before_trim))
+            out.extend(["."] + [alphabet[0]] * max(0, 1 - limit))
     for k in range(high, min(v, 0) - 1, -1):
         if k == -1 and high >= 0:
             out.append(".")

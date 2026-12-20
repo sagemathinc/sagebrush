@@ -15,6 +15,9 @@ for mode in ("series", "val-unit", "terse", "digits", "bars"):
     probe("terms", lambda: Zp(5, 4, print_mode=mode, print_max_terms=2)(-1))
     print(Zp(5, 4, print_mode=mode, print_max_terms=-1)(-1))
 
+print(Qp(2, 4, print_mode="terse", print_pos=False)(-1),
+      Qp(2, 4, print_mode="val-unit", print_pos=False)(-2))
+
 B = Qp(5, 4, print_mode="bars", print_pos=False, print_sep=":")
 D = Qp(5, 4, print_mode="digits")
 print(B(-25), B(-3/25), B(1/2), B(1/5**6))
@@ -38,3 +41,7 @@ probe("split", lambda: L.hilbert_symbol(1, 2, 7))
 print(L.hilbert_symbol(3, 3, 3))
 C = NumberField(x**3 - 2, "b")
 print([C.hilbert_symbol(C(2), C(1/5), P) for P in C.primes_above(5)])
+for mode in ("digits", "bars"):
+    T = Qp(3, 6, print_mode=mode, show_prec=False, print_max_terms=3)
+    print(T(28), T(28/3), T(28/27), T(1/9))
+print(Qp(5, 5, print_mode="digits", show_prec="bigoh", print_max_terms=0)(3))
