@@ -2,6 +2,7 @@
   "test_argminmax_out_diff.py",
   "test_arith.py",
   "test_array_from_f64_scalars.py",
+  "test_array_priority.py",
   "test_array_protocol.py",
   "test_array_ufunc_override.py",
   "test_average_returned.py",
