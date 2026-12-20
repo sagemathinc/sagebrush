@@ -1,7 +1,9 @@
 # interp1d, PPoly and the cubic splines: SciPy's algorithms followed line for
 # line, so every value printed (to the last bit: tolist()) must be SciPy's.
+import sys
 import numpy as np
 from scipy.interpolate import interp1d, CubicSpline, PchipInterpolator, PPoly, CubicHermiteSpline, pchip_interpolate
+sys.tracebacklimit = 0
 x = np.array([0.0, 1.0, 2.5, 4.0, 4.5, 7.0])
 y = np.array([1.0, -2.0, 0.5, 3.0, 2.0, -1.0])
 xs = np.linspace(-1, 8, 19)
@@ -20,6 +22,10 @@ show("nearest", lambda: interp1d(x, y, kind="nearest", fill_value="extrapolate")
 show("nearest-up", lambda: interp1d(x, y, kind="nearest-up", bounds_error=False)(xs))
 show("previous", lambda: interp1d(x, y, kind="previous", fill_value="extrapolate")(xs))
 show("next", lambda: interp1d(x, y, kind="next", fill_value="extrapolate")(xs))
+# Small batches use a separate bisection. Check both NaN keys and NaN boundaries.
+for kind in ("nearest", "nearest-up", "previous", "next"):
+    for knots in ([1., 2., 3.], [1., 2., np.nan], [1., np.nan, 3.]):
+        show(kind + " NaN", lambda: interp1d(knots, [1., 2., 3.], kind=kind, assume_sorted=True)([1., np.nan, 2.]))
 show("unsorted", lambda: interp1d([2.0, 0.0, 1.0], [4.0, 0.0, 1.0])(1.5))
 show("scalar", lambda: interp1d(x, y)(1.5))
 for bc in ("not-a-knot", "natural", "clamped", ((1, 2.0), (2, -1.0))):
