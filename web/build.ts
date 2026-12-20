@@ -457,7 +457,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; exam.mjs for the exam class or a questions environment; boxes.mjs for framed and tcolorbox;
+  // fetched when a document has a tikzpicture; exam.mjs for the exam class; boxes.mjs for framed and tcolorbox;
   // PythonTeX's results pass, engine/pythontex.mjs, fetched when a document has a PythonTeX result to read back;
   // a .bib's reading, bib.ts, fetched when a document has a .bib read)
   for (const [entry, name] of [["page.ts", "sagebrush-latex.js"], ["doc.ts", "sagebrush-latex-doc.js"], ["share.ts", "sagebrush-latex-share.js"], ["worker.ts", "sagebrush-latex-worker.js"], ["comments.ts", "sagebrush-latex-comments.js"], ["comments-doc.ts", "sagebrush-latex-comments-doc.js"], ["agent.ts", "sagebrush-latex-agent.js"], ["tools.ts", "sagebrush-latex-tools.js"], ["run-core.mjs", "sagebrush-latex-run.js"], ["present.ts", "sagebrush-latex-present.js"], ["interact.ts", "sagebrush-latex-interact.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/boxes.mjs", "sagebrush-latex-boxes.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["bib.ts", "sagebrush-latex-bib.js"], ["names.ts", "sagebrush-latex-names.js"], ["hl.ts", "sagebrush-latex-hl.js"], ["view.ts", "sagebrush-latex-view.js"]]) {

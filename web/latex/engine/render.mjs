@@ -1815,7 +1815,7 @@ class Renderer {
     this.sageItems = []; this.sageStates = (this.opts.sage && Array.isArray(this.opts.sage.states)) ? this.opts.sage.states : [];
     this.sageShown = new Set(); this.mathFails = []; this.mathStale = false; Z?.on();
     const nodes = buildTree(events, this.sageItems);
-    if (events.some((e) => e.k === "cls" && e.cls === "exam" || e.k === "be" && e.env === "questions" && !e.user)) {
+    if (events.some((e) => e.k === "cls" && e.cls === "exam")) {
       if (exam) this.exam = exam(this, nodes);
       else this.needExam = true;
     }
