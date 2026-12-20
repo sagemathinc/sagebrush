@@ -188,3 +188,135 @@ error(lambda: power_gen(shapes="bad-name"))
 error(lambda: v.cdf(0, scale=1))
 error(lambda: r.moment(-1))
 error(lambda: stats.chisquare([2, 3], [1, 1]))
+
+# Distribution-specific fitting, entropy and tails.
+x = [1, 2, 3, 4, 5, 8, 10]
+error(lambda: stats.gamma.fit([1, 2, 3, 4], floc=2))
+error(lambda: stats.gamma.fit(x, floc=1))
+error(lambda: stats.gamma.fit(x, floc=0, fscale=0))
+error(lambda: stats.gamma.fit(x, floc=0, fa=2, fscale=1))
+error(lambda: stats.gamma.fit(x, floc=0, f0=2, fix_a=2))
+check("gamma start", stats.gamma._fitstart(x), 1e-13)
+check("gamma MLE", stats.gamma.fit(x), 1e-11)
+for opts in [{}, {"fa": 2}, {"fscale": 10}, {"fscale": 1}, {"fix_a": 3}, {"f0": 4}]:
+    check("gamma fixed loc %s" % opts, stats.gamma.fit(x, floc=0, **opts), 1e-12)
+for opts in [{}, {"floc": 0}, {"fa": 3}, {"fscale": 2}, {"floc": 0, "fscale": 3}]:
+    check("gamma MM %s" % opts, stats.gamma.fit(x, method="MM", **opts), 1e-13)
+check("truncnorm start", stats.truncnorm._fitstart([1, 2, 3, 4]), 1e-13)
+check("truncnorm fit", stats.truncnorm.fit([1, 2, 3, 4], floc=0, fscale=1), 1e-13)
+check("gamma entropy", stats.gamma.entropy([2, 249, 250, 1000]), 1e-12)
+check("chi2 entropy", stats.chi2.entropy([3, 249, 250, 2000]), 1e-12)
+check("truncnorm entropy", stats.truncnorm.entropy([-10000, 1], [10000, 4]), 1e-13)
+check("t entropy", stats.t.entropy([5, 100, 500]), 1e-12)
+check("other entropies", [stats.f.entropy(10, 20), stats.cauchy.entropy(), stats.expon.entropy(),
+                          stats.uniform.entropy(scale=2), hg.entropy()], 1e-12)
+check("truncnorm isf", stats.truncnorm.isf([1e-18, .25, 1e-18], [0, -40, 39], [20, -39, 40]), 1e-13)
+check("truncnorm ppf", stats.truncnorm.ppf([.9999999999999999, 1e-18], [1, -40], [10, -39]), 1e-13)
+check("truncnorm central", stats.truncnorm.ppf(.9999999999999999, [-3, -2, -1, -.5], 10), 1e-13)
+h = stats.hypergeom(4000, 2000, 2000)
+check("hypergeom logs", [h.logpmf(0), h.logcdf(0), h.logsf(1999)], 1e-13)
+check("hypergeom logcdf", hg.logcdf([0, 3, 3.5, 6]), 1e-12)
+check("hypergeom logsf", hg.logsf([0, 3, 3.5, 6]), 1e-12)
+
+# Generic methods call vectorized implementations even for a scalar query.
+binomial = stats.binom(40, .5)
+check("binomial fallbacks", [binomial.expect(), binomial.entropy(), binomial.moment(5)], 1e-12)
+check("quantile integration", [stats.t(10).moment(6), stats.f(10, 20).moment(5)], 1e-10)
+
+
+class array_cdf(stats.rv_continuous):
+    def _cdf(self, x):
+        return np.array([t*t for t in x])
+
+
+class array_ppf(stats.rv_continuous):
+    def _ppf(self, q):
+        return np.array([t*t for t in q])
+
+
+check("array callbacks", [array_cdf(a=0, b=1).ppf(.25), array_ppf(a=0, b=1).mean()], 1e-13)
+
+
+class positional(stats.rv_continuous):
+    def _pdf(self, x, a, /):
+        return a*x**(a-1)
+
+
+class duplicate(stats.rv_continuous):
+    def _pdf(self, x, scale):
+        return scale*x
+
+
+pos = positional(a=0, b=1)
+print(pos.shapes, pos.pdf(.5, 2))
+error(duplicate)
+
+
+class open_unit(stats.rv_continuous):
+    def _pdf(self, x):
+        return np.ones_like(x)
+
+    def _support_mask(self, x):
+        return (x > 0) & (x < 1)
+
+    def _stats(self, **kw):
+        return .5 if "m" in kw["moments"] else None, 1/12, 0., -1.2
+
+
+unit = open_unit(a=0, b=1)
+print(unit.mean(), unit.var())
+print(unit.pdf(0), unit.pdf([0, .5, 1], loc=0), unit.logpdf([0, .5, 1]))
+v = stats.rv_discrete(values=([0, 1], [.5, .5]), badvalue=-9.)
+print(v.ppf(-.1, loc=2), v.logcdf(np.nan), v.logsf(np.nan), v.isf(2, loc=3))
+
+
+class fair(stats.rv_discrete):
+    def _pmf(self, k):
+        return np.full_like(k, .5, dtype=float)
+
+
+class halves(fair):
+    def _nonzero(self, k):
+        return (k == 0) | (k == .5)
+
+
+print(fair(b=1).rvs(loc=[1], random_state=42))
+half = halves(b=.5, inc=.5)
+print(half.pmf(.5), half.cdf(.5), half.sf(.5), half.pmf([0, .25, .5]))
+check("half logpmf", half.logpmf(.5), 1e-14)
+
+
+class negative(stats.rv_discrete):
+    def _cdf(self, k):
+        return 2.**k
+
+    def _pmf(self, k):
+        return 2.**(k-1)
+
+
+neg = negative(a=-np.inf, b=0)
+print(neg.ppf([.125, .5, .75]))
+check("negative stats", neg.stats(), 1e-12)
+
+
+class geometric(stats.rv_discrete):
+    def _cdf(self, k):
+        return 1 - 2.**(-k-1)
+
+    def _logsf(self, k):
+        return (-k-1)*np.log(2.)
+
+    def _logcdf(self, k):
+        return np.log1p(-2.**(-k-1))
+
+    def _isf(self, q):
+        return np.ceil(-np.log2(q))-1
+
+
+g = geometric()
+check("discrete log tails", [g.logsf(100), g.logcdf(100), g.isf(1e-20)], 1e-14)
+print(g.isf([0, .25, 1], loc=2))
+print(stats.chi2.a, stats.f.a, stats.levy.a)
+obs = np.array([1, 2, 3], np.float32)
+print(stats.chisquare(obs))
+print(stats.chisquare(obs, ddof=np.int64(0)))
