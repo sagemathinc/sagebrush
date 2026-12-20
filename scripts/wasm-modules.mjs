@@ -50,6 +50,7 @@ export const SOURCE_PATHS = [
   "scripts/build-mp.mjs",
   "scripts/build-skltree.mjs",
   "scripts/build-qhull.mjs",
+  "scripts/native-build-requirements.txt",
   "scripts/install-engine-wasm.mjs",
   "cloud-core", // the browser cloud core (sagebrush-cloud-core.wasm), with its rust-toolchain.toml
   "scripts/build-cloud-core.mjs",

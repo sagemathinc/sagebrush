@@ -99,7 +99,7 @@ ok(parseTzIndex(realBytes) !== null, "real: the real index itself is accepted");
   ok(none === null, "G7: a bundle with the list, and one without the runner, pass the check");
 }
 
-// G9: dist/runner-fetch.json is exactly what the built worker can ask for (the static half: the five wasm ?h=, the
+// G9: dist/runner-fetch.json is exactly what the built worker can ask for (the static half: the six wasm ?h=, the
 // ordinary chunks, the index by name and SHA-256), and each built bundle with the runner carries it
 {
   const list = JSON.parse(readFileSync(join(dist, "runner-fetch.json"), "utf8"));

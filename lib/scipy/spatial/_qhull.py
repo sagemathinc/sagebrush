@@ -101,25 +101,46 @@ class ConvexHull(_Points):
     def __init__(self, points, incremental=False, qhull_options=None):
         result = self._build("i", points, incremental, qhull_options)
         self.volume, self.area = result[5].tolist()
-        self.vertices = result[6] if self.ndim == 2 else np.unique(self.simplices)
+        self._vertices = result[6] if self.ndim == 2 else None
+
+    @property
+    def vertices(self):
+        if self._vertices is None:
+            self._vertices = np.unique(self.simplices)
+        return self._vertices
 
 
 class HalfspaceIntersection(_Hull):
-    """Intersect Ax + b <= 0 using a strictly feasible point."""
-    def __init__(self, halfspaces, interior_point, incremental=False, qhull_options=None):
+    """Intersect Ax + b <= 0. Supply a strictly feasible interior_point.
+
+    Computing a point by linear programming requires scipy.optimize.linprog,
+    which is unavailable here.
+    """
+    def __init__(self, halfspaces, interior_point=None, incremental=False, qhull_options=None):
+        if interior_point is None:
+            raise NotImplementedError("HalfspaceIntersection requires interior_point because scipy.optimize.linprog is not available")
         if interior_point.shape != (halfspaces.shape[1] - 1,):
             raise ValueError("Feasible point must be a (ndim-1,) array")
         self.interior_point = np.ascontiguousarray(interior_point, dtype=np.float64)
         facets, equations, points, measures = self._build(
             "H", halfspaces, incremental, qhull_options, interior=self.interior_point)
         self.nineq = self.npoints
-        self.halfspaces = self._points
         self.dual_facets = _rows(facets)
-        self.dual_vertices = np.unique(np.array([i for row in self.dual_facets for i in row]))
+        self._vertices = None
         self.dual_equations = equations.reshape(-1, self.ndim + 1)
         self.dual_points = points.reshape(-1, self.ndim)
         self.dual_volume, self.dual_area = measures.tolist()
         self.intersections = self.dual_equations[:, :-1] / -self.dual_equations[:, -1:] + self.interior_point
+
+    @property
+    def halfspaces(self):
+        return self._points
+
+    @property
+    def dual_vertices(self):
+        if self._vertices is None:
+            self._vertices = np.unique(np.array([i for row in self.dual_facets for i in row]))
+        return self._vertices
 
     def add_halfspaces(self, halfspaces, restart=False):
         raise RuntimeError("incremental mode not enabled or already closed")
@@ -142,6 +163,57 @@ class Voronoi(_Points):
         if self._ridge_dict is None:
             self._ridge_dict = dict(zip(map(tuple, self.ridge_points.tolist()), self.ridge_vertices))
         return self._ridge_dict
+
+
+def _mul_add(x, y, z):
+    # Recover the product residual before the final sum. A single sumprod
+    # of x*y + z can double-round near a halfway point.
+    product = x * y
+    if not product or not z:
+        return product + z
+    residual = math.sumprod((x, 1.), (y, -product))
+    return math.fsum((product, residual, z))
+
+
+def _basis_inverse(basis):
+    # SciPy passes the contiguous rows of vertex differences to column-major
+    # GETRF/GETRS. Reproduce the small-matrix LU and solve order here. A
+    # one-ulp difference in the inverse can reject a vertex even at default tol.
+    a = basis.tolist()
+    n = len(a)
+    b = np.eye(n).tolist()
+    for k in range(n):
+        for i in range(n):
+            dot = 0.
+            for j in range(min(i, k)):
+                dot = _mul_add(a[i][j], a[j][k], dot)
+            a[i][k] -= dot
+        p = max(range(k, n), key=lambda i: abs(a[i][k]))
+        a[k], a[p] = a[p], a[k]
+        b[k], b[p] = b[p], b[k]
+        if a[k][k] == 0:
+            raise np.linalg.LinAlgError("Singular matrix")
+        scale = 1. / a[k][k]
+        for i in range(k+1, n):
+            a[i][k] *= scale
+
+    for k in range(n):
+        for i in range(k+1, n):
+            for j in range(n):
+                b[i][j] = _mul_add(-a[i][k], b[k][j], b[i][j])
+    for k in reversed(range(n)):
+        scale = 1. / a[k][k]
+        for j in range(n):
+            b[k][j] *= scale
+        for i in range(k):
+            for j in range(n):
+                # Back substitution starts with a separate scalar update
+                # for the unpaired final row in odd dimensions.
+                if k == n-1 and n % 2:
+                    b[i][j] -= a[i][k] * b[k][j]
+                else:
+                    b[i][j] = _mul_add(-a[i][k], b[k][j], b[i][j])
+    return np.array(b)
 
 
 class Delaunay(_Points):
@@ -199,7 +271,7 @@ class Delaunay(_Points):
                 vertices = self.points[simplex]
                 basis = vertices[:-1] - vertices[-1]
                 try:
-                    inv = np.linalg.inv(basis)
+                    inv = _basis_inverse(basis)
                     cond = abs(basis).sum(axis=0).max() * abs(inv).sum(axis=0).max()
                     if cond * (1000 * np.finfo(float).eps) <= 1:
                         out[j, :d] = inv.T
@@ -231,13 +303,19 @@ class Delaunay(_Points):
 
     def _coords(self, i, x):
         t = self.transform[i]
-        b = t[:-1].dot(x - t[-1]).tolist()
+        # The coordinate loop itself rounds each product before adding.
+        delta = (x - t[-1]).tolist()
+        b = []
         last = 1.
-        for c in b:
+        for row in t[:-1].tolist():
+            c = 0.
+            for a, dx in zip(row, delta):
+                c += a * dx
+            b.append(c)
             last -= c
         return b + [last]
 
-    def _scan(self, x, eps):
+    def _scan(self, x, eps, eps_broad):
         for i in range(self.nsimplex):
             coords = self._coords(i, x)
             if math.isnan(coords[0]):
@@ -245,14 +323,14 @@ class Delaunay(_Points):
                     if j < 0:
                         continue
                     # Toward a degenerate simplex only, use the broader tolerance.
-                    if all(-(math.sqrt(eps) if back == i else eps) <= c <= 1 + eps
+                    if all(-(eps_broad if back == i else eps) <= c <= 1 + eps
                            for c, back in zip(self._coords(j, x), self.neighbors[j].tolist())):
                         return j
             elif all(-eps <= c <= 1 + eps for c in coords):
                 return i
         return -1
 
-    def _walk(self, x, i, eps):
+    def _walk(self, x, i, eps, eps_broad):
         # SciPy walks toward positive plane distance, then crosses the
         # face opposite the first negative barycentric coordinate.
         z = self.lift_points(x).tolist()
@@ -264,7 +342,13 @@ class Delaunay(_Points):
             return value
 
         best = distance(i)
+        # A negative tolerance need not give strictly increasing distances.
+        visited = set() if eps < 0 else None
         while best <= 0:
+            if visited is not None:
+                if i in visited:
+                    break
+                visited.add(i)
             old = i
             for k in range(self.ndim+1):
                 j = int(self.neighbors[i, k])
@@ -287,7 +371,7 @@ class Delaunay(_Points):
                 if all(c <= 1 + eps for c in coords):
                     return i, i
                 break
-        j = self._scan(x, eps)
+        j = self._scan(x, eps, eps_broad)
         return j, max(j, 0)
 
     def find_simplex(self, xi, bruteforce=False, tol=None):
@@ -296,17 +380,16 @@ class Delaunay(_Points):
         if x.shape[-1] != self.ndim:
             raise ValueError("wrong dimensionality in xi")
         eps = 100 * np.finfo(float).eps if tol is None else float(tol)
-        if eps < 0:
-            raise NotImplementedError("find_simplex with negative tol")
+        eps_broad = math.sqrt(eps) if eps >= 0 else math.nan
         results = []
         start = 0
         for p in x.reshape(-1, self.ndim):
             if (p < self.min_bound - eps).any() or (p > self.max_bound + eps).any():
                 j = -1
             elif bruteforce:
-                j = self._scan(p, eps)
+                j = self._scan(p, eps, eps_broad)
             else:
-                j, start = self._walk(p, start, eps)
+                j, start = self._walk(p, start, eps, eps_broad)
             results.append(j)
         return np.array(results, dtype=np.int32).reshape(x.shape[:-1])
 

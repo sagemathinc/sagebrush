@@ -48,8 +48,7 @@ const PARTS = {
   numpy: () => section("NumPy"),
   pocketfft: () => section("pocketfft"),
   scipy: () => section("SciPy"),
-  qhull: () => section("Qhull") + "\n\n" + ["libqhull_r/COPYING.txt", "WASI-NOTICES.txt"]
-    .map(f => readFileSync(join(root, "engine", "qhull", f), "utf8").trimEnd()).join("\n\n"),
+  qhull: () => section("Qhull") + "\n\n" + readFileSync(join(root, "engine", "qhull", "WASI-NOTICES.txt"), "utf8").trimEnd(),
   odepack: () => section("ODEPACK"),
   sklearn: () => section("scikit-learn"),
   matplotlib: () => section("matplotlib"),
@@ -210,9 +209,12 @@ function render(pkg) {
     ...(standard ? ["-".repeat(72), "The Apache License 2.0 (standard text, for the crates above without license files)", "-".repeat(72), "", APACHE_TEXT, ""] : []),
     ...(pkg.web ? webSection() : []),
   ];
-  // (no trailing whitespace on any line: some license texts carry it, and
-  // git diff --check refuses it)
-  return out.join("\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  // Preserve the verbatim Qhull notice, including its trailing spaces.
+  const normalize = (s) => s.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trimEnd();
+  const text = normalize(out.join("\n")) + "\n";
+  if (!pkg.parts.includes("qhull")) return text;
+  const copying = readFileSync(join(root, "engine", "qhull", "libqhull_r", "COPYING.txt"), "utf8");
+  return text.replace(normalize(copying) + "\n", copying);
 }
 
 // The npm packages in the notebook page's bundles, and KaTeX's fonts.

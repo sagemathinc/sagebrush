@@ -1,4 +1,4 @@
-/* SciPy 1.18.1 spatial/_qhull.pyx and qhull_misc.c, adapted to the
+/* Sagebrush glue for the traversal and array conventions of SciPy 1.18.1 spatial/_qhull.pyx and qhull_misc.c, adapted to the
  * reentrant Qhull API and a per-call Wasm instance. See NOTICE.md.
  * No files, callbacks into Python or persistent pointers. */
 #include "libqhull_r/qhull_ra.h"
@@ -16,6 +16,36 @@ void *qh_malloc(size_t size) {
     void *p = malloc(size);
     if (!p) failure(qh_ERRmem);
     return p;
+}
+
+/* The Linux SciPy wheel uses a left-first merge sort. Qhull's merge
+ * comparators return -1 in BOTH directions for equal keys, so even
+ * switching to another stable sort can change which facet survives.
+ * Match the comparison direction and split, within the Wasm budget. */
+typedef int (*Compare)(const void *, const void *);
+static void merge_sort(char *base, size_t n, size_t width, Compare cmp, char *tmp) {
+    if (n < 2) return;
+    size_t mid = n / 2;
+    merge_sort(base, mid, width, cmp, tmp);
+    merge_sort(base + mid * width, n - mid, width, cmp, tmp);
+    size_t i = 0, j = mid, k = 0;
+    while (i < mid && j < n) {
+        size_t next = cmp(base + i * width, base + j * width) <= 0 ? i++ : j++;
+        memcpy(tmp + k++ * width, base + next * width, width);
+    }
+    if (i < mid) {
+        memcpy(tmp + k * width, base + i * width, (mid - i) * width);
+        k += mid - i;
+    }
+    memcpy(base, tmp, k * width);
+}
+
+void spatial_qsort(void *base, size_t n, size_t width, Compare cmp) {
+    if (n < 2) return;
+    if (n > SIZE_MAX / width) failure(qh_ERRmem);
+    char *tmp = qh_malloc(n * width);
+    merge_sort(base, n, width, cmp, tmp);
+    free(tmp);
 }
 
 void qh_fprintf_stderr(int code, const char *fmt, ...) { failure(code); }

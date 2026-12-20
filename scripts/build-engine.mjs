@@ -2,6 +2,7 @@
 // wasm32 and write wasm/sagebrush-engine.wasm (and engine/nd's wasm/sagebrush-nd.wasm, scripts/build-nd.mjs, the PNG module's
 // wasm/sagebrush-raster.wasm, scripts/build-raster.mjs, the multiprecision core's wasm/sagebrush-mp.wasm,
 // scripts/build-mp.mjs, the decision-tree kernel's wasm/sagebrush-skltree.wasm, scripts/build-skltree.mjs, and the
+// Qhull (scripts/build-qhull.mjs, using the native release Zig wheel) and the
 // browser cloud core's wasm/sagebrush-cloud-core.wasm, scripts/build-cloud-core.mjs).  Their sha256 and length are pinned in wasm/pins.json, and the published
 // modules are fetched by those pins (scripts/wasm-fetch.mjs), so building sagebrush does not need Rust.  Run: node scripts/build-engine.mjs
 import { execFileSync } from "node:child_process";

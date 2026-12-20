@@ -13,7 +13,7 @@
     "differs": [
       "Batch mode only. Qhull options are limited to QJ, Pp, Qt, Qbb, Qc, Qz, Qx, Q12 and QG with a point index.",
       "Qhull errors report the primary diagnostic. A joggle that needs a restart fails.",
-      "Ill-conditioned transforms use a direct inverse norm test. Negative search tolerances are unsupported."
+      "Ill-conditioned transforms use a direct inverse norm test."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -57,7 +57,7 @@
   {
     "name": "scipy.spatial.HalfspaceIntersection",
     "kind": "class",
-    "signature": "(halfspaces, interior_point, incremental=False, qhull_options=None)",
+    "signature": "(halfspaces, interior_point=None, incremental=False, qhull_options=None)",
     "summary": "Intersect linear inequalities given a strictly interior point.",
     "examples": [
       {
@@ -66,6 +66,7 @@
       }
     ],
     "differs": [
+      "Omitting interior_point or passing None raises NotImplementedError. scipy.optimize.linprog is not available.",
       "Batch mode only. Qhull options are limited to QJ, Pp, Qt, Qbb, Qc, Qz, Qx, Q12 and QG with a point index.",
       "Qhull errors report the primary diagnostic. A joggle that needs a restart fails."
     ],
@@ -168,7 +169,7 @@
       "Requires explicit triangles and default styling."
     ],
     "status": "partial",
-    "upstream_version": "matplotlib 3.11.2"
+    "upstream_version": "Matplotlib 3.11.1"
   },
   {
     "name": "matplotlib.axes.Axes.triplot",
@@ -185,6 +186,6 @@
       "Requires explicit triangles and default styling."
     ],
     "status": "partial",
-    "upstream_version": "matplotlib 3.11.2"
+    "upstream_version": "Matplotlib 3.11.1"
   }
 ]

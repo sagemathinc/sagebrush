@@ -278,7 +278,7 @@ const modePaths = [
 const numericCorpusPaths = [/^numpy-tests\//, /^scipy-tests\//];
 const enginePaths = [
   /^engine\//, /^wasm\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/, /^scripts\/build-qhull\.mjs$/,
+  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/, /^scripts\/build-qhull\.mjs$/, /^scripts\/native-build-requirements\.txt$/,
 ];
 // What the modules' bytes, their pins and their handling depend on (design/wasm-artifacts.md section 4): a change
 // here builds the modules once (the wasm-modules job), and every job that reads wasm/ installs that run's

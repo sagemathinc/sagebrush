@@ -4003,8 +4003,22 @@ class Axes:
         import numpy as np
         if triangles is None or kw:
             raise NotImplementedError("triplot: only explicit triangles without styling")
+        x = np.asarray(x, dtype=np.float64)
+        y = np.asarray(y, dtype=np.float64)
+        if x.ndim != 1 or x.shape != y.shape:
+            raise ValueError("x and y must be equal-length 1D arrays, but "
+                             f"found shapes {x.shape!r} and {y.shape!r}")
+        triangles = np.asarray(triangles, dtype=np.int32)
+        if triangles.ndim != 2 or triangles.shape[1] != 3:
+            raise NotImplementedError("triplot: expected explicit (N, 3) triangles")
+        high = triangles.max()
+        low = triangles.min()
+        if high >= len(x) or low < 0:
+            invalid = high if high >= len(x) else low
+            raise ValueError("triangles are indices into the points and must be in the "
+                             f"range 0 <= i < {len(x)} but found value {invalid}")
         edges = set()
-        for a, b, c in np.asarray(triangles).tolist():
+        for a, b, c in triangles.tolist():
             for i, j in ((a, b), (b, c), (c, a)):
                 edges.add((max(i, j), min(i, j)))
         # A single path with breaks between edges and a separate marker artist.

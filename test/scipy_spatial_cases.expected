@@ -419,3 +419,67 @@ True 2
 [[[0.5, 0.5], [0.5, -1.5]], [[0.5, 0.5], [-1.5, 0.5]], [[0.5, 1.5], [0.5, 3.5]], [[0.5, 1.5], [-1.5, 1.5]], [[1.5, 1.5], [3.5, 1.5]], [[1.5, 0.5], [3.5, 0.5]], [[1.5, 1.5], [1.5, 3.5]], [[1.5, 0.5], [1.5, -1.5]]]
 == new axes
 1
+== 5D ordered cloud
+array([[4, 6, 0, 5, 3, 1],
+       [4, 6, 0, 5, 2, 1],
+       [4, 6, 0, 5, 2, 3]], dtype=int32) array([[-1, -1, -1, -1,  1,  2],
+       [-1, -1, -1, -1,  0,  2],
+       [-1, -1, -1, -1,  0,  1]], dtype=int32)
+1795917cd0c8d43f4c19a349b254d83fd416d92bcd10cc3f16ce25e18479d53f3e9bdf0855add63fb7c310ccedcae5bfa89c38bef31be2bff4c64a412c1bb03f41bc19b3b79fd83fb08d71233f46e43f6a37142fa00dc93fe4b4ae639b94c03f6e714c33c205e4bfa44c00e041b8dabfda0bb34c7209d83fae0968da04b2d73f649ffa961d63cd3f1d6faa9f36b7d73f91abb2231f54d13f2046a1f433abe5bf7def0d15e3a8e1bf
+680db4680868e13fdd07b4cc5b60e43f0fa1c8d91181d73f4830959e04fce13fef0f248acdfde23f5c0cf51da75cbd3f18b000f0eb71e63f4afb096bfa7af23fd088b3b61ad6d63ff8b03ac8073ace3f2be60eeccf3ee43ff6a827e32cf5e33f67248c976ec0d83f8622f0e68cf9e33fdbfec924c030dd3f
+[[-1, 0, 1, 2], [-1, 0, 1, 2], [-1, 0, 1, 2], [-1, 1, 2], [-1, 0, 2], [-1, 0, 1], [-1, 0, 1, 2], []] [] array([], shape=(0, 2), dtype=int32)
+== duplicate regions
+array([[0.5, 1. ],
+       [0. , 0.5],
+       [1. , 0.5],
+       [0.5, 0. ]])
+[[], [3, 1, 0, 2], [1, -1, 0], [2, -1, 0], [3, -1, 1], [3, -1, 2]]
+[[0, 1], [0, 2], [1, 3], [2, 3], [-1, 0], [-1, 1], [-1, 2], [-1, 3]]
+array([[5, 1],
+       [5, 2],
+       [5, 0],
+       [5, 3],
+       [1, 2],
+       [1, 0],
+       [2, 3],
+       [0, 3]], dtype=int32)
+array([4, 2, 3, 5, 4, 1, 1])
+{(5, 1): [0, 1], (5, 2): [0, 2], (5, 0): [1, 3], (5, 3): [2, 3], (1, 2): [-1, 0], (1, 0): [-1, 1], (2, 3): [-1, 2], (0, 3): [-1, 3]}
+== lattice simplices
+3 58 [9, 4, 10, 13]
+93d18e678ceec47f4bec6957acf44671aef098c62e13e80a11a2344ed19b78d3
+4 198 [31, 10, 30, 26]
+3e43bed9509f557a31876b5be38d1aba5bd5d8c5ead159763c2c2cd54f33f349
+== lattice regions
+3 [12, 15] 19 [7, 0, 3, 6]
+0d6781c324374b7b1977fea9733cc46e521ba3cdb9ba8afa069fd21ecb63f64a
+4 [45, 41] 61 [1, 8, 15, 14]
+d9feddf26de8d30fd2b5a47b7a838dac4a983dae0ccf551aa7635657dfc87ea1
+== locate vertices
+[[[100.99999999994546, -101.99999999994492], [-99.999999999946, 100.99999999994546], [0.0, 0.0]]]
+[0 0 0] [0 0 0] [0 0 0]
+[0 0 0]
+[ 0 -1]
+[-1 -1 -1  0]
+[0 0 0]
+[ 0 -1]
+[-1 -1 -1  0]
+9 42
+[[[0.2857142857142857, 0.5714285714285714, 0.14285714285714285, 0.14285714285714285], [1.2857142857142856, 1.8214285714285714, 0.14285714285714288, -0.10714285714285716], [-0.7142857142857144, -1.1785714285714288, 0.14285714285714282, -0.10714285714285714], [-0.28571428571428575, -0.8214285714285715, -0.14285714285714288, 0.10714285714285715], [1.0, 6.0, 1.0, 2.0]]]
+== explicit triangles
+ValueError triangles are indices into the points and must be in the range 0 <= i < 3 but found value -1
+ValueError triangles are indices into the points and must be in the range 0 <= i < 3 but found value 3
+ValueError x and y must be equal-length 1D arrays, but found shapes (3,) and (4,)
+2 [1.0, 0.0, nan, 0.0, 0.0, nan, 0.0, 1.0, nan]
+== read-only properties
+AttributeError property 'points' of 'ConvexHull' object has no setter
+AttributeError property 'vertices' of 'ConvexHull' object has no setter
+AttributeError property 'halfspaces' of 'HalfspaceIntersection' object has no setter
+AttributeError property 'dual_vertices' of 'HalfspaceIntersection' object has no setter
+AttributeError property 'points' of 'Voronoi' object has no setter
+AttributeError property 'ridge_dict' of 'Voronoi' object has no setter
+AttributeError property 'points' of 'Delaunay' object has no setter
+AttributeError property 'transform' of 'Delaunay' object has no setter
+AttributeError property 'convex_hull' of 'Delaunay' object has no setter
+AttributeError property 'vertex_to_simplex' of 'Delaunay' object has no setter
+AttributeError property 'vertex_neighbor_vertices' of 'Delaunay' object has no setter

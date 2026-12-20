@@ -6,6 +6,10 @@ import { execFileSync } from "node:child_process";
 const cases = __dirname + "/../../test/scipy_spatial_cases";
 const run = (...args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
 
+test("Qhull: all vendored hashes and both verbatim notices match", () => {
+  execFileSync(process.execPath, [__dirname + "/../../scripts/build-qhull.mjs", "--check"]);
+});
+
 test("scipy.spatial: SciPy 1.18.1 guide, examples, ordered geometry and plots", () => {
   assert.equal(run(cases + ".py"), readFileSync(cases + ".expected", "utf8"));
 });
@@ -19,6 +23,19 @@ for f, opt in [(Delaunay, dict(incremental=True)), (Voronoi, dict(qhull_options=
     except NotImplementedError as e:
         print(str(e))
 `), "scipy.spatial Qhull: incremental=True\nscipy.spatial qhull_options: Qw\n");
+});
+
+test("HalfspaceIntersection: the guide and docstring require a supplied point without linprog", () => {
+  assert.equal(run("-c", `
+import numpy as np
+from scipy.spatial import HalfspaceIntersection
+h = np.array([[-1.,0.,0.], [0.,-1.,0.], [2.,1.,-4.], [-.5,1.,-2.]])
+for args in [(), (None,)]:
+    try:
+        HalfspaceIntersection(h, *args)
+    except NotImplementedError as e:
+        print(str(e))
+`), "HalfspaceIntersection requires interior_point because scipy.optimize.linprog is not available\n".repeat(2));
 });
 
 test("Qhull: the array allowance bounds Wasm creation and growth, and a refusal is recoverable", () => {

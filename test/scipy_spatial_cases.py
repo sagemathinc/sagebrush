@@ -1,4 +1,4 @@
-"""Run with CPython 3.14.10, NumPy 2.5.1, SciPy 1.18.1 to record the .expected file."""
+"""Run with CPython 3.14.10, NumPy 2.5.1, SciPy 1.18.1, Matplotlib 3.11.1 to record the .expected file."""
 import sys
 sys.tracebacklimit = 0
 import numpy as np
@@ -169,3 +169,92 @@ row("hull plot", lambda: draw(convex_hull_plot_2d, ConvexHull(sites)))
 row("vor plot", lambda: draw(voronoi_plot_2d, Voronoi(grid), show_points=False,
                             show_vertices=False, line_colors="r", line_width=2, line_alpha=.8))
 row("new axes", lambda: print(len(voronoi_plot_2d(Voronoi(grid), point_size=6).axes)))
+
+
+def ordered_cloud():
+    # Check every index in traversal order, and the unrounded floating-point bytes.
+    p = np.random.default_rng(15).random((7, 5))
+    tri = Delaunay(p)
+    print(repr(tri.simplices), repr(tri.neighbors))
+    print(tri.equations.tobytes().hex())
+    vor = Voronoi(p)
+    print(vor.vertices.tobytes().hex())
+    print(vor.regions, vor.ridge_vertices, repr(vor.ridge_points))
+
+
+row("5D ordered cloud", ordered_cloud)
+row("duplicate regions", lambda: diagram(Voronoi([[0, 0], [0, 1], [1, 1], [1, 0],
+                                                   [0, 0], [.5, .5], [.5, .5]])))
+
+
+def lattice(n):
+    return [[x, y, z] for z in range(n) for y in range(n) for x in range(n)]
+
+
+def lattice_simplices():
+    from hashlib import sha256
+    for n in (3, 4):
+        t = Delaunay(lattice(n))
+        print(n, t.nsimplex, t.simplices[0].tolist())
+        print(sha256(t.simplices.tobytes() + t.neighbors.tobytes()).hexdigest())
+
+
+def lattice_regions():
+    from hashlib import sha256
+    for n in (3, 4):
+        v = Voronoi(lattice(n))
+        print(n, v.ridge_points[0].tolist(), v.point_region[0], v.ridge_vertices[19])
+        print(sha256(v.ridge_points.tobytes() + v.point_region.tobytes()
+                     + repr((v.ridge_vertices, v.regions)).encode()).hexdigest())
+
+
+def locate_vertices():
+    p = [[0, 0], [101, 100], [102, 101]]
+    t = Delaunay(p)
+    print(t.transform.tolist())
+    print(t.find_simplex(p), t.find_simplex(p, bruteforce=True), tsearch(t, p))
+    p = [[0, 0], [3, 1], [3, 0]]
+    t = Delaunay(p)
+    for brute in (False, True):
+        print(t.find_simplex(p, bruteforce=brute, tol=0))
+        print(t.find_simplex([[-1e-14, 0], [-3e-14, 0]], bruteforce=brute))
+        print(t.find_simplex(p + [[2, .25]], bruteforce=brute, tol=-1e-7))
+    # A degenerate neighbor admits the broader tolerance across its face.
+    t = Delaunay(lattice(3))
+    x = [1.000000001, 0.33333333266666665, 1.3333333336666666]
+    print(t.find_simplex(x, bruteforce=True), t.find_simplex(x, bruteforce=True, tol=0))
+    # A multiply-add close to a halfway point in the triangular solve.
+    t = Delaunay([[1, 6, 1, 2], [4, 4, 1, 4], [2, 5, 4, 1], [1, 6, 4, 6], [3, 5, 2, 1]])
+    print(t.transform.tolist())
+
+
+def triangles():
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots()
+    x, y = [0, 1, 0], [0, 0, 1]
+    error(lambda: plt.triplot(x, y, [[0, 1, -1]]))
+    error(lambda: plt.triplot(x, y, [[0, 1, 3]]))
+    error(lambda: plt.triplot(x, y + [9], [[0, 1, 2]]))
+    lines = plt.triplot(x, y, [[0., 1., 2.]])
+    print(len(lines), np.asarray(lines[0].get_xdata()).tolist())
+    plt.close(fig)
+
+
+def properties():
+    p = [[0, 0], [1, 0], [0, 1]]
+    h = HalfspaceIntersection(np.array([[-1., 0, 0], [0, -1, 0], [1, 1, -1]]),
+                              np.array([.25, .25]))
+    for obj, names in [(ConvexHull(p), ("points", "vertices")),
+                       (h, ("halfspaces", "dual_vertices")),
+                       (Voronoi(p), ("points", "ridge_dict")),
+                       (Delaunay(p), ("points", "transform", "convex_hull",
+                                      "vertex_to_simplex", "vertex_neighbor_vertices"))]:
+        for name in names:
+            error(lambda: setattr(obj, name, None))
+
+
+row("lattice simplices", lattice_simplices)
+row("lattice regions", lattice_regions)
+row("locate vertices", locate_vertices)
+row("explicit triangles", triangles)
+row("read-only properties", properties)
