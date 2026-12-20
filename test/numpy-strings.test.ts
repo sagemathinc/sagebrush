@@ -95,3 +95,35 @@ test("a write to a noncontiguous string array's flat raises, the array unchanged
   ].join("\n"));
   assert.deepEqual(got, ["ValueError assignment destination is read-only", "[['a', 'b'], ['c', 'd']]"]);
 });
+
+// NumPy 2.5.1: an override sees the original inputs before string coercion. Without
+// an override, a direct add writes only the loop width into a wider Unicode out.
+test("Unicode operations respect ufunc overrides, output width and masked truth values", () => {
+  const got = run([
+    "import numpy as np",
+    "class Override:",
+    "    def __array_ufunc__(self, ufunc, method, *args, **kw):",
+    "        return ufunc.__name__, method, args[0] is self, 'out' in kw",
+    "u = np.array(['a', ''])",
+    "o = Override()",
+    "out = np.array(['123', '456'])",
+    "print(o + u)",
+    "print(u == o)",
+    "print(np.add(u, o))",
+    "print(np.add(u, o, out=out))",
+    "print(out.tolist())",
+    "print(np.add(u, '!', out=out).tolist())",
+    "print(np.all(u, where=[True, False]), np.any(u, where=[False, True]))",
+    "print(('!' + u).tolist(), (u == ['a', 'b']).tolist())",
+  ].join("\n"));
+  assert.deepEqual(got, [
+    "('add', '__call__', True, False)",
+    "('equal', '__call__', False, False)",
+    "('add', '__call__', False, False)",
+    "('add', '__call__', False, True)",
+    "['123', '456']",
+    "['a!3', '!\\x006']",
+    "True False",
+    "['!a', '!'] [True, False]",
+  ]);
+});
