@@ -125,6 +125,16 @@ def gens_of(G):
     return [tuple(list(range(2, n + 1)) + [1]), tuple([2, 1] + list(range(3, n + 1)))]
 
 
+def _generator(G, gens, i):
+    k = len(gens)
+    if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
+        raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
+    if i == 0:
+        return G._identity()
+    g = _MPerm(G, gens[abs(i) - 1])
+    return g if i > 0 else g._inverse()
+
+
 def order(G):
     if isinstance(G, MPermGroup):
         return G._order_value()
@@ -193,13 +203,7 @@ class MPermGroup:
         return _MPerm(self, tuple(range(1, self.n + 1)))
 
     def _magma_gen(self, i):
-        k = len(self.gens)
-        if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
-            raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
-        if i == 0:
-            return self._identity()
-        g = _MPerm(self, self.gens[abs(i) - 1])
-        return g if i > 0 else g._inverse()
+        return _generator(self, self.gens, i)
 
     def _has(self, images):
         return bool(_call(["contains"], self.n, self.gens, g=[x - 1 for x in images])["contains"])
