@@ -1,5 +1,5 @@
 # Enumerative combinatorics and finite sets (kernel lane 3).  The .out is
-# HAND-WRITTEN by @sagebrush-sage2, not generated: the local real Sage cannot
+# HAND-WRITTEN by the engine review, not generated: the local real Sage cannot
 # start (libgap cannot find lib/init.g).  Regenerate from real Sage when the
 # oracle is available.
 print(number_of_partitions(10), number_of_partitions(100))
@@ -50,12 +50,12 @@ print(Permutation('(1,2,3)'), Permutation([(1, 2, 3)]))
 print(Permutation([2, 1, 4, 3]).order())
 print(Permutation([3, 1, 2]).descents(), Permutation([3, 1, 2]).inversions())
 print(Permutation([3, 1, 2, 5, 4]).cycle_string())
-# multisets by equality, generated from multiplicities (astra3 R1, R3)
+# multisets by equality, generated from multiplicities (the correctness review R1, R3)
 print(Combinations([1, 2, 1], 2).list(), Combinations([1, 2, 1], 2).cardinality())
 print(Permutations([1, 2, 1]).list())
 print(Permutations([1]*20).cardinality(), Combinations([1]*40, 20).cardinality())
 print(Permutations([1, 1, 2], 2).list(), Permutations([1, 1, 2], 2).cardinality())
-# domains: refused, never truncated (astra3 R2); the exception names are sagebrush's
+# domains: refused, never truncated (the correctness review R2); the exception names are sagebrush's
 def err(f):
     try:
         return "no error: %s" % (f(),)
@@ -69,7 +69,7 @@ print(err(lambda: Partitions(-1)))
 print(err(lambda: Permutations(-1)))
 print(err(lambda: Subsets(4, -1)))
 print(Partition([2, 1]) == [2.9, 1], Compositions(0).list(), Compositions(0).cardinality(), stirling_number2(0, -1), Subsets(4, 5).cardinality(), Subsets(4, 5).list())
-# structural (astra3 R3a, R3b): a helper that must NOT be reached is made to raise for one call
+# structural (the correctness review R3a, R3b): a helper that must NOT be reached is made to raise for one call
 import _sage_combinat as _C
 def spied(name, f):
     orig = getattr(_C, name)

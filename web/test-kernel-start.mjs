@@ -1,5 +1,5 @@
 // ci: web-browser/notebook order=170
-// The kernel's start barrier (web/notebook/worker-kernel.js; astra's
+// The kernel's start barrier (web/notebook/worker-kernel.js; the correctness review's
 // CORR-PR68-3): nothing reaches a worker, no run, interact, question or check,
 // until its onStart is done (the page's: the notebook's package set resolved
 // and durably pinned, then sent); they go in the order asked.  A start that
@@ -115,7 +115,7 @@ const sink = (log, name) => ({ start() {}, out() {}, display() {}, interact() {}
 
 // the limits each worker is given first: omitted or null, the defaults (null);
 // anything else supplied passes on as it is, for the worker to refuse, never
-// turned into the defaults (astra CORR-FF93-1); one postMessage can't copy, as
+// turned into the defaults (the correctness review CORR-FF93-1); one postMessage can't copy, as
 // an object, refused all the same
 {
   const initOf = (limits, cloneable = true) => {

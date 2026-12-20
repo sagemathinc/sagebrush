@@ -291,7 +291,7 @@ test("errors that leaked from the implementation: the documented forms, or MATLA
     "0",
     "regexp: the option 'bogus' is not supported in Sagebrush.",
     "intmax: specify the name of an integer class, or \"like\", p.",
-    "sortrows with 4 inputs is not supported in Sagebrush (it takes at most 2 here).",
+    "sortrows with 4 inputs is not supported in Sagebrush (it takes at most 3 here).",
     "Not enough input arguments.",
     // (bar's page: x = [1 2 3] with a 2-by-3 vals is two series of three bars)
     "2 3",
