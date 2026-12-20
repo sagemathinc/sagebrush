@@ -696,7 +696,7 @@ class NumberField_absolute(_ParentMethods):
             raise NotImplementedError("unit_group with proof=True: the number of roots of unity found is not proven complete")
         if proof:
             self._bnf_checked(proof, "unit_group", unconditional)
-        return UnitGroup(self)
+        return UnitGroup(self, proof, unconditional)
 
     def units(self, proof=None, *, unconditional=False):
         """The tuple of fundamental units, with the unit_group proof policy.
@@ -2050,7 +2050,164 @@ class ClassGroup:
         return self.order()
 
 
-class UnitGroup:
+class _AbelianElement:
+    """Coordinates in a product of cyclic groups, with 0 denoting Z."""
+
+    def __init__(self, group, exps):
+        self._group = group
+        self._e = tuple(e % n if n else e for e, n in zip(exps, group.gens_orders()))
+
+    def parent(self):
+        return self._group
+
+    def exponents(self):
+        return self._e
+
+    def list(self):
+        return list(self._e)
+
+    def is_one(self):
+        return not any(self._e)
+
+    def order(self):
+        from math import gcd, lcm
+        order = 1
+        for e, n in zip(self._e, self._group.gens_orders()):
+            if e:
+                if not n:
+                    return _sa().Infinity
+                order = lcm(order, n // gcd(e, n))
+        return order
+
+    multiplicative_order = order
+
+    def __repr__(self):
+        name = self._group._prefix
+        parts = []
+        for i, e in enumerate(self._e):
+            if e:
+                g = name if len(self._e) == 1 else name + str(i)
+                parts.append(g if e == 1 else "%s^%d" % (g, e))
+        return "*".join(parts) or "1"
+
+    def __eq__(self, other):
+        if isinstance(other, _AbelianElement):
+            return self._group == other._group and self._e == other._e
+        if isinstance(other, int):
+            return other == 1 and self.is_one()
+        return NotImplemented
+
+    def __mul__(self, other):
+        if not isinstance(other, _AbelianElement) or self._group != other._group:
+            return NotImplemented
+        return type(self)(self._group, [a+b for a, b in zip(self._e, other._e)])
+
+    def __pow__(self, e):
+        e = _exact_int(e, "an exponent")
+        return type(self)(self._group, [a*e for a in self._e])
+
+    def __invert__(self):
+        return self ** -1
+
+    def __truediv__(self, other):
+        if not isinstance(other, _AbelianElement):
+            return NotImplemented
+        return self * ~other
+
+
+class _AbelianGroup:
+    """Abstract group, also used for the narrow class group."""
+    _prefix = "f"
+    _element = _AbelianElement
+
+    def __init__(self, orders):
+        self._orders = tuple(orders)
+
+    def __repr__(self):
+        if not self._orders:
+            return "Trivial Abelian group"
+        return "Multiplicative Abelian group isomorphic to " + _cyc_repr(self._orders)
+
+    def __eq__(self, other):
+        return type(self) is type(other) and self._orders == other._orders
+
+    def gens_orders(self):
+        return self._orders
+
+    invariants = gens_orders
+
+    def ngens(self):
+        return len(self.gens_orders())
+
+    def order(self):
+        from math import prod
+        n = prod(self.gens_orders())
+        return n or _sa().Infinity
+
+    cardinality = order
+
+    def one(self):
+        return self._element(self, [0] * self.ngens())
+
+    def gen(self, i=0):
+        i = _exact_int(i, "generator index")
+        if not 0 <= i < self.ngens():
+            raise IndexError("generator index out of range")
+        return self._element(self, [int(j == i) for j in range(self.ngens())])
+
+    def gens(self):
+        return tuple(self.gen(i) for i in range(self.ngens()))
+
+
+class _UnitElement(_AbelianElement):
+    def value(self):
+        return self._group.exp(self._e)
+
+
+def _quadratic_log(u, v):
+    """Write the real quadratic unit u as (-1)^s v^k, v fundamental."""
+    # For n >= 1, |Tr(v^n)| is strictly increasing. With r the larger
+    # absolute embedding of v, the traces have magnitudes r^n +/- r^-n.
+    # Even for norm -1 and r as small as the golden ratio they increase.
+    # Ignore n=0 (the caller handles +/-1). Check both signs and both
+    # directions exactly, including for a very small real embedding.
+    target = abs(u.trace())
+    powers = [v]
+    while abs(powers[-1].trace()) < target:
+        powers.append(powers[-1] ** 2)
+    k, value = 0, u.parent()(1)
+    for p in reversed(powers):
+        k *= 2
+        trial = value * p
+        if abs(trial.trace()) <= target:
+            value = trial
+            k += 1
+    for e, x in ((k, value), (-k, ~value)):
+        if u == x or u == -x:
+            return (int(u != x), e)
+    raise ValueError("not a unit of this group")
+
+
+def _unit_power(v, e):
+    """Account for the size of a free generator raised to an integer power."""
+    import _capacity, _memguard
+    if e < 0:
+        v, e = ~v, -e
+    # Bound the growth per multiplication by the bit size of the
+    # multiplication matrix after clearing its common denominator.
+    from math import lcm
+    entries = [c for row in v._matrix_rows() for c in row]
+    den = lcm(*[int(c.denominator) for c in entries])
+    n = v.parent().degree()
+    bits = max([den.bit_length()] + [int(c * den).bit_length() for c in entries])
+    need = 16 * n * ((e * (bits + n.bit_length()) + 7) // 8)
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        raise _memguard.memory_guard("A power of a unit", need, allowance, "one power")
+    return v ** e
+
+
+class UnitGroup(_AbelianGroup):
     """The unit group of a number field.
 
     EXAMPLES::
@@ -2059,8 +2216,100 @@ class UnitGroup:
         sage: NumberField(x^2 - 2, 'a').unit_group()
         Unit group with structure C2 x Z of Number Field in a with defining polynomial x^2 - 2
     """
-    def __init__(self, K):
+    _prefix = "u"
+    _element = _UnitElement
+
+    def __init__(self, K, proof=None, unconditional=False):
         self._K = K
+        self._proof = proof
+        self._unconditional = unconditional
+
+    def __eq__(self, other):
+        return isinstance(other, UnitGroup) and self._K is other._K
+
+    def gens_orders(self):
+        """Torsion order followed by one zero for each free generator."""
+        return (self.torsion_generator_order(),) + (0,) * self.rank()
+
+    invariants = gens_orders
+
+    def torsion_generator(self):
+        """Generator of the roots of unity, as a group element."""
+        return self.gen(0)
+
+    def _torsion_value(self):
+        K = self._K
+        w = self.torsion_generator_order()
+        if w == 2:
+            return K(-1)
+        a = K.gen()
+        if K.degree() == 2:
+            # Work on the integral model, also for nonintegral generators.
+            root = (2 * K._d * a + K._f[1]) / K._nfdata()["index"]
+            if w == 4:
+                return root / 2
+            if w == 6:
+                return (1 + (root if K._f[1] % 2 else -root)) / 2
+        # For a primitive n-th root with n odd, -a has order 2n.
+        # Verify the order also for fields given by a polynomial.
+        if a ** w == 1:
+            for z in (a, -a):
+                if all(z ** (w // p) != 1 for p, _ in _sa().factor(w)):
+                    return z
+        raise NotImplementedError("a primitive root of unity in this field is unavailable")
+
+    def roots_of_unity(self):
+        """All roots of unity in successive powers of the torsion generator."""
+        z = self._torsion_value()
+        out, v = [], self._K(1)
+        for _ in range(self.torsion_generator_order()):
+            v = v * z
+            out.append(v)
+        return out
+
+    def fundamental_units(self):
+        """The free part of the unit basis, as field elements."""
+        return list(self._K.units(proof=self._proof, unconditional=self._unconditional))
+
+    def gens_values(self):
+        """Values of the generators in the number field."""
+        return [self._torsion_value()] + self.fundamental_units()
+
+    def exp(self, exponents):
+        """Evaluate a product in generator order, omitting missing powers."""
+        result = self._K(1)
+        for i, e in zip(range(self.ngens()), exponents):
+            e = _exact_int(e, "an exponent")
+            if not i:
+                e %= self.torsion_generator_order()
+                if e:
+                    result = self._torsion_value() ** e
+            elif e:
+                result *= _unit_power(self.fundamental_units()[i-1], e)
+        return result
+
+    def log(self, u):
+        """Coordinates of a unit, with torsion exponent reduced modulo w."""
+        u = self._K(u)
+        w = self.torsion_generator_order()
+        if u == 1 or u == -1:
+            return (0 if u == 1 else w // 2,) + (0,) * self.rank()
+        if abs(u.norm()) != 1 or not u.is_integral():
+            raise ValueError("not a unit of this group")
+        if w > 2:
+            for i, z in enumerate(self.roots_of_unity(), 1):
+                if z == u:
+                    return (i % w,) + (0,) * self.rank()
+        if self._K.degree() == 2 and self.rank() == 1:
+            return _quadratic_log(u, self.fundamental_units()[0])
+        raise NotImplementedError("free unit coordinates in this field are unavailable")
+
+    def __call__(self, u):
+        if isinstance(u, _UnitElement) and u.parent() == self:
+            return u
+        if isinstance(u, (list, tuple)):
+            raise ValueError("expected a unit in the number field")
+        return self._element(self, self.log(u))
 
     def __repr__(self):
         w = self._K.number_of_roots_of_unity()
