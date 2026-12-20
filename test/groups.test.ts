@@ -680,3 +680,67 @@ probe(lambda: C.conjugacy_class(S('(1,3)')) == D.conjugacy_class(S('(1,3)')))
     "ValueError",
   ]);
 });
+
+test("Sage 10.10 cyclotomic character arithmetic, hashing and constituent order", () => {
+  const out = cli("--sage", "-c", `
+def probe(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__)
+G = CyclicPermutationGroup(8)
+g = G.gen(0)
+R = G.irreducible_characters()
+y = R[4]**2
+print((y(g), y(g)==y.decompose()[0][1](g), G.character_table()[2,1]==R[2](g)))
+print(y.values(), R[4].symmetric_power(2)(g))
+print(CyclotomicField(8).gen()**2 == CyclotomicField(4).gen())
+print(CyclotomicField(12).gen()**4 == CyclotomicField(3).gen())
+print(CyclotomicField(8).gen() == CyclotomicField(4).gen())
+H = CyclicPermutationGroup(3)
+t = H.trivial_character()
+z = CyclotomicField(3).gen()
+print((t*z).values())
+print((z*t).values())
+x = H.irreducible_characters()[1]
+print((x*CyclotomicField(4).gen()).values())
+print((x+x**2).values()[0].parent())
+K = SymmetricGroup(3)
+print(len(set(K.irreducible_characters())))
+print(len({y, R[2], G.character(y.values())}))
+probe(lambda: H.character([True]*3).values())
+probe(lambda: H.character([1,False,2]).values())
+A = AlternatingGroup(4)
+probe(lambda: A.trivial_character()('(1,2,3)'))
+probe(lambda: A.trivial_character()(SymmetricGroup(4)('(1,2)')))
+probe(lambda: (K.irreducible_characters()[1]**(-1)).values())
+probe(lambda: t**QQ(2)==t)
+probe(lambda: t+2)
+print(x**(-2)==x)
+for n in [9,12]:
+    B = CyclicPermutationGroup(n)
+    r = B.character([n]+[0]*(n-1))
+    print([c(B.gen(0)) for c in r.irreducible_constituents()])
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(zeta4, True, True)",
+    "[1, zeta4, -1, -zeta4, 1, zeta4, -1, -zeta4] zeta4",
+    "True",
+    "True",
+    "False",
+    "[zeta3, zeta3, zeta3]",
+    "[zeta3, zeta3, zeta3]",
+    "[zeta12^3, -zeta12, -zeta12^3 + zeta12]",
+    "Cyclotomic Field of order 1 and degree 1",
+    "3",
+    "1",
+    "GAPError",
+    "GAPError",
+    "AttributeError",
+    "GAPError",
+    "TypeError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "True",
+    "[1, -zeta3 - 1, zeta3, -zeta9^5 - zeta9^2, zeta9, -zeta9^4 - zeta9, zeta9^5, zeta9^4, zeta9^2]",
+    "[-1, 1, -zeta3, zeta3 + 1, -zeta3 - 1, zeta3, -zeta4, zeta4, zeta12, zeta12^3 - zeta12, -zeta12^3 + zeta12, -zeta12]",
+  ]);
+});

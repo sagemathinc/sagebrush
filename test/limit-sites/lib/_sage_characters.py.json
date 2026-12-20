@@ -1,4 +1,14 @@
 {
+ "lib/_sage_characters.py :: ClassFunction.__add__ :: raise NotImplementedError(\"addition requires a class function\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Sage 10.10 rejects addition of a scalar to a class function."
+ },
+ "lib/_sage_characters.py :: ClassFunction.__pow__ :: raise NotImplementedError(\"expected an integer exponent\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Sage 10.10 rejects rational exponents even when their denominator is one."
+ },
  "lib/_sage_characters.py :: admit :: budget = heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {

@@ -270,7 +270,14 @@ class ClassFunction:
         if len(values) != len(group._classes()):
             from sage_all import GAPError
             raise GAPError("one value per conjugacy class is required")
-        n = lcm(*(getattr(getattr(v, "_K", None), "_cyclotomic_order", 1) for v in values))
+        if any(isinstance(v, bool) for v in values):
+            from sage_all import GAPError
+            raise GAPError("boolean character value")
+        # Arithmetic can lower the conductor of an entire row. Keep a
+        # single field for its values, even for entries in subfields.
+        from _sage_nf import _cyclotomic_coordinates
+        n = lcm(*(len(_cyclotomic_coordinates(v)) if hasattr(getattr(v, "_K", None), "_cyclotomic_order")
+                  else 1 for v in values))
         self._K = next((v._K for v in values if getattr(getattr(v, "_K", None), "_cyclotomic_order", None) == n), None)
         if self._K is None:
             admit("Class function", len(values)*128*n)
@@ -281,8 +288,9 @@ class ClassFunction:
     def _convert(values, K):
         def convert(x):
             if hasattr(x, "_K") and x._K is not K:
-                m = x._K._cyclotomic_order
-                return K(_embed(x.list()+[0]*(m-len(x._c)), K._cyclotomic_order))
+                from _sage_nf import _cyclotomic_coordinates
+                c = _cyclotomic_coordinates(x)
+                return K(c[0]) if len(c) == 1 else K(_embed(c, K._cyclotomic_order))
             return K(x)
         return tuple(convert(x) for x in values)
 
@@ -299,7 +307,14 @@ class ClassFunction:
         return list(self._v)
 
     def __call__(self, g):
-        return self._v[self._group._class_index(g)]
+        from sage_permgroup import PermutationGroupElement
+        if not isinstance(g, PermutationGroupElement):
+            raise AttributeError("expected a permutation group element")
+        try:
+            return self._v[self._group._class_index(g)]
+        except ValueError:
+            from sage_all import GAPError
+            raise GAPError("argument outside the character domain") from None
 
     @staticmethod
     def _scalar(v):
@@ -315,6 +330,11 @@ class ClassFunction:
         if not isinstance(other, ClassFunction) or self._group != other._group:
             return False
         return all(x == y for x, y in self._pairs(other))
+
+    def __hash__(self):
+        # Equal domains need not list their conjugacy classes in the
+        # same order. Hash the multiset of values independently of it.
+        return hash((self._group, tuple(sorted(map(hash, self._v)))))
 
     def _pairs(self, other):
         from sage_all import CyclotomicField
@@ -333,6 +353,8 @@ class ClassFunction:
         return zip(a, b)
 
     def __add__(self, other):
+        if not isinstance(other, ClassFunction):
+            raise NotImplementedError("addition requires a class function")
         return ClassFunction(self._group, [x+y for x, y in self._pairs(other)])
 
     def __neg__(self):
@@ -344,11 +366,22 @@ class ClassFunction:
     def __mul__(self, other):
         if isinstance(other, ClassFunction):
             return ClassFunction(self._group, [x*y for x, y in self._pairs(other)])
+        if hasattr(getattr(other, "_K", None), "_cyclotomic_order"):
+            from sage_all import CyclotomicField
+            n = lcm(self._K._cyclotomic_order, other._K._cyclotomic_order)
+            admit("Class function arithmetic", len(self._v)*256*n)
+            K = CyclotomicField(n)
+            a, = self._convert([other], K)
+            return ClassFunction(self._group, [x*a for x in self._convert(self, K)])
         return ClassFunction(self._group, [x*other for x in self])
 
     __rmul__ = __mul__
 
     def __pow__(self, k):
+        if not isinstance(k, int):
+            raise NotImplementedError("expected an integer exponent")
+        if k < 0 and not all(self._v):
+            raise TypeError("a zero character value cannot be inverted")
         return ClassFunction(self._group, [x**k for x in self])
 
     def scalar_product(self, other):
@@ -370,16 +403,11 @@ class ClassFunction:
 
     def decompose(self):
         pairs = [(self.scalar_product(c), c) for c in self._group.irreducible_characters()]
-        # Constituents have their own lexicographic order. In prime
-        # conductor use the basis zeta, ..., zeta^(p-1) (sum = -1).
+        # Lexicographic order in the root basis at each value's conductor.
+        from _sage_nf import _cyclotomic_coordinates
         def key(x):
-            c = x.list()
-            if not any(c[1:]):
-                return (1, c[0])
-            n = x._K._cyclotomic_order
-            if len(c) == n-1:
-                c = [a-c[0] for a in c[1:]] + [-c[0]]
-            return (n, *c)
+            c = _cyclotomic_coordinates(x)
+            return (len(c), *c)
         return tuple(sorted(((m,c) for m, c in pairs if m),
                             key=lambda pair: tuple(key(x) for x in pair[1])))
 
