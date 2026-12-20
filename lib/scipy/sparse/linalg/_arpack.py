@@ -288,9 +288,10 @@ def _scores(z, which, real):
     return key if which[0] == "L" else -key
 
 
-def _select(z, bounds, k, which, real, symmetric):
+def _select(z, bounds, k, which, real, symmetric, order=None):
     """Place unwanted shifts first, ordered by decreasing Ritz bound."""
-    order = list(range(len(z)))
+    if order is None:
+        order = list(range(len(z)))
     cut = len(z) - k
     if which == "BE":
         _sort(order, z)
@@ -306,6 +307,25 @@ def _select(z, bounds, k, which, real, symmetric):
     shifts = order[:cut]
     _sort(shifts, -bounds)
     return shifts, order[cut:]
+
+
+def _values_only(shifts, wanted, z, bounds, which, eps):
+    """DNAUP2 exit sort. All passes matter when the key has ties.
+
+    DNEUPD without vectors copies this order directly. Begin in the
+    Hessenberg solver's order, keep conjugates adjacent, move wanted
+    values to the front and then sort the converged prefix.
+    """
+    order = shifts + wanted
+    other = which[0] + ("R" if which[1] == "M" else "M")
+    secondary = _scores(z, other, True)
+    primary = _scores(z, which, True)
+    _sort(order, -secondary)
+    _sort(order, -primary)
+    order = order[:len(wanted)]
+    _sort(order, bounds / np.maximum(abs(z), eps ** (2. / 3)))
+    _sort(order, primary)
+    return order
 
 
 def _start(rng, n, dtype):
@@ -393,9 +413,14 @@ def iterate(op, n, dtype, k, which, ncv, limit, tol, v0, symmetric, rng, vectors
         good = bounds <= threshold * np.maximum(abs(z), eps ** (2. / 3))
         idx = [i for i in wanted if good[i]]
         count = len(idx)
-        if count >= k or it > limit:
-            if real and not symmetric and count > 1 and (vectors or count < k):
-                idx = _extract_order(H, z, idx, eps)
+        if count == len(wanted) or it > limit:
+            if real and not symmetric and count > 1:
+                if vectors or count < k:
+                    idx = _extract_order(H, z, idx, eps)
+                else:
+                    order = _schur_order(H, z, eps)
+                    shifts, wanted = _select(z, bounds, k, which, real, symmetric, order)
+                    idx = _values_only(shifts, wanted, z, bounds, which, eps)
             else:
                 idx.sort()
             return Q, z[idx], v[:, idx], r, it

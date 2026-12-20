@@ -337,3 +337,13 @@ def grid():
 
 
 grid()
+
+
+# With no eigenvectors, DNAUP2 performs two more passes on the whole
+# array before sorting the converged prefix. Equal keys can cross.
+for n in [6, 9, 12]:
+    a = np.random.default_rng(100+n).normal(size=(n, n))
+    for k in [3, n-2]:
+        for which in ["LM", "SM", "LR", "SR", "LI", "SI"]:
+            row(f"values only {n} {k} {which}",
+                lambda: eigs(a, k, which=which, rng=45, return_eigenvectors=False))

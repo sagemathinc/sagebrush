@@ -165,7 +165,7 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         scores = _scores(_transform(w, sigma, mode), which, real)
         order = np.argsort(scores if which[0] == "L" else -scores)
         idx = order[-k:][::-1] if which[0] == "L" else order[:k]
-    elif not vectors and count == k:
+    elif not vectors and count == k and (symmetric or not real):
         idx = list(range(count))
         _sort(idx, _scores(z, which, real))
     else:

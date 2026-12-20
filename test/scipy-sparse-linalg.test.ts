@@ -34,3 +34,18 @@ print("Schur 8 LM 6", repr(eigs(A, 6, v0=np.ones(8))[0]))
   assert.match(got, /array\(/);
   assert.notEqual(first(got), first(want));
 });
+
+test("the values-only rows catch dropping the exit sort", () => {
+  const mutant = `
+import numpy as np
+from scipy.sparse.linalg import eigs
+import scipy.sparse.linalg._arpack as arpack
+arpack._values_only = lambda shifts, wanted, z, bounds, which, eps: wanted
+a = np.random.default_rng(106).normal(size=(6, 6))
+print("values only 6 3 SI", repr(eigs(a, 3, which="SI", rng=45, return_eigenvectors=False)))
+`;
+  const got = execFileSync(process.execPath, [cli, "-c", mutant], { encoding: "utf8" });
+  assert.match(got, /values only 6 3 SI array\(/);
+  assert.match(want, /values only 6 3 SI array\(/);
+  assert.ok(!want.includes(got));
+});
