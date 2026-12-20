@@ -23,6 +23,18 @@ def _operand(x, op, other):
 def convert_temperature(val, old_scale, new_scale):
     """Convert temperatures between Celsius, Kelvin, Fahrenheit and Rankine."""
     x = _np.asanyarray(val)
+    if x.ndim and x.dtype.kind == "O":
+        if old_scale.lower() in ("k", "kelvin") and new_scale.lower() in ("k", "kelvin"):
+            return x
+        # NumPy's object arithmetic operates on the Python values individually.
+        out = _np.empty(x.shape, dtype=object)
+        for i, value in enumerate(x.flat):
+            out.flat[i] = _convert_temperature(value, old_scale, new_scale)
+        return out
+    return _convert_temperature(x, old_scale, new_scale)
+
+
+def _convert_temperature(x, old_scale, new_scale):
     old = old_scale.lower()
     if old in ("c", "celsius"):
         kelvin = _operand(x, "add", zero_Celsius) + zero_Celsius
