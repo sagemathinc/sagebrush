@@ -1347,8 +1347,6 @@ print(json.dumps(res))
   assert.equal(open2, 0, "nothing left open");
 });
 
-// (#19681's review) text connections, writeLines and scan admit their whole result before building it, and a refused
-// read leaves a connection's lines to be read again. Measured on the host's CPython.
 test("§9: file reads use the session HOME and the working directory, and leave no write route", () => {
   const rows = py(String.raw`
 import json, _rill
@@ -1375,6 +1373,7 @@ for name in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "u
     cases.append((name, name + '(cat("effect"))'))
 print(json.dumps(_rill.run_cases(cases)))
 `);
+  const recorded = JSON.parse(readFileSync(join(ROOT, "rill-tests", "files", "test_3.out.json"), "utf8")).cases;
   for (const { id, status, stdout, stderr } of rows) {
     if (["home", "position", "partial", "fields", "close"].includes(id)) {
       assert.equal(status, 0, stderr);
@@ -1391,8 +1390,8 @@ print(json.dumps(_rill.run_cases(cases)))
       assert.equal(status, 1, id);
       assert.equal(stdout, "", id);
       if (id === "missing" || id === "directory") {
-        assert.match(stderr, /cannot open the connection\nCalls: .* -> file\nIn addition: Warning message:/);
-        assert.match(stderr, id === "missing" ? /cannot open file '.*absent': No such file or directory/ : /cannot open file '.*data': .*directory/);
+        const key = id === "missing" ? "file-read-missing" : "file-scan-dir";
+        assert.equal(stderr, recorded.find((c: any) => c.id === key).stderr.replace(/Execution halted\n$/, ""));
       } else assert.match(stderr, /doesn't support/, id);
     }
   }
@@ -1500,10 +1499,13 @@ print(json.dumps(rows))
     assert.ok(zero[1] < 1000000 && zero[3] === 0, code + " refused before building or reading");
     assert.equal(ample[0], 0, ample[4]);
     assert.ok(ample[1] <= ample[2], code + " peak " + ample[1] + " reserved " + ample[2]);
-    if (!code.includes("exists")) assert.ok(ample[3] > 1, code + " continued a short read");
+    if (code.includes("scan")) assert.ok(ample[3] > 1, code + " continued a short read");
+    else assert.equal(ample[3], 0, code + " needs no file data");
   }
 });
 
+// (#19681's review) text connections, writeLines and scan admit their whole result before building it, and a refused
+// read leaves a connection's lines to be read again. Measured on the host's CPython.
 test("§8.5: textConnection, writeLines and scan admit their peak first; a refused read consumes nothing (measured)", () => {
   const src = `
 import json, sys, tracemalloc
