@@ -49,3 +49,21 @@ for R in [GF(7), ZZ, QQ]:
     A = matrix(R, 2, 2, [1, 2, 3, 4])
     A[::-1, ::-1] = A
     print(A.list())
+
+# Symbolic assignments must convert each entry in the destination ring.
+for value in ['x', GF(5)(4), 0.1, 2, 1/3]:
+    A = matrix(SR, 1, 1)
+    try:
+        A[:, :] = [[value]]
+    except TypeError as e:
+        print(type(e).__name__, A.list())
+    else:
+        print(A.list(), A[0, 0]*2, parent(A[0, 0]))
+
+A = matrix(SR, 1, 3)
+try:
+    A[:, :] = [['x', GF(5)(4), 'y']]
+except TypeError as e:
+    print(type(e).__name__, A.list())
+else:
+    print(A.list())

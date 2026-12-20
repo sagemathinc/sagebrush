@@ -1396,9 +1396,12 @@ class Matrix:
         _set_matrix_entries(self, ij, v, self._entry)
 
     def _entry(self, x):
-        """x as an entry: converted to the base ring for ZZ and QQ (1.5
-        is 3/2 in QQ; 'a' or a symbolic x is a TypeError, as in Sage)."""
+        """Convert x to the base ring for SR, ZZ and QQ. In QQ, 1.5 is 3/2
+        and 'a' or a symbolic x raises TypeError."""
         sa = _sa()
+        if self._base is sa.SR:
+            # Convert before _norm can turn an inexact real into a rational.
+            return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
             if any(c.__name__ == "IntegerMod" for c in type(x).__mro__):
                 x = int(x.lift())  # (GF(5)(2) is 2 here, as in Sage)
