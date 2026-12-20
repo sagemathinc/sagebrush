@@ -60,3 +60,33 @@ test("unmodelled quotients and images are refused in words", () => {
   assert.equal(out.match(/is not supported yet/g)?.length, 4, out);
   assert.doesNotMatch(out, /TypeError|AttributeError|ValueError/);
 });
+
+// Mathematical identities, independent of the choice of Smith generators.
+test("abelian zero and the element category agree with the constructor", () => {
+  assert.equal(session([
+    "A := AbelianGroup([8]); print IsZero(Zero(A)), IsZero(A.1), IsZero(8*A.1), IsZero(Zero(sub<A|>));",
+    "print Type(A.1) eq GrpAbElt;",
+  ]), "true false true true\ntrue\n");
+});
+
+test("abelian membership and equality follow inclusions through a common ambient group", () => {
+  assert.equal(session([
+    "A := AbelianGroup([8]); H,j := sub<A|2*A.1>; T,k := sub<H|2*H.1>; x := T.1; y := j(k(x));",
+    "print x in A, y in T, A.1 in T, A!x eq y, T!y eq x, x eq y, y eq x, #{x,y};",
+    "J := sub<A|4*A.1>; print x in J, J.1 in T, J!x eq x, x in [y];",
+  ]), "true true false true true true true 1\ntrue true true true\n");
+});
+
+test("constructor collections coerce lifts before hashing and preserve parents", () => {
+  assert.equal(session([
+    "A := AbelianGroup([8]); print #{A!0,0}, Parent([A|0][1]) eq A, Parent([0,A.1][1]) eq A;",
+    "P<x> := PolynomialRing(Rationals()); K<a> := quo<P|x^2-2>;",
+    "print #{a^2,2}, #{a,x}, #{K|2,a^2}, Parent([a,2][2]) eq K, Parent([K|1][1]) eq K, 2 in {a^2};",
+  ]), "1 true true\n1 1 1 true true true\n");
+});
+
+test("integer ideal membership refuses non-integers in words", () => {
+  const out = session(["print 1/2 in ideal<Integers()|2>;"]);
+  assert.match(out, /membership of a non-integer in an integer ideal/);
+  assert.doesNotMatch(out, /TypeError/);
+});

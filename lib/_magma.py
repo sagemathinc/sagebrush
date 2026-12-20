@@ -1379,9 +1379,12 @@ def _into_universe(items, universe, kind):
         # (each item coerced as Magma's: [K | w] of another field's w is
         # its error, or w in K where its field is in K; the correctness review CORR-E65-1)
         return _nf_items(items, universe, kind)
-    if isinstance(universe, (_MFFPolyRing, _MVectorSpace, _MPairUniverse)):
-        # (a polynomial ring over a finite field, a full vector space or a product:
-        # each item coerced, as R!x; Sagebrush's refusals stay refusals)
+    if isinstance(universe, (_MFFPolyRing, _MVectorSpace, _MPairUniverse, _MPolyQuotient, _AbGroup)):
+        # Coerce each item as R!x, preserving refusals.
+        if isinstance(universe, _AbGroup):
+            count = sum(x is not _UNDEF and not (isinstance(x, _AbElt) and x.A is universe) for x in items)
+            if count:
+                _heap_admit(count * (64 + 16 * len(universe.invs)), "An abelian group collection")
         if isinstance(universe, _MVectorSpace):
             _vspace_admit(universe, len(items), _UNIVERSE_FAIL[kind])
         coerce = universe._magma_coerce
@@ -1694,6 +1697,23 @@ def _nested_universe(items, kind):
     return [_usig_into_once(x, g, made, memo) for x in items]
 
 
+def _collection_items(items, where):
+    # Normalize before a set hashes its entries. A residue and its lift
+    # can compare equal even though their original hashes differ.
+    sample = next((x for x in items if isinstance(x, (_sfrac.QuotientElement, _AbElt))), None)
+    if sample is None:
+        return _zq_items(items, where)
+    R = sample.parent()
+    if isinstance(sample, _AbElt):
+        for x in items:
+            if isinstance(x, _AbElt) and x.A is not R:
+                common, _ = R._common_ambient(x.A)
+                if common is None:
+                    raise MagmaError("a collection of unrelated abelian groups' elements is not supported yet", where)
+                R = common
+    return _into_universe(items, R, "seq" if where == "[ ... ]" else "set")
+
+
 def _seq(items, universe=None):
     items = list(items)
     if universe is None:
@@ -1703,7 +1723,7 @@ def _seq(items, universe=None):
     if universe is None and any(isinstance(x, _MResElt) for x in items):
         items = _res_items(items, None, "seq")
     if universe is None:
-        items = _zq_items(items, "[ ... ]")
+        items = _collection_items(items, "[ ... ]")
         items = _ff_universe(items, "[ ... ]")
         if any(isinstance(x, _MFFPoly) for x in items):
             items = _ffp_items(items)
@@ -1762,7 +1782,7 @@ def _set(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "set")
-        items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
+        items = _collection_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
     m = MSet(_set_universe(_as_inferred(items, inf)), "set", universe)
@@ -1777,7 +1797,7 @@ def _iset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "indexed set")
-        items = _zq_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
+        items = _collection_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
     items = _into_universe(list(items), universe, "indexed")
     inf = _infer_from(items) if universe is None else None
     m = MSet(_set_universe(_as_inferred(items, inf)), "indexed", universe)
@@ -1792,7 +1812,7 @@ def _mset(items, universe=None, derived=False):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "multiset")
-        items = _zq_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
+        items = _collection_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
     items = _into_universe(list(items), universe, "multi")
     inf = _infer_from(items) if universe is None else None
     m = MSet(_set_universe(_as_inferred(items, inf)), "multi", universe)
@@ -2560,7 +2580,7 @@ def _coerce_struct(x, u):
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
-    if isinstance(u, (_MResRing, _MFFPolyRing, _MVectorSpace)):
+    if isinstance(u, (_MResRing, _MFFPolyRing, _MVectorSpace, _MPolyQuotient, _AbGroup)):
         try:
             return u._magma_coerce(x)
         except MagmaError as e:
@@ -2594,6 +2614,8 @@ def _elt_into(x, c):
     where Sagebrush doesn't know how Magma coerces into it."""
     if _is_ff(c):
         return _coerce_struct(x, _ffwrap(c.parent()))
+    if isinstance(c, (_sfrac.QuotientElement, _AbElt)):
+        return _coerce_struct(x, c.parent())
     if isinstance(c, _MFFPoly):
         return _coerce_struct(x, c.R)
     if isinstance(c, _FFLIN):
@@ -4943,7 +4965,7 @@ def _eq(a, b, pos=None, op="eq"):
         if isinstance(x, _sfrac.QuotientElement):
             return x == x.parent()._magma_coerce(y)
         if isinstance(x, _AbElt) and _int(y) and y == 0:
-            return not any(x.v)
+            return IsZero(x)
         if isinstance(x, _MCoeffPolyRing):
             if isinstance(y, _MCoeffPolyRing):
                 return x is y
@@ -5224,6 +5246,8 @@ def _meets(x, s):
 
 
 def _in(x, s, pos=None, op="in"):
+    if isinstance(s, _sfrac.PrincipalIdeal) and s.ring() is _sp.ZZ and not _int(x):
+        raise MagmaError("membership of a non-integer in an integer ideal is not supported yet", "'%s'" % op, True, pos)
     if isinstance(s, _MATRIX_SPACES):
         return _matrix_contains(x, s, pos)
     if _is_perm_group(s):
@@ -5301,6 +5325,11 @@ def _in(x, s, pos=None, op="in"):
                 if any(c is None for c in conv):
                     return False
                 x = _ff_rebuild(x, iter(conv), {}, intern)
+    if isinstance(s, (MSeq, MSet)):
+        w = _universe(s)
+        if w and w[0] == "elt" and (isinstance(w[1], _sfrac.QuotientElement) or
+                                  isinstance(w[1], _AbElt) and _int(x) and x == 0):
+            x = w[1].parent()._magma_coerce(x)
     if isinstance(s, (MSeq, MRange, MSet)):
         code = _meets(x, s)
         if code == "N":
@@ -7641,7 +7670,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
                "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
-               "GrpAb GrpPC GrpFP GrpGPC RngCyc").split()
+               "GrpAb GrpAbElt GrpPC GrpFP GrpGPC RngCyc").split()
 for _c in _CATEGORIES:
     globals()[_c] = _Cat(_c)
 
@@ -11454,6 +11483,8 @@ def IsOdd(n):
 
 
 def IsZero(x):
+    if isinstance(x, _AbElt):
+        return not any(x.v)
     if isinstance(x, _MCoeffPoly):
         return not x.cs
     if isinstance(x, _MResElt):
@@ -13129,11 +13160,23 @@ class _AbElt:
     def parent(self):
         return self.A
 
+    def _lift(self):
+        return _ab_combination(self.A.ambient, self.v, [y.v for y in self.A.images])
+
+    def _key(self):
+        # An element and its images under subgroup inclusions have one key.
+        x = self
+        while hasattr(x.A, "ambient"):
+            x = x._lift()
+        return x.A, x.v
+
     def __eq__(self, y):
-        return isinstance(y, _AbElt) and self.A is y.A and self.v == y.v
+        if not isinstance(y, _AbElt):
+            return False
+        return self.v == y.v if self.A is y.A else self._key() == y._key()
 
     def __hash__(self):
-        return hash(self.v)
+        return hash(self._key())
 
     def __repr__(self):
         return " + ".join(("%d*" % x if x > 1 else "") + "%s.%d" % (self.A.name, i)
@@ -13236,15 +13279,34 @@ class _AbGroup:
             raise MagmaError("this abelian group generator is not supported yet", "'.'")
         return _AbElt(self, [int(j == i) for j in range(1, len(self.invs) + 1)])
 
+    def _common_ambient(self, other):
+        # The first shared ancestor, and the path back down to self.
+        path = {}
+        A = self
+        while A is not other and hasattr(A, "ambient"):
+            path[A.ambient] = A
+            A = A.ambient
+        while other is not self and other not in path:
+            if not hasattr(other, "ambient"):
+                return None, {}
+            other = other.ambient
+        return other, path
+
     def _element(self, x):
-        if isinstance(x, _AbElt):
-            if x.A is self:
-                return x
-            if getattr(x.A, "ambient", None) is self:
-                return _ab_combination(self, x.v, [y.v for y in x.A.images])
-            if getattr(self, "ambient", None) is x.A:
-                return self.from_ambient(x)
-        return None
+        if not isinstance(x, _AbElt):
+            return None
+        if x.A is self:
+            return x
+        common, path = self._common_ambient(x.A)
+        if common is None:
+            return None
+        while x.A is not common:
+            x = x._lift()
+        while x.A is not self:
+            x = path[x.A].from_ambient(x)
+            if x is None:
+                return None
+        return x
 
     def _magma_contains(self, x):
         return self._element(x) is not None
