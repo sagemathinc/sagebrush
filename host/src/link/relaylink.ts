@@ -1,13 +1,23 @@
 // The host's side of the relay (relay/relay.ts): its control socket out to the relay (kept up, reconnecting with
 // backoff), and for each client that asks for this host, a pipe, handed to `accept` as a raw socket (conn.ts puts the
 // Noise channel on it). The host signs for the origin it dialed (relay/wire.ts), so a signature it gives one relay is
-// no good at another; its sign-in token goes with the registration (the relay's admission).
+// no good at another; its sign-in token goes with the registration (the relay's admission), and only over TLS or to
+// this machine (tokenGoesSafely).
 import { DEFAULTS } from "../defaults.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 
 const wsUrl = (relay: string, path: string) => relay.replace(/^http/, "ws").replace(/\/$/, "") + path;
+
+/** May a sign-in token go to this relay? Only over TLS (wss:, https:) or to this machine (localhost, 127.0.0.0/8, ::1):
+ *  anywhere else it would cross the network unencrypted. */
+export function tokenGoesSafely(relay: string): boolean {
+  const u = new URL(relay);
+  if (u.protocol === "wss:" || u.protocol === "https:") return true;
+  const h = u.hostname.toLowerCase();
+  return h === "localhost" || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
 
 export type RelayLinkOptions = {
   relay: string;
@@ -24,6 +34,8 @@ export type RelayLinkOptions = {
 export function relayLink(o: RelayLinkOptions) {
   const { keys } = o;
   const origin = relayOrigin(o.relay);
+  if (o.token && !tokenGoesSafely(o.relay))
+    throw new Error(`not sending the sign-in token to ${origin}: it would cross the network unencrypted. Use a wss: or https: relay (plain ws: is only for this machine)`);
   const pipes = new Set<WebSocket>();
   let up = false, stopped = false, state = "connecting", control: WebSocket | null = null;
   let wake: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | undefined;

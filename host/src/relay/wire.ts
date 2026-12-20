@@ -47,6 +47,9 @@ export function signer(seed: Uint8Array) {
 }
 
 /** A strict check of a signature over `text`; false (never a throw) for anything malformed. */
+// (written for the pinned @noble/curves 1.x (package.json): under 2.x, Point.fromHex takes other input, so this check
+// returns false for every signature (it fails closed, and nothing registers). Port it before bumping the pin; the relay
+// suite's valid-signature rows catch a bump that wasn't.)
 export function verifySig(pub: Uint8Array, text: string, sig: unknown): boolean {
   const s = unb64u(sig, 64);
   if (!s || pub.length !== 32) return false;

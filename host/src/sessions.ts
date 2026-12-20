@@ -7,7 +7,7 @@
 //   - Adding from a device the host knows (device.add): two steps, never one. The known device asks (the new key; the
 //     host answers its fingerprint); the person compares that with the fingerprint the new device shows, and only then
 //     does the known device confirm it, with that fingerprint. A confirmation with no request before it, a wrong
-//     fingerprint or a late one is refused.
+//     fingerprint or a late one is refused, and so is one from any device but the one that asked.
 //   - Removing (device.remove): the key is forgotten and refused from then on (a removed key never pairs or is added
 //     again: that device makes a new key); its live connections are ended at once (transport.ts, on `onChange`).
 //   - An idle limit: a device unused for deviceIdleMs is let go (it pairs again); each device's last use is kept.
@@ -194,7 +194,11 @@ export class Sessions {
     if (!raw || raw.every((x) => x === 0)) throw new DeviceError("key: a device key, 32 bytes in base64url");
     if (this.removed.has(key)) throw new DeviceError(MSG.removed);
     if (this.devices.has(key)) throw new DeviceError("that device is already one of this host's");
-    if (!this.pending.has(key) && this.pending.size >= DEFAULTS.maxWaitingAdds) throw new DeviceError("too many devices waiting to be confirmed: confirm or let those expire first");
+    // (a request belongs to the device that asked: only it may ask again (a fresh 10 minutes, its new name and kind) or
+    // confirm; another device's request for the same key is refused while the first one waits)
+    const before = this.pending.get(key);
+    if (before && before.by !== by) throw new DeviceError("another device already asked to add that device: confirm it there, or let the request expire");
+    if (!before && this.pending.size >= DEFAULTS.maxWaitingAdds) throw new DeviceError("too many devices waiting to be confirmed: confirm or let those expire first");
     const p = { fingerprint: fingerprint(key), expires: this.now() + this.o.addTtlMs, by, name: (o.name ?? "").slice(0, 80), kind: o.kind ?? "browser" };
     this.pending.set(key, p);
     return { fingerprint: p.fingerprint, expires: p.expires };
@@ -204,6 +208,8 @@ export class Sessions {
     this.mustBe(by);
     const p = this.pending.get(key);
     if (!p) throw new DeviceError("no request to add that device (or it expired): ask first, then confirm the fingerprint the new device shows");
+    // (the device that asked confirms: the person compares the new device's screen with that one's; the request stays)
+    if (p.by !== by) throw new DeviceError("only the device that asked to add that device can confirm it");
     if (normFp(fp) !== normFp(p.fingerprint)) { this.pending.delete(key); throw new DeviceError("that fingerprint isn't the new device's: nothing was added; ask again and compare both screens"); }
     if (this.removed.has(key)) { this.pending.delete(key); throw new DeviceError(MSG.removed); }
     if (this.devices.size >= this.o.maxDevices) throw new DeviceError(MSG.full);

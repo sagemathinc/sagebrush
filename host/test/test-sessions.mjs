@@ -85,6 +85,30 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   throws(() => s.requestAdd(a, b64u(new Uint8Array(32))), /32 bytes/, "an all-zero key: refused");
 }
 
+// ---- a request to add belongs to the device that asked
+{
+  const s = S();
+  const a = key(), b = key(), nw = key();
+  s.hello(a, { kind: "browser", code: s.newCode().code });
+  s.hello(b, { kind: "cli", code: s.newCode().code });
+  const req = s.requestAdd(a, nw, { name: "phone", kind: "app" });
+  throws(() => s.confirmAdd(b, nw, req.fingerprint), /only the device that asked/, "another paired device can't confirm a request it didn't make");
+  ok(s.list().waiting.some((w) => w.key === nw), "…and the request stays, for the device that asked");
+  throws(() => s.requestAdd(b, nw, { name: "evil", kind: "cli" }), /another device already asked/, "another device asking for the same key while it waits: refused");
+  const w = s.list().waiting.find((x) => x.key === nw);
+  ok(w && w.name === "phone" && w.kind === "app", "…and the first request keeps its name and kind", w);
+  t += 60_000;
+  const re = s.requestAdd(a, nw, { name: "phone 2", kind: "app" });
+  ok(re.expires === t + 10 * 60_000, "the device that asked may ask again: a fresh 10 minutes");
+  const dev = s.confirmAdd(a, nw, req.fingerprint);
+  ok(dev.name === "phone 2" && dev.addedBy === fingerprint(a), "…and confirms it: added, by that device", dev);
+  const nw2 = key();
+  s.requestAdd(a, nw2);
+  t += 10 * 60_000 + 1;
+  s.requestAdd(b, nw2);
+  ok(s.list().waiting.some((x) => x.key === nw2), "once the first request has expired, another device may ask");
+}
+
 // ---- device.remove, the idle limit, last use, the cap
 {
   const s = S({ maxDevices: 3 });

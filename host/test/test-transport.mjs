@@ -200,6 +200,25 @@ let A;
   taken.close(); R.stop();
 }
 
+// ---- the relay's sign-in token goes only over TLS or to this machine
+{
+  const { tokenGoesSafely } = await import("../src/link/relaylink.ts");
+  for (const u of ["wss://relay.example", "https://relay.example/x", "ws://127.0.0.1:41970", "ws://127.9.0.1", "ws://localhost:8080", "ws://LOCALHOST", "http://[::1]:41970"])
+    ok(tokenGoesSafely(u), `the token may go to ${u}`);
+  for (const u of ["ws://relay.example", "http://relay.example", "ws://10.0.0.5:41970", "ws://128.0.0.1", "ws://127.0.0.1.example", "ws://localhost.example", "ws://[::2]"])
+    ok(!tokenGoesSafely(u), `the token never goes to ${u}`);
+  const port = await freePort();
+  let e = null;
+  try { startTransport({ stateDir: join(home, "state6"), verbs: new VerbTable(), host: { name: "h6" }, relay: { url: "ws://relay.example", token: "t0ken" }, loopback: { port, origins: [] }, log: () => {} }); } catch (x) { e = x; }
+  ok(e && /unencrypted/.test(e.message) && /wss:/.test(e.message), "a token for a plain ws: relay on another machine: the start throws, saying why", e?.message);
+  const again = startTransport({ stateDir: join(home, "state6"), verbs: new VerbTable(), host: { name: "h6" }, loopback: { port, origins: [] }, log: () => {} });
+  ok(again.loopbackPort === port, "…and leaves nothing running: its loopback port is free again");
+  again.stop();
+  const none = startTransport({ stateDir: join(home, "state6"), verbs: new VerbTable(), host: { name: "h6" }, relay: { url: "ws://relay.example" }, log: () => {} });
+  ok(!!none, "the same relay with no token: starts (nothing secret to send)");
+  none.stop();
+}
+
 // ---- a link stopped while it waits to reconnect: the process exits at once
 {
   const src = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).pathname);
