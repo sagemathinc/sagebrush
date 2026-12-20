@@ -52,10 +52,6 @@
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
  },
- "lib/_sage_poly.py :: PolynomialRing_.lagrange_polynomial :: raise NotImplementedError(\"lagrange_polynomial requires a field\") #0": {
-  "class": "coverage",
-  "owner": "Sage polynomials"
- },
  "lib/_sage_poly.py :: _admit_resultant :: if limit is None: #0": {
   "class": "2",
   "disposition": {
@@ -134,6 +130,10 @@
   "class": "none",
   "owner": "univariate polynomials/runtime memory",
   "reason": "docstring text of the dense coefficient bound; refuses nothing"
+ },
+ "lib/_sage_poly.py :: _degree_index :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
  },
  "lib/_sage_poly.py :: _random_polynomial :: raise ValueError(\"degree argument must be an integer or a tuple of 2 integers (min_degree, max_degree)\") #0": {
   "class": "none",

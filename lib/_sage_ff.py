@@ -4528,12 +4528,15 @@ class PolynomialRing_ff_(_ParentMethods):
         """
         if (of_degree is None) == (max_degree is None):
             raise ValueError("you should pass exactly one of of_degree and max_degree")
+        from _sage_poly import _degree_index
         if max_degree is not None:
-            yield self(0)
-            degrees = range(int(max_degree) + 1)
-        else:
-            degrees = (max(0, int(of_degree)),)
+            return self._polynomials(range(_degree_index(max_degree) + 1), True)
+        return self._polynomials((max(0, _degree_index(of_degree)),), False)
+
+    def _polynomials(self, degrees, include_zero):
         from _sage_poly import _admit_terms
+        if include_zero:
+            yield self(0)
         for d in degrees:
             _admit_terms(d + 1, "Enumerating polynomials of degree %d" % d)
             for lead in self._base:
@@ -4659,7 +4662,8 @@ class PolynomialRing_ff_(_ParentMethods):
             yield Polynomial_ff(self, c + [self._base.one()])
 
     def __getitem__(self, names):
-        raise NotImplementedError("iterated polynomial rings")
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
 
 
 def PolynomialRing_ff(base, name="x"):
@@ -4800,6 +4804,10 @@ class Polynomial_ff:
             ([0, 1], [4, 0, 2])
         """
         return iter(self.list())
+
+    def variables(self):
+        """The generator if it occurs."""
+        return (self._ring.gen(),) if self.degree() > 0 else ()
 
     def items(self):
         """Pairs of exponents and nonzero coefficients."""

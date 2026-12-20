@@ -1537,15 +1537,26 @@ class NumberFieldElement:
         return _q(_det(m))
 
     def conjugate(self):
-        """The quadratic conjugate, the trace minus this element.
+        """Complex conjugation fixes a totally real field.
 
         EXAMPLES::
 
             sage: K.<j> = QuadraticField(-2)
             sage: (j + 2).conjugate()
             -j + 2
+            sage: h = QuadraticField(3, 'h').gen()
+            sage: h.conjugate() == h
+            True
         """
-        if self._K.degree() != 2:
+        K = self._K
+        if K.degree() == 2:
+            if K._f[1]**2 > 4*K._f[0]:
+                return self
+        elif K.is_totally_real():
+            return self
+        elif K.signature()[0]:
+            raise ValueError("Complex conjugation is only well-defined for fields contained in CM fields.")
+        else:
             raise NotImplementedError("conjugate requires a quadratic number field")
         return self._K(self.trace()) - self
 

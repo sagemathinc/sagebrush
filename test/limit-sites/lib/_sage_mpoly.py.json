@@ -19,13 +19,25 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
- "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"InfinitePolynomialRing supports ZZ with order='lex'\") #0": {
+ "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"indexed polynomials require ZZ, QQ or a prime field\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: InfinitePolynomialRing :: raise NotImplementedError(\"unknown order for indexed polynomials\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.lift :: raise NotImplementedError(\"lift over ZZ requires one nonzero generator\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R._base, v.parent())) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
@@ -97,7 +109,11 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
- "lib/_sage_mpoly.py :: _InfinitePolynomial.__pow__ :: raise NotImplementedError(\"InfinitePolynomialRing negative powers\") #0": {
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__pow__ :: raise NotImplementedError(\"fractional powers of indexed polynomials\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__truediv__ :: raise NotImplementedError(\"division by a nonconstant indexed polynomial\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials"
  },

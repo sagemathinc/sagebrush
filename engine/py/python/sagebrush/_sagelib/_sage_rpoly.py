@@ -671,7 +671,8 @@ class PolynomialInexact:
         """Apply f to the nonzero coefficients."""
         from _sage_poly import PolynomialRing
         R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
-        return R([f(c) if _nonzero(c) else 0 for c in self._c])
+        B = R.base_ring()
+        return R([B(f(c)) if _nonzero(c) else B(0) for c in self._c])
 
     def __getitem__(self, i):
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)

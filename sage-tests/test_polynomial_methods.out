@@ -66,3 +66,69 @@ zero ideal a
 one remaining Univariate Polynomial Ring in m over Rational Field
 factor parent Rational Field
 rational bounds True
+fractional degree TypeError unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'
+eager validation ValueError you should pass exactly one of of_degree and max_degree
+rational degree TypeError unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'
+integer interval TypeError x must be < y
+denominator bound TypeError x must be < y
+prime variables ((v,), ())
+integer interpolation AttributeError 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+point conversion 2*u
+neville [9, 5*u - 6, 3/2*u^2 - 5/2*u + 3]
+resume neville [3, -2*u + 7]
+interpolation algorithm ValueError algorithm can be 'divided_difference', 'neville' or 'pari'
+content linear ValueError polynomial must be irreducible
+content quadratic ValueError polynomial must be irreducible
+prime constant Rational Field
+real conjugate h
+mixed signature ValueError Complex conjugation is only well-defined for fields contained in CM fields.
+negative reverse ValueError degree argument must be a nonnegative integer, got -1
+fractional reverse ValueError degree argument must be a nonnegative integer, got 3/2
+low precision map 2*x + 2
+constant factors (-1 * 2 * 3, Rational Field, Rational Field, True)
+rational factors (2 * 3^-1, Integer Ring, Rational Field, True)
+integer factors (2 * (w + 1), Univariate Polynomial Ring in w over Rational Field, Univariate Polynomial Ring in w over Rational Field, True)
+quotient dict vbar*s^2 + 1
+quotient variable True
+quotient domain True
+collector True
+outer variable n
+outer dict 3*n^2 + 1
+collect back m*n + m + n
+collect equality (True, True)
+collect arithmetic m*n + n^2
+collect unit False
+other generator TypeError The input degrees must be a dictionary of variables to exponents.
+subs parent True
+subs conflict 3
+subs characteristic TypeError unsupported operand parent(s) for *: 'Rational Field' and 'Finite Field of size 5'
+subs index IndexError list index out of range
+mod parent m
+empty lift []
+foreign lift TypeError no canonical coercion from Multivariate Polynomial Ring in y, z over Rational Field to Multivariate Polynomial Ring in m, n over Rational Field
+integer lift [1]
+integer remainder -1
+indexed cache (True, True, True)
+indexed hash (True, True)
+indexed signs (True, True, True)
+indexed names (a_*, b_*, c_*)
+indexed empty ValueError Infinite Polynomial Rings must have at least one generator
+indexed invalid ValueError generator names must be alphanumeric strings not starting with a digit, but , is not
+indexed repeat ValueError the variable names must be distinct
+indexed exponent ValueError not a 2nd power
+indexed negative TypeError Could not find a mapping of the passed element to this ring.
+indexed fraction ValueError the index (= 3/2) must be an integer
+indexed structure (('p', 'q'), 2, 0, False)
+indexed degrees (-1, 2, 3)
+indexed variables (p_5, p_1, q_0)
+indexed units (True, True, False, False)
+indexed promotion (p_1 + 1/2, Rational Field, p_4 - 1)
+indexed division 1/2*p_1 + 1/2*q_0
+indexed subset 2*p_1
+indexed conversion (p_1, p_1)
+indexed order x_0^3 + x_2
+tower order [(False, False, True), (True, True, True)]
+prime tower [(False, False, True), (True, True, True)]
+tower source False
+close order (True, True)
+close display [(1.000000000000000?, 1), (1.000000000000001?, 1)]

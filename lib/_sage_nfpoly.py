@@ -292,7 +292,67 @@ class _PolynomialRingOverRing(PolynomialRing_nf_):
     def __call__(self, x=0):
         if isinstance(x, Polynomial_nf) and x._ring is self:
             return x
+        from _sage_mpoly import MPolynomial
+        from _sage_poly import Polynomial, _dict_coeffs
+        from _sage_ff import Polynomial_ff
+        if isinstance(x, dict):
+            return Polynomial_nf(self, _dict_coeffs(self._base, x, indexed=True))
+        if isinstance(x, MPolynomial) and self._name in x._ring._names and x.parent() != self._base:
+            x = x.polynomial(x._ring.gen(x._ring._names.index(self._name))).list()
+        if isinstance(x, (Polynomial, Polynomial_ff, Polynomial_nf)):
+            # A polynomial from the coefficient ring (or the cover of
+            # a quotient) is a scalar. Other univariates map by degree.
+            if x.parent() != self._base and x.parent() != getattr(self._base, "_R", None):
+                x = x.list()
         return Polynomial_nf(self, x if isinstance(x, (list, tuple)) else [x])
+
+    def _coefficient_names(self):
+        from _sage_frac import QuotientRing_
+        if isinstance(self._base, QuotientRing_):
+            return ()
+        return self._base._names if hasattr(self._base, "_names") else (self._base._name,)
+
+    def has_coerce_map_from(self, S):
+        from _sage_mpoly import _base_coerces, _coerces_into, MPolynomialRing_
+        if S == self or S == self._base:
+            return True
+        if isinstance(S, MPolynomialRing_):
+            return _coerces_into(S, self._base) if self._coefficient_names() else False
+        if getattr(S, "_name", None) == self._name and hasattr(S, "base_ring"):
+            return _base_coerces(S.base_ring(), self._base.base_ring())
+        return _coerces_into(S, self._base)
+
+    def _flatten(self, f, target=None):
+        """Undo collection for coercion and canonical polynomial hashes."""
+        from _sage_mpoly import MPolynomial, MPolynomialRing, _admit_conversion
+        names = self._coefficient_names() + (self._name,)
+        if target is None:
+            target = MPolynomialRing(self._base.base_ring(), len(names), names)
+        if not all(n in target._names for n in names):
+            raise TypeError("variables do not belong to the target ring")
+        pos = [target._names.index(n) for n in names]
+        size = sum(len(c) if isinstance(c, MPolynomial) else len(c._c) for c in f)
+        _admit_conversion(size, target, len(names) - 1)
+        d = {}
+        for i, c in enumerate(f):
+            if not c:
+                continue
+            terms = c.dict().items() if isinstance(c, MPolynomial) else c.items()
+            for e, v in terms:
+                m = [0] * target._n
+                for j, k in zip(pos, e if isinstance(e, tuple) else (e,)):
+                    m[j] = k
+                m[pos[-1]] = i
+                d[tuple(m)] = v
+        return target(d)
+
+    def is_integral_domain(self, proof=True):
+        from _sage_frac import QuotientRing_
+        if isinstance(self._base, QuotientRing_):
+            if self._base.base_ring() is _sa().ZZ:
+                return self._base.modulus().is_irreducible()
+            return self._base.is_field()
+        return self._base.is_integral_domain()
 
     def characteristic(self):
         return self._base.characteristic()
@@ -303,6 +363,8 @@ class _PolynomialRingOverRing(PolynomialRing_nf_):
 
 
 def _over_ring(B, name):
+    if name in (B._names if hasattr(B, "_names") else (B._name,)):
+        raise ValueError("variable name already occurs in the coefficient ring")
     key = (B, name)
     if key not in _RINGS:
         _RINGS[key] = _PolynomialRingOverRing(B, name)
@@ -446,8 +508,14 @@ class Polynomial_nf:
 
     def reverse(self, degree=None):
         """Reverse the coefficients up to the given degree."""
-        n = len(self._c) if degree is None else int(degree) + 1
-        from _sage_poly import _admit_terms
+        from _sage_poly import _admit_terms, _degree_index
+        if degree is None:
+            n = len(self._c)
+        else:
+            if degree < 0 or degree != int(degree):
+                raise ValueError("degree argument must be a nonnegative integer, got %s" % degree)
+            n = (_degree_index(degree) if isinstance(self._ring, _PolynomialRingOverRing)
+                 else int(degree)) + 1
         _admit_terms(n, "Reversing a polynomial")
         return self._ring([self[i] for i in reversed(range(n))])
 
@@ -552,6 +620,16 @@ class Polynomial_nf:
     def __bool__(self):
         return bool(self._c)
 
+    def is_unit(self):
+        """Units in a polynomial ring over an integral domain are constant."""
+        if isinstance(self._ring, _PolynomialRingOverRing):
+            if not self._ring.is_integral_domain():
+                raise NotImplementedError("unit test over a ring with zero divisors")
+            if self._ring._coefficient_names():
+                return self._ring._flatten(self).is_constant() and bool(self) and (
+                    self.base_ring().base_ring().is_field() or self[0] in (1, -1))
+        return len(self._c) == 1
+
     def is_monic(self):
         """Whether the leading coefficient is 1.
 
@@ -631,6 +709,8 @@ class Polynomial_nf:
         return "".join(out) if out else "0"
 
     def __hash__(self):
+        if isinstance(self._ring, _PolynomialRingOverRing) and self._ring._coefficient_names():
+            return hash(self._ring._flatten(self))
         from _sage_poly import poly_hash
         n = self._ring._name
         return poly_hash({((n, i),) if i else (): c for i, c in enumerate(self._c)})
@@ -641,6 +721,14 @@ class Polynomial_nf:
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
+        if isinstance(R, _PolynomialRingOverRing):
+            from _sage_mpoly import MPolynomial
+            from _sage_ff import Polynomial_ff
+            if isinstance(b, MPolynomial) and b.parent() != R._base:
+                # Let the multivariate ring collect all variables.
+                return None
+            if isinstance(b, Polynomial_ff) and b.parent() != R._base and b.variable_name() == R._name:
+                return Polynomial_nf(R, b.list())
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:
                 return b

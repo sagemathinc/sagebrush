@@ -1554,7 +1554,12 @@ class AlgebraicReal(AlgebraicNumber):
         if hasattr(self, "_isolated"):
             q = self._q()
             if self._isolated and q:
-                iv = _Iv._around(q, abs(q) / 2**PREC)
+                # For a nonrepresentable rational the rounded endpoints
+                # already enclose it. Adding another ulp can cross a
+                # neighbouring root and obscure which side it lies on.
+                iv = _Iv._of(q)
+                if iv._is_point():
+                    iv = _Iv._around(q, abs(q) / 2**PREC)
                 return _str_interval(iv.lo, iv.hi)
             return _str_civ(self._civ)
         return super().__repr__()

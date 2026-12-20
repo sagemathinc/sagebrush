@@ -253,7 +253,19 @@ class FractionFieldElement:
         B = self._num.base_ring()
         unit = B(a.unit() * b.unit()) if B is _sa().ZZ else B(a.unit()) / B(b.unit())
         R = self._num.parent()
+        if B is _sa().ZZ and self._num.degree() == self._den.degree() == 0:
+            # Both factorizations have integer primes, sorted by prime.
+            # A lone unit divided by a unit lives in QQ.
+            Q = _sa().QQ
+            if not a or not b:
+                unit = Q(unit)
+            items = [(B(p), e) for p, e in a] + [(B(p), -e) for p, e in b]
+            return _FractionFactorization(Q, items, unit)
         items = [(R(f), e) for f, e in a] + [(R(f), -e) for f, e in b]
+        if B is _sa().ZZ and not b:
+            # Division by the denominator unit promotes ZZ[w] to QQ[w].
+            Q = R.change_ring(_sa().QQ)
+            return _FractionFactorization(Q, items, Q(unit))
         # A product of two nonempty factorizations has a common
         # polynomial universe. A lone factorization keeps its unit.
         if a and b:

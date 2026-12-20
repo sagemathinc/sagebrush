@@ -750,6 +750,10 @@ class MPolynomialRing_(_ParentMethods):
             raise TypeError("no canonical coercion from %s to %s" % (P, self))
         return self(x)
 
+    def __getitem__(self, names):
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
+
     def __call__(self, x=0, *args):
         """Convert a number, polynomial, string or dict {exponents: coeff}.
 
@@ -771,6 +775,10 @@ class MPolynomialRing_(_ParentMethods):
             if x._ring is self:
                 return x
             return _map_vars(x, self, convert=True)
+        if type(x).__name__ == "Polynomial_nf":
+            from _sage_nfpoly import _PolynomialRingOverRing
+            if isinstance(x.parent(), _PolynomialRingOverRing) and x.parent()._coefficient_names():
+                return x.parent()._flatten(x, self)
         if isinstance(x, dict):
             from _sage_poly import _dict_coefficient, _dict_int
             from _sage_rpoly import is_inexact_field
@@ -926,6 +934,12 @@ def _coerces_into(S, R):
     if S is B or S == B:
         return True
     names = list(R._names) if hasattr(R, "_names") else [R._name]
+    # An iterated polynomial ring flattens canonically only when its
+    # variables appear in the target in the same order, inner first.
+    if hasattr(S, "_coefficient_names") and S._coefficient_names():
+        source = S._coefficient_names() + (S._name,)
+        it = iter(names)
+        return all(n in it for n in source) and _base_coerces(S.base_ring().base_ring(), B)
     # a power or Laurent series ring: its elements are not polynomials, whatever its variable
     if callable(getattr(S, "default_prec", None)) and hasattr(S, "_laurent"):
         return False
@@ -1437,6 +1451,8 @@ class MPolynomial:
             (a + c)*b + c
         """
         R = self._ring
+        if isinstance(var, MPolynomial) and var._ring != R and var in R.gens():
+            raise TypeError("The input degrees must be a dictionary of variables to exponents.")
         if (not isinstance(var, MPolynomial) or var._ring != R or len(var._d) != 1
                 or sum(var._leading()[0]) != 1 or var._leading()[1] != R._dom.one):
             raise ValueError("var must be one of the generators of the parent polynomial ring")
@@ -1584,6 +1600,9 @@ class MPolynomial:
     # ---- arithmetic
     def _coerce(self, o):
         R = self._ring
+        if type(o).__name__ == "Polynomial_nf" and hasattr(o.parent(), "_coefficient_names"):
+            if not R.has_coerce_map_from(o.parent()):
+                return None
         if isinstance(o, MPolynomial):
             if o._ring is R:
                 return o
@@ -1871,14 +1890,32 @@ class MPolynomial:
         """
         R = self._ring
         vals = list(R.gens())
+        for k, v in kwds.items():
+            vals[R._var_index(k)] = v
         if fixed:
             if isinstance(fixed, MPolynomial):
                 raise TypeError("keys do not match self's parent")
             for k, v in fixed.items():
-                vals[R._var_index(k)] = v
-        for k, v in kwds.items():
-            vals[R._var_index(k)] = v
-        return _evaluate(self, vals)
+                i = R._var_index(k)
+                if i >= len(vals):
+                    raise IndexError("list index out of range")
+                vals[i] = v
+        # Even when all variables disappear, a substitution of scalars
+        # in the base ring stays in the polynomial parent. In particular,
+        # do not multiply an integral QQ coefficient as a bare integer
+        # modulo p.
+        from _sage_ff import IntegerMod, FiniteFieldElement
+        if R._base is _sa().QQ:
+            for i, v in enumerate(vals):
+                if isinstance(v, (IntegerMod, FiniteFieldElement)) and any(e[i] for e in self._d):
+                    raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (R._base, v.parent()))
+        result = _evaluate(self, vals)
+        if isinstance(result, (int, _F, IntegerMod, FiniteFieldElement)):
+            try:
+                return R(result)
+            except (TypeError, ValueError):
+                pass
+        return result
 
     substitute = subs
 
@@ -2167,7 +2204,13 @@ class MPolynomial:
         """
         if not isinstance(I, MPolynomialIdeal):
             I = self._ring.ideal(I)
-        return I.reduce(self)
+        if I.ring() == self._ring and self._ring._base is _sa().ZZ and len(I.gens()) == 1:
+            g = I.gen(0)
+            if not g:
+                return self
+            if abs(g._leading()[1]) == 1:
+                return _divide(self, [g])[1]
+        return self._ring(I.reduce(self))
 
     def lift(self, I):
         """Return cofactors in the original generator order.
@@ -2181,9 +2224,18 @@ class MPolynomial:
         if isinstance(I, MPolynomial):
             raise TypeError("object of type 'sage.rings.polynomial.multi_polynomial_libsingular.MPolynomial_libsingular' has no len()")
         if not isinstance(I, MPolynomialIdeal):
-            I = self._ring.ideal(list(I))
-        I._over_field("lift")
-        return _lift(self, [self._ring(g) for g in I.gens()])
+            gens = list(I)
+            if not gens:
+                return _lift(self, [])
+            I = self._ring.ideal([self._ring.coerce(g) for g in gens])
+        if self._ring._base is _sa().ZZ:
+            if I.ring() == self._ring and len(I.gens()) == 1 and I.gen(0):
+                q = _exact_div(self, I.gen(0))
+                if q is not None:
+                    return PolynomialSequence(self._ring, [q])
+                raise ValueError("polynomial is not in the ideal")
+            raise NotImplementedError("lift over ZZ requires one nonzero generator")
+        return _lift(self, [self._ring.coerce(g) for g in I.gens()])
 
     def reduce(self, I):
         """The normal form modulo an ideal (or a list of polynomials, used as
@@ -5472,8 +5524,11 @@ class QuotientRingElement:
         return not self._f._d
 
 
+_INFINITE_RINGS = {}
+
+
 def InfinitePolynomialRing(base, names=('x',), order='lex'):
-    """Indexed variables in lexicographic order over ZZ.
+    """A polynomial ring with indexed families of variables.
 
     EXAMPLES::
 
@@ -5481,32 +5536,55 @@ def InfinitePolynomialRing(base, names=('x',), order='lex'):
         sage: a[2] + a[5]*b[7]
         a_5*b_7 + a_2
     """
-    if base is not _sa().ZZ or order != 'lex':
-        raise NotImplementedError("InfinitePolynomialRing supports ZZ with order='lex'")
-    from _sage_poly import ring_names
-    return _InfiniteRing(tuple(ring_names(names)))
+    if base not in (_sa().ZZ, _sa().QQ) and not _is_prime_field(base):
+        raise NotImplementedError("indexed polynomials require ZZ, QQ or a prime field")
+    if order not in ("lex", "deglex", "degrevlex"):
+        raise NotImplementedError("unknown order for indexed polynomials")
+    names = tuple(names)
+    if not names:
+        raise ValueError("Infinite Polynomial Rings must have at least one generator")
+    for name in names:
+        if not isinstance(name, str) or not name.isalnum() or not name[0].isalpha():
+            raise ValueError("generator names must be alphanumeric strings not starting with a digit, but %s is not" % name)
+    if len(set(names)) != len(names):
+        raise ValueError("the variable names must be distinct")
+    key = (base, names, order)
+    if key not in _INFINITE_RINGS:
+        _INFINITE_RINGS[key] = _InfiniteRing(base, names, order)
+    return _INFINITE_RINGS[key]
 
 
 class _InfiniteRing:
-    def __init__(self, names):
-        if len(set(names)) != len(names):
-            raise ValueError("generator names must be distinct")
-        self._names = names
+    def __init__(self, base, names, order):
+        self._base, self._names, self._order = base, names, order
+        self._gens = tuple(_IndexedVariable(self, name) for name in names)
 
     def __repr__(self):
-        return "Infinite polynomial ring in %s over Integer Ring" % ", ".join(self._names)
+        return "Infinite polynomial ring in %s over %s" % (", ".join(self._names), self._base)
 
     def gen(self, i=0):
-        return _IndexedVariable(self, self._names[i])
+        return self._gens[i]
 
     def gens(self):
-        return tuple(self.gen(i) for i in range(len(self._names)))
+        return self._gens
+
+    def ngens(self):
+        return len(self._gens)
+
+    def variable_names(self):
+        return self._names
+
+    def characteristic(self):
+        return self._base.characteristic()
+
+    def is_field(self):
+        return False
 
     def _first_ngens(self, k):
         return self.gens()[:k]
 
     def base_ring(self):
-        return _sa().ZZ
+        return self._base
 
     def _finite(self, names):
         # Only variables in use, ordered by family, then decreasing
@@ -5514,17 +5592,35 @@ class _InfiniteRing:
         def key(s):
             family, index = s.rsplit('_', 1)
             return self._names.index(family), -int(index)
-        return MPolynomialRing_(self.base_ring(), sorted(names, key=key), TermOrder("lex"))
+        return MPolynomialRing_(self._base, sorted(names, key=key), TermOrder(self._order))
 
     def __call__(self, x=0):
-        if isinstance(x, _InfinitePolynomial) and x.parent() is self:
-            return x
-        return _InfinitePolynomial(self, self._finite(())(x))
+        if isinstance(x, _InfinitePolynomial):
+            if x.parent() is self:
+                return x
+            x = x._poly
+        from _sage_poly import Polynomial
+        if isinstance(x, str) and "_" in x:
+            family, index = x.rsplit("_", 1)
+            if family in self._names and index.isdigit():
+                return self.gen(self._names.index(family))[int(index)]
+        try:
+            if isinstance(x, (MPolynomial, Polynomial)):
+                names = x.parent().variable_names()
+                for n in names:
+                    family, index = n.rsplit("_", 1)
+                    if family not in self._names or not index.isdigit() or str(int(index)) != index:
+                        raise ValueError
+                return _InfinitePolynomial(self, self._finite(names)(x))
+            return _InfinitePolynomial(self, self._finite(())(self._base(x)))
+        except (TypeError, ValueError):
+            raise ValueError("cannot convert %s into an element of %s" % (x, self)) from None
 
 
 class _IndexedVariable:
     def __init__(self, ring, name):
         self._ring, self._name = ring, name
+        self._variables = {}
 
     def __repr__(self):
         return self._name + "_*"
@@ -5533,12 +5629,18 @@ class _IndexedVariable:
         return "Generator for the %s's in %s" % (self._name, self._ring)
 
     def __getitem__(self, i):
-        import operator
-        i = operator.index(i)
+        try:
+            if int(i) != i:
+                raise ValueError
+        except (ValueError, TypeError):
+            raise ValueError("the index (= %s) must be an integer" % i) from None
+        i = int(i)
         if i < 0:
             raise ValueError("the index (= %d) must be nonnegative" % i)
-        R = self._ring._finite(("%s_%d" % (self._name, i),))
-        return _InfinitePolynomial(self._ring, R.gen())
+        if i not in self._variables:
+            R = self._ring._finite(("%s_%d" % (self._name, i),))
+            self._variables[i] = _InfinitePolynomial(self._ring, R.gen())
+        return self._variables[i]
 
 
 class _InfinitePolynomial:
@@ -5557,24 +5659,84 @@ class _InfinitePolynomial:
     def __neg__(self):
         return _InfinitePolynomial(self._ring, -self._poly)
 
+    def base_ring(self):
+        return self._ring.base_ring()
+
+    def variables(self):
+        return tuple(self._ring(str(x)) for x in self._poly.variables())
+
+    def degree(self, x=None):
+        if x is None:
+            return self._poly.degree()
+        if not isinstance(x, _InfinitePolynomial) or x._ring is not self._ring:
+            raise TypeError("argument is not coercible to the parent")
+        if str(x) not in self._poly._ring._names:
+            raise TypeError("argument is not coercible to the parent")
+        return self._poly.degree(str(x))
+
+    def is_constant(self):
+        return self._poly.is_constant()
+
+    def is_zero(self):
+        return not self
+
+    def is_one(self):
+        return self == 1
+
+    def is_unit(self):
+        return self.is_constant() and bool(self) and (self.base_ring().is_field() or self in (1, -1))
+
+    def __hash__(self):
+        return hash(self._poly)
+
     def __pow__(self, n):
         if n < 0:
-            raise NotImplementedError("InfinitePolynomialRing negative powers")
-        return _InfinitePolynomial(self._ring, self._poly ** n)
+            raise TypeError("Could not find a mapping of the passed element to this ring.")
+        if n != int(n):
+            q = _sa().QQ(n)
+            d = int(q.denominator())
+            if len(self._poly) == 1:
+                e, c = self._poly._leading()
+                if any(k % d for k in e):
+                    raise ValueError("not a 2nd power" if d == 2 else "not a perfect power")
+                if c == 1:
+                    root = self._poly._mono(tuple(k // d for k in e))
+                    return _InfinitePolynomial(self._ring, root ** int(q.numerator()))
+            raise NotImplementedError("fractional powers of indexed polynomials")
+        return _InfinitePolynomial(self._ring, self._poly ** int(n))
 
     def _pair(self, other):
+        # Coerce coefficients before merging the finite variable sets.
+        from _sage_ff import IntegerMod
+        S = self._ring
+        if isinstance(other, _InfinitePolynomial):
+            T, B = other._ring, other.base_ring()
+            if not set(T._names).issubset(S._names):
+                if not set(S._names).issubset(T._names):
+                    raise TypeError("different infinite polynomial rings")
+                S = T
+            b = other._poly
+        else:
+            B = other.parent() if isinstance(other, IntegerMod) else _sa().QQ if isinstance(other, _F) else _sa().ZZ
+            b = None
+        A = self.base_ring()
+        if A != B and A is not _sa().ZZ and B is not _sa().ZZ:
+            raise TypeError("incompatible coefficient rings")
+        base = B if A is _sa().ZZ else A
+        if base is not S._base:
+            S = InfinitePolynomialRing(base, S._names, S._order)
         a = self._poly
-        if not isinstance(other, _InfinitePolynomial):
-            return a, a._ring(other)
-        if other._ring is not self._ring:
-            raise TypeError("different infinite polynomial rings")
-        b = other._poly
-        R = self._ring._finite(set(a._ring._names) | set(b._ring._names))
-        return _map_vars(a, R), _map_vars(b, R)
+        if b is None:
+            if isinstance(other, (int, _F, IntegerMod)):
+                R = a._ring if base is A else S._finite(a._ring._names)
+                return S, _map_vars(a, R) if R is not a._ring else a, R(other)
+            b = S(other)._poly
+        R = S._finite(set(a._ring._names) | set(b._ring._names))
+        return S, _map_vars(a, R), _map_vars(b, R)
 
     def __add__(self, other):
-        a, b = self._pair(other)
-        return _InfinitePolynomial(self._ring, a + b)
+        S, a, b = self._pair(other)
+        return _InfinitePolynomial(S, a + b)
 
     __radd__ = __add__
 
@@ -5585,30 +5747,42 @@ class _InfinitePolynomial:
         return -self + other
 
     def __mul__(self, other):
-        a, b = self._pair(other)
-        return _InfinitePolynomial(self._ring, a * b)
+        S, a, b = self._pair(other)
+        return _InfinitePolynomial(S, a * b)
 
     __rmul__ = __mul__
 
+    def __truediv__(self, other):
+        S, a, b = self._pair(other)
+        if not b:
+            raise ZeroDivisionError("division by zero")
+        if not b.is_constant():
+            raise NotImplementedError("division by a nonconstant indexed polynomial")
+        B = S._base.fraction_field()
+        return self * (B(1) / B(b.constant_coefficient()))
+
     def __eq__(self, other):
         try:
-            a, b = self._pair(other)
+            _, a, b = self._pair(other)
         except (TypeError, ValueError):
             return False
         return a == b
 
+    def _sign(self, other):
+        # Compare the leading coefficient of the difference, including
+        # when the leading monomial occurs on just one side.
+        _, a, b = self._pair(other)
+        diff = a - b
+        return diff._ring._dom._out(diff._leading()[1]) if diff else 0
+
     def __lt__(self, other):
-        a, b = self._pair(other)
-        return a < b
+        return self._sign(other) < 0
 
     def __le__(self, other):
-        a, b = self._pair(other)
-        return a <= b
+        return self._sign(other) <= 0
 
     def __gt__(self, other):
-        a, b = self._pair(other)
-        return a > b
+        return self._sign(other) > 0
 
     def __ge__(self, other):
-        a, b = self._pair(other)
-        return a >= b
+        return self._sign(other) >= 0

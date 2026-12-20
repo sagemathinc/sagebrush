@@ -7,5 +7,9 @@
  "lib/_sage_nfpoly.py :: Polynomial_nf._field_t :: raise NotImplementedError(\"number field algorithms require a number field base\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf.is_unit :: raise NotImplementedError(\"unit test over a ring with zero divisors\") #0": {
+  "class": "coverage",
+  "owner": "Sage polynomials"
  }
 }
