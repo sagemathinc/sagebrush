@@ -208,9 +208,9 @@ export const LATEX_LAZY_CAPS = {
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
-  //  geometry (#19956, moved out of the main group as #19488's size-accepted asked). 4,562 / 1,988: Dec 20 2026,
-  //  4,498 / 1,924 measured with bun 1.4.5 + 64)
-  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4562, gzip: 1988 },
+  //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
+  //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4562, gzip: 2019 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
