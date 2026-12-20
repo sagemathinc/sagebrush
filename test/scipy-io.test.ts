@@ -45,3 +45,33 @@ print("ok")
 `], { cwd: fixtures, encoding: "utf8" });
   assert.equal(out, "ok\n");
 });
+
+test("only compressed MAT v5 initializes pako", async () => {
+  const { notebookSession } = require("../src/notebook-session");
+  const entry = require.resolve("pako/lib/deflate");
+  const messages: any[] = [];
+  const session = notebookSession((m: any) => messages.push(m), { captureStreams: true });
+  await session.ready;
+  assert.equal(require.cache[entry], undefined);
+  let id = 0;
+  const run = async (code: string) => {
+    await session.handle({ id: ++id, code });
+    return messages.filter((m) => m.id === id && m.stream).map((m) => m.text).join("");
+  };
+  assert.equal(await run("import scipy\nprint(scipy.__name__)"), "scipy\n");
+  assert.equal(require.cache[entry], undefined);
+  assert.equal(await run(`
+from io import BytesIO
+import scipy.io as sio, numpy as np
+data = {"A": np.arange(4.)}
+sio.savemat(BytesIO(), data, format="4", do_compression=True)
+sio.savemat(BytesIO(), data)
+sio.savemat(BytesIO(), {}, do_compression=True)
+print("ok")
+`), "ok\n");
+  assert.equal(require.cache[entry], undefined);
+  // SciPy 1.18.1, excluding only the dated MAT header.
+  const got = await run("f = BytesIO()\nsio.savemat(f, data, do_compression=True)\nprint(f.getvalue()[128:].hex())");
+  assert.equal(got, "0f00000030000000789ce36360600800623620e680d220c00ae53302310b9866647004d29c40acc0800e3ed843190e108ac30100529102a8\n");
+  assert.ok(require.cache[entry]);
+});

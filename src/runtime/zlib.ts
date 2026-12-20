@@ -6,7 +6,6 @@
 import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } from "./object";
 import { newBuiltinModule, importModule } from "./modules";
 import { admitWork, ARRAY_LIMITS } from "./numpy";
-import { deflate } from "pako/lib/deflate";
 import * as Ty from "./types";
 import { sig, builtin, callObj, getattr, unexpectedKeyword } from "./object";
 import * as O from "./ops";
@@ -852,7 +851,15 @@ newBuiltinModule("zlib", (m) => {
     const n = bytes.length;
     const bound = n + Math.floor(n / 4096) + Math.floor(n / 16384) + Math.floor(n / 33554432) + 13;
     admitWork(512 * 1024 + 2 * bound, "zlib compression");
-    return new PyBytes(deflate(bytes));
+    // Node and the single-file CLI initialize pako here. The browser resolves
+    // this require to a shim that reads the same deflater from a checked chunk.
+    let compressed: Uint8Array;
+    try {
+      compressed = require("pako/lib/deflate").deflate(bytes);
+    } catch (e: any) {
+      raise(ZlibError, String(e?.message ?? e));
+    }
+    return new PyBytes(compressed);
   });
   m.compress = builtin(
     (data: any, level: any = -1, wbits: any = 15) =>
