@@ -144,17 +144,38 @@ export function fix(src, macros = {}) {
   return out + src.slice(at);
 }
 
-// (what a slot of a symbol font draws, for a document's \DeclareMathSymbol (engine/mathsymbols.mjs), as TeX Live draws
-//  it: by font family, a table (wncyr10, the AMS Cyrillic font: "58 is Sha, the Tate-Shafarevich group's letter, and "78
-//  its lower case; pdflatex's output, Dec 19 2026); else by encoding, the letters and digits at their ASCII positions,
-//  upright in the text encodings (OT1, T1) and italic in the math italic one (OML). Anything else: null, the command
-//  stays unknown)
-export const SYMBOL_FONTS = { wncy: { 0x58: "\u0428", 0x78: "\u0448" } };
-const ASCII_ENC = { OT1: "\\mathrm", T1: "\\mathrm", OML: "" };
-export function symbolSlot(enc, family, n) {
-  const t = SYMBOL_FONTS[family];
-  if (t) return Object.hasOwn(t, n) ? "\\text{" + t[n] + "}" : null;
-  if (!Object.hasOwn(ASCII_ENC, enc) || !/^[A-Za-z0-9]$/.test(String.fromCharCode(n))) return null;
-  const c = String.fromCharCode(n);
-  return ASCII_ENC[enc] ? ASCII_ENC[enc] + "{" + c + "}" : c;
+// (what a slot of a symbol font draws, for a document's \DeclareMathSymbol (engine/mathsymbols.mjs), as pdflatex draws
+//  it (Dec 19 2026): by font family, a table (wncyr10, the AMS Cyrillic font: "58 is Sha, the Tate-Shafarevich group's
+//  letter, and "78 its lower case; its medium upright shape only); else by encoding, letters and digits at their ASCII
+//  slots in the text encodings (OT1, T1: upright, italic or bold by the font's series and shape) and letters in the math
+//  italic one (OML: italic or bold italic; its digits are old-style figures KaTeX doesn't have). Anything else: null,
+//  and the command is said)
+export const SYMBOL_FONTS = { wncy: { 0x58: "Ш", 0x78: "ш" } };
+const SYM_CLASS = { mathord: 1, mathalpha: 1, mathop: 1, mathbin: 1, mathrel: 1, mathopen: 1, mathclose: 1, mathpunct: 1 };
+// (a slot as LaTeX writes it: "58 hexadecimal, '130 octal, `X a character code, or decimal; null past 255 or unread)
+export function slotOf(s) {
+  const m = /^(?:"([0-9A-Fa-f]+)|'([0-7]+)|`\\?(.)|([0-9]+))$/.exec(s.trim());
+  if (!m) return null;
+  const v = m[1] ? parseInt(m[1], 16) : m[2] ? parseInt(m[2], 8) : m[3] ? m[3].codePointAt(0) : parseInt(m[4], 10);
+  return v <= 255 ? v : null;
+}
+// (the slot's character as KaTeX draws it: alpha true for \mathalpha, which a math alphabet (\mathbf) may change, as
+//  LaTeX's; a \mathord keeps its own font)
+export function symbolSlot(f, n, alpha) {
+  const t = SYMBOL_FONTS[f.family], bold = /^b/.test(f.series ?? "m"), shape = f.shape ?? "n";
+  if (t) return Object.hasOwn(t, n) && !bold && shape === "n" ? "\\text{" + t[n] + "}" : null;
+  const c = String.fromCharCode(n), letter = /^[A-Za-z]$/.test(c);
+  if ((f.enc === "OT1" || f.enc === "T1") && (letter || /^[0-9]$/.test(c))) {
+    const font = shape === "n" ? (bold ? "\\mathbf" : "\\mathrm") : shape === "it" && !bold ? "\\mathit" : null;
+    return font && font + "{" + c + "}";
+  }
+  if (f.enc === "OML" && letter && shape === "it") return bold ? "\\boldsymbol{" + c + "}" : alpha ? c : "\\mathnormal{" + c + "}";
+  return null;
+}
+// (\DeclareMathSymbol's macro: its class around what the slot draws, braced so it is one argument (x_\Sha, \sqrt\Sha);
+//  a \mathop's limits above and below in a display and beside it in text, as TeX's; null when either is unknown)
+export function mathSymbol(cls, f, slot) {
+  const c = cls.replace(/^\\/, ""), n = slotOf(slot), b = Object.hasOwn(SYM_CLASS, c) && n !== null ? symbolSlot(f, n, c === "mathalpha") : null;
+  if (b === null) return null;
+  return c === "mathop" ? "\\operatorname*{" + b + "}" : "{\\" + (c === "mathalpha" ? "mathord" : c) + "{" + b + "}}";
 }
