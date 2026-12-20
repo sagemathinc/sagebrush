@@ -2,7 +2,8 @@
 module at the first call of one of them: its own library chunk in the
 browser, mod-scipy-stats-py): skew, kurtosis, pearsonr, spearmanr, linregress,
 rankdata, ttest_ind, levene, bartlett, fligner, fisher_exact (2x2 tables),
-jarque_bera, describe, zscore, iqr, sem and kendalltau, as SciPy 1.18's:
+jarque_bera, describe, zscore, iqr, sem, kendalltau, tests of normality,
+Kolmogorov-Smirnov tests and multiscale graph correlation, as SciPy 1.18's:
 their arguments (axis, bias, fisher, nan_policy, alternative, equal_var,
 center, ...), their result objects (tuples with named fields: PearsonRResult,
 SignificanceResult, LinregressResult, TtestResult, LeveneResult,
@@ -2611,3 +2612,693 @@ def bootstrap(data, statistic, *, n_resamples=9999, batch=None, vectorized=None,
         # (a 0-d result as a NumPy scalar, as SciPy's)
         return np.float64(float(np.asarray(v))) if np.ndim(v) == 0 else v
     return BootstrapResult(ConfidenceInterval(one(ci_l), one(ci_u)), theta_b, one(se))
+
+
+# ------------------------------------------------------------------ tests of normality
+
+SkewtestResult = _namedtuple("SkewtestResult", ["statistic", "pvalue"])
+KurtosistestResult = _namedtuple("KurtosistestResult", ["statistic", "pvalue"])
+NormaltestResult = _namedtuple("NormaltestResult", ["statistic", "pvalue"])
+ShapiroResult = _namedtuple("ShapiroResult", ["statistic", "pvalue"])
+
+
+def _skew_z(a):
+    b = _skew(a)
+    # On the vectorized path the axis wrapper passes short nonempty slices through.
+    n = np.asarray(a.shape[-1] if a.shape[-1] >= 8 else np.nan, dtype=b.dtype)
+    y = b * np.sqrt(((n + 1) * (n + 3)) / (6.0 * (n - 2)))
+    beta2 = (3.0 * (n**2 + 27*n - 70) * (n+1) * (n+3) /
+             ((n-2.0) * (n+5) * (n+7) * (n+9)))
+    w2 = -1 + np.sqrt(2 * (beta2 - 1))
+    delta = 1 / np.sqrt(0.5 * np.log(w2))
+    alpha = np.sqrt(2.0 / (w2 - 1))
+    # SciPy uses 1, including for an exactly symmetric sample.
+    y = np.where(y == 0, 1., y)
+    return delta * np.log(y / alpha + np.sqrt((y / alpha)**2 + 1))
+
+
+def _kurtosis_z(a):
+    b = _kurtosis(a, fisher=False)
+    n = np.asarray(a.shape[-1] if a.shape[-1] >= 5 else np.nan, dtype=b.dtype)
+    mean = 3.0 * (n-1) / (n+1)
+    var = 24.0*n*(n-2)*(n-3) / ((n+1)*(n+1.)*(n+3)*(n+5))
+    x = (b - mean) / var**0.5
+    root = 6.0*(n*n-5*n+2)/((n+7)*(n+9)) * (6.0*(n+3)*(n+5) / (n*(n-2)*(n-3)))**0.5
+    A = 6.0 + 8.0/root * (2.0/root + (1+4.0/root**2)**0.5)
+    denom = 1 + x * (2/(A-4.0))**0.5
+    term = np.sign(denom) * np.where(denom == 0, np.nan, ((1-2.0/A)/np.abs(denom))**(1/3))
+    return (1 - 2/(9.0*A) - term) / (2/(9.0*A))**0.5
+
+
+def _normality(a, kind, alternative="two-sided", axis=-1):
+    with np.errstate(all="ignore"):
+        if kind == "normal":
+            z = _skew_z(a)**2 + _kurtosis_z(a)**2
+            p = _chdtrc(np.asarray(2, dtype=z.dtype), z)
+        else:
+            z = _skew_z(a) if kind == "skew" else _kurtosis_z(a)
+            p = _get_pvalue(z, _sc.ndtr, lambda x: _sc.ndtr(-x), alternative)
+    return _sq(z), _sq(p)
+
+
+def skewtest(a, axis=0, nan_policy="propagate", alternative="two-sided", *, keepdims=False):
+    return _axis_nan_policy(_normality, SkewtestResult, [a], {"kind": "skew", "alternative": alternative},
+                            axis, nan_policy, keepdims, too_small=7)
+
+
+def kurtosistest(a, axis=0, nan_policy="propagate", alternative="two-sided", *, keepdims=False):
+    return _axis_nan_policy(_normality, KurtosistestResult, [a], {"kind": "kurtosis", "alternative": alternative},
+                            axis, nan_policy, keepdims, too_small=4)
+
+
+def normaltest(a, axis=0, nan_policy="propagate", *, keepdims=False):
+    return _axis_nan_policy(_normality, NormaltestResult, [a], {"kind": "normal"},
+                            axis, nan_policy, keepdims, too_small=7)
+
+
+def _swilk(x, axis=-1):
+    # Royston's weights and normal approximation, as SciPy 1.18.1's _morestats._swilk.
+    import warnings
+    n = x.shape[-1]
+    if n < 3:
+        raise ValueError("Data must be at least length 3.")
+    if n > 5000:
+        warnings.warn("scipy.stats.shapiro: For N > 5000, computed p-value may not be accurate. Current N is %d." % n)
+    y = _promote_float(np.sort(x, axis=-1) - x[..., n//2:n//2+1])[0]
+    if n == 3:
+        c = _math.sqrt(2) / 2
+        a = np.asarray([-c, 0, c])
+    else:
+        i = np.arange(1, n + 1, dtype=y.dtype)
+        m = _sc.ndtri((i - 3/8) / (n + 1/4))
+        u = n**(-0.5)
+        mtm = _blas_dot(m, m)
+        c = mtm**(-0.5) * m
+        an = c[-1] + 0.221157*u - 0.147981*u**2 - 2.071190*u**3 + 4.434685*u**4 - 2.706056*u**5
+        num, den = mtm - 2*m[-1]**2, 1 - 2*an**2
+        if n > 5:
+            an1 = c[-2] + 0.042981*u - 0.293762*u**2 - 1.752461*u**3 + 5.682633*u**4 - 3.582633*u**5
+            num, den = num - 2*m[-2]**2, den - 2*an1**2
+        a = (num / den)**(-0.5) * m
+        if n > 5:
+            a[1], a[-2] = -an1, an1
+        a[0], a[-1] = -an, an
+    centered = _demean(y, np.mean(y, axis=-1, keepdims=True), -1)
+    with np.errstate(all="ignore"):
+        w = _vecdot(a, y)**2 / _vecdot(centered, centered)
+        if n == 3:
+            w = np.clip(w, 0.75, 1.)
+            p = np.clip(1 - 6/np.pi * np.arccos(np.sqrt(w)), 0., 1.)
+        elif n <= 11:
+            gamma = -2.273 + 0.459*n
+            mu = 0.5440 - 0.39978*n + 0.025054*n**2 - 0.0006714*n**3
+            sigma = _math.exp(1.3822 - 0.77857*n + 0.062767*n**2 - 0.0020322*n**3)
+            p = _sc.ndtr((mu + np.log(gamma - np.log(1 - w))) / sigma)
+        else:
+            u = _math.log(n)
+            mu = -1.5861 - 0.31082*u - 0.083751*u**2 + 0.0038915*u**3
+            sigma = _math.exp(-0.4803 - 0.082676*u + 0.0030302*u**2)
+            p = _sc.ndtr((mu - np.log(1 - w)) / sigma)
+    return _sq(w), _sq(p)
+
+
+def shapiro(x, *, axis=None, nan_policy="propagate", keepdims=False):
+    return _axis_nan_policy(_swilk, ShapiroResult, [x], {}, axis, nan_policy, keepdims, too_small=2)
+
+
+AndersonResult = _tuple_bunch("AndersonResult", ["statistic", "critical_values", "significance_level"], ["fit_result"])
+FitParams = _namedtuple("FitParams", ["loc", "scale"])
+
+
+class FitResult:
+    """The normal fit returned by anderson."""
+    def __init__(self, x, loc, scale):
+        self._data = x
+        self.params = FitParams(loc, scale)
+        self.success = bool(np.isfinite(scale) and scale > 0)
+        self.message = ("`anderson` successfully fit the distribution to the data." if self.success else
+                        "Optimization converged to parameter values that are inconsistent with the data.")
+
+    def __repr__(self):
+        return "  params: %r\n success: %r\n message: %r" % (self.params, self.success, self.message)
+
+    def nllf(self, params=None, data=None):
+        from scipy.stats import norm
+        return -np.sum(norm.logpdf(self._data if data is None else data, *(self.params if params is None else params)))
+
+
+def anderson(x, dist="norm", *, method=None):
+    import warnings
+    if dist.lower() != "norm":
+        if dist.lower() not in ("expon", "logistic", "gumbel", "extreme1", "gumbel_l", "gumbel_r", "weibull_min"):
+            raise ValueError("Invalid distribution")
+        raise NotImplementedError("scipy.stats.anderson: only dist='norm' is supported in Sagebrush")
+    x = np.asarray(x)
+    if x.ndim != 1:
+        raise ValueError("scipy.stats.anderson requires a one-dimensional sample")
+    y = np.sort(x)
+    n = len(y)
+    loc, scale = np.mean(x), np.std(x, ddof=1)
+    with np.errstate(all="ignore"):
+        z = ((y - loc) / scale).astype(float)
+        a2 = -n - np.sum((2*np.arange(1, n+1) - 1.) / n * (_sc.log_ndtr(z) + _sc.log_ndtr(-z[::-1])))
+    sig = np.array([15, 10, 5, 2.5, 1])
+    critical = np.round(np.array([0.561, 0.631, 0.752, 0.873, 1.035]) / (1.0 + 0.75/n + 2.25/n/n), 3)
+    if method == "interpolate":
+        return SignificanceResult(_sq(a2), _sq(np.interp(a2, critical, sig / 100)))
+    if method is not None:
+        raise ValueError("`method` must be either 'interpolate' or an instance of `MonteCarloMethod`.")
+    warnings.warn("Specify method='interpolate' for a p-value. The critical values and fit result are deprecated.",
+                  FutureWarning, stacklevel=2)
+    return AndersonResult(_sq(a2), critical, sig, fit_result=FitResult(y, loc, scale))
+
+
+# ------------------------------------------------------------------ Kolmogorov-Smirnov distributions
+
+def _smirnov(n, x, density=False):
+    """One-sided tail. Sum Smirnov's positive terms in log space, factoring out the binomial mode."""
+    if x <= 0 or x >= 1:
+        return float(x <= 0)
+    if n*x <= 1:
+        return ((1 + n*x) * (1+x)**(n-2) if density else 1 - x * (1+x)**(n-1))
+    if 2*n*x*x > 745:
+        return 0.
+    if n*x >= n-1:
+        return n*(1-x)**(n-1) if density else (1-x)**n
+    if n > 1000000:  # SciPy special.smirnov's large-n approximation
+        p = _math.exp(-(6*n*x + 1)**2 / (18*n))
+        return p * (6*n*x + 1) * 2/3 if density else p
+
+    def correction(k):
+        # log(k!) - log(sqrt(2*pi*k) * (k/e)**k)
+        if k < 10:
+            return _math.lgamma(k+1) - (k+0.5)*_math.log(k) + k - 0.9189385332046727
+        v = 1. / (k*k)
+        return (1/12 - v*(1/360 - v*(1/1260 - v*(1/1680 - v*(1/1188 - v*691/360360))))) / k
+
+    t = n*x
+    cn = correction(n)
+    total = n*(1-x)**(n-1) if density else (1-x)**n
+    for j in range(1, n - int(t)):
+        k = n-j
+        if k <= t:
+            break
+        logp = (0.5*_math.log(n / (2*_math.pi*j*k)) + cn - correction(j) - correction(k)
+                + j*_math.log1p(t/j) + k*_math.log1p(-t/k))
+        p = t/(j+t) * _math.exp(logp)
+        if density:
+            p *= k*n/(k-t) - (j-1)*n/(j+t) - 1/x
+        total += p
+    return total
+
+
+def _durbin(n, t):
+    """Durbin's finite-sample CDF at t/n by scaled matrix powering (SciPy's DMTW)."""
+    k = _math.ceil(t)
+    m, h = 2*k-1, k-t
+    H = np.zeros((m, m))
+    w = np.empty(m)
+    v = np.empty(m)
+    fac = 1.
+    for j in range(m):
+        w[j] = fac
+        fac /= j+1
+        v[j] = (1 - h**(j+1)) * fac
+    v[-1] = (1 + max(2*h - 1., 0.)**m - 2*h**m) * fac
+    for j in range(1, m):
+        H[j-1:, j] = w[:m-j+1]
+    H[:, 0] = v
+    H[-1, :] = v[::-1]
+    power = np.eye(m)
+    scale = exponent = 0
+    nn = n
+    while nn:
+        if nn % 2:
+            power = power @ H
+            exponent += scale
+        H = H @ H
+        scale *= 2
+        if H[k-1, k-1] > 2.**128:
+            H *= 2.**-128
+            scale += 128
+        nn //= 2
+    p = float(power[k-1, k-1])
+    for i in range(1, n+1):
+        p = i*p/n
+        if p < 2.**-128:
+            p *= 2.**128
+            exponent -= 128
+    return _math.ldexp(p, exponent)
+
+
+def _pelz_good(n, z):
+    """SciPy _ksstats' Pelz-Good expansion through n**(-3/2), z = sqrt(n)*x."""
+    if z < 0.04:
+        return 0.
+    pi = _math.pi
+    z2, z4, z6 = z**2, z**4, z**6
+    q = _math.exp(-pi**2 / 8 / z2)
+    a = b = c = d = e = f = 0.
+    for k in range(_math.ceil(16*z/pi), 0, -1):
+        r = ((2*k-1)*pi/2)**2
+        mult = q**(8*k)
+        a = a*mult + 1
+        b = b*mult + (r - z2)
+        c = c*mult + (6*z6 + 2*z4 + (2*z4 - 5*z2)*r + (1 - 2*z2)*r**2)
+        d = d*mult + (-30*z6 - 90*z**8 + (135*z4 - 96*z6)*r
+                      + (-60*z2 + 212*z4)*r**2 + (5 - 30*z2)*r**3)
+        term = (k*pi)**2 * q**(4*k*k)
+        e += term
+        f += (3*z2 - (k*pi)**2)*term
+    return _math.sqrt(2*pi) * (q*a/z + q*b/(6*z4*_math.sqrt(n))
+                                + (q*c/(72*z**7) - e/(36*z**3))/n
+                                + (q*d/(6480*z**10) + f/(216*z6))/n**1.5)
+
+
+def _ks_prob(x, n, sf):
+    """Two-sided CDF or survival function. n=None denotes the limiting distribution."""
+    if _math.isnan(x):
+        return _NAN
+    if n is not None and n < 1:
+        return _NAN
+    if x <= 0:
+        return float(sf)
+    if n is None:
+        # The two Jacobi theta series converge rapidly on opposite sides of the crossover.
+        if x < 0.04:
+            return float(sf)
+        if x <= 0.82:
+            q = _math.exp(-_math.pi**2 / (8*x*x))
+            cdf = _math.sqrt(2*_math.pi) / x * (q + q**9 + q**25 + q**49)
+            return 1-cdf if sf else cdf
+        q = _math.exp(-2*x*x)
+        tail = 2*(q - q**4 + q**9 - q**16 + q**25 - q**36)
+        return tail if sf else 1-tail
+    if x >= 1:
+        return float(not sf)
+    t = n*x
+    z2 = t*x
+    if t <= 0.5:
+        return float(sf)
+    if t <= 1:
+        if n <= 140:
+            cdf = _math.prod(i/n * (2*t-1) for i in range(1, n+1))
+        else:
+            cdf = _math.exp(_math.lgamma(n+1) - n*_math.log(n) + n*_math.log(2*t-1))
+    elif t >= n-1:
+        tail = 2*(1-x)**n
+        return tail if sf else 1-tail
+    elif n > 140 and sf and z2 >= 370:
+        return 0.
+    elif x >= 0.5 or (n <= 140 and z2 > 4) or (n > 140 and sf and z2 >= 2.2):
+        tail = min(1., 2*_smirnov(n, x))
+        return tail if sf else 1-tail
+    elif n <= 140 or (n <= 100000 and n*x**1.5 <= 1.4):
+        # Durbin also covers the intermediate region where SciPy uses Pomeranz.
+        cdf = _durbin(n, t)
+    elif z2 >= 18:
+        cdf = 1.
+    else:
+        cdf = _pelz_good(n, _math.sqrt(n)*x)
+    cdf = max(0., min(cdf, 1.))
+    return 1-cdf if sf else cdf
+
+
+def _ks_density(x, n):
+    if n is None:
+        if x < 0.04 or x > 20:
+            return 0.
+        if x <= 0.82:
+            u = _math.pi**2/(8*x*x)
+            return _math.sqrt(2*_math.pi)/x**2 * sum((2*u*j-1)*_math.exp(-u*j) for j in (1, 9, 25, 49))
+        return 8*x*sum((-1)**(j+1)*j*j*_math.exp(-2*x*x*j*j) for j in range(1, 7))
+    if n*x <= 1:
+        return 2*n*n*_ks_prob(x, n, False)/(2*n*x-1)
+    if n*x >= n-1:
+        return 2*n*(1-x)**(n-1)
+    if x >= 0.5:
+        return 2*_smirnov(n, x, density=True)
+    # As in _ksstats, differentiate the piecewise polynomial away from the end intervals.
+    h = min(x/65536, x - 1/n, 0.5-x)
+    a, b, c, d = [_ks_prob(x+i*h, n, False) for i in (-2, -1, 1, 2)]
+    return (a - 8*b + 8*c - d)/(12*h)
+
+
+def _ks_quantile(p, n, sf):
+    if n is None:
+        if p > 0.5:
+            p, sf = 1-p, not sf
+        lo, hi = 0., 1.
+        while sf and _ks_prob(hi, None, True) > p:
+            hi *= 2
+    else:
+        # Finite n: _ksstats inverts the CDF even for isf. The two approximations
+        # have different crossover points, so inverting the SF gives different roots.
+        p, q = (1-p, p) if sf else (p, 1-p)
+        delta = _math.exp((_math.log(p) - _math.lgamma(n+1))/n)
+        if delta <= 1/n:
+            return (delta + 1/n)/2
+        end = -_math.expm1((_math.log(q) - _math.log(2))/n)
+        if end >= 1-1/n:
+            return end
+        lo, hi, sf = 1/n, 1-1/n, False
+    while True:
+        mid = (lo+hi)/2
+        if mid == lo or mid == hi:
+            return mid
+        if (_ks_prob(mid, n, sf) < p) != sf:
+            lo = mid
+        else:
+            hi = mid
+
+
+def _ks_dist(which, x, n=None):
+    f = {"cdf": _ks_prob, "sf": _ks_prob, "ppf": _ks_quantile, "isf": _ks_quantile}.get(which)
+    sizes = n.tolist() if n is not None else [None]*len(x)
+    out = []
+    for v, k in zip(x.tolist(), sizes):
+        k = None if k is None else int(k)
+        out.append(_ks_density(v, k) if which == "pdf" else f(v, k, which in ("sf", "isf")))
+    return np.array(out)
+
+
+# ------------------------------------------------------------------ Kolmogorov-Smirnov tests
+
+KstestResult = _tuple_bunch("KstestResult", ["statistic", "pvalue"], ["statistic_location", "statistic_sign"])
+
+
+def _ks_result(d, p, location, sign):
+    return KstestResult(d, p, statistic_location=location, statistic_sign=sign)
+
+
+def _ks_cdf(name):
+    from scipy import stats
+    if name == "norm":
+        return _sc.ndtr
+    if name in ("uniform", "expon"):
+        # These standard null hypotheses do not need a full distribution object.
+        def cdf(x, loc=0, scale=1):
+            with np.errstate(all="ignore"):
+                z = (x - loc) / scale
+                p = np.clip(z, 0., 1.) if name == "uniform" else -np.expm1(-np.maximum(z, 0.))
+                return np.where(np.asarray(scale) > 0, p, np.nan)
+        return cdf
+    if name.startswith("_") or name not in stats.__all__ or not hasattr(getattr(stats, name), "cdf"):
+        raise AttributeError("module 'scipy.stats.distributions' has no attribute '%s'" % name)
+    return getattr(stats, name).cdf
+
+
+def _ks_slices(*samples, axis=-1, **kw):
+    # Preserve the separate dtypes of the two floating results, sample locations and int8 signs.
+    fn = _ks_one if len(samples) == 1 else _ks_two
+    if samples[0].ndim == 1:
+        return fn(*samples, **kw)
+    shape = samples[0].shape[:-1]
+    rows = [s.reshape(-1, s.shape[-1]) for s in samples]
+    results = [fn(*pair, **kw) for pair in zip(*rows)]
+    return [np.asarray(column).reshape(shape) for column in zip(*results)]
+
+
+def _ks_one(x, cdf, args, alternative, method):
+    if method not in ("auto", "exact", "approx", "asymp"):
+        raise ValueError("Invalid value for method: %r. Must be one of 'auto', 'exact', 'approx', 'asymp'." % method)
+    alt = alternative.lower()[0]
+    if alt not in ("t", "g", "l"):
+        raise ValueError("Unexpected value alternative=%r" % alternative)
+    x = _promote_float(np.sort(x))[0]
+    n = len(x)
+    values = cdf(x, *args)
+    plus = np.arange(1., n+1, dtype=x.dtype)/n - values
+    minus = values - np.arange(0., n, dtype=x.dtype)/n
+    i, j = int(np.argmax(plus)), int(np.argmax(minus))
+    if alt == "g" or (alt == "t" and plus[i] > minus[j]):
+        d, loc, sign = plus[i], x[i], 1
+    else:
+        d, loc, sign = minus[j], x[j], -1
+    v = float(d)
+    if _math.isnan(v):
+        p = _NAN
+    elif alt != "t" or method == "approx":
+        p = min(1., (2 if alt == "t" else 1) * _smirnov(n, v))
+    elif method == "asymp":
+        p = _ks_prob(v * _math.sqrt(n), None, True)
+    else:
+        p = _ks_prob(v, n, True)
+    return d, x.dtype.type(p), loc, np.int8(sign)
+
+
+def ks_1samp(x, cdf, args=(), alternative="two-sided", method="auto", *, axis=0, nan_policy="propagate", keepdims=False):
+    kw = {"cdf": cdf, "args": args, "alternative": alternative, "method": method}
+    return _axis_nan_policy(_ks_slices, _ks_result, [x], kw, axis, nan_policy, keepdims, n_out=4)
+
+
+def _ks_paths(m, n, g, h, both):
+    """Probability of a lattice path reaching a boundary. Store only the preceding row."""
+    if h == 0:
+        return 1.
+    if m == n:
+        # SciPy's factored alternating sum of binomial ratios for a square.
+        p = 0.
+        for k in range(n//h if both else 0, -1, -1):
+            ratio = 1.
+            for j in range(h):
+                ratio = (n-k*h-j)*ratio / (n+k*h+j+1)
+            p = ratio*(1-p)
+        return 2*p if both else p
+    # For the one-sided test, reversing a path interchanges the two boundaries.
+    # The recurrence weights the last step by the proportion of steps in that direction.
+    a, b = m//g, n//g
+    row = [0.]*(n+1)
+    for i in range(m+1):
+        start = max(0, (b*i-h)//a + 1)
+        stop = min(n+1, (b*i+h+a-1)//a) if both else n+1
+        left = 1. if start else 0.
+        if stop <= start:
+            return 1.
+        for j in range(max(start, 1), stop):
+            left = (row[j]*i + left*j)/(i+j)
+            row[j] = left
+        if stop <= n:
+            row[stop] = 1.
+    return row[n]
+
+
+def _ks_two_prob(d, m, n, alt, method):
+    m, n = max(m, n), min(m, n)
+    both = alt == "t"
+    # SciPy's auto crossover and exact calculation's int32 lattice check.
+    if method == "auto":
+        method = "exact" if m <= 10000 else "asymp"
+    if method == "exact":
+        g = _math.gcd(m, n)
+        lcm = m//g*n
+        if (m//g)*(n//g) < 2147483647:
+            h = round(d*lcm)
+            # For unequal lengths SciPy's one-sided exact path count falls back to
+            # Hodges when the total number of paths overflows a double.
+            overflow = (not both and m != n and h and
+                        _math.lgamma(m+n+1) - _math.lgamma(m+1) - _math.lgamma(n+1) > 709.782712893384)
+            p = _NAN if overflow else _ks_paths(m, n, g, h, both)
+            if 0 <= p <= 1:
+                return p
+            d = h/lcm
+        import warnings
+        warnings.warn("ks_2samp: Exact calculation unsuccessful. Switching to method=asymp.", RuntimeWarning)
+    en = m*n/(m+n)
+    if both:
+        return _ks_prob(d, round(en), True)
+    z = _math.sqrt(en)*d
+    return _math.exp(-2*z**2 - 2*z*(m+2*n)/_math.sqrt(m*n*(m+n))/3.)
+
+
+def _ks_two(x, y, alternative, method):
+    if method not in ("auto", "exact", "asymp"):
+        raise ValueError("Invalid value for mode: %s" % method)
+    alt = alternative.lower()[0]
+    if alt not in ("t", "g", "l"):
+        raise ValueError("Invalid value for alternative: %s" % alternative)
+    m, n = len(x), len(y)
+    dtype = np.result_type(x, y, 1.)
+    pooled = np.sort(np.concatenate([x, y]))
+    # Use the same linspace values as SciPy, including the rounding at tied maxima.
+    f = np.linspace(0., 1., m+1, dtype=dtype)[np.searchsorted(np.sort(x), pooled, side="right")]
+    g = np.linspace(0., 1., n+1, dtype=dtype)[np.searchsorted(np.sort(y), pooled, side="right")]
+    diff = f - g
+    i, j = int(np.argmin(diff)), int(np.argmax(diff))
+    if alt == "l" or (alt == "t" and -diff[i] > diff[j]):
+        d, loc, sign = max(-diff[i], 0.), pooled[i], -1
+    else:
+        d, loc, sign = diff[j], pooled[j], 1
+    p = _ks_two_prob(float(d), m, n, alt, method)
+    return dtype.type(d), dtype.type(p), loc, np.int8(sign)
+
+
+def ks_2samp(data1, data2, alternative="two-sided", method="auto", *, axis=0, nan_policy="propagate", keepdims=False):
+    return _axis_nan_policy(_ks_slices, _ks_result, [data1, data2], {"alternative": alternative, "method": method},
+                            axis, nan_policy, keepdims, n_out=4)
+
+
+def kstest(rvs, cdf, args=(), N=20, alternative="two-sided", method="auto", *, axis=0, nan_policy="propagate",
+           keepdims=False):
+    if alternative == "two_sided":
+        alternative = "two-sided"
+    if alternative not in ("two-sided", "greater", "less"):
+        raise ValueError("Unexpected alternative: %s" % alternative)
+    # SciPy 1.18.1's axis wrapper treats rvs as sample data.
+    if isinstance(rvs, str):
+        raise ValueError("could not convert string to float: %r" % np.str_(rvs))
+    if isinstance(cdf, str):
+        cdf = _ks_cdf(cdf)
+    kw = {"axis": axis, "nan_policy": nan_policy, "keepdims": keepdims}
+    if callable(cdf):
+        return ks_1samp(rvs, cdf, args, alternative, method, **kw)
+    return ks_2samp(rvs, cdf, alternative, method, **kw)
+
+
+# ------------------------------------------------------------------ multiscale graph correlation
+
+MGCResult = _tuple_bunch("MGCResult", ["statistic", "pvalue", "mgc_dict"])
+
+
+def _euclidean_dist(x):
+    # cdist(x, x) accumulates the squared differences in coordinate order.
+    d = np.zeros((len(x), len(x)))
+    for col in x.T:
+        diff = col[:, None] - col
+        d += diff*diff
+    return np.sqrt(d)
+
+
+def _mgc_center(dist):
+    n = len(dist)
+    centered = dist - (np.mean(dist, axis=0)*n)/(n-1)
+    i = np.arange(n)
+    centered[i, i] = 0.
+    return centered
+
+
+def _mgc_cov(a, b, rx, ry):
+    """Local covariance of a and b.T. Keep _stats.pyx's traversal and prefix sum order for permutation ties."""
+    n = len(a)
+    m, k = int(np.max(rx))+1, int(np.max(ry))+1
+    cov = [[0.]*k for i in range(m)]
+    ex, ey = [0.]*m, [0.]*k
+    for u, v, i, j in zip(a.ravel().tolist(), b.T.ravel().tolist(), rx.ravel().tolist(), ry.T.ravel().tolist()):
+        cov[i][j] += u*v
+        ex[i] += u
+        ey[j] += v
+    for j in range(1, k):
+        cov[0][j] += cov[0][j-1]
+    for i in range(1, m):
+        row, prev = cov[i], cov[i-1]
+        row[0] += prev[0]
+        for j in range(1, k):
+            row[j] += row[j-1] + prev[j] - prev[j-1]
+    return np.asarray(cov) - np.cumsum(ex)[:, None]*np.cumsum(ey)/n**2
+
+
+def _mgc_scale(corr, threshold):
+    """Largest four-connected region above the global correlation and beta threshold."""
+    m, n = corr.shape
+    stat = corr[-1, -1]
+    if min(m, n) == 1:
+        return stat, m*n
+    mask = (corr > max(threshold, stat)).ravel().tolist()
+    best = []
+    for i in range(m*n):
+        if not mask[i]:
+            continue
+        mask[i] = False
+        component = [i]
+        for j in component:
+            for k in (j-n, j+n, j-1 if j % n else -1, j+1 if (j+1) % n else -1):
+                if 0 <= k < m*n and mask[k]:
+                    mask[k] = False
+                    component.append(k)
+        if len(component) > len(best):
+            best = component
+    if len(best) < _math.ceil(0.02*max(m, n))*min(m, n):
+        return stat, [m, n]
+    # Last maximum in row-major order. Scales are 1-based.
+    flat = corr.ravel()
+    stat, index = max((flat[i], i) for i in best)
+    return stat, [np.int64(index//n + 1), np.int64(index % n + 1)]
+
+
+def multiscale_graphcorr(x, y, compute_distance=_euclidean_dist, reps=1000, workers=1, is_twosamp=False,
+                         random_state=None):
+    """Multiscale graph correlation and its permutation test (SciPy 1.18.1, _mgc.py)."""
+    import warnings
+    from scipy.stats import _random_state
+    if not isinstance(x, np.ndarray) or not isinstance(y, np.ndarray):
+        raise ValueError("x and y must be ndarrays")
+    for name, a in (("x", x), ("y", y)):
+        if a.ndim not in (1, 2):
+            raise ValueError("Expected a 2-D array `%s`, found shape %s" % (name, a.shape))
+        _anp_contains_nan(a, "raise")
+        if np.any(np.isinf(a)):
+            raise ValueError("Inputs contain infinities")
+    if x.ndim == 1:
+        x = x[:, None]
+    if y.ndim == 1:
+        y = y[:, None]
+    nx, ny = len(x), len(y)
+    if nx != ny:
+        if x.shape[1] != y.shape[1]:
+            raise ValueError("Shape mismatch, x and y must have shape [n, p] and [n, q] or have shape [n, p] and [m, p].")
+        is_twosamp = True
+    if min(nx, ny) < 5:
+        raise ValueError("MGC requires at least 5 samples to give reasonable results.")
+    if compute_distance is not None and not callable(compute_distance):
+        raise ValueError("Compute_distance must be a function.")
+    if not isinstance(reps, int) or reps < 0:
+        raise ValueError("Number of reps must be an integer greater than 0.")
+    if reps < 1000:
+        warnings.warn("The number of replications is low (under 1000), and p-value calculations may be unreliable. "
+                      "Use the p-value result, with caution!", RuntimeWarning, stacklevel=2)
+    if not callable(workers) and workers != -1 and workers < 1:
+        raise ValueError("Number of workers specified must be -1, an int >= 1, or a map-like callable")
+    x, y = x.astype(float), y.astype(float)
+    if is_twosamp:
+        if compute_distance is None:
+            raise ValueError("Cannot run if inputs are distance matrices")
+        x = np.concatenate([x, y])
+        y = np.concatenate([np.zeros(nx), np.ones(ny)])[:, None]
+    n = len(x)
+    if compute_distance is not None:
+        x, y = compute_distance(x), compute_distance(y)
+    if x.shape != (n, n) or y.shape != (n, n):
+        raise ValueError("scipy.stats.multiscale_graphcorr requires square distance matrices")
+    rx, ry = [rankdata(d, method="dense", axis=0).astype(int)-1 for d in (x, y)]
+    a = _mgc_center(x)
+    vx = np.diagonal(_mgc_cov(a, a, rx, rx))
+    t = (n-1)*(n-4)/4 - 0.5
+    threshold = float(_sc.betaincinv(t, t, 1 - 0.02/(n-1))) * 2 - 1
+
+    def statistic(dist, ranks):
+        b = _mgc_center(dist)
+        vy = np.diagonal(_mgc_cov(b, b, ranks, ranks))
+        with np.errstate(all="ignore"):
+            corr = _mgc_cov(a, b, rx, ranks) / np.sqrt(vx[:, None]*vy)
+        corr = np.where((vx[:, None] <= 0) | (vy <= 0), 0., np.minimum(corr, 1.))
+        value, scale = _mgc_scale(corr, threshold)
+        return value, scale, corr
+
+    stat, scale, corr = statistic(y, ry)
+    rng = _random_state(random_state)
+    draw = rng.integers if isinstance(rng, np.random.Generator) else rng.randint
+    # One independent MT19937 stream per replicate, including for a Generator seed.
+    seeds = draw(1 << 32, size=(reps, 4), dtype=np.uint32)
+
+    def permute(i):
+        order = np.random.RandomState(seeds[i]).permutation(n)
+        # NumPy's y[order][:, order] is column-contiguous. Its means are pairwise sums.
+        dist = np.ascontiguousarray(y[order][:, order].T).T
+        return statistic(dist, ry[order][:, order])[0]
+
+    mapper = workers if callable(workers) else map
+    null = np.asarray(list(mapper(permute, range(reps))), dtype=float)
+    p = (1 + np.sum(null >= stat))/(1 + reps)
+    res = MGCResult(stat, _sq(p), {"mgc_map": corr, "opt_scale": scale, "null_dist": null})
+    res.stat = stat
+    return res

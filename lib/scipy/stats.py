@@ -4,7 +4,8 @@ QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
 the support's ends and nan for an invalid parameter.  The statistics
 functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
 ttest_ind, levene, bartlett, fligner, fisher_exact, jarque_bera, describe,
-zscore, iqr, sem, kendalltau) are lib/_scipy_stats_py.py's,
+zscore, iqr, sem, kendalltau, tests of normality, Kolmogorov-Smirnov
+tests and multiscale graph correlation) are lib/_scipy_stats_py.py's,
 a chunk of its own, imported at the first call of one of them.  (Under CPython, use SciPy
 itself.)
 
@@ -29,7 +30,8 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
-           "DegenerateDataWarning"]
+           "DegenerateDataWarning", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
+           "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -1452,6 +1454,52 @@ class binom_gen(rv_discrete):
 binom = binom_gen()
 
 
+# ------------------------------------------------------------------ two-sided Kolmogorov-Smirnov
+
+class _KSTwo(rv_continuous):
+    name = "kstwo"
+    shapes = ("n",)
+
+    def _argcheck(self, n):
+        return np.isfinite(n) & (n >= 1) & (n == np.floor(n))
+
+    def _support(self, n):
+        return 0.5/n, 1.
+
+    def _cdf(self, z, *args):
+        return _py("_ks_dist")("cdf", z, *args)
+
+    def _sf(self, z, *args):
+        return _py("_ks_dist")("sf", z, *args)
+
+    def _pdf(self, z, *args):
+        return _py("_ks_dist")("pdf", z, *args)
+
+    def _ppf(self, q, *args):
+        return _py("_ks_dist")("ppf", q, *args)
+
+    def _isf(self, q, *args):
+        return _py("_ks_dist")("isf", q, *args)
+
+    def _stats(self, *args):
+        raise NotImplementedError("scipy.stats.%s.stats is not supported in Sagebrush" % self.name)
+
+
+class _KSTwoBigN(_KSTwo):
+    name = "kstwobign"
+    shapes = ()
+
+    def _argcheck(self):
+        return True
+
+    def _support(self):
+        return 0., _INF
+
+
+kstwo = _KSTwo()
+kstwobign = _KSTwoBigN()
+
+
 # ------------------------------------------------------------------ not in Sagebrush yet
 
 class _NotYet:
@@ -1502,6 +1550,15 @@ iqr = _py("iqr")
 sem = _py("sem")
 kendalltau = _py("kendalltau")
 bootstrap = _py("bootstrap")
+skewtest = _py("skewtest")
+kurtosistest = _py("kurtosistest")
+normaltest = _py("normaltest")
+shapiro = _py("shapiro")
+anderson = _py("anderson")
+ks_1samp = _py("ks_1samp")
+ks_2samp = _py("ks_2samp")
+kstest = _py("kstest")
+multiscale_graphcorr = _py("multiscale_graphcorr")
 
 
 def __getattr__(name):
