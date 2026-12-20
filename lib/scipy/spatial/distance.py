@@ -52,10 +52,13 @@ def euclidean(u, v, w=None):
 
 def sqeuclidean(u, v, w=None):
     """Squared Euclidean distance, optionally weighted."""
-    d = np.asarray(u, dtype=float) - np.asarray(v, dtype=float)
+    u, v = np.asarray(u), np.asarray(v)
+    if u.dtype != np.float32 or v.dtype != np.float32:
+        u, v = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
+    d = u - v
     other = _weighted(d, w)
     if d.ndim == 1:
-        return np.float64(_inner(d, other))
+        return other.dtype.type(_inner(d, other))
     return np.sum(d * other, axis=-1)
 
 
@@ -106,13 +109,14 @@ def correlation(u, v, w=None, centered=True):
         w = _weights(w)
         w = w / w.sum()
     if centered:
-        u = u - (u.mean() if w is None else _inner(u, w))
-        v = v - (v.mean() if w is None else _inner(v, w))
+        u = u - (u.mean() if w is None else np.float64(_inner(u, w)))
+        v = v - (v.mean() if w is None else np.float64(_inner(v, w)))
     uw, vw = (u, v) if w is None else (u * w, v * w)
+    dtype = np.float32 if uw.dtype == vw.dtype == np.float32 else np.float64
     den = math.sqrt(_inner(u, uw) * _inner(v, vw))
     if not den:
-        return np.float64(np.nan)
-    return np.float64(min(2., max(0., 1.0 - _inner(u, vw) / den)))
+        return dtype(np.nan)
+    return dtype(min(2., max(0., 1.0 - _inner(u, vw) / den)))
 
 
 def cosine(u, v, w=None):
@@ -156,7 +160,7 @@ def jaccard(u, v, w=None):
 
 def _counts(u, v, w):
     # Numeric inputs to the scalar functions use products, even for
-    # non-binary entries. The named pairwise metrics use truth values.
+    # non-binary entries. Pairwise callables can arrive already cast to bool.
     u, v = _vector(u, float), _vector(v, float)
     a, b = 1 - u, 1 - v
     if w is not None:
@@ -186,7 +190,8 @@ def russellrao(u, v, w=None):
 
 def sokalsneath(u, v, w=None):
     """Sokal-Sneath dissimilarity."""
-    _, ft, tf, tt = _counts(u, v, w)
+    _, ft, tf, _ = _counts(u, v, w)
+    tt = _weighted(_vector(u) * _vector(v), w).sum()
     den = tt + 2 * (tf + ft)
     if not den:
         raise ValueError("Sokal-Sneath dissimilarity is not defined for vectors that are entirely false.")
@@ -268,11 +273,36 @@ def _fused(a, b, total):
     return math.fsum((total, ab, error))
 
 
+def _inner32(x, y):
+    # The pinned wheel reduces 64 floats at a time, then a possible
+    # 32-float block. The scalar tail adds rounded products in double.
+    n = len(x)
+    wide, end = n // 64 * 64, n // 32 * 32
+    total = 0.
+    if end:
+        lanes = np.zeros(64, dtype=np.float32)
+        for i in range(0, wide, 64):
+            # Widen the product so the multiply-add rounds once to float32.
+            lanes = (lanes + x[i:i+64].astype(float) * y[i:i+64]).astype(np.float32)
+        lanes = lanes.reshape(4, 16)
+        v = (lanes[:, :8] + lanes[:, 8:]).ravel()
+        if wide != end:
+            v = (v + x[wide:end].astype(float) * y[wide:end]).astype(np.float32)
+        v = v[:8] + v[8:16] + v[16:24] + v[24:]
+        v = v[:4] + v[4:]
+        total = float((v[0] + v[1]) + (v[2] + v[3]))
+    for product in (x[end:] * y[end:]).tolist():
+        total += product
+    return np.float32(total)
+
+
 def _inner(x, y):
     # NumPy's vector dot, including the horizontal reduction order observed
     # on the pinned x86-64 wheel. The scalar tail uses fused multiply-add.
     if len(x) != len(y) or (x.dtype.kind != "f" and y.dtype.kind != "f"):
         return np.dot(x, y)
+    if x.dtype == y.dtype == np.float32:
+        return _inner32(x, y)
     a, b = x.tolist(), y.tolist()
     n = len(a)
     wide, end = n // 32 * 32, n // 16 * 16
@@ -322,7 +352,9 @@ def _js(x, y):
             total += a * math.log(a / m)
         if b:
             total += b * math.log(b / m)
-    return math.sqrt(total / 2)
+    # Reciprocal normalization can round proportional rows to a slightly
+    # negative divergence. The pairwise kernel's square root then yields NaN.
+    return math.sqrt(total / 2) if total >= 0 else math.nan
 
 
 def _binary(name, x, y, weights, weighted):
@@ -351,7 +383,8 @@ def _binary(name, x, y, weights, weighted):
     if name == "jaccard":
         return diff / union if union else 0.
     if name == "dice":
-        return diff / (2 * tt + diff) if 2 * tt + diff else math.nan
+        den = 2 * tt + diff
+        return diff / den if den else (math.copysign(math.inf, diff) if diff else math.nan)
     if name == "rogerstanimoto":
         return 2 * diff / (n + diff)
     if name == "russellrao":
@@ -490,6 +523,7 @@ def _pairwise(a, b, metric, out, kw):
         metric = _METRICS[name]
     elif callable(metric):
         name = getattr(metric, "__name__", "")
+        name = _ALIASES.get(name, name)
     else:
         raise TypeError("2nd argument metric must be a string identifier or a function.")
 
@@ -509,6 +543,17 @@ def _pairwise(a, b, metric, out, kw):
         raise ValueError("Output array must be double type.")
 
     if name in _METRICS:
+        if not named:
+            # Registered callables share the first matrix's selected type.
+            # Unknown callables receive the original arrays, and named
+            # kernels implement their own numeric and logical reductions.
+            logical = name in ("dice", "rogerstanimoto", "russellrao", "sokalsneath", "yule")
+            if name in ("hamming", "jaccard"):
+                logical = a.dtype == np.bool_
+            dtype = bool if logical else float
+            a = np.ascontiguousarray(a, dtype=dtype)
+            if b is not None:
+                b = np.ascontiguousarray(b, dtype=dtype)
         if kw.get("w", _DEFAULT) is None:
             kw.pop("w")
         _options(name, a, b, kw, named)

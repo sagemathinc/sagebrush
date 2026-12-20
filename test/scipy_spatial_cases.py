@@ -407,3 +407,70 @@ for periodic in (None, 1.):
     for p in (1, 2, 3, np.inf):
         row(lambda: small.query_pairs(.32, p=p, eps=.15, output_type="ndarray"))
 row(lambda: KDTree(cloud, leafsize=1).query_pairs(2., output_type="ndarray"))
+
+# Registered callable metrics select a common row dtype before subtracting.
+unsigned = np.array([[0], [1]], dtype=np.uint8)
+row(lambda: pdist(unsigned, distance.euclidean).tolist())
+row(lambda: cdist(unsigned[:1], unsigned[1:], distance.cityblock).tolist())
+row(lambda: pdist(np.array([[0, 0], [1, 1]], np.float32), distance.euclidean).tolist())
+row(lambda: cdist([[False]], [[True]], distance.euclidean).tolist())
+row(lambda: pdist(bits, distance.sqeuclidean).tolist())
+row(lambda: pdist(bits, distance.cityblock).tolist())
+row(lambda: cdist([[True]], [[2]], distance.hamming).tolist())
+row(lambda: cdist([[2]], [[True]], distance.hamming).tolist())
+row(lambda: cdist(unsigned, bits[:, :1], lambda x, y: 10*int(x.dtype == np.uint8) + int(y.dtype == np.bool_)).tolist())
+
+# Nonbinary entries distinguish scalar products, callable conversions and
+# the named kernels, including weighted Dice and exact Hamming comparisons.
+row(lambda: pdist([[0, 1], [2, 3]], distance.dice).tolist())
+numeric = np.array([[2, 1, 0, 0], [3, 0, 4, 0]], dtype=np.uint8)
+weights = np.array([1, 2, 3, 4])
+for name in ("dice", "jaccard", "hamming", "rogerstanimoto", "russellrao", "sokalsneath", "yule"):
+    fn = getattr(distance, name)
+    row(lambda: (name, fn(*numeric), fn(*numeric, w=weights)))
+    row(lambda: (pdist(numeric, fn).tolist(), pdist(numeric, name).tolist()))
+    row(lambda: (cdist(numeric[:1], numeric[1:], fn, w=weights).tolist(),
+                 cdist(numeric[:1], numeric[1:], name, w=weights).tolist()))
+row(lambda: distance.sokalsneath(*np.array([[19, 0, 3], [20, 7, 0]], np.uint8)))
+row(lambda: pdist([[1], [-1]], "dice").tolist())
+
+# Box multiples, negative coordinates and exact periodic ties.
+for cls in (KDTree, cKDTree):
+    t = cls([[.025], [.075]], boxsize=.1)
+    row(lambda: (t.query([1.]), t.query_ball_point([1.], .025)))
+    outside = [[1.], [-1.], [.3], [-.3], [1.025]]
+    row(lambda: tuple(a.tolist() for a in t.query(outside, k=2)))
+    row(lambda: t.query_ball_point(outside, .025).tolist())
+    t = cls([[.125, 1], [.875, 1], [.375, 1], [.625, 1]], boxsize=[1, 0], leafsize=1)
+    row(lambda: t.query([[-2., 1], [3.5, 1]], k=4)[1].tolist())
+    row(lambda: t.query_ball_point([[-2., 1], [3.5, 1]], .125, return_sorted=False).tolist())
+
+# Single-vector reductions keep their scalar dtype, including overflow.
+row(lambda: distance.sqeuclidean(np.array([1e20], np.float32), np.array([0], np.float32)))
+u, v = np.array([[1, 2, 3], [3, 4, 1]], np.float32)
+for name in ("sqeuclidean", "euclidean", "minkowski", "cityblock", "chebyshev",
+             "correlation", "cosine", "canberra", "braycurtis", "jensenshannon"):
+    row(lambda: (name, getattr(distance, name)(u, v)))
+row(lambda: distance.mahalanobis(u, v, np.eye(3, dtype=np.float32)))
+row(lambda: distance.seuclidean(u, v, u))
+row(lambda: distance.sqeuclidean(u, v, w=u))
+row(lambda: distance.sqeuclidean(u, v.astype(np.uint8)))
+row(lambda: distance.correlation(u, v, w=u))
+
+# Normalization can round proportional integer rows to either side of zero.
+row(lambda: pdist([[1, 4], [7, 28]], "jensenshannon").tolist())
+row(lambda: cdist([[1, 4]], [[7, 28], [2, 8], [2, 1]], "js").tolist())
+
+# Radius arrays are assigned into the batch shape of the query points.
+for cls in (KDTree, cKDTree):
+    t = cls([[0]])
+    row(lambda: t.query_ball_point([[0], [2]], np.array([[1, 2]])).tolist())
+    row(lambda: t.query_ball_point([2], np.array([[2]])))
+    batch = [[[0], [2]], [[2], [3]]]
+    row(lambda: t.query_ball_point(batch, np.array([[[1], [2]]]), return_length=True).tolist())
+    row(lambda: t.query_ball_point(batch, [1, 3]).tolist())
+
+# Float32 dot products with a scalar tail and both vector block sizes.
+u, v = np.random.default_rng(17).random((2, 103)).astype(np.float32)
+for n in (7, 39, 103):
+    row(lambda: (distance.sqeuclidean(u[:n], v[:n]), distance.cosine(u[:n], v[:n])))

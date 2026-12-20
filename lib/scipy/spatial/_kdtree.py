@@ -361,8 +361,15 @@ class cKDTree:
         if self._box:
             for point in points:
                 for k, length in enumerate(self._box):
-                    if length > 0:
-                        point[k] %= length
+                    if length > 0 and not 0 <= point[k] < length:
+                        # Subtract whole boxes before correcting roundoff.
+                        # A remainder can land on the other side of a tie.
+                        value = point[k] - math.floor(point[k] / length) * length
+                        if value < 0:
+                            value += length
+                        if value >= length:
+                            value -= length
+                        point[k] = value
         return x.shape[:-1], points
 
     def query(self, x, k=1, eps=0., p=2., distance_upper_bound=np.inf, workers=1):
@@ -399,7 +406,10 @@ class cKDTree:
     def query_ball_point(self, x, r, p=2., eps=0., workers=1, return_sorted=None, return_length=False):
         """Indices or counts of neighbours inside each query ball."""
         shape, points = self._queries(x, workers)
-        radii = np.broadcast_to(np.asarray(r, dtype=float), shape or (1,)).ravel().tolist()
+        # Assignment also accepts excess leading singleton axes on arrays.
+        radii = np.empty(shape)
+        radii[...] = r
+        radii = radii.ravel().tolist()
         result = np.empty(len(points), dtype=np.intp if return_length else object)
         factor = 1 / _power(1 + eps, p)
         for i, point in enumerate(points):
