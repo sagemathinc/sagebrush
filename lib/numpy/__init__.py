@@ -959,6 +959,8 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if copy:
+        return _np.array(a, dtype, True, 0)
     return _np.asarray(a, dtype, copy)
 
 
@@ -5429,13 +5431,15 @@ def _search_objects(a, values, left):
     # NumPy's object comparison ties unordered pairs. Its generic search reuses the
     # previous bound, observable for a batch containing NaNs (numpy#15499).
     def before(x, y):
-        return x < y or (not left and not (x > y))
+        return x < y or (not (x > y) and not left)
 
     result = []
     lo = 0
+    # Even with no haystack, the first key is compared with itself.
+    prev = values[0] if values else None
     for x in values:
         hi = len(a)
-        if result and not before(prev, x):
+        if not before(prev, x) and result:
             hi = _builtins.min(lo + 1, hi)
             lo = 0
         prev = x
@@ -5449,18 +5453,27 @@ def _search_objects(a, values, left):
     return result
 
 
+def _check_search_depth(a):
+    if a.ndim != 1:
+        raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
+
+
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
     a = asarray(a)
-    # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
-    if a.ndim != 1:
-        raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
+    _check_search_depth(a)
     vv = asarray(v)
     left = side == "left"
     if sorter is None:
         r = _np.searchsorted_real(a, vv, left)
         if r is not None:
             return r
+    # Numeric values paired with Unicode are searched as strings, including
+    # NaN. Cast before tolist() to keep each dtype's own formatting.
+    if a.dtype.kind == "U" and vv.dtype.kind not in "UO":
+        vv = vv.astype(str)
+    elif vv.dtype.kind == "U" and a.dtype.kind not in "UO":
+        a = a.astype(str)
     kinds = a.dtype.kind + vv.dtype.kind
     a = a.tolist()
     if sorter is not None:
@@ -5560,10 +5573,22 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
 
 
 def isin(element, test_elements, assume_unique=False, invert=False):
-    e = asarray(element)
-    # Set membership can match a NaN by identity. NumPy requires element equality.
-    t = {v for v in asarray(test_elements).ravel().tolist() if v == v}
-    r = array([v in t for v in e.ravel().tolist()], dtype=bool_).reshape(e.shape)
+    e, t = asarray(element), asarray(test_elements)
+    values, tests = e.ravel().tolist(), t.ravel().tolist()
+    if "O" in (e.dtype.kind, t.dtype.kind):
+        # Objects need pairwise equality. They may be unhashable, or equal
+        # to a different value even when unequal to themselves.
+        matches = [_builtins.bool(invert)] * len(values)
+        for x in tests:
+            for i, v in enumerate(values):
+                if invert:
+                    matches[i] &= _builtins.bool(v != x)
+                else:
+                    matches[i] |= _builtins.bool(v == x)
+        return array(matches, dtype=bool_).reshape(e.shape)
+    # Set membership can match a NaN by identity.
+    keys = {v for v in tests if v == v}
+    r = array([v in keys for v in values], dtype=bool_).reshape(e.shape)
     return ~r if invert else r
 
 
@@ -6205,7 +6230,8 @@ def digitize(x, bins, right=False):
     x, bins = asarray(x), asarray(bins)
     if x.dtype.kind == "c":
         raise TypeError("x may not be complex")
-    if not can_cast(bins.dtype, float64):
+    _check_search_depth(bins)
+    if bins.dtype.kind == "U" or not can_cast(bins.dtype, float64):
         raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % bins.dtype)
     # NumPy checks monotonicity with ordinary comparisons, then searches in sort
     # order. Skip initial ties. A NaN at the first change selects decreasing.

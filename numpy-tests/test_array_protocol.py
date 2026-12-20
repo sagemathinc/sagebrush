@@ -3,7 +3,10 @@
 # ufunc operand and on either side of an ndarray operator.  Every printed
 # line is one t() case (a repr's newlines escaped), and each case builds its
 # own objects.
+import sys
 import numpy as np
+
+sys.tracebacklimit = 0
 
 
 def t(label, f):
@@ -245,6 +248,27 @@ tw("stored data, asarray", lambda: isolation(Store, np.asarray))
 tw("stored data, legacy, array copies", lambda: isolation(StoreLegacy, np.array))
 tw("stored data, legacy, asarray shares", lambda: isolation(StoreLegacy, np.asarray))
 tw("own TypeError, no retry", lambda: np.array(OwnCopyError()))
+
+
+def copied(f, dtype, flag):
+    a = np.array([1, 2], dtype=dtype)
+    b = f(a[::-1], copy=flag)
+    b[0] = 9
+    return a.tolist(), b.tolist()
+
+
+for flag in (True, np.bool_(True), 1):
+    for dtype in (int, str, object):
+        for f in (np.array, np.asarray):
+            t("copy " + f.__name__, lambda: copied(f, dtype, flag))
+
+cycle = []
+cycle.append(cycle)
+t("recursive string array", lambda: np.asarray(cycle, dtype=str))
+t("recursive after protocol", lambda: np.asarray([A(), cycle]))
+t("recursive search", lambda: np.searchsorted(cycle, 1))
+cycle.append(cycle)
+t("recursive pair after protocol", lambda: np.asarray([A(), cycle]))
 
 
 # copy=False with a method without copy=: refused before the method runs again

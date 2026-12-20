@@ -59,16 +59,51 @@ for a in (np.array([1., 3., 5.], dtype=object), np.array([1., 3., 5., nan, nan],
         show(lambda: [int(a.searchsorted(x, side)) for x in v])
         show(lambda: np.searchsorted(a[::-1], v, side, sorter=np.arange(len(a) - 1, -1, -1)).tolist())
 
-# Sagebrush refuses these dtypes at construction. Pin that specific refusal and
-# the actual NumPy positions separately, so a silent numeric fallback fails.
+class One:
+    def __hash__(self):
+        return hash(1)
+
+    def __eq__(self, x):
+        return isinstance(x, int) and x == 1
+
+
+one = One()
+show(lambda: np.isin(np.array([1], object), np.array([one], object)).tolist())
+for invert in (False, True):
+    show(lambda: np.isin(np.array([one, 1, nan], object), [one, nan], invert=invert).tolist())
+    show(lambda: np.isin([{"x": 1}], [{"x": 1}], invert=invert).tolist())
+
+for side in ("left", "right"):
+    show(lambda: np.searchsorted([], "x", side))
+    show(lambda: np.searchsorted(["1.0", "nan"], nan, side))
+    show(lambda: np.searchsorted([1, 3], ["1"], side).tolist())
+    show(lambda: np.searchsorted(np.array([], object), [1j], side).tolist())
+    floats = np.array([1.3, nan], np.float32)
+    show(lambda: np.searchsorted(["1.3", "nan"], floats, side).tolist())
+    show(lambda: np.searchsorted(floats, ["1.3", "nan"], side, sorter=[0, 1]).tolist())
+
+show(lambda: np.digitize(["1"], []).tolist())
+show(lambda: np.digitize(["1"], [1, 2]).tolist())
+for bins in (["1", "2"], [[1], [2], [1]], [["1"]], 1):
+    show(lambda: np.digitize([nan], bins).tolist())
+
+# No NaT support in Sagebrush. Check the exact refusal at construction
+# independently of NumPy's search positions.
 for dtype in ("datetime64[D]", "timedelta64[D]"):
-    try:
+    if sys.implementation.name == "pyjs":
+        try:
+            np.array([1, 3, "NaT"], dtype=dtype)
+        except NotImplementedError as e:
+            assert str(e) == f"dtype '{dtype}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet"
+        else:
+            raise AssertionError("expected unsupported datetime dtype")
+    else:
+        a = np.array([1, 3, "NaT"], dtype=dtype)
+        v = np.array(["NaT"], dtype=dtype)
+        assert np.searchsorted(a, v, "left").tolist() == [2]
+        assert np.searchsorted(a, v, "right").tolist() == [3]
         a = np.array([1, 3, 5, "NaT", "NaT"], dtype=dtype)
         v = np.array(["NaT", 2, "NaT", 4, "NaT"], dtype=dtype)
-    except NotImplementedError as e:
-        assert sys.implementation.name == "pyjs"
-        assert str(e) == f"dtype '{dtype}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet"
-    else:
         assert a.dtype.kind in "Mm" and v.dtype == a.dtype
         assert a.searchsorted(v, "left").tolist() == [3, 1, 3, 2, 3]
         assert a.searchsorted(v, "right").tolist() == [5, 1, 5, 2, 5]
