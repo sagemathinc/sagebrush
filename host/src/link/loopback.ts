@@ -5,6 +5,7 @@
 // Origin isn't one of `origins` (a client with no Origin header, the terminal client or the app, is let through to
 // the handshake, where its key decides).
 import type { Server } from "bun";
+import { DEFAULTS } from "../defaults.ts";
 import { noiseServer, type ConnHandlers } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 
@@ -32,7 +33,7 @@ export function startLoopback(o: LoopbackOptions) {
       if (!/^(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/.test(req.headers.get("host") ?? "")) return new Response("a loopback host name only", { status: 421 });
       const origin = req.headers.get("origin");
       if (origin !== null && !o.origins.includes(origin)) return new Response("origin", { status: 403 });
-      if (n >= (o.maxConns ?? 64)) return new Response("too many connections", { status: 429 });
+      if (n >= (o.maxConns ?? DEFAULTS.loopbackConns)) return new Response("too many connections", { status: 429 });
       if (srv.upgrade(req, { data: {} })) return;
       return new Response("a WebSocket upgrade", { status: 426 });
     },

@@ -1,7 +1,7 @@
 // The relay as a program (relay.ts):
 //   bun host/src/relay/main.ts --origin wss://relay.example --tokens tokens.json [--port 41970] [--hostname 127.0.0.1]
 //                              [--ip-header cf-connecting-ip]   (only behind a proxy that sets it: else it's forged at will)
-//   bun host/src/relay/main.ts --origin ws://127.0.0.1:41970 --open        (every host admitted: one's own network)
+//   bun host/src/relay/main.ts --origin ws://127.0.0.1:41970 --open        (every host and client admitted: a test relay)
 // The relay is gated: it doesn't start without --tokens (admission.ts) or an explicit --open. It logs host ids,
 // accounts and counts, never a payload, a token or an address; once an hour, each account's pipes and bytes.
 import { openAdmission, tokensAdmission } from "./admission.ts";
@@ -17,7 +17,7 @@ const hostname = opt("--hostname") ?? "127.0.0.1";
 const origin = opt("--origin");
 if (!origin) fail("--origin: the relay's public origin, the one hosts sign for (wss://relay.example)");
 const tokens = opt("--tokens");
-if (!tokens && !argv.includes("--open")) fail("the relay is gated: --tokens FILE (the accounts admitted), or --open to admit every host");
+if (!tokens && !argv.includes("--open")) fail("the relay is gated: --tokens FILE (the accounts admitted), or --open to admit every host and client");
 let admit;
 try { admit = tokens ? tokensAdmission(tokens) : openAdmission; } catch (e) { fail(String((e as Error).message)); }
 const log = (s: string) => console.log(`[relay] ${s}`);

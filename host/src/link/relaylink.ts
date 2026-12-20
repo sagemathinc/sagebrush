@@ -2,6 +2,7 @@
 // backoff), and for each client that asks for this host, a pipe, handed to `accept` as a raw socket (conn.ts puts the
 // Noise channel on it). The host signs for the origin it dialed (relay/wire.ts), so a signature it gives one relay is
 // no good at another; its sign-in token goes with the registration (the relay's admission).
+import { DEFAULTS } from "../defaults.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
@@ -28,7 +29,7 @@ export function relayLink(o: RelayLinkOptions) {
   let wake: (() => void) | null = null;
 
   function pipe(id: string) {
-    if (pipes.size >= (o.maxPipes ?? 64)) return;
+    if (pipes.size >= (o.maxPipes ?? DEFAULTS.linkPipes)) return;
     const ws = new WebSocket(wsUrl(o.relay, `/v1/accept?pipe=${id}`));
     ws.binaryType = "arraybuffer";
     pipes.add(ws);

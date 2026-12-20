@@ -19,14 +19,14 @@ import { sleep, watchdog } from "./relay-kit.mjs";
 const c0 = check("e2e");
 const ok = watchdog(c0.ok), done = c0.done;
 const home = tempHome();
-const TOKEN = "e2e-token-" + crypto.randomUUID();
+const TOKEN = "e2e-token-" + crypto.randomUUID(), CLIENT_TOKEN = "e2e-client-" + crypto.randomUUID();
 const MARK = "plaintext-marker-" + crypto.randomUUID();
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
 
 // ---- a recording proxy in front of the relay (its public address, as a real front would be): everything that
 //      crosses, both ways
 const tokens = join(home, "tokens.json");
-writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(TOKEN), account: "acct-e2e" }] });
+writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(TOKEN), account: "acct-e2e" }, { sha256: tokenHash(CLIENT_TOKEN), account: "acct-client" }] });
 const rport = await freePort();
 const seen = [];
 const proxy = createServer((c) => {
@@ -53,7 +53,7 @@ verbs.register({ name: "chat.echo", params: (r) => r, handler: (p) => ({ said: `
 const hostLines = [];
 const H = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "e2e" }, relay: { url: front, token: TOKEN }, loopback: { port: await freePort(), origins: [] }, log: (l) => hostLines.push(l) });
 ok(await until(() => H.link.up, 10_000), "the host registers at the relay (signed for the origin it dialed, admitted by its token)", hostLines);
-const viaRelay = { url: `ws://127.0.0.1:${pport}/v1/connect?host=${H.keys.id}`, hostId: H.keys.id, hostKey: H.keys.noise.raw };
+const viaRelay = { url: `${front}/v1/connect?host=${H.keys.id}`, hostId: H.keys.id, hostKey: H.keys.noise.raw, token: CLIENT_TOKEN };
 const viaLoop = { url: `ws://127.0.0.1:${H.loopbackPort}/sagebrush`, hostId: H.keys.id, hostKey: H.keys.noise.raw };
 
 // ---- pairing and calls through the relay
@@ -61,6 +61,8 @@ const A = newDevice();
 const { code, query } = H.pairing();
 const q = new URLSearchParams(query);
 ok(q.get("pair") === code && q.get("host") === H.keys.id && q.get("key") === keyOf({ raw: H.keys.noise.raw }) && q.get("relay") === front, "the pairing link's parameters: the code, the host's id and Noise key, the relay", query);
+const notoken = await pairedClient({ ...viaRelay, token: "", device: newDevice() }, {});
+ok(notoken.failed?.code === 4403, "a client without an admitted token: refused by the relay, before any pipe opens", notoken);
 const nocode = await pairedClient({ ...viaRelay, device: newDevice() }, {});
 ok(nocode.reply?.error?.data?.reason === "unknown", "through the relay, too: no code, no pairing");
 const a = await pairedClient({ ...viaRelay, device: A }, { code });
@@ -75,7 +77,7 @@ const crossed = Buffer.concat(seen);
 ok(crossed.length > 200_000, "(the proxy saw the traffic)", crossed.length);
 ok(!crossed.includes(MARK) && !crossed.includes("hello there") && !crossed.includes(code) && !crossed.includes("chat.echo") && !crossed.includes("yyyyyyyyyyyyyyyy"), "what crosses the relay is ciphertext: no code, method, call or answer in it");
 const out = relayOut.join("");
-ok(!out.includes(MARK) && !out.includes(TOKEN) && !out.includes(code) && !out.split("\n").filter((l) => !l.startsWith("sb-relay: listening")).join("\n").includes("127.0.0.1") && out.includes(`host ${H.keys.id} registered (account acct-e2e)`), "the relay's output (after its start line): the host id and its account; no payload, token, code or address", out);
+ok(!out.includes(MARK) && !out.includes(TOKEN) && !out.includes(CLIENT_TOKEN) && !out.includes(code) && !out.split("\n").filter((l) => !l.startsWith("sb-relay: listening")).join("\n").includes("127.0.0.1") && out.includes(`host ${H.keys.id} registered (account acct-e2e)`), "the relay's output (after its start line): the host id and its account; no payload, token, code or address", out);
 
 // ---- a device paired on loopback works through the relay: the session is its key, not its path
 const B = newDevice();
@@ -95,7 +97,7 @@ ok(b3.reply?.error?.data?.reason === "removed", "…and it's refused from then o
 // ---- an unadmitted host, and one that signs for another origin
 const U = startTransport({ stateDir: join(home, "state-u"), verbs: new VerbTable(), host: { name: "u" }, relay: { url: front, token: "not-a-token-0123456789" }, log: () => {} });
 ok(await until(() => U.link.state === "not admitted", 5000) && !U.link.up, "a host whose token isn't admitted: not registered, and it says so", U.link.state);
-const u = await pairedClient({ url: `${front}/v1/connect?host=${U.keys.id}`, hostId: U.keys.id, hostKey: U.keys.noise.raw, device: newDevice() }, {});
+const u = await pairedClient({ url: `${front}/v1/connect?host=${U.keys.id}`, hostId: U.keys.id, hostKey: U.keys.noise.raw, device: newDevice(), token: CLIENT_TOKEN }, {});
 ok(u.failed?.code === 4404, "…and no client reaches it", u);
 U.stop();
 const W = startTransport({ stateDir: join(home, "state-w"), verbs: new VerbTable(), host: { name: "w" }, relay: { url: `ws://127.0.0.1:${rport}`, token: TOKEN }, log: () => {} });

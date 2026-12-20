@@ -9,9 +9,9 @@ const noise = makeNoise(nobleCrypto);
 export const newDevice = () => x25519GenerateNoble();
 export const keyOf = (dev) => b64u(dev.raw);
 
-/** Connect `device` to the host (`hostId`, its Noise key `hostKey`) at `url`: resolves once the channel is up, or with
+/** Connect `device` to the host (`hostId`, its Noise key `hostKey`) at `url` (with `token`, the relay's connect): resolves once the channel is up, or with
  *  {failed: close} when the socket closes first. */
-export function connectClient({ url, hostId, hostKey, device }) {
+export function connectClient({ url, hostId, hostKey, device, token }) {
   const ws = new WebSocket(url);
   ws.binaryType = "arraybuffer";
   let ch = null, n = 0, closeInfo = null;
@@ -23,7 +23,8 @@ export function connectClient({ url, hostId, hostKey, device }) {
     ws.onclose = (e) => { closeInfo = { code: e.code, reason: e.reason }; resolve(closeInfo); resolveUp({ failed: closeInfo }); for (const f of waiting.values()) f({ closed: closeInfo }); waiting.clear(); };
   });
   ws.onerror = () => {};
-  ws.onopen = () => ws.send(hs.message);
+  // (through the relay: its connect, with a sign-in token, first; loopback has none)
+  ws.onopen = () => { if (token !== undefined) ws.send(JSON.stringify({ t: "connect", token })); ws.send(hs.message); };
   ws.onmessage = (e) => {
     const b = new Uint8Array(e.data);
     if (!ch) { ch = hs.finish(b); resolveUp({ client }); return; }

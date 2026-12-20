@@ -1,8 +1,10 @@
-// Admission for the relay (relay.ts's `admit` hook): which account a host's sign-in token belongs to.
+// Admission for the relay (relay.ts's `admit` hook): which account a sign-in token belongs to, a host's registering or
+// a client's connecting (the same accounts, here).
 //   - tokensAdmission(file): a self-hosted relay's list, a versioned state file of {sha256 (hex), account} pairs, so the
 //     file holds no token itself. Read again when it changes (its mtime), so an account is added or revoked without a
 //     restart.
-//   - openAdmission: every host admitted, as the account "open" (a relay on one's own network, said explicitly).
+//   - openAdmission: every host and client admitted, as the account "open" (a self-hosted test relay, or one on one's
+//     own network, said explicitly).
 // The hosted relay's hook checks the token with the sign-in service instead; it's passed in the same way.
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";

@@ -1,6 +1,6 @@
 // How clients reach this host (P1): its keys (link/keys.ts), the relay link and the loopback way in, both carrying the
 // Noise channel (link/conn.ts), and on each connection JSON-RPC 2.0 to the verb table (verbs.ts):
-//   - a connection's first call is hello (verbs/device.ts), and nothing else is read before it: at most HELLO_BYTES,
+//   - a connection's first call is hello (verbs/device.ts), and nothing else is read before it: at most helloBytes,
 //     within helloMs; a refused hello closes the connection;
 //   - after it, every call is checked against sessions.ts first: a device removed (or let go as idle) is refused at
 //     its next call and its connection closed, and device.remove closes all of its connections at once;
@@ -13,13 +13,13 @@ import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
 import { loadKeys } from "./link/keys.ts";
 import { startLoopback } from "./link/loopback.ts";
 import { relayLink } from "./link/relaylink.ts";
+import { DEFAULTS } from "./defaults.ts";
 import { ERR } from "./protocol.ts";
 import { b64u } from "./relay/wire.ts";
 import { fingerprint, Sessions, type SessionEvent, type SessionsOptions } from "./sessions.ts";
 import { registerDeviceVerbs } from "./verbs/device.ts";
 import { CLIENT_KINDS, type CallContext, type ClientKind, type VerbTable } from "./verbs.ts";
 
-const HELLO_BYTES = 8192;
 
 export type TransportOptions = {
   stateDir: string;
@@ -41,7 +41,7 @@ export function startTransport(o: TransportOptions) {
   const keys = loadKeys(o.stateDir, log);
   const states = new Map<Conn, Live>();
   const byKey = new Map<string, Set<Live>>();
-  const connIdleMs = o.connIdleMs ?? 30 * 60_000, helloMs = o.helloMs ?? 10_000, maxInflight = o.maxInflight ?? 64;
+  const connIdleMs = o.connIdleMs ?? DEFAULTS.connIdleMs, helloMs = o.helloMs ?? DEFAULTS.helloMs, maxInflight = o.maxInflight ?? DEFAULTS.maxInflight;
 
   const send = (l: Live, m: unknown) => { try { l.conn.send(JSON.stringify(m)); } catch {} };
   const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except) send(l, { jsonrpc: "2.0", method, params }); };
@@ -95,7 +95,7 @@ export function startTransport(o: TransportOptions) {
     open(conn) {
       const l: Live = { conn, paired: false, protocol: 0, inflight: 0, busy: false, aborts: new Set() };
       states.set(conn, l);
-      conn.setLimit(HELLO_BYTES);
+      conn.setLimit(DEFAULTS.helloBytes);
       l.hello = setTimeout(() => { if (!l.paired) kill(l, 4408, "hello first"); }, helloMs);
       touch(l);
     },

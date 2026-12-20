@@ -27,6 +27,7 @@ encrypted:
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
+| `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
 
 ### Sessions are device keys
 
@@ -47,16 +48,17 @@ local (on a shared computer every agent and every user is local).
 ### The relay: what it sees
 
 The relay is a small program anyone can run (`bun host/src/relay/main.ts --origin wss://relay.example --tokens
-FILE`); it won't start without a token list or an explicit `--open`. Everything a client and a host say to each
+FILE`); it won't start without a token list or an explicit `--open` (a self-hosted test relay). Hosts and clients
+both show a sign-in token: a host when it registers, a client when it asks for a host, before any pipe opens. Everything a client and a host say to each
 other through it is Noise ciphertext: it can't read it, change it, or stand in for the host. What it does see:
 - the IP address of each socket (kept in memory for the limits below; never logged);
-- which host ids are registered, and the account each host's sign-in token belongs to (the token itself is never
-  logged or stored, only its hash in the token list);
+- which host ids are registered, which host id each client asks for, and the account each sign-in token belongs to
+  (the token itself is never logged or stored, only its hash in the token list);
 - when each pipe opens and closes, to which host id, and how many bytes pass each way (metered per account).
 
 It logs host ids, accounts and refusals, and once an hour each account's pipes and bytes: never a payload, a token
 or an address. Its limits: WebSocket connections per IP and in all, registrations per IP per minute, pipes per host
-id, frame size (one Noise message), deadlines to register and to accept, pipe idle time, bytes held before the host
+id open at once and opened per minute (a token bucket), frame size (one Noise message), deadlines to register and to accept, pipe idle time, bytes held before the host
 accepts and bytes buffered for a reader that stopped reading.
 
 ## P0, foundations

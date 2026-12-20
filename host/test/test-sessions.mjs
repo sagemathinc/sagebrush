@@ -116,6 +116,16 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   ok(!f.ok && f.reason === "full" && full.pairing().state === "open", "at the cap: refused, saying why; the code stays usable", f);
 }
 
+// ---- the defaults: one table (defaults.ts), the one every part uses
+{
+  const { DEFAULTS } = await import("../src/defaults.ts");
+  const { DEFAULT_LIMITS } = await import("../src/relay/relay.ts");
+  const o = new Sessions({ path: join(home, "defaults.json") }).o;
+  ok(o.codeTtlMs === DEFAULTS.codeTtlMs && o.maxWrongCodes === DEFAULTS.maxWrongCodes && o.deviceIdleMs === DEFAULTS.deviceIdleMs && o.addTtlMs === DEFAULTS.addTtlMs && o.maxDevices === DEFAULTS.maxDevices, "sessions take their defaults from the table");
+  ok(JSON.stringify(DEFAULT_LIMITS) === JSON.stringify(DEFAULTS.relay), "the relay's limits are the table's");
+  ok(DEFAULTS.codeTtlMs === 5 * 60_000 && DEFAULTS.maxWrongCodes === 5 && DEFAULTS.deviceIdleMs === 90 * 86400_000 && DEFAULTS.connIdleMs === 30 * 60_000 && DEFAULTS.relay.pipeIdleMs === 10 * 60_000, "the decided values: a 5-minute code, 5 wrong tries, 90 days idle, 30 minutes per connection, 10 per relay pipe");
+}
+
 // ---- the file
 {
   const path = join(home, "f.json");

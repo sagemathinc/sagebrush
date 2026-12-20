@@ -16,6 +16,7 @@
 // sessions: the ones paired with the code from a device key carry over; the rest (loopback sessions with no key, ones
 // added without a fingerprint check, peer hosts) pair again.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { DEFAULTS } from "./defaults.ts";
 import { readState, writeState, type StateFormat } from "./state-file.ts";
 import { b32lower, unb64u } from "./relay/wire.ts";
 import { CLIENT_KINDS, type ClientKind } from "./verbs.ts";
@@ -97,7 +98,8 @@ export class Sessions {
   readonly o: Required<Omit<SessionsOptions, "onChange">> & Pick<SessionsOptions, "onChange">;
 
   constructor(o: SessionsOptions) {
-    this.o = { now: Date.now, codeTtlMs: 5 * 60_000, maxWrongCodes: 5, deviceIdleMs: 90 * 86400_000, addTtlMs: 10 * 60_000, maxDevices: 40, ...o };
+    const D = DEFAULTS;
+    this.o = { now: Date.now, codeTtlMs: D.codeTtlMs, maxWrongCodes: D.maxWrongCodes, deviceIdleMs: D.deviceIdleMs, addTtlMs: D.addTtlMs, maxDevices: D.maxDevices, ...o };
     this.f = readState(o.path, SESSIONS);
     for (const d of this.f.devices) { this.devices.set(d.key, d); this.saved.set(d.key, d.lastUsed); }
     this.removed = new Set(this.f.removed);
@@ -105,7 +107,7 @@ export class Sessions {
 
   private now() { return this.o.now(); }
   private save() {
-    this.f = { devices: [...this.devices.values()], removed: [...this.removed].slice(-1000) };
+    this.f = { devices: [...this.devices.values()], removed: [...this.removed].slice(-DEFAULTS.maxRemembered) };
     this.removed = new Set(this.f.removed);
     writeState(this.o.path, SESSIONS, this.f);
     for (const d of this.f.devices) this.saved.set(d.key, d.lastUsed);
@@ -114,8 +116,8 @@ export class Sessions {
   private idle(d: Device) { return this.now() - d.lastUsed > this.o.deviceIdleMs; }
   private touch(d: Device) {
     d.lastUsed = this.now();
-    // (written at most every 10 minutes per device: last use is shown to the minute, not worth a write per call)
-    if (d.lastUsed - (this.saved.get(d.key) ?? 0) > 10 * 60_000) this.save();
+    // (written at most every lastUsedWriteMs per device: not worth a write per call)
+    if (d.lastUsed - (this.saved.get(d.key) ?? 0) > DEFAULTS.lastUsedWriteMs) this.save();
   }
 
   // ---- the one-time code: only from the host's own terminal or panel (never a verb)
@@ -186,7 +188,7 @@ export class Sessions {
     if (this.removed.has(key)) throw new DeviceError(MSG.removed);
     if (this.devices.has(key)) throw new DeviceError("that device is already one of this host's");
     this.prune();
-    if (!this.pending.has(key) && this.pending.size >= 8) throw new DeviceError("too many devices waiting to be confirmed: confirm or let those expire first");
+    if (!this.pending.has(key) && this.pending.size >= DEFAULTS.maxWaitingAdds) throw new DeviceError("too many devices waiting to be confirmed: confirm or let those expire first");
     const p = { fingerprint: fingerprint(key), expires: this.now() + this.o.addTtlMs, by, name: (o.name ?? "").slice(0, 80), kind: o.kind ?? "browser" };
     this.pending.set(key, p);
     return { fingerprint: p.fingerprint, expires: p.expires };

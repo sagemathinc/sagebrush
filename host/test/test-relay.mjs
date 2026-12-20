@@ -12,7 +12,7 @@ import { startRelay } from "../src/relay/relay.ts";
 import { b64u, idOf, registerText, relayOrigin, unb64u, verifySig } from "../src/relay/wire.ts";
 import { writeState } from "../src/state-file.ts";
 import { check, tempHome, until } from "./kit.mjs";
-import { acceptRaw, newSigner, registerRaw, sleep, sock, watchdog } from "./relay-kit.mjs";
+import { acceptRaw, connectRaw, newSigner, registerRaw, sleep, sock, watchdog } from "./relay-kit.mjs";
 
 const c0 = check("relay");
 const ok = watchdog(c0.ok), done = c0.done;
@@ -90,7 +90,7 @@ const B = relay({ origin: "ws://relay-b.example" });
   const one = await registerRaw(at(A), s);
   const two = await registerRaw(at(A), s);
   ok(two.ok?.t === "ok" && (await one.c.closed).code === 4409, "a second registration (proved again) replaces the first, which is closed with 4409", one.c.closeInfo);
-  const client = sock(`${at(A)}/v1/connect?host=${id}`);
+  const client = connectRaw(at(A), id);
   const open = await two.c.json();
   ok(open?.t === "open" && (await one.c.next(200)) === null, "a client's pipe goes to the newer registration only");
   const hostSide = await acceptRaw(at(A), s, id, open.pipe, A.origin);
@@ -107,7 +107,7 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok(m && m.up === 3 && m.down === 1 && m.account === "open" && Object.keys(m).sort().join() === "account,closedAt,down,id,openedAt,up", "the pipe is metered: its account, its bytes each way, its times, nothing else", m);
   two.c.close();
   await until(() => !A.has(id), 2000);
-  const gone = sock(`${at(A)}/v1/connect?host=${id}`);
+  const gone = connectRaw(at(A), id);
   ok((await gone.closed).code === 4404, "a host not connected: 4404");
 }
 
@@ -115,7 +115,7 @@ const B = relay({ origin: "ws://relay-b.example" });
 {
   const s = newSigner(), id = idOf(s.pub);
   const h = await registerRaw(at(A), s);
-  const c1 = sock(`${at(A)}/v1/connect?host=${id}`);
+  const c1 = connectRaw(at(A), id);
   const o1 = await h.c.json();
   const bad = await acceptRaw(at(A), newSigner(), id, o1.pipe, A.origin);
   ok((await bad.closed).code === 4401, "an accept signed by another key: 4401");
@@ -141,12 +141,22 @@ const B = relay({ origin: "ws://relay-b.example" });
   const s = newSigner();
   const yes = await registerRaw(at(G), s, { token: "good-token-0123456789" });
   ok(yes.ok?.t === "ok", "a token on the list: admitted");
-  const cl = sock(`${at(G)}/v1/connect?host=${idOf(s.pub)}`);
+  const cl = connectRaw(at(G), idOf(s.pub), "good-token-0123456789");
   const o = await yes.c.json();
   const hs = await acceptRaw(at(G), s, idOf(s.pub), o.pipe, G.origin);
   await sleep(30); cl.close(); await hs.closed;
   await until(() => meters.some((m) => m.id === idOf(s.pub)), 2000);
   ok(meters.find((m) => m.id === idOf(s.pub))?.account === "acct-1", "its pipes are metered to its account");
+  // (clients are gated too: their connect's token, checked before any pipe opens, so the host hears nothing)
+  for (const [tok, what] of [[undefined, "no token"], ["wrong-token-0123456789", "a token not on the list"]]) {
+    const c = connectRaw(at(G), idOf(s.pub), tok);
+    ok((await c.closed).code === 4403 && (await yes.c.next(300)) === null, `a client with ${what}: refused (4403) before any pipe opens; the host is never told`);
+  }
+  const unk = connectRaw(at(G), "a".repeat(26), "wrong-token-0123456789");
+  ok((await unk.closed).code === 4403, "an unadmitted client can't learn whether a host is connected (4403, not 4404)");
+  const notConnect = sock(`${at(G)}/v1/connect?host=${idOf(s.pub)}`);
+  await notConnect.opened; notConnect.send(new Uint8Array(40));
+  ok((await notConnect.closed).code === 4400 && (await yes.c.next(200)) === null, "a client whose first message isn't a connect: 4400, no pipe");
   writeState(toks, TOKENS, { tokens: [] });
   const revoked = await registerRaw(at(G), newSigner(), { token: "good-token-0123456789" });
   ok((await revoked.c.closed).code === 4403, "a token taken off the list: refused from then on, without a restart");
@@ -154,6 +164,8 @@ const B = relay({ origin: "ws://relay-b.example" });
   const slowAdmit = relay({ admit: () => new Promise((r) => setTimeout(() => r({ account: "x" }), 600)), limits: { registerMs: 200 } });
   const sa = await registerRaw(at(slowAdmit), newSigner());
   ok((await sa.c.closed).code === 4408, "an admission check slower than the deadline: closed, never registered late");
+  const mute = sock(`${at(slowAdmit)}/v1/connect?host=${"a".repeat(26)}`);
+  ok((await mute.closed).code === 4408, "a client that doesn't say connect in time: 4408");
 }
 
 // ---- limits
@@ -161,15 +173,35 @@ const B = relay({ origin: "ws://relay-b.example" });
   const L = relay({ limits: { pipesPerId: 2 } });
   const s = newSigner(), id = idOf(s.pub);
   const h = await registerRaw(at(L), s);
-  const p1 = sock(`${at(L)}/v1/connect?host=${id}`), p2 = sock(`${at(L)}/v1/connect?host=${id}`);
-  await p1.opened; await p2.opened;
-  const p3 = sock(`${at(L)}/v1/connect?host=${id}`);
+  const p1 = connectRaw(at(L), id), p2 = connectRaw(at(L), id);
+  await p1.opened; await p2.opened; await sleep(100);
+  const p3 = connectRaw(at(L), id);
   ok((await p3.closed).code === 4429 && p1.closeInfo === null, "pipes per id: the one over the limit is closed with 4429");
   p1.close(); await p1.closed; await sleep(50);
-  const p4 = sock(`${at(L)}/v1/connect?host=${id}`);
+  const p4 = connectRaw(at(L), id);
   await sleep(100);
   ok(p4.closeInfo === null, "a pipe that closed frees its place");
   for (const x of [p2, p4, h.c]) x.close();
+}
+{
+  // (pipe opens per host id: a token bucket of 3, refilled at one a second)
+  const L = relay({ limits: { pipeOpenBurst: 3, pipeOpensPerMinute: 60 } });
+  const s = newSigner(), id = idOf(s.pub);
+  const h = await registerRaw(at(L), s);
+  const t0 = Date.now();
+  for (let i = 0; i < 3; i++) { const c = connectRaw(at(L), id); await h.c.json(); c.close(); await c.closed; }
+  const fast = connectRaw(at(L), id);
+  const fc = await fast.closed;
+  ok(fc.code === 4430 && Date.now() - t0 < 900 && L.stats().pipes === 0, "pipes opened to one host faster than its bucket allows: refused with 4430, and no pipe opens", fc);
+  ok((await h.c.next(100)) === null, "…the host never hears of it");
+  const other = newSigner();
+  const h2 = await registerRaw(at(L), other);
+  const elsewhere = connectRaw(at(L), idOf(other.pub));
+  ok((await h2.c.json())?.t === "open", "another host's bucket is its own");
+  await sleep(1100);
+  const later = connectRaw(at(L), id);
+  ok((await h.c.json())?.t === "open", "a second later, one more is let through (the bucket refills)");
+  for (const x of [later, elsewhere, h.c, h2.c]) x.close();
 }
 {
   const L = relay({ limits: { connsPerIp: 3 } });
@@ -192,18 +224,18 @@ const B = relay({ origin: "ws://relay-b.example" });
   const L = relay({ limits: { maxFrame: 1000, heldBytes: 2000, acceptMs: 400, pipeIdleMs: 300 } });
   const s = newSigner(), id = idOf(s.pub);
   const h = await registerRaw(at(L), s);
-  const big = sock(`${at(L)}/v1/connect?host=${id}`);
+  const big = connectRaw(at(L), id);
   await big.opened; await h.c.json();
   big.send(new Uint8Array(1001));
   ok((await big.closed).code === 1009, "a frame over the size limit: closed (1009)", big.closeInfo);
-  const greedy = sock(`${at(L)}/v1/connect?host=${id}`);
+  const greedy = connectRaw(at(L), id);
   await greedy.opened; await h.c.json();
   for (let i = 0; i < 3; i++) greedy.send(new Uint8Array(900));
   ok((await greedy.closed).code === 4413, "more than the held bytes before the host accepts: 4413 (memory per waiting pipe)", greedy.closeInfo);
-  const waiting = sock(`${at(L)}/v1/connect?host=${id}`);
+  const waiting = connectRaw(at(L), id);
   await h.c.json();
   ok((await waiting.closed).code === 4408, "a host that doesn't accept in time: 4408");
-  const quiet = sock(`${at(L)}/v1/connect?host=${id}`);
+  const quiet = connectRaw(at(L), id);
   const o = await h.c.json();
   const hs = await acceptRaw(at(L), s, id, o.pipe, L.origin);
   const t0 = Date.now();
@@ -221,6 +253,9 @@ const B = relay({ origin: "ws://relay-b.example" });
   await new Promise((r) => raw.on("connect", r));
   raw.write(`GET /v1/connect?host=${id} HTTP/1.1\r\nHost: 127.0.0.1:${L.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
   await new Promise((r) => raw.once("data", r));
+  // (its connect: one masked text frame, as a client sends)
+  const body = Buffer.from(JSON.stringify({ t: "connect", token: "c".repeat(32) })), mask = Buffer.from([1, 2, 3, 4]);
+  raw.write(Buffer.concat([Buffer.from([0x81, 0x80 | body.length]), mask, Buffer.from(body.map((b, i) => b ^ mask[i % 4]))]));
   raw.pause();
   const o = await h.c.json();
   const hs = await acceptRaw(at(L), s, id, o.pipe, L.origin);

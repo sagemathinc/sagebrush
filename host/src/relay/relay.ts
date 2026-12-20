@@ -13,50 +13,31 @@
 //                       which is closed with 4409. Then the relay sends {"t":"open","pipe"} for each client asking.
 //   /v1/accept?pipe=P   the host's side of one pipe: its first message {"t":"accept","id","sig"} signs
 //                       acceptText(origin, P). Then every message is forwarded to the client.
-//   /v1/connect?host=I  a client's side: every message is forwarded to the host's side once it accepts (held until
-//                       then, at most heldBytes, for at most acceptMs).
-// Admission (the relay is gated): every registration's token goes to the `admit` hook, which says which account it
-// is or refuses it; pipes go only to admitted hosts, and their bytes are metered per account (the `meter` hook).
-// Limits against denial of service (Limits below): sockets at once per IP and in all; registrations per IP per
-// minute; pipes per host id; frame size; time to register, to accept and idle; bytes held or buffered per pipe.
-// Close codes: 4401 a bad signature, 4403 not admitted, 4404 the host isn't connected, 4408 too slow or idle,
-// 4409 replaced by a newer registration, 4413 too many bytes held or buffered, 4429 too many pipes; 1009 (the
-// WebSocket's own) a frame over maxFrame. An HTTP 429 refuses a socket over a per-IP limit before it opens.
+//   /v1/connect?host=I  a client's side: its first message is {"t":"connect","token"}, its sign-in token. Only once
+//                       that's admitted does a pipe open (and the host hear of it); every later message is forwarded
+//                       to the host's side once it accepts (held until then, at most heldBytes, for at most acceptMs).
+// Admission (the relay is gated): every host's registration and every client's connect carries a sign-in token for
+// the `admit` hook, which says which account it is or refuses it, before any pipe opens; a pipe's bytes are metered
+// to its host's account (the `meter` hook).
+// Limits against denial of service (Limits below; defaults.ts): sockets at once per IP and in all; registrations per
+// IP per minute; pipes per host id, and pipe opens per host id per minute (a token bucket, as each one makes the host
+// do a handshake); frame size; time to register, to connect, to accept and idle; bytes held or buffered per pipe.
+// Close codes: 4400 a connect that isn't one, 4401 a bad signature, 4403 not admitted, 4404 the host isn't
+// connected, 4408 too slow or idle, 4409 replaced by a newer registration, 4413 too many bytes held or buffered,
+// 4429 too many pipes open, 4430 pipes opened too fast; 1009 (the WebSocket's own) a frame over maxFrame. An HTTP 429
+// refuses a socket over a per-IP limit before it opens.
 // It never logs a payload, a token or an address: only host ids, accounts and counts (see host/README.md).
 import { randomBytes } from "node:crypto";
 import type { Server, ServerWebSocket } from "bun";
+import { DEFAULTS } from "../defaults.ts";
 import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
 
-export type Limits = {
-  /** WebSocket connections open at once from one IP address, and in all */
-  connsPerIp: number; conns: number;
-  /** /v1/host connections from one IP address per minute */
-  registrationsPerMinute: number;
-  /** pipes open or waiting at once to one host id */
-  pipesPerId: number;
-  /** the largest WebSocket message, in bytes (a Noise message is at most 65,535) */
-  maxFrame: number;
-  /** ms for a host to register, or a pipe's host side to accept, after its socket opens */
-  registerMs: number;
-  /** ms for a host to take a client's pipe */
-  acceptMs: number;
-  /** ms a pipe may pass nothing either way before it's closed */
-  pipeIdleMs: number;
-  /** seconds with nothing received (pings answered count) before any socket is dropped */
-  socketIdleS: number;
-  /** bytes a client may send before the host accepts */
-  heldBytes: number;
-  /** bytes waiting to be sent to one side of a pipe (a reader that stopped reading) before the pipe is closed */
-  bufferedBytes: number;
-};
-export const DEFAULT_LIMITS: Limits = {
-  connsPerIp: 256, conns: 20_000, registrationsPerMinute: 30, pipesPerId: 64, maxFrame: 65_535,
-  registerMs: 10_000, acceptMs: 10_000, pipeIdleMs: 10 * 60_000, socketIdleS: 120, heldBytes: 256 << 10, bufferedBytes: 1 << 20,
-};
+export type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number };
+export const DEFAULT_LIMITS: Limits = { ...DEFAULTS.relay };
 
-/** Admission: the account a registration's token belongs to, or null to refuse it. `ip` is for the hook's own rate
- *  limits; the relay never logs it. */
-export type Admit = (a: { token: string | undefined; id: string; ip: string }) => Promise<{ account: string } | null> | { account: string } | null;
+/** Admission: the account a sign-in token belongs to, or null to refuse it; `role` says whether a host is registering
+ *  or a client connecting to host `id`. `ip` is for the hook's own rate limits; the relay never logs it. */
+export type Admit = (a: { role: "host" | "client"; token: string | undefined; id: string; ip: string }) => Promise<{ account: string } | null> | { account: string } | null;
 /** One pipe's use, when it closes: for metering, per account. Never anything from the payload. */
 export type MeterEvent = { account: string; id: string; up: number; down: number; openedAt: number; closedAt: number };
 
@@ -78,7 +59,7 @@ type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: So
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
   | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string }
   | { kind: "accept"; pipe: string; p?: Pipe }
-  | { kind: "connect"; id: string; p?: Pipe });
+  | { kind: "connect"; id: string; state: "new" | "checking" | "open" | "closed"; pre: (string | Uint8Array)[]; preBytes: number; p?: Pipe });
 type Sock = ServerWebSocket<Data>;
 
 export function startRelay(o: RelayOptions) {
@@ -90,7 +71,19 @@ export function startRelay(o: RelayOptions) {
   const pipesOf = new Map<string, Set<string>>();
   const connsOf = new Map<string, number>();
   const regsOf = new Map<string, number[]>();
+  const buckets = new Map<string, { n: number; at: number }>();
   let conns = 0;
+
+  /** One pipe open to host `id`, from its token bucket; false when it's empty. */
+  function take(id: string): boolean {
+    const now = Date.now();
+    const b = buckets.get(id) ?? { n: L.pipeOpenBurst, at: now };
+    b.n = Math.min(L.pipeOpenBurst, b.n + ((now - b.at) * L.pipeOpensPerMinute) / 60_000); b.at = now;
+    buckets.set(id, b);
+    if (b.n < 1) return false;
+    b.n -= 1;
+    return true;
+  }
 
   const size = (m: string | Uint8Array) => (typeof m === "string" ? Buffer.byteLength(m) : m.byteLength);
   const json = (m: string | Uint8Array) => { if (typeof m !== "string" || m.length > 16_384) return null; try { const v = JSON.parse(m); return v && typeof v === "object" ? v : null; } catch { return null; } };
@@ -121,6 +114,7 @@ export function startRelay(o: RelayOptions) {
   const sweep = setInterval(() => {
     const now = Date.now();
     for (const p of [...pipes.values()]) if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
+    for (const [id, b] of buckets) if (b.n + ((now - b.at) * L.pipeOpensPerMinute) / 60_000 >= L.pipeOpenBurst) buckets.delete(id);
     for (const [ip, ts] of regsOf) { const keep = ts.filter((t) => now - t < 60_000); if (keep.length) regsOf.set(ip, keep); else regsOf.delete(ip); }
   }, Math.max(50, Math.min(1000, L.pipeIdleMs / 4)));
 
@@ -130,7 +124,7 @@ export function startRelay(o: RelayOptions) {
     if (r?.t !== "register" || !pub || !verifySig(pub, registerText(origin, d.nonce), r.sig)) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: bad signature"); return; }
     const id = idOf(pub);
     let who: { account: string } | null = null;
-    try { who = await o.admit({ token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { who = null; }
+    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { who = null; }
     if (d.state !== "checking") return; // (the socket closed while admission was asked)
     if (!who || typeof who.account !== "string") { d.state = "closed"; close(ws, 4403, "not admitted: sign in"); log(`refused host ${id}: not admitted`); return; }
     clearTimeout(d.timer);
@@ -153,6 +147,30 @@ export function startRelay(o: RelayOptions) {
     p.held = []; p.heldBytes = 0;
   }
 
+  /** A client's connect: admitted first; only then the host, the pipe limits and the pipe. */
+  async function connect(ws: Sock, d: Extract<Data, { kind: "connect" }>, m: string | Uint8Array) {
+    const r = json(m);
+    if (r?.t !== "connect") { d.state = "closed"; close(ws, 4400, "say connect first"); return; }
+    let who: { account: string } | null = null;
+    try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id: d.id, ip: d.ip }); } catch { who = null; }
+    if (d.state !== "checking") return; // (the socket closed, or ran out of time, while admission was asked)
+    const no = (code: number, why: string) => { d.state = "closed"; close(ws, code, why); };
+    if (!who || typeof who.account !== "string") return no(4403, "not admitted: sign in");
+    const h = hosts.get(d.id);
+    if (!h) return no(4404, "host not connected");
+    const set = pipesOf.get(d.id) ?? new Set<string>();
+    if (set.size >= L.pipesPerId) return no(4429, "too many pipes");
+    if (!take(d.id)) return no(4430, "pipes opened too fast: try again shortly");
+    clearTimeout(d.timer);
+    const pipe = randomBytes(16).toString("base64url");
+    const now = Date.now();
+    const p: Pipe = { pipe, id: d.id, account: h.account, client: ws, openedAt: now, last: now, up: 0, down: 0, held: d.pre, heldBytes: d.preBytes };
+    d.pre = []; d.preBytes = 0;
+    p.timer = setTimeout(() => { if (!p.host) endPipe(p, 4408, "the host didn't answer"); }, L.acceptMs);
+    set.add(pipe); pipesOf.set(d.id, set); pipes.set(pipe, p); d.p = p; d.state = "open";
+    h.ws.send(JSON.stringify({ t: "open", pipe }));
+  }
+
   const server: Server = Bun.serve<Data, never>({
     hostname: o.hostname ?? "127.0.0.1",
     port: o.port ?? 41970,
@@ -163,7 +181,7 @@ export function startRelay(o: RelayOptions) {
       let data: Data | null = null;
       if (url.pathname === "/v1/host") data = { kind: "host", ip, nonce: randomBytes(24).toString("base64url"), state: "new" };
       else if (url.pathname === "/v1/accept" && PIPE_RE.test(url.searchParams.get("pipe") ?? "")) data = { kind: "accept", ip, pipe: url.searchParams.get("pipe")! };
-      else if (url.pathname === "/v1/connect" && ID_RE.test(url.searchParams.get("host") ?? "")) data = { kind: "connect", ip, id: url.searchParams.get("host")! };
+      else if (url.pathname === "/v1/connect" && ID_RE.test(url.searchParams.get("host") ?? "")) data = { kind: "connect", ip, id: url.searchParams.get("host")!, state: "new", pre: [], preBytes: 0 };
       if (!data) return new Response("not found", { status: 404 });
       if (conns >= L.conns || (connsOf.get(ip) ?? 0) >= L.connsPerIp) return new Response("too many connections", { status: 429 });
       if (data.kind === "host") {
@@ -192,16 +210,7 @@ export function startRelay(o: RelayOptions) {
           return;
         }
         if (d.kind === "accept") { d.timer = setTimeout(() => { if (!d.p) close(ws, 4408, "too slow to accept"); }, L.registerMs); return; }
-        const h = hosts.get(d.id);
-        if (!h) { close(ws, 4404, "host not connected"); return; }
-        const set = pipesOf.get(d.id) ?? new Set<string>();
-        if (set.size >= L.pipesPerId) { close(ws, 4429, "too many pipes"); return; }
-        const pipe = randomBytes(16).toString("base64url");
-        const now = Date.now();
-        const p: Pipe = { pipe, id: d.id, account: h.account, client: ws, openedAt: now, last: now, up: 0, down: 0, held: [], heldBytes: 0 };
-        p.timer = setTimeout(() => { if (!p.host) endPipe(p, 4408, "the host didn't answer"); }, L.acceptMs);
-        set.add(pipe); pipesOf.set(d.id, set); pipes.set(pipe, p); d.p = p;
-        h.ws.send(JSON.stringify({ t: "open", pipe }));
+        d.timer = setTimeout(() => { if (d.state === "new" || d.state === "checking") { d.state = "closed"; close(ws, 4408, "too slow to connect"); } }, L.registerMs);
       },
       message(ws, raw) {
         const d = ws.data;
@@ -218,6 +227,14 @@ export function startRelay(o: RelayOptions) {
           accept(ws, d, m);
           return;
         }
+        if (d.state === "new") { d.state = "checking"; void connect(ws, d, m); return; }
+        if (d.state === "checking") {
+          // (what a client sends while it's admitted: held, within the same heldBytes)
+          d.preBytes += size(m);
+          if (d.preBytes > L.heldBytes) { d.state = "closed"; close(ws, 4413, "too much before the host answered"); return; }
+          d.pre.push(typeof m === "string" ? m : Uint8Array.from(m));
+          return;
+        }
         const p = d.p;
         if (!p || p.done) return;
         if (p.host) { forward(p, p.host, m, true); return; }
@@ -232,6 +249,7 @@ export function startRelay(o: RelayOptions) {
         const n = (connsOf.get(d.ip) ?? 1) - 1;
         if (n > 0) connsOf.set(d.ip, n); else connsOf.delete(d.ip);
         clearTimeout(d.timer);
+        if (d.kind === "connect") d.state = "closed";
         if (d.kind === "host") {
           d.state = "closed";
           if (d.id && hosts.get(d.id)?.ws === ws) { hosts.delete(d.id); log(`host ${d.id} gone`); }
