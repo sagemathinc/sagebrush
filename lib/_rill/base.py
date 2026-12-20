@@ -2277,8 +2277,8 @@ BUILTINS["eapply"] = eapply_
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
-BUILTINS["library"] = library_
 data_ = _lazy("datasets", "data")
+BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
@@ -2518,9 +2518,24 @@ FORMALS["is.function"] = Primitive("x")
 BUILTINS["is.function"] = is_function
 # (plan80 family 4: structure, attr<-, attributes, attributes<-, class<-, oldClass, oldClass<-, unclass and
 # is.object, attrs.py)
-for _f in ("structure", "attr<-", "attributes", "attributes<-", "class<-", "oldClass", "oldClass<-", "unclass",
-           "is.object"):
-    BUILTINS[_f] = _lazy("attrs", _f)
+structure_ = _lazy("attrs", "structure")
+attr_assign_ = _lazy("attrs", "attr<-")
+attributes_ = _lazy("attrs", "attributes")
+attributes_assign_ = _lazy("attrs", "attributes<-")
+class_assign_ = _lazy("attrs", "class<-")
+oldClass_ = _lazy("attrs", "oldClass")
+oldClass_assign_ = _lazy("attrs", "oldClass<-")
+unclass_ = _lazy("attrs", "unclass")
+is_object_ = _lazy("attrs", "is.object")
+BUILTINS["structure"] = structure_
+BUILTINS["attr<-"] = attr_assign_
+BUILTINS["attributes"] = attributes_
+BUILTINS["attributes<-"] = attributes_assign_
+BUILTINS["class<-"] = class_assign_
+BUILTINS["oldClass"] = oldClass_
+BUILTINS["oldClass<-"] = oldClass_assign_
+BUILTINS["unclass"] = unclass_
+BUILTINS["is.object"] = is_object_
 FORMALS["structure"] = Closure(".Data", DOTS, required=(".Data",))
 FORMALS["attributes"] = Primitive("x")
 FORMALS["oldClass"] = Primitive("x")
