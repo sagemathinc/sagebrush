@@ -9679,7 +9679,7 @@ def _ffp_eval(f, x, where):
         # matrix, including for the zero polynomial. Admit all products
         # before the first one, starting with a scalar multiplication.
         n, d = x.nrows(), f.p.degree()
-        _ffm_admit(n * n + max(d - 1, 0) * n ** 3, x.F, "evaluation", where)
+        _matrix_admit(n * n + max(d - 1, 0) * n ** 3, x.F, "evaluation", where)
         cs = f.p._c
         if d < 1:
             return _ffm_like(x, cs[0] if cs else 0)
@@ -14522,18 +14522,23 @@ def Matrix(*args):
 
 # ------------------------------------------------------------------ matrices over finite fields
 
-# The work one operation on matrices over a finite field may take, in
-# products of entries (one over an extension field counting as
+# The work one matrix operation may take, in products of entries
+# (one over an extension field counting as
 # _FFPOLY_EXT of them), admitted before it starts: a product's m n p, an
 # elimination's (Determinant, Rank, an inverse) n^3, a power's n^3 for each
 # squaring and multiplication.
-_FFMAT_WORK = 2 * 10 ** 6
+_MATRIX_WORK = 2 * 10 ** 6
 
 
-def _ffm_admit(work, F, what, where):
-    if work * (1 if F.n == 1 else _FFPOLY_EXT) > _FFMAT_WORK:
-        raise MagmaError("%s of matrices over a finite field of more than %d entry products is not supported yet"
-                         % (what, _FFMAT_WORK), where, True)
+def _matrix_admit(work, base, what, where):
+    finite = isinstance(base, _MFinField)
+    if finite and base.n != 1:
+        work *= _FFPOLY_EXT
+    if work > _MATRIX_WORK:
+        if finite:
+            raise MagmaError("%s of matrices over a finite field of more than %d entry products is not supported yet"
+                             % (what, _MATRIX_WORK), where, True)
+        raise MagmaError("%s exceeds the matrix work limit of %d entry products" % (what, _MATRIX_WORK), where, True)
 
 
 class _MFFMatSpace:
@@ -15346,7 +15351,7 @@ def _ffmat_op(o, a, b, pos):
         if isinstance(a, _MFFVec) and isinstance(b, _MFFVec):
             return _ffv(a.F, [s + t if o == "+" else s - t for s, t in zip(a.v, b.v)], _space_of(a, b))
         if isinstance(a, _MFFVec) and isinstance(b, _MFFMat):
-            _ffm_admit(len(a.v) * b.ncols(), a.F, "a product", "'*'")
+            _matrix_admit(len(a.v) * b.ncols(), a.F, "a product", "'*'")
             rows = b.M._rows
             z = a.F.K(0)
             return _MFFVec(a.F, [sum((a.v[i] * rows[i][j] for i in range(len(a.v))), z) for j in range(b.ncols())])
@@ -15358,7 +15363,7 @@ def _ffmat_op(o, a, b, pos):
     if o == "^":
         n, e = x.nrows(), b
         steps = 2 * max(abs(e), 1).bit_length()
-        _ffm_admit(n ** 3 * (steps + (1 if e < 0 else 0)), F, "a power", "'^'")
+        _matrix_admit(n ** 3 * (steps + (1 if e < 0 else 0)), F, "a power", "'^'")
         if e < 0:
             try:
                 return _MFFMat(F, x.M.inverse() ** (-e))
@@ -15371,7 +15376,7 @@ def _ffmat_op(o, a, b, pos):
             # binary route's memory admission, its refusal the memory
             # guards' error; the loop's work admitted otherwise)
             if _sffmat._mul_bin(a.M._base, a.nrows(), a.ncols(), b.ncols()) is None:
-                _ffm_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
+                _matrix_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
             if a.nrows() == b.ncols() and (a.nrows() != a.ncols() or b.nrows() != b.ncols()):
                 # (Magma's is a square matrix of a KMatrixSpace, ModMatFldElt,
                 # not of the matrix algebra: not modelled over a finite
@@ -15460,7 +15465,7 @@ def _ffm_elim(A, name):
     prime field the engine's (lib/_sage_ffmat.py: nmod_charpoly up to its
     dimension, else the binary nmod_echelon under its memory admission,
     whose refusal is the memory guards' error), so the Python loops' work
-    bound _FFMAT_WORK applies to the rest."""
+    bound _MATRIX_WORK applies to the rest."""
     n, m = A.nrows(), A.ncols()
     base = A.M._base
     if name == "CharacteristicPolynomial":
@@ -15468,7 +15473,7 @@ def _ffm_elim(A, name):
             return
     elif _sffmat._ech_bin(base, n, m) is not None:
         return
-    _ffm_admit(n * m * min(n, m), A.F, name, "'%s'" % name)
+    _matrix_admit(n * m * min(n, m), A.F, name, "'%s'" % name)
 
 
 # ------------------------------------------------------------------ finite fields' structures at intrinsics
@@ -15740,8 +15745,7 @@ def Minors(A, k):
     count = _math.comb(m, k) * _math.comb(n, k)
     if count > _COLLECT_MAX:
         raise _collect_refusal()
-    if isinstance(base, _MFinField):
-        _ffm_admit(count * k ** 3, base, "Minors", "'Minors'")
+    _matrix_admit(count * k ** 3, base, "Minors", "'Minors'")
     return MSeq((_minor(base, M, rows, cols)
                  for rows in _itertools.combinations(range(m), k)
                  for cols in _itertools.combinations(range(n), k)), _base_ring("BaseRing", A))
@@ -15752,18 +15756,31 @@ def Adjoint(A):
     n = M.nrows()
     if not n or n != M.ncols():
         raise MagmaError("Adjoint of an empty or nonsquare matrix is not supported yet", "'Adjoint'")
-    if isinstance(base, _MFinField):
-        _ffm_admit(n ** 4, base, "Adjoint", "'Adjoint'")
+    finite = isinstance(base, _MFinField)
+    _matrix_admit(n ** 4 if finite else n ** 3, base, "Adjoint", "'Adjoint'")
+    if finite:
         return _MFFMat(base, M.adjugate())
     if n == 1:
         return _matrix_rows(base, [[1]], 1)
     d = M.det()
     if d:
         return _matrix_rows(base, [[d * x for x in row] for row in M.inverse()._rows], n)
-    # Singular matrices still have an adjoint, the transposed cofactors.
-    omit = [[j for j in range(n) if j != i] for i in range(n)]
-    rows = [[(-1) ** (i + j) * _minor(base, M, omit[j], omit[i]) for j in range(n)] for i in range(n)]
-    return _matrix_rows(base, rows, n)
+    # Over Q the kernel routine gives integer vectors, also for a Z input.
+    # With nullity above one every (n-1)-minor vanishes. Otherwise the
+    # columns and rows of the adjoint lie on the two kernel lines, so one
+    # signed minor at a nonzero entry of v w^T fixes the entire scale.
+    from _sagebrush_lib import linalg
+    right = linalg.kernel(M._rows)
+    if len(right) > 1:
+        return _matrix_rows(base, [[0] * n for _ in range(n)], n)
+    v, = right
+    w, = linalg.kernel(M.transpose()._rows)
+    i = next(i for i, x in enumerate(v) if x)
+    j = next(j for j, y in enumerate(w) if y)
+    rows = [r for r in range(n) if r != j]
+    cols = [s for s in range(n) if s != i]
+    c = (-1) ** (i + j) * _Fraction(_minor(base, M, rows, cols)) / (v[i] * w[j])
+    return _matrix_rows(base, [[c * x * y for y in w] for x in v], n)
 
 
 def NullspaceMatrix(A):
@@ -15794,7 +15811,7 @@ def IsConsistent(A, B):
     _matrix_shape("IsConsistent", r, m)
     _matrix_shape("IsConsistent", n, m + r)
     if isinstance(base, _MFinField):
-        _ffm_admit(n * (m + r) * min(m, n), base, "IsConsistent", "'IsConsistent'")
+        _matrix_admit(n * (m + r) * min(m, n), base, "IsConsistent", "'IsConsistent'")
     try:
         X = M.solve_left(N)
     except ValueError as e:

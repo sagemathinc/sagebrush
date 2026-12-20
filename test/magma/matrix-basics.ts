@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { test, assert, WALL, CLI } from "./_shared";
 
-function session(input: string, flags: string[] = []) {
-  const r = spawnSync(process.execPath, [...flags, CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
-  assert.equal(r.status, 0, r.stderr);
+function session(input: string, flags: string[] = [], timeout = WALL(60000)) {
+  const r = spawnSync(process.execPath, [...flags, CLI, "--magma"], { input, encoding: "utf8", timeout });
+  assert.equal(r.status, 0, r.error?.message ?? r.stderr);
   return r.stdout;
 }
 
@@ -144,5 +144,63 @@ IsConsistent(ZeroMatrix(2,2),ZeroMatrix(1,2));
     assert.ok(text.includes(`Runtime error in '${name}'`), text);
   }
   assert.equal(text.match(/not\s+supported\s+yet/g)?.length, refused.length, text);
+  assert.match(text, /\nend\n$/);
+});
+
+test("adjoints of singular matrices and the number of minors (Magma 2.18-5)", () => {
+  assert.equal(session(`Adjoint(Matrix(Rationals(),3,3,[1,1,1,1,1,1,1,1,1]));
+Adjoint(Matrix(Integers(),3,3,[1,2,3,4,5,6,7,8,9]));
+Adjoint(Matrix(Integers(),3,3,[2,0,0,0,3,0,0,0,0]));
+Adjoint(Matrix(GF(5),2,2,[1,2,2,4]));
+#Minors(Matrix(Integers(),4,4,[1..16]), 2);
+`), [
+    "[0 0 0]", "[0 0 0]", "[0 0 0]",
+    "[ -3   6  -3]", "[  6 -12   6]", "[ -3   6  -3]",
+    "[0 0 0]", "[0 0 0]", "[0 0 6]",
+    "[4 3]", "[3 1]", "36", "",
+  ].join("\n"));
+});
+
+test("integer and rational adjoints are the transposed signed cofactors and keep their ring", () => {
+  const cases = [
+    ["Integers()", "1,2,3,2,1,4,4,2,8"], // left kernel starts with zero, first cofactor used has odd sign
+    ["Rationals()", "2/3,1,1/2,0,2,1,0,4,2"],
+    ["Integers()", "2,3,5,1,4,7,2,0,6"],
+    ["Rationals()", "1/2,1,2,3,2/3,0,1,1,1/4"],
+  ];
+  // Entry (i,j) omits row j and column i.
+  const indices = [1, 2, 3];
+  const entries = indices.flatMap(i => indices.map(j => {
+    const [a, b] = indices.filter(r => r !== j);
+    const [c, d] = indices.filter(s => s !== i);
+    return `(-1)^${i + j}*(A[${a},${c}]*A[${b},${d}]-A[${a},${d}]*A[${b},${c}])`;
+  }));
+  const input = cases.map(([R, xs]) => `A := Matrix(${R},3,3,[${xs}]); B := Adjoint(A);
+BaseRing(B) eq ${R} and B eq Matrix(${R},3,3,[${entries}]);
+`).join("");
+  assert.equal(session(input + "Adjoint(ZeroMatrix(1,1));\n"), "true\n".repeat(cases.length) + "[1]\n");
+});
+
+test("large exact adjoints finish within 30 seconds", () => {
+  assert.equal(session(`A := Matrix(Rationals(),100,100,[1 : i in [1..10000]]);
+Adjoint(A) eq ZeroMatrix(Rationals(),100,100);
+A := Matrix(Integers(),60,60,[(i^3 + 13*i + 17) mod 97 - 48 : i in [1..3600]]);
+d := Determinant(A); d ne 0;
+A * Adjoint(A) eq ScalarMatrix(60,d);
+`, [], WALL(30000)), "true\ntrue\ntrue\n");
+});
+
+test("exact adjoints and minors refuse excessive work even when the result fits", () => {
+  // Only 400 minors, but 400 * 19^3 entry products. 126^3 also exceeds the work allowance.
+  const text = session(`#Minors(IdentityMatrix(Integers(),20),19);
+#Minors(IdentityMatrix(Rationals(),20),19);
+B := Adjoint(IdentityMatrix(Integers(),126));
+B := Adjoint(ZeroMatrix(Rationals(),126,126));
+"end";
+`);
+  for (const name of ["Minors", "Adjoint"]) {
+    const refusal = `Runtime error in '${name}': ${name} exceeds the matrix work limit of 2000000 entry products`;
+    assert.equal(text.replace(/\s+/g, " ").split(refusal).length - 1, 2, text);
+  }
   assert.match(text, /\nend\n$/);
 });
