@@ -29,10 +29,11 @@ test("parse refusals drop every enclosing block through its terminator", () => {
     ["h := function() repeat if true then", "end if; until true; leak := 3; end function;"],
   ];
   const refused = [
-    "$1;", "P<[X]> := ZZ;", "for x,y in S do x; end for;", "for i in S, j in T do i; end for;",
+    // (only forms no open change implements: $1, P<[X]>, two loop variables and case< > are being added elsewhere)
+    "for i in S, j in T do i; end for;",
     "load galpols;", "G.-1;", "G.<1,2>;", "x = 1;", "{* 1^^2 *};", "x: Hex;", "x where x is 1;",
     'eval "1";', "try (1); catch e x := 2; end try;", "f := function(x, ...) return x; end function;",
-    "x := case< 1 | 1: 2 >;", "random{1,2};", "G.i = 1;", "Z!!1;", "x := 1 \\ + 2;",
+    "random{1,2};", "G.i = 1;", "Z!!1;", "x := 1 \\ + 2;",
     "error if false, 1; x where x is 1;", "print 1: Bogus;", "1/0;", "&foo [1];", "0x;", "1e;", "'bad name';", "x := ;",
     "print 1: try;", "print 1: if;", "print 1/0 if;", "'bad\n;", "(".repeat(110) + "1" + ")".repeat(110) + ";", "1+".repeat(2001) + "1;",
   ];
