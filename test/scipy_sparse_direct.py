@@ -258,3 +258,6 @@ for i, a in enumerate(([[1, 0, 0], [-4, 1, 1], [3, 1, 1]], [[3, 3], [5, 5]], [[3
     c = sp.csc_matrix(a)
     row("solve", "cancel%d" % i, lambda: factors(splu(c)))
     row("solve", "cancel-rhs%d" % i, spsolve, c, np.ones(len(a)))
+m = sp.csc_matrix([[1, 2]]).todense()
+row("matrix", "attributes", lambda: (hasattr(m, "shape"), hasattr(m, "toarray"), hasattr(m, "missing")))
+row("matrix", "missing", lambda: m.missing)

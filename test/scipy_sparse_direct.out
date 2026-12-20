@@ -900,3 +900,5 @@ solve cancel1 (True, (2, 2), 6, array([1, 0], dtype=int32), array([0, 1], dtype=
 solve cancel-rhs1 array([ 9.00719925e+14, -9.00719925e+14]) []
 solve cancel2 RuntimeError: Factor is exactly singular []
 solve cancel-rhs2 array([nan, nan]) [('MatrixRankWarning', 'Matrix is exactly singular')]
+matrix attributes (True, False, False) []
+matrix missing AttributeError: 'matrix' object has no attribute 'missing' []

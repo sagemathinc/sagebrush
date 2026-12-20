@@ -7,11 +7,27 @@ const path = __dirname + "/../../test/scipy_sparse_direct";
 const want = readFileSync(path + ".out", "utf8");
 const run = (...args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
 
+// SciPy's own answer on these 8 rows depends on the OpenBLAS kernel: the .out
+// was made with SkylakeX kernels, and scipy_sparse_direct.haswell.out holds the
+// same rows under OPENBLAS_CORETYPE=Haswell (float32 last digits; NaN with
+// MatrixRankWarning for the exactly singular cancel0, where SkylakeX gives
+// finite ±7.2e16). Either reference line is accepted for these rows only.
+const kernel = new Map(readFileSync(path + ".haswell.out", "utf8").trim().split("\n")
+  .map(s => [s.split(" ", 2).join(" "), s]));
+
 test("LIL to CSC and sparse direct solves, SciPy 1.18.1 and NumPy 2.5.1", () => {
   const got = run(path + ".py").split("\n");
   const rows = want.split("\n");
   assert.equal(got.length, rows.length);
-  rows.forEach((s, i) => assert.equal(got[i], s));
+  assert.equal(kernel.size, 8);
+  let alternates = 0;
+  rows.forEach((s, i) => {
+    const other = kernel.get(s.split(" ", 2).join(" "));
+    if (other !== undefined) alternates++;
+    if (other !== undefined && got[i] === other) return;
+    assert.equal(got[i], s);
+  });
+  assert.equal(alternates, 8);
 });
 
 test("Sage mode accepts integer indices and a rational coefficient", () => {

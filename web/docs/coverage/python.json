@@ -256,6 +256,19 @@
       "search": "scipy.linalg"
     },
     {
+      "id": "sparse",
+      "title": "Sparse matrices and sparse linear algebra (scipy.sparse)",
+      "catalog": {
+        "files": [
+          "scipy-sparse.json",
+          "scipy-sparse-linalg.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.sparse"
+    },
+    {
       "id": "special-functions",
       "title": "Special functions (scipy.special)",
       "catalog": {

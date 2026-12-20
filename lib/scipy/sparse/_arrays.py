@@ -117,7 +117,7 @@ class matrix:
     def __getattr__(self, name):
         if name in ("tolist", "shape", "dtype", "ndim", "size", "item"):
             return getattr(self.A, name)
-        _unsupported("matrix." + name)
+        raise AttributeError(f"'matrix' object has no attribute '{name}'")
 
 
 class _Sparse:
