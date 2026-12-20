@@ -24,3 +24,8 @@ sum(lengths(x))
 lengths(list(1:2), use.names = NA)
 #-- lengths-5
 lengths(mean)
+#-- lengths-6
+m <- matrix(1, dimnames = list("r", "c"))
+lengths(m)
+lengths(m, use.names = FALSE)
+rownames(lengths(m, use.names = FALSE))

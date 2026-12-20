@@ -1037,6 +1037,22 @@ print(json.dumps(out))
   }
 });
 
+// lengths(): R dispatches lengths() on x's class and length() on each element's; Rill's length() doesn't, so a
+// class with its own method is refused rather than answered without it
+test("lengths() refuses a class with its own lengths() or length() method", () => {
+  for (const [src, what] of [
+    ["lengths.factor <- function(x, use.names = TRUE) nlevels(x); lengths(factor(c(\"a\", \"b\", \"a\")))",
+     "lengths\\(\\) of an object with its own lengths\\(\\) method"],
+    ["length.factor <- function(x) nlevels(x); lengths(list(factor(c(\"a\", \"b\", \"a\"))))",
+     "lengths\\(\\) of a list with an element that has its own length\\(\\) method"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+});
+
 // lengths() (lib/_rill/lengths.py): its result stays within its reservation, for a list and an atomic vector (on the
 // host's CPython, whose tracemalloc counts every allocation)
 test("§8.5: lengths() stays within its reservation (measured)", () => {

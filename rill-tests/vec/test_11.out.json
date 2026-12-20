@@ -29,6 +29,12 @@
    "status": 1,
    "stderr": "Error in lengths(mean) : 'x' must be a list or atomic vector\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "lengths-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  c\nr 1\n     [,1]\n[1,]    1\nNULL\n"
   }
  ],
  "file": "rill-tests/vec/test_11.R",
