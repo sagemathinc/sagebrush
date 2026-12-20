@@ -10,12 +10,11 @@
 //   - two devices committing from one base at once: one 200, one 409 with HEAD, and HEAD is the winner's.
 // Then the fault rows (cloud-rows.mjs), through VolumeSync (cloud-volume.ts) over a real Workspace folder, with the
 // core the first line names: a tab killed mid-push, two devices from one base, both editing one file, offline then
-// reconnect, a stale HEAD, a corrupt or missing pack, an unreadable HEAD, and the volume gone. The core:
-//   - CLOUD_CORE=<module> when set;
-//   - else the Wasm core (cloud-core-wasm.ts) when wasm/sagebrush-cloud-core.wasm is its pin's bytes (node
-//     scripts/wasm-fetch.mjs gets them; CI's web-sync job has them), or a local build under SAGEBRUSH_WASM_LOCAL=1;
-//   - else the stand-in (cloud-core-mock.ts), outside CI only: under CI=true the pinned core is required.
-// A missing module, a CLOUD_CORE naming nothing, or (under CI) no pinned core, fails the run.
+// reconnect, a stale HEAD, a corrupt or missing pack, an unreadable HEAD, and the volume gone. The core
+// (cloud-core-pick.mjs): CLOUD_CORE=<module> when set; else the Wasm core (cloud-core-wasm.ts) when
+// wasm/sagebrush-cloud-core.wasm is its pin's bytes (node scripts/wasm-fetch.mjs gets them), CI's fresh build under
+// pending pins, or a local build under SAGEBRUSH_WASM_LOCAL=1; else the stand-in (cloud-core-mock.ts), outside CI only.
+// A missing module, a CLOUD_CORE naming nothing, or (under CI) no Wasm core, fails the run.
 //
 //   CHROME=chromium node web/cloud/sync/test-cloud-two-tabs.mjs
 import { execFileSync } from "node:child_process";
@@ -24,23 +23,29 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startCloud } from "./test-harness.mjs";
-import { loadPins, moduleState, runMode } from "../../../scripts/wasm-modules.mjs";
+import { moduleState, readPins, sha256 } from "../../../scripts/wasm-modules.mjs";
+import { pickCore, WASM_NAME } from "./cloud-core-pick.mjs";
 import { device, deviceOrigin, open } from "../../workspace/cloud-devices.mjs";
 import { PAGE as ROWS_PAGE, pageEntry, runRows } from "../../workspace/cloud-rows.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "../../workspace");
 
-// The fault rows' core (the header), named on the run's first line
-const WASM_NAME = "sagebrush-cloud-core.wasm";
+// The fault rows' core (cloud-core-pick.mjs), named on the run's first line.  The module's bytes are read once: the
+// choice checks these bytes and the device origins serve exactly these, whichever core runs (a module that re-exports
+// the Wasm core through CLOUD_CORE fetches them too; a file replaced during the run is never served).
+const WASM_FILE = join(here, "../../wasm", WASM_NAME);
+const WASM_BYTES = existsSync(WASM_FILE) ? readFileSync(WASM_FILE) : null;
 const CORE = (() => {
-  if (process.env.CLOUD_CORE) return { path: resolve(process.cwd(), process.env.CLOUD_CORE), label: `CLOUD_CORE=${process.env.CLOUD_CORE}` };
-  const s = moduleState(WASM_NAME, loadPins()[WASM_NAME]);
-  const wasm = { path: join(here, "cloud-core-wasm.ts") };
-  if (s.state === "pinned") return { ...wasm, label: `the Wasm core, the pinned wasm/${WASM_NAME} (sha256 ${s.sha256.slice(0, 16)})` };
-  if (s.state === "local" && runMode() === "local") return { ...wasm, label: `the Wasm core, a local build of wasm/${WASM_NAME} (sha256 ${s.sha256.slice(0, 16)}, SAGEBRUSH_WASM_LOCAL=1)` };
-  const why = s.state === "missing" ? "missing (node scripts/wasm-fetch.mjs gets it)" : `${s.state}, not its pin (node scripts/wasm-fetch.mjs --force)`;
-  if (process.env.CI === "true") return { path: null, label: `none: under CI the pinned core is required, and wasm/${WASM_NAME} is ${why}` };
-  return { path: join(here, "cloud-core-mock.ts"), label: `the stand-in (cloud-core-mock.ts): wasm/${WASM_NAME} is ${why}` };
+  const env = process.env;
+  if (env.CLOUD_CORE) return { ...pickCore({ env }), path: resolve(process.cwd(), env.CLOUD_CORE) };
+  // (readPins, not loadPins: pending pins may omit a module new in MODULES)
+  const { pins, state: pinsState } = readPins();
+  const bytes = WASM_BYTES && { sha256: sha256(WASM_BYTES), bytes: WASM_BYTES.length };
+  const s = bytes ? moduleState(WASM_NAME, pins[WASM_NAME]) : null;
+  const local = !!s && s.state === "local" && s.sha256 === bytes.sha256;
+  const pick = pickCore({ env, bytes, pin: pins[WASM_NAME], pinsState, local });
+  const path = { wasm: join(here, "cloud-core-wasm.ts"), "stand-in": join(here, "cloud-core-mock.ts") }[pick.core] ?? null;
+  return { ...pick, path };
 })();
 console.log(`cloud core for the fault rows: ${CORE.label}`);
 
@@ -138,8 +143,7 @@ try {
     const pages = { "/": { type: "text/html", body: ROWS_PAGE("/rows.js") }, "/rows.js": { type: "text/javascript", body: js } };
     // (the Wasm core fetches ../../wasm/sagebrush-cloud-core.wasm from the bundle's URL:
     // the device's origin serves the built file there; scripts/build-cloud-core.mjs makes it)
-    const wasm = join(here, "../../wasm/sagebrush-cloud-core.wasm");
-    if (!mods.core.endsWith("cloud-core-mock.ts") && existsSync(wasm)) pages["/wasm/sagebrush-cloud-core.wasm"] = { type: "application/wasm", body: readFileSync(wasm) };
+    if (WASM_BYTES) pages[`/wasm/${WASM_NAME}`] = { type: "application/wasm", body: WASM_BYTES };
     await runRows({ h, cookies: [await h.signIn(A), await h.signIn(A)], serve: (cookie) => deviceOrigin({ target: h.url, cookie, pages }), ok });
   }
 } finally {
