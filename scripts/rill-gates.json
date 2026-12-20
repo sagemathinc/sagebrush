@@ -1497,6 +1497,46 @@
   "builtin:zapsmall": {
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:asin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:acos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:atan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sinpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cospi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tanpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sign": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
   }
  }
 }

@@ -2326,6 +2326,37 @@ BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
 BUILTINS["round"] = round_
 BUILTINS["signif"] = signif_
+# (plan80 family 2, the elementary functions: mathfn.py)
+sin_ = _lazy("mathfn", "sin")
+cos_ = _lazy("mathfn", "cos")
+tan_ = _lazy("mathfn", "tan")
+asin_ = _lazy("mathfn", "asin")
+acos_ = _lazy("mathfn", "acos")
+atan_ = _lazy("mathfn", "atan")
+sinpi_ = _lazy("mathfn", "sinpi")
+cospi_ = _lazy("mathfn", "cospi")
+tanpi_ = _lazy("mathfn", "tanpi")
+sign_ = _lazy("mathfn", "sign")
+BUILTINS["sin"] = sin_
+BUILTINS["cos"] = cos_
+BUILTINS["tan"] = tan_
+BUILTINS["asin"] = asin_
+BUILTINS["acos"] = acos_
+BUILTINS["atan"] = atan_
+BUILTINS["sinpi"] = sinpi_
+BUILTINS["cospi"] = cospi_
+BUILTINS["tanpi"] = tanpi_
+BUILTINS["sign"] = sign_
+FORMALS["sin"] = Primitive("x")
+FORMALS["cos"] = Primitive("x")
+FORMALS["tan"] = Primitive("x")
+FORMALS["asin"] = Primitive("x")
+FORMALS["acos"] = Primitive("x")
+FORMALS["atan"] = Primitive("x")
+FORMALS["sinpi"] = Primitive("x")
+FORMALS["cospi"] = Primitive("x")
+FORMALS["tanpi"] = Primitive("x")
+FORMALS["sign"] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
@@ -2592,7 +2623,8 @@ TABLE_BUILTINS = frozenset((
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)
