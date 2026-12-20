@@ -3181,6 +3181,37 @@ class _ObjectExpression(Expression):
 _ObjectExpression.__name__ = "Expression"
 
 
+def _algebraic_mpoly(v, xs):
+    # Algebraic multiplication cannot coerce a free variable.
+    # Convert the coefficients before forming symbolic terms.
+    total = _expr(0)
+    radical = False
+    for powers, c in v._terms():
+        t = c._symbolic_()
+        if t is None:
+            # Recover a quadratic exactly, choosing the conjugate
+            # by the sign of its real offset or imaginary part.
+            m = c._minpoly_coeffs()
+            if len(m) != 3:
+                raise NotImplementedError("symbolic conversion requires quadratic algebraic coefficients")
+            d, b, a = m
+            mid = _Fraction(-b, 2*a)
+            delta = _expr(mid*mid - _Fraction(d, a)).sqrt()
+            positive = c.real() > mid if c._is_real() else c.imag() > 0
+            t = _expr(mid) + (delta if positive else -delta)
+            radical = True
+        t = _expr(t)
+        for x, k in zip(xs, powers):
+            if k:
+                t *= x ** k
+        total += t
+    if radical:
+        # Preserve interval notation on conversion. Arithmetic
+        # on the expression uses the exact radicals above.
+        total._repr = repr(v)
+    return total
+
+
 class _SymbolicRing:
     """The symbolic ring, SR: expressions in variables and constants (pi, e,
     sqrt(2), sin(x), ...), kept exact and simplified on request.
@@ -3215,6 +3246,10 @@ class _SymbolicRing:
 
             sage: SR(3/4), SR(pi)
             (3/4, pi)
+            sage: u, v = QQ['u,v'].gens(); SR(3*u*v + 1).parent()
+            Symbolic Ring
+            sage: SR(AA(2).sqrt()*AA['a,b'].gen())
+            1.414213562373095?*a
         """
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
@@ -3237,6 +3272,13 @@ class _SymbolicRing:
                 return _expr(s)
             except ValueError as e:
                 raise TypeError(str(e)) from None
+        if type(v).__name__ == "MPolynomial":
+            # Evaluate in symbolic variables, including for a constant
+            # polynomial (where evaluation returns a scalar).
+            xs = [self.var(n) for n in v.parent().variable_names()]
+            if v._d and _algebraic(next(iter(v._d.values()))):
+                return _algebraic_mpoly(v, xs)
+            return _expr(v(*xs))
         try:
             return _expr(v)
         except TypeError:
@@ -7728,7 +7770,8 @@ def _find_abs(e, x):
     return None
 
 
-_REAL_FUNS = frozenset(("fun:" + f for f in ("abs", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arctan", "exp")))
+# (real for real arguments; floor and ceil too, #18018)
+_REAL_FUNS = frozenset(("fun:" + f for f in ("abs", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arctan", "exp", "floor", "ceil")))
 
 
 def _real_given(u, x):
@@ -9207,6 +9250,287 @@ class _Latex:
 latex = _Latex()
 
 
+# Sage's standard LaTeX macros (sage.misc.latex_macros), as latex_extra_preamble() lists them before \Bold
+_LATEX_MACROS = (
+    '\\newcommand{\\ZZ}{\\Bold{Z}}',
+    '\\newcommand{\\NN}{\\Bold{N}}',
+    '\\newcommand{\\RR}{\\Bold{R}}',
+    '\\newcommand{\\CC}{\\Bold{C}}',
+    '\\newcommand{\\QQ}{\\Bold{Q}}',
+    '\\newcommand{\\QQbar}{\\overline{\\QQ}}',
+    '\\newcommand{\\GF}[1]{\\Bold{F}_{#1}}',
+    '\\newcommand{\\Zp}[1]{\\Bold{Z}_{#1}}',
+    '\\newcommand{\\Qp}[1]{\\Bold{Q}_{#1}}',
+    '\\newcommand{\\Zmod}[1]{\\ZZ/#1\\ZZ}',
+    '\\newcommand{\\CDF}{\\Bold{C}}',
+    '\\newcommand{\\CIF}{\\Bold{C}}',
+    '\\newcommand{\\CLF}{\\Bold{C}}',
+    '\\newcommand{\\RDF}{\\Bold{R}}',
+    '\\newcommand{\\RIF}{\\Bold{I} \\Bold{R}}',
+    '\\newcommand{\\RLF}{\\Bold{R}}',
+    '\\newcommand{\\SL}{\\mathrm{SL}}',
+    '\\newcommand{\\PSL}{\\mathrm{PSL}}',
+    '\\newcommand{\\lcm}{\\mathop{\\operatorname{lcm}}}',
+    '\\newcommand{\\dist}{\\mathrm{dist}}',
+)
+
+
+def _bold_macro():
+    """The \\Bold macro as latex.blackboard_bold() has it."""
+    return "\\newcommand{\\Bold}[1]{\\%s{#1}}" % ("mathbb" if latex._bb else "mathbf")
+
+
+def latex_extra_preamble():
+    """The LaTeX that a document typesetting Sage's LaTeX needs before its
+    body: the extra preamble, Sage's standard macros (\\ZZ, \\QQ, ...),
+    \\Bold, then the extra macros (sage.misc.latex.latex_extra_preamble).
+
+    EXAMPLES::
+
+        sage: from sage.misc.latex import latex_extra_preamble
+        sage: latex_extra_preamble().splitlines()[1:3]
+        ['\\\\newcommand{\\\\ZZ}{\\\\Bold{Z}}', '\\\\newcommand{\\\\NN}{\\\\Bold{N}}']
+    """
+    return "\n".join([latex._preamble] + list(_LATEX_MACROS) + [_bold_macro(), latex._macros])
+
+
+class MathJaxExpr:
+    """The HTML of a MathJax display, as MathJax()(x) returns it: it shows
+    as that HTML, and + joins two of them (or one and a string) into one
+    (sage.misc.html.MathJaxExpr)."""
+
+    def __init__(self, y):
+        self._y = str(y)
+
+    def __repr__(self):
+        return self._y
+
+    def __str__(self):
+        return self._y
+
+    def __add__(self, other):
+        return MathJaxExpr(self._y + str(other))
+
+    def __radd__(self, other):
+        return MathJaxExpr(str(other) + self._y)
+
+
+def _verb(s):
+    """A string as MathJax shows it: \\verb pieces, one per run of spaces
+    or of other characters (trailing spaces dropped), all between two of the
+    first of | " ' ` # that the whole string doesn't contain."""
+    import re
+    d = next((c for c in "|\"'`#" if c not in s), "!")
+    return "".join("\\verb%s%s%s" % (d, run, d) for run in re.findall(r" +|[^ ]+", s.rstrip()))
+
+
+_TEXTTT = "\\text{\\texttt{"
+_CHAR_ESC = "{\\char`\\"
+
+
+def _texttt_text(body, k):
+    """The text of the \\text{\\texttt{...}} whose contents start at body[k],
+    with latex()'s escapes undone ({ }, {-}, {\\char`\\c}), and the index
+    after its closing braces; None when they don't close."""
+    chars = []
+    while k < len(body):
+        c = body[k]
+        if c == "}":
+            return ("".join(chars), k + 2) if body.startswith("}}", k) else None
+        if body.startswith(_CHAR_ESC, k) and body.startswith("}", k + 9):
+            chars.append(body[k + 8])
+            k += 10
+        elif body.startswith("{ }", k) or body.startswith("{-}", k):
+            chars.append(body[k + 1])
+            k += 3
+        else:
+            chars.append(c)
+            k += 1
+    return None
+
+
+def _verb_texts(body):
+    """body with each string latex() wrote in it (\\text{\\texttt{...}}, one
+    per line of a string, in a list, a tuple or a dict or alone) as \\verb
+    pieces, as MathJax shows strings; an empty one as nothing."""
+    out, i = [], 0
+    while True:
+        j = body.find(_TEXTTT, i)
+        if j < 0:
+            out.append(body[i:])
+            return "".join(out)
+        got = _texttt_text(body, j + len(_TEXTTT))
+        if got is None:
+            out.append(body[i:j + len(_TEXTTT)])
+            i = j + len(_TEXTTT)
+            continue
+        out.append(body[i:j])
+        out.append(_verb(got[0]) if got[0] else "")
+        i = got[1]
+
+
+def _mathjax_body(x):
+    """x as MathJax's LaTeX: its latex(), with the strings in it as \\verb
+    pieces."""
+    return _verb_texts(str(latex(x)))
+
+
+def _mathjax_macros(body):
+    """The macro definitions MathJax puts before body: each of Sage's standard
+    macros that body or the extra macros use (and those they use in turn), in
+    their order, then \\Bold if anything uses it, then the extra macros.  A
+    macro counts as used when its name occurs in the text, as Sage tests it."""
+    import re
+    user = latex._macros
+    names = [re.match(r"\\newcommand\{(\\[A-Za-z]+)\}", m).group(1) for m in _LATEX_MACROS]
+    used = [False] * len(names)
+    text = body + user
+    changed = True
+    while changed:
+        changed = False
+        for i, n in enumerate(names):
+            if not used[i] and n in text:
+                used[i] = changed = True
+                text += _LATEX_MACROS[i]
+    pre = "".join(m for m, u in zip(_LATEX_MACROS, used) if u)
+    if "\\Bold" in text:
+        pre += _bold_macro()
+    return pre + user
+
+
+_MATHJAX_MODES = {"display": "<html>\\[%s\\]</html>", "inline": "<html>\\(%s\\)</html>",
+                  "display_left": "<html>\\(\\displaystyle %s\\)</html>", "plain": "%s"}
+
+
+class MathJax:
+    """MathJax()(x): x's LaTeX as HTML for MathJax, \\[...\\] in <html>,
+    after the macros it uses (Sage's standard macros, \\Bold) and the extra
+    macros, with < written &lt; (sage.misc.html.MathJax).  eval(x, mode=...)
+    also gives inline (\\(...\\)), display_left and plain (the LaTeX alone);
+    combine_all=True writes a tuple's entries side by side.
+
+    EXAMPLES::
+
+        sage: from sage.misc.html import MathJax
+        sage: mj = MathJax()
+        sage: mj(QQ)
+        <html>\\[\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\Bold{Q}\\]</html>
+        sage: mj('a string')
+        <html>\\[\\verb|a|\\verb| |\\verb|string|\\]</html>
+        sage: mj.eval(Zmod(6), mode='inline')
+        <html>\\(\\newcommand{\\ZZ}{\\Bold{Z}}\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\ZZ/6\\ZZ\\)</html>
+    """
+
+    def __call__(self, x, combine_all=False):
+        return self.eval(x, combine_all=combine_all)
+
+    def eval(self, x, globals=None, locals=None, mode="display", combine_all=False):
+        if mode not in _MATHJAX_MODES:
+            raise ValueError("mode must be either 'display', 'inline', 'display_left' or 'plain'")
+        if combine_all and type(x) is tuple:
+            body = " ".join(_mathjax_body(t) for t in x)
+        else:
+            body = _mathjax_body(x)
+        text = (_mathjax_macros(body) + body).replace("<", "&lt;")
+        if mode == "plain":
+            return text
+        return MathJaxExpr(_MATHJAX_MODES[mode] % text)
+
+
+class _LatexExample:
+    """One of latex_examples' objects: its text is what to try, its LaTeX the
+    example (sage.misc.latex.LatexExamples)."""
+
+    def __init__(self, name, text, tex):
+        self._name, self._text, self._tex = name, text, tex
+
+    def __repr__(self):
+        return self._text
+
+    def _latex_(self):
+        return self._tex
+
+
+class LatexExamples:
+    """Examples of LaTeX that needs a TeX package beyond plain LaTeX:
+    diagram() and knot() (xy-pic), graph() (tkz-graph, on TikZ/pgf) and
+    pstricks() (sage.misc.latex.latex_examples).  Each one's text says which
+    package to add to the preamble; latex() of it is a small example for that
+    package.  Sagebrush shows the LaTeX; it does not typeset it (no TeX
+    installation), so these are for a LaTeX document of your own.
+
+    EXAMPLES::
+
+        sage: from sage.misc.latex import latex_examples
+        sage: print(latex(latex_examples.diagram()).splitlines()[0])
+        \\xymatrix{
+    """
+
+    class diagram(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "diagram", (
+            "An example of LaTeX for a commutative diagram, drawn with the xy-pic package.\n"
+            "\n"
+            "Viewing it fails until xy-pic is in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage[matrix,arrow,curve,cmtip]{xy}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\xymatrix{\n"
+            "A \\ar[r]^{f} \\ar[d]_{g} & B \\ar[d]^{h} \\\\\n"
+            "C \\ar[r]_{k} & D\n"
+            "}")
+
+    class graph(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "graph", (
+            "An example of LaTeX for a graph, drawn with the tkz-graph package.\n"
+            "\n"
+            "Viewing it fails until tkz-graph is in the preamble: it needs a recent pgf\n"
+            "and the LaTeX package tkz-graph; run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage{tkz-graph}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\begin{tikzpicture}\n"
+            "  \\GraphInit[vstyle=Normal]\n"
+            "  \\Vertex{P}\n"
+            "  \\EA(P){Q}\n"
+            "  \\SO(P){R}\n"
+            "  \\Edge(P)(Q)\n"
+            "  \\Edge(Q)(R)\n"
+            "  \\Edge(R)(P)\n"
+            "\\end{tikzpicture}")
+
+    class pstricks(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "pstricks", (
+            "An example of LaTeX drawn with the pstricks package (a pendulum and the\n"
+            "forces on its mass).\n"
+            "\n"
+            "Viewing it fails until pstricks is in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage{pstricks}\")'\n"
+            "and view it again with engine='latex' (pstricks does not work with lualatex);\n"
+            "in a LaTeX document: Sagebrush does not typeset it."),
+            "\\begin{pspicture}(0,-3)(2,0)\n"
+            "  \\psline{-}(0,0)(1,-2.5)\n"
+            "  \\qdisk(1,-2.5){3pt}\n"
+            "  \\psline{->}(1,-2.5)(1,-3)\n"
+            "\\end{pspicture}")
+
+    class knot(_LatexExample):
+        def __init__(self):
+            _LatexExample.__init__(self, "knot", (
+            "An example of LaTeX for a knot, drawn with the xy-pic package.\n"
+            "\n"
+            "Viewing it fails until xy-pic's knot features are in the preamble: run\n"
+            "'latex.add_to_preamble(\"\\\\usepackage[graph,knot,poly,curve]{xypic}\")'\n"
+            "and view it again (in a LaTeX document: Sagebrush does not typeset it)."),
+            "\\xygraph{\n"
+            "!{0;/r2pc/:}\n"
+            "[u] !{\\vover} [r] !{\\vunder} [l] !{\\vover}\n"
+            "}")
+
+
+latex_examples = LatexExamples()
+
+
 class SignError(ArithmeticError):
     """oo*0, oo - oo: arithmetic of infinity without a value (as Sage's
     sage.rings.infinity.SignError).
@@ -9224,6 +9548,24 @@ _SIGN_ERRORS = {"mul": "cannot multiply infinity by zero", "div": "cannot multip
                 "add": "cannot add infinity to minus infinity", "sub": "cannot add infinity to minus infinity"}
 
 
-class _LatexExpr(str):
+def _latex_join(a, b):
+    # (a LatexExpr added to anything: the two texts, a space between them
+    # unless one is empty or a space already meets the join, as Sage does)
+    if not a or not b or a.endswith(" ") or b.startswith(" "):
+        return _LatexExpr(a + b)
+    return _LatexExpr(a + " " + b)
+
+
+class LatexExpr(str):
+    # (a string that is LaTeX already: latex() and MathJax keep it as it is)
     def __repr__(self):
         return str(self)
+
+    def __add__(self, other):
+        return _latex_join(str(self), str(other))
+
+    def __radd__(self, other):
+        return _latex_join(str(other), str(self))
+
+
+_LatexExpr = LatexExpr
