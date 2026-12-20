@@ -427,6 +427,20 @@ test("lm() of a formula from elsewhere and duplicated()/unique() of a matrix are
   }
 });
 
+test("a typed lookup past an attached binding refuses a dataset Rill doesn't hold, never reports it missing", () => {
+  // (R 4.5.3: attach(list(Nile = "x")); exists("Nile", mode = "numeric") is TRUE and get() is the ts)
+  for (const src of ['attach(list(Nile = "x")); exists("Nile", mode = "numeric")',
+                     'attach(list(Nile = "x")); tryCatch(get("Nile", mode = "numeric"), error = function(e) "missing")',
+                     'attach(list(Nile = "x")); get0("Nile", mode = "numeric", ifnotfound = 0)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.equal(r.stderr, "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
+  }
+  // (one Rill holds is found: exists("rivers", mode = "numeric") is TRUE, as in R)
+  assert.equal(rill('attach(list(rivers = "x")); exists("rivers", mode = "numeric")', ROOT).stdout, "[1] TRUE\n");
+});
+
 test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   for (const [opt, what] of [["tolerance = NaN", "tolerance"], ["tolerance = NA", "tolerance"], ["tol = NA_real_", "tolerance"],
                              ["scale = NaN", "scale"], ["scale = NA", "scale"]]) {

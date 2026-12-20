@@ -220,11 +220,16 @@ def _beyond(sess, name, mode, what, probe=False):
         if name in sess.builtins or name == "ifelse":
             v = RBuiltin(name)
             return v if _matches(sess, v, mode) else _NOT_FOUND
-        if name in DATASETS and "data.frame" in sess.builtins:
-            from . import datasets
-            v = datasets.value(name)
-            if v is not None and _matches(sess, v, mode):
-                return v
+        if name in DATASETS:
+            # (a dataset Rill doesn't hold is refused, never reported missing: attach(list(Nile = "x"));
+            # exists("Nile", mode = "numeric") is TRUE in R 4.5.3)
+            v = None
+            if "data.frame" in sess.builtins:
+                from . import datasets
+                v = datasets.value(name)
+            if v is None:
+                raise NotSupported("dataset '%s'" % name)
+            return v if _matches(sess, v, mode) else _NOT_FOUND
         return _NOT_FOUND
     if name in sess.values:
         v = sess.values[name]
