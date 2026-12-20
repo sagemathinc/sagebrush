@@ -83,15 +83,15 @@
     "name": "SetDefaultRealField",
     "kind": "procedure",
     "signature": "(<FldRe> R)",
-    "summary": "Set the field used by RealField() in the current session.",
+    "summary": "Set the session precision for RealField(), ComplexField() and real literals.",
     "examples": [
       {
-        "code": "SetDefaultRealField(RealField(20)); Pi(RealField());",
-        "expected": "3.1415926535897932385\n"
+        "code": "SetDefaultRealField(RealField(20)); Pi(RealField()); ComplexField(); Parent(1.25);",
+        "expected": "3.1415926535897932385\nComplex field of precision 20\nReal field of precision 20\n"
       }
     ],
     "differs": [
-      "Changes calls to RealField() only."
+      "Explicit field precisions are preserved."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",

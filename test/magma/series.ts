@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, assert, CLI, WALL } from "./_shared";
@@ -78,12 +78,14 @@ a, b = {}, {}
 m._session(a)
 m.SetDefaultRealField(m.RealField(20))
 c = m.ComplexField()
+series = m.LaurentSeriesRing(m.Rationals())
 m._session(b)
+assert m.LaurentSeriesRing(m.Rationals()) is not series
 assert m.ComplexField(20) is not c and m.ComplexField().prec == 30
 print(m.RealField().prec)
 m.SetDefaultRealField(m.RealField(12))
 m._session(a)
-assert m.ComplexField() is c
+assert m.ComplexField() is c and m.LaurentSeriesRing(m.Rationals()) is series
 print(m.RealField().prec, m.RealField(15).prec)
 m._session(b)
 print(m.RealField().prec)`;
@@ -98,7 +100,6 @@ a := 1/(1-x); a*a;
 (1+q)^(10^10);
 Exp(q + O(q^(10^10)));
 t^(-10^10)+1;
-Coefficient(q + O(q^3), 3);
 Exp(1+q+O(q^4));
 (1+q)^-1;
 ComplexField(10^10);
@@ -106,7 +107,7 @@ C<i> := ComplexField(10); (2+i)^(10^10);
 "continued";
 `).replace(/\s+/g, " ");
   assert.equal(out.split("Not enough memory").length - 1, 5, out);
-  assert.equal(out.split("not supported yet").length - 1, 5, out);
+  assert.equal(out.split("not supported yet").length - 1, 4, out);
   assert.match(out, / continued $/);
 });
 
@@ -238,4 +239,92 @@ test("unsupported collections and printing after a complex rename refuse", () =>
   assert.equal(out.split("not supported yet").length - 1, 4, out);
   assert.doesNotMatch(out, /TypeError|false/);
   assert.match(out, / continued $/);
+});
+
+test("Magma 2.18-5 quotient precision and unknown coefficient diagnostic", () => {
+  assert.equal(run(`L<u> := LaurentSeriesRing(Rationals()); a := 1+O(u^3);
+b := u+O(u^5); a/b; a*b^-1; Coefficient(a/b,2);
+Coefficient(a/b,1);
+(u^2+O(u^7))/(u+O(u^4));
+(1+O(u^3))/(u^-1+O(u^4));
+P<q> := PowerSeriesRing(Rationals()); (1+O(q^3))/(1+q+O(q^5));
+Coefficient(q,3), Coefficient(q+O(q^3),3);
+`), `u^-1 + O(u^2)
+u^-1 + O(u^2)
+
+>> b := u+O(u^5); a/b; a*b^-1; Coefficient(a/b,2);
+                                          ^
+Runtime error in 'Coefficient': Coefficient 2 is not known (beyond precision\x20
+2/1)
+
+0
+u + O(u^4)
+u + O(u^4)
+1 - q + q^2 + O(q^3)
+
+>> Coefficient(q,3), Coefficient(q+O(q^3),3);
+                                ^
+Runtime error in 'Coefficient': Coefficient 3 is not known (beyond precision\x20
+3/1)
+
+`);
+});
+
+test("Magma 2.18-5 indexed writes into an initially empty sequence retain its universe", () => {
+  assert.equal(run(`F5<x5> := PowerSeriesRing(GF(5),8); PQ<q> := PowerSeriesRing(Rationals());
+S2 := []; Append(~S2,x5); S2[2] := PQ!5; IsZero(S2[2]), Parent(S2[2]) eq PQ;
+S2[1] := PQ!6; Universe(S2) eq F5, S2[1] eq 1, Parent(S2[2]) eq F5;
+S := []; S[1] := x5; S[2] := 5; IsZero(S[2]), Parent(S[2]) eq F5;
+Append(~S,PQ!5); IsZero(S[3]);
+C<i> := ComplexField(10); B := []; Append(~B,i); B[1] := 1; Parent(B[1]) eq C;
+`), "true false\ntrue true true\ntrue true\ntrue\ntrue\n");
+});
+
+test("Magma 2.18-5 scalar membership, Index and nested equality agree", () => {
+  assert.equal(run(`C<i> := ComplexField(10); A := [C!1]; A[1] eq 1; Index(A,1); 1 in A; [A] eq [[1]];
+[<C!1>] eq [<1>], [[1]] eq [A], 2 in A, Index(A,2);
+F<x> := PowerSeriesRing(GF(5),8); B := [F|1,0];
+B[1] eq 6, Index(B,5), 6 in B, [B] eq [[6,5]], [B] eq [[1,1]];
+`), "true\n1\ntrue\ntrue\ntrue true false 0\ntrue 2 true true false\n");
+});
+
+test("Magma 2.18-5 division by a power series generator uses the named Laurent field", () => {
+  assert.equal(run(`L<u> := LaurentSeriesRing(Rationals()); P<q> := PowerSeriesRing(Rationals());
+q^3/q; (q+q^2+O(q^6))/q;
+Parent(q^3/q) eq L, Parent(q^3/q) eq P;
+(1+O(q^3))/(q+O(q^5));
+`), "u^2\n1 + u + O(u^5)\ntrue false\nu^-1 + O(u^2)\n");
+});
+
+test("Magma 2.18-5 units, unary plus, categories and series characteristic", () => {
+  assert.equal(run(`L<u> := LaurentSeriesRing(Rationals()); PQ<q> := PowerSeriesRing(Rationals());
+F5<x5> := PowerSeriesRing(GF(5),8); C<i> := ComplexField(10);
+IsUnit(PQ!2), IsUnit(u), IsUnit(i);
+IsUnit(q), IsUnit(PQ!0), IsUnit(L!0), IsUnit(C!0), IsUnit(1+x5), IsUnit(x5);
+Z<z> := PowerSeriesRing(Integers()); IsUnit(Z!2), IsUnit(Z!(-1)), IsUnit(z);
++q;
+Type(C) eq FldCom; Type(PQ) eq RngSerPow; Type(L) eq RngSerLaur;
+Characteristic(F5); Characteristic(L);
+`), "true true true\nfalse false false false true false\nfalse true false\nq\ntrue\ntrue\ntrue\n5\n0\n");
+});
+
+test("Magma 2.18-5 default precision applies to real functions and powers", () => {
+  assert.equal(run(`SetDefaultRealField(RealField(9)); Exp(1); Sqrt(2); 2^(1/2);
+Parent(Log(2)); Parent(Log(RealField(15)!2,3)); Parent((-8)^(1/3)); Parent(2^(4/2));
+Parent(Exp(RealField(14)!1));
+SetDefaultRealField(RealField(45)); 2^(1/2) eq Sqrt(2);
+`), "2.71828183\n1.41421356\n1.41421356\n" + "Real field of precision 9\n".repeat(4) + "Real field of precision 14\ntrue\n");
+});
+
+test("series catalog covers pure O terms and the session default for complex fields and literals", () => {
+  function entry(file: string, name: string) {
+    const path = join(__dirname, "..", "..", "..", "catalog", "magma", file);
+    return JSON.parse(readFileSync(path, "utf8")).find((e: { name: string }) => e.name === name);
+  }
+  const defaults = entry("complex.json", "SetDefaultRealField");
+  assert.match(defaults.summary, /ComplexField\(\).*real literals/);
+  assert.doesNotMatch(defaults.differs.join(" "), /RealField\(\) only/);
+  const valuation = entry("series.json", "Valuation");
+  assert.ok(valuation.examples.some((e: { code: string }) => e.code.includes("Valuation(O(t^3))")));
+  assert.doesNotMatch(valuation.differs.join(" "), /requires at least one known nonzero coefficient/i);
 });

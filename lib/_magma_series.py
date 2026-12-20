@@ -74,6 +74,15 @@ class SeriesRing(_m._MAnalyticRing):
         kind = "Laurent series field" if self.laurent else "Power series ring"
         return "%s in %s over Rational Field" % (kind, self.ring._name)
 
+    def sequence_element(self, x):
+        if isinstance(x, Series) and x.R is not self:
+            # An exact constant can enter a sequence over a different
+            # coefficient ring. Never discard higher or unknown terms.
+            f = x.value
+            if (x.R.base is _QQ or x.R.base is _ZZ) and f._prec is None and not f._v and len(f._c) <= 1:
+                x = f._coef(0)
+        return self._magma_coerce(x)
+
     def _magma_coerce(self, x):
         if isinstance(x, Series) and x.R is self:
             return x
@@ -162,8 +171,20 @@ class SeriesRing(_m._MAnalyticRing):
             self.admit(paid, n, f, g)
             return Series(self, f + g if op == "+" else f - g)
         if op == "/":
+            if not self.laurent and g._v and g._c:
+                if self.base is not _QQ:
+                    _refuse("division by a nonunit over this series base")
+                L = _m.LaurentSeriesRing(self.base)
+
+                def lift(h):
+                    return Series(L, _ss.Series(L.ring, h._v, h._c, h._prec))
+
+                return L.binary("/", lift(f), lift(g))
             g = self.inverse(g, paid)
-            if f._v == 0 and f._c == [1] and f._prec == g._prec:
+            # Multiplication shifts the numerator's precision by the
+            # inverse's valuation. Skip it only if no terms are lost.
+            if f._v == 0 and f._c == [1] and (f._prec is None or
+                    (g._prec is not None and f._prec + g._v >= g._prec)):
                 return Series(self, g)
         self.admit(paid, len(f._c) + len(g._c), f, g, products=len(f._c) * len(g._c))
         return Series(self, f * g)
@@ -193,10 +214,21 @@ class Series(_m._MAnalytic):
 
     def coefficient(self, i):
         f = self.value
-        if not _int(i) or (f._prec is not None and i >= f._prec):
+        if not _int(i):
             _refuse("Coefficient at this series index")
+        if f._prec is not None and i >= f._prec:
+            msg = "Coefficient %d is not known (beyond precision %d/1)" % (i, f._prec)
+            raise MagmaError(msg, "'Coefficient'", True, _m._located("Coefficient"))
         c = f._coef(i)
         return _m._qelt(c) if self.R.base is _QQ else c
+
+    def is_unit(self):
+        f = self.value
+        if not f._c:
+            if f._prec is not None and (self.R.laurent or f._prec <= 0):
+                _refuse("IsUnit at this series precision")
+            return False
+        return (self.R.laurent or f._v == 0) and (self.R.base is not _ZZ or abs(f._c[0]) == 1)
 
     def valuation(self):
         if not self.value._c and self.value._prec is None:

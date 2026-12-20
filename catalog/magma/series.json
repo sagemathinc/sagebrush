@@ -87,15 +87,15 @@
     "name": "Valuation",
     "kind": "function",
     "signature": "(f) -> RngIntElt",
-    "summary": "The least exponent with a nonzero coefficient in a series.",
+    "summary": "The least exponent with a nonzero coefficient, or the precision for a pure O term.",
     "examples": [
       {
-        "code": "L<t> := LaurentSeriesRing(Rationals()); h := t^-2 + 1 + O(t^3); h; h*t^2; Valuation(h);",
-        "expected": "t^-2 + 1 + O(t^3)\n1 + t^2 + O(t^5)\n-2\n"
+        "code": "L<t> := LaurentSeriesRing(Rationals()); h := t^-2 + 1 + O(t^3); h; h*t^2; Valuation(h); Valuation(O(t^3));",
+        "expected": "t^-2 + 1 + O(t^3)\n1 + t^2 + O(t^5)\n-2\n3\n"
       }
     ],
     "differs": [
-      "Requires at least one known nonzero coefficient."
+      "Valuation of the exact zero series is unsupported."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18-5",

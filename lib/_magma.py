@@ -2594,7 +2594,9 @@ def _settle(s):
         # literal. A nested write can later replace any coordinate.
         if isinstance(s, MSeq) and s._inf is _NOINF and s.universe is None:
             first = next((x for x in s if x is not _UNDEF), None)
-            if isinstance(first, MTuple):
+            if isinstance(first, _MAnalytic):
+                s.universe = first.R
+            elif isinstance(first, MTuple):
                 s.universe, _ = _tuple_product([first], cat=True)
         s._null = False  # (its elements fixed a universe: no longer null)
     # (a field's mark stays: an integer put in doesn't make it the
@@ -2634,6 +2636,8 @@ def _coerce_struct(x, u):
     takes integers, rationals prime to p and its subfields' elements
     (_ff_into); the integers take a prime field's elements, the rationals
     none (as Magma does, CORR-A6D-1)."""
+    if isinstance(u, _MSeriesRing):
+        return u.sequence_element(x)
     if isinstance(u, _MAnalyticRing):
         return u._magma_coerce(x)
     if isinstance(u, _MPairUniverse):
@@ -3141,7 +3145,8 @@ def _session(g):
         s = g["_magma_session"] = {}
     # Each input selects its namespace's defaults, including after a switch
     # between two sessions using the same interpreter.
-    global _real_default, _complex_fields
+    global _real_default, _complex_fields, _laurent_fields
+    _laurent_fields = g.setdefault("_magma_laurent_fields", {})
     _complex_fields = g.setdefault("_magma_complex_fields", {})
     _real_default = g.setdefault("_magma_real_default", [30])
     lib = _LIB_NAMES()
@@ -4750,13 +4755,14 @@ def _rat_pow(a, b, op, pos):
             raise MagmaError("a negative power of zero is not supported yet", "'%s'" % op, True, pos)
         return MReal.of(0)
     # (through Exp and Log, with guard digits, then to the default precision)
-    g = 40
+    prec = _real_default[0]
+    g = prec + 10
     if a < 0:
         if q % 2 == 0:
             raise MagmaError("an even root of a negative number is not supported yet", "'%s'" % op, True, pos)
-        r = MReal.of(MReal.of(-a, g) ** MReal.of(b, g), 30)
+        r = MReal.of(MReal.of(-a, g) ** MReal.of(b, g), prec)
         return -r if p % 2 else r
-    return MReal.of(MReal.of(a, g) ** MReal.of(b, g), 30)
+    return MReal.of(MReal.of(a, g) ** MReal.of(b, g), prec)
 
 
 def _is_struct(x):
@@ -4790,7 +4796,7 @@ def _eq_kind(x):
     type."""
     if isinstance(x, bool):
         return "bool"
-    if isinstance(x, (int, _Fraction, MReal)):
+    if isinstance(x, (int, _Fraction, MReal, _MAnalytic)):
         return "elt"
     if isinstance(x, _Cat):
         return "cat"
@@ -4849,6 +4855,8 @@ def _desc(x):
         return ("NF", id(x.parent()))
     if isinstance(x, _smat.Matrix):
         return ("Mat", x.nrows(), x.ncols(), _base(x.base_ring()))
+    if isinstance(x, _MAnalytic):
+        return ("analytic",)
     if _eq_kind(x) == "elt":
         return ("elt", type(x).__name__)
     return None
@@ -4888,6 +4896,10 @@ def _common(d, e):
         raise MagmaError("a cyclotomic field's elements together with these other values are not supported yet")
     for p, q in ((d, e), (e, d)):
         a, b = p[0], q[0]
+        # Let element equality perform the same parent coercion inside
+        # sequences and membership tests as it does for a scalar.
+        if a == "analytic" and b in ("Z", "Q", "R", "elt"):
+            return None
         if a in _BASES and b in _BASES:
             return None
         if a in _BASES and b == "ZX":
@@ -5028,6 +5040,9 @@ def _eq(a, b, pos=None, op="eq"):
     if isinstance(a, _MAnalyticRing) and isinstance(b, _MAnalyticRing):
         if a is b:
             return True
+        if isinstance(a, _MSeriesRing) and isinstance(b, _MSeriesRing):
+            if a.laurent != b.laurent or Characteristic(a) != Characteristic(b):
+                return False
         raise _AnalyticRefusal("comparison of distinct series or complex parents is not supported yet")
     for x, y in ((a, b), (b, a)):
         if isinstance(x, _MCoeffPolyRing):
@@ -6475,7 +6490,9 @@ class MReal:
 
     __slots__ = ("m", "e", "prec")  # value m * 2^e, |m| < 2^_bits(prec)
 
-    def __init__(self, m, e, prec=30):
+    def __init__(self, m, e, prec=None):
+        if prec is None:
+            prec = _real_default[0]
         self.prec = prec
         if m == 0:
             self.m, self.e = 0, 0
@@ -6490,7 +6507,8 @@ class MReal:
     def of(x, prec=None):
         if isinstance(x, MReal):
             return x if prec is None or prec == x.prec else MReal(x.m, x.e, prec)
-        prec = prec or 30
+        if prec is None:
+            prec = _real_default[0]
         if isinstance(x, bool):
             raise MagmaError("cannot convert a boolean to a real")
         if isinstance(x, int):
@@ -6683,9 +6701,17 @@ def PowerSeriesRing(R, prec=None):
     return _magma_series.SeriesRing(R, prec, False)
 
 
+_laurent_fields = {}
+
+
 def LaurentSeriesRing(R):
     import _magma_series
-    return _magma_series.SeriesRing(R, None, True)
+    # A quotient of rational power series uses the session's named field.
+    if R is not _QQ:
+        return _magma_series.SeriesRing(R, None, True)
+    if R not in _laurent_fields:
+        _laurent_fields[R] = _magma_series.SeriesRing(R, None, True)
+    return _laurent_fields[R]
 
 
 def O(x):
@@ -6760,7 +6786,9 @@ def _real(s):
 
 
 class RealField_:
-    def __init__(self, prec=30):
+    def __init__(self, prec=None):
+        if prec is None:
+            prec = _real_default[0]
         _admit_prec(prec)
         self.prec = prec
 
@@ -7853,7 +7881,7 @@ _CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntElt
                "List Rec RecFrmt RngUPolElt RngUPol RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
-               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe RngSerPowElt RngSerLaurElt FldComElt FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
+               "FldNum FldQuad FldCyc FldCycElt FldAlg FldRe RngSerPow RngSerLaur FldCom RngSerPowElt RngSerLaurElt FldComElt FldFunRat FldFunRatUElt FldFunRatElt RngOrd RngQuad Rng Fld Str Cat Any "
                # (group categories CyclicGroup takes, refused in words: _cyclic_group_cat)
                "GrpAb GrpPC GrpFP GrpGPC RngCyc").split()
 for _c in _CATEGORIES:
@@ -10987,7 +11015,7 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed Exp "
+    "Alt ChangeRing CharacteristicPolynomial Coefficient Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed Exp "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "NthPrime Pi Precision PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
@@ -11590,7 +11618,7 @@ def Log(x, b=None):
         # for the test that the base is 1.
         base, y = MReal.of(x), MReal.of(b)
         if base.prec != y.prec:
-            base, y = MReal.of(base, 30), MReal.of(y, 30)
+            base, y = MReal.of(base, _real_default[0]), MReal.of(y, _real_default[0])
         if base.m <= 0:
             raise _arg_error("Log", "Argument 1 is not positive")
         if y.m <= 0:
@@ -11700,6 +11728,10 @@ def IsMinusOne(x):
 
 
 def IsUnit(x):
+    if isinstance(x, _MComplex):
+        return bool(x.value)
+    if isinstance(x, _MSeries):
+        return x.is_unit()
     if isinstance(x, _MCoeffPoly):
         # All the supported bases are domains. Over a polynomial ring
         # the inner polynomial must itself be a constant unit.
@@ -12430,6 +12462,8 @@ def _ff_field(x, what):
 
 def Characteristic(F):
     """The characteristic of a ring."""
+    if isinstance(F, _MSeriesRing):
+        return Characteristic(F.base)
     if isinstance(F, _MFunRat):
         return F._char
     if isinstance(F, _MFinField):
