@@ -6,9 +6,15 @@ destination precision rounds the enclosure's endpoints to that field.
 """
 
 import math
+import sys
 from fractions import Fraction as _F
 
 _INF = math.inf
+
+
+def _is_symbolic(other, include_i=False):
+    module = sys.modules.get("_sage_expr")
+    return module is not None and isinstance(other, module.Expression) and (include_i or other is not module.I)
 
 
 class _Enclosure:
@@ -46,28 +52,29 @@ class _Enclosure:
                     min(field._prec, other._F_._prec))
         elif not isinstance(other, (int, _F)):
             from _sage_real import _is_algebraic
-            s = getattr(other, "_s", "")
             if _is_algebraic(other):
                 from _sage_qqbar import QQbar
                 promote = other.parent() is QQbar
+            elif other is getattr(sys.modules.get("_sage_expr"), "I", None) and other is not None:
+                promote = True
             else:
-                promote = isinstance(s, str) and s.startswith("z")
+                raise TypeError("no common enclosure parent")
             if promote:
                 from _sage_balls import ComplexBallField, ComplexIntervalField
                 field = (ComplexBallField if self._ball else ComplexIntervalField)(field._prec)
-            elif isinstance(s, str) and s:
-                raise NotImplementedError("symbolic arithmetic with enclosures")
-            elif not _is_algebraic(other):
-                raise TypeError("no common enclosure parent")
         return (self if field is self._F_ else field(self)), field(other)
 
     def __add__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
         a, b = self._pair(other)
         return a._add(b)
 
     __radd__ = __add__
 
     def __sub__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
         a, b = self._pair(other)
         return a._add(-b)
 
@@ -76,6 +83,8 @@ class _Enclosure:
         return b._add(-a)
 
     def __mul__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
         if type(other).__name__ in ("FFMatrix", "FFVector"):
             return NotImplemented
         a, b = self._pair(other)
@@ -84,6 +93,8 @@ class _Enclosure:
     __rmul__ = __mul__
 
     def __truediv__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
         a, b = self._pair(other)
         return a._div(b)
 
@@ -91,7 +102,13 @@ class _Enclosure:
         a, b = self._pair(other)
         return b._div(a)
 
+    def _relation(self, op, other):
+        from _sage_expr import _EnclosureExpression
+        return _EnclosureExpression(self)._rel(op, other)
+
     def __eq__(self, other):
+        if _is_symbolic(other):
+            return self._relation("==", other)
         try:
             a, b = self._pair(other)
         except (TypeError, ValueError):
@@ -110,6 +127,8 @@ class _Enclosure:
             sage: CIF(2, 3) == CIF(2, 3), CBF(0) != CBF(RBF(0, 1))
             (True, False)
         """
+        if _is_symbolic(other):
+            return self._relation("!=", other)
         try:
             a, b = self._pair(other)
         except (TypeError, ValueError):
@@ -123,6 +142,44 @@ class _Enclosure:
             return hash(self._x) if not self._y else hash((self._x, self._y))
         return hash((self._lo, self._hi))
 
+    def _ordered(self, other):
+        a, b = self._pair(other)
+        if a._complex:
+            raise TypeError("complex enclosures are unordered")
+        return a, b
+
+    def __lt__(self, other):
+        if _is_symbolic(other):
+            return self._relation("<", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._hi < b._lo
+
+    def __le__(self, other):
+        if _is_symbolic(other):
+            return self._relation("<=", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._hi <= b._lo
+
+    def __gt__(self, other):
+        if _is_symbolic(other):
+            return self._relation(">", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._lo > b._hi
+
+    def __ge__(self, other):
+        if _is_symbolic(other):
+            return self._relation(">=", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._lo >= b._hi
+
 
 class _RealEnclosure(_Enclosure):
     __slots__ = ()
@@ -132,28 +189,6 @@ class _RealEnclosure(_Enclosure):
 
     def imag(self):
         return self._F_.zero()
-
-    def _ordered(self, other):
-        a, b = self._pair(other)
-        if a._complex:
-            raise TypeError("complex enclosures are unordered")
-        return a, b
-
-    def __lt__(self, other):
-        a, b = self._ordered(other)
-        return a._hi < b._lo
-
-    def __le__(self, other):
-        a, b = self._ordered(other)
-        return a._hi <= b._lo
-
-    def __gt__(self, other):
-        a, b = self._ordered(other)
-        return a._lo > b._hi
-
-    def __ge__(self, other):
-        a, b = self._ordered(other)
-        return a._lo >= b._hi
 
 
 def _admit(bits):

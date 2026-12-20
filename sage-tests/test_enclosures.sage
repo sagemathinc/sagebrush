@@ -126,43 +126,21 @@ for value in [log(-2), 2*I, '1/3']:
     except (TypeError, ValueError) as exc:
         print(type(exc).__name__)
 
-# An unevaluated symbolic sum can be refused. It must never be
-# silently replaced by the result of a numerical conversion.
-def implicit_ball_sum():
-    try:
-        return parent(RBF(1) + pi) is RBF
-    except NotImplementedError:
-        return False
-
-print(implicit_ball_sum(), parent(RBF(1) + RBF(pi)) is RBF)
+print(parent(RBF(1) + pi) is RBF, parent(RBF(1) + RBF(pi)) is RBF)
 
 # Outward decimal rounding leaves the stored radius unchanged.
 print(wide * 1, (wide * 1).rad().exact_rational())
 
-# A mixed SR operation returns a symbolic object in Sage. Refusal is
-# permitted when that object cannot be represented, numerical coercion isn't.
-def symbolic_or_refused(fn):
-    try:
-        return parent(fn()) is SR
-    except NotImplementedError:
-        return True
-
-print(symbolic_or_refused(lambda: RIF(1)+SR(2)), symbolic_or_refused(lambda: RIF(2)==SR(2)))
+# A mixed sum and an unevaluated relation both belong to SR.
+total, relation = RIF(1)+SR(2), RIF(2)==SR(2)
+print(total, parent(total) is SR, relation, parent(relation) is SR, bool(relation))
 print(abs(RIF(-2,0)).endpoints(), abs(RIF(-3,1)).endpoints(), abs(RIF(0,4)).endpoints())
 print(RIF(1,float('nan')).endpoints(), RIF(1,RIF(-1,1).log()).endpoints())
 print(1/RIF(0,0), -1/RIF(0,0), 1/RIF(0).bisection()[0], 1/RIF(0).bisection()[1])
 
-# Sage handles these exponents even with infinity. The corresponding
-# range errors are pinned separately in the interval doctests.
-def positive_infinity_or_error(fn, error):
-    try:
-        return fn() == RIF(infinity)
-    except error:
-        return True
-
-print(RIF(2^-1100)*RIF(2^1100), positive_infinity_or_error(lambda: RIF(infinity)/RIF(2^-1100), ZeroDivisionError),
-      positive_infinity_or_error(lambda: RIF(2^1100)+RIF(infinity), OverflowError))
-print((RIF(0,1)^(-2)).lower(), 1 in RIF(-1,1)^(-2), (RIF(-1,1)^(-2)).upper())
+tiny, huge, pole = RIF(2^-1100), RIF(2^1100), RIF(infinity)
+print(tiny*huge, pole/tiny, huge+pole)
+print((RIF(0,1)^(-2)).lower(), 0 in RIF(-1,1)^(-2), (RIF(-1,1)^(-2)).endpoints())
 print(tan(RIF(1,2)), RIF(1,2).sinh(), log(RIF(2),2), RIF(1,2).log(1))
 print(RealIntervalField(100)(exp(pi),exp(pi)).absolute_diameter()<2^-80, RealBallField(100)(exp(pi)).rad()<2^-90)
 print(RBF(exp(pi)).mid().exact_rational())
@@ -190,3 +168,74 @@ print(RIF('[1,2]'), RIF('+infinity'), RIF(CC(1)), 1/RIF('[0,0]'))
 print(RBF(str(RBF(1/3))), RBF(infinity), RBF(float('nan')), RBF(0)*RBF(infinity))
 print(CIF(exp(I)), exp(CIF(1,1)))
 print(RBF(2)^(1/2), RIF(2)^RIF(2))
+
+# Both orders, including the exceptional power parents and comparisons
+# whose truth value is undefined even though the relation is in SR.
+def truth(r):
+    try:
+        return bool(r)
+    except TypeError as exc:
+        return type(exc).__name__
+
+def mixed(a, b):
+    values = [a+b, b+a, a-b, b-a, a*b, b*a, a/b, b/a, b^a]
+    print(values, all(parent(v) is SR for v in values), a^b, parent(a^b))
+    relations = [a==b, b==a, a!=b, b!=a, a<b, b<a, a>b, b>a, a<=b, b<=a, a>=b, b>=a]
+    print(relations[0], relations[1], all(parent(r) is SR for r in relations), [truth(r) for r in relations])
+
+for field in [RIF, RBF, CIF, CBF]:
+    mixed(field(3), SR(2))
+
+print([(field(3)/SR(3), SR(3)/field(3)) for field in [RIF, RBF, CIF, CBF]])
+print([(field(2)^SR(3), parent(field(2)^SR(3))) for field in [RIF, RBF, CIF, CBF]])
+print(RIF(1,3)+SR(2), (SR(2)-RIF(1,3)).pyobject().endpoints(), truth(SR(2)==RIF(1,3)))
+print(CIF(2,1)+SR(3), SR(3)-CBF(2,1), parent(RIF(2)*SR(I)) is SR, (RBF(2)+SR(1/2)).pyobject())
+x = SR.var("x")
+print(RIF(2)+x, x-RIF(3), parent(RBF(1)+pi) is SR, (RIF(2)+SR(1))*SR(3))
+def error_name(fn):
+    try:
+        return fn()
+    except (TypeError, ZeroDivisionError) as exc:
+        return type(exc).__name__
+
+print([(error_name(lambda: f(1)/SR(0)), error_name(lambda: SR(1)/f(0)),
+        error_name(lambda: f(2)//SR(1)), error_name(lambda: SR(2)%f(1))) for f in [RIF, RBF, CIF, CBF]])
+
+# Extreme rational exponents never need a machine float. Undefined
+# corners can leave the opposite endpoint well-defined.
+print(pole+huge, huge-pole, -pole-huge, huge+(-pole))
+print(-pole/tiny, pole/(-tiny), -pole/(-huge), pole/huge)
+print(huge/pole, tiny/(-pole), huge*(-pole), (-tiny)*pole)
+print(2^1100 in RIF(1,infinity)/tiny, (RIF(1,infinity)/tiny).endpoints())
+print((pole/RIF(1,infinity)).endpoints(), (RIF(1,infinity)/pole).endpoints(), (pole/pole).endpoints())
+print((pole*RIF(0,1)).endpoints(), (RIF(-1,0)*pole).endpoints(), (pole*RIF(0,0)).endpoints())
+print((RIF(-infinity,1)-RIF(1,2)).endpoints(), (RIF(-1)/RIF(2,infinity)).endpoints())
+print((RIF(0,infinity)/RIF(0)).endpoints(), (pole/RIF(0,0)).endpoints(), (pole/RIF(0)).endpoints())
+
+# A two-sided pole and one-sided poles, with both signs of upper zero.
+for interval in [RIF(-3,2), RIF(0), RIF(0,0), RIF(0,2), RIF(-2,RIF(0)), RIF(-infinity,0)]:
+    print([(interval^n).endpoints() for n in [-1,-2,-3,-4,-6]])
+print((RIF(-2,0)^(-2)).endpoints(), (RIF(-2,0)^(-6)).endpoints())
+
+# Explicit symbolic constants, substitution and zero-base exceptions.
+print(parent(I*RIF(2)) is CIF, parent(RIF(2)*I) is CIF, parent(SR(I)*RIF(2)) is SR)
+print(RBF(2)+x, x/CBF(2), x-CIF(2,1), (RIF(1,3)+x).subs(x=2))
+print(RIF(2)^x, RBF(2)^x, x^CBF(3), error_name(lambda: CIF(2)^x))
+print(RIF(2)/SR(1/3), RBF(0)+SR(1/3), RIF(0)^SR(-1), SR(1)^RBF(2))
+print(RIF(0,2)^SR(3), RIF(-1,2)^SR(3), CIF(3)^SR(-2), RBF(3)^SR(-2))
+print(RBF(3)^SR(1/2), CBF(-2)^SR(1/2), (RBF(6)^SR(1/2)).pyobject().rad().exact_rational())
+print(SR(2)/RBF(2,1), bool(SR(2)/RBF(2,1)), SR(2)^RBF(2,1), bool(SR(2)^RBF(2,1)))
+print(RIF(2)^pi, parent(SR(3)^CIF(2)) is SR, bool(CIF(2,1)>SR(2)))
+
+# Centers use the same extended addition as the endpoint sums. Print
+# full bounds to distinguish successive roundings of a non-dyadic inverse.
+print(RIF(2^1100,infinity).center(), RIF(-infinity,2^1100).center(), RIF(-infinity,infinity).center())
+for interval in [RIF(0,3), RIF(-5,RIF(0))]:
+    print([brackets(interval^n) for n in [-4,-6,-7,-12]])
+print(RIF(2)^I, [parent(f(2)^I) for f in [RIF, RBF, CIF, CBF]])
+
+# Arithmetic identities retain signed zeros, including the distinction
+# between an interval constructed from one endpoint and from two.
+edge = RIF(-2,0)
+print((edge+RIF(0)).endpoints(), (RIF(0)-edge).endpoints(), (edge*edge).endpoints())
+print((RIF(0)+RIF(0,0)).endpoints(), (RIF(0)/RIF(0)).endpoints())

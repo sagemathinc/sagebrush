@@ -49,16 +49,6 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
- "lib/_sage_real.py :: RealIntervalElement :: NotImplementedError: symbolic arithmetic with enclosures #0": {
-  "class": "none",
-  "owner": "Sage interval and ball arithmetic",
-  "reason": "Doctest output for symbolic enclosure arithmetic"
- },
- "lib/_sage_real.py :: RealIntervalElement :: NotImplementedError: symbolic arithmetic with enclosures #1": {
-  "class": "none",
-  "owner": "Sage interval and ball arithmetic",
-  "reason": "Doctest output for symbolic enclosure arithmetic"
- },
  "lib/_sage_real.py :: RealIntervalElement.__contains__ :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage interval and ball arithmetic",

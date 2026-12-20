@@ -13,7 +13,7 @@ import math
 import sys as _sys
 from fractions import Fraction as _F
 
-from _sage_enclosure import _RealEnclosure
+from _sage_enclosure import _RealEnclosure, _is_symbolic
 
 _LOG10_2 = 0.30102999566398119521
 _LOG2_10 = 3.32192809488736234787
@@ -6112,6 +6112,14 @@ def _tree_q(x):
 RIF = RealIntervalField(53)
 
 
+def _endpoint_sum(a, b):
+    # A mixed float/Fraction sum would first convert the finite
+    # endpoint to binary64. Only two special values need float +.
+    if isinstance(a, float) != isinstance(b, float):
+        return a if isinstance(a, float) else b
+    return a + b
+
+
 class RealIntervalElement(_RealEnclosure):
     """A real interval [lo, hi], printed as Sage prints it (with ?).
 
@@ -6130,31 +6138,19 @@ class RealIntervalElement(_RealEnclosure):
         sage: AA(1) in RIF(0, 2), AA(3) in RIF(0, 2), AA(2).sqrt()^2 in RIF(2)
         (True, False, True)
 
-    Sage keeps mixed arithmetic in SR. With no symbolic enclosure
-    representation, refuse the operation instead of coercing to RIF.
-    Finite endpoints outside the machine range can likewise be refused
-    when combined with a floating infinity.
+    Mixed sums and relations stay in the symbolic ring. An infinite
+    endpoint leaves the exponent range of the finite operand unchanged.
 
-        sage: RIF(1) + SR(2)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: symbolic arithmetic with enclosures
-        sage: bool(RIF(2) == SR(2))  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: symbolic arithmetic with enclosures
-        sage: RIF(infinity) / RIF(2^-1100)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        ZeroDivisionError: ...
-        sage: RIF(2^1100) + RIF(infinity)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        OverflowError: ...
-        sage: 0 in RIF(-1, 1)^(-2), (RIF(-1, 1)^(-2)).lower()  # sagebrush only
-        (False, 1.00000000000000)
+        sage: RIF(1) + SR(2), bool(RIF(2) == SR(2))
+        (3, True)
+        sage: RIF(infinity) / RIF(2^-1100)
+        [+infinity .. +infinity]
+        sage: RIF(2^1100) + RIF(infinity)
+        [+infinity .. +infinity]
+        sage: 0 in RIF(-1, 1)^(-2), (RIF(-1, 1)^(-2)).endpoints()
+        (True, (0.000000000000000, +infinity))
 
-    Powers are tight (an even power of an interval containing 0 starts at 0),
+    Positive powers are tight (an even power of an interval containing 0 starts at 0),
     and the printing follows sage.rings.real_mpfi.printing_style:
 
         sage: x = RIF(-1, 1); 1 - x^2, 1 - x*x, RIF(-2, -1)^3, RIF(1, 2)^-1, RIF(0, 4)
@@ -6267,7 +6263,7 @@ class RealIntervalElement(_RealEnclosure):
             sage: RIF(1, 2).center()
             1.50000000000000
         """
-        return RealField(self._F_._prec)((self._lo + self._hi) / 2)
+        return RealField(self._F_._prec)(_endpoint_sum(self._lo, self._hi) / 2)
 
     def bisection(self):
         """Split at the nearest representable midpoint, with ties to even.
@@ -6392,9 +6388,15 @@ class RealIntervalElement(_RealEnclosure):
         return self._lo != self._lo or self._hi != self._hi
 
     def _add(self, o):
-        v = self._F_._mk(self._lo + o._lo, self._hi + o._hi)
-        if not v and not self and not o:
-            v._negative_upper_zero = self._negative_upper_zero and o._negative_upper_zero
+        # Adding a point zero preserves the other operand's endpoint
+        # signs. With two point zeros the left operand wins.
+        if not o:
+            return self
+        if not self:
+            return o
+        v = self._F_._mk(_endpoint_sum(self._lo, o._lo), _endpoint_sum(self._hi, o._hi))
+        if not v._hi:
+            v._negative_upper_zero = True
         return v
 
     def __neg__(self):
@@ -6407,11 +6409,13 @@ class RealIntervalElement(_RealEnclosure):
         if self._nan() or o._nan():
             return self._F_(math.nan)
         if not self or not o:
-            return self._F_(0)
+            return self if not self else o
         # Only a point infinity forces an undefined endpoint product.
         for a, b in ((self, o), (o, self)):
             if isinstance(a._lo, float) and a._lo == a._hi and (not b._lo or not b._hi):
-                return self._F_(math.nan)
+                if (a._lo > 0) == (b._hi > 0):
+                    return self._F_._mk(math.nan, math.inf)
+                return self._F_._mk(-math.inf, math.nan)
 
         def mul(a, b):
             if not a or not b:
@@ -6422,46 +6426,83 @@ class RealIntervalElement(_RealEnclosure):
                 return -math.inf if (a < 0) != (b < 0) else math.inf
             return a * b
         p = [mul(a, b) for a in (self._lo, self._hi) for b in (o._lo, o._hi)]
-        return self._F_._mk(min(p), max(p))
+        v = self._F_._mk(min(p), max(p))
+        for a, b in ((self, o), (o, self)):
+            if not a._hi:
+                if not b._hi:
+                    v._negative_lower_zero = a._negative_upper_zero != b._negative_upper_zero
+                elif b._hi < 0:
+                    v._negative_lower_zero = not a._negative_upper_zero
+                elif b._lo >= 0:
+                    v._negative_upper_zero = a._negative_upper_zero
+            if not a._lo and b._hi < 0:
+                v._negative_upper_zero = not a._negative_lower_zero
+        return v
 
     def _div(self, o):
         if self._nan() or o._nan():
             return self._F_(math.nan)
-        if o.contains_zero():
-            if not o and (not self._lo or not self._hi):
-                return self._F_(math.nan)
-            if not o and not o._negative_upper_zero and not (self._lo < 0 < self._hi):
+        if not o:
+            if not self._lo:
+                return self._F_._mk(math.nan, math.inf)
+            if not self._hi:
+                return self._F_._mk(-math.inf, math.nan)
+            if not o._negative_upper_zero and not (self._lo < 0 < self._hi):
                 return self._F_(-math.inf if self._hi < 0 else math.inf)
-            if o._lo < 0 < o._hi or not o or self._lo < 0 < self._hi:
-                return self._F_(-math.inf, math.inf)
-            if o._hi == 0:
-                return -(self / (-o))
-            if self._lo < 0:
-                return -((-self) / o)
-            if o._hi == math.inf:
-                return self._F_(math.nan) if self._lo == math.inf else self._F_(0, math.inf)
-            return self._F_._mk(self._lo / o._hi, math.inf)
-        # An unbounded denominator contributes a zero limit. An infinity
-        # divided by another point infinity has no such limit.
-        if isinstance(o._lo, float) or isinstance(o._hi, float):
-            if (self._lo == self._hi and isinstance(self._lo, float)) or (
-                    o._lo == o._hi and (isinstance(self._lo, float) or isinstance(self._hi, float))):
-                return self._F_(math.nan)
-            if o._hi < 0:
-                return -(self / (-o))
-            if o._lo == math.inf:
-                return self._F_(0)
-            return self._F_._mk(min(_F(0), self._lo / o._lo), max(_F(0), self._hi / o._lo))
-        q = [self._lo / o._lo, self._lo / o._hi, self._hi / o._lo, self._hi / o._hi]
-        return self._F_._mk(min(q), max(q))
+            return self._F_(-math.inf, math.inf)
+        if o._lo < 0 < o._hi:
+            return self._F_(-math.inf, math.inf)
+        if o._hi <= 0:
+            if not self and not o._hi:
+                return -self._div(-o)
+            return (-self)._div(-o)
+
+        # With a positive denominator each extreme uses just one corner.
+        # Keep the other endpoint even when one corner is infinity/infinity.
+        def div(a, b):
+            if isinstance(b, float):
+                return math.nan if isinstance(a, float) else _F(0)
+            return a if isinstance(a, float) else a / b
+
+        if not o._lo:
+            lo = -math.inf if self._lo < 0 else div(self._lo, o._hi)
+            hi = div(self._hi, o._hi) if self._hi <= 0 and self else math.inf
+        else:
+            lo = div(self._lo, o._lo if self._lo < 0 else o._hi)
+            hi = div(self._hi, o._lo if self._hi > 0 else o._hi)
+        v = self._F_._mk(lo, hi)
+        if not hi:
+            v._negative_upper_zero = self._hi <= 0 or not lo
+        if not lo and hi != hi:
+            v._negative_lower_zero = self._lo < 0
+        return v
+
+    def _pole_power(self, n):
+        # Round after each product of reciprocal endpoints. For even
+        # exponents reserve one final square, preserving dependency
+        # across a two-sided pole.
+        x = 1 / self
+        if not self or self._lo < 0 < self._hi:
+            return x if n % 2 else x ** 2
+        from _sage_enclosure import _admit
+        finite = x._lo if self._hi > 0 else x._hi
+        _admit(n * (finite.numerator.bit_length() + finite.denominator.bit_length()))
+        k = n if n % 2 else n // 2
+        result = None
+        while k:
+            if k & 1:
+                result = x if result is None else result * x
+            k >>= 1
+            if k:
+                x = x ** 2
+        return result if n % 2 else result ** 2
 
     def __pow__(self, n):
-        """x^n for an integer n: the tight interval of the endpoints' powers
-        (an even power of an interval containing 0 starts at 0, as in Sage:
-        RIF(-1, 1)^2 is [0, 1], not the product [-1, 1]), rounded outward
-        once for n >= 0; a negative power is the reciprocal of that, rounded
-        outward again, so it may be an ulp wider than tight (examples in the
-        class's docstring)."""
+        """Raise to an integer power. At a pole take the reciprocal
+        first, so a two-sided pole spans the real line before an even
+        power maps it to the nonnegative half-line."""
+        if _is_symbolic(n, include_i=True):
+            return NotImplemented
         if isinstance(n, RealIntervalElement) and n.is_exact():
             n = n._lo
         if isinstance(n, bool) or not isinstance(n, int):
@@ -6472,6 +6513,14 @@ class RealIntervalElement(_RealEnclosure):
         if n == 0:
             return self._F_(1)
         if n < 0:
+            if self.contains_zero():
+                if self._lo < 0 == self._hi and not self._negative_upper_zero:
+                    # The positive upper zero gives a positive infinite
+                    # reciprocal. Never construct a reversed interval.
+                    if n % 4 == 2:
+                        return self._F_(0, math.inf)
+                    raise ArithmeticError("reversed endpoints in negative interval power")
+                return self._pole_power(-int(n))
             return 1 / (self ** -n)
         lo, hi = self._lo, self._hi
         if self._nan():
@@ -6481,7 +6530,10 @@ class RealIntervalElement(_RealEnclosure):
                     for q in (lo, hi) if not isinstance(q, float)] or [0])
         _admit(int(n) * bits)
         if n % 2:
-            return self._F_._mk(lo ** n, hi ** n)
+            v = self._F_._mk(lo ** n, hi ** n)
+            v._negative_lower_zero = self._negative_lower_zero
+            v._negative_upper_zero = self._negative_upper_zero
+            return v
         if lo >= 0:
             return self._F_._mk(lo ** n, hi ** n)
         if hi <= 0:

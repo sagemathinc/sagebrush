@@ -37,6 +37,20 @@ def check(v, x, err=0):
 
 
 def test_containment():
+    f = RealIntervalField(53)
+    for n in (-1, -2, -3, -4, -6):
+        for interval, samples in ((f(-3, 2), [-3, -1, 1, 2]), (f(0, 2), [1, 2]),
+                                  (f(-2, f(0)), [-2, -1])):
+            for x in samples:
+                check(interval**n, Q(x)**n)
+    # A positive upper zero on a negative interval can reverse the
+    # reciprocal endpoints. Never return an empty enclosure silently.
+    for n in (-1, -3, -4):
+        try:
+            v = f(-2, 0)**n
+        except ArithmeticError:
+            continue
+        check(v, Q(-1)**n)
     rng = Random(72983)
 
     def sample(field, low=-64, high=64):

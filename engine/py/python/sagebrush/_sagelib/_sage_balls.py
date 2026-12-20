@@ -4,7 +4,7 @@ import math
 import operator
 from fractions import Fraction as _F
 
-from _sage_enclosure import _Enclosure, _RealEnclosure, _admit, _magnitude, _pi_bounds, _round, _series
+from _sage_enclosure import _Enclosure, _RealEnclosure, _admit, _is_symbolic, _magnitude, _pi_bounds, _round, _series
 from _sage_real import ComplexNumberMP, RealField, RealIntervalElement, RealIntervalField, RealNumberMP, _is_algebraic
 
 
@@ -271,22 +271,30 @@ class RealBall(_RealEnclosure):
     def _div(self, a):
         if self._mid != self._mid or a.contains_zero():
             return self._F_._nan()
-        if isinstance(self._mid, float) or isinstance(a._mid, float):
+        if isinstance(self._mid, float) or isinstance(a._mid, float) or (
+                a._rad and a._rad >= _ulp(a._mid, 30)):
+            # A wide divisor is asymmetric under inversion. Center the
+            # result on the range, so a positive quotient stays positive.
             return self._F_(self._F_._interval(self) / self._F_._interval(a))
         x = self._mid / a._mid
         r = (self._rad + abs(x) * a._rad) / (abs(a._mid) - a._rad)
         return self._F_._rounded(x, r)
 
     def __pow__(self, n):
+        if _is_symbolic(n, include_i=True):
+            return NotImplemented
         if isinstance(n, _F) and n == _F(1, 2):
-            # Round the two directed approximations about their center.
+            # Keep a guard bit. The truncated root is within half an
+            # ulp before the final rounding to the ball precision.
             if self._rad or self._mid <= 0 or self._mid == math.inf:
                 return self.sqrt()
             from _sage_enclosure import _root
             p = self._F_._prec
-            lo = _root(self._mid, p, False)
-            hi = _root(self._mid, p, True)
-            return self._F_._rounded((lo + hi) / 2, _radius((hi - lo) / 2))
+            lo = _root(self._mid, p + 1, False)
+            r = _F(0) if lo * lo == self._mid else _ulp(lo, p + 1)
+            if _round(lo, p, "RNDZ") != lo:
+                r = _radius(r)
+            return self._F_._rounded(lo, r)
         return _power(self, n)
 
     def _apply(self, name):
@@ -630,6 +638,8 @@ class ComplexEnclosure(_Enclosure):
         return self._F_(z._x/d, z._y/d)
 
     def __pow__(self, n):
+        if _is_symbolic(n, include_i=True):
+            return NotImplemented
         return _power(self, n)
 
 
