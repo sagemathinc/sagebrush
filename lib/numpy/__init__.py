@@ -6162,12 +6162,33 @@ trapz = _removed_alias(trapezoid, "trapz", "np.trapezoid")
 
 
 def cross(a, b, axisa=-1, axisb=-1, axisc=-1, axis=None):
+    if axis is not None:
+        axisa = axisb = axisc = axis
     a, b = asarray(a), asarray(b)
-    if a.shape[-1] == 2 and b.shape[-1] == 2:
-        return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
-    a0, a1, a2 = a[..., 0], a[..., 1], a[..., 2]
-    b0, b1, b2 = b[..., 0], b[..., 1], b[..., 2]
-    return stack([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0], axis=-1)
+    if a.ndim == 0 or b.ndim == 0:
+        raise ValueError("At least one array has zero dimension")
+    axisa = _normalize_axis_index(axisa, a.ndim, "axisa")
+    axisb = _normalize_axis_index(axisb, b.ndim, "axisb")
+    a, b = moveaxis(a, axisa, -1), moveaxis(b, axisb, -1)
+    if a.shape[-1] != 3 or b.shape[-1] != 3:
+        raise ValueError("Both input arrays must be (arrays of) 3-dimensional vectors, but they are "
+                         "%d and %d dimensional instead." % (a.shape[-1], b.shape[-1]))
+
+    shape = broadcast_shapes(a.shape[:-1], b.shape[:-1])
+    axisc = _normalize_axis_index(axisc, len(shape) + 1, "axisc")
+    dt = promote_types(a.dtype, b.dtype)
+    a, b = asarray(a, dt), asarray(b, dt)
+    c = empty(shape + (3,), dtype=dt)
+    if dt.kind == "O":
+        # Use Python operators on the objects, keeping each result in one object slot.
+        a, b = broadcast_to(a, c.shape), broadcast_to(b, c.shape)
+    for i, j, k in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        if dt.kind == "O":
+            for ix in ndindex(shape):
+                c[ix + (i,)] = a[ix + (j,)] * b[ix + (k,)] - a[ix + (k,)] * b[ix + (j,)]
+        else:
+            c[..., i] = a[..., j] * b[..., k] - a[..., k] * b[..., j]
+    return moveaxis(c, -1, axisc)
 
 
 def _interp_asarray(v, dt):
