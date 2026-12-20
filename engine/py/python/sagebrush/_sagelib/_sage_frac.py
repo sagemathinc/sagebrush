@@ -1209,6 +1209,21 @@ class QuotientElement:
         return type(self)(self._S, r)
 
     def __invert__(self):
+        R = self._S._R
+        if R.base_ring() is _sa().ZZ:
+            # ZZ[x] division need not lower the degree. For a monic
+            # modulus the reduced inverse over QQ is unique and belongs
+            # to the integral quotient exactly when it is integral.
+            if abs(self._S._f.leading_coefficient()) != 1:
+                raise NotImplementedError("inversion requires a unit leading coefficient")
+            Q = _sa().QQ[R.variable_name()]
+            try:
+                inv = _inverse_mod(Q(self._p), Q(self._S._f))
+            except ZeroDivisionError:
+                raise ArithmeticError("not invertible") from None
+            if any(_F(c).denominator != 1 for c in inv.list()):
+                raise ArithmeticError("not invertible")
+            return self._S(inv.list())
         return type(self)(self._S, _inverse_mod(self._p, self._S._f))
 
     def __truediv__(self, o):
