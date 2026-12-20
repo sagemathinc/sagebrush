@@ -1230,6 +1230,9 @@ def _lapack_prefix(a, force_complex=False):
 
 def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_finite=True):
     """QR decomposition, with optional column pivoting (a[:, p] = q @ r)."""
+    fixed = mode is _fixed_raw
+    if fixed:
+        mode = "raw"
     if mode not in ("full", "qr", "r", "raw", "economic"):
         raise ValueError("Mode argument should be one of ['full', 'qr', 'r', 'raw', 'economic']")
     a = _validated(a, check_finite)
@@ -1255,9 +1258,9 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     if pivoting:
         import _nplinalg
         h, taus, p, q = _nplinalg.scipy_qr(_work(a), False, mode)
-    elif mode == "raw" and a.dtype.kind != "c":
-        # Unblocked GEQR2 uses the same reflectors as GEQP3 with all
-        # columns fixed, including the extended precision tail norms.
+    elif fixed and a.dtype.kind != "c":
+        # (private, for SLSQP's NNLS (lib/scipy/_slsqp.py): unblocked GEQR2, the same reflectors as GEQP3 with all
+        # columns fixed, including the extended precision tail norms; the public raw mode is unchanged)
         import _nplinalg
         h, taus, _, _ = _nplinalg.scipy_qr(_work(a), False, "fixed")
     elif a.dtype.kind != "c":
@@ -1287,9 +1290,10 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     return factors + (p,) if pivoting else factors
 
 
-# DGERQ2 consumers such as SLSQP apply Q implicitly. Keep the packed
-# reflectors accessible internally without adding a public 'raw' mode.
+# (private modes for trust-constr and SLSQP (lib/scipy/_trust.py, lib/scipy/_slsqp.py), never public: _packed_rq
+# returns DGERQ2's packed reflectors, which SLSQP applies implicitly; _fixed_raw is qr's unpivoted GEQR2 raw form)
 _packed_rq = object()
+_fixed_raw = object()
 
 
 def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):

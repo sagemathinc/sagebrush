@@ -402,7 +402,7 @@ def _lsq(L, grad, C, d, meq, lower, upper, mult, first):
         # GELSY reuses its pivot workspace. After the first call all
         # entries are nonzero, marking all columns fixed for GEQP3.
         if mg or not first:
-            (packed, t), R = linalg.qr(A[:, :k], mode='raw')
+            (packed, t), R = linalg.qr(A[:, :k], mode=linalg._fixed_raw)
         else:
             (packed, t), R, piv = linalg.qr(A[:, :k], mode='raw', pivoting=True)
         for i in range(k):

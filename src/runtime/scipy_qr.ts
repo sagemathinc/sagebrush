@@ -469,6 +469,8 @@ export function qrPanelWork(m: number, n: number) {
   return nb + (Math.min(m, n) > nx ? nb * (5 * (m + n) + 4 * nb) : 0);
 }
 
+// (fixed: private, for SciPy-faithful trust-constr and SLSQP (lib/scipy/_trust.py, _slsqp.py) only: GEQR2 with every
+// column fixed, no pivoting, the same reflectors and tail norms as GEQP3; scipy.linalg's public modes never set it)
 export function scipyQR(a: Vec, m: number, n: number, d: number, rq: boolean, nq: number, fixed = false) {
   const k = Math.min(m, n), ld = n * d;
   const tau = new Float64Array(k * d), perm = new Int32Array(n);
