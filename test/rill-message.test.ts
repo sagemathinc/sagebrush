@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 // message() (lib/_rill/messages.py): its arguments as as.character() makes them, every element joined with
-// nothing between, written to stderr with a final newline unless appendLF = FALSE; an invisible NULL. Expected
+// nothing between, written to stderr with a final newline unless appendLF = FALSE; the arguments evaluated and made
+// text in order, appendLF after them; arrays and tables as their elements; an invisible NULL. Expected
 // outputs: the oracle's (R 4.5.3, LC_ALL=C.UTF-8), stdout and stderr each. Before this, the program failed at its
 // first line: message was not implemented.
 
@@ -16,12 +17,13 @@ const run = (progs: string[]) => {
   return JSON.parse(r.stdout) as [string, string, number][];
 };
 
-const PROGRAM = "message(\"hello\")\nmessage(\"a\", 1:3, \"b\")\nmessage(c(\"x\", \"y\"), NA, TRUE)\nmessage(1/3, \" \", 1e6, \" \", 123456789012, \" \", 1e-20)\nmessage(\"no newline\", appendLF = FALSE); message(\" then\")\nmessage(NULL); message()\nmessage(factor(c(\"u\", \"v\")))\nf <- function(n) { message(\"n is \", n); n * 2 }\nf(21)\nx <- message(\"value\"); print(x)\ncat(\"out\\n\"); message(\"err\")\nmessage(\"multi\\nline\")\nmessage(sprintf(\"%.2f\", pi))\nmessage(\"domain\", domain = NA)\n";
+const PROGRAM = "message(\"hello\")\nmessage(\"a\", 1:3, \"b\")\nmessage(c(\"x\", \"y\"), NA, TRUE)\nmessage(1/3, \" \", 1e6, \" \", 123456789012, \" \", 1e-20)\nmessage(\"no newline\", appendLF = FALSE); message(\" then\")\nmessage(NULL); message()\nmessage(factor(c(\"u\", \"v\")))\nf <- function(n) { message(\"n is \", n); n * 2 }\nf(21)\nx <- message(\"value\"); print(x)\ncat(\"out\\n\"); message(\"err\")\nmessage(\"multi\\nline\")\nmessage(sprintf(\"%.2f\", pi))\nx <- 1; message(appendLF = {x <- 2; TRUE}, x)\nmessage(1e6, appendLF = {options(scipen = 20); TRUE}); options(scipen = 0)\nmessage(array(1:2, 2)); message(table(c(1, 2, 1)))\nf <- function(n) message(\"n = \", n, appendLF = FALSE); f(3); message(\"\")\n";
 const R_OUTPUT = "[1] 42\nNULL\nout\n";
-const R_ERRORS = "hello\na123b\nxyNATRUE\n0.333333333333333 1e+06 123456789012 1e-20\nno newline then\n\n\nuv\nn is 21\nvalue\nerr\nmulti\nline\n3.14\ndomain\n";
+const R_ERRORS = "hello\na123b\nxyNATRUE\n0.333333333333333 1e+06 123456789012 1e-20\nno newline then\n\n\nuv\nn is 21\nvalue\nerr\nmulti\nline\n3.14\n1\n1e+06\n12\n21\nn = 3\n";
 const REFUSED: [string, string][] = [
  ["message(list(1, 2))\n", "message() of this kind of value"],
- ["message(\"x\", appendLF = NA)\n", "message(appendLF =) other than TRUE or FALSE"]
+ ["message(\"x\", appendLF = NA)\n", "message(appendLF =) other than TRUE or FALSE"],
+ ["message(\"x\", domain = NA)\n", "message(domain =)"]
 ];
 
 test("message, as R", { timeout: 300000 }, () => {
