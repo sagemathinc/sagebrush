@@ -4,6 +4,11 @@
   "owner": "Sage graphics",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics._display_options :: self.set_axes_range(*(o.get(k) for k in (\"xmin\", \"xmax\", \"ymin\", \"ymax\"))) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The axes ranges retained when a graphic is displayed."
+ },
  "lib/sage_plot.py :: Graphics._panel :: for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)) #0": {
   "class": "none",
   "owner": "Sage graphics",
@@ -18,6 +23,11 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: raise NotImplementedError(\"tick_formatter requires a callable in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Tick formatters can be callables or a pair of callables."
  },
  "lib/sage_plot.py :: Graphics._svg :: xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side=\"right\", frame=True) #0": {
   "class": "none",
@@ -109,6 +119,16 @@
   "owner": "plotting (plot samples)",
   "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
  },
+ "lib/sage_plot.py :: _callable :: raise NotImplementedError(\"plot of an inequality is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Only equality relations define a residual for plot."
+ },
+ "lib/sage_plot.py :: _show_options :: raise NotImplementedError(\"show option %r is not supported in Sagebrush\" % k) #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Refuse unrecognized display options by name."
+ },
  "lib/sage_plot.py :: animate :: Options (xmin, ymax, figsize, ...) apply to every frame. #0": {
   "class": "none",
   "owner": "Sage graphics",
@@ -119,10 +139,48 @@
   "owner": "Sage graphics",
   "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
  },
+ "lib/sage_plot.py :: arrow :: raise NotImplementedError(\"arrow path is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Only arrows with endpoints are drawn."
+ },
  "lib/sage_plot.py :: ellipse :: raise NotImplementedError(\"plotting ellipse in 3D is not implemented\") #0": {
   "class": "coverage",
   "owner": "Sage graphics",
   "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
+ },
+ "lib/sage_plot.py :: graphics_array :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage graphics",
+  "reason": "Admit the padded grid and its empty Graphics objects against a quarter of the heap before allocating cells."
+ },
+ "lib/sage_plot.py :: graphics_array :: need, limit = count * 1024, _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage graphics",
+  "reason": "Admit the padded grid and its empty Graphics objects against a quarter of the heap before allocating cells."
+ },
+ "lib/sage_plot.py :: graphics_array :: raise _memguard.memory_guard(\"%d graphics cells\" % count, need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage graphics",
+  "reason": "Admit the padded grid and its empty Graphics objects against a quarter of the heap before allocating cells."
  },
  "lib/sage_plot.py :: histogram :: raise NotImplementedError(\"histogram does not support %s=%r\" % (key, value)) #0": {
   "class": "coverage",
@@ -169,7 +227,7 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
  },
- "lib/sage_plot.py :: plot :: base = 0.0 if fill in (True, \"axis\") else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
+ "lib/sage_plot.py :: plot :: base = 0.0 if fill is True or fill == \"axis\" else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"

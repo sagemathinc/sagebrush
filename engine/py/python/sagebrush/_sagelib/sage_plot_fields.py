@@ -678,6 +678,16 @@ def region_plot(f, xrange, yrange, plot_points=100, incol="blue", outcol=None, b
     gopts, p = _split(options)
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
+    import operator
+    conditions = f if isinstance(f, (tuple, list)) else [f]
+    equations = [c for c in conditions if hasattr(c, "is_relational") and c.is_relational() and c.operator() == operator.eq]
+    if equations:
+        if len(conditions) != 1:
+            raise NotImplementedError("region_plot with an equation and other conditions is not supported in Sagebrush")
+        gopts.setdefault("axes", True)
+        gopts.setdefault("frame", False)
+        return implicit_plot(equations[0], xrange, yrange, plot_points=plot_points,
+                             color=bordercol or incol, linewidth=borderwidth, linestyle=p.get("borderstyle"), **gopts)
     G = _condition(f, [xn, yn])
     return _region(G, (xa, xb, ya, yb), plot_points, gopts, "region where %s" % (f,),
                    incol, outcol, bordercol, borderwidth, p.get("borderstyle"), alpha)
@@ -858,7 +868,8 @@ def matrix_plot(mat, xrange=None, yrange=None, **options):
     opts = {"cmap": "Greys", "colorbar": False, "colorbar_options": {"orientation": "vertical", "format": None},
             "flip_y": True, "marker": ".", "norm": None, "subdivision_options": {"boundaries": None, "style": None},
             "subdivisions": False, "vmax": None, "vmin": None}
-    gopts = {k: options.pop(k) for k in list(options) if k in _GRAPHICS_OPTIONS}
+    # Matrix options such as flip_y also determine the image orientation.
+    gopts = {k: options.pop(k) for k in list(options) if k in _GRAPHICS_OPTIONS and k not in opts}
     opts.update(options)
     if opts["norm"] is not None:
         raise NotImplementedError("matrix_plot's norm option is not implemented in Sagebrush: use vmin and vmax")

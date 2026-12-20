@@ -1778,6 +1778,8 @@ class Polyhedron_:
         """
         sa = _sa()
         if self._n >= 3:
+            if "wireframe" in options:
+                raise NotImplementedError("Polyhedron.plot wireframe in 3D is not supported in Sagebrush")
             return _Graphics3dStub()
         g = sa.Graphics()
         if self._empty:
@@ -1785,10 +1787,20 @@ class Polyhedron_:
         pts = [tuple(float(x) for x in v._v) for v in self.vertices()]
         if self._n == 1:
             pts = [(p[0], 0.0) for p in pts]
-        edges = [F for F, dd in self._faces() if dd == 1] if self.dim() >= 1 else []
         if self.dim() == 2:
             order = _polygon_order(self)
             g += sa.polygon([tuple(float(x) for x in self._V[i]._v) for i in order], alpha=0.5, color="green")
+        wire = options.get("wireframe")
+        if wire is False:
+            if self.dim() == 2:
+                return g
+            if self.dim() == 1:
+                return sa.line(pts, color="blue")
+        elif wire is True and self.dim() > 0:
+            raise TypeError("'bool' object is not iterable")
+        elif wire is not None and wire != {} and self.dim() > 0:
+            raise NotImplementedError("Polyhedron.plot wireframe styling is not supported in Sagebrush")
+        edges = [F for F, dd in self._faces() if dd == 1] if self.dim() >= 1 else []
         for F in edges:
             idx = sorted(F)
             seg = []

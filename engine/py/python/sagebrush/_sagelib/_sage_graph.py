@@ -890,7 +890,7 @@ class GenericGraph:
             sage: digraphs.Circuit(3).plot(edge_labels=True)
             Graphics object consisting of 10 graphics primitives
             sage: Graph([(0, 1), (1, 2)]).plot(partition=[[0, 2], [1]])
-            Graphics object consisting of 7 graphics primitives
+            Graphics object consisting of 6 graphics primitives
             sage: Graph([(0, 1)]).plot(vertex_shape='s')
             Traceback (most recent call last):
             ...
@@ -1246,9 +1246,15 @@ def _plot_graph(G, options):
     rest = [v for v in vs if v not in coloured]
     if rest or not groups:
         groups = [(options.get("vertex_color", "#fec7b8"), rest)] + groups
-    for c, p in groups:
-        if p:
-            g += sa.points([pos[v] for v in p], size=size, color=c, zorder=2)
+    from _graphics import to_color
+    colour = {v: to_color(c, "#fec7b8") for c, part in groups for v in part}
+    if vs:
+        # One marker collection, with the same colour per vertex and
+        # radius as the interactive graph.
+        markers = sa.scatter_plot([pos[v] for v in vs], facecolor=[colour[v] for v in vs],
+                                  edgecolor=None, markersize=size, zorder=2)
+        markers[0].options["size"] = r
+        g += markers
     labels = options.get("vertex_labels", True)
     # (each label found once, a function called once per vertex, and the
     # picture and its data given the same text, CORR-4D6-1)
@@ -1286,11 +1292,6 @@ def _plot_graph(G, options):
     g._set(gopts)
     # (the same picture as data, for the notebook's canvas view of it,
     # web/graph/view.ts: vertices by index, positions with y up)
-    from _graphics import to_color
-    colour = {}
-    for c, p in groups:
-        for v in p:
-            colour[v] = to_color(c, "#fec7b8")
     at = {v: i for i, v in enumerate(vs)}
     # (a picture with options of its own (a title, a border, a size, ranges)
     # is the SVG only: the canvas draws none of them, CORR-4D6-2)

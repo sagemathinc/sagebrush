@@ -119,10 +119,13 @@ def show(obj, *more, **options):
         sage: show(1, 2/3)
         1 2/3
     """
+    p2 = _sys0.modules.get("sage_plot")
+    if more and p2 is not None and all(isinstance(g, p2.Graphics) for g in (obj,) + more):
+        return p2.graphics_array((obj,) + more).show(**options)
     if not more:
         # (a picture is an instance of a plot module's class only once that
         # module is loaded: show(1) doesn't load them)
-        p3, p2 = _sys0.modules.get("sage_plot3d"), _sys0.modules.get("sage_plot")
+        p3 = _sys0.modules.get("sage_plot3d")
         if p3 is not None and isinstance(obj, p3.Graphics3d):
             return obj.show(**options)
         if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):

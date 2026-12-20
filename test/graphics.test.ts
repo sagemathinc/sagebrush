@@ -236,7 +236,7 @@ a.save('${dir}/saved.svg')
 test("animations: Sage animate and matplotlib FuncAnimation give animated SVG", () => {
   const out = cli("--sage", "-c", `
 a = animate([plot(sin(x + k), (x, 0, 2*pi)) for k in srange(0, 2*pi, 0.5)])
-print(a, a[0], (a * a), a + point((0, 0)))
+print(a, a[0], (a * a), a + animate([point((0, 0))] * len(a)))
 s = a._repr_svg_()
 print(s.count('class="sb-frame"'), 'data-delay="200"' in s, '@keyframes' in s)
 print(a.description()[:40])
@@ -656,4 +656,85 @@ for g in [scatter_plot([(1,2),(2,3)],facecolor=["red","blue"],markersize=[10,20]
   assert.match(contour, /stroke="red"/);
   for (const svg of [ellipse, bars]) assert.match(svg, /fill="#ff0000"/);
   for (const svg of [arc, step]) assert.match(svg, /stroke="#ff0000" stroke-width="3"/);
+});
+
+test("Sage show draws log and flipped coordinates, array titles, formatted ticks and adjacent panels", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbplot-"));
+  try {
+    const out = cli("--sage", "--figures", dir, "-c", `
+D = line([(1,1),(2,2),(4,4)])
+L = line([(1,1),(4,4)])
+show(D, scale=("semilogx",2))
+show(D, flip_x=True)
+show(graphics_array([L]), title="ABC")
+show(L, tick_formatter=lambda z,pos:"ABC")
+show(L,L)
+L.show(xmin=0)
+print("range", L.xmin())
+L.show(axes_labels=["X","Y"])
+print("labels", L.axes_labels())
+L.show(figsize=5/2, ticks=1)
+show(D, tick_formatter=[None, lambda z,pos:"<y>"])
+`);
+    const svg = (i: number) => readFileSync(join(dir, "figure-" + i + ".svg"), "utf8");
+    const xs = (i: number) => /<path d="M([\d.]+) [\d.]+L([\d.]+) [\d.]+L([\d.]+) [\d.]+" fill="none" stroke="blue"/
+      .exec(svg(i))!.slice(1).map(Number);
+    const [a, b, c] = xs(1);
+    assert.ok(a < b && Math.abs((b - a) / (c - a) - 0.5) < 0.001);
+    const [u, v, w] = xs(2);
+    assert.ok(u > v && v > w);
+    assert.match(svg(3), />ABC<\/text>/);
+    assert.ok((svg(4).match(/>ABC<\/text>/g) ?? []).length > 1);
+    assert.equal(svg(5).match(/class="sb-panel"/g)?.length, 2);
+    assert.match(out, /^range 0\.0$/m);
+    assert.match(out, /^labels \('X', 'Y'\)$/m);
+    assert.match(svg(7), /data-xr="0.0 4.0"/);
+    assert.match(svg(8), /width="250" height="187.5"/);
+    assert.match(svg(9), />&lt;y&gt;<\/text>/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Sage plotting audit checks the filled area, equation stroke, vertex colors and spatial coordinates", () => {
+  const out = cli("--sage", "-c", `
+y = var('y')
+print(plot([x,x^2], (0,1), fill={0:[1]}, color=["red"], plot_points=3, randomize=False, adaptive_recursion=0)._svg())
+print(region_plot(x==y,(x,0,1),(y,0,1),bordercol="red",plot_points=7)._svg())
+print(Graph([(0,1),(1,2)]).plot(partition=[[0,2],[1]])._svg())
+print(Polyhedron(vertices=[[0,0],[1,0],[0,1]]).plot(wireframe=False)._svg())
+for g in [circle((0,0,2),1), disk((0,0,2),1,(0,pi)), arrow((0,0,1),(1,2,3))]:
+    print([q[2] for q in g.bounding_box()])
+print(animate([x,x^2])._repr_svg_().count('class="sb-frame"'))
+`);
+  const [fill, eq, graph, face, ...rest] = out.trim().split("\n");
+  const [area, first, second] = [...fill.matchAll(/<path d="(M[^"]+)" (?:fill="red"|fill="none" stroke="(?:red|#3ccc00)")/g)]
+    .map(m => m[1].slice(1).replace(/Z$/, "").split("L"));
+  assert.deepEqual(area, [...second].reverse().concat(first));
+  assert.match(eq, /<path d="M[^"]+L[^"]+" fill="none" stroke="red"/);
+  assert.equal(graph.match(/fill="#ff0000"/g)?.length, 2);
+  assert.equal(graph.match(/fill="#00ffff"/g)?.length, 1);
+  assert.match(face, /Z" fill="green"/);
+  assert.doesNotMatch(face, /<circle|stroke="blue"/);
+  assert.deepEqual(rest, ["[2.0, 2.0]", "[2.0, 2.0]", "[1.0, 3.0]", "2"]);
+});
+
+test("Sage refuses unsupported plotting options by name and admits padded grids against the heap", () => {
+  const out = cli("--sage", "-c", `
+L = line([(1,1),(4,4)])
+for name, f in [
+    ("axes_pad", lambda: L.show(axes_pad=1)),
+    ("tick_formatter", lambda: L._svg(tick_formatter="latex")),
+    ("path", lambda: arrow(path=[(0,0),(1,1)])),
+    ("wireframe", lambda: Polyhedron(vertices=[[0,0],[1,0],[0,1]]).plot(wireframe="red"))]:
+    try:
+        f()
+    except NotImplementedError as e:
+        print(name, name in str(e))
+try:
+    graphics_array([L], nrows=10^12)
+except MemoryError as e:
+    print(type(e).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), ["axes_pad True", "tick_formatter True", "path True", "wireframe True", "SagebrushMemoryError"]);
 });

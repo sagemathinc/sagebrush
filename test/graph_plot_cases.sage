@@ -20,7 +20,7 @@ assert same() == same()
 assert G.plot(layout='circular', save_pos=True) and G.get_pos()[0] == (0.0, 1.0)
 P = G.plot(pos={0: (0, 0), 1: (1, 0), 2: (1, 1), 3: (0, 1)})
 print(P.get_minmax_data())
-# primitives: an edge each, a points per colour, a text per label
+# primitives: an edge each, one scatter plot for all colours, a text per label
 print(repr(digraphs.Circuit(3).plot(edge_labels=True)))
 print(repr(Graph([(0, 1), (1, 2)]).plot(partition=[[0, 2], [1]])))
 print(repr(Graph([(0, 1), (1, 2)]).plot(vertex_colors={'red': [0], 'blue': [1, 2]}, vertex_labels=False)))

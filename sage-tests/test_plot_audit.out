@@ -1,0 +1,61 @@
+01 contour 1
+02 scale True
+03 flip True
+03 matrix False
+04 title True
+05 ticks True
+06 panels True
+07 xmin (True, 0.0)
+08 labels (True, ('X', 'Y'))
+09 exclude 2
+10 endpoint 1
+10 data [([0.25, 0.5, 0.75, 1.0], [4.0, 2.0, 1.3333333333333333, 1.0])]
+10 callable [([0.25, 0.5, 0.75, 1.0], [4.0, 2.0, 1.3333333333333333, 1.0])]
+11 pole 1
+11 grid True
+11 detect [49, 48]
+12 equation [([-1.0, -0.5, 0.0, 0.5, 1.0], [-2.0, -1.5, -1.0, -0.5, 0.0])]
+13 imaginary [([0.0], [0.0])]
+13 tolerance [([0.0, 0.25], [2.0, 2.0])]
+14 border 2
+15 fill 2
+16 animation grid (1, 3, 3, [1, 0, 0])
+17 rows (2, 1, 2, [1, 1])
+17 pad (2, 2, 4, [1, 1, 1, 0])
+17 crop (1, 2, 2, [1, 1])
+18 append (2, True)
+19 circle Graphics3d Object
+19 arrow Graphics3d Object
+19 disk Graphics3d Object
+20 point [([1.0, 0.0, 2.0], [0.0, 1.0, 0.0])]
+21 vector [0, 0, 1, 1]
+22 partition 6
+23 wireframe [Polygon defined by 3 points]
+24 step True
+24 zero ZeroDivisionError
+24 pair ValueError
+25 aspect True
+25 size True
+26 labels ValueError
+26 size ValueError
+26 scale ValueError
+27 expressions 2
+28 concatenate 2
+28 add graphics TypeError
+28 add frames [2*x]
+29 iterator TypeError
+29 unconsumed ('Animation with unknown number of frames', True)
+30 size (1, 1, 1, [1])
+30 empty (0, 0, 0, [])
+31 fill (3, 1.0, 1.0, True)
+31 height 1.0
+31 colors (2, 'red')
+32 polar 2
+33 domain [([-1.0, -0.5, 0.0, 0.5, 1.0], [nan, nan, 0.0, 0.7071067811865476, 1.0])]
+34 point [([0.0], [1.0])]
+34 polygon [([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])]
+35 equality ([ContourPlot defined by a 100 x 100 data grid], False, True)
+35 variables ValueError
+36 arrow 0
+36 half TypeError
+36 ellipse 1

@@ -1,0 +1,12 @@
+{
+ "lib/_sage_polyhedra.py :: Polyhedron_.plot :: raise NotImplementedError(\"Polyhedron.plot wireframe in 3D is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Only the planar wireframe toggle is implemented."
+ },
+ "lib/_sage_polyhedra.py :: Polyhedron_.plot :: raise NotImplementedError(\"Polyhedron.plot wireframe styling is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Only the planar wireframe toggle is implemented."
+ }
+}

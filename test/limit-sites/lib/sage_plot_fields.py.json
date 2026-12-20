@@ -38,5 +38,10 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot_fields.py :: region_plot :: raise NotImplementedError(\"region_plot with an equation and other conditions is not supported in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "A single equality can be drawn as an implicit contour."
  }
 }

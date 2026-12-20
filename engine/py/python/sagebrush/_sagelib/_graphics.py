@@ -2800,6 +2800,13 @@ class Panel:
         return xlo, xhi, ylo, yhi, xlog, ylog
 
     def ticks(self, lo, hi, log, positions, labels, target, axis="x"):
+        ticks = self._tick_labels(lo, hi, log, positions, labels, target, axis)
+        formatter = self.options.get(axis + "tick_formatter")
+        if formatter is not None:
+            return [(v, _rich(formatter(v, i))) for i, (v, _) in enumerate(ticks)]
+        return ticks
+
+    def _tick_labels(self, lo, hi, log, positions, labels, target, axis):
         mpl = self.options.get("tick_format") == "matplotlib"
         # (matplotlib's offset text for this axis, '1e-10' or '+1e9', drawn at its end; none unless formatted)
         if not hasattr(self, "_offset_text"):
