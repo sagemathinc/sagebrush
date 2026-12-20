@@ -16,6 +16,28 @@ test("parsed NaNs have distinct identities, unboxed arithmetic NaNs still share 
   assert.equal(run("x = float('inf')\nprint((x-x) is (x-x))"), "True");
 });
 
+test("NaN identity through float conversion and rounding (CPython 3.14)", () => {
+  assert.equal(run(`
+import math
+x = float('nan')
+class F(float):
+    pass
+class A:
+    def __float__(self):
+        return x
+for y in (float(x), float.from_number(x), float(A()), float.from_number(A()), round(x, 1), float(F(x)), float.from_number(F(x))):
+    print(x is y, x in [y], len({x, y}), {x: 42}.get(y))
+print(round(x, 1) is round(x, 1), float.from_number(math.nan) is math.nan)
+`), `True True 1 42
+True True 1 42
+True True 1 42
+False False 2 None
+False False 2 None
+False False 2 None
+False False 2 None
+False True`);
+});
+
 test("a lone surrogate is never joined into a pair: NotImplementedError; lone surrogates alone are CPython's", () => {
   assert.equal(run("try:\n    chr(0xd800) + chr(0xdc00)\nexcept NotImplementedError:\n    print('refused')"), "refused");
   assert.equal(run("try:\n    print((chr(0xd800) + chr(0xdc00)) == chr(0x10000))\nexcept NotImplementedError:\n    print('refused')"), "refused");

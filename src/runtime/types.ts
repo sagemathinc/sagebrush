@@ -2376,10 +2376,14 @@ export function fromNumberMethod(owner: string, f: (cls: any, x: any) => any): P
   return new PyClassMethod(fn);
 }
 float.$dict.set("from_number", fromNumberMethod("float", (cls: any, x: any) => {
-  const v = asDouble(x);
-  if (v === undefined) raise(T.TypeError, `must be real number, not ${typeName(x)}`);
+  // An exact float passes through. A conversion via a double, including
+  // a __float__ hook, produces a fresh float with the same NaN bits.
+  if (cls === float && typeOf(x) === float) return x;
+  const value = asDoubleBits(x);
+  if (value === undefined) raise(T.TypeError, `must be real number, not ${typeName(x)}`);
+  const v = O.fv(value)!;
   intDoubleOverflow(x, v);
-  const r = O.mkfloat(v);
+  const r = v !== v ? O.floatFromBits(O.floatBits(value, v)) : O.mkfloat(v);
   return cls === float ? r : callObj(cls, [r]);
 }));
 method(float, "is_integer", (x: any) => isInt(O.fv(x)!));
@@ -2387,9 +2391,11 @@ method(float, "conjugate", (x: any) => x);
 method(float, "__float__", (x: any) => {
   // (a subclass's value as a float, a NaN's bits kept)
   if (typeof x === "number" || x instanceof FloatBox) return x;
-  const u = unbox(x);
-  return u instanceof FloatBox && u.nanBits !== undefined ? u : O.mkfloat(O.fv(x)!);
+  const v = O.fv(x)!;
+  return v !== v ? O.floatFromBits(O.floatBits(x, v)) : O.mkfloat(v);
 });
+// Keep the receiver so __float__ can distinguish a subclass from its exact float value.
+(float.$dict.get("__float__") as any).$keepArgs = true;
 method(float, "__getnewargs__", (x: any) => tuple([O.mkfloat(O.fv(unbox(x))!)]));
 method(float, "__int__", (x: any) => intCall(x));
 method(float, "__trunc__", (x: any) => intCall(x));
@@ -4780,6 +4786,7 @@ export function floatCallSafe(x: any): number | undefined {
 function floatHook(x: any): any {
   const r = O.lookupSpecial(x, "__float__")(x);
   const v = O.floatResult(x, r);
+  if (r instanceof FloatBox) return r;
   const bits = O.floatNanBits(r);
   return bits === undefined ? O.mkfloat(v) : O.floatFromBits(bits);
 }

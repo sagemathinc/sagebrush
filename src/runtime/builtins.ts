@@ -418,6 +418,7 @@ function roundImpl(x: any, nd: any = null): any {
       return Number.isSafeInteger(r) ? r + 0 : O.normBig(BigInt(r));
     }
     const n = Number(O.index(nd));
+    if (v !== v) return O.floatFromBits(O.floatBits(x, v));
     if (!Number.isFinite(v) || v === 0) return x;
     if (n >= 0) return O.mkfloat(n > 330 ? v : parseFloat(formatFixed(v, n)));
     // Half of 10**309 exceeds the largest finite double.
