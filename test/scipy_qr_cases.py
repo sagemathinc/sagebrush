@@ -117,6 +117,30 @@ for i, row in enumerate(guide):
     case("guide-%d" % i, a, "economic")
 
 
+# Keep the first maximum on exact ties, including complex norms.
+case("complex-ties", np.array([[3+4j, 0], [0, 5j]], dtype=np.complex128))
+for dt in ("f4", "c8"):
+    phase = 1j if dt == "c8" else 1
+    case("ties-" + dt, np.array([[3, 0], [4 * phase, 5 * phase]], dtype=dt))
+
+    # Both trailing norms downdate to 3 in single precision.
+    case("downdate-tie-" + dt, np.array([[4, 1, 2], [0, 3, 0], [0, 0, 3 * phase]], dtype=dt), "r")
+    # Here the last estimate falls just below 1 in single precision
+    # and just above 1 in double precision, reversing the pivot order.
+    a = np.array([[2, 0, 1], [0, 1, 0], [0, 0, 1]], dtype=dt)
+    for mode in ("full", "qr", "economic", "r", "raw"):
+        case("downdate-rounding-" + dt, a, mode)
+
+    # sqrt(1 + 2**-24) rounds to 1. Squaring the scaled components
+    # directly in single precision would overflow or lose the small term.
+    for exp in (0, 70, -80):
+        scale = 2. ** exp
+        a = np.array([[scale, scale], [0, phase * scale * 2. ** -12]], dtype=dt)
+        case("rounded-tie-%s-2^%d" % (dt, exp), a, "economic")
+    for ulps in (1, 2):
+        a = np.array([[1, 0], [0, phase * (1 + ulps * 2. ** -23)]], dtype=dt)
+        case("near-tie-%s-%d" % (dt, ulps), a, "economic")
+
 # The single precision norm downdate estimates .00500346 for the
 # second column. SLAMCH epsilon triggers a refresh and the third wins.
 case("single-refresh", np.array([[10, 1, 0], [0, .005, .0050005], [0, 0, 0]], dtype=np.float32), "raw")
