@@ -26,7 +26,6 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
-import { PyMemoryView } from "./memoryview";
 import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
@@ -760,7 +759,7 @@ function imatmul(a: any, o: any, check: any): any {
     const y = matmulOperand(o, true);
     return y !== o && (y instanceof NDArray || y instanceof ObjArray || y instanceof StrArray) ? y : fromPy(y, null, undefined, true);
   };
-  const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : o instanceof ObjArray ? o : mvArray(o) ?? matmulB(o);
+  const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : o instanceof ObjArray ? o : matmulB(o);
   outWritable(a);
   // (an object b (None, a generator, any other object): NumPy's object loop, whose result an array of numbers
   // refuses under same_kind; a string b: no loop)
@@ -856,14 +855,6 @@ function arrayPriority(o: any): number {
   } catch (e) {
     return cleared(e);
   }
-}
-// A one-dimensional memoryview of numbers as np.asarray reads it: its items, in its format's dtype (null: not one)
-const MV_DTYPES: Record<string, string> = { B: "uint8", b: "int8", H: "uint16", h: "int16", I: "uint32", i: "int32", L: "uint64", l: "int64", Q: "uint64", q: "int64", f: "float32", d: "float64", "?": "bool" };
-function mvArray(o: any): NDArray | null {
-  if (!(o instanceof PyMemoryView) || MV_DTYPES[o.fmt] === undefined) return null;
-  const items: any[] = [];
-  for (let i = 0; i < o.n; i++) items.push(o.get(i));
-  return fromPy(items, MV_DTYPES[o.fmt]);
 }
 // (a ufunc's out=, and an in-place operator's target, in NumPy's words)
 function outWritable(a: NDArray) {
@@ -1600,13 +1591,20 @@ function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }
     if (shape.leaf !== L) inhomogeneous(Math.min(L, shape.leaf), shape);
   };
   // (an array's dimensions, as discover takes an ndarray's, whatever its dtype; then where it ends)
-  const arr = <A extends NDArray | StrArray | ObjArray>(r: A): A => {
+  const arr = <A extends { shape: number[] }>(r: A, dt = r instanceof NDArray ? r.dt : D.float64): A => {
     if (depth + r.shape.length > MAX_DIMS) nestedTooDeep();
     for (let i = 0; i < r.shape.length; i++) setDim(shape, depth + i, r.shape[i]);
-    ends(depth + r.shape.length, r instanceof NDArray ? r.dt : D.float64);
+    ends(depth + r.shape.length, dt);
     return r;
   };
   if (x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) return arr(x);
+  // (a bytearray or live memoryview contributes one axis, as in fromPy. Size it here, before the next
+  // provider is called, and leave its items for fromPy to read in the buffer's dtype and stride)
+  const buf = bufferItems(x);
+  if (buf !== null) {
+    arr({ shape: [buf.n] }, buf.dt);
+    return x;
+  }
   if (x !== null && typeof x === "object" && pyScalar(x) === null) {
     const t = Obj.typeOf(x);
     if (!Array.isArray(x) || (t !== T.list && t !== T.tuple)) {

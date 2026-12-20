@@ -481,6 +481,32 @@ for name, make in (("R()", lambda: NestedR()), ("[R()]", lambda: [NestedR()]), (
         print("nested", name, op, out, a is alias, alias.tolist(), nested_reads)
 
 
+# A buffer beside an __array__ provider contributes its own axis, in either order.
+class BufferPeer:
+    def __array__(self, dtype=None, copy=None):
+        nested_reads.append("call")
+        return np.array([3, 4], dtype=np.uint8)
+
+
+for name, b in (("bytearray", [bytearray([1, 2]), BufferPeer()]),
+                ("strided", [BufferPeer(), memoryview(b"\x02\x01")[::-1]]),
+                ("ragged", [bytearray([1]), BufferPeer()])):
+    for op in ("@", "@=", "b @ a"):
+        del nested_reads[:]
+        a = np.array([[1, 2], [3, 4]], dtype=np.int16)
+        alias = a
+        try:
+            if op == "@=":
+                a @= b
+                r = a
+            else:
+                r = a @ b if op == "@" else b @ a
+            out = r.tolist()
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+        print("buffer", name, op, out, a is alias, alias.tolist(), nested_reads)
+
+
 # ---- (Codex final check) b's one pass checks its shape as it goes, as NumPy's discovery: a ragged b is refused where
 # its raggedness is met, before a list shared 2**45 times over behind it is walked, and no provider in it is read
 shared = [1]
