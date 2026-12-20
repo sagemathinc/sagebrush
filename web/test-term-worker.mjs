@@ -165,7 +165,7 @@ try {
   r = await cmd(py({ kind: "file", path: "/w/nofile.py", shown: "/w/nofile.py", typed: "nofile.py" }, ["nofile.py"], "/w"));
   check(r.code === 2 && r.stderr === "python: can't open file '/w/nofile.py': [Errno 2] No such file or directory\n", `FILE missing: CPython's line, the workspace path, 2 (${JSON.stringify(r.stderr)})`);
 
-  // ---- a folder as FILE (@sagebrush's ruling on #976: CPython's line and 1 without __main__.py; refused with one)
+  // ---- a folder as FILE (the coordinator's ruling on #976: CPython's line and 1 without __main__.py; refused with one)
   await ev(`put("/w/d/x.txt", "x")`);
   await ev(`put("/w/pkg/__main__.py", "print('main')")`);
   r = await cmd(py({ kind: "file", path: "/w/d", shown: "/w/d", typed: "d" }, ["d"], "/w"));
@@ -222,7 +222,7 @@ try {
   r = await cmd({ run: true, mode: "magma", argv0: "magma", source: { kind: "file", path: "/w/held.m", shown: "/w/held.m", typed: "held.m" }, argv: ["held.m"], path0: "/w" }, { hold: ["open"], stopAfterMs: 400 });
   check(r.code === 0 && r.stdout === "\n[Interrupted]\n" && r.stderr === "", `Stop while a Magma FILE is read: Magma's own interrupt (a blank line, [Interrupted], status 0), not its "Can't open" (${JSON.stringify({ code: r.code, out: r.stdout?.slice(-80), err: r.stderr?.slice(-80) })})`);
   // (Stop inside Magma code: no Magma call implemented here asks the page for anything (Read isn't), so the Stop lands
-  // in a running loop, by the interrupt flag; the session ends as Magma 2.18-5's does (@sagebrush-magma's record:
+  // in a running loop, by the interrupt flag; the session ends as Magma 2.18-5's does (the magma agent's record:
   // "\n[Interrupted]\n" on stdout, no Python frames, status 0) and goes no further.  The loop is the second file's:
   // its read comes after the first file's print, and the Stop after the loop is running)
   await ev(`put("/w/one.m", "print 1;\\n"); put("/w/loop.m", "while true do\\n  x := 1;\\nend while;\\nprint 2;\\n")`);
