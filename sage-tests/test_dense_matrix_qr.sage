@@ -15,3 +15,4 @@ for i in range(0,20):
 B = matrix(RDF,[[1,2],[0,3]])
 Q, R = B.QR()
 print(Q, R, Q*R == B, sep="\n")
+print(matrix(RDF,[[2]]) * matrix(RDF,[[3]]), RR(0).str(digits=8))

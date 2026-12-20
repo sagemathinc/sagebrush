@@ -44,6 +44,11 @@
   "owner": "Sage-mode matrices (numerical linear algebra)",
   "reason": "an algorithm switch, not a refusal: a RealField(p) determinant the core finds numerically singular is Sage's own O(n^4) arithmetic to 24 x 24, the exact determinant of the entries rounded once past it (never the core's tolerance 0)"
  },
+ "lib/_sage_ffmat.py :: FFMatrix.elementary_divisors :: raise NotImplementedError(\"Smith form over non-exact rings not implemented at present\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Smith form requires an exact ring for nonzero nonscalar matrices"
+ },
  "lib/_sage_ffmat.py :: FFMatrix.elementary_divisors :: raise NotImplementedError(\"elementary divisors require a field\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

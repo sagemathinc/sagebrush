@@ -15,6 +15,17 @@ for v in (e1, e4, e1+e4, e1-e1):
     print(A.transpose().maxspin(v))
 print(matrix(ZZ, [[2,3],[5,7]]).maxspin(vector([1,0])))
 print(matrix(QQ, [[1/2,3/2],[5,7]]).maxspin(vector([1,0])))
+print(matrix(GF(3),[[2,1],[1,2]]).maxspin(vector([1,-1])))
+print(identity_matrix(GF(3),2).maxspin(vector([3,0])))
+C = matrix(GF(3),[[0,1,0],[0,0,1],[1,0,0]])
+for v in (vector([1,2,0]), vector(GF(3),[1,2,0])):
+    spin = C.maxspin(v)
+    print(spin, [w.base_ring() for w in spin])
+K = GF(4,'z')
+print(matrix(K,[[0,1],[1,0]]).maxspin(vector([1,0])))
+D = matrix(K,[[0,K.gen()],[1,0]])
+failure(lambda: D.maxspin(vector([1,0])))
+failure(lambda: D.maxspin(vector(GF(2),[1,0])))
 failure(lambda: A.maxspin([1,0,0,0,0]))
 A = matrix(GF(97), 4, 4,\
            [86,1,6,68,34,24,8,35,15,36,68,42,27,1,78,26])
@@ -58,6 +69,9 @@ b = a.base_extend(QQ)
 print(b.kernel())
 print(b.integer_kernel())
 print(matrix(QQ,[[1/3,1],[1,3]]).integer_kernel())
+print(matrix(QQ,0,10^10).integer_kernel())
+print(matrix(ZZ,0,10^10).integer_kernel())
+print(matrix(QQ,2,0).integer_kernel())
 failure(lambda: matrix(GF(3),2).integer_kernel())
 
 # Echelon and Smith forms.
@@ -88,6 +102,14 @@ B = x*identity_matrix(8) - A
 print(B.elementary_divisors())
 print((x*identity_matrix(2)-matrix([[1,0],[0,1]])).elementary_divisors())
 print((x*identity_matrix(2)-matrix([[1,0],[0,2]])).elementary_divisors())
+A = matrix(RDF,[[1,0],[0,1e-20]])
+print(A.det() != 0)
+try:
+    print(A.elementary_divisors())
+except NotImplementedError as err:
+    print(type(err).__name__, str(err))
+failure(lambda: matrix(CC,[[1,2]]).elementary_divisors())
+print(matrix(RDF,[[2]]).elementary_divisors(), matrix(RDF,3,2).elementary_divisors())
 
 # Eigenvectors and split Jordan form.
 A = matrix(GF(7),4,[5,5,4,3,0,3,3,4,0,1,5,4,6,0,6,3])

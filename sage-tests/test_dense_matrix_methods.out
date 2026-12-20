@@ -4,6 +4,13 @@
 []
 [(1, 0), (2, 3)]
 [(1, 0), (1/2, 3/2)]
+[(1, -1), (1, 2)]
+[(3, 0)]
+[(1, 2, 0), (0, 1, 2), (2, 0, 1)] [Integer Ring, Finite Field of size 3, Finite Field of size 3]
+[(1, 2, 0), (0, 1, 2)] [Finite Field of size 3, Finite Field of size 3]
+[(1, 0), (0, 1)]
+TypeError
+ValueError
 TypeError
 [ 0  0  0 83]
 [ 1  0  0 77]
@@ -53,6 +60,16 @@ Echelon basis matrix:
 Free module of degree 2 and rank 1 over Integer Ring
 Echelon basis matrix:
 [ 3 -1]
+Free module of degree 0 and rank 0 over Integer Ring
+Echelon basis matrix:
+[]
+Free module of degree 0 and rank 0 over Integer Ring
+Echelon basis matrix:
+[]
+Free module of degree 2 and rank 2 over Integer Ring
+Echelon basis matrix:
+[1 0]
+[0 1]
 TypeError
 [ 1  1  0  0  2]
 [ 0  4 -6  0 -4]
@@ -117,6 +134,10 @@ True 1 1
 [1, 1, 1, 1, 1, x - 2, x^3 - x^2 - 4, x^4 - x^2 - 4*x - 4]
 [x - 1, x - 1]
 [1, x^2 - 3*x + 2]
+True
+NotImplementedError Smith form over non-exact rings not implemented at present
+NotImplementedError
+[2.0] [0.0, 0.0]
 [4 0 0 0]
 [0 1 0 0]
 [0 0 2 0]

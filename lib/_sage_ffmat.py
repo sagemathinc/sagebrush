@@ -3113,6 +3113,10 @@ class FFMatrix:
         _check_field_work(self._base, n * self.nrows() * self.ncols(), "elementary divisors")
         if self.dimensions() == (1, 1):
             return [self[0, 0]]
+        if hasattr(self._base, "is_exact") and not self._base.is_exact():
+            if self.is_zero():
+                return [self._base.zero()] * n
+            raise NotImplementedError("Smith form over non-exact rings not implemented at present")
         r = self.rank()
         return [self._base.one()] * r + [self._base.zero()] * (n - r)
 

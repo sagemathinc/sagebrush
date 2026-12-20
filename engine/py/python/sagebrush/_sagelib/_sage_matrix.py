@@ -1632,6 +1632,9 @@ class Matrix:
         if self._base not in (_sa().ZZ, _sa().QQ):
             raise TypeError("denominator not defined for elements of the base ring")
         m, n = self.dimensions()
+        if not m:
+            # No row coordinates, regardless of how many empty columns.
+            return FreeModule_(_sa().ZZ, 0, [])
         _shape(m, n + m)
         if self._base is _sa().ZZ:
             return self.kernel()
@@ -4400,7 +4403,8 @@ def _maxspin(A, v):
     n = A.nrows()
     if not A.is_square() or len(v) != n:
         raise TypeError("incompatible dimensions for maxspin")
-    R = ff._vector_pushout(A.base_ring(), v.base_ring())
+    seed = v.base_ring()
+    R = ff._vector_pushout(A.base_ring(), seed)
     if R is None:
         raise TypeError("no common base ring")
     if R is _sa().ZZ:
@@ -4411,11 +4415,28 @@ def _maxspin(A, v):
     else:
         ff._admit_size(R, n, n, 2)
     ff._check_field_work(R, 2 * n**3, "maxspin")
+    # Test independence in the seed's space. With an integral seed,
+    # lift finite-field products to integer representatives and work over QQ.
+    prime = None
+    if ff._mod_ring(R) and R.is_field():
+        if seed is _sa().ZZ:
+            _shape(2 * n, n)
+            prime = R.prime_subfield()
+            R = _sa().QQ
+        elif ff._mod_ring(seed) and seed.is_field():
+            R = seed
     charge = ff._entry_charge(R)
     room, used = _allocation_allowance(), 0
     basis, out = [], []
     for _ in range(n):
-        r = [R(x) for x in v]
+        if prime is not None and out:
+            try:
+                entries = [R(prime(x).lift()) for x in v]
+            except ValueError:
+                raise TypeError("each element of basis must be in the ambient vector space") from None
+        else:
+            entries = [R(x) for x in v]
+        r = entries
         for j, b in basis:
             if r[j]:
                 c = r[j] / b[j]
@@ -4425,9 +4446,9 @@ def _maxspin(A, v):
             break
         if charge is not None:
             charge.row(r)
-            charge.row([R(x) for x in v])
+            charge.row(entries)
         if R is _sa().QQ:
-            for x in r + list(v):
+            for x in r + entries:
                 q = _F(x)
                 used += 2 * _SLOT_BYTES + (q.numerator.bit_length() + q.denominator.bit_length()) // 8
             _check_allocation("Krylov basis entries", used, room, "one matrix")
