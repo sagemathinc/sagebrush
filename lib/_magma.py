@@ -2258,7 +2258,7 @@ def _one_field(srcs):
         g = u if u is _QQ or isinstance(u, _MFinField) else _QQ if u is None and getattr(s, "_inf", None) is _QQ else None
         if g is None:
             return None
-        if f is not None and not (g is f or (isinstance(g, _MFinField) and isinstance(f, _MFinField) and g.q == f.q)):
+        if f is not None and g is not f:
             return None
         f = g
     return f
@@ -5503,8 +5503,7 @@ def _ff_sets(a, b, op, pos, message):
 
 
 def _same_struct(u, v):
-    return u is v or (isinstance(u, _MFinField) and isinstance(v, _MFinField) and u.q == v.q) or (
-        _udesc(u) is not None and _udesc(u) == _udesc(v))
+    return u is v or (_udesc(u) is not None and _udesc(u) == _udesc(v))
 
 
 def _pair_universe(op, a, b, pos, message):
@@ -5920,7 +5919,7 @@ def _cat_field(a, b, pos, old=0):
             U = GF(U.p, n)
         except MagmaError as e:
             raise MagmaError(str(e), "'cat'", True, pos)
-    elif not declared and all(F.q == U.q for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
+    elif not declared and all(F is U for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
         # (an inferred field takes the ordinary sequence path, with the same copies)
         _admit_field_cat(len(a) + len(b), old)
         return None
@@ -7679,6 +7678,8 @@ def _type_name(x):
         return "RngUPolElt"
     if isinstance(x, (_MFFPolyRing, _MCoeffPolyRing)):
         return "RngUPol"
+    if isinstance(x, _MFFMatSpace):
+        return "AlgMat" if x.algebra else "ModMatFld"
     if isinstance(x, _MFFMat):
         return "AlgMatElt" if x.is_square() else "ModMatFldElt"
     if isinstance(x, _MFFVec):
@@ -8883,7 +8884,13 @@ def _poly_parts(f):
     return f
 
 
-def Degree(f):
+def Degree(f, sub=None):
+    if sub is not None:
+        if not isinstance(f, _MFinField) or not isinstance(sub, _MFinField):
+            raise _fferr("Degree with these arguments is not supported yet", "Degree")
+        if not _ffsub.is_subfield(sub.K, f.K):
+            raise _fferr("Argument 2 is not a subfield of argument 1", "Degree")
+        return f.n // sub.n
     if isinstance(f, _MFunRatElt):
         if not f.v:
             return -1
@@ -9725,6 +9732,7 @@ def _ff_key(c):
         return -1
     if F.q > _FF_POWERS_MAX:
         return None
+    F._require_conway("finite field ordering")
     return int(c.log(F.K.gen()))
 
 
@@ -10718,7 +10726,7 @@ def _ff_sqrt(x):
     if F.p == 2:
         return x.sqrt()
     if F.n > 1:
-        F._require_basis("'Sqrt'")
+        F._require_conway("'Sqrt'")
         r = x.sqrt()
         return min((r, -r), key=lambda y: int(y.log(F.K.gen())))
     if F.p % 4 == 3:
@@ -11070,6 +11078,7 @@ def RootsInSplittingField(*args):
     n = f.p.degree()
     if n < 1:
         return _multi([MSeq([]), _ffwrap(K)])
+    f.R.F._require_conway("'RootsInSplittingField'")
     _ffsub.charge(budget, _ffsub.factor_cost(n, K), refuse)
     factors = [(g, int(e)) for g, e in f.p.factor()]
     nl = _ffsub.split_degree([g.degree() for g, _ in factors], K, refuse)
@@ -11115,6 +11124,8 @@ def _ff_relative(what, x, F, name=None):
     K = x.parent()
     if not _ffsub.is_subfield(F.K, K):
         raise _fferr("Argument 2 is not a subfield of the parent of argument 1", name)
+    if F.K is not K and F.n == _ffwrap(K).n:
+        raise _fferr("%s between different field presentations is not supported yet" % name, name)
     kind = {"Trace": "trace", "Norm": "norm", "MinimalPolynomial": "minpoly"}.get(what, "charpoly")
     r = _ffsub.relative(kind, x, F.K, [_ffsub.WORK], _ff_refuse(name, _ffwrap(K), F, "'%s'" % name, _call_pos(name)))
     return _ff_poly(F.K, r) if isinstance(r, list) else r
@@ -11140,8 +11151,8 @@ def Generator(F, sub=None):
 
 
 def DefiningPolynomial(F, sub=None):
-    """The defining polynomial of F over GF(p): its Conway polynomial, and
-    X - 1 for GF(p) itself ($.1 + (p - 1), as Magma's, whose generator
+    """The defining polynomial of F over GF(p), with X - 1 for GF(p)
+    itself ($.1 + (p - 1), as Magma's, whose generator
     there is 1); with sub, a subfield of F (Magma's error otherwise), the
     minimal polynomial of F.1 over sub.  A number field's is its defining
     polynomial in the ring it was given in (a quadratic field's in the
@@ -11206,6 +11217,8 @@ def _root2_cost(x):
     p, n, q = _ffsub.pnq(K)
     if n == 1:
         return _ffsub.prime_pow_cost((p + 1) // 4, p) if p % 4 == 3 else None
+    if not _ffsub.conway_ok(K):
+        return None
     if q > _ROOT2_MAX:
         return None
     S = (q - 1 & -(q - 1)).bit_length() - 1
@@ -11264,12 +11277,35 @@ class _MExtMap(MMap):
         return "Mapping from: %s to %s" % (name(self.dom), name(self.cod))
 
 
+def _ext_polynomial(F, f, where, pos):
+    """An explicit power basis over a prime field. The backend makes the
+    modulus monic and checks irreducibility before caching the field."""
+    n = f.p.degree()
+    if F.n != 1 or f.R.F is not F or n < 2:
+        raise MagmaError("ext< ... > by this polynomial is not supported yet", where, True, pos)
+    q = _ff_size(F.p, n, where)
+    # Admit the polynomial check before copying any coefficients. Rabin's
+    # test uses at most n Frobenius steps per pass, one pass for n and
+    # one for each distinct prime divisor, with a gcd after each extra pass.
+    M = _ffsub.mn(F.p, n)
+    cost = n.bit_length() * (n * _ffsub.pow_cost(F.p, M) + 2 * M)
+    _ffsub.charge([_ffsub.WORK], cost, lambda: MagmaError(
+        "ext< ... > by this polynomial is not supported yet (work)", where, True, pos))
+    try:
+        # A distinct cache key even when GF(p, 2) uses the same polynomial
+        # privately. Its choice of generator must stay hidden.
+        K = _sff.GF(q, name="modulus", modulus=f.p)
+    except ValueError:
+        raise MagmaError("ext< ... > by a reducible polynomial is not supported yet", where, True, pos)
+    return _ffwrap(K, explicit=True)
+
+
 def _ext(F, args, pos, params=()):
     """ext<F | k>: GF(p^(m k)) (its Conway field, as Magma's), and the
     embedding of F; the construction bounded as GF's (its bit size, then the
     shared Conway budget).  ext<F | > is the polynomial ring over F, as
-    Magma's (PolynomialRing(F) itself).  ext<F | f> by a polynomial, and
-    any parameter (: Check := false), are refused."""
+    Magma's (PolynomialRing(F) itself). Over a prime field ext<F | f>
+    keeps the defining polynomial and its root."""
     where = "ext< ... >"
     if params:
         raise MagmaError("ext< ... > with the parameter %s is not supported yet" % params[0], where, True, pos)
@@ -11280,14 +11316,17 @@ def _ext(F, args, pos, params=()):
     k = args[0]
     if not isinstance(F, _MFinField):
         raise MagmaError("ext< ... > of this structure is not supported yet", where, True, pos)
-    if not isinstance(k, int) or isinstance(k, bool):
-        raise MagmaError("ext< ... > by a polynomial or anything but a degree is not supported yet", where, True, pos)
-    if k <= 0:
-        raise MagmaError("Extension degree should be a small integer greater than 0", where, True, pos)
-    try:
-        G = GF(F.p, F.n * k)
-    except MagmaError as e:
-        raise MagmaError(str(e), where, True, pos)
+    if isinstance(k, _MFFPoly):
+        G = _ext_polynomial(F, k, where, pos)
+    else:
+        if not _int(k):
+            raise MagmaError("ext< ... > by this argument is not supported yet", where, True, pos)
+        if k <= 0:
+            raise MagmaError("Extension degree should be a small integer greater than 0", where, True, pos)
+        try:
+            G = F if k == 1 else GF(F.p, F.n * k)
+        except MagmaError as e:
+            raise MagmaError(str(e), where, True, pos)
     return _multi([G, _MExtMap(F, G, rule=lambda y: _coerce(G, y))])
 
 
@@ -11897,8 +11936,8 @@ class _MFinField:
     names it everywhere.  From Magma's documentation (Finite Fields) and
     checked against Magma."""
 
-    def __init__(self, K):
-        self.K = K
+    def __init__(self, K, explicit=False):
+        self.K, self.explicit = K, explicit
         self.q, self.p, self.n = int(K.order()), int(K.characteristic()), int(K.degree())
         self.name = None  # the generator's name, once assigned
 
@@ -11912,8 +11951,12 @@ class _MFinField:
         return "%s.1" % v if v is not None else "$.1"
 
     def _require_basis(self, where):
-        # A private quadratic modulus gives the right arithmetic, but its
-        # root need not be Magma's generator, or even primitive.
+        if not self.explicit:
+            self._require_conway(where)
+
+    def _require_conway(self, where):
+        # A private quadratic basis is unknown to the caller. An explicit
+        # root is known, but need not generate the multiplicative group.
         if not _ffsub.conway_ok(self.K):
             raise MagmaError("the choice of generator for this field is not supported yet", where)
 
@@ -12010,7 +12053,7 @@ class _MFinField:
         if self.n == 1:
             # (lazily: the first elements without all p (HARD-581-2))
             return (self.K(i) for i in range(self.p))
-        self._require_basis("'in'")
+        self._require_conway("'in'")
         def powers():
             g, x = self.K.gen(), self.K(1)
             for _ in range(self.q - 1):
@@ -12024,10 +12067,10 @@ class _MFinField:
 _PLAIN_UNIVERSES = (_IntegerRing, _RationalField, RealField_, _MFinField)
 
 
-def _ffwrap(K):
+def _ffwrap(K, explicit=False):
     w = _FF.get(id(K))
     if w is None:
-        w = _FF[id(K)] = _MFinField(K)
+        w = _FF[id(K)] = _MFinField(K, explicit)
     return w
 
 
@@ -12041,6 +12084,8 @@ def _ffwrap(K):
 def _ff_refuse(what, A, B, where, pos=None):
     """The refusal (a function making it) for subfield work past F1's
     bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work."""
+    if A is not B and (A.explicit or B.explicit) and min(A.n, B.n) > 1:
+        return lambda: MagmaError("%s between these field presentations is not supported yet" % what, where, where != "'!'", pos)
     return lambda: MagmaError("%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != "'!'", pos)
 
 
@@ -12088,6 +12133,15 @@ def _quadratic_field(p):
         d += 1
 
 
+def _ff_size(p, n, where):
+    # Test the lower bound on the size before computing p^n.
+    if n <= _FF_BITS and n * (p.bit_length() - 1) < _FF_BITS:
+        q = p ** n
+        if q.bit_length() <= _FF_BITS:
+            return q
+    raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, where)
+
+
 def GF(q, n=None):
     """GF(q) or GF(p, n): the finite field with q = p^n elements, using
     the Conway polynomial when available."""
@@ -12105,15 +12159,11 @@ def GF(q, n=None):
             raise MagmaError("Argument 1 (%d) should be prime" % q, "'GF'")
         if n < 1:
             raise MagmaError("Argument 2 (%d) should be >= 1" % n, "'GF'")
-        # p^n has at least n * (bits of p - 1) + 1 bits: refused before
-        # the power is computed (HARD-581-1)
-        if n > _FF_BITS or n * (q.bit_length() - 1) >= _FF_BITS:
-            raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, "'GF'")
         pn = (q, n)
-        q = q ** n
-    if q.bit_length() > _FF_BITS:
-        raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, "'GF'")
-    if n is None:
+        q = _ff_size(q, n, "'GF'")
+    else:
+        if q.bit_length() > _FF_BITS:
+            raise MagmaError("GF of a field of more than %d bits is not supported yet" % _FF_BITS, "'GF'")
         pn = _sff._is_prime_power(q)
         if pn is None:
             raise MagmaError("Argument 1 (%d) is not a prime power" % q, "'GF'")
@@ -12167,7 +12217,7 @@ def _ff_str(x):
         return str(c[0])
     F._require_basis("'Sprint'")
     name = F._gen_name()
-    if F.q <= _FF_POWERS_MAX:
+    if F.q <= _FF_POWERS_MAX and not F.explicit:
         k = int(x.log(F.K.gen()))
         return name if k == 1 else "%s^%d" % (name, k)
     terms = []
@@ -12203,7 +12253,7 @@ def PrimitiveElement(F):
     """A generator of the multiplicative group of a finite field (for
     GF(p^n): its generator, a root of the Conway polynomial)."""
     F = _ff_field(F, "PrimitiveElement")
-    F._require_basis("'PrimitiveElement'")
+    F._require_conway("'PrimitiveElement'")
     return F.K.multiplicative_generator()
 
 
@@ -12501,7 +12551,7 @@ def Sort(s, f=None):
 
 def _index_of(name, s, x):
     if isinstance(s, _MFinField):
-        s._require_basis("'%s'" % name)
+        s._require_conway("'%s'" % name)
     if isinstance(s, str):
         # in a string: where the substring x first starts (0: nowhere)
         if not isinstance(x, str):
@@ -14185,8 +14235,8 @@ def _vector_seq(Q):
 
 def _vector_space(name, args, field):
     """VectorSpace(K, n), KSpace(K, n) (field) and RSpace(R, n): the full
-    space of degree n over the rationals (or, RSpace, the integers), as
-    Magma's; the degree at most _COLLECT_MAX, since V.i makes n entries."""
+    space of degree n over a finite field or the rationals (RSpace over
+    the integers or rationals). V.i makes n entries."""
     if name != "RSpace" and ((len(args) == 1 and isinstance(args[0], MModSym)) or (len(args) == 2 and all(isinstance(a, _MFinField) for a in args))):
         # (a space of modular symbols' own vector space; a field as a vector space over a subfield: not modelled)
         raise MagmaError("%s of a %s is not supported yet" % (name, ", ".join(_type_of(a) for a in args)), "'%s'" % name)
@@ -14196,12 +14246,14 @@ def _vector_space(name, args, field):
     R, n = args
     if field and R is _ZZ:
         raise _arg_error(name, "Argument 1 is not a field")
-    if R is not _ZZ and R is not _QQ:
-        raise MagmaError("%s over a ring other than the integers or the rationals is not supported yet" % name, "'%s'" % name)
+    if R is not _ZZ and R is not _QQ and not (field and isinstance(R, _MFinField)):
+        raise MagmaError("%s over this ring is not supported yet" % name, "'%s'" % name)
     if n < 0:
         raise _arg_error(name, "Argument 2 (%d) should be >= 1" % n)
     if n > _COLLECT_MAX:
         raise MagmaError("a vector space of degree more than %d is not supported yet" % _COLLECT_MAX, "'%s'" % name)
+    if isinstance(R, _MFinField):
+        return _MFFVecSpace(R, n)
     return _MVectorSpace(_sa.QQ if R is _QQ else _sa.ZZ, n)
 
 
@@ -14381,6 +14433,12 @@ def _matrix_vector_base(Q):
     return base
 
 
+def _matrix_shape(m, n, name):
+    # A matrix with no columns still has one list per row (HARD-DE1-1).
+    if m * n > _COLLECT_MAX or max(m, n) > _COLLECT_MAX:
+        raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'%s'" % name)
+
+
 def _matrix_entries(m, n, ent, err, fits=None):
     """Matrix(R, m, n, Q)'s Q in Magma's other documented forms, as a flat
     list of m*n entries: a sequence of m rows of length n ([[1, 2], [3,
@@ -14455,10 +14513,7 @@ def Matrix(*args):
             raise _bad_types("Matrix", ((R,) if R is not None else ()) + tuple(args))
         if m < 0 or n < 0:
             raise MagmaError("a matrix with a negative number of rows or columns is not supported yet", "'Matrix'")
-        if m * n > _COLLECT_MAX or max(m, n) > _COLLECT_MAX:
-            # (rows and columns bounded too: a matrix with no columns has no
-            # entries but still a row for each, HARD-DE1-1)
-            raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        _matrix_shape(m, n, "Matrix")
         if R is None:
             base = _matrix_vector_base(ent)
             # Count vectors before stripping their ring and treating them as lists.
@@ -14531,23 +14586,37 @@ def _ffm_admit(work, F, what, where):
                          % (what, _FFMAT_WORK), where, True)
 
 
+def KMatrixSpace(K, m, n):
+    if not isinstance(K, _MFinField) or not _int(m) or not _int(n) or m < 0 or n < 0:
+        raise MagmaError("KMatrixSpace of these arguments is not supported yet", "'KMatrixSpace'")
+    _matrix_shape(m, n, "KMatrixSpace")
+    return _MFFMatSpace(K, m, n, algebra=False)
+
+
 class _MFFMatSpace:
     """The parent of a matrix over a finite field: Magma's full matrix
     algebra (square) or KMatrixSpace."""
 
-    def __init__(self, F, m, n):
+    def __init__(self, F, m, n, algebra=True):
         self.F, self.m, self.n = F, m, n
+        self.algebra = algebra and m == n
+
+    def _magma_dimension(self):
+        return self.m * self.n
+
+    def _magma_card(self):
+        return self.F.q ** self._magma_dimension()
 
     def __repr__(self):
-        if self.m == self.n:
+        if self.algebra:
             return "Full Matrix Algebra of degree %d over %s" % (self.m, _gf_name(self.F))
         return "Full KMatrixSpace of %d by %d matrices over %s" % (self.m, self.n, _gf_name(self.F))
 
     def _magma_eq(self, o, op):
         if isinstance(o, _MFFMatSpace):
             if o.F is self.F:
-                return (o.m, o.n) == (self.m, self.n)
-            if o.F.p != self.F.p and self.m == self.n and o.m == o.n:
+                return (o.m, o.n, o.algebra) == (self.m, self.n, self.algebra)
+            if o.F.p != self.F.p and self.algebra and o.algebra:
                 raise MagmaError("Arguments are not compatible\nArgument types given: AlgMat[FldFin], AlgMat[FldFin]", "'%s'" % op, True)
             raise MagmaError("comparison of matrix spaces over two finite fields is not supported yet", "'%s'" % op, True)
         raise MagmaError("comparison of a matrix space over a finite field with this is not supported yet", "'%s'" % op, True)
@@ -14558,6 +14627,8 @@ _MATRIX_SPACES = (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace)
 
 def _matrix_space_data(s):
     if isinstance(s, _MFFMatSpace):
+        if not s.algebra and s.m == s.n:
+            raise MagmaError("coercion or membership in a square KMatrixSpace is not supported yet")
         return s.F, s.m, s.n
     if isinstance(s, _MModSpace):
         return s.base, s.n, s.n
@@ -15046,10 +15117,7 @@ def _ffm_matrix(F, args):
             raise _bad_types("Matrix", (F,) + tuple(args))
         if m < 0 or n < 0:
             raise err("Argument %d (%d) should be >= 0" % ((2, m) if m < 0 else (3, n)))
-        if m * n > _COLLECT_MAX or max(m, n) > _COLLECT_MAX:
-            # (rows and columns bounded too: a matrix with no columns has no
-            # entries but still a row for each, HARD-DE1-1)
-            raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        _matrix_shape(m, n, "Matrix")
         Q = _matrix_entries(m, n, Q, err, lambda x: _ff_fits(F, x))
         # (its length first: a long range is never expanded)
         k = Q.size() if isinstance(Q, MRange) else len(Q)
@@ -15437,7 +15505,7 @@ _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isin
 _FF_SIGS = {
     # (a polynomial over a finite field: NumberField's own message; anything else over one: Bad argument types)
     "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
-    "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None,
+    "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFMatSpace))) or None,
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)

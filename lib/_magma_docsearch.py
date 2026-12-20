@@ -20,8 +20,9 @@ import sys as _sys
 TABLE = {
     "Vector": (["matrices"], "A row vector over the integers or the rationals, which a matrix multiplies on the right."),
     "Solution": (["matrices"], "The vector v with v * A = w, for a matrix A and a vector w."),
-    "VectorSpace": (["matrices"], "The full vector space of degree n over the rationals; V.i is its i-th unit vector, V![...] a vector."),
-    "KSpace": (["matrices"], "The full vector space of degree n over the rationals (the same as VectorSpace)."),
+    "VectorSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals. V.i is its i-th unit vector."),
+    "KMatrixSpace": (["matrices"], "The full space of m by n matrices over a finite field, of dimension m*n."),
+    "KSpace": (["matrices"], "The full vector space of degree n over a finite field or the rationals (the same as VectorSpace)."),
     "RSpace": (["matrices"], "The full space of row vectors of degree n over the integers (or over the rationals)."),
     "Generators": (["matrices"], "The set of the unit vectors of a full vector space."),
     "Zero": (["structures"], "The zero of the integers, the rationals or a full vector space."),
@@ -147,7 +148,7 @@ TABLE = {
     # polynomials
     "Polynomial": (["polynomials"], "A univariate polynomial from its coefficients, constant term first."),
     "PolynomialRing": (["polynomials"], "A polynomial ring over a ring."),
-    "Degree": (["polynomials"], "The degree of a polynomial."),
+    "Degree": (["polynomials", "finite fields"], "The degree of a polynomial or field. Degree(E, k) gives the degree over the subfield k."),
     "Coefficients": (["polynomials"], "The coefficients of a polynomial, constant term first."),
     "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
@@ -172,7 +173,7 @@ TABLE = {
     # modular forms and modular symbols
     "Gamma0": (["modular forms"], "The congruence subgroup Gamma_0(N)."),
     "ModularSymbols": (["modular forms"], "A space of modular symbols of level N, weight k and sign."),
-    "Dimension": (["modular forms"], "The dimension of a space of modular symbols or modular forms."),
+    "Dimension": (["matrices", "modular forms"], "The dimension of a vector space, a matrix space or a space of modular symbols or forms."),
     "CuspidalSubspace": (["modular forms"], "The cuspidal part of a space of modular symbols."),
     "NewSubspace": (["modular forms"], "The new part of a space of modular symbols."),
     "HeckePolynomial": (["modular forms"], "The characteristic polynomial of the Hecke operator T_p on a space."),
@@ -204,7 +205,7 @@ TABLE = {
     "Generator": (["finite fields"], "The generator F.1 of a finite field over its prime field (1 for GF(p) itself)."),
     "ChangeRing": (["polynomials", "finite fields"], "A univariate polynomial ring, or one of its polynomials, over another ring: the integers, the rationals or a finite field."),
     "RootsInSplittingField": (["finite fields", "polynomials"], "The roots of a polynomial over a finite field in its splitting field, with multiplicities, and that field."),
-    "DefiningPolynomial": (["finite fields"], "The defining (Conway) polynomial of a finite field, or the minimal polynomial of F.1 over a subfield."),
+    "DefiningPolynomial": (["finite fields"], "The defining polynomial of a finite field, or the minimal polynomial of F.1 over a subfield."),
     "IsSubfield": (["finite fields"], "Whether one finite field is a subfield of another."),
     "Embed": (["finite fields"], "Checks that one finite field embeds in another (Sagebrush's finite fields are already embedded)."),
     "Root": (["finite fields"], "A k-th root of a finite field element, where it is determined."),
@@ -290,6 +291,10 @@ true""",
 > V := VectorSpace(Rationals(), 3);
 > V![1, 2, 3] + V.2;
 (1 3 3)""",
+    "KMatrixSpace": """\
+> M := KMatrixSpace(GF(7), 2, 3); M; Dimension(M);
+Full KMatrixSpace of 2 by 3 matrices over GF(7)
+6""",
     "KSpace": """\
 > K := KSpace(Rationals(), 2);
 > K;
@@ -1296,7 +1301,7 @@ LANGUAGE = [
      "is reported and the next one runs, and a runtime or syntax error stops the file; standard input (a session) reports every error and goes on; "
      "a notebook cell stops at its first error"),
     ("maps", "map< A -> B | x :-> e >, pmap< >, hom< > by a rule (with an inverse rule), a graph of pairs or arrows; f(x), x @ f, y @@ f, composition f * g"),
-    ("constructors", "name< ... >: those not implemented yet raise a clear error"),
+    ("constructors", "ext<F | n> extends a finite field by degree n. In ext<GF(p) | f>, f is irreducible of degree at least two over GF(p)."),
 ]
 
 
