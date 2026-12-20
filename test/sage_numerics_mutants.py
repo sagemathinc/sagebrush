@@ -52,6 +52,7 @@ def check(topic, mutants):
 
 if __name__ == "__main__":
     check("quadrature", [
+        ("tail cancellation", fault("expr._log_gaussian", "if abs(right - left) <=", "if False and abs(right - left) <=")),
         ("Fresnel", fault("expr.integrate", "8 * rate", "4 * rate")),
         ("argument order", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),
         ("unused argument", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),
@@ -60,7 +61,7 @@ if __name__ == "__main__":
                             'fast = f._fast_callable([_var_name(x)])')),
         ("limited qags", fault("quadrature._adaptive", "for j in order[:stop]:", "for j in order[:1]:")),
         ("infinite singular", fault("quadrature._integrate", "limit, _GK15, True", "limit, _GK15, False")),
-        ("held precision", fault("expr.Expression.n", 'elif "F9:integrate4{" in self._s:', 'elif False:')),
+        ("held precision", fault("expr.Expression.n", 'if "F9:integrate4{" in self._s:', 'if False:')),
         ("nested maximum", fault("expr.Expression._fast_callable", 'if "F4:@max" in self._s:', 'if False:')),
         ("text", fault("expr._integrand", "if isinstance(f, (str, bytes)):", "if False:")),
         ("rational tolerance", fault("expr.nintegral", "and \"/\" in desired_relative_error:", "and False:")),

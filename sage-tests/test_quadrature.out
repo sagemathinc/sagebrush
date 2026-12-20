@@ -64,3 +64,4 @@ nested maximum (5.000000047832366, 2.0074662682481424e-06)
 text TypeError must be real number, not str
 rational tolerance (0.5, 5.551115123125784e-15, 21, 0)
 float infinity (nan, nan)
+tail cancellation True

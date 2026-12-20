@@ -106,3 +106,14 @@ row('nested maximum', lambda: numerical_integral(1+max_symbolic(0, x), -1, 2))
 row('text', lambda: numerical_integral('3', 0, 1))
 row('rational tolerance', lambda: nintegral(x, x, 0, 1, desired_relative_error='1/1000'))
 row('float infinity', lambda: numerical_integral(1/(1+x^2), 0, float('inf')))
+
+# Subtracting saturated primitives can produce a spurious tail many
+# orders of magnitude too large. Accept a specific refusal in that case.
+def small_tail():
+    try:
+        value = N(integrate(exp(-x^2)*log(x), x, 9, 11), digits=40)
+    except NotImplementedError as e:
+        return str(e) == 'Gaussian moment lost precision through cancellation'
+    return 0 < value < 1e-35
+
+row('tail cancellation', small_tail)

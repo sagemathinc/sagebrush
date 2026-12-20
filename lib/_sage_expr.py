@@ -1719,20 +1719,19 @@ class Expression:
         """
         if self.is_relational():
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
-        if self._s.startswith("F9:integrate4{"):
-            op = self._op()
-            f, x, a, b = map(Expression, op[1:])
-            if not (set(f._names()) - {str(x)} or a._names() or b._names()):
-                return _integral_value(f, x, a, b)
-        elif "F9:integrate4{" in self._s:
-            reduced = _evaluate_integrals(self)
-            if reduced._s != self._s:
-                if reduced._op()[0] == "float":
-                    from _sage_real import digits_to_prec
-                    bits = digits_to_prec(digits) if digits is not None else prec
-                    if bits is not None and bits > 53:
+        if "F9:integrate4{" in self._s:
+            from _sage_real import digits_to_prec
+            bits = digits_to_prec(digits) if digits is not None else prec
+            if self._s.startswith("F9:integrate4{"):
+                f, x, a, b = self.operands()
+                if not (set(f._names()) - {str(x)} or a._names() or b._names()):
+                    return _integral_value(f, x, a, b, bits)
+            else:
+                reduced = _evaluate_integrals(self, bits)
+                if reduced._s != self._s:
+                    if reduced._op()[0] == "float" and bits is not None and bits > 53:
                         return float(reduced)
-                return reduced.n(prec, digits)
+                    return reduced.n(prec, digits)
         if self._names():
             return self._n_partial()
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
@@ -8285,22 +8284,22 @@ def _reduce_maxima(expr):
 _OPERATORS["max"] = max_symbolic
 
 
-def _evaluate_integrals(expr):
+def _evaluate_integrals(expr, bits):
     # Reduce closed definite integrals before looking for free variables.
     # The integration variable is bound only inside the integral.
     if expr._s.startswith("F9:integrate4{"):
         f, x, a, b = expr.operands()
         if set(f._names()) - {str(x)} or a._names() or b._names():
             return expr
-        return _expr(_integral_value(f, x, a, b))
+        return _expr(_integral_value(f, x, a, b, bits))
     rules = []
     for t in expr.operands():
         if "F9:integrate4{" in t._s:
-            rules.extend((t._s, _evaluate_integrals(t)._s))
+            rules.extend((t._s, _evaluate_integrals(t, bits)._s))
     return _one("subs", expr._s, *rules) if rules else expr
 
 
-def _integral_value(f, x, a, b):
+def _integral_value(f, x, a, b, bits):
     """Machine evaluation of a held definite integral.
 
     Two quadratic kernels have special-function primitives. Evaluate
@@ -8311,7 +8310,7 @@ def _integral_value(f, x, a, b):
     if a == b:
         return _real(0.0)
     if a > b:
-        return -_integral_value(f, x, b, a)
+        return -_integral_value(f, x, b, a, bits)
     if a > 0 and f._op()[0] == "mul":
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
@@ -8325,7 +8324,7 @@ def _integral_value(f, x, a, b):
                 if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
                     rate = -Expression(op[2]) / x**2
                     if not rate._names() and float(rate) > 0:
-                        return _real(scale * _log_gaussian(float(rate), a, b))
+                        return _real(scale * _log_gaussian(float(rate), a, b, bits))
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -8356,7 +8355,7 @@ def _quadratic_tail(rate, a, b, sine):
     return tail(a) - tail(b)
 
 
-def _log_gaussian(rate, a, b):
+def _log_gaussian(rate, a, b, bits):
     # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
     # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
     import mpmath as mp
@@ -8374,7 +8373,13 @@ def _log_gaussian(rate, a, b):
         return half_gamma * erf_u * _m.log(t) - u * h
 
     with mp.workprec(53):
-        return (primitive(b) - primitive(a)) / root
+        left, right = primitive(a), primitive(b)
+        # At default precision Sage rounds both primitives to doubles.
+        # A higher precision request must not reuse their roundoff residue.
+        if bits is not None and bits > 53:
+            if abs(right - left) <= _m.sqrt(_sys.float_info.epsilon) * max(abs(left), abs(right)):
+                raise NotImplementedError("Gaussian moment lost precision through cancellation")
+        return (right - left) / root
 
 
 class _IntegrationPoint(float):

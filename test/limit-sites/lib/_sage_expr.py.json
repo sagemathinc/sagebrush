@@ -239,6 +239,11 @@
   "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _log_gaussian :: raise NotImplementedError(\"Gaussian moment lost precision through cancellation\") #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Refuse an unresolved difference of Gaussian primitives after catastrophic cancellation."
+ },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",
