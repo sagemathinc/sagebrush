@@ -1258,6 +1258,14 @@ def _key(x):
         return ("set", frozenset(x.keys))
     if isinstance(x, bool):
         return ("bool", x)
+    if isinstance(x, _AbGroup):
+        return _AbGroupKey(x)
+    if isinstance(x, _sfrac.QuotientElement):
+        # The recursive key of a tuple or sequence must agree with its
+        # scalar entries even when only one side has a quotient parent.
+        p = x.lift()
+        if p.degree() <= 0:
+            return p.constant_coefficient()
     if isinstance(x, _smat.Matrix):
         return ("mat", x.nrows(), x.ncols(), tuple(_m_num(v) for v in x.list()))
     if isinstance(x, (_MFFPoly, _MFFPolyRing)):
@@ -4971,8 +4979,10 @@ def _eq(a, b, pos=None, op="eq"):
             return True
         # Finite subgroups in one ambient group coincide iff one contains
         # the other's generators and their orders agree.
-        return (hasattr(a, "ambient") and hasattr(b, "ambient") and a._common_ambient(b)[0] is not None
-                and a._magma_card() == b._magma_card() and all(b._magma_contains(x) for x in a.images))
+        common, _ = a._common_ambient(b)
+        if common is None or a._magma_card() != b._magma_card():
+            return False
+        return common is a or common is b or all(b._magma_contains(x) for x in a.images)
     for x, y in ((a, b), (b, a)):
         if isinstance(x, _sfrac.QuotientElement):
             return x == x.parent()._magma_coerce(y)
@@ -7704,6 +7714,8 @@ def _type_name(x):
         return "FldFinElt"
     if isinstance(x, _MFinField):
         return "FldFin"
+    if isinstance(x, _MPolyQuotient):
+        return "RngUPolRes"
     if isinstance(x, _MFunRat):
         return "FldFunRat"
     if isinstance(x, _MFunRatElt):
@@ -10814,8 +10826,8 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
-    "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
+    "Alt Append ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
+    "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
@@ -11525,6 +11537,8 @@ def IsMinusOne(x):
 
 
 def IsUnit(x):
+    if isinstance(x, _sfrac.QuotientElement):
+        return x.lift().gcd(x.parent().modulus()).degree() == 0
     if isinstance(x, _MCoeffPoly):
         # All the supported bases are domains. Over a polynomial ring
         # the inner polynomial must itself be a constant unit.
@@ -12251,6 +12265,8 @@ def _ff_field(x, what):
 
 def Characteristic(F):
     """The characteristic of a ring."""
+    if isinstance(F, _MPolyQuotient):
+        return F.characteristic()
     if isinstance(F, _MFunRat):
         return F._char
     if isinstance(F, _MFinField):
@@ -12393,7 +12409,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     Insert (the declared universe, else that of an element); Magma's
     errors if not."""
     w = _universe(s, True)
-    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing, _MPairUniverse)):
+    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing, _MPairUniverse, _AbGroup, _MPolyQuotient)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
         # appended is 2, never 7, CORR-3FA-1)
         w = ("struct", s.universe)
@@ -12419,8 +12435,9 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                 raise MagmaError("No equality algorithm for sequence elements", "'%s'" % name)
             return x
         de = _desc(e)
-        if _is_ff(e) or isinstance(e, (_MFFPoly,) + _FFLIN) or (_is_ff(x) and de in (("Z",), ("Q",))):
-            # (a finite field's elements: Magma's coercion, CORR-9348-1)
+        if (_is_ff(e) or isinstance(e, (_MFFPoly, _AbElt, _sfrac.QuotientElement) + _FFLIN)
+                or (_is_ff(x) and de in (("Z",), ("Q",)))):
+            # Coerce to the sample element's parent, as for a declared universe.
             y = _elt_into(x, e)
             if y is None:
                 y = _NOCOERCE
@@ -13277,6 +13294,23 @@ def _abelian_constructor(kind, A, gens, pos):
     else:
         f = MMap(A, B, rule=lambda x: _ab_combination(B, x.v, transform))
     return _multi([B, f], show=1)
+
+
+class _AbGroupKey:
+    """Use subgroup equality for set keys. Inclusion paths still need
+    the identity of each group, even for two equal subgroups."""
+
+    def __init__(self, group):
+        self.group = group
+
+    def __hash__(self):
+        root = self.group
+        while hasattr(root, "ambient"):
+            root = root.ambient
+        return hash((root, self.group._magma_card()))
+
+    def __eq__(self, other):
+        return isinstance(other, _AbGroupKey) and _eq(self.group, other.group)
 
 
 class _AbGroup:

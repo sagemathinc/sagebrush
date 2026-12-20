@@ -126,3 +126,74 @@ test("integer ideal membership excludes nonintegral rationals", () => {
   assert.equal(session(["1/2 in ideal<Integers()|2>;", "I := ideal<Integers()|2>; print 4/2 in I, 6/2 in I;"]),
     "false\ntrue false\n");
 });
+
+test("relations and hom parameters are refused only when reached", () => {
+  assert.equal(session([
+    "if true then print 7; else F<a,b> := FreeGroup(2); Q := quo<F|a^2 = b^3>; end if;",
+    "if true then print 8; else h := hom<P -> P | x^2 : Check := false>; end if;",
+  ]), "7\n8\n");
+  const out = session([
+    "Q := quo<F | a^2 = b^3>;",
+    "h := hom<P -> P | x^2 : Check := false>;",
+    "h := hom<P -> P | x :-> x : Check := false>;",
+  ]);
+  assert.match(out, /Runtime error: quo< ... > is not supported yet/);
+  assert.equal(out.match(/Runtime error: hom< ... > is not supported yet/g)?.length, 2, out);
+});
+
+const ambient = "A := AbelianGroup([4,6]);";
+const subgroups = "H := sub<A|A.1>; J := sub<A|3*A.1>;";
+
+test("abelian subgroup equality includes the ambient group and agrees with set keys", () => {
+  assert.equal(session([
+    ambient + " U := sub<A|A.1,A.2>; print #U,#A,U eq A;",
+    subgroups + " print H eq J,H in [J],H in {J},#{H,J};",
+    "T := sub<H|H.1>; print A eq U, A in {U}, #{A,U}, J eq T,T in {J},#{H,J,T};",
+    "B := AbelianGroup([4,4]); X := sub<B|B.1>; Y := sub<B|B.2>; print X eq Y,X in {Y},#{X,Y};",
+  ]), "24 24 true\ntrue true true 1\ntrue true 1 true true 1\nfalse false 2\n");
+});
+
+test("quotient constants in tuples and sequences have scalar keys", () => {
+  assert.equal(session([
+    quotient,
+    "print <a^2,a> eq <2,a>,<2,a> in {<a^2,a>},#{<a^2,a>,<2,a>};",
+    "print <2,a> in [<a^2,a>], [<2,a>] in {[<a^2,a>]}, #{[<a^2,a>],[<2,a>]};",
+    "print [<a^2,a>] eq [<2,a>], <a^2,a> in {<2,a>}, #{<a,a^2>,<a,2>,<a,3>};",
+    "print #{<K!0,a>,<0,a>},#{<K!(1/2),a>,<1/2,a>};",
+  ]), "true true 1\ntrue true 1\ntrue true 2\n1 1\n");
+});
+
+test("an empty subgroup sequence rejects outsiders without changing its contents", () => {
+  const append = "s := [H|]; Append(~s,A.2); print Universe(s) eq H,s[1] in H;";
+  const insert = "s := [H|]; Insert(~s,1,A.2);";
+  const include = "s := [H|]; Include(~s,A.2);";
+  assert.equal(session([ambient, subgroups, append, insert, include, "#s;"]),
+    `\n>> ${append}\n                    ^\nRuntime error in 'Append': Cannot coerce element into the universe\n\n` +
+    `\n>> ${append}\n                                                      ^\nRuntime error in '[]': Index 1 (1) should be in the range [1 .. 0]\n\n` +
+    `\n>> ${insert}\n                    ^\nRuntime error in 'Insert': Cannot coerce element into the universe\n\n` +
+    `\n>> ${include}\n                     ^\nRuntime error in 'Include': Cannot lift element into sequence\n\n0\n`);
+});
+
+test("declared subgroup and quotient sequences coerce the first element", () => {
+  const compare = "s := [K|]; Append(~s,2); print Universe(s) eq K,Parent(s[1]) eq Integers();";
+  assert.equal(session([
+    ambient, subgroups, quotient,
+    ...["Append(~s,", "Insert(~s,1,", "Include(~s,"].flatMap(op => [
+      `s := [H|]; ${op}3*A.1); print Universe(s) eq H,Parent(s[1]) eq H,s[1] eq 3*A.1;`,
+      `s := [K|]; ${op}2); print Universe(s) eq K,Parent(s[1]) eq K,s[1] eq 2;`,
+    ]),
+    compare,
+  ]), "true true true\n".repeat(6) +
+    `\n>> ${compare}\n                                                                ^\nRuntime error in 'eq': Bad argument types\n` +
+    "Argument types given: RngUPolRes, RngInt\n\n");
+});
+
+test("quotient units are coprime to the modulus, including a reducible modulus", () => {
+  assert.equal(session([
+    quotient,
+    "print IsUnit(a),IsUnit(K!2),a*(a/2) eq 1;",
+    "Characteristic(K);",
+    "#Include({a^2},2);",
+    "R<b> := quo<P|x^2-1>; print IsUnit(b),IsUnit(b-1),IsUnit(R!0),IsUnit(b+2);",
+  ]), "true true true\n0\n1\ntrue false false true\n");
+});

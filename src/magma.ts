@@ -245,8 +245,8 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
-  "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
+export const CALL_POS = new Set(("Alt Append ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
+  "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
@@ -2410,6 +2410,9 @@ class Parser {
         if (!this.at(">")) {
           do {
             gens.push(this.expr());
+            // A relation in a presentation is not an expression. Defer
+            // the refusal until the constructor is actually evaluated.
+            if (t.v === "quo" && this.at("=")) return this.skipCtor(t.v, pos);
           } while (this.eat(","));
         }
         this.expect(">");
@@ -2429,6 +2432,10 @@ class Parser {
       }
       this.i = start; this.witnessDepths.length = startW;
     }
+    return this.skipCtor(t.v, pos);
+  }
+
+  skipCtor(kind: string, pos: string): string {
     // not implemented yet: skip to the matching '>' (tuples and nested
     // constructors are the only other uses of < and >)
     let depth = 1;
@@ -2438,7 +2445,7 @@ class Parser {
       if (k.t === "op" && k.v === "<") depth++;
       else if (k.t === "op" && k.v === ">") depth--;
     }
-    return `_m._unsupported(${JSON.stringify(t.v)}, ${pos})`;
+    return `_m._unsupported(${JSON.stringify(kind)}, ${pos})`;
   }
 
   /**
@@ -2470,16 +2477,18 @@ class Parser {
       };
       const r = rule();
       const inv = this.eat(",") ? rule() : "None";
+      if (kind === "hom" && this.at(":")) return this.skipCtor(kind, pos);
       this.expect(">");
       return `_m._map(${JSON.stringify(kind)}, ${dom}, ${cod}, rule=${r}, inv=${inv}, pos=${pos})`;
     }
     if (kind === "hom") {
       const images: string[] = [];
-      if (!this.at(">")) {
+      if (!this.at(">") && !this.at(":")) {
         do {
           images.push(this.expr());
         } while (this.eat(","));
       }
+      if (this.at(":")) return this.skipCtor(kind, pos);
       this.expect(">");
       return `_m._hom_images(${dom}, _m._ctx_enter(${cod}), [${images.join(", ")}], ${pos})`;
     }
