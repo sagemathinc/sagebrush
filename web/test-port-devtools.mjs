@@ -356,11 +356,12 @@ try {
       `  for (const f of made()) rmSync(join(tmpdir(), f), { recursive: true, force: true });`,
       `  process.exit(0);`,
       `}`,
-      `const c = launchChrome("sb-launch-", ["--headless", "about:blank"]);`,
+      `const c = launchChrome("sb-launch-", ["--headless", "about:blank"], mode === "natural-pipe" ? { stdio: ["ignore", "ignore", "pipe"] } : {});`,
       `for (const t = Date.now(); !existsSync(join(notes, "fake.json")) && Date.now() - t < 20000; ) await new Promise((r) => setTimeout(r, 20));`,
       `await new Promise((r) => setTimeout(r, 100));`,
       `console.log("READY");`,
       `if (mode === "exit") process.exit(3);`,
+      `if (mode.startsWith("natural")) { console.log("END"); }`,
       `if (mode === "close") { await Promise.all([c.close(), c.close()]); await c.close(); console.log("CLOSED"); }`,
       `else if (mode === "closing") { c.close(); process.kill(process.pid, "SIGTERM"); setInterval(() => {}, 1000); }`,
       `else if (mode === "rmfail") {`,
@@ -370,9 +371,13 @@ try {
       `  console.log("CLOSE", r, existsSync(c.profile));`,
       `  chmodSync(locked, 0o700);`,
       `}`,
-      `else setInterval(() => {}, 1000);`,
+      `else if (!mode.startsWith("natural")) setInterval(() => {}, 1000);`,
     ].join("\n"));
-    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    // (a zombie, dead but not yet reaped (as under a child subreaper), isn't alive)
+    const alive = (pid) => {
+      try { process.kill(pid, 0); } catch { return false; }
+      try { return !/^\S+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; }
+    };
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     /** @param {string} mode @param {{ signal?: NodeJS.Signals, group?: boolean, env?: Record<string, string> }} [o] */
     const launchRun = async (mode, { signal, group = false, env = {} } = {}) => {
@@ -388,7 +393,9 @@ try {
       try { info = JSON.parse(readFileSync(join(notes, "fake.json"), "utf8")); } catch {}
       if (group && child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {}
       else if (signal) child.kill(signal);
-      const end = await Promise.race([exited, pause(20000).then(() => { child.kill("SIGKILL"); return "timeout"; })]);
+      let watchdog;
+      const end = await Promise.race([exited, new Promise((r) => { watchdog = setTimeout(() => { child.kill("SIGKILL"); r("timeout"); }, 20000); })]);
+      clearTimeout(watchdog);
       const pids = info ? [info.pid, info.helper] : [];
       for (const t = Date.now(); pids.some(alive) && Date.now() - t < 3000; ) await pause(50);
       const left = pids.filter(alive);
@@ -404,6 +411,11 @@ try {
       const r = await launchRun("signal", { signal });
       check(r.started && exitedWith(r.end, code) && r.left.length === 0 && r.profileLeft === false,
         `launchChrome: on ${signal} its Chrome and that Chrome's helpers end, the profile is removed, and the test exits ${code}`, r);
+    }
+    for (const mode of ["natural", "natural-pipe"]) {
+      const r = await launchRun(mode);
+      check(r.started && exitedWith(r.end, 0) && r.out.includes("END") && r.left.length === 0 && r.profileLeft === false,
+        `launchChrome: a test that simply ends (no close(), no process.exit()${mode === "natural-pipe" ? ", Chrome's stderr piped" : ""}) exits 0, ending its Chrome and removing the profile`, r);
     }
     const ex = await launchRun("exit");
     check(ex.started && exitedWith(ex.end, 3) && ex.left.length === 0 && ex.profileLeft === false,

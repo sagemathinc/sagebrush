@@ -85,7 +85,7 @@ function reapOnExit() {
 }
 
 /** Start Chrome ($CHROME, else chromium) with `args` in a fresh profile, a directory named `prefix`... under
- * os.tmpdir(), ended on every way out (above).  close() kills its process tree, waits for it to be gone (5 s at most:
+ * os.tmpdir(), ended on every way out (above), a test that simply ends included.  close() kills its process tree, waits for it to be gone (5 s at most:
  * it writes to its profile until then), and removes the profile, rejecting if that fails; calling it again gives the
  * same promise.
  * A Chrome stays on the exit list until its profile is gone, so a test that exits (or is signalled) before close() has
@@ -105,6 +105,10 @@ export function launchChrome(prefix, args, { stdio = "ignore" } = {}) {
     removeProfile({ profile });
     throw error;
   }
+  // (unreferenced, it and its pipes: a test that simply ends, with no close() or process.exit(), isn't kept running by
+  //  its Chrome, so it reaches the exit hook, which ends Chrome; the test's own waits keep it running until then)
+  chrome.unref();
+  for (const s of [chrome.stdin, chrome.stdout, chrome.stderr]) /** @type {{ unref?: () => void } | null} */ (s)?.unref?.();
   const entry = { chrome, profile };
   liveChromes.add(entry);
   /** @type {Promise<void> | null} */
