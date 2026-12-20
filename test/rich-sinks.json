@@ -115,6 +115,18 @@
   "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) { #0": {
    "owner": "phase-4",
    "role": "print"
+  },
+  "web/fallback/octave-checks.mjs :: request :: const before = b.out.textContent.trim(); #0": {
+   "owner": "phase-2",
+   "role": "selftest"
+  },
+  "web/fallback/octave-checks.mjs :: request :: const after = b.out.textContent.trim(); #0": {
+   "owner": "phase-2",
+   "role": "selftest"
+  },
+  "web/fallback/octave-checks.mjs :: outputs :: const outputs = () => nb.cells().map(c => c.out.textContent.trim()); #0": {
+   "owner": "phase-2",
+   "role": "selftest"
   }
  },
  "sinks": {
@@ -888,6 +900,10 @@
   },
   "web/space/src/main.ts :: receive :: if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; } #0": {
    "kind": "host",
+   "owner": "host"
+  },
+  "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
+   "kind": "none",
    "owner": "host"
   }
  }
