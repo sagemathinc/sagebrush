@@ -1,0 +1,173 @@
+# Compare the public results, storage effects and exceptions with NumPy and SciPy.
+import sys
+import numpy as np
+from scipy import special
+
+sys.tracebacklimit = 0
+
+
+def check(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, str(e))
+
+
+def copied(make, flag):
+    a = np.array([1])
+    b = make(a, copy=flag)
+    b[0] = 9
+    return b is a, a.tolist()
+
+
+for make in (np.array, np.asarray, np.asanyarray):
+    check("true scalar", lambda: copied(make, np.bool_(True)))
+    check("one", lambda: copied(make, 1))
+    check("zero", lambda: copied(make, 0))
+    check("false cast", lambda: make(np.array([1]), dtype=float, copy=np.bool_(False)))
+check("string copy", lambda: copied(np.array, "False"))
+
+
+def layout(a, order="K"):
+    b = np.asanyarray(a, copy=True, order=order)
+    before = b.ravel(order="K").tolist()
+    b.flat[1] = 9
+    return b.strides, before, b.ravel()[1].item(), a.ravel()[1].item()
+
+
+a = np.arange(4).reshape(2, 2).T
+check("Fortran", lambda: layout(a))
+check("Fortran singleton", lambda: layout(a[:, None, :]))
+check("zero stride", lambda: layout(np.broadcast_to(np.arange(3), (2, 3))))
+check("Fortran A", lambda: layout(a, "A"))
+check("explicit C", lambda: layout(a, "C"))
+check("permuted", lambda: layout(np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)))
+
+
+def nonnumeric(dt):
+    a = np.array([[1, 2], [3, 4]], dtype=dt).T
+    b = np.asanyarray(a, copy=True)
+    b[0, 1] = 9
+    return b.strides, b.tolist(), a.tolist()
+
+
+check("string layout", lambda: nonnumeric("U2"))
+check("object layout", lambda: nonnumeric(object))
+
+
+def stat(f, dt):
+    r = f(np.array(2j, dtype=dt))
+    return r.dtype.name, r.item()
+
+
+for f in (np.nanvar, np.nanstd):
+    check(f.__name__, lambda: stat(f, np.complex128))
+    check(f.__name__, lambda: stat(f, np.complex64))
+
+q = np.add(np.array(1), 1)
+for key in (True, False, np.bool_(True), np.array(True), np.array(False), (None, True), 0, [True]):
+    check("index", lambda: q[key].tolist())
+check("flatten", lambda: q.flatten().tolist())
+check("cumsum", lambda: q.cumsum().tolist())
+check("cumprod", lambda: q.cumprod().tolist())
+check("repeat", lambda: q.repeat(2).tolist())
+check("take", lambda: q.take(0).item())
+check("strides", lambda: q.strides)
+check("initial", lambda: q.sum(initial=2).item())
+check("complex prod", lambda: np.add(np.array(2j), 1).prod().item())
+
+check("complex infinity", lambda: np.complex128(complex(float("inf"), 0)).prod().item())
+
+check("reduce positional", lambda: np.add.reduce([1, 2], 0, None, ...))
+check("accumulate positional", lambda: np.add.accumulate([1, 2], 0, None, ...))
+check("matmul positional", lambda: np.matmul([1], [2], ...))
+check("add positional", lambda: np.add(1, 2, ...))
+check("tuple positional", lambda: np.add(1, 2, (None,)))
+check("two outputs", lambda: np.add([1], [2], None, out=None))
+check("reduce duplicate", lambda: np.add.reduce([1, 2], 0, None, None, out=None))
+check("accumulate duplicate", lambda: np.add.accumulate([1, 2], 0, None, None, out=None))
+check("tuple keyword", lambda: np.add(1, 2, out=(None,)).item())
+check("ellipsis keyword", lambda: type(np.add.reduce([1, 2], out=...)).__name__)
+check("accumulate keyword", lambda: np.add.accumulate([1, 2], out=...).tolist())
+check("positional tail", lambda: np.add.reduce([1, 2], 0, None, None, True, 3).tolist())
+
+
+def padded(a, flag):
+    b = np.array(a, ndmin=2, subok=True, copy=flag)
+    b[0, 1] = 9
+    return b.strides, a.tolist()
+
+
+for flag in (None, False, True):
+    check("ndmin", lambda: padded(np.arange(6)[::2], flag))
+check("negative stride", lambda: padded(np.arange(3)[::-1], False))
+check("readonly", lambda: padded(np.broadcast_to(np.array([1]), (3,)), False))
+
+
+def unicode_cast(dt):
+    a = np.array(["a", "b"], dtype="U2")
+    b = a.astype(dt, subok=True, copy=False)
+    return b is a, b.dtype.itemsize
+
+
+for dt in (str, np.str_, "U", "U2", "U1"):
+    check("unicode", lambda: unicode_cast(dt))
+
+
+class Mask:
+    def __init__(self):
+        self.n = 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.n += 1
+        self.dtype = dtype
+        return np.array([self.n == 1])
+
+
+def masked(f, *args):
+    m = Mask()
+    r = f(*args, where=m, out=np.array([0.]))
+    return m.n, m.dtype == np.dtype(bool), r.tolist()
+
+
+check("multiply mask", lambda: masked(np.multiply, [2], [2]))
+check("power mask", lambda: masked(np.power, [2], [2]))
+check("square mask", lambda: masked(np.square, [2]))
+
+
+def cyclic(f):
+    x = []
+    x.append(x)
+    return f(x)
+
+
+class SelfArray:
+    def __array__(self, dtype=None, copy=None):
+        return self
+
+
+check("self hook", lambda: np.array(SelfArray(), copy=False))
+check("cyclic input", lambda: cyclic(np.array))
+check("cyclic mask", lambda: cyclic(lambda x: np.square([2], where=x, out=np.array([0]))))
+
+
+def mixed():
+    a, x = np.arange(2), np.array([1])
+    b, c = np.broadcast_arrays(a, x, subok=True)
+    flags = b is a, b.flags.writeable, c.flags.writeable
+    b[0] = 9
+    c[1] = 7
+    return flags, a.tolist(), x.tolist(), c.tolist()
+
+
+check("mixed", mixed)
+check("readonly source", lambda: np.broadcast_arrays(np.arange(2), np.broadcast_to(np.array([1]), (1,)))[1].flags.writeable)
+
+
+class Wrapped(list):
+    def __array_wrap__(self, a, context=None, return_scalar=False):
+        return context[0].__name__, len(context[1]), context[1][0] is self
+
+
+check("Riemann", lambda: special.zeta(Wrapped([2])))
+check("Hurwitz", lambda: special.zeta(Wrapped([2]), 1))
