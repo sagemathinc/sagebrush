@@ -234,8 +234,8 @@ def _function_name(f):
     return getattr(f, "__name__", repr(f))
 
 
-def _multiset_permutations(parent):
-    return isinstance(parent, _Permutations) and len(parent._reps) != len(parent._m)
+def _keep_unrank(parent):
+    return isinstance(parent, _FiniteFamily) and parent._keep_unrank
 
 
 class Family(_Enumerated):
@@ -271,6 +271,7 @@ class Family(_Enumerated):
             self._sort = True
         elif indices is _sa().ZZ or indices is _sa().QQ or hasattr(indices, "cardinality"):
             self._sequence = indices
+            self._keep_unrank = _keep_unrank(indices)
             n = _size(indices)
             self._keys = NonNegativeIntegers() if n is None else range(n)
         else:
@@ -362,8 +363,6 @@ class Family(_Enumerated):
             return self._function(key)
         if self._mapping is not None:
             return self._mapping[key]
-        if isinstance(key, slice) and _multiset_permutations(self._sequence):
-            return self._sequence[key]
         if isinstance(key, slice) and isinstance(self._sequence, FiniteEnumeratedSet):
             return self._sequence.unrank(key)
         if self._sequence is _sa().ZZ:
@@ -396,8 +395,7 @@ class Family(_Enumerated):
         return self._list(count=len(self._keys) if self._mapping is not None else None)
 
     def unrank(self, i):
-        if _multiset_permutations(getattr(self, "_sequence", None)):
-            return self._sequence.unrank(i)
+        # Unlike F[i], F.unrank(i) follows the family's iterator.
         if self._mapping is None:
             return super().unrank(i)
         i = _int(i)
@@ -683,6 +681,7 @@ class _Product:
     def __init__(self, factors, sizes, key):
         self._factors, self._sizes, self._key = factors, sizes, key
         self._projections = {}
+        self._keep_unrank = any(_keep_unrank(f) for f in factors)
 
     def __getitem__(self, i):
         raise AttributeError("Cartesian product has no attribute 'list'")
@@ -862,8 +861,6 @@ class _FiniteProduct(_Product, _IndexedFamily):
             i = _int(i)
         except ValueError:
             raise TypeError("rank must be an integer")
-        if i < 0 and any(_multiset_permutations(f) for f in self._factors):
-            i += int(self.cardinality())
         if i < 0:
             raise IndexError("rank must be nonnegative")
         values = []

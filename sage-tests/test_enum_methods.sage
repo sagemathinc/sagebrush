@@ -84,7 +84,6 @@ show(lambda: [(x == list(x), x in P, list(x) in P) for P in
               for x in [P.an_element()]])
 show(lambda: Subsets(3, 1).unrank(1.5))
 show(lambda: Permutations(3).unrank(1.5))
-# Sage 10.10 gives [2, 1, 0]. Rank by list position to invert unrank.
 show(lambda: [Permutations([2, 1, 2]).rank(x) for x in Permutations([2, 1, 2])])
 show(lambda: Subsets([6, 3, 8, 1, 0], 3).list())
 show(lambda: [Subsets([9, 1, 17, 25], 2).unrank(i) for i in range(6)])
@@ -158,8 +157,9 @@ show(lambda: [attrcall('count', 1) == f for f in
               (attrcall('index', 1), attrcall('count', 2), attrcall('count', 1, x=2))])
 show(lambda: SymmetricGroup(3).conjugacy_classes()[1] == SymmetricGroup(3).conjugacy_classes()[1])
 show(lambda: SymmetricGroup(3).conjugacy_classes()[1] == SymmetricGroup(3).conjugacy_classes()[2])
-# Keep this parent listed for the Sage 10.10 bracket row below. Fresh Sage
-# starts at [1, 1, 2]. Sagebrush always starts at [2, 1, 1], as in list().
+# Sage 10.10 caches list order after listing. The marked .out rows use
+# fresh Sage positions so rank and unrank stay inverses in Sagebrush.
+# For -3..2, cached Sage repeats 211,121,112. We repeat 112,121,211.
 P = Permutations([2, 1, 1])
 xs = P.list()
 show(lambda: [Permutations([2, 1, 1])[i] for i in range(-3, 3)])
@@ -168,18 +168,15 @@ show(lambda: Subsets(3, 2).unrank(4.0))
 show(lambda: Compositions(3)([1.0, 2]))
 show(lambda: Compositions(3, length=2)([1.0, 2]))
 
-# Multisets enumerate groups in order of first appearance. Sage 10.10
-# switches to list order after listing. Sagebrush uses it even when fresh,
-# so unrank, indexing and slicing agree regardless of previous calls.
+# Cached Sage 10.10 gives (211,211,211), fresh/Sagebrush (211,112,112).
 show(lambda: (xs[0], P[0], P.unrank(0)))
-# Fresh unrank(-1) raises ValueError in Sage 10.10. Sagebrush always
-# accepts valid negative positions, as Sage does after listing.
+# Cached Sage 10.10 gives [1,1,2], fresh/Sagebrush raise ValueError.
 show(lambda: P.unrank(-1))
 show(lambda: Permutations([3, 1, 1])[-2:])
 P = Permutations([2, 1, 2])
 show(lambda: P[:])
-# Fresh Permutations([2, 1, 2]).unrank(0): Sage 10.10 [1, 2, 2],
-# Sagebrush [2, 2, 1] to match list()[0]. Both give [2, 2, 1] here.
+# P[:] also warms Sage's cache. Cached unrank(0), P[0], P[-1] give
+# 221,221,122. Fresh/Sagebrush give 122,122,221. Slices agree.
 show(lambda: Permutations([2, 1, 2]).unrank(0))
 show(lambda: (P[0], P[-1], P[::-1], P[::2]))
 
@@ -190,6 +187,8 @@ def multiset_access(P):
             all(P[i] == P.unrank(i) == xs[i] for i in range(-len(xs), len(xs))))
 
 
+# Cached Sage 10.10 gives (True, True, True) for both. Fresh/Sagebrush
+# raise ValueError on the first negative unrank for both lengths.
 show(lambda: multiset_access(Permutations([3, 1, 3, 2, 1])))
 show(lambda: multiset_access(Permutations([2, 1, 2], 2)))
 show(lambda: Permutations([3, 1, 3, 2, 1])[1::7])

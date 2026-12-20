@@ -712,6 +712,10 @@ class EmptySetError(ValueError):
 class _FiniteFamily:
     """Iterator fallbacks for finite families in their enumeration order."""
 
+    # Multiset permutations and their wrappers have distinct iteration
+    # and rank protocols. Listing must not change their positional API.
+    _keep_unrank = False
+
     def is_finite(self):
         return True
 
@@ -722,7 +726,8 @@ class _FiniteFamily:
             from _sage_enumerated import _admit_list
             _admit_list(int(self.cardinality()) if count is None else count, width)
             self._listed = tuple(iter(self))
-            self.unrank = self._listed_unrank
+            if not self._keep_unrank:
+                self.unrank = self._listed_unrank
         return list(self._listed)
 
     def _listed_unrank(self, i):
@@ -735,6 +740,8 @@ class _FiniteFamily:
         if isinstance(i, slice):
             if i.stop is not None and i.stop >= 0 and (i.start or 0) >= 0 and (i.step or 1) > 0:
                 return list(_it.islice(self, i.start, i.stop, i.step))
+            if self._keep_unrank:
+                return self.list()[i]
             return [self.unrank(j) for j in range(*i.indices(int(self.cardinality())))]
         i = int(_Z(i))
         if i < 0:
@@ -756,7 +763,12 @@ class _FiniteFamily:
         for j, x in enumerate(self):
             if i == j:
                 return x
-        raise ValueError("the rank must be in the range from 0 to %s" % (self.cardinality() - 1))
+        n = self.cardinality()
+        if not n and getattr(self, "_keep_unrank", False):
+            # Fresh empty multiset arrangements and their families have
+            # no final position, just as for last().
+            raise UnboundLocalError("empty enumeration has no rank")
+        raise ValueError("the rank must be in the range from 0 to %s" % (n - 1))
 
     def an_element(self):
         try:
@@ -2219,6 +2231,7 @@ class Permutations(_FiniteFamily, metaclass=_ParentType):
             self._kind = _SetPermutation if k is None else _SetArrangement
         else:
             self._kind = _MultisetPermutation if k is None else _MultisetArrangement
+        self._keep_unrank = len(self._reps) != len(self._m)
         self._parent_key = (self._m, self._k)
 
     def __repr__(self):
@@ -2300,40 +2313,47 @@ class Permutations(_FiniteFamily, metaclass=_ParentType):
         k = len(self._m) if self._k is None else self._k
         return self._element(random.sample(self._m, k))
 
+    def _rank_groups(self):
+        # Only the implicit full length uses value order. With explicit k,
+        # even k == n, fresh Sage ranks in first-occurrence order.
+        if self._k is not None:
+            return self._reps, self._counts[:]
+        order = sorted(range(len(self._reps)), key=self._reps.__getitem__)
+        return [self._reps[g] for g in order], [self._counts[g] for g in order]
+
     def unrank(self, i):
-        # Full multisets use index ranks. Arrangements also accept integral
-        # reals, even when their length happens to be the whole multiset.
         if self._kind is _MultisetPermutation:
+            if i < 0:
+                raise ValueError("r must be between 0 and %s inclusive" % (self.cardinality() - 1))
             if not hasattr(i, "__index__"):
                 raise TypeError("rank must be an integer")
             i = i.__index__()
         elif self._kind is _MultisetArrangement:
+            if self._k != len(self._m):
+                return super().unrank(i)
             i = _int(i)
+            if i < 0:
+                raise ValueError("the rank must be greater than or equal to 0")
         else:
             try:
                 i = _int(i)
             except ValueError:
                 raise TypeError("rank must be an integer")
         if len(self._reps) != len(self._m):
-            if self._k is not None and self._k != len(self._m):
-                if i < 0:
-                    i += int(self.cardinality())
-                return super().unrank(i)
-            # Use the iterator's first-occurrence order even before list().
             # With n entries left, group g starts count * left[g] / n
-            # arrangements. Skip whole blocks without comparing values.
+            # arrangements. Skip whole blocks in the same order as rank.
+            reps, left = self._rank_groups()
             count = int(self.cardinality())
-            if i < 0:
-                i += count
-            if not 0 <= i < count:
-                raise ValueError("rank out of range")
-            left = self._counts[:]
+            if i >= count:
+                if self._k is None:
+                    raise ValueError("r must be between 0 and %s inclusive" % (count - 1))
+                raise ValueError("the rank must be in the range from 0 to %s" % (count - 1))
             result = []
             for n in range(len(self._m), 0, -1):
                 for g, multiplicity in enumerate(left):
                     block = count * multiplicity // n
                     if i < block:
-                        result.append(self._reps[g])
+                        result.append(reps[g])
                         left[g] -= 1
                         count = block
                         break
@@ -2362,17 +2382,15 @@ class Permutations(_FiniteFamily, metaclass=_ParentType):
         elif repeated and (self._k is None or self._k == len(self._m)):
             if p not in self:
                 raise ValueError("Invalid permutation")
-            # Invert the same prefix blocks as unrank, including when
-            # the representatives have no common comparison order.
-            left = self._counts[:]
+            reps, left = self._rank_groups()
             count = int(self.cardinality())
             r = 0
             for n, x in zip(range(len(self._m), 0, -1), p):
-                g = self._reps.index(x)
+                g = reps.index(x)
                 r += count * sum(left[:g]) // n
                 count = count * left[g] // n
                 left[g] -= 1
-            return _Z(r)
+            return r
         elif repeated:
             return super().rank(p)
         pool, r = self._m[:], 0

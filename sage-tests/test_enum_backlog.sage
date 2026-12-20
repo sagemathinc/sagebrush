@@ -1,4 +1,6 @@
-# Sage 10.10 except for multiset ranks, which always follow iteration here.
+# Sage 10.10. For the marked rows, .out uses fresh Sage lookups even
+# after list() or a full slice. Sage's cache can switch unrank to list
+# order without switching rank. Sagebrush keeps the fresh inverse pair.
 import itertools
 import sys
 sys.tracebacklimit = int(0)
@@ -11,11 +13,18 @@ def row(f):
         print(type(e).__name__)
 
 
+def attempt(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+
+
 def multiset():
     P = Permutations([2, 1, 2])
     before = list(P)
     xs = P.list()
-    return before, xs, P.unrank(0), P.unrank(-1)
+    return before, xs, P.unrank(0), attempt(lambda: P.unrank(-1))
 
 
 def roundtrip():
@@ -52,13 +61,13 @@ def tagged():
     return DisjointUnionEnumeratedSets([IntegerRange(2), IntegerRange(5, 7)], keepkey=True)
 
 
-# Sage 10.10 fresh: ([1, 2, 2], 0). Use list order even before any
-# enumeration so the same position always identifies the same element.
 P = Permutations([2, 1, 2])
 row(lambda: (P.unrank(0), P.rank(P.unrank(0))))
 row(lambda: Permutations([2, 1, 2]).first())
+# After P.list(), Sage 10.10 unrank(0), unrank(-1) -> [2,2,1], [1,2,2].
+# Sagebrush (fresh) -> [1,2,2], ValueError. Both list [221, 212, 122].
 row(multiset)
-# Sage 10.10 ranks the listed elements by value, starting with 10, 11, 7.
+# After listing Sage gives True, Sagebrush False. Both rank by value.
 row(roundtrip)
 row(lambda: [Permutations([2, 1, 2], 2).unrank(i) for i in range(3)])
 row(lambda: list(SymmetricGroup(3)))
@@ -107,15 +116,18 @@ def listed(P, i):
 
 
 row(mapped_products)
+# After listing [a,1,a] for a=3,4,5, cached Sage 10.10 looks up [a,a,1]
+# via P.unrank, Family(P)[0] and the first factor of C.unrank.
+# Sagebrush keeps [1,a,a] for all three. The listed first stays [a,a,1].
 row(lambda: (Permutations([3, 1, 3]).list()[0], Permutations([3, 1, 3]).unrank(0)))
 row(lambda: (Permutations([4, 1, 4]).list()[0], Family(Permutations([4, 1, 4]))[0]))
 row(lambda: (Permutations([5, 1, 5]).list()[0], cartesian_product([Permutations([5, 1, 5]), [0]]).unrank(0)))
 row(endpoints)
 row(lambda: (Permutations([3, 2, 3]).first(), Permutations([3, 2, 3]).last()))
-# Sage 10.10 fresh: TypeError. Its listed first element is [1, 1, 'x'].
 row(lambda: Permutations([1, "x", 1]).unrank(0))
-# Sage 10.10 raises ValueError until listing. Use the last listed position.
 row(lambda: Permutations([1, "x", 1]).unrank(-1))
+# Cached Sage 10.10 unrank -> [1,1,'x'], [1,2]. Fresh/Sagebrush ->
+# TypeError (incomparable values), ValueError (negative partial rank).
 row(lambda: listed(Permutations([1, "x", 1]), 0))
 row(lambda: listed(Permutations([2, 1, 2], 2), -1))
 row(lambda: listed(Permutations([2, 1, 2], 2), -4))
@@ -160,7 +172,7 @@ def fresh_orders(values):
     ys = P.list()
     ys.pop()
     Q = Permutations(tuple(values))
-    return (before, Q is P, Q.unrank(-1), Q.unrank(0), Q.rank(Q.unrank(0)),
+    return (before, Q is P, attempt(lambda: Q.unrank(-1)), Q.unrank(0), Q.rank(Q.unrank(0)),
             Q[-1], F[0], C.unrank(0), P.unrank(0) is Q.unrank(0))
 
 
@@ -186,9 +198,10 @@ def repeated_keys():
     return before, P.list(), P.cardinality(), P[-1]
 
 
-# Sage 10.10 starts fresh unranking in value order and raises TypeError
-# for incomparable entries. Keep the listed order throughout, even in
-# families and products, so rank and unrank remain inverses.
+# For [a,b,a] with a>b, after listing the tail starting at Q.unrank(-1)
+# in Sage 10.10 is (baa, aab, 2, baa, aab, (aab,0), True).
+# Sagebrush keeps ('ValueError', baa, 0, aab, baa, (baa,0), False).
+# For [2,1,2] below the cached -1 is [1,2,2], ours raises ValueError.
 row(lambda: fresh_orders([6, 1, 6]))
 row(lambda: fresh_orders(["b", "a", "b"]))
 row(lambda: fresh_orders([2, QQ(1)/2, 2]))
@@ -199,8 +212,11 @@ row(lambda: Permutations([1, "y", 1]).unrank(0))
 row(lambda: Family(Permutations([1, "y", 1]))[0])
 row(lambda: cartesian_product([Permutations([1, "y", 1])]).unrank(0))
 row(lambda: fresh_orders([1, "y", 1]))
+# Cached Sage 10.10 returns ['y',1,1], fresh/Sagebrush raise ValueError.
 row(lambda: listed(Permutations([1, "y", 1]), -1))
 row(lambda: Permutations([1, "y", 1]).rank([1, 1, "y"]))
+# C.list() alone changes C.unrank(0) in Sage 10.10 to ([7,7,1],).
+# Sagebrush keeps ([1,7,7],). P.unrank(0) stays [1,7,7] in both.
 row(list_product)
 row(lambda: cartesian_product([Partitions(5, parts_in=[2])]).last())
 row(lambda: cartesian_product([[3], Family([])]).last())
@@ -224,18 +240,61 @@ def positions(P):
     xs, ys = list(P), list(C)
 
     def check():
-        return (all(P.unrank(i) == P[i] == F[i] == F.unrank(i) == x and P.rank(x) == i
-                    for i, x in enumerate(xs)),
-                P[:2] == xs[:2] and P[::-1] == F[::-1] == xs[::-1],
-                P.unrank(-1) == F.unrank(-1) == P.last() == xs[-1],
-                all(C.unrank(i) == C[i] == y and C.rank(y) == i for i, y in enumerate(ys)),
-                C[::-2] == ys[::-2] and C.unrank(-1) == C.last() == ys[-1])
+        return (attempt(lambda: all(P.rank(P.unrank(i)) == i and P.unrank(P.rank(x)) == x
+                                    and P[i] == F[i] == P.unrank(i) for i, x in enumerate(xs))),
+                all(F.unrank(i) == x and F.rank(x) == i for i, x in enumerate(xs)),
+                attempt(lambda: all(C.unrank(i) == C[i] and C.unrank(C.rank(y)) == y
+                                    for i, y in enumerate(ys))),
+                attempt(lambda: F[::-1]), attempt(lambda: F[-1]),
+                attempt(lambda: P.unrank(-1)), attempt(lambda: F.unrank(-1)),
+                attempt(lambda: C.unrank(-1)))
 
     before = check()
-    return before, P.list() == F.list() == xs, C.list() == ys, check()
+    slices = P[:2] == xs[:2], P[::-1] == xs[::-1], C[::-2] == ys[::-2]
+    return before, slices, P.list() == F.list() == xs, C.list() == ys, check()
 
 
-# Sage 10.10: ValueError, TypeError, ValueError on these fresh lookups.
+# After listing P, F and C, Sage 10.10 returns the reversed tuple for F[::-1]
+# and the last listed entries for F[-1] and all three unrank(-1) calls.
+# Sagebrush keeps TypeError, ValueError, ValueError, ValueError, IndexError.
+# The full P and C inverse checks then fail in Sage (TypeError for mixed
+# entries), while Sagebrush repeats the fresh results.
 row(lambda: positions(Permutations([4, 2, 4, 1, 2])))
 row(lambda: positions(Permutations([1, "x", 1])))
 row(lambda: positions(Permutations([4, 2, 4, 1, 2], 3)))
+
+row(lambda: positions(Permutations([2, 1, 2], 3)))
+row(lambda: positions(Permutations([1, "x", 1], 2)))
+
+
+def access(P):
+    F = Family(P)
+    C = cartesian_product([P, [0, 1]])
+    return ([P.rank(x) for x in P], [P.unrank(i) for i in range(3)],
+            P[0], P[-1], P.first(), P.last(), F[0], F.unrank(0),
+            C[0], C[-1], C.first(), C.last(), [C.rank(y) for y in C])
+
+
+# Same cached split as multiset() above. After listing, Sage 10.10
+# reads 221 then 122 for indices 0 and -1 in P and the product factor,
+# and 221 for F[0]. Fresh/Sagebrush read 122 then 221 and 122 for F[0].
+row(lambda: access(Permutations([2, 1, 2])))
+row(lambda: access(Permutations([2, 1, 2], 2)))
+row(lambda: access(Permutations([2, 1, 2], 3)))
+
+
+def bounds(P):
+    F = Family(P)
+    C = cartesian_product([[0, 1], P])
+    return [(attempt(lambda: X[0]), attempt(lambda: X[-1]),
+             attempt(lambda: X[-X.cardinality()-1]), attempt(lambda: X.unrank(0)),
+             attempt(lambda: X.unrank(-1)), attempt(lambda: X.unrank(X.cardinality())))
+            for X in (P, F, C)]
+
+
+# Explicit zero length has one element. Oversize lengths have none.
+# Cached Sage 10.10 raises ValueError for empty P[0] and F[0] after
+# P.list(). Fresh Sage and Sagebrush raise UnboundLocalError.
+row(lambda: bounds(Permutations([4, 2, 4, 1, 2], 0)))
+row(lambda: bounds(Permutations([4, 2, 4, 1, 2], 6)))
+row(lambda: bounds(Permutations([3, 3, 3])))

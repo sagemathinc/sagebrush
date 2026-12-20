@@ -85,7 +85,6 @@ show(lambda: [(x == list(x), x in P, list(x) in P) for P in
               for x in [P.an_element()]])
 show(lambda: Subsets(_sage_const_3 , _sage_const_1 ).unrank(_sage_const_1p5 ))
 show(lambda: Permutations(_sage_const_3 ).unrank(_sage_const_1p5 ))
-# Sage 10.10 gives [2, 1, 0]. Rank by list position to invert unrank.
 show(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).rank(x) for x in Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])])
 show(lambda: Subsets([_sage_const_6 , _sage_const_3 , _sage_const_8 , _sage_const_1 , _sage_const_0 ], _sage_const_3 ).list())
 show(lambda: [Subsets([_sage_const_9 , _sage_const_1 , _sage_const_17 , _sage_const_25 ], _sage_const_2 ).unrank(i) for i in range(_sage_const_6 )])
@@ -159,8 +158,9 @@ show(lambda: [attrcall('count', _sage_const_1 ) == f for f in
               (attrcall('index', _sage_const_1 ), attrcall('count', _sage_const_2 ), attrcall('count', _sage_const_1 , x=_sage_const_2 ))])
 show(lambda: SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_1 ] == SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_1 ])
 show(lambda: SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_1 ] == SymmetricGroup(_sage_const_3 ).conjugacy_classes()[_sage_const_2 ])
-# Keep this parent listed for the Sage 10.10 bracket row below. Fresh Sage
-# starts at [1, 1, 2]. Sagebrush always starts at [2, 1, 1], as in list().
+# Sage 10.10 caches list order after listing. The marked .out rows use
+# fresh Sage positions so rank and unrank stay inverses in Sagebrush.
+# For -3..2, cached Sage repeats 211,121,112. We repeat 112,121,211.
 P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_1 ])
 xs = P.list()
 show(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_1 ])[i] for i in range(-_sage_const_3 , _sage_const_3 )])
@@ -169,18 +169,15 @@ show(lambda: Subsets(_sage_const_3 , _sage_const_2 ).unrank(_sage_const_4p0 ))
 show(lambda: Compositions(_sage_const_3 )([_sage_const_1p0 , _sage_const_2 ]))
 show(lambda: Compositions(_sage_const_3 , length=_sage_const_2 )([_sage_const_1p0 , _sage_const_2 ]))
 
-# Multisets enumerate groups in order of first appearance. Sage 10.10
-# switches to list order after listing. Sagebrush uses it even when fresh,
-# so unrank, indexing and slicing agree regardless of previous calls.
+# Cached Sage 10.10 gives (211,211,211), fresh/Sagebrush (211,112,112).
 show(lambda: (xs[_sage_const_0 ], P[_sage_const_0 ], P.unrank(_sage_const_0 )))
-# Fresh unrank(-1) raises ValueError in Sage 10.10. Sagebrush always
-# accepts valid negative positions, as Sage does after listing.
+# Cached Sage 10.10 gives [1,1,2], fresh/Sagebrush raise ValueError.
 show(lambda: P.unrank(-_sage_const_1 ))
 show(lambda: Permutations([_sage_const_3 , _sage_const_1 , _sage_const_1 ])[-_sage_const_2 :])
 P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])
 show(lambda: P[:])
-# Fresh Permutations([2, 1, 2]).unrank(0): Sage 10.10 [1, 2, 2],
-# Sagebrush [2, 2, 1] to match list()[0]. Both give [2, 2, 1] here.
+# P[:] also warms Sage's cache. Cached unrank(0), P[0], P[-1] give
+# 221,221,122. Fresh/Sagebrush give 122,122,221. Slices agree.
 show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).unrank(_sage_const_0 ))
 show(lambda: (P[_sage_const_0 ], P[-_sage_const_1 ], P[::-_sage_const_1 ], P[::_sage_const_2 ]))
 
@@ -191,6 +188,8 @@ def multiset_access(P):
             all(P[i] == P.unrank(i) == xs[i] for i in range(-len(xs), len(xs))))
 
 
+# Cached Sage 10.10 gives (True, True, True) for both. Fresh/Sagebrush
+# raise ValueError on the first negative unrank for both lengths.
 show(lambda: multiset_access(Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ])))
 show(lambda: multiset_access(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 )))
 show(lambda: Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 , _sage_const_1 ])[_sage_const_1 ::_sage_const_7 ])
