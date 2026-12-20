@@ -712,3 +712,7 @@ TypeError lambda2nu() got an unexpected keyword argument 'wavelength'
 TypeError nu2lambda() missing 1 required positional argument: 'nu'
 AttributeError `scipy.constants.constants` has no attribute `quetta`; furthermore, `scipy.constants.constants` is deprecated and will be removed in SciPy 2.0.0.
 AttributeError `scipy.constants.codata` has no attribute `pi`; furthermore, `scipy.constants.codata` is deprecated and will be removed in SciPy 2.0.0.
+32.0
+1.8000000000000002e+40
+array([273.15, 373.15], dtype=object)
+1.8e+40
