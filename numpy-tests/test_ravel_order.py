@@ -166,3 +166,8 @@ for dt in ("int16", "complex64", "<U2", object):
         f = b.flat
         f[1], f[-1] = 9, 8
         print(f[1], f[::2].tolist(), b.tolist(), a.tolist(), np.array(f).tolist())
+
+# Resolve an unsized Unicode dtype before deciding if this is a conversion.
+x = np.arange(12).astype("<U2").reshape(3, 4).T[::-1]
+for dt in (str, "<U", "<U0", "<U1", "<U2", "<U3"):
+    print(storage(np.array(x, dtype=dt, copy=True, order="A")), x.astype(dt, copy=False) is x)

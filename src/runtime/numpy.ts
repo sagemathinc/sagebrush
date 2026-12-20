@@ -8276,6 +8276,12 @@ newBuiltinModule("_numpy", (m) => {
     if (dt === D.complex64 && like && like.ndim === a.ndim) complexLayout(a, [like.strides], { order });
     return a;
   };
+  function copyDtype(a: ArrayValue, dtype: any) {
+    const dt = anySpec(dtype);
+    // An unsized Unicode target inherits the input width before the
+    // same-dtype checks for order="A" and astype(copy=False).
+    return isS(a) && dt instanceof StrDType && !dt.n ? a.dt : dt;
+  }
   function castCopy(a: ArrayValue, dt: DType | StrDType | ObjDType): ArrayValue {
     if (a.dt === dt) return cp(a);
     if (a instanceof ObjArray) return objAstype(a, dt);
@@ -8321,7 +8327,7 @@ newBuiltinModule("_numpy", (m) => {
     if (obj instanceof FlatIter) {
       r = obj.copy(dtype);
     } else if (anyArray(obj)) {
-      const dt = dtype === null ? obj.dt : anySpec(dtype);
+      const dt = dtype === null ? obj.dt : copyDtype(obj, dtype);
       // A dtype conversion in np.array preserves axis order unless C or F
       // was requested explicitly. astype(order="A") still chooses C or F.
       const layout = order === "A" && dt !== obj.dt ? "K" : order;
@@ -8872,8 +8878,8 @@ newBuiltinModule("_numpy", (m) => {
     return new Obj.PyBytes(view);
   });
   fn("astype", (a: any, dtype: any, order = "K", copyFlag = true) => dtypeScope(() => {
-    const dt = anySpec(dtype);
     const x = anyArray(a) ? a : asarray(a);
+    const dt = copyDtype(x, dtype);
     if (!copyFlag && dt === x.dt && (order === "K" || (order !== "F" && cContig(x)) || (order !== "C" && fContig(x)))) return x;
     return scalarMethod(a, orderedCopy(x, order, dt));
   }));
