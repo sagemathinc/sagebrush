@@ -364,7 +364,10 @@ class IntegerListsLex(_Family):
             return False
         return (self._lo <= len(a) and (self._hi is None or len(a) <= self._hi)
                 and all(v >= self._min and (self._max is None or v <= self._max) for v in a)
-                and all(v >= f for v, f in zip(a, self._floor))
+                and self._check_bounds(a, x))
+
+    def _check_bounds(self, a, x):
+        return (all(v >= f for v, f in zip(a, self._floor))
                 and all(v <= c for v, c in zip(a, self._ceiling))
                 and (self._slope is None or all(b - v <= self._slope for v, b in zip(a, a[1:]))))
 
@@ -389,21 +392,31 @@ class IntegerVectors(IntegerListsLex):
     # canonical parent. Subsequent indexing uses that list, bypassing
     # the direct unrank algorithm, which needs a final slot.
     _empty_listed = False
+    _listed = False
 
     def list(self):
         result = super().list()
         if self._plain and self._n == self._hi == 0:
             IntegerVectors._empty_listed = True
+        self._listed = True
         return result
 
     def __getitem__(self, i):
-        if (self._infinite and isinstance(i, slice) and i.start is None
-                and i.stop is not None and i.stop >= 0 and i.step is None):
-            items = list(_it.islice(self, i.stop))
-            if len(items) < i.stop:
-                raise RuntimeError("generator raised StopIteration")
+        # Without a length bound even a finite constrained family uses
+        # the iterator for [:stop], and indexed access for other slices.
+        if (self._hi is None and isinstance(i, slice) and i.stop is not None
+                and i.stop >= 0 and (i.start or 0) >= 0 and (i.step or 1) > 0):
+            items = list(_it.islice(self, i.start, i.stop, i.step))
+            next_index = (i.start or 0) + len(items) * (i.step or 1)
+            if next_index < i.stop:
+                if i.start is None and i.step is None:
+                    raise RuntimeError("generator raised StopIteration")
+                self.unrank(next_index)
             return items
-        return super().__getitem__(i)
+        result = super().__getitem__(i)
+        if self._hi is not None and isinstance(i, slice):
+            self._listed = True
+        return result
 
     def __init__(self, n, k=None, **bounds):
         for name, key in (("inner", "floor"), ("outer", "ceiling")):
@@ -423,6 +436,8 @@ class IntegerVectors(IntegerListsLex):
 
     def __call__(self, c):
         element = super().__call__(c)
+        if any(v < 0 for v in element):
+            raise ValueError("all entries must be nonnegative")
         if self._plain and element not in self:
             raise ValueError("invalid integer vector")
         return element
@@ -434,6 +449,20 @@ class IntegerVectors(IntegerListsLex):
         if self._bounds:
             text += " with constraints: " + _constraints(self._bounds)
         return text
+
+    def __contains__(self, x):
+        if not self._plain and isinstance(x, _Element) and x.parent() == self:
+            return True
+        return super().__contains__(x)
+
+    def _check_bounds(self, a, x):
+        # Raw vector membership does not recognize the translated outer /
+        # inner names. Ranking a constructed element still checks its bounds.
+        if not isinstance(x, _Element) or x.parent() != self:
+            for key in ("ceiling", "floor"):
+                if key in self._bounds:
+                    raise KeyError(key)
+        return super()._check_bounds(a, x)
 
     def _parts(self):
         if not self._plain or not self._infinite:
@@ -449,7 +478,7 @@ class IntegerVectors(IntegerListsLex):
 
     def rank(self, x):
         if not self._plain:
-            if not isinstance(x, _Element) or x.parent() != self or x not in self:
+            if not isinstance(x, _Element) or x.parent() != self or not super().__contains__(x):
                 return None
             # In an unbounded lexicographic traversal a prefix can have
             # infinitely many extensions. Stop once that prefix is longer
@@ -478,7 +507,20 @@ class IntegerVectors(IntegerListsLex):
 
     def unrank(self, i):
         if not self._plain:
-            return super().unrank(i)
+            i = _int(i)
+            if i < 0:
+                raise ValueError("the rank must be greater than or equal to 0")
+            last = None
+            for last, x in enumerate(self):
+                if last == i:
+                    return x
+            # Sage distinguishes an empty iterator from exhaustion after
+            # a finite prefix, even for a declared infinite cardinality.
+            if self._listed:
+                raise ValueError("the value must be in the range from 0 to %s" % (-1 if last is None else last))
+            if last is None:
+                raise UnboundLocalError("cannot access local variable 'counter' where it is not associated with a value")
+            raise ValueError("the rank must be in the range from 0 to %s" % last)
         i = _nonneg(i)
         if self._infinite and self._n >= 0:
             # The number of vectors of lengths 1 through k is
@@ -593,7 +635,9 @@ class StandardTableaux(_Family):
 
     def rank(self, x):
         from _sage_crystals import Tableau
-        return super().rank(x) if isinstance(x, Tableau) else None
+        if isinstance(x, Tableau) or (isinstance(x, list) and all(isinstance(r, tuple) for r in x)):
+            return super().rank(x)
+        return None
 
     def __repr__(self):
         if self._shape is None:
@@ -721,17 +765,27 @@ class AlternatingSignMatrices(_Family):
     def __repr__(self):
         return "Alternating sign matrices of size %d" % self._n
 
+    def _rows(self, x):
+        n = self._n
+        if hasattr(x, "nrows"):
+            if x.nrows() != n or x.ncols() != n:
+                raise ValueError("invalid alternating sign matrix")
+            x = x.list()
+        if len(x) == n * n and n and not isinstance(x[0], (list, tuple)):
+            return [x[i:i + n] for i in range(0, n * n, n)]
+        return x
+
+    def __call__(self, x):
+        if x not in self:
+            raise ValueError("invalid alternating sign matrix")
+        return _AlternatingSignMatrix(self, map(tuple, self._rows(x)))
+
     def __contains__(self, x):
         if isinstance(x, _AlternatingSignMatrix):
             return x.parent() == self
         n = self._n
         try:
-            if hasattr(x, "nrows"):
-                if x.nrows() != n or x.ncols() != n:
-                    return False
-                x = x.list()
-            if len(x) == n * n and n and not isinstance(x[0], (list, tuple)):
-                x = [x[i:i + n] for i in range(0, n * n, n)]
+            x = self._rows(x)
             if len(x) != n:
                 return False
             # Partial sums in both directions must alternate between
@@ -844,6 +898,10 @@ class _PowerSum:
             return False
         return self._terms.get((), 0) == other
 
+    def __hash__(self):
+        # Even a constant is hashed as a formal sum in Sage.
+        return hash(frozenset(self._terms.items()))
+
     def __truediv__(self, scalar):
         scalar = _sa().QQ(scalar)
         if not scalar:
@@ -858,7 +916,9 @@ class _PowerSum:
         if not n:
             return self._terms.get((), _sa().QQ(0))
         from _sage_mpoly import _normalize_names
-        names = _normalize_names(n, alphabet)
+        # An explicit sequence supplies one name per generator. Only a
+        # string may serve as a common prefix for numbered variables.
+        names = _normalize_names(None if isinstance(alphabet, (list, tuple)) else n, alphabet)
         if len(names) != n:
             raise IndexError("the number of names must equal the number of generators")
         if len(set(names)) != n:
