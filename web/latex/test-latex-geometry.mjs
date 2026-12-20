@@ -31,9 +31,18 @@ const LETTER = [614.295, 794.96999], A4 = [597.50787, 845.04684];
   check("before install: a document loading geometry has its class's page (TeX's a4 article: 345pt) and asks for the chunk", near(before.page.textwidth, 345) && near(before.page.paper[0], 210) && before.needGeometry === true, before.page);
   const plain = new Engine().update("\\documentclass[a4paper]{article}\n\\begin{document}x\\end{document}");
   check("before install: a document without geometry doesn't ask for it", !plain.needGeometry && near(plain.page.textwidth, 345), null);
-  check("the preload: \\usepackage{geometry}, in a list, with options over lines; not in a comment, not another package",
-    declaresGeometry("\\usepackage{geometry}") && declaresGeometry("\\usepackage{amsmath,geometry}") && declaresGeometry("\\usepackage[\n  margin=2cm,\n  a4paper]{geometry}") &&
-    !declaresGeometry("% \\usepackage{geometry}") && !declaresGeometry("\\usepackage{amsmath}"), null);
+  // (the review's cases: a comment's package name, \\verb's text and another package's name don't fetch it; an escaped
+  //  \\% before it and a declaration whose comment carries it over a line do)
+  const PRELOAD = [
+    ["\\usepackage{geometry}", true], ["\\usepackage{amsmath,geometry}", true], ["\\usepackage[\n  margin=2cm,\n  a4paper]{geometry}", true],
+    ["\\RequirePackage{ geometry }", true], ["\\newcommand{\\tax}{20\\%}\\usepackage[margin=2cm]{geometry}", true],
+    ["\\usepackage% layout\n[margin=2cm]{geometry}", true], ["a\\\\% c\n\\usepackage{geometry}", true], ["%x\n%y\n\\usepackage{geometry}", true],
+    ["% \\usepackage{geometry}", false], ["\\usepackage{amsmath}", false], ["\\usepackage{amsmath,% geometry\ngraphicx}", false],
+    ["\\verb|\\usepackage{geometry}|", false], ["\\usepackage{geometry-tools}", false], ["a%b\n%c \\usepackage{geometry}", false],
+    ["%".repeat(5000) + "\n\\usepackage{geometry}", false],
+  ];
+  const wrong = PRELOAD.filter(([t, w]) => declaresGeometry(t) !== w);
+  check("the preload: geometry declared in the first 4,096 characters as TeX reads them (comments, \\verb, exact names)", !wrong.length, wrong);
   check("pageOf without the chunk: geometry's options not read", near(pageOf("article", "", ["margin=1in"]).textwidth, 345), null);
 }
 installGeometry(geometryCode);
