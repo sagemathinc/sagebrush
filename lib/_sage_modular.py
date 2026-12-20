@@ -478,7 +478,7 @@ def _gamma0(G):
 
 
 def dimension_cusp_forms(X, k=2):
-    """The dimension of S_k(X), X = Gamma0(N) or N (as sage.modular.dims).
+    """The dimension of S_k(X), X = Gamma0(N), Gamma1(N) or N.
 
     EXAMPLES::
 
@@ -486,6 +486,8 @@ def dimension_cusp_forms(X, k=2):
         sage: dimension_cusp_forms(Gamma0(11), 2), dimension_cusp_forms(Gamma0(1), 12), dimension_cusp_forms(11, 2)  # sagebrush only
         (1, 1, 1)
     """
+    if isinstance(X, _Gamma1):
+        return X.dimension_cusp_forms(k)
     return _gamma0(X).dimension_cusp_forms(k)
 
 
@@ -523,6 +525,58 @@ def dimension_new_cusp_forms(X, k=2, p=0):
         1
     """
     return _gamma0(X).dimension_new_cusp_forms(k, p=p)
+
+
+def Gamma1(N):
+    """The congruence subgroup Gamma1(N), equal to Gamma0(N) at levels 1 and 2."""
+    N = _level(N)
+    return Gamma0(N) if N <= 2 else _Gamma1(N)
+
+
+class _Gamma1:
+    def __init__(self, N):
+        self._N = N
+
+    def level(self):
+        return self._N
+
+    def __repr__(self):
+        return "Congruence Subgroup Gamma1(%d)" % self._N
+
+    def __eq__(self, other):
+        return isinstance(other, _Gamma1) and self._N == other._N
+
+    def __hash__(self):
+        return hash(("Gamma1", self._N))
+
+    def index(self):
+        return _gamma0_index(self._N) * _phi(self._N)
+
+    def ncusps(self):
+        if self._N == 4:
+            return 3
+        return sum(_phi(d) * _phi(self._N // d) for d in _divisors(self._N)) // 2
+
+    def genus(self):
+        # No elliptic points from level 4 on. The projective index is
+        # half the index in SL(2,Z), since -I is absent.
+        if self._N == 3:
+            return 0
+        return 1 + (self.index() - 12 * self.ncusps()) // 24
+
+    def dimension_cusp_forms(self, k=2):
+        from sage_all import ZZ
+        k = int(ZZ(k))
+        if k == 2:
+            return self.genus()
+        if k < 1:
+            return 0
+        if k == 1:
+            raise NotImplementedError("Gamma1 cusp forms of weight one")
+        if self._N <= 4:
+            return sum(_dims(self._N, k, c)["cusp"] for c in DirichletGroup(self._N))
+        # Riemann-Roch, all cusps regular for N >= 5.
+        return (k - 1) * (self.genus() - 1) + (k - 2) * self.ncusps() // 2
 
 
 class Gamma0:
@@ -724,6 +778,48 @@ def _unit_gens(N):
     return gens
 
 
+def _orbit_exponents(m, lam):
+    """Units modulo m, in the integer set traversal order seen in Sage 10.10.
+
+    The JS runtime visits sets in insertion order. For these small positive
+    hashes use CPython's set slots, including its linear and perturbed probes.
+    """
+    from _sage_modsym import _Charge, _reserve
+    count = _phi(m)
+    _reserve(_Charge("Dirichlet character orbit"), count * 8, m.bit_length())
+    # Reduce the group's automorphisms modulo the character order.
+    # The first lift of a residue need not be the residue itself.
+    mask, slots, seen = 7, {}, set()
+
+    def insert(a):
+        i, h = a & mask, a
+        while i in slots:
+            if i + 9 <= mask:
+                free = next((j for j in range(i + 1, i + 10) if j not in slots), None)
+                if free is not None:
+                    i = free
+                    break
+            h >>= 5
+            i = (5 * i + 1 + h) & mask
+        slots[i] = a
+
+    for u in range(1, lam + 1):
+        a = u % m
+        if a in seen or _gcd(u, lam) != 1:
+            continue
+        seen.add(a)
+        insert(a)
+        if len(slots) * 5 >= mask * 3:
+            # Reinsert in slot order on growth, as for a CPython set.
+            old, slots = slots, {}
+            mask = (4 if len(old) <= 50000 else 2) * (mask + 1) - 1
+            for i in sorted(old):
+                insert(old[i])
+        if len(seen) == count:
+            break
+    return [slots[i] for i in sorted(slots)]
+
+
 class DirichletCharacter:
     """A Dirichlet character mod N, by its values zeta_lambda^e_i on Sage's
     generators of (Z/N)^* (lambda the exponent of the group).
@@ -834,14 +930,18 @@ class DirichletCharacter:
             sage: [chi(a) for a in range(5)]
             [0, 1, zeta4, -zeta4, -1]
         """
+        return self._value(a, self._G._zeta_order())
+
+    def _value(self, a, m):
+        """Evaluate in a field containing the character values, of root order m."""
         k = self._log(int(a))
         if k is None:
             return 0
         lam = self._G._lam
-        j = sum(ei * x for ei, x in zip(self._e, k)) % lam if lam else 0
-        if self._G._zeta_order() <= 2:
+        j = sum(ei * x for ei, x in zip(self._e, k)) % lam
+        if m <= 2:
             return 1 if j == 0 else -1
-        return _Cyc.zeta_power(lam, j)
+        return _Cyc.zeta_power(m, j * m // lam)
 
     def values(self):
         """The values chi(0), ..., chi(N - 1).
@@ -883,10 +983,22 @@ class DirichletCharacter:
         return self ** -1
 
     def __eq__(self, other):
-        return isinstance(other, DirichletCharacter) and other._G == self._G and other._e == self._e
+        # The generator exponents use the unit group exponent even when
+        # decomposition retains a larger field of values.
+        return isinstance(other, DirichletCharacter) and other.modulus() == self.modulus() and other._e == self._e
 
     def __hash__(self):
         return hash(("chi", self._G._N, self._e))
+
+    def galois_orbit(self, sort=True):
+        """Conjugates under the units modulo the character order."""
+        m = self.order()
+        orbit = [self ** a for a in _orbit_exponents(m, self._G._lam)]
+        # In an imaginary quadratic field conjugate values have equal
+        # real part. Compare imaginary parts on the first differing unit.
+        if sort and self._G._zeta_order() in (4, 6):
+            orbit.sort(key=lambda c: tuple(c(g).c[1] for g, _ in self._G._gens))
+        return orbit
 
     def _values_repr(self, m=None):
         """The values on the generators, in Q(zeta_m) (the group's field
@@ -926,16 +1038,41 @@ class DirichletGroup:
         for _, o in self._gens:
             lam = _lcm(lam, o)
         self._lam = lam
+        self._field = lam
 
     def _zeta_order(self):
-        return self._lam if self._lam > 2 or self._N <= 2 else 2
+        return self._field
+
+    def unit_gens(self):
+        """The generators of the units modulo N used to specify characters."""
+        from sage_all import Mod
+        return tuple(Mod(g, self._N) for g, _ in self._gens)
+
+    def zeta_order(self):
+        """The exponent of the group of character values on units."""
+        return self._lam
+
+    def zeta(self):
+        """The chosen primitive root of unity for character values."""
+        from _sage_modsym import _Charge, _reserve
+        _reserve(_Charge("Dirichlet group root of unity"), 4 * self._field, self._field.bit_length(), False)
+        return _Cyc.zeta_power(self._field, self._field // self._lam)
+
+    def decomposition(self):
+        """Prime-power factors, retaining the original field of values."""
+        groups = []
+        for p, e in _factor(self._N):
+            G = DirichletGroup(p ** e)
+            G._field = self._field
+            groups.append(G)
+        return _Basis(groups)
 
     def __repr__(self):
         return "Group of Dirichlet characters modulo %d with values in %s" % (
             self._N, "Cyclotomic Field of order %d and degree %d" % (self._zeta_order(), _phi(self._zeta_order())))
 
     def __eq__(self, other):
-        return isinstance(other, DirichletGroup) and other._N == self._N
+        return isinstance(other, DirichletGroup) and other._N == self._N and other._field == self._field
 
     def __hash__(self):
         return hash(("DirichletGroup", self._N))
@@ -1061,6 +1198,8 @@ def _positive_level(N):
 
 
 def _group_and_char(group):
+    if isinstance(group, _Gamma1):
+        raise NotImplementedError("Gamma1 modular forms outside modular symbols")
     if isinstance(group, DirichletCharacter):
         return group.modulus(), group
     if isinstance(group, Gamma0):
@@ -1076,8 +1215,8 @@ def _char_part(chi):
 
 
 class ModularSymbols:
-    """Modular symbols for Gamma_0(N) of weight k, possibly with a
-    character, and sign 0, 1 or -1.
+    """Modular symbols for Gamma_0(N) with optional character or Gamma_1(N),
+    of weight k and sign 0, 1 or -1.
 
     In weight two with trivial character the Farey engine uses its own
     basis of Manin symbols in projective-line order. This default differs
@@ -1100,7 +1239,8 @@ class ModularSymbols:
 
     def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
         from sage_all import ZZ
-        self._N, self._chi = _group_and_char(group)
+        self._gamma1 = group if isinstance(group, _Gamma1) else None
+        self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
         self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
         if self._k < 2:
             raise ValueError("the weight must be at least 2")
@@ -1152,6 +1292,8 @@ class ModularSymbols:
             sage: ModularSymbols(11).character()
             Dirichlet character modulo 11 of conductor 1 mapping 2 |--> 1
         """
+        if self._gamma1:
+            return None
         return self._chi if self._chi is not None else DirichletGroup(self.level())[0]
 
     def _m(self):
@@ -1179,6 +1321,10 @@ class ModularSymbols:
             sage: ModularSymbols(389, sign=1).dimension()
             33
         """
+        if self._gamma1 and self._dim is None:
+            if self._sign == 0 and self._k == 2:
+                return 2 * self._gamma1.genus() + self._gamma1.ncusps() - 1
+            return len(self._hecke(2)) - 1
         if self._dim is None and self._chi is None and self._k == 2:
             if getattr(self, "_space", None) is not None:
                 self._dim = self._space.dimension()
@@ -1205,6 +1351,9 @@ class ModularSymbols:
 
     def _hecke(self, q):
         q = int(q)
+        if q not in self._polys and self._gamma1:
+            from _sage_modsym import _gamma1_hecke
+            self._polys[q] = _gamma1_hecke(self, q)
         if q not in self._polys:
             from sage_all import is_prime
             # For prime level and weight two, the two signs have the
@@ -1311,10 +1460,14 @@ class ModularSymbols:
     T = hecke_operator
 
     def _key(self):
-        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis)
+        # (the coefficient field too: equal characters with values in different cyclotomic fields give distinct
+        # spaces, as Sage's)
+        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1, _field_order(self._chi))
 
     def __eq__(self, other):
-        return isinstance(other, ModularSymbols) and other._key() == self._key()
+        if not isinstance(other, ModularSymbols):
+            return NotImplemented  # allow comparison by the subspace
+        return other._key() == self._key()
 
     def __ne__(self, other):
         return not self == other
@@ -1332,8 +1485,8 @@ class ModularSymbols:
 
     def __repr__(self):
         if self._chi is None:
-            return "Modular Symbols space of dimension %d for Gamma_0(%d) of weight %d with sign %d over Rational Field" % (
-                self.dimension(), self._N, self._k, self._sign)
+            return "Modular Symbols space of dimension %d for Gamma_%d(%d) of weight %d with sign %d over Rational Field" % (
+                self.dimension(), 1 if self._gamma1 else 0, self._N, self._k, self._sign)
         vals, m = _char_part(self._chi)
         return "Modular Symbols space of dimension %d and level %d, weight %d, character [%s], sign %d, over %s" % (
             self.dimension(), self._N, self._k, ", ".join(vals), self._sign, _ring_name(m))
@@ -1897,10 +2050,13 @@ def _part_dim(N, k, part):
 _QBASIS = {}
 
 
-def _qbasis(N, k, which, prec):
+def _qbasis(N, k, which, prec, new_at=1):
     """The reduced echelon basis (rows of coefficients a_0..a_(prec-1)) of a
-    part of M_k(Gamma0(N)): which is "cusp", "eis", "cusp_new" or "eis_new"."""
-    key = (N, k, which)
+    part of M_k(Gamma0(N)): which is "cusp", "eis", "cusp_new" or "eis_new".
+    For "cusp", require newness at each prime dividing new_at."""
+    if which == "cusp" and new_at == N:
+        which, new_at = "cusp_new", 1
+    key = (N, k, which, new_at)
     have = _QBASIS.get(key)
     if have is not None and have[0] >= prec:
         if which in ("cusp", "cusp_new"):
@@ -1919,9 +2075,15 @@ def _qbasis(N, k, which, prec):
             else:
                 rows = []
                 for M in _divisors(N):
+                    # A lift from level M is p-new exactly when M
+                    # contains the entire p-part of N.
+                    if _gcd(N // M, new_at) != 1:
+                        continue
                     new = _new_cusp_rows(M, k, work)
                     for t in _divisors(N // M):
                         rows += [_subs_qd(v, t, work) for v in new]
+                if new_at != 1:
+                    want = len(rows)
                 basis = _cusp_echelon(rows)
     elif which == "eis":
         basis, want = _rref_exact(_eis_rows(N, k, work)), d["eisenstein"]
@@ -1940,7 +2102,16 @@ class _Basis(list):
     """A basis: a list, which print() shows as Sage does, a bracketed column."""
 
     def __repr__(self):
+        return "[" + ", ".join(repr(x) for x in self) + "]"
+
+    def __str__(self):
         return "[\n" + ",\n".join(repr(x) for x in self) + "\n]"
+
+
+class _FormBasis(_Basis):
+    """Form bases use column display even inside other objects."""
+
+    __repr__ = _Basis.__str__
 
 
 def _series(coeffs, prec):
@@ -2250,14 +2421,14 @@ def victor_miller_basis(k, prec=10, cusp_only=False, var="q"):
     R = PowerSeriesRing(ZZ, var)
     d = k // 12 + (k % 12 != 2)
     if k == 0:
-        return _Basis([R(1).add_bigoh(prec)])
+        return _FormBasis([R(1).add_bigoh(prec)])
     if cusp_only and d == 1:
         return []
     if prec < d:
         # Below the dimension Sage retains all slots, including a zero
         # first slot for cusp_only when the constant can be seen.
         _series_space("Truncated Miller basis", d, 1)
-        rows = _Basis(Series(R, i, [1], prec) for i in range(d))
+        rows = _FormBasis(Series(R, i, [1], prec) for i in range(d))
         if cusp_only and prec > 0:
             rows[0] = R.zero()
         return rows
@@ -2272,7 +2443,7 @@ def victor_miller_basis(k, prec=10, cusp_only=False, var="q"):
         a = (k - 12 * i - (6 if k % 4 else 0)) // 4
         f = delta ** i * e4 ** a * e6
         rows.append(f.padded_list(prec))
-    return _Basis(R(r, prec=prec) for r in _rref_exact(rows))
+    return _FormBasis(R(r, prec=prec) for r in _rref_exact(rows))
 
 
 def EisensteinForms(group=1, weight=2, base_ring=None):
@@ -2607,7 +2778,7 @@ class _QSpace:
         if n:
             import _sage_modsym as ms
             ms._reserve(ms._charge(), n*(n+1), 1)
-        return _Basis(ModularFormElement(self, [1 if j == i else 0 for j in range(n)]) for i in range(n))
+        return _FormBasis(ModularFormElement(self, [1 if j == i else 0 for j in range(n)]) for i in range(n))
 
     def gens(self):
         """The basis, as a tuple.
@@ -2660,7 +2831,7 @@ class _QSpace:
         s = self.sturm_bound() + 2
         _series_space("Eisenstein basis", 4 * self.dimension() * s, k * s.bit_length())
         rows = _eis_rows(N, k, s, individual=True)
-        return _Basis(ModularFormElement(self, v) for v in _solve_rows(self._qrows(s), rows))
+        return _FormBasis(ModularFormElement(self, v) for v in _solve_rows(self._qrows(s), rows))
 
     def q_expansion_basis(self, prec=None):
         """The q-expansions of the basis to precision prec (6 by default).
@@ -2678,7 +2849,7 @@ class _QSpace:
             ]
         """
         prec = 6 if prec is None else _prec_arg(prec)
-        return _Basis(_series(r, prec) for r in self._qrows(max(prec, 1)))
+        return _FormBasis(_series(r, prec) for r in self._qrows(max(prec, 1)))
 
     def sturm_bound(self, M=None):
         """Sage's Sturm bound: forms in the space are determined by their
@@ -2816,7 +2987,7 @@ class _QSpace:
 
     def _key(self):
         A = self._amb()
-        return (A._N, A._k, repr(A._chi), tuple(self._parts()))
+        return (A._N, A._k, repr(A._chi), _field_order(A._chi), tuple(self._parts()))
 
     def __eq__(self, other):
         return isinstance(other, _QSpace) and self._key() == other._key()
@@ -2952,6 +3123,8 @@ class ModularForms(_QSpace):
         d = self._dims()
         return d["cusp"] + d["eisenstein"]
 
+    degree = dimension
+
     def cuspidal_subspace(self):
         """The subspace of cusp forms.
 
@@ -3051,7 +3224,7 @@ class ModularForms(_QSpace):
         return _space_base_ring(_field_order(self._chi))
 
     def _key(self):
-        return (self._N, self._chi, self._k)
+        return (self._N, self._chi, self._k, _field_order(self._chi))
 
     def __eq__(self, other):
         # (spaces made apart are equal when their level, character and weight are: Sage's)
@@ -3231,14 +3404,46 @@ def CuspForms(group=1, weight=2, base_ring=None):
 _CREMONA = None
 
 
+class CremonaDatabase:
+    """Conductor lookups in the bundled table of rational elliptic curves."""
+
+    def allcurves(self, N):
+        """All models at conductor N, keyed by class letter and curve number."""
+        N = _exact_int(N, "conductor")
+        prefix = str(N)
+        curves = {label[len(prefix):]: [list(a), r, t]
+                  for label, (a, r, t) in _cremona()[0].items()
+                  if label.startswith(prefix) and label[len(prefix)].isalpha()}
+        if not curves and N >= 1000:
+            raise NotImplementedError("Cremona database at conductor %d is not bundled" % N)
+        return curves
+
+    def curves(self, N):
+        """The optimal model of each isogeny class at conductor N."""
+        N = _exact_int(N, "conductor")
+        # Sage 10.10 curves(): 990h is the sole exception to number 1
+        # among the bundled classes. Keep allcurves() in label order.
+        optimal = {"h": "h3"} if N == 990 else {}
+        out = {}
+        for key, data in self.allcurves(N).items():
+            letter = key.rstrip("0123456789")
+            if key == optimal.get(letter, letter + "1"):
+                out[key] = data
+        return out
+
+
+# Additional complete conductors from Sage 10.10 CremonaDatabase.allcurves,
+# in the same format as the bundled table (no integral point data).
+_EXTRA_CURVES = "5077a1 0,0,1,-7,6 3 1"
+
+
 def _cremona():
-    """Cremona's curves of conductor < 1000 (label -> (ainvs, rank,
-    torsion)) and the reverse map."""
+    """Bundled curves (label -> (ainvs, rank, torsion)) and the reverse map."""
     global _CREMONA
     if _CREMONA is None:
         from _cremona_small import DATA
         by_label, by_ainvs = {}, {}
-        for line in DATA.split("\n"):
+        for line in DATA.splitlines() + _EXTRA_CURVES.splitlines():
             if not line:
                 continue
             label, a, r, t = line.split(" ")
@@ -3565,7 +3770,7 @@ class EllipticCurve_rational_field:
         return None
 
     def cremona_label(self):
-        """The Cremona label (for conductors below 1000).
+        """The Cremona label for a bundled curve.
 
         EXAMPLES::
 
@@ -5628,10 +5833,15 @@ def _coefficients(a):
     return tuple(a)
 
 
+def EllipticCurve_from_j(j, minimal_twist=True):
+    """Construct an elliptic curve with the given j-invariant."""
+    return EllipticCurve(j=j, minimal_twist=minimal_twist)
+
+
 def EllipticCurve(x=None, y=None, j=None, minimal_twist=True):
     """Construct from two or five coefficients, a rational j-invariant,
-    or a Cremona label of conductor below 1000. A coefficient list can
-    be preceded by a base field. Extension-field point counts support
+    or a bundled Cremona label (conductor below 1000 or 5077). A coefficient
+    list can be preceded by a base field. Extension-field point counts support
     fields of order at most 4096.
 
     EXAMPLES::

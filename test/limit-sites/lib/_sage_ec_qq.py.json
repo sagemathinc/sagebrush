@@ -14,6 +14,10 @@
   "owner": "elliptic curves",
   "reason": "Elliptic curve arithmetic for a model, field or algorithm outside the supported cases."
  },
+ "lib/_sage_ec_qq.py :: integral_points :: raise NotImplementedError(\"integral_points data for Cremona label %s is not bundled\" % label) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
  "lib/_sage_ec_qq.py :: integral_points :: raise NotImplementedError(\"integral_points requires a curve in the Cremona table\") #0": {
   "class": "coverage",
   "owner": "elliptic curves",
