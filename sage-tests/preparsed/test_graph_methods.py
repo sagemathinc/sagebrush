@@ -1,5 +1,5 @@
 # Generated from ../test_graph_methods.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_12 = Integer(12); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10)# Sage 10.10. Compare orbits as sets and check non-unique certificates.
+_sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_12 = Integer(12); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_0p25 = RealNumber('0.25'); _sage_const_2p0 = RealNumber('2.0')# Sage 10.10. Compare orbits as sets and check non-unique certificates.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -115,3 +115,129 @@ row("generators", lambda: [acts(g) for g in [P, D, B, Q]])
 # Freeze the Sage 10.10 edges of graphs.RandomGNP(6, 0.5, seed=42).
 R = Graph([(_sage_const_0 ,_sage_const_1 ), (_sage_const_1 ,_sage_const_5 ), (_sage_const_2 ,_sage_const_3 ), (_sage_const_2 ,_sage_const_4 ), (_sage_const_3 ,_sage_const_4 )])
 row("seeded-edges", lambda: (R.degree_sequence(), R.is_hamiltonian(), R.vertex_connectivity(), action(R)))
+
+def spanning_cycles():
+    cut = Graph([(_sage_const_0 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_0 ),(_sage_const_0 ,_sage_const_3 ),(_sage_const_3 ,_sage_const_4 ),(_sage_const_4 ,_sage_const_0 )])
+    return [g.is_hamiltonian() for g in [
+        graphs.CompleteBipartiteGraph(_sage_const_9 ,_sage_const_10 ), graphs.CompleteBipartiteGraph(_sage_const_9 ,_sage_const_9 ),
+        cut, C+C, graphs.Grid2dGraph(_sage_const_5 ,_sage_const_5 ), graphs.Grid2dGraph(_sage_const_4 ,_sage_const_5 ), graphs.CubeGraph(_sage_const_4 )]]
+
+row("spanning-cycles", spanning_cycles)
+row("loop-trail", lambda: Graph([(_sage_const_0 ,_sage_const_0 ),(_sage_const_1 ,_sage_const_2 )], loops=True).is_eulerian(path=True))
+row("loop-components", lambda: Graph([(_sage_const_0 ,_sage_const_0 ),(_sage_const_1 ,_sage_const_1 )], loops=True).is_eulerian())
+row("empty-k", lambda: [g.vertex_connectivity(k=k) for g in [E,S] for k in [_sage_const_1 ,_sage_const_2 ]])
+row("cut-pair", lambda: T.vertex_connectivity(value_only=False))
+row("disconnected-cut", lambda: F.vertex_connectivity(sets=True))
+row("matrix-triangle", lambda: [g.is_triangle_free(algorithm='matrix', certificate=True) for g in [K,T]])
+row("empty-clique", lambda: (E.is_clique(loops=True), K.is_clique([], loops=True),
+                             Graph(loops=True).is_clique(loops=True)))
+
+def loop_checks():
+    g = Graph([(_sage_const_0 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_2 )], loops=True)
+    results = []
+    for f in [g.clique_number, g.is_triangle_free, g.is_strongly_regular, g.vertex_cover,
+              g.copy().clique_number, g.subgraph([_sage_const_0 ,_sage_const_1 ]).vertex_cover]:
+        try:
+            results.append(f())
+        except ValueError:
+            results.append("ValueError")
+    return results
+
+row("loop-permission", loop_checks)
+
+def unavailable(f):
+    # A missing optional backend may have a backend-specific exception.
+    try:
+        return f()
+    except Exception as e:
+        if type(e).__name__ in ("NotImplementedError", "AttributeError", "FeatureNotPresentError"):
+            return "unavailable"
+        raise
+
+row("clique-selector", lambda: [unavailable(lambda: T.clique_number(algorithm=a))
+                                for a in ['networkx','mcqd','unknown','MILP']])
+row("group-selector", lambda: unavailable(lambda: T.automorphism_group(algorithm='bliss')))
+
+def solver_refused():
+    try:
+        return C.is_hamiltonian(solver="unknown")
+    except (ValueError, NotImplementedError):
+        return "refused"
+
+row("solver-selector", solver_refused)
+row("order-only", lambda: T.automorphism_group(algorithm='sage', return_group=False, order=True))
+row("orbits-only", lambda: sorted(sorted(p) for p in T.automorphism_group(return_group=False, orbits=True)))
+row("incomplete-partition", lambda: T.automorphism_group(partition=[[_sage_const_0 ], [_sage_const_2 ,_sage_const_3 ,_sage_const_4 ]], return_group=False, order=True))
+row("strong", lambda: [g.is_strongly_regular() for g in [K,T,C,P]])
+row("cover-reductions", lambda: [P.vertex_cover(value_only=True, reduction_rules=b) for b in [False,True]])
+row("matching-selector", lambda: [Q.has_perfect_matching(algorithm=a) for a in ['LP','LP_matching','Edmonds']])
+
+def certificates():
+    forest, vertices = C.is_forest(certificate=True)
+    _, edges = C.is_forest(certificate=True, output='edge')
+    free, triangle = K.is_triangle_free(certificate=True, algorithm='bitset')
+    def cycle(g, vs):
+        return len(set(vs)) == len(vs) and all(g.has_edge(u,v) for u,v in zip(vs,vs[_sage_const_1 :]+vs[:_sage_const_1 ]))
+    return (forest, len(vertices), cycle(C, vertices),
+            set((frozenset([u,v]), l) for u,v,l in edges) ==
+            set((frozenset([u,v]), l) for u,v,l in C.edges(sort=False)),
+            free, len(triangle), cycle(K, triangle))
+
+row("certificates", certificates)
+
+def preserves():
+    g = graphs.CycleGraph(_sage_const_6 )
+    g.set_edge_label(_sage_const_0 ,_sage_const_1 ,'blue')
+    cells = [[_sage_const_0 ,_sage_const_1 ,_sage_const_2 ,_sage_const_5 ],[_sage_const_3 ,_sage_const_4 ]]
+    labelled = g.automorphism_group(edge_labels=True)
+    partitioned = g.automorphism_group(partition=cells)
+    return (labelled.order(), partitioned.order(),
+            all({p(v) for v in cell} == set(cell) for cell in cells for p in partitioned.gens()),
+            all(g.edge_label(p(u),p(v)) == label for u,v,label in g.edges(sort=False) for p in labelled.gens()))
+
+row("preserves", preserves)
+
+row("singleton-ecc", lambda: (S.eccentricity(_sage_const_0 ), S.eccentricity([_sage_const_0 ]), S.eccentricity(by_weight=True),
+                              S.eccentricity(_sage_const_0 , with_labels=True)))
+row("empty-ecc", lambda: (E.eccentricity(_sage_const_0 ), E.eccentricity([_sage_const_0 ], with_labels=True), T.eccentricity([])))
+row("repeat-ecc", lambda: (T.eccentricity([_sage_const_0 ,_sage_const_0 ]), T.eccentricity([_sage_const_1 ,_sage_const_0 ,_sage_const_1 ]),
+                           T.eccentricity([_sage_const_0 ,_sage_const_0 ], with_labels=True)))
+row("repeat-all", lambda: S.eccentricity([_sage_const_0 ,_sage_const_0 ]))
+row("dist-dict", lambda: T.eccentricity([_sage_const_1 ,_sage_const_0 ,_sage_const_1 ], dist_dict={_sage_const_1 :{j:_sage_const_2 *j for j in T}, _sage_const_0 :{_sage_const_0 :_sage_const_0 }}))
+row("weighted-extrema", lambda: (W.radius(by_weight=True), W.center(by_weight=True), W.periphery(by_weight=True)))
+M = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_0p25 )])
+row("mixed-ecc", lambda: M.eccentricity(by_weight=True))
+row("mixed-lengths", lambda: M.shortest_path_lengths(_sage_const_0 , by_weight=True))
+row("mixed-dhv", lambda: (M.diameter(by_weight=True), M.eccentricity(algorithm='DHV', by_weight=True)))
+row("mixed-integral", lambda: Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_2 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_2p0 )]).eccentricity(by_weight=True))
+red = Graph([(_sage_const_0 ,_sage_const_1 ,'red')])
+row("bad-weight", lambda: red.diameter(by_weight=True))
+row("unchecked-weight", lambda: red.shortest_path_lengths(_sage_const_0 , by_weight=True, check_weight=False))
+row("bad-function", lambda: T.diameter(weight_function=lambda e: e[_sage_const_2 ]+_sage_const_1 ))
+neg = Graph([(_sage_const_0 ,_sage_const_1 ,-_sage_const_1 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_3 )])
+row("negative-cycle", lambda: neg.eccentricity(by_weight=True))
+row("negative-sum", lambda: neg.wiener_index(by_weight=True))
+fractions_graph = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_1 /_sage_const_2 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_1 /_sage_const_3 )])
+row("fractional-mean", lambda: (fractions_graph.wiener_index(by_weight=True),
+                               fractions_graph.average_distance(by_weight=True)))
+row("fractional-ecc", lambda: fractions_graph.eccentricity(by_weight=True))
+row("integral-sum", lambda: Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_1 /_sage_const_2 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_2 )]).average_distance(by_weight=True))
+row("dhv", lambda: graphs.PathGraph(_sage_const_3 ).diameter(algorithm='DHV'))
+row("partial-dhv", lambda: T.eccentricity(_sage_const_0 , algorithm='DHV'))
+row("custom-weight", lambda: (graphs.PathGraph(_sage_const_3 ).diameter(weight_function=lambda e:_sage_const_2 ),
+                              W.radius(weight_function=lambda e:e[_sage_const_2 ]+_sage_const_1 ),
+                              T.average_distance(weight_function=lambda e:_sage_const_1 /_sage_const_2 )))
+row("custom-lengths", lambda: sorted(red.shortest_path_lengths(_sage_const_0 , weight_function=lambda e:len(e[_sage_const_2 ])).items()))
+row("custom-bfs", lambda: T.shortest_path_lengths(_sage_const_0 , algorithm='BFS', weight_function=lambda e:_sage_const_2 ))
+
+def exception_type(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+
+row("real-first", lambda: exception_type(lambda: Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_0p25 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_2 )]).eccentricity(by_weight=True)))
+row("float-first", lambda: Graph([(_sage_const_0 ,_sage_const_1 ,float(_sage_const_0p25 )),(_sage_const_1 ,_sage_const_2 ,_sage_const_2 )]).eccentricity(by_weight=True))
+row("unit-first", lambda: Graph([(_sage_const_0 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_1 /_sage_const_2 )]).eccentricity(by_weight=True))
+row("negative-dijkstra", lambda: exception_type(lambda: neg.shortest_path_lengths(_sage_const_0 , by_weight=True, algorithm='Dijkstra_Boost')))
+row("negative-extrema", lambda: [exception_type(lambda: f(by_weight=True)) for f in [neg.diameter, neg.radius]])
