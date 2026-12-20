@@ -38,10 +38,5 @@
   "class": "3",
   "owner": "algebraic numbers",
   "row": "inv-18"
- },
- "lib/_sage_qqbar.py :: AlgebraicNumber.interval :: raise NotImplementedError(\"expected a real interval field\") #0": {
-  "class": "coverage",
-  "owner": "Sage interval and ball arithmetic",
-  "reason": "Unsupported enclosure domains and operations"
  }
 }

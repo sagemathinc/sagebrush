@@ -59,3 +59,79 @@ print(brackets(sin(RIF(2^-90))), brackets(exp(RIF(2^-90))))
 print(brackets(log(RealIntervalField(90)(1 + 2^-76))))
 print(CIF(-3, RIF(-1,1)).arg(), CBF(0,-2).arg())
 print(RBF(5/4) + CBF(3, 1), RIF(2) * CIF(3, -1))
+
+# Lowest precision, exact input values, and signed endpoints.
+print(RealIntervalField(1)(3).endpoints(), RealIntervalField(4)(32))
+print(RIF(0.1).lower().exact_rational(), 0.1 in RIF(0.1))
+print(RIF(-1, 0).bisection()[1].endpoints(), RIF(0).bisection()[0].endpoints())
+print(log(RIF(-4)), log(RIF(-1, 2)).endpoints())
+print(RIF(infinity).sin(), RIF(-infinity).cos(), RIF(0).log().sin())
+print(RIF(0, infinity).diameter(), RIF(1, infinity).diameter())
+print(RIF(0, 2)/RIF(0), RIF(0)/RIF(-2, 0))
+print(1/RIF(infinity), RIF(infinity)/RIF(infinity), RIF(1, infinity)^2)
+print(RIF(0, 1)*RIF(infinity), RIF(0)*RIF(infinity))
+bad = RIF(-1, 1).log()
+print(bad.sqrt(), bad.log(), bad.exp(), bad*0, bad.bisection())
+print(RIF([3, 1]).endpoints(), RBF((1, 2)), CIF([1, 2]))
+print(abs(RIF(-3, 2)).endpoints(), RIF(2).real(), RIF(2).imag(), abs(RBF(-3, 4)).mid())
+
+# Balls store exact binary inputs, even beyond the working precision.
+wide = RBF(2^60 + 1)
+print(wide.mid().exact_rational(), wide.mid().precision(), wide.rad() == 0, wide == 2^60 + 1)
+print(RBF(0.1).mid().exact_rational(), RBF(0.1).rad(), RealBallField(8)(RBF(257)).rad())
+print(RBF('0.1').mid().exact_rational(), RBF('0.1').rad().exact_rational())
+try:
+    print(RBF('1/3'))
+except ValueError as exc:
+    print(type(exc).__name__)
+print(RBF(3).sqrt().rad().exact_rational(), RBF(4).sqrt().rad())
+print(RBF(-1).sqrt(), RBF(0).log(), RBF(1)/RBF(0, 1), 1 in RBF(-1).sqrt())
+print(CBF(0)/CBF(0), CBF(0, 1)/CBF(0), CIF(1)/CIF(0))
+print(CBF(1, 1)/CBF(RBF(2, 1)), CBF(1, 1)/CBF(0, RBF(2, 1)))
+
+# A common parent is required for arithmetic, but not explicit conversion.
+for u, v in [(RIF(2), RBF(2)), (CBF(2), CIF(2)), (RBF(2), RR(2))]:
+    try:
+        print(u + v)
+    except TypeError as exc:
+        print(type(exc).__name__, u == v, u != v)
+print(parent(RBF(1) + RealBallField(32)(1)), parent(CIF(1) - RealIntervalField(32)(1)))
+print(parent(RIF(2)*ComplexIntervalField(80)(1)), parent(CBF(1)/RealBallField(40)(2)))
+print(RIF(1, 2) <= RIF(2, 3), RBF(0, 1) < 0, RBF(2) > 1)
+print(RBF(1) in RIF(0, 2), pi in RIF(3, 4), CBF(1, 1) in CBF(1, 1))
+print(CIF(2, 1) == CIF(2, 1), CBF(1) == RBF(1), RIF(1) == CIF(1), RBF(1) == None)
+print(CIF(RIF(1, 2)) != CIF(RIF(2, 3)), CBF(RBF(0, 1)) != CBF(0))
+print(bool(CIF(0)), bool(CBF(0)), CBF(0).is_zero(), RIF(1, 2).is_exact(), RBF(2).is_exact())
+print(hash(CIF(1, 2)) == hash(CIF(1, 2)), hash(CBF(2)) == hash(RBF(2)), hash(RBF(1/3)) == hash(RBF(1/3)))
+print(RIF(2)*I, RBF(1) + QQbar(I), QQbar(I).interval(CIF), QQbar(2).interval(RBF))
+print(QQbar(sqrt(2)).interval(RR), QQbar(I).interval(CC))
+print(CIF(1, 3).conjugate(), abs(CBF(3, 4)), CIF(3, 4).norm())
+try:
+    print(CBF(1, 2).norm())
+except AttributeError as exc:
+    print(type(exc).__name__)
+print(CIF(RIF(-1, 0), RIF(-1, 0)).arg().endpoints(), CIF(0, RIF(-1, 0)).arg())
+print(CIF(RIF(-1, 1), RIF(-2, 0)).arg().endpoints())
+try:
+    print(CIF(RIF(-1, 1), 0).arg())
+except ValueError as exc:
+    print(type(exc).__name__)
+print(CBF.zero(), CIF.one(), RBF.is_field(), CIF.is_field(), CBF.is_exact())
+print(matrix(CBF, 0, 0).det(), matrix(CIF, [[1, 2], [2, 4]]).det())
+
+# Real construction must not silently admit a complex logarithm.
+for value in [log(-2), 2*I, '1/3']:
+    try:
+        print(RIF(value))
+    except (TypeError, ValueError) as exc:
+        print(type(exc).__name__)
+
+# An unevaluated symbolic sum can be refused. It must never be
+# silently replaced by the result of a numerical conversion.
+def implicit_ball_sum():
+    try:
+        return parent(RBF(1) + pi) is RBF
+    except NotImplementedError:
+        return False
+
+print(implicit_ball_sum(), parent(RBF(1) + RBF(pi)) is RBF)

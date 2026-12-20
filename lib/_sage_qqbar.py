@@ -187,7 +187,9 @@ def _str_interval(lo, hi, bits=53):
     lo, hi = _rnd(lo, False, bits), _rnd(hi, True, bits)
     cap = int(math.ceil(bits * 0.30102999566398119521 - 1e-12)) + 1
     if lo == hi:
-        if lo.denominator == 1 and abs(lo) < 2 ** bits:
+        # Small exact integers retain plain decimal notation even in a
+        # low-precision field. This cutoff only controls display.
+        if lo.denominator == 1 and abs(lo.numerator).bit_length() <= max(20, bits):
             return str(lo.numerator)
     if lo < 0 < hi:
         # straddles 0: 0 plus or minus one unit of the least scale 10^k that
@@ -847,10 +849,14 @@ class AlgebraicNumber:
 
             sage: QQbar(sqrt(5)).interval(RealIntervalField(30))
             2.23606798?
+            sage: QQbar(I).interval(CIF)
+            1*I
         """
-        from _sage_real import RealIntervalField_
-        if not isinstance(field, RealIntervalField_):
-            raise NotImplementedError("expected a real interval field")
+        from _sage_real import RealField_, ComplexField_
+        from sage_all import RR, CC
+        if (field is not RR and field is not CC and not getattr(field, "_enclosure", False)
+                and not isinstance(field, (RealField_, ComplexField_))):
+            raise AttributeError("expected a field with precision")
         return field(self)
 
     def _ball(self, digits):

@@ -11,6 +11,144 @@ from fractions import Fraction as _F
 _INF = math.inf
 
 
+class _Enclosure:
+    """Use one common parent for both operands, in either order.
+
+    Explicit conversions between balls, intervals and floating point are
+    useful, but are not implicit coercions. Within a family, use the lower
+    precision and promote real coordinates to complex when necessary.
+    """
+    __slots__ = ()
+    _complex = False
+    _ball = False
+
+    def is_zero(self):
+        return not self
+
+    def is_exact(self):
+        if self._complex:
+            return self._x.is_exact() and self._y.is_exact()
+        return self._lo == self._hi
+
+    def _pair(self, other):
+        field = self._F_
+        if isinstance(other, _Enclosure):
+            if field is other._F_:
+                return self, other
+            if self._ball != other._ball:
+                raise TypeError("no common parent for intervals and balls")
+            if self._complex == other._complex:
+                if other._F_._prec < field._prec:
+                    field = other._F_
+            else:
+                from _sage_balls import ComplexBallField, ComplexIntervalField
+                field = (ComplexBallField if self._ball else ComplexIntervalField)(
+                    min(field._prec, other._F_._prec))
+        elif not isinstance(other, (int, _F)):
+            from _sage_real import _is_algebraic
+            s = getattr(other, "_s", "")
+            if (isinstance(s, str) and s.startswith("z")) or (_is_algebraic(other) and not other._is_real()):
+                from _sage_balls import ComplexBallField, ComplexIntervalField
+                field = (ComplexBallField if self._ball else ComplexIntervalField)(field._prec)
+            elif isinstance(s, str) and s:
+                raise NotImplementedError("symbolic arithmetic with enclosures")
+            elif not _is_algebraic(other):
+                raise TypeError("no common enclosure parent")
+        return (self if field is self._F_ else field(self)), field(other)
+
+    def __add__(self, other):
+        a, b = self._pair(other)
+        return a._add(b)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        a, b = self._pair(other)
+        return a._add(-b)
+
+    def __rsub__(self, other):
+        a, b = self._pair(other)
+        return b._add(-a)
+
+    def __mul__(self, other):
+        a, b = self._pair(other)
+        return a._mul(b)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        a, b = self._pair(other)
+        return a._div(b)
+
+    def __rtruediv__(self, other):
+        a, b = self._pair(other)
+        return b._div(a)
+
+    def __eq__(self, other):
+        try:
+            a, b = self._pair(other)
+        except (TypeError, ValueError):
+            return False
+        if a._complex:
+            return a._x == b._x and a._y == b._y
+        return a._lo == a._hi == b._lo == b._hi
+
+    def __ne__(self, other):
+        """Overlapping enclosures are not certainly unequal.
+
+        EXAMPLES::
+
+            sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
+            (False, True, False)
+            sage: CIF(2, 3) == CIF(2, 3), CBF(0) != CBF(RBF(0, 1))
+            (True, False)
+        """
+        try:
+            a, b = self._pair(other)
+        except (TypeError, ValueError):
+            return True
+        if a._complex:
+            return a._x != b._x or a._y != b._y
+        return a._hi < b._lo or b._hi < a._lo
+
+    def __hash__(self):
+        if self._complex:
+            return hash(self._x) if not self._y else hash((self._x, self._y))
+        return hash((self._lo, self._hi))
+
+
+class _RealEnclosure(_Enclosure):
+    __slots__ = ()
+
+    def real(self):
+        return self
+
+    def imag(self):
+        return self._F_.zero()
+
+    def _ordered(self, other):
+        a, b = self._pair(other)
+        if a._complex:
+            raise TypeError("complex enclosures are unordered")
+        return a, b
+
+    def __lt__(self, other):
+        a, b = self._ordered(other)
+        return a._hi < b._lo
+
+    def __le__(self, other):
+        a, b = self._ordered(other)
+        return a._hi <= b._lo
+
+    def __gt__(self, other):
+        a, b = self._ordered(other)
+        return a._lo > b._hi
+
+    def __ge__(self, other):
+        a, b = self._ordered(other)
+        return a._lo >= b._hi
+
+
 def _admit(bits):
     import _capacity
     import _memguard
@@ -38,7 +176,7 @@ def _round(q, p, mode):
 
 
 def _root(q, p, up):
-    if q == _INF or not q:
+    if q != q or q == _INF or not q:
         return q
     if q < 0:
         raise ValueError("square root of a negative interval endpoint")
@@ -91,6 +229,8 @@ def _pi_bounds(field, w):
 
 
 def _exp(x, p):
+    if x != x:
+        return x, x
     if x in (_INF, -_INF):
         return (_INF, _INF) if x > 0 else (_F(0), _F(0))
     if not x:
@@ -108,7 +248,7 @@ def _exp(x, p):
 
 
 def _log(x, field):
-    if x == _INF:
+    if x != x or x == _INF:
         return x, x
     if not x:
         return -_INF, -_INF
@@ -138,7 +278,7 @@ def _log(x, field):
 
 def _trig(v, cosine):
     field, lo, hi = v._F_, v._lo, v._hi
-    if lo != lo or hi != hi:
+    if lo != lo or hi != hi or (isinstance(lo, float) and lo == hi):
         return field(math.nan)
     if isinstance(lo, float) or isinstance(hi, float) or hi - lo >= 7:
         return field(-1, 1)
@@ -187,7 +327,8 @@ def _det(rows, field):
     """
     from _sage_ffmat import _det_sage_real
     n = len(rows)
-    if n <= 3 or any(x._lo < 0 or isinstance(x._hi, float) for row in rows for x in row):
+    if n <= 3 or getattr(field, "_complex", False) or any(
+            isinstance(x._lo, float) or x._lo < 0 or isinstance(x._hi, float) for row in rows for x in row):
         return _det_sage_real(rows, field)
     # Allow log2(n) additional bits for accumulated dot-product error.
     # A power through n and the characteristic coefficients grow by

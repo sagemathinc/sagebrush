@@ -4,8 +4,8 @@ import math
 import operator
 from fractions import Fraction as _F
 
-from _sage_enclosure import _admit, _magnitude, _pi_bounds, _round, _series
-from _sage_real import RealField, RealIntervalElement, RealIntervalField
+from _sage_enclosure import _Enclosure, _RealEnclosure, _admit, _magnitude, _pi_bounds, _round, _series
+from _sage_real import ComplexNumberMP, RealField, RealIntervalElement, RealIntervalField, RealNumberMP, _is_algebraic
 
 
 def _ulp(x, p):
@@ -64,7 +64,15 @@ class RealBallField_:
     _is_generic_field = True
     _enclosure = True
 
+    def is_exact(self):
+        return False
+
+    def is_field(self, proof=True):
+        return True
+
     def __init__(self, p):
+        if p < 2:
+            raise ValueError("precision must be at least 2")
         self._interval = RealIntervalField(p)
         self._prec = self._interval._prec
 
@@ -89,6 +97,9 @@ class RealBallField_:
         mid = _round(lo, p, "RNDN")
         return RealBall(self, mid, max(_ulp(mid, p) / 2, hi - mid, mid - lo))
 
+    def _nan(self):
+        return RealBall(self, math.nan, math.inf)
+
     def _mk(self, lo, hi):
         if isinstance(lo, float) or isinstance(hi, float):
             raise NotImplementedError("a nonfinite real ball")
@@ -106,10 +117,33 @@ class RealBallField_:
             a, b = self(x), self(rad)
             return RealBall(self, a._mid, a._rad + _radius(abs(b._mid) + b._rad))
         if isinstance(x, RealBall):
-            return x if x._F_ is self else self._rounded(x._mid, x._rad)
+            return x if x._F_ is self else RealBall(self, x._mid, x._rad)
+        if isinstance(x, str):
+            if "/" in x:
+                raise ValueError("unsupported string format")
+            # Parse with guard bits, then include the error in both the
+            # decimal conversion and rounding to the nearest midpoint.
+            q = _F(x)
+            p = self._prec
+            work = _round(q, p + 10, "RNDZ")
+            mid = _round(work, p, "RNDN")
+            r = abs(work - mid)
+            if q != work:
+                r += _ulp(work, p + 10)
+            return RealBall(self, mid, _radius(_radius(r)))
+        if isinstance(x, (tuple, list)):
+            return self(self._interval(x))
+        # Integers and binary floating-point inputs are exact dyadics.
+        # A ball may store a midpoint wider than its parent's working precision.
+        if isinstance(x, int):
+            return RealBall(self, _F(x), _F(0))
+        if isinstance(x, float) and math.isfinite(x):
+            return RealBall(self, _F(float(x)), _F(0))
+        if isinstance(x, RealNumberMP) and not x._special:
+            return RealBall(self, x._q(), _F(0))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
-        if isinstance(x, (int, _F)):
+        if isinstance(x, _F):
             return self._rounded(_F(x), _F(0))
         if getattr(x, "_s", None) == "cp":
             return self.pi()
@@ -130,7 +164,7 @@ class RealBallField_:
         return RealBall(self, mid, _radius(r))
 
 
-class RealBall:
+class RealBall(_RealEnclosure):
     """A dyadic midpoint and an absolute error bound.
 
     EXAMPLES::
@@ -138,6 +172,8 @@ class RealBall:
         sage: (RBF(3)/7).contains_zero(), (RBF(2).sqrt()^2 - 2).contains_zero()
         (False, True)
     """
+
+    _ball = True
 
     def __init__(self, field, mid, rad):
         self._F_, self._mid = field, mid
@@ -154,84 +190,64 @@ class RealBall:
     def parent(self):
         return self._F_
 
-    def real(self):
-        return self
-
-    def imag(self):
-        return self._F_.zero()
-
     def mid(self):
-        return RealField(self._F_._prec)(self._mid)
+        p = self._F_._prec
+        if self._mid != self._mid:
+            return RealField(p)("NaN")
+        n = abs(self._mid.numerator)
+        bits = n.bit_length() - (n & -n).bit_length() + 1
+        return RealField(max(p, bits))(self._mid)
 
     def rad(self):
         return RealField(30)(self._rad)
 
     def __repr__(self):
+        if self._mid != self._mid:
+            return "nan"
         return _display(self._mid, self._rad, self._F_._prec)
 
     def contains_zero(self):
-        return abs(self._mid) <= self._rad
+        return self._mid != self._mid or abs(self._mid) <= self._rad
 
     def __contains__(self, x):
         a = self._F_(x)
-        return self._lo <= a._lo and a._hi <= self._hi
+        return self._mid != self._mid or (self._lo <= a._lo and a._hi <= self._hi)
 
     def __bool__(self):
         return bool(self._mid or self._rad)
 
-    def __eq__(self, other):
-        a = self._F_(other)
-        return not self._rad and not a._rad and self._mid == a._mid
+    def __abs__(self):
+        return -self if self._mid < 0 else self
 
-    def __ne__(self, other):
-        a = self._F_(other)
-        return abs(self._mid - a._mid) > self._rad + a._rad
+    abs = __abs__
 
     def __neg__(self):
         return RealBall(self._F_, -self._mid, self._rad)
 
-    def __add__(self, other):
-        if isinstance(other, ComplexEnclosure):
-            return NotImplemented
-        a = self._F_(other)
+    def _add(self, a):
+        if self._mid != self._mid or a._mid != a._mid:
+            return self._F_._nan()
         return self._F_._rounded(self._mid + a._mid, self._rad + a._rad)
 
-    __radd__ = __add__
-
-    def __sub__(self, other):
-        if isinstance(other, ComplexEnclosure):
-            return NotImplemented
-        return self + (-self._F_(other))
-
-    def __rsub__(self, other):
-        return -self + other
-
-    def __mul__(self, other):
-        if isinstance(other, ComplexEnclosure):
-            return NotImplemented
-        a = self._F_(other)
+    def _mul(self, a):
+        if self._mid != self._mid or a._mid != a._mid:
+            return self._F_._nan()
         r = (abs(self._mid) + self._rad) * a._rad + abs(a._mid) * self._rad
         return self._F_._rounded(self._mid * a._mid, _radius(r))
 
-    __rmul__ = __mul__
-
-    def __truediv__(self, other):
-        if isinstance(other, ComplexEnclosure):
-            return NotImplemented
-        a = self._F_(other)
-        if a.contains_zero():
-            raise ZeroDivisionError("ball contains zero")
+    def _div(self, a):
+        if self._mid != self._mid or a.contains_zero():
+            return self._F_._nan()
         x = self._mid / a._mid
         r = (self._rad + abs(x) * a._rad) / (abs(a._mid) - a._rad)
         return self._F_._rounded(x, r)
-
-    def __rtruediv__(self, other):
-        return self._F_(other) / self
 
     def __pow__(self, n):
         return _power(self, n)
 
     def _apply(self, name):
+        if self._mid != self._mid or (name == "sqrt" and self._lo < 0) or (name == "log" and self._lo <= 0):
+            return self._F_._nan()
         field = RealIntervalField(self._F_._prec + 32)
         v = getattr(field(self), name)()
         if isinstance(v._lo, float) or isinstance(v._hi, float):
@@ -239,6 +255,11 @@ class RealBall:
         return self._F_._rounded((v._lo + v._hi) / 2, (v._hi - v._lo) / 2)
 
     def sqrt(self):
+        if not self._rad and self._mid >= 0:
+            from _sage_enclosure import _root
+            p = self._F_._prec
+            mid = _root(self._mid, p, False)
+            return RealBall(self._F_, mid, _F(0) if mid * mid == self._mid else _ulp(mid, p))
         return self._apply("sqrt")
 
     def log(self):
@@ -260,9 +281,11 @@ def _power(a, n):
     if n < 0:
         return 1 / _power(a, -n)
     parts = (a.real(), a.imag()) if isinstance(a, ComplexEnclosure) else (a,)
+    if not n:
+        return a.parent().one()
     # Both numerator and denominator lengths can grow linearly in n.
-    bits = max(abs(q.numerator).bit_length() + q.denominator.bit_length()
-               for part in parts for q in (part._lo, part._hi))
+    bits = max([abs(q.numerator).bit_length() + q.denominator.bit_length()
+                for part in parts for q in (part._lo, part._hi) if not isinstance(q, float)] or [0])
     _admit(n * (bits + 2))
     result = a.parent()(1)
     while n:
@@ -308,8 +331,25 @@ def _atan2(y, x, field):
 
 
 class _ComplexField:
+    _is_generic_field = True
+    _enclosure = True
+    _complex = True
+
+    def is_exact(self):
+        return False
+
+    def is_field(self, proof=True):
+        return True
+
+    def zero(self):
+        return self(0)
+
+    def one(self):
+        return self(1)
+
     def __init__(self, real):
         self._real, self._prec = real, real._prec
+        self._element = _ComplexBall if isinstance(real, RealBallField_) else _ComplexInterval
 
     def __repr__(self):
         return repr(self._real).replace("Real", "Complex", 1)
@@ -322,7 +362,11 @@ class _ComplexField:
     def __call__(self, x=0, y=None):
         r = self._real
         if y is not None:
-            return ComplexEnclosure(self, r(x), r(y))
+            return self._element(self, r(x), r(y))
+        if _is_algebraic(x):
+            return self(x.real(), x.imag())
+        if isinstance(x, ComplexNumberMP):
+            return self(x.real(), x.imag())
         if isinstance(x, complex):
             return self(x.real, x.imag)
         if isinstance(x, ComplexEnclosure):
@@ -339,11 +383,21 @@ class _ComplexField:
                 for a in args[1:]:
                     result = op(result, self(a))
                 return result
-        return ComplexEnclosure(self, r(x), r.zero())
+        return self._element(self, r(x), r.zero())
 
 
-class ComplexEnclosure:
-    """A rectangle with interval or ball coordinates."""
+class ComplexEnclosure(_Enclosure):
+    """A rectangle with interval or ball coordinates.
+
+    EXAMPLES::
+
+        sage: bool(CIF(0)), CBF(3, 4).conjugate()
+        (False, 3.000000000000000 - 4.000000000000000*I)
+        sage: CIF(0, RIF(-2, 0)).arg()
+        -1.570796326794897?
+    """
+
+    _complex = True
 
     def __init__(self, field, x, y):
         self._F_, self._x, self._y = field, x, y
@@ -367,8 +421,23 @@ class ComplexEnclosure:
             return "%s - %s*I" % (x, -y)
         return "%s + %s*I" % (x, y)
 
-    def norm(self):
+    def __bool__(self):
+        return bool(self._x or self._y)
+
+    def __contains__(self, other):
+        a = self._F_(other)
+        return a._x in self._x and a._y in self._y
+
+    def conjugate(self):
+        return self._F_(self._x, -self._y)
+
+    def _norm(self):
         return self._x**2 + self._y**2
+
+    def __abs__(self):
+        return self._norm().sqrt()
+
+    abs = __abs__
 
     def contains_zero(self):
         return self._x.contains_zero() and self._y.contains_zero()
@@ -379,7 +448,25 @@ class ComplexEnclosure:
         field = RealIntervalField(p)
         if isinstance(x, RealIntervalElement):
             if self.contains_zero():
-                raise ValueError("argument of a rectangle containing zero")
+                # At a boundary the possible directions are exactly the
+                # sector between the nonempty coordinate half-axes.
+                if not x and not y:
+                    raise ValueError("argument of zero")
+                if (x._lo < 0 < x._hi and (not y or y._lo < 0 < y._hi)) or (
+                        not x and y._lo < 0 < y._hi):
+                    raise ValueError("argument of a rectangle strictly containing zero")
+                axes = []
+                if x._hi > 0:
+                    axes.append(4 if x._lo < 0 and y._hi == 0 else 0)
+                if y._hi > 0:
+                    axes.append(1)
+                if x._lo < 0:
+                    axes.append(2)
+                if y._lo < 0:
+                    axes.append(3 if x._lo < 0 else -1)
+                result = field(min(axes), max(axes)) * (field.pi() / 2)
+                result._negative_upper_zero = True
+                return result
             # On a half-plane use a continuous branch. When crossing
             # the negative real axis this gives angles on both sides of pi.
             if y.contains_zero():
@@ -413,37 +500,43 @@ class ComplexEnclosure:
     def __neg__(self):
         return self._F_(-self._x, -self._y)
 
-    def __add__(self, other):
-        a = self._F_(other)
+    def _add(self, a):
         return self._F_(self._x + a._x, self._y + a._y)
 
-    __radd__ = __add__
-
-    def __sub__(self, other):
-        return self + (-self._F_(other))
-
-    def __rsub__(self, other):
-        return -self + other
-
-    def __mul__(self, other):
-        a = self._F_(other)
+    def _mul(self, a):
         return self._F_(self._x * a._x - self._y * a._y, self._x * a._y + self._y * a._x)
 
-    __rmul__ = __mul__
-
-    def __truediv__(self, other):
-        a = self._F_(other)
+    def _div(self, a):
+        # A real or imaginary ball divisor needs no squared modulus.
+        # Squaring a wide ball can introduce a spurious zero.
+        if self._ball and (not a._x or not a._y):
+            d = a._y if a._y else a._x
+            x = self._x / d if self._x or not self._y else 0
+            y = self._y / d if self._y else 0
+            return self._F_(y, -x) if a._y else self._F_(x, y)
         if a.contains_zero():
-            raise ZeroDivisionError("complex enclosure contains zero")
-        z = self * self._F_(a._x, -a._y)
-        d = a.norm()
+            r = self._F_._real
+            nan = r._nan() if self._ball else r(math.nan)
+            return self._F_(nan, nan)
+        z = self * a.conjugate()
+        d = a._norm()
+        if self._ball and d.contains_zero():
+            # Evaluate the quotient in intervals to retain the positive
+            # lower bound of the squared modulus.
+            field = ComplexIntervalField(self._F_._prec)
+            return self._F_(field(self) / field(a))
         return self._F_(z._x/d, z._y/d)
-
-    def __rtruediv__(self, other):
-        return self._F_(other) / self
 
     def __pow__(self, n):
         return _power(self, n)
+
+
+class _ComplexInterval(ComplexEnclosure):
+    norm = ComplexEnclosure._norm
+
+
+class _ComplexBall(ComplexEnclosure):
+    _ball = True
 
 
 _fields = {}

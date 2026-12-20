@@ -1,0 +1,7 @@
+{
+ "lib/_sage_enclosure.py :: _Enclosure._pair :: raise NotImplementedError(\"symbolic arithmetic with enclosures\") #0": {
+  "class": "coverage",
+  "owner": "Sage interval and ball arithmetic",
+  "reason": "Symbolic arithmetic involving an enclosure has no symbolic representation"
+ }
+}

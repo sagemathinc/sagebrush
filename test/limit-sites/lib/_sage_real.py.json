@@ -49,10 +49,10 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
- "lib/_sage_real.py :: RealIntervalElement.__pow__ :: raise NotImplementedError(\"a power of a nonfinite interval\") #0": {
-  "class": "coverage",
+ "lib/_sage_real.py :: RealIntervalElement.__contains__ :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
   "owner": "Sage interval and ball arithmetic",
-  "reason": "Unsupported enclosure domains and operations"
+  "reason": "Handle a failed membership conversion"
  },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
