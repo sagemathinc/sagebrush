@@ -2,6 +2,7 @@
   "test_interp1d_history.py",
   "test_interpolate.py",
   "test_ivp.py",
+  "test_ivp_implicit.py",
   "test_odeint.py",
   "test_odeint_lsoda.py",
   "test_optimize.py",
