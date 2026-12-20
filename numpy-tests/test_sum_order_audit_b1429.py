@@ -642,3 +642,21 @@ show("reflected fraction", lambda: (Fraction(1, 2) - view).tolist())
 show("compare fraction", lambda: (view > Fraction(1, 2)).tolist())
 show("operator layouts", lambda: ((5 - view).strides, (view >= 2).strides, np.add(view, 3, order="C").strides))
 show("string maximum", lambda: np.maximum(np.array(["a", "c"]), np.array(["b", "b"], dtype=object)).tolist())
+
+
+# A delegated sum can call back into an ordered ufunc and the array reduction.
+# The stepped transpose gives different layouts for order A and K.
+class OrderedSum:
+    def sum(self, axis, out):
+        x = np.arange(12, dtype=f32).reshape(2, 6).T[::2]
+        a = np.add(x, 1, order="A")
+        k = np.negative(x, order="K")
+        return a.strides, np.negative(x, order="A").strides, k.strides, np.sum(a + k, axis=axis, out=out).tolist()
+
+    def __array_ufunc__(self, ufunc, method, *args, **kw):
+        return ufunc.__name__, method, kw.get("order")
+
+
+show("delegated ordered sum", lambda: np.sum(OrderedSum(), axis=1))
+show("ordered override", lambda: np.add(view, OrderedSum(), order="F"))
+show("plain override", lambda: np.negative(OrderedSum()))
