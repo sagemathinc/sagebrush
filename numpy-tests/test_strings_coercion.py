@@ -53,6 +53,11 @@ def addition(dtype):
     return out is r, out
 
 
+def prefilled(x, y, out, **kw):
+    r = np.add(x, y, out=out, **kw)
+    return out is r, out.tolist()
+
+
 check(1, cycle)
 check(2, lambda: copied(np.array, "x", np.bool_(True)))
 check(2, lambda: copied(np.array, 1, 1))
@@ -94,6 +99,16 @@ check(14, lambda: np.loadtxt(StringIO("a#b\rc"), dtype=str))
 check(15, inplace)
 check(16, lambda: addition("U1"))
 check(16, lambda: addition(object))
+check(16, lambda: prefilled(["a", "b"], ["1", "2"], np.full(2, "---")))
+check(16, lambda: prefilled(np.array(["a", "🌻b"], "U2"), "1", np.array(["abcd!", "🍏xyz?"])))
+check(16, lambda: prefilled("x", "y", np.array(["1234", "abcd"])))
+check(16, lambda: prefilled(["a", "b"], "1", np.full(4, "---")[::2]))
+check(16, lambda: prefilled(["a", "b"], "1", np.full(2, "---")[::-1]))
+check(16, lambda: prefilled(np.full((2, 2), "a").T, "1", np.full((2, 2), "---").T))
+check(16, lambda: prefilled(np.full((2, 2), "a").T, "1", np.full((2, 2), "---")))
+check(16, lambda: prefilled(["a"], ["1", "2"], np.full(2, "---")))
+check(16, lambda: prefilled(["a", "b"], ["1", "2"], np.full(2, "---"), where=[True, False]))
+check(16, lambda: prefilled(["a"], ["1"], np.full(1, "---"), casting="safe"))
 check(16, lambda: np.add(["x"], ["y"], out=np.empty(1, "U1"), casting="safe"))
 check(17, lambda: np.add(np.array([["a", "b"], ["c", "d"]]).T, "x").ravel("K"))
 check(17, lambda: np.add(np.array([["a", "b"], ["c", "d"]]).T, "x", order="C").strides)

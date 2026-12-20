@@ -7132,12 +7132,40 @@ const strCompareOut = (op: string, a: StrArray, o: any, ufunc = false, flipped =
   return r.ndim === 0 ? pyScalarOf(D.bool, r.data, 0) : r;
 };
 
+// A direct ufunc loop can repeat scalars, but only traverses arrays of
+// the output shape in one common order. Other layouts cast a temporary,
+// replacing the whole output field (as do masked and safe-cast writes).
+function directStrAdd(a: StrArray, b: StrArray, out: StrArray, order: string): boolean {
+  const requested = typeof order === "string" ? order.toUpperCase() : "K";
+  let layout = requested === "C" ? F_C : requested === "F" ? F_F : 0;
+  for (const x of [a, b, out]) {
+    if (x !== out && !x.ndim) continue;
+    if (x.ndim !== out.ndim || x.shape.some((n, i) => n !== out.shape[i])) return false;
+    if (x.ndim === 1) continue;
+    const flags = flagsNum(N(x)) & (F_C | F_F);
+    if (!flags || (layout && flags !== layout)) return false;
+    layout = flags;
+  }
+  return out.ndim !== 1 || out.strides[0] >= 0;
+}
+
 // Unicode add broadcasts the operands and reserves both field widths.
-function strAdd(x: any, y: any, order = "K"): any {
+function strAdd(x: any, y: any, order = "K", target?: StrArray): any {
   const a: any = isS(x) ? x : fromPy(x, null, undefined, true);
   const b: any = isS(y) ? y : fromPy(y, null, undefined, true);
   if (!isS(a) || !isS(b)) return strRefuse();
   const n = a.dt.n + b.dt.n;
+  if (target && target.dt.n > n && directStrAdd(a, b, target, order)) {
+    // Only the first n code points are overwritten, including NUL padding.
+    const out = strEmpty(target.shape, target.dt);
+    loop3(target.shape, bstrides(N(a), target.shape), a.offset, bstrides(N(b), target.shape), b.offset,
+      target.strides, target.offset, (p, q, t, k) => {
+        const s = a.data[p] + b.data[q], old = target.data[t];
+        const tail = old.slice(cpCut(old, n).length);
+        out.data[k] = tail ? s + "\0".repeat(n - cpLen(s)) + tail : s;
+      });
+    return out;
+  }
   const shape = broadcastShapes(a.shape, b.shape);
   const out = strEmpty(shape, strDtype(n));
   const [dims, sa, sb] = complexLayout(N(out), [bstrides(N(a), shape), bstrides(N(b), shape)], { order });
@@ -8728,7 +8756,7 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "square" && r.dt === D.complex64 && !mulHint?.sources) square64Cached = true;
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false, target: any = null) => {
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       const a = pyScalar(x, true), b = pyScalar(y, true);
       if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {
@@ -8743,7 +8771,7 @@ newBuiltinModule("_numpy", (m) => {
       // Discover the entire sequence, including mixed lists and cycles.
       if (Array.isArray(x)) x = fromPy(x, null, undefined, true);
       if (Array.isArray(y)) y = fromPy(y, null, undefined, true);
-      if (strArg(x) || strArg(y)) return strAdd(x, y, mulHint?.order);
+      if (strArg(x) || strArg(y)) return strAdd(x, y, mulHint?.order, isS(target) ? target : undefined);
     }
     // two real scalars (np.float64(1.5) + 2 ...): compute directly
     if (!(x instanceof NDArray) && !(y instanceof NDArray)) {

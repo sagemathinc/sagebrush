@@ -2033,8 +2033,14 @@ class ufunc:
             _np.out_hint(out[0] if isinstance(out, tuple) else out,
                          None if where is True else asarray(where), order, sources)
         try:
-            r = (compute_loop(self, pairs, where) if loop is not None
-                 else self._apply_cast(pairs) if pairs is not None else self._apply(args))
+            if (self._op == "add" and out is not None and pairs is None and where is True
+                    and casting in ("same_kind", "unsafe")):
+                # A direct Unicode add may write only part of each output field.
+                target = out[0] if isinstance(out, tuple) else out
+                r = _np.binary(self._op, args[0], args[1], False, target)
+            else:
+                r = (compute_loop(self, pairs, where) if loop is not None
+                     else self._apply_cast(pairs) if pairs is not None else self._apply(args))
         finally:
             if hint:
                 _np.out_hint(None)
