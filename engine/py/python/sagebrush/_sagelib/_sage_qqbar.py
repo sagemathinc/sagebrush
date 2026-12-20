@@ -1561,13 +1561,20 @@ def _isolate_pair(left, right):
         left._isolation = _Iv._around(a, radius)
         right._isolation = _Iv._around(b, radius)
         return
-    # Refine by two bits at a time until the inner endpoints are
-    # strictly separated. Round outwards only after subdivision, even
-    # when the gap is smaller than one ulp at working precision.
+    # Subdivide by two bits at a time. Once more than half the
+    # remaining precision has been spent separating the roots, use
+    # the exact rationals to refine the last few display digits.
+    roundoff = scale / 2**PREC
+    threshold = width * roundoff
     while width > 2 * gap:
         width /= 4
-    left._isolation = _Iv._around(a, width/4)
-    right._isolation = _Iv(_rnd(a + width/2, False), _rnd(a + 2*width, True))
+    if width**2 < threshold:
+        radius = min(roundoff, gap/4)
+        left._isolation = _Iv._around(a, radius)
+        right._isolation = _Iv._around(b, radius)
+    else:
+        left._isolation = _Iv._around(a, width/4)
+        right._isolation = _Iv(_rnd(a + width/2, False), _rnd(a + 2*width, True))
 
 
 class AlgebraicReal(AlgebraicNumber):

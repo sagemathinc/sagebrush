@@ -169,3 +169,4 @@ coefficient division [(3*x, 2*x), (1, 0)]
 trivial units [False, True, True]
 pari duplicate one PariError impossible inverse in gdiv: 0
 adjacent intervals [[1.000000000000?, 1.000000000001?], [1.0000000000000?, 1.0000000000001?], [1.00000000000000?, 1.0000000000001?], [1.000000000000000?, 1.00000000000001?], [1.000000000000000?, 1.000000000000001?]]
+shifted dyadics [(10.00000000000000?, 1), (10.00000000000003?, 1)]
