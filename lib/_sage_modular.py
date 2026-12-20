@@ -1,6 +1,6 @@
 """Sage's modular forms and elliptic curves over Sagebrush's engines.
 
-ModularSymbols, CuspForms, ModularForms, Gamma0, DirichletGroup and
+ModularSymbols, CuspForms, ModularForms, Gamma0, Gamma1, DirichletGroup and
 EllipticCurve, with Sage's names and printed forms, computed by the Rust
 engines (sagebrush.modsym, .mf, .ap; WebAssembly in the browser).  Hecke
 polynomials are exact and proven (the engine checks a coefficient bound).
@@ -257,7 +257,7 @@ class _Cyc:
             sage: DirichletGroup(5).gen()(2).parent()
             Cyclotomic Field of order 4 and degree 2
         """
-        return _space_base_ring(self.m)
+        return _BaseRing(self.m) if self.m > 2 else _space_base_ring(self.m)
 
     def __eq__(self, other):
         if isinstance(other, _Cyc):
@@ -295,7 +295,8 @@ def _space_base_ring(m):
     if m <= 2:
         from sage_all import QQ
         return QQ
-    return _BaseRing(m)
+    from sage_all import CyclotomicField
+    return CyclotomicField(m)
 
 
 def _check_base_ring(base_ring, chi):
@@ -425,7 +426,19 @@ class Polynomial:
             sage: ModularSymbols(37).hecke_polynomial(2).factor()
             (x - 3) * x^2 * (x + 2)^2
         """
-        raise NotImplementedError("factoring polynomials over ZZ is not available in sagebrush yet")
+        return self._polynomial().factor()
+
+    def _polynomial(self):
+        # Preserve the space's coefficient field through arithmetic and
+        # factorization. The engine uses the character order, which may
+        # differ from the order naming the same cyclotomic field here.
+        from sage_all import PolynomialRing
+        K = self.base_ring()
+        R = PolynomialRing(K, self._var)
+        if self._m <= 2:
+            return R(self.list())
+        rows = self._c if self._m == self._n else [a.c for a in self.list()]
+        return R([K(row) for row in rows])
 
 
 # ------------------------------------------------------------------ groups and characters
@@ -478,7 +491,7 @@ def _gamma0(G):
 
 
 def dimension_cusp_forms(X, k=2):
-    """The dimension of S_k(X), X = Gamma0(N) or N (as sage.modular.dims).
+    """The dimension of S_k(X), X = Gamma0(N), Gamma1(N) or N.
 
     EXAMPLES::
 
@@ -486,6 +499,8 @@ def dimension_cusp_forms(X, k=2):
         sage: dimension_cusp_forms(Gamma0(11), 2), dimension_cusp_forms(Gamma0(1), 12), dimension_cusp_forms(11, 2)  # sagebrush only
         (1, 1, 1)
     """
+    if isinstance(X, _Gamma1):
+        return X.dimension_cusp_forms(k)
     return _gamma0(X).dimension_cusp_forms(k)
 
 
@@ -636,6 +651,54 @@ class Gamma0:
             5
         """
         return self._dims(k)["new"]
+
+
+def Gamma1(N):
+    """The congruence subgroup Gamma1(N).
+
+    EXAMPLES::
+
+        sage: Gamma1(389).dimension_cusp_forms(2)
+        6112
+    """
+    N = _level(N)
+    return Gamma0(N) if N <= 2 else _Gamma1(N)
+
+
+class _Gamma1:
+    def __init__(self, N):
+        self._N = N
+
+    def level(self):
+        """The level of this congruence subgroup."""
+        return self._N
+
+    def __repr__(self):
+        return "Congruence Subgroup Gamma1(%d)" % self._N
+
+    def __eq__(self, other):
+        return isinstance(other, _Gamma1) and self._N == other._N
+
+    def __hash__(self):
+        return hash(("Gamma1", self._N))
+
+    def _dims(self, k):
+        N = self._N
+        if k < 2:
+            raise NotImplementedError("Gamma1 dimensions require weight at least two")
+        if N < 5:
+            # At levels 3 and 4 there is an elliptic point or an irregular cusp.
+            return tuple(sum(_dims(N, k, chi)[part] for chi in DirichletGroup(N))
+                         for part in ("cusp", "eisenstein"))
+        # Torsion free, with regular cusps. The index in PSL is half the
+        # index in SL. Riemann-Roch adds one in weight two (the genus).
+        index = _gamma0_index(N) * _phi(N)
+        cusps = sum(_phi(d) * _phi(N // d) for d in _divisors(N)) // 2
+        return ((k - 1) * index - 12 * cusps) // 24 + (k == 2), cusps - (k == 2)
+
+    def dimension_cusp_forms(self, k=2):
+        """Dimension of the cusp forms of weight k on Gamma1(N)."""
+        return self._dims(int(k))[0]
 
 
 # Gamma0's and ModularSymbols' methods that load on first use, from
@@ -1072,7 +1135,7 @@ def _char_part(chi):
 
 
 class ModularSymbols:
-    """Modular symbols for Gamma_0(N) of weight k, possibly with a
+    """Modular symbols for Gamma_1(N) or Gamma_0(N) of weight k, possibly with a
     character, and sign 0, 1 or -1.
 
     In weight two with trivial character the Farey engine uses its own
@@ -1096,7 +1159,8 @@ class ModularSymbols:
 
     def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
         from sage_all import ZZ
-        self._N, self._chi = _group_and_char(group)
+        self._gamma1 = group if isinstance(group, _Gamma1) else None
+        self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
         self._k = int(ZZ(weight))  # (as Sage: 4.0 is 4, 4.5 is refused)
         if self._k < 2:
             raise ValueError("the weight must be at least 2")
@@ -1148,6 +1212,8 @@ class ModularSymbols:
             sage: ModularSymbols(11).character()
             Dirichlet character modulo 11 of conductor 1 mapping 2 |--> 1
         """
+        if self._gamma1:
+            return None
         return self._chi if self._chi is not None else DirichletGroup(self.level())[0]
 
     def _m(self):
@@ -1175,6 +1241,12 @@ class ModularSymbols:
             sage: ModularSymbols(389, sign=1).dimension()
             33
         """
+        if self._dim is None and self._gamma1:
+            if self._sign:
+                self._dim = len(self._hecke(2)) - 1
+            else:
+                cusp, eis = self._gamma1._dims(self._k)
+                self._dim = 2 * cusp + eis
         if self._dim is None and self._chi is None and self._k == 2:
             if getattr(self, "_space", None) is not None:
                 self._dim = self._space.dimension()
@@ -1201,6 +1273,9 @@ class ModularSymbols:
 
     def _hecke(self, q):
         q = int(q)
+        if q not in self._polys and self._gamma1:
+            from _sage_modsym import _gamma1_hecke
+            self._polys[q] = _gamma1_hecke(self, q)
         if q not in self._polys:
             from sage_all import is_prime
             # For prime level and weight two, the two signs have the
@@ -1247,13 +1322,7 @@ class ModularSymbols:
         from sage_all import is_prime
         if not is_prime(n):
             raise NotImplementedError("hecke_polynomial is available for primes n")
-        m = self._m()
-        c = self._hecke(n)
-        if m <= 2:
-            # (over the space's base ring, QQ, as Sage's)
-            from _sage_poly import PolynomialRing, QQ
-            return PolynomialRing(QQ, var)([row[0] for row in c])
-        return Polynomial(c, var, m, _field_order(self._chi))
+        return Polynomial(self._hecke(n), var, self._m(), _field_order(self._chi))._polynomial()
 
 
     def hecke_operator(self, n):
@@ -1307,7 +1376,7 @@ class ModularSymbols:
     T = hecke_operator
 
     def _key(self):
-        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis)
+        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1)
 
     def __eq__(self, other):
         return isinstance(other, ModularSymbols) and other._key() == self._key()
@@ -1328,8 +1397,8 @@ class ModularSymbols:
 
     def __repr__(self):
         if self._chi is None:
-            return "Modular Symbols space of dimension %d for Gamma_0(%d) of weight %d with sign %d over Rational Field" % (
-                self.dimension(), self._N, self._k, self._sign)
+            return "Modular Symbols space of dimension %d for Gamma_%d(%d) of weight %d with sign %d over Rational Field" % (
+                self.dimension(), int(bool(self._gamma1)), self._N, self._k, self._sign)
         vals, m = _char_part(self._chi)
         return "Modular Symbols space of dimension %d and level %d, weight %d, character [%s], sign %d, over %s" % (
             self.dimension(), self._N, self._k, ", ".join(vals), self._sign, _ring_name(m))
@@ -2148,6 +2217,8 @@ class _QSpace:
 
     def _check_trivial(self):
         A = self._amb()
+        if A._gamma1:
+            raise NotImplementedError("bases of modular forms for Gamma1 are not supported yet")
         if A._chi is not None and not A._chi.is_trivial():
             raise NotImplementedError(_NONTRIVIAL)
 
@@ -2274,6 +2345,8 @@ class _QSpace:
         """
         A = self._amb()
         b = _sturm_bound(A._N, A._k)
+        if A._gamma1:
+            b = -(-A._k * _gamma0_index(A._N) * _phi(A._N) // 12) + 1
         return b if M is None else max(b, M.sturm_bound())
 
     def hecke_matrix(self, n):
@@ -2363,7 +2436,7 @@ class _QSpace:
             sage: CuspForms(11, 2).group(), ModularForms(1, 12).group()
             (Congruence Subgroup Gamma0(11), Modular Group SL(2,Z))
         """
-        return Gamma0(self._amb()._N)
+        return self._amb()._gamma1 or Gamma0(self._amb()._N)
 
     def base_ring(self):
         """The base ring (the rational field, for Gamma0(N)).
@@ -2455,7 +2528,8 @@ class ModularForms(_QSpace):
 
     def __init__(self, group=1, weight=2, base_ring=None):
         from sage_all import ZZ
-        self._N, self._chi = _group_and_char(group)
+        self._gamma1 = group if isinstance(group, _Gamma1) else None
+        self._N, self._chi = (group.level(), None) if self._gamma1 else _group_and_char(group)
         self._k = int(ZZ(weight))  # (as Sage: 4.0 and '4' are 4, 4.5 is refused)
         if self._k < 1:
             raise NotImplementedError("weight must be at least 1")
@@ -2466,7 +2540,11 @@ class ModularForms(_QSpace):
 
     def _dims(self):
         if self._d is None:
-            self._d = _dims(self._N, self._k, self._chi)
+            if self._gamma1:
+                cusp, eis = self._gamma1._dims(self._k)
+                self._d = {"cusp": cusp, "eisenstein": eis}
+            else:
+                self._d = _dims(self._N, self._k, self._chi)
         return self._d
 
     def _parts(self):
@@ -2520,6 +2598,8 @@ class ModularForms(_QSpace):
             sage: ModularForms(11, 2).character()
             Dirichlet character modulo 11 of conductor 1 mapping 2 |--> 1
         """
+        if self._gamma1:
+            return None
         return self._chi if self._chi is not None else DirichletGroup(self.level())[0]
 
     def dimension(self):
@@ -2534,6 +2614,16 @@ class ModularForms(_QSpace):
         """
         d = self._dims()
         return d["cusp"] + d["eisenstein"]
+
+    def degree(self):
+        """The degree of this ambient module, equal to its dimension.
+
+        EXAMPLES::
+
+            sage: ModularForms(1, 12).degree()
+            2
+        """
+        return self.dimension()
 
     def cuspidal_subspace(self):
         """The subspace of cusp forms.
@@ -2568,7 +2658,12 @@ class ModularForms(_QSpace):
         # the new cusp forms and the new Eisenstein series (the cusp forms'
         # dimension alone was used: ModularForms(11, 2) gave 1, the second
         # review's R2-MOD-F2)
+        self._check_new()
         return _Subspace(self, "Modular Forms subspace", self._dims()["new"] + self._new_eisenstein_dim())
+
+    def _check_new(self):
+        if self._gamma1:
+            raise NotImplementedError("newforms and new subspaces for Gamma1 are not supported yet")
 
     def _new_eisenstein_dim(self):
         """The dimension of the new Eisenstein subspace, for Gamma0(N): the
@@ -2609,6 +2704,7 @@ class ModularForms(_QSpace):
             sage: ModularForms(37, 2).newforms('a')
             [q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + O(q^6), q + q^3 - 2*q^4 + O(q^6)]
         """
+        self._check_new()
         return Newforms(self._chi or self._N, self._k, names=names)
 
     def newform_orbits(self, prec=100):
@@ -2619,6 +2715,7 @@ class ModularForms(_QSpace):
             sage: ModularForms(37, 2).newform_orbits()  # sagebrush only
             [37.2.a.a (dimension 1): q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + O(q^6), 37.2.a.b (dimension 1): q + q^3 - 2*q^4 + O(q^6)]
         """
+        self._check_new()
         return newform_orbits(self._chi or self._N, self._k, prec)
 
     def base_ring(self):
@@ -2632,7 +2729,7 @@ class ModularForms(_QSpace):
         return _space_base_ring(_field_order(self._chi))
 
     def _key(self):
-        return (self._N, self._chi, self._k)
+        return (self._N, self._chi, self._k, self._gamma1)
 
     def __eq__(self, other):
         # (spaces made apart are equal when their level, character and weight are: Sage's)
@@ -2647,7 +2744,7 @@ class ModularForms(_QSpace):
     def _ambient_repr(self):
         if self._chi is None:
             return "Modular Forms space of dimension %d for %s of weight %d over Rational Field" % (
-                self.dimension(), _group_name(self._N), self._k)
+                self.dimension(), self.group(), self._k)
         vals, m = _char_part(self._chi)
         return "Modular Forms space of dimension %d, character [%s] and weight %d over %s" % (
             self.dimension(), ", ".join(vals), self._k, _ring_name(m))
@@ -2739,6 +2836,7 @@ class _Subspace(_QSpace):
             sage: ModularForms(37, 2).eisenstein_subspace().new_subspace().dimension()
             1
         """
+        self._A._check_new()
         # within this subspace: an Eisenstein subspace's new part is
         # Eisenstein (it had the cusp forms' dimension, larger than its own:
         # the second review's R2-MOD-F2)

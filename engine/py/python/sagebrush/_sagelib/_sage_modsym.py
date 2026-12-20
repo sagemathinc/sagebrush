@@ -1,5 +1,5 @@
-"""Exact modular symbols for Gamma0(N) over QQ (loaded on
-first use by lib/_sage_modular.py).
+"""Exact modular symbols for Gamma0(N) over QQ, with character
+decomposition for Gamma1(N) (loaded on first use by lib/_sage_modular.py).
 
 The space is the quotient of the Manin symbols [X^i Y^(k-2-i), (c, d)],
 (c : d) in P^1(Z/N), by the relations x + x S = 0, x + x T + x T^2 = 0 and,
@@ -1636,6 +1636,159 @@ class _ManinSymbol:
         return hash((self.i, self.u, self.v, self._k))
 
 
+def _gamma1_hecke(A, p):
+    """T_p on Gamma1 is the direct sum over characters of matching parity.
+    Take the norm of each orbit representative's polynomial down to QQ."""
+    from _sagebrush_lib import mf, poly
+    from _sage_modular import _Cyc
+    N, k = A.level(), A.weight()
+    ch = _Charge("The Gamma1 Hecke polynomial")
+    d, e = A._gamma1._dims(k)
+    D = 2 * d + e
+    # The degree bounds the total number of eigenvalues. Each contributes
+    # at most 1 + p^(k-1) to the absolute value bound.
+    bits = D * (2 + (k - 1) * p.bit_length())
+    _reserve(ch, 3 * (D + 1), bits, False)
+    _reserve(ch, N * (8 + N.bit_length()), N.bit_length(), False)
+    product = [1]
+    for rep in mf.characters(N):
+        if rep["even"] != (k % 2 == 0):
+            continue
+        r = mf.charpoly(N, k, p, rep["chi"], A.sign())
+        if r["status"] != "proven":
+            raise ArithmeticError("the engine could not prove the charpoly of T_%d: %s" % (p, r["checks"]))
+        m, f = rep["order"], r["coeffs"]
+        if len(f) == 1:
+            continue
+        if m <= 2:
+            norm = [a[0] for a in f]
+        else:
+            degree = _phi(m)
+            work = _reserve(ch, 4 * (1 + degree * (len(f) - 1)) * m, bits + m, False)
+            g = [_Cyc(m, [1])]
+            for u in range(1, m):
+                if _gcd(u, m) != 1:
+                    continue
+                conjugate = []
+                for a in f:
+                    c = [0] * m
+                    for j, x in enumerate(a):
+                        c[j * u % m] = x
+                    conjugate.append(_Cyc._reduce(m, c))
+                g = _poly_mul(g, conjugate)
+            if any(any(a.c[1:]) for a in g):
+                raise ArithmeticError("nonrational norm of a Hecke polynomial")
+            norm = [a.c[0] for a in g]
+            ch.give(work)
+        product = poly.mul(product, norm)
+    if not A.sign() and len(product) != D + 1:
+        raise ArithmeticError("incorrect degree of the Gamma1 Hecke polynomial")
+    return [[a] for a in product]
+
+
+class _SymbolBasis(list):
+    """Modular symbols print the basis vertically even in the interactive display."""
+
+    def __repr__(self):
+        return "[\n" + ",\n".join(repr(f) for f in self) + "\n]"
+
+
+def _character_eigenvalues(A, indices):
+    """Hecke eigenvalues on a one-dimensional cusp space over Q(chi)."""
+    from _sage_modular import _dims, _field_order, _Cyc
+    chi, k = A._chi, A.weight()
+    if _dims(A.level(), k, chi)["cusp"] != 1:
+        raise NotImplementedError("character Hecke matrices require a one-dimensional space of cusp forms")
+    # Each sign contains one copy of S_k. A degree-one polynomial on a
+    # sign therefore gives the cusp eigenvalue, with no Eisenstein terms.
+    m, h = chi.order(), _field_order(chi)
+    K = A.base_ring()
+    cache = {}
+
+    def coefficient(n):
+        a = K(1)
+        for p, e in _factor(n):
+            if p not in cache:
+                for sign in (-1, 1):
+                    f = ModularSymbols(chi, k, sign=sign)._hecke(p)
+                    if len(f) == 2:
+                        break
+                else:
+                    raise NotImplementedError("both signs contain Eisenstein symbols for this character")
+                ap = -K(f[0][0]) if h == 1 else -K(_Cyc(m, f[0]).to_field(h).c)
+                cache[p] = ap
+            ap = cache[p]
+            prev, cur = K(1), ap
+            if e > 1:
+                # chi(p) in the space's minimal field, including zero at bad primes.
+                logs = chi._log(p)
+                cp = K(0)
+                if logs is not None:
+                    j = sum(x * y for x, y in zip(logs, chi._e)) * (h if h > 1 else 2) // chi.parent()._lam
+                    cp = K((-1) ** (j % 2)) if h == 1 else K.gen() ** (j % h)
+                for _ in range(e - 1):
+                    prev, cur = cur, ap * cur - cp * p ** (k - 1) * prev
+            a *= cur
+        return a
+    return K, [coefficient(n) for n in indices]
+
+
+def _cusp_characters(A):
+    """Nonzero nontrivial character summands, one per Galois orbit."""
+    from _sage_modular import DirichletGroup, _dims
+    N = A.level()
+    _reserve(_charge(), N * (8 + N.bit_length()), N.bit_length(), False)
+    for chi in DirichletGroup(N).galois_orbits(reps_only=True):
+        if not chi.is_trivial() and _dims(A.level(), A.weight(), chi)["cusp"]:
+            yield ModularSymbols(chi, A.weight(), sign=A.sign())
+
+
+def _character_matrix(A, n):
+    from sage_all import matrix, QQ, block_diagonal_matrix
+    if A._gamma1:
+        # Restriction of scalars: multiplication on the power basis of Q(chi).
+        blocks = []
+        S = ModularSymbols(A.level(), A.weight(), A.sign()).cuspidal_submodule()
+        if S.dimension():
+            blocks.append(S.hecke_matrix(n))
+        for M in _cusp_characters(A):
+            K, (a,) = _character_eigenvalues(M, [n])
+            B = matrix(QQ, [[a]]) if K is QQ else a.matrix()
+            blocks.extend([B] * (1 if A.sign() else 2))
+        H = block_diagonal_matrix(blocks, subdivide=False) if blocks else matrix(QQ, 0, 0)
+    else:
+        K, (a,) = _character_eigenvalues(A, [n])
+        H = matrix(K, [[a]] if A.sign() else [[a, 0], [0, a]])
+    H.set_immutable()
+    return H
+
+
+def _symbol_expansions(A, prec):
+    from _sage_modular import _qbasis, _series, _cusp_echelon, _prec_arg, _qfrac
+    from sage_all import PowerSeriesRing, QQ
+    prec = 8 if prec is None else _prec_arg(prec)
+    if prec <= 1:
+        return _SymbolBasis()
+    with _Charging(_Charge("The cuspidal modular symbols q-expansions")) as ch:
+        if A._chi is not None:
+            _reserve(ch, 3 * prec * _phi(A._chi.order()), A.weight() * prec.bit_length())
+            K, coeffs = _character_eigenvalues(A, range(1, prec))
+            return _SymbolBasis([PowerSeriesRing(K, "q")([K(0)] + coeffs, prec)])
+        rows = _qbasis(A.level(), A.weight(), "cusp", prec)
+        if A._gamma1:
+            # Each power-basis coordinate is a rational linear combination
+            # of the conjugates. Row-reduce their span together over QQ.
+            for M in _cusp_characters(A):
+                d = _phi(M._chi.order())
+                _reserve(ch, 3 * prec * d, A.weight() * prec.bit_length())
+                K, coeffs = _character_eigenvalues(M, range(1, prec))
+                coords = [[x] if K is QQ else x.list() for x in coeffs]
+                for j in range(d):
+                    rows.append([_Fr(0)] + [_qfrac(c[j]) for c in coords])
+            rows = _cusp_echelon(rows)
+        return _SymbolBasis(_series(r, prec) for r in rows if any(r))
+
+
 class _ModularSymbolsSubspace:
     """A Hecke-stable subspace of a space of modular symbols (the cuspidal
     or Eisenstein one), with its echelon basis, as Sage's.
@@ -1670,7 +1823,11 @@ class _ModularSymbolsSubspace:
         """The dimension."""
         if self._basis is None:
             # Eichler-Shimura: each sign has one copy of the cusp forms.
-            d = (2 if self.sign() == 0 else 1) * Gamma0(self.level()).dimension_cusp_forms(2)
+            from _sage_modular import _dims
+            A = self._A
+            cusp = (A._gamma1.dimension_cusp_forms(A.weight()) if A._gamma1 else
+                    _dims(A.level(), A.weight(), A._chi)["cusp"])
+            d = (2 if self.sign() == 0 else 1) * cusp
             return d if self._kind == "cuspidal" else self._A.dimension() - d
         return len(self._B)
 
@@ -1701,6 +1858,16 @@ class _ModularSymbolsSubspace:
         if n <= 0:
             raise IndexError("n must be positive.")
         import _sage_modsym as ms
+        if self._A._gamma1 or self._A._chi is not None:
+            with _Charging(_Charge("A cuspidal Hecke matrix")) as ch:
+                d = self.dimension()
+                _reserve(ch, d * d, self.weight() * n.bit_length())
+                if d == 0:
+                    from sage_all import matrix
+                    H = matrix(self._A.base_ring(), 0, 0)
+                    H.set_immutable()
+                    return H
+                return _character_matrix(self._A, n)
         sp = self._A._exact()
         # (a deferred basis is made first: making it may trim the cache,
         # which must not drop T while T is in use)
@@ -1716,6 +1883,22 @@ class _ModularSymbolsSubspace:
     def hecke_polynomial(self, n, var="x"):
         """The characteristic polynomial of T_n on the subspace."""
         return self.hecke_matrix(n).charpoly(var)
+
+    hecke_operator = T = ModularSymbols.hecke_operator
+
+    def base_ring(self):
+        """The coefficient field of the ambient space."""
+        return self._A.base_ring()
+
+    def q_expansion_basis(self, prec=None):
+        """The echelon q-expansions of cusp forms, one copy for sign zero."""
+        if self._kind != "cuspidal" or self.dimension() != self._A.cuspidal_submodule().dimension():
+            raise NotImplementedError("q-expansions require the full cuspidal submodule")
+        if not self.dimension():
+            if not self.sign():
+                raise TypeError("other must be a free module")
+            return []
+        return _symbol_expansions(self._A, prec)
 
     def _meet(self, other, kind):
         import _sage_modsym as ms
@@ -1771,6 +1954,10 @@ class _ModularSymbolsSubspace:
     eisenstein_subspace = eisenstein_submodule
 
     def __eq__(self, o):
+        if self._A._gamma1 or self._A._chi is not None:
+            if isinstance(o, ModularSymbols):
+                return o == self._A and self.dimension() == o.dimension()
+            return isinstance(o, _ModularSymbolsSubspace) and o._A == self._A and o._kind == self._kind
         if isinstance(o, ModularSymbols):
             return o is self._A and len(self._B) == o.dimension()
         return isinstance(o, _ModularSymbolsSubspace) and o._A is self._A and o._B == self._B
@@ -1801,7 +1988,7 @@ def _qq_matrix(rows):
 
 
 def _poly_mul(a, b):
-    out = [_Fr(0)] * (len(a) + len(b) - 1)
+    out = [0] * (len(a) + len(b) - 1)
     for i, x in enumerate(a):
         if x:
             for j, y in enumerate(b):
@@ -1975,8 +2162,8 @@ class ModularSymbolsMethods:
     ModularSymbols by _sage_modular._load_modsym; not instantiated)."""
 
     def _exact(self):
-        if self._chi is not None:
-            raise NotImplementedError("Hecke matrices and subspaces of modular symbols with a nontrivial character are not supported yet")
+        if self._gamma1 or self._chi is not None:
+            raise NotImplementedError("ambient Manin coordinates require Gamma0 with trivial character")
         if getattr(self, "_space", None) is None:
             import _sage_modsym
             self._space = _sage_modsym.Space(self._N, self._k, self._sign, sagemath_basis=self._sagemath_basis)
@@ -2057,6 +2244,8 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11).sturm_bound(), ModularSymbols(37, sign=1).sturm_bound()
             (2, 7)
         """
+        if self._gamma1:
+            return -(-self._k * _gamma0_index(self._N) * _phi(self._N) // 12)
         return Gamma0(self._N).sturm_bound(self._k)
 
     def _split(self):
@@ -2115,7 +2304,7 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11, 2).cuspidal_submodule()
             Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
         """
-        if self._chi is None and self._k == 2:
+        if self._gamma1 or self._chi is not None or self._k == 2:
             return _ModularSymbolsSubspace(self, None, "cuspidal")
         return _ModularSymbolsSubspace(self, self._cuspidal_basis(), "cuspidal")
 
@@ -2140,7 +2329,7 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(33, 2).eisenstein_submodule().dimension()
             3
         """
-        if self._chi is None and self._k == 2:
+        if not self._gamma1 and self._chi is None and self._k == 2:
             return _ModularSymbolsSubspace(self, None, "eisenstein")
         return _ModularSymbolsSubspace(self, self._split()[1], "eisenstein")
 

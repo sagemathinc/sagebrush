@@ -169,10 +169,25 @@
   "owner": "Sage-mode modular forms",
   "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
  },
+ "lib/_sage_modular.py :: ModularForms._check_new :: raise NotImplementedError(\"newforms and new subspaces for Gamma1 are not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "modular symbols",
+  "reason": "Domains of the Gamma1 and character space algorithms."
+ },
  "lib/_sage_modular.py :: ModularSymbols.dimension :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
+ },
+ "lib/_sage_modular.py :: _Gamma1._dims :: raise NotImplementedError(\"Gamma1 dimensions require weight at least two\") #0": {
+  "class": "coverage",
+  "owner": "modular symbols",
+  "reason": "Domains of the Gamma1 and character space algorithms."
+ },
+ "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(\"bases of modular forms for Gamma1 are not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "modular symbols",
+  "reason": "Domains of the Gamma1 and character space algorithms."
  },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",

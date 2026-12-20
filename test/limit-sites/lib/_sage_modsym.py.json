@@ -1,8 +1,8 @@
 {
- "lib/_sage_modsym.py :: ModularSymbolsMethods._exact :: raise NotImplementedError(\"Hecke matrices and subspaces of modular symbols with a nontrivial character are not supported yet\") #0": {
-  "class": "none",
+ "lib/_sage_modsym.py :: ModularSymbolsMethods._exact :: raise NotImplementedError(\"ambient Manin coordinates require Gamma0 with trivial character\") #0": {
+  "class": "coverage",
   "owner": "modular symbols",
-  "reason": "domain refusals: exact modular symbols with a nontrivial character, and the old subspace (raising degeneracy maps), are not supported yet; not a size or work limit"
+  "reason": "Domains of the Gamma1 and character space algorithms."
  },
  "lib/_sage_modsym.py :: ModularSymbolsMethods.old_submodule :: NotImplementedError: the old subspace of modular symbols is not supported yet #0": {
   "class": "none",
@@ -188,6 +188,21 @@
   },
   "owner": "modular symbols/runtime memory",
   "reason": "the modular symbols' working-storage admission: each computation's containers charged against a quarter of the heap figure, refused through the memory guard (LIMITS L1)"
+ },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace.q_expansion_basis :: raise NotImplementedError(\"q-expansions require the full cuspidal submodule\") #0": {
+  "class": "coverage",
+  "owner": "modular symbols",
+  "reason": "Domains of the Gamma1 and character space algorithms."
+ },
+ "lib/_sage_modsym.py :: _character_eigenvalues :: raise NotImplementedError(\"character Hecke matrices require a one-dimensional space of cusp forms\") #0": {
+  "class": "coverage",
+  "owner": "modular symbols",
+  "reason": "Domains of the Gamma1 and character space algorithms."
+ },
+ "lib/_sage_modsym.py :: _character_eigenvalues.coefficient :: raise NotImplementedError(\"both signs contain Eisenstein symbols for this character\") #0": {
+  "class": "coverage",
+  "owner": "modular symbols",
+  "reason": "Domains of the Gamma1 and character space algorithms."
  },
  "lib/_sage_modsym.py :: _intersect :: b1max = [_maxbits(r) for r in B1] #0": {
   "class": "none",
