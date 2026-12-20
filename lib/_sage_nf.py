@@ -2059,8 +2059,6 @@ class _AbelianElement:
     def __eq__(self, other):
         if isinstance(other, _AbelianElement):
             return self._group == other._group and self._e == other._e
-        if isinstance(other, int):
-            return other == 1 and self.is_one()
         return NotImplemented
 
     def __mul__(self, other):
@@ -2145,16 +2143,22 @@ class _AbelianGroup:
         return tuple(self.gen(i) for i in range(self.ngens()))
 
 
-def _imaginary_key(P):
-    """Reduced positive form of a degree-one prime in an imaginary quadratic field."""
+def _prime_form_middle(P):
+    """Middle coefficient of the norm form for a quadratic degree-one prime."""
     K, a = P._K, P._p
     D = K.discriminant()
     # Write pi = c + r omega, omega = (D mod 2 + sqrt(D))/2.
     # Since (p, pi) has norm p, r is invertible modulo p. Replace
     # pi modulo p by omega + c/r to get the primitive norm form.
-    r = int(P._pi._c[1] * K._nfdata()["index"])
-    c = (int(P._pi.trace()) - r * (D % 2)) // 2
-    b = (D % 2) + 2 * (c * pow(r, -1, a) % a)
+    r = _exact_int(P._pi._c[1] * K._nfdata()["index"], "integral coordinate")
+    c = _exact_int(_F(P._pi.trace() - r * (D % 2), 2), "integral coordinate")
+    return (D % 2) + 2 * (c * pow(r, -1, a) % a)
+
+
+def _imaginary_key(P):
+    """Reduced positive form of a degree-one prime in an imaginary quadratic field."""
+    D, a = P._K.discriminant(), P._p
+    b = _prime_form_middle(P)
     while True:
         b = a - (a - b) % (2 * a)
         c = (b*b - D) // (4*a)
@@ -2557,6 +2561,8 @@ class UnitGroup(_AbelianGroup):
 
     def log(self, u):
         """Coordinates of a unit, with torsion exponent reduced modulo w."""
+        if isinstance(u, _UnitElement) and u.parent() == self:
+            return u.exponents()
         u = self._K(u)
         w = self.torsion_generator_order()
         if u == 1 or u == -1:
@@ -2635,10 +2641,45 @@ class UnitGroup(_AbelianGroup):
         return self._K
 
 
-def _s_generator(P, single):
+def _split_s_generator(P, single, proof):
+    """Generate the first principal power of a split imaginary quadratic prime."""
+    K, p = P._K, P._p
+    e = K.class_group(proof=proof)(P).order()
+    if e != 1 and not single:
+        raise NotImplementedError("mixed S-prime relations are unavailable")
+    # Lift the residue of omega to Z/p^e. Its polynomial has simple
+    # roots because p splits. The kernel of evaluation is P^e.
+    D = K.discriminant()
+    t = D % 2
+    b = _prime_form_middle(P)
+    r = ((t-b)//2) % p
+    m = p
+    for _ in range(1, e):
+        m *= p
+        r = (r - (r*r - t*r + (t-D)//4) * pow(2*r-t, -1, m)) % m
+    root = (2*K._d*K.gen() + K._f[1]) / K._nfdata()["index"]
+    v, w = K(m), (t+root)/2 - r
+    # Gauss reduction for the positive norm form. Since the lattice
+    # is principal, a shortest vector has norm exactly its index.
+    while True:
+        if v.norm() > w.norm():
+            v, w = w, v
+        n = int(v.norm())
+        dot2 = int((v+w).norm()) - n - int(w.norm())
+        if abs(dot2) <= n:
+            break
+        w -= ((dot2+n)//(2*n))*v
+    if n != m:
+        raise ArithmeticError("incorrect norm for a principal prime power")
+    return -v if v._c[1] > 0 else v
+
+
+def _s_generator(P, single, proof):
     """An element of minimal positive valuation supported on P."""
     K, p = P._K, P._p
     if P._e * P._f != K.degree():
+        if K.degree() == 2 and K.discriminant() < 0:
+            return _split_s_generator(P, single, proof)
         raise NotImplementedError("S-units at split primes need ideal relations")
     if P._e == 1:
         return K(p)
@@ -2670,7 +2711,9 @@ class _SUnitGroup(UnitGroup):
         super().__init__(units._K, units._proof, units._unconditional)
         self._units = units
         self._primes = primes
-        self._extra = tuple(_s_generator(P, len(primes) == 1) for P in primes)
+        if len({P._p for P in primes}) != len(primes):
+            raise NotImplementedError("separate valuations over a common prime are unavailable")
+        self._extra = tuple(_s_generator(P, len(primes) == 1, self._proof) for P in primes)
 
     def __eq__(self, other):
         return isinstance(other, _SUnitGroup) and self._units == other._units and self._primes == other._primes
@@ -2700,6 +2743,8 @@ class _SUnitGroup(UnitGroup):
         # Each prime lies over a different rational prime. The norm
         # recovers the extra coordinates, then test actual membership
         # (including integrality) in the ordinary unit group.
+        if isinstance(u, _UnitElement) and u.parent() == self:
+            return u.exponents()
         u = self._K(u)
         if not u:
             raise ValueError("zero is not an S-unit")
