@@ -52,6 +52,7 @@ NAMES = {
     'IntegerModRing': '_sage_ff',
     'Integers': '_sage_ff',
     'KleinFourGroup': 'sage_permgroup',
+    'LatexExpr': '_sage_expr',
     'LaurentSeriesRing': '_sage_series',
     'LinearCode': '_sage_coding',
     'MathieuGroup': 'sage_permgroup',
@@ -319,6 +320,7 @@ OVERRIDES = {
 # public name -> the NAMES name sage_all binds it to (the same object)
 ALIASES = {
     'Matrix': 'matrix',
+    'i': 'I',
 }
 
 # the names `from sage_all import *` gives (sage_all.__all__)
@@ -370,6 +372,7 @@ ALL = (
     'IntegerRing',
     'Integers',
     'KleinFourGroup',
+    'LatexExpr',
     'LaurentSeriesRing',
     'LinearCode',
     'MathieuGroup',
@@ -562,6 +565,7 @@ ALL = (
     'hilbert_symbol',
     'hue',
     'hurwitz_zeta',
+    'i',
     'icosahedron',
     'ideal',
     'identity_matrix',
@@ -693,6 +697,8 @@ ALL = (
     'real',
     'real_part',
     'region_plot',
+    'reset',
+    'restore',
     'revolution_plot3d',
     'rising_factorial',
     'sage_eval',
@@ -852,6 +858,7 @@ SHIM_NAMES = {
     'KirillovReshetikhinGeneric': '_sage_crystals',
     'KirillovReshetikhinTypeA': '_sage_crystals',
     'LSPaths': '_sage_crystals',
+    'LatexExamples': '_sage_expr',
     'Letters': '_sage_crystals',
     'LeviCivitaConnection': '_sage_manifolds',
     'Line': 'sage_plot',
@@ -872,6 +879,8 @@ SHIM_NAMES = {
     'MPolynomialIdeal': '_sage_mpoly',
     'MPolynomialRing': '_sage_mpoly',
     'MPolynomialRing_': '_sage_mpoly',
+    'MathJax': '_sage_expr',
+    'MathJaxExpr': '_sage_expr',
     'MatrixSpace_': '_sage_matrix',
     'Matrix_': '_sage_matrix',
     'Mesh': 'sage_plot3d',
@@ -976,6 +985,8 @@ SHIM_NAMES = {
     'is_exact_algebraic': '_sage_ff',
     'jupyter_bundle': 'sage_plot3d',
     'laplacian': '_sage_manifolds',
+    'latex_examples': '_sage_expr',
+    'latex_extra_preamble': '_sage_expr',
     'nice_ticks': 'sage_plot3d',
     'numeric_roots': '_sage_matrix',
     'poly_hash': '_sage_poly',

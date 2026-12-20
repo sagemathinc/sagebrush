@@ -8,7 +8,7 @@
 // of P in ClassGroup and o+ that in NarrowClassGroup (orders do not depend
 // on the identification of the groups), after a line
 //     d | [invariant factors of Cl] | [invariant factors of Cl+]
-// The fields from 1259 on are those of @sagebrush-astra's review of hmf-qf
+// The fields from 1259 on are those of the correctness review of hmf-qf
 // 73a3eaa (CORR-73A-2), beyond the LMFDB fixture's D <= 5000.
 SetColumns(0);
 R<x> := PolynomialRing(Rationals());
