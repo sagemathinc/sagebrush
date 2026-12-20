@@ -433,6 +433,9 @@ class DataFrame(object):
 
     def _pd_unicode_one_block(self):
         """True/False only for a proved layout, None for an unknown derived frame."""
+        if self._pd_split:
+            # (held in more than one block, as recorded (read_csv's frame, a concat): proved not one block)
+            return False
         b = self._pd_block
         if b is None:
             return None
@@ -1035,6 +1038,9 @@ class DataFrame(object):
         elif vals and all(isinstance(v, np.float32) for v in vals):
             # (float32 results alone stay float32, as pandas' frame of float32 sums)
             col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
+        elif R.numeric_scalars_column(vals) is not None:
+            # (numbers of different dtypes, uint64 sums with int64 ones say: NumPy's promotion of them, as pandas')
+            col = R.numeric_scalars_column(vals)
         else:
             col = column_from(vals) if vals else Column("float64" if op != "count" else "int64", np.array([], dtype=np.float64))
         return Series._pd_new(col, labels)
@@ -1265,10 +1271,15 @@ class DataFrame(object):
         return self._pd_reduce("count", axis, True, numeric_only, {})
 
     def _pd_truth(self, op, axis, bool_only, skipna, kwargs):
-        if kwargs or axis not in (0, "index"):
-            raise _unsupported("DataFrame.%s(axis=, **kwargs)" % op)
+        if kwargs:
+            R.numpy_keywords(op, kwargs)
+        if axis not in (0, "index", None):
+            raise _unsupported("DataFrame.%s(axis=%r)" % (op, axis))
         js = [j for j, c in enumerate(self._pd_cols) if not bool_only or c.dtype == "bool"]
         vals = [bool(R.truth_column(self._pd_cols[j], op, skipna)) for j in js]
+        if axis is None:
+            # (over both axes, as pandas 3.1: one np.bool_, False for any and True for all of no values)
+            return np.bool_(any(vals) if op == "any" else all(vals))
         return Series._pd_new(Column("bool", np.array(vals, dtype=bool)), self._pd_columns._pd_take(js))
 
     def any(self, *, axis=0, bool_only=False, skipna=True, **kwargs):
@@ -1278,6 +1289,81 @@ class DataFrame(object):
     def all(self, *, axis=0, bool_only=False, skipna=True, **kwargs):
         """Whether every value of each column is true: a bool Series."""
         return self._pd_truth("all", axis, bool_only, skipna, kwargs)
+
+    def prod(self, axis=0, skipna=True, numeric_only=False, min_count=0, **kwargs):
+        """Each column's product (axis=0), or all the values' (axis=None) (see _pd_reduce.moment_column)."""
+        return self._pd_moment("prod", axis, skipna, numeric_only, kwargs, min_count=min_count)
+
+    product = prod
+
+    def std(self, axis=0, skipna=True, ddof=1, numeric_only=False, **kwargs):
+        """Each column's standard deviation (axis=0), or all the values' (axis=None)."""
+        return self._pd_moment("std", axis, skipna, numeric_only, kwargs, ddof=ddof)
+
+    def var(self, axis=0, skipna=True, ddof=1, numeric_only=False, **kwargs):
+        """Each column's variance (axis=0), or all the values' (axis=None)."""
+        return self._pd_moment("var", axis, skipna, numeric_only, kwargs, ddof=ddof)
+
+    def _pd_moment(self, op, axis, skipna, numeric_only, kwargs, ddof=1, min_count=0):
+        # (prod, std and var as pandas 3.1's: each column's as a Series of it, in a Series of the column labels typed
+        # as the frame's sums are; over both axes the values in their common dtype, in the order pandas' frame values
+        # hold them (as the sum's); along the rows refused)
+        R.check_args("DataFrame.%s" % op, axis, kwargs, 0, (None, 0, "index"))
+        skipna = R.bool_skipna(skipna)
+        keep = [j for j, c in enumerate(self._pd_cols)
+                if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
+        sel = [self._pd_cols[j] for j in keep]
+        if axis is None:
+            ds = [c.dtype for c in sel]
+            if not ds or not (all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds)):
+                raise _unsupported("DataFrame.%s(axis=None) of a frame without columns or with non-numeric ones" % op)
+            d = "bool" if ds[0] == "bool" else str(np.result_type(*ds))
+            # (pandas' nanprod and nanvar copy a float frame's values to mask them whenever skipna, missing values or
+            # not: a C-ordered copy, so they multiply and sum row by row)
+            flat = self._pd_values_in_block_order(sel, d, True if d in FLOATS and skipna else None)
+            return R.moment_column(Column(d, flat), op, skipna, ddof, min_count)
+        vals = [R.moment_column(c, op, skipna, ddof, min_count) for c in sel]
+        col = R.numeric_scalars_column(vals)
+        if col is not None:
+            pass
+        elif vals and all(isinstance(v, np.float32) for v in vals):
+            col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
+        else:
+            col = column_from(vals) if vals else Column("float64", np.array([], dtype=np.float64))
+        return Series._pd_new(col, self._pd_columns._pd_take(keep))
+
+    def cumsum(self, axis=None, skipna=True, *args, **kwargs):
+        """Each column's running sum (see _pd_reduce.cumulative_column)."""
+        return self._pd_cumulative("sum", axis, skipna, args, kwargs)
+
+    def cumprod(self, axis=None, skipna=True, *args, **kwargs):
+        """Each column's running product (see _pd_reduce.cumulative_column)."""
+        return self._pd_cumulative("prod", axis, skipna, args, kwargs)
+
+    def _pd_cumulative(self, op, axis, skipna, args, kwargs):
+        # (axis None is the rows', as pandas'; along each row refused)
+        name = "DataFrame.cum" + op
+        if args:
+            raise _unsupported("%s(*args)" % name)
+        skipna = R.cumulative_skipna(skipna, "cum" + op)
+        R.check_args(name, axis, kwargs)
+        cols = [R.cumulative_column(c, op, skipna, name) for c in self._pd_cols]
+        return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+
+    def round(self, decimals=0, *args, **kwargs):
+        """Each numeric column rounded to decimals places (an int), the others
+        as they are (see _pd_reduce.round_column)."""
+        if args:
+            raise _unsupported("DataFrame.round(*args)")
+        if kwargs:
+            R.numpy_keywords("round", kwargs)
+        if isinstance(decimals, dict) or isinstance(decimals, Series):
+            raise _unsupported("DataFrame.round(decimals=) of a dict or Series")
+        if not isinstance(decimals, (int, np.integer)) or isinstance(decimals, (bool, np.bool_)):
+            # (pandas' TypeError: NumPy's np.round then falls back to the frame's values)
+            raise TypeError("decimals must be an integer, a dict-like or a Series")
+        cols = [R.round_column(c, int(decimals), True) for c in self._pd_cols]
+        return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
 
     def take(self, indices, axis=0, **kwargs):
         """The rows (axis=0) or columns (axis=1) at positions indices
