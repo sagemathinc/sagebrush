@@ -1,7 +1,7 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale } from "./render.mjs";
+import { render, installStale, algorithms } from "./render.mjs";
 import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
@@ -91,11 +91,12 @@ async function withChunk(r, what, kind, load, again) {
   if (r2 && typeof r2 === "object" && failed.length) { r2.failed = failed; for (const f of failed) noteFailed(r2, f); }
   return r2;
 }
-/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
- *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
- *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, pythontex, figures }, again) {
+/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest),
+ *  algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture),
+ *  then figures. Each loads once and renders the same text again. A failed one's notice stays on what follows. */
+export async function withChunks(r, { beamer, pythontex, algorithms: loadAlgorithms, figures }, again) {
   r = await withBeamer(r, beamer, again);
+  if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   return r && r.needFigures ? withFigures(r, figures, again) : r;
 }
@@ -115,6 +116,9 @@ export class Engine {
   // the page's from the workspace, the CLI's from its folder); kept until the next is given; when they change, the
   // document is expanded again from the start (an included file's macros apply everywhere after it)
   update(text, { cold = false, sage, inputs } = {}) {
+    // A newly installed package command can change expansion from the preamble
+    // onwards. Invalidate this engine's checkpoints and results pass together.
+    if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });
     if (inputs !== undefined) {
       // (the host's version of what it read changes whenever any of it does; without one, the files' fingerprints)
@@ -147,7 +151,7 @@ export class Engine {
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }
-    let out = render(events, res.intern, this.opts), outcome = res.outcome;
+    let out = render(events, res.intern, { ...this.opts, source: text }), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
@@ -157,7 +161,7 @@ export class Engine {
     this.rp = rp && Object.assign(rp, { tk });
     if (rp) {
       const S = out;
-      out = render(rp.ev, rp.res.intern, Object.assign({}, this.opts, { sage: { states: rp.states } }));
+      out = render(rp.ev, rp.res.intern, Object.assign({}, this.opts, { source: text, sage: { states: rp.states } }));
       out.sageItems = S.sageItems; out.sageStates = S.sageStates;
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
@@ -177,7 +181,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needAlgorithms: !!out.needAlgorithms, needFigures: !!out.needFigures, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

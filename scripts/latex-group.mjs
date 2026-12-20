@@ -15,6 +15,7 @@ export const LATEX_LAZY = {
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
+  ALGORITHMS: "dist/sagebrush-latex-algorithms.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
@@ -282,6 +283,8 @@ export const LATEX_LAZY_CAPS = {
   //  chunk, Nov 10: 4,410 / 2,355 measured on master e0b7306c,
   //  + 64 B each)
   HL: { label: "the LaTeX highlighting chunk", raw: 4474, gzip: 2419 },
+  // Pending shipped CI measurement + 64 bytes each. Fail closed until both pins are set.
+  ALGORITHMS: { label: "the LaTeX algorithms chunk", raw: null, gzip: null },
 };
 
 /** Each lazy chunk of `files`, measured against its own cap; one not in this tree: present false (and not ok). */
