@@ -19,7 +19,7 @@
 //   - controls are recognized only by the exact prefix {"relay":" and strict-parsed (<= 256 bytes, the one
 //     serialization, fixed keys in order); each op from one side only (peer: close; both: ping, answered by
 //     here, its pong charged like any control (r1.10: no platform auto-response, which would answer outside the
-//     relay's accounting: astra's #109 r2 note)); an application message is never parsed;
+//     relay's accounting: the correctness review's #109 r2 note)); an application message is never parsed;
 //   - text only (binary: 1003); each message's UTF-8 bytes are counted whole against its channel's caps (1009);
 //   - every buffer here is bounded: the relay forwards at once or closes, except that a leg's frames may wait for a
 //     byte lease in its queue, bounded by its allowance (b5: queues, charged); what a receiver hasn't
@@ -42,7 +42,7 @@
 // disconnect (/disconnect: the workspace switched away from this remote, 4410).  Engine messages may be binary; the
 // generation prefix is then the same ASCII bytes.
 //
-// Account accounting (the day budget and its leases, connected slots, rate buckets, the deadline alarm) is step b2b.  Not bound in any deployment until step b4 (@sagebrush): until then this class is exported and unused.
+// Account accounting (the day budget and its leases, connected slots, rate buckets, the deadline alarm) is step b2b.  Not bound in any deployment until step b4 (the coordinator): until then this class is exported and unused.
 import { DurableObject } from "cloudflare:workers";
 
 import { RELAY_CAPS, PEER_WINDOW, ENGINE_CAP, ENGINE_ENTRIES, engineBudget, capsFor, peerWindow, type Kind, type Chan } from "./relay-caps.ts";
@@ -197,7 +197,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   private fetchWaiters = new Set<(v: boolean | typeof CANCELLED) => void>();
   private revoking = false; // (a revoke has begun here: set before its durable write, which a later instance reads)
   // (every read-modify-write of the stored leases runs alone, in order: legs resuming together from one lease request
-  // would otherwise each spend their own copy of the same credit, and one write would lose the other's (astra's LEASE-1))
+  // would otherwise each spend their own copy of the same credit, and one write would lose the other's (the correctness review's LEASE-1))
   private leaseJobs: LeaseJob[] = [];
   private leaseBusy = false;
   private settling = new Set<Promise<void>>(); // (settlements under way: a lease request waits for them)
@@ -205,7 +205,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   constructor(ctx: DurableObjectState, env: RelayEnv) {
     super(ctx, env);
     // (no auto-response for heartbeats (r1.10): a pong the runtime sent by itself would escape the relay's accounting,
-    // so a leg pinging without reading could grow its own send queue without bound (astra's #109 r2 note).  Pings
+    // so a leg pinging without reading could grow its own send queue without bound (the correctness review's #109 r2 note).  Pings
     // are answered here, each pong charged to that leg's window like any control; the cost (a wake per heartbeat) is
     // measured at b4.)
   }
@@ -234,7 +234,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   }
   /** Run f alone among the stored leases' read-modify-writes, in order (LEASE-1); its failure doesn't stop the ones
    * after it.  A payment's turn (q given) waits as a removable job: a drop of q takes it out unrun and resolves it
-   * CANCELLED, so a dead leg leaves nothing queued behind a held turn (daybreak3's B5-CANCEL-LEASED-1). */
+   * CANCELLED, so a dead leg leaves nothing queued behind a held turn (the hardening review's B5-CANCEL-LEASED-1). */
   private leased<T>(f: () => Promise<T>, q: Queue | null = null): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const job: LeaseJob = { f, q, pending: true, done: (ok, v) => (ok ? resolve(v as T) : reject(v)) };
@@ -273,7 +273,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
     return { day, leases, credit: leases.reduce((n, l) => n + l.granted - l.consumed, 0) };
   }
   /** Settle a lease the relay is done with, tracked: a lease request waits for every settlement already under way, so
-   * the account never counts a spent lease as outstanding against a refill (daybreak3's B5-SETTLE-REFILL-1). */
+   * the account never counts a spent lease as outstanding against a refill (the hardening review's B5-SETTLE-REFILL-1). */
   private settleSoon(l: Lease): void {
     const p: Promise<void> = this.settle(l).finally(() => this.settling.delete(p));
     this.settling.add(p);
@@ -284,7 +284,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   }
   /** A new lease from the account (one request at a time, shared): true if one was granted.  One granted after a
    * revoke (its request was out when the revoke settled the leases) is never installed: settled at once, unspent
-   * (daybreak3's ENGINE-2). */
+   * (the hardening review's ENGINE-2). */
   private reserve(account: string, kind: Kind): Promise<boolean> {
     if (this.fetching) return this.fetching;
     const waiters = (this.fetchWaiters = new Set());
@@ -337,7 +337,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   }
   /** Drop a leg's queue, once: the entry deleted (its allowance refunded), its frames released (payloads and sends, the
    * head's too: the drain holds none across its awaits), and its drain cancelled, so nothing of it waits on the account's
-   * answer (astra's B5-RETAIN-1). */
+   * answer (the correctness review's B5-RETAIN-1). */
   private drop(ws: WebSocket): void {
     const q = this.queues.get(ws);
     if (!q) return;
@@ -397,7 +397,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
         // (only the head's size across the awaits, never the frame itself: a drop meanwhile releases it at once)
         const { n, target } = q.frames[0];
         const c = await this.payFor(a, n, q, target);
-        // (the payment's linearization point is its debit write (@sagebrush, Nov 7): an end of the leg, or a revoke, seen
+        // (the payment's linearization point is its debit write (the coordinator, Nov 7): an end of the leg, or a revoke, seen
         // before the write begins charges nothing (payFor's checks); one during or after it may leave this one frame paid
         // and unsent, at most its bytes, recorded as paidUnsent.  From here to the send nothing awaits.  The queue still
         // this leg's: every end of the leg (its close, a replacement, a revoke) drops it first, so this is the sender's
@@ -429,7 +429,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
         // send failing) is recorded once, as paid and unsent (B5-PAID-UNSENT-2))
         if (!f.send()) this.paidUnsent(n);
         // (kept ahead (b5): while traffic flows, two leases open (the most a remote may hold), so the next burst finds
-        // credit; the second is never asked for at accept: an idle connection holds one (@sagebrush's policy, Nov 7))
+        // credit; the second is never asked for at accept: an idle connection holds one (the coordinator's policy, Nov 7))
         if (c.leases.filter((l) => l.consumed < l.granted).length < 2) void this.reserve(a.account, a.kind);
       }
     } catch (e) {
@@ -451,7 +451,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
    * reserved (outside leased(): the reserve enters it itself) and the credit read again.  Revoked: nothing spent.  null:
    * refused.  q dropped meanwhile: CANCELLED, at its next step: its leased() turn removed unrun, or inside the turn
    * right before the debit write begins, so a frame cancelled before its debit is never charged and never asks for a
-   * lease (@sagebrush, Nov 7: B5-CANCEL-PAY-1). */
+   * lease (the coordinator, Nov 7: B5-CANCEL-PAY-1). */
   private async payFor(a: Att, n: number, q: Queue, target: () => boolean): Promise<{ day: string; leases: Lease[]; credit: number } | "revoked" | null | typeof CANCELLED | typeof SKIPPED> {
     const pay = () => this.leased(async () => {
       if (q.dead) return CANCELLED;
@@ -506,7 +506,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   }
   /** The alarm: every leg rereads its own last ping now; one RELAY_ACCOUNTING.deadMs stale is closed (a peer 4001, a page
    * 1001), whatever the alarm was set for; then the next deadline, or none without a page.  An alarm that fires with
-   * no page left (set before the last one went) closes nothing: it is only cancelled (astra's ALARM-1). */
+   * no page left (set before the last one went) closes nothing: it is only cancelled (the correctness review's ALARM-1). */
   async alarm(): Promise<void> {
     if (!this.pages().length) return this.ctx.storage.deleteAlarm();
     // (any engine page of a generation below the stored one, left by a stop after an advance's write, ends here too)
@@ -658,7 +658,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
     if (slot.status === 429) return no(429, "connected");
     if (slot.status !== 200) return no(409, "superseded");
     // (refused after the slot was granted: it goes back, this generation's only, so a newer holder keeps its own;
-    // no leg was accepted whose end would give it back (daybreak3's ENGINE-1, astra's SLOT-1))
+    // no leg was accepted whose end would give it back (the hardening review's ENGINE-1, the correctness review's SLOT-1))
     const refuse = async (status: number, error: string) => {
       await this.acct(account, "release", { remote_id: remote, gen: pg }).catch(() => {});
       return no(status, error);
@@ -967,7 +967,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
    */
   private forward(from: WebSocket, to: WebSocket, ta: Att, text: string | ArrayBuffer, n: number, window: number): boolean {
     const rx = ta.rx;
-    // (every message is charged its bytes and a fixed overhead, so empty and small ones are bounded too (astra))
+    // (every message is charged its bytes and a fixed overhead, so empty and small ones are bounded too (the correctness review))
     const w = n + RELAY_LIMITS.overhead;
     if (rx.sent - rx.acked + w > window || rx.tokens.length >= RELAY_LIMITS.tokens) {
       this.close(from, 1013, "the receiver isn't reading");
@@ -979,7 +979,7 @@ export class RemoteRelay extends DurableObject<RelayEnv> {
   /** Send, charge, and once receiptEvery (or a quarter of the window) has gone since the last, a receipt behind it. */
   private push(to: WebSocket, ta: Att, text: string | ArrayBuffer, w: number, window: number): boolean {
     const rx = ta.rx;
-    // (not sent: nothing of it is the receiver's, no bytes outstanding, no receipt (daybreak3's B5-SEND-ACCOUNT-1))
+    // (not sent: nothing of it is the receiver's, no bytes outstanding, no receipt (the hardening review's B5-SEND-ACCOUNT-1))
     if (!this.send(to, text)) return false;
     rx.sent += w;
     rx.since += w;

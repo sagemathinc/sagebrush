@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeLimitsOption, utf8Bytes } from "../src/limits";
@@ -151,10 +151,70 @@ test("every census-vocabulary refusal site is registered with a class and owner;
   assert.ok(Number.isInteger(got.active_baseline) && got.active_baseline >= 0, String(got.active_baseline));
 });
 
+// (a big-integer test's registered reason names u128::MAX or NTT-threshold sizes only when its file uses them:
+// the reason copied onto the rational and exact-division fixtures named neither's inputs, #6251)
+test("the engine/bigint tests' limit-site reasons name only inputs their files use (#6251)", () => {
+  const shards = TEST + "limit-sites/engine/bigint/tests/";
+  for (const name of readdirSync(shards).filter((n) => n.endsWith(".rs.json"))) {
+    const source = readFileSync(TEST + "../engine/bigint/tests/" + name.slice(0, -".json".length), "utf8");
+    for (const [key, entry] of Object.entries(JSON.parse(readFileSync(shards + name, "utf8")) as Record<string, { reason?: string }>)) {
+      const reason = entry.reason ?? "";
+      if (reason.includes("u128::MAX")) assert.ok(source.includes("u128::MAX"), `${key}: ${reason}`);
+      if (reason.includes("NTT-threshold")) assert.ok(/\bNTT\b/i.test(source), `${key}: ${reason}`);
+    }
+  }
+});
+
+// (an entry's owner names the lane or area, "python", "Sage kernel": never an agent's handle, with its @ or without,
+// since the train builder refuses public lines that name agents; the census counts one invalid, and --register refuses
+// it before writing anything)
+test("the limit-sites registry's owners name a lane, never an agent's handle; --register refuses a handle", () => {
+  const r = spawnSync("python3", ["-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import limit_sites; print(json.dumps(sorted({v['owner'] for v in limit_sites.load().values()})))", TEST], { encoding: "utf8", maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  const owners: string[] = JSON.parse(r.stdout);
+  assert.ok(owners.length > 10, String(owners.length));
+  assert.deepEqual(owners.filter((o) => o.includes("@") || /^sagebrush-[a-z0-9-]+$/.test(o.trim())), []);
+  // (a handle built here, so that this file's own lines name no agent)
+  const handle = ["sagebrush", "python"].join("-");
+  for (const owner of [`python (@${handle})`, handle]) {
+    const reg = spawnSync("python3", [TEST + "limit_sites.py", "--register", "none", owner, "--key", "not a site"], { encoding: "utf8" });
+    assert.equal(reg.status, 2, owner);
+    assert.match(reg.stdout, /never an agent's handle/, owner);
+  }
+});
+
+// (and the census itself: an entry already in a shard whose owner is a handle, hand-edited, is "invalid"; the
+// registry and the tree's sites are the real ones, with one entry's owner replaced, and a lane owner is the control)
+test("the limit-sites census counts an entry whose owner is an agent's handle invalid (test/limit_sites.py check)", () => {
+  const handle = ["sagebrush", "python"].join("-");
+  const owners = ["python", `python (@${handle})`, handle];
+  const py = [
+    "import json, sys",
+    "sys.path.insert(0, sys.argv[1])",
+    "import limit_sites",
+    "reg0, found = limit_sites.load(), limit_sites.sites()",
+    "limit_sites.sites = lambda rev=None: found",
+    "key = sorted(reg0)[0]",
+    "out = {}",
+    "for owner in sys.argv[2:]:",
+    "    reg = dict(reg0)",
+    "    reg[key] = dict(reg0[key], owner=owner)",
+    "    limit_sites.load = lambda rev=None, reg=reg: reg",
+    "    p = limit_sites.check()['problems']",
+    "    out[owner] = {'invalid': key in p['invalid'], 'others': sorted(n for n, v in p.items() if v and n != 'invalid')}",
+    "print(json.dumps(out))",
+  ].join("\n");
+  const r = spawnSync("python3", ["-c", py, TEST, ...owners], { encoding: "utf8", maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out[owners[0]], { invalid: false, others: [] });
+  for (const owner of owners.slice(1)) assert.deepEqual(out[owner], { invalid: true, others: [] }, owner);
+});
+
 // The baseline sweep (plan-limit-sites-sweep-r3): its manifest is the one
 // rebuilt from the commit it names (that commit's files, registry and
 // baseline, whatever the working tree holds), and its tooling's fixture
-// cases (the manifest, astra2's membership counterexamples, the follow-ups'
+// cases (the manifest, the correctness review's membership counterexamples, the follow-ups'
 // liveness, apply's refusals, the three-way merge) pass.
 test("the sweep's manifest is the one rebuilt from its revision (test/limit_sweep.py verify)", () => {
   const r = spawnSync("python3", [TEST + "limit_sweep.py", "verify"], { encoding: "utf8", maxBuffer: 64 << 20 });
@@ -239,11 +299,11 @@ test("the class-group and polynomial keys reach the engine only when finite, and
   // finite values are sent; an explicit bnf_certify argument wins
   const lim = file("nfpoly.json", '{"poly.work": 1048576, "nf.relation_rounds": 7, "nf.certify_norm_max": 1000000, "nf.certify_index_max": 1000}');
   r = run(["--limits", lim, "-c", probe]);
-  assert.equal(r.stdout, "{'rounds': 7} {'rounds': 7} {'work': 1048576} {'norm_max': 5, 'index_max': 1000} {}\n", r.stderr);
+  assert.equal(r.stdout, "{'prime_work': 1048576, 'rounds': 7} {'rounds': 7} {'work': 1048576} {'norm_max': 5, 'prime_work': 1048576, 'index_max': 1000} {'prime_work': 1048576}\n", r.stderr);
   // end to end: the certificate's opt-in norm limit refuses as the former
   // default did, and without it the certificate runs (its time: VM1, 13.6 s)
   const cert = file("cert.json", '{"nf.certify_norm_max": 1000000}');
-  r = run(["--limits", cert, "--sage", "-c", "x = polygen(QQ, 'x')\ntry:\n    NumberField(x^2 + 3*10^12 + 1, 'a').class_number(proof=True)\nexcept NotImplementedError as e:\n    print(e)\n"]);
+  r = run(["--limits", cert, "--sage", "-c", "x = polygen(QQ, 'x')\ntry:\n    NumberField(x^2 + 3*10^12 + 1, 'a').class_number(proof=True, unconditional=True)\nexcept NotImplementedError as e:\n    print(e)\n"]);
   assert.match(r.stdout, /beyond the limits of the unconditional certificate: the Minkowski bound for the norms of ideal class representatives is 2205315, above the limit 1000000/, r.stderr);
   // a finite poly.work refuses a factorization that needs more: the
   // trinomial x^400 + x^3 + 2 (irreducible; a binomial would take the
@@ -255,6 +315,27 @@ test("the class-group and polynomial keys reach the engine only when finite, and
   assert.equal(run(["--limits", pw, "--sage", "-c", f("(x^4 + x + 1) * (x^3 - 2) * (x^2 + 3)")]).stdout, "3\n");
   assert.equal(run(["--sage", "-c", f("x^400 + x^3 + 2")]).stdout, "1\n");
   assert.equal(run(["--limits", pw, "--sage", "-c", f("x^400 + x^3 + 2")]).stdout, "ValueError True\n");
+});
+
+test("Miller bound uses the engine and respects poly.work", () => {
+  const lim = file("bound.json", '{"poly.work": 1048576}');
+  const code = [
+    "from _erh import miller_bound",
+    "print(miller_bound(5735810255125460509068411), miller_bound(5735810255125460509068412))",
+    "try: miller_bound(2**2048)",
+    "except ValueError as e: print('resource limit exceeded (work' in str(e))",
+  ].join("\n");
+  const r = run(["--limits", lim, "--sage", "-c", code]);
+  assert.equal(r.stdout, "6499 6500\nTrue\n", r.stderr);
+});
+
+test("Magma Proof requests must not fall back to the probable-prime result", () => {
+  // (a prime that Pocklington's criterion can't prove: n - 1 = 174 q r with q and r of 101 and 102 bits, so its
+  // proof needs Miller's test under GRH, which this work limit refuses; 2^127 - 1 is proved by Pocklington within it)
+  const lim = file("miller.json", '{"poly.work": 1048576}');
+  const p = "559214439402128615888602808274787300496943708407782643850777127";
+  const r = run(["--limits", lim, "--magma", "-c", `IsPrime(${p} : Proof := false); IsPrime(${p} : Proof := true);`]);
+  assert.match(r.stdout, /^true\n[\s\S]*is_prime: resource limit exceeded \(work/);
 });
 
 test("a descent's discrete-log table stays at most 35 entries with every limit unlimited (plan-c0 r2)", () => {
@@ -370,7 +451,7 @@ s.ready.then(() => s.handle({ id: 1, code: "${cell}" })).then(() => process.stdo
 // sagebrush.limit(name), the public read of one limit (plan-pandas r7
 // section E (a)): optional packages may use it (core-api-surface.json),
 // where _limits is private.  One test per case, so that each mutation
-// control's failures name the cases (grader, Nov 1).  In the engine the
+// control's failures name the cases (the test review, Nov 1).  In the engine the
 // host has locked the limits before the program runs, so the accessor's own
 // locking shows only under CPython, without that lock: the last two tests
 // load each copy of limit() (lib/sagebrush and the CPython package's) with

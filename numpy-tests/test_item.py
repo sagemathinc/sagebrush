@@ -1,5 +1,5 @@
 # ndarray.item: no index (a size-1 array), one flat C-order index, or one index an axis (or their
-# tuple), each made non-negative and bounded by its own axis, as NumPy's (grader's probe2 N1/N2:
+# tuple), each made non-negative and bounded by its own axis, as NumPy's (the test review's probe2 N1/N2:
 # item(0, 3) was the flat element 3, item(1, -1) element 1)
 import numpy as np
 
@@ -36,7 +36,7 @@ for c in [(2, 3), (0, 3), (3, 0), (2, -4), (-3, 3), (1, 4), (11,), (-12,), (12,)
         print("3x4", c, repr(r.item(*c)))
     except Exception as e:
         print("3x4", c, type(e).__name__, e)
-# (an index is anything with __index__, as operator.index takes it: flat, per axis, a tuple; daybreak3's case)
+# (an index is anything with __index__, as operator.index takes it: flat, per axis, a tuple; the hardening review's case)
 
 
 class I:

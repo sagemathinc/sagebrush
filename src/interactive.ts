@@ -7,19 +7,32 @@ import { magmaCompletions } from "./magma-complete";
 import { rillCompletions } from "./rill";
 
 // IPython's help syntax (obj?): src/help-syntax.ts
-import { helpSyntax, ipythonSyntax } from "./help-syntax";
-export { helpSyntax, ipythonSyntax };
+import { helpSyntax, ipythonSyntax, ipythonCleanup, BLANK_LINE } from "./help-syntax";
+export { helpSyntax, ipythonSyntax, ipythonCleanup };
 
 // Is `src` an incomplete statement (more lines needed)?  The codeop rule:
 // a syntax error that goes away or moves when more text could follow.
 export function needsMore(src: string, opts: { sage?: boolean } = {}): boolean {
   const lines = src.split("\n");
   const last = lines[lines.length - 1];
+  // (a line of only whitespace, U+0085 too, ends a block, as CPython's prompt reads it: a line of U+00A0 is then the
+  //  statement's own error)
+  const blank = (l: string) => l.trim() === "" || BLANK_LINE.test(l);
+  // (a bracket or triple-quoted string still open goes on past a blank line, as CPython's prompt and IPython's
+  //  check_complete read it: `def f():`, `    return (` and an empty line wants more)
+  const open = () => {
+    try {
+      parse(ipythonSyntax(src, !!opts.sage) + "\n", "<stdin>", "exec", opts);
+      return false;
+    } catch (e: any) {
+      return e instanceof PySyntaxError && /was never closed|unterminated triple-quoted/.test(e.msg);
+    }
+  };
   // A compound statement (or decorated definition) ends with a blank line.
-  if (/:\s*(#.*)?$/.test(lines[0]) || /^\s*@/.test(lines[0])) return last.trim() !== "";
+  if (/:\s*(#.*)?$/.test(lines[0]) || /^\s*@/.test(lines[0])) return !blank(last) || open();
   if (/\\$/.test(last)) return true;
   // A cell magic (%%time) takes the lines after it: they end with a blank line.
-  if (/^\s*%%/.test(lines.find((l) => l.trim() !== "") ?? "")) return last.trim() !== "";
+  if (/^\s*%%/.test(lines.find((l) => l.trim() !== "") ?? "")) return !blank(last);
   try {
     parse(ipythonSyntax(src, !!opts.sage) + "\n", "<stdin>", "exec", opts);
     return false;
@@ -64,7 +77,7 @@ export function complete(main: any, line: string, moduleNames: () => string[]): 
  * [matches, the text they replace]. */
 export function completeIn(mode: string, main: any, line: string, moduleNames: () => string[]): [string[], string] {
   if (mode === "matlab") return matlabCompletions(main, line);
-  // (Magma's names: src/magma-complete.ts, @sagebrush-magma's, joins here; until then nothing, as before)
+  // (Magma's names: src/magma-complete.ts, the magma agent's, joins here; until then nothing, as before)
   if (mode === "magma") return magmaCompletions(main, line);
   // (R's names, lib/_rill: the session's and Rill's, never Python's)
   if (mode === "r") return rillCompletions(line);

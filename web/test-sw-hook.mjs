@@ -1,5 +1,5 @@
 // ci: checks.3 order=120
-// The service worker's test hook stays out of what ships (web/sw-hook.mts; the grader's ruling on B8's cases):
+// The service worker's test hook stays out of what ships (web/sw-hook.mts; the test review's ruling on B8's cases):
 // one block cut out byte for byte, no marker left, the hook's seams assigned only at their declarations, the
 // counters only written, and no deployable directory carrying the test build.  Each check against its own mutant.
 //
@@ -34,7 +34,7 @@ for (const [what, line] of [["a patched Cache API", "const f = Cache.prototype.p
   ["the probe forced", "probed = Promise.resolve(true);"]])
   ok(refuses(() => assertShipped(shipped + "\n" + line + "\n"), new RegExp(what)), `${what} in shipped code is refused: ${line}`);
 ok(/^\s*const reserve = /m.test(shipped), "(the package code's own local `const reserve` is in the shipped text, and passes)");
-// the scheduler's frozen limits (daybreak2's and daybreak3's rulings): 64 waiting places, 8 files a job, 8 <= 64 / 8,
+// the scheduler's frozen limits (the hardening review's and the hardening review's rulings): 64 waiting places, 8 files a job, 8 <= 64 / 8,
 // each used where it bounds
 {
   const lim = /^const MAX_BODY_WAITERS = (\d+), MAX_JOB_FILES = (\d+);$/m.exec(shipped);

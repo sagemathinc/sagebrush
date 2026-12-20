@@ -101,6 +101,17 @@ export default defineConfig({
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDoc" }),
               // (the databaseSize probe's own namespace, DEV only: web/cloud/sync/dev-probe.ts, plan-sync-dev-dbsize-probe r3)
               SYNC_DOC_PROBE: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDocProbe" }),
+              // cloud volumes (plans/cloud-drive-interfaces.md, DEV only: web/cloud/sync/cloud-route.ts and volume.ts): the
+              // volumes' bucket (a lifecycle rule on up/ expires abandoned pushes after 2 days), their Durable Object, the
+              // route's flag, and A2's R2 parent token (bucket-scoped, Object Read & Write, sagebrush-cloud-dev only; its
+              // values set on the Worker by hand, never in the deploy's secrets file or this repository) for presigned
+              // staging PUTs and the per-call read, copy and delete credentials
+              CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" }),
+              SYNC_VOLUME: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncVolume" }),
+              CLOUD_VOLUMES: bindings.text("1"),
+              R2_ACCOUNT_ID: bindings.secret(),
+              R2_PARENT_ACCESS_KEY_ID: bindings.secret(),
+              R2_PARENT_SECRET_ACCESS_KEY: bindings.secret(),
               CF_VERSION_METADATA: bindings.versionMetadata(),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind
               // one address; requests refused before they authenticate, 60 a minute per IP; every authenticated request,
@@ -152,9 +163,10 @@ export default defineConfig({
               // Production binds neither (web/cloud/site/test-relay-token.mjs)
               RELAY_HMAC: bindings.secret(),
               RELAY_EMAIL_DOMAIN: bindings.text("sagemath.com"),
-              // (Linux in a tab, /linux/ (src/linux.ts), for the same people as the relay: its kernel, SDK, terminal and
-              // Debian image, read by an allow list from this private bucket, which has no public URL)
-              LINUX_ASSETS: bindings.r2({ name: "sagebrush-linux-dev" }),
+              // (the Linux Worker alone has the bucket; both know the asset key, set by hand)
+              LINUX_ORIGIN: bindings.text("https://linux-dev.sagebrush.space"),
+              LINUX_ASSET_HMAC: bindings.secret(),
+              LINUX_OLD_CLEANUP: bindings.text("1"),
             }
           : {
               // (sign-in with WorkOS, sharing, and sync for SYNC_ACCOUNTS only; no dev sign-in, no test accounts, no
@@ -212,11 +224,11 @@ export default defineConfig({
               REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
             }),
       },
-      // (sync's two classes and the remotes' two on both; the probe's on dev only)
+      // (sync's two classes and the remotes' two on both; the probe's and the cloud volumes' on dev only)
       exports: {
         SyncAccount: exports.durableObject({ storage: "sqlite" }),
         SyncDoc: exports.durableObject({ storage: "sqlite" }),
-        ...(dev ? { SyncDocProbe: exports.durableObject({ storage: "sqlite" }) } : {}),
+        ...(dev ? { SyncDocProbe: exports.durableObject({ storage: "sqlite" }), SyncVolume: exports.durableObject({ storage: "sqlite" }) } : {}),
         RemoteRelay: exports.durableObject({ storage: "sqlite" }),
         RemoteAccount: exports.durableObject({ storage: "sqlite" }),
       },

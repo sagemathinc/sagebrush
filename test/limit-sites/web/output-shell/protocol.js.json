@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/protocol.js :: encode :: if (s.length > LIMITS.messageChars) throw new Error(`a ${type} message over ${LIMITS.messageChars} characters`); #0": {
@@ -20,7 +20,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/protocol.js :: isId :: const isId = (v) => typeof v === \"string\" && v.length > 0 && v.length <= LIMITS.idChars && /^[A-Za-z0-9_.:-]+$/.test(v); #0": {
@@ -28,7 +28,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/protocol.js :: isId :: height: (v) => typeof v === \"number\" && Number.isFinite(v) && v >= 0 && v <= LIMITS.heightPx, #0": {
@@ -36,7 +36,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/protocol.js :: isId :: ids: (v) => Array.isArray(v) && v.length <= LIMITS.outputsPerRender && v.every(isId) && new Set(v).size === v.length, #0": {
@@ -44,7 +44,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/protocol.js :: isId :: outputs: (v) => Array.isArray(v) && v.length <= LIMITS.outputsPerRender && new Set(v.map((o) => o?.id)).size === v.length && #0": {
@@ -52,7 +52,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/protocol.js :: isId :: reason: (v) => typeof v === \"string\" && v.length <= LIMITS.reasonChars, #0": {
@@ -60,7 +60,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "the isolated output renderer (@sagebrush-agents-ui)",
+  "owner": "the isolated output renderer",
   "reason": "OUT-ISO phase 1: the frame messages' limits (LIMITS), the shell's wait and height rate, the host's deadlines and live-frame cap: past one, dropped, refused or shown as text, never truncated. Candidates measured by web/test-output-frames.mjs (Nov 7), frozen before rich output is enabled"
  },
  "web/output-shell/protocol.js :: isId :: v.every((o) => o && typeof o === \"object\" && !Array.isArray(o) && Object.keys(o).length === 3 && isId(o.id) && KINDS.includes(o.kind) && typeof o.body === \"string\" && (o.kind !== \"math\" || o.body.length <= LIMITS.mathChars)), #0": {

@@ -146,7 +146,7 @@ try {
   // inline math with the punctuation that touches it: one line
   const glued = await ev("[...document.querySelectorAll('.board-nowrap')].map((g) => g.textContent.trim().slice(-1) + g.textContent.trim()[0])");
   check(glued.some((s) => s.startsWith("?")) && glued.some((s) => s.startsWith(")") && s.endsWith("(")), "math kept with the punctuation that touches it: " + JSON.stringify(glued));
-  // ---- the reviews' cases (astra's CORR-448-1, -3, -4, UI-448-2; daybreak2's HARD-448-1, -2)
+  // ---- the reviews' cases (the correctness review's CORR-448-1, -3, -4, UI-448-2; the hardening review's HARD-448-1, -2)
   const B = "window.sagebrush.board";
   await ev(`${B}.load(${JSON.stringify({ title: "Review", layout: "grid", columns: 3, nodes: [
     { id: "v", kind: "ask", input: "radio", text: "Choose", options: [{ value: "old", label: "Same label" }] },
@@ -212,7 +212,7 @@ try {
   await sleep(500);
   check(await ev("[...document.querySelectorAll('.board-ask[data-ask=\"w\"] input')].every((x) => !x.disabled)"), "TimeTravel closed: the controls answer again");
   // ---- checks, hints and next (stream 5): run in the board's interpreter, with the board's names
-  // (in View: a reader answers and checks without Edit, the answers and attempts kept; @sagebrush's ruling on #658)
+  // (in View: a reader answers and checks without Edit, the answers and attempts kept; the coordinator's ruling on #658)
   await ev(`${B}.editing(false), 1`);
   await ev(`${B}.load(${JSON.stringify({ title: "Checked", layout: "grid", columns: 3, nodes: [
     { id: "c0", code: "G = 12" },
@@ -326,7 +326,7 @@ try {
   const pq = await node("pend");
   check(pq.answer === 2 && pq.result === undefined && !pq.attempts, "an answer changed while its check ran: the old completion dropped: " + JSON.stringify(pq));
   // (the same, the answer changed and changed back meanwhile: 1 saved, 3 typed
-  // and checked, 2 then 1 saved during the check: still dropped, astra's CORR-A19-4 at cb1a5279)
+  // and checked, 2 then 1 saved during the check: still dropped, the correctness review's CORR-A19-4 at cb1a5279)
   await ev(`${B}.edit((d) => { const n = d.nodes.find((n) => n.id === "pend"); n.answer = 1; delete n.result; delete n.attempts; }).then(() => 1)`);
   await sleep(500);
   await ev(`(() => { const n = ${q$('.board-ask[data-ask="pend"] input[type=number]')}; n.value = "3"; return 1; })()`);
@@ -354,7 +354,7 @@ try {
   }
   const fq = await node("f");
   check(fq.attempts === 2 && fq.result === "right" && !fq.wrongAttempts, "a check that changed the board's state: the next one starts fresh (bump() is 1 again): " + JSON.stringify(fq));
-  // (the board's own Run, all its code and one item, beside the Checks: astra's CORR-AFB-1)
+  // (the board's own Run, all its code and one item, beside the Checks: the correctness review's CORR-AFB-1)
   const ran = (args) => ev(`window.sagebrush.board.run(${args}).then((os) => JSON.stringify(os.map((o) => [o.id, o.state]))).catch((e) => "ERR " + e)`);
   const all = await ran(""), one = await ran(`["s"]`);
   check(all === '[["s",""]]' && one === '[["s",""]]', "board.run() and board.run([id]) run the code: " + JSON.stringify([all, one]));
@@ -376,7 +376,7 @@ try {
   };
   const h10 = await hintShown(10), h20 = await hintShown(20);
   check(/N is 10/.test(h10) && /N is 20/.test(h20), "a computed hint's text is its own board's: " + JSON.stringify([h10.slice(-60), h20.slice(-60)]));
-  // (a computed hint sees the state the board's code leaves, not the check's: astra's note at 7294c800)
+  // (a computed hint sees the state the board's code leaves, not the check's: the correctness review's note at 7294c800)
   await ev(`${B}.load(${JSON.stringify({ title: "Gen", layout: "grid", columns: 2, nodes: [
     { id: "g0", code: "gen = (i for i in range(20))" },
     { id: "g", kind: "ask", input: "number", text: "Next?", check: "next(gen) == answer", hints: [{ code: "'next is ' + str(next(gen))" }] },
@@ -459,7 +459,7 @@ try {
   const [p1q, p2q] = [await pageQ(0), await pageQ(1)];
   check(p2q.answer === 2 && p2q.result === "right" && p1q.answer === 5 && p1q.result === "wrong" && p1q.attempts === 1, "a Check whose page is left while it runs: kept with its own page's q, page 1's untouched: " + JSON.stringify([p1q, p2q].map((x) => [x.answer, x.result, x.attempts])));
   // (the pages reordered: no feedback goes with the place, to the other page's
-  // q now there; astra's CORR-F11-1 at f112eca4)
+  // q now there; the correctness review's CORR-F11-1 at f112eca4)
   // (page one's q: 5, wrong, "page one says no"; page two's: 2, right; page 1 shown)
   await onPage(1);
   await ev(`window.sagebrush.board.edit((d) => { d.pages.reverse(); }).then(() => 1)`);
@@ -503,7 +503,7 @@ try {
   check(await ev(`${q$(D, ".textContent")}.includes("Something else: your own words stand")`) && (await node("d")).note === "A set of points", "...and stays so as they write them, their words kept");
   // a choice is of the question as it was when chosen: the question or its
   // options changed (an edit, the API's here), it is gone, and so after an
-  // undo; never said of options not chosen (astra's CORR-E29-2)
+  // undo; never said of options not chosen (the correctness review's CORR-E29-2)
   await press(D + " .board-ask-clear");
   await until(`${q$(D)}.querySelectorAll('.board-ask-choice').length === 3`, 3000);
   await press(D + " button.board-ask-choice");
@@ -516,7 +516,7 @@ try {
   await undoKey();
   const undone = await until(`${q$('.board-ask[data-ask="d"]', ".textContent")}.includes("What is an orbit?") && !${q$(D, ".textContent")}.includes("You chose") && ${q$(D)}.querySelectorAll('.board-ask-choice').length === 3`, 5000);
   check(undone, "...and after an undo, the old question back: no choice either, the options offered: " + await ev(`${q$('.board-ask[data-ask="d"]', ".textContent")}`));
-  // (a choice is of the words it was made with too: they changed by the API, it is gone; astra's CORR-548-1)
+  // (a choice is of the words it was made with too: they changed by the API, it is gone; the correctness review's CORR-548-1)
   await press(D + " button.board-ask-choice");
   await until(`${q$(D, ".textContent")}.includes("You chose: The set")`, 3000);
   await ev(`${B}.edit((d) => { d.nodes.find((x) => x.id === "d").note = "API other words"; }).then(() => 1)`);

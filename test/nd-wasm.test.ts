@@ -89,7 +89,7 @@ for (const MOD of MODULES) {
       ref[j * m + i] = s;
     }
     const bound = 10 * k * 2.220446049250313e-16 * (k / 4);
-    // (a bad layout is refused and records nothing: 1 participant, the control words on the stacks; grader W2)
+    // (a bad layout is refused and records nothing: 1 participant, the control words on the stacks; the test review W2)
     assert.equal(ex.nd_pool_init(CTL, STACKS, SLOT, 1), 0, "a 1-participant pool");
     assert.equal(ex.nd_pool_init(STACKS + SLOT, STACKS, SLOT, 8), 0, "the control words on the stacks");
     assert.equal(ex.nd_pool_init(CTL, STACKS, SLOT, 8), 1);
@@ -186,7 +186,7 @@ for (const MOD of MODULES) {
     refused("C outside the arena", with_(2, L.hi));
     refused("the scratch outside the arena (C and the scratch in memory, the arena ending before the scratch)", with_(10, L.s0));
     refused("the scratch outside the arena (past its end)", with_(7, L.hi));
-    // (grader T3: C, then the scratch, starting just below the arena, where the stacks are)
+    // (the test review T3: C, then the scratch, starting just below the arena, where the stacks are)
     refused("C starting just below the arena", with_(9, L.c + 8));
     {
       const R = layout(m, k, n, 2, ["a", "b", "s", "c"], 4 << 20);
@@ -201,9 +201,9 @@ for (const MOD of MODULES) {
     refused("the descriptor on the scratch", good, L.s0 + L.stride, 0, L.s0 + L.stride);
     refused("the descriptor in the arena", good, L.hi - 64, 0, L.hi - 64);
     refused("a descriptor past the end of memory", good, mem - 16, 0, L.desc);
-    // (grader R1: a good descriptor, misaligned)
+    // (the test review R1: a good descriptor, misaligned)
     refused("a misaligned descriptor", good, L.desc + 1024 + 2, 0, L.desc + 1024 + 2);
-    // (grader R2: the scratch overlapping only A, then only B: A or B last, the scratch on it)
+    // (the test review R2: the scratch overlapping only A, then only B: A or B last, the scratch on it)
     for (const r of ["a", "b"]) {
       const R = layout(m, k, n, 2, ["a", "b", "c"].filter((x) => x !== r).concat(r), 4 << 20);
       const d = R.words();
@@ -231,7 +231,7 @@ for (const MOD of MODULES) {
     assert.equal(on(L.desc, 3), 0);
     assert.equal(on(L.desc, 0xffffffff), 0);
     assert.ok(unchanged(before), "an id beyond the threads wrote memory");
-    // (grader R3: thread 1 of 2 uses its own scratch: thread 0's stays as it was)
+    // (the test review R3: thread 1 of 2 uses its own scratch: thread 0's stays as it was)
     f64.fill(7, L.s0 / 8, L.s0 / 8 + 2 * SCRATCH_LEN);
     assert.equal(on(L.desc, 1), 1);
     assert.ok(f64.subarray(L.s0 / 8, L.s0 / 8 + SCRATCH_LEN).every((x) => x === 7), "thread 1 wrote thread 0's scratch");
@@ -252,7 +252,7 @@ for (const MOD of MODULES) {
       put(L.desc, with_(i, 0));
       assert.equal(on(L.desc, 0), 1, `${what} = 0`);
     }
-    // (grader advisory: valid layouts in other orders, C before A and B, run and give the same C)
+    // (the test review advisory: valid layouts in other orders, C before A and B, run and give the same C)
     for (const order of [["c", "a", "b", "s"], ["s", "c", "b", "a"]]) {
       const R = layout(m, k, n, 2, order, 4 << 20);
       const ins = new Float64Array(m * k + k * n);

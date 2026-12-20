@@ -199,6 +199,15 @@ class OneHotEncoder(TransformerMixin, BaseEstimator):
                 if self.handle_unknown == "error":
                     diff = _unknown_repr(column, mapping)
                     raise ValueError(f"Found unknown categories {diff} in column {i} during transform")
+                if column.dtype.kind == "b":
+                    # (scikit-learn sets each unknown value of a bool column to categories_[i][0], so to its truth
+                    # value, then looks every value up among the categories: a truth value that is not one of them
+                    # is refused, B1851)
+                    filler = bool(cats[0])
+                    for value in column.tolist():
+                        value = value if _category_key(value) in mapping else filler
+                        if _category_key(value) not in mapping:
+                            raise ValueError(f"y contains previously unseen labels: {KeyError(np.bool_(value))}")
                 columns_with_unknown.append(i)
             offset += self._n_features_outs[i]
 

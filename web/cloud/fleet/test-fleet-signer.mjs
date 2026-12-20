@@ -35,7 +35,7 @@ const jsonOf = async (r) => { try { return JSON.parse(await r.text()); } catch {
 async function appRow(account = crypto.randomUUID()) {
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"), t = nowS();
   await shareDb.prepare("INSERT OR IGNORE INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(account, t).run();
-  await shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6)").bind(sha(token), account, t, t + 3600, t + 30 * 86400, Date.now()).run();
+  await shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms, fresh_until) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6, ?6 + 900000)").bind(sha(token), account, t, t + 3600, t + 30 * 86400, Date.now()).run();
   return { account, token, cookie: `${APP_COOKIE}=${token}` };
 }
 
@@ -210,7 +210,7 @@ await site.dispose();
       const app = { account: crypto.randomUUID(), token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url") };
       const t = nowS();
       await real.shareDb.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(app.account, t).run();
-      await real.shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6)").bind(sha(app.token), app.account, t, t + 3600, t + 30 * 86400, Date.now()).run();
+      await real.shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms, fresh_until) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6, ?6 + 900000)").bind(sha(app.token), app.account, t, t + 3600, t + 30 * 86400, Date.now()).run();
       const fleetSnap = async () => JSON.stringify(await Promise.all(["fleet_accounts", "fleet_chain_entries", "fleet_bucket_hits", "fleet_pairings", "fleet_pairing_approvals"].map(async (x) => (await real.fleetDb.prepare(`SELECT * FROM ${x} ORDER BY 1, 2`).all()).results)));
       const touched = async () => (await real.shareDb.prepare("SELECT last_active FROM accounts WHERE account_id = ?1").bind(app.account).first()).last_active;
       const before = await fleetSnap();
@@ -264,7 +264,7 @@ await site.dispose();
     const app = await (async () => {
       const account = crypto.randomUUID(), token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"), t = nowS();
       await bare.shareDb.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(account, t).run();
-      await bare.shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6)").bind(sha(token), account, t, t + 3600, t + 30 * 86400, Date.now() - 1000).run();
+      await bare.shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms, fresh_until) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6, ?6 + 900000)").bind(sha(token), account, t, t + 3600, t + 30 * 86400, Date.now() - 1000).run();
       return { account, token, reauth: (await bare.shareDb.prepare("SELECT reauth_ms FROM sessions WHERE token_hash = ?1").bind(sha(token)).first()).reauth_ms };
     })();
     const g = await genesisOf(app.reauth);

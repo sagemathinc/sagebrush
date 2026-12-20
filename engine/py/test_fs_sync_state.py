@@ -95,7 +95,7 @@ def test_batched_commits():
         b = St.Base.open(d, *IDENT)
         assert b.rows()["late"] == row(5000) and b.known()["late"] == (row(5000).key, row(5000).sha256)
         b.close()
-        # (grader B4) each batch starts afresh: 2,500 rows are 2 commits, and the close makes the third
+        # (the test review B4) each batch starts afresh: 2,500 rows are 2 commits, and the close makes the third
         b = St.Base.open(d, *IDENT)
         for i in range(2500):
             b.record("g%d" % i, row(i))
@@ -219,7 +219,7 @@ def test_damaged_or_foreign_is_set_aside():
 
 
 def test_only_the_latest_set_aside_base_is_kept():
-    # (@sagebrush's ruling on sync-client's D1) a version flip-flop sets a base aside every run: only the latest stays
+    # (the coordinator's ruling on the sync client review's D1) a version flip-flop sets a base aside every run: only the latest stays
     d = tmp()
     try:
         pairs = os.path.join(d, "pairs")
@@ -268,7 +268,7 @@ def test_cap_and_wal():
             pass
         b.conn.rollback() if b.conn.in_transaction else None
         b.close()
-        # (grader C2) a full filesystem at COMMIT (a log that can't grow) stops the run the same way (a seam)
+        # (the test review C2) a full filesystem at COMMIT (a log that can't grow) stops the run the same way (a seam)
         b = St.Base.open(d, *IDENT)
         real = b.conn
 
@@ -365,7 +365,7 @@ def test_links_and_a_failed_open():
         finally:
             St.Base._init = saved
         St.Base.open(d, *IDENT).close()                                             # not left locked
-        # (astra S3) a connection half set up is closed before the lock goes: in _connect's setup and after _init's BEGIN
+        # (the correctness review S3) a connection half set up is closed before the lock goes: in _connect's setup and after _init's BEGIN
         real_connect, made = sqlite3.connect, []
 
         def tracking(*a, **k):
@@ -399,7 +399,7 @@ def test_links_and_a_failed_open():
 
 
 def test_folder_chain_policy():
-    # (astra, @sagebrush) who may change a folder above fs-sync's own: decided on the folder's owner, mode and group
+    # (the correctness review, the coordinator) who may change a folder above fs-sync's own: decided on the folder's owner, mode and group
     import grp
     import pwd
     from types import SimpleNamespace as NS
@@ -468,7 +468,7 @@ def test_folder_chain_on_disk():
             raise AssertionError("a dangling link was trusted")
         except St.Refused as e:
             assert e.message == "%s is a link that leads nowhere, on the way to fs-sync's records." % St._home_short(link), e.message
-        # (astra, @sagebrush) every link on the way, at every hop, must be ours or root's, checked before it is read
+        # (the correctness review, the coordinator) every link on the way, at every hop, must be ours or root's, checked before it is read
         os.unlink(link)
         os.symlink(good, link)
         real_lstat, real_readlink = os.lstat, os.readlink
@@ -565,7 +565,7 @@ def test_folder_chain_on_disk():
 
 
 def test_link_hops_at_the_bound():
-    # (grader X6) a chain of exactly MAX_LINK_HOPS links is followed; one more is refused as leading nowhere
+    # (the test review X6) a chain of exactly MAX_LINK_HOPS links is followed; one more is refused as leading nowhere
     for n, ok in ((St.MAX_LINK_HOPS, True), (St.MAX_LINK_HOPS + 1, False)):
         d = tmp()
         try:
@@ -648,7 +648,7 @@ def test_records_must_be_private_plain_files():
             except St.Refused as e:
                 assert "isn't a plain file of yours" in e.message, e.message
             os.unlink(lock)
-        # (astra) metadata that isn't JSON: can't be read, so a first run
+        # (the correctness review) metadata that isn't JSON: can't be read, so a first run
         St.Base.open(d, *IDENT).close()
         c = sqlite3.connect(path)
         c.execute("UPDATE meta SET v = '{not json' WHERE k = 'ident'")
@@ -662,7 +662,7 @@ def test_records_must_be_private_plain_files():
 
 
 def test_state_path_with_uri_characters():
-    # (astra) the read-only check's URI is quoted: a state folder named with ? # % is the folder used
+    # (the correctness review) the read-only check's URI is quoted: a state folder named with ? # % is the folder used
     d = tmp()
     try:
         state = os.path.join(d, "a?b#c%41")
@@ -692,7 +692,7 @@ def test_space_checks():
                                                  "~, and 300 MiB is free. Free some space and run it again."), e.message
         St.admit_scan(state, free_bytes=St.SCAN_FREE_BYTES)                          # exactly enough
         try:
-            St.admit_scan(state, free_bytes=St.SCAN_FREE_BYTES - 1)                  # (grader S1) a byte short
+            St.admit_scan(state, free_bytes=St.SCAN_FREE_BYTES - 1)                  # (the test review S1) a byte short
             raise AssertionError("admitted a byte short")
         except St.Refused:
             pass

@@ -5,7 +5,6 @@
 // file browser and the preview call (__sbTex, __sbTexP) and, for /?tex=<fid>, fetches the page (dist/sagebrush-latex.js)
 // and mounts it. Elsewhere (the CLI's page, the phone apps), with ?tex=: a one-line note offering the file's preview.
 import type { Workspace, Entry } from "../workspace/api";
-import { openPreview } from "../workspace/preview";
 import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { openFilesDialog, recentLabel, recentOpened } from "../workspace/fileopen";
 import { freePath, safeName } from "../workspace/paths";
@@ -15,27 +14,30 @@ import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
 import { desktopApp } from "../desktop-app";
 
-declare const __SB_LATEX_HOSTS__: string[];
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
-/** Whether the editor is on here: the host exactly (hosts: the build's define, web/build.ts; the unit tests pass their own). */
-export function latexOn(host: string, hosts: readonly string[] = __SB_LATEX_HOSTS__) {
-  return hosts.includes(host);
-}
 // (whether this page is the desktop app's: its own module, ../desktop-app.ts, which every build has)
 export { desktopApp };
-/** Whether the editor is on here: on the build's hosts (latexOn), and in the desktop app. */
-export function latexHereFor(host: string, desktop: boolean, hosts: readonly string[] = __SB_LATEX_HOSTS__) {
-  return desktop || latexOn(host, hosts);
-}
 /** Why Run doesn't run in the desktop app, where the page gives it no interpreter (the app's engine is its interpreter
  * since #1540: index.html texSandbox; this is said only if that is missing). */
 export const APP_NO_RUN = "Run isn't available in the desktop app: to run this document's code, upload it, and the files it uses, to sagebrush.space and run it there in Chrome or Edge";
+/** The editor's Run sandbox on this page (index.html texSandbox): the runner's worker where the page has the runner
+ * (`runner`, RUNNER); else, in the desktop app (`desktop`), the app's engine (`AppTexWorker`, #1540), never the
+ * browser runner's worker; else none (null: Run says why, APP_NO_RUN in the app). A function of its own so the choice is
+ * tested (test-latex-units.mjs, #4317). */
+export function texSandboxFor<K, W, A>(o: { runner: boolean; desktop: boolean }, w: { WorkerKernel: K; RunnerWorker: W; AppTexWorker: A }) {
+  return o.runner ? { WorkerKernel: w.WorkerKernel, RunnerWorker: w.RunnerWorker } : o.desktop ? { WorkerKernel: w.WorkerKernel, RunnerWorker: w.AppTexWorker } : null;
+}
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
 const PAGE = "/sagebrush-latex.js";
 const g: any = globalThis;
 const isTex = (e: Entry) => /\.tex$/i.test(e.path);
+// (the editor's address for a .tex: the notebook page's /?tex=<fid>; on the CLI's page (sagebrush notebook,
+//  window.__SAGEBRUSH_LOCAL__), whose server serves the notebook page at /nb/<file>/ and a listing at /, this page's own
+//  path, #18145)
+const pageAt = () => (g.__SAGEBRUSH_LOCAL__ ? location.pathname : "/");
+const texUrl = (fid: string) => pageAt() + "?tex=" + fid;
 // (to another page once the editor's edit is written: page.ts's leaveThen, once the editor is up)
 const leave = (url: string) => (g.__sbLeaveTo ? void g.__sbLeaveTo(url) : (g.__sbTexLeave ?? ((go: () => void) => go()))(() => location.assign(url)));
 /** New ▸ LaTeX document in `folder`: "Untitled.tex" (or "Untitled (2).tex", ...) there, opened in the editor. */
@@ -45,7 +47,7 @@ export const texNew = (ws: Workspace, folder = "/") => import(PAGE).then((x) => 
  * at mount (its host's `fileMenu`). `print`: the editor's own Print or save as PDF; `close`: the menu closed. */
 function texFileMenu(ws: Workspace, menu: HTMLElement, o: { print(): void; close(): void; fid: string; text?(): string | null; save?(): Promise<void>; share?: TexShare | null }) {
   const go = (e: Entry, how: "here" | "tab" = "here") => {
-    const url = e.kind === "board" ? "/board/?doc=local:" + e.ref : e.kind === "notebook" ? "/?nb=" + encodeURIComponent(e.ref!) : isTex(e) && e.fid ? "/?tex=" + e.fid : null;
+    const url = e.kind === "board" ? "/board/?doc=local:" + e.ref : e.kind === "notebook" ? pageAt() + "?nb=" + encodeURIComponent(e.ref!) : isTex(e) && e.fid ? texUrl(e.fid) : null;
     if (url) how === "tab" ? open(url, "_blank", "noopener") : leave(url);
   };
   const top = async (base: string, ext: string) => { const at = new Set((await ws.list("/")).map((e) => e.path)); const p = freePath("/", base, ext, (x) => at.has(x)); if (!p) throw new Error("no free name"); return p; };
@@ -106,23 +108,16 @@ export const TEX_SHARE_WHY = "Sharing isn't available here: upload this file, an
  * and kernel classes where it runs code in the runner (index.html's RUNNER), for the editor's Run; null elsewhere.
  * `opts.share`: the page's Share dialog for a .tex (File ▸ Share…); null where the page has no sharing at all; left
  * out, the item is disabled, as before. */
-export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null = null, opts: { share?: TexShare | null } = {}) {
+// (opts.agent false: no Agent button or pairing, as the hosting notebook page has none: a phone app's, whose origin the
+//  pairing doesn't accept, or the CLI's page; index.html's agentHere)
+export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null = null, opts: { share?: TexShare | null; agent?: boolean } = {}) {
   const p = new URLSearchParams(location.search), tex = p.get("tex");
   const el = (t: string, s = "") => { const e = document.createElement(t); e.textContent = s; return e; };
-  if (!latexHereFor(location.hostname, desktopApp())) {
-    if (tex === null) return false;
-    // (r5 N2: the file's own preview, found by the same lookup; or why there is none)
-    const d = el("p", "The LaTeX editor isn't enabled here."), at = ws && (await ws.pathOfFile(tex).catch(() => null));
-    if (at && at.ok) { const b = el("button", "Preview it"); b.onclick = () => openPreview(ws!, at.entry, { say: (t: string) => (d.textContent = t), fail() {} }); d.append(" ", b); }
-    else d.append(" This file isn't here any more.");
-    document.body.prepend(d);
-    return false;
-  }
   // the file browser: a .tex row with a fid opens the editor; without one, its preview (which says why)
   g.__sbTex = (e: Entry, tab?: boolean) => {
     // (a fid is hex: nothing to encode)
     if (!isTex(e) || !e.fid) return false;
-    const url = "/?tex=" + e.fid;
+    const url = texUrl(e.fid);
     // (in this tab by the page's way out: the notebook's save, the disk in the app, index.html leaveTo)
     if (tab) open(url, "_blank", "noopener");
     else if (g.__sbLeaveTo) void g.__sbLeaveTo(url);
@@ -149,13 +144,13 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   //  wins over the page's, so the editor's own test stays the editor's)
   const share = typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ && "__sbTexShare" in g ? g.__sbTexShare : opts.share;
   // (?embed=1: the Agents page's pane, a frame of this site's own (the page's frame-ancestors 'self'): web/latex/page.ts's embed)
-  await mountTex(root, ws, tex, sandbox, share, p.get("embed") === "1" && parent !== window);
+  await mountTex(root, ws, tex, sandbox, share, p.get("embed") === "1" && parent !== window, opts.agent === false);
   return true;
 }
 
 /** The editor for file `fid` mounted in `root`, as /?tex=<fid> has it (latexBoot); the app's self-test mounts it the same
  * way (web/notebook/selftest-latex.js). In the desktop app (`desktop`): no Agent, as on its notebook page; Run runs in
  * the app's engine (`sandbox`, index.html texSandbox), and only without one says why it doesn't (`app`). */
-export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false) {
-  await (await import(PAGE)).mount(root, { ws, fid, back: () => leave("/"), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
+export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false, noAgent = false) {
+  await (await import(PAGE)).mount(root, { ws, fid, back: () => leave(pageAt()), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
 }

@@ -166,7 +166,7 @@ function pinPackages() {
 // Int32 [0] the state, [1] the length, then UTF-8 JSON), once, in a buffer of
 // exactly the size the worker makes; the answers come checked
 // (web/notebook/live-data.js), and the worker checks them again.
-const LIVE_BUFFER = 8 + (8 << 20);
+const LIVE_BUFFER = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 function writeLive(buffer, a) {
   if (!(typeof SharedArrayBuffer === "function" && buffer instanceof SharedArrayBuffer) || buffer.byteLength !== LIVE_BUFFER) return;
   const ctl = new Int32Array(buffer, 0, 2);
@@ -195,7 +195,7 @@ export class WorkerKernel {
    *   or the course's, never a document's; omitted or null for the defaults.  Every worker this kernel
    *   starts, restarts too, is given the same value first ({init}), and runs nothing before it is valid;
    *   anything else supplied (an object, a number...) is passed on as it is, for the worker to refuse:
-   *   settings given wrongly are never the defaults (astra CORR-FF93-1)
+   *   settings given wrongly are never the defaults (the correctness review CORR-FF93-1)
    * @param {{admit: Function, abort: Function}} [o.live] live data's admission (web/notebook/live-data.js's
    *   LiveCalls, with the adapter that holds the reader's key); none: WorkerKernel.defaultLive's, if the page set one
    *   (web/notebook/kernel-live.js), else every live-data request is unavailable
@@ -289,7 +289,7 @@ export class WorkerKernel {
     // (a barrier: every run, interact, question and check waits for onStart,
     // e.g. the notebook's package set resolved, and durable if pinned (index.html);
     // if it fails, what waits is stopped, and the next one starts a new
-    // worker: nothing ever runs in one whose start failed, astra's CORR-PR68-3)
+    // worker: nothing ever runs in one whose start failed, the correctness review's CORR-PR68-3)
     this.startError = null;
     // (with nothing to wait for, what is asked goes to the worker at once, as
     // before; else it is queued until the start is done)
@@ -314,7 +314,7 @@ export class WorkerKernel {
       this.interrupted.clear();
       // (X1: the languages' entries of an interpreter that never started are
       // gone, so the next user action asks again; nothing asks by itself,
-      // astra2's X1-CODE-START)
+      // the correctness review's X1-CODE-START)
       this.modeState.clear();
       this.modeClaims.clear();
       for (const p of pending) p.stopped(message);
@@ -462,7 +462,10 @@ export class WorkerKernel {
    * for the journal), clock (TimeTravel replay: the clock values to replay),
    * forget (global names to delete first: the reactive notebook), mangle
    * (the cell's `_` names are its own: the reactive notebook), seed (64 hex
-   * digits: the run's entropy, the reactive notebook's per-cell seeds)}
+   * digits: the run's entropy, the reactive notebook's per-cell seeds), count (the
+   * number the cell's run will show, In[N], said by a syntax error of the cell), stopGroup
+   * (the Run all it is part of: the interpreter skips the group's runs after one of them
+   * fails, src/notebook-session.ts)}
    * The sink's done(ms, {error, interrupted, exited, files}) says whether the code
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
@@ -473,14 +476,14 @@ export class WorkerKernel {
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}) };
+    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}), ...(typeof opts.stopGroup === "string" ? { stopGroup: opts.stopGroup } : {}) };
     const run = { kind: "code", code, mode: opts.mode, ...(opts.repl ? { repl: true } : {}), ...(opts.cell ? { cell: opts.cell } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget };
     // (what the run is, and the document version its code is from, are taken
     // now ("execute"); it goes to the worker once the start is done, and into
     // the journal when it is done ("run"))
     this.track(id, run);
     this.claim(id, opts.mode);
-    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget }));
+    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
   }
 
   // after the start, in the order asked, if this is still pending in the same worker
@@ -554,7 +557,7 @@ export class WorkerKernel {
   warm(mode) {
     if (!this.worker) return Promise.resolve(null);
     // (a worker whose start failed is replaced first, so the entry is the new
-    // interpreter's, astra2's X1-CODE-START)
+    // interpreter's, the correctness review's X1-CODE-START)
     this.retryStart();
     const r = this.modeEntry(mode);
     if (!r || !r.fresh) return Promise.resolve(null);

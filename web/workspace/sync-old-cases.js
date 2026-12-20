@@ -1,5 +1,5 @@
 // The cases of web/workspace/test-workspace-sync-old.mjs: EXACT-ONLY's old-sync detector (sync-old.ts; plan-exact-only
-// §5A r2, OLD1-OLD10, with astra3's and the grader's additions).  Fixtures are written by the functions that write them
+// §5A r2, OLD1-OLD10, with the correctness review's and the test review's additions).  Fixtures are written by the functions that write them
 // where there are any (the journal's t1Write and askMerge, keepBundle, switchTo, syncOffIf), else with sync-rows' own
 // key builders.  Each case starts with both history databases deleted (they are the origin's, not the workspace's).
 import * as W from "./ws.js";
@@ -328,7 +328,7 @@ async function old9() {
   check(!d2.old && isClean(v) && !dbs2.includes(HIST.board), `OLD9: no board history database: clean (${J(d2)}): ${brief(v)}`);
 }
 
-/** The schema (astra3's note, @sagebrush's ruling): a history database that exists without the history store, or with
+/** The schema (the correctness review's note, the coordinator's ruling): a history database that exists without the history store, or with
  * one keyed otherwise, reads as old (fail closed), in each database; an empty one made as stores.js makes it, clean. */
 async function schema() {
   const make = (name, store, keyPath) => new Promise((ok, no) => {
@@ -355,7 +355,7 @@ async function schema() {
   }
 }
 
-/** N-DET-1 (accepted by @sagebrush, pinned): a never-synced notebook whose history key ends like a synced one
+/** N-DET-1 (accepted by the coordinator, pinned): a never-synced notebook whose history key ends like a synced one
  * ("file:/draft:s2") reads as old: a false positive that fails closed. */
 async function falsePositive() {
   await dropHistory();

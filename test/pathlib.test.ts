@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // pathlib, and what it imports (glob, fnmatch, stat, ntpath, genericpath, errno; os's lazy part, lib/_os_lazy.py),
-// CPython 3.14's own Lib modules (P3a: the Codex friction plan's step 2, 251 explainer topics; @sagebrush's ruling,
+// CPython 3.14's own Lib modules (P3a: the Codex friction plan's step 2, 251 explainer topics; the coordinator's ruling,
 // Nov 7): test/pathlib_cases.py prints, on the CLI's real file system, what CPython 3.14 prints for it, line for line,
 // each run in a fresh folder. (The browser worker's file system: web/test-pathlib-worker.mjs, the same cases; the
 // CLI's lazy embedding of these modules: web/test-cli-lazy-lib.mjs.)
@@ -56,7 +56,7 @@ test("os: stat_result's fields, stat/lstat of a path-like, bytes paths, and CPyt
   }
 });
 
-// (grader's r820 pins, each against CPython 3.14 on the same program, each run in a fresh folder holding f.txt and a
+// (the test review's r820 pins, each against CPython 3.14 on the same program, each run in a fresh folder holding f.txt and a
 // symlink to it made from node: stat's follow_symlinks=False is lstat; the tuple's times are whole seconds; makedirs'
 // exist_ok both ways; a DirEntry's stat is cached when first asked, as CPython's; scandir of a bytes path gives bytes
 // names; io.text_encoding(None) and io.open as CPython's)

@@ -113,7 +113,7 @@ export class DelegateTasks {
   // (where the last list is kept between visits: this browser's storage, under the workspace's key)
   private keepAt: { storage: Pick<Storage, "getItem" | "setItem" | "removeItem">; key: string } | null = null;
 
-  constructor(private o: { changed: () => void; closeMs?: number; chosen?: (agent: Hello["agent"], on: boolean) => void }) {}
+  constructor(private o: { changed: () => void; closeMs?: number }) {}
 
   /** Keep the last list the agent gave in `storage` under `key` (#1622): shown, marked, while it isn't connected. */
   keepIn(storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null, key: string) {
@@ -380,7 +380,7 @@ export class DelegateTasks {
   turnOn(): boolean {
     const p = this.p;
     if (!p || this.state() !== "off" || !p.setDelegate(true)) return false;
-    if (p.hello) this.o.chosen?.(p.hello.agent, true);
+    if (p.hello && this.keepAt) chooseDelegate(this.keepAt.storage, p.hello.agent, true);
     return true;
   }
 
@@ -390,7 +390,7 @@ export class DelegateTasks {
     const p = this.p;
     if (!p || this.off) return [];
     this.off = true;
-    if (p.hello) this.o.chosen?.(p.hello.agent, false);
+    if (p.hello && this.keepAt) chooseDelegate(this.keepAt.storage, p.hello.agent, false);
     this.changed();
     const failed: string[] = [];
     try {

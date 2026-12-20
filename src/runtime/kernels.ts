@@ -30,9 +30,8 @@ interface Exports {
   sort_f64(x: number, n: number, tmp: number, hist: number): void;
   argsort_f64(x: number, n: number, idx: number, keys: number, keys2: number, idx2: number, hist: number): void;
   transpose(src: number, rows: number, cols: number, dst: number): void;
-  fft_stockham(x: number, y: number, n: number, f: number, nf: number, tc: number, ts: number, consts: number, inverse: number): number;
-  rfft_rows(data: number, rows: number, n: number, out: number, z: number, y: number, f: number, nf: number,
-            tch: number, tsh: number, tcn: number, tsn: number, consts: number): void;
+  pocketfft_rows(kind: number, single: number, hdr: number, tab: number, data: number, out: number, rows: number,
+                 fct: number, fwd: number, work: number, status: number): number;
 }
 
 let K: Exports | null | undefined;
@@ -230,54 +229,51 @@ export function wasmSVD(A: Float64Array, m: number, n: number): [Float64Array[],
   return [U, view(s, n).slice(), V];
 }
 
-// FFT twiddle tables cos/sin(2 pi k/n), k < n, and the radix-3/5 constants:
-// computed by numpy_fft.ts, which passes them in.
-export interface Twiddles {
-  c: Float64Array;
-  s: Float64Array;
+// numpy.fft's transforms (kernels/pocketfft: NumPy's pocketfft, as src/runtime/pocketfft.ts runs it, operation
+// for operation, in f64 or f32). The plan is made by the TS (pocketfft.ts) and packed here: `hdr` ints (the layout
+// kernels/pocketfft's HDR describes) and `tab` twiddles, f32 for a single-precision plan (its tables hold floats).
+export interface PackedPlan {
+  key: string; // names the plan and its precision: while resident, its tables are not copied again
+  hdr: number; // the header's length, in int32s
+  tab: number; // the tables' length, in elements
+  fill(hdr: Int32Array, tab: Float64Array | Float32Array): void;
 }
-const FFT_MIN = 64;
+const FFT_CHUNK = 1 << 19; // the rows copied in per call, in float64s (at least one row)
 
-// The complex FFT (interleaved, length N, in place) by Stockham passes of
-// the given radices; false if the kernels are not used.
-export function wasmFFT(x: Float64Array, N: number, factors: number[], inverse: boolean, tw: Twiddles, consts: Float64Array): boolean {
-  if (N < FFT_MIN || !kernels()) return false;
-  const key = `c${N}`, keep = resident === key;
-  const [tc, ts, cs, f, xa, ya] = layout(N, N, 8, factors.length, 2 * N, 2 * N);
-  if (!keep) {
-    view(tc, N).set(tw.c);
-    view(ts, N).set(tw.s);
-    view(cs, 8).set(consts);
+// `rows` transforms (kind 0: complex rows of length n, in place; 1: rfft, n reals to n/2 + 1 complex; 2: irfft, n/2 + 1
+// complex to n reals) of src[off..], times fct; `scratch` is the transform's own, in elements. For each chunk of rows,
+// sink(first row, rows, results, status) gets the results (rows of the output, in wasm memory, valid during the call)
+// and each row's status: 1 where the row's input or result is not finite, which kernels/pocketfft leaves to the caller.
+// False if the kernels are not used.
+export function wasmPocketfft(kind: number, single: boolean, plan: PackedPlan, src: Float64Array, off: number, rows: number,
+                              n: number, scratch: number, fct: number, fwd: boolean,
+                              sink: (r0: number, count: number, out: Float64Array, status: Uint8Array) => void): boolean {
+  if (!kernels()) return false;
+  const h = Math.floor(n / 2) + 1;
+  const rowIn = kind === 1 ? n : kind === 0 ? 2 * n : 2 * h, rowOut = kind === 2 ? n : kind === 1 ? 2 * h : 2 * n;
+  const el = (len: number) => (single ? Math.ceil(len / 2) : len); // elements to float64s
+  const lens = (count: number) => [Math.ceil(plan.hdr / 2), el(plan.tab), count * rowIn, kind === 0 ? 0 : count * rowOut,
+    el(2 * n + scratch), Math.ceil(count / 8)];
+  // (the whole input's workspace decides refusal, as one layout would; the chunks only bound the copies)
+  let full = 0;
+  for (const len of lens(rows)) full += len + (len & 1) + 72;
+  checkRoom(base + full * 8);
+  const per = Math.max(1, Math.floor(FFT_CHUNK / Math.max(rowIn, rowOut)));
+  for (let r0 = 0; r0 < rows; r0 += per) {
+    const count = Math.min(per, rows - r0);
+    const keep = resident === plan.key;
+    const [hd, tb, d, o, w, st] = layout(...lens(count));
+    if (!keep) {
+      const mem = K!.memory.buffer;
+      plan.fill(new Int32Array(mem, hd, plan.hdr), single ? new Float32Array(mem, tb, plan.tab) : view(tb, plan.tab));
+    }
+    view(d, count * rowIn).set(src.subarray(off + r0 * rowIn, off + (r0 + count) * rowIn));
+    const out = kind === 0 ? d : o;
+    K!.pocketfft_rows(kind, single ? 1 : 0, hd, tb, d, out, count, fct, fwd ? 1 : 0, w, st);
+    resident = plan.key;
+    sink(r0, count, view(out, count * rowOut), new Uint8Array(K!.memory.buffer, st, count));
+    pollInterrupt();
   }
-  view(f, factors.length).set(factors);
-  view(xa, 2 * N).set(x);
-  const r = K!.fft_stockham(xa, ya, N, f, factors.length, tc, ts, cs, inverse ? 1 : 0);
-  x.set(view(r ? ya : xa, 2 * N));
-  resident = key;
-  return true;
-}
-
-// rfft of `rows` contiguous real rows of even length n from data[off..]
-// into out (rows x (n/2+1) interleaved complex, from out[ooff..]); the
-// half-length transform uses `factors`.
-export function wasmRfftRows(data: Float64Array, off: number, rows: number, n: number, out: Float64Array, ooff: number,
-                             factors: number[], twh: Twiddles, twn: Twiddles, consts: Float64Array): boolean {
-  const h = n / 2;
-  if (h < FFT_MIN || !kernels()) return false;
-  const key = `r${n}`, keep = resident === key;
-  const [tch, tsh, tcn, tsn, cs, f, z, y, d, o] = layout(h, h, n, n, 8, factors.length, n, n, rows * n, rows * 2 * (h + 1));
-  if (!keep) {
-    view(tch, h).set(twh.c);
-    view(tsh, h).set(twh.s);
-    view(tcn, n).set(twn.c);
-    view(tsn, n).set(twn.s);
-    view(cs, 8).set(consts);
-  }
-  view(f, factors.length).set(factors);
-  view(d, rows * n).set(data.subarray(off, off + rows * n));
-  K!.rfft_rows(d, rows, n, o, z, y, f, factors.length, tch, tsh, tcn, tsn, cs);
-  out.set(view(o, rows * 2 * (h + 1)), ooff);
-  resident = key;
   return true;
 }
 

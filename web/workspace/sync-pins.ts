@@ -38,7 +38,7 @@ export const PINS = {
   collapseRelease: 2,
   /** each cleanup slice, one transaction: at most `examine` records read a step, and at most `requests`
    * IndexedDB requests made (an item is begun only while its costliest outcome still fits); then the next slice,
-   * after a timer, until nothing durable is left (daybreak2's LIMIT-E5C-1) */
+   * after a timer, until nothing durable is left (the hardening review's LIMIT-E5C-1) */
   slice: { examine: 100, requests: 400 },
   /** files listed as "some intermediate versions weren't uploaded" */
   skippedList: 100,
@@ -257,7 +257,7 @@ export async function release(tx: IDBTransaction, p: Pin, skipped = false, prese
 
 /** `v` no longer kept for sync, in `tx`: exempt no more, and prunable (db.ts, version 5); its file marked due from
  * its oldest (`due`), since a version prunable again may be behind the cleanup's cursor for that file, or past its
- * count (astra's round 3): three writes. */
+ * count (the correctness review's round 3): three writes. */
 export function unpin(tx: IDBTransaction, v: Version, due = true) {
   const { pinned: _p, ...rest } = v;
   tx.objectStore("versions").put(rest);
@@ -285,7 +285,7 @@ export function afterReleases(w: Workspace) {
   void scheduleClean(w);
 }
 /** A pinned version released, in `tx`: prunable, if its file is still there; else deleted, as the file's deletion
- * would have deleted it but for the pin (it never becomes prunable for a file deleted for good: astra's round 3). */
+ * would have deleted it but for the pin (it never becomes prunable for a file deleted for good: the correctness review's round 3). */
 export async function unpinOrDrop(tx: IDBTransaction, v: Version, due = true, present = false) {
   if (present || (await req(tx.objectStore("entries").index("byIdent").count(v.fid))) > 0) return unpin(tx, v, due);
   const meta = tx.objectStore("meta");
@@ -343,7 +343,7 @@ async function releaseUnowned(tx: IDBTransaction, list: Pin[]) {
 export async function syncOff(w: Workspace): Promise<void> {
   await syncOffIf(w);
 }
-/** This browser's sync lifecycle as an action saw it (step 5, astra3's CORR-PR130-1): the namespace (null: none), off,
+/** This browser's sync lifecycle as an action saw it (step 5, the correctness review's CORR-PR130-1): the namespace (null: none), off,
  * and the lifecycle epoch.  Renewals raise the lease's generation only, so they leave it unchanged. */
 export type LifeMark = { ns: string | null; off: boolean; epoch: number };
 export const sameLife = (a: LifeMark, b: LifeMark) => a.ns === b.ns && a.off === b.off && a.epoch === b.epoch;
@@ -473,10 +473,10 @@ export function scheduleClean(w: Workspace, tag?: Tag): Promise<unknown> {
 /** One page of the backfill, in `tx` (the cleanup's stores), within `left` requests: the versions kept before
  * database v5 made prunable, from the last id done (BACKFILL's `after`) up to its end, fixed when it began
  * (`through`, the newest version's id then: those saved since have prunable records of their own and are never its
- * to walk, so however fast they come it ends: daybreak2's round 4).  Each one not pinned is put in the prunable
+ * to walk, so however fast they come it ends: the hardening review's round 4).  Each one not pinned is put in the prunable
  * store (a put: one there already is the same after), and a file already due has its cursor rewound to its oldest
- * (it may be past it: astra's round 3); one whose file is gone for good is deleted instead, as the deletion would
- * have (never made prunable: astra's round 3), once the migrator has given every entry its identity (until then a
+ * (it may be past it: the correctness review's round 3); one whose file is gone for good is deleted instead, as the deletion would
+ * have (never made prunable: the correctness review's round 3), once the migrator has given every entry its identity (until then a
  * file's absence can't be told).  At the end, the bytes bound checked again.  Saves go on meanwhile: a version not
  * yet done has no prunable record, so it is kept.  Whether there was a page to do (false: the backfill is over). */
 export async function backfillPage(tx: IDBTransaction, w: Workspace, n: number, left: number): Promise<false | { at: number; through: number }> {
@@ -524,7 +524,7 @@ export async function backfillPage(tx: IDBTransaction, w: Workspace, n: number, 
 }
 /** One file's versions kept before database v5 put in the prunable store, a page a transaction (a key cursor by
  * the index byFile), before a drop of that file's that needs them in the order they were kept (its newest `keep`,
- * a fence): bounded by that file's versions, whatever the rest of the backfill has left (@sagebrush's (b)).  Nothing
+ * a fence): bounded by that file's versions, whatever the rest of the backfill has left (the coordinator's (b)).  Nothing
  * once the backfill is over; one already there is the same after (a put). */
 export async function finishBackfillFor(w: Workspace, fid: string): Promise<void> {
   let at: [IDBValidKey, number] | null = null;
@@ -637,7 +637,7 @@ async function cleanSlice(w: Workspace, tag?: Tag): Promise<boolean> {
  * record's (its entry's SHA-256 and size), else the bytes its pin's storage holds (the pin's hash and size the
  * record's), checked against the record's size and hash; undefined if neither is the record's (sent all the same:
  * the server decides, `missing` if it doesn't hold them); "mismatch" if the stored size isn't the record's (nothing
- * read), "length" if the bytes read aren't as long as their metadata says (daybreak3's LIMIT-PR58-2).  The reservation must cover the record's size: nothing is read that it
+ * read), "length" if the bytes read aren't as long as their metadata says (the hardening review's LIMIT-PR58-2).  The reservation must cover the record's size: nothing is read that it
  * doesn't, by the metadata, and bytes longer than it are never hashed or sent.  Never other bytes under the
  * record's hash. */
 export async function bytesFor(w: Workspace, rec: { id: string; lseq: number; pin?: number; op: { sha256?: string; size?: number } }, token: Release, marks?: { mismatch: string; untrusted: string; reading: string; ns: string; dseq: number }): Promise<Uint8Array | undefined | "mismatch" | "length"> {
@@ -646,7 +646,7 @@ export async function bytesFor(w: Workspace, rec: { id: string; lseq: number; pi
   const size = rec.op.size;
   if (size === undefined || !Number.isSafeInteger(size) || size < 0) return "mismatch";
   if (token.n < size) throw new Error("sync: bytes read in the name of a reservation smaller than they are");
-  // (with `marks`: what is found is marked in the very transaction that finds it (daybreak3): a mismatch's own mark,
+  // (with `marks`: what is found is marked in the very transaction that finds it (the hardening review): a mismatch's own mark,
   // and, for bytes read and found to be another length, the workspace's bytes marked untrusted; the read-in-progress
   // mark the caller made before is cleared in it too.  A crash before it commits leaves that mark, which the next
   // start takes as untrusted bytes: so no crash lets an unreserved read happen twice)

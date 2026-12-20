@@ -527,15 +527,15 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
 
   // (the switch keeps the choice: on, then off)
   const H9 = delegateHost();
-  const seen9 = [];
-  const D9 = new DelegateTasks({ changed: () => {}, chosen: (agent, on) => seen9.push(`${agent.client}:${on}`) });
+  const D9 = new DelegateTasks({ changed: () => {} });
+  D9.keepIn(store, "tasks");
   const P9 = pairWith(H9);
   D9.attach(P9);
   await P9.paired();
   await P9.allow({ folders: ["/"], write: true, expires: null }, false);
-  ok(D9.turnOn() && seen9.join() === "claude-code:true", "Turn on: the choice kept (on) for this agent", seen9);
+  ok(D9.turnOn() && delegateWanted(store, P9.hello.agent), "Turn on: the choice kept (on) for this agent");
   await D9.turnOff([]);
-  ok(seen9.join() === "claude-code:true,claude-code:false", "Turn off: the choice kept (off)", seen9);
+  ok(!delegateWanted(store, P9.hello.agent), "Turn off: the choice kept (off)");
   P9.revoke();
   H9.stop();
 }
