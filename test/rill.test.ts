@@ -1546,6 +1546,7 @@ sys.path.insert(0, "lib")
 import _rill
 from _rill import mem
 from _rill.eval import Session
+from _rill.values import RVector
 out = []
 s = Session(out.append, out.append)
 _rill._run(s, 'nl <- paste(rep("\\\\n", 150000), collapse = ""); em <- rep("", 150000); cm <- paste(rep(",", 9000), collapse = ""); tc <- textConnection(rep("a", 9000)); tc2 <- textConnection(rep("1", 17000))', out.append)
@@ -1569,6 +1570,20 @@ res = {}
 for code in ['z <- textConnection(nl)', 'writeLines(em, sep = "")', 'z <- scan(text = cm, sep = ",", what = "", quiet = TRUE)']:
     res[code + " zero"] = run(code, 0)
     res[code + " ample"] = run(code, 256 << 20)
+# R 4.5.3 files/test_2 connection-edges, then stress both the split and BOM removal.
+for prefix, n in [("\\ufeff", 1), ("", 100), ("\\ufeff", 100)]:
+    first = "a" if n == 1 else "🍋" * 300000
+    s.globals["input"] = RVector("character", [prefix + first + "\\r\\nb\\rc" * n])
+    code = 'wide <- textConnection(input)'
+    if n > 1:
+        status, peak, _, balance, err = run(code, 0)
+        assert status == 1 and "cannot allocate" in err and peak < 1000000 and balance == 0, (status, peak)
+    status, peak, charge, balance, err = run(code, 256 << 20)
+    assert status == balance == 0, err
+    if n > 1:
+        assert peak <= charge, (peak, charge)
+    assert run('z <- readLines(wide)', 256 << 20)[0] == 0
+    assert s.globals["z"].data == [first] + ["b", "c"] * n
 res["readLines refused"] = run("z <- readLines(tc)", 0)
 res["readLines retry"] = run("print(readLines(tc, 1))", 256 << 20)
 res["scan refused"] = run("z <- scan(tc2, quiet = TRUE)", 0)

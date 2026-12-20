@@ -84,7 +84,12 @@ def _text_lines(v, call):
     if not isinstance(v, RVector) or v.type != "character":
         raise RError("invalid 'text' argument", call)
     count = sum(1 if s is None else s.count("\n") + s.count("\r") + 1 for s in v.data)
-    with mem.reserve(count, "character", extra_bytes=sum(len(s) for s in v.data if s is not None)):
+    # Split strings may use four bytes per character. Removing a leading BOM
+    # also copies the first line while the split still holds its original.
+    text_bytes = sum(len(s) * (1 if s.isascii() else 4) for s in v.data if s is not None)
+    if v.data and v.data[0] and v.data[0].startswith("\ufeff"):
+        text_bytes += 4 * len(v.data[0])
+    with mem.reserve(count, "character", extra_bytes=text_bytes):
         return _lines(v.data)
 
 
