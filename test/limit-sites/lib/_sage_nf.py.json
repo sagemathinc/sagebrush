@@ -14,6 +14,21 @@
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
+ "lib/_sage_nf.py :: NumberFieldIdeal.gens_two :: raise NotImplementedError(\"two generators were not found in this ideal basis\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Some nonprincipal ideals require a linear combination outside the chosen basis to find a second generator."
+ },
+ "lib/_sage_nf.py :: NumberFieldIdeal.ideal_class_log :: raise NotImplementedError(\"ideal class coordinates require explicit class generators\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Nontrivial classes in groups larger than order two need explicit class generators."
+ },
+ "lib/_sage_nf.py :: NumberFieldIdeal.is_principal :: raise NotImplementedError(\"principal ideal testing is not implemented yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Without a generator or a quadratic minimum proof, nontrivial class groups need a principal ideal algorithm."
+ },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
   "owner": "number fields",
@@ -67,10 +82,50 @@
   "owner": "number fields",
   "reason": "The engine gives compact units only. Explicit generators for positive rank above degree two are unavailable."
  },
+ "lib/_sage_nf.py :: Order.__repr__ :: if not self.is_maximal(): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Maximality is a mathematical property of the order given by its index."
+ },
+ "lib/_sage_nf.py :: Order.__repr__ :: if self.is_maximal() and K._nfdata()[\"index\"] == 1: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Maximality is a mathematical property of the order given by its index."
+ },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ },
+ "lib/_sage_nf.py :: Order.basis :: return self._K.integral_basis() if self.is_maximal() else list(self._basis) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Maximality is a mathematical property of the order given by its index."
+ },
+ "lib/_sage_nf.py :: Order.class_number :: if not self.is_maximal(): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Maximality is a mathematical property of the order given by its index."
+ },
+ "lib/_sage_nf.py :: Order.class_number :: raise NotImplementedError(\"class numbers of nonmaximal orders are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Class numbers of proper suborders require arithmetic beyond the field class group."
+ },
+ "lib/_sage_nf.py :: Order.is_maximal :: def is_maximal(self): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Maximality is a mathematical property of the order given by its index."
+ },
+ "lib/_sage_nf.py :: Order.is_maximal :: sage: K.order(2*a).is_maximal(), K.maximal_order().is_maximal() #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Doctest comparing a proper suborder with the full ring of integers."
+ },
+ "lib/_sage_nf.py :: _ResidueField.__init__ :: raise NotImplementedError(\"no residue power basis found among the integral generators\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Power basis search tries the field generator and the integral basis. Other combinations are unavailable."
  },
  "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",
