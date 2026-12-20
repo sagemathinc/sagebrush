@@ -29,6 +29,9 @@ export const MACROS = {
   "\\midrule": "\\hline",
   "\\bottomrule": "\\hline",
   "\\addlinespace": "",
+  // (a \DeclareMathSymbol \mathalpha letter from an upright text font, outside a math alphabet: upright; inside one,
+  //  fix() makes it the bare letter the alphabet draws)
+  "\\mathfixalpha": "\\mathrm{#1}",
 };
 
 // (the end of a balanced {...} starting at i (s[i] === "{"), or -1)
@@ -92,6 +95,25 @@ const TEXT_CMD = /\\(?:text|mbox|textrm|textbf|textit|textsf|texttt|textnormal|t
 
 /** The formula's source made one KaTeX reads, where that keeps its meaning. `macros`: the document's own; a command
  * the document defines is its own and left alone. */
+const ALPHA_SYM = /^\{\\mathord\{\\mathfixalpha\{[A-Za-z0-9]\}\}\}$/;
+const ALPHABET = /\\math(?:bf|sf|tt|it|rm|normal|cal|bb|frak|scr)(?![A-Za-z@])/;
+function alphabetLetters(src, macros, names) {
+  const re = /\\math(?:bf|sf|tt|it|rm|normal|cal|bb|frak|scr)(?![A-Za-z@])\s*/g, edits = new Map();
+  const tok = /\\([A-Za-z]+|[^A-Za-z])/y;
+  const take = (at) => { tok.lastIndex = at; const t = tok.exec(src); return t && cs(src, at) ? t : null; };
+  const letter = (cs) => "{\\mathord{" + macros[cs].match(/mathfixalpha\{(.)\}/)[1] + "}}";
+  for (let m; (m = re.exec(src)); ) {
+    if (!cs(src, m.index)) continue;
+    const at = m.index + m[0].length;
+    if (src[at] === "{") {
+      const end = close(src, at);
+      if (end < 0) continue;
+      for (let i = at + 1; i < end; i++) if (src[i] === "\\") { const t = take(i); if (t && names.has(t[0])) edits.set(i, [i + t[0].length, letter(t[0])]); if (t) i += t[0].length - 1; }
+    } else if (src[at] === "\\") { const t = take(at); if (t && names.has(t[0])) edits.set(at, [at + t[0].length, letter(t[0])]); }
+  }
+  for (const [a, [b, t]] of [...edits].sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
+  return src;
+}
 export function fix(src, macros = {}) {
   const own = (name) => Object.hasOwn(macros, "\\" + name);
   // (booktabs: a rule's [width] dropped, as \hline takes none; \addlinespace[w]: none; \cmidrule[w](trim){a-b}, a
@@ -126,6 +148,12 @@ export function fix(src, macros = {}) {
     TEXT_CMD.lastIndex = 0;
     for (const [a, b, t] of [...edits.values()].sort((x, y) => y[0] - x[0])) src = src.slice(0, a) + t + src.slice(b);
   }
+  // (a \DeclareMathSymbol \mathalpha letter from an upright text font (OT1, T1) in a math alphabet's argument, braced or
+  //  not: the bare letter, which the alphabet draws (\mathbf{\Foo} a bold A), as LaTeX's math alphabets take a \mathalpha
+  //  symbol; elsewhere its macro's \mathrm. \boldsymbol and \bm change the math version, which a declared symbol font
+  //  doesn't follow, so they aren't alphabets here)
+  const alpha = Object.keys(macros).filter((k) => typeof macros[k] === "string" && ALPHA_SYM.test(macros[k]));
+  if (alpha.length && ALPHABET.test(src)) src = alphabetLetters(src, macros, new Set(alpha));
   if (!src.includes("{array}") && !src.includes("{darray}") && !src.includes("{subarray}")) return src;
   // (an array's column specification: made one KaTeX reads, or left as written; its [t]/[b] position, which KaTeX
   //  doesn't take and which moves only the array, dropped)
@@ -166,7 +194,7 @@ export function symbolSlot(f, n, alpha) {
   if (t) return Object.hasOwn(t, n) && !bold && shape === "n" ? "\\text{" + t[n] + "}" : null;
   const c = String.fromCharCode(n), letter = /^[A-Za-z]$/.test(c);
   if ((f.enc === "OT1" || f.enc === "T1") && (letter || /^[0-9]$/.test(c))) {
-    const font = shape === "n" ? (bold ? "\\mathbf" : "\\mathrm") : shape === "it" && !bold ? "\\mathit" : null;
+    const font = shape === "n" ? (bold ? "\\mathbf" : alpha && letter ? "\\mathfixalpha" : "\\mathrm") : shape === "it" && !bold ? "\\mathit" : null;
     return font && font + "{" + c + "}";
   }
   if (f.enc === "OML" && letter && shape === "it") return bold ? "\\boldsymbol{" + c + "}" : alpha ? c : "\\mathnormal{" + c + "}";

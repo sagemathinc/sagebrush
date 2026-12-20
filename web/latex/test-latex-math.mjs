@@ -170,6 +170,11 @@ for (const [name, body] of Object.entries(CASES)) {
   // 5: \mathord keeps its own font under \mathbf, \mathalpha takes the alphabet's
   const alpha = doc("$\\mathbf{\\Foo}+\\mathbf{\\Bar}$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{65}\n\\DeclareMathSymbol{\\Bar}{\\mathalpha}{myit}{65}\n");
   check(!alpha.problems.length && /class="mord mathnormal">A</.test(html(alpha)) && /class="mord mathbf">A</.test(html(alpha)), "under \\mathbf, a \\mathord symbol keeps its italic A and a \\mathalpha one is bold", kinds(alpha));
+  // (round 2: an OT1 \mathalpha letter under a math alphabet; pdflatex: \mathbf{\Qa} and \mathbf\Qa bold (cmbx10),
+  //  \Qa, \mathbf of a \mathord one and \boldsymbol{\Qa} regular (cmr10))
+  const up = doc("$\\mathbf{\\Qa}$ $\\Qa$ $\\mathbf{\\Qb}$ $\\boldsymbol{\\Qa}$ $\\mathbf\\Qa$", R_ + "\\DeclareMathSymbol{\\Qa}{\\mathalpha}{myrm}{65}\n\\DeclareMathSymbol{\\Qb}{\\mathord}{myrm}{65}\n");
+  const upParts = html(up).split('<span class="katex">').slice(1).map((p) => (/class="mord (math[a-z]+)">A</.exec(p) || [])[1]);
+  check(!up.problems.length && upParts.join() === "mathbf,mathrm,mathrm,mathrm,mathbf", "an OT1 \\mathalpha letter: bold in \\mathbf, braced or not; upright regular alone, as a \\mathord under \\mathbf and under \\boldsymbol", upParts);
   // 6: OML's digits are old-style figures KaTeX doesn't draw: said
   const oml7 = doc("$\\Foo+7$", I_ + "\\DeclareMathSymbol{\\Foo}{\\mathord}{myit}{\"37}\n");
   check(said(oml7) === "Foo", "an OML digit (an old-style figure): said, not drawn as an ordinary 7", kinds(oml7));

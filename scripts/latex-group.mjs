@@ -216,7 +216,9 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  4,436 / 2,025: Dec 19, a document's own math symbols from a symbol font (\DeclareMathSymbol's slots: wncy's Sha,
   //  OT1/T1/OML letters and digits; the slots' parsing, classes, series and shapes here, not in the main group): 4,372 / 1,961 measured + 64)
-  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 4436, gzip: 2025 },
+  //  5,390 / 2,360: Dec 20, Codex round 2 (an OT1 \mathalpha letter in a math alphabet's argument made the bare letter
+  //  the alphabet draws): 5,326 / 2,296 measured + 64)
+  MATH: { label: "the LaTeX math fix-ups' chunk", raw: 5390, gzip: 2360 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
