@@ -294,7 +294,8 @@ class FieldGroup(PermutationGroup):
             raise TypeError("expected an ideal of the splitting field")
         if not P.is_prime():
             raise ValueError("expected a prime ideal")
-        return L.prime_above(P._n) if isinstance(P, NumberFieldIdeal) else P
+        from _sage_nf import _as_prime_ideal
+        return _as_prime_ideal(L, P)
 
     def _local(self, P, inertia):
         order = P._e if inertia else P._e * P._f

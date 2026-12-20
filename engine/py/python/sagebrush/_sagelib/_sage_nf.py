@@ -629,8 +629,9 @@ class NumberField_absolute(_ParentMethods):
             label = "Isomorphism given by variable name change"
             return (_FieldMap(self, K, lambda x: K(x.list()), label),
                     _FieldMap(K, self, lambda x: self(x.list()), label))
+        # A polynomial can have fewer coefficients than a full coordinate vector.
         return (_FieldMap(self, K, lambda x: _evaluate_user(x.list(), K._primitive(), K)),
-                _FieldMap(K, self, lambda x: self(x.polynomial().list())))
+                _FieldMap(K, self, lambda x: self(x.polynomial())))
 
     def hom(self, im_gens, codomain=None, check=True):
         if codomain is None:
@@ -1061,8 +1062,7 @@ class NumberField_absolute(_ParentMethods):
                 P = self.ideal(P)
             if P.number_field() is not self or not P.is_prime():
                 raise ValueError("expected prime ideals of this field")
-            if isinstance(P, NumberFieldIdeal):
-                P = self.prime_above(P._n)
+            P = _as_prime_ideal(self, P)
             if P in primes:
                 raise NotImplementedError("repeated S-primes are unsupported")
             primes.append(P)
@@ -1442,8 +1442,7 @@ class NumberField_absolute(_ParentMethods):
             raise NotImplementedError("a finite prime ideal is required")
         if not P.is_prime():
             raise ValueError("the ideal is not prime")
-        if isinstance(P, NumberFieldIdeal):
-            P = self.prime_above(P._n)
+        P = _as_prime_ideal(self, P)
         try:
             u, v = a._rational_(), b._rational_()
         except TypeError:
@@ -2539,7 +2538,16 @@ class NumberFieldIdeal:
             sage: K.ideal(3,a+1).basis()
             [3, a + 1]
         """
-        return _lattice(self._K, self._rows(), lower=True)
+        K = self._K
+        B = _lattice(K, self._rows(), lower=True)
+        if B and K.degree() == 2 and not K._f[1] and K.discriminant() % 2:
+            # In a square-root presentation the second integral coordinate
+            # is on (sqrt(D)-1)/2. Reduce the *first* coordinate modulo
+            # the rational pivot in that basis, not in the power basis.
+            u, v = B
+            c = v._c[0] + v._c[1] * K._nfdata()["index"] / 2
+            B[1] = v - (c // u._c[0]) * u
+        return B
 
     def __repr__(self):
         if not any(self._gens):
@@ -3078,6 +3086,16 @@ def _vp(n, p):
     return e
 
 
+def _as_prime_ideal(K, P):
+    """The PrimeIdeal (with its e, f and uniformizer) equal to the prime ideal P of K."""
+    if isinstance(P, PrimeIdeal):
+        return P
+    for Q in K.primes_above(P.smallest_integer()):
+        if Q == P:
+            return Q
+    raise ValueError("expected a prime ideal")
+
+
 class PrimeIdeal(NumberFieldIdeal):
     """A prime ideal P = (p, pi) of the maximal order.
 
@@ -3544,10 +3562,25 @@ def _prime_form_middle(P):
     return (D % 2) + 2 * (c * pow(r, -1, a) % a)
 
 
-def _imaginary_key(P):
-    """Reduced positive form of a degree-one prime in an imaginary quadratic field."""
-    D, a = P._K.discriminant(), P._p
-    b = _prime_form_middle(P)
+def _quadratic_form(I):
+    """Primitive norm form of a quadratic fractional ideal in an oriented basis."""
+    D = I._K.discriminant()
+    if isinstance(I, PrimeIdeal) and I._f == 1:
+        a, b = I._p, _prime_form_middle(I)
+    else:
+        # The lower triangular basis (u,v) has u rational and positive
+        # orientation. N(ux+vy)/N(I) is primitive, even for fractional I.
+        u, v = I.basis()
+        scale = u._c[0] / _F(I.norm())
+        a = _exact_int(scale * u._c[0], "leading coefficient")
+        b = _exact_int(scale * _F(v.trace()), "middle coefficient")
+    return a, b, (b*b - D) // (4*a)
+
+
+def _imaginary_key(I):
+    """Reduced positive form of an imaginary quadratic fractional ideal."""
+    D = I._K.discriminant()
+    a, b, _ = _quadratic_form(I)
     while True:
         b = a - (a - b) % (2 * a)
         c = (b*b - D) // (4*a)
@@ -3556,10 +3589,13 @@ def _imaginary_key(P):
         a, b = c, -b
 
 
-def _nonprincipal_norm(p, ramified):
+def _nonprincipal_norm(p, ramified, other=0):
     # At each odd ramified q the norm of an integer is a square mod q.
     # Both possible signs of a generator's norm must be excluded.
-    return all(any(pow(n, (q-1)//2, q) == q-1 for q in ramified) for n in (p, -p))
+    # A primitive norm form is a scalar times a square mod q. Use its
+    # other diagonal coefficient if the first vanishes at this prime.
+    return all(any(pow(sign * (p if p % q else other), (q-1)//2, q) == q-1
+                   for q in ramified) for sign in (1, -1))
 
 
 def _class_representatives(C):
@@ -3630,7 +3666,7 @@ class _IdealClass(_AbelianElement):
     def __repr__(self):
         if self.is_one():
             return "Trivial principal fractional ideal class"
-        return "Fractional ideal class (%s)" % ", ".join(repr(g) for g in self.ideal().gens())
+        return "Fractional ideal class (%s)" % ", ".join(repr(g) for g in self.ideal().gens_reduced())
 
 
 class ClassGroup(_AbelianGroup):
@@ -3672,12 +3708,14 @@ class ClassGroup(_AbelianGroup):
     def __call__(self, ideal):
         if isinstance(ideal, _IdealClass) and ideal.parent() == self:
             return ideal
-        if not isinstance(ideal, (NumberFieldIdeal, PrimeIdeal)):
+        if not isinstance(ideal, NumberFieldIdeal):
             ideal = self._K.ideal(ideal)
         if ideal.number_field() is not self._K or not ideal.norm():
             raise TypeError("expected a nonzero ideal of this field")
         zero = [0] * self.ngens()
-        if self.is_trivial() or isinstance(ideal, NumberFieldIdeal) or ideal._f == self._K.degree():
+        # A single stored generator certifies a principal ideal, including
+        # an inert prime (p). A general lattice need not be principal.
+        if self.is_trivial() or len(ideal._gens) == 1:
             return _IdealClass(self, zero, ideal)
         if self._K.degree() == 2:
             D = self._K.discriminant()
@@ -3692,8 +3730,17 @@ class ClassGroup(_AbelianGroup):
                     return _IdealClass(self, (1, 1), ideal)
             elif self._cyc == (2,):
                 qs = [int(q) for q, _ in _sa().factor(D, proof=True) if q != 2]
-                if _nonprincipal_norm(ideal._p, qs):
+                a, _, c = _quadratic_form(ideal)
+                if _nonprincipal_norm(a, qs, c):
                     return _IdealClass(self, (1,), ideal)
+                # The square characters of represented norms, modulo a
+                # common sign, are constant on each ordinary class. Our
+                # representative for the only other class is certified by
+                # a nontrivial character. Require that certificate here.
+                self._representatives()
+                return _IdealClass(self, zero, ideal)
+        if ideal._generator() is not None:
+            return _IdealClass(self, zero, ideal)
         raise NotImplementedError("the ideal class of this prime is undetermined")
 
     def __repr__(self):
