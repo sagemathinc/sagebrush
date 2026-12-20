@@ -629,7 +629,7 @@ class NumberField_absolute(_ParentMethods):
             label = "Isomorphism given by variable name change"
             return (_FieldMap(self, K, lambda x: K(x.list()), label),
                     _FieldMap(K, self, lambda x: self(x.list()), label))
-        return (_FieldMap(self, K, lambda x: _evaluate(x.list(), K._primitive(), K)),
+        return (_FieldMap(self, K, lambda x: _evaluate_user(x.list(), K._primitive(), K)),
                 _FieldMap(K, self, lambda x: self(x.polynomial().list())))
 
     def hom(self, im_gens, codomain=None, check=True):
@@ -646,12 +646,6 @@ class NumberField_absolute(_ParentMethods):
                 raise TypeError("cannot infer the codomain")
             codomain = im_gens[0].parent()
         return _NumberFieldHomset(self, codomain)(im_gens, check=check)
-
-    def embeddings(self, K):
-        return _NumberFieldHomset(self, K)._maps(embeddings=True)
-
-    def automorphisms(self):
-        return self.embeddings(self)
 
     def is_isomorphic(self, other):
         if isinstance(other, _TowerField):
@@ -760,7 +754,9 @@ class NumberField_absolute(_ParentMethods):
         return self._chosen_root()._is_real()
 
     def embeddings(self, K):
-        """Embeddings into a real or complex field, or into AA or QQbar."""
+        """Embeddings into a number field, a real or complex field, or AA or QQbar."""
+        if isinstance(K, (NumberField_absolute, _TowerField)):
+            return _NumberFieldHomset(self, K)._maps(embeddings=True)
         sa = _sa()
         from _sage_real import RealField_, ComplexField_
         real = K is sa.AA or K is sa.RR or K is sa.RDF or isinstance(K, RealField_)
@@ -1065,8 +1061,7 @@ class NumberField_absolute(_ParentMethods):
                 P = self.ideal(P)
             if P.number_field() is not self or not P.is_prime():
                 raise ValueError("expected prime ideals of this field")
-            if isinstance(P, NumberFieldIdeal):
-                P = self.prime_above(P._n)
+            P = _as_prime_ideal(self, P)
             if P in primes:
                 raise NotImplementedError("repeated S-primes are unsupported")
             primes.append(P)
@@ -1446,8 +1441,7 @@ class NumberField_absolute(_ParentMethods):
             raise NotImplementedError("a finite prime ideal is required")
         if not P.is_prime():
             raise ValueError("the ideal is not prime")
-        if isinstance(P, NumberFieldIdeal):
-            P = self.prime_above(P._n)
+        P = _as_prime_ideal(self, P)
         try:
             u, v = a._rational_(), b._rational_()
         except TypeError:
@@ -3082,6 +3076,16 @@ def _vp(n, p):
     return e
 
 
+def _as_prime_ideal(K, P):
+    """The PrimeIdeal (with its e, f and uniformizer) equal to the prime ideal P of K."""
+    if isinstance(P, PrimeIdeal):
+        return P
+    for Q in K.primes_above(P.smallest_integer()):
+        if Q == P:
+            return Q
+    raise ValueError("expected a prime ideal")
+
+
 class PrimeIdeal(NumberFieldIdeal):
     """A prime ideal P = (p, pi) of the maximal order.
 
@@ -4523,7 +4527,7 @@ class _TowerElement(QuotientElement):
         raise ValueError("expected a base field")
 
 
-def _evaluate(coeffs, image, target):
+def _evaluate_user(coeffs, image, target):
     # Coordinates here are on the user's basis, even on a nonmonic model.
     y = target(0)
     for c in reversed(coeffs):
@@ -4584,7 +4588,7 @@ def _identities(K):
 
 class _Embedding(_FieldMap):
     def __init__(self, K, L, image):
-        super().__init__(K, L, lambda x: _evaluate(x.list(), image, L))
+        super().__init__(K, L, lambda x: _evaluate_user(x.list(), image, L))
         self._image = image
 
     def is_identity(self):
@@ -4622,8 +4626,8 @@ class _RelativeEmbedding(_FieldMap):
 
     def __init__(self, K, L, b, a):
         def apply(x):
-            coeffs = [_evaluate(c.list(), a, L) for c in x.list()]
-            return _evaluate(coeffs, b, L)
+            coeffs = [_evaluate_user(c.list(), a, L) for c in x.list()]
+            return _evaluate_user(coeffs, b, L)
         super().__init__(K, L, apply)
         self._images = (b, a)
 
@@ -4683,10 +4687,10 @@ class _NumberFieldHomset:
                     raise ValueError("the base field does not embed")
                 a = roots[0]
             f = self._K.relative_polynomial()
-            if check and _evaluate([c._rational_() for c in f.list()], y, self._L):
+            if check and _evaluate_user([c._rational_() for c in f.list()], y, self._L):
                 raise ValueError("the image does not satisfy the relative polynomial")
             return _RelativeEmbedding(self._K, self._L, y, a)
-        if check and _evaluate(self._K._uf, y, self._L):
+        if check and _evaluate_user(self._K._uf, y, self._L):
             raise ValueError("the image does not satisfy the defining polynomial")
         return _Embedding(self._K, self._L, y)
 
