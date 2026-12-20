@@ -9,6 +9,20 @@ function session(lines: string[]) {
   return r.stdout;
 }
 
+test("ordinary sequences leave the constructors unloaded until AbelianGroup is called", () => {
+  const r = spawnSync(process.execPath, [CLI, "-c", [
+    "import sys, _magma as m",
+    "orders = m._seq([6, 4])",
+    "print('_magma_constructors' in sys.modules)",
+    "A = m.AbelianGroup(orders)",
+    "print('_magma_constructors' in sys.modules)",
+    // Magma 2.18-5: A := AbelianGroup([6,4]); print #A, Order(A.1), Order(A.2);
+    "print(m.Order(A), m.Order(A._magma_gen(1)), m.Order(A._magma_gen(2)))",
+  ].join("\n")], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "False\nTrue\n24 6 4\n");
+});
+
 test("generic constructors in one session (Magma 2.18-5)", () => {
   assert.equal(session([
     "G := Sym(4); N := sub<G | (1,2)(3,4), (1,3)(2,4)>; Q, f := quo<G | N>; #Q; f(G.1) in Q;",

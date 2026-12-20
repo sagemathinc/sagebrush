@@ -129,16 +129,6 @@
   "owner": "Magma compatibility",
   "reason": "Loop snapshot bookkeeping limits the cached listings and records whole levels that fit. It refuses no input or operation."
  },
- "lib/_magma.py :: AbelianGroup :: if isinstance(orders, MRange) and orders.size() > _COLLECT_MAX: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "Magma compatibility/runtime memory"
- },
  "lib/_magma.py :: DihedralGroup :: if n > _SYM_MAX: #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -413,36 +403,6 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
- },
- "lib/_magma.py :: _abelian_constructor :: return _unsupported(kind, pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "The quotient or subgroup needs generators from the given abelian group."
- },
- "lib/_magma.py :: _abelian_constructor :: return _unsupported(kind, pos) #1": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "The quotient or subgroup needs generators from the given abelian group."
- },
- "lib/_magma.py :: _abelian_hom :: if len(images) * len(B.invs) > _COLLECT_MAX: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "Magma compatibility/runtime memory"
- },
- "lib/_magma.py :: _abelian_hom :: return _unsupported(\"hom\", pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only generator images that respect the finite cyclic relations define a map."
- },
- "lib/_magma.py :: _abelian_hom :: return _unsupported(\"hom\", pos) #1": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only generator images that respect the finite cyclic relations define a map."
  },
  "lib/_magma.py :: _admit_field_cat :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
   "class": "2",
@@ -810,26 +770,6 @@
   "owner": "Magma compatibility",
   "reason": "Magma's own error for a finite field's generator index of 2^30 or more (checked against Magma 2.18), not a Sagebrush limit"
  },
- "lib/_magma.py :: _group_built :: return _unsupported(kind, pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only modelled parents and compatible generators are supported."
- },
- "lib/_magma.py :: _group_built :: return _unsupported(kind, pos) #1": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only modelled parents and compatible generators are supported."
- },
- "lib/_magma.py :: _group_built :: return _unsupported(kind, pos) #2": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only modelled parents and compatible generators are supported."
- },
- "lib/_magma.py :: _group_built :: return _unsupported(kind, pos) #3": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only modelled parents and compatible generators are supported."
- },
  "lib/_magma.py :: _guarded.intrinsic :: \"limit for this run; this call is not supported\" % name, \"'%s'\" % name) #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -839,21 +779,6 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
- },
- "lib/_magma.py :: _hom_images :: return _unsupported(\"hom\", pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "The domain, codomain and generator images must define a supported map."
- },
- "lib/_magma.py :: _ideal_or_quotient :: return _unsupported(kind, pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only integer and rational polynomial ideals with a modelled quotient are supported."
- },
- "lib/_magma.py :: _ideal_or_quotient :: return _unsupported(kind, pos) #1": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "Only integer and rational polynomial ideals with a modelled quotient are supported."
  },
  "lib/_magma.py :: _into_universe :: budget = [_ffsub.WORK] #0": {
   "class": "none",
@@ -1018,11 +943,6 @@
   },
   "owner": "Magma compatibility",
   "reason": "the collection bound's words, as _like's for a range made a sequence"
- },
- "lib/_magma.py :: _vector_constructor :: return _unsupported(kind, pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "A subspace must have the given field and ambient degree."
  },
  "lib/_magma.py :: _writable_in :: budget; at most one more is held while counting). Tuples and sets are looked through but not listed: no write #0": {
   "class": "none",
