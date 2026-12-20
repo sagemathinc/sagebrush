@@ -63,7 +63,7 @@ __all__ = [
     "psi", "log_gamma", "zetaderiv", "hurwitz_zeta", "beta", "erfc", "erfi", "erfinv", "exp_integral_e1", "Ei",
     "exp_integral_ei", "dilog", "polylog", "lambert_w", "elliptic_kc", "elliptic_ec", "legendre_P", "gen_legendre_P",
     "diff", "derivative", "integrate", "integral", "integrate_steps", "numerical_integral",
-    "desolve", "desolve_rk4",
+    "desolve", "desolve_rk4", "piecewise",
     "taylor", "limit", "lim", "solve", "expand",
     "simplify", "find_root", "find_local_minimum", "find_local_maximum", "latex",
     # tables (sage.misc.table)
@@ -77,7 +77,7 @@ __all__ = [
     "Graphics3d", "plot3d", "parametric_plot3d", "implicit_plot3d", "spherical_plot3d",
     "cylindrical_plot3d", "revolution_plot3d", "sphere", "point3d", "line3d", "text3d", "arrow3d",
     "polygon3d", "plot_vector_field3d", "tetrahedron", "cube", "octahedron",
-    "dodecahedron", "icosahedron", "contour_plot", "density_plot", "implicit_plot",
+    "dodecahedron", "icosahedron", "complex_plot", "contour_plot", "density_plot", "implicit_plot",
     "region_plot", "plot_vector_field", "plot_slope_field", "colormaps", "matrix_plot",
     # interact
     "search_doc", "interact", "slider", "range_slider", "selector", "checkbox", "input_box", "color_selector",
@@ -99,7 +99,7 @@ from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infini
                         Ei, exp_integral_ei, dilog, polylog, lambert_w, elliptic_kc, elliptic_ec, legendre_P,
                         gen_legendre_P,
                         derivative, integrate, integral, integrate_steps, numerical_integral, desolve,
-                        desolve_rk4, taylor, limit,
+                        desolve_rk4, piecewise, taylor, limit,
                         lim, solve, expand, simplify,
                         find_root, find_local_minimum, find_local_maximum, latex, _py_number)
 
@@ -4932,12 +4932,7 @@ def srange(start, stop=None, step=1):
     """
     if stop is None:
         start, stop = 0, start
-    out = []
-    x = start
-    while (x < stop) if step > 0 else (x > stop):
-        out.append(x)
-        x = x + step
-    return out
+    return list(xsrange(start, stop, step))
 
 
 def xsrange(start, stop=None, step=1):
@@ -4953,6 +4948,14 @@ def xsrange(start, stop=None, step=1):
     if step == 0:
         raise ValueError("step must not be 0")
     x = start
+    if isinstance(step, float) and isinstance(start, (int, float)) and isinstance(stop, (int, float)):
+        # Count before stepping. Rounding in repeated additions can leave
+        # the nominal endpoint just inside an open range.
+        x = start + 0 * step
+        for _ in range(_math.ceil((stop - start) / step)):
+            yield x
+            x = x + step
+        return
     while (x < stop) if step > 0 else (x > stop):
         yield x
         x = x + step

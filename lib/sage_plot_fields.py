@@ -18,7 +18,7 @@ from collections.abc import Mapping as _Mapping
 from _graphics import Line, Patches, Segments, colormap, nice_ticks, to_color
 from sage_plot import Graphics, _split, GRAPHICS_OPTIONS as _GRAPHICS_OPTIONS
 
-__all__ = ["contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
+__all__ = ["complex_plot", "contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
            "plot_slope_field", "colormaps", "matrix_plot"]
 
 
@@ -48,9 +48,10 @@ def _ev(F, x, y):
     return None if v != v or v in (math.inf, -math.inf) else v
 
 
-def _sample(F, xa, xb, ya, yb, n):
+def _sample(F, xa, xb, ya, yb, n, m=None):
+    m = n if m is None else m
     xs = [xa + (xb - xa) * i / n for i in range(n + 1)]
-    ys = [ya + (yb - ya) * j / n for j in range(n + 1)]
+    ys = [ya + (yb - ya) * j / m for j in range(m + 1)]
     vals = [[_ev(F, x, y) for x in xs] for y in ys]   # vals[j][i] = F(xs[i], ys[j])
     return xs, ys, vals
 
@@ -432,6 +433,113 @@ def _unknown(cmap, box, gopts):
     return None
 
 
+def _grid_shape(plot_points, xa, xb, ya, yb):
+    from sage_plot import _admit_samples
+    if xa == xb or ya == yb:
+        raise ValueError("plot start point and end point must be different")
+    if isinstance(plot_points, (list, tuple)):
+        if len(plot_points) != 2:
+            raise ValueError("plot_points must be either an integer or a list of integers, one for each range")
+        nx, ny = plot_points
+    else:
+        nx = ny = plot_points
+    nx, ny = max(2, int(nx)), max(2, int(ny))
+    _admit_samples(nx * ny)
+    return nx, ny
+
+
+class _ContourPlot(Patches):
+    """The bands and all level curves belong to one sampled field."""
+
+    def __init__(self, nx, ny, box, layers):
+        super().__init__([], [], bbox=box)
+        self._shape = (ny, nx)
+        self._layers = layers
+
+    def __repr__(self):
+        return "ContourPlot defined by a %d x %d data grid" % self._shape
+
+    def svg(self, P):
+        return "".join(layer.svg(P) for layer in self._layers)
+
+    def describe(self):
+        return ", ".join(layer.describe() for layer in self._layers) or "empty contour plot"
+
+
+class _ComplexPlot(Patches):
+    def __init__(self, data, box):
+        super().__init__([], [], bbox=box)
+        self.rgb_data = data
+
+    def __repr__(self):
+        return "ComplexPlot defined by a %d x %d data grid" % self.rgb_data.shape[:2]
+
+    def describe(self):
+        return "complex plot colored by phase and magnitude"
+
+    def svg(self, P):
+        import numpy as np
+        from _graphics import Image, png_url
+        ny, nx, _ = self.rgb_data.shape
+        rgba = np.empty((ny, nx, 4), dtype=np.uint8)
+        rgba[:, :, :3] = self.rgb_data * 255 + 0.5
+        rgba[:, :, 3] = 255
+        box = self.bbox()
+        return Image(png_url(rgba), *box, first_row_y=box[2]).svg(P)
+
+
+def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
+                 contour_type="logarithmic", contour_base=None, dark_rate=0.5, nphases=10, **options):
+    """Color the complex plane by the argument and magnitude of f.
+    Positive real values are red, zeros black, and poles white.
+
+    EXAMPLES::
+
+        sage: z = var('z')
+        sage: complex_plot(z^2, (-2, 2), (-1, 1), plot_points=(40, 20))[0]
+        ComplexPlot defined by a 20 x 40 data grid
+    """
+    import numpy as np
+    from colorsys import hls_to_rgb
+    from _sage_expr import Expression, _is_symbolic_function
+    if contoured or tiled or cmap is not None:
+        raise NotImplementedError("complex_plot supports the standard color wheel without contours or tiles")
+    if len(x_range) != len(y_range):
+        raise ValueError("Some variable ranges specify variables while others do not")
+    _, xa, xb = _rng(x_range, "x")
+    _, ya, yb = _rng(y_range, "y")
+    xa, xb = sorted((xa, xb))
+    ya, yb = sorted((ya, yb))
+    box = (xa, xb, ya, yb)
+    gopts, p = _split(options)
+    nx, ny = _grid_shape(p.pop("plot_points", 100), *box)
+    if _is_symbolic_function(f):
+        f = f._expr
+    F = f._complex_callable() if isinstance(f, Expression) else f
+    rate = float(dark_rate)
+
+    def rgb(z):
+        try:
+            w = complex(F(z))
+            if math.isfinite(w.real) and math.isfinite(w.imag):
+                hue = math.atan2(w.imag, w.real) / (2 * math.pi)
+                light = (2 / math.pi) * math.atan(math.log1p(abs(w) ** rate))
+                return hls_to_rgb(hue, light, 1.0)
+        except (ArithmeticError, ValueError):
+            pass
+        return (1.0, 1.0, 1.0)
+
+    # Row zero is the lower edge. Build one row at a time so only the
+    # packed RGB data, not a Python tuple per pixel, remains on the heap.
+    xs = [xa + (xb - xa) * i / (nx - 1) for i in range(nx)]
+    data = np.empty((ny, nx, 3), dtype=float)
+    for j in range(ny):
+        y = ya + (yb - ya) * j / (ny - 1)
+        data[j] = [rgb(complex(x, y)) for x in xs]
+    gopts.setdefault("aspect_ratio", "automatic")
+    return Graphics([_ComplexPlot(data, box)], **_frame_opts(gopts, box))
+
+
 def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap="gray",
                  linewidths=None, linestyles=None, labels=False, colorbar=False, **options):
     """Level curves of f(x, y), filled between levels by default (Sage's
@@ -443,12 +551,12 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     if bad is not None:
         return bad
     F = _fn(f, [xn, yn])
-    p.pop("plot_points", None)
-    n = int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0])
-    xs, ys, vals = _sample(F, xa, xb, ya, yb, max(4, n))
+    box = (xa, xb, ya, yb)
+    nx, ny = _grid_shape(plot_points, *box)
+    xs, ys, vals = _sample(F, *box, nx - 1, ny - 1)
     fin = [v for row in vals for v in row if v is not None]
     if not fin:
-        return Graphics([], **_frame_opts(gopts, (xa, xb, ya, yb)))
+        return Graphics([_ContourPlot(nx, ny, box, [])], **_frame_opts(gopts, box))
     lo, hi = min(fin), max(fin)
     levels = _levels(lo, hi, contours)
     prims = []
@@ -468,9 +576,7 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
             th = 1.2
         prims.append(Line(lx, ly, color=color, thickness=float(linewidths or th), alpha=0.6 if fill else None,
                           linestyle=linestyles or "-"))
-    if not fill and not prims:
-        prims.append(Patches([], [], what=what, bbox=(xa, xb, ya, yb)))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+    return Graphics([_ContourPlot(nx, ny, box, prims)], **_frame_opts(gopts, box))
 
 
 def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):

@@ -759,6 +759,20 @@ def _range(args, kw):
     return float(kw.pop("xmin", -1)), float(kw.pop("xmax", 1))
 
 
+def _plot_many(draw, functions, args, options):
+    """One set of curves per function, with its own color and legend label."""
+    g = Graphics()
+    colors = options.pop("color", None)
+    labels = options.pop("legend_label", None)
+    for i, fi in enumerate(functions):
+        o = dict(options)
+        o["color"] = colors[i] if isinstance(colors, (list, tuple)) else (colors or TAB10[i % 10])
+        if isinstance(labels, (list, tuple)):
+            o["legend_label"] = labels[i]
+        g = g + draw(fi, *args, **o)
+    return g
+
+
 def plot(f, *args, **options):
     """Plot a function (a Python callable or an expression in x) over a range.
 
@@ -855,16 +869,7 @@ def plot(f, *args, **options):
     if own is not None and callable(own) and not _samples(f):
         return own(*args, **options)
     if isinstance(f, (list, tuple)):
-        g = Graphics()
-        colors = options.pop("color", None)
-        labels = options.pop("legend_label", None)
-        for i, fi in enumerate(f):
-            o = dict(options)
-            o["color"] = colors[i] if isinstance(colors, (list, tuple)) else (colors or TAB10[i % 10])
-            if isinstance(labels, (list, tuple)):
-                o["legend_label"] = labels[i]
-            g = g + plot(fi, *args, **o)
-        return g
+        return _plot_many(plot, f, args, options)
     gopts, p = _split(options)
     if ("xmin" in options or "xmax" in options) and not args:
         a, b = float(gopts.pop("xmin", -1)), float(gopts.pop("xmax", 1))
@@ -965,6 +970,8 @@ def polar_plot(r, *args, **options):
         sage: polar_plot(1 + cos(x), (x, 0, 2*pi))
         Graphics object consisting of 1 graphics primitive
     """
+    if isinstance(r, (list, tuple)):
+        return _plot_many(polar_plot, r, args, options)
     gopts, p = _split(options)
     a, b = _range(args, p)
     if a == b:
@@ -1490,9 +1497,6 @@ class Animation:
 
     def __init__(self, v=None, **kwds):
         self._frames = list(v or [])
-        for f in self._frames:
-            if not isinstance(f, Graphics):
-                raise TypeError("animate() needs Graphics objects, got %s" % type(f).__name__)
         self._kwds = kwds
 
     def __repr__(self):
@@ -1509,15 +1513,20 @@ class Animation:
     def __iter__(self):
         return iter(self._frames)
 
+    def _plots(self):
+        # Keep the original frames for indexing. The animation's x limits
+        # are also the domain on which to sample each expression.
+        return [f if isinstance(f, Graphics) else plot(f, **self._kwds) for f in self._frames]
+
     def __add__(self, other):
         """Frame by frame: a + b draws b's frames over a's."""
         if isinstance(other, Graphics):
-            return Animation([f + other for f in self._frames], **self._kwds)
+            return Animation([f + other for f in self._plots()], **self._kwds)
         if not isinstance(other, Animation):
             return NotImplemented
         kw = dict(self._kwds)
         kw.update(other._kwds)
-        return Animation([f + g for f, g in zip(self._frames, other._frames)], **kw)
+        return Animation([f + g for f, g in zip(self._plots(), other._plots())], **kw)
 
     def __mul__(self, other):
         """One after the other."""
@@ -1527,9 +1536,9 @@ class Animation:
         kw.update(other._kwds)
         return Animation(self._frames + other._frames, **kw)
 
-    def _common(self):
+    def _common(self, plots):
         # Sage animates on axes that fit every frame, so nothing jumps
-        boxes = [b for b in (Panel(f._primitives).data_bbox() for f in self._frames) if b is not None]
+        boxes = [b for b in (Panel(f._primitives).data_bbox() for f in plots) if b is not None]
         out = {}
         if boxes:
             out = {"xmin": min(b[0] for b in boxes), "xmax": max(b[1] for b in boxes),
@@ -1538,11 +1547,12 @@ class Animation:
         return out
 
     def _svg(self, delay=None, iterations=None):
-        opts = self._common()
+        plots = self._plots()
+        opts = self._common(plots)
         delay = opts.pop("delay", 20) if delay is None else delay
         iterations = opts.pop("iterations", 0) if iterations is None else iterations
         frames, size = [], (640, 480)
-        for f in self._frames:
+        for f in plots:
             panel, size = f._panel(**opts)
             frames.append(render_frame([(panel, (0, 0, 1, 1))], size[0], size[1]))
         return render_animation(frames, size[0], size[1], float(delay) * 10, iterations)
@@ -1571,7 +1581,13 @@ class Animation:
             a._kwds["delay"] = delay
         if iterations is not None:
             a._kwds["iterations"] = iterations
-        _show(a, "animation")
+        # A text display shows the frame count. Rich displays render the SVG.
+        import builtins
+        from _graphics import host_display
+        if hasattr(builtins, "__pyjs_display__") or getattr(builtins, "__sagebrush_catalog__", None) is not None:
+            _show(a, "animation")
+        elif not host_display(a):
+            print(a)
 
     def save(self, filename, delay=None, iterations=None, **kwds):
         """Save as an animated .svg (plays in web browsers).
@@ -1581,6 +1597,8 @@ class Animation:
             sage: animate([point((k, k)) for k in range(3)]).save('/tmp/a.svg')  # not tested
         """
         name = str(filename)
+        if name.lower().endswith(".gif"):
+            raise OSError("Cannot generate GIF animation in Sagebrush. Save as .svg for an animated SVG.")
         if not name.lower().endswith(".svg"):
             raise ValueError("animations save as .svg (an animated SVG that plays in any web browser); GIF and video are not available")
         save_svg(Animation(self._frames, **dict(self._kwds, **kwds))._svg(delay, iterations), filename)
@@ -1593,12 +1611,14 @@ class Animation:
             sage: animate([point((k, k)) for k in range(3)]).graphics_array()
             Graphics Array of size 1 x 3
         """
+        if any(not isinstance(f, Graphics) for f in self._frames):
+            raise TypeError("every element of array must be a Graphics object")
         return graphics_array(self._frames, ncols=ncols)
 
 
 def animate(frames, **kwds):
-    """An Animation of a list of Graphics; options (xmin, ymax, figsize, ...)
-    apply to every frame.
+    """An Animation of graphics, expressions or lists of expressions.
+    Options (xmin, ymax, figsize, ...) apply to every frame.
 
     EXAMPLES::
 

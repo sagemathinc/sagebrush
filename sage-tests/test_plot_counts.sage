@@ -1,0 +1,81 @@
+# Sage 10.10. Count the primitives and check the data they actually plot.
+import sys
+sys.tracebacklimit = int(0)
+
+def row(label, fn):
+    try:
+        print(label, fn())
+    except Exception as e:
+        print(label, type(e).__name__, str(e))
+
+def grid(fill):
+    g = contour_plot(lambda a, b: a*b, (-1, 1), (-2, 2),
+                     plot_points=(11, 9), contours=[-1, 0, 1], fill=fill)
+    return (g, g[0], len(g + g))
+
+row("bands", lambda: grid(True))
+row("lines", lambda: grid(False))
+row("empty level", lambda: contour_plot(lambda a,b: a+b, (0,1), (0,1), contours=[3], fill=False))
+
+def phase():
+    z = var('z')
+    g = complex_plot(z, (-1,1), (-1,1), plot_points=3)
+    data = g[0].rgb_data
+    return (g, g[0], g.aspect_ratio(), [[int(1000*t) for t in data[i,j]]
+            for i,j in [(1,1),(1,2),(2,1),(1,0),(0,1),(0,2)]])
+
+row("phase", phase)
+row("pole", lambda: list(map(int, complex_plot(lambda z: 1/z, (-1,1), (-1,1), plot_points=3)[0].rgb_data[1,1])))
+row("complex cos", lambda: complex_plot(abs(cos(x^2)), (-1,1), (0,2), plot_points=(8,5))[0])
+row("zero width", lambda: complex_plot(x, (0,0), (-1,1)))
+
+def polar():
+    g = polar_plot([2, 1+2*cos(x)], (x,0,pi), plot_points=12)
+    return g, g.aspect_ratio(), [int(p.xdata[0]) for p in g]
+
+row("polar", polar)
+row("polar fill", lambda: polar_plot((x,x^2), (0,1), fill=True))
+row("polar empty", lambda: polar_plot([], (0,1)))
+
+def frames():
+    a = animate([[x, x^k] for k in (2,3)], xmin=-2, xmax=3, ymin=-1, ymax=4, figsize=[5,3])
+    print(a, a[1])
+    # The CLI also prints the saved SVG path on show(), tested with the renderer.
+    try:
+        a.save('missing-directory/frames.gif')
+    except OSError as e:
+        return type(e).__name__
+
+row("frames", frames)
+
+def fourier():
+    low(x) = -1
+    high(x) = 1
+    f = piecewise([((-pi,0),low), ((0,pi),high)])
+    s = f.fourier_series_partial_sum(4, pi)
+    return f(-1), f(1), (s*pi).subs(x=pi/2), plot(s, (-2,2)) + plot(sin(x), (-2,2))
+
+row("Fourier", fourier)
+
+def solutions():
+    v = function('v')(x)
+    eq = (x*diff(v,x) == 2*v + x^3)
+    curves = [desolve(eq, [v,x], ics=[1,b]) for b in srange(-2,2,0.2)]
+    return desolve(eq,[v,x]), curves[0], curves[11], desolve(eq,[v,x],ics=[-1,0]), plot(curves,(-1,1))
+
+row("initial values", solutions)
+
+def family():
+    u = function('u')(x)
+    assume(x > 0)
+    try:
+        eq = x^2*diff(u,x) == sqrt(x^2*u^2 + x^2)
+        a = desolve(eq,u)
+        c = a.variables()[0]
+        b = a._maxima_().ev(logarc=True).sage().solve(u)[0]
+        q = ((x-b*c)^2).solve(u)[0].rhs()
+        return a, (x*q).subs({x:3,c:1}), sum(plot((x*q).subs({c:k}), (x,1,3)) for k in range(1,20))
+    finally:
+        forget(x > 0)
+
+row("family", family)

@@ -1871,9 +1871,20 @@ class Expression:
         expression in floating point (for plots)."""
         names = list(names) if names is not None else (self._names() or ["x"])  # a constant: f(x) = c
         if self._fast is None or self._fast[0] != names:
-            src = "lambda %s: %s" % (", ".join("_v_" + n for n in names), _call("pysrc", self._s)[0])
-            self._fast = (names, eval(src, _FAST_GLOBALS))
+            self._fast = (names, self._compile_numeric(names, _FAST_GLOBALS))
         return self._fast[1]
+
+    def _compile_numeric(self, names, env):
+        src = "lambda %s: %s" % (", ".join("_v_" + n for n in names), _call("pysrc", self._s)[0])
+        return eval(src, env)
+
+    def _complex_callable(self):
+        # A separate namespace: a complex plot must not change the real
+        # functions in the expression's cached evaluator.
+        names = self._names() or ["z"]
+        if len(names) != 1:
+            raise TypeError("complex_plot requires a function of one complex variable")
+        return self._compile_numeric(names, dict(_FAST_GLOBALS, _m=_cmath))
 
     # --- calculus
     def diff(self, *args):
@@ -2067,7 +2078,14 @@ class Expression:
             sage: (x^2 - 4).solve(x), (x^2 == 2).solve(x)
             ([x == -2, x == 2], [x == -sqrt(2), x == sqrt(2)])
         """
+        if not kw:
+            implicit = _implicit_radical(self, v)
+            if implicit is not None:
+                return implicit
         return solve(self, v, **kw)
+
+    def _maxima_(self):
+        return _LogArc(self)
 
     def roots(self, x=None, ring=None, multiplicities=True):
         """The roots of a polynomial equation with multiplicities, [(root, m), ...].
@@ -6347,6 +6365,60 @@ x = Expression(_sym_s("x"))
 
 # ------------------------------------------------------------------ top-level calculus
 
+class _Piecewise:
+    """An expression on each of a collection of disjoint open intervals."""
+
+    def __init__(self, parts, variable):
+        self._parts = parts
+        self._var = variable
+
+    def __call__(self, t):
+        for a, b, f in self._parts:
+            if a < t < b:
+                return f.subs({self._var: t})
+        raise ValueError("point %s is not in the domain" % t)
+
+    def fourier_series_partial_sum(self, N, L):
+        """The real Fourier series through harmonic N, with period 2*L."""
+        v, L = self._var, _expr(L)
+        total = _expr(0)
+        for a, b, f in self._parts:
+            total += integrate(f, v, a, b) / (2 * L)
+        for k in range(1, int(N) + 1):
+            angle = k * pi * v / L
+            for basis in (cos(angle), sin(angle)):
+                coeff = sum(integrate(f * basis, v, a, b) for a, b, f in self._parts)
+                total += coeff * basis / L
+        return total
+
+
+def piecewise(function_pieces, var=None):
+    """A piecewise function given by pairs ((left, right), expression).
+
+    EXAMPLES::
+
+        sage: h = piecewise([((-pi, 0), -1), ((0, pi), 1)], var=x)
+        sage: h.fourier_series_partial_sum(2, pi)
+        4*sin(x)/pi
+    """
+    parts = []
+    for interval, f in function_pieces:
+        if not isinstance(interval, tuple) or len(interval) != 2:
+            raise NotImplementedError("piecewise supports open intervals given as pairs")
+        a, b = map(_expr, interval)
+        if not a < b or any(a < hi and lo < b for lo, hi, _ in parts):
+            raise ValueError("piecewise needs disjoint intervals of positive length")
+        if _is_symbolic_function(f):
+            if var is None:
+                var = f._args[0]
+            f = f(var)
+        f = _expr(f)
+        if var is None and f.variables():
+            var = f.variables()[0]
+        parts.append((a, b, f))
+    return _Piecewise(parts, x if var is None else var)
+
+
 def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     """The sum of f for v from a to b (b may be oo): closed forms for
     polynomials (Faulhaber), geometric terms, binomial coefficients,
@@ -8498,12 +8570,102 @@ def _inverse_laplace(F, s, t):
     return r
 
 
+def _subexpressions(e, tag):
+    todo = [e]
+    while todo:
+        node = todo.pop()
+        op = node._op()
+        if op[0] == tag:
+            yield node
+        todo.extend(Expression(s) for s in op[1:])
+
+
+def _ode_rationals(expr):
+    # Inexact initial values: rationalize the resulting coefficients, after
+    # subtraction at the initial point (a tiny nonzero can survive it).
+    # Take the first convergent within double-precision rounding noise.
+    import sage_all
+    rules = {}
+    for coefficient in _subexpressions(expr, "float"):
+        value = float(coefficient)
+        if _m.isfinite(value):
+            for q in sage_all.continued_fraction(_Fraction(value)).convergents():
+                if abs(float(q) - value) <= 2e-15 * abs(value):
+                    rules[coefficient] = q
+                    break
+    return expr.subs(rules) if rules else expr
+
+
+def _ode_rescale(de, x):
+    """Extract x from square roots of sums divisible by x^2, for x > 0.
+    This exposes separable equations after a change of dependent variable."""
+    if not _is_positive(x):
+        return de
+    rules = {}
+    square = (x ** 2)._s
+    for power in _subexpressions(de, "pow"):
+        base, exponent = power.operands()
+        if exponent._s != "n1/2;" or base._op()[0] != "add":
+            continue
+        if all(t._s == square or (t._op()[0] == "mul" and square in t._op()[1:])
+               for t in base.operands()):
+            rules[power] = x * sum(t / x ** 2 for t in base.operands()).sqrt()
+    return de.subs(rules) if rules else de
+
+
+class _LogArc:
+    """Native support for the logarc transformation of inverse hyperbolic sine."""
+
+    def __init__(self, expr):
+        self._expr = expr
+
+    def ev(self, logarc=False):
+        if not logarc:
+            return self
+        rules = {}
+        for arc in _subexpressions(self._expr, "fun:arcsinh"):
+            u = arc.operands()[0]
+            rules[arc] = log(u + (1 + u ** 2).sqrt())
+        if not rules:
+            raise NotImplementedError("logarc currently supports arcsinh")
+        return _LogArc(self._expr.subs(rules))
+
+    def sage(self):
+        return self._expr
+
+
+def _implicit_radical(eq, v):
+    """Keep a radical containing the unknown on the right, as in Sage's
+    implicit solution. For a = b*(v + sqrt(...)), a > 0 rules out b = 0."""
+    if not isinstance(v, Expression) or eq._op()[0] != "rel:Eq" or not v._op()[0].startswith("fun:"):
+        return None
+    a, rhs = eq.lhs(), eq.rhs()
+    if not _is_positive(a):
+        return None
+    factors = rhs.operands() if rhs._op()[0] == "mul" else [rhs]
+    for term in factors:
+        if term._op()[0] != "add" or v._s not in term._op()[1:]:
+            continue
+        rest = term - v
+        if rest._op()[0] != "pow" or rest._op()[2] != "n1/2;":
+            continue
+        b = rhs / term
+
+        def contains_v(expr):
+            return any(node._s == v._s for node in _subexpressions(expr, v._op()[0]))
+
+        if contains_v(rest) and not contains_v(b) and not contains_v(a):
+            return [v == -(b * rest - a) / b]
+    return None
+
+
 def desolve(de, dvar, ics=None, ivar=None, show_method=False, contrib_ode=False, algorithm="maxima"):
     """Solve an ordinary differential equation for y = function('y')(x):
     desolve(diff(y, x) + y == x, y) = (_C + (x - 1)*e^x)*e^(-x).  First
     order: linear, separable, exact, homogeneous, Bernoulli; second order:
     linear with constant coefficients, or Cauchy-Euler.  ics=[x0, y0] or
-    [x0, y0, dy0] for initial conditions.
+    [x0, y0, dy0] for initial conditions. The pair [y, x] can also be
+    passed in place of y to specify the independent variable.
 
     EXAMPLES::
 
@@ -8513,9 +8675,30 @@ def desolve(de, dvar, ics=None, ivar=None, show_method=False, contrib_ode=False,
         sage: desolve(diff(y, x, 2) + y == 0, y)
         _K2*cos(x) + _K1*sin(x)
     """
+    if isinstance(dvar, list):
+        dvar, ivar = dvar
+    elif isinstance(dvar, tuple):
+        raise AttributeError("'tuple' object has no attribute 'operator'")
     f, v = _dvar(dvar, ivar)
     ics = [] if ics is None else list(ics)
-    r = _one("desolve", _expr(de)._s, f, v, *[_expr(c)._s for c in ics])
+    de = _expr(de)
+    initial = [_expr(c)._s for c in ics]
+    try:
+        r = _one("desolve", de._s, f, v, *initial)
+    except NotImplementedError:
+        independent = Expression(_sym_s(v))
+        scaled = _ode_rescale(de, independent)
+        if scaled is de:
+            raise
+        r = _one("desolve", scaled._s, f, v, *initial)
+        # In the separated integral F(y) = log(x) + C, absorb exp(-C)
+        # into the arbitrary constant when returning to the original scale.
+        if not initial and r._op()[0] == "rel:Eq":
+            constant = r.rhs() - log(independent)
+            if constant.is_symbol() and str(constant) not in de._names():
+                r = independent == constant * exp(r.lhs())
+    if any(isinstance(c, float) for c in ics) and not _FLOAT_RE.search(de._s):
+        r = _ode_rationals(r)
     if show_method:
         return [r, "sagebrush"]
     return r

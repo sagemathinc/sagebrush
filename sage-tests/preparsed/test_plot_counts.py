@@ -1,0 +1,82 @@
+# Generated from ../test_plot_counts.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_3 = Integer(3); _sage_const_1000 = Integer(1000); _sage_const_8 = Integer(8); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_4 = Integer(4); _sage_const_0p2 = RealNumber('0.2'); _sage_const_20 = Integer(20)# Sage 10.10. Count the primitives and check the data they actually plot.
+import sys
+sys.tracebacklimit = int(_sage_const_0 )
+
+def row(label, fn):
+    try:
+        print(label, fn())
+    except Exception as e:
+        print(label, type(e).__name__, str(e))
+
+def grid(fill):
+    g = contour_plot(lambda a, b: a*b, (-_sage_const_1 , _sage_const_1 ), (-_sage_const_2 , _sage_const_2 ),
+                     plot_points=(_sage_const_11 , _sage_const_9 ), contours=[-_sage_const_1 , _sage_const_0 , _sage_const_1 ], fill=fill)
+    return (g, g[_sage_const_0 ], len(g + g))
+
+row("bands", lambda: grid(True))
+row("lines", lambda: grid(False))
+row("empty level", lambda: contour_plot(lambda a,b: a+b, (_sage_const_0 ,_sage_const_1 ), (_sage_const_0 ,_sage_const_1 ), contours=[_sage_const_3 ], fill=False))
+
+def phase():
+    z = var('z')
+    g = complex_plot(z, (-_sage_const_1 ,_sage_const_1 ), (-_sage_const_1 ,_sage_const_1 ), plot_points=_sage_const_3 )
+    data = g[_sage_const_0 ].rgb_data
+    return (g, g[_sage_const_0 ], g.aspect_ratio(), [[int(_sage_const_1000 *t) for t in data[i,j]]
+            for i,j in [(_sage_const_1 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_0 ),(_sage_const_0 ,_sage_const_1 ),(_sage_const_0 ,_sage_const_2 )]])
+
+row("phase", phase)
+row("pole", lambda: list(map(int, complex_plot(lambda z: _sage_const_1 /z, (-_sage_const_1 ,_sage_const_1 ), (-_sage_const_1 ,_sage_const_1 ), plot_points=_sage_const_3 )[_sage_const_0 ].rgb_data[_sage_const_1 ,_sage_const_1 ])))
+row("complex cos", lambda: complex_plot(abs(cos(x**_sage_const_2 )), (-_sage_const_1 ,_sage_const_1 ), (_sage_const_0 ,_sage_const_2 ), plot_points=(_sage_const_8 ,_sage_const_5 ))[_sage_const_0 ])
+row("zero width", lambda: complex_plot(x, (_sage_const_0 ,_sage_const_0 ), (-_sage_const_1 ,_sage_const_1 )))
+
+def polar():
+    g = polar_plot([_sage_const_2 , _sage_const_1 +_sage_const_2 *cos(x)], (x,_sage_const_0 ,pi), plot_points=_sage_const_12 )
+    return g, g.aspect_ratio(), [int(p.xdata[_sage_const_0 ]) for p in g]
+
+row("polar", polar)
+row("polar fill", lambda: polar_plot((x,x**_sage_const_2 ), (_sage_const_0 ,_sage_const_1 ), fill=True))
+row("polar empty", lambda: polar_plot([], (_sage_const_0 ,_sage_const_1 )))
+
+def frames():
+    a = animate([[x, x**k] for k in (_sage_const_2 ,_sage_const_3 )], xmin=-_sage_const_2 , xmax=_sage_const_3 , ymin=-_sage_const_1 , ymax=_sage_const_4 , figsize=[_sage_const_5 ,_sage_const_3 ])
+    print(a, a[_sage_const_1 ])
+    # The CLI also prints the saved SVG path on show(), tested with the renderer.
+    try:
+        a.save('missing-directory/frames.gif')
+    except OSError as e:
+        return type(e).__name__
+
+row("frames", frames)
+
+def fourier():
+    __tmp__=var("x"); low = symbolic_expression(-_sage_const_1 ).function(x)
+    __tmp__=var("x"); high = symbolic_expression(_sage_const_1 ).function(x)
+    f = piecewise([((-pi,_sage_const_0 ),low), ((_sage_const_0 ,pi),high)])
+    s = f.fourier_series_partial_sum(_sage_const_4 , pi)
+    return f(-_sage_const_1 ), f(_sage_const_1 ), (s*pi).subs(x=pi/_sage_const_2 ), plot(s, (-_sage_const_2 ,_sage_const_2 )) + plot(sin(x), (-_sage_const_2 ,_sage_const_2 ))
+
+row("Fourier", fourier)
+
+def solutions():
+    v = function('v')(x)
+    eq = (x*diff(v,x) == _sage_const_2 *v + x**_sage_const_3 )
+    curves = [desolve(eq, [v,x], ics=[_sage_const_1 ,b]) for b in srange(-_sage_const_2 ,_sage_const_2 ,_sage_const_0p2 )]
+    return desolve(eq,[v,x]), curves[_sage_const_0 ], curves[_sage_const_11 ], desolve(eq,[v,x],ics=[-_sage_const_1 ,_sage_const_0 ]), plot(curves,(-_sage_const_1 ,_sage_const_1 ))
+
+row("initial values", solutions)
+
+def family():
+    u = function('u')(x)
+    assume(x > _sage_const_0 )
+    try:
+        eq = x**_sage_const_2 *diff(u,x) == sqrt(x**_sage_const_2 *u**_sage_const_2  + x**_sage_const_2 )
+        a = desolve(eq,u)
+        c = a.variables()[_sage_const_0 ]
+        b = a._maxima_().ev(logarc=True).sage().solve(u)[_sage_const_0 ]
+        q = ((x-b*c)**_sage_const_2 ).solve(u)[_sage_const_0 ].rhs()
+        return a, (x*q).subs({x:_sage_const_3 ,c:_sage_const_1 }), sum(plot((x*q).subs({c:k}), (x,_sage_const_1 ,_sage_const_3 )) for k in range(_sage_const_1 ,_sage_const_20 ))
+    finally:
+        forget(x > _sage_const_0 )
+
+row("family", family)

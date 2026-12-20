@@ -1,0 +1,15 @@
+bands (Graphics object consisting of 1 graphics primitive, ContourPlot defined by a 9 x 11 data grid, 2)
+lines (Graphics object consisting of 1 graphics primitive, ContourPlot defined by a 9 x 11 data grid, 2)
+empty level Graphics object consisting of 1 graphics primitive
+phase (Graphics object consisting of 1 graphics primitive, ComplexPlot defined by a 3 x 3 data grid, 'automatic', [[0, 0, 0], [771, 0, 0], [385, 771, 0], [0, 771, 771], [385, 0, 771], [846, 0, 634]])
+pole [1, 1, 1]
+complex cos ComplexPlot defined by a 5 x 8 data grid
+zero width ValueError plot start point and end point must be different
+polar (Graphics object consisting of 2 graphics primitives, 1.0, [2, 3])
+polar fill Graphics object consisting of 4 graphics primitives
+polar empty Graphics object consisting of 0 graphics primitives
+Animation with 2 frames [x, x^3]
+frames OSError
+Fourier (-1, 1, 8/3, Graphics object consisting of 2 graphics primitives)
+initial values ((_C + x)*x^2, x^3 - 3*x^2, x^3 - 4/5*x^2, x^3 + x^2, Graphics object consisting of 20 graphics primitives)
+family (x == _C*e^arcsinh(u(x)), 4, Graphics object consisting of 19 graphics primitives)

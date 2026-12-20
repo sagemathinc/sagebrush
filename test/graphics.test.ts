@@ -210,6 +210,29 @@ edit(c=False, n=72057594037927870)
   ]);
 });
 
+test("Sage expression animations draw all curves with the animation's domain and common limits", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbplot-"));
+  try {
+    const out = cli("--sage", "--figures", dir, "-c", `
+a = animate([[x, x^k] for k in (2,3)], xmin=-2, xmax=3, ymin=-1, ymax=4, figsize=[5,3],
+            plot_points=6, adaptive_recursion=0, randomize=False)
+a.show()
+a.save('${dir}/saved.svg')
+`);
+    assert.match(out, /^Animation with 2 frames\n/);
+    for (const name of ["saved.svg", "figure-1.svg"]) {
+      const svg = readFileSync(join(dir, name), "utf8");
+      assert.match(svg, /width="500" height="300"/);
+      assert.equal(svg.match(/class="sb-frame"/g)?.length, 2);
+      assert.equal(svg.match(/data-xr="-2.0 3.0" data-yr="-1.0 4.0"/g)?.length, 2);
+      assert.match(svg, /first frame: Plot: line through 6 points, line through 6 points/);
+      assert.match(svg, /last frame: Plot: line through 6 points, line through 6 points/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("animations: Sage animate and matplotlib FuncAnimation give animated SVG", () => {
   const out = cli("--sage", "-c", `
 a = animate([plot(sin(x + k), (x, 0, 2*pi)) for k in srange(0, 2*pi, 0.5)])
