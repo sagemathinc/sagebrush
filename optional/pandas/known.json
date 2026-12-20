@@ -302,9 +302,9 @@
       "reason": "pandas.Series.rolling is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
-      "case": "name.Series.cumsum",
-      "message": "pandas.Series.cumsum is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.Series.cumsum is outside M1's frozen support table (plan r7 C4); it raises before any work"
+      "case": "name.Series.cummax",
+      "message": "pandas.Series.cummax is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas.Series.cummax is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
       "case": "name.Series.mode",
@@ -1433,12 +1433,12 @@
     },
     {
       "case": "reach.frame-any-axis1",
-      "message": "pandas.DataFrame.any(axis=, **kwargs) is not in Sagebrush's pandas 0.x subset",
-      "reason": "any/all along rows (axis=1) or over the whole frame (axis=None) are outside the subset; they raise before any work"
+      "message": "pandas.DataFrame.any(axis=1) is not in Sagebrush's pandas 0.x subset",
+      "reason": "any/all along rows (axis=1) are outside the subset; they raise before any work"
     },
     {
       "case": "reach.series-all-bool-only",
-      "message": "pandas.Series.all(axis=, bool_only=, **kwargs) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas.Series.all(axis=, bool_only=) is not in Sagebrush's pandas 0.x subset",
       "reason": "bool_only= is a frame's column selection; on a Series it is outside the subset; it raises before any work"
     },
     {
