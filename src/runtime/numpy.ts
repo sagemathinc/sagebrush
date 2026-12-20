@@ -5140,13 +5140,13 @@ export function fmaParts(x: number): [bigint, number] {
   return [hi >>> 31 ? -m : m, (bexp === 0 ? 1 : bexp) - 1075];
 }
 // float32 operands: a*b is exact in a double, its sum with c rounded to odd, then once to float32
-const fma32 = (a: number, b: number, c: number): number => Math.fround(addOdd(a * b, c));
+export const fma32 = (a: number, b: number, c: number): number => Math.fround(addOdd(a * b, c));
 const fr = Math.fround;
 
 // y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
 // at xd[px + k*sx]. The summed axis in blocks of NBK (OpenBLAS's block length: 2048 doubles, 4096 floats) and a last
 // of a multiple of 4, each block's sum added to y; then the last K mod 4 terms
-export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array, alpha = 1): void {
+export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array | Float32Array, alpha = 1): void {
   const NBK = f32 ? 4096 : 2048, m3 = K & 3, m2 = (K & (NBK - 1)) - m3, n4 = N & -4;
   const acc = new Float64Array(8), a9 = new Float64Array(4);
   let m1 = K & -4, NB = NBK, o = 0;
@@ -5203,7 +5203,7 @@ export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, s
         for (let i = 0; i < NB; i++) acc[i & 3] += ad[r + i * sk] * xd[xr + i * sx];
         t = acc[0] + acc[2] + (acc[1] + acc[3]);
       }
-      y[j] = f32 ? fr(y[j] + t) : y[j] + alpha * t;
+      y[j] = f32 ? fr(y[j] + fr(alpha * t)) : y[j] + alpha * t;
     }
     o += NB;
   }
@@ -5213,9 +5213,9 @@ export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, s
   for (let j = 0; j < N; j++) {
     const r = pa + j * sj + o * sk, xr = px + o * sx, a0 = ad[r], x0 = alpha * xd[xr];
     if (f32) {
-      let s = fr(a0 * x0);
-      if (m3 > 1) s = fr(s + fr(ad[r + sk] * xd[xr + sx]));
-      if (m3 > 2) s = fr(s + fr(ad[r + 2 * sk] * xd[xr + 2 * sx]));
+      let s = fr(a0 * fr(x0));
+      if (m3 > 1) s = fr(s + fr(ad[r + sk] * fr(alpha * xd[xr + sx])));
+      if (m3 > 2) s = fr(s + fr(ad[r + 2 * sk] * fr(alpha * xd[xr + 2 * sx])));
       y[j] = fr(y[j] + s);
     } else if (m3 === 1) y[j] = fma64(a0, x0, y[j]);
     else {
@@ -5229,7 +5229,7 @@ export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, s
 // y[i] = the sum over k < K of A[i, k] x[k], i < M, as dgemv_n (f32: sgemv_n): A[i, k] at ad[pa + i*si + k*sk], the
 // kernels' leading dimension lda, x[k] at xd[px + k*sx], ux: x unit-strided. The outputs in blocks of NBK and a last
 // of a multiple of 4, each output a sum over the columns in groups; then the last M mod 4 outputs, each a plain sum
-export function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array, add = false, sign = 1): void {
+export function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array | Float32Array, add = false, sign = 1): void {
   const NBK = f32 ? 4096 : 2048, m3 = M & 3, m2 = (M & (NBK - 1)) - m3;
   let m1 = M & -4, NB = NBK, o = 0;
   while (NB === NBK) {
