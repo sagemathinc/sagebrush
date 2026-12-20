@@ -2581,7 +2581,7 @@ class FiniteField_ext(_ParentMethods):
         """
         return PolynomialRing_ff(self._prime_field, name or self._name)(self._f)
 
-    def gen(self, i=0):
+    def gen(self, n=0):
         """The generator (a root of the modulus).
 
         EXAMPLES::
@@ -2589,7 +2589,7 @@ class FiniteField_ext(_ParentMethods):
             sage: GF(4).gen()
             z2
         """
-        if i != 0:
+        if n:
             raise IndexError("only one generator")
         return self._make([0, 1] + [0] * (self._n - 2) if self._n > 1 else [0])
 
@@ -4770,6 +4770,8 @@ class Polynomial_ff:
 
     def _integer_(self, Z=None):
         if self.degree() > 0:
+            if isinstance(self._ring._base, FiniteField_ext):
+                raise TypeError("cannot convert nonconstant polynomial")
             raise TypeError("%s is not a constant polynomial" % self)
         return _sa().ZZ(self.constant_coefficient())
 

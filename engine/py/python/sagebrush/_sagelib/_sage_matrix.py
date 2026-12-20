@@ -117,6 +117,10 @@ class Vector(list):
     # over QQ an integral entry stays stored as an int and is handed out
     # as an element of QQ when read (no copy of the vector)
     _ring = None
+    _space = None
+
+    def is_immutable(self):
+        return False
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
@@ -154,7 +158,7 @@ class Vector(list):
     def __getitem__(self, i):
         x = list.__getitem__(self, i)
         if isinstance(i, slice):
-            if type(self) is not Vector:
+            if isinstance(self, SeriesVector):
                 return x
             # (a slice is a vector over the same ring, as in Sage)
             w = Vector(x)
@@ -438,6 +442,8 @@ class Vector(list):
             sage: vector(QQ, [1, 2, 3]).parent()
             Vector space of dimension 3 over Rational Field
         """
+        if self._space is not None:
+            return self._space
         sa = _sa()
         R = self.base_ring()
         if R is sa.ZZ:
@@ -3268,6 +3274,29 @@ class Matrix:
         return [[int(x) for x in r] for r in self._rows]
 
 
+class _BasisVector(Vector):
+    """A fixed row of a module basis. A copy can be edited independently."""
+
+    def __init__(self, space, entries):
+        super().__init__(entries)
+        self._space = space
+        self._ring = space.base_ring()
+
+    def is_immutable(self):
+        return True
+
+    def __copy__(self):
+        v = Vector(list.__iter__(self))
+        v._ring, v._space = self._ring, self._space
+        return v
+
+    def _immutable(self, *args, **kwds):
+        raise ValueError("vector is immutable; please change a copy instead (use copy())")
+
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
+    append = extend = insert = pop = remove = clear = reverse = sort = _immutable
+
+
 class FreeModule_:
     """A kernel: a subspace of QQ^n or a saturated sublattice of ZZ^n,
     printed as Sage prints it.
@@ -3314,7 +3343,7 @@ class FreeModule_:
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
         import _sage_ffmat
-        return _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in self._basis], self)
+        return _sage_ffmat._Basis([_BasisVector(self, (_norm(x) for x in r)) for r in self._basis], self)
 
     gens = basis
 
@@ -3548,13 +3577,7 @@ class VectorSpace_QQ(FreeModule_):
         """
         import _sage_ffmat
         n, _ = _shape(self._degree, self._degree)
-        return _sage_ffmat._Basis([self._qq_vector(int(i == j) for j in range(n)) for i in range(n)], self)
-
-    @staticmethod
-    def _qq_vector(entries):
-        w = Vector(entries)
-        w._ring = _sa().QQ
-        return w
+        return _sage_ffmat._Basis([_BasisVector(self, (int(i == j) for j in range(n))) for i in range(n)], self)
 
     gens = basis
 

@@ -1993,9 +1993,7 @@ def _int_value(x=0, base=0):
     if _real_kind(x) is not None:
         return _integral_real(x)
     if isinstance(x, _Fraction):
-        if x.denominator != 1:
-            raise TypeError("no conversion of this rational to integer")
-        return int(x.numerator)
+        return _integral_modulus(x)
     if __import__("_sage_real")._is_algebraic(x):
         # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
         if x._is_rational() and x._q().denominator == 1:
@@ -2012,9 +2010,28 @@ def _int_value(x=0, base=0):
         return int(x.lift())
     if _parents._numpy_kind(type(x)) == "int":
         return int(x)
-    if isinstance(x, _Expr):
-        return int(x._integer_())
+    # Integer and QQ pairs read a constant coefficient directly. ZZ
+    # has its own nonconstant diagnostics over ZZ, QQ and prime fields.
+    if isinstance(x, _Polynomial) or (ff is not None and isinstance(x, ff.Polynomial_ff)):
+        if x.degree() > 0:
+            raise TypeError("cannot convert nonconstant polynomial")
+        return _int_value(x.constant_coefficient())
+    mp = _sys0.modules.get("_sage_mpoly")
+    if mp is not None and isinstance(x, mp.MPolynomial) and not x.is_constant():
+        raise TypeError("unable to convert non-constant polynomial %s to Integer Ring" % x)
+    convert = getattr(x, "_integer_", None)
+    if convert is not None:
+        return int(_integer_from_hook(convert, "sage.rings.integer.Integer"))
     raise TypeError("unable to coerce %s to an integer" % type(x))
+
+
+def _integer_from_hook(convert, target):
+    # An explicit conversion must itself return a ZZ element. Applying
+    # int() to an arbitrary result could silently truncate it.
+    value = convert(ZZ)
+    if type(value) is not (_Integer or int):
+        raise TypeError("Cannot convert %s to %s" % (type(value).__name__, target))
+    return value
 
 
 def _c_long(base):
@@ -4650,6 +4667,14 @@ def catalan_number(n):
         return QQ(-1) / 2
     if n < 0:
         return Integer(0)
+    # The central binomial coefficient takes up to 2*n bits. Admit it
+    # against the same single-number budget as binomial before calling comb.
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    need = (n + 3) // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("catalan_number", need, limit, "one number")
     return Integer(_math.comb(2 * n, n) // (n + 1))
 
 
@@ -5112,7 +5137,7 @@ def odd_part(n):
 
 def prime_to_m_part(n, m):
     """Remove all prime factors shared with m, including repeated powers."""
-    n, m = ZZ(n), ZZ(m)
+    n, m = ZZ(n), Integer(m)
     if not n:
         raise ArithmeticError("self must be nonzero")
     if not m:

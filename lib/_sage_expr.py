@@ -977,17 +977,20 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_display_s", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_display_s", "_gaussian", "__weakref__")
 
-    def __init__(self, s):
+    def __init__(self, s, gaussian=False):
         if _SPECIAL_RE.search(s) and _FLOAT_RE.search(s):
             s = _complete_special(s)
         if _MP_RE.search(s):
             s = _complete_mp(s)
         self._s, self._repr, self._fast, self._h = s, None, None, None
+        # The engine stores the same value for I and SR(I), and simplifies
+        # I^2 to a rational. Keep field membership separate from that value.
+        self._gaussian = gaussian
 
     def __reduce__(self):
-        return (Expression, (self._s,))
+        return (Expression, (self._s, self._gaussian))
 
     def parent(self):
         """The symbolic ring SR.
@@ -1015,6 +1018,11 @@ class Expression:
             if r is not None:
                 return r
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
+        if self._gaussian and r._s[:1] in ("n", "z"):
+            if isinstance(other, Expression):
+                r._gaussian = other._gaussian or (op == "pow" and not rev and isinstance(_py_number(o), int))
+            else:
+                r._gaussian = isinstance(other, (int, _Fraction))
         if hasattr(self, "_display_s") or (isinstance(other, Expression) and hasattr(other, "_display_s")):
             a = getattr(self, "_display_s", self._s)
             b = getattr(other, "_display_s", o) if isinstance(other, Expression) else o
@@ -1053,6 +1061,7 @@ class Expression:
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
         r = _one("neg", self._s)
+        r._gaussian = self._gaussian
         if hasattr(self, "_display_s"):
             r._display_s = _call("neg", self._display_s)[0]
         return r
@@ -1849,8 +1858,13 @@ class Expression:
 
     def _integer_(self, ZZ=None):
         v = _py_number(self._s)
-        if isinstance(v, int):
-            return v
+        if v is not None:
+            # Use the number's own exact conversion, never int(Expression),
+            # which truncates and can pass through a double.
+            import sage_all
+            return sage_all.Integer(v)
+        if self._s.startswith("z"):
+            raise TypeError("Unable to coerce %s to an integer" % self)
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):
@@ -2215,12 +2229,16 @@ class Expression:
 
     @property
     def charpoly(self):
-        # I and the nonreal Gaussian rationals have degree two over QQ,
-        # hence their characteristic and minimal polynomials agree. Other
-        # symbolic expressions do not have this method.
-        if not self._s.startswith("z"):
+        if not self._gaussian:
             raise AttributeError("'sage.symbolic.expression.Expression' object has no attribute 'charpoly'")
-        return self.minpoly
+
+        def charpoly(var="x", algorithm=None):
+            # Multiplication by a + b*I on the basis (1, I), even for b = 0.
+            from sage_all import QQ, _poly_var_name
+            a, b = self.real(), self.imag()
+            return QQ[_poly_var_name(var)]([a*a + b*b, -2*a, 1])
+        charpoly.__qualname__ = "charpoly"
+        return charpoly
 
     def minpoly(self, var="x", algorithm=None, bits=None, degree=None, epsilon=0):
         """The minimal polynomial over QQ of an algebraic number given exactly
@@ -2663,7 +2681,7 @@ class Expression:
             # Keep the operation symbolic even when the first rectangle
             # straddles a cut. Conjugate the result of each refinement.
             return _one("fun", "conjugate", self._s)
-        return self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        return self.real() - I * self.imag()
 
     def abs(self):
         """The absolute value.
@@ -2729,6 +2747,9 @@ def _real_imag(e, k):
     if e._names():
         raise NotImplementedError("real and imaginary parts of expressions with variables")
     r = _call("number", e._s)
+    if e._gaussian:
+        from sage_all import QQ
+        return QQ(r[1 + k]) if k == 0 or r[0] == "z" else QQ(0)
     if r[0] == "q":
         return e if k == 0 else Expression("n0/1;")
     if r[0] == "z":
@@ -3186,6 +3207,8 @@ class _SymbolicRing:
             sage: SR(3/4), SR(pi)
             (3/4, pi)
         """
+        if isinstance(v, Expression) and v._gaussian:
+            return Expression(v._s)
         try:
             return _expr(v)
         except TypeError:
@@ -6359,7 +6382,7 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
 
 pi = Expression("cp")
 e = Expression("ce")
-I = Expression(_call("const", "I")[0])
+I = Expression(_call("const", "I")[0], gaussian=True)
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
 # Retain the name for display, while the engine evaluates the exact

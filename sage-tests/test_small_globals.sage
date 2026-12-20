@@ -98,3 +98,68 @@ error(lambda: matrix(Zmod(4), 1, 2).charpoly())
 error(lambda: matrix(Zmod(2^64), 1, 2).charpoly())
 Q = QQ['x', 'y']
 print(Q.has_coerce_map_from(ZZ), Q.coerce(ZZ(2)))
+
+# Symbolic numbers retain the exact conversion rules of their values.
+a = SR(RR(2))
+print(Integer(a), ZZ(a), QQ((a, 3)), catalan_number(a))
+print(Integer(SR(RDF(2))), Integer(SR(RealField(120)(2)^60 + 1)))
+error(lambda: Integer(SR(RR(1.5))))
+error(lambda: QQ((SR(RR(1.5)), 3)))
+error(lambda: catalan_number(SR(RR(1.5))))
+error(lambda: rational_reconstruction(RR(1.5), ZZ(2)))
+# The CLI represents ZZ elements by int. Where the types are distinct,
+# the method must reject a Python int even when the global accepts it.
+def typed_modulus():
+    try:
+        result = ZZ(1).rational_reconstruction(int(2))
+    except TypeError as exc:
+        return str(exc) == "Argument 'm' has incorrect type (expected sage.rings.integer.Integer, got int)"
+    return type(ZZ(2)) is int and result == ZZ(1)
+print(typed_modulus())
+
+# A Gaussian rational keeps its degree even if it simplifies to a real.
+print(hasattr(I, 'charpoly'), hasattr(SR(I), 'charpoly'), hasattr(SR(0) + I, 'charpoly'))
+error(lambda: charpoly(SR(I)))
+print(charpoly(I^2), charpoly(I-I), charpoly(I/I), charpoly(-I))
+print((I + 1/2 - I).charpoly(var='t'), (1 + I).conjugate().charpoly())
+print(I.real().charpoly(), I.imag().charpoly(), I.charpoly(algorithm='matrix'))
+error(lambda: I.charpoly(bits=10))
+
+# Both the sequence and its entries are immutable. A copy is writable.
+from copy import copy
+for R in [QQ, ZZ, GF(5), GF(4)]:
+    B = matrix(R, [[1, 0, 0]]).right_kernel().basis()
+    print(B[0].base_ring(), B[0].parent() == B.universe(), B[0].is_immutable())
+    error(lambda: B[0].__setitem__(0, 1))
+    w = copy(B[0])
+    w[0] = R(1)
+    print(tuple(w), tuple(B[0]), w.parent() == B.universe(), w.is_immutable())
+print((QQ^2).basis()[0].is_immutable(), (GF(5)^2).basis()[0].is_immutable())
+
+for a in [GF(4)(1), RIF(2)]:
+    print(Integer(a), ZZ(a), QQ((a, 3)), QQ((1, a)))
+error(lambda: Integer(GF(4).gen()))
+error(lambda: QQ((RIF(1, 2), 3)))
+f = Fraction(int(2), int(1))
+error(lambda: ZZ(12).prime_to_m_part(f))
+error(lambda: Integer(f))
+error(lambda: QQ((f, 3)))
+print(ZZ(12).prime_to_m_part(QQ(2)))
+error(lambda: rational_reconstruction(RR['t'].gen(), 11))
+error(lambda: rational_reconstruction(GF(4)['t'].gen(), 11))
+error(lambda: rational_reconstruction(GF(5)['t'].gen(), 11))
+print(GF(4).gen(n=0), GF(9).gen(n=0))
+error(lambda: GF(4).gen(n=1))
+print(Integer(RR['t'](2)), QQ((GF(4)['t'](1), 3)))
+error(lambda: Integer(GF(5)['t'].gen()))
+error(lambda: ZZ(12).prime_to_m_part(ZZ['t'].gen()))
+error(lambda: Integer(ZZ['x', 'y'].gen()))
+class Lift:
+    def _integer_(self, ring):
+        return ring(2)
+class InexactLift:
+    def _integer_(self, ring):
+        return float(1.5)
+print(Integer(Lift()), ZZ(Lift()), QQ((Lift(), 3)))
+error(lambda: Integer(InexactLift()))
+error(lambda: ZZ(InexactLift()))

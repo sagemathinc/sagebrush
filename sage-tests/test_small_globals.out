@@ -69,3 +69,49 @@ ArithmeticError charpoly not defined for non-square matrix.
 TypeError self must be square
 ValueError self must be a square matrix
 True 2
+2 2 2/3 2
+2 1152921504606846977
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+True
+True False False
+NotImplementedError computation of charpoly of M (=I) not implemented
+x^2 + 2*x + 1 x^2 x^2 - 2*x + 1 x^2 + 1
+t^2 - t + 1/4 x^2 - 2*x + 2
+x x - 1 x^2 + 1
+TypeError charpoly() got an unexpected keyword argument 'bits'
+Rational Field True True
+ValueError vector is immutable; please change a copy instead (use copy())
+(1, 1, 0) (0, 1, 0) True False
+Integer Ring True True
+ValueError vector is immutable; please change a copy instead (use copy())
+(1, 1, 0) (0, 1, 0) True False
+Finite Field of size 5 True True
+ValueError vector is immutable; please change a copy instead (use copy())
+(1, 1, 0) (0, 1, 0) True False
+Finite Field in z2 of size 2^2 True True
+ValueError vector is immutable; please change a copy instead (use copy())
+(1, 1, 0) (0, 1, 0) True False
+True True
+1 1 1/3 1
+2 2 2/3 1/2
+TypeError not in prime subfield
+ValueError unable to convert interval 2.? to an integer
+TypeError unable to coerce <class 'fractions.Fraction'> to an integer
+TypeError unable to coerce <class 'fractions.Fraction'> to an integer
+TypeError unable to coerce <class 'fractions.Fraction'> to an integer
+3
+TypeError cannot convert nonconstant polynomial
+TypeError cannot convert nonconstant polynomial
+TypeError t is not a constant polynomial
+z2 z2
+IndexError only one generator
+2 1/3
+TypeError cannot convert nonconstant polynomial
+TypeError cannot convert nonconstant polynomial
+TypeError unable to convert non-constant polynomial x to Integer Ring
+2 2 2/3
+TypeError Cannot convert float to sage.rings.integer.Integer
+TypeError Cannot convert float to sage.structure.element.Element

@@ -695,7 +695,7 @@ class PolynomialInexact:
 
     def _integer_(self, Z=None):
         if not self.is_constant():
-            raise TypeError("%s is not a constant polynomial" % self)
+            raise TypeError("cannot convert nonconstant polynomial")
         return _sa().ZZ(self.constant_coefficient())
 
     def is_constant(self):

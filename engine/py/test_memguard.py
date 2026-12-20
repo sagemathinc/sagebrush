@@ -64,6 +64,20 @@ for make, need in [(lambda: [0, 1], 302), (lambda: iter([0, 1]), 604)]:
     ]), out
 
 
+def test_catalan_budget():
+    code = '''from sagebrush.sage import *
+import _capacity, _memguard
+_capacity.heap_figure = lambda: 64
+print(catalan_number(4))
+try:
+    catalan_number(SR(65))
+except _memguard.SagebrushMemoryError as e:
+    print(e.need_bytes, e.limit_bytes)
+'''
+    rc, out, err = run(code)
+    assert rc == 0 and out == "14\n17 16\n", (rc, out, err[-2000:])
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):

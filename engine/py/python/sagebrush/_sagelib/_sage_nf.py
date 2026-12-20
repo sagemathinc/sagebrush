@@ -1214,7 +1214,7 @@ class NumberFieldElement:
             raise TypeError("Unable to coerce %s to a rational" % (self,))
         return self._c[0]
 
-    def _integer_(self):
+    def _integer_(self, Z=None):
         """The element as an integer, for ZZ(self) (refused unless it is one).
 
         EXAMPLES::

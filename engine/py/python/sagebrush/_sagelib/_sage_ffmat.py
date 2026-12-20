@@ -1664,7 +1664,9 @@ class FFVector:
 
 
     def __copy__(self):
-        return FFVector(self._base, self._e)
+        v = FFVector(self._base, self._e)
+        v._space = self._space
+        return v
 
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
@@ -4066,6 +4068,10 @@ def _Basis(vectors, universe=None):
         sage: C = list(B); C[0] = C[1]; C
         [(0, 1, 0), (0, 1, 0), (0, 0, 1)]
     """
+    for v in vectors:
+        if isinstance(v, FFVector):
+            v._space = universe
+            v.set_immutable()
     return _sa().Sequence(vectors, universe, check=False, immutable=True, cr=True)
 
 

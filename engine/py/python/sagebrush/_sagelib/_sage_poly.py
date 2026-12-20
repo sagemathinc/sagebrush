@@ -169,7 +169,7 @@ class _Ring:
         if kw:
             raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
         if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
-            return x._integer_()
+            return _sa()._integer_from_hook(x._integer_, "sage.structure.element.Element")
         # (Sage's conversion: integral reals, whole rationals, strings with a
         # prefix or in a base, None as 0; TypeError otherwise)
         return _sa().Integer(x, *base)

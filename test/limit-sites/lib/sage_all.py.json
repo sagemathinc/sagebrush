@@ -398,6 +398,36 @@
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
  },
+ "lib/sage_all.py :: catalan_number :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "combinatorics",
+  "reason": "Admit the central binomial coefficient of up to 2*n bits against the single-number share of the heap before computing it."
+ },
+ "lib/sage_all.py :: catalan_number :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "combinatorics",
+  "reason": "Admit the central binomial coefficient of up to 2*n bits against the single-number share of the heap before computing it."
+ },
+ "lib/sage_all.py :: catalan_number :: raise _memguard.memory_guard(\"catalan_number\", need, limit, \"one number\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "combinatorics",
+  "reason": "Admit the central binomial coefficient of up to 2*n bits against the single-number share of the heap before computing it."
+ },
  "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % x) #0": {
   "class": "coverage",
   "owner": "Sage kernel"
