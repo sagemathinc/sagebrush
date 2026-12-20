@@ -222,6 +222,27 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const r2 = new Engine({}).update(d("article", "\\usepackage{sbtestpkg}\n", "\\newcommand{\\sbfoo}{DOC}X\\sbfoo Y"), {});
   check(r2.problems.some((p) => p.kind === "redefined" && p.name === "sbfoo") && /PKG/.test(r2.chunks.join("")), "\\newcommand after the package: LaTeX's already defined (the package's kept)", r2.problems.map((p) => p.kind));
   check(/PKG/.test(txt(d("sbtestcls-2", "", "X\\sbfoo Y"))), "a class's command: defined by \\documentclass");
+  // (#19907 narrow 1: a package a class or package loads itself (beamer, acmart, revtex, mnras, aastex, achemso: hyperref
+  //  or url) defines its commands too, before the preamble: a document \providecommand then keeps the package's)
+  packageCommands({ packages: ["hyperref"], commands: { sbhreftest: function () { this.pushList(this.str2toks("HREF")); } } });
+  packageCommands({ packages: ["url"], commands: { sburltest: function () { this.pushList(this.str2toks("URL")); } } });
+  for (const cls of ["beamer", "acmart", "revtex4-2", "mnras", "aastex631"]) {
+    const o = txt(d(cls, "\\providecommand{\\sbhreftest}{DOC}\n", "X\\sbhreftest Y"));
+    check(/HREF/.test(o) && !/DOC/.test(o), cls + " loads hyperref: its command, not the \\providecommand", o.slice(0, 80));
+  }
+  check(/URL/.test(txt(d("achemso", "", "X\\sburltest Y"))), "achemso loads url", "");
+  check(/URL/.test(txt(d("article", "\\usepackage{xurl}\n", "X\\sburltest Y"))), "xurl loads url", "");
+  check(!/HREF/.test(txt(d("article", "\\providecommand{\\sbhreftest}{DOC}\n", "X\\sbhreftest Y"))), "article loads no hyperref", "");
+  // (narrow 2: in a list, each package's commands after the earlier package's file is read, as LaTeX loads them)
+  const files = new Map([["/p/edition.sty", "\\providecommand{\\sbhreftest}{EDITION}"], ["/p/after.sty", "\\providecommand{\\sbhreftest}{AFTER}"]]);
+  const resolve = (n) => (files.has("/p/" + n) ? { key: "/p/" + n } : { why: "not found" });
+  const lo = (pre) => new Engine({}).update(d("article", pre, "X\\sbhreftest Y"), { inputs: { files, resolve, jobname: "main" } }).chunks.join("");
+  const e1 = lo("\\usepackage{edition,hyperref}\n");
+  check(/EDITION/.test(e1) && !/HREF/.test(e1), "\\usepackage{edition,hyperref}: edition.sty's \\providecommand runs first, and is kept", e1.replace(/<[^>]+>/g, " ").slice(0, 120));
+  const e2 = lo("\\usepackage{hyperref,after}\n");
+  check(/HREF/.test(e2) && !/AFTER/.test(e2), "\\usepackage{hyperref,after}: hyperref's first", e2.replace(/<[^>]+>/g, " ").slice(0, 120));
+  const e3 = lo("\\usepackage{sbtestpkg,edition,after}\n");
+  check(/EDITION/.test(e3), "a list of two local packages: both read in order", e3.replace(/<[^>]+>/g, " ").slice(0, 120));
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);

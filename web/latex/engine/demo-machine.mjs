@@ -96,6 +96,12 @@ export function setExtKnown(f) { EXT_KNOWN = f; }
 // function (t) {...} } }): each command a primitive, called with the machine as this.
 const PKG_CMDS = [];
 export function packageCommands(spec) { PKG_CMDS.push(spec); }
+// (the packages a class or package loads itself, so their commands are defined with it, as pdflatex's \ifdefined says
+//  after loading each: beamer, acmart, revtex, mnras and AASTeX load hyperref's \url and \href; achemso, biblatex, xurl
+//  and uri url's \url; doi hyperref's)
+const IMPLIED = [["cls", /^(beamer|acmart|revtex4-[12]|mnras|aastex\d*)$/, ["hyperref"]], ["cls", /^achemso$/, ["url"]],
+  ["pkg", /^doi$/, ["hyperref"]], ["pkg", /^(biblatex|xurl|uri)$/, ["url"]]];
+export function impliedBy(kind, name) { const out = []; for (const [k, re, pk] of IMPLIED) if (k === kind && re.test(name)) out.push(...pk); return out; }
 const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : c.test(name)));
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
@@ -117,6 +123,7 @@ export class Machine extends CoreMachine {
   loadOwner(kind, name) {
     if (this.getS("ld:" + kind + ":" + name)) return;
     this.setS("ld:" + kind + ":" + name, 1, true);
+    for (const p of impliedBy(kind, name)) this.loadOwner("pkg", p);
     for (const spec of PKG_CMDS) if (owns(spec, kind, name)) for (const [cs, fn] of Object.entries(spec.commands || {}))
       if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
   }
@@ -277,14 +284,15 @@ export class Machine extends CoreMachine {
     const fr = this.pkgFrames?.at(-1);
     if (!fr) return;
     const read = (this.styRead ??= new Set());
-    while (fr.keys.length) {
-      const k = fr.keys.shift();
-      if (read.has(k)) continue;
-      if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) { this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" }); continue; }
-      read.add(k);
-      this.pushList([this.csTok("sb@nextpkg")]);
-      this.openFile(k);
-      return;
+    while (fr.steps.length) {
+      const st = fr.steps[0], k = st.key;
+      if (k && !st.opened && !read.has(k)) {
+        st.opened = true;
+        if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
+        else { read.add(k); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
+      }
+      // (its file read (or none): its registered commands now)
+      fr.steps.shift(); this.loadOwner("pkg", st.name);
     }
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
@@ -575,7 +583,7 @@ export class Machine extends CoreMachine {
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
-      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
+      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [], keyOf = {};
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -583,13 +591,15 @@ export class Machine extends CoreMachine {
         // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
         if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
         // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
-        if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key);
+        if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key), (keyOf[n] = r.key);
       }
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
       core.call(this, t);
-      for (const n of list) this.loadOwner("pkg", n);
-      if (reads.length) { (this.pkgFrames ??= []).push({ keys: reads, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+      // (each package in the line's order: one beside the .tex read first, then its registered commands defined; a later
+      //  package's only after an earlier one's file, as LaTeX loads them, \usepackage{edition,hyperref})
+      if (!reads.length) for (const n of list) this.loadOwner("pkg", n);
+      else { (this.pkgFrames ??= []).push({ steps: list.map((n) => ({ name: n, key: keyOf[n] })), cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
