@@ -196,8 +196,8 @@ def _nf_repr(c):
 
 def _ext_repr(c):
     """An element of GF(p^k) as Sage prints it in a multivariate polynomial:
-    balanced coefficients, in parentheses unless it is an integer or a bare
-    power of the generator ((2*a), (-a), (a + 1), a, a^2, -3)."""
+    balanced coefficients, in parentheses except for integers and the
+    generator itself ((2*a), (-a), (a + 1), a, (a^2), -3)."""
     F = c.parent()
     p, name = F._p, F._name
     v = [x - p if x > p // 2 else x for x in c._c]
@@ -221,7 +221,7 @@ def _ext_repr(c):
         s += (" - " if neg else " + ") + t
     if not any(v[1:]):
         return s
-    if len(terms) == 1 and not terms[0][0] and not terms[0][1][0].isdigit():
+    if s == name:
         return s
     return "(" + s + ")"
 
@@ -2234,14 +2234,16 @@ class MPolynomial:
             -y
             sage: (a+1).reduce([a+1, a^2, a-2]), (5*a).reduce([3*a+1])
             (0, -a - 2)
+            sage: K = GF(9); z = K.gen(); u,v = K['u,v'].gens()
+            sage: (u+v).reduce([u+v, u+z*v]), u.reduce([z*u+z*v, u+z*v])
+            (0, -v)
         """
         if isinstance(I, MPolynomialIdeal):
             return I.reduce(self)
         G = [self._coerce(g) for g in I]
         G = [g for g in G if g._d]
         # Generator sequences and plain lists follow the same rules.
-        # AA and QQbar use the supplied order throughout. Finite extensions
-        # use the same priorities as prime fields.
+        # AA and QQbar use the supplied order throughout.
         R = self._ring
         if R._dom.generic and not R._dom._ext():
             return _divide(self, G, False)[1]
@@ -2250,7 +2252,10 @@ class MPolynomial:
             return _divide(self, G, False, centered=True)[1]
         if len(G) < 2 or not R._dom.balanced:
             return _divide(self, G, False)[1]
-        head = sorted(range(len(G)), key=lambda j: len(G[j]._d))
+        if R._dom._ext():
+            head = sorted(range(len(G)), key=lambda j: _extension_weight(G[j]))
+        else:
+            head = sorted(range(len(G)), key=lambda j: len(G[j]._d))
         # QQ counts a fractional coefficient twice once a divisor
         # has been made monic by a head reduction.
         defer = {}
@@ -2560,6 +2565,17 @@ def _evaluate(f, vals):
     if total is None:
         return R.zero() if all(isinstance(v, MPolynomial) for v in vals) else dom._out(dom.zero)
     return total
+
+
+def _extension_weight(g):
+    """Head reduction counts each coefficient of the monic divisor by
+    (degree + 1) times the number of nonzero terms in the power basis."""
+    inv = g._ring._dom._inv(g._leading()[1])
+    weight = 0
+    for c in g._d.values():
+        terms = [i for i, v in enumerate((c * inv)._c) if v]
+        weight += (terms[-1] + 1) * len(terms)
+    return weight
 
 
 def _ordered_divisors(G, R):
