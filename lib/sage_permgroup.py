@@ -231,13 +231,13 @@ class PermutationGroupElement:
             left = SymmetricGroup(len(self._im)) if left is None else left
             right = SymmetricGroup(len(other._im)) if right is None else right
             if left._labels != right._labels:
-                domain = list(dict.fromkeys(left.domain() + right.domain()))
+                domain = list(dict.fromkeys(list(left.domain()) + list(right.domain())))
                 if len(domain) == left._n and right.is_subgroup(left):
                     parent = left
                 elif len(domain) == right._n and left.is_subgroup(right):
                     parent = right
                 else:
-                    parent = PermutationGroup(left.gens() + right.gens(), domain=domain)
+                    parent = PermutationGroup(list(left.gens()) + list(right.gens()), domain=domain)
                 a, b = parent._images(self), parent._images(other)
                 return parent._elt(b[x] for x in a)
             parent = self._product_parent(left, right, max(left._n, right._n))
@@ -2054,6 +2054,13 @@ class _Projective(_Named):
         if combinat is not None and isinstance(g, combinat.Permutation):
             g = list(g)
         if isinstance(g, PermutationGroupElement):
+            if g._labels() is not None:
+                # (a permutation of labelled points acts by its labels, the projective points 1..n: a label
+                # outside them is no element, SymmetricGroup(range(4))((0,1)) not in PGL(2,3))
+                try:
+                    return g._on({i + 1: i for i in range(self._n)})
+                except KeyError:
+                    raise ValueError("permutation of points outside the projective line") from None
             return _images(g, self._n, exact_domain=True)
         from sage_all import _c_long
         if isinstance(g, str):

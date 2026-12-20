@@ -708,3 +708,22 @@ print(A.gens(), A.ngens(), A.list(), list(A), A.list()[1])
 `);
   assert.deepEqual(out.trim().split("\n"), ["((1,2,3),) 1 [(), (1,2,3), (1,3,2)] [(), (1,2,3), (1,3,2)] (1,2,3)"]);
 });
+
+test("projective groups take labelled permutations by their labels (conversion, membership, mixed products), as Sage 10.10", () => {
+  const out = cli("--sage", "-c", `
+for G in (PGL(2,3), PSL(2,3)):
+    h = SymmetricGroup([2,3,4])((2,3)) if G.order() == 24 else SymmetricGroup([2,3,4])((2,3,4))
+    print((G(h), G(h) == h, G(h)(1)))
+print(SymmetricGroup(range(4))((0,1)) in PGL(2,3), SymmetricGroup(range(4))((0,1,2)) in PSL(2,3))
+G = PGL(2,3); h = SymmetricGroup([2,3,4])((2,3)); g = G((3,4))
+print((g*h, h*g))
+print(SymmetricGroup([2,3,4])((2,3)) in PGL(2,3), SymmetricGroup([1,2,3,4])((1,2,3)) in PSL(2,3))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "((2,3), True, 1)",
+    "((2,3,4), True, 1)",
+    "False False",
+    "((2,3,4), (2,4,3))",
+    "True True",
+  ]);
+});
