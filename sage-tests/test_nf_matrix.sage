@@ -1,5 +1,5 @@
 # Matrices over number fields, by exact Gaussian elimination over K (they
-# were refused; astra's round-3 hunt has 936 generated cases)
+# were refused; the correctness review's round-3 hunt has 936 generated cases)
 def T(name, fun):
     try: print(name, '::', fun())
     except Exception as e: print(name, '::', type(e).__name__, str(e)[:150])
