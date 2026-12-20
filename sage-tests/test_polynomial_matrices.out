@@ -51,3 +51,26 @@ TypeError
 Univariate Polynomial Ring in u over Finite Field of size 7 (1, 0)
 ((5*u + 1)/(u^2 + 5*u), (u^2 + 6)/(u^2 + 5*u))
 TypeError
+[u, 1, 2, 3]
+[u, 1, 2, 3]
+(2, 3)
+TypeError
+(1, 2) [x, 1]
+(1, 2) (2, 1)
+[x, y] [1, y/x]
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field True
+[1, 0, 1/x, 0, 1, y/x]
+[1, y/x, 0, 0]
+(0, 3)
+[1, 1/u]
+True
+True
+True
+True
+ValueError
+True
+TypeError
+TypeError
+[1/u]
+(0, 3)
+(0, 4)

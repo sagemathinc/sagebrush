@@ -4544,6 +4544,9 @@ def matrix(*args, **kwds):
     # dispatch (matrix(QQ, 4/2, 4/2, 1) failed once 4/2 was a Rational;
     # over Qp the column count became the scalar entry)
     args = _int_dims(args)
+    import _sage_ffmat
+    if args and _sage_ffmat._poly_base(args[0]):
+        args = _sage_ffmat._poly_matrix_args(args[0], args[1:], kwds)
     if args and isinstance(args[-1], dict) and 1 <= len(args) <= 4:
         # matrix(D), matrix(R, D), matrix([R,] n, D), matrix([R,] r, c, D):
         # the entries of a dict of positions (its keys were read as a list
@@ -4615,7 +4618,6 @@ def matrix(*args, **kwds):
         if ring is None:
             return A
         return matrix(ring, [list(r) for r in A.rows()])
-    import _sage_ffmat
     if args and _sage_ffmat._matrix_base(args[0]):
         return _sage_ffmat.matrix(*args, **kwds)
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFMatrix):

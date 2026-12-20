@@ -37,7 +37,10 @@ def _qq_mpoly(R):
 
 
 def _poly_fraction(R):
-    return isinstance(R, _frac._FractionField) and _prime_poly(R.ring())
+    if isinstance(R, _frac._FractionField):
+        return _prime_poly(R.ring())
+    mp = _sys.modules.get("_sage_mpoly")
+    return mp is not None and isinstance(R, mp._FractionField) and _qq_mpoly(R.ring())
 
 
 def _poly_base(R):
@@ -45,7 +48,8 @@ def _poly_base(R):
 
 
 def _poly_entry(x):
-    if isinstance(x, _frac.FractionFieldElement):
+    mp = _sys.modules.get("_sage_mpoly")
+    if isinstance(x, _frac.FractionFieldElement) or (mp is not None and isinstance(x, mp.MFraction)):
         return _poly_fraction(x.parent())
     return _poly_base(getattr(x, "_ring", None))
 
@@ -1753,7 +1757,7 @@ def _poly_solve_right(A, b):
     else:
         raise TypeError("the second argument must be a vector or a matrix")
     if b.base_ring() not in (_sa().ZZ, R.base_ring(), R, F):
-        raise TypeError("incompatible base rings for polynomial solve")
+        raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, b.base_ring()))
 
     _admit_size(F, m, n + k, 2)
     _admit_size(F, n, k)
@@ -1784,8 +1788,8 @@ def _poly_solve_right(A, b):
     return FFMatrix(F, out, k)
 
 
-def _mpoly_echelon(A):
-    """Gauss-Jordan with unit pivots in QQ[x1,...,xn], without localization."""
+def _mpoly_echelon(A, fraction=False):
+    """Gauss-Jordan with unit pivots, or over the fraction field for rref."""
     import _limits
     from _sage_matrix import _check_allocation, _allocation_allowance
     R = A._base
@@ -1803,6 +1807,17 @@ def _mpoly_echelon(A):
     term_bytes = 512 + 32 * R._n
     allowance = _allocation_allowance()
     _check_allocation("Multivariate echelon form", terms * term_bytes, allowance, "one matrix")
+    if fraction:
+        # The reduced entries are ratios of minors. Bound the number of
+        # monomials of their total degree in the variables actually used.
+        degree = min(m, n) * max((int(x.degree()) for row in A._rows for x in row), default=0)
+        active = {i for row in A._rows for x in row for e in x._d for i, a in enumerate(e) if a}
+        width = 1
+        for k in range(1, len(active) + 1):
+            width = width * (degree + k) // k
+            _check_allocation("Multivariate row reduction", 4 * m * n * width * term_bytes, allowance, "one matrix")
+        admit(work * width ** 2 * R._n)
+        return _fraction_rref(A)
     rows = [list(row) for row in A._rows]
     r = 0
     for c in range(n):
@@ -1832,6 +1847,17 @@ def _mpoly_echelon(A):
             terms += sum(len(x._d) for x in rows[i]) - sum(len(x._d) for x in row)
         r += 1
     result = FFMatrix(R, rows, n)
+    result._subdiv = A._subdiv
+    result.set_immutable()
+    return result
+
+
+def _fraction_rref(A):
+    F = A._base.fraction_field()
+    rows = [[F(x) for x in row] for row in A._rows]
+    if rows:
+        rows, _, _ = _echelon(rows, F, A.ncols())
+    result = FFMatrix(F, rows, A.ncols())
     result._subdiv = A._subdiv
     result.set_immutable()
     return result
@@ -2597,7 +2623,18 @@ class FFMatrix:
         m, piv, d = _echelon(self._rows, self._base, self._ncols)
         return FFMatrix(self._base, m, self._ncols)
 
-    rref = echelon_form
+    def rref(self):
+        """Reduced row echelon form over the fraction field."""
+        if _qq_mpoly(self._base):
+            return _mpoly_echelon(self, fraction=True)
+        if _prime_poly(self._base):
+            m, n = self.dimensions()
+            d = max((int(x.degree()) for row in self._rows for x in row), default=0)
+            width = 1 + min(m, n) * max(0, d)
+            _admit_size(self._base.base_ring(), m, n, 4 * width)
+            _ff_poly_work(m * n * min(m, n) * width ** 2)
+            return _fraction_rref(self)
+        return self.echelon_form()
 
     def pivots(self):
         """The pivot columns.
@@ -3137,16 +3174,13 @@ class FFMatrix:
             (1, 0)
         """
         from _sage_matrix import Matrix
-        if isinstance(b, Matrix) and not isinstance(b, FFMatrix):
-            # (over ZZ or QQ: as solve_right's, its columns checked, then
-            # converted; a 0 x 1 one is RDF's [[1]]'s 0 x 1 solution, where
-            # it was read as a vector of the wrong degree)
+        if isinstance(b, (Matrix, FFMatrix)):
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
-            b = FFMatrix(self._base, b._rows, b.ncols())
-        if isinstance(b, FFMatrix):
-            if b.ncols() != self.ncols():
-                raise ValueError("number of columns of self must equal number of columns of right-hand side")
+            # Polynomial solve_right checks compatibility before conversion.
+            # Else convert a ZZ or QQ matrix here, keeping even a 0 x n shape.
+            if not isinstance(b, FFMatrix) and not _prime_poly(self._base):
+                b = FFMatrix(self._base, b._rows, b.ncols())
             return self.transpose().solve_right(b.transpose()).transpose()
         e = _rhs_entries(b, self.ncols(), "columns")
         # (a vector keeps its field, for solve_right's pushout)
@@ -3380,6 +3414,8 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 6]]).change_ring(ZZ)
             [1 6]
         """
+        if not self._rows:
+            return _sa().zero_matrix(R, 0, self._ncols)
         if _matrix_base(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
@@ -3872,18 +3908,25 @@ class FFMatrixSpace:
             Full MatrixSpace of 3 by 4 dense matrices over Finite Field of size 2
         """
         if _prime_poly(self._base):
+            exact = "degree" in kwds
             degree = int(kwds.pop("degree", 2))
             density = kwds.pop("density", None)
-            if args or kwds or degree < 0:
+            if degree < -1:
+                raise ValueError("degree must be at least -1")
+            if args or kwds:
                 raise NotImplementedError("unsupported polynomial matrix randomization options")
             R, m, n = self._base, self._nrows, self._ncols
             _admit_size(R, m, n)
             _admit_size(R.base_ring(), m, n, degree + 1)
-            _ff_poly_work(m * n * (degree + 1))
+            _ff_poly_work(m * n * max(1, degree + 1))
             def entry():
                 if density is not None and _random.random() >= density:
                     return R.zero()
-                return R.random_element(degree)
+                if not exact or degree == -1:
+                    return R.random_element(degree)
+                # Draw the leading coefficient uniformly from the nonzero residues.
+                K = R.base_ring()
+                return R([K.random_element() for _ in range(degree)] + [_random.randrange(1, int(K.order()))])
             return FFMatrix(R, [[entry() for j in range(n)] for i in range(m)], n)
         if _qq_mpoly(self._base) or _poly_fraction(self._base):
             raise NotImplementedError("random matrices over %r are not available in sagebrush yet" % self._base)
@@ -3918,6 +3961,62 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
     from _sage_matrix import _dimensions
     m, n = _dimensions(nrows, nrows if ncols is None else ncols)
     return FFMatrixSpace(base, m, n)
+
+
+def _poly_matrix_args(base, args, kwds):
+    """Normalize polynomial matrix data before the ordinary constructor dispatch."""
+    from _sage_matrix import Matrix, _dim, _is_matrix_row
+    m, n = kwds.pop("nrows", None), kwds.pop("ncols", None)
+    if m is None and n is None:
+        if args and isinstance(args[0], int):
+            m, args = args[0], args[1:]
+        if args and isinstance(args[0], int):
+            n, args = args[0], args[1:]
+    if len(args) > 1 or (args and "entries" in kwds):
+        raise TypeError("too many arguments in matrix constructor")
+    entries = args[0] if args else kwds.pop("entries", None)
+    if set(kwds) - {"sparse"}:
+        raise TypeError("unexpected keyword argument in matrix constructor")
+    if m is not None:
+        m = _dim(m)
+    if n is not None:
+        n = _dim(n, "columns")
+    if isinstance(entries, (Matrix, FFMatrix)):
+        m = entries.nrows() if m is None else m
+        n = entries.ncols() if n is None else n
+        entries = entries._rows
+    if m is not None and n is not None:
+        return base, m, n, 0 if entries is None else entries
+    size = m if n is None else n
+    if isinstance(entries, dict):
+        return (base, entries) if size is None else (base, size, entries)
+    if not _is_matrix_row(entries):
+        if size is None:
+            if entries is not None and entries != 0:
+                raise TypeError("the dimensions of the matrix must be specified")
+            size = 0
+        return base, size, size, 0 if entries is None else entries
+
+    # Peek once, including for iterators. A sequence of scalars is one
+    # row unless a dimension was given. Keep explicit rows intact.
+    if type(entries) in (list, tuple, range):
+        first = entries[0] if entries else None
+    else:
+        it = iter(entries)
+        missing = object()
+        first = next(it, missing)
+        entries = itertools.chain((first,), it) if first is not missing else ()
+    if _is_matrix_row(first):
+        rows = _admitted_rows(base, entries)
+        return base, len(rows) if m is None else m, len(rows[0]) if n is None else n, rows
+    flat = entries if type(entries) in (list, tuple, range) else _admitted_rows(base, [entries])[0]
+    if m is None and n is None:
+        m = 1 if flat else 0
+    if m is None:
+        m = len(flat) // n if n else 0
+    if n is None:
+        n = len(flat) // m if m else 0
+    return base, m, n, flat
 
 
 def matrix(base, *args, **kwds):

@@ -3536,6 +3536,12 @@ class _FractionField:
         den = R.one() if den is None else conv(den)
         return MFraction(num, den)
 
+    def one(self):
+        return self(1)
+
+    def zero(self):
+        return self(0)
+
     def ring(self):
         """The polynomial ring.
 
@@ -3635,6 +3641,9 @@ class MFraction:
             Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
         """
         return _FractionField(self._num._ring)
+
+    def __bool__(self):
+        return bool(self._num)
 
     def __repr__(self):
         if self._den == 1:

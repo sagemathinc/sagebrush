@@ -71,3 +71,40 @@ A = matrix([[u,2],[1,1]])
 print(A.base_ring(), A.solve_right(vector([u,1])))
 print(A.solve_right(vector(R.fraction_field(),[1/u,1])))
 error_type(lambda: A.solve_right(vector(QQ,[1,2])))
+
+# Positional and keyword data share the same row and shape rules.
+print(matrix(R,2,2,entries=[u,1,2,3]).list())
+print(matrix(R,nrows=2,ncols=2,entries=[[u,1],[2,3]]).list())
+print(matrix(R,2,entries=[u,1,2,3,4,5]).dimensions())
+error_type(lambda: matrix(R,1,1,[u],entries=[1]))
+S.<x,y> = QQ[]
+print(matrix(S,[x,1]).dimensions(), matrix(S,[x,1]).list())
+print(matrix(S,(a for a in [x,y])).dimensions(), matrix(S,[[x],[y]]).dimensions())
+
+# A nonunit is a pivot only over the fraction field.
+A = matrix(S,[[x,y]])
+print(A.echelon_form().list(), A.rref().list())
+print(A.rref().base_ring(), A.rref().is_immutable())
+print(matrix(S,[[0,x,y],[x,0,1]]).rref().list())
+print(matrix(S,[[x,y],[x^2,x*y]]).rref().list())
+print(zero_matrix(S,0,3).rref().dimensions())
+print(matrix(R,[[u,1]]).rref().list())
+
+# Specifying a degree fixes it, including over the two-element field.
+P.<t> = GF(2)[]
+set_random_seed(131)
+print(all(a == 1 for a in random_matrix(P,6,degree=0).list()))
+print(all(a.degree() == 2 for a in MatrixSpace(P,6).random_element(degree=2).list()))
+print(all(a.degree() == 1 for a in random_matrix(R,6,degree=1).list()))
+print(all(a == 0 for a in random_matrix(P,2,degree=-1).list()))
+error_type(lambda: random_matrix(P,2,degree=-2))
+print(any(a.degree() < 2 for a in random_matrix(P,6).list()))
+
+# Preserve the RHS parent and the width of an empty matrix.
+A = matrix(R,[[u]])
+error_type(lambda: A.solve_left(matrix(QQ,[[1/2]])))
+error_type(lambda: A.solve_left(matrix(QQ,[[1]])))
+print(A.solve_left(matrix(ZZ,[[1]])))
+F = R.fraction_field()
+print(zero_matrix(R,0,3).change_ring(F).dimensions())
+print(zero_matrix(F,0,4).change_ring(R).dimensions())

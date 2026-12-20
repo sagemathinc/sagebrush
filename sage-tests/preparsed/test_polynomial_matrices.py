@@ -72,3 +72,40 @@ A = matrix([[u,_sage_const_2 ],[_sage_const_1 ,_sage_const_1 ]])
 print(A.base_ring(), A.solve_right(vector([u,_sage_const_1 ])))
 print(A.solve_right(vector(R.fraction_field(),[_sage_const_1 /u,_sage_const_1 ])))
 error_type(lambda: A.solve_right(vector(QQ,[_sage_const_1 ,_sage_const_2 ])))
+
+# Positional and keyword data share the same row and shape rules.
+print(matrix(R,_sage_const_2 ,_sage_const_2 ,entries=[u,_sage_const_1 ,_sage_const_2 ,_sage_const_3 ]).list())
+print(matrix(R,nrows=_sage_const_2 ,ncols=_sage_const_2 ,entries=[[u,_sage_const_1 ],[_sage_const_2 ,_sage_const_3 ]]).list())
+print(matrix(R,_sage_const_2 ,entries=[u,_sage_const_1 ,_sage_const_2 ,_sage_const_3 ,_sage_const_4 ,_sage_const_5 ]).dimensions())
+error_type(lambda: matrix(R,_sage_const_1 ,_sage_const_1 ,[u],entries=[_sage_const_1 ]))
+S = QQ['x, y']; (x, y,) = S._first_ngens(2)
+print(matrix(S,[x,_sage_const_1 ]).dimensions(), matrix(S,[x,_sage_const_1 ]).list())
+print(matrix(S,(a for a in [x,y])).dimensions(), matrix(S,[[x],[y]]).dimensions())
+
+# A nonunit is a pivot only over the fraction field.
+A = matrix(S,[[x,y]])
+print(A.echelon_form().list(), A.rref().list())
+print(A.rref().base_ring(), A.rref().is_immutable())
+print(matrix(S,[[_sage_const_0 ,x,y],[x,_sage_const_0 ,_sage_const_1 ]]).rref().list())
+print(matrix(S,[[x,y],[x**_sage_const_2 ,x*y]]).rref().list())
+print(zero_matrix(S,_sage_const_0 ,_sage_const_3 ).rref().dimensions())
+print(matrix(R,[[u,_sage_const_1 ]]).rref().list())
+
+# Specifying a degree fixes it, including over the two-element field.
+P = GF(_sage_const_2 )['t']; (t,) = P._first_ngens(1)
+set_random_seed(_sage_const_131 )
+print(all(a == _sage_const_1  for a in random_matrix(P,_sage_const_6 ,degree=_sage_const_0 ).list()))
+print(all(a.degree() == _sage_const_2  for a in MatrixSpace(P,_sage_const_6 ).random_element(degree=_sage_const_2 ).list()))
+print(all(a.degree() == _sage_const_1  for a in random_matrix(R,_sage_const_6 ,degree=_sage_const_1 ).list()))
+print(all(a == _sage_const_0  for a in random_matrix(P,_sage_const_2 ,degree=-_sage_const_1 ).list()))
+error_type(lambda: random_matrix(P,_sage_const_2 ,degree=-_sage_const_2 ))
+print(any(a.degree() < _sage_const_2  for a in random_matrix(P,_sage_const_6 ).list()))
+
+# Preserve the RHS parent and the width of an empty matrix.
+A = matrix(R,[[u]])
+error_type(lambda: A.solve_left(matrix(QQ,[[_sage_const_1 /_sage_const_2 ]])))
+error_type(lambda: A.solve_left(matrix(QQ,[[_sage_const_1 ]])))
+print(A.solve_left(matrix(ZZ,[[_sage_const_1 ]])))
+F = R.fraction_field()
+print(zero_matrix(R,_sage_const_0 ,_sage_const_3 ).change_ring(F).dimensions())
+print(zero_matrix(F,_sage_const_0 ,_sage_const_4 ).change_ring(R).dimensions())
