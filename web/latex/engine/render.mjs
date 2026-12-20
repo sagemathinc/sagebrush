@@ -1068,7 +1068,7 @@ class Renderer {
   //  page's, numbered, before the body)
   titlePage() { const o = String(this.clsOpt || ""); return /\bnotitlepage\b/.test(o) ? false : /^(book|report|amsbook)$/.test(this.cls || "") || /\btitlepage\b/.test(o); }
   // (the title's notes end the title's page: at the first page break or footnote flush after \maketitle, once)
-  titleNotesHere(flow) { if (this.titleSeen && !this.tnOut && this.cls !== "beamer") { this.tnOut = true; flow.block("\u0001TN\u0002"); } }
+  titleNotesHere(flow) { if (this.titleSeen && !this.tnOut && this.cls !== "beamer") { this.tnOut = true; if (this.titleNotes()) flow.block("\u0001TN\u0002"); } }
   flushFootnotes(flow) {
     // (the paragraph first: a page break it holds ends its page, and that page's notes are set there, once)
     if (!flow.inline) flow.par();
