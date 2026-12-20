@@ -402,7 +402,11 @@ step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
 paired samples, `too_small` and its NaN-propagation override); `iqr`'s
 quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
 `kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
-`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`. The normality and Kolmogorov-Smirnov
+tests follow SciPy 1.18.1's `_stats_py.py`, `_morestats.py`, `_stats_pythran.py`
+and `_ksstats.py`, with the one-sided tail following XSF's
+`include/xsf/cephes/kolmogorov.h`. Multiscale graph correlation follows
+`_mgc.py` and the local correlations in `_stats.pyx`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
