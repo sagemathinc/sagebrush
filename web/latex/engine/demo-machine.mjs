@@ -600,8 +600,10 @@ export class Machine extends CoreMachine {
     //  \citet*, \citep*, with every author and still linked (not marked). \eqref has none, as in LaTeX)
     const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet"]);
     const CITES = new Set(["cite", "citep", "citet"]);
-    // (the classes that load natbib themselves, as pdflatex's \ifdefined\citeauthor reports just after each loads)
-    const NATBIB_CLASSES = /^(revtex4-[12]|acmart|aastex[67]\d*|achemso)$/;
+    // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
+    //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
+    //  natbib's loading is asked of it, the package and the classes in one place)
+    const NATBIB_CLASSES = /^(revtex4-1|revtex4-2|acmart|aastex631|aastex701|achemso)$/;
     for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet", "nameref"]) P.prim(nm, function () {
       const s = STARRED.has(nm) ? this.nextRaw() : null, star = s !== null && !isCs(s) && codeOf(s) === 42;
       if (s !== null && !star) this.back(s);
