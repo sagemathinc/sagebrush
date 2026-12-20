@@ -14,6 +14,59 @@ import math
 from matplotlib.pyplot import _LineCollection, _LC_PROPS, _LC_INERT
 
 
+class _Masked:
+    def __repr__(self):
+        return "masked"
+
+
+_masked = _Masked()
+
+
+class _MaskedValues:
+    """A collection's live data and mask. Basic slices share both arrays."""
+
+    def __init__(self, data, mask):
+        self.data, self.mask = data, mask
+        self.dtype, self.shape = data.dtype, data.shape
+        self.ndim, self.size = data.ndim, data.size
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        for i in range(len(self)):
+            yield self[i]
+
+    def __array__(self, dtype=None, copy=None):
+        import numpy as np
+        return np.asarray(self.data, dtype=dtype, copy=copy)
+
+    def __getitem__(self, key):
+        import numpy as np
+        data, mask = self.data[key], self.mask[key]
+        if isinstance(data, np.ndarray):
+            return _MaskedValues(data, mask)
+        return _masked if mask else data
+
+    def __setitem__(self, key, value):
+        self.data[key] = value
+        self.mask[key] = False
+
+    def tolist(self):
+        out = self.data.astype(object)
+        out[self.mask] = None
+        return out.tolist()
+
+    def filled(self, fill_value=None):
+        if not self.mask.any():
+            return self.data
+        if fill_value is None:
+            fill_value = 999999 if self.dtype.kind in "iu" else 1e20
+        out = self.data.copy()
+        out[self.mask] = fill_value
+        return out
+
+
 class LineCollection(_LineCollection):
     """Segments, each a sequence of (x, y) points, drawn as lines by Axes.add_collection: colors, linewidths,
     linestyles and alpha each one or one per segment in turn; zorder 2 unless given (matplotlib's)."""
@@ -82,9 +135,9 @@ class LineCollection(_LineCollection):
                                  'shading option, in which a row and/or column of the data array is dropped.')
             self._alpha = self._alpha.reshape(values.shape)
         if values.size:
-            # Invalid samples stay masked even for a constant color range.
+            # In-place writes can introduce nonfinite values without changing the explicit mask.
             normalized = norm(values)
-            normalized[self._mask] = np.nan
+            normalized[self._mask | ~np.isfinite(values)] = np.nan
             self._mapped_colors = self.get_cmap()(normalized, alpha=self._alpha)
         else:
             self._mapped_colors = np.empty((0, 4))
@@ -94,10 +147,7 @@ class LineCollection(_LineCollection):
         values = getattr(self, "_values", None)
         if values is None or not self._mask.any():
             return values
-        # Match MaskedArray.tolist() without putting None in the numeric data used for mapping.
-        out = values.astype(object)
-        out[self._mask] = None
-        return out
+        return _MaskedValues(values, self._mask)
 
     def get_segments(self):
         """Each segment's points, those not finite left out, as matplotlib's."""
