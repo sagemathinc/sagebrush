@@ -235,6 +235,7 @@
       },
       "suites": [
         "scipy-tests/test_optimize.py",
+        "scipy-tests/test_optimize_assignment.py",
         "scipy-tests/test_optimize_memory.py",
         "scipy-tests/test_roots_linalg.py"
       ],
@@ -262,9 +263,22 @@
         "tags": []
       },
       "suites": [
-        "scipy-tests/test_special.py"
+        "scipy-tests/test_special.py",
+        "scipy-tests/test_special_more.py"
       ],
       "search": "scipy.special"
+    },
+    {
+      "id": "spatial",
+      "title": "Spatial data structures (scipy.spatial)",
+      "catalog": {
+        "files": [
+          "scipy-spatial.json"
+        ],
+        "tags": []
+      },
+      "suites": [],
+      "search": "scipy.spatial"
     },
     {
       "id": "statistics",

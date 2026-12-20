@@ -37,6 +37,13 @@ true
 `);
 });
 
+test("Optimize preserves an explicit base and RSpace accepts it (arithmetic checked with Sage 10.10)", () => {
+  assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>;
+E := ext<F | 2 : Optimize := false>; V := RSpace(F, 2);
+print w^2, #E, Degree(E,F), Dimension(V), #V, V.1[1];
+`), "2 81 2 2 81 1\n");
+});
+
 test("subfields and relative degrees follow the chosen tower (Magma 2.18-5)", () => {
   assert.equal(run(`P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; K<z> := GF(9);
 E := ext<F | 2>; IsSubfield(K, E);

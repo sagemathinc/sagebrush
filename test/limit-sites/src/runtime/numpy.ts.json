@@ -409,6 +409,11 @@
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
  },
+ "src/runtime/numpy.ts :: shapeBig :: if (s.length > MAX_DIMS) tooManyDims(s.length); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy checks the rank of a range shape against NPY_MAXDIMS before reading its dimensions."
+ },
  "src/runtime/numpy.ts :: shapeBig :: if (s instanceof NDArray && s.shape[0] > MAX_DIMS) tooManyDims(s.shape[0]); #0": {
   "class": "none",
   "owner": "NumPy shim",
