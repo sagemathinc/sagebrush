@@ -29,6 +29,11 @@
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
  },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Graph relabeling requires an injective map of vertices."
+ },
  "lib/_sage_graph.py :: Graph._distance_search :: raise NotImplementedError(\"distance algorithm %r\" % algorithm) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

@@ -370,3 +370,70 @@ def labelled_actions():
 row("label-actions", labelled_actions)
 row("missing-label-comparison", lambda: letters.gen() == numeric.gen())
 row("generator-choice", lambda: graphs.CompleteGraph(3).automorphism_group().gen())
+
+def mixed_distances(mid, end):
+    g = Graph([(0,mid),(mid,end,1/2)])
+    return (g.center(by_weight=True), g.shortest_path_lengths(0, by_weight=True)[end],
+            g.eccentricity(by_weight=True))
+
+row("mapped-edges", lambda: [mixed_distances(10,1), mixed_distances(16,4), mixed_distances(9,1)])
+
+def sparse_neighbors():
+    g = Graph(17)
+    g.add_edges([(0,1),(0,16,1/2)])
+    return g.shortest_path_lengths(0, by_weight=True)[16]
+
+row("sparse-neighbors", sparse_neighbors)
+
+def merged_vertices():
+    g = Graph([(0,1)])
+    result = exception_type(lambda: g.relabel({0:0,1:0}))
+    return result, g.chromatic_number(), exception_type(lambda: g.relabel({0:1}, inplace=False))
+
+row("merged-vertices", merged_vertices)
+
+def renamed_path():
+    g = graphs.PathGraph(3)
+    g.relabel({0:2,1:0,2:1})
+    return list(g), g.automorphism_group().gen().tuple()
+
+row("renamed-path", renamed_path)
+row("cross-membership", lambda: Graph([('a','c'),('c','b')]).automorphism_group().gen() in
+    Graph([('a','b'),('b','c')]).automorphism_group())
+
+def nan_vertex():
+    g = Graph()
+    g.add_vertex(float('nan'))
+    return g.is_clique(), g.automorphism_group().order()
+
+row("nan-vertex", nan_vertex)
+
+def thirds(n):
+    g = graphs.PathGraph(n)
+    weight = lambda e: (QQ(1)/3)
+    return g.average_distance(weight_function=weight), g.wiener_index(weight_function=weight)
+
+row("thirds", lambda: [thirds(n) for n in [8,9,10]])
+row("nan-center", lambda: Graph([(0,1,float('nan')),(1,2,1.0)]).center(by_weight=True))
+row("nan-detour", lambda: Graph([(0,1,float('nan')),(1,2,1.0),(2,0,3)]).wiener_index(by_weight=True))
+row("overflow-path", lambda: Graph([(0,1,1e308),(1,2,1e308)]).average_distance(by_weight=True))
+row("overflow-sum", lambda: Graph([(0,1,5e307),(1,2,5e307)]).average_distance(by_weight=True))
+row("round-trip-loops", lambda: exception_type(lambda: loop_host.to_directed().to_undirected().clique_number()))
+row("round-trip-weight", lambda: wg.to_directed().to_undirected().laplacian_matrix()[0,0])
+
+def floyd_ecc(g):
+    return g.eccentricity(by_weight=True, algorithm='Floyd-Warshall-Python')
+
+row("floyd-loop", lambda: floyd_ecc(Graph([(0,1,1),(0,0,2)], loops=True)))
+row("floyd-diagonal", lambda: floyd_ecc(Graph([(0,1,1),(0,0,3)], loops=True)))
+row("floyd-bool", lambda: [floyd_ecc(Graph([(0,1,x),(1,2,False)])) for x in [False,True]])
+row("weighted-repeat", lambda: [Graph(1).eccentricity([0,0], algorithm='DHV', by_weight=True,
+                                                     with_labels=b) for b in [False,True]])
+row("disconnected-ifub", lambda: Graph(2).average_distance(algorithm='iFUB'))
+
+def disconnected_weight():
+    g = Graph([(0,1,'bad')])
+    g.add_vertex(2)
+    return g.average_distance(by_weight=True, algorithm='iFUB')
+
+row("disconnected-weight", disconnected_weight)

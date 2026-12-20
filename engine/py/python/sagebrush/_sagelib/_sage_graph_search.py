@@ -783,7 +783,8 @@ def automorphisms(g, partition, edge_labels, return_group):
     parent = {v: v for v in vs}
 
     def root(v):
-        while parent[v] != v:
+        # A vertex may be non-reflexive (for example, float("nan")).
+        while parent[v] is not v:
             parent[v] = parent[parent[v]]
             v = parent[v]
         return v

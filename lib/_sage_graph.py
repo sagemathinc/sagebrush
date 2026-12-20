@@ -731,6 +731,7 @@ class GenericGraph:
     def _dijkstra(self, u, adj=None):
         """(distance, predecessor) from u with the edge labels as weights."""
         import heapq
+        from math import isfinite
         if adj is None:
             adj = self._adj
         dist, prev, done = {u: 0}, {u: None}, set()
@@ -745,10 +746,14 @@ class GenericGraph:
                     w = 1
                 if w < 0:
                     raise ValueError("by_weight: edge weights must be nonnegative")
-                if y not in dist or d + w < dist[y]:
-                    dist[y], prev[y] = d + w, x
+                candidate = d + w
+                # A NaN or overflowing path cannot improve an infinite distance.
+                if isinstance(candidate, float) and not isfinite(candidate):
+                    continue
+                if y not in dist or candidate < dist[y]:
+                    dist[y], prev[y] = candidate, x
                     k += 1
-                    heapq.heappush(heap, (d + w, k, y))
+                    heapq.heappush(heap, (candidate, k, y))
         return dist, prev
 
     def distance(self, u, v, by_weight=False):
@@ -1027,9 +1032,11 @@ class GenericGraph:
         if perm is None:
             perm = {v: i for i, v in enumerate(vs)}
         elif isinstance(perm, dict):
-            perm = {v: perm.get(v, v) for v in vs}
+            perm = {**{v: v for v in vs}, **perm}
         else:
             perm = dict(zip(sorted(vs), perm))
+        if len(set(perm.values())) != len(perm):
+            raise NotImplementedError("Non injective relabeling")
         H = type(self)()
         H._loops = self._loops
         H._name = self._name
@@ -1038,6 +1045,11 @@ class GenericGraph:
             H._pos = {perm[v]: self._pos[v] for v in vs if v in self._pos}
         for v in vs:
             H.add_vertex(perm[v])
+        # Relabel the existing slots in vertex order. Even an integer
+        # label can now occupy a different slot from its value.
+        H._mapped = {perm[v]: self._mapped.get(v, v) for v in vs}
+        H._slots = self._slots.copy()
+        H._capacity, H._free = self._capacity, self._free
         for u, v, l in self.edges(sort=False):
             H.add_edge(perm[u], perm[v], l)
         if inplace:
@@ -1666,7 +1678,7 @@ class Graph(GenericGraph):
         for u in vs:
             if (u in self._adj[u]) != loops and (loops or induced):
                 return False
-            if any(v != u and v not in self._adj[u] for v in vs):
+            if any(v is not u and v not in self._adj[u] for v in vs):
                 return False
         return True
 
@@ -1734,6 +1746,14 @@ class Graph(GenericGraph):
             if operation == "lengths":
                 raise ValueError("the 'BFS' algorithm does not work on weighted graphs")
             raise ValueError("algorithm 'BFS' does not work with weights")
+        # A disconnected Wiener sum still validates the weights, but
+        # does not need to select an all-pairs algorithm.
+        disconnected = operation == "wiener" and len(self._bfs_lengths(next(iter(self)))) < len(self)
+        if disconnected:
+            if not weighted:
+                return None
+            if algorithm != "Dijkstra_Boost":
+                algorithm = None
         if algorithm == "DHV" and operation != "eccentricity":
             raise ValueError('unknown algorithm "DHV"')
         floyd = algorithm == "Floyd-Warshall-Python"
@@ -1749,12 +1769,15 @@ class Graph(GenericGraph):
         first = None
         negative = False
 
-        # The first edge in graph iteration order determines the type
-        # used to convert distances. Labels need not be in sorted order.
+        # Visit vertices in iteration order. Each edge is emitted at its
+        # lower slot, which need not be its earlier vertex. Neighbours
+        # are visited by sparse adjacency bucket (16 for a sparse graph).
+        rank = {v: i for i, v in enumerate(self)}
+
         def edge_order(edge):
             u, v, _ = edge
             i, j = self._mapped.get(u, u), self._mapped.get(v, v)
-            return (i, j) if i <= j else (j, i)
+            return (rank[u], j % 16) if i <= j else (rank[v], i % 16)
 
         for edge in sorted(self.edges(sort=False), key=edge_order):
             x, y, label = edge
@@ -1777,9 +1800,11 @@ class Graph(GenericGraph):
                 unit_default = weight_function is None and label is None
             negative = negative or d < 0
             adj[x][y] = adj[y][x] = w if floyd else d
+        if negative and algorithm == "Dijkstra_Boost":
+            raise RuntimeError("Dijkstra requires nonnegative weights")
+        if disconnected:
+            return None
         if negative:
-            if algorithm == "Dijkstra_Boost":
-                raise RuntimeError("Dijkstra requires nonnegative weights")
             if operation == "lengths":
                 raise NotImplementedError("single-source distances with negative undirected edge weights")
             if algorithm == "DHV":
@@ -1791,13 +1816,17 @@ class Graph(GenericGraph):
             # rationals. Admit the full table before filling missing pairs.
             _search.guard(4096 * len(self) + 1024 * len(self) ** 2)
             for u in adj:
-                adj[u][u] = 0
+                # Keep an explicit loop, and visit the diagonal first so
+                # a tied False edge cannot replace the integer zero.
+                adj[u] = {u: 0, **adj[u]}
             for k, via in adj.items():
                 for row in adj.values():
                     if k in row and row is not via:
                         for v, d in via.items():
                             candidate = row[k] + d
                             if v not in row or candidate < row[v]:
+                                if row is adj[v]:
+                                    raise ValueError("the graph contains a negative cycle")
                                 row[v] = candidate
             return adj.__getitem__
 
@@ -1869,6 +1898,8 @@ class Graph(GenericGraph):
             algorithm == "BFS" or (algorithm is None and dist_dict is None)))
         if all_vertices and not self:
             return {} if with_labels else []
+        if algorithm == "DHV" and not unweighted and len(self) == 1:
+            return {next(iter(self)): 0} if with_labels else [0]
         if all_vertices and full and len(vs) != len(self):
             if unweighted and not self.is_connected():
                 if with_labels:
@@ -1938,14 +1969,20 @@ class Graph(GenericGraph):
         if len(self) == 1:
             return _sa().Integer(0)
         search = self._distance_search(by_weight, algorithm, weight_function, check_weight, "wiener")
-        seen = set()
+        if search is None:
+            return _sa().infinity
+        # Accumulate the upper triangle in order. Grouping floating-point
+        # terms by row can change whether the final sum is integral.
+        vs = list(self)
         total = 0
-        for u in self:
+        for i, u in enumerate(vs):
             row = search(u)
             if len(row) != len(self):
                 return _sa().infinity
-            total += sum(row[v] for v in seen)
-            seen.add(u)
+            for v in vs[i + 1:]:
+                total += row[v]
+        if isinstance(total, float) and not total.is_integer():
+            return total
         return _sa().Integer(total) if int(total) == total else total
 
     def average_distance(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
@@ -2407,7 +2444,7 @@ class Graph(GenericGraph):
             sage: graphs.CycleGraph(3).to_directed()
             Cycle graph: Digraph on 3 vertices
         """
-        D = DiGraph(name=self._name)
+        D = DiGraph(name=self._name, loops=self._loops, weighted=self._weighted)
         for v in self.vertices(sort=False):
             D.add_vertex(v)
         for u, v, l in self.edges(sort=False):
@@ -2542,12 +2579,7 @@ class DiGraph(GenericGraph):
             sage: DiGraph({0: [1], 1: [0, 2]}).to_undirected().size()
             2
         """
-        G = Graph(name=self._name)
-        for v in self.vertices(sort=False):
-            G.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
-            G.add_edge(u, v, l)
-        return G
+        return Graph(self)
 
     def to_directed(self):
         return self.copy()
