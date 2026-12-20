@@ -2213,6 +2213,15 @@ class Expression:
         # the assumptions: sqrt(x^2) is x under assume(x > 0))
         return _assume_simplify(self) if _ASSUMPTIONS else self
 
+    @property
+    def charpoly(self):
+        # I and the nonreal Gaussian rationals have degree two over QQ,
+        # hence their characteristic and minimal polynomials agree. Other
+        # symbolic expressions do not have this method.
+        if not self._s.startswith("z"):
+            raise AttributeError("'sage.symbolic.expression.Expression' object has no attribute 'charpoly'")
+        return self.minpoly
+
     def minpoly(self, var="x", algorithm=None, bits=None, degree=None, epsilon=0):
         """The minimal polynomial over QQ of an algebraic number given exactly
         (through QQbar), as Sage's; an expression with variables, or a number

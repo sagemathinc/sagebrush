@@ -238,7 +238,15 @@ def rational_reconstruction(a, m, algorithm='fast'):
     """
     if algorithm != 'fast':
         raise ValueError("unknown algorithm %r" % algorithm)
-    a, modulus = ZZ(a), ZZ(m)
+
+    def as_integer(x):
+        if isinstance(x, _Fraction):
+            # As for Rational % m, accept whole Sage rationals only.
+            from sage_all import _integral_modulus
+            return _integral_modulus(x)
+        return ZZ(x)
+
+    a, modulus = as_integer(a), as_integer(m)
     m = abs(modulus)
     if not m:
         raise ZeroDivisionError("rational reconstruction with zero modulus")

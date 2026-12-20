@@ -2067,7 +2067,7 @@ class Matrix:
             (x^2 - 5*x - 2, x^2 - 5*x + 6)
         """
         if not self.is_square():
-            raise ValueError("matrix must be square")
+            raise ArithmeticError("only valid for square matrix")
         from _sagebrush_lib import linalg
         from _sage_poly import PolynomialRing
         return PolynomialRing(self._base, var)(linalg.charpoly(self._rows))

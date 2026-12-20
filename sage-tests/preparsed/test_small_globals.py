@@ -1,5 +1,5 @@
 # Generated from ../test_small_globals.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_48 = Integer(48); _sage_const_756 = Integer(756); _sage_const_120 = Integer(120); _sage_const_36 = Integer(36); _sage_const_26 = Integer(26); _sage_const_101 = Integer(101); _sage_const_13 = Integer(13); _sage_const_12 = Integer(12); _sage_const_3p5 = RealNumber('3.5')# Sage 10.10. Keep errors on their own rows so that later probes still run.
+_sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_48 = Integer(48); _sage_const_756 = Integer(756); _sage_const_120 = Integer(120); _sage_const_36 = Integer(36); _sage_const_26 = Integer(26); _sage_const_101 = Integer(101); _sage_const_13 = Integer(13); _sage_const_12 = Integer(12); _sage_const_3p5 = RealNumber('3.5'); _sage_const_11 = Integer(11); _sage_const_64 = Integer(64)# Sage 10.10. Keep errors on their own rows so that later probes still run.
 def error(f):
     try:
         print(f())
@@ -44,3 +44,58 @@ B = basis(QQ**_sage_const_2 )
 print(type(B), B.universe(), B.is_immutable(), list(B))
 print(basis(QQ**_sage_const_0 ).universe(), basis(GF(_sage_const_5 )**_sage_const_2 ).universe())
 print(latex(Sequence([_sage_const_1 , _sage_const_2 /_sage_const_3 ])), latex(basis(QQ**_sage_const_2 )))
+
+# Conversions must preserve the input, including the modulus.
+from decimal import Decimal
+error(lambda: rational_reconstruction(Decimal(".5"), _sage_const_2 ))
+error(lambda: rational_reconstruction(_sage_const_1 , Decimal("2.9")))
+class Truncates:
+    def __int__(self):
+        return int(_sage_const_1 )
+error(lambda: rational_reconstruction(Truncates(), _sage_const_2 ))
+error(lambda: rational_reconstruction(_sage_const_1 /_sage_const_2 , _sage_const_2 ))
+print(rational_reconstruction(GF(_sage_const_4 )(_sage_const_1 ), _sage_const_2 ), rational_reconstruction(GF(_sage_const_9 )(_sage_const_2 ), _sage_const_11 ))
+error(lambda: rational_reconstruction(GF(_sage_const_4 ).gen(), _sage_const_2 ))
+print(rational_reconstruction(RIF(_sage_const_1 ), _sage_const_2 ), rational_reconstruction(_sage_const_1 , RIF(_sage_const_2 )))
+error(lambda: rational_reconstruction(RIF(_sage_const_1 , _sage_const_2 ), _sage_const_2 ))
+error(lambda: rational_reconstruction(RIF(_sage_const_1 /_sage_const_2 ), _sage_const_2 ))
+P = ZZ['x', 'y']
+print(rational_reconstruction(P(_sage_const_1 ), _sage_const_2 ), rational_reconstruction(_sage_const_1 , P(_sage_const_2 )))
+error(lambda: rational_reconstruction(P.gen(), _sage_const_2 ))
+error(lambda: rational_reconstruction(ZZ['t'].gen(), _sage_const_2 ))
+error(lambda: rational_reconstruction(QQ['x', 'y'](_sage_const_1 /_sage_const_2 ), _sage_const_2 ))
+print(rational_reconstruction(GF(_sage_const_5 )['t'](_sage_const_2 ), _sage_const_11 ), rational_reconstruction(RR['t'](_sage_const_1 ), _sage_const_2 ))
+print(ZZ(_sage_const_1 ).rational_reconstruction(_sage_const_2 ), rational_reconstruction(_sage_const_1 , QQ(_sage_const_2 )))
+error(lambda: ZZ(_sage_const_1 ).rational_reconstruction(QQ(_sage_const_2 )))
+error(lambda: ZZ(_sage_const_1 ).rational_reconstruction(RR(_sage_const_2 )))
+error(lambda: rational_reconstruction(_sage_const_2 , -_sage_const_5 ))
+
+K = matrix([[_sage_const_0 ]]).right_kernel()
+print(K.basis().universe() == K, K.basis().is_immutable(), (QQ**_sage_const_1 ).basis().universe() == QQ**_sage_const_1 )
+error(lambda: K.basis().pop())
+error(lambda: K.basis().append(_sage_const_0 ))
+print((_sage_const_12 ).odd_part(), (_sage_const_12 ).prime_to_m_part(_sage_const_2 ))
+print(ZZ.gen(), ZZ.objgen(), ZZ.gen(n=_sage_const_0 ))
+error(lambda: ZZ.gen(_sage_const_1 ))
+print(GF(_sage_const_2 ).gen(), Zmod(_sage_const_4 ).gen(), GF(_sage_const_3 ).objgen())
+error(lambda: GF(_sage_const_2 ).gen(_sage_const_1 ))
+error(lambda: GF(_sage_const_7 ).gen(-_sage_const_1 ))
+error(lambda: Zmod(_sage_const_4 ).gen(_sage_const_1 ))
+
+print(matrix(Zmod(_sage_const_4 ), _sage_const_3 , {(_sage_const_1 , _sage_const_0 ): _sage_const_2 }).charpoly())
+A = matrix(Zmod(_sage_const_6 ), [[_sage_const_2 , _sage_const_3 , _sage_const_1 ], [_sage_const_2 , _sage_const_0 , _sage_const_4 ], [_sage_const_3 , _sage_const_5 , _sage_const_2 ]])
+print(charpoly(A, 't'), A.charpoly().base_ring())
+error(lambda: matrix([[_sage_const_1 , _sage_const_2 ]]).charpoly())
+error(lambda: charpoly(matrix(QQ, _sage_const_1 , _sage_const_2 )))
+print(I.charpoly(), charpoly(I, 't'), I.charpoly().parent())
+print((_sage_const_1 /_sage_const_2  + I/_sage_const_3 ).charpoly('w'), hasattr(var('u'), 'charpoly'))
+from fractions import Fraction
+error(lambda: rational_reconstruction(Fraction(int(_sage_const_1 ), int(_sage_const_1 )), _sage_const_2 ))
+error(lambda: GF(_sage_const_2 ).gen(n=_sage_const_1 ))
+error(lambda: Zmod(_sage_const_4 ).gen(i=_sage_const_1 ))
+error(lambda: matrix(GF(_sage_const_2 ), _sage_const_1 , _sage_const_2 ).charpoly())
+error(lambda: matrix(GF(_sage_const_9 ), _sage_const_1 , _sage_const_2 ).charpoly())
+error(lambda: matrix(Zmod(_sage_const_4 ), _sage_const_1 , _sage_const_2 ).charpoly())
+error(lambda: matrix(Zmod(_sage_const_2 **_sage_const_64 ), _sage_const_1 , _sage_const_2 ).charpoly())
+Q = QQ['x', 'y']
+print(Q.has_coerce_map_from(ZZ), Q.coerce(ZZ(_sage_const_2 )))

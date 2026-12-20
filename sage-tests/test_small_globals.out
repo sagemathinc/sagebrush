@@ -27,3 +27,45 @@ Symbolic Ring Rational Field
 <class 'sage.structure.sequence.Sequence_generic'> Vector space of dimension 2 over Rational Field True [(1, 0), (0, 1)]
 Vector space of dimension 0 over Rational Field Vector space of dimension 2 over Finite Field of size 5
 \left[1, \frac{2}{3}\right] \left[\left(1,\,0\right), \left(0,\,1\right)\right]
+TypeError unable to coerce <class 'decimal.Decimal'> to an integer
+TypeError unable to coerce <class 'decimal.Decimal'> to an integer
+TypeError unable to coerce <class '__main__.Truncates'> to an integer
+TypeError no conversion of this rational to integer
+1 2
+TypeError not in prime subfield
+1 1
+ValueError unable to convert interval 2.? to an integer
+ValueError unable to convert interval 0.50000000000000000? to an integer
+1 1
+TypeError x is not a constant polynomial
+TypeError t is not a constant polynomial
+TypeError no conversion of this rational to integer
+2 1
+1 1
+TypeError Argument 'm' has incorrect type (expected sage.rings.integer.Integer, got sage.rings.rational.Rational)
+TypeError Argument 'm' has incorrect type (expected sage.rings.integer.Integer, got sage.rings.real_mpfr.RealNumber)
+ArithmeticError rational reconstruction of -3 (mod -5) does not exist
+True True True
+ValueError object is immutable; please change a copy instead.
+ValueError object is immutable; please change a copy instead.
+3 3
+1 (Integer Ring, 1) 1
+IndexError n must be 0
+1 1 (Finite Field of size 3, 1)
+IndexError only one generator
+IndexError only one generator
+IndexError n must be 0
+x^3
+t^3 + 2*t^2 + 5*t Ring of integers modulo 6
+ArithmeticError only valid for square matrix
+ArithmeticError only valid for square matrix
+x^2 + 1 t^2 + 1 Univariate Polynomial Ring in x over Rational Field
+w^2 - w + 13/36 False
+TypeError unable to coerce <class 'fractions.Fraction'> to an integer
+IndexError only one generator
+IndexError n must be 0
+ArithmeticError charpoly not defined for non-square matrix.
+ArithmeticError charpoly not defined for non-square matrix.
+TypeError self must be square
+ValueError self must be a square matrix
+True 2

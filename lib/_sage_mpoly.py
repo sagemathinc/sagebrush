@@ -931,9 +931,9 @@ def _coerces_into(S, R):
         return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
-    # GF(9, 'a'), QuadraticField(2, 'a'))
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
+    # A base ring can have both a name and a generator (ZZ, a finite
+    # field, a number field) without contributing a polynomial variable.
+    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) is None:
         snames = [S._name]
     else:
         return _base_coerces(S, B)
@@ -1334,6 +1334,11 @@ class MPolynomial:
         """
         dom = self._ring._dom
         return dom._out(self._d.get((0,) * self._ring._n, dom.zero))
+
+    def _integer_(self, Z=None):
+        if not self.is_constant():
+            raise TypeError("%s is not a constant polynomial" % self)
+        return _sa().ZZ(self.constant_coefficient())
 
     def is_constant(self):
         """Whether the polynomial is a constant.

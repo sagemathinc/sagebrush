@@ -3066,9 +3066,20 @@ class FFMatrix:
             x^2 + 2*x + 5
         """
         if not self.is_square():
-            raise ArithmeticError("charpoly of non-square matrix not defined")
+            # Sage distinguishes binary and extension fields, word-sized
+            # residue rings, and the generic dense matrix.
+            residue = isinstance(self._base, _ff.IntegerModRing_)
+            if isinstance(self._base, _ff.FiniteField_ext) or (residue and self._base._n == 2):
+                raise ArithmeticError("charpoly not defined for non-square matrix.")
+            if residue and self._base._n.bit_length() <= 64:
+                raise TypeError("self must be square")
+            raise ValueError("self must be a square matrix")
         n = self.nrows()
         R = _ff.PolynomialRing_ff(self._base, var)
+        if isinstance(self._base, _ff.IntegerModRing_) and not self._base.is_field():
+            # Hessenberg reduction divides by pivots, which can be nonunits.
+            # The determinant commutes with reduction of the coefficients.
+            return R(self.lift().charpoly(var).list())
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)

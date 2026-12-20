@@ -147,7 +147,16 @@ def rational_reconstruction(n, m):
         sage: ZZ(6).rational_reconstruction(11)
         1/2
     """
-    return _sa().rational_reconstruction(n, m)
+    sa = _sa()
+    # The method takes a typed modulus. The global accepts conversions to ZZ.
+    if m is not None and type(m) is not (sa._Integer or int):
+        t = type(m)
+        if sa._real_kind(m) == "rr":
+            name = "sage.rings.real_mpfr." + ("RealLiteral" if "Literal" in t.__name__ else "RealNumber")
+        else:
+            name = t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__
+        raise TypeError("Argument 'm' has incorrect type (expected sage.rings.integer.Integer, got %s)" % name)
+    return sa.rational_reconstruction(n, m)
 
 
 def trial_division(n, bound=2**63-1, start=2):

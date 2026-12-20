@@ -538,7 +538,7 @@ class IntegerModRing_(_ParentMethods):
         """
         return _elt(self, 1 % self._n)
 
-    def gen(self, i=0):
+    def gen(self, *args, **kwds):
         """The generator 1 (as Sage, for Z/nZ).
 
         EXAMPLES::
@@ -546,7 +546,23 @@ class IntegerModRing_(_ParentMethods):
             sage: GF(7).gen(), Integers(12).gen()
             (1, 1)
         """
+        # Prime fields take n, quotient rings take i.
+        if self._is_gf:
+            return self._field_gen(*args, **kwds)
+        return self._quotient_gen(*args, **kwds)
+
+    def _field_gen(self, n=0):
+        if n:
+            raise IndexError("only one generator")
         return self.one()
+
+    def _quotient_gen(self, i=0):
+        if i != 0:
+            raise IndexError("n must be 0")
+        return self.one()
+
+    def objgen(self):
+        return self, self.gen()
 
     def gens(self):
         """(1,).
@@ -2921,6 +2937,11 @@ class FiniteFieldElement:
         """
         return self._parent
 
+    def _integer_(self, Z=None):
+        if any(self._c[1:]):
+            raise TypeError("not in prime subfield")
+        return _Integer(self._c[0])
+
     def __repr__(self):
         name = self._parent._name
         terms = []
@@ -4746,6 +4767,11 @@ class Polynomial_ff:
         return self._c[-1] if self._c else self._ring._base.zero()
 
     lc = leading_coefficient
+
+    def _integer_(self, Z=None):
+        if self.degree() > 0:
+            raise TypeError("%s is not a constant polynomial" % self)
+        return _sa().ZZ(self.constant_coefficient())
 
     def constant_coefficient(self):
         """The constant term.

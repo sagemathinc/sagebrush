@@ -6160,6 +6160,11 @@ class RealIntervalElement:
         from _sage_qqbar import _str_interval
         return _str_interval(self._lo, self._hi, self._F_._prec)
 
+    def _integer_(self, Z=None):
+        if self._lo != self._hi or self._lo.denominator != 1:
+            raise ValueError("unable to convert interval %s to an integer" % self)
+        return _sa().Integer(self._lo.numerator)
+
     def lower(self):
         """The lower endpoint (in a field rounding down).
 

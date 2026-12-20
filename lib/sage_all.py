@@ -2005,11 +2005,15 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
-    if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
-        try:
-            return int(x)
-        except TypeError:
-            pass
+    # __int__ can truncate (notably Decimal). Only use integer lifts
+    # and conversions known to be exact.
+    ff = _sys0.modules.get("_sage_ff")
+    if ff is not None and isinstance(x, ff.IntegerMod):
+        return int(x.lift())
+    if _parents._numpy_kind(type(x)) == "int":
+        return int(x)
+    if isinstance(x, _Expr):
+        return int(x._integer_())
     raise TypeError("unable to coerce %s to an integer" % type(x))
 
 
@@ -5081,7 +5085,7 @@ def gen(x):
     except AttributeError:
         from _sage_real import RealField_
         from _sage_rdf import RDF
-        if x is ZZ or x is QQ or x is RR or x is RDF or isinstance(x, RealField_):
+        if x is QQ or x is RR or x is RDF or isinstance(x, RealField_):
             return x(1)
         raise
     return generator()

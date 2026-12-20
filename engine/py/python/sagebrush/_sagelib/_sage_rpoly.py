@@ -693,6 +693,11 @@ class PolynomialInexact:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def _integer_(self, Z=None):
+        if not self.is_constant():
+            raise TypeError("%s is not a constant polynomial" % self)
+        return _sa().ZZ(self.constant_coefficient())
+
     def is_constant(self):
         """Whether the degree is at most 0.
 
