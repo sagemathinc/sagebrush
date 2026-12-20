@@ -1396,9 +1396,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ];
     for (const [name, b, want] of rows) { const r = one(b); check(name, txt(r) === want && !r.problems.length, [txt(r), r.problems.map((p) => p.kind + ":" + p.name)]); }
     // (and a format the preview can't give right is said, never a made-up value: a counter the renderer numbers itself (an
-    //  item's, the page's), a name that isn't a counter, one given through a macro, and values LaTeX refuses)
+    //  item's), a name that isn't a counter, one given through a macro, and values LaTeX refuses; the page's is the
+    //  page mark, sweep-thepage-known-difference)
     const said = [
-      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["Page [\\arabic{page}].", "arabic"], ["A[\\arabic{missing}].", "arabic"],
+      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["A[\\arabic{missing}].", "arabic"],
       ["\\newcounter{q}\\stepcounter{q}\\def\\which{q}A[\\arabic{\\which}].", "arabic"], ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
       ["\\newcounter{q}\\setcounter{q}{27}A[\\alph{q}].", "alph"], ["\\newcounter{q}\\setcounter{q}{100001}A[\\Roman{q}].", "Roman"],
     ];
@@ -1467,6 +1468,25 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["fmt-chain-to-subparagraph", doc("", "\\renewcommand\\thesection{\\Roman{section}}\\setcounter{secnumdepth}{5}\\section{A}\\subparagraph{B}C."), "I A I.0.0.0.1 B C."],
       ["fmt-own-theenumi-in-label-and-ref", doc("", "\\renewcommand\\theenumi{\\Roman{enumi}}\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\label{a}\\end{enumerate}See \\ref{a}."), "[I] A See I."],
     ]) { const g = T(d); check(name, g === want, g); }
+  }
+  // (the structure sweep, rank 3, each line pdflatex's for the probe: \footnotemark and \footnotetext, a minipage's own
+  //  lettered notes, a theorem's counter set, \verb*'s visible spaces; \thepage a documented difference)
+  {
+    const T = (d) => new Engine().update(d, { cold: true }).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,)\]])/g, "$1").trim();
+    const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n";
+    for (const [name, d, want] of [
+      ["sweep-footnotetext-after-footnotemark", doc("", "Leaf\\footnotemark{} and stem.\\footnotetext{Green.}"), "Leaf 1 and stem. 1 Green."],
+      ["sweep-footnotemark-with-a-number", doc("", "First\\footnote{Shared.} and next\\footnotemark[1]."), "First 1 and next 1. 1 Shared."],
+      ["sweep-footnotemarks-step-and-numbered-texts", doc("", "A\\footnotemark{} B\\footnotemark.\\footnotetext[1]{Red.}\\footnotetext[2]{Blue.}"), "A 1 B 2. 1 Red. 2 Blue."],
+      ["sweep-minipage-footnotes-lettered-apart", doc("", "\\begin{minipage}{4cm}Leaf\\footnote{Green.}\\end{minipage}\\par Stem\\footnote{Brown.}."), "Leaf a a Green. Stem 1. 1 Brown."],
+      ["sweep-setcounter-on-a-theorem", doc("\\usepackage{amsthm}\\newtheorem{claim}{Claim}", "\\setcounter{claim}{4}\\begin{claim}\\label{c}One.\\end{claim}See \\ref{c}."), "Claim 5. One. See 5."],
+      ["sweep-setcounter-on-a-shared-theorem-counter", doc("\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}", "\\setcounter{thm}{2}\\begin{lem}A.\\end{lem}\\addtocounter{thm}{3}\\begin{thm}B.\\end{thm}"), "Lemma 3 A. Theorem 7 B."],
+      ["sweep-verb-star-shows-its-spaces", doc("", "Use \\verb*|a b| here."), "Use a␣b here."],
+    ]) { const g = T(d); check(name, g === want, g); }
+    // (\thepage, a documented difference pinned side by side: pdflatex "Page 1. Page 2."; the preview doesn't lay out
+    //  pages, so a mark saying why, data-thepage for a pass after layout, never a made-up number nor \arabic shown)
+    const r = new Engine().update(doc("", "Page \\thepage.\\clearpage Page \\thepage."), { cold: true }), h = r.chunks.join("");
+    check("sweep-thepage-known-difference", /<span class="thepage" data-thepage="" title="page numbers aren’t known until the document is laid out in pages">#<\/span>/.test(h) && !r.problems.length && !/arabic/.test(h), [h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), "pdflatex: Page 1. Page 2."]);
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)

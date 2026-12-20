@@ -699,7 +699,7 @@ export class Machine extends CoreMachine {
     void PMARK;
     // sectioning, captions and footnotes: the title/text is expanded as body text between two markers
     for (const [nm, ctr] of [["part", "part"], ["chapter", "chapter"], ["section", "section"], ["subsection", "subsection"], ["subsubsection", "subsubsection"],
-      ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", "footnote"], ["thanks", null]]) {
+      ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", "footnote"], ["footnotetext", null], ["thanks", null]]) {
       P.prim(nm, function () {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
@@ -847,6 +847,12 @@ export class Machine extends CoreMachine {
           this.pushList(this.readArgRaw().concat(this.csTok("relax")));
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
+        }
+        // (a counter the machine doesn't have, a theorem's, which the renderer numbers (\newtheorem{claim}{Claim}): said as
+        //  the core says it, and its value passed on, so \setcounter{claim}{4} makes the next claim 5)
+        if (this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); const v = this.scanInt();
+          this.d("E-NO-COUNTER"); this.mark({ k: "ctr", name, v, op: nm }); return;
         }
         this.pushArg(name); f.call(this, t);
         const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });

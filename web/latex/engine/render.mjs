@@ -198,8 +198,8 @@ export function buildTree(events, items = []) {
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
-      case "verb": top().kids.push({ t: "v", text: e.text }); break;
-      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
+      case "verb": top().kids.push({ t: "v", text: e.text, ...(e.star ? { star: true } : {}) }); break;
+      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add, ...(e.op ? { op: e.op } : {}) }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
@@ -845,12 +845,15 @@ class Renderer {
           break;
         }
         case "s": this.sec(n, ctx, flow); break;
-        case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
+        // (\verb*: its spaces shown, as LaTeX prints them, ␣)
+        case "v": flow.html('<code class="verb">' + esc(n.star ? n.text.replace(/ /g, "\u2423") : n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
         case "C": {
           if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.v;
           if (n.add !== undefined && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
+          // (a theorem's own counter, \setcounter{claim}{4}: the next one is 5, as LaTeX numbers it; a shared one's by its name)
+          else if (n.op && Object.hasOwn(this.thms, n.name) && !this.thms[n.name].shared) this.thmCtr[n.name] = (n.op === "addtocounter" ? this.thmCtr[n.name] || 0 : 0) + n.v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
           if (n.name === "secnumdepth") this.secnumdepth = n.v;
           const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[n.name], L = d && this.lists.filter((x) => x.kind === "enum")[d - 1];
@@ -1001,6 +1004,7 @@ class Renderer {
   // ---- sectioning, captions, footnotes
   sec(n, ctx, flow) {
     if (n.cmd === "footnote") return this.footnote(n, ctx, flow);
+    if (n.cmd === "footnotetext") return this.footnoteText(n, ctx);
     if (n.cmd === "caption") return this.caption(n, ctx, flow);
     if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); flow.html("<sup>*</sup>", ctx.st); return; }
     const level = SEC_LEVEL[n.cmd];
@@ -1049,7 +1053,8 @@ class Renderer {
     //  would read its leading number and set the rest as text, \footnote[2a] as 2 and a stray "a") the counter, and said)
     const opt = n.short ?? "", num = /^\s*[+-]?\d+\s*$/.test(opt);
     if (!num && opt.trim()) this.problem("footnote", "\\footnote[" + opt.trim().slice(0, 40) + "]: not a number; TeX would read its leading digits and set the rest as text");
-    const k = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
+    // (in a minipage, its own notes: lettered, a, b, from the minipage's counter, set at its foot; the page's counter untouched)
+    const k = this.inMini ? alph(num ? +opt : (this.mpCtr = (this.mpCtr || 0) + 1)) : num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
     const save = this.target;
     this.setTarget(String(k), id, "footnote");
     const f = new Flow(false);
@@ -1057,6 +1062,14 @@ class Renderer {
     this.fnotes.push({ k, id, html: f.finish().join("") });
     this.target = save;
     flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
+  }
+  // (\footnotetext[n]{text}: a note's text without its mark, numbered n or the counter as it stands, as \footnotemark left it)
+  footnoteText(n, ctx) {
+    const opt = n.short ?? "", num = /^\s*[+-]?\d+\s*$/.test(opt);
+    const k = num ? +opt : this.inMini ? alph(this.mpCtr || 0) : this.ctr.footnote, id = this.nid("fn");
+    const f = new Flow(false);
+    this.walk(n.kids, Object.assign({}, ctx, { st: { al: "" } }), f);
+    this.fnotes.push({ k, id, html: f.finish().join("") });
   }
   flushFootnotes(flow) {
     if (!this.fnotes.length) return;
@@ -1143,7 +1156,8 @@ class Renderer {
         const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%";
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.inMini = (this.inMini || 0) + 1;
-        try { this.walk(n.kids.slice(j2 + 1), c2, flow); } finally { this.inMini--; }
+        const notes0 = this.fnotes, mp0 = this.mpCtr; this.fnotes = []; this.mpCtr = 0;
+        try { this.walk(n.kids.slice(j2 + 1), c2, flow); this.flushFootnotes(flow); } finally { this.inMini--; this.fnotes = notes0; this.mpCtr = mp0; }
         flow.close(b); return;
       }
       case "figure": case "figure*": case "table": case "table*": case "wrapfigure": case "wraptable": {
@@ -2109,7 +2123,19 @@ const CMDS = {
   includepdf: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.block('<div class="placeholder">[included PDF: ' + esc(this.str(a)) + "]</div>"); return j; },
   bibnote: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); this.footnote({ kids: a }, ctx, flow); return j; },
   nocite: function (nodes, i) { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); return j; },
-  footnotemark: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); flow.html("<sup>" + (this.ctr.footnote + 1) + "</sup>", ctx.st); return j; },
+  // (\footnotemark steps the footnote counter and prints it, as LaTeX; \footnotemark[n] prints n, the counter left)
+  footnotemark: function (nodes, i, ctx, flow) {
+    const [o, j] = this.opt(nodes, i), s = o ? this.str(o).trim() : null;
+    const k = s !== null && /^[+-]?\d+$/.test(s) ? +s : (this.ctr.footnote = step(this.ctr.footnote));
+    flow.html("<sup>" + esc(String(k)) + "</sup>", ctx.st); return j;
+  },
+  // (\thepage, \arabic{page}: the page isn't known until the document is laid out in pages, so the mark says so, as
+  //  \pageref's; data-thepage for a pass after layout. Any other counter as before)
+  arabic: function (nodes, i, ctx, flow) {
+    const [a, j] = this.arg(nodes, i);
+    if (a && this.str(a).trim() === "page") { flow.html('<span class="thepage" data-thepage="" title="page numbers aren\u2019t known until the document is laid out in pages">#</span>', ctx.st); return j; }
+    this.unk("arabic", flow, ctx.st); return i;
+  },
   centerline: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="center"><div class="p al-c">' + this.inline(a, ctx) + "</div></div>"); return j; },
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
   begin: function (nodes, i) { return i; }, end: function (nodes, i) { return i; },
