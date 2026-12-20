@@ -1040,7 +1040,8 @@ def _set_equal(x, y):
 
 def _place(slots, v, action="insert"):
     """Probe once for lookup, insertion or deletion. During a resize the
-    keys are already distinct. Insertion returns whether fill increased."""
+    keys are already distinct. A toggle returns -1 for removal, 0 for
+    reuse of a deleted slot and 1 for insertion into an empty slot."""
     mask = len(slots) - 1
     h = _set_hash(v)
     perturb = h % (1 << 64)
@@ -1053,14 +1054,17 @@ def _place(slots, v, action="insert"):
                 if action in ("lookup", "remove"):
                     return False
                 slots[j if free is None else free] = v
+                if action == "toggle":
+                    return int(free is None)
                 return free is None
             if x is _REMOVED:
                 free = j
             elif action != "rehash" and _set_hash(x) == h and _set_equal(x, v):
                 if action == "lookup":
                     return True
-                if action == "remove":
+                if action in ("remove", "toggle"):
                     slots[j] = _REMOVED
+                    return -1
                 return False
         perturb >>= 5
         i = (5 * i + 1 + perturb) & mask
@@ -1075,7 +1079,10 @@ def _resize(slots, minimum, rebuild=False):
     if len(slots) == size and not rebuild:
         return slots
     result = [_EMPTY] * size
-    for v in _members(slots):
+    for n, v in enumerate(_members(slots), 1):
+        # Probing needs an empty slot, even if a caller miscounts.
+        if n >= size:
+            raise RuntimeError("set resize would exhaust the probe table")
         _place(result, v, "rehash")
     return result
 
@@ -1336,17 +1343,18 @@ class Set_object_enumerated:
         # Removing a key leaves a reusable slot until the next resize.
         slots = self._table().copy()
         used = fill = len(self)
+        # Distinct residues may both equal the same key. Probe the live
+        # table once per operation, counting only successful changes.
         for v in other:
-            if self._has(v):
-                _place(slots, v, "remove")
+            change = _place(slots, v, "remove" if difference else "toggle")
+            if change == -1:
                 used -= 1
             elif not difference:
                 used += 1
-                if _place(slots, v):
-                    fill += 1
-                    if fill * 5 >= (len(slots) - 1) * 3:
-                        slots = _grow(slots, used)
-                        fill = used
+                fill += change
+                if fill * 5 >= (len(slots) - 1) * 3:
+                    slots = _grow(slots, used)
+                    fill = used
         result = Set_object_enumerated(_members(slots))
         result._slots = _compact(slots, used, fill != used)
         return result

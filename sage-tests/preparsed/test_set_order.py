@@ -1,5 +1,5 @@
 # Generated from ../test_set_order.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100)# Finite enumeration and lazy parents, pinned with Sage 10.10.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_13 = Integer(13); _sage_const_30030 = Integer(30030)# Finite enumeration and lazy parents, pinned with Sage 10.10.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -129,3 +129,16 @@ check(lambda: Set(False))
 check(lambda: Set(Compositions(_sage_const_100 )).cardinality())
 check(lambda: (Mod(_sage_const_0 , _sage_const_5 ) in Set(range(_sage_const_5 , _sage_const_7 )), Set([_sage_const_1 /_sage_const_2 ]) - {_sage_const_0p5 }))
 check(lambda: float(_sage_const_0 ) in Set(GF(_sage_const_4 , 'a')))
+
+# Multiple residues match the same entry of the original right operand.
+def toggles():
+    a = Set([Mod(_sage_const_1 , p**_sage_const_2 ) for p in [_sage_const_2 , _sage_const_3 , _sage_const_5 , _sage_const_7 , _sage_const_11 , _sage_const_13 ]])
+    b = Set([Mod(_sage_const_1 , _sage_const_30030 )] + list(range(_sage_const_2 , _sage_const_11 )))
+    c = a.symmetric_difference(b)
+    return len(c), len(c.list()), len(b.symmetric_difference(a)), len(b - a)
+
+
+check(toggles)
+check(lambda a=Set([Mod(_sage_const_1 , _sage_const_2 ), Mod(_sage_const_1 , _sage_const_3 )]), b=Set([_sage_const_1 ]):
+      (len(a.symmetric_difference(b)), len(b.symmetric_difference(a))))
+check(lambda: len(Set(range(_sage_const_1 , _sage_const_16 )) - Set([Mod(_sage_const_1 , _sage_const_2 ), Mod(_sage_const_1 , _sage_const_3 )])))

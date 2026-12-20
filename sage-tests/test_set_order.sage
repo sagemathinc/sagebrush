@@ -128,3 +128,16 @@ check(lambda: Set(False))
 check(lambda: Set(Compositions(100)).cardinality())
 check(lambda: (Mod(0, 5) in Set(range(5, 7)), Set([1/2]) - {0.5}))
 check(lambda: float(0) in Set(GF(4, 'a')))
+
+# Multiple residues match the same entry of the original right operand.
+def toggles():
+    a = Set([Mod(1, p**2) for p in [2, 3, 5, 7, 11, 13]])
+    b = Set([Mod(1, 30030)] + list(range(2, 11)))
+    c = a.symmetric_difference(b)
+    return len(c), len(c.list()), len(b.symmetric_difference(a)), len(b - a)
+
+
+check(toggles)
+check(lambda a=Set([Mod(1, 2), Mod(1, 3)]), b=Set([1]):
+      (len(a.symmetric_difference(b)), len(b.symmetric_difference(a))))
+check(lambda: len(Set(range(1, 16)) - Set([Mod(1, 2), Mod(1, 3)])))
