@@ -81,7 +81,16 @@ function reapOnExit() {
     for (const entry of entries) { removeProfile(entry); liveChromes.delete(entry); }
   };
   process.once("exit", endAll);
-  for (const sig of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"])) process.once(sig, () => { endAll(); process.exit(128 + constants.signals[sig]); });
+  // (kept installed, and a repeat ignored, while the first one cleans up: a listener removed by once() would hand a
+  //  second signal (timeout(1) sends TERM to the test and then to its group) back to the default action, killing the
+  //  test mid-cleanup with Chrome and its profile left behind)
+  let ending = false;
+  for (const sig of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"])) process.on(sig, () => {
+    if (ending) return;
+    ending = true;
+    endAll();
+    process.exit(128 + constants.signals[sig]);
+  });
 }
 
 /** Start Chrome ($CHROME, else chromium) with `args` in a fresh profile, a directory named `prefix`... under

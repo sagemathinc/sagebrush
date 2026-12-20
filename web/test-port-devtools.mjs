@@ -338,6 +338,8 @@ try {
       `import { join } from "node:path";`,
       `const profile = process.argv.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);`,
       `const helper = spawn(process.execPath, ["-e", "const p = process.ppid; setInterval(() => { if (process.ppid !== p) { setTimeout(() => { try { require('fs').mkdirSync(process.argv[1] + '/late', { recursive: true }); } catch {} process.exit(0); }, 150); } }, 50)", profile], { stdio: "ignore" });`,
+      `const files = Number(process.env.SB_LAUNCH_FILES ?? 0);`,
+      `if (files) { const { mkdirSync } = await import("node:fs"); mkdirSync(join(profile, "many")); for (let i = 0; i < files; i++) writeFileSync(join(profile, "many", "f" + i), "x"); }`,
       `writeFileSync(join(process.env.SB_LAUNCH_NOTES, "fake.json"), JSON.stringify({ pid: process.pid, helper: helper.pid, profile }));`,
       `setInterval(() => {}, 1000);`,
     ].join("\n"));
@@ -379,9 +381,9 @@ try {
       try { return !/^\S+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; }
     };
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    /** @param {string} mode @param {{ signal?: NodeJS.Signals, group?: boolean, env?: Record<string, string> }} [o] */
-    const launchRun = async (mode, { signal, group = false, env = {} } = {}) => {
-      const notes = join(dir, `launch-${mode}-${signal ?? ""}${group ? "-group" : ""}`);
+    /** @param {string} mode @param {{ signal?: NodeJS.Signals, again?: number, group?: boolean, env?: Record<string, string> }} [o] */
+    const launchRun = async (mode, { signal, again, group = false, env = {} } = {}) => {
+      const notes = join(dir, `launch-${mode}-${signal ?? ""}${group ? "-group" : ""}${again !== undefined ? "-again" : ""}`);
       mkdirSync(notes);
       const child = spawn(process.execPath, [driver, mode], { detached: group, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CHROME: fakeChrome, SB_LAUNCH_NOTES: notes, ...env } });
       let out = "";
@@ -392,7 +394,10 @@ try {
       let info = null;
       try { info = JSON.parse(readFileSync(join(notes, "fake.json"), "utf8")); } catch {}
       if (group && child.pid) try { process.kill(-child.pid, "SIGKILL"); } catch {}
-      else if (signal) child.kill(signal);
+      else if (signal) {
+        child.kill(signal);
+        if (again !== undefined) { await pause(again); child.kill(signal); }
+      }
       let watchdog;
       const end = await Promise.race([exited, new Promise((r) => { watchdog = setTimeout(() => { child.kill("SIGKILL"); r("timeout"); }, 20000); })]);
       clearTimeout(watchdog);
@@ -417,6 +422,11 @@ try {
       check(r.started && exitedWith(r.end, 0) && r.out.includes("END") && r.left.length === 0 && r.profileLeft === false,
         `launchChrome: a test that simply ends (no close(), no process.exit()${mode === "natural-pipe" ? ", Chrome's stderr piped" : ""}) exits 0, ending its Chrome and removing the profile`, r);
     }
+    // (a second SIGTERM while the first one's cleanup runs, as timeout(1) sends one to the test and then its group: the
+    //  profile's 20000 files keep that cleanup busy past the second signal)
+    const twice = await launchRun("signal", { signal: "SIGTERM", again: 30, env: { SB_LAUNCH_FILES: "20000" } });
+    check(twice.started && exitedWith(twice.end, 143) && twice.left.length === 0 && twice.profileLeft === false,
+      "launchChrome: a second SIGTERM during the first one's cleanup doesn't cut it short (exit 143, Chrome ended, profile removed)", { ...twice, out: twice.out.slice(-200) });
     const ex = await launchRun("exit");
     check(ex.started && exitedWith(ex.end, 3) && ex.left.length === 0 && ex.profileLeft === false,
       "launchChrome: a test that exits without close() still ends its Chrome and removes the profile", ex);
