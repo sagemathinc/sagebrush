@@ -277,8 +277,11 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     // (the lease: live, this device's, on this account's volume, as for the proxy PUT)
     const lease = await vol(vid).lease({ owner, device: member.device, push_id: path[3] });
     if ("error" in lease) return fromVol(lease, () => json(200, {}));
+    // (each URL expires by the lease's end as it stands now: renew the lease, then ask again)
+    const now = Date.now();
+    if (lease.ok.until_ms - now < 1000) return no(410, "gone", "this push's lease ends too soon: renew it first");
     const urls = [];
-    for (const o of objects as { name: string; size: number }[]) urls.push({ name: o.name, ...(await presignPut(c.ok, vid, path[3], o.name, o.size)) });
+    for (const o of objects as { name: string; size: number }[]) urls.push({ name: o.name, ...(await presignPut(c.ok, vid, path[3], o.name, o.size, now, lease.ok.until_ms)) });
     return json(200, { urls });
   }
   if (req.method === "GET" && path[2] === "objects") {

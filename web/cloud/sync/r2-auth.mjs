@@ -26,8 +26,10 @@
 
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
-const KEY_ID = /^[A-Za-z0-9_-]{1,128}$/;
-const SECRET = /^[\x21-\x7e]{1,256}$/;
+// (R2's S3 credentials: the access key id is the API token's id, 32 hex; the secret is the SHA-256 of the token's
+// value, 64 hex.  Anything else is a misconfiguration, answered 503)
+const KEY_ID = /^[0-9a-f]{32}$/;
+const SECRET = /^[0-9a-f]{64}$/;
 const VID = /^[a-z2-7]{26}$/;
 const PUSH = /^[a-z2-7]{26}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -138,12 +140,16 @@ export async function presign({ method, host, path, region, service = "s3", head
 
 /**
  * One staged object's upload URL: a presigned single-part PUT to up/<vid>/<push>/<name>, `size` bytes whose SHA-256 is
- * `name`, valid `R2_AUTH.putS` seconds.  Returns `{url, headers, expires_ms}`: the client sends exactly `headers` (its
- * fetch sets Content-Length from the body, which must be `size` bytes).
+ * `name`, valid `R2_AUTH.putS` seconds and never past `notAfterMs` (the push's lease end: a URL never outlives the lease
+ * it was issued under).  Returns `{url, headers, expires_ms}`: the client sends exactly `headers` (its fetch sets
+ * Content-Length from the body, which must be `size` bytes).  A RangeError when less than a second of lease is left.
  */
-export async function presignPut(c, vid, push, name, size, now = Date.now()) {
+export async function presignPut(c, vid, push, name, size, now = Date.now(), notAfterMs = Infinity) {
   if (!VID.test(vid) || !PUSH.test(push) || !HEX64.test(name)) throw new RangeError("an object's address");
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError("a size");
+  const signedAt = Math.floor(now / 1000) * 1000;
+  const life = Math.min(R2_AUTH.putS, Math.floor((notAfterMs - signedAt) / 1000));
+  if (!(life >= 1)) throw new RangeError("the lease ends too soon");
   const checksum = checksumHeader(name);
   const url = await presign({
     method: "PUT",
@@ -151,12 +157,12 @@ export async function presignPut(c, vid, push, name, size, now = Date.now()) {
     path: `/${c.bucket}/up/${vid}/${push}/${name}`,
     region: "auto",
     headers: { "content-length": String(size), "x-amz-checksum-sha256": checksum },
-    expires: R2_AUTH.putS,
+    expires: life,
     amzDate: amzDateOf(now),
     keyId: c.keyId,
     secret: c.secret,
   });
-  return { url, headers: { "x-amz-checksum-sha256": checksum }, expires_ms: Math.floor(now / 1000) * 1000 + R2_AUTH.putS * 1000 };
+  return { url, headers: { "x-amz-checksum-sha256": checksum }, expires_ms: signedAt + life * 1000 };
 }
 
 /** The canonical keys a read URL may name: an object of the volume's data/, index/, snapshots/ or keys/, or its config. */

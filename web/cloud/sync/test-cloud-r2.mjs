@@ -23,7 +23,8 @@ function ok(cond, what) {
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const b64 = (s) => Buffer.from(s).toString("base64");
 const throws = async (f) => { try { await f(); return false; } catch { return true; } };
-const R2 = { R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", R2_PARENT_ACCESS_KEY_ID: "parentkeyid0123", R2_PARENT_SECRET_ACCESS_KEY: "parent-secret-value" };
+// (R2's formats: the access key id is the API token's id, 32 hex; the secret is a SHA-256, 64 hex)
+const R2 = { R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", R2_PARENT_ACCESS_KEY_ID: "fedcba9876543210fedcba9876543210", R2_PARENT_SECRET_ACCESS_KEY: sha("parent token value") };
 const cfg = r2Config(R2).ok;
 const VID = "abcdefghijklmnopqrstuvwxyz", PUSH = "zyxwvutsrqponmlkjihgfedcba", NAME = sha("pack bytes");
 
@@ -38,6 +39,10 @@ ok(r2Config({}).missing === "R2_ACCOUNT_ID", "no values: R2_ACCOUNT_ID named");
 ok(r2Config({ ...R2, R2_PARENT_ACCESS_KEY_ID: undefined }).missing === "R2_PARENT_ACCESS_KEY_ID", "no key id: named");
 ok(r2Config({ ...R2, R2_PARENT_SECRET_ACCESS_KEY: "" }).missing === "R2_PARENT_SECRET_ACCESS_KEY", "an empty secret: named");
 ok(r2Config({ ...R2, R2_ACCOUNT_ID: "NOT-HEX" }).missing === "R2_ACCOUNT_ID", "a malformed account id: named");
+ok(r2Config({ ...R2, R2_PARENT_ACCESS_KEY_ID: R2.R2_PARENT_ACCESS_KEY_ID + "0" }).missing === "R2_PARENT_ACCESS_KEY_ID", "a 33-character key id: named");
+ok(r2Config({ ...R2, R2_PARENT_ACCESS_KEY_ID: R2.R2_PARENT_ACCESS_KEY_ID.toUpperCase() }).missing === "R2_PARENT_ACCESS_KEY_ID", "an upper-case key id: named");
+ok(r2Config({ ...R2, R2_PARENT_SECRET_ACCESS_KEY: R2.R2_PARENT_SECRET_ACCESS_KEY.slice(1) }).missing === "R2_PARENT_SECRET_ACCESS_KEY", "a 63-character secret: named");
+ok(r2Config({ ...R2, R2_PARENT_SECRET_ACCESS_KEY: "parent-secret-value" }).missing === "R2_PARENT_SECRET_ACCESS_KEY", "a secret not 64 hex: named");
 ok(cfg && cfg.bucket === "sagebrush-cloud-dev", "the DEV bucket");
 
 // ---- an upload URL: the push's staging only, the length and the checksum signed, 10 minutes
@@ -59,6 +64,11 @@ ok(cfg && cfg.bucket === "sagebrush-cloud-dev", "the DEV bucket");
   ok(await throws(() => presignPut(cfg, VID, PUSH, "../HEAD", 1, now)), "a name not 64 hex: refused");
   ok(await throws(() => presignPut(cfg, "v/x", PUSH, NAME, 1, now)), "a bad vid: refused");
   ok(await throws(() => presignPut(cfg, VID, PUSH, NAME, 0, now)), "size 0: refused");
+  // (never past the lease's end: 60 s left gives a 60 s URL; under a second left, none)
+  const near = await presignPut(cfg, VID, PUSH, NAME, 10, now, now + 60_000);
+  ok(new URL(near.url).searchParams.get("X-Amz-Expires") === "60" && near.expires_ms === now + 60_000, "60 s of lease left: a 60 s URL");
+  ok(await throws(() => presignPut(cfg, VID, PUSH, NAME, 10, now, now + 999)), "under a second of lease: refused");
+  ok(new URL((await presignPut(cfg, VID, PUSH, NAME, 10, now, now + 3_600_000)).url).searchParams.get("X-Amz-Expires") === "600", "a long lease: still 10 minutes at most");
 }
 
 // ---- a read URL: one canonical key, host only signed (so a Range may be added), 10 minutes
@@ -96,8 +106,16 @@ ok(cfg && cfg.bucket === "sagebrush-cloud-dev", "the DEV bucket");
 
 // ---- the routes
 const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
-for (const configured of [false, true]) {
-  const h = await startCloud({ accounts: [A, B], cloud: true, bindings: configured ? R2 : {} });
+// (the route variants: nothing set, a 33-character key id, a 63-character secret, then all well formed)
+const variants = [
+  ["R2_ACCOUNT_ID", {}],
+  ["R2_PARENT_ACCESS_KEY_ID", { ...R2, R2_PARENT_ACCESS_KEY_ID: R2.R2_PARENT_ACCESS_KEY_ID + "0" }],
+  ["R2_PARENT_SECRET_ACCESS_KEY", { ...R2, R2_PARENT_SECRET_ACCESS_KEY: R2.R2_PARENT_SECRET_ACCESS_KEY.slice(1) }],
+  [null, R2],
+];
+for (const [missing, bindings] of variants) {
+  const configured = missing === null;
+  const h = await startCloud({ accounts: [A, B], cloud: true, bindings });
   try {
     const cA1 = await h.signIn(A), cA2 = await h.signIn(A), cB = await h.signIn(B);
     const tokenOf = async (cookie) => (await (await h.fetchAt(h.url, "/api/cloud/v1/token", { headers: { cookie, origin: h.url } })).json()).token;
@@ -117,13 +135,13 @@ for (const configured of [false, true]) {
     ok(typeof vid === "string" && typeof push === "string", "a volume and a push");
 
     if (!configured) {
-      const r = await creds({ mode: "read" });
-      const e = await r.json();
-      ok(r.status === 503 && /R2_ACCOUNT_ID/.test(e.error.message), "credentials without R2 values: 503 naming R2_ACCOUNT_ID: " + r.status);
-      const ru = await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "config" }] } });
-      ok(ru.status === 503, "read-urls without R2 values: 503: " + ru.status);
-      const u = await urls({ objects: [{ name: NAME, size: 10 }] });
-      ok(u.status === 503 && /R2_ACCOUNT_ID/.test((await u.json()).error.message), "upload-urls without R2 values: 503: " + u.status);
+      const named = async (r, what) => {
+        const body = await r.text();
+        ok(r.status === 503 && body.includes(missing) && !Object.values(bindings).some((v) => body.includes(v)), `${what} with ${missing} unset or malformed: 503 naming it, no value: ${r.status}`);
+      };
+      await named(await creds({ mode: "read" }), "credentials");
+      await named(await A1("POST", `volumes/${vid}/read-urls`, { json: { objects: [{ kind: "config" }] } }), "read-urls");
+      await named(await urls({ objects: [{ name: NAME, size: 10 }] }), "upload-urls");
       // (the proxy path still works)
       const bytes = Buffer.from("pack bytes");
       const put = await h.fetchAt(h.url, `/api/cloud/v1/volumes/${vid}/pushes/${push}/objects/${NAME}`, { method: "PUT", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1, "content-length": String(bytes.length) }, body: bytes });
@@ -182,6 +200,19 @@ for (const configured of [false, true]) {
     ok((await urls({ objects: [{ name: NAME, size: (64 << 20) + 1 }] })).status === 413, "over 64 MiB: 413");
     ok((await urls({ objects: [{ name: NAME, size: 0 }] })).status === 413, "size 0: 413");
     ok((await urls({ objects: [{ name: NAME, size: 1.5 }] })).status === 413, "a fractional size: 413");
+    // (an upload URL never outlives its push's lease, nor the lease's 24-hour cap)
+    const volume = (await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync"));
+    const v = volume.get(volume.idFromName("vol:" + vid));
+    const t0 = Date.now();
+    await v.testLeaseUntil({ push_id: push, expires: t0 + 60_000 });
+    const n1 = (await (await urls({ objects: [{ name: NAME, size: 10 }] })).json()).urls[0];
+    ok(Number(new URL(n1.url).searchParams.get("X-Amz-Expires")) <= 60 && n1.expires_ms <= t0 + 60_000, "60 s of lease left: the URL expires by the lease's end: " + new URL(n1.url).searchParams.get("X-Amz-Expires"));
+    await v.testLeaseUntil({ push_id: push, expires: t0 + 3_600_000, started: t0 - 24 * 3600_000 + 60_000 });
+    const n2 = (await (await urls({ objects: [{ name: NAME, size: 10 }] })).json()).urls[0];
+    ok(Number(new URL(n2.url).searchParams.get("X-Amz-Expires")) <= 60 && n2.expires_ms <= t0 + 60_000, "60 s before the 24-hour cap: the URL expires by the cap: " + new URL(n2.url).searchParams.get("X-Amz-Expires"));
+    await v.testLeaseUntil({ push_id: push, expires: Date.now() + 500, started: Date.now() });
+    const n3 = await urls({ objects: [{ name: NAME, size: 10 }] });
+    ok(n3.status === 410, "under a second of lease left: 410, renew first: " + n3.status);
   } finally {
     await h.stop();
   }
