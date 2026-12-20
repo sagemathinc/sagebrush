@@ -102,6 +102,36 @@ b, X, K := IsConsistent(A, I); b and X*A eq I and Dimension(K) eq 0;
   ].join("\n"));
 });
 
+test("matrix algebra scalars, integer consistency and subfield diagonals (Magma 2.18-5)", () => {
+  assert.equal(session(`F:=GF(5); M:=MatrixAlgebra(F,2); c:=F!3; c in M; M!c;
+IsConsistent(Matrix(Integers(),2,1,[2,4]), Matrix(Integers(),1,1,[1]));
+F<a>:=GF(4); K<b>:=GF(16); ScalarMatrix(K,2,a); DiagonalMatrix(K,[a,a]);
+DiagonalMatrix(Integers(), [1,2]);
+`), [
+    "true", "[3 0]", "[0 3]", "false",
+    "[ b^5    0]", "[   0  b^5]",
+    "[ b^5    0]", "[   0  b^5]",
+    "[1 0]", "[0 2]", "",
+  ].join("\n"));
+});
+
+test("integer consistency checks all target rows before refusing nonunique solutions", () => {
+  // The first lattice has equal coordinate parities. In the second, 3 - 2 = 1
+  // even though setting the free variable to zero gives a fractional solution.
+  const text = session(`Z := Integers();
+IsConsistent(Matrix(Z,3,2,[1,1,1,-1,2,0]), Matrix(Z,2,2,[2,0,1,0]));
+IsConsistent(Matrix(Z,2,1,[2,3]), Matrix(Z,1,1,[1]));
+`);
+  assert.match(text, /^false\n/);
+  assert.match(text.replace(/\s+/g, " "), /Runtime error in 'IsConsistent': IsConsistent with nonunique solutions is not supported yet/);
+});
+
+test("DiagonalMatrix takes two positional arguments in intrinsic help and the index", () => {
+  assert.match(session("DiagonalMatrix;\n"), /\n    \(R, Q\)\n/);
+  const index = JSON.parse(spawnSync(process.execPath, [CLI, "-m", "_magma_docsearch", "--index"], { encoding: "utf8" }).stdout);
+  assert.equal(index.find((e: { name: string }) => e.name === "DiagonalMatrix").signature, "(R, Q)");
+});
+
 test("matrix constructors infer rings, joins preserve rectangular shapes and adjoints include singular matrices", () => {
   const input = `IdentityMatrix(2) eq DiagonalMatrix([1,1]);
 ZeroMatrix(2,3) eq ZeroMatrix(Integers(),2,3);

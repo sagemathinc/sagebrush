@@ -1392,6 +1392,9 @@ def _magma_signature(name, f):
     """name(x, y [, z] : Param): from the parameters of Sagebrush's own
     function (optional positional arguments in brackets; capitalized ones
     with defaults are Magma's named parameters)."""
+    # The one-argument form omits R. Q is positional in both forms.
+    if name == "DiagonalMatrix":
+        return name + "(R, Q)"
     from _pyjs_help import signature
     try:
         sig = signature(f) or ""

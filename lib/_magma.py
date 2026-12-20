@@ -6176,7 +6176,7 @@ def _gen(R, i, pos=None):
 
 def _coerce(R, x, pos=None):
     try:
-        if isinstance(R, _MFFMatSpace) and R.m == R.n and _int(x):
+        if isinstance(R, _MFFMatSpace) and R.m == R.n and (_int(x) or _is_ff(x)):
             return _matrix_coerce(R, x)
         if isinstance(R, _MATRIX_SPACES) and isinstance(x, (_smat.Matrix, _MFFMat)):
             return _matrix_coerce(R, x)
@@ -14574,12 +14574,12 @@ def _matrix_space_data(s):
     return s.base_ring(), s.nrows(), s.ncols()
 
 
-def _matrix_scalar(base, m, n, x):
+def _matrix_scalar(base, m, n, x, paid=None, where="'!'"):
     """The diagonal entry for a scalar in this space, or None."""
     if m != n:
         return None
     if isinstance(base, _MFinField):
-        return _ffm_scalar(base, x)
+        return _ff_into(base, x, paid, where) if _ff_scalar(x) else None
     return x if _matrix_fits(_QQ if base is _sa.QQ else _ZZ, x) else None
 
 
@@ -14664,7 +14664,8 @@ def ScalarMatrix(R, n, c=None):
         n, c = R, n
         R = _ffwrap(c.parent()) if _is_ff(c) else _infer_from([c])
     S = _matrix_parent("ScalarMatrix", R, n, n)
-    if _matrix_scalar(_matrix_space_data(S)[0], n, n, c) is None:
+    c = _matrix_scalar(_matrix_space_data(S)[0], n, n, c, where="'ScalarMatrix'")
+    if c is None:
         raise MagmaError("ScalarMatrix with this scalar is not supported yet", "'ScalarMatrix'")
     return _matrix_coerce(S, c)
 
@@ -14694,7 +14695,8 @@ def DiagonalMatrix(R, Q=None):
     if R is None:
         R = _coefficient_ring(Q)
     base, _, _ = _matrix_space_data(_matrix_parent("DiagonalMatrix", R, n, n))
-    diagonal = [_matrix_scalar(base, n, n, x) for x in Q]
+    paid = [_ffsub.WORK]
+    diagonal = [_matrix_scalar(base, n, n, x, paid, "'DiagonalMatrix'") for x in Q]
     if any(x is None for x in diagonal):
         raise MagmaError("DiagonalMatrix with these entries is not supported yet", "'DiagonalMatrix'")
     rows = [[0] * n for _ in range(n)]
@@ -15818,10 +15820,15 @@ def IsConsistent(A, B):
         if str(e) == "matrix equation has no solutions":
             return _multi([False, _NOVAL, _NOVAL])
         raise MagmaError("IsConsistent for this system is not supported yet", "'IsConsistent'")
-    if M.rank() < m:
-        raise MagmaError("IsConsistent with nonunique solutions is not supported yet", "'IsConsistent'")
+    unique = M.rank() == m
     if base is _sa.ZZ and any(_Fraction(x).denominator != 1 for row in X._rows for x in row):
-        return _multi([False, _NOVAL, _NOVAL])
+        # A fractional particular solution need not rule out an integral one.
+        # Appending B preserves the row lattice exactly when every row belongs.
+        from _sagebrush_lib import nf
+        if unique or nf.hermite_form(M._rows) != nf.hermite_form(M._rows + N._rows):
+            return _multi([False, _NOVAL, _NOVAL])
+    if not unique:
+        raise MagmaError("IsConsistent with nonunique solutions is not supported yet", "'IsConsistent'")
     # Full row rank already tells us the entire kernel.
     V = _MFFVecSpace(base, m) if isinstance(base, _MFinField) else _MVectorSpace(base, m)
     return _multi([True, _matrix_rows(base, X._rows, m), _MSubspace(V, [])])
