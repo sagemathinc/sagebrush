@@ -95,15 +95,21 @@ export function setExtKnown(f) { EXT_KNOWN = f; }
 // anything, as before). Register with packageCommands({ packages: ["xspace"], classes: [/^revtex/], commands: { name:
 // function (t) {...} } }): each command a primitive, called with the machine as this.
 const PKG_CMDS = [];
-export function packageCommands(spec) { PKG_CMDS.push(spec); }
+// (registered through implied.mjs's packageCommands, which installs the class and package table first: importing the
+//  API is what brings the table, so a chunk can't register without it; this one refuses before the table is there)
+export function registerPackageCommands(spec) {
+  if (!IMPLIED) throw new Error("packageCommands: import it from ./implied.mjs (the implied-loads table isn't installed)");
+  PKG_CMDS.push(spec);
+}
 // (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
 //  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
 //  a class's options as the document gives them change that: "cls:acmart[natbib=false]" is "-natbib")
 // (the table itself is implied.mjs, out of the main group: it installs itself when imported, and a chunk that
 //  registers commands (packageCommands) imports it first; with nothing registered, nothing reads it)
-let IMPLIED = {};
+let IMPLIED = null;
 export function setImplied(t) { IMPLIED = t; }
 export function impliedBy(kind, name, opts = "") {
+  if (!IMPLIED) return [];
   const out = new Set((IMPLIED[kind + ":" + name] || "").split(" ").filter(Boolean));
   if (kind === "cls") for (const o of opts.split(",").map((x) => x.replace(/\s+/g, "")).filter(Boolean))
     for (const d of (IMPLIED["cls:" + name + "[" + o + "]"] || "").split(" ").filter(Boolean)) d[0] === "+" ? out.add(d.slice(1)) : out.delete(d.slice(1));
@@ -133,7 +139,7 @@ export class Machine extends CoreMachine {
     for (const p of impliedBy(kind, name, opts)) this.loadOwner("pkg", p);
     // (and a command a class defines itself, whatever its options load (implied.mjs "cmd:", pdfLaTeX's \ifdefined): the
     //  AMS classes' \numberwithin under nomath too)
-    const own = kind === "cls" ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
+    const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
     for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
       if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
   }

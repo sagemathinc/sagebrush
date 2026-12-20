@@ -7,8 +7,8 @@
 //   bun web/latex/test-latex-unsupported.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { packageCommands } from "./engine/demo-machine.mjs";
-import "./engine/implied.mjs";
+import { packageCommands, IMPLIED as IMPLIED_TABLE } from "./engine/implied.mjs";
+import { setImplied, registerPackageCommands } from "./engine/demo-machine.mjs";
 import { setKatex } from "./engine/render.mjs";
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";
@@ -223,6 +223,12 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const r2 = new Engine({}).update(d("article", "\\usepackage{sbtestpkg}\n", "\\newcommand{\\sbfoo}{DOC}X\\sbfoo Y"), {});
   check(r2.problems.some((p) => p.kind === "redefined" && p.name === "sbfoo") && /PKG/.test(r2.chunks.join("")), "\\newcommand after the package: LaTeX's already defined (the package's kept)", r2.problems.map((p) => p.kind));
   check(/PKG/.test(txt(d("sbtestcls-2", "", "X\\sbfoo Y"))), "a class's command: defined by \\documentclass");
+  // (fail-closed (Codex light-carry review on #19907): registering without the table refuses, so a chunk that forgot
+  //  implied.mjs fails at once instead of silently losing every class's implied loads)
+  setImplied(null);
+  let refused = false; try { registerPackageCommands({ packages: ["x"], commands: {} }); } catch (e) { refused = /implied\.mjs/.test(e.message); }
+  setImplied(IMPLIED_TABLE);
+  check(refused, "registering before the implied-loads table is installed refuses", "");
   // (#19907 narrow 1: a package a class or package loads itself (beamer, acmart, revtex, mnras, aastex, achemso: hyperref
   //  or url) defines its commands too, before the preamble: a document \providecommand then keeps the package's)
   packageCommands({ packages: ["hyperref"], commands: { sbhreftest: function () { this.pushList(this.str2toks("HREF")); } } });
