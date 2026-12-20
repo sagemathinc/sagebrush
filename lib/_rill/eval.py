@@ -1717,6 +1717,10 @@ def _argument_order(name, sig, plan, count):
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))
+        if name == "setNames":
+            # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
+            # names the second draw with the first)
+            order.sort(key=lambda j: plan[j] != "nm")
         if name == "cut" and "breaks" not in plan:
             # (R 4.5.3's cut.default forces only x before its missing breaks is an error:
             # cut(1:3, labels = print("L")) prints nothing)

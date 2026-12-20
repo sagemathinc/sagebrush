@@ -21,6 +21,9 @@ _CALL = "names(object) <- nm"
 def set_names(sess, call, args):
     obj = next((v for n, v in args if n == "object"), MISSING)
     nm = next((v for n, v in args if n == "nm"), MISSING)
+    if nm is MISSING:
+        # (setNames(1, ): nm given empty is R's error, in the call, before object is used)
+        raise RError('argument "nm" is missing, with no default', call)
     if obj is MISSING:
         obj = nm
     if getattr(obj, "attrs", None) and "dim" in obj.attrs:

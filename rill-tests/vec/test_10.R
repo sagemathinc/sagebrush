@@ -21,3 +21,11 @@ x <- c(2, 4, 8)
 setNames(x, paste0("pi^", 1:3))
 #-- setnames-4
 setNames(1:2, c("a", "b", "c"))
+#-- setnames-5
+set.seed(42)
+setNames(runif(1), runif(1))[[1]]
+x <- 1
+setNames(x, {x <- 2; "n"})[[1]]
+tryCatch(setNames(1, ), error = function(e) 42)
+#-- setnames-6
+setNames(1, )
