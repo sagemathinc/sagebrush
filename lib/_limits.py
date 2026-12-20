@@ -72,7 +72,8 @@ TABLE = {
     "ff.work": (UNLIMITED, 10 ** 5, 10 ** 8),
     # C0's per-area follow-up (engine/classgroup, engine/poly): opt-in
     # limits of the class-group searches, the unconditional certificate and
-    # integer-polynomial factorization, sent to the engine only when finite
+    # integer-polynomial factorization (poly.work also covers Miller
+    # primality proofs), sent to the engine only when finite
     # (sagebrush/_engine.py); the finite values are the former defaults
     "nf.certify_index_max": (UNLIMITED, 10 ** 3, 2 ** 62),
     "nf.certify_norm_max": (UNLIMITED, 10 ** 3, 2 ** 62),

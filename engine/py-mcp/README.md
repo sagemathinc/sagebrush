@@ -46,8 +46,9 @@ What the session covers:
 - **Number fields:** maximal orders, prime decomposition, class groups,
   units and regulators. The `number_field` tool reports `proven (ERH)`
   for certified results with only GRH in `assumes` (see `lib/_erh.py`).
-  A stopping estimate or probable prime in the maximal order requires
-  `proof: false` and gives a heuristic result.
+  Miller's test proves large primes in the maximal order under GRH.
+  A stopping estimate or a prime left unproven by work or memory limits
+  requires `proof: false` and gives a heuristic result.
 - **Exact linear algebra over ZZ and QQ:** det, rref, inverse, charpoly,
   kernels, Hermite and Smith forms, LLL.
 - **Modular forms:** modular symbols, newforms with LMFDB labels, Hecke

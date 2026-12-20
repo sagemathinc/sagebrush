@@ -1,5 +1,5 @@
 # OSError(errno, ...) as the subclass its errno names, its arguments and
-# attributes as CPython 3.14's oserror_init (sage2); compared with CPython by
+# attributes as CPython 3.14's oserror_init (the engine review); compared with CPython by
 # test/core-semantics.test.ts
 # (Linux's errno numbers: Sagebrush has no errno module yet)
 ERRNO = dict(EPERM=1, ENOENT=2, ESRCH=3, EINTR=4, ECHILD=10, EAGAIN=11, EWOULDBLOCK=11, EACCES=13, EEXIST=17, ENOTDIR=20, EISDIR=21, EPIPE=32, ESHUTDOWN=108, EALREADY=114, EINPROGRESS=115, ECONNABORTED=103, ECONNREFUSED=111, ECONNRESET=104, ETIMEDOUT=110, EINVAL=22, ENOSPC=28)
