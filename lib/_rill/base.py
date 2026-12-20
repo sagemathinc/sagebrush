@@ -1676,6 +1676,8 @@ def _lazy(module, name):
             from .library import ENTRIES
         elif module == "sysenv":
             from .sysenv import ENTRIES
+        elif module == "paths":
+            from .paths import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
         elif module == "helpstub":
@@ -1768,6 +1770,12 @@ units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+# (R-80 family #9's first slice: paths, no file touched, paths.py)
+paths_tempfile = _lazy("paths", "tempfile")
+paths_tempdir = _lazy("paths", "tempdir")
+paths_basename = _lazy("paths", "basename")
+paths_dirname = _lazy("paths", "dirname")
+paths_path_expand = _lazy("paths", "path.expand")
 sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
 sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
 sysenv_R_Version = _lazy("sysenv", "R.Version")
@@ -2424,6 +2432,16 @@ BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["tempfile"] = paths_tempfile
+BUILTINS["tempdir"] = paths_tempdir
+BUILTINS["basename"] = paths_basename
+BUILTINS["dirname"] = paths_dirname
+BUILTINS["path.expand"] = paths_path_expand
+FORMALS["tempfile"] = Closure("pattern", "tmpdir", "fileext")
+FORMALS["tempdir"] = Closure("check")
+FORMALS["basename"] = Closure("path", required=("path",))
+FORMALS["dirname"] = Closure("path", required=("path",))
+FORMALS["path.expand"] = Closure("path", required=("path",))
 BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
 BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
 BUILTINS["R.Version"] = sysenv_R_Version
