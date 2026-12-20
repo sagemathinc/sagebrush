@@ -6,12 +6,14 @@ plans are not supported. See NOTICE.md for SciPy and duccfft.
 """
 import math as _math
 import operator as _operator
+import os as _os
 import sys as _sys
 import numpy as _np
 import numpy.fft as _fft
 
 __all__ = ["fft", "ifft", "fft2", "ifft2", "fftn", "ifftn", "rfft", "irfft", "rfft2", "irfft2",
-           "rfftn", "irfftn", "hfft", "ihfft", "dct", "idct", "dst", "idst", "dctn", "idctn",
+           "rfftn", "irfftn", "hfft", "ihfft", "hfft2", "ihfft2", "hfftn", "ihfftn",
+           "dct", "idct", "dst", "idst", "dctn", "idctn",
            "dstn", "idstn", "fftfreq", "rfftfreq", "fftshift", "ifftshift", "next_fast_len", "prev_fast_len"]
 
 
@@ -27,21 +29,20 @@ def _integers(arg, name):
 
 def _dimensions(x, s, axes, nd, half_input=False):
     if not nd:
+        m = x.shape[axes]
         axis = _operator.index(axes)
-        m = x.shape[axis]
         if s is None:
             n = 2 * (m - 1) if half_input else m
         else:
-            if not half_input and s < 1:
-                raise ValueError(f"invalid number of data points ({s}) specified")
+            # The input is sliced for a crop, but a pad needs an array dimension.
+            length = s // 2 + 1 if half_input else s
+            if length < 1:
+                raise ValueError(f"invalid number of data points ({length}) specified")
+            if length <= m:
+                slice(0, length).indices(m)
             n = _operator.index(s)
-            if half_input:
-                # SciPy resizes the input half-spectrum first. Zero as the
-                # requested output length asks the backend to infer it.
-                if n == 0:
-                    n = 1
-                elif n < 0:
-                    n = n // 2 + 1
+            if half_input and n == 0:
+                n = 1
         if n < 1:
             prefix = "Invalid" if half_input and s is None else "invalid"
             raise ValueError(f"{prefix} number of data points ({n}) specified")
@@ -76,10 +77,18 @@ def _dimensions(x, s, axes, nd, half_input=False):
 def _options(norm, workers, plan=None):
     if plan is not None:
         raise NotImplementedError("Passing a precomputed plan is not yet supported by scipy.fft functions")
-    if norm not in (None, "backward", "ortho", "forward"):
+    if isinstance(norm, _np.ndarray):
+        raise TypeError("cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')")
+    if norm not in _fft._SWAP_DIRECTION_MAP:
         raise ValueError('Invalid norm value %r, should be "backward", "ortho" or "forward"' % (norm,))
-    if workers is not None and _operator.index(workers) == 0:
-        raise ValueError("workers must not be zero")
+    if workers is not None:
+        if workers < 0:
+            minimum = -(_os.cpu_count() or 1)
+            if workers < minimum:
+                raise ValueError(f"workers value out of range; got {workers}, must not be less than {minimum}")
+        elif workers == 0:
+            raise ValueError("workers must not be zero")
+        _operator.index(workers)
 
 
 def _scale(norm, inverse, size):
@@ -128,9 +137,17 @@ def _full_spectrum(x, axes, n):
             dest[a] = slice(None, None, m if m % 2 else m // 2)
             edge = edge[tuple(dest)]
         edge[...] = _np.conjugate(edge)
-    return _np.moveaxis(_np.concatenate((x, tail), axis=-1), -1, axis)
+    # Allocate in the original axis order, including singleton strides.
+    return _np.concatenate((_np.moveaxis(x, -1, axis), _np.moveaxis(tail, -1, axis)), axis=axis)
 
 
+def _c_result(x):
+    # ascontiguousarray alone allows arbitrary strides on singleton axes,
+    # including the negative stride of a reversed sine transform.
+    return x.copy() if 1 in x.shape else _np.ascontiguousarray(x)
+
+
+@_np.errstate(all="ignore")
 def _fourier(x, s, axes, norm, workers, plan, inverse, kind, nd):
     _options(norm, workers, plan)
     x = _np.asarray(x)
@@ -148,12 +165,15 @@ def _fourier(x, s, axes, norm, workers, plan, inverse, kind, nd):
     n = shape[-1]
     if kind == "c2r":
         if real:
-            x = x.astype(_np.complex64 if x.dtype == _np.float32 else _np.complex128)
+            # Addition promotes a real spectrum and clears its negative
+            # zeros. Complex inputs retain both components' signs.
+            x = x + 0j
         for m, axis in zip(shape[:-1], axes[:-1]):
-            x = _fft._transform(x, m, axis, None, None, inverse=True, scale=1.0)
+            x = _fft._transform(x, m, axis, None, None, inverse=inverse, scale=1.0)
         if not inverse:  # hfft
             x = _np.conjugate(x)
-        return _fft._transform(x, n, last, None, None, inverse=True, real=True, scale=scale)
+        y = _fft._transform(x, n, last, None, None, inverse=True, real=True, scale=scale)
+        return _c_result(y)
     if real:
         x = _fft._transform(x, n, last, None, None, real=True, scale=scale)
         if inverse:
@@ -164,7 +184,9 @@ def _fourier(x, s, axes, norm, workers, plan, inverse, kind, nd):
     for m, axis in zip(shape[:-1] if real else shape, axes[:-1] if real else axes):
         x = _fft._transform(x, m, axis, None, None, inverse=inverse, scale=scale)
         scale = 1.0
-    return _full_spectrum(x, axes, n) if real and kind == "full" else x
+    if real and kind == "full":
+        x = _full_spectrum(x, axes, n)
+    return _c_result(x)
 
 
 def fft(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None):
@@ -221,6 +243,22 @@ def hfft(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan
 
 def ihfft(x, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, *, plan=None):
     return _fourier(x, n, axis, norm, workers, plan, True, "r2c", False)
+
+
+def hfft2(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None):
+    return _fourier(x, s, axes, norm, workers, plan, False, "c2r", True)
+
+
+def ihfft2(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None):
+    return _fourier(x, s, axes, norm, workers, plan, True, "r2c", True)
+
+
+def hfftn(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None):
+    return _fourier(x, s, axes, norm, workers, plan, False, "c2r", True)
+
+
+def ihfftn(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None):
+    return _fourier(x, s, axes, norm, workers, plan, True, "r2c", True)
 
 
 def dct(x, type=2, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, orthogonalize=None):
@@ -355,13 +393,40 @@ def _trig_axis(x, kind, sine, ortho, scale):
     if kind == 1:
         return _type1(x, sine, ortho, scale)
     if kind == 4:
-        # Odd frequencies of a zero-padded 2N-point DCT-II have the
-        # half-bin offset of DCT-IV. For DST-II the bins start at one.
-        y = _np.concatenate((x, _np.zeros_like(x)), axis=-1)
-        return _type23(y, 2, sine, False, scale)[..., (0 if sine else 1)::2]
+        n = x.shape[-1]
+        if n % 2:
+            # Odd frequencies of a zero-padded 2N-point DCT-II have
+            # the half-bin offset of DCT-IV. DST-II starts at one.
+            # Reserve headroom for the unscaled sums and doubled endpoints.
+            # Scale only large rows, by a power of two to avoid rounding.
+            factor = 2.0 ** (n.bit_length() + 2)
+            large = _np.max(_np.abs(x), axis=-1, keepdims=True) > _np.finfo(x.dtype).max / factor
+            factors = None
+            if large.any():
+                factors = _np.where(large, factor, 1.0).astype(x.dtype)
+                x = x / factors
+            y = _np.concatenate((x, _np.zeros_like(x)), axis=-1)
+            result = _type23(y, 2, sine, False, scale)[..., (0 if sine else 1)::2]
+            return result * factors if factors is not None else result
+        # Pair samples 2j and N-1-2j. A half-length complex FFT with
+        # phase pi*(j+1/8)/N on each side gives the even coefficients
+        # and reversed odd ones, without doubling the unscaled input.
+        if sine:
+            x = x[..., ::-1]
+        angle = (_np.arange(n // 2) + 0.125) * (_np.pi / n)
+        w = _np.empty(n // 2, _np.complex64 if x.dtype == _np.float32 else _np.complex128)
+        w.real[:], w.imag[:] = _np.cos(angle), -_np.sin(angle)
+        z = _np.empty(x.shape[:-1] + (n // 2,), w.dtype)
+        z.real[...], z.imag[...] = x[..., ::2], x[..., ::-2]
+        y = _fft._transform(z * w, None, -1, None, None, scale=1.0) * w * (2 * scale)
+        result = _np.empty_like(x)
+        result[..., ::2] = y.real
+        result[..., ::-2] = y.imag if sine else -y.imag
+        return result
     return _type23(x, kind, sine, ortho, scale)
 
 
+@_np.errstate(all="ignore")
 def _trig(x, kind, s, axes, norm, workers, ortho, inverse, sine, nd):
     _options(norm, workers)
     x = _np.asarray(x)
@@ -376,10 +441,18 @@ def _trig(x, kind, s, axes, norm, workers, ortho, inverse, sine, nd):
     # SciPy 1.18.1 passes only the norm to each component for complex input.
     if ortho is None or x.dtype.kind == "c":
         ortho = norm == "ortho"
+    else:
+        try:
+            # The binding accepts boolean conversion, not a length fallback.
+            ortho = bool(ortho.__bool__())
+        except (AttributeError, TypeError, ValueError):
+            raise RuntimeError(f"Unable to cast Python instance of type {type(ortho)} to C++ type '?' "
+                               "(#define PYBIND11_DETAILED_ERROR_MESSAGES or compile in debug mode for details)") from None
     delta = (1 if sine else -1) if kind == 1 else 0
     if delta == -1 and 1 in shape:
         raise RuntimeError("no zero-sized FFTs")
     scale = _scale(norm, inverse, _math.prod(2 * (n + delta) for n in shape))
+    original = x
     x = _as_inexact(x)
     # No transform or twiddle allocation for an empty batch.
     result_shape = list(x.shape)
@@ -387,6 +460,13 @@ def _trig(x, kind, s, axes, norm, workers, ortho, inverse, sine, nd):
         result_shape[axis] = n
     if 0 in result_shape:
         return _np.empty(result_shape, x.dtype)
+    # Without padding SciPy reuses the converted integer input, including
+    # the original strides of a crop. Complex results use a fresh buffer.
+    padded = any(n > original.shape[a] for n, a in zip(shape, axes))
+    dest = None
+    if not padded and x is not original:
+        x = _fft._out(x, None, x.dtype, original)
+        dest = x[tuple(slice(0, n) for n in result_shape)]
     for n, axis in zip(shape, axes):
         y = _fft._resize(_np.moveaxis(x, axis, -1), n, -1).copy()
         if y.dtype.kind == "c":
@@ -396,7 +476,12 @@ def _trig(x, kind, s, axes, norm, workers, ortho, inverse, sine, nd):
             y = _trig_axis(y, kind, sine, ortho, scale)
         x = _np.moveaxis(y, -1, axis)
         scale = 1.0
-    return _np.ascontiguousarray(x)
+    if dest is not None:
+        dest[...] = x
+        return dest
+    if not padded and original.dtype.kind == "c":
+        return _fft._out(x, None, x.dtype, original)
+    return _c_result(x)
 
 
 def _freq(func, n, d, xp, device):
@@ -424,6 +509,11 @@ def ifftshift(x, axes=None):
 
 
 def _fast_len(target, real, up):
+    # SciPy caches these calls, so both arguments have to be hashable.
+    for arg in (target, real):
+        if isinstance(arg, _np.ndarray):
+            raise TypeError("unhashable type: 'numpy.ndarray'")
+        hash(arg)
     target = _operator.index(target)
     if target > _sys.maxsize or target < -_sys.maxsize - 1:
         raise OverflowError("Python int too large to convert to C ssize_t")

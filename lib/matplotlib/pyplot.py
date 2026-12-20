@@ -903,6 +903,9 @@ class Line2D:
             p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in _flat(p._xgiven)],
                                                        [_step_vertex(v) for v in _flat(p._ygiven)])
 
+    def get_visible(self):
+        return not self._prim.options.get("hidden", False)
+
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
 
@@ -944,8 +947,22 @@ class _AxLine2D(Line2D):
 _AxLine2D.__name__ = _AxLine2D.__qualname__ = "Line2D"
 
 
-from collections import namedtuple as _namedtuple
-_StemContainer = _namedtuple("StemContainer", "markerline stemlines baseline")
+class _StemContainer(tuple):
+    def __new__(cls, markerline, stemlines, baseline):
+        self = tuple.__new__(cls, (markerline, stemlines, baseline))
+        self.markerline, self.stemlines, self.baseline = self
+        self._prim = markerline._prim
+        self._prim.options["legend_role"] = "container"
+        return self
+
+    def get_label(self):
+        return self._prim.options.get("entry_label")
+
+    def set_label(self, label):
+        self._prim.options["entry_label"] = None if label is None else str(label)
+
+
+_StemContainer.__name__ = _StemContainer.__qualname__ = "StemContainer"
 
 
 class _LineCollection:
@@ -984,6 +1001,7 @@ class _LineCollection:
 
     def set_color(self, c):
         _rgba_array(c)
+        self._explicit_color = True
         self._c = c
         self._paint()
 
@@ -5853,21 +5871,42 @@ class Axes:
             p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in _flat(p._xgiven)], [number(v) for v in _flat(p._ygiven)])
         return lines
 
-    def stem(self, x, y=None, **kw):
+    def stem(self, x, y=None, linefmt=None, **kw):
+        if isinstance(y, str):
+            linefmt, y = y, None
         if y is None:
             x, y = list(builtin_range(len(_list(x)))), x
         xs, ys = _list(x), _list(y)
-        line_color, _, style = _parse_fmt(kw.get("linefmt") or "C0-")
+        orientation = kw.get("orientation", "vertical")
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError("%r is not a valid value for orientation. Supported values are 'horizontal', 'vertical'" % orientation)
+        horizontal = orientation == "horizontal"
+        line_color, _, style = _parse_fmt(linefmt or "C0-")
         color = kw.get("color") or line_color or "C0"
-        mc, marker, _ = _parse_fmt(kw.get("markerfmt") or "o")
+        fmt = kw.get("markerfmt")
+        mc, marker, _ = _parse_fmt(fmt or "o")
+        if fmt is not None and not fmt.strip():
+            marker = "None"
         bottom = kw.get("bottom", 0)
-        stems = self.vlines(xs, bottom, ys, colors=color, linestyles=style or "solid", label="_nolegend_")
-        markers, = self.plot(xs, ys, marker=marker or "o", color=mc or color, linestyle="None", label=kw.get("label"))
-        base = kw.get("basefmt", "C3-")
-        baseline, = self.plot([min(xs), max(xs)], [bottom, bottom], base, label="_nolegend_")
-        if not base.strip():
-            baseline.set_visible(False)
-        return _StemContainer(markers, stems, baseline)
+        draw = self.hlines if horizontal else self.vlines
+        stems = draw(xs, bottom, ys, colors=color, linestyles=style or "solid", label="_nolegend_")
+        ends, level = [min(xs), max(xs)], [bottom, bottom]
+        if horizontal:
+            xs, ys, ends, level = ys, xs, level, ends
+        markers, = self.plot(xs, ys, marker=marker or "o", color=mc or color, linestyle="None", label="_nolegend_")
+        base = kw.get("basefmt")
+        if base is None:
+            baseline, = self.plot(ends, level, color=_to_rgba("C3"), linestyle="-", label="_nolegend_")
+        elif not base.strip():
+            baseline, = self.plot(ends, level, linestyle="None", marker="None", label="_nolegend_")
+        else:
+            baseline, = self.plot(ends, level, base, label="_nolegend_")
+        label = kw.get("label")
+        if not label:
+            label = "_container%d" % sum(p.options.get("legend_role") in ("container", "both") for p in self._prims)
+        container = _StemContainer(markers, stems, baseline)
+        container.set_label(label)
+        return container
 
     def axhline(self, y=0, xmin=0, xmax=1, **kw):
         """A horizontal line at y from xmin to xmax (fractions of the axes' width)."""
@@ -7160,7 +7199,7 @@ class Axes:
                     q = _eb_entry(p)
                     containers.append((q, q.options.get("label")))
                 else:
-                    containers.append((p, label if role == "container" else None))
+                    containers.append((p, p.options.get("entry_label", label) if role == "container" else None))
         return children + containers
 
     def legend(self, *args, loc=None, **kw):

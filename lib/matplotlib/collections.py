@@ -52,15 +52,34 @@ class LineCollection(_LineCollection):
             self.set_zorder(zorder)
         if values is not None:
             from matplotlib.pyplot import get_cmap, _norm_for
-            self._values = np.asarray(values, dtype=float).copy()
+            self._values = np.asarray(values).copy()
             if self._values.ndim != 1:
                 raise ValueError("Collections can only map rank 1 arrays")
             self.set_cmap(get_cmap(self.get_cmap()))
             norm = _norm_for(None, *self.get_clim())
-            normalized = norm(self._values)
-            self.set_clim(norm.vmin, norm.vmax)
-            self._c = self.get_cmap()(normalized)
+            finite = self._values[np.isfinite(self._values)]
+            if self._values.size:
+                norm.autoscale_None(finite if finite.size else np.array([0.]))
+            self._clim = (norm.vmin, norm.vmax)
+            self._prims[0]._on_draw = self._update_colors
         self._paint()  # (drawn with its own defaults, rcParams' lines.color and linewidth, as matplotlib's)
+
+    def _update_colors(self):
+        # A supplied edge color takes precedence over the scalar mapping.
+        if getattr(self, "_explicit_color", False):
+            return
+        import numpy as np
+        from matplotlib.pyplot import _norm_for
+        norm = _norm_for(None, *self.get_clim())
+        values = self._values
+        if values.size:
+            # Invalid samples stay masked even for a constant color range.
+            normalized = norm(values)
+            normalized[~np.isfinite(values)] = np.nan
+            self._c = self.get_cmap()(normalized)
+        else:
+            self._c = np.empty((0, 4))
+        self._paint()
 
     def get_array(self):
         return getattr(self, "_values", None)

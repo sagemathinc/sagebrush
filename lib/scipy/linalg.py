@@ -61,6 +61,8 @@ def dft(n, scale=None):
     """Return the matrix of the n-point discrete Fourier transform."""
     if scale not in (None, "sqrtn", "n"):
         raise ValueError(f"scale must be None, 'sqrtn', or 'n'; {scale!r} is not valid.")
+    if n < 0 and scale == "sqrtn":
+        raise ValueError(f"expected a nonnegative input, got {float(n)}")
     if n <= 0:
         return np.empty((0, 0), complex)
     k = np.arange(n)

@@ -111,3 +111,82 @@ lc = axes[0, 1].add_collection(LineCollection([[(0, 0), (1, 1)], [(1, 1), (2, 0)
 fig.colorbar(lc)
 print("colors", lc.get_array().tolist(), lc.get_cmap().name, [float(v) for v in lc.get_clim()])
 plt.close(fig)
+
+# Hermitian transforms: the last transformed axis carries the half spectrum.
+for name in ("hfft2", "hfftn", "ihfft2", "ihfftn"):
+    fn = getattr(f, name)
+    row(name, fn, [[1, 2], [3, 4]])
+    row((name, "axes"), fn, np.arange(6).reshape(2, 3), s=(3, 5), axes=(1, 0))
+row("complex hfftn", f.hfftn, z.reshape(2, 2), s=(3, 4), norm="ortho")
+row("complex ihfft2", f.ihfft2, z.reshape(2, 2))
+for name in ("dct", "dst", "idct", "idst"):
+    for v in (np.array([1e308, 0]), np.array([2e38, 0], dtype=np.float32)):
+        row(("large IV", name, v.dtype.name), getattr(f, name), v, type=4, norm="ortho")
+
+row("large odd IV", f.dct, [1e308, 0, 0], type=4, norm="ortho")
+print("cropped layout", f.dct(a, n=2).strides, f.dst(a.astype(complex).T).strides)
+print("sine layout", f.dst(a.astype(float).T, n=1, axis=0).strides)
+
+bad = np.array([1., np.nan, 3.])
+row("nonfinite", detrend, bad, overwrite_data=True)
+print("unchanged", bad.tolist())
+row("infinite", detrend, [1., np.inf, 3.])
+row("large fit", detrend, [1e308] * 3)
+for bp in (-1, [], [2.]):
+    row(("breaks", bp), detrend, [1, 3, 5, 7], bp=bp)
+row("empty fit", detrend, [])
+
+v = np.arange(6).reshape(2, 3)
+for y in (f.fft(v, axis=0), f.rfft(v.astype(float).T, axis=0), f.ifft(v.astype(complex).T)):
+    print("layout", y.strides, y.ravel(order="K").real.tolist())
+print("singleton layout", f.fft(v[:1], axis=0).strides)
+with np.errstate(all="raise"):
+    row("tiny", f.fft, [1e-310, 1e-310], norm="ortho")
+    print("restored", np.geterr()["under"])
+for name in ("hfft", "irfft"):
+    for dtype in (float, complex):
+        print("zero signs", name, np.signbit(getattr(f, name)(np.array([-0., 0.], dtype=dtype))).tolist())
+
+import os
+minimum = -os.cpu_count()
+row("worker limit", f.fft, [1, 2], workers=minimum)
+try:
+    f.fft([1, 2], workers=minimum - 1)
+except Exception as exc:
+    # Keep this row portable across machines of different sizes.
+    print("worker range", type(exc).__name__, str(exc).replace(str(minimum - 1), "below").replace(str(minimum), "minimum"))
+row("orthogonalize", f.dct, [1, 2], orthogonalize="False")
+row("unhashable norm", f.fft, [1, 2], norm=[])
+row("fractional n", f.fft, [1, 2, 3], n=2.5)
+row("none axis", f.fft, [1, 2, 3], axis=None)
+row("negative sqrt", dft, -1, scale="sqrtn")
+row("next array", f.next_fast_len, np.array(11))
+row("prev array", f.prev_fast_len, np.array(11))
+
+fig, ax = plt.subplots()
+stem = ax.stem([1, 2], label="S", basefmt=None)
+line, = ax.plot([1, 2], label="L")
+print("legend order", [t.get_text() for t in ax.legend().get_texts()])
+print("stem label", stem.get_label(), stem.markerline.get_label())
+print("default base", stem.baseline.get_linestyle(), stem.baseline.get_visible())
+print("visible", line.get_visible())
+line.set_visible(False)
+print("hidden", line.get_visible())
+print("no marker", repr(ax.stem([1, 2], markerfmt=" ").markerline.get_marker()))
+print("horizontal", ax.stem([1, 2], orientation="horizontal", bottom=3).stemlines.get_segments()[0].tolist())
+print("positional", ax.stem([1, 2], [3, 4], "k-").stemlines.get_colors().tolist())
+plt.close(fig)
+
+fig, ax = plt.subplots()
+segments = [[(i, 0), (i, 1)] for i in range(3)]
+masked = ax.add_collection(LineCollection(segments, array=[0, np.nan, 1], cmap="gray"))
+fixed = ax.add_collection(LineCollection(segments, array=[1, 2, 3], colors="red"))
+mapped = ax.add_collection(LineCollection(segments, array=[1, 2, 3], cmap="gray"))
+fig.canvas.draw()
+print("masked", masked.get_colors().tolist())
+print("explicit", fixed.get_colors().tolist())
+print("mapped", mapped.get_array().dtype, mapped.get_colors().tolist())
+mapped.set_clim(1, 5)
+fig.canvas.draw()
+print("remapped", mapped.get_colors().tolist())
+plt.close(fig)

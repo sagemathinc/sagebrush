@@ -330,3 +330,87 @@ fast bound ValueError Target length is too large to perform an FFT: 461168601842
 axes (3, 2) True
 stems 3 . 4
 colors [0.25, 0.75] twilight [0.25, 0.75]
+hfft2 array([[10., -2.],
+       [-4.,  0.]])
+('hfft2', 'axes') array([[ 27.        ,  -4.5       ,  -4.5       ],
+       [ 10.41640786,  -0.77977278,  -4.07432919],
+       [-16.41640786,   1.9451249 ,  -0.09102294],
+       [-16.41640786,  -0.09102294,   1.9451249 ],
+       [ 10.41640786,  -4.07432919,  -0.77977278]])
+hfftn array([[10., -2.],
+       [-4.,  0.]])
+('hfftn', 'axes') array([[ 27.        ,  -4.5       ,  -4.5       ],
+       [ 10.41640786,  -0.77977278,  -4.07432919],
+       [-16.41640786,   1.9451249 ,  -0.09102294],
+       [-16.41640786,  -0.09102294,   1.9451249 ],
+       [ 10.41640786,  -4.07432919,  -0.77977278]])
+ihfft2 array([[ 2.5+0.j, -0.5+0.j],
+       [-1. +0.j,  0. +0.j]])
+('ihfft2', 'axes') array([[ 1.        +0.j        , -0.2       -0.11547005j,
+        -0.2       +0.11547005j],
+       [ 0.4472136 +0.76084521j, -0.07599243-0.17068178j,
+        -0.18581097-0.01952952j],
+       [-0.4472136 +0.4702282j ,  0.0148375 -0.06980493j,
+        -0.0530341 -0.04775212j]])
+ihfftn array([[ 2.5+0.j, -0.5+0.j],
+       [-1. +0.j,  0. +0.j]])
+('ihfftn', 'axes') array([[ 1.        +0.j        , -0.2       -0.11547005j,
+        -0.2       +0.11547005j],
+       [ 0.4472136 +0.76084521j, -0.07599243-0.17068178j,
+        -0.18581097-0.01952952j],
+       [-0.4472136 +0.4702282j ,  0.0148375 -0.06980493j,
+        -0.0530341 -0.04775212j]])
+complex hfftn array([[ 4.33012702, -2.02072594, -3.75277675,  2.59807621],
+       [ 1.1160254 , -3.77072594, -0.03867513,  4.84807621],
+       [ 0.6160254 , -0.27072594, -0.53867513,  0.34807621]])
+complex ihfft2 TypeError x must be a real sequence
+('large IV', 'dct', 'float64') array([9.23879533e+307, 3.82683432e+307])
+('large IV', 'dct', 'float32') array([1.847759e+38, 7.653668e+37], dtype=float32)
+('large IV', 'dst', 'float64') array([3.82683432e+307, 9.23879533e+307])
+('large IV', 'dst', 'float32') array([7.653668e+37, 1.847759e+38], dtype=float32)
+('large IV', 'idct', 'float64') array([9.23879533e+307, 3.82683432e+307])
+('large IV', 'idct', 'float32') array([1.847759e+38, 7.653668e+37], dtype=float32)
+('large IV', 'idst', 'float64') array([3.82683432e+307, 9.23879533e+307])
+('large IV', 'idst', 'float32') array([7.653668e+37, 1.847759e+38], dtype=float32)
+large odd IV array([7.88675135e+307, 5.77350269e+307, 2.11324865e+307])
+cropped layout (32, 8) (16, 64)
+sine layout (24, 8)
+nonfinite ValueError array must not contain infs or NaNs
+unchanged [1.0, nan, 3.0]
+infinite ValueError array must not contain infs or NaNs
+large fit array([0., 0., 0.])
+('breaks', -1) ValueError Shape mismatch: a and b should have the same number of rows (1 != 0).
+('breaks', []) TypeError 'numpy.float64' object cannot be interpreted as an integer
+('breaks', [2.0]) TypeError 'numpy.float64' object cannot be interpreted as an integer
+empty fit ValueError cannot reshape array of size 0 into shape (0,newaxis)
+layout (48, 16) [3.0, 5.0, 7.0, -3.0, -3.0, -3.0]
+layout (32, 16) [3.0, 12.0, -1.5, -1.5]
+layout (32, 16) [1.5, -1.5, 2.5, -1.5, 3.5, -1.5]
+singleton layout (48, 16)
+tiny array([1.41421356e-310-0.j, 0.00000000e+000-0.j])
+restored raise
+zero signs hfft [False, False]
+zero signs hfft [False, True]
+zero signs irfft [False, False]
+zero signs irfft [False, True]
+worker limit array([ 3.-0.j, -1.-0.j])
+worker range ValueError workers value out of range; got below, must not be less than minimum
+orthogonalize RuntimeError Unable to cast Python instance of type <class 'str'> to C++ type '?' (#define PYBIND11_DETAILED_ERROR_MESSAGES or compile in debug mode for details)
+unhashable norm TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+fractional n TypeError slice indices must be integers or None or have an __index__ method
+none axis TypeError tuple indices must be integers or slices, not NoneType
+negative sqrt ValueError expected a nonnegative input, got -1.0
+next array TypeError unhashable type: 'numpy.ndarray'
+prev array TypeError unhashable type: 'numpy.ndarray'
+legend order ['L', 'S']
+stem label S _nolegend_
+default base - True
+visible True
+hidden False
+no marker 'None'
+horizontal [[3.0, 0.0], [1.0, 0.0]]
+positional [[0.0, 0.0, 0.0, 1.0]]
+masked [[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]]
+explicit [[1.0, 0.0, 0.0, 1.0]]
+mapped int64 [[0.0, 0.0, 0.0, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0], [1.0, 1.0, 1.0, 1.0]]
+remapped [[0.0, 0.0, 0.0, 1.0], [0.25098039215686274, 0.25098039215686274, 0.25098039215686274, 1.0], [0.5019607843137255, 0.5019607843137255, 0.5019607843137255, 1.0]]

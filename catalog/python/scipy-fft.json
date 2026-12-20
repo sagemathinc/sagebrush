@@ -238,6 +238,74 @@
     "upstream_version": "SciPy 1.18.1"
   },
   {
+    "name": "scipy.fft.hfft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Hermitian Fourier transform along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import hfft2\nhfft2([[1, 2], [3, 4]])",
+        "expected": "array([[10., -2.],\n       [-4.,  0.]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ihfft2",
+    "kind": "function",
+    "signature": "(x, s=None, axes=(-2, -1), norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Hermitian Fourier transform along the last two axes by default.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ihfft2\nihfft2([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5+0.j, -0.5+0.j],\n       [-1. +0.j,  0. +0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.hfftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Hermitian Fourier transform along multiple axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import hfftn\nhfftn([[1, 2], [3, 4]])",
+        "expected": "array([[10., -2.],\n       [-4.,  0.]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.fft.ihfftn",
+    "kind": "function",
+    "signature": "(x, s=None, axes=None, norm=None, overwrite_x=False, workers=None, *, plan=None)",
+    "summary": "Inverse Hermitian Fourier transform along multiple axes.",
+    "examples": [
+      {
+        "code": "from scipy.fft import ihfftn\nihfftn([[1, 2], [3, 4]])",
+        "expected": "array([[ 2.5+0.j, -0.5+0.j],\n       [-1. +0.j,  0. +0.j]])\n"
+      }
+    ],
+    "differs": [
+      "Transforms run serially and preserve the input. Last bits can differ from SciPy."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
     "name": "scipy.fft.dct",
     "kind": "function",
     "signature": "(x, type=2, n=None, axis=-1, norm=None, overwrite_x=False, workers=None, orthogonalize=None)",
