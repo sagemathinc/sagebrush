@@ -74,3 +74,43 @@ option display.max_colwidth 50
 [1, 2, 3]
 == ndarray-2d-mutated-after
 np.int64(0)
+== frame-str-int.to_numpy
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-int.values
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-int.items
+[[('str', 'x'), ('int', 1)], [('str', 'y'), ('int', 2)]]
+== frame-str-float.to_numpy
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-float.values
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-float.items
+[[('str', 'x'), ('float', 1.5)], [('str', 'y'), ('float', 2.5)]]
+== frame-str-bool.to_numpy
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-bool.values
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-bool.items
+[[('str', 'x'), ('bool', True)], [('str', 'y'), ('bool', False)]]
+== frame-str-object.to_numpy
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-object.values
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-object.items
+[[('str', 'x'), ('int', 1)], [('str', 'y'), ('str', 'z')]]
+== frame-str-missing.to_numpy
+('ndarray', 'object', '!! ValueError: assignment destination is read-only', 'x')
+== frame-str-missing.values
+('ndarray', 'object', '!! ValueError: assignment destination is read-only', 'x')
+== frame-str-missing.items
+[[('str', 'x')], [('float', nan)]]
+== frame-str-missing-int.to_numpy
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-missing-int.values
+('ndarray', 'object', 'write ok', 'x')
+== frame-str-missing-int.items
+[[('str', 'x'), ('int', 1)], [('float', nan), ('int', 2)]]
+== frame-music.values-print
+"[['Billie Holiday' 'Jazz' 1300000 27000000]\n ['Jimmie Hendrix' 'Rock' 2700000 70000000]\n ['Miles Davis' 'Jazz' 1500000 48000000]\n ['SIA' 'Pop' 2000000 74000000]]"
+== frame-music.usecols-values-print
+"[['Billie Holiday' 27000000]\n ['Jimmie Hendrix' 70000000]\n ['Miles Davis' 48000000]\n ['SIA' 74000000]]"
