@@ -5,25 +5,21 @@ barrier problems for inequalities use the same projected CG solver.
 import time
 from math import copysign
 import numpy as np
-from numpy.linalg import norm
+from scipy import linalg
+from scipy.sparse.linalg import LinearOperator as _Product
 from scipy.optimize import (Bounds,
-                            BFGS, ScalarFunction, LinearOperator, OptimizeResult,
-                            _unsupported, _admit, _constraint_qr, _check_reduction)
+                            BFGS, ScalarFunction, OptimizeResult,
+                            _unsupported, _admit, _check_reduction)
 from scipy._constraints import PreparedConstraint, VectorFunction, _ZeroHessian
 
 
-class _Product(LinearOperator):
-    # The existing matrix-vector interface, including SciPy's dtype probe.
-    def __init__(self, shape, matvec, dtype=None):
-        self._matvec = matvec
-        if dtype is None:
-            try:
-                dtype = np.asarray(matvec(np.zeros(shape[1], dtype=np.int8))).dtype
-            except NotImplementedError:
-                raise
-            except (OverflowError, TypeError, RuntimeError):
-                dtype = np.int64
-        super().__init__(dtype, shape)
+def norm(x, ord=None):
+    # NumPy uses a BLAS dot for the Euclidean norm. Pairwise summation
+    # can change the trust radius when slack variables extend the step.
+    if ord is None:
+        _check_reduction(x, "trust-constr norm")
+        return np.sqrt(x.dot(x))
+    return np.linalg.norm(x, ord=ord)
 
 
 def projections(A, method, orth_tol=1e-12, max_refin=3, tol=1e-15):
@@ -37,21 +33,19 @@ def projections(A, method, orth_tol=1e-12, max_refin=3, tol=1e-15):
         raise ValueError("Method not allowed for dense array.")
     if method == 'SVDFactorization':
         _unsupported("trust-constr factorization_method='SVDFactorization'")
-    if m > 1:
-        _unsupported("trust-constr QRFactorization requiring column pivoting")
-    # With a single column P is the identity. Use NumPy's raw QR
-    # reflector for Q[:, 0] and the scalar R for both triangular solves.
-    if not np.all(np.isfinite(A)):
-        raise ValueError("array must not contain infs or NaNs")
-    raw, tau = _constraint_qr(A[0].astype(float), "trust-constr QRFactorization")
-    r = raw[0, 0]
-    if abs(r) < tol:
+    Q, R, P = linalg.qr(A.T, pivoting=True, mode='economic')
+    if norm(R[-1, :], np.inf) < tol:
         _unsupported("trust-constr singular Jacobian (SVDFactorization)")
-    q = -tau[0] * raw[0]
-    q[0] = 1 - tau[0]
+    if m > n:
+        raise ValueError("The 'expected square matrix' error can occur if there are"
+                         " more equality constraints than independent variables."
+                         " Consider how your constraints are set up, or use"
+                         " factorization_method='SVDFactorization'.")
 
     def least_squares(x):
-        return np.array([q.dot(x) / r])
+        z = np.zeros(m)
+        z[P] = linalg.solve_triangular(R, Q.T.dot(x), lower=False)
+        return z
 
     def null_space(x):
         z = x - A.T.dot(least_squares(x))
@@ -63,7 +57,13 @@ def projections(A, method, orth_tol=1e-12, max_refin=3, tol=1e-15):
         return z
 
     def row_space(x):
-        return q * (x[0] / r)
+        # The C-contiguous R is solved as a lower triangular system
+        # in column order (DTRSV). Subtract each term before division.
+        y = x[P].astype(float)
+        for i in range(m):
+            y[i] /= R[i, i]
+            y[i+1:] -= y[i]*R[i, i+1:]
+        return Q.dot(y)
 
     return (_Product((n, n), null_space), _Product((m, n), least_squares),
             _Product((n, m), row_space))
@@ -289,7 +289,7 @@ def projected_cg(H, c, Z, Y, b, trust_radius=np.inf,
         alpha = rt_g / pt_H_p
         x_next = x + alpha*p
 
-        if np.linalg.norm(x_next) >= trust_radius:
+        if norm(x_next) >= trust_radius:
             _, theta, intersect = box_sphere_intersections(x, alpha*p, lb, ub,
                                                            trust_radius)
             if intersect:
@@ -401,7 +401,7 @@ def equality_constrained_sqp(fun_and_constr, grad_and_jac, lagr_hess,
 
         c_t = H.dot(dn) + c
         b_t = np.zeros_like(b)
-        trust_radius_t = np.sqrt(trust_radius**2 - np.linalg.norm(dn)**2)
+        trust_radius_t = np.sqrt(trust_radius**2 - norm(dn)**2)
         lb_t = trust_lb - dn
         ub_t = trust_ub - dn
         dt, cg_info = projected_cg(H, c_t, Z, Y, b_t,
@@ -502,7 +502,70 @@ class CanonicalConstraint:
         elif np.all(ub == np.inf):
             return cls._greater_to_canonical(cfun, lb, keep_feasible)
         else:
-            _unsupported("trust-constr QRFactorization requiring column pivoting")
+            return cls._interval_to_canonical(cfun, lb, ub, keep_feasible)
+
+    @classmethod
+    def concatenate(cls, constraints):
+        def fun(x):
+            eq, ineq = zip(*[c.fun(x) for c in constraints])
+            return np.hstack(eq), np.hstack(ineq)
+
+        def jac(x):
+            eq, ineq = zip(*[c.jac(x) for c in constraints])
+            return np.vstack(eq), np.vstack(ineq)
+
+        def hess(x, v_eq, v_ineq):
+            terms = []
+            i = j = 0
+            for c in constraints:
+                terms.append(c.hess(x, v_eq[i:i+c.n_eq], v_ineq[j:j+c.n_ineq]))
+                i += c.n_eq
+                j += c.n_ineq
+
+            def matvec(p):
+                result = np.zeros_like(p, dtype=float)
+                for term in terms:
+                    result += term.dot(p)
+                return result
+
+            return _Product((len(x), len(x)), matvec, dtype=float)
+
+        return cls(sum(c.n_eq for c in constraints), sum(c.n_ineq for c in constraints),
+                   fun, jac, hess, np.hstack([c.keep_feasible for c in constraints]))
+
+    @classmethod
+    def _interval_to_canonical(cls, cfun, lb, ub, keep_feasible):
+        # Equalities first, then upper-only, lower-only and both sides
+        # of intervals. Undo the splitting for the Hessian multipliers.
+        lo, hi = lb == -np.inf, ub == np.inf
+        eq = np.nonzero(lb == ub)[0]
+        less = np.nonzero(lo & ~hi)[0]
+        greater = np.nonzero(hi & ~lo)[0]
+        both = np.nonzero((lb != ub) & ~lo & ~hi)[0]
+        i = len(less)
+        j = i + len(greater)
+        k = j + len(both)
+
+        def fun(x):
+            f = cfun.fun(x)
+            return f[eq] - lb[eq], np.hstack((f[less] - ub[less], lb[greater] - f[greater],
+                                              f[both] - ub[both], lb[both] - f[both]))
+
+        def jac(x):
+            J = cfun.jac(x)
+            return J[eq], np.vstack((J[less], -J[greater], J[both], -J[both]))
+
+        def hess(x, v_eq, v_ineq):
+            v = np.zeros_like(lb)
+            v[eq] = v_eq
+            v[less] = v_ineq[:i]
+            v[greater] = -v_ineq[i:j]
+            v[both] = v_ineq[j:k] - v_ineq[k:]
+            return cfun.hess(x, v)
+
+        keep = np.hstack((keep_feasible[less], keep_feasible[greater],
+                          keep_feasible[both], keep_feasible[both]))
+        return cls(len(eq), len(keep), fun, jac, hess, keep)
 
     @classmethod
     def empty(cls, n):
@@ -969,13 +1032,8 @@ def _minimize_trustregion_constr(fun, x0, args, grad,
     x0 = np.atleast_1d(x0).astype(float)
     n_vars = np.size(x0)
     _admit(8 * (8*n_vars*n_vars + 80*n_vars + 64), "trust-constr")
-    # minimize has already normalized a single object to a list. Avoid
-    # preparing (and retaining) several dense Hessians for a factorization
-    # this runtime cannot perform.
     if sparse_jacobian:
         _unsupported("trust-constr sparse_jacobian=True")
-    if len(constraints) > 1 or (constraints and bounds is not None):
-        _unsupported("trust-constr QRFactorization requiring column pivoting")
     if hess is None:
         if callable(hessp):
             hess = HessianLinearOperator(hessp, n_vars)
@@ -1006,12 +1064,17 @@ def _minimize_trustregion_constr(fun, x0, args, grad,
             _unsupported("trust-constr bounds with sparse_jacobian=True (default for bounds alone)")
         prepared_constraints.append(PreparedConstraint(bounds, x0, False))
 
-    if not prepared_constraints:
+    parts = [CanonicalConstraint.from_PreparedConstraint(c) for c in prepared_constraints]
+    if not parts:
         canonical = CanonicalConstraint.empty(n_vars)
+    elif len(parts) == 1:
+        canonical = parts[0]
     else:
-        canonical = CanonicalConstraint.from_PreparedConstraint(prepared_constraints[0])
-    if canonical.n_eq + canonical.n_ineq > 1:
-        _unsupported("trust-constr QRFactorization requiring column pivoting")
+        canonical = CanonicalConstraint.concatenate(parts)
+    n = int(n_vars + canonical.n_ineq)
+    m = int(canonical.n_eq + canonical.n_ineq)
+    _admit(8 * (8*n*n + 10*m*n + 80*n + 32*m + len(parts)*n_vars*n_vars),
+           "trust-constr dense projections")
     # These read the cached values at x0, including for differences.
     c_eq0, c_ineq0 = canonical.fun(x0)
     J_eq0, J_ineq0 = canonical.jac(x0)

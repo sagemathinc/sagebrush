@@ -1255,6 +1255,11 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     if pivoting:
         import _nplinalg
         h, taus, p, q = _nplinalg.scipy_qr(_work(a), False, mode)
+    elif mode == "raw" and a.dtype.kind != "c":
+        # Unblocked GEQR2 uses the same reflectors as GEQP3 with all
+        # columns fixed, including the extended precision tail norms.
+        import _nplinalg
+        h, taus, _, _ = _nplinalg.scipy_qr(_work(a), False, "fixed")
     elif a.dtype.kind != "c":
         packed, taus = np.linalg.qr(_work(a), mode="raw")
         h = packed.T
@@ -1282,8 +1287,16 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     return factors + (p,) if pivoting else factors
 
 
+# DGERQ2 consumers such as SLSQP apply Q implicitly. Keep the packed
+# reflectors accessible internally without adding a public 'raw' mode.
+_packed_rq = object()
+
+
 def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):
     """RQ decomposition by Householder reflections from the right."""
+    if mode is _packed_rq:
+        import _nplinalg
+        return _nplinalg.scipy_qr(_work(a), True, "raw")[:2]
     if mode not in ("full", "r", "economic"):
         raise ValueError("Mode argument should be one of ['full', 'r', 'economic']")
     a = _validated(a, check_finite)

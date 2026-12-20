@@ -20,7 +20,7 @@ function rounded(x: bigint, shift: number): bigint {
   return (x + (1n << (n - 1n)) - 1n + ((x >> n) & 1n)) >> n;
 }
 
-function norm(a: Vec, off: number, stride: number, length: number, d: number): number {
+export function norm(a: Vec, off: number, stride: number, length: number, d: number): number {
   const acc = [0n, 0n, 0n, 0n], exp = [0, 0, 0, 0];
   function add(i: number, x: bigint, e: number) {
     if (!x) return;
@@ -297,12 +297,12 @@ function gemm(d: number, m: number, n: number, k: number, sign: number,
 // xLAQPS stores the delayed updates in F. A pivot only materializes
 // its own column and the current row. A cancellation ends the panel
 // early, so exact norms can be refreshed after the matrix update.
-function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32Array, work: Vec) {
+function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32Array, work: Vec, fixed: boolean) {
   const k = Math.min(m, n), ld = n * d;
   const vn = new Float64Array(n), exact = new Float64Array(n);
   for (let j = 0; j < n; j++) {
     perm[j] = j;
-    vn[j] = exact[j] = norm(a, j * d, ld, m, d);
+    if (!fixed) vn[j] = exact[j] = norm(a, j * d, ld, m, d);
   }
   const f = new Float64Array(k > nx ? nb * ld : 0), aux = new Float64Array(nb * d);
   const refresh = new Int32Array(n);
@@ -310,10 +310,10 @@ function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32A
   let first = 0;
   for (let i = 0; i < k; i++) {
     pollInterrupt();
-    const block = i < k - nx, prev = i - first;
+    const block = !fixed && i < k - nx, prev = i - first;
     // IDAMAX on nonnegative norms. A tie keeps the first column.
     let best = i;
-    for (let j = i + 1; j < n; j++) if (vn[j] > vn[best]) best = j;
+    if (!fixed) for (let j = i + 1; j < n; j++) if (vn[j] > vn[best]) best = j;
     if (best !== i) {
       for (const data of block ? [a, f] : [a]) {
         const end = data === a ? m : prev;
@@ -370,6 +370,7 @@ function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32A
       larf(false, d, a, p + d, ld, m - i, n - i - 1, a, p, ld, r, -s, work);
     }
     a[p] = b;
+    if (fixed) continue;
     for (let j = i + 1; j < n; j++) {
       if (vn[j] === 0) continue;
       const h = i * ld + j * d;
@@ -468,7 +469,7 @@ export function qrPanelWork(m: number, n: number) {
   return nb + (Math.min(m, n) > nx ? nb * (5 * (m + n) + 4 * nb) : 0);
 }
 
-export function scipyQR(a: Vec, m: number, n: number, d: number, rq: boolean, nq: number) {
+export function scipyQR(a: Vec, m: number, n: number, d: number, rq: boolean, nq: number, fixed = false) {
   const k = Math.min(m, n), ld = n * d;
   const tau = new Float64Array(k * d), perm = new Int32Array(n);
   const work = new Float64Array(Math.max(m, n) * d);
@@ -511,7 +512,7 @@ export function scipyQR(a: Vec, m: number, n: number, d: number, rq: boolean, nq
       if (d === 2) q[p + 1] = 0 + s;
     }
   } else {
-    pivoted(a, m, n, d, tau, perm, work);
+    pivoted(a, m, n, d, tau, perm, work, fixed);
     // xORG2R / xUNG2R
     const lq = nq * d;
     for (let j = k; j < nq; j++) q[j * (lq + d)] = 1;

@@ -176,6 +176,114 @@ def slsqp(i, center, start):
                   options={'maxiter': 8, 'disp': i < 3, 'iprint': 2 if i else 1}))
 
 
+def guide_solvers():
+    from scipy.sparse.linalg import LinearOperator
+    from scipy.optimize import rosen, rosen_der, rosen_hess
+
+    def rosen_hess_p(x, p):
+        return np.array([(1200*x[0]**2 - 400*x[1] + 2)*p[0] - 400*x[0]*p[1],
+                         -400*x[0]*p[0] + 200*p[1]])
+
+    def rosen_hess_linop(x):
+        return LinearOperator((2, 2), matvec=lambda p: rosen_hess_p(x, p))
+
+    # sp-optimize 689, 704, 715, 729. The last constraint definition
+    # before the solves uses differences and BFGS. Also test cons_J/H.
+    numerical = NonlinearConstraint(cons_f, -np.inf, 1, jac='2-point', hess=BFGS())
+    for constraint in (numerical, nonlinear_constraint):
+        for kw in (dict(jac=rosen_der, hess=rosen_hess),
+                   dict(jac=rosen_der, hess=rosen_hess_linop),
+                   dict(jac=rosen_der, hessp=rosen_hess_p),
+                   dict(jac='2-point', hess=SR1())):
+            r = minimize(rosen, x0, method='trust-constr', bounds=bounds,
+                         constraints=[linear_constraint, constraint], options={'verbose': 1}, **kw)
+            print(r.x)
+            show(r)
+
+    # sp-optimize SLSQP, with the guide's dictionary Jacobians.
+    ineq = dict(type='ineq', fun=lambda x: np.array([1-x[0]-2*x[1], 1-x[0]**2-x[1], 1-x[0]**2+x[1]]),
+                jac=lambda x: np.array([[-1., -2.], [-2*x[0], -1.], [-2*x[0], 1.]]))
+    eq = dict(type='eq', fun=lambda x: np.array([2*x[0]+x[1]-1]), jac=lambda x: np.array([2., 1.]))
+    r = minimize(rosen, x0, method='SLSQP', jac=rosen_der, constraints=[eq, ineq],
+                 options={'ftol': 1e-9, 'disp': True}, bounds=bounds)
+    print(r.x)
+    show(r)
+
+    for c in (LinearConstraint(np.eye(2), 1., 1.), LinearConstraint([1., 0.], 3., np.inf),
+              LinearConstraint([[1., 2.], [3., 1.]], 1., 1.), LinearConstraint(np.eye(2), 3., np.inf)):
+        show(minimize(lambda x: float(np.sum((x-1.)**2)), [0., 0.], method='SLSQP', constraints=c))
+
+
+def qr_grid():
+    # Newly supported rows from the 666-case grid. Compare every field,
+    # including unrounded iterates, multipliers and evaluation counts.
+    def solve(method, constraint, bound=None, **kwargs):
+        r = minimize(objective, start, args=(center,), method=method, constraints=constraint,
+                     jac=jac, options={'maxiter': limit}, bounds=bound, **kwargs)
+        print(i, method, [(k, full(r[k])) for k in r])
+
+    sl = 'SLSQP'
+    limit = 8
+    for i in range(12):
+        center = np.array([.2*i-.3, .5*i+.7])
+        start = np.array([.3*i, .1])
+        jac = gradient if i % 3 else '2-point'
+        c = NonlinearConstraint(nonlinear, -np.inf, .4)
+        if i != 7:
+            solve(sl, c)
+        if i == 3:
+            solve('trust-constr', c)
+
+    limit = 12
+    rng = np.random.default_rng(137)
+    for i in range(24):
+        center = rng.random(2)*2
+        start = rng.random(2)
+        a = rng.random(2)*2
+        jac = gradient if i % 3 else '2-point'
+        if i in (2, 12):
+            solve('trust-constr', LinearConstraint(a, -np.inf, .45),
+                  hess=SR1() if i == 2 else hessian)
+        if i in (2, 6, 9, 11, 14):
+            solve(sl, NonlinearConstraint(nonlinear, -np.inf, .4))
+        if i in (4, 7, 10, 12, 14, 16):
+            solve(sl, LinearConstraint([1., 0.], -np.inf, .25), Bounds(-2., 2.))
+        if i in (5, 11, 15, 17, 21):
+            solve(sl, LinearConstraint(a, .35, 4.))
+        if i == 19:
+            solve(sl, LinearConstraint([1., 1.], 1., 1.), Bounds(-2., 2.))
+
+    limit = 6
+    for i in range(18):
+        n = 1 + i % 4
+        center = np.array([.2*i-.3, .5*i+.7, .4-i, .13][:n])
+        start = np.array([.3*i, .1, .5, -2.][:n])
+        a = np.array([.3, 1., -2., .35][:n])
+        jac = gradient if i % 2 else '2-point'
+        if n >= 3:
+            solve(sl, LinearConstraint(a, .8, .8))
+        if i == 3:
+            solve(sl, LinearConstraint(a, -np.inf, .2))
+        if i in (1, 2, 6, 7, 10, 11, 14, 15):
+            solve(sl, NonlinearConstraint(lambda x: x.dot(x), -np.inf, 1.))
+
+    # Mixed active constraint with a fused multiplier update, and four
+    # slack variables making an eight-entry projected step.
+    limit = 5
+    jac = gradient
+    for seed in (131, 299):
+        rng = np.random.default_rng(seed)
+        for i in range(4):
+            n = 2 + i % 3
+            center = rng.random(n)*3
+            start = rng.random(n)
+            a = rng.random((2, n))
+            if seed == 131 and i == 3:
+                solve(sl, LinearConstraint(a, [-np.inf, .6], [.4, .6]))
+            if seed == 299 and i == 2:
+                solve('trust-constr', LinearConstraint(np.eye(n), 2., np.inf))
+
+
 def edges():
     f = lambda x: x.dot(x)
     c = LinearConstraint([1, 1], 1, 1)
@@ -224,5 +332,7 @@ try:
         check_case(trust, i, center, start)
         check_case(slsqp, i, center, start)
     check_case(edges)
+    check_case(guide_solvers)
+    check_case(qr_grid)
 finally:
     time.time = clock

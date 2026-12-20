@@ -6,10 +6,11 @@ returns, in particular the gradient at a line-search exit.
 import warnings
 import numpy as np
 from math import sqrt
+from scipy import linalg
 from scipy.optimize import (OptimizeResult, _admit, _unsupported, _epsilon,
                             _check_unknown_options, _prepare_scalar_function,
                             _call_callback_maybe_halt, approx_derivative,
-                            old_bound_to_new, _lb_dnrm2, _constraint_qr, _check_reduction)
+                            old_bound_to_new, _lb_dnrm2, _check_reduction)
 
 
 def _check_clip_x(x, bounds):
@@ -261,47 +262,95 @@ def _transposed_product(column, vector):
     return np.broadcast_to(column, (2, len(column))).dot(vector)[0]
 
 
+def _positive_pivot(col):
+    from _nplinalg import scipy_nrm2
+    # NNLS uses DLARFGP. For a single column GEQP3 supplies the same
+    # pivot magnitude and, for a nonpositive alpha, the same reflector.
+    if col[0] == 0:
+        col[0] = -0.0
+    (packed, taus), R, _ = linalg.qr(col[:, None], mode='raw', pivoting=True)
+    pivot = abs(R[0, 0])
+    tau = taus[0]
+    v = packed[:, 0]
+    v[0] = 1.0
+    tail = scipy_nrm2(col[1:])
+    if tail <= abs(col[0])*1.1102230246251565e-16:
+        _unsupported("SLSQP nearly dependent inequality reflector")
+    if col[0] > 0:
+        # Change the sign convention without subtracting nearly equal
+        # numbers: beta - alpha = ||tail||**2 / (beta + alpha).
+        delta = tail * (tail / (col[0] + pivot))
+        tau = delta / pivot
+        if tau:
+            v[1:] = col[1:] * (-1.0 / delta)
+    if pivot <= 0 or tau == 0:
+        _unsupported("SLSQP degenerate inequality reflector")
+    return pivot, tau, v
+
+
 def _ldp(G, h):
-    # NNLS on columns [G[i], h[i]], RHS [0,...,0,1]. The first
-    # entering column has the largest positive dual component h[i].
+    # NNLS on columns [G[i], h[i]], RHS [0,...,0,1]. Keep the active
+    # columns in pivot order, storing each as a row for unit stride.
     m, n = G.shape
     y = np.zeros(m)
     if not np.any(h > 0):
         return np.zeros(n), y
-    j = np.argmax(h)
-    col = np.append(G[j], h[j])
-    # A nonpositive leading element makes raw QR's reflector the
-    # positive-pivot one required by NNLS.
-    if col[0] > 0:
-        _unsupported("SLSQP active inequality requiring positive-pivot QR")
-    if col[0] == 0:
-        col[0] = -0.0
-    if _lb_dnrm2(n, col[1:]) <= abs(col[0])*1.1102230246251565e-16:
-        _unsupported("SLSQP nearly dependent inequality reflector")
-    raw, tau = _constraint_qr(col, "SLSQP active inequality")
-    pivot = raw[0, 0]
-    v = raw[0].copy()
-    v[0] = 1.0
-    if pivot <= 0 or tau[0] == 0:
-        _unsupported("SLSQP degenerate inequality reflector")
-    zz = (-tau[0]*v[-1])*v
-    zz[-1] += 1.0
-    y[j] = zz[0] / pivot
-    for i in range(m):
-        if i != j:
-            other = np.append(G[i], h[i])
-            other += (-tau[0]*other.dot(v))*v
-            if other[1:].dot(zz[1:]) > 0:
-                _unsupported("SLSQP multiple active inequalities (NNLS pivoting)")
+    a = np.column_stack((G, h))
+    b = np.zeros(n+1)
+    b[n] = 1.0
+    order = list(range(m))
+    k = 0
+    while k < min(n+1, m):
+        _check_reduction(b[k:], "SLSQP inequality dual")
+        best = 0.0
+        for i in range(k, m):
+            dual = a[order[i], k:].dot(b[k:])
+            if dual > best:
+                best, entering = dual, i
+        if best == 0.0:
+            break
+        j = order[entering]
+        pivot, tau, v = _positive_pivot(a[j, k:].copy())
+        size = _lb_dnrm2(k, a[j])
+        if pivot <= 100*(np.nextafter(size, 2*size) - size):
+            _unsupported("SLSQP nearly dependent inequality reflector")
+        b[k:] -= (tau*_transposed_product(b[k:], v))*v
+        if b[k] / pivot <= 0:
+            _unsupported("SLSQP rejected inequality reflector")
+        order[k], order[entering] = j, order[k]
+        a[j, k] = pivot
+        for i in order[k+1:]:
+            other = a[i, k:]
+            other -= (tau*_transposed_product(other, v))*v
+
+        k += 1
+        z = b[:k].copy()
+        for i in range(k-1, -1, -1):
+            j = order[i]
+            z[i] /= a[j, i]
+            z[:i] -= a[j, :i]*z[i]
+            if z[i] <= 0:
+                _unsupported("SLSQP active-set deletion (NNLS rotations)")
+            y[j] = z[i]
+    _check_reduction(y, "SLSQP inequality multipliers")
     fac = 1.0 - h.dot(y)
-    if not (1.0 + fac) - 1.0 > 0 or _lb_dnrm2(n, zz[1:]) <= 0.0:
+    if not (1.0 + fac) - 1.0 > 0 or _lb_dnrm2(n+1-k, b[k:]) <= 0.0:
         _unsupported("SLSQP inconsistent linearization (augmented LSQ)")
     fac = 1.0 / fac
-    # GEMV-T scales each remaining input after the groups of four.
-    return (G.T.dot(fac*y) if j >= m - m % 4 else fac*G.T.dot(y)), fac*y
+    # GEMV-T scales complete groups of four after reduction and the
+    # remaining inputs before it. A lone row also needs the fused tail.
+    end = m - m % 4
+    step = fac*G[:end].T.copy().dot(y[:end])
+    if m > end:
+        tail = fac*y[end:]
+        if n == 1:
+            step[0] += _transposed_product(G[end:, 0], tail)
+        else:
+            step += G[end:].T.copy().dot(tail)
+    return step, fac*y
 
 
-def _lsq(L, grad, C, d, meq, lower, upper, mult):
+def _lsq(L, grad, C, d, meq, lower, upper, mult, first):
     n = len(grad)
     if meq > n:
         return 2, None
@@ -324,44 +373,44 @@ def _lsq(L, grad, C, d, meq, lower, upper, mult):
     k = n - meq
     eps = 2.220446049250313e-16
     if meq:
-        if meq != 1:
-            _unsupported("SLSQP multiple equalities requiring RQ factorization")
-        # One row of E. Move the last element to the front for raw QR,
-        # then apply its reflector from the right in the original order.
-        row = np.roll(C[0], 1)
-        raw, tau = _constraint_qr(row, "SLSQP equality")
-        r = raw[0, 0]
-        if not abs(r) >= eps:
-            if k == 0:
-                _unsupported("SLSQP inconsistent linearization (augmented LSQ)")
-            return 6, None
-        v = np.roll(raw[0], -1)
-        v[-1] = 1
-        if tau[0]:
-            for M in (A, G):
-                if len(M):
-                    M -= (M.T.copy().T.dot(v))[:, None] * (tau[0]*v)
-        x[k] = -d[0] / r
+        # DGERQ2 stores R at the right. Apply the packed reflectors
+        # in DORMR2 order; explicit products by Q round differently.
+        E, tau = linalg.rq(C[:meq], mode=linalg._packed_rq)
+        for i in range(meq-1, -1, -1):
+            j = k + i
+            if not abs(E[i, j]) >= eps:
+                if k == 0:
+                    _unsupported("SLSQP inconsistent linearization (augmented LSQ)")
+                return 6, None
+            if tau[i]:
+                v = E[i, :j+1].copy()
+                v[-1] = 1.
+                for M in (A, G):
+                    if len(M):
+                        block = M[:, :j+1]
+                        block -= (block.T.copy().T.dot(v))[:, None] * (tau[i]*v)
+        x[k:] = -d[:meq]
+        for i in range(meq-1, -1, -1):
+            x[k+i] /= E[i, k+i]
+            x[k:k+i] -= x[k+i]*E[:i, k+i]
 
     if k:
         wb = b.copy()
         if meq:
-            wb -= A[:, k]*x[k]
-            h -= G[:, k]*x[k]
-        # LSI reduces the remaining problem by QR. Without inequalities
-        # the driver uses GELSY with pivoting, trivial for a single column
-        # or the initial identity matrix.
-        if not mg and k > 1 and not np.array_equal(A, eye):
-            _unsupported("SLSQP unconstrained least squares requiring pivoted QR")
-        raw, t = np.linalg.qr(A[:, :k], mode='raw')
+            wb -= A[:, k:].T.copy().T.dot(x[k:])
+            h -= G[:, k:].T.copy().T.dot(x[k:])
+        # GELSY reuses its pivot workspace. After the first call all
+        # entries are nonzero, marking all columns fixed for GEQP3.
+        if mg or not first:
+            (packed, t), R = linalg.qr(A[:, :k], mode='raw')
+        else:
+            (packed, t), R, piv = linalg.qr(A[:, :k], mode='raw', pivoting=True)
         for i in range(k):
             if t[i]:
-                if k > 1:
-                    _unsupported("SLSQP reduced least squares requiring blocked QR")
-                w = raw[i, i:].copy()
+                w = packed[i:, i].copy()
                 w[0] = 1.0
-                wb[i:] -= (t[i]*w.dot(wb[i:]))*w
-            if not abs(raw[i, i]) >= eps:
+                wb[i:] -= (t[i]*_transposed_product(wb[i:], w))*w
+            if not abs(R[i, i]) >= eps:
                 return (5 if mg else 7), None
         if mg:
             # Right solve by R, then the dual least-distance problem.
@@ -372,14 +421,14 @@ def _lsq(L, grad, C, d, meq, lower, upper, mult):
             while panel < k:
                 width = min(8, 1 << ((k-panel).bit_length() - 1))
                 for j in range(panel, panel+width):
-                    if panel and np.any(raw[j, :panel]):
+                    if panel and np.any(R[:panel, j]):
                         if panel == 2 and width == 1 and mg == 1:
-                            G[0, j] -= _transposed_product(G[0, :panel][::-1], raw[j, :panel][::-1])
+                            G[0, j] -= _transposed_product(G[0, :panel][::-1], R[:panel, j][::-1])
                         else:
                             _unsupported("SLSQP coupled triangular panels in inequality solve")
                     for i in range(panel, j):
-                        G[:, j] -= raw[j, i]*G[:, i]
-                    G[:, j] *= 1.0 / raw[j, j]
+                        G[:, j] -= R[i, j]*G[:, i]
+                    G[:, j] *= 1.0 / R[j, j]
                 panel += width
             h -= G[:, :k].T.copy().T.dot(wb[:k])
             step, y = _ldp(G[:, :k], h)
@@ -388,30 +437,41 @@ def _lsq(L, grad, C, d, meq, lower, upper, mult):
             x[:k] = wb[:k]
         for j in range(k-1, -1, -1):
             if mg:
-                x[j] /= raw[j, j]
+                x[j] /= R[j, j]
             else:
-                x[j] *= 1.0 / raw[j, j]
-            x[:j] -= x[j]*raw[j, :j]
+                x[j] *= 1.0 / R[j, j]
+            x[:j] -= x[j]*R[:j, j]
+        if not mg and first:
+            x[piv] = x[:k].copy()
     if meq:
         residual = A.T.copy().T.dot(x) - b
-        f = _transposed_product(A[:, k], residual)
+        if meq == 1:
+            f = np.array([_transposed_product(A[:, k], residual)])
+        else:
+            f = A[:, k:].T.copy().dot(residual)
         if mg:
-            f -= G[:, k].dot(y)
-        if tau[0]:
-            x -= (tau[0]*_transposed_product(x, v))*v
-        mult[0] = f / r
+            f = _lagrangian_gradient(f, G[:, k:], y)
+        for i in range(meq):
+            j = k + i
+            if tau[i]:
+                v = E[i, :j+1].copy()
+                v[-1] = 1.
+                x[:j+1] -= (tau[i]*_transposed_product(x[:j+1], v))*v
+            mult[i] = (f[i] - E[:i, j].dot(mult[:i])) / E[i, j]
     mult[meq:] = y[:len(d) - meq]
     return 1, np.clip(x, lower, upper)
 
 
 def _lagrangian_gradient(g, C, mult):
-    # DGEMV-T with a single row fuses the product into the old gradient.
+    # DGEMV-T with one remaining row fuses the product into the old gradient.
     # Use the same GEMV-T tail for two terms, the second multiplied by 1.
-    if len(mult) == 1:
-        a = np.column_stack((C[0], g))
+    if len(mult) % 4 == 1:
+        if len(mult) > 1:
+            g = g - C[:-1].T.copy().dot(mult[:-1])
+        a = np.column_stack((C[-1], g))
         if len(g) == 1:
-            return np.array([_transposed_product(a[0], np.array([-mult[0], 1.]))])
-        return a.dot(np.array([-mult[0], 1.]))
+            return np.array([_transposed_product(a[0], np.array([-mult[-1], 1.]))])
+        return a.dot(np.array([-mult[-1], 1.]))
     return g - C.T.copy().dot(mult)
 
 
@@ -445,7 +505,7 @@ def _slsqp(x, mult, xl, xu, meq, C, d, acc, maxiter):
             yield 9, iteration
             return
         iteration += 1
-        mode, s = _lsq(L, g, C, d, meq, xl-x, xu-x, mult)
+        mode, s = _lsq(L, g, C, d, meq, xl-x, xu-x, mult, iteration == 1)
         if mode != 1:
             yield mode, iteration
             return

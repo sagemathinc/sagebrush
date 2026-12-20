@@ -11,18 +11,16 @@ const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../sr
 test("scipy.optimize: methods, bounds and constraints not ported raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
-from scipy.optimize import minimize, Bounds, LinearConstraint, NonlinearConstraint
+from scipy.optimize import minimize, Bounds, LinearConstraint
 f = lambda x: float(np.sum((x - 1.0) ** 2))
 cases = [
     lambda: minimize(f, [0.0, 0.0], method="TNC"),
-    lambda: minimize(f, [0., 0.], constraints=LinearConstraint(np.eye(2), 1., 1.)),
-    lambda: minimize(f, [0., 0.], constraints=LinearConstraint([1., 0.], 3., np.inf)),
+    lambda: minimize(f, [0., 0.], constraints=LinearConstraint([[1., 0.], [0., 0.]], 1., 1.)),
     lambda: minimize(f, [0., 0.], method="trust-constr", bounds=Bounds(0., 1.)),
     lambda: minimize(f, [0., 0.], method="trust-constr", constraints=LinearConstraint([1., 1.], 1., 1.),
                      options={"factorization_method": "SVDFactorization"}),
-    lambda: minimize(f, [0.5, 0.], method="trust-constr", bounds=Bounds([0, -.5], [1., 2.]),
-                     constraints=[LinearConstraint([[1, 2], [2, 1]], [-np.inf, 1], [1, 1]),
-                                  NonlinearConstraint(lambda x: [x[0]**2+x[1], x[0]**2-x[1]], -np.inf, 1)]),
+    lambda: minimize(f, [0., 0.], method="trust-constr", constraints=LinearConstraint([0., 0.], 1., 1.)),
+    lambda: minimize(f, [0., 0.], method="trust-constr", options={"sparse_jacobian": True}),
     lambda: minimize(f, [0.0, 0.0], method="Powell"),
     lambda: minimize(f, [0.0, 0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0)),
     lambda: minimize(f, [0.0, 0.0], method="Nelder-Mead", bounds=[(0, 1), (0, 1)]),
@@ -36,11 +34,11 @@ for c in cases:
 `);
   assert.equal(out, [
     "NotImplementedError scipy.optimize: minimize's method 'TNC'",
-    "NotImplementedError scipy.optimize: SLSQP multiple equalities requiring RQ factorization",
-    "NotImplementedError scipy.optimize: SLSQP active inequality requiring positive-pivot QR",
+    "NotImplementedError scipy.optimize: SLSQP inconsistent linearization (augmented LSQ)",
     "NotImplementedError scipy.optimize: trust-constr bounds with sparse_jacobian=True (default for bounds alone)",
     "NotImplementedError scipy.optimize: trust-constr factorization_method='SVDFactorization'",
-    "NotImplementedError scipy.optimize: trust-constr QRFactorization requiring column pivoting",
+    "NotImplementedError scipy.optimize: trust-constr singular Jacobian (SVDFactorization)",
+    "NotImplementedError scipy.optimize: trust-constr sparse_jacobian=True",
     "NotImplementedError scipy.optimize: minimize's method 'Powell'",
     "NotImplementedError scipy.optimize: minimize's method 'Newton-CG'",
     "NotImplementedError scipy.optimize: Nelder-Mead with bounds",
@@ -48,22 +46,19 @@ for c in cases:
   ].join("\n"));
 });
 
-test("scipy.optimize: refuse uncertain BLAS and QR rounding", () => {
+test("scipy.optimize: refuse order-sensitive BLAS updates", () => {
   const out = py(`
 import numpy as np
-from scipy.optimize import minimize, NonlinearConstraint, BFGS
+from scipy.optimize import minimize, BFGS
 def check(f):
     try:
         f()
         print("no error")
     except NotImplementedError as e:
         print(str(e).split(" is not")[0])
-# This active inequality needs a reflector whose tail norm is within
-# extended precision roundoff of the midpoint between adjacent doubles.
-x0 = [0.18001969064071488, 0.4691528420505222]
-t = np.array([1.575804576953772, 1.0201120023662218])
-check(lambda: minimize(lambda x: ((x-t)**2).sum(), x0, jac=lambda x: 2*(x-t),
-                       constraints=NonlinearConstraint(lambda x: [x[0]**2+x[1]], -np.inf, .4)))
+# Three variables give a coupled 2+1 triangular solve with six bounds.
+check(lambda: minimize(lambda x: ((x-1.)**2).sum(), [0., .1, .2], method="SLSQP",
+                       bounds=[(-100., 100.)]*3))
 u = BFGS()
 u.initialize(16, "hess")
 check(lambda: u.update(np.linspace(0., 1., 16), np.ones(16)))
@@ -75,7 +70,7 @@ u.update(v, 2*v)
 print(u.dot(v)[1])
 `);
   assert.equal(out, [
-    "scipy.optimize: SLSQP active inequality requiring extended-precision QR norm",
+    "scipy.optimize: SLSQP coupled triangular panels in inequality solve",
     "scipy.optimize: Hessian update requiring vectorized BLAS reduction",
     "2.0",
     "",

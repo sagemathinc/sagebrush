@@ -6,7 +6,7 @@
 // the SVD by one-sided Jacobi.  Batched (stacked) matrices are handled in
 // lib/numpy/linalg.py, which calls these on one matrix at a time.
 
-import { qrPanelWork, scipyQR } from "./scipy_qr";
+import { norm as scipyNorm, qrPanelWork, scipyQR } from "./scipy_qr";
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
@@ -2616,17 +2616,22 @@ newBuiltinModule("_nplinalg", (m) => {
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
+  // DLARFGP's sign conversion needs the same x87 tail norm as GEQP3.
+  fn("scipy_nrm2", (a: NDArray) => {
+    if (a.ndim !== 1 || a.dt.name !== "float64") raise(T.TypeError, "expected a double precision vector");
+    return scipyNorm(a.data, a.offset, a.strides[0], a.size, 1);
+  });
   fn("scipy_qr", (a: NDArray, rq: boolean, mode: string) => {
     const [m, n] = dims(a), k = Math.min(m, n), size = rq ? n : m;
     if (a.ndim !== 2 || (a.dt.name !== "float64" && a.dt.name !== "complex128"))
       raise(T.TypeError, "expected a double precision matrix");
     const d = a.dt.cplx ? 2 : 1;
-    const nq = mode === "raw" || mode === "r" ? 0 : mode === "economic" ? k : size;
+    const nq = mode === "raw" || mode === "fixed" || mode === "r" ? 0 : mode === "economic" ? k : size;
     // Contiguous input, packed copy and output, Q and its output,
     // permutation, norms, tau, matrix-vector and panel workspaces.
     work(d * (3 * m * n + 2 * nq * size + 8 * (m + n) + qrPanelWork(m, n)), rq ? "rq" : "qr");
     const h = npcopy(a);
-    const { q, tau, perm } = scipyQR(h.data, m, n, d, !!rq, nq);
+    const { q, tau, perm } = scipyQR(h.data, m, n, d, !!rq, nq, mode === "fixed");
     const Q = empty(rq ? [nq, n] : [m, nq], a.dt);
     const t = empty([k], a.dt), p = empty([n], toDtype("int32"));
     Q.data.set(q);

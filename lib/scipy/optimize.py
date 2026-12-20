@@ -77,18 +77,6 @@ def _check_reduction(x, option):
         _unsupported(option + " requiring vectorized BLAS reduction")
 
 
-def _constraint_qr(column, option):
-    # Keep NumPy's raw reflector. Refuse a norm too close to the midpoint
-    # for its rounding to be guaranteed identical to the pinned oracle.
-    tail = column[1:]
-    if len(tail) and np.count_nonzero(tail) > 1:
-        big = np.max(np.abs(tail))
-        if not 1e-140 <= big <= 1e140:
-            _unsupported(option + " requiring scaled QR norm")
-        _lb_nrm2_scaled(len(tail), tail, 1.0, option)
-    return np.linalg.qr(column[:, None], mode='raw')
-
-
 # SciPy 1.18.1 _hessian_update_strategy.py (BSD-3, see NOTICE.md).
 class HessianUpdateStrategy:
     def initialize(self, n, approx_type):
@@ -2853,7 +2841,7 @@ def _lb_nrm2_exact(nn, x):
         return _lb_inf
 
 
-def _lb_nrm2_scaled(nn, x, scale, check_rounding=None):
+def _lb_nrm2_scaled(nn, x, scale):
     # (the terms generated twice rather than kept in a list: no scratch beside L-BFGS-B's admitted state)
     s = fsum(_lb_square_terms(x, nn, scale))
     s_lo = fsum(_lb_chain(_lb_square_terms(x, nn, scale), (-s,)))
@@ -2865,10 +2853,6 @@ def _lb_nrm2_scaled(nn, x, scale, check_rounding=None):
     p2, e2 = _lb_two_prod(rn, rn)
     p3, e3 = _lb_two_prod(r, rn)
     beyond = fsum([4.0 * s, 4.0 * s_lo, -p, -e, -p2, -e2, -2.0 * p3, -2.0 * e3])
-    # QR on the reference uses an extended-precision sum and root. Very
-    # near the rounding midpoint, its final conversion can round twice.
-    if check_rounding and abs(beyond) <= (nn + 2) * 2.0**-61 * s:
-        _unsupported(check_rounding + " requiring extended-precision QR norm")
     if rn > r:
         return rn if beyond > 0.0 else r
     return rn if beyond < 0.0 else r
