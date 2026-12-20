@@ -8,6 +8,7 @@ spanning forest in which the parent of b is e_i(b) for the smallest such
 i)."""
 
 from fractions import Fraction as _F
+import numbers as _numbers
 
 import _sage_lie as _lie
 from _sage_lie import CartanType, RootSystem_, _q, _out, _fs, _dot, _addv, _subv, _neg, _smul, _e, _data
@@ -179,10 +180,24 @@ class _FiniteWords:
     def __call__(self, letters):
         return Word(letters, alphabet=self)
 
-    def accepts(self, letter):
+    def accepts(self, letter, checked=True):
         if self._letters is None:
             return True
         if self._ranks is None:
+            # (a complex letter, among the first 40, the ones Sage checks (a
+            # later one as before): in Sage 10.10's alphabet of at most 255
+            # integers (words of bytes) one with no __int__ (any Python
+            # complex) is a TypeError; one with an __int__ is taken as its
+            # int(), whatever its imaginary part (np.complex64(1+1j) is 1, with
+            # NumPy's ComplexWarning), or is that int()'s own error (CC(1, 1)'s
+            # TypeError); a larger alphabet refuses it, complex(1) in {1..1000}
+            # too)
+            if checked and _complex_letter(letter):
+                if not self._bytes():
+                    return False
+                if getattr(type(letter), "__int__", None) is None:
+                    raise TypeError("an integer is required")
+                return int(letter) in self._letters
             # (an integer alphabet 1..n: a letter equal to one of its integers,
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
@@ -196,11 +211,37 @@ class _FiniteWords:
             return small and _equal_member(letter, self._letters)
         return letter in self._ranks
 
+    def _bytes(self):
+        """Whether the alphabet is Sage's word of bytes: at most 255 integers."""
+        return self._ranks is None and self._letters.stop - self._letters.start <= 255
+
     def rank(self, letter):
         if self._ranks is not None:
             return self._ranks[letter]
+        # (a complex letter of a word of bytes is ranked as its int(), as Sage
+        # stores it: class Offset(complex) with __int__ giving 3 is 3; its
+        # warning, if any, was given when the letter was checked)
+        if self._bytes() and _complex_letter(letter) and getattr(type(letter), "__int__", None) is not None:
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return self._letters.index(int(letter))
         i = _integer_value(letter)
         return self._letters.index(letter if i is None else i)
+
+
+def _complex_letter(letter):
+    """Whether a letter is a complex number, whatever its imaginary part: a
+    numbers.Complex that isn't a numbers.Real (Python's complex, CC, NumPy's
+    complex types), or a CDF or ComplexField(p) element, by its own class
+    (a user's class of the same name is not one)."""
+    if isinstance(letter, _numbers.Complex) and not isinstance(letter, _numbers.Real):
+        return True
+    return any((c.__module__.rpartition(".")[2], c.__name__) in _COMPLEX_CLASSES for c in type(letter).__mro__)
+
+
+_COMPLEX_CLASSES = (("_sage_rdf", "ComplexDoubleElement"), ("_sage_real", "ComplexNumberMP"))
 
 
 def _equal_member(letter, letters):
@@ -215,6 +256,19 @@ def _integer_value(letter):
     it, never by a scan of the alphabet: its int(); for a letter with none,
     its lift() (Qp(5)(1), Zp(5)(1)) or the integer its text reads as
     (GF(4, 'a')(1)); each only when the letter equals it."""
+    # (a NumPy complex's int() without its ComplexWarning: a letter past the
+    # first 40, which Sage doesn't convert, warns of nothing, even with
+    # warnings as errors)
+    if isinstance(letter, complex) and any(c.__module__ == "numpy" and c.__name__ == "generic" for c in type(letter).__mro__):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                i = int(letter)
+            except (TypeError, ValueError, OverflowError):
+                return None
+        return i if i == letter else None
     candidates = []
     try:
         candidates.append(int(letter))
@@ -256,8 +310,8 @@ class Word:
             self._parent = _ALL_WORDS
         else:
             self._parent = alphabet if isinstance(alphabet, _FiniteWords) else _FiniteWords(alphabet)
-            for letter in self._w:
-                if not self._parent.accepts(letter):
+            for k, letter in enumerate(self._w):
+                if not self._parent.accepts(letter, k < 40):
                     raise ValueError("%s not in alphabet" % letter)
 
     def parent(self):

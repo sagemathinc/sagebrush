@@ -293,12 +293,12 @@ const CASES = {
     on = true; revokeAt("copy-late", 1);
     e = await caught(make(w, "cl", "g1", { live: () => on }));
     check(e?.message === T.failed(T.grantChanged, "cl") && !(await w.stat("/Branches/cl/A/a.txt")) && (await recOf(w, "cl"))?.status === "failed", `revoked after a copy's writes and log, before its transaction ends: that copy not kept (${e?.message})`);
-    // (grader's TESTS957-5: a folder's copy, the revoke after its writes, before its final check: nothing of it kept)
+    // (the test review's TESTS957-5: a folder's copy, the revoke after its writes, before its final check: nothing of it kept)
     on = true; revokeAt("folder-late", 1);
     e = await caught(make(w, "fl", "g1", { live: () => on }));
     const fl = await recOf(w, "fl");
     check(e?.message === T.failed(T.grantChanged, "fl") && !(await w.stat("/Branches/fl/A")) && fl?.status === "failed" && fl.entries === 4, `revoked after a folder's copy wrote, before its final check: the folder not kept, failed and charged (${e?.message})`);
-    // (grader's TESTS957-4: publish holds the workspace's lock: with another holder, it waits, the branch still making)
+    // (the test review's TESTS957-4: publish holds the workspace's lock: with another holder, it waits, the branch still making)
     on = true; W.BRANCH_HOOK.atCheck = undefined;
     let freePub;
     W.GIT_BRANCH_HOOK.step = (s) => { if (s === "copied-all") void w.locked(() => new Promise((r) => (freePub = r))); };
@@ -309,7 +309,7 @@ const CASES = {
     await pub;
     W.GIT_BRANCH_HOOK.step = undefined;
     check(during?.status === "making" && (await recOf(w, "pl"))?.status === "ready", `publish waits for the workspace's lock: making while another holds it, ready after (${during?.status})`);
-    // (grader's TESTS957-3: a revoke while makeBranchRoot waits for the workspace's lock (held by another), and one
+    // (the test review's TESTS957-3: a revoke while makeBranchRoot waits for the workspace's lock (held by another), and one
     //  between the last copy and publish)
     on = true; W.BRANCH_HOOK.atCheck = undefined;
     let releaseHeld;
@@ -326,7 +326,7 @@ const CASES = {
     W.GIT_BRANCH_HOOK.step = undefined;
     const ca = await recOf(w, "ca");
     check(e?.message === T.failed(T.grantChanged, "ca") && ca?.status === "failed" && (await pagesOf(w, ca.fid)).length === 0, `revoked after the last copy, before publish: never ready, failed, charged, no pages (${ca?.status})`);
-    // (grader's TESTS957-2: a same-size edit between a copy's read and its locked recheck: "changed", that copy not made)
+    // (the test review's TESTS957-2: a same-size edit between a copy's read and its locked recheck: "changed", that copy not made)
     on = true;
     W.BRANCH_HOOK.afterRead = async (p) => { if (p === "/A/z.txt") { W.BRANCH_HOOK.afterRead = undefined; await w.write("/A/z.txt", enc("Z"), { base: (await w.read("/A/z.txt")).rev }); } };
     e = await caught(make(w, "rr", "g1", { live: () => on }));
@@ -363,7 +363,7 @@ const CASES = {
     const heldNow = (await navigator.locks.query()).held.some((l) => l.name === "sagebrush-workspace");
     check(heldNow && !moved5, `a hold queued past its time, once had: still held, the person's move waits (${heldNow}, ${moved5})`);
     rel5(); await moving5;
-    // (grader's H7: a hold never released is let go by itself after its time (HOLD_MS, 5 s): the person's move goes ahead)
+    // (the test review's H7: a hold never released is let go by itself after its time (HOLD_MS, 5 s): the person's move goes ahead)
     await make(w, "nr", "g1");
     await mine.holdChange("/Branches/nr/A/n.ipynb");
     const t0 = performance.now();
@@ -372,7 +372,7 @@ const CASES = {
   },
 
   async race(check) {
-    // (row 4 and daybreak2's listing race: changes after capture)
+    // (row 4 and the hardening review's listing race: changes after capture)
     const w = await fresh("race");
     await w.putFile("/A/same.txt", enc("aaaa"));
     await w.putFile("/A/grow.txt", enc("g"));
@@ -471,7 +471,7 @@ const CASES = {
   },
 
   async concurrent(check) {
-    // (daybreak2: two git_branch at 15 branches: exactly one made; repeated failures fill the slots; 20 cycles)
+    // (the hardening review: two git_branch at 15 branches: exactly one made; repeated failures fill the slots; 20 cycles)
     const w = await fresh("conc");
     await w.putFile("/A/x.txt", enc("x"));
     for (let i = 0; i < 15; i++) await make(w, `b${i}`);

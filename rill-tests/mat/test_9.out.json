@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "dimnames-unset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "dimnames-set",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\n[1] \"c\" \"d\"\n\n[[1]]\nNULL\n\n[[2]]\n[1] \"c\" \"d\"\n\n[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n[1] \"a\" \"b\"\nNULL\n[[1]]\n[1] \"c\" \"d\"\n\n[[2]]\n[1] \"a\" \"b\"\n\n[[1]]\nNULL\n\n[[2]]\n[1] \"a\" \"b\"\n\n[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "dimnames-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n$x\n[1] \"1\" \"2\"\n\n$y\n[1] \"u\" \"v\"\n\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "dimnames-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"1\" \"2\"\n\n[[2]]\n[1] \"a\" \"b\"\n\n[[1]]\n[1] \"r1\" \"r2\"\n\n[[2]]\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "dimnames-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "dimnames-arity",
+   "status": 1,
+   "stderr": "Error in dimnames() : 0 arguments passed to 'dimnames' which requires 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dimnames-arity-two",
+   "status": 1,
+   "stderr": "Error in dimnames(1, 2) : \n  2 arguments passed to 'dimnames' which requires 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dimnames-named-arg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "dimnames-language-and-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "dimnames-inside-with",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'undefined' not found\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dimnames-inside-with-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\nNULL\n\n"
+  }
+ ],
+ "file": "rill-tests/mat/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

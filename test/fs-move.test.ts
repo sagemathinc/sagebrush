@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { moveNoReplace, MoveError } from "../src/fs-move";
 
 // src/fs-move.ts, `sagebrush notebook`'s rename (api/rename, #531): never over another file, never losing one, with
-// another program's writes interleaved between its steps, as astra's LOCAL-RENAME-3 did.
+// another program's writes interleaved between its steps, as the correctness review's LOCAL-RENAME-3 did.
 const dir = mkdtempSync(join(tmpdir(), "sb-fs-move-"));
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 let k = 0;

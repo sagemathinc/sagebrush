@@ -7,9 +7,9 @@ Weierstrass form, and the number of points:
 - p < 4096: counted, x by x (a Legendre symbol per x);
 - j = 0 or j = 1728 (on the short model): the complex-multiplication
   candidates (Cornacchia), told apart by points; any p, so secp256k1's;
-- otherwise, p < 2^64: Mestre's baby-step giant-step on the curve and its
-  quadratic twist, in the Hasse interval.  Beyond 2^64 Sage uses PARI's SEA;
-  Sagebrush refuses.
+- otherwise: Mestre's baby-step giant-step on the curve and its quadratic
+  twist, in the Hasse interval (O(p^(1/4)) steps; Sage uses PARI's SEA),
+  its baby-step table admitted against the memory figure.
 
 EllipticCurve() (in _sage_modular) comes here when the base ring is a prime
 field or Zmod(p), or a coefficient is an element of one.
@@ -123,6 +123,47 @@ class _Curve:
                 P = self.add(P, P)
         return R
 
+    def miller(self, n, P, X):
+        """f_{n,P}(X) for n >= 1, an affine P and an affine X: f_{n,P} has the
+        divisor n(P) - (nP) - (n - 1)(O) and is normalized at O (its lines
+        y - lam*x - nu and x - c are monic in the uniformizer x/y).  Miller's
+        algorithm, V. S. Miller, "The Weil pairing, and its efficient
+        calculation", J. Cryptology 17 (2004), section 3.  None when a line
+        vanishes at X: then X is a multiple of P."""
+        p = self.p
+        a1, a2, a3, a4, a6 = self.a
+        xq, yq = X
+
+        def step(T, S):
+            # (the line through T and S over the vertical line through T + S,
+            # at X, as (numerator, denominator); and T + S)
+            if T is None or S is None:
+                return 1, 1, self.add(T, S)
+            x1, y1 = T
+            x2, y2 = S
+            if x1 == x2 and (y1 + y2 + a1 * x2 + a3) % p == 0:
+                return (xq - x1) % p, 1, None
+            if x1 == x2:
+                lam = (3 * x1 * x1 + 2 * a2 * x1 + a4 - a1 * y1) * pow(2 * y1 + a1 * x1 + a3, -1, p) % p
+            else:
+                lam = (y2 - y1) * pow(x2 - x1, -1, p) % p
+            U = self.add(T, S)
+            return (yq - y1 - lam * (xq - x1)) % p, (xq - U[0]) % p, U
+
+        num, den = 1, 1
+        T = P
+        for bit in bin(n)[3:]:
+            a, b, T = step(T, T)
+            num, den = num * num * a % p, den * den * b % p
+            if bit == "1":
+                a, b, T = step(T, P)
+                num, den = num * a % p, den * b % p
+            if num == 0 or den == 0:
+                return None
+        if num == 0 or den == 0:
+            return None
+        return num * pow(den, -1, p) % p
+
     def ys(self, x):
         """The y with (x, y) on the curve, ascending."""
         p = self.p
@@ -235,6 +276,14 @@ def _crt_count(M, Mt, p, lo, hi):
     return first, first + L > hi
 
 
+def _table_bytes(p):
+    """About the bytes of a baby-step table of _mestre over GF(p): about
+    sqrt(hi - lo) points of the Hasse interval, about 600 bytes each in pyjs
+    (230 in CPython) and two ints of bits(p) bits."""
+    lo, hi = _hasse(p)
+    return (_m.isqrt(hi - lo) + 1) * (600 + 8 * ((p.bit_length() + 29) // 30))
+
+
 def _mestre(C):
     p = C.p
     A, B = C.short()
@@ -244,6 +293,16 @@ def _mestre(C):
         d += 1
     T = _Curve((0, 0, 0, A * d * d, B * d * d * d), p)
     lo, hi = _hasse(p)
+    # (the baby-step table is admitted before the loop against a quarter of
+    # the memory figure; one no larger than for p < 2^64, about 80 MB, is
+    # always built, as it was before the guard, whatever the figure)
+    need = _table_bytes(p)
+    import _capacity
+    limit = max(_capacity.heap_figure() // 4, _table_bytes(2 ** 64 - 1))
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("Counting the points of an elliptic curve over GF(%d) by baby-step giant-step" % p,
+                                     need, limit, "one table")
     M, Mt = 1, 1
     gs, gt = S.points_from(0), T.points_from(0)
     for _ in range(400):
@@ -299,10 +358,6 @@ def _count(C):
     N = _cm_count(C)
     if N is not None:
         return N
-    if p >= 2 ** 64:
-        raise NotImplementedError("the number of points of an elliptic curve over GF(p) with p >= 2^64 "
-                                  "(Sage counts them with PARI's SEA) is not available in Sagebrush yet, "
-                                  "except for j-invariant 0 or 1728")
     return _mestre(C)
 
 
@@ -387,7 +442,7 @@ def point_set(E):
 
 
 class EllipticCurvePointSet:
-    """The group of points of an elliptic curve over GF(p).
+    """The group of points of an elliptic curve over a finite field.
 
     EXAMPLES::
 
@@ -440,7 +495,7 @@ class EllipticCurvePointSet:
 
 
 class EllipticCurvePoint_finite_field:
-    """A point of an elliptic curve over GF(p), printed in projective
+    """A point of an elliptic curve over a finite field, printed in projective
     coordinates as Sage does.
 
     EXAMPLES::
@@ -454,16 +509,17 @@ class EllipticCurvePoint_finite_field:
         ((0 : 1 : 0), 7, 8, 1)
     """
 
-    __slots__ = ("_E", "_P")
+    __slots__ = ("_E", "_P", "_order")
 
     def __init__(self, E, P):
         self._E = E
         self._P = P
+        self._order = None
 
     def __repr__(self):
         if self._P is None:
             return "(0 : 1 : 0)"
-        return "(%d : %d : 1)" % self._P
+        return "(%s : %s : 1)" % self._P
 
     def _latex_(self):
         if self._P is None:
@@ -478,6 +534,10 @@ class EllipticCurvePoint_finite_field:
 
     def scheme(self):
         return self._E
+
+    def change_ring(self, R):
+        """Map the curve and the projective coordinates into R."""
+        return self._E.change_ring(R)(self)
 
     def __iter__(self):
         return iter(self._coords())
@@ -507,6 +567,8 @@ class EllipticCurvePoint_finite_field:
             ZeroDivisionError: inverse of Mod(0, 11) does not exist
         """
         if self._P is None:
+            if isinstance(self._E._C, _ExtensionLaw):
+                raise ZeroDivisionError("division by zero in finite field")
             raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % self._E._p)
         R = self._E._R
         return (R(self._P[0]), R(self._P[1]))
@@ -565,9 +627,16 @@ class EllipticCurvePoint_finite_field:
 
     __rmul__ = __mul__
 
+    def __lt__(self, Q):
+        if not isinstance(Q, EllipticCurvePoint_finite_field) or self._E != Q._E:
+            return NotImplemented
+        return (self._P is not None, self._P) < (Q._P is not None, Q._P)
+
     def __eq__(self, Q):
         if isinstance(Q, EllipticCurvePoint_finite_field):
             return Q._E == self._E and Q._P == self._P
+        if isinstance(Q, _EmbeddedGroupElement):
+            return self == Q._pt
         if isinstance(Q, int) and Q == 0:
             return self._P is None
         if isinstance(Q, (tuple, list)):
@@ -583,28 +652,664 @@ class EllipticCurvePoint_finite_field:
     def __hash__(self):
         return hash(("ecpt", self._P))
 
-    def order(self):
+    def order(self, algorithm=None):
         """The order of the point in the group of points.
+
+        ``algorithm`` is one of Sage's names: None or ``'pari'`` (from the
+        curve's order), ``'generic_small'`` or ``'hybrid'`` (baby-step
+        giant-step on the point alone, without counting the curve: fast for
+        a point of small order).  As in Sage 10.10, the identity's order and
+        an order already computed for the point are returned whatever the
+        name; otherwise ``'generic'`` and an unknown name are refused (the
+        error Sage 10.10 raises).
 
         EXAMPLES::
 
             sage: E = EllipticCurve(GF(42997061), [32122457, 12623843]); E((22035006, 41971927)).order()
             42994062
+            sage: EllipticCurve(GF(101), [2, 3])(1, 39).order(algorithm='generic_small')
+            96
         """
         if self._P is None:
             return _sa().Integer(1)
+        if self._order is not None:
+            return self._order
         C = self._E._C
-        N = int(self._E.order())
-        return _sa().Integer(_order_from_multiple(C, self._P, N))
+        if algorithm is None or algorithm == "pari":
+            o = _order_from_multiple(C, self._P, int(self._E.order()))
+        elif algorithm in ("generic_small", "hybrid"):
+            # (an order with only small prime factors first, then, for
+            # 'hybrid', the curve's count when it can be had, so that a
+            # large smooth order or a countable curve isn't left to the
+            # sqrt(order) search)
+            o = _order_smooth(C, self._P)
+            if o is None and algorithm == "hybrid":
+                try:
+                    o = _order_from_multiple(C, self._P, int(self._E.order()))
+                except NotImplementedError:
+                    pass
+            if o is None:
+                o = _order_bsgs(C, self._P)
+        else:
+            _check_order_algorithm(algorithm)
+            raise NotImplementedError("algorithm %r is not available for a point whose order is not known" % (algorithm,))
+        self._order = _sa().Integer(o)
+        return self._order
 
     additive_order = order
+
+    def _pairing_args(self, Q, n, negative=False):
+        if not isinstance(Q, EllipticCurvePoint_finite_field) or not (Q._E == self._E):
+            raise ValueError("points must both be on the same curve")
+        k = _exact_integer(n)
+        if negative and k is not None and k < 0:
+            return k
+        if k is None or k <= 0:
+            raise ValueError("n must be a positive integer")
+        return k
+
+    def weil_pairing(self, Q, n, algorithm=None):
+        """The Weil pairing e_n(P, Q) of n-torsion points P = self and Q: an
+        n-th root of unity in the base field; 1 when P and Q are linearly
+        dependent.  (algorithm, None, 'pari' or 'sage' as in Sage, picks no
+        other method here: the value is the same, except for a negative n,
+        which pairs as -n, inverted with 'sage' as in Sage 10.10.)
+
+        e_n(P, Q) = (-1)^n f_{n,P}(Q) / f_{n,Q}(P), with f_{n,P} of divisor
+        n(P) - n(O) normalized at O: Proposition 8 of V. S. Miller, "The Weil
+        pairing, and its efficient calculation", J. Cryptology 17 (2004).
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [-1, 0]); P = E(0, 0); Q = E(1, 0)
+            sage: P.weil_pairing(Q, 2), Q.weil_pairing(P, 2), P.weil_pairing(P, 2), P.weil_pairing(E(0), 2)
+            (4, 4, 1, 1)
+            sage: P.weil_pairing(E(2, 1), 2)
+            Traceback (most recent call last):
+            ...
+            ValueError: points must both be n-torsion
+            sage: E = EllipticCurve(GF(7), [0, 2]); P = E(0, 3); Q = E(3, 1)
+            sage: P.weil_pairing(Q, 3), P.weil_pairing(Q, -3), P.weil_pairing(Q, -3, algorithm='sage')
+            (4, 4, 2)
+        """
+        if algorithm not in (None, "pari", "sage"):
+            raise ValueError("unknown algorithm")
+        n = self._pairing_args(Q, n, negative=True)
+        invert = n < 0 and algorithm == "sage"
+        n = abs(n)
+        C = self._E._C
+        if C.mul(n, self._P) is not None or C.mul(n, Q._P) is not None:
+            raise ValueError("points must both be n-torsion")
+        R = self._E._R
+        if self._P is None or Q._P is None or self._P == Q._P:
+            return R(1)
+        fp = C.miller(n, self._P, Q._P)
+        fq = C.miller(n, Q._P, self._P)
+        if fp is None or fq is None:
+            # (a line of the loop vanishes at Q or P: they are dependent)
+            return R(1)
+        p = self._E._p
+        w = (-1) ** n * fp * pow(fq, -1, p) % p
+        return R(pow(w, -1, p) if invert else w)
+
+    def tate_pairing(self, Q, n, k, q=None):
+        """The reduced Tate pairing of the n-torsion point P = self with Q:
+        f_{n,P}(Q)^((q^k - 1)/n), with f_{n,P} of divisor n(P) - n(O)
+        normalized at O, k the embedding degree and q the size of the base
+        field (deduced when None).  When Q is a multiple of P, f_{n,P} is
+        evaluated at the divisor (Q + R) - (R) instead, for a point R off the
+        multiples of P (the same value).  Miller's algorithm, as in
+        weil_pairing.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [-1, 0]); P = E(0, 0); Q = E(1, 0)
+            sage: P.tate_pairing(Q, 2, 1), P.tate_pairing(E(2, 1), 2, 1), P.tate_pairing(P, 2, 1)
+            (1, 4, 1)
+        """
+        n = self._pairing_args(Q, n)
+        k = _exact_integer(k)
+        if k is None or k <= 0:
+            raise ValueError("k must be a positive integer")
+        C = self._E._C
+        if C.mul(n, self._P) is not None:
+            raise ValueError("The point P must be n-torsion")
+        p = self._E._p
+        q = p if q is None else _exact_integer(q)
+        if q is None or q <= 1:
+            raise ValueError("q must be an integer greater than 1")
+        # (the value is in GF(p)^*: the exponent (q^k - 1)/n matters mod p - 1)
+        M = n * (p - 1)
+        t = (pow(q, k, M) - 1) % M
+        if t % n:
+            raise ValueError("n must divide q^k - 1")
+        e = t // n
+        Rg = self._E._R
+        if self._P is None or Q._P is None or e == 0:
+            return Rg(1)
+        f = C.miller(n, self._P, Q._P)
+        if f is None:
+            # (Q is a multiple of P: (Q + R) - (R) is equivalent to (Q) - (O))
+            for S in C.points_from(0):
+                for T in (S, C.neg(S)):
+                    U = C.add(Q._P, T)
+                    if U is None:
+                        continue
+                    a, b = C.miller(n, self._P, U), C.miller(n, self._P, T)
+                    if a is not None and b is not None:
+                        f = a * pow(b, -1, p) % p
+                        break
+                if f is not None:
+                    break
+            if f is None:
+                raise NotImplementedError("the Tate pairing when every point of the curve over GF(%d) is a "
+                                          "multiple of P is not available in Sagebrush yet" % p)
+        return Rg(pow(f, e, p))
 
     def __reduce__(self):
         return (_rebuild_point, (self._E, self._P))
 
 
+def _order_smooth(C, P, B=1024):
+    """The order of P != O when all its prime factors are at most B, else
+    None: M*P with M the product of the largest powers q^e <= the Hasse
+    bound of the primes q <= B, then M reduced prime by prime (the
+    order divides M exactly when M*P = O)."""
+    H = C.p + 1 + 2 * _m.isqrt(C.p) + 2
+    sieve = bytearray([1]) * (B + 1)
+    primes = []
+    for q in range(2, B + 1):
+        if sieve[q]:
+            primes.append(q)
+            sieve[q * q::q] = bytearray(len(sieve[q * q::q]))
+    M, Q, used = 1, P, []
+    for q in primes:
+        e = q
+        while e * q <= H:
+            e *= q
+        Q = C.mul(e, Q)
+        M *= e
+        used.append((q, e))
+        if Q is None:
+            break
+    if Q is not None:
+        return None
+    # the q-part of the order: the least q^k with q^k (M/q^e) P = O
+    o = 1
+    for q, e in used:
+        R = C.mul(M // e, P)
+        while R is not None:
+            R = C.mul(q, R)
+            o *= q
+    return o
+
+
+def _order_bsgs(C, P):
+    """The order of P != O by baby-step giant-step on P alone (Shanks), the
+    bound m doubling until m^2 passes the Hasse bound: about sqrt(order)
+    additions, so a point of small order is fast even on a curve that
+    can't be counted.  With baby steps jP (0 <= j < m) and giant steps imP, the first
+    i with imP = jP gives the order im - j."""
+    H = C.p + 1 + 2 * _m.isqrt(C.p) + 2
+    m = 16
+    while True:
+        baby = {}
+        R = None
+        for j in range(m):
+            if j and R is None:
+                return j
+            baby[R] = j
+            R = C.add(R, P)
+        # (R = mP now, and no jP with 0 < j < m is O)
+        G = R
+        for i in range(1, m + 1):
+            j = baby.get(G)
+            if j is not None:
+                return i * m - j
+            G = C.add(G, R)
+        if m * m >= H:
+            raise ArithmeticError("no order found for a point within the Hasse bound")
+        m *= 2
+
+
+def _check_order_algorithm(algorithm):
+    """Refuse an algorithm name a point's order() doesn't know (Sage's
+    documented choices; shared with the points over QQ), with the error
+    Sage 10.10 raises."""
+    if algorithm is not None and not (isinstance(algorithm, str) and
+                                      algorithm in _ORDER_ALGORITHMS):
+        raise NotImplementedError("unknown algorithm %r" % (algorithm,))
+
+
+_ORDER_ALGORITHMS = ("pari", "generic", "generic_small", "hybrid")
+
+
 def _rebuild_point(E, P):
     return EllipticCurvePoint_finite_field(E, P)
+
+
+_GROUP_POINT_CAP = 4096
+
+
+def _prime_factors(m):
+    return [int(q) for q, _ in _sa().factor(m)] if m > 1 else []
+
+
+def _vq(m, q):
+    k = 0
+    while m % q == 0:
+        m //= q
+        k += 1
+    return k
+
+
+def _point_of_lcm_order(C, P1, e1, P2, e2):
+    """A point of order lcm(e1, e2), from points P1, P2 of orders e1, e2:
+    the sum over primes q of the q-primary part of whichever has more q."""
+    L = e1 * e2 // _m.gcd(e1, e2)
+    R = None
+    for q in _prime_factors(L):
+        a, b = _vq(e1, q), _vq(e2, q)
+        if a >= b:
+            R = C.add(R, C.mul(e1 // q ** a, P1))
+        else:
+            R = C.add(R, C.mul(e2 // q ** b, P2))
+    return R, L
+
+
+def _weil_value(C, n, P, Q):
+    """e_n(P, Q) as an integer mod p, for n-torsion points P, Q on C (Miller's
+    algorithm, as EllipticCurvePoint_finite_field.weil_pairing)."""
+    p = int(C.p)
+    if P is None or Q is None or P == Q:
+        return 1
+    fp = C.miller(n, P, Q)
+    fq = C.miller(n, Q, P)
+    if fp is None or fq is None:
+        return 1  # a line of the loop vanishes at Q or P: dependent
+    return (-1) ** n * fp * pow(fq, -1, p) % p
+
+
+def _complement(C, l, P, R, a, b):
+    """Remove R's component along P modulo l^(b-a), one digit at a time.
+
+    The pairing certifies order l^a modulo <P>, not necessarily in E.
+    At digit i, l^(b-1-i) R belongs to the line generated by l^(b-1) P.
+    Subtracting a multiple of P leaves the pairing unchanged.
+    """
+    T = C.mul(l**(b-1), P)
+    for i in range(b-a):
+        U = C.mul(l**(b-1-i), R)
+        if U is None:
+            continue
+        # Baby steps and giant steps on the order-l line.
+        m = _m.isqrt(l)+1
+        table = {C.mul(j, T): j for j in range(m)}
+        step = C.mul(-m, T)
+        for k in range(m):
+            if U in table:
+                R = C.add(R, C.mul(-(m*k+table[U])*l**i, P))
+                break
+            U = C.add(U, step)
+        else:
+            raise ArithmeticError("inconsistent pairing certificate")
+    return R
+
+
+_COORD_WORK_CAP = 1 << 22
+_COORD_TABLE_CAP = 1 << 18  # baby-step table entries (memory)
+
+
+def _point_key(P):
+    return P._P if P._P is None else tuple(P._P) if isinstance(P._P, (tuple, list)) else P._P
+
+
+class _EmbeddedGroupElement:
+    """An element of E(F_q) as an abstract group: prints as its point,
+    iterates as its coordinates on the group's generators."""
+
+    def __init__(self, G, point, coords):
+        self._G, self._pt = G, point
+        self._c = tuple(_sa().Integer(int(c) % int(d)) for c, d in zip(coords, G._inv))
+
+    def __repr__(self):
+        return repr(self._pt)
+
+    __str__ = __repr__
+
+    def parent(self):
+        return self._G
+
+    def element(self):
+        return self._pt
+
+    def __iter__(self):
+        return iter(self._c)
+
+    def __len__(self):
+        return len(self._c)
+
+    def __getitem__(self, i):
+        return self._c[i]
+
+    def vector(self):
+        return _sa().vector(_sa().ZZ, list(self._c))
+
+    def order(self):
+        o = 1
+        for c, d in zip(self._c, self._G._inv):
+            k = int(d) // _m.gcd(int(c), int(d))
+            o = o * k // _m.gcd(o, k)
+        return _sa().Integer(o)
+
+    def _new(self, pt, coords):
+        return _EmbeddedGroupElement(self._G, pt, coords)
+
+    def __add__(self, other):
+        if not isinstance(other, _EmbeddedGroupElement) or other._G != self._G:
+            return NotImplemented
+        return self._new(self._pt + other._pt, [a + b for a, b in zip(self._c, other._c)])
+
+    def __radd__(self, other):
+        # 0 + g, so that sum() of elements works as in Sage.
+        if isinstance(other, int) and other == 0:
+            return self
+        return NotImplemented
+
+    def __sub__(self, other):
+        if not isinstance(other, _EmbeddedGroupElement) or other._G != self._G:
+            return NotImplemented
+        return self._new(self._pt - other._pt, [a - b for a, b in zip(self._c, other._c)])
+
+    def __neg__(self):
+        return self._new(-self._pt, [-a for a in self._c])
+
+    def __mul__(self, n):
+        try:
+            k = int(_sa().ZZ(n))
+        except (TypeError, ValueError):
+            return NotImplemented
+        return self._new(k * self._pt, [k * a for a in self._c])
+
+    __rmul__ = __mul__
+
+    def __eq__(self, other):
+        if isinstance(other, int) and other == 0:
+            return not any(self._c)
+        if isinstance(other, EllipticCurvePoint_finite_field):
+            return self._pt == other
+        return isinstance(other, _EmbeddedGroupElement) and other._G == self._G and self._c == other._c
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(self._c)
+
+    def is_zero(self):
+        return not any(self._c)
+
+    def __bool__(self):
+        return any(self._c)
+
+
+class _EmbeddedGroup:
+    """Invariant factors of E(F_p) = Z/d1 x Z/d2 with d1 | d2 and d1 | p - 1.
+
+    A point P1 of order e and, for each prime l dividing d1 = #E/e (l^a
+    exactly, l^b exactly dividing e), a point R in E[l^oo] whose Weil
+    pairing e_{l^b}(P1_l, R) with the l-part P1_l of P1 has order l^a,
+    prove the structure Z/d1 x Z/e: the pairing's order bounds the smaller
+    l-invariant from below, and the orders multiply to #E.  So the answer
+    is never a guess.  Points come in order of x; when they run out (a small
+    field), the walk has met every point up to sign and its exponent is
+    exact.  Past _GROUP_POINT_CAP points with no certificate, the call
+    refuses rather than run on.
+    """
+    def __init__(self, E, need_points=False):
+        self._E = E
+        C = E._C
+        n = int(E.order())
+        p = int(C.p)
+        if not need_points and _m.gcd(n, p - 1) == 1:
+            self._set(1, n)  # d1 divides gcd(n, p - 1): cyclic
+            return
+        P1, e1 = None, 1
+        done = {}
+        seen = 0
+        for P in C.points_from():
+            seen += 1
+            if seen > _GROUP_POINT_CAP:
+                raise NotImplementedError("abelian_group: no certificate of the group structure after %d points" % _GROUP_POINT_CAP)
+            if C.mul(e1, P) is not None:
+                o = _order_from_multiple(C, P, n)
+                P1, e1 = _point_of_lcm_order(C, P1, e1, P, o) if P1 is not None else (P, o)
+                done = {}
+            if e1 == n:
+                self._set(1, n, P1)
+                return
+            d1 = n // e1
+            if n % e1 or e1 % d1 or (p - 1) % d1 or isinstance(C, _ExtensionLaw):
+                continue
+            for l in _prime_factors(d1):
+                if l in done:
+                    continue
+                a, b = _vq(d1, l), _vq(e1, l)
+                R = C.mul(n // l ** (a + b), P)
+                if R is None or C.mul(l ** b, R) is not None:
+                    continue
+                Pl = C.mul(e1 // l ** b, P1)
+                z = _weil_value(C, l ** b, Pl, R)
+                if pow(z, l ** (a - 1), p) != 1:
+                    done[l] = (Pl, R, a, b)
+            if all(l in done for l in _prime_factors(d1)):
+                self._set(d1, e1, P1, done)
+                return
+        # Every point (up to sign) met: e1 is the exponent.
+        self._set(n // e1, e1, P1)
+
+    def _set(self, d1, d2, P=None, witnesses=None):
+        self._inv = tuple(_sa().Integer(v) for v in (d1, d2) if v > 1)
+        self._generator = P
+        self._witnesses = witnesses
+
+    def __eq__(self, other):
+        return isinstance(other, _EmbeddedGroup) and self._E == other._E
+
+    def __hash__(self):
+        return hash(self._E)
+
+    def _gen_points(self):
+        """The generating points, in the order of invariants()."""
+        if not self._inv:
+            return ()
+        if self._generator is None:  # cyclicity was immediate from the order
+            return _EmbeddedGroup(self._E, True)._gen_points()
+        C = self._E._C
+        P = self._generator
+        gens = [EllipticCurvePoint_finite_field(self._E, P)]
+        if len(self._inv) == 2:
+            d, e = map(int, self._inv)
+            Q = None
+            for l in _prime_factors(d):
+                if self._witnesses:
+                    R = _complement(C, l, *self._witnesses[l])
+                else:
+                    # Exhaustive small-field case. Order l^a and distinct
+                    # order-l subgroups certify independence.
+                    la = l**_vq(d, l)
+                    T = C.mul(e//l, P)
+                    line = {C.mul(i, T) for i in range(l)}
+                    for R in C.points_from():
+                        if C.mul(la, R) is None and C.mul(la//l, R) not in line:
+                            break
+                    else:
+                        raise ArithmeticError("missing independent torsion point")
+                Q = C.add(Q, R)
+            gens.insert(0, EllipticCurvePoint_finite_field(self._E, Q))
+        return tuple(gens)
+
+    def gens(self):
+        """Generators of the group, as its elements: one per invariant
+        factor, largest order first. Each prints as its point;
+        list(g) gives its coordinates. (The points are generators of the
+        right orders; they need not be the ones Sage picks, so coordinates
+        can differ from Sage's.)
+
+        EXAMPLES::
+
+            sage: G = EllipticCurve(GF(5), [1, 1]).abelian_group(); P = G.gens()[0]
+            sage: P.order(), P.parent() == G, list(9*P), matrix([P, -P]).rank()
+            (9, True, [0], 1)
+        """
+        n = len(self._inv)
+        els = [_EmbeddedGroupElement(self, g, tuple(1 if j == i else 0 for j in range(n)))
+               for i, g in enumerate(self._gen_points())]
+        if n == 2 and self._inv[0] == self._inv[1]:
+            # Equal orders: as in Sage, list(gens()[i]) is the i-th unit
+            # vector, so G(list(g)) == g for every element g.
+            return tuple(els)
+        return tuple(reversed(els))  # (largest order first, as Sage lists them)
+
+    def _zero_point(self):
+        return EllipticCurvePoint_finite_field(self._E, None)
+
+    def zero(self):
+        return _EmbeddedGroupElement(self, self._zero_point(), (0,) * len(self._inv))
+
+    def __call__(self, x):
+        """The group element of a point of the curve, of 0, or of a list of
+        integers: the combination of gens() with those coefficients, as Sage.
+
+        EXAMPLES::
+
+            sage: G = EllipticCurve(GF(5), [1, 0]).abelian_group()
+            sage: G([0, 0]).is_zero(), G([1, 1]).order(), G(G.gens()[0].element()) == G.gens()[0]
+            (True, 2, True)
+        """
+        if isinstance(x, _EmbeddedGroupElement) and x._G == self:
+            return x
+        if isinstance(x, int) and x == 0:
+            return self.zero()
+        if isinstance(x, (list, tuple)):
+            gens = self.gens()
+            if len(x) != len(gens):
+                raise ValueError("need %d coordinates on the generators" % len(gens))
+            out = self.zero()
+            for c, g in zip(x, gens):
+                out = out + int(_sa().ZZ(c)) * g
+            return out
+        if not isinstance(x, EllipticCurvePoint_finite_field):
+            raise TypeError("expected a point of the curve, 0, or coordinates on the generators")
+        return _EmbeddedGroupElement(self, x, self._coordinates(x))
+
+    def __iter__(self):
+        """Every element once, as combinations of gens() (lazily)."""
+        gens = self.gens()
+        orders = [int(g.order()) for g in gens]
+        def walk(i, acc):
+            if i == len(gens):
+                yield acc
+                return
+            for _ in range(orders[i]):
+                yield from walk(i + 1, acc)
+                acc = acc + gens[i]
+        return walk(0, self.zero())
+
+    def _coordinates(self, pt):
+        """(c_1, ..., c_k) with pt = sum c_i g_i, by baby-step giant-step on
+        the largest generator for each multiple of the others."""
+        gens = self._gen_points()
+        if not gens:
+            return ()
+        d = [int(v) for v in self._inv]
+        big = gens[-1]
+        m = _m.isqrt(d[-1]) + 1
+        if m > _COORD_TABLE_CAP or m * (d[0] if len(d) == 2 else 1) > _COORD_WORK_CAP:
+            raise NotImplementedError("abelian_group coordinates: the group is too large for this search (table cap %d, work cap %d)" % (_COORD_TABLE_CAP, _COORD_WORK_CAP))
+        baby = {}
+        T = self._zero_point()
+        for j in range(m):
+            baby.setdefault(_point_key(T), j)
+            T = T + big
+        giant = -(m * big)
+        for c1 in range(d[0] if len(d) == 2 else 1):
+            S = pt - c1 * gens[0] if len(d) == 2 else pt
+            for i in range(m + 1):
+                j = baby.get(_point_key(S))
+                if j is not None:
+                    c2 = (i * m + j) % d[-1]
+                    return (c1, c2) if len(d) == 2 else (c2,)
+                S = S + giant
+        raise ValueError("the point is not in the group")
+
+    def __repr__(self):
+        g = " + ".join("Z/%s" % d for d in reversed(self._inv))
+        name = "Additive abelian group isomorphic to " + g if g else "Trivial group"
+        return "%s embedded in Abelian group of points on %s" % (name, self._E)
+
+    def invariants(self):
+        return self._inv
+
+    def order(self):
+        return self._E.order()
+
+    cardinality = order
+
+
+class _VeluIsogeny:
+    """Vélu, Isogénies entre courbes elliptiques.
+
+    Accumulate one term per pair {Q,-Q}, including a singleton when
+    the kernel has even order. These formulas also work in characteristic 2.
+    """
+    def __init__(self, E, P):
+        if not isinstance(P, EllipticCurvePoint_finite_field) or P.curve() != E:
+            raise ValueError("expected a kernel point on the domain curve")
+        self._domain = E
+        self._generator = P
+        self._degree = P.order()
+        C = E._C
+        a1, a2, a3, a4, a6 = C.a
+        v = w = 0
+        Q = P._P
+        for _ in range(int(self._degree) // 2):
+            x, y = Q
+            gx = 3*x*x + 2*a2*x + a4 - a1*y
+            gy = -(2*y + a1*x + a3)
+            t = gx if gy % C.p == 0 else 2*gx - a1*gy
+            v += t
+            w += gy*gy + x*t
+            Q = C.add(Q, P._P)
+        self._target = EllipticCurve_finite_field(E.base_ring(),
+            (a1, a2, a3, a4 - 5*v, a6 - (a1*a1 + 4*a2)*v - 7*w))
+
+    def __call__(self, P):
+        """Vélu's normalized map: sum coordinate differences over the kernel."""
+        if not isinstance(P, EllipticCurvePoint_finite_field) or P.curve() != self._domain:
+            raise TypeError("expected a point of the isogeny domain")
+        if not P:
+            return self._target(0)
+        C = self._domain._C
+        x, y = P._P
+        Q = self._generator._P
+        for _ in range(int(self._degree)-1):
+            T = C.add(P._P, Q)
+            if T is None:
+                return self._target(0)
+            x += T[0]-Q[0]
+            y += T[1]-Q[1]
+            Q = C.add(Q, self._generator._P)
+        return self._target(x, y)
+
+    def domain(self):
+        return self._domain
+
+    def codomain(self):
+        return self._target
+
+    def degree(self):
+        return self._degree
 
 
 class EllipticCurve_finite_field:
@@ -700,8 +1405,12 @@ class EllipticCurve_finite_field:
     base_field = base_ring
 
     def change_ring(self, R):
-        if _is_modp_ring(R) and R._n == self._p:
-            return EllipticCurve_finite_field(R, [_v(c) for c in self._a])
+        if isinstance(R, _ff().FiniteField_ext):
+            # Convert the residues themselves. Lifting to integers here
+            # would silently allow an incompatible characteristic.
+            return _ExtensionCurve(R, self._a)
+        if _is_modp_ring(R) and (R._n == self._p or R._is_gf):
+            return EllipticCurve_finite_field(R, self._a)
         raise NotImplementedError("change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet"
                                   % (self._R, R))
 
@@ -731,20 +1440,31 @@ class EllipticCurve_finite_field:
         R = self._R
         x, y = R(args[0]), R(args[1])
         z = R(args[2]) if len(args) == 3 else R(1)
-        p = self._p
-        if _v(z) == 0:
-            if _v(x) == 0 and _v(y) != 0:
+        if not z:
+            if not x and y:
                 return self.zero()
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        if _v(z) != 1:
-            iz = pow(_v(z), -1, p)
-            x, y, z = R(_v(x) * iz), R(_v(y) * iz), R(1)
-        if not self._C.on_curve(_v(x), _v(y)):
+        if z != 1:
+            x, y, z = x/z, y/z, R(1)
+        P = (x, y) if isinstance(self._C, _ExtensionLaw) else (_v(x), _v(y))
+        if not self._C.on_curve(*P):
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
-        return EllipticCurvePoint_finite_field(self, (_v(x), _v(y)))
+        return EllipticCurvePoint_finite_field(self, P)
 
-    def point(self, *args):
-        return self(*args)
+    def point(self, P, check=True):
+        """The point P (coordinates as a list or tuple, or 0), as Sage:
+        the second argument is the check flag, never a coordinate.
+        Points are always checked here.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(49, 'u'), [1, 1])
+            sage: E.point(0, True), E.point([0, 1], True)
+            ((0 : 1 : 0), (0 : 1 : 1))
+        """
+        if isinstance(P, (list, tuple)):
+            return self(*P)
+        return self(P)
 
     def __contains__(self, t):
         if isinstance(t, EllipticCurvePoint_finite_field):
@@ -757,6 +1477,8 @@ class EllipticCurve_finite_field:
 
     def is_on_curve(self, x, y):
         R = self._R
+        if isinstance(self._C, _ExtensionLaw):
+            return self._C.on_curve(R(x), R(y))
         return self._C.on_curve(_v(R(x)), _v(R(y)))
 
     def is_x_coord(self, x):
@@ -838,6 +1560,31 @@ class EllipticCurve_finite_field:
     def trace_of_frobenius(self):
         return _sa().Integer(self._p + 1 - int(self.order()))
 
+    def abelian_group(self):
+        return _EmbeddedGroup(self)
+
+    def gens(self):
+        """Generators in decreasing order of the invariant factors.
+
+        The certified group supplies a deterministic basis. Its points
+        can differ from Sage's, even up to sign.
+
+        EXAMPLES::
+
+            sage: EllipticCurve(GF(5), [2, 1]).gens()  # sagebrush only
+            ((0 : 4 : 1),)
+        """
+        return tuple(g.element() for g in self.abelian_group().gens())
+
+    def is_supersingular(self):
+        return self.trace_of_frobenius() % self._p == 0
+
+    def is_ordinary(self):
+        return not self.is_supersingular()
+
+    def isogeny(self, kernel):
+        return _VeluIsogeny(self, kernel)
+
     def frobenius_polynomial(self):
         """The characteristic polynomial x^2 - t x + p of Frobenius, t its
         trace (B26-F6).
@@ -904,14 +1651,213 @@ class EllipticCurve_finite_field:
         return iter(self.points())
 
 
-def elliptic_curve(R, ainvs):
-    """The curve over the prime field (or Zmod(p)) R; any other ring is
-    refused as not available yet."""
+from _sage_modular import EllipticCurve_rational_field
+
+
+class _FieldCurve:
+    """Weierstrass equations and invariants over an exact extension field."""
+    def __init__(self, R, a):
+        self._R = R
+        self._a = tuple(map(R, a))
+        if self.discriminant() == 0:
+            raise ArithmeticError("singular elliptic curve")
+
+    def __eq__(self, other):
+        return isinstance(other, _FieldCurve) and self._R == other._R and self._a == other._a
+
+    def __hash__(self):
+        return hash((self._R, self._a))
+
+    def __repr__(self):
+        def term(c, mon):
+            if c == 0:
+                return ""
+            v = repr(c)
+            if "+" in v or "-" in v[1:]:
+                v = "(" + v.replace(" ", "") + ")"
+            if mon:
+                v = ("" if v == "1" else "-" if v == "-1" else v + "*") + mon
+            return " - " + v[1:] if v.startswith("-") else " + " + v
+        a1, a2, a3, a4, a6 = self._a
+        lhs = "y^2" + term(a1, "x*y") + term(a3, "y")
+        rhs = "x^3" + term(a2, "x^2") + term(a4, "x") + term(a6, "")
+        return "Elliptic Curve defined by %s = %s over %s" % (lhs, rhs, self._R)
+
+    def base_ring(self):
+        return self._R
+
+    base_field = base_ring
+
+    def a_invariants(self):
+        return self._a
+
+    ainvs = a_invariants
+
+    def b_invariants(self):
+        import _sage_ec as ec
+        return ec._b(self._a)
+
+    def c_invariants(self):
+        import _sage_ec as ec
+        return ec._c(self._a)
+
+    def discriminant(self):
+        import _sage_ec as ec
+        return ec._disc(self._a)
+
+    def j_invariant(self):
+        return self.c4() ** 3 / self.discriminant()
+
+    a1 = EllipticCurve_rational_field.a1
+    a2 = EllipticCurve_rational_field.a2
+    a3 = EllipticCurve_rational_field.a3
+    a4 = EllipticCurve_rational_field.a4
+    a6 = EllipticCurve_rational_field.a6
+    b2 = EllipticCurve_rational_field.b2
+    b4 = EllipticCurve_rational_field.b4
+    b6 = EllipticCurve_rational_field.b6
+    b8 = EllipticCurve_rational_field.b8
+    c4 = EllipticCurve_rational_field.c4
+    c6 = EllipticCurve_rational_field.c6
+
+
+class _ExtensionLaw:
+    """Affine group law and representatives modulo negation over GF(q)."""
+    mul = _Curve.mul
+
+    def __init__(self, E):
+        self.F, self.a = E._R, E._a
+        self.p = int(self.F.order())
+
+    def on_curve(self, x, y):
+        a1, a2, a3, a4, a6 = self.a
+        return y*(y+a1*x+a3) == ((x+a2)*x+a4)*x+a6
+
+    def neg(self, P):
+        if P is None:
+            return None
+        x, y = P
+        return x, -y-self.a[0]*x-self.a[2]
+
+    def add(self, P, Q):
+        if P is None:
+            return Q
+        if Q is None:
+            return P
+        a1, a2, a3, a4, _ = self.a
+        x, y = P
+        u, v = Q
+        if x == u:
+            if Q == self.neg(P):
+                return None
+            slope = (3*x*x+2*a2*x+a4-a1*y)/(2*y+a1*x+a3)
+        else:
+            slope = (v-y)/(u-x)
+        z = slope*(slope+a1)-a2-x-u
+        return z, slope*(x-z)-y-a1*z-a3
+
+    def points_from(self):
+        a1, a2, a3, a4, a6 = self.a
+        binary = self.F.characteristic() == 2
+        if binary:
+            roots = {t*t+t: t for t in self.F}
+        for x in self.F:
+            h = a1*x+a3
+            f = ((x+a2)*x+a4)*x+a6
+            if binary:
+                if not h:
+                    yield x, f.sqrt()
+                else:
+                    t = roots.get(f/(h*h))
+                    if t is not None:
+                        yield x, h*t
+            else:
+                d = h*h+4*f
+                if d.is_square():
+                    yield x, (d.sqrt()-h)/2
+
+
+class _ExtensionCurve(_FieldCurve):
+    """Count affine fibres over a small extension and add the origin."""
+    def __init__(self, R, a):
+        super().__init__(R, a)
+        self._p = int(R.order())
+        self._C = _ExtensionLaw(self)
+
+    __call__ = EllipticCurve_finite_field.__call__
+    __contains__ = EllipticCurve_finite_field.__contains__
+    point = EllipticCurve_finite_field.point
+    zero = point_at_infinity = EllipticCurve_finite_field.zero
+    is_on_curve = EllipticCurve_finite_field.is_on_curve
+    change_ring = base_extend = EllipticCurve_finite_field.change_ring
+    count_points = EllipticCurve_finite_field.count_points
+    gens = EllipticCurve_finite_field.gens
+
+    def abelian_group(self):
+        if self._p > 4096:
+            raise NotImplementedError("abelian_group over extension fields supports q <= 4096")
+        if not hasattr(self, "_group"):
+            self._group = _EmbeddedGroup(self)
+        return self._group
+
+    def order(self):
+        if hasattr(self, "_order"):
+            return self._order
+        R = self._R
+        if R.order() > 4096:
+            raise NotImplementedError("order: extension-field point counting supports q <= 4096")
+        binary = R.characteristic() == 2
+        a1, a2, a3, a4, a6 = self._a
+        n = 1
+        for x in R:
+            h = a1*x + a3
+            f = ((x + a2)*x + a4)*x + a6
+            if binary:
+                # y^2 + h*y = f reduces to the Artin-Schreier equation.
+                n += 1 if not h else 2 * int((f / (h*h)).trace() == 0)
+            else:
+                d = h*h + 4*f
+                n += 1 if not d else 2 * int(d.is_square())
+        self._order = _sa().Integer(n)
+        return self._order
+
+    cardinality = order
+
+    def trace_of_frobenius(self):
+        return self._R.order() + 1 - self.order()
+
+    def is_supersingular(self):
+        return self.trace_of_frobenius() % self._R.characteristic() == 0
+
+    def is_ordinary(self):
+        return not self.is_supersingular()
+
+
+def elliptic_curve(R, ainvs, explicit=True):
+    """A curve over a finite field, including prime residue rings."""
+    from fractions import Fraction
+    from _sage_modular import _qfrac
+
+    def coerce(c):
+        # Field inference requires a common parent. Only an explicit
+        # choice of field supplies the reduction map on rationals.
+        if isinstance(c, (_sa().Rational, Fraction)):
+            if explicit:
+                q = _qfrac(c)
+                return R(q.numerator) / R(q.denominator)
+            if isinstance(R, _ff().FiniteField_ext):
+                raise TypeError("cannot infer a common coefficient field")
+        return c
+
+    if isinstance(R, _ff().FiniteField_ext):
+        ainvs = [coerce(c) for c in ainvs]
+        from _sage_modular import _coefficients
+        return _ExtensionCurve(R, _coefficients(ainvs))
     if not _is_modp_ring(R):
         raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
     if not _sa().is_prime(R._n):
         raise NotImplementedError("elliptic curves over %s (not a field) are not available in Sagebrush yet" % (R,))
-    a = list(ainvs)
+    a = [coerce(c) for c in ainvs]
     if len(a) == 2:
         a = [0, 0, 0, a[0], a[1]]
     if len(a) != 5:

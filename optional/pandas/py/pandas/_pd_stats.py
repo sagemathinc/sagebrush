@@ -1,6 +1,6 @@
-"""describe and corr, as pandas 3.1.0 computes them, ported from
-pandas/core/methods/describe.py, pandas/core/nanops.py,
-pandas/io/formats/format.py and pandas/_libs/algos.pyx (BSD-3-Clause, see
+"""describe, as pandas 3.1.0 computes it, ported from
+pandas/core/methods/describe.py, pandas/core/nanops.py and
+pandas/io/formats/format.py (BSD-3-Clause, see
 _pd_license.py and NOTICE.md):
 
 - describe of a numeric column: count; mean as nanops' sum (missing values
@@ -9,10 +9,8 @@ _pd_license.py and NOTICE.md):
   quantiles of the values present; max. Of any other column: count,
   unique, top (the most frequent value, the first to appear on a tie) and
   freq.
-- DataFrame.corr (Pearson): libalgos.nancorr, Welford's updates over the
-  rows where both columns are finite, in the same order, so the same
-  floats; a constant column gives NaN. Series.corr: nanops' _pearson_corr
-  with numpy (centred, scaled, np.dot).
+
+corr and cov are in _pd_corr.
 """
 
 import math
@@ -25,7 +23,7 @@ from ._pd_datetime import DT
 from . import _pd_combine as CB
 
 __all__ = ["refine_percentiles", "format_percentiles", "describe_column", "describe_values", "is_numeric",
-           "select_columns", "check_method", "float_columns", "nancorr", "callable_corr", "series_corr"]
+           "select_columns"]
 
 
 def _unsupported(what):
@@ -289,137 +287,3 @@ def select_columns(dtypes, include, exclude):
             warned = True
         keep.append(j)
     return keep
-
-
-# --- corr --------------------------------------------------------------------
-
-def check_method(method, owner):
-    if method in ("pearson", "spearman", "kendall") or callable(method):
-        if method in ("spearman", "kendall"):
-            raise _unsupported("%s(method='%s') (a rank correlation)" % (owner, method))
-        return
-    raise ValueError("method must be either 'pearson', 'spearman', 'kendall', or a callable, '%s' was supplied" % (method,))
-
-
-def float_columns(cols, owner):
-    """Each column as a list of floats (to_numpy(dtype=float, na_value=nan)):
-    numbers as they are, str values through float() column by column (as
-    pandas converts its blocks), so the first failure is pandas'."""
-    out = []
-    for c in cols:
-        if c.dtype is DT:
-            raise _unsupported("%s of a datetime64[us] column" % owner)
-        if c.is_list:
-            out.append([float("nan") if is_missing(v) else float(v) for v in c._pd_values])
-        else:
-            out.append(c._pd_values.astype(np.float64).tolist())
-    return out
-
-
-def _finite(x):
-    return x == x and x not in (float("inf"), float("-inf"))
-
-
-def nancorr(mat, minp):
-    """libalgos.nancorr of columns (lists of floats): a K x K list."""
-    k = len(mat)
-    n = len(mat[0]) if k else 0
-    nan = float("nan")
-    finite = [[_finite(x) for x in col] for col in mat]
-    no_nans = all(all(f) for f in finite)
-    out = [[nan] * k for _ in range(k)]
-    for xi in range(k):
-        for yi in range(xi + 1):
-            nobs = 0
-            ssqdmx = ssqdmy = covxy = meanx = meany = 0.0
-            cx, cy, fx, fy = mat[xi], mat[yi], finite[xi], finite[yi]
-            for i in range(n):
-                if no_nans or (fx[i] and fy[i]):
-                    vx, vy = cx[i], cy[i]
-                    nobs += 1
-                    dx = vx - meanx
-                    dy = vy - meany
-                    meanx += 1.0 / nobs * dx
-                    meany += 1.0 / nobs * dy
-                    ssqdmx += (vx - meanx) * dx
-                    ssqdmy += (vy - meany) * dy
-                    covxy += (vx - meanx) * dy
-            if nobs < minp:
-                val = nan
-            else:
-                divisor = math.sqrt(ssqdmx * ssqdmy)
-                if divisor != 0:
-                    val = covxy / divisor
-                    if val > 1.0:
-                        val = 1.0
-                    elif val < -1.0:
-                        val = -1.0
-                else:
-                    val = nan
-            out[xi][yi] = out[yi][xi] = val
-    return out
-
-
-def callable_corr(mat, method, minp):
-    """DataFrame.corr with a function of two arrays: each pair over the rows
-    where both are finite, 1.0 on the diagonal."""
-    k = len(mat)
-    nan = float("nan")
-    out = [[nan] * k for _ in range(k)]
-    arrays = [np.array(c, dtype=np.float64) for c in mat]
-    finite = [np.array([_finite(x) for x in c], dtype=bool) for c in mat]
-    for i in range(k):
-        for j in range(i, k):
-            valid = finite[i] & finite[j]
-            nvalid = int(_scalar(valid.sum()))
-            if nvalid < minp:
-                c = nan
-            elif i == j:
-                c = 1.0
-            elif nvalid < len(valid):
-                c = method(arrays[i][valid], arrays[j][valid])
-            else:
-                c = method(arrays[i], arrays[j])
-            out[i][j] = out[j][i] = float(_scalar(c))
-    return out
-
-
-def pearson(a, b):
-    """nanops._pearson_corr of two float arrays without missing values."""
-    if len(a) < 2:
-        return float("nan")
-    a = a - _scalar(a.mean())
-    b = b - _scalar(b.mean())
-    a_scale = _scalar(np.max(np.abs(a)))
-    b_scale = _scalar(np.max(np.abs(b)))
-    if a_scale == 0 or b_scale == 0:
-        return float("nan")
-    a = a / a_scale
-    b = b / b_scale
-    fact = len(a) - 1
-    divisor = math.sqrt(float(_scalar(np.dot(a, a))) / fact)
-    if divisor == 0:
-        return float("nan")
-    result = float(_scalar(np.dot(a, b))) / fact / divisor
-    divisor = math.sqrt(float(_scalar(np.dot(b, b))) / fact)
-    if divisor == 0:
-        return float("nan")
-    return np.float64(min(max(result / divisor, -1.0), 1.0))
-
-
-def series_corr(a, b, method, min_periods):
-    """nanops.nancorr of two float lists: the pairs where both are present,
-    NaN under min_periods (1 when None)."""
-    if min_periods is None:
-        min_periods = 1
-    keep = [i for i in range(len(a)) if a[i] == a[i] and b[i] == b[i]]
-    if len(keep) < len(a):
-        a = [a[i] for i in keep]
-        b = [b[i] for i in keep]
-    if len(a) < min_periods:
-        return float("nan")
-    x = np.array(a, dtype=np.float64)
-    y = np.array(b, dtype=np.float64)
-    if callable(method):
-        return method(x, y)
-    return pearson(x, y)

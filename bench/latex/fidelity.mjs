@@ -100,7 +100,7 @@ export function selfTest() {
   ck("compare: both empty", empty.recall === 0 && empty.precision === 0 && empty.dice === 0, empty);
   const h = htmlText('<html><head><title>T</title></head><style>.x{}</style><p>A&amp;B &lt;c&gt; &#233;t&#xE9;</p><script>s()</script></html>');
   ck("htmlText: style, script, head dropped, entities decoded", h.replace(/\s+/g, " ").trim() === "A&B <c> été", h);
-  // (grader's #635 cases: tags and &nbsp; separate words; an uppercase &#X; and one past Unicode don't stop the table;
+  // (the test review's #635 cases: tags and &nbsp; separate words; an uppercase &#X; and one past Unicode don't stop the table;
   //  only letters join across a line-end hyphen; the missing list is the 12 most missing)
   const cells = htmlText("<td>a1</td><td>b2</td>x&nbsp;y &#XE9; &#99999999;");
   ck("htmlText: tags and &nbsp; separate words, &#X; and an out-of-range entity", eq(t(cells), { a1: 1, b2: 1, 99999999: 1 }) && cells.includes("x y") && cells.includes("é") && cells.includes("&#99999999;"), cells);

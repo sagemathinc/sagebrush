@@ -1,0 +1,130 @@
+[
+  {
+    "name": "scipy.optimize.brentq",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b], where f(a) and f(b) differ in sign, by Brent's method.",
+    "doc": "The root is within `xtol + rtol*|x|` of a sign change of f. Raises ValueError if f(a) and f(b) have the same sign or f gives NaN, and RuntimeError when maxiter iterations do not converge (with `disp=False` the estimate is returned and the RootResults says so). With `full_output=True`, returns `(x, RootResults)` with the iterations, function calls and a flag.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import brentq\nbrentq(lambda t: t**2 - 2, 0, 2)",
+        "expected": "1.4142135623731364\n"
+      },
+      {
+        "code": "from scipy.optimize import brentq\nbrentq(lambda t: t**2 - 2, 0, 1)",
+        "expected": "ValueError: f(a) and f(b) must have different signs\n"
+      }
+    ],
+    "differs": [
+      "Brent's method from Brent (1973), not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brenth",
+      "scipy.optimize.bisect",
+      "scipy.optimize.ridder"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.brenth",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b] by Brent's method with hyperbolic extrapolation.",
+    "doc": "As `brentq`, with the inverse quadratic step replaced by the zero of a rational interpolant.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import brenth\nbrenth(math.cos, 0, 3)",
+        "expected": "1.5707963267948966\n"
+      }
+    ],
+    "differs": [
+      "Written from the literature, not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brentq"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.bisect",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b], where f(a) and f(b) differ in sign, by bisection.",
+    "doc": "Errors and `full_output` as for `brentq`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import bisect\nbisect(lambda t: t**2 - 2, 0, 2, xtol=1e-6)",
+        "expected": "1.4142141342163086\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brentq"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.ridder",
+    "kind": "function",
+    "signature": "(f, a, b, args=(), xtol=2e-12, rtol=8.881784197001252e-16, maxiter=100, full_output=False, disp=True)",
+    "summary": "A root of f in [a, b], where f(a) and f(b) differ in sign, by Ridders' method.",
+    "doc": "Errors and `full_output` as for `brentq`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import ridder\nridder(lambda x: x - 0.3, 0, 1)",
+        "expected": "0.3\n"
+      }
+    ],
+    "differs": [
+      "Ridders' method from the literature (1979), not SciPy's code: a root can differ from SciPy's in its last bits (within xtol + rtol*|x|), and then, rarely, the iteration count."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.brentq"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "root finding",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.linear_sum_assignment",
+    "kind": "function",
+    "signature": "(cost_matrix, maximize=False)",
+    "summary": "Match rows to columns for minimum total cost, or maximum total cost with maximize=True.",
+    "doc": "Returns two int64 arrays of paired indices, sorted by row. A rectangular matrix matches every index on the smaller side. Use positive infinity to forbid a pair when minimizing, or negative infinity when maximizing. NaN, infinity of the opposite sign and infeasible assignments raise ValueError.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import linear_sum_assignment\ncost = np.array([[4, 1, 3], [2, 0, 5], [3, 2, 2]])\nrows, cols = linear_sum_assignment(cost)\nprint(cols)\nprint(cost[rows, cols].sum())",
+        "expected": "[1 0 2]\n5\n"
+      },
+      {
+        "code": "from scipy.optimize import linear_sum_assignment\nlinear_sum_assignment([[1, 8], [2, 1], [7, 4]], maximize=True)",
+        "expected": "(array([0, 2]), array([1, 0]))\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "assignment",
+      "optimization"
+    ]
+  }
+]

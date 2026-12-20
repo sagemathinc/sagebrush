@@ -1,5 +1,5 @@
 // ci: web-browser/notebook order=185
-// Live data's page side (design-data-access r3.1, grader's bridge controls B1-B8): WorkerKernel's admission
+// Live data's page side (design-data-access r3.1, the test review's bridge controls B1-B8): WorkerKernel's admission
 // (web/notebook/worker-kernel.js) with LiveCalls (web/notebook/live-data.js) and a synthetic adapter that holds a
 // canary reader key, against fake workers posting {liveData} messages as a compromised interpreter could; and the
 // runner frame's forwarding (web/runner/index.html's script, run against a fake Worker and port).  No browser, no
@@ -24,7 +24,7 @@ const ok = (c, msg) => {
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const sink = () => ({ start() {}, out() {}, display() {}, interact() {}, clear() {}, done() {}, stopped() {} });
 const KEY = "reader-canary-" + Math.random().toString(36).slice(2);
-const BYTES = 8 + (8 << 20);
+const BYTES = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 const answerOf = (buffer) => {
   const ctl = new Int32Array(buffer, 0, 2);
   if (Atomics.load(ctl, 0) === 0) return null;
@@ -196,7 +196,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   }
 }
 
-// grader's r691 pins
+// the test review's r691 pins
 // R4: the highest count advances with each key: t.1, t.2, then t.2 again, the third refused (no fetch, no answer)
 {
   const ad = adapter();
@@ -261,7 +261,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   ok(answerOf(q.buffer)?.error === "unavailable", "a piece that isn't bytes: unavailable");
 }
 
-// astra's LIVE691-PARTS-1: the pieces a stream gives are bounded too, empty ones counted: a stream of empty or tiny
+// the correctness review's LIVE691-PARTS-1: the pieces a stream gives are bounded too, empty ones counted: a stream of empty or tiny
 // pieces is cut, its fetch aborted, as one over the bytes is; the same answer in at most maxPieces pieces passes
 {
   const dates = Array.from({ length: 12 }, (_, m) => `2020-${String(m + 1).padStart(2, "0")}-01`);
@@ -289,7 +289,7 @@ const ask = (id, key, extra = {}) => ({ id, target: null, liveData: { op: "fred.
   }
 }
 
-// astra's LIVE691-SEEN-1: a worker's replay state is its tag and highest count, a fixed size however many keys it
+// the correctness review's LIVE691-SEEN-1: a worker's replay state is its tag and highest count, a fixed size however many keys it
 // sends (refused ones, with no adapter, too); past them, an old count or another tag is refused, a higher count asked
 {
   const t = kernel(null);
@@ -386,7 +386,7 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   ok(answerOf(m2.buffer) === null, "after a Stop: none written");
 }
 
-// astra's LIVE691-REPLAY-1: a request whose key is already open in the frame changes nothing there and isn't
+// the correctness review's LIVE691-REPLAY-1: a request whose key is already open in the frame changes nothing there and isn't
 // forwarded, so the first request's answer, late, still goes to the first buffer and never to the duplicate's; a
 // new key of the same run is forwarded (and replaces the run's earlier one), and the run's end retires it
 {
@@ -489,8 +489,6 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
     ["latin", () => new Response(new Uint8Array([0x61, 0xff])), "unavailable"],
     ["ctrl", () => new Response("a\u0000b"), "unavailable"],
     ["nel", () => new Response('a,"x\u0085y"\n'), "unavailable"],
-    // (within the byte cap, but its JSON, the quotes escaped, past the bridge's buffer)
-    ["quotes", () => new Response("x\n" + '"'.repeat((4 << 20) - 2)), "unavailable"],
   ];
   for (const [name, r, want] of cases) {
     reply = r;
@@ -499,6 +497,13 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
     await tick(20);
     ok(answerOf(m.buffer)?.error === want, `${name}: ${want} (${JSON.stringify(answerOf(m.buffer))?.slice(0, 60)})`);
   }
+  // (at the byte cap, every quote escaped in its JSON: still within the bridge's buffer, #5822)
+  const quotes = "x\n" + '"'.repeat((4 << 20) - 2);
+  reply = () => new Response(quotes);
+  const q = dataset(`sns.${n++}`, { name: "quotes" });
+  deliver(q);
+  await tick(20);
+  ok(answerOf(q.buffer)?.ok?.text === quotes, "quotes: a dataset at the byte cap, all escapes, answered");
   // (an error isn't kept: the next ask fetches again)
   reply = () => new Response("a\n1\n");
   const again = dataset(`sns.${n++}`, { name: "missing" });

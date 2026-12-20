@@ -329,7 +329,7 @@ const lastRun = (fake) => fake.runs.get([...fake.runs.keys()].pop());
   const s8 = await run(kernel, "broken");
   check(s8.terminal?.[0] === "done" && text(s8) === "1\n2\n3\n", "a stream broken twice: resumed after the last event seen, every output exactly once");
 
-  // (astra's carry) duplicates and a gap, checked by the client itself, not the fake
+  // (the correctness review's carry) duplicates and a gap, checked by the client itself, not the fake
   fake.kernel = async () => ({ events: [{ type: "stream", name: "stdout", text: "a\n" }, { type: "stream", name: "stdout", text: "b\n" }], outcome: { status: "ok", ms: 1 } });
   fake.raw("GET", /\/events$/, () => new Response(streamOf([
     'data: {"seq":1,"type":"start"}\n\n', 'data: {"seq":1,"type":"start"}\n\n',
@@ -863,7 +863,7 @@ check(sinks.every((s) => s.terminals === 1), `every request had exactly one term
   const { runWaveTests } = await import("./test-remote-wave.mjs");
   const ran = await runWaveTests(check);
   console.log(`remote-wave: ${ran} controls ran`);
-  check(ran === 32, `remote-wave: every control ran (${ran} of 32)`);
+  check(ran === 38, `remote-wave: every control ran (${ran} of 38)`);
   // (the loss recovery, plan r8: C2-C9, and C1's seeded loss)
   const { runRecoveryTests } = await import("./test-remote-recovery.mjs");
   const rran = await runRecoveryTests(check);

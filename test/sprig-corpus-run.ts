@@ -1,5 +1,5 @@
 // The Sprig corpus replay (design/sprig-mvp.md §7), shared by test/sprig-corpus-{1..4}.test.ts, mirroring Rill's
-// (test/rill-corpus-run.ts; daybreak3's ruling: not a generalized runner).  Each partition runs the case files of
+// (test/rill-corpus-run.ts; the hardening review's ruling: not a generalized runner).  Each partition runs the case files of
 // sprig-tests/SCOPE.json whose name hashes to it, one CLI process per file, each case in a fresh Sprig session
 // (lib/_sprig run_cases).  It compares the result's InputForm text and everything printed (Print's lines and the
 // messages, in order) with the oracle's recording, byte for byte, after S0's one normalization (sprig-tests/checkers.py
@@ -8,7 +8,7 @@
 // (checkers.py: term-order, equivalent-form, oracle-host-limit) must pass; a scoped case that is neither exact nor
 // listed fails.  A fixed 5% of the cases (by id hash) also runs alone, in a process of its own, and must give the same
 // outcome (§7.5's fresh-session equivalence).
-// grader's conditions (S1 plan, Nov 9): whole files only, no held-out file, no file twice, every listed file present;
+// the test review's conditions (S1 plan, Nov 9): whole files only, no held-out file, no file twice, every listed file present;
 // a not-implemented entry names the PR or slice that implements it; the checks below have negative controls
 // (test/sprig-corpus-controls.test.ts).
 //   SPRIG_KNOWN_UPDATE=1 node --test dist/test/sprig-corpus-<n>.test.js   rewrites the sha256 of KNOWN entries in that
@@ -139,7 +139,7 @@ export function runAlone(file: string, id: string, src: string): Outcome {
   return row.ours;
 }
 
-/** The problems with a SCOPE list and KNOWN entries (grader's conditions); [] when they follow their rules. */
+/** The problems with a SCOPE list and KNOWN entries (the test review's conditions); [] when they follow their rules. */
 export function scopeProblems(files: string[], k: Record<string, Known>, exists = (f: string) => existsSync(join(ROOT, f)),
   caseIds = (f: string) => cases(f).map(([id]) => id)): string[] {
   const problems: string[] = [];
@@ -161,7 +161,7 @@ export function scopeProblems(files: string[], k: Record<string, Known>, exists 
   return problems;
 }
 
-/** The census (the grader's condition 4, Nov 9): a recorded case keeping a non-ASCII character outside string literals
+/** The census (the test review's condition 4, Nov 9): a recorded case keeping a non-ASCII character outside string literals
  * after the normalization must be a KNOWN case, so the oracle's next quirk is a named failure, not a mystery. */
 export function censusProblems(entries: { file: string; id: string; chars: string[] }[], k: Record<string, Known>): string[] {
   return entries.filter((e) => !k[`${e.file}#${e.id}`]).map((e) => `${e.file}#${e.id}: the oracle's ${e.chars.join(" ")} outside a string, not in the normalization's table and not a KNOWN case`);

@@ -123,3 +123,67 @@ def rc_str_subclass(ax):
 
 
 case("rc str subclass", rc_str_subclass)
+
+
+# an unhashable rc value (a list, a bytearray, an array of the location) is refused at assignment with
+# Matplotlib's TypeError from its dict lookup, nothing set; for the arrays, only the exception type is checked here
+def rc_unhashable(ax):
+    out = []
+    with matplotlib.rc_context():
+        for v in (["right"], bytearray(b"right"), np.array(["right"]), np.array(["right", "left"]), np.array("right")):
+            try:
+                matplotlib.rcParams["axes.titlelocation"] = v
+                out.append("stored")
+            except TypeError as e:
+                out.append(str(e) if not isinstance(v, np.ndarray) else "TypeError")
+        out.append(matplotlib.rcParams["axes.titlelocation"])
+    return out
+
+
+case("rc unhashable", rc_unhashable)
+
+
+# a value whose hash fails: an unhashable slice or read-only view of a bytearray is the TypeError of the dict lookup;
+# a writable or released memoryview's ValueError is the key's, as any of the validator's; nothing set
+def rc_hash_errors(ax):
+    out = []
+    released = memoryview(b"right")
+    released.release()
+    with matplotlib.rc_context():
+        for v in (slice([], 2), memoryview(bytearray(b"right")).toreadonly(), memoryview(bytearray(b"right")), released):
+            try:
+                matplotlib.rcParams["axes.titlelocation"] = v
+                out.append("stored")
+            except (TypeError, ValueError) as e:
+                out.append("%s: %s" % (type(e).__name__, e))
+        out.append(matplotlib.rcParams["axes.titlelocation"])
+    return out
+
+
+case("rc hash errors", rc_hash_errors)
+
+
+# the text by its documented keyword: set_title(label=), set_xlabel(xlabel=), set_ylabel(ylabel=)
+case("keyword text", lambda ax: (ax.set_xlabel(xlabel="X"), ax.set_ylabel(ylabel="Y"), ax.set_title(label="T"),
+                                 labels(ax))[-1])
+
+
+# s= beside the text: not a second value for it but a Text property matplotlib refuses, after the text is set
+def with_s(call):
+    def f(ax):
+        try:
+            call(ax)
+            out = "no error"
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+        return out, labels(ax)
+    return f
+
+
+case("set_title s=", with_s(lambda ax: ax.set_title("T", s="other")))
+case("set_xlabel s=", with_s(lambda ax: ax.set_xlabel("X", s="other")))
+case("set_ylabel s=", with_s(lambda ax: ax.set_ylabel("Y", s="other")))
+case("plt.title s=", with_s(lambda ax: plt.title("T", s="other")))
+case("plt.xlabel s=", with_s(lambda ax: plt.xlabel("X", s="other")))
+case("plt.ylabel s=", with_s(lambda ax: plt.ylabel("Y", s="other")))
+case("set_title label= s=", with_s(lambda ax: ax.set_title(label="T", s="other")))

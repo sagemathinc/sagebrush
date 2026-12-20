@@ -3,9 +3,13 @@
 // (--write-expected refuses, writing nothing, when a pinned program now fails or is missing, unless --allow-drop)
 // (--part K/N: only the programs of part K of N, by partOf, each checked against its own expected-pass entries;
 // test/conformance-numpy-{1,2}.test.ts run NumPy's in numpyParts parts so that each stays well inside a node test's timeout)
+// (NUMERIC_CORPUS_GAINS=report: a program that passes but is not on the expected-pass list is reported, not failed, and
+// added to the gains file, NUMERIC_CORPUS_GAINS_DIR (default build/numeric-gains) /<corpus>.json: a sorted JSON list of
+// program names, each run's and each part's added to what is there. Regressions and missing programs fail as ever.
+// Unset or empty, gains fail. For merged trees, where a gain is another change's doing: train runs, not PR CI)
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,10 +30,49 @@ function readExpected(file) {
   return expected;
 }
 
+// The gains file for a corpus under report mode, or null when gains fail (the variable unset or empty)
+export function gainsFile(name, env = process.env) {
+  const mode = env.NUMERIC_CORPUS_GAINS ?? "";
+  if (mode === "") return null;
+  if (mode !== "report") throw new Error(`NUMERIC_CORPUS_GAINS must be "report" or unset, not ${JSON.stringify(mode)}`);
+  return join(env.NUMERIC_CORPUS_GAINS_DIR || join(root, "build", "numeric-gains"), `${name}.json`);
+}
+
+// (adds names to a gains file: the union, sorted and unique. Parts may run at once on one machine, so the read and write
+// hold a lock directory; one left by a process that died is broken after a minute)
+export function addGains(file, names) {
+  mkdirSync(dirname(file), { recursive: true });
+  const lock = `${file}.lock`, start = Date.now();
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 60_000) rmdirSync(lock);
+      } catch {}
+      if (Date.now() - start > 120_000) throw new Error(`Could not lock ${file}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+  try {
+    const have = existsSync(file) ? readExpected(file) : [];
+    const all = [...new Set([...have, ...names])].sort();
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(all, null, 2) + "\n");
+    renameSync(tmp, file);
+    return all;
+  } finally {
+    rmdirSync(lock);
+  }
+}
+
 // (inScope: which programs this run checks, all of them by default; a part checks only its own programs: their
 // expected-pass entries, and their rows (a row of another part's program is neither counted nor a gain). write: record the passing programs, gains included; a pinned program that now fails (a timeout is a failure) or is
-// missing is never dropped silently: the write is refused, nothing written, unless allowDrop)
-export function expectedPass(file, rows, update, write, inScope = () => true, allowDrop = false) {
+// missing is never dropped silently: the write is refused, nothing written, unless allowDrop. gains: the gains file in
+// report mode, gainsFile: gains are added there and reported, not failed; regressions and missing programs still fail)
+export function expectedPass(file, rows, update, write, inScope = () => true, allowDrop = false, gains = null) {
   const entries = Object.entries(rows).filter(([name]) => inScope(name));
   if (!entries.length || entries.some(([name, passed]) => !/^test_.*\.py$/.test(name) || typeof passed !== "boolean")) {
     throw new Error("Missing or invalid corpus results");
@@ -52,16 +95,24 @@ export function expectedPass(file, rows, update, write, inScope = () => true, al
   const scoped = expected.filter(name => inScope(name));
   const missing = scoped.filter(name => !Object.hasOwn(rows, name));
   const regressions = scoped.filter(name => rows[name] === false);
-  const gains = passing.filter(name => !scoped.includes(name));
+  const gained = passing.filter(name => !scoped.includes(name));
   const problems = [];
   if (missing.length) problems.push(`Missing expected-pass programs: ${missing.join(", ")}`);
   if (regressions.length) problems.push(`Pass -> fail: ${regressions.join(", ")}`);
-  if (gains.length) problems.push(`Fail -> pass: ${gains.join(", ")}\nAfter reviewing the gains, update the expected-pass list with ${update}`);
-  if (problems.length) throw new Error([summary, ...problems].join("\n"));
-  return summary;
+  let reported = "";
+  if (gained.length && gains) {
+    addGains(gains, gained);
+    reported = `Unlisted pass (not failing): ${gained.join(", ")}`;
+  } else if (gained.length) {
+    problems.push(`Fail -> pass: ${gained.join(", ")}\nAfter reviewing the gains, update the expected-pass list with ${update}`);
+  }
+  if (problems.length) throw new Error([summary, ...problems, ...(reported ? [reported] : [])].join("\n"));
+  return reported ? `${summary}\n${reported}` : summary;
 }
 
 function runCorpus(name, write, part, allowDrop) {
+  // (the mode first: a bad value fails before the corpus runs)
+  const gains = write ? null : gainsFile(name);
   const long = name === "scipy-long";
   const dir = long ? join(root, "scipy-tests", "long") : join(root, `${name}-tests`);
   const runner = long ? join(root, "scipy-tests", "run.py") : join(dir, "run.py");
@@ -76,6 +127,9 @@ function runCorpus(name, write, part, allowDrop) {
     ...process.env,
     OPENBLAS_NUM_THREADS: "1",
     NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR",
+    // (OpenBLAS chooses kernels by CPU as well; on AVX-512 runners its gemm/gemv sum in another order. Haswell's kernels
+    // give every x86-64 host the same last digits. A caller's own setting wins.)
+    OPENBLAS_CORETYPE: process.env.OPENBLAS_CORETYPE ?? "Haswell",
     // Node's CI shards already parallelize across test files.
     SAGEBRUSH_CPUS: process.env.SAGEBRUSH_CORPUS_CPUS ?? "1",
   };
@@ -100,7 +154,7 @@ if sys.implementation.name != 'cpython' or sys.version_info[:3] != (3, 14, 10) o
     const rows = JSON.parse(readFileSync(results, "utf8"));
     const update = `node scripts/numeric-corpus.mjs ${name} --write-expected`;
     const label = part ? `${name} part ${part.k}/${part.n}` : name;
-    console.log(`${label}: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, inScope, allowDrop)}`);
+    console.log(`${label}: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, inScope, allowDrop, gains)}`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

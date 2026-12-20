@@ -10,6 +10,7 @@ the output of the same program under Magma (committed, so that the check
 needs no Magma).  A test_stdin_*.m is given on stdin instead, on both sides,
 which Magma reads as a session: errors are reported and the input goes on.
 A test whose name contains "error" may exit with a nonzero status.
+A sibling test_*.limits.json sets --limits for Sagebrush only.
 """
 import difflib, os, subprocess, sys, concurrent.futures as cf
 
@@ -30,8 +31,15 @@ def run(cmd, f):
     return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
 
 
+# (a file whose first line says so keeps its hand-written expected output: rows where Magma 2.18-5 is
+# mathematically wrong and the newer Magma is followed)
+HAND = "// expected output written by hand"
+
 if "--regen" in sys.argv:
     for f in files:
+        if open(os.path.join(HERE, f)).readline().startswith(HAND):
+            print("%-24s kept (written by hand)" % f)
+            continue
         code, out, err = run([MAGMA, "-b", f], f)
         if code:
             sys.exit("magma failed on %s:\n%s" % (f, err[-2000:]))
@@ -41,7 +49,9 @@ if "--regen" in sys.argv:
 
 
 def one(f):
-    return f, open(os.path.join(HERE, f[:-2] + ".out")).read(), run(["node", CLI, "--magma", f], f)
+    limits = f[:-2] + ".limits.json"
+    opts = ["--limits", limits] if os.path.isfile(os.path.join(HERE, limits)) else []
+    return f, open(os.path.join(HERE, f[:-2] + ".out")).read(), run(["node", CLI, *opts, "--magma", f], f)
 
 
 bad = 0

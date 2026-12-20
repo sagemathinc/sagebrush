@@ -50,7 +50,7 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   const api = loadApi(repo);
   const pkg = (files: Record<string, string>, extra: any = {}) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture"] }, private_prefix: "_fx_", ...extra }, files, declarations: extra.declarations ?? [] });
   const flagged: [string, string][] = [
-    // astra's three probes, verbatim
+    // the correctness review's three probes, verbatim
     ["computed private import", "import importlib\nname = ''.join(['_', 'sb', '_check'])\nm = importlib.import_module(name)\nprint(m is not None)\n"],
     ["computed internal builtin", "import builtins\nlookup = getattr\nname = ''.join(['__', 'pyjs_package', '_registry__'])\nf = lookup(builtins, name)\nprint(callable(f))\n"],
     ["computed core write", "import math\nput = setattr\nput(math, 'modular_probe', 7)\nprint(math.modular_probe)\ndelattr(math, 'modular_probe')\n"],
@@ -68,6 +68,30 @@ test("the contract lint flags reflection, private access and monkeypatching, and
     ["a private import", "import _sb_check\n"],
     ["a private from-import", "from numpy import _private\n"],
     ["private attribute on another object", "class F:\n    def __init__(self):\n        self._data = 1\n    def f(self, arr):\n        return arr._data\n"],
+    // (importlib's dynamic-import surface stays banned beside its read-only submodules, #6628)
+    ["import_module through importlib.resources' binding", "import importlib.resources\nm = importlib.import_module('x')\n"],
+    ["importlib itself through importlib.resources' binding", "import importlib.resources\nm = importlib\n"],
+    ["importlib.util through importlib.resources' binding", "import importlib.resources\nn = importlib.util.resolve_name('a', 'b')\n"],
+    ["import_module beside resources", "from importlib import resources, import_module\n"],
+    ["importlib.util", "import importlib.util\n"],
+    // (import importlib.resources binds importlib, in every scope: the module's binding returned from another function)
+    ["importlib bound by a resources import", "import importlib.resources\ndef parent():\n    return importlib\ndef reads_json():\n    import importlib.resources as importlib\n    return importlib.files('json').is_dir()\n"],
+    // (files() imports the module its anchor names)
+    ["a computed files() anchor", "from importlib.resources import files\ndef f(name):\n    return files(name)\n"],
+    ["files() of a private module", "from importlib.resources import files\nx = files('_sb_check')\n"],
+    ["files() of a banned module", "from importlib.resources import files\nx = files('importlib.util')\n"],
+    ["files() with unpacked arguments", "from importlib.resources import files\nx = files(*['json'])\n"],
+    ["files passed on", "from importlib.resources import files\ng = files\n"],
+    ["importlib.resources passed on", "import importlib.resources as r\ndef f(m):\n    return m.files('x')\nf(r)\n"],
+    // (importlib.metadata's names that reach code: an entry point's load imports a module and takes a name of it
+    // (the branch's security review))
+    ["EntryPoint.load", "from importlib.metadata import EntryPoint\nEntryPoint(name='n', value='os:system', group='g').load()\n"],
+    ["EntryPoint through the module", "import importlib.metadata as md\nmd.EntryPoint(name='n', value='os:system', group='g').load()\n"],
+    ["EntryPoints", "from importlib.metadata import EntryPoints\n"],
+    ["entry_points", "from importlib import metadata\nfor e in metadata.entry_points(group='g'):\n    e.load()\n"],
+    ["a distribution's entry points", "from importlib.metadata import distribution\nd = distribution('numpy').entry_points\n"],
+    ["import_module through metadata", "from importlib.metadata import import_module\nm = import_module('os')\n"],
+    ["importlib.metadata passed on", "import importlib.metadata as md\ndef f(m):\n    return m.entry_points()\nf(md)\n"],
   ];
   for (const [what, src] of flagged) {
     const r = lintPackage(pkg({ "py/fixture.py": src }), api);
@@ -76,6 +100,14 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   const passing = [
     "class F:\n    def __init__(self):\n        self._data = []\n        self._fx_cache = None\n    def other(self, o):\n        return o._fx_cache\n    def __array__(self, dtype=None):\n        return None\n    def _repr_html_(self):\n        return '<b>F</b>'\n    def __add__(self, x):\n        return self\n",
     "import numpy as np\nimport matplotlib.pyplot as plt\n_helper = 1\ndef f(xs):\n    return np.sum(np.asarray(xs))\n",
+    // (read-only resources and metadata need no reflection waiver, #6628)
+    "from importlib.resources import files\n\ndef check():\n    return (files('json') / 'decoder.py').is_file()\n",
+    "import importlib.resources as r\nok = r.files('json').is_dir()\n",
+    "from importlib import resources, metadata\nok = resources.files('json').is_dir()\nv = metadata.version('numpy')\n",
+    "import importlib.metadata as md\nv = md.version('numpy')\n",
+    "from importlib.metadata import version, PackageNotFoundError\ntry:\n    v = version('numpy')\nexcept PackageNotFoundError:\n    v = None\n",
+    "import json\nfrom importlib.resources import files, as_file\na = files(json)\nb = files(__name__)\nc = files()\nd = files(anchor='fixture')\nwith as_file(a / 'x') as p:\n    pass\n",
+    "def identity(importlib):\n    return importlib\ndef g():\n    from importlib.resources import files\n    return files('json')\n",
   ];
   for (const src of passing) {
     const r = lintPackage(pkg({ "py/fixture.py": src }), api);
@@ -88,6 +120,55 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   // a private prefix the core already uses is refused
   const used = api.prefixes[0];
   assert.ok(lintPackage(pkg({ "py/fixture.py": "" }, { private_prefix: used }), api).findings.some((f: any) => f.construct === "private_prefix"));
+  // an imported core module is a use at its level, as a name imported from it is
+  for (const src of ["import importlib.resources as resources\n", "from importlib import resources as resources\n"]) assert.equal(lintPackage(pkg({ "py/fixture.py": src }), api).level, api.modules["importlib.resources"].since, src);
+  // (and a literal anchor's module is a use at its level)
+  assert.equal(lintPackage(pkg({ "py/fixture.py": "from importlib.resources import files\nprint(files('typing').is_dir())\n" }), api).level, Math.max(api.modules["typing"].since, api.modules["importlib.resources"].since));
+  // a waived import importlib in one function waives nothing in another that imports importlib.resources
+  const waived = [{ file: "py/fixture.py", line: 2, construct: "import", target: "importlib", reason: "test" }];
+  const two = "def a():\n    import importlib\n    return importlib.import_module('json')\ndef b():\n    import importlib.resources\n    return importlib.import_module('json')\n";
+  assert.deepEqual(lintPackage(pkg({ "py/fixture.py": two }, { declarations: waived }), api).findings.map((f: any) => f.line), [5]);
+});
+
+test("the contract lint flags a call that no recorded signature accepts (#6259)", async () => {
+  const { lintPackage, loadApi } = await esm("scripts/optional-packages.mjs");
+  const api = loadApi(repo);
+  const pkg = (src: string, declarations: any[] = []) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture"] }, private_prefix: "_fx_" }, files: { "py/fixture.py": src }, declarations });
+  const messages = (src: string, declarations: any[] = []) => lintPackage(pkg(src, declarations), api).findings.map((f: any) => f.message);
+  const lint = (call: string) => lintPackage(pkg(`from sage_plot3d import jupyter_bundle\njupyter_bundle(${call})\n`), api);
+  // an unknown keyword (no **kwargs) fails at run time: TypeError
+  const kee = lint("'{}', '<svg/>', 'figure', False, kee='size=small'");
+  assert.deepEqual(kee.findings.map((f: any) => [f.construct, f.line, f.target, f.message]), [["call", 2, "sage_plot3d.jupyter_bundle", "sage_plot3d.jupyter_bundle has no parameter kee"]]);
+  // too many positional arguments (no *args)
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'k', 6").findings.map((f: any) => f.message), ["sage_plot3d.jupyter_bundle takes at most 5 positional arguments, not 6"]);
+  // the right name, positionally or by keyword, and ** unpacking, pass
+  const key = lint("'{}', '<svg/>', 'figure', False, key='size=small'");
+  assert.deepEqual(key.findings, []);
+  assert.ok(key.level >= 118);
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'k'").findings, []);
+  assert.deepEqual(lint("'{}', '<svg/>', **{'kee': 1}").findings, []);
+  // a keyword naming a parameter a positional argument filled: TypeError, multiple values
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'a', key='b'").findings.map((f: any) => f.message), ["sage_plot3d.jupyter_bundle gets two values for key: a positional argument and the keyword"]);
+  // a function with **kwargs takes any keyword: dataclasses.replace(obj, /, **changes)
+  const dc = "from dataclasses import dataclass, replace\n@dataclass\nclass Item:\n    obj: int\n";
+  assert.deepEqual(messages(dc + "print(replace(Item(1), obj=2))\n"), []);
+  // (obj is positional-only: a keyword obj goes to **changes)
+  assert.deepEqual(messages(dc + "print(replace(Item(1), 2))\n"), ["dataclasses.replace takes at most 1 positional argument, not 2"]);
+  // a leading self or cls may be the caller's (the surface doesn't say when Python supplies it): valid calls pass
+  assert.deepEqual(messages("from dataclasses import dataclass\nclass Item:\n    value: int\nprint(dataclass(Item)(7))\n"), []);
+  assert.deepEqual(messages("from enum import Enum, global_str\nclass Marker(Enum):\n    ITEM = 1\nprint(global_str(Marker.ITEM))\n"), []);
+  assert.deepEqual(messages("from abc import ABCMeta\nclass Parent(metaclass=ABCMeta):\n    pass\nclass Child:\n    pass\nprint(ABCMeta.register(Parent, Child))\n"), []);
+  assert.deepEqual(messages("from fractions import Fraction\nFraction.from_float(0.5)\nFraction.limit_denominator(Fraction(1, 3), 10)\nfrom random import random\nrandom()\n"), []);
+  // a name rebound in the file (a parameter, an assignment) may be a local callable there: its calls aren't checked
+  const shadow = "from statistics import mean\ndef invoke(mean):\n    return mean(value=4)\nprint(invoke(lambda value: value))\n";
+  assert.deepEqual(messages(shadow), []);
+  assert.deepEqual(messages("from statistics import mean\nmean = lambda value: value\nprint(mean(value=4))\n"), []);
+  assert.deepEqual(messages("from statistics import mean\nprint(mean(value=4))\n"), ["statistics.mean has no parameter value"]);
+  // a reviewed declaration of construct "call" waives exactly its line and target
+  const decl = (line: number, target = "statistics.mean") => [{ file: "py/fixture.py", line, construct: "call", target, reason: "reviewed" }];
+  assert.deepEqual(messages("from statistics import mean\nprint(mean(value=4))\n", decl(2)), []);
+  assert.equal(messages("from statistics import mean\nprint(mean(value=4))\n", decl(1)).length, 1);
+  assert.equal(messages("from statistics import mean\nprint(mean(value=4))\n", decl(2, "statistics.median")).length, 1);
 });
 
 test("a package uses the packages it requires, at their exact ids, never their private names; a reference finding waives only by its declared line", async () => {
@@ -98,6 +179,19 @@ test("a package uses the packages it requires, at their exact ids, never their p
   const lint = (src: string, requires?: string[], declarations?: any[]) => lintPackage(pkg(src, requires, declarations), api, [dep]).findings;
   // (its public modules and names: allowed, and not checked against the Core API)
   assert.deepEqual(lint("import dep\nimport dep.sub as s\nfrom dep.sub import f\nx = dep.Thing(1).method(s.g, f)\n"), []);
+  // (files() of a module of a package it doesn't require imports that package, as import would: #6628's review)
+  for (const src of ["from importlib.resources import files\nprint(files('dep').is_dir())\n", "from importlib.resources import files\nprint(files(anchor='dep.sub').is_dir())\n"]) {
+    assert.ok(lint(src, []).some((f: any) => f.construct === "import" && f.hard === true), src);
+    assert.deepEqual(lint(src), [], src);
+  }
+  assert.ok(lint("from importlib.resources import files\nx = files('dep._dp_impl')\n").some((f: any) => f.hard === true));
+  // (the lint's aliases are per file: a module-named anchor shadowed by a parameter, or files shadowed by another
+  // import in another function, is still checked: #6628's second review)
+  const shadowed = "import json as anchor\nfrom importlib.resources import files\ndef resource_dir(anchor=anchor):\n    return files(anchor).is_dir()\nprint(resource_dir('dep'))\n";
+  assert.ok(lint(shadowed, []).some((f: any) => f.construct === "import" && f.line === 4), "a shadowed anchor");
+  const twoFiles = "def g():\n    from importlib.resources import files\n    return files('dep').is_dir()\ndef f():\n    from os import listdir as files\n    return files('/')\n";
+  assert.ok(lint(twoFiles, []).some((f: any) => f.construct === "import" && f.hard === true && f.line === 3), "files shadowed by another import");
+  assert.deepEqual(lint("import json\nfrom importlib.resources import files\ndef g():\n    import json\n    return files(json).is_dir()\n", []), [], "the same import twice");
   // (not required, or required at another version: not allowed)
   assert.ok(lint("import dep\n", []).some((f: any) => f.construct === "import" && f.target === "dep"));
   assert.ok(lint("import dep\n", ["@sagebrush/dep@0.2.0"]).some((f: any) => f.construct === "import"));
@@ -224,7 +318,7 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(useLevel(withDefaults, { target: "m.g", bound: null }), 1, "a bare reference");
 
   // through lintPackage: an alias, a reference passed or stored, and a
-  // declared dynamic target with and without its call form (astra's CORR-PR68-2)
+  // declared dynamic target with and without its call form (the correctness review's CORR-PR68-2)
   const { lintPackage } = await esm("scripts/optional-packages.mjs");
   const pkg = (src: string, declarations: any[] = []) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture"] }, private_prefix: "_fx_" }, files: { "py/fixture.py": src }, declarations });
   const level = (src: string, declarations: any[] = []) => {
@@ -238,7 +332,7 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(level("from m import f\nxs = list(map(f, [1]))\n"), 2, "passed as an argument");
   assert.equal(level("from m import f\nfs = [f]\n"), 2, "stored in a container");
   assert.equal(level("from m import f\nf(1)\nf = 2\n"), 1, "a name stored to doesn't escape");
-  // an escaping MODULE takes the highest level reachable from it (astra's
+  // an escaping MODULE takes the highest level reachable from it (the correctness review's
   // CORR-PR68-2 on c6580f48): aliased, passed or stored
   assert.equal(level("import m\nn = m\nn.f(1, extra=True)\n"), 2, "a module alias");
   assert.equal(level("import m\ndef g(mod):\n    return mod.f(1)\ng(m)\n"), 2, "a module passed");
@@ -266,7 +360,7 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   // (the declaration covers only its own line: the same module escaping on another line still charges it)
   assert.equal(level("import m\nr = getattr(m, 'f')(1)\nn = m\n", dyn({ call: [] })), 2, "a module escaping elsewhere still takes its maximum");
   // the declaration covers only its own call's arguments, not every reference on its line
-  // (astra's CORR-PR68-2 on 18a26195: an independent escape on the same line)
+  // (the correctness review's CORR-PR68-2 on 18a26195: an independent escape on the same line)
   assert.equal(level("import m\ng = m.f; r = getattr(m, 'f')(1)\ng(1, extra=True)\n", dyn({ call: [] })), 2, "an escape before the declared call, on its line");
   assert.equal(level("import m\nr = getattr(m, 'f')(1); g = m.f\ng(1, extra=True)\n", dyn({ call: [] })), 2, "an escape after the declared call, on its line");
   assert.equal(level("import m\nr = getattr(m, 'f')(1); n = m\n", dyn({ call: [] })), 2, "the same module escaping on the declared line");

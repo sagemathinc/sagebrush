@@ -89,7 +89,7 @@ function world(spec, over = {}) {
   check(/storage for sync is full/.test(startAllSummary(r) ?? ""), "…and said: " + startAllSummary(r));
 }
 {
-  // (the grader's R-SA-1: a refusal that isn't for room: failed, the walk goes on, never said as storage full)
+  // (the test review's R-SA-1: a refusal that isn't for room: failed, the walk goes on, never said as storage full)
   const { s, log } = world({ o: { path: "/o.ipynb", refuse: "other" }, w: { path: "/w.ipynb" } });
   const r = await startAll(s);
   check(J(r.failed) === J(["/o.ipynb"]) && r.noRoom.length === 0 && r.started === 1 && log.loads.includes("w") && !/storage/.test(startAllSummary(r) ?? ""), "a refusal not for room: failed, the walk goes on, not said as storage full: " + J({ r, said: startAllSummary(r) }));
@@ -105,14 +105,14 @@ function world(spec, over = {}) {
   check(r2.stopped === true && r2.failed.length === 0 && r2.noRoom.length === 0 && !nb2.get("v").started && log2.releases.includes("v"), "sync off before a load's start: not counted as failed or room, let go: " + J(r2));
 }
 {
-  // (astra3's N-SA-1: a notebook whose start can't be read: failed, the walk goes on)
+  // (the correctness review's N-SA-1: a notebook whose start can't be read: failed, the walk goes on)
   const { s } = world({ bad: { path: "/bad.ipynb", startThrows: true }, ok: { path: "/ok.ipynb" } });
   const r = await startAll(s);
   check(J(r.failed) === J(["/bad.ipynb"]) && r.started === 1, "a notebook whose start can't be read: failed, the others go on: " + J(r));
 }
 {
   // (the page's own startOf seam, journalStartOf over a journal read (index.html): a read that fails is counted as
-  // failed, never passed over, whether it fails at the list's check or at the recheck before the load; astra3's N-SA-1
+  // failed, never passed over, whether it fails at the list's check or at the recheck before the load; the correctness review's N-SA-1
   // on #353 r2)
   for (const failOn of [1, 2]) {
     const { s, nb, log } = world({ bad: { path: "/bad.ipynb" }, ok: { path: "/ok.ipynb" } });

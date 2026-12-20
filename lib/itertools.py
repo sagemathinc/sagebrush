@@ -22,7 +22,7 @@ def _is_number(x):
 
 def count(start=0, step=1):
     # (start and step numbers, checked when it is made, as CPython's
-    # count_new: astra3 A27)
+    # count_new: the correctness review A27)
     if not _is_number(start) or not _is_number(step):
         raise TypeError("a number is required")
     return _count(start, step)
@@ -41,18 +41,16 @@ import operator as _operator
 _NULL = object()
 
 
-def _index(x, msg):
-    # (as CPython's islice: any failure of the index protocol, a result out
-    # of 0..sys.maxsize included, is this ValueError)
+def _index(x):
+    # Convert without raising: islice converts both bounds before reporting
+    # invalid indices. Conversion failure uses -1, as its index converter does.
     if x is None:
         return None
     try:
         v = _operator.index(x)
-    except Exception:
-        raise ValueError(msg) from None
-    if v < 0 or v > 9223372036854775807:
-        raise ValueError(msg)
-    return v
+    except BaseException:
+        return -1
+    return v if -9223372036854775808 <= v <= 9223372036854775807 else -1
 
 
 # The iterators over a source are objects, as CPython's: an exception from
@@ -209,7 +207,7 @@ class filterfalse:
 
 
 def groupby(iterable, key=None):
-    # (its iterator taken when it is made, as CPython's: astra3 A27)
+    # (its iterator taken when it is made, as CPython's: the correctness review A27)
     return _groupby(iter(iterable), key)
 
 
@@ -258,8 +256,12 @@ def islice(iterable, *args):
         start, stop = args[0], args[1]
         if len(args) == 3:
             step = args[2]
-    stop = _index(stop, "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
-    start = _index(start, "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+    start = _index(start)
+    stop = _index(stop)
+    if stop == -1:
+        raise ValueError("Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+    if (start is not None and start < 0) or (stop is not None and stop < 0):
+        raise ValueError("Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
     if step is not None:
         try:
             step = _operator.index(step)
@@ -353,7 +355,7 @@ def tee(iterable, n=2):
 
 
 def zip_longest(*args, fillvalue=None):
-    # (the iterators taken when it is made, as CPython's: astra3 A27)
+    # (the iterators taken when it is made, as CPython's: the correctness review A27)
     return _zip_longest([iter(it) for it in args], fillvalue)
 
 
@@ -551,7 +553,7 @@ def _combinations_with_replacement(pool, r):
 
 
 def pairwise(iterable):
-    # (its iterator taken when it is made, as CPython's: astra3 A27)
+    # (its iterator taken when it is made, as CPython's: the correctness review A27)
     return _pairwise(iter(iterable))
 
 

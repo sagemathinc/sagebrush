@@ -442,6 +442,37 @@ await section("rates: the grant's, then the account's", async () => {
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" }));
   ok(ra.limit === "requests_per_minute" && ra.retry_after > 700 && ra.retry_after <= 1000, "retry_after is the time until a request refills (about 1 s here): " + ra.retry_after);
+  // (#5661) and it counts the time already passed, from the first request: 2 a 60 s window (one refills in 30 s, far
+  // more than any runner takes here, so nothing refills during the check), the second GAP after the first returned
+  // and the third 0.5 s after that.  The server's first request falls between t0 and t1, its third between t2 and t3,
+  // so retry_after is REFILL - elapsed with elapsed between t2 - t1 and t3 - t0: bounds from the measured times only,
+  // whatever the runner's speed (a fixed bound measured the runner, not retry_after).  A fixed answer (1000, or the
+  // REFILL of a full refill) fails, and so does a countdown from the second request, which drops the refill earned
+  // between the two let through.  The second request reaches the server after t1b (taken just before it is sent), so
+  // that countdown is at least REFILL - (t3 - t1b): above the upper bound when t3 - t1b < t2 - t1 - 20.  A run where a
+  // slow request breaks that inequality can't tell the two countdowns apart, so it is measured again on fresh
+  // buckets (a review's finding); every attempt is judged by the same window, and one that can tell them apart decides
+  const REFILL = 30_000, GAP = 3000, ATTEMPTS = 5;
+  let w1, w2, rw, t0, t1, t1b, t2, t3, decisive = false;
+  const right = () => w1.status === 200 && w2.status === 200 && rw.status === 429 && rw.limit === "requests_per_minute" && rw.retry_after >= REFILL - (t3 - t0) - 20 && rw.retry_after <= REFILL - (t2 - t1) + 20;
+  for (let attempt = 0; attempt < ATTEMPTS && !decisive; attempt++) {
+    await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 2 * REFILL, resetRates: true });
+    t0 = Date.now();
+    w1 = await answer(await agent(g1.token, "stat", { path: "/x" }));
+    t1 = Date.now();
+    await new Promise((res) => setTimeout(res, GAP));
+    t1b = Date.now();
+    w2 = await answer(await agent(g1.token, "stat", { path: "/x" }));
+    await new Promise((res) => setTimeout(res, 500));
+    t2 = Date.now();
+    rw = await answer(await agent(g1.token, "stat", { path: "/x" }));
+    t3 = Date.now();
+    decisive = t3 - t1b < t2 - t1 - 20;
+    if (!right()) break;
+  }
+  ok(decisive && right(),
+    `retry_after counts the time since the first request (${REFILL} - elapsed, elapsed ${t2 - t1}..${t3 - t0} ms, ` +
+    `decisive ${decisive}: ${t3 - t1b} < ${t2 - t1} - 20): ` + JSON.stringify([w1.status, w2.status, rw]));
   await seam(RT, { perMinute: 100, perHour: 2, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const h = await answer(await agent(g1.token, "stat", { path: "/x" }));

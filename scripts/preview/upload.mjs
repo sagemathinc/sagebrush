@@ -18,6 +18,9 @@ async function pool(items, operation, signal) {
 // (the desktop app's) can't vanish because a later publish's tree lacked it. Any other preview deletes stale ones as
 // before, so they never pile up there.
 export const RELEASE_TARBALL = /^agents\/sagebrush-agent-(\d+\.\d+\.\d+)\.tgz$/;
+// (the most a host keeps: its publish's listing, scripts/preview/r2.mjs, refuses more, so a publish that would leave more
+//  on the host refuses before it writes, never stranding every later publish)
+export const MAX_PREVIOUS_RELEASES = 1000;
 
 // Before anything is written (releases: { sha256: version -> reviewed SHA-256, retired: versions not required }): each
 // tarball in the build is a reviewed release with its reviewed bytes, and each reviewed release not retired is in the
@@ -41,7 +44,12 @@ export async function checkReleases(client, name, files, previous, { sha256, ret
 export async function upload(client, name, output, signal, releases) {
   const previous = new Set(await client.list());
   const entries = [...output.files];
-  if (releases) await checkReleases(client, name, output.files, previous, releases, signal);
+  if (releases) {
+    const kept = new Set([...previous].filter((key) => RELEASE_TARBALL.test(key.slice(name.length + 1))));
+    for (const [path] of entries) if (RELEASE_TARBALL.test(path)) kept.add(`${name}/${path}`);
+    if (kept.size > MAX_PREVIOUS_RELEASES) throw new Error(`Preview agents: this publish would keep ${kept.size} sagebrush-agent release tarballs on the host, over the ${MAX_PREVIOUS_RELEASES} its listing allows; nothing written`);
+    await checkReleases(client, name, output.files, previous, releases, signal);
+  }
   const keep = new Set(entries.map(([path]) => `${name}/${path}`));
   let uploaded = 0, skipped = 0;
   const put = async ([path, file], check) => {

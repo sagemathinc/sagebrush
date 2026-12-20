@@ -1,10 +1,14 @@
 // A PDF's pages, drawn by PDF.js: the lazy chunk sagebrush-pdf.js (web/build.ts), loaded by the Files panel's preview
 // (web/workspace/preview.ts) when a PDF is first opened there, never by a page bundle.
 // Vendor provenance and license: vendor/pdfjs/README.md and LICENSE.
+// (first: what PDF.js calls that an older browser lacks, ./polyfill.ts)
+import "./polyfill";
 import * as lib from "../vendor/pdfjs/pdf.min.mjs";
+import { drawScale, fitScale as fitFor, shownWidth, STEP, stepFrom, zoomStep } from "./zoom";
 
 const pdfjs: any = lib;
-// (the worker is the vendored one, copied beside this chunk by the build as sagebrush-pdf-worker.js)
+// (the worker is the vendored one, copied beside this chunk by the build as sagebrush-pdf-worker.js, after the same
+// polyfill)
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("sagebrush-pdf-worker.js", import.meta.url).href;
 
 // PDF.js's data, beside the chunk (web/build.ts, from web/vendor/pdfjs): the predefined CMaps (a CJK font's text
@@ -42,7 +46,6 @@ const dataOptions = () => ({ useWorkerFetch: false, BinaryDataFactory: PackedDat
 
 /** At most this many pixels on a page's canvas (its width times its height), whatever the zoom: past it, drawn smaller. */
 const MAX_PIXELS = 2 ** 24;
-const MIN_ZOOM = 0.25, MAX_ZOOM = 6, STEP = 1.25;
 
 // (a copy: PDF.js hands the buffer to its worker, which would leave the caller's bytes empty; no eval. An aborted
 // signal destroys the loading task, which rejects the load: nothing is drawn after it)
@@ -152,16 +155,13 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
 
   let current = 1, mode: "fit" | "zoom" = "fit", zoom = 1, shownScale = 0, disposed = false, page: any = null, render: any = null, generation = 0;
   const ctx = canvas.getContext("2d")!;
-  // (the scale that fits the page's width in the viewer)
-  // (no least scale: a page wider than the viewer at MIN_ZOOM is still fitted to it, never left to scroll across)
-  const fitScale = (w: number) => Math.max(1e-9, ((view.clientWidth || host.clientWidth || 600) - 8) / w);
-  // (a step from Fit width, or from any scale, goes the way asked or stays: Fit width may be past MIN_ZOOM or MAX_ZOOM,
-  // a small page's Fit past MAX_ZOOM, and + there must not shrink it, nor − grow a huge page's)
+  // (the scale that fits the page's width in the viewer, and a step from the scale shown: zoom.ts, tested there)
+  const fitScale = (w: number) => fitFor(view.clientWidth || host.clientWidth || 600, w);
   const zoomBy = (f: number) => {
     if (!page) return;
     // (from the scale drawn: Fit width's, measured again now, can differ once a scrollbar took some of the width)
-    const now = mode === "fit" ? shownScale || fitScale(page.getViewport({ scale: 1 }).width) : zoom;
-    zoom = f > 1 ? Math.max(now, Math.min(MAX_ZOOM, now * f)) : Math.min(now, Math.max(MIN_ZOOM, now * f));
+    const now = stepFrom(mode, shownScale, () => fitScale(page.getViewport({ scale: 1 }).width), zoom);
+    zoom = zoomStep(now, f);
     mode = "zoom";
     redraw();
   };
@@ -185,7 +185,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       if (disposed || g !== generation) return;
       page = p;
       const base = p.getViewport({ scale: 1 });
-      const css = mode === "fit" ? fitScale(base.width) : zoom;
+      const css = drawScale(mode, () => fitScale(base.width), zoom);
       const dpr = Math.max(1, globalThis.devicePixelRatio || 1);
       const viewport = p.getViewport({ scale: capped(base.width, base.height, css * dpr) });
       // (a fresh canvas size clears it; drawn into, then shown at its CSS size)
@@ -193,7 +193,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       canvas.height = Math.max(1, Math.floor(viewport.height));
       shownScale = css;
       // (at least a pixel each way: a very wide, short page at Fit width is a thin strip, never nothing)
-      canvas.style.width = `${Math.max(1, Math.round(base.width * css))}px`;
+      canvas.style.width = `${shownWidth(base.width, css)}px`;
       canvas.style.height = `${Math.max(1, Math.round(base.height * css))}px`;
       const r = (render = p.render({ canvasContext: ctx, viewport }));
       await r.promise;
@@ -201,6 +201,8 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       render = null;
       root.dataset.page = String(current);
       root.dataset.scale = String(css);
+      // (the drawings landed: a test waits for the next one, never for a time)
+      root.dataset.draws = String(Number(root.dataset.draws ?? 0) + 1);
     } catch (err) {
       if (disposed || g !== generation || (err as Error)?.name === "RenderingCancelledException") return;
       throw err;

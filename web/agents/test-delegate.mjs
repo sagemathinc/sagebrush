@@ -7,7 +7,8 @@
 //   bun web/agents/test-delegate.mjs
 import { AgentPairing } from "../workspace/agent-pair.ts";
 import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
-import { TASK_RESULTS } from "../workspace/tasks-schema.ts";
+import { grantField, titleOf } from "./delegate-ui.ts";
+import { TASK_RESULTS, taskEntry } from "../workspace/tasks-schema.ts";
 import { delegateHost } from "./test-delegate-host.mjs";
 import { isDone, mergedParams, newRecord, prepare, run } from "./delegate-merge.ts";
 
@@ -85,7 +86,7 @@ ok(H.pageFeatures?.includes("tasks.reason"), "the page announces tasks.reason in
 H.emit(C.task, { type: "task_status", status: "interrupted", reason: "the agent's turn ended without a proposal", code: "no_proposal" });
 await until(() => D.task(C.task).entry.status === "interrupted");
 ok(chipOf(D.task(C.task).entry, D.task(C.task).code) === "Ended without a proposal" && D.task(C.task).reason === "the agent's turn ended without a proposal", "a turn that ended without a proposal: the chip says so, its reason kept", { chip: chipOf(D.task(C.task).entry, D.task(C.task).code), reason: D.task(C.task).reason });
-for (const [code, want] of [["stopped", "Stopped"], ["switched_off", "Stopped: tasks turned off"], ["limit", "Stopped at a limit"], ["failed", "Ended with an error"], ["restarted", "Stopped: the agent restarted"], ["unproposable", "Couldn't propose"], ["brand_new", "Interrupted"]]) {
+for (const [code, want] of [["stopped", "Stopped"], ["switched_off", "Stopped: Delegate turned off"], ["limit", "Stopped at a limit"], ["failed", "Ended with an error"], ["restarted", "Stopped: the agent restarted"], ["unproposable", "Couldn't propose"], ["brand_new", "Interrupted"]]) {
   ok(chipOf({ status: "interrupted", question: false }, code) === want, `an interrupted task with code ${code}: ${want}`);
 }
 ok(chipOf({ status: "interrupted", question: false }) === "Interrupted" && chipOf({ status: "working", question: false }, "stopped") === "Working", "no code: Interrupted; a code on a task not interrupted changes nothing");
@@ -503,8 +504,10 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   await P7.paired();
   ok(D7.missing() === null, "an agent that doesn't offer Delegate, not granted yet: nothing said");
   await P7.allow({ folders: ["/"], write: true, expires: null }, false);
-  ok(D7.state() === "unoffered" && D7.missing() === "agent", "granted, an agent that doesn't offer delegate.1: unoffered, and why: the agent", D7.missing());
-  ok(/doesn't offer tasks: start the latest sagebrush-agent/.test(DELEGATE_MISSING_TEXT.agent("Claude Code")) && /^Tasks work with Claude for now: Codex can chat here/.test(DELEGATE_MISSING_TEXT.agent("Codex")), "the agent's reason: an older Claude agent told to update; another agent told Delegate is Claude's for now");
+  P7.hello.agent.name = "My helper";
+  ok(D7.state() === "unoffered" && D7.missing() === "update" && /start the latest sagebrush-agent/.test(DELEGATE_MISSING_TEXT.update), "a renamed Claude client without delegate.1: told to update");
+  P7.hello.agent = { name: "Claude", client: "codex" };
+  ok(D7.missing() === "agent" && /^Tasks work with Claude for now: Codex can chat here/.test(DELEGATE_MISSING_TEXT.agent("Codex")), "another client, even named Claude: no update hint");
   P7.revoke();
   ok(D7.missing() === null, "revoked: nothing said");
   H7.stop();
@@ -513,6 +516,8 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   const D8 = new DelegateTasks({ changed: () => {} });
   D8.attach(fakeLink);
   ok(D8.state() === "unoffered" && D8.missing() === "relay", "granted over a relay, even an agent that offers delegate.1: unoffered, and why: the relay", D8.missing());
+
+  ok(grantField(fakeLink, () => true, () => {}) === null, "relay: no Delegate field even with delegate.1 and a kept choice");
 
   const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
   const claude = { name: "Claude", client: "claude-code" }, codex = { name: "Codex", client: "codex" };
@@ -527,17 +532,28 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
 
   // (the switch keeps the choice: on, then off)
   const H9 = delegateHost();
-  const seen9 = [];
-  const D9 = new DelegateTasks({ changed: () => {}, chosen: (agent, on) => seen9.push(`${agent.client}:${on}`) });
+  const D9 = new DelegateTasks({ changed: () => {} });
+  D9.keepIn(store, "tasks");
   const P9 = pairWith(H9);
   D9.attach(P9);
   await P9.paired();
   await P9.allow({ folders: ["/"], write: true, expires: null }, false);
-  ok(D9.turnOn() && seen9.join() === "claude-code:true", "Turn on: the choice kept (on) for this agent", seen9);
+  ok(D9.turnOn() && delegateWanted(store, P9.hello.agent), "Turn on: the choice kept (on) for this agent");
   await D9.turnOff([]);
-  ok(seen9.join() === "claude-code:true,claude-code:false", "Turn off: the choice kept (off)", seen9);
+  ok(!delegateWanted(store, P9.hello.agent), "Turn off: the choice kept (off)");
   P9.revoke();
   H9.stop();
+}
+
+// A cut inside a joined emoji or a combining sequence backs up to its start. Even a single
+// very long cluster and invalid text must give titles the task list can read.
+{
+  const prefix = "a".repeat(78);
+  for (const [prompt, expected] of [[prefix + "👩‍💻z", prefix + "…"], [prefix + "e\u0301z", prefix + "…"], ["x" + "\u0301".repeat(210), "…"], ["x\0\ud800", "x��"], ["😀".repeat(81), "😀".repeat(79) + "…"]]) {
+    const title = titleOf(prompt);
+    const row = taskEntry({ task: "a".repeat(32), title, status: "working", target: "local", run: false, round: 0, seq: 1, proposal: null, question: false, updated: 1 });
+    ok(row.title === expected, "derived title: whole graphemes, accepted by the task list", title);
+  }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

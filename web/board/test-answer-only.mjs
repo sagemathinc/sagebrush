@@ -1,5 +1,5 @@
 // ci: web-sync.4 order=36 runner=bun
-// What a reader's answer may change on a board in View (web/board/answer-only.ts; @sagebrush's ruling on #658): the
+// What a reader's answer may change on a board in View (web/board/answer-only.ts; the coordinator's ruling on #658): the
 // answer state of one question item, never its design, another item, or the pages.
 //   bun web/board/test-answer-only.mjs
 import { answerOnly, ANSWER_STATE } from "./answer-only.ts";

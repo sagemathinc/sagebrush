@@ -14,7 +14,6 @@ import { devtoolsPort } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { bundleHashes } from "./notebook/bundle-blobs.mjs";
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 // (the run journal and its replay: the notebook as it was before the reactive
 // model, still there with ?reactive=0; the reactive notebook resumes a version
@@ -28,24 +27,7 @@ if (!port) port = await devtoolsPort(profile);
 let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) process.exitCode = 1; };
-// ---- which files' bytes a bundle carries (notebook/bundle-blobs.mjs), on records: only the versions a run of the same
-// session read (William's B-feedback, Nov 1: a bundle had every file in the browser; astra's R1 on #445: by version,
-// never by path)
-{
-  const J = JSON.stringify;
-  const S = [{ id: "s1", files: [["/data.txt", "h1"], ["/secret.txt", "h2"]] }, { id: "s2", files: [["/data.txt", "h1b"]] }];
-  const F = [
-    { sid: "s1", path: "/late.txt", hash: "h3", tok: "f:a" }, { sid: "s1", path: "/unread.txt", hash: "h4", tok: "f:b" }, { sid: "s2", path: "/late.txt", hash: "h5", tok: "f:c" },
-    { sid: "s1", path: "/late.txt", hash: null, tok: "f:d" }, { sid: "s1", path: "/data.txt", hash: "h6", tok: "f:e" }, { sid: "s1", path: "/old.txt", hash: "h7" },
-  ];
-  const got = (runs) => J([...bundleHashes(S, runs, F)].sort());
-  const u1 = got([{ sid: "s1", reads: ["s:/data.txt", "f:a"] }, { sid: "s2", reads: [] }, { sid: "s3", reads: ["s:/data.txt"] }]);
-  ok(u1 === J(["h1", "h3"]), "[U1] bundle files: the versions its runs read (a session's file, a put), never an unread one, one another session read, a later unread version of a read path (h6), nor a record without a tok: " + u1);
-  ok(got([{ sid: "s2", foreign: true, at: null, reads: ["s:/data.txt"] }]) === J(["h1b"]), "[U2] …a foreign run's reads count (a resume reruns it)");
-  ok(got([{ sid: "s1" }, { sid: "s2", code: "x" }]) === "[]", "[U3] …a journal from before reads were kept: no files at all");
-  ok(got([{ sid: "s1", reads: ["f:e"] }]) === J(["h6"]), "[U4] …a replacement read, the version it replaced not: only the replacement's (time order)");
-  ok(got([{ sid: "s1", reads: ["/data.txt", "data.txt"] }]) === "[]", "[U5] …a path is no version: reads by path carry nothing");
-}
+// (which files' bytes a bundle carries, [U1]-[U5]: a unit test now, web/notebook/test-bundle-blobs.mjs)
 async function tab(wsUrl) {
   const ws = new WebSocket(wsUrl);
   await new Promise((r) => (ws.onopen = r));
@@ -214,7 +196,7 @@ try {
   const bp = await a.ev("(() => { const h = sagebrush.history; const p = h.replayPlan(h.head()); return { runs: p.runs, blocking: p.blocking, foreign: p.events.filter((e) => e.run?.foreign).length }; })()");
   ok(bp.runs === 1 && bp.foreign === 0 && bp.blocking.length === 0, "...and its plan has only its own run: " + JSON.stringify(bp));
 
-  // ---- a bundle carries the bytes of only the versions its sessions read (William's B-feedback, Nov 1; astra's R1 on
+  // ---- a bundle carries the bytes of only the versions its sessions read (William's B-feedback, Nov 1; the correctness review's R1 on
   // #445).  A new interpreter is given every file.  Its first run reads one renamed first (keep.txt), one written over
   // first (over.txt: open(F, "w").write(S), fs.ts onceOpen), one appended to first (app.txt: a held open(F, "a"),
   // appendFileSync), one written over by a held open(F, "w") (w6.txt: writeFileSync), one opened "r+" and partly written
@@ -264,7 +246,7 @@ try {
   ok(!has("r2 secret"), "[B12] …not r2.txt's new version (never read: only the one before it was)");
   ok(Object.keys(bundled.blobs).length === 7, "[B13] …and nothing else: 7 files: " + Object.keys(bundled.blobs).length);
 
-  // ---- [T-r1] a resumed session's new read of a version put before (astra's follow-up on #445, the grader's case): a
+  // ---- [T-r1] a resumed session's new read of a version put before (the correctness review's follow-up on #445, the test review's case): a
   // new notebook's session is given nothing, then the page puts f.txt and g.txt (neither read); that version is resumed
   // in a new tab of this browser (the blobs are here: the precondition, checked by reading f.txt there); a new cell
   // there reads f.txt; the bundle exported there carries f.txt's version, never g.txt's
