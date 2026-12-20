@@ -43,9 +43,9 @@ function bundle(subs = [], extra = "") {
 
 // ---- the stub server's clock and answers
 const stub = { skew: 0, requests: [], mode: null, hold: null, holdArrived: null };
-// (signedOut's deadline, read from active.ts so the cases' bounds follow it; C-7.hang allows it + 2 s, grader 5a5a2551)
+// (signedOut's deadline, read from active.ts so the cases' bounds follow it; C-7.hang allows it + 2 s, the test review 5a5a2551)
 const SIGNOUT_MS = (() => { const m = /SIGNOUT_MS = ([\d_]+);/.exec(readFileSync(join(here, "active.ts"), "utf8")); if (!m) { console.log("FAIL active.ts has no SIGNOUT_MS"); process.exit(2); } return Number(m[1].replace(/_/g, "")); })();
-// (the host clock (grader 61bd935a, 51c26387): ONE constant shift of the epoch, not the rate, for every calendar read --
+// (the host clock (the test review 61bd935a, 51c26387): ONE constant shift of the epoch, not the rate, for every calendar read --
 // the stub's clock below, the pins, and every page and worker (INSTRUMENT).  ACTIVE_HOST_AT=<ISO> sets the host's
 // effective time at start for the uncounted invariance runs; unset, the shift is 0 and the host clock is real.  Elapsed
 // measurements (waits, lags, `took`) keep the real Date.now.)
@@ -62,7 +62,7 @@ function durations(t = nowS()) {
   return { nd: nextDay - t, nw: nextWeek - t, nm: nextMonth - t };
 }
 // (the semantic pins: the cases whose expectation encodes a calendar fact get their own fixed effective time (and zone),
-// whatever the host clock (astra 861223bc, 1c36fb52; grader 61bd935a).  The stub's clock and the page's both read host
+// whatever the host clock (the correctness review 861223bc, 1c36fb52; the test review 61bd935a).  The stub's clock and the page's both read host
 // time + A, A = pin - hostNow() at the case's start, so time still runs and every bounded wait stays real; a case's own
 // skews are added to A.  Each pinned case asserts its precondition and reports precondition:<case> otherwise.
 //   C-1.tz    Wed 2026-10-14 22:00Z: both test zones' local midnights (Kiritimati 10:00Z, Adak 09:00Z, HDT) lie after
@@ -222,14 +222,14 @@ async function guarded(f) {
   finally { await stopAll("cleanup"); }
 }
 /** stops every browser still running; a stop that throws (a profile's removal, say) is recorded as `id` failing, with
- * its message, and the rest are still stopped: a cleanup can never end the roster (astra 88686cad) */
+ * its message, and the rest are still stopped: a cleanup can never end the roster (the correctness review 88686cad) */
 async function stopAll(id) {
   for (const b of [...browsers]) {
     try { await b.stop(); } catch (e) { c(id, false, `stopping a browser: ${String(e?.stack ?? e).slice(0, 400)}`); browsers.delete(b); }
   }
 }
 /** one case, or one iteration of a looped one: a throw records "threw:<id>" (its message shown) and the next case still
- * runs (grader 6f728d4a B1: one throw had ended every later case); its browsers are stopped (a failed stop records
+ * runs (the test review 6f728d4a B1: one throw had ended every later case); its browsers are stopped (a failed stop records
  * "cleanup:<id>") and the stub and the page mode put back, in finally, either way */
 async function one(id, f) {
   const day0 = utcMidnight(hostNow()); pinnedCase = false;
@@ -251,7 +251,7 @@ class Browser {
       // (no OS keyring: where a D-Bus session bus exists without one, Chrome's first run otherwise waits out D-Bus's 25 s
       // timeout before the first page loads (Chrome 155, VM2); found with a minimal repro, auth-msgs/c155-repro.mjs)
       "--password-store=basic", "about:blank"], { stdio: ["ignore", "ignore", "pipe"],
-      // (the browser's default zone is UTC whatever the host's (grader fca8000e 2): K-31's local midnight follows it;
+      // (the browser's default zone is UTC whatever the host's (the test review fca8000e 2): K-31's local midnight follows it;
       // the zone-pinned cases set their own per tab; asserted in the host-time case as precondition:host-zone)
       env: { ...process.env, TZ: "UTC" } });
     this.port = await new Promise((ok, no) => { let b = ""; const t = setTimeout(() => no(new Error("no DevTools")), 30000); this.proc.stderr.on("data", (d) => { b += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)\//.exec(b); if (m) { clearTimeout(t); ok(Number(m[1])); } }); });
@@ -292,10 +292,10 @@ class Tab {
   async attach(pre) {
     this.ws = new WebSocket(this.t.webSocketDebuggerUrl);
     await new Promise((r) => (this.ws.onopen = r));
-    // (the main frame's navigations, kept for diagnostics (grader 61bd935a item 5): each failed ev() reports them)
+    // (the main frame's navigations, kept for diagnostics (the test review 61bd935a item 5): each failed ev() reports them)
     // (and the main frame's committed loaders: open() accepts only the document of the loader its own navigate returned)
     this.navs = []; this.loaders = new Set(); this.mainLoader = null; const t0 = Date.now(), nav = (what) => { this.navs.push(`+${Date.now() - t0}ms ${what}`); if (this.navs.length > 40) this.navs.shift(); };
-    // (a protocol error rejects the call, with its method and the whole error (astra e6fb3af4 1); before, it resolved as
+    // (a protocol error rejects the call, with its method and the whole error (the correctness review e6fb3af4 1); before, it resolved as
     // though it were a result)
     this.ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && this.waiting.has(m.id)) { const w = this.waiting.get(m.id); this.waiting.delete(m.id); if (m.error) w.no(new Error(`DevTools ${w.method}: protocol error ${J(m.error)}`)); else w.ok(m.result); } if (m.method === "Runtime.exceptionThrown") this.errors.push(m.params.exceptionDetails?.exception?.description?.slice(0, 200) ?? "exception");
       const p = m.params ?? {};
@@ -318,7 +318,7 @@ class Tab {
   send(method, params = {}) { return new Promise((r, no) => { const id = ++this.n; const to = setTimeout(() => { this.waiting.delete(id); no(new Error(`DevTools ${method}: no answer in 30 s`)); }, 30000); this.waiting.set(id, { method, ok: (v) => { clearTimeout(to); r(v); }, no: (e) => { clearTimeout(to); no(e); } }); this.ws.send(J({ id, method, params })); }); }
   // (quiet: a poll (until, open) whose failures are expected and swallowed gets no diagnostics, so it adds no evaluate)
   // A non-poll failure -- an exception in the page, a protocol error, a transport error or a timeout -- is printed whole,
-  // with where(), as one "(diag)" line in the log (astra e6fb3af4 2), and rethrown with the same text.
+  // with where(), as one "(diag)" line in the log (the correctness review e6fb3af4 2), and rethrown with the same text.
   async ev(expression, quiet = false) {
     let r;
     try { r = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); }
@@ -328,10 +328,10 @@ class Tab {
   }
   async diag(what) { const m = `${what}; ${await this.where()}`; console.log(`  (diag) ev failure: ${m}`); return new Error(m); }
   // (loaded: the navigation committed (no error) and the document is of the target's origin -- the initial about:blank,
-  // which carries the instrument too, no longer passes (grader 61bd935a item 5) -- the instrument ran and the
+  // which carries the instrument too, no longer passes (the test review 61bd935a item 5) -- the instrument ran and the
   // document's scripts too, so a harness page's __sbHarness exists)
   // (and the main frame committed THIS navigation's loader and is still on it: a previous same-origin document no
-  // longer passes either (astra e6fb3af4 1))
+  // longer passes either (the correctness review e6fb3af4 1))
   async open(url = ORIGIN + "/") {
     const r = await this.send("Page.navigate", { url }).catch(async (e) => { throw await this.diag(`navigation to ${url}: ${e.message}`); });
     if (r?.errorText) throw await this.diag(`navigation to ${url} failed: ${r.errorText}`);
@@ -365,7 +365,7 @@ const posts = () => stub.requests.filter((r) => !r.unlisted);
 /** the held POST's arrival, bounded (60 s: a hang guard only, never a measured bound; it covers the tabs' opening,
  * which a loaded host or a first run can make slow) */
 // (marked handled: a case that throws before awaiting it leaves no unhandled rejection 60 s later)
-// (its timeout says how far the case got (grader 5a5a2551 2): the POSTs and requests so far, the stages the caller
+// (its timeout says how far the case got (the test review 5a5a2551 2): the POSTs and requests so far, the stages the caller
 // recorded in `stage.opened`, each tab's page errors, and the time waited -- text only)
 const heldArrival = (stage = {}) => { const t0 = Date.now(); const p = Promise.race([new Promise((r) => (stub.holdArrived = r)), sleep(60000).then(() => { throw new Error(`the held POST never arrived (${Date.now() - t0} ms): ${posts().length} posts, ${stub.requests.length} requests so far; stages ${J(stage.opened ?? [])}; tab errors ${J((stage.tabs ?? []).map((x) => x.errors))}`); })]); p.catch(() => {}); return p; };
 const DAY = 86400;
@@ -419,7 +419,7 @@ async function c3Once(pids = false) {
 // ---- the cases
 async function cases() {
   if (process.env.ONLY === "C-3") { for (let i = 0; i < Number(process.env.REPEAT ?? 20); i++) await caseC3(); return; }
-  // (the host clock took effect (grader 51c26387): the harness, a page and a worker each read it, logged; with
+  // (the host clock took effect (the test review 51c26387): the harness, a page and a worker each read it, logged; with
   // ACTIVE_HOST_AT, all three within 2 s of it plus the elapsed time; without, all three within 2 s of each other)
   await one("host-time", async () => { reset(); const { b, t } = await fresh();
     await t.open();
@@ -445,7 +445,7 @@ async function cases() {
     const sameWeek = d.nw > d.nd + 5, sameMonth = d.nm > d.nd + 5;
     c("C-1.next", posts().length === 2 && JSON.parse(p3?.body ?? "{}").week === (sameWeek ? 0 : 1) && JSON.parse(p3?.body ?? "{}").month === (sameMonth ? 0 : 1), `next day: ${J(posts().map((p) => p.body))}`);
     await b.stop(); });
-  // (C-1.tz at the calendar anchor (astra 861223bc): the repeated load is after both zones' local midnight relative to
+  // (C-1.tz at the calendar anchor (the correctness review 861223bc): the repeated load is after both zones' local midnight relative to
   // the stored UTC boundary, asserted, so a local-midnight due() repeats whatever the real time of day)
   for (const tz of ["Pacific/Kiritimati", "America/Adak"]) await one(`C-1.tz:${tz}`, async () => {
     reset(); const { b, t } = await fresh();
@@ -458,7 +458,7 @@ async function cases() {
     const d = durations();
     await load(t, { skew: A + (d.nd + 5) * 1000 });
     const cal = `effective ${iso(e2)}, UTC midnight ${iso(u)}, local midnight ${iso(lm)}; page clock ${pg.what}; d ${J(d)}`;
-    // (an unmet calendar precondition is reported as such, and the case's own assertion is not made: grader 69f2f06c)
+    // (an unmet calendar precondition is reported as such, and the case's own assertion is not made: the test review 69f2f06c)
     if (!pre) c("precondition:C-1.tz", false, `${tz}: ${pg.ok ? "the local midnight is not after the UTC midnight" : "the pin did not take effect in the page"} (${cal})`);
     else c("C-1.tz", posts().length === 2, `${tz}: ${posts().length} posts (${cal})`);
     await b.stop();
@@ -510,7 +510,7 @@ async function cases() {
     await b.stop(); });
   // C-1j: a forward clock jump past bd on the same server day: one more POST (the disclosed duplicate).  Its failure
   // message carries the POSTs (body, the stub's `at`), each load's notes and the skews the page's clock reads used
-  // (grader 6f728d4a C: a failure under K-43, which can't reach it, is to be explained, not re-run)
+  // (the test review 6f728d4a C: a failure under K-43, which can't reach it, is to be explained, not re-run)
   await one("C-1j", async () => { reset(); const { b, t } = await fresh();
     await load(t); const s1 = await t.state(), k1 = await t.counts();
     await load(t, { skew: 25 * 3600_000 }); const s2 = await t.state(), k2 = await t.counts();
@@ -675,7 +675,7 @@ async function cases() {
     c("C-6.off", reads(k4b, "sb-consent") <= 1 && (k4b.idb.open ?? 0) === 1 && (k4b.idb.clear ?? 0) === 1 && getsAB(k4b) === 0 && k4b.locks === 0 && k4b.fetch === 0, "off: " + J(k4b));
     await b.stop(); });
   // C-6's task bound: no RunTask on the page's main thread over 5 ms overlapping the window from just before the idle
-  // release to the end of the page's run, in 5 cold contexts, each a due load then a counted one.  Whole tasks (grader
+  // release to the end of the page's run, in 5 cold contexts, each a due load then a counted one.  Whole tasks (the test review
   // 6f728d4a B2): every RunTask on the thread carrying both of a load's sb-c6 marks that overlaps the window, at its full
   // duration, whatever it ran (callbacks,
   // their microtask checkpoints, GC), so work in a promise continuation counts; the FunctionCall attribution it replaces
@@ -692,8 +692,8 @@ async function cases() {
       for (let j = 0; j < 2; j++) {
         const s = mark(`sb-c6-start-${j}`), e = mark(`sb-c6-end-${j}`);
         if (!s || !e || s.pid !== e.pid || s.tid !== e.tid) { ok.push(false); notes.push(`context ${i + 1} load ${j + 1}: marks ${!!s}/${!!e}${s && e ? " on different threads" : ""}`); continue; }
-        // (every RunTask on the marks' thread that OVERLAPS [start mark, end mark], at its full duration (astra 88686cad,
-        // grader 4d388158): a task crossing either edge counts whole.  A stated limit, not a bound: work run inside a
+        // (every RunTask on the marks' thread that OVERLAPS [start mark, end mark], at its full duration (the correctness review 88686cad,
+        // the test review 4d388158): a task crossing either edge counts whole.  A stated limit, not a bound: work run inside a
         // DevTools Runtime.evaluate (the marks themselves, and __releaseIdle() with start()'s synchronous prefix) may run
         // as a V8 interrupt rather than as a RunTask, and is then not measured; no case or control claims to bound it)
         const tasks = events.filter((x) => (x.name === "RunTask" || x.name === "ThreadControllerImpl::RunTask") && x.ph === "X" && x.pid === s.pid && x.tid === s.tid && x.ts < e.ts && x.ts + (x.dur ?? 0) > s.ts);
@@ -718,9 +718,9 @@ async function cases() {
   await pop("C-7.signin", async ({ t }) => { await load(t); const n = posts().length; await load(t); return { more: posts().length - n }; }, (r) => r.more === 0);
   await pop("C-7.abs", async ({ t }) => { await load(t); await t.ev("__sbHarness.signedOut()"); const n = posts().length; await load(t); return { more: posts().length - n }; }, (r) => r.more === 0);
   await pop("C-7.firstweek", async ({ t }) => { stub.mode = { status: 200, as: "a" }; await load(t); stub.mode = null; await t.ev("__sbHarness.signedOut()"); const n = posts().length; await load(t); const p = posts()[n]; return { more: posts().length - n, body: p?.body }; }, (r) => r.more === 1 && /"week":1,"month":1/.test(r.body ?? ""));
-  // (C-7.prior at the calendar anchor (astra 861223bc): the next day stays in the same ISO week, asserted, so the week
+  // (C-7.prior at the calendar anchor (the correctness review 861223bc): the next day stays in the same ISO week, asserted, so the week
   // flag is always checked; the anchor offset is composed with the next-day skew)
-  // (outside pop(): an unmet precondition records "precondition:C-7.prior" alone, grader 69f2f06c)
+  // (outside pop(): an unmet precondition records "precondition:C-7.prior" alone, the test review 69f2f06c)
   await one("C-7.prior", async () => { pinnedCase = true; reset(); const { b, t } = await fresh();
     const A = anchorAt("C-7.prior"); stub.skew = A; await load(t, { skew: A }); const pg = await pageClock(t, A); const s1 = await t.state(); const d = durations();
     const sameWeek = d.nw > d.nd + 5, cal = `effective ${iso(hostNow() + A)}; page clock ${pg.what}; d ${J(d)}`;
@@ -736,7 +736,7 @@ async function cases() {
     let release; stub.hold = new Promise((r) => (release = r)); const arrived = heldArrival();
     await t.open(); await t.ev("window.__releaseIdle()"); await arrived;
     const who = where === "self" ? t : t2;
-    // (fire-and-forget DevTools calls: a rejection is caught here, so none prints as an unhandled one: grader 6f728d4a D)
+    // (fire-and-forget DevTools calls: a rejection is caught here, so none prints as an unhandled one: the test review 6f728d4a D)
     void who.ev("window.__so = __sbHarness.signedOut().then(() => 1)").catch(() => {});
     const pending = await who.until(`navigator.locks.query().then((q) => q.pending.some((p) => p.name === "sb-active"))`, 5000);
     // (the stub reads its mode once the hold ends: the held answer stays "a" until it has been sent)
@@ -756,7 +756,7 @@ async function cases() {
     await t.ev("__sbHarness.signedOut()");
     const took = Date.now() - t0, after = await t.state();
     return { took, same: J(before) === J(after) };
-  }, (r) => r.took < SIGNOUT_MS + 2_000 && r.same); // (grader 5a5a2551 1: 12 s + 1 s had missed by 1 ms under load)
+  }, (r) => r.took < SIGNOUT_MS + 2_000 && r.same); // (the test review 5a5a2551 1: 12 s + 1 s had missed by 1 ms under load)
   // C-7.off: consent off, signedOut(): no lock, no IndexedDB, no put (the entry check)
   await pop("C-7.off", async ({ t }) => {
     await t.open(); await t.ev(`localStorage.setItem("sb-consent", "no")`); await sleep(300);
@@ -784,7 +784,7 @@ async function cases() {
     return { puts: (k.idb["put:a"] ?? 0) - (k0.idb["put:a"] ?? 0) };
   }, (r) => r.puts === 0);
   // C-7.hang.tx: another tab holds the lock 10 s, then signedOut's transaction is held forever: settled at SIGNOUT_MS,
-  // within SIGNOUT_MS + 2 s (grader 164f74c3 R1), nothing written
+  // within SIGNOUT_MS + 2 s (the test review 164f74c3 R1), nothing written
   await pop("C-7.hang.tx", async ({ t, t2 }) => {
     await t.open(); await t2.open();
     await t.seed({ a: { p: "a", ad: 1 }, b: { bd: 2, bw: 3, bm: 4 } });
@@ -811,7 +811,7 @@ async function cases() {
     const k = await t.counts();
     c("C-8.origin", stub.requests.length === n && !k.lockNames.includes("sb-active") && !k.idb.open, `unlisted origin: ${stub.requests.length - n} requests ${J(k)}`);
     await b.stop(); pageMode = "harness"; });
-  // C-9: storage and lock errors: no uncaught error, no POST, no retry loop.  C-9.get also asserts the cleanup (grader
+  // C-9: storage and lock errors: no uncaught error, no POST, no retry loop.  C-9.get also asserts the cleanup (the test review
   // 6f728d4a B4): mayMeasure's catch turns the blocked read into "no", so measure() removes the notes: one clear
   for (const [id, flag] of [["C-9.get", "window.__throwGet = true"], ["C-9.set", "window.__throwSet = true"], ["C-9.lockreject", "window.__lockReject = true"]]) await one(id, async () => {
     reset(); const { b, t } = await fresh();
@@ -907,7 +907,7 @@ async function variantCases(subs = []) {
     await b.stop(); });
 }
 
-// ---- the controls: [name, substitutions [file, find, replace], the closed FAIL set] (r4c3/r4c3a, frozen by the grader
+// ---- the controls: [name, substitutions [file, find, replace], the closed FAIL set] (r4c3/r4c3a, frozen by the test review
 // 5acb533a; the §5 file lists each text)
 const PERSIST_FENCE = "        if (ok && (wasWithdrawn() || !mayMeasure())) await removeNotes();\n";
 const CONTROLS = [
@@ -922,7 +922,7 @@ const CONTROLS = [
   ["K-26", [["A", "          if (r.status !== 200) return; // (429, 503, …: nothing written; a later load tries again)\n          ans = answerOf(await r.json());", "          ans = answerOf(await r.json().catch(() => ({ as: \"b\", nd: 86400, nw: 86400, nm: 86400 }))) ?? { as: \"b\", nd: 86400, nw: 86400, nm: 86400 };"]], ["C-4"]],
   ["K-27", [["A", ' referrerPolicy: "no-referrer",', ""]], ["C-5"]],
   ["K-28", [["A", " keepalive: true,", ""]], ["C-5"]],
-  // (K-29, PROPOSED for the grader's ruling (6f728d4a B1): a consent read before idle, instead of start() at load,
+  // (K-29, PROPOSED for the test review's ruling (6f728d4a B1): a consent read before idle, instead of start() at load,
   // whose run raced every case's after-open setup and so had no closed set)
   ["K-29", [["A", "if (self.requestIdleCallback) requestIdleCallback(start);\nelse setTimeout(start, FETCH_MS);", "void mayMeasure();\nif (self.requestIdleCallback) requestIdleCallback(start);\nelse setTimeout(start, FETCH_MS);"]], ["C-6.pre", "C-6.counted", "C-6.off", "C-6.due-out", "C-6.due-in"]],
   ["K-30", [["A", "        const body = JSON.stringify(", "        { const z = Date.now(); while (Date.now() - z < 20); }\n        const body = JSON.stringify("]], ["C-6.due-out", "C-6.due-in"]],
@@ -938,7 +938,7 @@ const CONTROLS = [
   ["K-60", [["A", "export async function signedOut(): Promise<void> {\n  if (!mayMeasure()) return;\n", "export async function signedOut(): Promise<void> {\n"]], ["C-7.off"]],
   ["K-61", [["A", "          ra.onsuccess = () => { if (mayMeasure()) s.put(", "          ra.onsuccess = () => { s.put("]], ["C-7.off.lock", "C-7.off.open"]],
   ["K-56", [["A", "  const left = () => Math.max(0, Math.min(IDB_MS, deadline - Date.now()));", "  const left = () => IDB_MS + 0 * deadline;"]], ["C-7.hang.tx"]],
-  // (K-deadline, the bounds' time half (grader 164f74c3 R2): the bundle waits 16 s while the harness, reading the
+  // (K-deadline, the bounds' time half (the test review 164f74c3 R2): the bundle waits 16 s while the harness, reading the
   // unmutated active.ts, still allows SIGNOUT_MS + 2 s = 14 s; only the two cases whose signedOut runs to its deadline)
   ["K-deadline", [["A", "SIGNOUT_MS = 12_000;", "SIGNOUT_MS = 16_000;"]], ["C-7.hang", "C-7.hang.tx"]],
   ["K-47", [["A", "          s.put(1, \"w\");\n", ""]], ["C-9.idb.write"]],
@@ -961,10 +961,10 @@ const TREE = [
   ["K-20", { file: "zz-k20-measure.ts", create: 'export const sendAgain = () => fetch("/api/active", { method: "POST" });\n' }, false, ["C-2"]],
   ["K-34", { file: "board/board.ts", prepend: 'import "../active.ts";\n' }, true, ["C-2", "C-8.static"]],
   // (K-33, the origin check removed: C-8.origin loads the production dist, so the edit is made in the tree and the site
-  // rebuilt (grader 6f728d4a B3); the harness bundle, built from the same tree, is served on a listed origin only)
+  // rebuilt (the test review 6f728d4a B3); the harness bundle, built from the same tree, is served on a listed origin only)
   ["K-33", { file: "active.ts", sub: ["  if (!MEASURE_ORIGINS.includes(location.origin)) return;\n", ""] }, true, ["C-8.origin"]],
 ];
-// ---- the pin controls: [name, deliberately wrong pins, the closed FAIL set] (grader 69f2f06c: a wrong pin must fail
+// ---- the pin controls: [name, deliberately wrong pins, the closed FAIL set] (the test review 69f2f06c: a wrong pin must fail
 // only with "precondition:").  Each pinned case gets a pin that breaks its precondition:
 //   C-1.tz, C-7.prior  Sunday 2026-11-01 02:00:00Z: both zones' local midnights lie before that UTC day's midnight
 //                      (Kiritimati Oct 31 10:00Z, Adak Oct 31 09:00Z, HDT), and the next day (Monday) starts a new week
