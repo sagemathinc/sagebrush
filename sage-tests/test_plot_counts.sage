@@ -99,3 +99,29 @@ def reversed_grid():
                                    contours=[1],fill=fill).get_minmax_data()]]
 
 row("reversed grid", reversed_grid)
+
+def periods():
+    return ([piecewise([((-b,b),1)],var=x).fourier_series_partial_sum(2,1)
+             for b in (2,3)], piecewise([((-2,2),x)],var=x).fourier_series_partial_sum(1,1))
+
+row("periods", periods)
+row("default period", lambda: piecewise([((-1,1),x)],var=x).fourier_series_partial_sum(1))
+row("invalid period", lambda: piecewise([((-1,1),1)],var=x).fourier_series_partial_sum(2,2))
+
+def harmonic():
+    h = piecewise([((-pi,pi),sin(x))],var=x)
+    s = h.fourier_series_partial_sum(1,pi)
+    return s, len(plot(s,(-3,3),plot_points=11)), h.fourier_series_partial_sum(2)
+
+row("harmonic", harmonic)
+
+def definite():
+    h = piecewise([((-1,1),x^2)],var=x)
+    j = piecewise([((-1,0),1),((0,1),x)],var=x)
+    return integrate(h,x,0,1/2), h.integral(x,0,1/2), j.integral(x,1/2,-1/2)
+
+row("piece integrals", definite)
+row("open boundary", lambda: piecewise([((-1,1),x)],var=x).integral(x,0,1))
+row("callable piece", lambda: piecewise([((0,2),lambda t:t+1)])(1))
+row("named point", lambda: piecewise([((-1,1),x)],var=x)(x=1/2))
+row("nested logarc", lambda: 'arcsinh' in str(arcsinh(arcsinh(x))._maxima_().ev(logarc=True).sage()))

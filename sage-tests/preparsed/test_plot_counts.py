@@ -100,3 +100,29 @@ def reversed_grid():
                                    contours=[_sage_const_1 ],fill=fill).get_minmax_data()]]
 
 row("reversed grid", reversed_grid)
+
+def periods():
+    return ([piecewise([((-b,b),_sage_const_1 )],var=x).fourier_series_partial_sum(_sage_const_2 ,_sage_const_1 )
+             for b in (_sage_const_2 ,_sage_const_3 )], piecewise([((-_sage_const_2 ,_sage_const_2 ),x)],var=x).fourier_series_partial_sum(_sage_const_1 ,_sage_const_1 ))
+
+row("periods", periods)
+row("default period", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),x)],var=x).fourier_series_partial_sum(_sage_const_1 ))
+row("invalid period", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),_sage_const_1 )],var=x).fourier_series_partial_sum(_sage_const_2 ,_sage_const_2 ))
+
+def harmonic():
+    h = piecewise([((-pi,pi),sin(x))],var=x)
+    s = h.fourier_series_partial_sum(_sage_const_1 ,pi)
+    return s, len(plot(s,(-_sage_const_3 ,_sage_const_3 ),plot_points=_sage_const_11 )), h.fourier_series_partial_sum(_sage_const_2 )
+
+row("harmonic", harmonic)
+
+def definite():
+    h = piecewise([((-_sage_const_1 ,_sage_const_1 ),x**_sage_const_2 )],var=x)
+    j = piecewise([((-_sage_const_1 ,_sage_const_0 ),_sage_const_1 ),((_sage_const_0 ,_sage_const_1 ),x)],var=x)
+    return integrate(h,x,_sage_const_0 ,_sage_const_1 /_sage_const_2 ), h.integral(x,_sage_const_0 ,_sage_const_1 /_sage_const_2 ), j.integral(x,_sage_const_1 /_sage_const_2 ,-_sage_const_1 /_sage_const_2 )
+
+row("piece integrals", definite)
+row("open boundary", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),x)],var=x).integral(x,_sage_const_0 ,_sage_const_1 ))
+row("callable piece", lambda: piecewise([((_sage_const_0 ,_sage_const_2 ),lambda t:t+_sage_const_1 )])(_sage_const_1 ))
+row("named point", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),x)],var=x)(x=_sage_const_1 /_sage_const_2 ))
+row("nested logarc", lambda: 'arcsinh' in str(arcsinh(arcsinh(x))._maxima_().ev(logarc=True).sage()))

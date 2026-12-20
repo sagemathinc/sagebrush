@@ -59,6 +59,16 @@
   "owner": "Sage symbolic ring",
   "reason": "Only the arcsinh logarithmic identity is supported."
  },
+ "lib/_sage_expr.py :: _Piecewise.fourier_series_partial_sum.coefficient :: raise NotImplementedError(\"cannot evaluate this Fourier coefficient\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.integral :: raise NotImplementedError(\"piecewise integration requires the piecewise variable\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
  "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
   "class": "coverage",
   "owner": "sage kernel",
