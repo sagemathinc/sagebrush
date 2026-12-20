@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
@@ -210,10 +210,31 @@ const SLOW_WS_OPEN = (ms, n = 1) => `(() => {
 })()`;
 const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace";
 
+// ---- every browser this process started, ended on every way out: close(), a failed launch, a normal exit, or a
+//  SIGTERM, SIGINT or SIGHUP (a harness timeout). Each Chrome leads its own process group (detached), so one kill ends
+//  its renderers too; a browser left behind is re-parented to init and keeps its memory and its profile.
+const liveBrowsers = new Set();
+function endBrowser(b) {
+  liveBrowsers.delete(b);
+  try { process.kill(-b.chrome.pid, "SIGKILL"); } catch { try { b.chrome.kill("SIGKILL"); } catch {} }
+}
+const removeProfile = (b) => { try { rmSync(b.profile, { recursive: true, force: true }); } catch {} };
+let reaper = false;
+function reapOnExit() {
+  if (reaper) return;
+  reaper = true;
+  const endAll = () => { for (const b of [...liveBrowsers]) { endBrowser(b); removeProfile(b); } };
+  process.once("exit", endAll);
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.once(sig, () => { endAll(); process.exit(128 + constants.signals[sig]); });
+}
+
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
 export async function browser() {
+  reapOnExit();
   const profile = mkdtempSync(join(tmpdir(), "sb-a14-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const live = { chrome, profile };
+  liveBrowsers.add(live);
   let ws;
   try {
     const port = await devtoolsPort(profile, undefined, { child: chrome });
@@ -237,13 +258,13 @@ export async function browser() {
     B.attach = (targetId, o) => attach(B, targetId, o);
     /** A new tab (about:blank), attached, with its scripts, ready to navigate. */
     B.tab = async (o = {}) => B.attach((await B.send("Target.createTarget", { url: "about:blank" })).targetId, o);
-    B.close = async () => { try { ws.close(); } catch {} chrome.kill("SIGKILL"); await sleep(200); rmSync(profile, { recursive: true, force: true }); };
+    B.close = async () => { try { ws.close(); } catch {} endBrowser(live); await sleep(200); removeProfile(live); };
     return B;
   } catch (error) {
     try { ws?.close(); } catch {}
-    chrome.kill("SIGKILL");
+    endBrowser(live);
     await sleep(200);
-    rmSync(profile, { recursive: true, force: true });
+    removeProfile(live);
     throw error;
   }
 }
