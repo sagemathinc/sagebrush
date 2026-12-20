@@ -1573,7 +1573,16 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
+def _preflight_connection(call, plan):
+    # (readLines(), writeLines() and scan() refuse a file name or an argument they don't take before any argument is
+    # evaluated, conns.py)
+    from .conns import preflight
+    preflight(call, plan)
+
+
+PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
+PREFLIGHT["readLines"] = _preflight_connection
+PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
@@ -1676,6 +1685,8 @@ def _lazy(module, name):
             from .library import ENTRIES
         elif module == "sysenv":
             from .sysenv import ENTRIES
+        elif module == "conns":
+            from .conns import ENTRIES
         elif module == "paths":
             from .paths import ENTRIES
         elif module == "envs":
@@ -1770,6 +1781,14 @@ units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+# (R-80 family #9's second slice: read-mode text connections and the console, no file touched, conns.py)
+conns_textConnection = _lazy("conns", "textConnection")
+conns_readLines = _lazy("conns", "readLines")
+conns_writeLines = _lazy("conns", "writeLines")
+conns_close = _lazy("conns", "close")
+conns_stdout = _lazy("conns", "stdout")
+conns_stderr = _lazy("conns", "stderr")
+conns_scan = _lazy("conns", "scan")
 # (R-80 family #9's first slice: paths, no file touched, paths.py)
 paths_tempfile = _lazy("paths", "tempfile")
 paths_tempdir = _lazy("paths", "tempdir")
@@ -2432,6 +2451,22 @@ BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["textConnection"] = conns_textConnection
+BUILTINS["readLines"] = conns_readLines
+BUILTINS["writeLines"] = conns_writeLines
+BUILTINS["close"] = conns_close
+BUILTINS["stdout"] = conns_stdout
+BUILTINS["stderr"] = conns_stderr
+BUILTINS["scan"] = conns_scan
+FORMALS["textConnection"] = Closure("object", "open", "local", "name", "encoding")
+FORMALS["readLines"] = Closure("con", "n", "ok", "warn", "encoding", "skipNul")
+FORMALS["writeLines"] = Closure("text", "con", "sep", "useBytes", required=("text",))
+FORMALS["close"] = Closure("con", DOTS, required=("con",))
+FORMALS["stdout"] = Closure()
+FORMALS["stderr"] = Closure()
+FORMALS["scan"] = Closure("file", "what", "nmax", "n", "sep", "quote", "dec", "skip", "nlines", "na.strings", "flush",
+                          "fill", "strip.white", "quiet", "blank.lines.skip", "multi.line", "comment.char",
+                          "allowEscapes", "fileEncoding", "encoding", "text", "skipNul")
 BUILTINS["tempfile"] = paths_tempfile
 BUILTINS["tempdir"] = paths_tempdir
 BUILTINS["basename"] = paths_basename

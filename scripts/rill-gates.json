@@ -1481,6 +1481,66 @@
   "builtin:path.expand": {
    "decision": "internal",
    "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:textConnection": {
+   "decision": "internal",
+   "why": "read-mode text connections and the console only (conns.py): a text connection holds its lines and a position, no file or host handle; files are refused (gate entries); write mode is refused (gate:write-mode text connections)"
+  },
+  "builtin:readLines": {
+   "decision": "internal",
+   "why": "read-mode text connections and the console only (conns.py): a text connection holds its lines and a position, no file or host handle; files are refused (gate entries); a file name is refused (gate:readLines() of a file)"
+  },
+  "builtin:writeLines": {
+   "decision": "internal",
+   "why": "writes to the session's own output, stdout() or stderr() (conns.py); any other connection is refused (gate:writeLines() to a file or text connection)"
+  },
+  "builtin:close": {
+   "decision": "internal",
+   "why": "closes a text connection in the session's table (conns.py); the console's connections can't be closed"
+  },
+  "builtin:stdout": {
+   "decision": "internal",
+   "why": "R's console output connection value (conns.py): the session's own output, no host stream"
+  },
+  "builtin:stderr": {
+   "decision": "internal",
+   "why": "R's console error connection value (conns.py): the session's own error output, no host stream"
+  },
+  "builtin:scan": {
+   "decision": "internal",
+   "why": "reads text = or a read-mode text connection (conns.py); a file is refused (gate:scan() of a file), the console too"
+  },
+  "preflight:scan": {
+   "decision": "refused",
+   "why": "scan()'s arguments but file, what, sep, quiet and text, and a literal file name, refused before any argument is evaluated (conns.py's preflight)"
+  },
+  "gate:readLines() of a file": {
+   "decision": "refused",
+   "why": "a file route: an R error before any effect until the file slices go through the page's and the CLI's file gates (design §9)"
+  },
+  "gate:scan() of a file": {
+   "decision": "refused",
+   "why": "a file route: an R error before any effect until the file slices go through the page's and the CLI's file gates (design §9)"
+  },
+  "gate:writeLines() to a file or text connection": {
+   "decision": "refused",
+   "why": "a file route: an R error before any effect until the file slices go through the file gates (design §9)"
+  },
+  "gate:write-mode text connections": {
+   "decision": "refused",
+   "why": "textConnection(open = \"w\"/\"a\") binds a variable as output: refused until a later slice"
+  },
+  "preflight:readLines": {
+   "decision": "refused",
+   "why": "readLines()'s arguments but con and n, a literal file name and a non-numeric literal n, refused before any argument is evaluated (conns.py's preflight)"
+  },
+  "preflight:writeLines": {
+   "decision": "refused",
+   "why": "writeLines()'s arguments but text, con and sep, and a literal file name, refused before any argument is evaluated (conns.py's preflight)"
+  },
+  "gate:a literal file name": {
+   "decision": "refused",
+   "why": "a file route: refused before any argument is evaluated until the file slices go through the file gates (design §9)"
   }
  }
 }

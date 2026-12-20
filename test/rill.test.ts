@@ -1347,6 +1347,63 @@ print(json.dumps(res))
   assert.equal(open2, 0, "nothing left open");
 });
 
+// (#19681's review) text connections, writeLines and scan admit their whole result before building it, and a refused
+// read leaves a connection's lines to be read again. Measured on the host's CPython.
+test("§8.5: textConnection, writeLines and scan admit their peak first; a refused read consumes nothing (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, 'nl <- paste(rep("\\\\n", 150000), collapse = ""); em <- rep("", 150000); cm <- paste(rep(",", 9000), collapse = ""); tc <- textConnection(rep("a", 9000)); tc2 <- textConnection(rep("1", 17000))', out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+def run(code, cap):
+    mem._allowance = lambda: (cap, None)
+    reserved[0] = 0
+    del out[:]
+    tracemalloc.start()
+    st = _rill._run(s, code, out.append)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return [st, peak, reserved[0], mem.open_bytes(), "".join(out)]
+res = {}
+for code in ['z <- textConnection(nl)', 'writeLines(em, sep = "")', 'z <- scan(text = cm, sep = ",", what = "", quiet = TRUE)']:
+    res[code + " zero"] = run(code, 0)
+    res[code + " ample"] = run(code, 256 << 20)
+res["readLines refused"] = run("z <- readLines(tc)", 0)
+res["readLines retry"] = run("print(readLines(tc, 1))", 256 << 20)
+res["scan refused"] = run("z <- scan(tc2, quiet = TRUE)", 0)
+res["scan retry"] = run("print(readLines(tc2, 1))", 256 << 20)
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [key, [st, peak, reserved, open]] of Object.entries<any>(res)) {
+    if (key.endsWith(" zero")) {
+      assert.equal(st, 1, `${key}: refused`);
+      assert.ok(peak < 1000000, `${key}: refused having held ${peak} bytes, before building the result`);
+    } else if (key.endsWith(" ample")) {
+      assert.equal(st, 0, `${key}: ran`);
+      assert.ok(peak <= reserved, `${key}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+    assert.equal(open, 0, `${key}: nothing left open`);
+  }
+  assert.equal(res["readLines refused"][0], 1);
+  assert.equal(res["readLines retry"][4], '[1] "a"\n', "the refused read left its lines to be read again");
+  assert.equal(res["scan refused"][0], 1);
+  assert.equal(res["scan retry"][4], '[1] "1"\n', "the refused scan left its lines to be read again");
+});
+
 // (#19486's review) the path functions admit their whole result before building it: ~ expanded to a long HOME, and
 // patterns stored four bytes a character. Measured on the host's CPython.
 test("§8.5: path.expand, basename, dirname and tempfile admit their whole result before building it (measured)", () => {
