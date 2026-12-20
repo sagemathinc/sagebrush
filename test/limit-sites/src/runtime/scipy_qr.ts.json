@@ -1,0 +1,7 @@
+{
+ "src/runtime/scipy_qr.ts :: inverse :: const scale = Math.abs(x) >= Number.MAX_VALUE / 2 ? 0.5 : Math.abs(x) <= 2 * safe ? 2 ** 107 : 1; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "ZLADIV uses the largest finite double to choose a scale for complex division. It accepts every matrix size."
+ }
+}

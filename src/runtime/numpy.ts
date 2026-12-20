@@ -5089,7 +5089,7 @@ function addOdd(x: number, y: number): number {
 // (Boldo and Melquiond's emulated FMA; in that range the split and the partial products neither overflow nor lose
 // bits, ulp(a) ulp(b) >= 2^-1006, and the sum stays below 2^1002). Elsewhere (a product that overflows or underflows,
 // a sum near the overflow threshold, a sum among the subnormals of a tiny product, infinities, NaN) fmaWide
-function fma64(a: number, b: number, c: number): number {
+export function fma64(a: number, b: number, c: number): number {
   const p = a * b, ap = Math.abs(p);
   if (!(ap >= 2 ** -900 && ap <= 2 ** 1000 && Math.abs(c) <= 2 ** 1000 && Math.abs(a) <= 2 ** 995 && Math.abs(b) <= 2 ** 995))
     return fmaWide(a, b, c, p);
@@ -5132,7 +5132,7 @@ function fmaWide(a: number, b: number, c: number, p: number): number {
   return neg ? -r : r;
 }
 // a finite nonzero double as m * 2^e, m a signed integer
-function fmaParts(x: number): [bigint, number] {
+export function fmaParts(x: number): [bigint, number] {
   gvF[0] = x;
   const hi = gvU[1], bexp = (hi >>> 20) & 0x7ff;
   let m = (BigInt(hi & 0xfffff) << 32n) | BigInt(gvU[0]);
@@ -5146,7 +5146,7 @@ const fr = Math.fround;
 // y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
 // at xd[px + k*sx]. The summed axis in blocks of NBK (OpenBLAS's block length: 2048 doubles, 4096 floats) and a last
 // of a multiple of 4, each block's sum added to y; then the last K mod 4 terms
-function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array): void {
+export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array, alpha = 1): void {
   const NBK = f32 ? 4096 : 2048, m3 = K & 3, m2 = (K & (NBK - 1)) - m3, n4 = N & -4;
   const acc = new Float64Array(8), a9 = new Float64Array(4);
   let m1 = K & -4, NB = NBK, o = 0;
@@ -5203,7 +5203,7 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
         for (let i = 0; i < NB; i++) acc[i & 3] += ad[r + i * sk] * xd[xr + i * sx];
         t = acc[0] + acc[2] + (acc[1] + acc[3]);
       }
-      y[j] = f32 ? fr(y[j] + t) : y[j] + t;
+      y[j] = f32 ? fr(y[j] + t) : y[j] + alpha * t;
     }
     o += NB;
   }
@@ -5211,7 +5211,7 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
   // (the last K mod 4 terms, C: y += a0*x0 + a1*x1 + a2*x2. GCC fuses the first product into the second's sum, and
   // that into the third's, for doubles, and a lone term into y; for floats, nothing)
   for (let j = 0; j < N; j++) {
-    const r = pa + j * sj + o * sk, xr = px + o * sx, a0 = ad[r], x0 = xd[xr];
+    const r = pa + j * sj + o * sk, xr = px + o * sx, a0 = ad[r], x0 = alpha * xd[xr];
     if (f32) {
       let s = fr(a0 * x0);
       if (m3 > 1) s = fr(s + fr(ad[r + sk] * xd[xr + sx]));
@@ -5219,8 +5219,8 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
       y[j] = fr(y[j] + s);
     } else if (m3 === 1) y[j] = fma64(a0, x0, y[j]);
     else {
-      let s = fma64(a0, x0, ad[r + sk] * xd[xr + sx]);
-      if (m3 === 3) s = fma64(ad[r + 2 * sk], xd[xr + 2 * sx], s);
+      let s = fma64(a0, x0, ad[r + sk] * (alpha * xd[xr + sx]));
+      if (m3 === 3) s = fma64(ad[r + 2 * sk], alpha * xd[xr + 2 * sx], s);
       y[j] += s;
     }
   }
@@ -5229,7 +5229,7 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
 // y[i] = the sum over k < K of A[i, k] x[k], i < M, as dgemv_n (f32: sgemv_n): A[i, k] at ad[pa + i*si + k*sk], the
 // kernels' leading dimension lda, x[k] at xd[px + k*sx], ux: x unit-strided. The outputs in blocks of NBK and a last
 // of a multiple of 4, each output a sum over the columns in groups; then the last M mod 4 outputs, each a plain sum
-function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array): void {
+export function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array, add = false, sign = 1): void {
   const NBK = f32 ? 4096 : 2048, m3 = M & 3, m2 = (M & (NBK - 1)) - m3;
   let m1 = M & -4, NB = NBK, o = 0;
   while (NB === NBK) {
@@ -5243,7 +5243,7 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
     const s4 = NB & 4 ? 4 : 0, s12 = s4 + ((NB - s4) & 8 ? 8 : 0);
     for (let i = o; i < o + NB; i++) {
       const r = pa + i * si, pre = i - o < s12;
-      let yi = 0, k = 0;
+      let yi = add ? y[i] : 0, k = 0;
       if (f32) {
         const g = ux ? 8 : 4;
         // (columns g at a time (8 by 4x8, where x is unit-strided; 4 by 4x4), then 4 by 4x4, then 2 and 1 by SSE)
@@ -5277,13 +5277,13 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
         for (; k + 3 < K; k += 4) {
           const t = fma64(ad[r + (k + 2) * sk], xd[px + (k + 2) * sx], ad[r + k * sk] * xd[px + k * sx]);
           const u = fma64(ad[r + (k + 3) * sk], xd[px + (k + 3) * sx], ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]);
-          yi += t + u;
+          yi += sign * (t + u);
         }
         if (ux && K - k >= 2) {
-          yi += ad[r + k * sk] * xd[px + k * sx] + ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx];
+          yi += sign * (ad[r + k * sk] * xd[px + k * sx] + ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]);
           k += 2;
         }
-        for (; k < K; k++) yi += ad[r + k * sk] * xd[px + k * sx];
+        for (; k < K; k++) yi += sign * ad[r + k * sk] * xd[px + k * sx];
       }
       y[i] = yi;
     }
@@ -5301,7 +5301,7 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
           t = f32 ? fr(t + fr(fr(s) + fr(u))) : t + (s + u);
         }
     for (; k < K; k++) t = f32 ? fr(t + fr(ad[r + k * sk] * xd[px + k * sx])) : t + ad[r + k * sk] * xd[px + k * sx];
-    y[i] = 0 + t;
+    y[i] = (add ? y[i] : 0) + sign * t;
   }
 }
 

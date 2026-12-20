@@ -1252,19 +1252,16 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     if a.ndim > 2:
         return _batch(lambda x: qr(x, mode=mode, pivoting=pivoting, check_finite=False), (a, 2))
     single = _single(a)
-    if a.dtype.kind != "c" and not pivoting:
+    if pivoting:
+        import _nplinalg
+        h, taus, p, q = _nplinalg.scipy_qr(_work(a), False, mode)
+    elif a.dtype.kind != "c":
         packed, taus = np.linalg.qr(_work(a), mode="raw")
         h = packed.T
     else:
         h = _work(a)
         taus = np.empty(k, dtype=h.dtype)
-        p = np.arange(n, dtype=np.int32)
         for i in range(k):
-            if pivoting:
-                j = i + int(np.argmax([norm(h[i:, c], check_finite=False) for c in range(i, n)]))
-                if j != i:
-                    h[:, [i, j]] = h[:, [j, i]]
-                    p[[i, j]] = p[[j, i]]
             beta, tau, v = _reflector(h[i:, i])
             _left(h[i:, i+1:], v, tau)
             h[i, i], h[i+1:, i], taus[i] = beta, v[1:], tau
@@ -1273,6 +1270,8 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
         factors = ((_back(h, single), _back(taus, single)), r)
     elif mode == "r":
         factors = (r,)
+    elif pivoting:
+        factors = (_back(q, single), r)
     else:
         q = np.eye(m, k if mode == "economic" else m, dtype=h.dtype)
         for i in reversed(range(k)):
@@ -1284,7 +1283,7 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
 
 
 def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):
-    """RQ via QR of the adjoint with both axes reversed."""
+    """RQ decomposition by Householder reflections from the right."""
     if mode not in ("full", "r", "economic"):
         raise ValueError("Mode argument should be one of ['full', 'r', 'economic']")
     a = _validated(a, check_finite)
@@ -1299,13 +1298,14 @@ def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):
         raise _flapack_error("(lwork>=m||lwork==-1) failed for 1st keyword lwork: %s%s:lwork=%s"
                     % (_lapack_prefix(a), routine, lwork))
 
-    def flip(x):
-        return _adj(x[..., ::-1, ::-1])
-    factors = qr(flip(a), mode=mode, check_finite=False)
+    import _nplinalg
+    h, _, _, q = _nplinalg.scipy_qr(_work(a), True, mode)
+    if mode == "economic" and m < n:
+        h = h[:, n - m:]
+    r = _back(np.triu(h, h.shape[1] - m), _single(a))
     if mode == "r":
-        return flip(factors[0])
-    q, r = factors
-    return flip(r), flip(q)
+        return r
+    return r, _back(q, _single(a))
 
 
 # ---------------------------------------------------------------- expm

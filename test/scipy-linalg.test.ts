@@ -30,3 +30,12 @@ test("scipy.linalg tutorial, docstring examples, options and errors", () => {
   }
   assert.equal(got.length, want.length);
 });
+
+test("scipy.linalg pivoted QR and RQ, exact factors and permutations", () => {
+  const path = __dirname + "/../../test/scipy_qr_cases";
+  const want = readFileSync(path + ".expected", "utf8").trimEnd().split("\n");
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", path + ".py"],
+    { encoding: "utf8" }).trimEnd().split("\n");
+  assert.equal(got.length, want.length);
+  want.forEach((line, i) => assert.equal(got[i], line));
+});
