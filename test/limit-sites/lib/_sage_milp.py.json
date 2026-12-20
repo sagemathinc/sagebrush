@@ -1,0 +1,22 @@
+{
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if min is None and max is None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: if min is not None or max is not None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError(\"min and max must not be specified for (in)equalities\") #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: raise ValueError('at least one of \"max\" or \"min\" must be set') #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ }
+}
