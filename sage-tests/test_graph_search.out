@@ -1,0 +1,57 @@
+order (['z', 'a', 3, 7], [0, 4])
+mixed TypeError
+claw ('Claw graph', [(0, 1), (0, 2), (0, 3)])
+Moore ('Hoffman-Singleton graph', 50, 175, 5, True, [7, 8, 25, 31, 37, 43, 49])
+Kneser ('Kneser graph with parameters 5,2', {1, 2}, 15, 15, True)
+Kneser-invalid ValueError
+Kneser-colours [6, 4, 2]
+complement ('complement(Path graph)', True, True)
+union (15, (1, 4), True)
+copies [15, 15, 3]
+nonpositive TypeError
+regular (True, False, False, True)
+transitive [True, False, False, False, True]
+girth [+Infinity, 5, 4, 3, 1]
+planarity [False, False, False, True, True]
+unlabelled [1, 1, 2, 4, 11, 34]
+filter 8
+planar-count 142
+show True
+dfs [0, 5, 8, 6, 9, 7, 2, 3, 4, 1]
+bfs [(0, 0), (1, 1), (4, 1), (5, 1)]
+lex ([0, 1, 4, 6, 9, 5, 2, 7, 3, 8, 11, 10], [5, 6, 9, 0, 7, 1, 8, 4, 2, 3])
+outside LookupError
+absent-start [None]
+forbidden [0, 1]
+boundary [(0, 1), (0, 5), (3, 4), (4, 9)]
+connectivity [3, 0, 1, 3, 4]
+cut [1, [(0, 1)], [{1, 2, 3, 4}, {0}]]
+tree [(1, 0, None), (2, 1, None), (3, 2, None), (4, 3, None)]
+product (1, 2)
+permutation [0, 1, 2, 3, 4, 5]
+empty (None, 0, [])
+colours [[0, 2, 6], [1, 3, 5, 9], [4, 7, 8]]
+hex [('#00ffff', [3, 8, 5]), ('#7f00ff', [11]), ('#7fff00', [1, 4, 6, 9]), ('#ff0000', [0, 2, 7, 10])]
+loop ValueError
+rounds [[(0, 5), (1, 4), (2, 3)], [(0, 2), (1, 5), (3, 4)], [(0, 4), (1, 3), (2, 5)], [(0, 1), (2, 4), (3, 5)], [(0, 3), (1, 2), (4, 5)]]
+odd-rounds [[(1, 4), (2, 3)], [(0, 2), (3, 4)], [(0, 4), (1, 3)], [(0, 1), (2, 4)], [(0, 3), (1, 2)]]
+edge-hex [('#0000ff', [(0, 3)]), ('#00ff00', [(0, 2)]), ('#ff0000', [(0, 1)])]
+class-two 4
+edge-colours (4, True, True)
+induced (True, True)
+claw-search True
+restrict ([0, 1], [(0, 2, 'b')], 0)
+Hamiltonian (True, 'TSP from Chvatal graph')
+non-Hamiltonian EmptySetError
+singleton ValueError
+minor ((True, True, True, True), (True, True, True, True))
+no-minor ValueError
+independence [4, 4, 3, 4]
+independent ([1, 2, 3], 0)
+matching [5, 6, 2, 1, 2]
+label [(1, 2, 'red')]
+bridge (1, 3)
+augment 2
+induced-minor ValueError
+product-edge (True, True, 1)
+empty-errors ('EmptySetError', True)

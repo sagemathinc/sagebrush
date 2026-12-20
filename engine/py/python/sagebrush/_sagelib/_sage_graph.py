@@ -5,6 +5,10 @@ components, printed as Sage prints them.  Simple graphs (with loops and edge
 labels; no multiple edges yet)."""
 
 
+import _sage_graph_search as _search
+from _sage_combinat import EmptySetError
+
+
 def _sa():
     import sage_all
     return sage_all
@@ -71,6 +75,13 @@ class GenericGraph:
             raise NotImplementedError("multigraphs (multiedges=True) are not supported yet")
         self._adj = {}      # v -> {w: label} (out-neighbours)
         self._in = {}       # v -> {u: label} (in-neighbours, directed only)
+        # Plain nonnegative integers can occupy their own vertex slots.
+        # Other labels are returned first, in insertion order. A label
+        # mapped into an integer's slot also displaces that integer.
+        self._mapped = {}
+        self._slots = set()
+        self._capacity = 10
+        self._free = 0
         self._name = name or ""
         self._weighted = weighted
         self._pos = None
@@ -135,6 +146,16 @@ class GenericGraph:
             while v in self._adj:
                 v += 1
         if v not in self._adj:
+            if len(self._slots) == self._capacity:
+                self._capacity *= 2
+            if isinstance(v, int) and 0 <= v < self._capacity and v not in self._slots:
+                slot = v
+            else:
+                while self._free in self._slots:
+                    self._free += 1
+                slot = self._free
+                self._mapped[v] = slot
+            self._slots.add(slot)
             self._adj[v] = {}
             self._in[v] = {}
         return v if new else None
@@ -276,6 +297,9 @@ class GenericGraph:
             self.delete_edge(v, w)
         for u in list(self._in.get(v, {})):
             self.delete_edge(u, v)
+        slot = self._mapped.pop(v, v)
+        self._slots.remove(slot)
+        self._free = min(self._free, slot)
         del self._adj[v]
         self._in.pop(v, None)
 
@@ -316,16 +340,22 @@ class GenericGraph:
         """
         return self._directed
 
-    def vertices(self, sort=True, key=None, degree=None, vertex_property=None):
-        """The vertices (sorted by default).
+    def vertices(self, sort=False, key=None, degree=None, vertex_property=None):
+        """The vertices, in graph order unless sorting is requested.
 
         EXAMPLES::
 
             sage: graphs.CycleGraph(4).vertices(sort=True)
             [0, 1, 2, 3]
         """
-        vs = list(self._adj)
-        return _sorted(vs) if sort else vs
+        if not sort and key is not None:
+            raise ValueError("sort keyword is False, yet a key function is given")
+        vs = list(self._mapped) + sorted(v for v in self._adj if v not in self._mapped)
+        if degree is not None:
+            vs = [v for v in vs if self.degree(v) == degree]
+        if vertex_property is not None:
+            vs = [v for v in vs if vertex_property(v)]
+        return sorted(vs, key=key) if sort else vs
 
     def __iter__(self):
         return iter(self.vertices(sort=False))
@@ -366,7 +396,10 @@ class GenericGraph:
         for u in self._adj:
             for v, l in self._adj[u].items():
                 if not self._directed:
-                    k = frozenset((id(u), id(v))) if False else None
+                    # Set-valued labels can be incomparable in both directions.
+                    if (v, u) in seen:
+                        continue
+                    seen.add((u, v))
                     a, b = (u, v)
                     try:
                         if b < a:
@@ -374,9 +407,6 @@ class GenericGraph:
                     except TypeError:
                         if repr(b) < repr(a):
                             a, b = b, a
-                    if (a, b) in seen:
-                        continue
-                    seen.add((a, b))
                     out.append((a, b, l))
                 else:
                     out.append((u, v, l))
@@ -399,7 +429,10 @@ class GenericGraph:
             sage: graphs.PetersenGraph().size()
             15
         """
-        return _sa().Integer(len(self.edges(sort=False)))
+        count = sum(map(len, self._adj.values()))
+        if not self._directed:
+            count = (count + sum(v in nb for v, nb in self._adj.items())) // 2
+        return _sa().Integer(count)
 
     num_edges = n_edges = size
 
@@ -681,7 +714,7 @@ class GenericGraph:
             {0: [1, 3], 1: [0, 2], 2: [1, 3], 3: [0, 2]}
         """
         out = {}
-        for v in self.vertices(sort=True):
+        for v in _sorted(self._adj):
             if edge_labels:
                 out[v] = {w: self._adj[v][w] for w in _sorted(self._adj[v])}
             else:
@@ -784,7 +817,7 @@ class GenericGraph:
         """
         seen = set()
         out = []
-        for v in self.vertices(sort=True):
+        for v in _sorted(self._adj):
             if v in seen:
                 continue
             comp = []
@@ -994,6 +1027,8 @@ class GenericGraph:
             H.add_edge(perm[u], perm[v], l)
         if inplace:
             self._adj, self._in = H._adj, H._in
+            self._mapped, self._slots = H._mapped, H._slots
+            self._capacity, self._free = H._capacity, H._free
             return None
         return H
 
@@ -1154,7 +1189,7 @@ def _plot_graph(G, options):
     for k in options:
         if k not in _PLOT_OPTIONS:
             raise NotImplementedError("Graph.plot option %r is not supported in Sagebrush" % k)
-    vs = G.vertices(sort=True)
+    vs = _sorted(G._adj)
     n = len(vs)
     layout = options.get("layout")
     pos = options.get("pos")
@@ -1370,6 +1405,36 @@ class GraphPlot(_sa_plot().Graphics):
         return out
 
 
+def _union(graphs, labels, name):
+    g = Graph(name=name)
+    for i, part in enumerate(graphs):
+        offset = len(g)
+        image = {v: (i, v) if labels == "pairs" else offset + j for j, v in enumerate(part)}
+        g.add_vertices(image.values())
+        for u, v, label in part.edges(sort=False):
+            g.add_edge(image[u], image[v], label)
+    return g
+
+
+def _classes(groups, hex_colors):
+    if not hex_colors:
+        return groups
+    import colorsys
+    result = {}
+    for i, group in enumerate(groups):
+        r, g, b = colorsys.hsv_to_rgb(i / len(groups), 1.0, 1.0)
+        result["#%02x%02x%02x" % (int(255 * r), int(255 * g), int(255 * b))] = group
+    return result
+
+
+def edge_coloring(g, value_only=False, vizing=False, hex_colors=False):
+    """Minimum edge colouring, as a list of matchings."""
+    if vizing:
+        raise NotImplementedError("Vizing heuristic")
+    groups = _search.edge_classes(g)
+    return _sa().Integer(len(groups)) if value_only else _classes(groups, hex_colors)
+
+
 class Graph(GenericGraph):
     """An undirected graph.
 
@@ -1382,6 +1447,329 @@ class Graph(GenericGraph):
     """
 
     _directed = False
+
+    def complement(self):
+        """The simple complement, retaining the vertices."""
+        _search.simple(self)
+        n = len(self)
+        _search.guard(1024 * (n + n * (n - 1) // 2 - int(self.size())))
+        g = Graph(name="complement(%s)" % self._name if self._name else "")
+        vs = list(self)
+        g.add_vertices(vs)
+        for i, v in enumerate(vs):
+            for u in vs[:i]:
+                if u not in self._adj[v]:
+                    g.add_edge(u, v)
+        return g
+
+    def subgraph(self, vertices=None, edges=None, inplace=False, vertex_property=None, edge_property=None):
+        """Restrict to the selected vertices and edges. A pair selects
+        any label, a triple only the specified label."""
+        g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted)
+        for v in self if vertices is None else vertices:
+            if v in self and (vertex_property is None or vertex_property(v)):
+                g.add_vertex(v)
+        selected = self.edges(sort=False) if edges is None else edges
+        for e in selected:
+            u, v, label = _edge_spec(e, False)
+            if u in g and v in g and v in self._adj[u]:
+                actual = self._adj[u][v]
+                if len(e) == 3 and not actual == label:
+                    continue
+                if edge_property is None or edge_property((u, v, actual)):
+                    g.add_edge(u, v, actual)
+        if self._pos is not None:
+            g._pos = {v: self._pos[v] for v in g if v in self._pos}
+        if inplace:
+            GenericGraph.__init__(self, g, weighted=self._weighted)
+        else:
+            return g
+
+    def subgraph_search(self, G, induced=False):
+        """Find a copy of G, requiring nonedges as well when induced."""
+        if not isinstance(G, Graph):
+            raise ValueError("the two graphs must be undirected")
+        _search.guard(1024 * (len(self) + len(G) + int(G.size())))
+        image = _search.embedding(self, G, induced)
+        if image is None:
+            return None
+        if len(G) < 2:
+            g = Graph()
+            g.add_vertices(image.values())
+            return g
+        return self.subgraph(image.values(), [(image[u], image[v]) for u, v in G.edges(labels=False)])
+
+    def connected_components_subgraphs(self):
+        return [self.subgraph(c) for c in self.connected_components()]
+
+    def disjoint_union(self, other, labels="pairs"):
+        """Disjoint union, tagging the original labels by component."""
+        if labels not in ("pairs", "integers"):
+            raise ValueError("labels must be 'pairs' or 'integers'")
+        _search.guard(1024 * (len(self) + len(other) + int(self.size()) + int(other.size())))
+        return _union([self, other], labels, "%s disjoint_union %s" % (self, other))
+
+    def __add__(self, other):
+        if not isinstance(other, Graph):
+            return NotImplemented
+        return self.disjoint_union(other, labels="integers")
+
+    def __mul__(self, n):
+        if not isinstance(n, int):
+            return NotImplemented
+        if n <= 0:
+            raise TypeError("multiplication of a graph and a nonpositive integer is not defined")
+        if n == 1:
+            return self.copy()
+        _search.guard(1024 * int(n) * (1 + len(self) + int(self.size())))
+        return _union([self] * int(n), "integers", "Disjoint union of %s copies of %s" % (n, self))
+
+    __rmul__ = __mul__
+
+    def is_regular(self, k=None):
+        degrees = self.degree()
+        if not degrees:
+            return True
+        if k is None:
+            k = degrees[0]
+        return all(d == k for d in degrees)
+
+    def girth(self, certificate=False):
+        """Shortest cycle length, or infinity for a forest."""
+        best, cycle = len(self) + 1, None
+        for v in self:
+            if v in self._adj[v]:
+                return (1, [v]) if certificate else _sa().Integer(1)
+        for root in self:
+            parent = {root: None}
+            depth = {root: 0}
+            queue = [root]
+            for u in queue:
+                if 2 * depth[u] >= best:
+                    break
+                for v in self._adj[u]:
+                    if v not in parent:
+                        parent[v] = u
+                        depth[v] = depth[u] + 1
+                        queue.append(v)
+                    elif v != parent[u] and depth[v] + depth[u] + 1 < best:
+                        a, b = [u], [v]
+                        while a[-1] != root:
+                            a.append(parent[a[-1]])
+                        while b[-1] != root:
+                            b.append(parent[b[-1]])
+                        while len(a) > 1 and len(b) > 1 and a[-2] == b[-2]:
+                            a.pop()
+                            b.pop()
+                        cycle = a + b[-2::-1] if len(b) > 1 else a
+                        best = len(cycle)
+                if best == 3:
+                    break
+            if best == 3:
+                break
+        value = _sa().oo if cycle is None else _sa().Integer(best)
+        return (value, cycle) if certificate else value
+
+    def is_planar(self):
+        """Test planarity by the DFS left-right criterion."""
+        return _search.planar(self)
+
+    def is_vertex_transitive(self, *, edge_labels=False):
+        """Test membership in the orbit of a fixed vertex."""
+        return bool(len(self)) and self.is_regular() and all(
+            _search.embedding(self, self, True, root=v, edge_labels=edge_labels) is not None
+            for v in self)
+
+    def coloring(self, algorithm="DLX", hex_colors=False):
+        """A minimum partition into independent sets."""
+        if algorithm not in ("DLX", "MILP"):
+            raise ValueError("The 'algorithm' keyword must be set to either 'DLX' or 'MILP'.")
+        groups = _search.vertex_classes(self)
+        return _classes(groups, hex_colors) if groups else None
+
+    def chromatic_number(self, algorithm="DLX"):
+        if algorithm not in ("DLX", "MILP", "CP", "parallel"):
+            raise ValueError("unknown chromatic number algorithm")
+        return _sa().Integer(_search.chromatic(self))
+
+    def independent_set(self, algorithm="Cliquer", value_only=False):
+        """A maximum independent set or its cardinality."""
+        if algorithm not in ("Cliquer", "MILP"):
+            raise ValueError("unknown independent set algorithm")
+        result = _search.independent(self)
+        return _sa().Integer(len(result)) if value_only else _sorted(result)
+
+    def matching(self, value_only=False, algorithm="Edmonds", by_weight=False):
+        """Maximum cardinality matching."""
+        if by_weight:
+            raise NotImplementedError("weighted matching")
+        if algorithm not in ("Edmonds", "LP"):
+            raise ValueError("unknown matching algorithm")
+        result = _search.matching(self)
+        return _sa().Integer(len(result)) if value_only else result
+
+    def minor(self, H, *, induced=False):
+        """A model of H by pairwise disjoint connected branch sets."""
+        return _search.minor(self, H, induced)
+
+    def hamiltonian_cycle(self):
+        """A spanning cycle as a graph with the original edge labels."""
+        if len(self) <= 1:
+            raise ValueError("the traveling salesman problem is not defined for empty or one-element graph")
+        _search.guard(2048 * len(self))
+        _search.simple(self)
+        path = _search.hamiltonian(self)
+        if path is None:
+            raise EmptySetError("the given graph is not Hamiltonian")
+        g = self.subgraph(edges=zip(path, path[1:]))
+        g.name("TSP from %s" % self._name)
+        return g
+
+    def edge_boundary(self, vertices1, vertices2=None, labels=True, sort=False, key=None):
+        """Edges joining the given sets, defaulting to a cut."""
+        a = {v for v in vertices1 if v in self}
+        b = set(self) - a if vertices2 is None else {v for v in vertices2 if v in self}
+        seen = set()
+        out = []
+        for u in self:
+            if u not in a:
+                continue
+            for v in self.neighbors(u):
+                if v in b and (v, u) not in seen:
+                    seen.add((u, v))
+                    edge = tuple(_sorted([u, v]))
+                    out.append(edge + (self._adj[u][v],) if labels else edge)
+        if key is not None and not sort:
+            raise ValueError("sort keyword is False, yet a key function is given")
+        return sorted(out, key=key) if sort else out
+
+    def edge_connectivity(self, value_only=True, algorithm=None, by_weight=False, *, vertices=False):
+        """Minimum number of edges disconnecting the graph."""
+        if by_weight:
+            raise NotImplementedError("weighted edge connectivity")
+        if algorithm is not None:
+            raise NotImplementedError("explicit edge connectivity algorithm")
+        edges, side = _search.mincut(self)
+        value = _sa().Integer(len(edges))
+        if vertices:
+            if not side:
+                return [value, [], [{}, {}]]
+            rest = set(self) - side
+            if len(self) == 2 or not edges:
+                side, rest = rest, side
+            return [value, edges, [rest, side]]
+        return value if value_only else [value, edges]
+
+    def min_spanning_tree(self, weight_function=None, *, starting_vertex=None, by_weight=False):
+        """Prim's algorithm. Return an empty list if disconnected."""
+        import heapq
+        if not len(self):
+            return []
+        v = next(iter(self)) if starting_vertex is None else starting_vertex
+        used = set()
+        result = []
+        heap = []
+        serial = 0
+        while True:
+            used.add(v)
+            for w, label in self._adj[v].items():
+                if w not in used:
+                    weight = weight_function((v, w, label)) if weight_function else (
+                        label if by_weight and label is not None else 1)
+                    serial += 1
+                    heapq.heappush(heap, (weight, serial, w, v, label))
+            while heap:
+                _, _, v, u, label = heapq.heappop(heap)
+                if v not in used:
+                    result.append((v, u, label))
+                    break
+            else:
+                return result if len(used) == len(self) else []
+
+    def depth_first_search(self, start, ignore_direction=False, neighbors=None, edges=False, forbidden_vertices=None):
+        return self._traverse(start, True, neighbors, edges, forbidden_vertices, None, False)
+
+    def breadth_first_search(self, start, ignore_direction=False, distance=None, neighbors=None,
+                             report_distance=False, edges=False, forbidden_vertices=None):
+        return self._traverse(start, False, neighbors, edges, forbidden_vertices, distance, report_distance)
+
+    def _traverse(self, start, dfs, neighbors, edges, forbidden, distance, report):
+        if report and edges:
+            raise ValueError("parameters edges and report_distance cannot be ``True`` simultaneously")
+        starts = start if isinstance(start, list) else [start]
+        seen = set(forbidden or ())
+        todo = []
+        for v in starts:
+            if v not in self:
+                # Sage's vertex iterator reports an unused integer slot
+                # as None. An occupied slot under another label is absent.
+                if not edges and isinstance(v, int) and 0 <= v < self._capacity and v not in self._slots:
+                    yield (None, 0) if report else None
+                    continue
+                raise LookupError("vertex (%r) is not a vertex of the graph" % (v,))
+            if v in seen:
+                raise ValueError("the start vertex is in the set of forbidden vertices")
+            todo.append((v, None, 0))
+        if dfs:
+            todo.reverse()
+        i = 0
+        while i < len(todo):
+            if dfs:
+                v, parent, d = todo.pop()
+            else:
+                v, parent, d = todo[i]
+                i += 1
+            if v in seen:
+                continue
+            seen.add(v)
+            if edges:
+                if parent is not None:
+                    yield parent, v
+            else:
+                yield (v, d) if report else v
+            if distance is None or d < distance:
+                for w in (neighbors or self.neighbors)(v):
+                    if w not in seen:
+                        todo.append((w, v, d + 1))
+
+    def lex_BFS(self, reverse=False, tree=False, initial_vertex=None, algorithm="fast"):
+        """Lexicographic breadth first search, using ordered partition refinement."""
+        if algorithm not in ("fast", "slow"):
+            raise ValueError("unknown algorithm '%s'" % algorithm)
+        vs = list(self)
+        if initial_vertex is not None:
+            if initial_vertex not in self:
+                raise ValueError("'%s' is not a graph vertex" % initial_vertex)
+            vs.remove(initial_vertex)
+            vs.insert(0, initial_vertex)
+        blocks = [vs] if vs else []
+        order = []
+        parent = {}
+        while blocks:
+            v = blocks[0].pop(0)
+            order.append(v)
+            refined = []
+            for block in blocks:
+                yes, no = [], []
+                for w in block:
+                    if w in self._adj[v]:
+                        yes.append(w)
+                        parent[w] = v
+                    else:
+                        no.append(w)
+                if yes:
+                    refined.append(yes)
+                if no:
+                    refined.append(no)
+            blocks = refined
+        if reverse:
+            order.reverse()
+        if tree:
+            t = DiGraph()
+            t.add_vertices(vs)
+            t.add_edges(parent.items())
+            return order, t
+        return order
 
     def minimum_outdegree_orientation(self, use_edge_labels=False, solver=None, verbose=0, **kwds):
         """An orientation whose largest out-degree is as small as possible
@@ -1637,7 +2025,7 @@ class DiGraph(GenericGraph):
                     if w == v:
                         break
                 out.append(_sorted(comp))
-        for v in self.vertices(sort=True):
+        for v in _sorted(self._adj):
             if v not in index:
                 strong(v)
         return out
@@ -1671,6 +2059,63 @@ class _GraphGenerators:
             G.add_edge(*e)
         G._pos = pos
         return G
+
+    def __call__(self, vertices, property=None):
+        """Simple graphs on a fixed number of vertices, up to isomorphism."""
+        from _sage_combinat import _nonneg
+        for g in _search.unlabelled(_nonneg(vertices), Graph):
+            if property is None or property(g):
+                yield g
+
+    def ClawGraph(self):
+        """The three-leaf star."""
+        g = self.StarGraph(3)
+        g.name("Claw graph")
+        return g
+
+    def HoffmanSingletonGraph(self):
+        """Five pentagrams joined to five pentagons over the field of five elements."""
+        g = Graph(name="Hoffman-Singleton graph")
+        for start, step in ((25, 1), (0, 2)):
+            for i in range(5):
+                base = start + 5 * i
+                for j in range(5):
+                    g.add_edge(base + step * j % 5, base + step * (j + 1) % 5)
+        for i in range(5):
+            for j in range(5):
+                for x in range(5):
+                    g.add_edge(5 * i + x, 25 + 5 * j + (x + i * j) % 5)
+        return g
+
+    def KneserGraph(self, n, k):
+        """Disjointness graph of the k-subsets of 1 through n."""
+        from _sage_combinat import _int, Set
+        from itertools import combinations
+        n, k = _int(n), _int(k)
+        if n <= 0:
+            raise ValueError("Parameter n should be a strictly positive integer")
+        if not 0 < k <= n:
+            raise ValueError("Parameter k should be a strictly positive integer inferior to n")
+
+        def count(m):
+            if m < k:
+                return 0
+            c = 1
+            for i in range(1, min(k, m - k) + 1):
+                c = c * (m - i + 1) // i
+                _search.guard(1024 * c)
+            return c
+
+        _search.guard(1024 * (n + count(n) * (k + 1 + count(n - k))))
+        g = Graph(name="Kneser graph with parameters %d,%d" % (n, k))
+        ground = range(1, n + 1)
+        g.add_vertices(Set(s) for s in combinations(ground, k))
+        for v in g:
+            for s in combinations([x for x in ground if x not in v], k):
+                u = Set(s)
+                if u not in g._adj[v]:
+                    g.add_edge(v, u)
+        return g
 
     def CycleGraph(self, n):
         """The cycle on n vertices.

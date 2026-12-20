@@ -28,5 +28,35 @@
   },
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
+ },
+ "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"explicit edge connectivity algorithm\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"weighted edge connectivity\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.independent_set :: \"\"\"A maximum independent set or its cardinality.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.matching :: \"\"\"Maximum cardinality matching.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.matching :: raise NotImplementedError(\"weighted matching\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: edge_coloring :: raise NotImplementedError(\"Vizing heuristic\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
  }
 }

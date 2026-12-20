@@ -1,0 +1,135 @@
+# Sage 10.10. Check certificates when there can be several optimal solutions.
+import sys
+sys.tracebacklimit = int(0)
+try:
+    from sage.graphs.graph_coloring import edge_coloring
+except ModuleNotFoundError:
+    # The stand-alone Python package doesn't install the sage.* aliases.
+    from _sage_graph import edge_coloring
+
+def row(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__)
+
+P = graphs.PetersenGraph()
+C = graphs.ChvatalGraph()
+K = graphs.CompleteGraph
+T = graphs.PathGraph(5)
+B = graphs.CompleteBipartiteGraph(3, 3)
+L = graphs.ClawGraph()
+H = graphs.HoffmanSingletonGraph()
+J = graphs.KneserGraph(5, 2)
+G = Graph()
+G.add_vertices([0, 7, 3, "z", "a"])
+G.delete_vertex(0)
+row("order", lambda: (G.vertices(), T.vertices(degree=1)))
+row("mixed", lambda: G.vertices(sort=True))
+row("claw", lambda: (L.name(), L.edges(labels=False, sort=True)))
+row("Moore", lambda: (H.name(), H.order(), H.size(), H.girth(), H.is_regular(7), sorted(H.neighbors(5))))
+row("Kneser", lambda: (J.name(), J.vertices()[0], J.size(), len(J.edges()), J.is_isomorphic(P)))
+row("Kneser-invalid", lambda: graphs.KneserGraph(3, 4))
+row("Kneser-colours", lambda: [graphs.KneserGraph(6, k).chromatic_number() for k in [1, 2, 3]])
+row("complement", lambda: (T.complement().name(), T.complement().is_isomorphic(graphs.HouseGraph()), T.complement().complement() == T))
+row("union", lambda: ((P + T).order(), P.disjoint_union(T).vertices()[-1], (P + T).is_isomorphic(P.disjoint_union(T))))
+row("copies", lambda: [g.size() for g in (2 * P + L).connected_components_subgraphs()])
+row("nonpositive", lambda: 0 * T)
+row("regular", lambda: (P.is_regular(), P.is_regular(2), L.is_regular(), Graph().is_regular(2)))
+row("transitive", lambda: [g.is_vertex_transitive() for g in [P, C, T, Graph(), Graph(2)]])
+row("girth", lambda: [g.girth() for g in [G, P, C, K(3), Graph([(0, 0)], loops=True)]])
+row("planarity", lambda: [g.is_planar() for g in [P, B, K(5), graphs.CubeGraph(3), T]])
+row("unlabelled", lambda: [len(list(graphs(n))) for n in range(6)])
+row("filter", lambda: len(list(graphs(5, lambda g: g.size() <= 3))))
+row("planar-count", lambda: len(list(graphs(6, property=lambda g: g.is_planar()))))
+# Capture the host-dependent figure notice, checking graph display dispatch.
+def displayed():
+    class SilentGraph(Graph):
+        def show(self, **options):
+            pass
+    from io import StringIO
+    out = StringIO()
+    old = sys.stdout
+    try:
+        sys.stdout = out
+        show(SilentGraph(L, name="Claw graph"))
+    finally:
+        sys.stdout = old
+    return "Claw graph" not in out.getvalue()
+row("show", displayed)
+row("dfs", lambda: list(P.depth_first_search(0)))
+row("bfs", lambda: list(P.breadth_first_search(0, distance=1, report_distance=True)))
+row("lex", lambda: (C.lex_BFS(), P.lex_BFS(initial_vertex=3, reverse=True)))
+row("outside", lambda: list(T.breadth_first_search(100)))
+row("absent-start", lambda: list(T.breadth_first_search(9)))
+row("forbidden", lambda: list(T.depth_first_search(0, forbidden_vertices=[2])))
+row("boundary", lambda: P.edge_boundary([0, 4], labels=False, sort=True))
+row("connectivity", lambda: [g.edge_connectivity() for g in [P, G, L, B, K(5)]])
+row("cut", lambda: T.edge_connectivity(vertices=True))
+row("tree", lambda: T.min_spanning_tree())
+row("product", lambda: cartesian_product([Set([1]), Set([2])]).random_element())
+row("permutation", lambda: sorted(Permutations(range(6)).random_element()))
+row("empty", lambda: (Graph().coloring(), Graph().chromatic_number(), edge_coloring(Graph())))
+row("colours", lambda: P.coloring())
+row("hex", lambda: sorted(C.coloring(hex_colors=True).items()))
+row("loop", lambda: Graph([(0, 0)], loops=True).coloring())
+row("rounds", lambda: edge_coloring(K(6)))
+row("odd-rounds", lambda: edge_coloring(K(5)))
+row("edge-hex", lambda: sorted(edge_coloring(L, hex_colors=True).items()))
+row("class-two", lambda: edge_coloring(P, value_only=True))
+
+def proper(g):
+    groups = edge_coloring(g)
+    edges = [tuple(sorted(e)) for group in groups for e in group]
+    return (len(groups), sorted(edges) == list(g.edges(sort=True, labels=False)),
+            all(len(set(v for e in group for v in e)) == 2 * len(group) for group in groups))
+
+row("edge-colours", lambda: proper(C))
+row("induced", lambda: (K(4).subgraph_search(L, induced=True) is None, K(4).subgraph_search(L).is_isomorphic(L)))
+row("claw-search", lambda: P.subgraph_search(L, induced=True).is_isomorphic(L))
+A = Graph([(0, 1, "a"), (0, 2, "b")])
+row("restrict", lambda: (A.subgraph([0, 1, 8]).vertices(sort=True), A.subgraph(edges=[(0, 2)]).edges(sort=True), A.subgraph(edges=[(0, 1, "b")]).size()))
+row("Hamiltonian", lambda: (C.hamiltonian_cycle().is_isomorphic(graphs.CycleGraph(12)), C.hamiltonian_cycle().name()))
+row("non-Hamiltonian", lambda: P.hamiltonian_cycle())
+row("singleton", lambda: Graph(1).hamiltonian_cycle())
+
+def model(g, h):
+    parts = g.minor(h)
+    vertices = [v for part in parts.values() for v in part]
+    return (set(parts) == set(h), len(set(vertices)) == len(vertices),
+            all(part and g.subgraph(part).is_connected() for part in parts.values()),
+            all(bool(g.edge_boundary(parts[u], parts[v])) for u, v in h.edges(labels=False)))
+
+row("minor", lambda: (model(P, B), model(P, K(5))))
+row("no-minor", lambda: T.minor(K(3)))
+row("independence", lambda: [g.independent_set(value_only=True) for g in [P, C, T, Graph(4)]])
+row("independent", lambda: (sorted(L.independent_set()), C.subgraph(C.independent_set()).size()))
+row("matching", lambda: [g.matching(value_only=True) for g in [P, C, T, L, K(5)]])
+row("label", lambda: Graph([(1, 2, "red")]).matching())
+# A minimum cut need not isolate a vertex. A greedy matching can get stuck.
+D = Graph([(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3), (2, 3)])
+row("bridge", lambda: (D.edge_connectivity(), D.matching(value_only=True)))
+row("augment", lambda: Graph([(0, 3), (0, 1), (2, 3)]).matching(value_only=True))
+row("induced-minor", lambda: K(4).minor(graphs.PathGraph(3), induced=True))
+
+# A sampled product element retains its parent and can reconnect a cut.
+def product_edge():
+    g = graphs.PathGraph(5)
+    _, cut, parts = g.edge_connectivity(vertices=True)
+    pairs = cartesian_product(parts)
+    edge = pairs.random_element()
+    g.delete_edges(cut)
+    g.add_edges([edge])
+    return edge.parent() is pairs, g.is_connected(), g.edge_connectivity()
+
+def same_error():
+    try:
+        FiniteEnumeratedSet([]).an_element()
+    except Exception as err:
+        try:
+            P.hamiltonian_cycle()
+        except Exception as exc:
+            return type(err).__name__, type(err) is type(exc)
+
+row("product-edge", product_edge)
+row("empty-errors", same_error)

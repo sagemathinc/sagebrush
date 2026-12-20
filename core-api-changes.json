@@ -304,6 +304,14 @@
    "new": "(*args=, **kwds=)",
    "reason": "Sage's primes(start=2, stop=None, step=None, *, proof=None), read as Sage does (primes(n) and primes(n, None) are the primes below n, primes() is empty, the third positional argument is step, a bool there is read as proof), plus the one documented deviation: a keyword start with no stop at all runs on from start. Telling a keyword start from a positional one needs *args/**kwds; every existing call keeps its meaning.",
    "pr": 17481
+  },
+  {
+   "name": "sage_all.graphs",
+   "kind": true,
+   "old": "(constant)",
+   "new": "(function)",
+   "reason": "The existing graph generator object now accepts calls to enumerate graphs of a given order, as in Sage 10.10. Its named graph constructors remain available.",
+   "pr": 0
   }
  ]
 }
