@@ -766,6 +766,10 @@ class Partitions(_FiniteFamily):
 class _ListElement:
     """Immutable sequence with list display, as for Sage's combinatorial elements."""
 
+    # (subclasses that set _entries themselves, such as BinaryTree, compare
+    # by entries within their own type)
+    _parent_key = None
+
     def __init__(self, entries, parent_key=None):
         self._entries = tuple(entries)
         self._parent_key = parent_key

@@ -37,9 +37,16 @@ def _paths(length, choices):
                 stack.append(iter(choices(path)))
 
 
+def _parent_key(parent):
+    """What elements compare by besides their entries: the parent's own key
+    when it has one, else its type and display (equal separate parents)."""
+    key = getattr(parent, "_eq_key", None)
+    return key() if key is not None else (type(parent), repr(parent))
+
+
 class _Element(_ListElement):
     def __init__(self, parent, entries):
-        super().__init__(entries)
+        super().__init__(entries, _parent_key(parent))
         self._parent = parent
 
     def parent(self):
@@ -270,6 +277,17 @@ class IntegerListsLex(_Enumerated):
             self._hi = max(self._lo, self._n)
         else:
             raise ValueError("could not prove that the specified constraints yield a finite set")
+
+    def _eq_key(self):
+        return (IntegerListsLex, self._n, self._min, self._max, self._lo, self._hi,
+                self._slope, tuple(self._floor), tuple(self._ceiling))
+
+    def __call__(self, c):
+        """An element of these lists (ValueError when c is not one)."""
+        parts = [_Z(v) for v in c]
+        if parts not in self:
+            raise ValueError("%s not in %s" % (parts, self))
+        return _Element(self, parts)
 
     def __repr__(self):
         return "Integer lists of sum %d satisfying certain constraints" % self._n
