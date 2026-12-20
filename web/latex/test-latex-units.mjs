@@ -1473,6 +1473,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["fmt-own-theenumi-in-label-and-ref", doc("", "\\renewcommand\\theenumi{\\Roman{enumi}}\\renewcommand\\labelenumi{[\\theenumi]}\\begin{enumerate}\\item A\\label{a}\\end{enumerate}See \\ref{a}."), "[I] A See I."],
     ]) { const g = T(d); check(name, g === want, g); }
   }
+  // (the incremental engine compares string state (the class, natbib's, a format's text) by value: an edit of
+  //  \documentclass, or of a format inside a group, gives what a cold run gives)
+  {
+    const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const body = Array.from({ length: 12 }, (_, k) => "\\section{S" + k + "}Para " + k + ".\n").join("\n");
+    const d1 = (c) => "\\documentclass{" + c + "}\n\\begin{document}\n" + body + "\\end{document}\n";
+    const d2 = (f) => "\\documentclass{article}\n\\begin{document}\n\\section{A}x\n\n\\begingroup\\renewcommand\\thesection{" + f + "}\\section{B}\\label{b}\\endgroup\n\n" + body + "See \\ref{b}.\n\\end{document}\n";
+    const e1 = new Engine(); e1.update(d1("article")); const i1 = e1.update(d1("amsart"));
+    const e2 = new Engine(); e2.update(d2("\\Roman{section}")); const i2 = e2.update(d2("\\Alph{section}"));
+    check("incremental-string-state-by-value", txt(i1) === txt(new Engine().update(d1("amsart"), { cold: true })) && txt(i2) === txt(new Engine().update(d2("\\Alph{section}"), { cold: true })), [txt(i2).slice(0, 80)]);
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");
