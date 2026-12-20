@@ -994,9 +994,9 @@ def _tri_solve(T, b, lower, transpose=False):
     order = range(n) if low else range(n - 1, -1, -1)
     for i in order:
         if low:
-            s_ = x[i] - np.dot(M[i, :i], x[:i])
+            s_ = x[i] - _matmul(M[i, :i], x[:i])
         else:
-            s_ = x[i] - np.dot(M[i, i + 1:], x[i + 1:])
+            s_ = x[i] - _matmul(M[i, i + 1:], x[i + 1:])
         x[i] = s_ / M[i, i]
     return x
 
