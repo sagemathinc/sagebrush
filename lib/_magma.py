@@ -557,7 +557,7 @@ def _values(v, n, pos=None, skip=()):
     """a, b := e: e's first n values (Magma's words, at the :=, when it has
     fewer); a value assigned to _ (its index in skip) is never refused."""
     m = len(v) if isinstance(v, Multi) else 1
-    if isinstance(v, Multi) and any(x is _HIDDEN for x in v[:n]):
+    if isinstance(v, Multi) and any(x is _HIDDEN and k not in skip for k, x in enumerate(v[:n])):
         raise MagmaError("assigning hidden results from a previous print is not supported yet", ":=", False, pos)
     if m < n:
         raise MagmaError("Expected to assign %d value(s) but only computed %d value(s)" % (n, m), ":=", False, pos)
@@ -7174,7 +7174,8 @@ def _format_line(vals):
 def _previous(history, n, pos):
     if n > len(history):
         raise MagmaError("Previous value number (%d) should be in the range [1 .. %d]" % (n, len(history)), None, True, pos)
-    return history[-n]
+    # A record field or optional argument can mutate a recalled value in place.
+    return Multi(_own(v) for v in history[-n])
 
 
 def _flat(vals):

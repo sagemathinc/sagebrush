@@ -153,6 +153,22 @@ test("Magma previous values keep three top-level results, including multiple val
   ].join("\n"));
 });
 
+test("Magma previous values copy recalled containers, allow discarded results and track loop prints", () => {
+  const input = [
+    "R := recformat< a >; r := rec< R | >; [1,2]; r`a := $1; r`a[1] := 9; $1;",
+    "Factorization(12); F, _ := $1; F;",
+    "9; for i in [1..2] do print i; end for; $1;",
+    "function F(:x := [0]) x[1] := 99; return x; end function; [1,2]; t := F(:x := $1); $1;",
+  ];
+  assert.equal(previousValues(input.join("\n") + "\n"), [
+    "[ 1, 2 ]", "[ 1, 2 ]",
+    "[ <2, 2>, <3, 1> ]", "[ <2, 2>, <3, 1> ]",
+    "9", "1", "2", "2",
+    "[ 1, 2 ]", "[ 1, 2 ]", "",
+  ].join("\n"));
+  assert.match(previousValues("Factorization(12); _, sign := $1;\n"), /assigning hidden results from a previous print/);
+});
+
 test("Magma previous values persist across separately translated notebook cells", async () => {
   const { notebookSession } = require("../../src/notebook-session");
   const msgs: any[] = [];
