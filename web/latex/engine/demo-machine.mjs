@@ -197,6 +197,34 @@ export class Machine extends CoreMachine {
     t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
     return /[\\{}]/.test(t) ? String(val(name)) : t;
   }
+  // (a document's own enumerate label, \renewcommand{\labelenumi}{(\alph{enumi})}: passed to the renderer, which numbers
+  //  the items, as a template in enumitem's form, (\alph*): its level's counter, or \the of it, as the star; one with
+  //  anything else in it (another level's number, a command) isn't passed, the label staying LaTeX's)
+  markListLabel(name) {
+    const m = /^labelenum(i|ii|iii|iv)$/.exec(name); if (!m) return;
+    const d = this.getS("m:" + name); if (!d || !((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0))) return;
+    const c = "enum" + m[1], dflt = { i: "arabic", ii: "alph", iii: "roman", iv: "Alph" }[m[1]];
+    const tpl = this.toks2str(d.body).replace(new RegExp("\\\\(arabic|alph|Alph|roman|Roman) *\\{" + c + "\\}", "g"), "\\$1*").replace(new RegExp("\\\\the" + c + "(?![A-Za-z]) ?", "g"), "\\" + dflt + "*");
+    if (/\\(?!(arabic|alph|Alph|roman|Roman)\*)/.test(tpl) || /[{}]/.test(tpl)) return;
+    this.mark({ k: "lblenum", lvl: m[1].length === 1 && m[1] === "i" ? 1 : { ii: 2, iii: 3, iv: 4 }[m[1]], tpl });
+  }
+  // (a heading's number as the document's own \the<level> prints it, when the document defined one in its chain
+  //  (\thesection, or \thechapter under it): LaTeX's definitions for the rest (\thesubsection is \thesection.\arabic
+  //  {subsection}); null when the document defined none, or one this can't read, so the renderer numbers as before)
+  secFmt(name) {
+    const LEVELS = ["chapter", "section", "subsection", "subsubsection", "paragraph"], i = LEVELS.indexOf(name);
+    if (i < 0) return null;
+    const book = /^(book|report|memoir|scrbook|scrreprt)$/.test(this.getS("sb:cls") ?? "");
+    const chain = LEVELS.slice(book ? 0 : 1, i + 1);
+    const own = (c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : null; };
+    if (!chain.some((c) => this.getS("m:the" + c) !== undefined)) return null;
+    const DEF = { chapter: "\\arabic{chapter}", section: book ? "\\thechapter.\\arabic{section}" : "\\arabic{section}", subsection: "\\thesection.\\arabic{subsection}", subsubsection: "\\thesubsection.\\arabic{subsubsection}", paragraph: "\\thesubsubsection.\\arabic{paragraph}" };
+    const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
+    let s = "\\the" + name + " ";
+    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(s); k++) s = s.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => own(c) ?? DEF[c] ?? m);
+    s = s.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + val(c.trim()) + "\u0002").trim();
+    return /[\\{}]/.test(s) ? null : s;
+  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
@@ -629,7 +657,20 @@ export class Machine extends CoreMachine {
       this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
       if (star) this.back(mkChar(CAT.OTHER, 42));
       coreNew.call(this, t);
+      this.markListLabel(this.intern.name(cs));
     });
+    // (\renewcommand and \providecommand: as the core's, and a list label of the document's own passed on, above)
+    for (const nm of ["renewcommand", "providecommand"]) {
+      const coreDef = core(nm);
+      P.prim(nm, function (t) {
+        const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
+        const cs = this.csArg(); if (cs === null) return;
+        this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
+        if (star) this.back(mkChar(CAT.OTHER, 42));
+        coreDef.call(this, t);
+        this.markListLabel(this.intern.name(cs));
+      });
+    }
     // SageTeX S1 (plan r4 sections 1-3): \sage{...} and \sageplot[opts][fmt]{...} are primitives here, so a macro that
     // expands to them reaches them in expansion order; each becomes one code-item marker (never executed here: the
     // page's executor runs the ordered items, with consent, in the runner). Code in verbatim, comments or false
@@ -667,8 +708,10 @@ export class Machine extends CoreMachine {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
         if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
-        // (the short form, \section[short]{..}, as written: beamer's headlines show it)
-        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null });
+        // (the short form, \section[short]{..}, as written: beamer's headlines show it; and the document's own number,
+        //  \renewcommand\thesection{\Roman{section}}: "I", the renderer counting as before)
+        const fmt = ctr && !star ? this.secFmt(nm) : null;
+        this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null }, fmt !== null ? { fmt } : {}));
         this.pushList(arg.concat([this.csTok("sb@eot")]));
       });
     }

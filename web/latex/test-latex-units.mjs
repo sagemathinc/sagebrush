@@ -1408,6 +1408,35 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check("format-of-a-counter-reset-by-an-item-is-said", !/[AB]\[\d+\]/.test(txt(r)) && r.problems.filter((p) => p.name === "arabic").length === 2 && /S\[1\]\.$/.test(txt(r)), [txt(r)]); }
     check("formats-it-cant-give-are-said", said.every(([b, cmd]) => { const r = one(b); return r.problems.some((p) => p.kind === "command" && p.name === cmd) && !/\[[\d∗†‡§¶‖]+\]/.test(txt(r).replace(/\\\w+/g, "")); }), said.map(([b]) => txt(one(b))));
   }
+  // (the structure sweep against pdfLaTeX, rank 2, each expected line pdflatex's for the probe's source)
+  {
+    const txt = (d) => { const r = new Engine().update(d, { cold: true }); return [r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,)])/g, "$1").trim(), r]; };
+    const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n";
+    // (item 12: LaTeX's own theorem heads have no period, "Claim 1 Text."; amsthm's (the package or an AMS class) do)
+    const [t12] = txt(doc("\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}\\begin{claim}[Rain]More.\\end{claim}"));
+    check("sweep-plain-theorem-head-has-no-period", t12 === "Claim 1 Text. Claim 2 (Rain) More.", t12);
+    const [t12a] = txt(doc("\\usepackage{amsthm}\\newtheorem{claim}{Claim}", "\\begin{claim}Text.\\end{claim}\\begin{claim}[Rain]More.\\end{claim}"));
+    check("sweep-amsthm-theorem-head-keeps-its-period", t12a === "Claim 1. Text. Claim 2 (Rain). More.", t12a);
+    const [t12b] = txt(doc("\\newtheorem{thm}{Theorem}[section]", "\\section{Red}\\begin{thm}One.\\end{thm}\\section{Blue}\\begin{thm}Two.\\end{thm}"));
+    check("sweep-plain-theorem-within-section", t12b === "1 Red Theorem 1.1 One. 2 Blue Theorem 2.1 Two.", t12b);
+    // (item 4: the document's own \thesection, in the heading and in \ref; a subsection under it, I.1)
+    const [t4] = txt(doc("\\renewcommand{\\thesection}{\\Roman{section}}", "\\section{North}\\label{n}See \\ref{n}.\\subsection{Sub}\\label{s}See \\ref{s}."));
+    check("sweep-roman-thesection-in-heading-and-ref", t4 === "I North See I. I.1 Sub See I.1.", t4);
+    // (item 2: the document's own \labelenumi, \labelenumii with \theenumii; \ref stays \theenumi, 1)
+    const [t2] = txt(doc("\\renewcommand{\\labelenumi}{(\\alph{enumi})}", "\\begin{enumerate}\\item Red\\label{r}\\item Blue\\end{enumerate} See \\ref{r}."));
+    check("sweep-own-labelenumi", t2 === "(a) Red (b) Blue See 1.", t2);
+    const [t2b] = txt(doc("\\renewcommand{\\labelenumi}{\\Roman{enumi}:}\\renewcommand\\labelenumii{[\\theenumii]}", "\\begin{enumerate}\\item A\\begin{enumerate}\\item B\\end{enumerate}\\end{enumerate}"));
+    check("sweep-own-labelenumi-and-ii", t2b === "I: A [a] B", t2b);
+    // (item 7: an explicit page break sets the page's footnotes first)
+    const [t7] = txt(doc("", "First\\footnote{Short.}.\\newpage Second."));
+    check("sweep-footnote-before-newpage", t7 === "First 1. 1 Short. Second.", t7);
+    // (item 1, a documented difference, pinned side by side: pdflatex prints "See page 2." and "See page 1."; the preview
+    //  doesn't lay out pages, so \pageref is ↑ with a title saying why and data-pageref carrying the key for a pass after
+    //  layout; never a made-up number)
+    const [t1, r1] = txt(doc("", "See page \\pageref{sec}.\\newpage\\section{Data}\\label{sec}"));
+    const h1 = r1.chunks.join("");
+    check("sweep-pageref-known-difference", t1 === "See page ↑. 1 Data" && /<a class="ref pageref" data-pageref="sec" title="page numbers aren’t known until the document is laid out in pages"/.test(h1), [t1, "pdflatex: See page 2. 1 Data"]);
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");
