@@ -4,6 +4,11 @@
   "owner": "number fields",
   "row": "inv-28"
  },
+ "lib/_sage_nf.py :: ClassGroup.__call__ :: raise NotImplementedError(\"the ideal class of this prime is undetermined\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Membership needs a certified relation to the chosen ideal representatives."
+ },
  "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -13,6 +18,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.S_unit_group :: raise NotImplementedError(\"repeated S-primes are unsupported\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A repeated prime does not supply an independent valuation."
  },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
@@ -33,6 +43,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute._hilbert_class_field :: raise NotImplementedError(\"Hilbert class fields are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Hilbert class fields require relative extensions."
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
@@ -57,6 +72,11 @@
   "owner": "number fields",
   "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.narrow_class_group :: raise NotImplementedError(\"narrow class group needs the unit signatures\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Unit signatures are only determined in the supported cases."
+ },
  "lib/_sage_nf.py :: NumberField_absolute.regulator :: raise NotImplementedError(\"regulator with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % \"; \".join(order)) #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -65,12 +85,62 @@
  "lib/_sage_nf.py :: NumberField_absolute.units :: raise NotImplementedError(\"explicit fundamental units of higher degree are not available yet\") #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "The engine gives compact units only. Explicit generators for positive rank above degree two are unavailable."
+  "reason": "Explicit units in positive rank currently require a real quadratic or quartic cyclotomic model."
  },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ },
+ "lib/_sage_nf.py :: UnitGroup._torsion_value :: raise NotImplementedError(\"a primitive root of unity in this field is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The roots of unity count alone does not give a primitive element in this presentation."
+ },
+ "lib/_sage_nf.py :: UnitGroup.log :: raise NotImplementedError(\"free unit coordinates in this field are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The free coordinates require a verified explicit unit basis."
+ },
+ "lib/_sage_nf.py :: _IdealClass.ideal :: raise NotImplementedError(\"no prime representative for this product\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A product class may have no known prime representative."
+ },
+ "lib/_sage_nf.py :: _SUnitGroup.__init__ :: raise NotImplementedError(\"separate valuations over a common prime are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The norm cannot separate valuations above the same rational prime."
+ },
+ "lib/_sage_nf.py :: _class_representatives :: raise NotImplementedError(\"ideal representatives for these class invariants are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf.py :: _class_representatives :: raise NotImplementedError(\"no certified prime basis found for this class group\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf.py :: _class_representatives :: raise NotImplementedError(\"no separating odd norm characters\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf.py :: _class_representatives :: raise NotImplementedError(\"real quadratic representatives need class relations\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf.py :: _narrow_quadratic :: raise NotImplementedError(\"the genus rank does not determine the narrow invariants\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The narrow genus rank can leave several possible extensions of the ordinary class group."
+ },
+ "lib/_sage_nf.py :: _quartic_cyclotomic_unit :: raise NotImplementedError(\"a fundamental unit in this quartic field is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Explicit quartic units currently require a cyclotomic model."
  },
  "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",
@@ -81,5 +151,20 @@
   "class": "none",
   "owner": "number fields",
   "reason": "_real_to_q passes QQ's own refusals through unchanged (its precision bound is QQ's class-3 site, row inv-15); the doctest line shows that refusal, and the except clauses only re-raise it or fall back to the previous conversion"
+ },
+ "lib/_sage_nf.py :: _s_generator :: raise NotImplementedError(\"S-units at split primes need ideal relations\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An S-unit basis requires certified generators of the prime power relations."
+ },
+ "lib/_sage_nf.py :: _s_generator :: raise NotImplementedError(\"no certified S-unit generator for this prime\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An S-unit basis requires certified generators of the prime power relations."
+ },
+ "lib/_sage_nf.py :: _split_s_generator :: raise NotImplementedError(\"mixed S-prime relations are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Mixed relations among nonprincipal primes require a basis for the valuation lattice."
  }
 }
