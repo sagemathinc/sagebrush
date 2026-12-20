@@ -1,5 +1,5 @@
 // ci: web-sync.4 order=60 runner=bun
-// The core build without web/site/ (PR #59, astra's CORR-PR59-1;
+// The core build without web/site/ (PR #59, the correctness review's CORR-PR59-1;
 // plan-cloud-split-r1 §2): `SAGEBRUSH_NO_SITE=1 bun web/build.ts` must
 // succeed, produce web/dist/, and write nothing into web/site/, as when
 // web/site/ has moved to sagebrush-cloud.  Run after a normal build (CI's
