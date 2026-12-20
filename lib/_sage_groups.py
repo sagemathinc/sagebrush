@@ -30,7 +30,7 @@ class AbelianGroup:
         self._name_key = tuple(names) if isinstance(names, list) else names
         # A compact name splits into letters only if they are distinct.
         if isinstance(names, str) and len(names) == n and names.isalpha() and len(set(names)) < n:
-            names = [names]
+            names = ["%s%d" % (names, i) for i in range(n)]  # (a repeated-letter prefix indexed: aa0, aa1)
         self._names = ring_names(names, n)
         if len(self._names) != n:
             raise ValueError("incorrect number of generator names")
