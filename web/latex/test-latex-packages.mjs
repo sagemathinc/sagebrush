@@ -96,6 +96,10 @@ Before \tcbox{Short} after`);
   const m3 = new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$\\tcbox[on line,title=Net]{1000}+\\tcbox[on line,title=Tax]{250}=1250$\n\\end{document}").chunks.join("");
   const t3 = m3.replace(/<[^>]*>/g, "");
   check("tcbox-in-math-title", /Net/.test(t3) && /Tax/.test(t3) && /1000/.test(t3) && /250/.test(t3) && !/online/.test(t3), m3);
+  // a title KaTeX can hold (an escaped &) stays; one it can't (a bare &) is dropped, and the formula never becomes an error
+  const m4 = new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$\\tcbox[title=A \\& B]{1}+\\tcbox[title={C & D}]{2}$\n\\end{document}").chunks.join("");
+  const t4 = m4.replace(/<[^>]*>/g, "");
+  check("tcbox-in-math-title-guard", !/katex-error/.test(m4) && /A\s*&amp;\s*B/.test(t4) && /2/.test(t4) && !/C/.test(t4), m4);
   check("tcbox-in-math", !/online|colback|yellow/.test(m.html.replace(/<[^>]*>/g, "")) && /42/.test(m.html) && /fbox/.test(m.html), m.html);
 }
 {

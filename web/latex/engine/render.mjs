@@ -756,6 +756,12 @@ class Renderer {
             const o = nodes[j].kids.filter((x) => x.t === "g"), body = this.mathStr(nodes[k].kids, row);
             let title = null;
             for (let q = 0; q + 1 < o.length; q += 2) if (this.str(o[q].kids).trim() === "title") title = this.mathStr(o[q + 1].kids, row);
+            // (a title KaTeX can't hold inside the array (a bare & or #, a line break, unbalanced braces): the box without it, not an error box)
+            if (title !== null) {
+              const t = title.replace(/\\[{}&#%$_]/g, "");
+              let d = 0; for (const c of t) { if (c === "{") d++; else if (c === "}" && --d < 0) break; }
+              if (d !== 0 || /[&#]|\\\\/.test(t)) title = null;
+            }
             s += title === null ? "\\fbox{" + body + "}" : "\\boxed{\\begin{array}{c}\\text{" + title + "}\\\\\\hline\\text{" + body + "}\\end{array}}";
             i = k;
           }
