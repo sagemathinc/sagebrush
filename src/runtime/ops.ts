@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { takeCtrlC } from "./interrupt";
@@ -2701,7 +2701,7 @@ export function setMergeInto(into: PySet, from: PySet): void {
       tm.set(k, true);
       const o = fo?.get(k);
       if (o !== undefined) (td.$orig ??= new Map()).set(k, o);
-      if (typeof k === "number" || typeof k === "bigint") {
+      if (isNumericKey(k)) {
         td.$hasNum = true;
         td.$nidx = null;
       }
@@ -2772,7 +2772,7 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
     // still finds it)
     const add = (k: any, orig: Map<any, any> | null) => {
       rm.set(k, true);
-      if (typeof k === "number" || typeof k === "bigint") r.$d.$hasNum = true;
+      if (isNumericKey(k)) r.$d.$hasNum = true;
       const o = orig?.get(k);
       if (o !== undefined) (ro ??= new Map()).set(k, o);
     };

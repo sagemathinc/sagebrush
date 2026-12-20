@@ -16,6 +16,43 @@ test("parsed NaNs have distinct identities, unboxed arithmetic NaNs still share 
   assert.equal(run("x = float('inf')\nprint((x-x) is (x-x))"), "True");
 });
 
+test("NaN keys preserve identity through copies, set operations and equal-hash probes (CPython 3.14)", () => {
+  assert.equal(run(`
+x, y = float('nan'), float('nan')
+print(len({x, x}), len({x, y}), x in {x}, y in {x})
+print(len({x: 1, x: 2}), len({x: 1, y: 2}), {x: 1, x: 2}[x], y in {x: 1})
+d = {x: 1, y: 2}.copy()
+print(d.popitem()[0] is y, next(iter(d)) is x, d.pop(x), len(d))
+print(({x, y} - {x}) == {y}, ({x, y} & {y}) == {y}, len({x} | {y}))
+class Alias:
+    def __hash__(self):
+        return hash(x)
+    def __eq__(self, other):
+        return other is x
+print(Alias() in {x}, x in {Alias()}, {x: 1}.get(Alias()), Alias() in {x}.copy())
+class F(float): pass
+a, b = F(x), F(x)
+print(a is b, a in {x}, b in {a}, len({x, a, b}))
+`), `1 2 True False
+1 2 2 False
+True True 1 0
+True True 2
+True True 1 True
+False False False 3`);
+});
+
+test("100,000 parsed NaNs as set and dict keys", () => {
+  const src = `
+xs = [float("nan") for _ in range(100000)]
+s = set(xs)
+d = dict.fromkeys(xs)
+print(len(s), len(d), xs[-1] in s, xs[-1] in d, float("nan") in s, float("nan") in d)
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src],
+    { encoding: "utf8", timeout: 2000, killSignal: "SIGKILL" });
+  assert.equal(out.trim(), "100000 100000 True True False False");
+});
+
 test("NaN identity through float conversion and rounding (CPython 3.14)", () => {
   assert.equal(run(`
 import math

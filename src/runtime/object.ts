@@ -2069,8 +2069,8 @@ function numAlias(d: PyDict, k: any, h: number): any {
   if (idx === null) {
     idx = d.$nidx = new Map();
     for (const pk of d.$m.keys()) {
-      if (typeof pk === "number" || typeof pk === "bigint") {
-        const h = hooks.hash(pk);
+      if (isNumericKey(pk)) {
+        const h = typeof pk === "symbol" ? 0 : hooks.hash(pk);
         const l = idx.get(h);
         if (l === undefined) idx.set(h, [pk]);
         else l.push(pk);
@@ -2257,7 +2257,14 @@ export const hooks: { hash: (x: any) => number; special: (o: any, name: string) 
   primProxy: (b) => b,
 };
 
-function primitiveKey(k: any): any {
+// A symbol keeps each boxed NaN on the Map fast path by identity. $orig
+// recovers the Python key. Its public hash stays zero for numeric aliases.
+const nanKeys = new WeakMap<object, symbol>();
+export function isNumericKey(k: any): boolean {
+  return typeof k === "number" || typeof k === "bigint" || typeof k === "symbol";
+}
+
+function primitiveKey(k: any, owner = k): any {
   switch (typeof k) {
     case "string":
     case "number":
@@ -2268,14 +2275,17 @@ function primitiveKey(k: any): any {
     case "object":
       if (k === null) return null;
       if (k instanceof FloatBox) {
-        // Map would collapse separately boxed NaNs into one primitive key.
-        if (Number.isNaN(k.v)) return undefined;
+        if (Number.isNaN(k.v)) {
+          let key = nanKeys.get(owner);
+          if (key === undefined) nanKeys.set(owner, (key = Symbol()));
+          return key;
+        }
         const v = k.v + 0;
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
       // the same key as its value.
-      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v);
+      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v, k);
   }
   return undefined;
 }
@@ -2387,7 +2397,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
       }
     }
     if (p !== k && !d.$m.has(p)) (d.$orig ??= new Map()).set(p, k);
-    if (typeof p === "number" || typeof p === "bigint") {
+    if (isNumericKey(p)) {
       d.$hasNum = true;
       d.$nidx = null;
     }
