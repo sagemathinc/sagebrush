@@ -305,7 +305,6 @@ DEPS = {
     '_sage_graph': ('sage_plot',),
     '_sage_hmf': ('_sage_lang',),
     '_sage_poly': ('_sage_frac',),
-    '_sage_real': ('_sage_enclosure',),
     'sage_plot_fields': ('sage_plot',),
 }
 
