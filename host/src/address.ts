@@ -30,13 +30,16 @@ const MAX_PATH = 4096;
 
 /** A place's name: lowercase [a-z0-9-], 2 to 63 characters ("cloud" included: it is the Cloud drive's). */
 export const isPlace = (s: unknown): s is string => typeof s === "string" && PLACE_RE.test(s);
-/** A name a host may have as its place: a place name that isn't "cloud". */
-export const isHostPlace = (s: unknown): s is string => isPlace(s) && s !== "cloud";
+/** The Cloud drive's place name. (Spelled once, here: scripts/check-no-server-imports.mjs lists this line as the word
+ *  used as data, not a path into web/cloud/.) */
+export const CLOUD_PLACE = "cloud";
+/** A name a host may have as its place: a place name that isn't the Cloud drive's. */
+export const isHostPlace = (s: unknown): s is string => isPlace(s) && s !== CLOUD_PLACE;
 
 /** A host's place name from its name ("Lite.local" → "lite-local"; "cloud", too short or empty → "host-<name>" or "host"). */
 export function placeOf(hostName: string): string {
   let s = String(hostName ?? "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63).replace(/-+$/, "");
-  if (s === "cloud" || s.length < 2) s = `host${s ? "-" + s : ""}`;
+  if (s === CLOUD_PLACE || s.length < 2) s = `host${s ? "-" + s : ""}`;
   return s;
 }
 
@@ -98,7 +101,7 @@ function checkPlace(place: string, raw: string) {
 }
 
 function checkHome(place: string, raw: string) {
-  if (place === "cloud") throw new AddressError(`"${raw}": Cloud has no home folder: write cloud:/… (e.g. cloud:/notes.md)`);
+  if (place === CLOUD_PLACE) throw new AddressError(`"${raw}": Cloud has no home folder: write cloud:/… (e.g. cloud:/notes.md)`);
 }
 
 /** An address, either form, read: {place, path, lines?}. Throws AddressError, saying why, if it isn't one. */
@@ -151,7 +154,7 @@ function checked(a: Address, home?: string | null): Address {
   let path = normAddrPath(a.path);
   if (path === null) throw new AddressError(`"${a.path}" isn't an absolute path (or one under ~)`);
   if (isHomePath(path)) checkHome(a.place, `${a.place}:${path}`);
-  else if (a.place !== "cloud") path = homeRelative(path, home);
+  else if (a.place !== CLOUD_PLACE) path = homeRelative(path, home);
   if (a.lines) linesOf(String(a.lines[0]), String(a.lines[1]));
   return { place: a.place, path, ...(a.lines ? { lines: [a.lines[0], a.lines[1]] as [number, number] } : {}) };
 }

@@ -2,7 +2,7 @@
 // spaces, colons in names, Windows drives, control characters, "..", bare and relative paths.
 //   bun host/test/test-address.mjs
 // ci: checks.1 order=54 runner=bun
-import { AddressError, format, isHostPlace, isPlace, link, normPath, parse, placeOf, resolveHome, tryParse } from "../src/address.ts";
+import { AddressError, CLOUD_PLACE as C, format, isHostPlace, isPlace, link, normPath, parse, placeOf, resolveHome, tryParse } from "../src/address.ts";
 let failures = 0, n = 0;
 const ok = (c, m, d) => { n++; console.log((c ? "ok   " : "FAIL ") + m + (d !== undefined ? "  " + JSON.stringify(d).slice(0, 300) : "")); if (!c) failures++; };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -11,7 +11,7 @@ const bad = (s, re, m) => { let e = null; try { parse(s); } catch (x) { e = x; }
 
 // the canonical form
 is("lite:/home/wstein/x.py", { place: "lite", path: "/home/wstein/x.py" });
-is("cloud:/papers/rh.tex", { place: "cloud", path: "/papers/rh.tex" });
+is(`${C}:/papers/rh.tex`, { place: C, path: "/papers/rh.tex" });
 is("lite:/x.py:42", { place: "lite", path: "/x.py", lines: [42, 42] });
 is("lite:/x.py:10-20", { place: "lite", path: "/x.py", lines: [10, 20] });
 is("lite:/", { place: "lite", path: "/" });
@@ -34,7 +34,7 @@ is("sb://lite/x.py#L10-20", { place: "lite", path: "/x.py", lines: [10, 20] }, "
 is("sb://lite/my%20files/a%3Ab.txt", { place: "lite", path: "/my files/a:b.txt" }, "percent-decoded");
 is("sb://lite/a%23b%3F", { place: "lite", path: "/a#b?" }, "an encoded # and ? are the name's");
 is("sb://lite", { place: "lite", path: "/" }, "no path: the root");
-is("sb://cloud/", { place: "cloud", path: "/" });
+is(`sb://${C}/`, { place: C, path: "/" });
 is("SB://lite/x", { place: "lite", path: "/x" }, "the scheme in any case");
 // refused
 bad("/home/wstein/x.py", /bare path/, "a bare absolute path");
@@ -84,7 +84,7 @@ ok(format({ place: "lite", path: "/x.py", lines: [10, 20] }) === "lite:/x.py:10-
 ok(format({ place: "lite", path: "/a/./b/../c/" }) === "lite:/a/c", "format normalises");
 ok(link({ place: "lite", path: "/my files/a:b#c?.txt", lines: [10, 20] }) === "sb://lite/my%20files/a%3Ab%23c%3F.txt#L10-L20", "link: percent-encoded, #L10-L20", link({ place: "lite", path: "/my files/a:b#c?.txt", lines: [10, 20] }));
 ok(link({ place: "lite", path: "/x", lines: [3, 3] }) === "sb://lite/x#L3", "link: one line");
-ok(link({ place: "cloud", path: "/" }) === "sb://cloud/", "link: the root");
+ok(link({ place: C, path: "/" }) === `sb://${C}/`, "link: the root");
 for (const [a, re] of [[{ place: "C", path: "/x" }, /place/], [{ place: "lite", path: "x" }, /absolute/], [{ place: "lite", path: "/../x" }, /absolute/], [{ place: "lite", path: "/a\nb" }, /absolute/], [{ place: "lite", path: "/x", lines: [5, 2] }, /line/]]) {
   let e = null; try { format(a); } catch (x) { e = x; } ok(e instanceof AddressError && re.test(e.message), `format refuses ${JSON.stringify(a)}`, e?.message);
 }
@@ -103,9 +103,9 @@ ok(eq(parse(link({ place: "lite", path: "/a b " })), { place: "lite", path: "/a 
 ok(eq(parse(link({ place: "lite", path: "/x:12" })), { place: "lite", path: "/x:12" }) && eq(parse("lite:/x:12"), { place: "lite", path: "/x", lines: [12, 12] }), "a name ending :12: a line in the canonical form, the name in the link form");
 
 // places
-ok(isPlace("lite") && isPlace("cloud") && isPlace("a1") && !isPlace("a") && !isPlace("Lite") && !isPlace("a_b") && !isPlace("a".repeat(64)) && !isPlace(""), "isPlace");
-ok(isHostPlace("lite") && !isHostPlace("cloud"), "cloud is reserved: no host's place");
-ok(placeOf("Lite") === "lite" && placeOf("lite.local") === "lite-local" && placeOf("cloud") === "host-cloud" && placeOf("x") === "host-x" && placeOf("") === "host" && placeOf("My Mac_Book!") === "my-mac-book" && placeOf("--a--") === "host-a", "placeOf: a host's name made a place name", ["Lite", "lite.local", "cloud", "x", "", "My Mac_Book!", "--a--"].map(placeOf));
+ok(isPlace("lite") && isPlace(C) && isPlace("a1") && !isPlace("a") && !isPlace("Lite") && !isPlace("a_b") && !isPlace("a".repeat(64)) && !isPlace(""), "isPlace");
+ok(isHostPlace("lite") && !isHostPlace(C), "cloud is reserved: no host's place");
+ok(placeOf("Lite") === "lite" && placeOf("lite.local") === "lite-local" && placeOf(C) === `host-${C}` && placeOf("x") === "host-x" && placeOf("") === "host" && placeOf("My Mac_Book!") === "my-mac-book" && placeOf("--a--") === "host-a", "placeOf: a host's name made a place name", ["Lite", "lite.local", C, "x", "", "My Mac_Book!", "--a--"].map(placeOf));
 ok(isHostPlace(placeOf("Cloud")) && isHostPlace(placeOf("é")), "placeOf always gives a host's place name");
 // normPath
 ok(normPath("/a/../b") === "/b" && normPath("a") === null && normPath("/..") === null && normPath("/a\u0000") === null && normPath("/") === "/" && normPath("//a//") === "/a", "normPath");
