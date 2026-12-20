@@ -68,8 +68,12 @@ export interface FileLocation {
   pin?(path: string, on: boolean): Promise<void>;
 }
 
-const registered = new Map<string, FileLocation>();
-const watchers = new Set<() => void>();
+// (one registry per page, whichever bundle asks: the page's own and a lazy chunk (sagebrush-cloud.js, built apart, with
+//  its own copy of this module) register into, and the Files section reads from, the same one)
+type Registry = { registered: Map<string, FileLocation>; watchers: Set<() => void> };
+const KEY = Symbol.for("sagebrush.file-locations.v1");
+const G = globalThis as unknown as Record<symbol, Registry | undefined>;
+const { registered, watchers } = (G[KEY] ??= { registered: new Map(), watchers: new Set() });
 const tell = () => { for (const f of [...watchers]) f(); };
 
 /** Register a location: drawn as a node of the Files section until the returned unregister is called. An id already
