@@ -84,6 +84,7 @@ show(lambda: [(x == list(x), x in P, list(x) in P) for P in
               for x in [P.an_element()]])
 show(lambda: Subsets(3, 1).unrank(1.5))
 show(lambda: Permutations(3).unrank(1.5))
+# Sage 10.10 gives [2, 1, 0]. Rank by list position to invert unrank.
 show(lambda: [Permutations([2, 1, 2]).rank(x) for x in Permutations([2, 1, 2])])
 show(lambda: Subsets([6, 3, 8, 1, 0], 3).list())
 show(lambda: [Subsets([9, 1, 17, 25], 2).unrank(i) for i in range(6)])

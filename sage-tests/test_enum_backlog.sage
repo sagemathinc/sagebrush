@@ -1,4 +1,4 @@
-# Sage 10.10. Explicit .list() can change later unrank lookups.
+# Sage 10.10 except for multiset ranks, which always follow iteration here.
 import itertools
 import sys
 sys.tracebacklimit = int(0)
@@ -52,8 +52,13 @@ def tagged():
     return DisjointUnionEnumeratedSets([IntegerRange(2), IntegerRange(5, 7)], keepkey=True)
 
 
+# Sage 10.10 fresh: ([1, 2, 2], 0). Use list order even before any
+# enumeration so the same position always identifies the same element.
+P = Permutations([2, 1, 2])
+row(lambda: (P.unrank(0), P.rank(P.unrank(0))))
 row(lambda: Permutations([2, 1, 2]).first())
 row(multiset)
+# Sage 10.10 ranks the listed elements by value, starting with 10, 11, 7.
 row(roundtrip)
 row(lambda: [Permutations([2, 1, 2], 2).unrank(i) for i in range(3)])
 row(lambda: list(SymmetricGroup(3)))
@@ -107,6 +112,9 @@ row(lambda: (Permutations([4, 1, 4]).list()[0], Family(Permutations([4, 1, 4]))[
 row(lambda: (Permutations([5, 1, 5]).list()[0], cartesian_product([Permutations([5, 1, 5]), [0]]).unrank(0)))
 row(endpoints)
 row(lambda: (Permutations([3, 2, 3]).first(), Permutations([3, 2, 3]).last()))
+# Sage 10.10 fresh: TypeError. Its listed first element is [1, 1, 'x'].
+row(lambda: Permutations([1, "x", 1]).unrank(0))
+# Sage 10.10 raises ValueError until listing. Use the last listed position.
 row(lambda: Permutations([1, "x", 1]).unrank(-1))
 row(lambda: listed(Permutations([1, "x", 1]), 0))
 row(lambda: listed(Permutations([2, 1, 2], 2), -1))
@@ -178,6 +186,9 @@ def repeated_keys():
     return before, P.list(), P.cardinality(), P[-1]
 
 
+# Sage 10.10 starts fresh unranking in value order and raises TypeError
+# for incomparable entries. Keep the listed order throughout, even in
+# families and products, so rank and unrank remain inverses.
 row(lambda: fresh_orders([6, 1, 6]))
 row(lambda: fresh_orders(["b", "a", "b"]))
 row(lambda: fresh_orders([2, QQ(1)/2, 2]))
@@ -205,3 +216,26 @@ row(lambda: cartesian_product([])[0])
 row(lambda: cartesian_product([QQ, [1]])[0])
 P = product()
 row(lambda: P.cartesian_projection(1) is P.cartesian_projection(1))
+
+
+def positions(P):
+    F = Family(P)
+    C = cartesian_product([P, [0, 1]])
+    xs, ys = list(P), list(C)
+
+    def check():
+        return (all(P.unrank(i) == P[i] == F[i] == F.unrank(i) == x and P.rank(x) == i
+                    for i, x in enumerate(xs)),
+                P[:2] == xs[:2] and P[::-1] == F[::-1] == xs[::-1],
+                P.unrank(-1) == F.unrank(-1) == P.last() == xs[-1],
+                all(C.unrank(i) == C[i] == y and C.rank(y) == i for i, y in enumerate(ys)),
+                C[::-2] == ys[::-2] and C.unrank(-1) == C.last() == ys[-1])
+
+    before = check()
+    return before, P.list() == F.list() == xs, C.list() == ys, check()
+
+
+# Sage 10.10: ValueError, TypeError, ValueError on these fresh lookups.
+row(lambda: positions(Permutations([4, 2, 4, 1, 2])))
+row(lambda: positions(Permutations([1, "x", 1])))
+row(lambda: positions(Permutations([4, 2, 4, 1, 2], 3)))

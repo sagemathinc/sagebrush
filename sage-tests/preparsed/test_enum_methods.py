@@ -85,6 +85,7 @@ show(lambda: [(x == list(x), x in P, list(x) in P) for P in
               for x in [P.an_element()]])
 show(lambda: Subsets(_sage_const_3 , _sage_const_1 ).unrank(_sage_const_1p5 ))
 show(lambda: Permutations(_sage_const_3 ).unrank(_sage_const_1p5 ))
+# Sage 10.10 gives [2, 1, 0]. Rank by list position to invert unrank.
 show(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).rank(x) for x in Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])])
 show(lambda: Subsets([_sage_const_6 , _sage_const_3 , _sage_const_8 , _sage_const_1 , _sage_const_0 ], _sage_const_3 ).list())
 show(lambda: [Subsets([_sage_const_9 , _sage_const_1 , _sage_const_17 , _sage_const_25 ], _sage_const_2 ).unrank(i) for i in range(_sage_const_6 )])

@@ -2180,21 +2180,24 @@ class Permutations(_FiniteFamily, metaclass=_ParentType):
             i = _int(i)
         except ValueError:
             raise TypeError("rank must be an integer")
-        repeated = len(self._reps) != len(self._m)
-        if repeated and self._k is not None:
-            return super().unrank(i)
-        if repeated:
-            # Fresh full multisets use value order, like rank. Explicit
-            # listing switches only unrank to the iterator's group order.
+        if len(self._reps) != len(self._m):
+            if self._k is not None and self._k != len(self._m):
+                if i < 0:
+                    i += int(self.cardinality())
+                return super().unrank(i)
+            # Use the iterator's first-occurrence order even before list().
+            # With n entries left, group g starts count * left[g] / n
+            # arrangements. Skip whole blocks without comparing values.
             count = int(self.cardinality())
+            if i < 0:
+                i += count
             if not 0 <= i < count:
                 raise ValueError("rank out of range")
-            order = sorted(range(len(self._reps)), key=self._reps.__getitem__)
             left = self._counts[:]
             result = []
             for n in range(len(self._m), 0, -1):
-                for g in order:
-                    block = count * left[g] // n
+                for g, multiplicity in enumerate(left):
+                    block = count * multiplicity // n
                     if i < block:
                         result.append(self._reps[g])
                         left[g] -= 1
@@ -2219,18 +2222,19 @@ class Permutations(_FiniteFamily, metaclass=_ParentType):
         if self._standard:
             if p not in self:
                 raise ValueError("p not in self")
-        elif repeated and self._k is None:
+        elif repeated and (self._k is None or self._k == len(self._m) and isinstance(p, _Arrangement)):
             if p not in self:
                 raise ValueError("Invalid permutation")
-            # Sage ranks full multiset permutations by value, even when
-            # the iterator uses a different order of first occurrences.
-            pool = sorted(self._m)
+            # Invert the same prefix blocks as unrank, including when
+            # the representatives have no common comparison order.
+            left = self._counts[:]
             count = int(self.cardinality())
             r = 0
-            for x in p:
-                r += count * pool.index(x) // len(pool)
-                count = count * pool.count(x) // len(pool)
-                pool.remove(x)
+            for n, x in zip(range(len(self._m), 0, -1), p):
+                g = self._reps.index(x)
+                r += count * sum(left[:g]) // n
+                count = count * left[g] // n
+                left[g] -= 1
             return _Z(r)
         elif not isinstance(p, _Arrangement) or p not in self:
             return None

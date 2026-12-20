@@ -1,5 +1,5 @@
 # Generated from ../test_enum_backlog.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_28 = Integer(28); _sage_const_33 = Integer(33); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_150 = Integer(150); _sage_const_155 = Integer(155); _sage_const_20 = Integer(20)# Sage 10.10. Explicit .list() can change later unrank lookups.
+_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_28 = Integer(28); _sage_const_33 = Integer(33); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_150 = Integer(150); _sage_const_155 = Integer(155); _sage_const_20 = Integer(20)# Sage 10.10 except for multiset ranks, which always follow iteration here.
 import itertools
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
@@ -53,8 +53,13 @@ def tagged():
     return DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )], keepkey=True)
 
 
+# Sage 10.10 fresh: ([1, 2, 2], 0). Use list order even before any
+# enumeration so the same position always identifies the same element.
+P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])
+row(lambda: (P.unrank(_sage_const_0 ), P.rank(P.unrank(_sage_const_0 ))))
 row(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).first())
 row(multiset)
+# Sage 10.10 ranks the listed elements by value, starting with 10, 11, 7.
 row(roundtrip)
 row(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ).unrank(i) for i in range(_sage_const_3 )])
 row(lambda: list(SymmetricGroup(_sage_const_3 )))
@@ -108,6 +113,9 @@ row(lambda: (Permutations([_sage_const_4 , _sage_const_1 , _sage_const_4 ]).list
 row(lambda: (Permutations([_sage_const_5 , _sage_const_1 , _sage_const_5 ]).list()[_sage_const_0 ], cartesian_product([Permutations([_sage_const_5 , _sage_const_1 , _sage_const_5 ]), [_sage_const_0 ]]).unrank(_sage_const_0 )))
 row(endpoints)
 row(lambda: (Permutations([_sage_const_3 , _sage_const_2 , _sage_const_3 ]).first(), Permutations([_sage_const_3 , _sage_const_2 , _sage_const_3 ]).last()))
+# Sage 10.10 fresh: TypeError. Its listed first element is [1, 1, 'x'].
+row(lambda: Permutations([_sage_const_1 , "x", _sage_const_1 ]).unrank(_sage_const_0 ))
+# Sage 10.10 raises ValueError until listing. Use the last listed position.
 row(lambda: Permutations([_sage_const_1 , "x", _sage_const_1 ]).unrank(-_sage_const_1 ))
 row(lambda: listed(Permutations([_sage_const_1 , "x", _sage_const_1 ]), _sage_const_0 ))
 row(lambda: listed(Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ), -_sage_const_1 ))
@@ -179,6 +187,9 @@ def repeated_keys():
     return before, P.list(), P.cardinality(), P[-_sage_const_1 ]
 
 
+# Sage 10.10 starts fresh unranking in value order and raises TypeError
+# for incomparable entries. Keep the listed order throughout, even in
+# families and products, so rank and unrank remain inverses.
 row(lambda: fresh_orders([_sage_const_6 , _sage_const_1 , _sage_const_6 ]))
 row(lambda: fresh_orders(["b", "a", "b"]))
 row(lambda: fresh_orders([_sage_const_2 , QQ(_sage_const_1 )/_sage_const_2 , _sage_const_2 ]))
@@ -206,3 +217,26 @@ row(lambda: cartesian_product([])[_sage_const_0 ])
 row(lambda: cartesian_product([QQ, [_sage_const_1 ]])[_sage_const_0 ])
 P = product()
 row(lambda: P.cartesian_projection(_sage_const_1 ) is P.cartesian_projection(_sage_const_1 ))
+
+
+def positions(P):
+    F = Family(P)
+    C = cartesian_product([P, [_sage_const_0 , _sage_const_1 ]])
+    xs, ys = list(P), list(C)
+
+    def check():
+        return (all(P.unrank(i) == P[i] == F[i] == F.unrank(i) == x and P.rank(x) == i
+                    for i, x in enumerate(xs)),
+                P[:_sage_const_2 ] == xs[:_sage_const_2 ] and P[::-_sage_const_1 ] == F[::-_sage_const_1 ] == xs[::-_sage_const_1 ],
+                P.unrank(-_sage_const_1 ) == F.unrank(-_sage_const_1 ) == P.last() == xs[-_sage_const_1 ],
+                all(C.unrank(i) == C[i] == y and C.rank(y) == i for i, y in enumerate(ys)),
+                C[::-_sage_const_2 ] == ys[::-_sage_const_2 ] and C.unrank(-_sage_const_1 ) == C.last() == ys[-_sage_const_1 ])
+
+    before = check()
+    return before, P.list() == F.list() == xs, C.list() == ys, check()
+
+
+# Sage 10.10: ValueError, TypeError, ValueError on these fresh lookups.
+row(lambda: positions(Permutations([_sage_const_4 , _sage_const_2 , _sage_const_4 , _sage_const_1 , _sage_const_2 ])))
+row(lambda: positions(Permutations([_sage_const_1 , "x", _sage_const_1 ])))
+row(lambda: positions(Permutations([_sage_const_4 , _sage_const_2 , _sage_const_4 , _sage_const_1 , _sage_const_2 ], _sage_const_3 )))
