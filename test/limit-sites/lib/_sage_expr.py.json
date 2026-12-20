@@ -94,6 +94,11 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
  },
+ "lib/_sage_expr.py :: _field_special :: raise NotImplementedError(\"cannot evaluate %s in CDF\" % name) from None #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "The numeric evaluator has no value for this special function in CDF."
+ },
  "lib/_sage_expr.py :: _finite_real :: except (ValueError, ArithmeticError, TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel",

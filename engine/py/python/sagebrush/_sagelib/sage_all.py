@@ -4727,6 +4727,18 @@ def factorial(n):
     """
     from _sage_expr import Expression, gamma, _exp_in_own_field
     if _exp_in_own_field(n):
+        from _sage_rdf import CDF, RDF
+        from _sage_real import RealNumberMP
+        if isinstance(n, (RealNumber, RealNumberMP)):
+            if n.is_NaN():
+                from _sage_expr import _bare, _to_s
+                return _bare("F9:factorial1{" + _to_s(n) + "}")
+            if n.is_negative_infinity() or (n < -1 and n.is_integer()):
+                return SR(float("nan"))
+        elif n.parent() is not RDF and (n.is_NaN() or n.is_infinity()):
+            if n.parent() is CDF and n.is_infinity():
+                raise OverflowError("cannot convert infinity to integer")
+            raise ValueError("non-finite argument to factorial")
         return gamma(n + 1)
     if isinstance(n, Expression):
         try:

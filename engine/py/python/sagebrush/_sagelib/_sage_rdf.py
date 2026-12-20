@@ -825,7 +825,12 @@ class ComplexDoubleField_(_ParentMethods):
             (0.3333333333333333 - 1.0*I, 1.0*I, 2.0)
         """
         if im is not None:
-            return ComplexDoubleElement(float(re), float(im))
+            return ComplexDoubleElement(_double(re), _double(im))
+        from fractions import Fraction
+        if isinstance(re, str) and re.strip().lower().lstrip("+-") == "nan":
+            raise NameError("name %r is not defined" % re)
+        if isinstance(re, (int, Fraction)):
+            return ComplexDoubleElement(_double(re), 0.0)
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 
@@ -1108,14 +1113,25 @@ class ComplexDoubleElement:
     def __rpow__(self, b):
         return CDF(b) ** self
 
+    from _sage_real import _complex_order
+    __lt__ = _complex_order(tuple.__lt__)
+    __gt__ = _complex_order(tuple.__gt__)
+    __le__ = _complex_order(tuple.__le__)
+    __ge__ = _complex_order(tuple.__ge__)
+
     def __eq__(self, o):
+        if type(o).__name__ in ("RealNumberMP", "ComplexNumberMP") and o.prec() < 53:
+            if type(o).__name__ == "RealNumberMP":
+                return self.imag() == 0 and self.real() == o
+            return o == self
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
-        v = self._c(o)
+        from fractions import Fraction
+        v = CDF(o)._z if isinstance(o, (int, Fraction)) else self._c(o)
         return v is not None and v == self._z
 
     def __ne__(self, o):
@@ -1324,7 +1340,7 @@ class ComplexDoubleElement:
         if prec is None and digits is None:
             return _sa().CC(self._z.real, self._z.imag)
         import _sage_real
-        p = _sage_real.digits_to_prec(digits) if prec is None and digits is not None else int(prec)
+        p = _sage_real._approx_prec(_sage_real.digits_to_prec(digits) if prec is None else prec, 53)
         return _sage_real.ComplexField(p)(self._z.real, self._z.imag)
 
 

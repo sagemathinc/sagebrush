@@ -6172,7 +6172,7 @@ class ComplexNumber(complex):
             # Expression._rel does when the operands are reversed.
             relation._sides = self, o
             return relation
-        if isinstance(o, (int, _F)):
+        if isinstance(o, (int, _F)) or type(o).__name__ == "RealNumberMP":
             return self._as_mp() == o
         return complex.__eq__(self, o)
 
@@ -6494,6 +6494,10 @@ class ComplexField_(_ParentMethods):
         # double, whatever its field's rounding mode, and refused past the doubles'
         # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
         import _sage_real as _sr
+        if one and isinstance(re, str) and re.strip().lower().lstrip("+-") in ("nan", "inf", "infinity"):
+            raise ValueError("given string %r is not a complex number" % re)
+        if isinstance(re, (int, _F)) and isinstance(im, (int, _F)):
+            return _sr._cc_from_mp(_sr._cc_mp()(re, im), allow_wide=True)
         if isinstance(re, _sr.ComplexNumberMP):
             re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
         elif isinstance(re, _sr.RealNumberMP):

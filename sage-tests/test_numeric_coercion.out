@@ -107,3 +107,61 @@ ArithmeticError
 ValueError
 2
 7
+TypeError
+TypeError
+ValueError
+7
+True
+True
+True
+(True, -I)
+True
+(False, False)
+TypeError
+(Number Field in I with defining polynomial x^2 + 1 with I = 1*I, True, Symbolic Ring, Complex Field with 53 bits of precision)
+(2.00000000000000 + 1.00000000000000*I, True, True)
+(Complex Field with 53 bits of precision, Complex Double Field, -I)
+(0.707106781186548 + 0.707106781186547*I, Complex Field with 53 bits of precision, Complex Double Field, Number Field in I with defining polynomial x^2 + 1 with I = 1*I)
+NotImplementedError
+TypeError
+ZeroDivisionError
+(Symbolic Ring, Complex Field with 90 bits of precision)
+(True, False, True)
+(True, True)
+(True, False, True)
+(True, True, True, True)
+True
+TypeError cannot approximate to a precision of 54 bits, use at most 53 bits
+(False, True, False)
+TypeError
+TypeError
+(4.00000000000000, 3.14159265358979)
+(1.73205080756888, 0.866025403784439)
+(NaN + NaN*I, NaN + NaN*I, NaN)
+(1.00000000000000, 6.28318530717959)
+(0.9045568943023814 - 1.061275061905036*I, 0.9045568943023814 + 1.061275061905036*I)
+TypeError
+(Symbolic Ring, NaN, +infinity)
+(6.0, Infinity, 0.88622692545275801365)
+(1.24101807021767e309, 8.57817775342843e506, Infinity)
+(NaN, NaN, NaN)
+ValueError
+ValueError
+OverflowError
+(1/2*I*pi, NaN + NaN*I, NaN, NaN)
+(NaN, NaN, 0.0, +infinity)
+(NaN + NaN*I, NaN, 1.0000000000000000000)
+(+infinity, NaN + NaN*I, +infinity)
+(factorial(NaN), psi(NaN))
+TypeError
+ValueError
+ValueError
+NameError
+(True, True, True)
+(False, Complex Field with 53 bits of precision)
+(True, True, True, True, True)
+(Rational Field, Rational Field, -I + 2)
+ZeroDivisionError
+(1.5707963267948966192313 - 7.8886090522101180541173e-31*I, 3.5928595458442839e-61 + 1.3169578969248167*I)
+(7.45058059692383e-9 - 7.45058059692383e-9*I, 0.00000000000000000, Complex Field with 60 bits of precision)
+(True, False, True, 3.1415926535897932385128)

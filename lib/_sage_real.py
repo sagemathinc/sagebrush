@@ -413,6 +413,10 @@ def _layout(N, E, D, neg, no_sci):
     return sign + "0." + _zeros(-E - 1) + s
 
 
+def _cmp_float(x, y):
+    return "nan" if x != x or y != y else (x > y) - (x < y)
+
+
 def _cmp_special(s1, s2):
     """The sign of x1 - x2 where s1, s2 are "+inf", "-inf", "nan", or None
     for a finite number (two finite numbers do not come here)."""
@@ -2296,6 +2300,16 @@ class RealNumberMP:
         # internal bounds in transcendental functions and rounding.
         if isinstance(o, (int, _F)):
             o = _to_real(self._R, o)
+        elif isinstance(o, RealNumberMP) and self._R is o._R:
+            return self._cmpq(o)
+        elif isinstance(o, (float, RealNumberMP)):
+            if type(o).__name__ == "RealDoubleElement" and self._R._prec >= 53:
+                return _cmp_float(float(self), float(o))
+            b, R = self._other(o)
+            if R is not self._R:
+                return _to_real(R, self)._cmpq(b)
+            if b._R is not R:
+                o = _to_real(R, b)
         return self._cmpq(o)
 
     def __eq__(self, o):
@@ -4504,6 +4518,8 @@ class ComplexField_(_ParentMethods):
         if im is not None:
             return ComplexNumberMP(self, R(re), R(im))
         x = re
+        if isinstance(x, str) and x.strip().lower().lstrip("+-") in ("nan", "inf", "infinity"):
+            raise ValueError("given string %r is not a complex number" % x)
         if isinstance(x, ComplexNumberMP):
             return ComplexNumberMP(self, R(x._re), R(x._im))
         if isinstance(x, complex) or type(x).__name__ in ("ComplexNumber", "ComplexDoubleElement"):
@@ -4710,10 +4726,15 @@ def _clog_cr(z):
 def _complex_order(op):
     """Lexicographic order after coercing an exact scalar to the field."""
     def compare(self, other):
-        if not isinstance(other, (int, _F)):
+        if isinstance(other, (int, _F)):
+            C = self.parent() if type(self).__name__ == "ComplexDoubleElement" else _complex_mp_field(self.parent().prec())
+        elif isinstance(other, (RealNumberMP, ComplexNumberMP)) or type(other).__name__ in (
+                "RealNumber", "RealDoubleElement", "ComplexNumber", "ComplexDoubleElement"):
+            C = _complex_mp_field(min(self.parent().prec(), other.parent().prec()))
+        else:
             return NotImplemented
-        z = self.parent()(other)
-        return op((self.real(), self.imag()), (z.real(), z.imag()))
+        a, b = C(self), C(other)
+        return op((a.real(), a.imag()), (b.real(), b.imag()))
     compare.__name__ = op.__name__
     return compare
 
@@ -4868,6 +4889,8 @@ class ComplexNumberMP:
         """(self, o) in their common field, the coarser one, as Sage's
         coercion meets them (a real of RealField(q) as a number of
         ComplexField(q)); None if o is no number."""
+        if type(o).__name__ == "Expression":
+            return None
         if isinstance(o, RealNumberMP) and o._R._prec != 53:
             o = ComplexNumberMP(ComplexField(o._R._prec), o, o._R(0))
         o = self._c(o)
@@ -5016,6 +5039,11 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
+        if isinstance(o, RealNumberMP):
+            return self._im.is_zero() and self._re == o
+        if isinstance(o, (float, complex)) or type(o).__name__ == "ComplexDoubleElement":
+            if self._C._prec > 53:
+                return _cc_mp()(self) == o
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5545,6 +5573,8 @@ def evaluate(expr, prec, R=None):
         sage: from _sage_real import evaluate  # sagebrush only
         sage: evaluate(pi + sqrt(2), 100)  # sagebrush only
         4.5558062159628882872643321075
+        sage: N(arccos(1 + I/2^80), 60)
+        0.00000000000000000
     """
     if R is None:
         R = RealField(prec) if prec != 53 else RealField_(53, "RNDN")
@@ -5566,7 +5596,7 @@ _X_FUNS = {"sqrt": "_x_sqrt", "exp": "_x_exp", "log": "_x_log", "sin": "_x_sin",
 _NO_X_FUNS = ("tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch")
 
 
-def _ev(s, R, prec):
+def _ev(s, R, prec, endpoints=None):
     import _sage_expr
     e = _sage_expr._bare(s)
     op = e._op()
@@ -5608,7 +5638,7 @@ def _ev(s, R, prec):
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
         f = {"pi": "p"}.get(name)
         raise TypeError("cannot evaluate the constant %r" % name)
-    args = [_ev(t, R, prec) for t in op[1:]]
+    args = [_ev(t, R, prec, endpoints) for t in op[1:]]
     cx = any(isinstance(a, ComplexNumberMP) for a in args)
     if tag == "add":
         r = args[0]
@@ -5622,6 +5652,8 @@ def _ev(s, R, prec):
         return _simplify(r)
     if tag == "pow":
         b, x = args
+        if not cx and b.is_NaN() and "F6:arccos1{" in op[1]:
+            return _complex_mp_field(prec)(math.nan, math.nan)
         if op[1] == "ce":
             # e^x is exp(x), as in Sage (not a rounded e to the power x)
             return _simplify(x.exp())
@@ -5661,6 +5693,28 @@ def _ev(s, R, prec):
             v = _ev_arc_hyp(name, a, op[1], R, prec)
             if v is not None:
                 return v
+        if name == "arccos" and endpoints is not None and isinstance(a, RealNumberMP) and abs(a) == 1:
+            endpoints.append(True)
+        if name == "arccos" and isinstance(a, ComplexNumberMP) and a._im:
+            # For acos(x+iy) = u-iv, t = sin(u) cosh(v) is positive
+            # and t^4 - (1-x^2+y^2)t^2 - (xy)^2 = 0. Rationalize the
+            # smaller root difference to retain tiny components near a cut.
+            x, y = a._re, a._im
+            if endpoints is not None and abs(x) == 1:
+                # At either branch point, N loses the displacement below
+                # one ulp at 1 with precision rounded up to whole 64-bit
+                # words. Preserve the complex parent even at the endpoint.
+                bits = 64 * ((prec + 63) // 64)
+                if abs(y) < (R(1) >> (bits - 1)):
+                    endpoints.append(True)
+                    # At -1 the limiting angle has half the requested
+                    # precision, again rounded up to a whole word.
+                    angle = RealField(64 * ((prec + 127) // 128)).pi() if x < 0 else 0
+                    return a._C(angle)
+            d, xy = (1 - x) * (1 + x) + y*y, x*y
+            h = (d*d + 4*xy*xy).sqrt()
+            t = ((h + d) / 2).sqrt() if d >= 0 else abs(xy) / ((h - d) / 2).sqrt()
+            return a._C(t._arctan2(x), -(y * (x*x + t*t).sqrt() / t).arcsinh())
         if isinstance(a, ComplexNumberMP):
             # (the evaluator's own versions, at 20 more bits: Sage's
             # step-by-step ones are the operators' and methods')
@@ -5759,7 +5813,9 @@ def _certified_n(expr, prec):
     import _sage_expr
     from _sage_lang import _rr_from_mp, _rr_mp
     R = _rr_mp() if prec == 53 else RealField(prec)
-    if expr.is_relational() or expr._names() or expr._s.startswith("F9:factorial1{"):
+    if expr._gaussian:
+        return ComplexField(prec)(*expr._gaussian_parts())
+    if expr.is_relational() or expr._names() or "F9:factorial1{" in expr._s:
         raise TypeError("cannot evaluate symbolic expression numerically")
     if expr._s == "cu":
         raise ValueError("can only convert signed infinity to RR")
@@ -5768,15 +5824,16 @@ def _certified_n(expr, prec):
     # enclosure can select the analytic continuation.
     if "F6:arccos1{" in expr._s:
         try:
-            v = evaluate(expr, prec, R)
+            endpoints = []
+            v = _ev(expr._s, R, prec, endpoints)
         except (NotImplementedError, TypeError):
             # A complex argument or a function only the enclosure supports.
             pass
         else:
             if isinstance(v, RealNumberMP):
-                if v.is_NaN() or expr._op()[0] == "fun:arccos" and v in (0, R.pi()):
+                if v.is_NaN() or endpoints:
                     return RealField(prec)(v)
-            elif v.is_NaN():
+            elif v.is_NaN() or endpoints:
                 return ComplexField(prec)(v)
     # The field's own precision ceiling also bounds the working integers.
     limit = min(_EXACT_BITS, 64 * prec)

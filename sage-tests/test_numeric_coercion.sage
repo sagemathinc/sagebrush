@@ -83,3 +83,73 @@ check(lambda: N(psi(0)), True)
 # 10. The trivial residue ring and its neighbours.
 for m in (1, 2, 3, 4, 5, 8, 9, 10):
     check(lambda: Zmod(m).multiplicative_generator())
+
+# 11. Embeddings determine both the allowed coercions and the root chosen.
+check(lambda: AA(0) + QuadraticField(3, "c", embedding=None).gen())
+check(lambda: QQbar(0) + QuadraticField(3, "c", embedding=-sqrt(3)).gen())
+check(lambda: AA(QuadraticField(3, "c", embedding=False).gen()))
+check(lambda: AA(QuadraticField(3, "c", embedding=False)(7)))
+check(lambda: AA(0) + QuadraticField(3, "c", embedding=-1.7).gen() < 0)
+check(lambda: AA(NumberField(x^2 - 5, "b", embedding=-2.2).gen()) < 0)
+check(lambda: QQbar(QuadraticField(-1, "j", embedding=-I).gen()) == -QQbar(I))
+check(lambda: (AA(QQ[-sqrt(2)/2].gen()) * AA(2).sqrt() == -1, QQbar(QQ[-I].gen())))
+check(lambda: QQbar(QQ[1 + sqrt(3)].gen()) - QQbar(3).sqrt() == 1)
+check(lambda: (AA.has_coerce_map_from(CyclotomicField(1)), AA.has_coerce_map_from(CyclotomicField(2))))
+check(lambda: AA(0) + CyclotomicField(2).gen())
+
+# 12. Exact Gaussian operations, powers and explicit conversion to SR.
+check(lambda: (I.parent(), parent(I^2) == parent(I), parent(SR(I)), parent(N(I-I))))
+check(lambda: (parent(I)(I) + RR(2), hash(parent(I)(I)) == hash(I), parent(I)(I) == I))
+check(lambda: (parent(RR(2) + I.conjugate()), parent(~I + RDF(1)), ~I))
+check(lambda: (I^RR(1/2), parent(I^CC(2)), parent(I^CDF(2)), parent(I^AA(0))))
+check(lambda: I^QQbar(2))
+check(lambda: I^QQbar(1/2))
+check(lambda: SR(I) / AA(0))
+check(lambda: (parent(ComplexField(90)(1) + SR(I)), parent(ComplexField(90)(1) + I)))
+
+# 13. Common precision in both orders, machine bounds and the zero ring.
+check(lambda: (RR(1/3) == RealField(8)(1/3), RealField(80)(1/3) > RR(1/3), RealField(8)(1/3) == CC(1/3)))
+check(lambda: (ComplexField(80)(1/3) == CC(1/3), CDF(1/3) == ComplexField(20)(1/3)))
+check(lambda: (CC(0,1) > CC(0,-1), ComplexField(20)(1/3) < RR(1/3), CDF(1/3) <= 1/3))
+check(lambda: (CC(2^1030) == 2^1030, CC(2^-1100) > 0, CDF(2^1030) == 2^1030, CDF(2^1030) <= 2^1030))
+check(lambda: RealField(80)(2^1100) == RDF(oo))
+check(lambda: CDF(1).n(54), True)
+check(lambda: (Zmod(5).has_coerce_map_from(GF(5)), GF(5).has_coerce_map_from(Zmod(5)), GF(5)(1) == Zmod(1)(0)))
+check(lambda: GF(5)(1) + Zmod(1)(0))
+check(lambda: Zmod(1)(0) * GF(3)(0))
+
+# 14. Simplification precedes real-domain checks, even inside a sum.
+check(lambda: (N(cos(arccos(3)) + 1), N(arccos(-3) + arccos(3))))
+check(lambda: (N(sin(arccos(2))).imag(), N(tan(arccos(2))).imag()))
+check(lambda: (N(arccos(2)^2), N(1/arccos(2)), N(arccos(2)+1)))
+check(lambda: (N(arccos(1+2^-100)+1), N(2*arccos(-1-2^-100))))
+check(lambda: (N(arccos(1+I), 55), N(arccos(1-I), 55)))
+check(lambda: N(factorial(2+I)+1))
+
+# 15. Inexact factorials, overflow, poles and non-finite arguments.
+check(lambda: (parent(factorial(RR(-3))), factorial(RealField(70)(-2)), factorial(RR(-1))))
+check(lambda: (factorial(CDF(3)), factorial(CDF(-1)), factorial(ComplexField(70)(1/2))))
+check(lambda: (gamma(CC(172)), factorial(CC(256)), gamma(ComplexField(70)(-2))))
+check(lambda: (log_gamma(CC(oo)), psi(CC(oo)), gamma(CC(-oo))))
+check(lambda: zeta(CC(oo)))
+check(lambda: factorial(CC(oo)))
+check(lambda: factorial(CDF(-oo)))
+check(lambda: (arccosh(RDF(0)), arccosh(RDF(oo)), cot(RDF(oo)), csc(RDF(-oo))))
+check(lambda: (psi(RDF(oo)), log_gamma(RDF(oo)), gamma(RDF(-oo)), zeta(RDF(-oo))))
+check(lambda: (log_gamma(RealField(70)(-oo)), psi(RR(oo)), zeta(RealField(70)(oo))))
+check(lambda: (gamma(RDF(float("nan"))), log_gamma(RDF(float("nan"))), zeta(RDF(float("nan")))))
+check(lambda: (factorial(RR(float("nan"))), psi(RealField(70)(float("nan")))))
+check(lambda: N(factorial(RR(float("nan")))))
+check(lambda: CC("NaN"))
+check(lambda: ComplexField(70)("NaN"))
+check(lambda: CDF("NaN"))
+
+# 16. Converting back through the Gaussian parent, and unequal component sizes.
+check(lambda: (I in I.parent(), I.parent().gen() == I, hash(I) == hash(I.parent().gen())))
+check(lambda: (I.parent() == QuadraticField(-1, "I"), parent(I.parent()(3) + RR(2))))
+check(lambda: (I^2 == -1, I > -I, I < 2, I == QQbar(I), I == CDF(I)))
+check(lambda: (parent(I.real()), parent((I-I).imag()), (2+I).conjugate()))
+check(lambda: (I-I)^(-1))
+check(lambda: (N(arccos(I/2^100), 80), N(arccos(2-I/2^200), 60)))
+check(lambda: (N(arccos(1+I/2^54)), N(arccos(1+I/2^80), 60), parent(N(arccos(1+I/2^80), 60))))
+check(lambda: (bool(N(arccos(1+I/2^63), 64)), bool(N(arccos(1+I/2^64), 64)), bool(N(arccos(1+I/2^64), 65)), N(arccos(-1-I/2^128), 80)))

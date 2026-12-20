@@ -645,9 +645,11 @@ class _AlgebraicField(_ParentMethods):
         from _sage_nf import NumberField_absolute
         if isinstance(S, NumberField_absolute):
             emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
-            if emb is None and n is None:
+            if n is not None:
+                return self is QQbar
+            if emb is None or getattr(S, "_symbolic_embedding", False):
                 return False
-            return self is QQbar or (n is not None and n <= 2) or (n is None and "I" not in str(emb))
+            return self is QQbar or "I" not in str(emb)
         return _ParentMethods.has_coerce_map_from(self, S)
 
     def base_ring(self):
@@ -1949,16 +1951,25 @@ def _from_expr(e):
 
 def _from_nf_element(x):
     K = x.parent()
+    if not any(x._c[1:]):
+        return QQbar(x._c[0])
+    if getattr(K, "_symbolic_embedding", False):
+        raise AttributeError("symbolic embedding has no algebraic conversion")
     if not QQbar.has_coerce_map_from(K):
-        raise TypeError("Illegal initializer for algebraic number")
+        raise ValueError("number field has no specified embedding")
     n = getattr(K, "_cyclotomic_order", None)
     _check_degree(K.degree(), "an algebraic number")
     if n is not None:
         # The primitive root with least positive argument is already
         # isolated by the cyclotomic polynomial. No need to factor x^n-1.
         root = _root_of_unity(n) if n <= 2 else _root_near([(K._f, 1)], AlgebraicNumber)
-    elif len(K._uf) == 3 and K._uf[1:] == (0, 1):
-        root = QQbar(-K._uf[0]).sqrt()
+    elif hasattr(K, "_embedded_gen"):
+        # x._c is in powers of the integral model's root d * gen().
+        root = K._embedded_gen * K._d
+    elif len(K._f) == 3 and K._f[1] == 0:
+        root = QQbar(-K._f[0]).sqrt()
+        if K._emb.startswith("-"):
+            root = -root
     else:
         raise NotImplementedError("this number field embedding is not available in sagebrush")
     value = QQbar(0)

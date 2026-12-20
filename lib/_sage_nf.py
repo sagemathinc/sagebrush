@@ -2137,7 +2137,14 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         name = names[0] if isinstance(names, (list, tuple)) else names
     if name is None:
         raise TypeError("you must specify the name of the generator")
-    return _unique(NumberField_absolute(polynomial, str(name)))
+    K = NumberField_absolute(polynomial, str(name))
+    if kwds.get("embedding") is not None and len(K._uf) == 3 and K._uf[1:] == (0, 1):
+        D = -K._uf[0]
+        if _F(D).denominator == 1:
+            Q = QuadraticField(D, name, embedding=kwds["embedding"])
+            K._emb = Q._emb
+            K._symbolic_embedding = Q._symbolic_embedding
+    return _unique(K)
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -2153,6 +2160,39 @@ def _unique(K):
         return old
     _FIELDS[key] = K
     return K
+
+
+class _GaussianField(NumberField_absolute):
+    """The parent of the distinguished I, whose elements use the symbolic wire format."""
+
+    def __eq__(self, other):
+        return self is other
+
+    __hash__ = NumberField_absolute.__hash__
+
+    def __call__(self, x):
+        from _sage_expr import Expression, I
+        if isinstance(x, Expression) and x._s.startswith(("n", "z")):
+            return x if x._gaussian else Expression(x._s, gaussian=True)
+        a, b = super().__call__(x)._c
+        return _q(a) + _q(b) * I
+
+    def __contains__(self, x):
+        try:
+            self(x)
+            return True
+        except (TypeError, ValueError):
+            return False
+
+
+_GAUSSIAN = None
+
+
+def _gaussian_field():
+    global _GAUSSIAN
+    if _GAUSSIAN is None:
+        _GAUSSIAN = _GaussianField([1, 0, 1], "I", "1*I", irreducible=True)
+    return _GAUSSIAN
 
 
 def QuadraticField(D, name="a", names=None, **kwds):
@@ -2185,9 +2225,28 @@ def QuadraticField(D, name="a", names=None, **kwds):
     r = math.isqrt(abs(D))
     root = str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))
     emb = root if D > 0 else root + "*I"
-    if kwds.get("embedding") is False:
+    choice = kwds.get("embedding", True)
+    symbolic = False
+    if choice is False or choice is None:
         emb = None
-    return _unique(NumberField_absolute([-D, 0, 1], str(name), emb))
+    elif choice is not True:
+        from _sage_expr import Expression
+        if isinstance(choice, Expression) and not choice._gaussian:
+            # A map into SR does not give a coercion into AA or QQbar.
+            emb = str(choice)
+            symbolic = True
+        else:
+            if isinstance(choice, Expression):
+                choice = _sa().QQbar(choice)
+            # Nearest of the two roots, with the lower root first on a tie.
+            part = _sa().real_part(choice) if D > 0 else _sa().imag_part(choice)
+            if part <= 0:
+                emb = "-" + emb
+            elif not part > 0:
+                raise ValueError("cannot determine a quadratic embedding")
+    K = NumberField_absolute([-D, 0, 1], str(name), emb)
+    K._symbolic_embedding = symbolic
+    return _unique(K)
 
 
 def _interval_repr_sqrt(n):

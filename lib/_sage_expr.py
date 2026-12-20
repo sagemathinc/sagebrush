@@ -993,19 +993,42 @@ class Expression:
         return (Expression, (self._s, self._gaussian))
 
     def parent(self):
-        """The symbolic ring SR.
+        """The symbolic ring SR, or the Gaussian field before conversion to SR.
 
         EXAMPLES::
 
             sage: x.parent()
             Symbolic Ring
+            sage: (I^2).parent() == I.parent(), SR(I).parent() == SR
+            (True, True)
         """
+        if self._gaussian:
+            from _sage_nf import _gaussian_field
+            return _gaussian_field()
         return SR_parent
 
     # --- arithmetic
+    def _gaussian_parts(self):
+        parts = self._s[1:-1].split(";")
+        return _Fraction(parts[0]), _Fraction(parts[1]) if len(parts) == 2 else _Fraction(0)
+
+    def _gaussian_pair(self, other):
+        import sage_all as sa
+        from _sage_rdf import RealDoubleElement, ComplexDoubleElement
+        C = sa.CDF if isinstance(other, (RealDoubleElement, ComplexDoubleElement)) else sa.ComplexField(other.prec())
+        return C(*self._gaussian_parts()), C(other)
+
     def _gaussian_op(self, op, other, rev):
         import operator
         import sage_all as sa
+        if op == "pow" and not rev and (_algebraic(other) or isinstance(other, float)
+                                         or type(other).__name__ == "RealNumberMP"):
+            if not other:
+                return self ** 0
+            if other.is_integer():
+                raise NotImplementedError("non-integral exponents not supported")
+            if _algebraic(other):
+                raise TypeError("exponent must be an integer")
         if _algebraic(other):
             if other.parent() is sa.AA:
                 symbol = {"add": "+", "sub": "-", "mul": "*", "div": "/", "pow": "^"}[op]
@@ -1014,13 +1037,7 @@ class Expression:
                                 ((symbol,) + (fields[::-1] if rev else fields)))
             z = sa.QQbar(self)
         else:
-            if op == "pow" and not rev:
-                raise NotImplementedError("non-integral exponents not supported")
-            from _sage_rdf import RealDoubleElement, ComplexDoubleElement
-            C = sa.CDF if isinstance(other, (RealDoubleElement, ComplexDoubleElement)) else sa.ComplexField(other.prec())
-            parts = self._s[1:].rstrip(";").split(";")
-            z = C(*[_Fraction(t) for t in parts])
-            other = C(other)
+            z, other = self._gaussian_pair(other)
         f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
              "div": operator.truediv, "pow": operator.pow}[op]
         return f(other, z) if rev else f(z, other)
@@ -1035,6 +1052,8 @@ class Expression:
             if self._s.startswith("z") and other.parent()._real:
                 if op in ("add", "sub") and other:
                     return self._gaussian_op("add", other, rev)
+                if op == "div" and not rev and not other:
+                    raise ZeroDivisionError("division by zero")
                 if op in ("mul", "div") and other != 1:
                     return self._gaussian_op("mul", other, rev)
             other = other._mixed_symbolic()
@@ -1073,6 +1092,8 @@ class Expression:
         if mod is not None:
             # (the modulus was ignored: pow(SR(2), 3/2, 5) was 2*sqrt(2)), as Sage
             raise TypeError("the 3-argument version of pow() is not supported")
+        if self._gaussian and self._s == "n0/1;" and isinstance(o, int) and o < 0:
+            raise ZeroDivisionError("division by zero")
         if self._s == "ce" and _exp_in_own_field(o):
             # e^x for an element x of a real or complex field is x.exp() in
             # x's field, as Sage: e^727.95 is past the doubles, 1.39...e316
@@ -1092,6 +1113,8 @@ class Expression:
         r._gaussian = self._gaussian
         return r
     def __pos__(self): return self
+    def __invert__(self):
+        return 1 / self
     def __abs__(self):
         r = _one("fun", "abs", self._s)
         if _ASSUMPTIONS and r._op()[0] == "fun:abs":
@@ -1102,6 +1125,19 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other):
+        if self._gaussian:
+            import operator
+            cmp = {"==": operator.eq, "!=": operator.ne, "<": operator.lt,
+                   "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
+            if isinstance(other, (int, _Fraction)):
+                return cmp(self._gaussian_parts(), (other, 0))
+            if isinstance(other, Expression) and other._gaussian:
+                return cmp(self._gaussian_parts(), other._gaussian_parts())
+            if _algebraic(other) and op in ("==", "!="):
+                from _sage_qqbar import QQbar
+                return cmp(QQbar(self), other)
+            if _exp_in_own_field(other):
+                return cmp(*self._gaussian_pair(other))
         if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
@@ -2634,6 +2670,9 @@ class Expression:
             sage: (3 + 4*I).real(), (3 + 4*I).real_part()
             (3, 3)
         """
+        if self._gaussian:
+            import sage_all as sa
+            return sa.QQ(self._gaussian_parts()[0])
         return _real_imag(self, 0)
 
     def imag(self):
@@ -2644,6 +2683,9 @@ class Expression:
             sage: (3 + 4*I).imag(), (3 + 4*I).imag_part()
             (4, 4)
         """
+        if self._gaussian:
+            import sage_all as sa
+            return sa.QQ(self._gaussian_parts()[1])
         return _real_imag(self, 1)
 
     real_part, imag_part = real, imag
@@ -2660,7 +2702,9 @@ class Expression:
             # Keep the operation symbolic even when the first rectangle
             # straddles a cut. Conjugate the result of each refinement.
             return _one("fun", "conjugate", self._s)
-        return self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        v = self.real() - Expression(_call("const", "I")[0]) * self.imag()
+        v._gaussian = self._gaussian
+        return v
 
     def abs(self):
         """The absolute value.
@@ -5151,6 +5195,16 @@ def _function(name, numeric=None, cnumeric=None):
             _check_call(name, args, kw)
         if len(args) == 1 and not kw:
             a = args[0]
+            # Simplify inverse pairs before evaluating their real domains.
+            # Negative rational arguments use pi - arccos(-a) in SR.
+            if name == "arccos" and isinstance(a, (int, _Fraction)) and a < 0:
+                return pi - f(-a)
+            if name in ("sin", "cos", "tan") and isinstance(a, Expression) and a._s.startswith("F6:arccos1{"):
+                u = Expression(a._op()[1])
+                if name == "cos":
+                    return u
+                root = (1 - u**2) ** _Fraction(1, 2)
+                return root if name == "sin" else root / u
             if isinstance(a, float) and type(a) is not float:
                 from _sage_lang import RealNumber
                 from _sage_rdf import RealDoubleElement
@@ -5160,16 +5214,18 @@ def _function(name, numeric=None, cnumeric=None):
                     if name in ("arccosh", "arctanh"):
                         if isinstance(a, RealNumber):
                             return getattr(a, name)()
-                        if name == "arccosh" and a < 1:
+                        if name == "arccosh" and (a < 1 or not _m.isfinite(a)):
                             import cmath
                             from _sage_rdf import CDF
-                            return CDF(cmath.acosh(float(a)))
+                            if not _m.isfinite(a):
+                                return CDF(_m.nan, _m.nan)
+                            return CDF(cmath.acosh(float(a))) if a else I * pi / 2
                         return RealDoubleElement(getattr(RealNumber(a), name)())
                     if name in ("cot", "csc"):
                         if isinstance(a, RealDoubleElement):
                             if a == 0:
                                 return Expression("cu")
-                            return RealDoubleElement(numeric(float(a)))
+                            return RealDoubleElement(numeric(float(a)) if _m.isfinite(a) else _m.nan)
                         if a == 0:
                             return 1 / a
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
@@ -5270,12 +5326,87 @@ def _rr_special(name, args):
                               % (name, ", ".join(map(str, args))))
 
 
+def _field_special(name, a, real_function):
+    """Field-specific special values, before conversion to machine numbers."""
+    from _sage_rdf import RDF, CDF
+    from _sage_real import ComplexField, ComplexNumberMP, _cc_mp, _cc_from_mp
+    R = a.parent()
+    if R is RDF:
+        if a.is_infinity() or a.is_NaN():
+            if name == "gamma":
+                return RDF(0 if a < 0 else _m.inf)
+            if name == "zeta":
+                return RDF(1 if a > 0 else _m.inf)
+            if name == "log_gamma" and not a > 0:
+                return CDF(_m.nan, _m.nan)
+            return RDF(_m.nan)
+        return None
+    if isinstance(a, float) or type(a).__name__ == "RealNumberMP":
+        if a.is_infinity() or a.is_NaN():
+            if name == "log_gamma" and a < 0:
+                return ComplexField(a.prec())(_m.nan, _m.nan)
+            if a > 0 and name != "psi":
+                return R(1) if name == "zeta" else a
+            if a.is_NaN() and name == "psi":
+                return _bare(_call("fun", name, _to_s(a))[0])
+            return R(_m.nan)
+        return None
+
+    if a.is_infinity() or a.is_NaN():
+        if name == "zeta":
+            if R is CDF:
+                from _sage_numfun import PariError
+                raise PariError("non-finite argument to zeta")
+            if a.is_NaN():
+                return Expression("cu")
+            raise ValueError("cannot convert infinity to integer")
+        if name == "log_gamma" and not a.is_positive_infinity():
+            return R(_m.nan, _m.nan)
+        return R(_m.inf if name == "gamma" and a.is_positive_infinity() else _m.nan)
+    if not a.imag():
+        x = a.real()
+        if x <= 0 and x.is_integer():
+            if name == "gamma":
+                return Expression("cu")
+            if name == "log_gamma":
+                return R(_m.nan, _m.nan)
+            if name == "psi":
+                return R(_m.nan)
+        if name == "zeta" and x == 1:
+            return Expression("cu")
+        if name == "gamma":
+            # CC's exponent range is wider than a machine double.
+            if isinstance(a, ComplexNumberMP):
+                return R(x.gamma())
+            C = _cc_mp()
+            v = C._R(x).gamma()
+            if R is CDF:
+                if not _m.isfinite(float(v)):
+                    from _sage_numfun import PariError
+                    raise PariError("gamma outside the double range")
+                return CDF(float(v))
+            return _cc_from_mp(C(v), allow_wide=True)
+        if isinstance(a, ComplexNumberMP):
+            return R(real_function(x))
+    if R is CDF:
+        try:
+            v = _special_value(name, [complex(a)])
+        except _Keep:
+            raise NotImplementedError("cannot evaluate %s in CDF" % name) from None
+        return Expression("cu") if v is _UnsignedInfinity else R(v)
+    return None
+
+
 def _special_function(name, nargs=(1,)):
     """A Sage special function (engine/sym special.rs for exact values and
     derivatives, lib/_special.py for numerical ones): a number at Python
     floats and complexes where Sage evaluates there, else an expression
     (whose float calls the engine leaves to _complete_special)."""
     def f(*args):
+        if len(args) == 1 and name in ("gamma", "log_gamma", "psi", "zeta") and _exp_in_own_field(args[0]):
+            value = _field_special(name, args[0], f)
+            if value is not None:
+                return value
         if len(args) == 1 and type(args[0]).__name__ == "RealNumberMP":
             a = args[0]
             R = a.parent()
