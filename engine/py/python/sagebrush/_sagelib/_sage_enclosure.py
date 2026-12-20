@@ -47,7 +47,12 @@ class _Enclosure:
         elif not isinstance(other, (int, _F)):
             from _sage_real import _is_algebraic
             s = getattr(other, "_s", "")
-            if (isinstance(s, str) and s.startswith("z")) or (_is_algebraic(other) and not other._is_real()):
+            if _is_algebraic(other):
+                from _sage_qqbar import QQbar
+                promote = other.parent() is QQbar
+            else:
+                promote = isinstance(s, str) and s.startswith("z")
+            if promote:
                 from _sage_balls import ComplexBallField, ComplexIntervalField
                 field = (ComplexBallField if self._ball else ComplexIntervalField)(field._prec)
             elif isinstance(s, str) and s:
@@ -71,6 +76,8 @@ class _Enclosure:
         return b._add(-a)
 
     def __mul__(self, other):
+        if type(other).__name__ in ("FFMatrix", "FFVector"):
+            return NotImplemented
         a, b = self._pair(other)
         return a._mul(b)
 
@@ -334,7 +341,13 @@ def _det(rows, field):
     # A power through n and the characteristic coefficients grow by
     # at most n factors of the row sum (plus the coefficient sums).
     bounds = [[(x._lo, x._hi) for x in r] for r in rows]
-    bits = max(q.denominator.bit_length() for r in bounds for pair in r for q in pair) - 1 + n.bit_length()
+    # A product of n dyadics can use n times as many fractional
+    # bits. Keep that grid for point inputs so powers stay exact.
+    bits = max(q.denominator.bit_length() for r in bounds for pair in r for q in pair) - 1
+    if all(a == b for r in bounds for a, b in r):
+        bits *= n
+    else:
+        bits += n.bit_length()
     peak = max(hi for r in bounds for _, hi in r)
     growth = n * (n.bit_length() + max(0, _magnitude(peak) + 1 if peak else 0) + 2)
     _admit((bits + growth) * n * n)

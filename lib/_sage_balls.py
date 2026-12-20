@@ -106,7 +106,11 @@ class RealBallField_:
         return RealBall(self, math.nan, math.inf)
 
     def _mk(self, lo, hi):
+        if lo != lo or hi != hi:
+            return self._nan()
         if isinstance(lo, float) or isinstance(hi, float):
+            if lo == hi:
+                return RealBall(self, lo, _F(0))
             raise NotImplementedError("a nonfinite real ball")
         return self._rounded((lo + hi) / 2, _radius((hi - lo) / 2))
 
@@ -119,11 +123,23 @@ class RealBallField_:
     def __call__(self, x=0, rad=None):
         """A ball around a value, with an optional extra radius."""
         if rad is not None:
+            if not isinstance(rad, (int, _F, float, RealNumberMP)):
+                raise TypeError("expected a numeric radius")
             a, b = self(x), self(rad)
+            if isinstance(b._mid, float):
+                raise ValueError("expected a finite radius")
             return RealBall(self, a._mid, a._rad + _radius(abs(b._mid) + b._rad))
         if isinstance(x, RealBall):
             return x if x._F_ is self else RealBall(self, x._mid, x._rad)
+        if isinstance(x, ComplexEnclosure):
+            if x.imag():
+                raise TypeError("unable to convert a nonreal enclosure to a real ball")
+            return self(x.real())
         if isinstance(x, str):
+            x = x.strip()
+            if x.startswith("[") and x.endswith("]") and x.count("+/-") == 1:
+                m, r = x[1:-1].split("+/-")
+                return self(m.strip() or 0, _F(r.strip()))
             if "/" in x:
                 raise ValueError("unsupported string format")
             # Parse with guard bits, then include the error in both the
@@ -152,11 +168,17 @@ class RealBallField_:
             return self._rounded(_F(x), _F(0))
         if getattr(x, "_s", None) == "cp":
             return self.pi()
+        if getattr(x, "_s", None) and x._s.startswith("P{ce}"):
+            return self(x.operands()[1]).exp()
         # Evaluate symbolic values with guard bits. Keep a full ulp
         # for directed rounding, plus the distance from the nearest
         # rounded value when it differs.
         p = self._prec
         v = RealIntervalField(p + 32)(x)
+        if v._nan():
+            return self._nan()
+        if v._lo == v._hi and isinstance(v._lo, float):
+            return RealBall(self, v._lo, _F(0))
         if isinstance(v._lo, float) or isinstance(v._hi, float):
             raise NotImplementedError("a nonfinite real ball")
         if v._lo == v._hi:
@@ -197,8 +219,8 @@ class RealBall(_RealEnclosure):
 
     def mid(self):
         p = self._F_._prec
-        if self._mid != self._mid:
-            return RealField(p)("NaN")
+        if isinstance(self._mid, float):
+            return RealField(p)(self._mid)
         n = abs(self._mid.numerator)
         bits = n.bit_length() - (n & -n).bit_length() + 1
         return RealField(max(p, bits))(self._mid)
@@ -209,6 +231,8 @@ class RealBall(_RealEnclosure):
     def __repr__(self):
         if self._mid != self._mid:
             return "nan"
+        if isinstance(self._mid, float) or self._rad == math.inf:
+            return "[+/- inf]"
         return _display(self._mid, self._rad, self._F_._prec)
 
     def contains_zero(self):
@@ -237,17 +261,32 @@ class RealBall(_RealEnclosure):
     def _mul(self, a):
         if self._mid != self._mid or a._mid != a._mid:
             return self._F_._nan()
+        if isinstance(self._mid, float) or isinstance(a._mid, float):
+            if self.contains_zero() or a.contains_zero():
+                return self._F_._nan()
+            return self._F_(self._F_._interval(self) * self._F_._interval(a))
         r = (abs(self._mid) + self._rad) * a._rad + abs(a._mid) * self._rad
         return self._F_._rounded(self._mid * a._mid, _radius(r))
 
     def _div(self, a):
         if self._mid != self._mid or a.contains_zero():
             return self._F_._nan()
+        if isinstance(self._mid, float) or isinstance(a._mid, float):
+            return self._F_(self._F_._interval(self) / self._F_._interval(a))
         x = self._mid / a._mid
         r = (self._rad + abs(x) * a._rad) / (abs(a._mid) - a._rad)
         return self._F_._rounded(x, r)
 
     def __pow__(self, n):
+        if isinstance(n, _F) and n == _F(1, 2):
+            # Round the two directed approximations about their center.
+            if self._rad or self._mid <= 0 or self._mid == math.inf:
+                return self.sqrt()
+            from _sage_enclosure import _root
+            p = self._F_._prec
+            lo = _root(self._mid, p, False)
+            hi = _root(self._mid, p, True)
+            return self._F_._rounded((lo + hi) / 2, _radius((hi - lo) / 2))
         return _power(self, n)
 
     def _apply(self, name):
@@ -257,14 +296,40 @@ class RealBall(_RealEnclosure):
         v = getattr(field(self), name)()
         if isinstance(v._lo, float) or isinstance(v._hi, float):
             raise NotImplementedError("a nonfinite real ball")
+        if name == "exp":
+            # Evaluate the midpoint independently. Averaging the two
+            # images shifts the center for a nonlinear function.
+            center = field(self._mid).exp()
+            m = _round(center._lo, self._F_._prec, "RNDZ")
+            return RealBall(self._F_, m, max(m - v._lo, v._hi - m))
         return self._F_._rounded((v._lo + v._hi) / 2, (v._hi - v._lo) / 2)
 
     def sqrt(self):
+        if self._mid == math.inf:
+            return self
         if not self._rad and self._mid >= 0:
             from _sage_enclosure import _root
             p = self._F_._prec
             mid = _root(self._mid, p, False)
             return RealBall(self._F_, mid, _F(0) if mid * mid == self._mid else _ulp(mid, p))
+        if self._lo > 0 and self._rad >= _ulp(self._mid, 30):
+            # For a wide ball work at the 30-bit radius precision.
+            # Truncate the center, strictly round the radius up on
+            # the same grid, then allow for the center truncation.
+            from _sage_enclosure import _root
+            unit = _ulp(self._mid, 30)
+            m = _round(self._mid, 30, "RNDD")
+            r = (math.floor(self._rad / unit) + 1) * unit
+            a = _root(max(_F(0), m - r), 30, False)
+            b = _root(m + r + unit, 30, False)
+            # Guard the roots by one unit and align the magnitudes
+            # before halving their sum and difference.
+            u = _ulp(b, 30)
+            lo = a - _ulp(a, 30) if a else a
+            hi = b + u
+            aligned = math.floor(lo / u) * u
+            rad = (hi - aligned) / 2 + (u / 2 if lo != aligned else 0)
+            return self._F_._rounded((aligned + hi) / 2, rad)
         return self._apply("sqrt")
 
     def log(self):
@@ -298,7 +363,11 @@ def _power(a, n):
             result *= a
         n >>= 1
         if n:
-            a *= a
+            if isinstance(a, _ComplexInterval):
+                x, y = a.real(), a.imag()
+                a = a.parent()(x**2 - y**2, 2*x*y)
+            else:
+                a *= a
     return result
 
 
@@ -309,7 +378,7 @@ def _atan2(y, x, field):
     p = field._prec
     w = p + p.bit_length() + 24
     a, b = _pi_bounds(field, w)
-    if not x:
+    if not x or isinstance(y, float):
         return (a/2, b/2) if y > 0 else (-b/2, -a/2)
     t = abs(y / x)
     reciprocal = t > 1
@@ -368,6 +437,8 @@ class _ComplexField:
         r = self._real
         if y is not None:
             return self._element(self, r(x), r(y))
+        if isinstance(x, tuple) and len(x) == 2 and self._element is _ComplexInterval:
+            return self(*x)
         if _is_algebraic(x):
             return self(x.real(), x.imag())
         if isinstance(x, ComplexNumberMP):
@@ -382,6 +453,8 @@ class _ComplexField:
             if x._s.startswith("z"):
                 return self(x.real_part(), x.imag_part())
             op = x.operator()
+            if op is operator.pow and x.operands()[0]._s == "ce":
+                return self(x.operands()[1]).exp()
             if op in (operator.add, operator.mul):
                 args = x.operands()
                 result = self(args[0])
@@ -439,7 +512,25 @@ class ComplexEnclosure(_Enclosure):
     def _norm(self):
         return self._x**2 + self._y**2
 
+    def exp(self):
+        """The exponential in rectangular coordinates.
+
+        EXAMPLES::
+
+            sage: exp(CIF(0, 0))
+            1
+        """
+        scale = self._x.exp()
+        return self._F_(scale * self._y.cos(), scale * self._y.sin())
+
     def __abs__(self):
+        if self._ball and (self._x._rad or self._y._rad):
+            # Squaring a ball as independent factors can lose positivity.
+            r = self._F_._real
+            if self._x._mid != self._x._mid or self._y._mid != self._y._mid:
+                return r._nan()
+            f = RealIntervalField(r._prec + 32)
+            return r((f(self._x)**2 + f(self._y)**2).sqrt())
         return self._norm().sqrt()
 
     abs = __abs__
@@ -452,6 +543,8 @@ class ComplexEnclosure(_Enclosure):
         p = self._F_._prec
         field = RealIntervalField(p)
         if isinstance(x, RealIntervalElement):
+            if x._nan() or y._nan():
+                return field(math.nan)
             if self.contains_zero():
                 # At a boundary the possible directions are exactly the
                 # sector between the nonempty coordinate half-axes.
@@ -478,9 +571,13 @@ class ComplexEnclosure(_Enclosure):
                 ratio, offset = y / x, field.pi() if x._hi < 0 else field(0)
             else:
                 ratio, offset = -x / y, field.pi() / (2 if y._lo > 0 else -2)
+            if ratio._nan():
+                return field(math.nan)
             lo = _atan2(ratio._lo, _F(1), field)[0]
             hi = _atan2(ratio._hi, _F(1), field)[1]
             return offset + field._mk(lo, hi)
+        if isinstance(x._mid, float) or isinstance(y._mid, float):
+            return self._F_._real._nan()
         if not x and not y:
             return self._F_._real.zero()
         if self.contains_zero() or (x._lo < 0 and y._lo < 0 <= y._hi):

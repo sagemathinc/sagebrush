@@ -138,3 +138,55 @@ print(implicit_ball_sum(), parent(RBF(1) + RBF(pi)) is RBF)
 
 # Outward decimal rounding leaves the stored radius unchanged.
 print(wide * 1, (wide * 1).rad().exact_rational())
+
+# A mixed SR operation returns a symbolic object in Sage. Refusal is
+# permitted when that object cannot be represented, numerical coercion isn't.
+def symbolic_or_refused(fn):
+    try:
+        return parent(fn()) is SR
+    except NotImplementedError:
+        return True
+
+print(symbolic_or_refused(lambda: RIF(1)+SR(2)), symbolic_or_refused(lambda: RIF(2)==SR(2)))
+print(abs(RIF(-2,0)).endpoints(), abs(RIF(-3,1)).endpoints(), abs(RIF(0,4)).endpoints())
+print(RIF(1,float('nan')).endpoints(), RIF(1,RIF(-1,1).log()).endpoints())
+print(1/RIF(0,0), -1/RIF(0,0), 1/RIF(0).bisection()[0], 1/RIF(0).bisection()[1])
+
+# Sage handles these exponents even with infinity. The corresponding
+# range errors are pinned separately in the interval doctests.
+def positive_infinity_or_error(fn, error):
+    try:
+        return fn() == RIF(infinity)
+    except error:
+        return True
+
+print(RIF(2^-1100)*RIF(2^1100), positive_infinity_or_error(lambda: RIF(infinity)/RIF(2^-1100), ZeroDivisionError),
+      positive_infinity_or_error(lambda: RIF(2^1100)+RIF(infinity), OverflowError))
+print((RIF(0,1)^(-2)).lower(), 1 in RIF(-1,1)^(-2), (RIF(-1,1)^(-2)).upper())
+print(tan(RIF(1,2)), RIF(1,2).sinh(), log(RIF(2),2), RIF(1,2).log(1))
+print(RealIntervalField(100)(exp(pi),exp(pi)).absolute_diameter()<2^-80, RealBallField(100)(exp(pi)).rad()<2^-90)
+print(RBF(exp(pi)).mid().exact_rational())
+root_ball = RBF(2,1).sqrt()
+print(root_ball.mid().exact_rational(), root_ball.rad().exact_rational(), RBF(3,1).sqrt().mid().exact_rational())
+print(CIF((1,2)).imag(), CIF((1,2)).arg(), CIF([1,2]).imag())
+print(abs(CBF(RBF(2,1),1)))
+print(CIF(infinity,infinity).arg(), CBF(RBF(-1).sqrt(),1).arg())
+print((CIF(RIF(-1,1))^2).real().endpoints())
+print(RIF(CIF(1)), RBF(CBF(1)), CIF(1) in RIF(1), CBF(1) in RBF(1))
+print(parent(RBF(1)+QQbar(2)) is CBF, parent(RIF(1)+QQbar(2)) is CIF)
+try:
+    print(RBF(0,RBF(1)))
+except TypeError as exc:
+    print(type(exc).__name__)
+print(matrix(RIF,4,4,1/16).det().endpoints(), matrix(RBF,4,4,1/16).det().contains_zero())
+uncertain = matrix(RIF,[[RIF(-1,1)]])
+print(uncertain.is_invertible(), uncertain.is_singular())
+print(RIF(2)*matrix(RIF,[[3]]))
+left = matrix(RIF,[[RIF(0,1)]])
+print(left == matrix(RIF,[[RIF(1,2)]]), left != matrix(RIF,[[RIF(1,2)]]), left != matrix(RIF,[[3]]))
+
+# Further explicit conversions and function dispatch.
+print(RIF('[1,2]'), RIF('+infinity'), RIF(CC(1)), 1/RIF('[0,0]'))
+print(RBF(str(RBF(1/3))), RBF(infinity), RBF(float('nan')), RBF(0)*RBF(infinity))
+print(CIF(exp(I)), exp(CIF(1,1)))
+print(RBF(2)^(1/2), RIF(2)^RIF(2))

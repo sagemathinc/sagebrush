@@ -2102,6 +2102,10 @@ class FFMatrix:
         return _coerced_eq(self, o)
 
     def __ne__(self, o):
+        if isinstance(o, FFMatrix) and getattr(self._base, "_enclosure", False) and self._base == o._base:
+            # Entrywise != is a certainty test, independent of ==.
+            return (self.nrows() != o.nrows() or self._ncols != o._ncols or
+                    any(a != b for a, b in zip(_entries(self._rows), _entries(o._rows))))
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
@@ -2652,8 +2656,6 @@ class FFMatrix:
         if not self.is_square():
             return False
         d = self.det()
-        if getattr(self._base, "_enclosure", False) and d and d.contains_zero():
-            raise ValueError("the determinant enclosure contains zero")
         # (over Z/n with zero divisors, a nonzero determinant need not be a
         # unit: invertible exactly when it is coprime to n)
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
