@@ -1560,7 +1560,7 @@ def _can_cast_rule(a, b, casting):
         # (a safe cast, or one to the same kind or a later one; an object one to object only, #14731)
         if "O" in (a.kind, b.kind):
             return b.kind == "O"
-        return "buifc".index(a.kind) <= "buifc".index(b.kind)
+        return "buifcU".index(a.kind) <= "buifcU".index(b.kind)
     return casting == "safe" and can_cast(a, b)
 
 
@@ -1605,6 +1605,8 @@ def _out_cast(name, dt, out, casting):
     if out is None:
         return
     o = out[0] if isinstance(out, tuple) else out
+    if name == "add" and dt.kind == "U" and isinstance(o, ndarray) and o.dtype.kind == "O":
+        raise TypeError("cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
     if isinstance(o, ndarray) and not _can_cast_rule(dt, o.dtype, casting):
         raise _UFuncTypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule '%s'" % (name, dt, o.dtype, casting))
 
@@ -4949,7 +4951,9 @@ def take(a, indices, axis=None):
         return a.ravel()[ind]
     idx = [slice(None)] * a.ndim
     idx[_normalize_axis_index(_axis_arg(axis), a.ndim)] = ind
-    return a[tuple(idx)]
+    result = a[tuple(idx)]
+    # Basic indexing leaves a view for a scalar index. take always gathers.
+    return result.copy() if isinstance(ind, int) and a.ndim > 1 else result
 
 
 def _make_along_axis_idx(arr_shape, indices, axis):
@@ -5077,7 +5081,8 @@ def tile(A, reps):
     except TypeError:
         reps = (reps,)
     if isinstance(A, ndarray) and reps.count(1) == len(reps):
-        return array(A, copy=True, ndmin=len(reps))
+        # Keep the fresh tile C-contiguous for writable flat indexing.
+        return array(A, copy=True, order="C", ndmin=len(reps))
     A = asarray(A)
     if A.size and reps and _builtins.min(reps) < 0:
         raise ValueError("negative dimensions are not allowed")
@@ -5309,7 +5314,12 @@ def resize(a, new_shape):
 
 def pad(array, pad_width, mode="constant", constant_values=0):
     a = asarray(array)
-    pw = broadcast_to(asarray(pad_width), (a.ndim, 2)).tolist()
+    widths = asarray(pad_width)
+    if widths.dtype.kind != "i":
+        raise TypeError("`pad_width` must be of integral type.")
+    pw = broadcast_to(widths, (a.ndim, 2)).tolist()
+    if _builtins.any(lo < 0 or hi < 0 for lo, hi in pw):
+        raise ValueError("index can't contain negative values")
     if mode == "constant":
         # Each axis has a before and an after value, assigned separately.
         constants = broadcast_to(asarray(constant_values), (a.ndim, 2)).tolist()
@@ -5356,6 +5366,9 @@ def flatnonzero(a):
 
 
 def argwhere(a):
+    a = asarray(a)
+    if a.ndim == 0:
+        return zeros((int(bool(a.item())), 0), intp)
     nz = nonzero(a)
     return stack(nz, axis=1) if nz else zeros((0, 0), int64)
 
@@ -5538,7 +5551,11 @@ in1d = _removed_alias(_in1d, "in1d", "np.isin")
 
 
 def intersect1d(a, b, assume_unique=False):
-    return unique(array(sorted(set(asarray(a).ravel().tolist()) & set(asarray(b).ravel().tolist())), dtype=result_type(asarray(a), asarray(b))))
+    a, b = asarray(a).ravel(), asarray(b).ravel()
+    dt = result_type(a, b)
+    # Intersection compares the values after promotion, as in concatenate.
+    a, b = a.astype(dt, copy=False), b.astype(dt, copy=False)
+    return unique(array(sorted(set(a.tolist()) & set(b.tolist())), dtype=dt))
 
 
 def union1d(a, b):
@@ -6823,8 +6840,23 @@ def piecewise(x, condlist, funclist, *args, **kw):
 
 
 def select(condlist, choicelist, default=0):
-    res = default
-    for c, v in reversed(list(zip(condlist, choicelist))):
+    if len(condlist) != len(choicelist):
+        raise ValueError("list of cases must be same length as list of conditions")
+    if len(condlist) == 0:
+        raise ValueError("select with an empty condition list is not possible")
+    # Resolve one dtype before any selection. Python numbers remain weak
+    # during promotion, but each value is cast directly to the final dtype.
+    choices = [v if type(v) in (int, float, complex) else asarray(v) for v in [*choicelist, default]]
+    try:
+        dt = result_type(*choices)
+    except TypeError as e:
+        raise TypeError(f"Choicelist and default value do not have a common dtype: {e}") from None
+    res = asarray(choices.pop()).astype(dt, copy=False)
+    values = [asarray(v).astype(dt, casting="same_kind", copy=False) for v in choices]
+    for c, v in reversed(list(zip(condlist, values))):
+        c = asarray(c)
+        if c.dtype.kind != "b":
+            raise TypeError("invalid entry in condlist: should be boolean ndarray")
         res = where(c, v, res)
     return res
 
@@ -7797,13 +7829,13 @@ def _bytes_order(a, order):
 
 
 def _m_tobytes(self, order="C"):
-    if _bytes_order(self, order) == "F":
-        self = self.T
     if self.dtype.kind == "U":
+        # Unicode serializes through the ordered iterator, including K.
+        self = _ravel_order(self, order)
         _np._admit_work(self.nbytes * 2, "tobytes")
         n = self.itemsize // 4
         return "".join(v.ljust(n, "\0") for v in self.ravel().tolist()).encode("utf-32-le", "surrogatepass")
-    return _np._tobytes(self)
+    return _np._tobytes(self.T if _bytes_order(self, order) == "F" else self)
 
 
 def _m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
@@ -7913,16 +7945,27 @@ def loadtxt(fname, dtype=float, comments="#", delimiter=None, skiprows=0, usecol
     kind = _self.dtype(dtype).kind
     conv = str if kind in "UO" else complex if kind == "c" else float
     rows = []
-    for i, line in enumerate(text.splitlines()):
+    # A stream yields LF-terminated records. A terminal CR is part of
+    # the line ending, while Unicode line separators are ordinary data.
+    for i, line in enumerate(text.split("\n")):
         if i < skiprows:
             continue
+        line = line.removesuffix("\r")
         if comments:
             line = line.split(comments, 1)[0]
+        if "\r" in line:
+            raise ValueError("Found an unquoted embedded newline within a single line of input.  This is currently not supported.")
         if not line or (delimiter is None and not line.strip()):
             continue
         parts = line.split(delimiter)
         if usecols is not None:
-            parts = [parts[c] for c in usecols]
+            try:
+                parts = [parts[c] for c in usecols]
+            except IndexError:
+                raise ValueError("invalid column index") from None
+        elif rows and len(parts) != len(rows[0]):
+            raise ValueError(f"the number of columns changed from {len(rows[0])} to {len(parts)} at row {len(rows) + 1}; "
+                             "use `usecols` to select a subset and avoid this error")
         rows.append([conv(p) for p in parts])
     if not rows:
         import warnings
