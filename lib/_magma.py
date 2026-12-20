@@ -1062,6 +1062,8 @@ class MSet:
         if len(self.keys) > 1 and any(isinstance(x, (_MSymGroup, _MDihedralGroup)) for x in self.items):
             # (Magma's order of the groups in a set is its own: not modelled)
             raise MagmaError("the order of a set of permutation groups is not supported yet")
+        if len(self.keys) > 1 and any(isinstance(x, _MFFMat) for x in self.items):
+            raise MagmaError("the order of a set of matrices over a finite field is not supported yet")
         if len(self.keys) > 1 and any(isinstance(x, _MVector) for x in self.items):
             # (nor of vectors: {(1 0), (0 1)} prints (0 1) first)
             raise MagmaError("the order of a set of vectors is not supported yet")
@@ -1302,6 +1304,8 @@ def _key(x):
     if isinstance(x, (_MCoeffPoly, _MCoeffPolyRing)):
         # (no key for these coefficients: a set of them is refused, as above, never Python's unhashable error)
         raise MagmaError("a set of polynomials over a number field or a polynomial ring (or of their rings) is not supported yet")
+    if isinstance(x, _MFFMat) and x.F.n == 1 and x.is_square():
+        return ("ffmat", x.F.p, x.nrows(), tuple(int(v) for row in x.M._rows for v in row))
     if isinstance(x, _FFLINALL):
         raise MagmaError("a set of matrices or vectors over a finite field is not supported yet")
     if getattr(type(x), "_lazy_magma_type", None) == "GrpPerm" or isinstance(x, (_MSymGroup, _MDihedralGroup)):
@@ -1751,7 +1755,49 @@ def _tuple_product(items, pos=None, cat=False):
     return target, mixed
 
 
-def _seq(items, universe=None):
+def _literal_parent(items, kind, pos):
+    """Infer a matrix algebra before building the collection, independent
+    of where the first matrix occurs. Keep the ordinary scalar fast path."""
+    inf = _infer_from(items)
+    if inf is not _NOINF:
+        return inf
+    c = next((x for x in items if x is not _UNDEF and not _num(x)), None)
+    where = _UNIVERSE_FAIL[kind]
+    if isinstance(c, _MPerm):
+        first = next((i for i, x in enumerate(items) if _int(x)), None)
+        if first is not None:
+            if kind == "seq":
+                raise MagmaError("No valid universe containing all elements", where, True, pos)
+            perm = next(i for i, x in enumerate(items) if isinstance(x, _MPerm))
+            raise MagmaError("Cannot coerce argument %d into the universe" % (max(first, perm) + 1), where, True, pos)
+    if not isinstance(c, (_smat.Matrix, _MFFMat)):
+        return inf
+    if isinstance(c, _MFFMat):
+        # _ffm_items already checked and converted a sequence.
+        if kind != "seq" and any(x is not _UNDEF and not _int(x) and
+                                 (not isinstance(x, _MFFMat) or _ffm_like(c, x) is None) for x in items):
+            raise MagmaError("No valid universe containing all elements", where, True, pos)
+        return Parent(c) if c.is_square() else inf
+    if c.is_square() and not isinstance(c, _MModMat):
+        U = Parent(c)
+        for x in items:
+            if x is _UNDEF or _int(x):
+                continue
+            if isinstance(x, _smat.Matrix) and x.is_square() and x.nrows() == c.nrows() and not isinstance(x, _MModMat):
+                if x.base_ring() is _sa.QQ:
+                    U = Parent(x)
+            elif isinstance(x, _Fraction):
+                U = _smat.MatrixSpace(_sa.QQ, c.nrows(), c.ncols())
+            else:
+                break
+        else:
+            return U
+    if any(_int(x) for x in items):
+        raise MagmaError("this mixture of integers and matrices is not supported yet", where, True, pos)
+    return inf
+
+
+def _seq(items, universe=None, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "sequence")
@@ -1775,7 +1821,7 @@ def _seq(items, universe=None):
                 items = _into_universe(items, universe, "seq")
     else:
         items = _into_universe(items, universe, "seq")
-    inf = _infer_from(items) if universe is None else None
+    inf = _literal_parent(items, "seq", pos) if universe is None else None
     if inf is _NOINF:
         # Fix a common coefficient ring before Remove can leave just
         # integers (or nothing). Keep it inferred: membership and mixed
@@ -1798,11 +1844,23 @@ def _seq(items, universe=None):
     return t
 
 
+def _admit_matrix_lifts(count, rows, cols):
+    # One integer can expand to a whole dense matrix.
+    if count * rows * cols > _COLLECT_MAX:
+        raise _collect_refusal()
+
+
 def _as_inferred(items, inf):
     """The items of a collection whose universe Magma infers as inf: in
     the rationals, its integers are rationals (CORR-765-1)."""
     if inf is _QQ:
         return [x if x is _UNDEF else _qelt(x) for x in items]
+    if isinstance(inf, (_smat.MatrixSpace_, _MFFMatSpace)):
+        base, m, n = _matrix_space_data(inf)
+        made = sum(1 for x in items if _num(x) or isinstance(x, _smat.Matrix) and x.base_ring() is not base)
+        _admit_matrix_lifts(made, m, n)
+        if made:
+            return [x if x is _UNDEF else _matrix_coerce(inf, x) for x in items]
     return items
 
 
@@ -1816,13 +1874,13 @@ def _set_universe(items):
     return items
 
 
-def _set(items, universe=None, derived=False):
+def _set(items, universe=None, derived=False, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "set")
         items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
-    inf = _infer_from(items) if universe is None else None
+    inf = _literal_parent(items, "set", pos) if universe is None else None
     m = MSet(_set_universe(_as_inferred(items, inf)), "set", universe)
     if universe is None:
         m._inf = inf
@@ -1831,13 +1889,13 @@ def _set(items, universe=None, derived=False):
     return m
 
 
-def _iset(items, universe=None, derived=False):
+def _iset(items, universe=None, derived=False, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "indexed set")
         items = _zq_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
     items = _into_universe(list(items), universe, "indexed")
-    inf = _infer_from(items) if universe is None else None
+    inf = _literal_parent(items, "indexed", pos) if universe is None else None
     m = MSet(_set_universe(_as_inferred(items, inf)), "indexed", universe)
     if universe is None:
         m._inf = inf
@@ -1846,13 +1904,13 @@ def _iset(items, universe=None, derived=False):
     return m
 
 
-def _mset(items, universe=None, derived=False):
+def _mset(items, universe=None, derived=False, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "multiset")
         items = _zq_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
     items = _into_universe(list(items), universe, "multi")
-    inf = _infer_from(items) if universe is None else None
+    inf = _literal_parent(items, "multi", pos) if universe is None else None
     m = MSet(_set_universe(_as_inferred(items, inf)), "multi", universe)
     if universe is None:
         m._inf = inf
@@ -5074,6 +5132,19 @@ def _eq(a, b, pos=None, op="eq"):
         if len(a) != len(b) or any(_eq_kind(x) != _eq_kind(y) for x, y in zip(a, b)):
             raise MagmaError("Arguments are not compatible\nArgument types given: Tup, Tup", "'%s'" % op, True, pos)
         return all(_eq(x, y) for x, y in zip(a, b))
+    if ka in ("seq", "set", "mset"):
+        # Separately constructed integer collections also compare in the
+        # matrix algebra. In characteristic p distinct keys can coincide.
+        for x, y in ((a, b), (b, a)):
+            U = _fixed_universe(x)
+            if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)) and _fixed_universe(y) is _ZZ:
+                _, m, n = _matrix_space_data(U)
+                if m == n:
+                    _admit_matrix_lifts(len(y), m, n)
+                    lifted = (_matrix_coerce(U, v) if v is not _UNDEF else v for v in y)
+                    if isinstance(y, MSet):
+                        return x == MSet(lifted, y.kind)
+                    return len(x) == len(y) and all(_cmpeq(v, w) for v, w in zip(x, lifted))
     if ka == "seq":
         if len(a) and len(b):
             d, e = _desc(a[0]), _desc(b[0])
@@ -5289,6 +5360,14 @@ def _in(x, s, pos=None, op="in"):
         return x in s
     if isinstance(s, (MTuple, MList)):
         raise _bad_types(op, (x, s), pos)  # (Magma has no membership in a tuple or a list)
+    if _int(x) and isinstance(s, (MSeq, MSet)):
+        # The key of an integer is not the key of the corresponding diagonal matrix.
+        U = _fixed_universe(s)
+        if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
+            _, m, n = _matrix_space_data(U)
+            if m == n:
+                x = _matrix_coerce(U, x)
+                return x in s if isinstance(s, MSet) else any(_cmpeq(x, y) for y in s)
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
@@ -14674,6 +14753,9 @@ def _matrix_scalar(base, m, n, x):
 
 def _matrix_contains(x, s, pos):
     base, m, n = _matrix_space_data(s)
+    # A rational may reduce modulo p by value, but Q does not embed here.
+    if isinstance(base, _MFinField) and isinstance(x, _Fraction):
+        raise MagmaError("Bad argument types", "'in'", True, pos)
     if _matrix_scalar(base, m, n, x) is not None:
         return True
     if not isinstance(x, (_smat.Matrix, _MFFMat)) or (m != n and x.is_square() and not isinstance(x, _MModMat)):
@@ -15108,6 +15190,8 @@ def _ffm_items(items):
     field: all of one shape over one field (scalars made scalar matrices),
     as Magma's universe takes them; anything else refused in words."""
     c = next(x for x in items if isinstance(x, _FFLIN))
+    if isinstance(c, _MFFMat) and c.is_square():
+        _admit_matrix_lifts(sum(1 for x in items if _int(x) or _is_ff(x)), c.nrows(), c.ncols())
     out = []
     for x in items:
         if isinstance(x, _Fraction):
@@ -15449,13 +15533,15 @@ def _ff_scan(args):
     field (or such a structure) it is or holds, or None: itself, or anywhere
     in its sequences, tuples, records and lists.  A sequence whose universe
     is the integers, the rationals or a finite field holds none and isn't
-    walked (sets hold none: their keys refuse them).  _FFUnseen past the
+    walked. Sets can hold matrices over prime fields. _FFUnseen past the
     bounds."""
     left = [_FF_SCAN_NODES]
 
     def walk(x, d):
         if isinstance(x, _FFALL):
             return x
+        if isinstance(x, MSet) and x.items and isinstance(x.items[0], _MFFMat):
+            return x.items[0]
         rec = isinstance(x, MRec)
         if not (rec or isinstance(x, (MSeq, MTuple)) or type(x).__name__ == "MList"):
             return None
@@ -15540,7 +15626,7 @@ _FF_SIGS = {
     "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
-    "Universe": lambda a: (len(a) == 1 and isinstance(getattr(a[0], "universe", None), (_MPairUniverse, _MFFPolyRing))) or None,
+    "Universe": lambda a: (len(a) == 1 and isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace))) or None,
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)

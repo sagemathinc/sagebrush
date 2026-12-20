@@ -424,6 +424,16 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _admit_matrix_lifts :: if count * rows * cols > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
  "lib/_magma.py :: _admit_poly_ranges :: left, fields = _COLLECT_MAX, [] #0": {
   "class": "2",
   "disposition": {
