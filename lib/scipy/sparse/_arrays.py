@@ -410,7 +410,10 @@ class _Sparse:
                 raise ValueError("out array must be same dtype and shape as sparse array")
             out[...] = 0
         for i, j, v in self._entries():
-            out[(i, j) if self.ndim == 2 else j] += v
+            if self.format == "lil":
+                out[i, j] = v
+            else:
+                out[(i, j) if self.ndim == 2 else j] += v
         return out
 
     def todense(self, order=None, out=None):
@@ -505,7 +508,7 @@ class _Sparse:
         return _new(fmt, self._matrix, self.shape[::-1], self.dtype,
                     ((j, i, v) for i, j, v in self._entries()), self._index)
 
-    def _selection(self, key):
+    def _selection(self, key, assigning=False):
         if not isinstance(key, tuple):
             key = (key,)
         if len(key) > self.ndim:
@@ -525,13 +528,19 @@ class _Sparse:
                 r = range(i, i + 1)
                 if self._matrix:
                     shape.append(1)
-            elif self.format == "lil" and self._matrix:
+            elif assigning or self.format == "lil" and self._matrix:
                 idx = np.asarray(k)
+                if assigning and idx.ndim == 1 and idx.dtype.kind == "b":
+                    if idx.size != n:
+                        raise IndexError("boolean index does not match array shape")
+                    idx = np.nonzero(idx)[0]
                 if idx.ndim != 1 or idx.dtype.kind not in "iu" and idx.size:
-                    _unsupported("LIL indexing beyond integer vectors")
+                    _unsupported("sparse indexing beyond integer vectors")
                 r = idx.tolist()
                 if r and (max(r) >= n or min(r) < -n):
                     bad = max(r) if max(r) >= n else min(r)
+                    if self.format != "lil":
+                        raise IndexError("index (%d) out of range" % bad)
                     raise ValueError("%s index %d out of bounds" % ("column" if axes else "row", bad))
                 r = [i % n for i in r]
                 shape.append(len(r))
@@ -598,18 +607,81 @@ class _Sparse:
             row.insert(pos, j)
             data.insert(pos, v)
 
+    def _sparse_updates(self, value, target, vector):
+        # Broadcast stored coordinates only. A one-dimensional RHS acts
+        # like a row, except that COO squeezes either end of a vector.
+        m, n = target
+        r, c = (1, value.shape[0]) if value.ndim == 1 else value.shape
+        transpose = False
+        if self.format == "coo" and vector and 1 in (r, c):
+            transpose = (m != 1 and r == 1) or (m == 1 and c == 1)
+            if transpose:
+                r, c = c, r
+        if r not in (1, m) or c not in (1, n):
+            raise ValueError("shape mismatch in assignment")
+        copies = (m if r == 1 else 1) * (n if c == 1 else 1)
+        _workspace("Sparse slice assignment", 128 * copies * value.nnz)
+        for (i, j), v in _combine(value._entries()).items():
+            if transpose:
+                i, j = j, i
+            for x in (range(m) if r == 1 else (i,)):
+                for y in (range(n) if c == 1 else (j,)):
+                    yield x, y, self.dtype.type(v)
+
+    def _dense_updates(self, value, shape, target):
+        a = np.asarray(value, dtype=self.dtype)
+        if self.format == "coo":
+            if a.shape != shape:
+                a = np.broadcast_to(a.squeeze(), shape)
+        elif self.ndim == 1:
+            # Vector indexing broadcasts to one axis. DOK also accepts
+            # a row or column matching the length of the selection.
+            if a.size == target[1] == 1 or self.format == "dok" and a.squeeze().shape == shape:
+                a = a.reshape(target)
+            else:
+                a = np.broadcast_to(a, (target[1],))
+        if a.squeeze().shape == tuple(n for n in target if n != 1):
+            a = a.reshape(target)
+        else:
+            a = np.broadcast_to(a, target)
+        if np.isscalar(value) and value == 0 and self.format in ("lil", "dok", "coo") and shape:
+            return
+        _workspace("Sparse slice assignment", 128 * target[0] * target[1])
+        for i in range(target[0]):
+            for j in range(target[1]):
+                yield i, j, a[i, j]
+
     def __setitem__(self, key, value):
         if self.format == "dia" or (self.format == "coo" and self._matrix):
+            if self.format == "dia" and isinstance(key, np.ndarray) and key.ndim:
+                raise TypeError("only integer scalar arrays can be converted to a scalar index")
             raise TypeError("'%s' object does not support item assignment" % type(self).__name__)
-        rows, cols, shape, last = self._selection(key)
+        if not isinstance(key, tuple):
+            if isinstance(key, np.ndarray) and key.ndim == 2 and key.dtype.kind == "b":
+                if key.shape != self.shape:
+                    raise IndexError("boolean index does not match array shape")
+                key = np.nonzero(key)
+            else:
+                key = (key,)
+        # A column of row indices and a vector of columns form an outer
+        # selection (including np.ix_), unlike a pair of index vectors.
+        outer = False
+        if len(key) == 2 and all(not isinstance(k, slice) and not np.isscalar(k) for k in key):
+            row, col = map(np.asarray, key)
+            if row.ndim == 2 and row.shape[1] == 1 and (col.ndim == 1 or col.ndim == 2 and col.shape[0] == 1):
+                key = row.ravel(), col.ravel()
+                outer = True
+        rows, cols, shape, _ = self._selection(key, assigning=True)
+        single = len(key) == self.ndim and all(np.isscalar(k) for k in key)
         if self.format == "lil":
-            if issparse(value):
-                if key == (slice(None), slice(None)) and value.shape == self.shape:
-                    other = type(self)(value, dtype=self.dtype)
-                    self.rows, self.data = other.rows, other.data
-                    return
-                value = value.toarray()
-            if isinstance(key, tuple) and len(key) == 2 and all(np.isscalar(k) for k in key):
+            if (issparse(value) and len(key) == 2 and all(isinstance(k, slice) and k == slice(None) for k in key)
+                    and value.shape == self.shape):
+                other = type(self)(value, dtype=self.dtype)
+                self.rows, self.data = other.rows, other.data
+                return
+            if single:
+                if issparse(value):
+                    value = value.toarray()
                 if isinstance(value, np.ndarray):
                     value = value.item()
                 if self.dtype.kind in "iu" and isinstance(value, (complex, np.complexfloating)):
@@ -619,30 +691,12 @@ class _Sparse:
                     raise ValueError("Trying to assign a sequence to an item")
                 self._lil_insert(rows[0], cols[0], v)
                 return
-            a = np.asarray(value, dtype=self.dtype)
-            if isinstance(rows, list) and isinstance(cols, list):
-                pairs = _pairs(rows, cols)
-                a = np.broadcast_to(a, (len(pairs),))
-                for (i, j), v in zip(pairs, a):
-                    self._lil_insert(i, j, v.item())
-                return
-            target = (len(rows), len(cols))
-            if not a.ndim and a.item() == 0:
-                for i in rows:
-                    for j in self.rows[i][:]:
-                        if j in cols:
-                            self._lil_insert(i, j, 0)
-                return
-            _workspace("Sparse slice assignment", 96 * len(rows) * len(cols))
-            if a.size == len(rows) * len(cols) and 1 in target:
-                a = a.reshape(target)
-            a = np.broadcast_to(a, target)
-            for x, i in enumerate(rows):
-                for y, j in enumerate(cols):
-                    self._lil_insert(i, j, a[x, y].item())
-            return
-        scalar = np.isscalar(value)
-        if self.format in ("csr", "csc") and scalar and len(rows) == len(cols) == 1:
+        if single and self.format != "coo" and not np.isscalar(value):
+            a = value.toarray() if issparse(value) else np.asarray(value, dtype=self.dtype)
+            if a.size != 1:
+                raise ValueError("Trying to assign a sequence to an item")
+            value = a.item()
+        if self.format in ("csr", "csc") and np.isscalar(value) and len(rows) == len(cols) == 1:
             major, minor = (cols[0], rows[0]) if self.format == "csc" else (rows[0], cols[0])
             positions = [t for t in range(int(self.indptr[major]), int(self.indptr[major+1]))
                          if self.indices[t] == minor]
@@ -653,47 +707,110 @@ class _Sparse:
                 warnings.warn("Changing the sparsity structure of a %s is expensive. "
                               "lil and dok are more efficient." % type(self).__name__,
                               SparseEfficiencyWarning, stacklevel=2)
-        target = (len(rows), len(cols))
-        if not scalar:
-            a = value.toarray() if issparse(value) else np.asarray(value, dtype=self.dtype)
-            if a.size == len(rows) * len(cols) and 1 in target:
-                a = a.reshape(target)
-            a = np.broadcast_to(a, target)
-        if self.format != "dok":
-            _workspace("Sparse slice assignment", 128 * len(rows) * len(cols))
-        if self.format == "coo":
-            # Remove overwritten coordinates, then append the new entries.
-            entries = [(i, j, v) for i, j, v in self._entries() if i not in rows or j not in cols]
-            entries.extend((i, j, value if scalar else a[x, y])
-                           for x, i in enumerate(rows) for y, j in enumerate(cols))
-            self._store(entries)
-            return
-        if self.format in ("csr", "csc"):
-            # Updating existing elements must write through to transposes
-            # and COO views. Snapshot the RHS before any overlapping write.
-            positions = {}
-            for t, (i, j, v) in enumerate(self._entries()):
-                if i in rows and j in cols:
-                    if (i, j) in positions:
-                        break
-                    positions[i, j] = t
+
+        # Without a slice, integer arrays select pairs, not a rectangle.
+        paired = (self.ndim == len(key) == 2 and not single and not outer
+                  and not any(isinstance(k, slice) for k in key))
+        if paired:
+            pairs = _pairs(rows, cols)
+            selected = set(pairs)
+            target = (1, len(pairs))
+        else:
+            target = (len(rows), len(cols))
+
+        def contains(i, j):
+            return (i, j) in selected if paired else i in rows and j in cols
+
+        vector = paired or len(shape) == 1
+        if self.ndim == 1 and self.format != "coo" and issparse(value):
+            # CSR and DOK vectors use the dense assignment rules.
+            value = value.toarray()
+        if issparse(value):
+            if 0 in value.shape:
+                return
+            if self.format == "coo" and len(shape) == 2 and not paired and value.ndim == 1:
+                # SciPy 1.18.1 fails when adding a leading COO coordinate.
+                raise AttributeError("module 'numpy' has no attribute 'zeroslike'")
+            if self.format in ("csr", "csc") and 0 in target:
+                raise ValueError("zero-size array to reduction operation maximum which has no identity")
+            changes = self._sparse_updates(value, target, vector)
+        else:
+            if self.format == "coo" and not np.isscalar(value) and not np.asarray(value).size:
+                return
+            changes = self._dense_updates(value, (len(pairs),) if paired else shape, target)
+
+        # Snapshot before clearing any entries (the RHS may share storage).
+        # LIL and DOK apply even implicit zeros at repeated indices, so
+        # only the final occurrence of each destination can contribute.
+        last = {}
+        if issparse(value) and self.format in ("lil", "dok"):
+            if paired:
+                last = {pos: y for y, pos in enumerate(pairs)}
             else:
-                if not scalar:
-                    a = a.copy()
-                for (i, j), t in positions.items():
-                    self.data[t] = value if scalar else a[rows.index(i), cols.index(j)]
-                if len(positions) == len(rows) * len(cols):
-                    return
-        values = self._dict if self.format == "dok" else _combine(self._entries())
-        for x, i in enumerate(rows):
-            for y, j in enumerate(cols):
-                v = self.dtype.type(value if scalar else a[x, y])
-                if v == 0 and self.format in ("dok", "lil"):
-                    values.pop((i, j), None)
+                for axis, indices in enumerate((rows, cols)):
+                    if isinstance(indices, list):
+                        last.update({(axis, i): t for t, i in enumerate(indices)})
+        updates = {}
+        for x, y, v in changes:
+            pos = pairs[y] if paired else (rows[x], cols[y])
+            if last:
+                if paired and last[pos] != y:
+                    continue
+                if not paired and (last.get((0, pos[0]), x) != x or last.get((1, pos[1]), y) != y):
+                    continue
+            if self.format == "coo":
+                if issparse(value) or single or v != 0:
+                    updates.setdefault(pos, v)
+            else:
+                updates[pos] = v
+        if self.format == "coo":
+            entries = [(i, j, v) for i, j, v in self._entries() if not contains(i, j)]
+            entries.extend((i, j, updates[i, j]) for i, j in sorted(updates))
+            self._store(entries, self._canonical and vector and not updates)
+        elif self.format == "lil":
+            if issparse(value) or not updates:
+                for i in rows:
+                    for j in self.rows[i][:]:
+                        if contains(i, j):
+                            self._lil_insert(i, j, 0)
+            for (i, j), v in updates.items():
+                self._lil_insert(i, j, v.item())
+        elif self.format == "dok":
+            if issparse(value) or not updates:
+                for i, j in list(self._dict):
+                    if contains(i, j):
+                        del self._dict[i, j]
+            for pos, v in updates.items():
+                if v == 0:
+                    self._dict.pop(pos, None)
                 else:
-                    values[i, j] = v
-        if self.format != "dok":
-            self._store([(i, j, v) for (i, j), v in values.items()], True)
+                    self._dict[pos] = v
+        else:
+            self._assign_compressed(contains, updates)
+
+    def _assign_compressed(self, contains, updates):
+        # Retain overwritten slots as explicit zeros. Only a duplicate
+        # among the selected coordinates requires canonicalizing the input.
+        if not self.has_canonical_format:
+            seen = set()
+            for i, j, v in self._entries():
+                if contains(i, j):
+                    if (i, j) in seen:
+                        self.sum_duplicates()
+                        break
+                    seen.add((i, j))
+        # Write through to transposes and COO views before any reallocation.
+        for t, (i, j, v) in enumerate(self._entries()):
+            if contains(i, j):
+                self.data[t] = updates.pop((i, j), 0)
+        if updates:
+            entries = [(i, j, v) for (i, j), v in updates.items()]
+            entries.extend(self._entries())
+            if self.has_sorted_indices:
+                self._store(entries, True)
+            else:
+                major = 1 if self.format == "csc" else 0
+                self._store(sorted(entries, key=lambda e: e[major]), raw=True)
 
     def diagonal(self, k=0):
         if self.ndim != 2:
@@ -845,6 +962,13 @@ class _Sparse:
             result.data = self.data * factor
             return result
         dtype = (np.zeros(1, dtype=self.dtype) * factor).dtype
+        if self.format == "lil":
+            if factor == 0:
+                return type(self)(self.shape, dtype=self.dtype)
+            result = self.astype(dtype)
+            for i, row in enumerate(result.data):
+                result.data[i] = [v * factor for v in row]
+            return result
         return _new(self.format, self._matrix, self.shape, dtype,
                     ((i, j, v * factor) for i, j, v in self._entries()), self._index)
 
@@ -868,27 +992,76 @@ class _Sparse:
     def __truediv__(self, other):
         if not np.isscalar(other):
             _unsupported("sparse division by a non-scalar")
+        if self.format in ("lil", "dok"):
+            # These formats promote with the scalar, but retain the actual
+            # quotients in their Python containers until conversion.
+            dtype = (np.zeros(1, dtype=self.dtype) * other).dtype
+            if self.format == "dok":
+                result = type(self)(self.shape, dtype=dtype)
+                result._dict = {k: v / other for k, v in self._dict.items()}
+            else:
+                result = self.copy()
+                result._dtype = dtype
+                for i, row in enumerate(self.data):
+                    result.data[i] = [v / other for v in row]
+            return result
         if self.dtype.kind == "c":
-            return self._unary(lambda data: data / other)
-        dtype = np.result_type(float, other)
-        return self._scale(np.asarray(1. / other, dtype=dtype))
+            return self._scale(1 / other)
+        return self.astype(float, copy=False)._scale(1 / other)
+
+    def _inplace(self, other, divide):
+        if not np.isscalar(other):
+            return NotImplemented
+        if self.format == "lil":
+            self[:, :] = self / other if divide else self * other
+        elif self.format == "dok":
+            for key, v in self._dict.items():
+                self._dict[key] = v / other if divide else v * other
+        else:
+            np.multiply(self.data, 1. / other if divide else other, out=self.data)
+        return self
+
+    def __imul__(self, other):
+        return self._inplace(other, False)
+
+    def __itruediv__(self, other):
+        return self._inplace(other, True)
 
     def __pow__(self, exponent):
-        if self._matrix or not np.isscalar(exponent):
-            _unsupported("sparse matrix or non-scalar power")
+        if self._matrix:
+            if self.shape[0] != self.shape[1]:
+                raise TypeError("sparse matrix is not square")
+            if not isinstance(exponent, (int, np.integer)):
+                if isinstance(exponent, (float, np.floating)) and exponent.is_integer():
+                    raise ValueError("Inexact indices into sparse matrices are not allowed")
+                raise ValueError("exponent must be an integer")
+            if exponent < 0:
+                raise ValueError("exponent must be >= 0")
+            if exponent == 0:
+                from ._construct import eye_array
+                return eye_array(self.shape[0], dtype=self.dtype)
+            if exponent == 1:
+                return self.copy()
+            half = self ** (int(exponent) // 2)
+            return self @ half @ half if exponent % 2 else half @ half
+        if not np.isscalar(exponent):
+            _unsupported("sparse non-scalar power")
         if exponent == 0:
             raise NotImplementedError("zero power is not supported as it would densify the matrix.\n"
                                       "Use `np.ones(A.shape, dtype=A.dtype)` for this case.")
         if isinstance(self, _Numeric):
             self.sum_duplicates()
+        if self.dtype.kind == "b" and type(exponent) is int and exponent == 2:
+            # NumPy dispatches ** 2 to square, whose first loop is int8.
+            return self._unary(lambda data: data.astype(np.int8) ** 2)
         return self._unary(lambda data: data ** exponent)
 
     def _multiply_dense(self, other):
         # Only visit the sparse support, even for infinite multipliers.
         a = self if self.format in ("csr", "csc") else self.tocsr()
-        if other.size == 1:
+        if other.size == 1 and other.ndim <= self.ndim:
             return a._scale(other.ravel()[0])
-        if all(n == 1 for n in self.shape):
+        if other.size != 1 and all(n == 1 for n in self.shape):
             return self.toarray() * other
         shape = np.broadcast_shapes(self.shape, other.shape)
         if len(shape) > 2:

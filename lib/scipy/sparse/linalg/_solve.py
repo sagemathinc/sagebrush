@@ -283,6 +283,8 @@ def norm(x, ord=None, axis=None):
         if isinstance(ord, str):
             raise ValueError("Invalid norm order for vectors.")
         if ord == 0:
+            if x.format in ("coo", "dok"):
+                raise IndexError("tuple index out of range")
             return x.count_nonzero()
         return np.linalg.norm(_dense(x), ord=ord, keepdims=True)
     a = _dense(x)

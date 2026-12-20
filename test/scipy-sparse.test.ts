@@ -82,3 +82,48 @@ def row(name, run):
   assert.deepEqual([...changed.keys()], [...want.keys()]);
   for (const [key, expected] of want) assert.notEqual(changed.get(key), expected, "survived " + key);
 });
+
+const updates = __dirname + "/../../test/scipy_sparse_updates";
+const expected = readFileSync(updates + ".out", "utf8").trimEnd().split("\n");
+const runUpdates = (...args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args],
+  { encoding: "utf8" }).trimEnd().split("\n");
+
+test("sparse updates and scalar arithmetic match SciPy 1.18.1 (seed 20748)", () => {
+  const got = runUpdates(updates + ".py");
+  assert.equal(got.length, expected.length);
+  expected.forEach((line, i) => assert.equal(got[i], line));
+});
+
+test("the six sparse update regressions each catch their own mutant", () => {
+  const fixture = readFileSync(updates + ".py", "utf8").split('row("norm-dok"')[0];
+  const mutants = `
+from scipy.sparse._arrays import _Sparse
+put = _Sparse.__setitem__
+mutations = {
+    "edges": (_Sparse, "__setitem__", lambda a, k, v: put(a, k, v.toarray())),
+    "division": (_Sparse, "__truediv__", lambda a, n: a._scale(1. / n)),
+    "power": (_Sparse, "__pow__", lambda a, n: a.copy()),
+    "broadcast": (_Sparse, "_multiply_dense", lambda a, b: a._scale(b.item())),
+    "column": (_Sparse, "__setitem__", lambda a, k, v: put(a, k, v.toarray().reshape(-1, 1))),
+    "norm": (linalg, "norm", lambda a, ord: a.count_nonzero()),
+}
+original_row = row
+
+def row(name, run, *args):
+    obj, attr, mutant = mutations[name]
+    old = getattr(obj, attr)
+    try:
+        setattr(obj, attr, mutant)
+        original_row(name, run, *args)
+    finally:
+        setattr(obj, attr, old)
+
+`;
+  const got = runUpdates("-c", fixture.replace('row("edges"', mutants + 'row("edges"'));
+  assert.equal(got.length, 6);
+  got.forEach((line, i) => {
+    const name = expected[i].split(" ")[0];
+    assert.equal(line.split(" ")[0], name);
+    assert.notEqual(line, expected[i], "survived " + name);
+  });
+});
