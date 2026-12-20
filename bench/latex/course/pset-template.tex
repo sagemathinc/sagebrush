@@ -1,0 +1,76 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{framed}
+
+% ---- course macros --------------------------------------------------------
+\newcommand{\coursename}{CS 170: Algorithms}
+\newcommand{\psetnumber}{5}
+\newcommand{\duedate}{Thursday, 11:59 pm}
+\newcommand{\studentname}{Your Name Here}
+
+\newcounter{problemno}
+\newenvironment{problem}[1][]{%
+  \refstepcounter{problemno}%
+  \par\bigskip\noindent\textbf{Problem \theproblemno}%
+  \if\relax\detokenize{#1}\relax\else\ (#1)\fi.\ \ignorespaces}{\par}
+\newenvironment{answer}{\begin{framed}\noindent\textit{Answer.}\ }{\end{framed}}
+\newcommand{\points}[1]{\hfill\textit{(#1 points)}}
+
+\setlist[enumerate,1]{label=(\alph*)}
+\setlist[enumerate,2]{label=\roman*.}
+
+\begin{document}
+
+\noindent
+\begin{minipage}[t]{0.6\textwidth}
+  {\large\textbf{\coursename}}\\
+  Problem Set \psetnumber
+\end{minipage}%
+\begin{minipage}[t]{0.4\textwidth}
+  \raggedleft \studentname\\ Due: \duedate
+\end{minipage}
+\par\noindent\rule{\textwidth}{0.4pt}
+
+\begin{problem}[Recurrences] \points{10}
+Solve each recurrence, giving a tight asymptotic bound.
+\begin{enumerate}
+  \item $T(n) = 2T(n/2) + n$
+  \item $T(n) = 3T(n/3) + \sqrt{n}$
+  \item $T(n) = T(n-1) + \log n$
+\end{enumerate}
+\end{problem}
+
+\begin{answer}
+\begin{enumerate}
+  \item By the master theorem (case 2), $T(n) = \Theta(n\log n)$.
+  \item Here $n^{\log_3 3} = n$ dominates $\sqrt n$, so $T(n) = \Theta(n)$.
+  \item $T(n) = \sum_{k=1}^n \log k = \log n! = \Theta(n\log n)$.
+\end{enumerate}
+\end{answer}
+
+\begin{problem}[Shortest paths] \points{15}
+Let $G = (V,E)$ be a directed graph with non-negative weights $w\colon E\to\mathbb{R}_{\ge 0}$.
+\begin{enumerate}
+  \item Describe an algorithm that finds the shortest path from $s$ to every vertex.
+  \item Prove its correctness.
+    \begin{enumerate}
+      \item State the invariant.
+      \item Show the invariant is maintained.
+    \end{enumerate}
+  \item What is its running time with a binary heap?
+\end{enumerate}
+\end{problem}
+
+\begin{answer}
+\vspace{2in}
+\end{answer}
+
+\begin{problem} \points{5}
+Give an example of a graph with a negative edge on which the algorithm of
+Problem~2 returns a wrong answer.
+\end{problem}
+
+\end{document}
