@@ -341,6 +341,14 @@ def _normalize_names(n, names):
         # (one letter per variable only for distinct letters, as Sage:
         # PolynomialRing(QQ, 2, 'a1') is in a10, a11)
         return list(s)
+    # Generated names, the duplicate check's set, and the list and
+    # tuple of references all coexist during ring construction.
+    import _capacity
+    need = n * (160 + 4 * (len(s) + len(str(n))))
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard("Generating polynomial variable names", need, allowance, "one polynomial ring")
     return [s + str(i) for i in range(n)]
 
 
@@ -403,7 +411,7 @@ class MPolynomialRing_(_ParentMethods):
                 self._mstr = ",".join(str(int(c)) for c in base._f)
 
     def __repr__(self):
-        return "Multivariate Polynomial Ring in %s over %r" % (", ".join(self._names), self._base)
+        return "Multivariate Polynomial Ring in %s over %r" % (", ".join(self._names) or "no variables", self._base)
 
     def _latex_(self):
         return "%s[%s]" % (getattr(self._base, "_latex_", lambda: repr(self._base))(), ", ".join(self._names))

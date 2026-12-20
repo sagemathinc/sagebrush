@@ -183,3 +183,50 @@ Multivariate Polynomial Ring in xx0, xx1 over Rational Field
 Multivariate Polynomial Ring in x, y over Rational Field
 IndexError: the number of names must equal the number of generators
 ValueError: variable name 'u' appears more than once
+(False, False, False)
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in t over Ring of integers modulo 8' and 'Ring of integers modulo 1'
+TypeError: self must be an integral domain
+TypeError: self must be an integral domain
+Fraction Field of Univariate Polynomial Ring in t over Ring of integers modulo 2 (using GF2X)
+TypeError: self must be an integral domain
+(2*t, True)
+(0, True, True)
+Univariate Polynomial Ring in t over Ring of integers modulo 1
+(t, True, t, t, 0, 0)
+Fraction Field of Univariate Polynomial Ring in t over Finite Field in z2 of size 3^2
+Univariate Polynomial Ring in t over Finite Field in a of size 3^2
+t + 1
+0
+ZeroDivisionError: fraction has denominator 0
+TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in t over Finite Field of size 3' and 'Rational Field'
+2
+Fraction Field of Univariate Polynomial Ring in t over Finite Field in z2 of size 3^2
+ZeroDivisionError:
+ZeroDivisionError: fraction field element division by zero
+(0, 1)
+TypeError: no canonical coercion from Finite Field in z2 of size 2^2 to Univariate Polynomial Ring in t over Finite Field of size 2 (using GF2X)
+0
+ValueError: Leading coefficient of a must be invertible.
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+ValueError: variable name '1' does not start with a letter
+TypeError: number of variables specified twice: 2 and '1'
+Multivariate Polynomial Ring in no variables over Rational Field
+TypeError: power series rings must have at least one variable
+(1, 2)
+TypeError: unable to convert z2 to a rational
+ZeroDivisionError: modulus must be nonzero
+Multivariate Polynomial Ring in v0, v1 over Rational Field
+TypeError: you must specify the names of the variables
+ValueError: number of variables must be nonnegative
+TypeError: variable names specified twice: 'u' and 'v'
+TypeError: variable names specified twice inconsistently: ('u',) and 'v'
+Univariate Polynomial Ring in u over Rational Field

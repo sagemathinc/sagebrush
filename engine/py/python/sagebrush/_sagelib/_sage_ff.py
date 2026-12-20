@@ -450,7 +450,13 @@ class IntegerModRing_(_ParentMethods):
             # or a decimal is its TypeError, never a quotient in the ring,
             # so GF(3)("1/2") and matrix(GF(3), [["1/2"]]) are refused)
             return self(int(_sa().ZZ(_mod_int_str(x))))
-        if isinstance(x, FiniteFieldElement) and x._parent._p == self._n:
+        if isinstance(x, FiniteFieldElement) and x._parent._p != self._n:
+            # Explicit conversion can lift a prime-subfield coefficient.
+            v = _ffsub().prime_value(x)
+            if v is None:
+                raise TypeError("unable to convert %r to a rational" % x)
+            return _elt(self, v % self._n)
+        if isinstance(x, FiniteFieldElement):
             # (by value, the shared core's prime-field test; else Sage's
             # error, naming the prime field's embedding)
             v = _ffsub().prime_value(x)
@@ -4305,7 +4311,7 @@ def _poly_ring_from_names(base, names):
     # (each name as given is checked as Sage checks it: GF(5)[('a{b',)] and
     # Zmod(6)['x', '_y'] are refused)
     import _sage_poly
-    names = _sage_poly.ring_names(names)
+    names = _sage_poly.ring_names(names.strip() if isinstance(names, str) else names)
     if len(names) != 1:
         import _sage_mpoly
         return _sage_mpoly.MPolynomialRing(base, None, names)
@@ -4383,6 +4389,12 @@ class PolynomialRing_ff_(_ParentMethods):
         """
         if i != 0:
             raise IndexError("generator n not defined")
+        if isinstance(self._base, IntegerModRing_) and self._base._n == 1:
+            # The distinguished generator prints by name, even though
+            # its coefficient list is empty and it equals zero.
+            if not hasattr(self, "_zero_gen"):
+                self._zero_gen = Polynomial_ff(self, [])
+            return self._zero_gen
         return Polynomial_ff(self, [self._base.zero(), self._base.one()])
 
     def gens(self):
@@ -4654,6 +4666,12 @@ class Polynomial_ff:
     EXAMPLES::
 
         sage: R.<x> = GF(7)[]
+        sage: pow(x, -2, x)
+        0
+        sage: pow(x, -2, x^2)
+        Traceback (most recent call last):
+        ...
+        ZeroDivisionError: fraction has denominator 0
         sage: x + GF(7)(1/2)
         x + 4
         sage: x + 1/2
@@ -4820,7 +4838,7 @@ class Polynomial_ff:
     def __repr__(self):
         name = self._ring._name
         if not self._c:
-            return "0"
+            return name if getattr(self._ring, "_zero_gen", None) is self else "0"
         terms = []
         for i in range(len(self._c) - 1, -1, -1):
             c = self._c[i]
@@ -4895,21 +4913,41 @@ class Polynomial_ff:
         if op != "==":
             refuse_inexact(self, b, op, rev)
         B = self._ring._base
-        if not _is_ff_base(B) or not isinstance(b, (_F, IntegerMod, FiniteFieldElement)):
+        if not _is_ff_base(B) or isinstance(b, int):
             return self, self._coerce(b)
-        C = None
-        if not isinstance(b, _F):
+        poly = isinstance(b, Polynomial_ff)
+        if poly:
+            if b._ring is self._ring:
+                return self, b
+            A = b.base_ring()
+            if b._ring._name != self._ring._name or not _is_ff_base(A):
+                return self, self._coerce(b)
+        elif isinstance(b, (IntegerMod, FiniteFieldElement)):
             A = b.parent()
-            if A is B:
-                C = B
-            elif isinstance(A, FiniteField_ext) and isinstance(B, FiniteField_ext):
-                # Include the common extension of compatible prefix fields.
-                try:
-                    _, b = _ff_pair(B.zero(), b, op)
-                    C = b.parent()
-                except TypeError:
-                    pass
-            else:
+        elif isinstance(b, _F):
+            A = None
+        else:
+            import _sage_poly
+            if not _sage_poly._is_polynomial(b):
+                return self, self._coerce(b)
+            if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == self._ring._name:
+                return self, self._ring(b)
+            A = None
+        C = None
+        if A is B:
+            C = B
+        elif isinstance(A, FiniteField_ext) and isinstance(B, FiniteField_ext):
+            try:
+                _, z = _ff_pair(B.zero(), A.zero() if poly else b, op)
+                C = z.parent()
+                if not poly:
+                    b = z
+            except TypeError:
+                pass
+        elif A is not None:
+            # Two polynomial rings can meet over Z/1. A scalar from
+            # Z/1 cannot act on a polynomial over a nonzero ring.
+            if poly or not (isinstance(A, IntegerModRing_) and A._n == 1):
                 from _sage_ffmat import _mod_pushout
                 C = _mod_pushout(A, B)
         if C is None:
@@ -4920,6 +4958,8 @@ class Polynomial_ff:
             _no_coercion(op, self, b)
         if C is not B:
             self = self.change_ring(C)
+        if poly and C is not A:
+            b = b.change_ring(C)
         return self, self._coerce(b)
 
     def __add__(self, b):
@@ -4950,7 +4990,10 @@ class Polynomial_ff:
         return b + (-self)
 
     def __mul__(self, b):
+        scalar = isinstance(b, (int, IntegerMod))
         self, b = self._pair(b, "*")
+        if scalar and getattr(self._ring, "_zero_gen", None) is self:
+            return self
         if b is None:
             return NotImplemented
         la, lb = _flen(self), _flen(b)
@@ -4983,8 +5026,25 @@ class Polynomial_ff:
         return Polynomial_ff(self._ring, prod)
 
     def __rmul__(self, b):
+        if isinstance(b, (int, IntegerMod)) and getattr(self._ring, "_zero_gen", None) is self:
+            return self * b
         a, b = self._pair(b, "*", True)
         return NotImplemented if b is None else a * b
+
+    def _power_modulus(self, mod, binary):
+        """Coerce both operands of a modular power, or just the modulus
+        for GF2X, which works in the original polynomial ring."""
+        try:
+            if not isinstance(mod, str):
+                a, m = self._pair(mod, "%")
+                if m is not None and (not binary or a._ring is self._ring):
+                    return a, m
+        except TypeError:
+            pass
+        if binary:
+            raise TypeError("no canonical coercion from %s to %r" % (_parent_name(mod), self._ring))
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" %
+                        (self._ring, _parent_name(mod)))
 
     def __pow__(self, e, mod=None):
         B = self._ring._base
@@ -4997,18 +5057,40 @@ class Polynomial_ff:
             if binary:
                 raise TypeError("Only integral powers defined.") from None
             raise
-        if e < 0:
-            if not self:
-                return self
-            if not self._ring.is_integral_domain():
-                raise TypeError("self must be an integral domain")
-            den = self.__pow__(-e, mod)
-            return 1 / den if den else den
-        r = Polynomial_ff(self._ring, [self._ring._base.one()])
+        if binary and not self:
+            return self._ring(1) if e == 0 else self
+        if isinstance(B, IntegerModRing_) and B._n == 1:
+            return self._ring(0)
         b = self
         if mod is not None:
-            mod = self._coerce(mod)
-            b = b % mod
+            zero = not mod
+            self, mod = self._power_modulus(mod, binary)
+            B = self._ring._base
+            if not mod:
+                if binary or (isinstance(B, FiniteField_ext) and zero):
+                    raise ZeroDivisionError("modulus must be nonzero")
+                raise ZeroDivisionError
+            if isinstance(B, IntegerModRing_) and not mod.leading_coefficient().is_unit():
+                raise ValueError("Leading coefficient of a must be invertible.")
+            if binary and mod.degree() == 0:
+                return self._ring(0)
+            b = self % mod
+        # A zero base after initial reduction stays zero (except in
+        # GF2X). A nonzero base whose power vanishes has no reciprocal.
+        if e < 0:
+            if not b and not binary:
+                return b
+            if not self._ring.is_integral_domain():
+                raise TypeError("self must be an integral domain")
+            return 1 / b._nonnegative_power(-e, mod)
+        return b._nonnegative_power(e, mod)
+
+    def _nonnegative_power(self, e, mod):
+        """Nonnegative power, with the base already reduced modulo mod."""
+        B = self._ring._base
+        r = Polynomial_ff(self._ring, [B.one()])
+        b = self
+        if mod is not None:
             # in Rust (engine/web nmod_poly_powmod: one call for the whole
             # power) over a prime field within its caps; an engine without the
             # op, e = 0, a constant modulus or b = 0 keep the loop below
@@ -5075,30 +5157,47 @@ class Polynomial_ff:
     def __mod__(self, b):
         return self.quo_rem(b)[1]
 
+    def _fraction(self, den):
+        if not self._ring.is_integral_domain():
+            raise TypeError("self must be an integral domain")
+        B = self._ring._base
+        if not den and isinstance(B, IntegerModRing_) and B._n != 2:
+            raise ZeroDivisionError("fraction has denominator 0")
+        import _sage_frac
+        return _sage_frac.FractionFieldElement(self, den)
+
     def __truediv__(self, b):
+        B = self._ring._base
+        if isinstance(b, Polynomial_ff) and B is not b.base_ring() and not B.is_field() and not b.base_ring().is_field():
+            _no_coercion("/", self, b)
         self, b2 = self._pair(b, "/")
         if b2 is None:
             return NotImplemented
-        if not isinstance(b, Polynomial_ff) and b2.degree() <= 0:
+        # Scalar division stays in the polynomial ring when the scalar
+        # acts there. A pushout with a composite residue ring, or a
+        # prime field with a prefix extension, uses polynomial division.
+        if B is not self._ring._base:
+            if isinstance(b, IntegerMod) and not b.parent().is_field():
+                return self._fraction(b2)
+            if isinstance(b, FiniteFieldElement) and b.parent()._prefix is not None and getattr(B, "_is_gf", False):
+                return self._fraction(b2)
+        import _sage_poly
+        if not isinstance(b, Polynomial_ff) and not _sage_poly._is_polynomial(b) and b2.degree() <= 0:
             return self * (1 / b2[0])
-        # a polynomial: an element of the fraction field, even when the
-        # division is exact (x/x is 1 in Frac(GF(5)[x]), as Sage)
-        if not b2:
-            raise ZeroDivisionError("fraction field element division by zero")
-        import _sage_frac
-        return _sage_frac.FractionFieldElement(self, b2)
+        return self._fraction(b2)
 
     def __rtruediv__(self, b):
+        if _inexact(b) is None and not self._ring.is_integral_domain():
+            raise TypeError("self must be an integral domain")
         self, b = self._pair(b, "/", True)
         if b is None:
             return NotImplemented
-        import _sage_frac
-        return _sage_frac.FractionFieldElement(b, self)
+        return b._fraction(self)
 
     def __eq__(self, b):
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
-        if not isinstance(b, Polynomial_ff):
+        if not isinstance(b, Polynomial_ff) or b._ring._name == self._ring._name:
             self, b = self._pair(b, "==")
             if b is None:
                 return NotImplemented

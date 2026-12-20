@@ -194,7 +194,7 @@ class _Ring:
         K = _algebraic_extension(self, names)
         if K is not None:
             return K
-        return PolynomialRing(self, names)
+        return _bracket_ring(self, names)
 
     def _latex_(self):
         return "\\Bold{Q}" if self._field else "\\Bold{Z}"
@@ -983,8 +983,8 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
 def _check_ring_names(names):
     """Sage's refusals of a ring's variable names: none, one with a character
     other than a letter, a digit or _ (a{b, x.y, 'x '), or one that does not
-    start with a letter (1x, _x), in that order; a name of digits alone is
-    no name at all.  Keywords and letters beyond ASCII are names."""
+    start with a letter (1x, _x), in that order. Keywords and letters
+    beyond ASCII are names."""
     seen = set()
     for n in names:
         if n in seen:
@@ -992,12 +992,18 @@ def _check_ring_names(names):
         seen.add(n)
         if n == "":
             raise ValueError("variable name must be nonempty")
-        if n.replace("_", "").isdigit():
-            raise TypeError("you must specify the names of the variables")
         if not n.replace("_", "").isalnum():
             raise ValueError("variable name %r is not alphanumeric" % (n,))
         if not n[0].isalpha():
             raise ValueError("variable name %r does not start with a letter" % (n,))
+
+
+def _bracket_ring(base, names):
+    # Brackets strip whitespace even around a single name. Pass it as
+    # a name, since a positional string of digits would specify a count.
+    if isinstance(names, str) and "," not in names:
+        names = (names,)
+    return PolynomialRing(base, names)
 
 
 def ring_names(names, n=None):
@@ -1074,6 +1080,10 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in x over Rational Field
         sage: PolynomialRing(ZZ, 't')
         Univariate Polynomial Ring in t over Integer Ring
+        sage: QQ[' t '] is QQ['t']
+        True
+        sage: PolynomialRing(QQ, names=[])
+        Multivariate Polynomial Ring in no variables over Rational Field
         sage: QQ['u,v,u']
         Traceback (most recent call last):
         ...
@@ -1085,18 +1095,39 @@ def PolynomialRing(base, *args, **kwds):
     """
     internal = kwds.pop("_internal", False)
     n = None
-    names = kwds.get("names", kwds.get("name"))
+    names = None
     for a in args:
+        # A positional integer (including a decimal string) is the
+        # arity. Names supplied by keyword never specify an arity.
+        count = None
         if isinstance(a, int) and not isinstance(a, bool):
-            n = int(a)
+            count = int(a)
         elif type(a).__name__ == "Rational":
-            # (PolynomialRing(QQ, 4/2, 'x') was a ring in a variable named 2)
-            n = a.__index__()
-        elif a is not None and names is None:
+            count = a.__index__()
+        elif isinstance(a, str):
+            digits = a.strip().replace("_", "")
+            if digits.lstrip("+-").isdecimal():
+                count = int(digits)
+        if count is not None:
+            if n is not None:
+                raise TypeError("number of variables specified twice: %s and %r" % (n, a))
+            if count < 0:
+                raise ValueError("number of variables must be nonnegative")
+            n = count
+        elif a is not None:
+            if names is not None:
+                raise TypeError("variable names specified twice: %r and %r" % (names, a))
             names = a
-    order = kwds.get("order")
+    given = kwds.get("names", kwds.get("name"))
     if names is None:
-        names = "x"
+        names = given
+    elif given is not None:
+        normalized = tuple(ring_names(names, n))
+        if normalized != given:
+            raise TypeError("variable names specified twice inconsistently: %r and %r" % (normalized, given))
+    if names is None:
+        raise TypeError("you must specify the names of the variables")
+    order = kwds.get("order")
     multi = n is not None or (isinstance(names, (list, tuple)) and len(names) != 1) or (isinstance(names, str) and "," in names)
     if multi:
         import _sage_mpoly

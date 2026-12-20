@@ -6381,7 +6381,7 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __repr__(self):
         return "Complex Field with 53 bits of precision"

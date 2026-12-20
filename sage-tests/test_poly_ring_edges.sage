@@ -6,7 +6,7 @@ def show(f):
     try:
         print(f())
     except Exception as e:
-        print(type(e).__name__ + ':', str(e))
+        print((type(e).__name__ + ': ' + str(e)).rstrip())
 
 def augment(x, y, op):
     if op == '+':
@@ -87,3 +87,59 @@ show(lambda: PolynomialRing(QQ, 2, 'xx'))
 show(lambda: PolynomialRing(QQ, 2, 'xy'))
 show(lambda: PolynomialRing(QQ, 2, ('xy',)))
 show(lambda: PolynomialRing(QQ, names=('u', ' u')))
+
+# Scalar actions, polynomial pushouts, and fraction parents.
+R = Zmod(8)['t']
+t = R.gen()
+z = Zmod(1)(0)
+show(lambda: (R(1) == z, z == R(1), hash(z) == hash(R(1))))
+show(lambda: t + z)
+show(lambda: GF(2)(1) / t)
+show(lambda: t / Zmod(4)(1))
+show(lambda: (t / Zmod(6)(1)).parent())
+show(lambda: t / R(2))
+show(lambda: (t + ZZ['t'].gen(), t == ZZ['t'].gen()))
+u = Zmod(6)['t'].gen()
+show(lambda: (t + u, t == u, hash(t) == hash(u)))
+show(lambda: (t + Zmod(1)['t'].gen()).parent())
+v = Zmod(1)['t'].gen()
+show(lambda: (v, v == 0, v*0, v/1, v^1, v[:]))
+R = GF(3)['t']
+t = R.gen()
+show(lambda: (t / GF(9).gen()).parent())
+show(lambda: (t / GF(9,'a').gen()).parent())
+show(lambda: R.quotient(GF(4)['t'].gen()+1).modulus())
+
+# Initial reduction and a power that vanishes later are distinct.
+show(lambda: pow(t, -2, t))
+show(lambda: pow(t, -2, t^2))
+show(lambda: pow(t, -1, 1/2))
+show(lambda: pow(t, -1, ZZ['t'].gen()+1))
+show(lambda: pow(t, -1, GF(9)['t'].gen()+1).parent())
+show(lambda: pow(R(0), -1, R(0)))
+R = GF(2)['t']
+t = R.gen()
+show(lambda: pow(t, -1, t))
+show(lambda: (pow(t, 0, R(1)), pow(R(0), 0, R(0))))
+show(lambda: pow(t, -1, GF(4)(1)))
+R = Zmod(8)['t']
+t = R.gen()
+show(lambda: pow(t+1, -1, t+1))
+show(lambda: pow(t, -1, 2*t+1))
+
+# Brackets parse a list of names. A positional string can be a count.
+for B in (QQ, GF(7), RR, CC, RDF, CDF, RealField(80), ComplexField(80), QuadraticField(2,'a'), Qp(3,4)):
+    show(lambda: B[' t '] is B['t'])
+show(lambda: QQ['1'])
+show(lambda: PolynomialRing(QQ, 2, '1'))
+show(lambda: PolynomialRing(QQ, names=[]))
+show(lambda: GF(7)[[]])
+show(lambda: (GF(5)(GF(4)(1)), Zmod(4)(GF(9)(2))))
+show(lambda: GF(5)(GF(4).gen()))
+show(lambda: pow(GF(4)['y'].gen(), -1, 0))
+show(lambda: PolynomialRing(QQ, '2', 'v'))
+show(lambda: PolynomialRing(QQ, 2))
+show(lambda: PolynomialRing(QQ, -1, 'u'))
+show(lambda: PolynomialRing(QQ, 'u', 'v'))
+show(lambda: PolynomialRing(QQ, 'u', names='v'))
+show(lambda: PolynomialRing(QQ, 'u', names=('u',)))
