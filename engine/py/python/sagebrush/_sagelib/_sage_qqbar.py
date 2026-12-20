@@ -783,7 +783,7 @@ class AlgebraicNumber:
         (x^2 - 2, True)
     """
 
-    __slots__ = ("_gen", "_c", "_civ", "_gauss")
+    __slots__ = ("_gen", "_c", "_civ", "_gauss", "_explicit_unit")
 
     def __init__(self, gen, c, civ=None, gauss=False):
         if gen is not None and len(_trim(c)) <= 1:
@@ -792,6 +792,7 @@ class AlgebraicNumber:
         self._c = _trim([_F(x) for x in c]) if gen is not None else ([_F(c[0])] if c and c[0] else [])
         self._civ = civ
         self._gauss = gauss
+        self._explicit_unit = False
         if civ is None:
             self._civ = self._embed()
 
@@ -991,6 +992,8 @@ class AlgebraicNumber:
             c = self._display_civ()
             return _str_rational(self._q()) if c is None else _str_civ(c)
         if self._gauss:
+            if self._explicit_unit and not self._c[0]:
+                return _str_rational(self._c[1]) + "*I"
             return _str_gaussian(self._c)
         gc = self._gaussian_coords()
         if gc is not None:
@@ -1430,6 +1433,12 @@ class AlgebraicNumber:
 
             sage: (-QQbar.zeta(5)).rational_argument()
             -3/10
+
+        Sagebrush also recognizes the eighth turn below, for which
+        Sage 10.10 returns None::
+
+            sage: (1+QQbar.gen()).rational_argument()  # sagebrush only
+            1/8
         """
         if not self:
             return None
