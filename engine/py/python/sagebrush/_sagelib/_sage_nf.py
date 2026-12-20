@@ -607,9 +607,9 @@ class NumberField_absolute(_ParentMethods):
         """
         return self.signature()[0] == 0
 
-    def galois_group(self, type=None, algorithm=None, names=None, proof=None):
+    def galois_group(self, algorithm=None, names=None, proof=None):
         """The Galois group of the Galois closure (degree <= 13, or 17, 19, 23), computed by
-        Sagebrush's engine/galois, as the transitive group nTk.
+        Sagebrush's engine/galois, acting on the embeddings of the closure.
 
         EXAMPLES::
 
@@ -617,12 +617,67 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^3 - 2, 'a').galois_group()
             Galois group 3T2 (S3) with order 6 of x^3 - 2
         """
+        if algorithm not in (None, "pari", "gap", "magma", "kash"):
+            raise ValueError("unknown Galois group algorithm")
+        from _sage_nfgalois import FieldGroup
+        if names is not None:
+            return FieldGroup(self, names, proof)
         if getattr(self, "_galois", None) is None or (proof and not self._galois.proven):
-            from sage_permgroup import galois_group
-            G = galois_group(self._f, proof=proof)
-            G._text = "Galois group %s (%s) with order %s of %s" % (G.transitive_label(), G.name(), G._order_str, _repr_poly(self._f, self._var))
-            self._galois = G
+            self._galois = FieldGroup(self, names, proof)
         return self._galois
+
+    def automorphisms(self):
+        """The maps from this field to itself, identity first.
+
+        EXAMPLES::
+
+            sage: K = QuadraticField(2, 'a')
+            sage: [s(K.gen()) for s in K.automorphisms()]
+            [a, -a]
+        """
+        from _sage_nfgalois import automorphisms
+        if not hasattr(self, "_autos"):
+            self._autos = automorphisms(self)
+        return self._autos
+
+    def galois_closure(self, names, map=False):
+        """A normal closure, optionally with the embedding of this field.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^3-2, 'a').galois_closure('b')
+            Number Field in b with defining polynomial x^6 + 108
+        """
+        from _sage_nfgalois import closure
+        L, i = closure(self, names)
+        return (L, i) if map else L
+
+    def optimized_representation(self, name=None, both_maps=True):
+        """The reduced field and mutually inverse maps for a quadratic field.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 - 5, 'a').optimized_representation()[0]
+            Number Field in a1 with defining polynomial x^2 - x - 1
+        """
+        from _sage_nfgalois import optimized
+        data = optimized(self, name)
+        return data if both_maps else data[:2]
+
+    def subfields(self, degree=0, name=None):
+        """Subfields of a specified degree, or all degrees, with maps.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K = NumberField(x^4-10*x^2+1, 'a')
+            sage: [L.degree() for L,i,j in K.subfields()]
+            [1, 2, 2, 2, 4]
+        """
+        from _sage_nfgalois import subfields
+        return subfields(self, degree, name)
 
     def is_galois(self):
         """Whether the field is Galois over QQ.
@@ -633,7 +688,7 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^3 - 2, 'a').is_galois(), NumberField(x^3 - 3*x - 1, 'a').is_galois()
             (False, True)
         """
-        return int(self.galois_group()._order_str) == self._n
+        return self.galois_group().is_galois()
 
     def integral_basis(self):
         """A basis of the ring of integers (Sage's HNF basis).

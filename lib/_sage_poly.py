@@ -597,6 +597,18 @@ class RationalField(_Ring, _parents.Parent):
         """
         return _parents.FractionField(), ZZ
 
+    def gen(self, i=0):
+        """The generator of QQ as a number field, including as a fixed field.
+
+        EXAMPLES::
+
+            sage: QQ.gen(), QQ.gen().parent()
+            (1, Rational Field)
+        """
+        if i != 0:
+            raise IndexError("only one generator")
+        return self(1)
+
     def degree(self):
         """The degree over QQ: 1 (QQ as the number field of degree 1, as in
         Sage: so a newform's hecke_eigenvalue_field().degree() is 1 for every
@@ -2295,6 +2307,19 @@ class Polynomial:
         if self._ring._base is QQ:
             return len(f) == 1 and f[0][1] == 1
         return len(f) == 1 and f[0][1] == 1 and f.unit() in (1, -1)
+
+    def splitting_field(self, names, map=False, simplify_all=False):
+        """A field over which this rational polynomial splits.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: (x^3-2).splitting_field('s')
+            Number Field in s with defining polynomial x^6 + 3*x^5 + 6*x^4 + 3*x^3 + 9*x + 9
+        """
+        from _sage_nfgalois import splitting, _Hom
+        L = splitting(self, names, simplify_all)
+        return (L, _Hom(QQ, L.one())) if map else L
 
     def galois_group(self, pari_group=False, algorithm=None, proof=None):
         """The Galois group of this irreducible polynomial over QQ (degree at
