@@ -47,6 +47,7 @@ NAMES = {
     'Ideal': '_sage_mpoly',
     'IndexedSequence': '_sage_coding',
     'Infinity': '_sage_expr',
+    'IntegerListsLex': '_sage_combinat',
     'IntegerModRing': '_sage_ff',
     'Integers': '_sage_ff',
     'KleinFourGroup': 'sage_permgroup',
@@ -131,6 +132,7 @@ NAMES = {
     'atan': '_sage_expr',
     'atan2': '_sage_expr',
     'atanh': '_sage_expr',
+    'attrcall': '_sage_combinat',
     'bar_chart': 'sage_plot',
     'bell_number': '_sage_combinat',
     'beta': '_sage_expr',
@@ -316,6 +318,7 @@ OVERRIDES = {
 # public name -> the NAMES name sage_all binds it to (the same object)
 ALIASES = {
     'Matrix': 'matrix',
+    'i': 'I',
 }
 
 # the names `from sage_all import *` gives (sage_all.__all__)
@@ -361,6 +364,7 @@ ALL = (
     'IndexedSequence',
     'Infinity',
     'Integer',
+    'IntegerListsLex',
     'IntegerModRing',
     'IntegerRing',
     'Integers',
@@ -456,6 +460,7 @@ ALL = (
     'atanh',
     'attach',
     'attached_files',
+    'attrcall',
     'axiom',
     'bar_chart',
     'bell_number',
@@ -556,6 +561,7 @@ ALL = (
     'hilbert_symbol',
     'hue',
     'hurwitz_zeta',
+    'i',
     'icosahedron',
     'ideal',
     'identity_matrix',
@@ -687,6 +693,8 @@ ALL = (
     'real',
     'real_part',
     'region_plot',
+    'reset',
+    'restore',
     'revolution_plot3d',
     'rising_factorial',
     'sage_eval',

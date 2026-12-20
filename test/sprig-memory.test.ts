@@ -94,7 +94,7 @@ probe("literal", mem.int_bytes(bits), lambda err: len(parse("1*^20000")))
 big = 2 ** 9000
 probe("sum", chunk + mem.int_bytes(9002), lambda err: _sprig.input_form(s.evaluate(Expr("Plus", big, big)))[:3])
 probe("root", chunk + mem.int_bytes(2 * (big + 1).bit_length()), lambda err: _sprig.input_form(s.evaluate(Expr("Power", big + 1, Fraction(1, 2))))[:3])
-# (grader's A10) a product of two exact numbers, reserved before it is computed: its bound, the operands' bits + 1
+# (the test review's A10) a product of two exact numbers, reserved before it is computed: its bound, the operands' bits + 1
 p1, p2 = 3 ** 300000, 7 ** 200000
 probe("times", chunk + mem.int_bytes(base.result_bits("*", p1, p2)), lambda err: _sprig.input_form(s.evaluate(Expr("Times", p1, p2)))[:3])
 # a Listable call threaded over lists
@@ -320,7 +320,7 @@ for _ in range(400):
         v = a + b if op == "+" else a * b
         if _bits(v) > result_bits(op, a, b):
             bad.append([op, str(a)[:40], str(b)[:40]])
-# astra2's case: 512-bit denominators
+# the correctness review's case: 512-bit denominators
 a, b = Fraction(1, 2**512 - 1), Fraction(1, 2**511 + 1)
 print(json.dumps({"bad": bad, "astra2": [_bits(a + b), result_bits("+", a, b)]}))
 `);
