@@ -1024,6 +1024,18 @@ class DataFrame(object):
         if axis is None:
             return self._pd_reduce_all(op, skipna, [self._pd_cols[j] for j in keep])
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]
+        rows = {id(c) for c in self._pd_rowblk or ()}
+        if rows and op in ("sum", "mean"):
+            # (a block whose rows are contiguous (a cast 2-D array, a transposed frame): pandas reduces it along its
+            # rows, adding each float column's values one after another, not pairwise; unless the block has one
+            # column (then contiguous both ways: pairwise) or a missing value in it made nanops copy it (C order) to
+            # fill them, which sums pairwise again, as reduce_column)
+            blk = [c for c in self._pd_cols if id(c) in rows]
+            if len(blk) > 1 and not (skipna and any(bool(c.isna().any()) for c in blk)):
+                for k, j in enumerate(keep):
+                    c = self._pd_cols[j]
+                    if id(c) in rows and c.dtype in FLOATS and len(c):
+                        vals[k] = R.sequential_sum(c, op)
         labels = self._pd_columns._pd_take(keep)
         if op == "count":
             col = Column("int64", np.array([int(v) for v in vals], dtype=np.int64))
