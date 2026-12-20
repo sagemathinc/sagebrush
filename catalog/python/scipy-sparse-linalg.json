@@ -53,7 +53,7 @@
       }
     ],
     "differs": [
-      "Dense selection. No generalized problems. Arnoldi order, vector signs, rounding and restart convergence can differ. Ambiguous boundary ties are refused."
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -66,7 +66,7 @@
     "kind": "function",
     "signature": "(A, k=6, M=None, sigma=None, which='LM', v0=None, ncv=None, maxiter=None, tol=0, return_eigenvectors=True, Minv=None, OPinv=None, OPpart=None, rng=None)",
     "summary": "Select eigenpairs of a square matrix by magnitude, real part or imaginary part.",
-    "doc": "LM and SM select by magnitude, LR and SR by real part, LI and SI by imaginary part (absolute for a real matrix). The first letter selects largest or smallest. With a real shift sigma, rank 1 / (w - sigma). Selected values generally come first in priority order with vectors, last without vectors. Complex conjugates of a real problem stay together.",
+    "doc": "LM and SM select by magnitude, LR and SR by real part, LI and SI by imaginary part (absolute for a real matrix). The first letter selects largest or smallest. With a real shift sigma, rank 1 / (w - sigma). With vectors, extraction follows the projected Schur form. Without vectors, the most wanted values generally come last. Complex conjugates of a real problem stay together.",
     "examples": [
       {
         "code": "from scipy.sparse.linalg import eigs\neigs(np.diag([1., 2., 4.]), k=1, which='LR', return_eigenvectors=False)",
@@ -74,7 +74,7 @@
       }
     ],
     "differs": [
-      "Dense selection. No generalized problems. Arnoldi order, vector signs, rounding and restart convergence can differ. Ambiguous boundary ties are refused."
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -94,7 +94,7 @@
       }
     ],
     "differs": [
-      "Dense selection. No generalized problems. Arnoldi order, vector signs, rounding and restart convergence can differ. Ambiguous boundary ties are refused."
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -114,7 +114,7 @@
       }
     ],
     "differs": [
-      "Dense selection. No generalized problems. Arnoldi order, vector signs, rounding and restart convergence can differ. Ambiguous boundary ties are refused."
+      "Implicitly restarted Krylov iteration. No generalized problems. Shift-invert uses dense work arrays. Roundoff-sensitive real Schur orders can be refused. Vector phases, rounding and restart convergence can differ."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -134,7 +134,7 @@
       }
     ],
     "differs": [
-      "Uses a dense SVD. No LOBPCG or PROPACK. Vector signs can differ."
+      "ARPACK with a projected dense SVD. No complex inputs, LOBPCG or PROPACK. Vector signs can differ."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",

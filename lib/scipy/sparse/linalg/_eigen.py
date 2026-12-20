@@ -1,22 +1,5 @@
-"""Dense spectral selection for the scipy.sparse.linalg entry points.
+"""Sparse eigenproblems and truncated SVD via implicitly restarted Krylov iterations."""
 
-Select on the transformed spectrum, return the original eigenpairs. With
-shift s the scores use 1/(w-s), w/(w-s) or (w+s)/(w-s) for normal,
-buckling or Cayley mode. LM/SM rank by magnitude, LA/SA by value, LR/SR
-by real part, LI/SI by imaginary part (absolute for real operators). BE
-takes k//2 from the low end and the remainder from the high end.
-
-Real symmetric results with vectors, BE and shifted results are ascending.
-For values alone LM and SM finish with the largest and smallest magnitude
-respectively, LA and SA with the largest and smallest algebraic value.
-For eigs with a real operator and an explicit start, preserve the full
-Arnoldi projection's extraction order when available. Otherwise use
-wanted-first order with vectors, wanted-last without, keeping real
-conjugate pairs together. Arnoldi extraction order, signs, bases of
-repeated eigenspaces and final rounding can depend on the starting vector.
-"""
-
-import math
 import numpy as np
 from scipy import linalg
 from _numpy import _admit_work
@@ -68,177 +51,6 @@ def _original(z, sigma, mode):
     if mode == "buckling":
         return sigma * z / (z - 1.)
     return sigma * (z + 1.) / (z - 1.)
-
-
-def _rank(z, k, which, real):
-    if which == "BE":
-        order = np.argsort(z)
-        return np.concatenate((order[:k // 2], order[-(k - k // 2):]))
-    if which[1] == "M":
-        key = abs(z)
-    elif which[1] == "I":
-        key = abs(z.imag) if real else z.imag
-    else:
-        key = z.real
-    order = np.argsort(-key if which[0] == "L" else key, kind="stable")
-    if k < len(z):
-        i, j = order[k - 1], order[k]
-        if key[i] == key[j] and z[i] != z[j]:
-            if real and z[i] == np.conj(z[j]):
-                # Cutting a conjugate pair: take the last (first) member
-                # of the pair in a largest (smallest) query.
-                if (z[i].imag > 0) == (which[0] == "L"):
-                    order[k - 1] = j
-            else:
-                _unsupported("a tie across the eigenvalue selection boundary")
-    return order[:k]
-
-
-def _real_schur_order(H, w):
-    """Reproduce the extraction order, without changing the computed roots.
-
-    Francis double-shift QR on the real Arnoldi Hessenberg matrix. Use
-    the nearer trailing root twice for real shifts (as in LAPACK's
-    DLAHQR). The dense eigensolver's two distinct shifts can deflate
-    roots in a different order. Use the diagonal only as a permutation
-    and only when the real spectra agree.
-    """
-    scale = np.max(abs(H))
-    if scale == 0 or w.imag.any():
-        return None
-    # Power-of-two scaling keeps products in range without rounding H.
-    scale = math.ldexp(1., math.frexp(float(scale))[1] - 1)
-    T = np.triu(H / scale, -1)
-    end = len(T)
-    eps = np.finfo(T.dtype).eps
-    steps = 0
-    while end > 1:
-        start = end - 1
-        while start > 0:
-            gap = abs(T[start, start - 1])
-            if gap <= eps * (abs(T[start, start]) + abs(T[start - 1, start - 1])):
-                break
-            start -= 1
-        m = end - start
-        if m == 1:
-            end -= 1
-            continue
-        R = T[start:end, start:end]
-        a, b = R[-2, -2], R[-2, -1]
-        c, d = R[-1, -2], R[-1, -1]
-        p = (a - d) / 2
-        disc = p * p + b * c
-        if m == 2:
-            if disc < 0:
-                return None
-            delta = p + np.copysign(np.sqrt(disc), p)
-            R[0, 0] = d + delta
-            R[1, 1] = d - b * c / delta if delta != 0 else d
-            end -= 2
-            continue
-        steps += 1
-        if steps > 30 * len(T):  # QR failed to settle within its iteration budget
-            return None
-        if disc >= 0:
-            mu = d + p - np.copysign(np.sqrt(disc), p)
-            tr, det = 2 * mu, mu * mu
-        else:
-            tr, det = a + d, a * d - b * c
-        # First column of the shift polynomial, then chase the bulge.
-        v = R[:3, :2] @ R[:2, 0] - tr * R[:3, 0]
-        v[0] += det
-        for j in range(m - 1):
-            stop = min(m, j + 3)
-            if j:
-                v = R[j:stop, j - 1].copy()
-            v[0] += np.copysign(np.linalg.norm(v), v[0])
-            norm = np.linalg.norm(v)
-            if norm == 0:
-                return None
-            v = v / norm
-            left = R[j:stop, max(0, j - 1):]
-            left[:] = left - 2 * np.outer(v, v @ left)
-            right = R[:min(m, stop + 1), j:stop]
-            right[:] = right - 2 * np.outer(right @ v, v)
-    roots = np.diag(T)
-    order = np.argsort(w.real)
-    if np.allclose(w.real[order] / scale, np.sort(roots)):
-        return order[np.argsort(np.argsort(roots))]
-    return None
-
-
-def _iterate(A, k, which, ncv, limit, tol, v0, symmetric, rng, sigma, mode):
-    """Compute Ritz pairs for a specified subspace, start or short iteration budget.
-
-    Thick restart (Wu & Simon): retain the wanted Ritz vectors and expand
-    with the residual. Two orthogonalization passes keep the basis close
-    to orthonormal. Test the last component of each projected eigenvector
-    against the relative Ritz bound. This estimates ARPACK convergence,
-    not its exact restart history.
-    """
-    n = A.shape[0]
-    if v0 is None:
-        generator = rng if hasattr(rng, "uniform") else np.random.default_rng(rng)
-        v0 = generator.uniform(-1., 1., n)
-    eps = np.finfo(A.real.dtype).eps / 2
-    threshold = tol if tol > 0 else eps
-    Q = np.empty((n, ncv), dtype=A.dtype)
-    # Start in the range of the operator.
-    r = A @ np.asarray(v0).reshape(n)
-    keep = 0
-    for it in range(limit + 1):
-        for j in range(keep, ncv):
-            norm = np.linalg.norm(r)
-            if norm == 0:
-                return  # invariant subspace: finish with the dense solve
-            Q[:, j] = r / norm
-            r = A @ Q[:, j]
-            before = np.linalg.norm(r)
-            basis = Q[:, :j + 1]
-            for _ in range(2):
-                r = r - basis @ (basis.conj().T @ r)
-            # A multiple of the identity, for example, cannot generate
-            # another direction. Avoid normalizing pure roundoff.
-            if j + 1 < n and np.linalg.norm(r) <= eps * before:
-                return
-        H = Q.conj().T @ (A @ Q)
-        w, v = linalg.eigh(H) if symmetric else linalg.eig(H)
-        if ncv == n:
-            # A full basis gives a similarity transform. Extraction of
-            # right eigenvectors retains the projected Schur order.
-            order = _real_schur_order(H, w)
-            if order is not None:
-                w, v = w[order], v[:, order]
-            return w, Q @ v
-        idx = _rank(w, k, which, not np.iscomplexobj(A))
-        bounds = np.linalg.norm(r) * abs(v[-1, idx])
-        good = bounds <= threshold * np.maximum(abs(w[idx]), eps ** (2. / 3))
-        count = int(np.sum(good))
-        if count == k:
-            return w[idx], Q @ v[:, idx]
-        if it == limit:
-            inds = idx[good]
-            values = _original(w[inds], sigma, mode)
-            if symmetric:
-                order = np.argsort(values)
-                values, inds = values[order], inds[order]
-            vec = Q @ v[:, inds]
-            if not count and not np.iscomplexobj(A):
-                values, vec = values.real, vec.real
-            raise ArpackNoConvergence(
-                f"No convergence ({limit + 1} iterations, {count}/{k} eigenvectors converged)",
-                values, vec)
-        # Use part of the shift space to carry additional directions
-        # once some Ritz pairs have converged (adaptive thick restart).
-        keep = k + min(count, (ncv - k) // 2)
-        if keep != k:
-            idx = _rank(w, keep, which, not np.iscomplexobj(A))
-        wanted = Q @ v[:, idx]
-        if np.iscomplexobj(wanted) and not np.iscomplexobj(A):
-            if np.any(wanted.imag):
-                _unsupported("short Arnoldi restarts with complex Ritz vectors")
-            wanted = wanted.real
-        Q[:, :keep] = wanted if symmetric else np.linalg.qr(wanted)[0]
 
 
 def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, mode, rng, hermitian):
@@ -295,7 +107,6 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         maxiter = n * 10
     if maxiter <= 0:
         raise ValueError(f"maxiter must be positive, maxiter={maxiter}")
-    explicit_space = ncv is not None
     ncv = min(n, max(2 * k + 1, 20) if ncv is None else ncv)
     if ncv <= (k if symmetric else k + 1):
         bound = "k" if symmetric else "k+1"
@@ -306,61 +117,83 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             raise ValueError(f"could not broadcast input array from shape ({n},) into shape {v0.shape}")
         if not v0.any():
             raise ArpackError(-9)
-    _admit_work(16 * (4 * n * n + 3 * n * ncv), "dense eigenproblem")
-    a = _dense(A)
-    if a.dtype.kind not in "fc":
-        a = a.astype(float)
-    if hermitian and not np.allclose(a, a.conj().T):
-        _unsupported("eigsh on a non-Hermitian matrix")
-    if sigma is None and (not a.any() or v0 is not None and not (a @ v0.reshape(n)).any()):
-        raise ArpackError(-9)
-    ritz = None
-    full = (not hermitian and real and vectors and k > 1 and v0 is not None
-            and ncv == n and sigma is None)
-    # A full basis needs no restart. Otherwise use Ritz convergence for
-    # short budgets and for real symmetric queries with a chosen start
-    # or space. Ordinary requests can select directly on the spectrum.
-    prescribed = explicit_space or v0 is not None or rng is not None
-    if full or ncv < n and (maxiter < n or symmetric and prescribed):
-        if not real:
-            _unsupported("short complex Arnoldi restarts")
-        op = a
-        if sigma is not None:
+    from ._arpack import iterate, _scores, _sort
+    _admit_work(16 * (4 * n * ncv + 8 * ncv * ncv + 6 * n), "Arnoldi iteration")
+    dtype = np.dtype(A.dtype)
+    if dtype.kind not in "fc":
+        dtype = np.dtype(float)
+    metric = None
+    if sigma is None:
+        if isinstance(A, LinearOperator):
+            op = A.matvec
+        else:
+            op = lambda x: A @ x
+    else:
+        _admit_work(16 * 5 * n * n, "shift-invert factorization")
+        a = _dense(A).astype(dtype)
+        diagonal = np.diag(a)
+        if not (a - np.diag(diagonal)).any():
+            if np.any(diagonal == sigma):
+                _singular_shift(A)
+            solve = lambda x: x / (diagonal - sigma)
+        else:
+            from ._solve import _action
+            identity = np.eye(n, dtype=dtype)
             try:
-                op = linalg.inv(a - sigma * np.eye(n))
+                inverse = _action(a - sigma * identity, identity)
             except np.linalg.LinAlgError:
                 _singular_shift(A)
-            if mode != "normal":
-                op = (a if mode == "buckling" else a + sigma * np.eye(n)) @ op
-        ritz = _iterate(op, k, which, ncv, int(maxiter), tol, v0, symmetric, rng, sigma, mode)
-    if ritz is not None:
-        z, v = ritz
-        w = _original(z, sigma, mode)
+            solve = lambda x: inverse @ x
+        if mode == "buckling":
+            metric = lambda x: a @ x
+            op = lambda x: solve(a @ x)
+        elif mode == "cayley":
+            op = lambda x: solve(a @ x + sigma * x)
+        else:
+            op = solve
+
+    Q, z, v, r, it = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, v0,
+                             symmetric, rng, vectors, metric)
+    count = len(z)
+    w = _original(z, sigma, mode)
+    # SEUPD sorts transformed results back into algebraic order. NEUPD
+    # with vectors retains Schur block order, without them it uses the
+    # final AUPD ranking. Never split a real conjugate block in AUPD.
+    if symmetric and (vectors or count < k or sigma is not None or which == "BE"):
+        idx = np.argsort(w)
+    elif count > k:
+        scores = _scores(_transform(w, sigma, mode), which, real)
+        order = np.argsort(scores if which[0] == "L" else -scores)
+        idx = order[-k:][::-1] if which[0] == "L" else order[:k]
+    elif not vectors and count == k:
+        idx = list(range(count))
+        _sort(idx, _scores(z, which, real))
     else:
-        w, v = linalg.eigh(a) if symmetric else linalg.eig(a)
+        idx = np.arange(count)
+    w = w[idx]
+    if count and (vectors or count < k):
+        # SEUPD applies the Q factor of the selected tridiagonal
+        # eigenvectors. Purify shifted Ritz vectors with the residual.
+        projected = v[:, idx]
+        if symmetric:
+            projected = np.linalg.qr(projected)[0]
+        elif real and not z.imag.any():
+            # NEUPD uses a QR basis for the ordered real Schur vectors.
+            # Fix column signs without orthogonalizing the eigenvectors.
+            triangular = np.linalg.qr(projected.real)[1]
+            projected = projected * np.where(np.diag(triangular) < 0., -1., 1.)
+        v = Q @ projected.astype(w.dtype)
+        if sigma is not None:
+            denominator = z[idx] - 1. if mode == "buckling" else z[idx]
+            v += np.outer(r, projected[-1] / denominator)
+    if count < k:
+        if not count:
+            w, v = np.zeros(0), np.zeros((n, 0))
+        raise ArpackNoConvergence(
+            f"No convergence ({it} iterations, {count}/{k} eigenvectors converged)", w, v)
     if hermitian and not real:
         w = w.real
-    if sigma is not None and np.any(w == sigma):
-        _singular_shift(A)
-    z = _transform(w, sigma, mode)
-    idx = _rank(z, k, which, real)
-    if symmetric:
-        if vectors or sigma is not None or which == "BE":
-            idx = idx[np.argsort(w[idx])]
-        else:
-            idx = idx[::-1]
-    elif full and ritz is not None:
-        idx = np.sort(idx)
-    elif not vectors:
-        # Reverse groups, preserving the positive-imaginary member first.
-        idx = idx[::-1].copy()
-        if real:
-            for i in range(k - 1):
-                if w[idx[i]].imag < 0 and w[idx[i]] == np.conj(w[idx[i + 1]]):
-                    idx[i], idx[i + 1] = idx[i + 1], idx[i]
-    if not hermitian:
-        v = v.astype(w.dtype)
-    return (w[idx], v[:, idx]) if vectors else w[idx]
+    return (w, v) if vectors else w
 
 
 def eigsh(A, k=6, M=None, sigma=None, which="LM", v0=None, ncv=None, maxiter=None, tol=0,
@@ -409,18 +242,25 @@ def svds(A, k=6, ncv=None, tol=0, which="LM", v0=None, maxiter=None, return_sing
         raise ValueError("`maxiter` must be a positive integer.")
     if return_singular_vectors not in (True, False, "u", "vh"):
         raise ValueError("`return_singular_vectors` must be in {False, True, 'u', 'vh'}.")
-    _admit_work(16 * 5 * m * n, "dense singular value decomposition")
-    a = _dense(A)
-    if np.iscomplexobj(a):
+    from ._operator import aslinearoperator
+    if np.dtype(A.dtype).kind == "c":
         _unsupported("complex svds")
-    if not a.any():
-        raise ArpackError(-9)
-    if (maxiter is not None and maxiter < size) or ncv is not None:
-        gram = a.conj().T @ a if m >= n else a @ a.conj().T
-        eigsh(gram, k, which=which, ncv=ncv, maxiter=maxiter, tol=tol ** 2, v0=v0, rng=rng)
-    u, s, vh = linalg.svd(a, full_matrices=False)
-    idx = np.arange(k - 1, -1, -1) if which == "LM" else np.arange(size - 1, size - k - 1, -1)
+    _admit_work(16 * (4 * (m+n) * k + size), "projected singular value decomposition")
+    X = aslinearoperator(A)
+    if m < n:
+        X = X.H
+    if v0 is None:
+        generator = np.random.default_rng(rng) if random_state is None else np.random.RandomState(random_state)
+        v0 = generator.standard_normal(size=size)
+    gram = LinearOperator((size, size), matvec=lambda x: X.rmatvec(X.matvec(x)), dtype=X.dtype)
+    _, basis = eigsh(gram, k, which=which, ncv=ncv, maxiter=maxiter, tol=tol**2, v0=v0)
+    basis = np.linalg.qr(basis)[0]
+    projected = X.matmat(basis)
     if not return_singular_vectors:
-        return s[idx]
-    return (None if return_singular_vectors == "vh" else u[:, idx], s[idx],
-            None if return_singular_vectors == "u" else vh[idx])
+        return linalg.svd(projected, compute_uv=False)[::-1]
+    u, s, vh = linalg.svd(projected, full_matrices=False)
+    u, vh = u[:, ::-1], vh[::-1] @ basis.T
+    if m < n:
+        u, vh = vh.T, u.T
+    return (None if return_singular_vectors == "vh" else u, s[::-1],
+            None if return_singular_vectors == "u" else vh)

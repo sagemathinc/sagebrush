@@ -26,12 +26,12 @@ def symmetric():
     X = rng.random((100, 100)) - 0.5
     X = np.dot(X, X.T)
     evals_all, evecs_all = eigh(X)
-    evals_large, evecs_large = eigsh(X, 3, which='LM')
+    evals_large, evecs_large = eigsh(X, 3, which='LM', rng=314)
     print("112", np.allclose(evals_all[-3:], evals_large),
           np.allclose(abs(np.dot(evecs_large.T, evecs_all[:, -3:])), np.eye(3)))
     for line, options in [(127, dict(which='SM')), (138, dict(which='SM', tol=1E-2)),
                           (151, dict(which='SM', maxiter=5000)), (170, dict(sigma=0, which='LM'))]:
-        evals_small, evecs_small = eigsh(X, 3, **options)
+        evals_small, evecs_small = eigsh(X, 3, rng=314, **options)
         print(line, np.allclose(evals_all[:3], evals_small, rtol=1e-3),
               np.allclose(abs(np.dot(evecs_small.T, evecs_all[:, :3])), np.eye(3), atol=1e-2))
     evals_mid, evecs_mid = eigsh(X, 3, sigma=1, which='LM')
@@ -93,7 +93,7 @@ def derivative():
     D[0] = D[-1] = 0
     Dop = FirstDerivative(N, dtype=np.float64)
     evals_all, evecs_all = eig(D)
-    evals_large, evecs_large = eigs(Dop, 4, which='LI')
+    evals_large, evecs_large = eigs(Dop, 4, which='LI', rng=314)
     evals_all_imag = evals_all.imag
     isort_imag = np.argsort(np.abs(evals_all_imag))
     evals_all_imag = evals_all_imag[isort_imag]
@@ -181,7 +181,7 @@ def partial():
     try:
         eigsh(B, 2, which="LA", v0=v, ncv=4, maxiter=1, tol=0.1)
     except ArpackNoConvergence as exc:
-        return (str(exc), exc.eigenvalues, exc.eigenvectors.shape)
+        return (str(exc), exc.eigenvalues, exc.eigenvectors)
 
 
 row("partial", partial)
@@ -266,3 +266,74 @@ row("gmres restart", lambda: gmres(A, b, restart=1, maxiter=2))
 row("minres x0 shift", lambda: minres(A, b, shift=0.5, x0=b, maxiter=1))
 row("minres shift", lambda: minres(A, b, shift=0.5))
 row("bad atol", lambda: cg(A, b, atol=-1))
+
+# With vectors, the order follows Schur deflation even on diagonal input.
+for n, offset, k, choices in [(8, .61, 3, ["LM"]), (8, .61, 6, ["LM"]),
+                                (10, .42, 8, ["LM", "SM", "LR", "SR"])]:
+    A = np.diag(np.arange(1., n+1) - n*offset)
+    for which in choices:
+        row(f"Schur {n} {which} {k}", lambda: eigs(A, k, which=which, v0=np.ones(n))[0])
+
+
+# The first operator application exposes the random draw requested by GETV0.
+def first_product():
+    starts = []
+    op = LinearOperator((6, 6), matvec=lambda x: starts.append(x.copy()) or x*np.arange(1., 7.), dtype=float)
+    eigs(op, 2, rng=42)
+    return starts[0]
+
+
+row("GETV0", first_product)
+
+
+def restart_cases():
+    rng = np.random.default_rng(14)
+    a = rng.normal(size=(8, 8))
+    c = a + 1j*rng.normal(size=(8, 8))
+    for kind, matrix in [("real", a), ("complex", c)]:
+        def solve():
+            w, v = eigs(matrix, 3, ncv=6, v0=np.ones(8), maxiter=100)
+            return w, np.allclose(matrix @ v, v*w)
+
+        row("restart " + kind, solve)
+        row("limited " + kind, lambda: eigs(matrix, 3, ncv=6, v0=np.ones(8), maxiter=1))
+    row("wide svds", lambda: svds(a[:5], 2, rng=15, return_singular_vectors=False))
+    row("limited svds", lambda: svds(a, 2, ncv=4, v0=np.ones(8), maxiter=1))
+
+
+restart_cases()
+
+
+# 372 calls. Seed the solver independently from the matrix generator, so
+# v0=None exercises a reproducible start. Compare repr without sorting.
+def grid():
+    n = 8
+    gen = np.random.default_rng(564)
+    d = np.arange(1., n+1) - n*.61
+    D = np.diag(d)
+    T = D + np.diag(np.ones(n-1), 1) + np.diag(np.ones(n-1), -1)
+    positive = np.diag(np.arange(1., n+1)) + np.diag(np.ones(n-1), 1) + np.diag(np.ones(n-1), -1)
+    for f in [eigsh, eigs]:
+        row("tridiagonal vectors " + f.__name__, lambda: f(positive, 2, v0=np.ones(n))[1])
+    R = gen.normal(size=(n, n))
+    C = R + 1j*gen.normal(size=(n, n))
+    for start in [np.ones(n), None]:
+        for shift in [None, .375]:
+            for k in [2, 3, 6]:
+                for name, A, f, choices in [
+                        ("tri", T, eigsh, ["LM", "SM", "LA", "SA", "BE"]),
+                        ("symmetric", R + R.T, eigsh, ["LM", "SM", "LA", "SA", "BE"]),
+                        ("diag", D, eigs, ["LM", "SM", "LR", "SR", "LI", "SI"]),
+                        ("real", R, eigs, ["LM", "SM", "LR", "SR", "LI", "SI"]),
+                        ("complex", C, eigs, ["LM", "SM", "LR", "SR", "LI", "SI"])]:
+                    for which in choices:
+                        label = f"{name} {which} {k} {shift} {start is None}"
+                        row(label, lambda: f(A, k, which=which, sigma=shift, v0=start, rng=315)[0])
+    for k in [1, 2, 3, 4, 5, 6]:
+        for which in ["LM", "SM"]:
+            row(f"svds {which} {k}", lambda: svds(R, k, which=which, rng=315, return_singular_vectors=False))
+            row(f"CSR {which} {k}", lambda: eigsh(csr_array(T), k, which=which, rng=315, return_eigenvectors=False))
+            row(f"op {which} {k}", lambda: eigsh(aslinearoperator(T), k, which=which, rng=315, return_eigenvectors=False))
+
+
+grid()

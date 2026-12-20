@@ -1,7 +1,7 @@
 """Linear operators, selected eigenpairs and linear systems for ordinary sizes.
 
-The iterative linear solvers apply an operator directly. Eigenproblems,
-direct solves, norms and matrix functions use dense NumPy work arrays.
+Iterative solves and unshifted eigenproblems apply an operator directly.
+Shift-invert, direct solves, norms and matrix functions use dense work arrays.
 """
 
 from ._operator import LinearOperator, aslinearoperator
