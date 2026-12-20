@@ -1,5 +1,5 @@
 // Comments on a LaTeX document, in the editor's preview (one module for the editor and for grading; the plan:
-// latex-comments r1, agreed with @sagebrush-sage). Cut 1: the frozen text (a grader's annotations on a submitted
+// latex-comments r1, agreed with the Sage agent). Cut 1: the frozen text (an instructor's annotations on a submitted
 // proof): threads anchored to source offsets plus the quoted text, highlighted in the preview (CSS Custom
 // Highlight API: no element is added to the preview, so its patching is undisturbed), with bubbles in a right margin
 // (badges and a bottom sheet in a narrow box), a composer, and a view-only mode. Mapping anchors through edits,

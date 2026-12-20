@@ -1,7 +1,7 @@
 # A matrix or vector over QQ meeting an inexact number (RR, RDF, CC, CDF, RealField(100), ComplexField(100), a float
 # literal), as Sage 10.9: it moves to the number's field (RR(1.5)*M is [1.50000000000000 3.00000000000000] ; ...
 # over RR, never [3/2 3] over QQ; CC(1, 2)*v is over CC, not the Symbolic Ring), and a division multiplies by the
-# inverse. These are the 96 matrix and vector cases of the sweep (/scratch/sage2-notes/ccbug) that Sagebrush
+# inverse. These are the 96 matrix and vector cases of the sweep (kept in a local review note) that Sagebrush
 # answers as Sage; the 2 others are CDF's inverse (its last bits).
 def show(label, f):
     try:

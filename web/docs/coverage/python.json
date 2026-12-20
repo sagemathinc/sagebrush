@@ -235,6 +235,7 @@
       },
       "suites": [
         "scipy-tests/test_optimize.py",
+        "scipy-tests/test_optimize_assignment.py",
         "scipy-tests/test_optimize_memory.py",
         "scipy-tests/test_roots_linalg.py"
       ],
@@ -262,7 +263,8 @@
         "tags": []
       },
       "suites": [
-        "scipy-tests/test_special.py"
+        "scipy-tests/test_special.py",
+        "scipy-tests/test_special_more.py"
       ],
       "search": "scipy.special"
     },
