@@ -4768,8 +4768,25 @@ class _FloatParent:
     def __str__(self):
         return self._name
 
+    def characteristic(self):
+        return 0
+
 
 _PY_FLOAT_PARENTS = {float: _FloatParent("Real Double Field"), complex: _FloatParent("Complex Double Field")}
+
+
+def _float_field(P):
+    """Whether P is a floating-point field a Python float joins as itself:
+    RDF, CDF, or a real or complex field of at most 53 bits (Sage's common
+    parent with a float is P there; above 53 bits it is RDF, and intervals,
+    p-adics and polynomial rings are not fields of floats)."""
+    name = str(P)
+    if name in ("Real Double Field", "Complex Double Field"):
+        return True
+    if name.startswith(("Real Field with ", "Complex Field with ")):
+        prec = getattr(P, "precision", None) or getattr(P, "prec", None)
+        return callable(prec) and int(prec()) <= 53
+    return False
 
 
 def _entry_parent(b):
@@ -4892,6 +4909,31 @@ def block_matrix(*args, **kwds):
         [---+---]
         [1 0|0 1]
         [0 1|1 0]
+
+    A Python float joins blocks over one floating-point field (RDF, CDF, or a
+    real or complex field of at most 53 bits) when that field's entry comes
+    first; other mixtures are refused rather than built in a ring that would
+    round them or hold the wrong entries (Sage builds them in its common
+    parent)::
+
+        sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
+        sage: xR, A = PolynomialRing(RR, 'x').gen(), identity_matrix(ZZ, 2)
+        sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R],
+        ....:           [matrix(RealField(100), [[1]]), float(2)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
+        ....:     try:
+        ....:         m = block_matrix([g], subdivide=False); print(m.base_ring())
+        ....:     except TypeError:
+        ....:         print("refused")
+        refused
+        refused
+        refused
+        refused
+        refused
+        sage: try:  # sagebrush only
+        ....:     print(block_matrix([[A, xR], [float(0.1), A]]).base_ring())
+        ....: except TypeError:
+        ....:     print("refused")
+        refused
     """
     sa = _sa()
     args = list(args)
@@ -5049,17 +5091,29 @@ def block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
-    if base is None and any(_field_base(P) for P in (_entry_parent(b) for r in grid for b in r) if P is not None):
+    parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
+    fields = [P for P in parents if _field_base(P)]
+    # (a Python float or complex beside blocks or scalars over one floating-point field P (RR, RDF,
+    # CC, CDF, RealField(10), ...), with only integers and rationals besides, P's entry first: Sage's
+    # common parent is P, as before #19187.  Anything else, other fields, a symbolic entry, the
+    # float first, a complex beside a real P, takes the search below, which refuses it)
+    floats = [P for P in parents if isinstance(P, _FloatParent)]
+    others = [P for P in parents if not isinstance(P, _FloatParent) and P is not _sa().ZZ and P is not _sa().QQ]
+    one_float_field = bool(floats) and bool(others) and all(P == others[0] for P in others) and (
+        _float_field(others[0])
+        and next(P for P in parents if P is not _sa().ZZ and P is not _sa().QQ) == others[0]
+        and (str(others[0]).startswith("Complex") or all(str(P) == "Real Double Field" for P in floats)))
+    if base is None and one_float_field:
+        base = others[0]
+    elif base is None and fields:
         # (blocks or scalars over a finite or number field: the entries' common parent, found
         # left to right as Sage's coercion finds it; none: TypeError naming the parent found
         # so far and the one that does not fit)
-        for b in (b for r in grid for b in r):
-            P = _entry_parent(b)
-            if P is None:
-                continue
+        positive = any(int(P.characteristic()) for P in fields)
+        for P in parents:
             j = P if base is None else _join_parent(base, P)
             if j is None:
-                if str(P) == "Symbolic Ring" and int(base.characteristic()):
+                if "Symbolic Ring" in (str(P), str(base)) and positive:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
@@ -6381,7 +6435,7 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
         """
         import _sage_poly
-        return _sage_poly.PolynomialRing(self, names)
+        return _sage_poly._bracket_ring(self, names)
 
     def __repr__(self):
         return "Complex Field with 53 bits of precision"

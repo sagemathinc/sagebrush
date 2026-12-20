@@ -125,7 +125,7 @@ export function gestureAllowed(e: Event, state: Guard): boolean {
   if (MUTATING_INPUT.has(e.type)) return false;
   if (e.type === "click" || e.type === "dblclick") return !(e.target instanceof Element && e.target.closest("button, select, input, [role=menuitem]"));
   if (e.type === "keydown") {
-    // (an allowlist, not a blocklist (ART-r5, @sagebrush's ruling): reading and copying keys only; any other key, a
+    // (an allowlist, not a blocklist (ART-r5, the coordinator's ruling): reading and copying keys only; any other key, a
     // shortcut of today's or of a future editor's, is stopped)
     const k = e as KeyboardEvent;
     if (k.key === "Control" || k.key === "Meta" || k.key === "Shift") return true; // (a chord's first key)
@@ -294,7 +294,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         if (typeof f === "function" && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) await f(stage);
       };
       // (the store's record, in the notebook's form, equals what is shown: a save the store refused ("not saved: ...")
-      // still resolves saved(), so it is checked here, positively; astra's C2)
+      // still resolves saved(), so it is checked here, positively; the correctness review's C2)
       const keptAsShown = (rec: any) => !!rec && Array.isArray(rec.cells) && canonical(rec.cells.map(cellForm)) === canonical(comp.snapshot().cells.map(cellForm));
       // (1) what the person typed, saved first, and seen to be kept; then the document as stored, the form the agent
       // read it in: each named cell's hash checked against that (three-way: the cells it doesn't name aren't looked at)
@@ -311,7 +311,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!usable()) return closing();
       if (!keptAsShown(rec0)) return { ok: false, code: "busy", why: "not applied: the person's changes here couldn't be saved first (the store refused them); nothing changed" };
       // (the revision this pane's next save is made from: kept for a rollback, so that save still conflicts with another
-      // tab's change instead of writing over it; astra's C3)
+      // tab's change instead of writing over it; the correctness review's C3)
       const baseRev = rec0.rev;
       const seen = comp.snapshot();
       const read = await ws.read(path).catch(() => null);
