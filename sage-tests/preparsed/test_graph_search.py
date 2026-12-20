@@ -1,5 +1,5 @@
 # Generated from ../test_graph_search.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_100 = Integer(100); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_12 = Integer(12)# Sage 10.10. Check certificates when there can be several optimal solutions.
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_100 = Integer(100); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_12 = Integer(12); _sage_const_10 = Integer(10); _sage_const_1p5 = RealNumber('1.5'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_11 = Integer(11); _sage_const_41 = Integer(41); _sage_const_50 = Integer(50)# Sage 10.10. Check certificates when there can be several optimal solutions.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 try:
@@ -134,3 +134,53 @@ def same_error():
 
 row("product-edge", product_edge)
 row("empty-errors", same_error)
+
+M = Graph([(_sage_const_0 , "x", _sage_const_3 )])
+row("mixed-relabel", lambda: M.relabel({_sage_const_0 : _sage_const_1 , "x": _sage_const_2 }, inplace=False).edges(sort=True))
+row("mixed-tutte", lambda: M.tutte_polynomial())
+W = Graph([(_sage_const_0 , _sage_const_1 , _sage_const_10 ), (_sage_const_0 , _sage_const_2 , _sage_const_2 ), (_sage_const_1 , _sage_const_2 , _sage_const_1 )], weighted=True)
+row("mst-weighted", lambda: sum(e[_sage_const_2 ] for e in W.min_spanning_tree()))
+row("mst-function", lambda: sum(e[_sage_const_2 ] for e in W.min_spanning_tree(weight_function=lambda e: _sage_const_12  - e[_sage_const_2 ])))
+row("mst-invalid", lambda: Graph([(_sage_const_0 , _sage_const_1 , "red")]).min_spanning_tree(by_weight=True))
+row("mst-missing", lambda: Graph([(_sage_const_0 , _sage_const_1 , _sage_const_5 ), (_sage_const_0 , _sage_const_2 ), (_sage_const_1 , _sage_const_2 , _sage_const_2 )], weighted=True).min_spanning_tree())
+row("weighted-unions", lambda: [(W + W).laplacian_matrix()[_sage_const_0 , _sage_const_0 ], W.disjoint_union(W).laplacian_matrix()[_sage_const_0 , _sage_const_0 ],
+                                (W + T).laplacian_matrix()[_sage_const_0 , _sage_const_0 ]])
+row("cycle-weights", lambda: (W.hamiltonian_cycle().spanning_trees_count(), W.hamiltonian_cycle().edges(sort=True)))
+row("copy-weights", lambda: (W.copy().spanning_trees_count(), W.relabel(inplace=False).spanning_trees_count()))
+row("single-string", lambda: Graph([("foo", "a")]).subgraph("foo").vertices())
+row("single-number", lambda: T.subgraph(_sage_const_1 ).vertices())
+row("single-tuple", lambda: Graph([((_sage_const_1 , _sage_const_2 ), _sage_const_3 )]).subgraph((_sage_const_1 , _sage_const_2 )).vertices())
+row("reversed", lambda: T.subgraph(edges=[(_sage_const_1 , _sage_const_0 )], edge_property=lambda e: e[_sage_const_0 ] < e[_sage_const_1 ]).size())
+
+def selected_edges():
+    seen = []
+    W.subgraph(edges=[(_sage_const_1 , _sage_const_0 , _sage_const_10 ), (_sage_const_0 , _sage_const_1 ), (_sage_const_2 , _sage_const_0 , _sage_const_3 )], edge_property=lambda e: seen.append(e) or True)
+    return seen
+
+def edgeless(n):
+    calls = []
+    result = list(graphs(n, property=lambda g: calls.append(g.size()) or g.size() == _sage_const_0 ))
+    return calls, [g.size() for g in result]
+
+row("selected-edges", selected_edges)
+row("prune", lambda: edgeless(_sage_const_4 ))
+row("prune-large", lambda: edgeless(_sage_const_8 ))
+row("prune-root", lambda: len(list(graphs(_sage_const_4 , property=lambda g: g.size() == _sage_const_1 ))))
+F = Graph([("p", "z"), ("p", "a")])
+row("mapped-bfs", lambda: list(F.breadth_first_search("p")))
+row("mapped-dfs", lambda: list(F.depth_first_search("p")))
+row("negative-depth", lambda: list(T.breadth_first_search(_sage_const_0 , distance=-_sage_const_1 )))
+row("fractional-depth", lambda: list(T.breadth_first_search(_sage_const_0 , distance=_sage_const_1p5 )))
+row("integral-depth", lambda: list(T.breadth_first_search(_sage_const_0 , distance=_sage_const_1p0 )))
+row("repeat-start", lambda: list(T.breadth_first_search([_sage_const_0 , _sage_const_0 ])))
+row("repeat-distances", lambda: list(T.breadth_first_search([_sage_const_4 , _sage_const_0 , _sage_const_4 ], report_distance=True)))
+row("unused-edges", lambda: list(T.breadth_first_search(_sage_const_9 , edges=True)))
+row("unused-in-list", lambda: list(T.breadth_first_search([_sage_const_0 , _sage_const_9 ])))
+row("mixed-union", lambda: T.disjoint_union(DiGraph([(_sage_const_0 , _sage_const_1 ), (_sage_const_1 , _sage_const_0 )])).size())
+row("complement-pos", lambda: graphs.CycleGraph(_sage_const_5 ).complement().get_pos())
+F.set_pos({"p": (_sage_const_1 , _sage_const_2 ), "z": (_sage_const_0 , _sage_const_0 ), "a": (_sage_const_2 , _sage_const_0 )})
+row("custom-pos", lambda: F.complement().get_pos())
+row("path-pos", lambda: (T.get_pos(), graphs.PathGraph(_sage_const_11 ).get_pos()[_sage_const_1 ], graphs.PathGraph(_sage_const_41 ).get_pos()[_sage_const_10 ]))
+row("Moore-pos", lambda: (set(H.get_pos()) == set(H), set(H.get_pos().values()) == set(graphs.CycleGraph(_sage_const_50 ).get_pos().values())))
+row("loop-pattern", lambda: T.subgraph_search(Graph([(_sage_const_0 , _sage_const_0 )], loops=True)))
+row("loop-host", lambda: Graph([(_sage_const_0 , _sage_const_0 )], loops=True).subgraph_search(T))

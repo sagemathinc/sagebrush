@@ -133,3 +133,53 @@ def same_error():
 
 row("product-edge", product_edge)
 row("empty-errors", same_error)
+
+M = Graph([(0, "x", 3)])
+row("mixed-relabel", lambda: M.relabel({0: 1, "x": 2}, inplace=False).edges(sort=True))
+row("mixed-tutte", lambda: M.tutte_polynomial())
+W = Graph([(0, 1, 10), (0, 2, 2), (1, 2, 1)], weighted=True)
+row("mst-weighted", lambda: sum(e[2] for e in W.min_spanning_tree()))
+row("mst-function", lambda: sum(e[2] for e in W.min_spanning_tree(weight_function=lambda e: 12 - e[2])))
+row("mst-invalid", lambda: Graph([(0, 1, "red")]).min_spanning_tree(by_weight=True))
+row("mst-missing", lambda: Graph([(0, 1, 5), (0, 2), (1, 2, 2)], weighted=True).min_spanning_tree())
+row("weighted-unions", lambda: [(W + W).laplacian_matrix()[0, 0], W.disjoint_union(W).laplacian_matrix()[0, 0],
+                                (W + T).laplacian_matrix()[0, 0]])
+row("cycle-weights", lambda: (W.hamiltonian_cycle().spanning_trees_count(), W.hamiltonian_cycle().edges(sort=True)))
+row("copy-weights", lambda: (W.copy().spanning_trees_count(), W.relabel(inplace=False).spanning_trees_count()))
+row("single-string", lambda: Graph([("foo", "a")]).subgraph("foo").vertices())
+row("single-number", lambda: T.subgraph(1).vertices())
+row("single-tuple", lambda: Graph([((1, 2), 3)]).subgraph((1, 2)).vertices())
+row("reversed", lambda: T.subgraph(edges=[(1, 0)], edge_property=lambda e: e[0] < e[1]).size())
+
+def selected_edges():
+    seen = []
+    W.subgraph(edges=[(1, 0, 10), (0, 1), (2, 0, 3)], edge_property=lambda e: seen.append(e) or True)
+    return seen
+
+def edgeless(n):
+    calls = []
+    result = list(graphs(n, property=lambda g: calls.append(g.size()) or g.size() == 0))
+    return calls, [g.size() for g in result]
+
+row("selected-edges", selected_edges)
+row("prune", lambda: edgeless(4))
+row("prune-large", lambda: edgeless(8))
+row("prune-root", lambda: len(list(graphs(4, property=lambda g: g.size() == 1))))
+F = Graph([("p", "z"), ("p", "a")])
+row("mapped-bfs", lambda: list(F.breadth_first_search("p")))
+row("mapped-dfs", lambda: list(F.depth_first_search("p")))
+row("negative-depth", lambda: list(T.breadth_first_search(0, distance=-1)))
+row("fractional-depth", lambda: list(T.breadth_first_search(0, distance=1.5)))
+row("integral-depth", lambda: list(T.breadth_first_search(0, distance=1.0)))
+row("repeat-start", lambda: list(T.breadth_first_search([0, 0])))
+row("repeat-distances", lambda: list(T.breadth_first_search([4, 0, 4], report_distance=True)))
+row("unused-edges", lambda: list(T.breadth_first_search(9, edges=True)))
+row("unused-in-list", lambda: list(T.breadth_first_search([0, 9])))
+row("mixed-union", lambda: T.disjoint_union(DiGraph([(0, 1), (1, 0)])).size())
+row("complement-pos", lambda: graphs.CycleGraph(5).complement().get_pos())
+F.set_pos({"p": (1, 2), "z": (0, 0), "a": (2, 0)})
+row("custom-pos", lambda: F.complement().get_pos())
+row("path-pos", lambda: (T.get_pos(), graphs.PathGraph(11).get_pos()[1], graphs.PathGraph(41).get_pos()[10]))
+row("Moore-pos", lambda: (set(H.get_pos()) == set(H), set(H.get_pos().values()) == set(graphs.CycleGraph(50).get_pos().values())))
+row("loop-pattern", lambda: T.subgraph_search(Graph([(0, 0)], loops=True)))
+row("loop-host", lambda: Graph([(0, 0)], loops=True).subgraph_search(T))

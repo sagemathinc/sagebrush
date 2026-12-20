@@ -536,7 +536,52 @@ def chromatic(g):
             return best
 
 
-def unlabelled(n, graph):
+def _new_class(h, buckets):
+    """Bucket by neighbour degrees, then test exact isomorphism."""
+    sig = tuple(sorted(tuple(sorted(len(h._adj[u]) for u in nb))
+                       for nb in h._adj.values()))
+    bucket = buckets.setdefault(sig, [])
+    if any(embedding(other, h, True) is not None for other in bucket):
+        return False
+    bucket.append(h)
+    return True
+
+
+def _filtered(n, graph, predicate):
+    """Grow by edges at fixed order, pruning on edge-hereditary properties."""
+    from itertools import combinations
+    previous = 1024 * (1 + n)
+    guard(previous)
+    root = graph(n)
+    if not predicate(root):
+        return
+    yield graph(root)
+    layer = [root]
+    while layer:
+        buckets = {}
+        new = []
+        need = 0
+        for g in layer:
+            # All pairs of isolated vertices are equivalent in the empty graph.
+            pairs = combinations(range(n), 2)
+            for u, v in pairs:
+                if v in g._adj[u]:
+                    continue
+                h = graph(g)
+                h.add_edge(u, v)
+                if _new_class(h, buckets):
+                    need += 1024 * (1 + n + sum(map(len, h._adj.values())))
+                    guard(previous + need)
+                    if predicate(h):
+                        new.append(h)
+                        yield graph(h)
+                if g is root:
+                    break
+        layer = new
+        previous = need
+
+
+def unlabelled(n, graph, predicate=None):
     """Generate one representative per isomorphism class.
 
     Delete a minimum-degree vertex to get a smaller graph. Conversely
@@ -544,6 +589,9 @@ def unlabelled(n, graph):
     then test exact isomorphism within a bucket before accepting.
     """
     from itertools import combinations
+    if predicate is not None:
+        yield from _filtered(n, graph, predicate)
+        return
     guard(1024 * (n + 1) ** 2)
     layer = [graph()]
     previous = 1024
@@ -561,14 +609,10 @@ def unlabelled(n, graph):
                     h.add_vertex(v)
                     for i in neighbours:
                         h.add_edge(i, v)
-                    sig = tuple(sorted(tuple(sorted(len(h._adj[u]) for u in nb))
-                                       for nb in h._adj.values()))
-                    bucket = buckets.setdefault(sig, [])
-                    if not any(embedding(other, h, True) is not None for other in bucket):
+                    if _new_class(h, buckets):
                         need += 1024 * (1 + v + sum(map(len, h._adj.values())))
                         guard(previous + need)
                         new.append(h)
-                        bucket.append(h)
         layer = new
         previous = need
-    return layer
+    yield from layer

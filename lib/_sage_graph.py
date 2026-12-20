@@ -88,6 +88,8 @@ class GenericGraph:
         if data is None:
             return
         if isinstance(data, GenericGraph):
+            if weighted is None:
+                self._weighted = data._weighted
             for v in data.vertices(sort=False):
                 self.add_vertex(v)
             for u, v, l in data.edges(sort=False):
@@ -1014,13 +1016,18 @@ class GenericGraph:
             sage: G = graphs.GridGraph([2, 2]); G.relabel(); G.vertices(sort=True)
             [0, 1, 2, 3]
         """
-        vs = self.vertices(sort=True)
+        vs = list(self)
         if perm is None:
             perm = {v: i for i, v in enumerate(vs)}
-        elif not isinstance(perm, dict):
-            perm = dict(zip(vs, perm))
+        elif isinstance(perm, dict):
+            perm = {v: perm.get(v, v) for v in vs}
+        else:
+            perm = dict(zip(sorted(vs), perm))
         H = type(self)()
         H._name = self._name
+        H._weighted = self._weighted
+        if self._pos is not None:
+            H._pos = {perm[v]: self._pos[v] for v in vs if v in self._pos}
         for v in vs:
             H.add_vertex(perm[v])
         for u, v, l in self.edges(sort=False):
@@ -1029,6 +1036,7 @@ class GenericGraph:
             self._adj, self._in = H._adj, H._in
             self._mapped, self._slots = H._mapped, H._slots
             self._capacity, self._free = H._capacity, H._free
+            self._pos = H._pos
             return None
         return H
 
@@ -1405,8 +1413,8 @@ class GraphPlot(_sa_plot().Graphics):
         return out
 
 
-def _union(graphs, labels, name):
-    g = Graph(name=name)
+def _union(graphs, labels, name, weighted=False):
+    g = Graph(name=name, weighted=weighted)
     for i, part in enumerate(graphs):
         offset = len(g)
         image = {v: (i, v) if labels == "pairs" else offset + j for j, v in enumerate(part)}
@@ -1453,7 +1461,8 @@ class Graph(GenericGraph):
         _search.simple(self)
         n = len(self)
         _search.guard(1024 * (n + n * (n - 1) // 2 - int(self.size())))
-        g = Graph(name="complement(%s)" % self._name if self._name else "")
+        g = Graph(name="complement(%s)" % self._name if self._name else "", weighted=self._weighted)
+        g._pos = self.get_pos()
         vs = list(self)
         g.add_vertices(vs)
         for i, v in enumerate(vs):
@@ -1466,18 +1475,31 @@ class Graph(GenericGraph):
         """Restrict to the selected vertices and edges. A pair selects
         any label, a triple only the specified label."""
         g = Graph(name="Subgraph of (%s)" % self._name, weighted=self._weighted)
+        if vertices in self:
+            vertices = [vertices]
         for v in self if vertices is None else vertices:
             if v in self and (vertex_property is None or vertex_property(v)):
                 g.add_vertex(v)
+        # Selectors pick edges. The predicate sees each actual graph edge
+        # once, in its usual orientation, even for reversed selectors.
         selected = self.edges(sort=False) if edges is None else edges
+        tested = set()
         for e in selected:
             u, v, label = _edge_spec(e, False)
-            if u in g and v in g and v in self._adj[u]:
-                actual = self._adj[u][v]
-                if len(e) == 3 and not actual == label:
+            if u not in g or v not in g or v not in self._adj[u]:
+                continue
+            actual = self._adj[u][v]
+            if len(e) == 3 and not actual == label:
+                continue
+            if edge_property is not None:
+                if edges is not None:
+                    if (u, v) in tested or (v, u) in tested:
+                        continue
+                    tested.add((u, v))
+                    u, v = _sorted((u, v))
+                if not edge_property((u, v, actual)):
                     continue
-                if edge_property is None or edge_property((u, v, actual)):
-                    g.add_edge(u, v, actual)
+            g.add_edge(u, v, actual)
         if self._pos is not None:
             g._pos = {v: self._pos[v] for v in g if v in self._pos}
         if inplace:
@@ -1489,6 +1511,8 @@ class Graph(GenericGraph):
         """Find a copy of G, requiring nonedges as well when induced."""
         if not isinstance(G, Graph):
             raise ValueError("the two graphs must be undirected")
+        _search.simple(self)
+        _search.simple(G)
         _search.guard(1024 * (len(self) + len(G) + int(G.size())))
         image = _search.embedding(self, G, induced)
         if image is None:
@@ -1504,10 +1528,13 @@ class Graph(GenericGraph):
 
     def disjoint_union(self, other, labels="pairs"):
         """Disjoint union, tagging the original labels by component."""
+        if not isinstance(other, Graph):
+            raise TypeError("both arguments must be of the same class")
         if labels not in ("pairs", "integers"):
             raise ValueError("labels must be 'pairs' or 'integers'")
         _search.guard(1024 * (len(self) + len(other) + int(self.size()) + int(other.size())))
-        return _union([self, other], labels, "%s disjoint_union %s" % (self, other))
+        return _union([self, other], labels, "%s disjoint_union %s" % (self, other),
+                      self._weighted and other._weighted)
 
     def __add__(self, other):
         if not isinstance(other, Graph):
@@ -1622,6 +1649,7 @@ class Graph(GenericGraph):
         if path is None:
             raise EmptySetError("the given graph is not Hamiltonian")
         g = self.subgraph(edges=zip(path, path[1:]))
+        g._weighted = False
         g.name("TSP from %s" % self._name)
         return g
 
@@ -1665,7 +1693,29 @@ class Graph(GenericGraph):
         import heapq
         if not len(self):
             return []
-        v = next(iter(self)) if starting_vertex is None else starting_vertex
+        _search.guard(1024 * (len(self) + int(self.size())))
+        weights = {}
+        if weight_function is not None or by_weight or self._weighted:
+            # Check every edge, even in components Prim won't reach. Call
+            # the user's function in graph orientation, not traversal order.
+            for edge in self.edges(sort=False):
+                u, v, label = edge
+                try:
+                    weight = 1 if label is None else label
+                    if weight_function is not None:
+                        weight = weight_function(edge)
+                    if isinstance(weight, (str, bytes)):
+                        raise ValueError
+                    float(weight)
+                except MemoryError:
+                    raise
+                except Exception:
+                    raise ValueError("the weight function cannot find the weight of %r" % (edge,)) from None
+                if weight < 0:
+                    raise RuntimeError("negative edge weight")
+                weights[u, v] = weights[v, u] = weight
+        order = {v: i for i, v in enumerate(self)}
+        v = starting_vertex if starting_vertex in self else next(iter(order))
         used = set()
         result = []
         heap = []
@@ -1674,8 +1724,7 @@ class Graph(GenericGraph):
             used.add(v)
             for w, label in self._adj[v].items():
                 if w not in used:
-                    weight = weight_function((v, w, label)) if weight_function else (
-                        label if by_weight and label is not None else 1)
+                    weight = weights.get((v, w), 1)
                     serial += 1
                     heapq.heappush(heap, (weight, serial, w, v, label))
             while heap:
@@ -1684,7 +1733,7 @@ class Graph(GenericGraph):
                     result.append((v, u, label))
                     break
             else:
-                return result if len(used) == len(self) else []
+                return sorted(result, key=lambda e: order[e[0]]) if len(used) == len(self) else []
 
     def depth_first_search(self, start, ignore_direction=False, neighbors=None, edges=False, forbidden_vertices=None):
         return self._traverse(start, True, neighbors, edges, forbidden_vertices, None, False)
@@ -1696,6 +1745,12 @@ class Graph(GenericGraph):
     def _traverse(self, start, dfs, neighbors, edges, forbidden, distance, report):
         if report and edges:
             raise ValueError("parameters edges and report_distance cannot be ``True`` simultaneously")
+        if distance is not None:
+            from _sage_combinat import _nonneg
+            try:
+                distance = _nonneg(distance)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("distance must be a nonnegative integer, not %s" % (distance,)) from None
         starts = start if isinstance(start, list) else [start]
         seen = set(forbidden or ())
         todo = []
@@ -1703,8 +1758,10 @@ class Graph(GenericGraph):
             if v not in self:
                 # Sage's vertex iterator reports an unused integer slot
                 # as None. An occupied slot under another label is absent.
-                if not edges and isinstance(v, int) and 0 <= v < self._capacity and v not in self._slots:
-                    yield (None, 0) if report else None
+                if (not isinstance(start, list) and (not dfs or not edges)
+                        and isinstance(v, int) and 0 <= v < self._capacity and v not in self._slots):
+                    if not edges:
+                        yield (None, 0) if report else None
                     continue
                 raise LookupError("vertex (%r) is not a vertex of the graph" % (v,))
             if v in seen:
@@ -1720,6 +1777,9 @@ class Graph(GenericGraph):
                 v, parent, d = todo[i]
                 i += 1
             if v in seen:
+                # BFS reports every supplied root, but expands each only once.
+                if not dfs and d == 0 and not edges:
+                    yield (v, d) if report else v
                 continue
             seen.add(v)
             if edges:
@@ -1728,7 +1788,10 @@ class Graph(GenericGraph):
             else:
                 yield (v, d) if report else v
             if distance is None or d < distance:
-                for w in (neighbors or self.neighbors)(v):
+                # Traversal uses vertex slots, including for mapped labels.
+                adjacent = (sorted(self._adj[v], key=lambda w: self._mapped.get(w, w))
+                            if neighbors is None else neighbors(v))
+                for w in adjacent:
                     if w not in seen:
                         todo.append((w, v, d + 1))
 
@@ -1859,7 +1922,7 @@ class Graph(GenericGraph):
             sage: graphs.CycleGraph(3).tutte_polynomial()
             x^2 + x + y
         """
-        return _tutte(self.vertices(sort=True), [(u, v) for u, v, _ in self.edges(sort=True)])
+        return _tutte(list(self), self.edges(sort=False, labels=False))
 
 
 def _tutte(verts, edges):
@@ -2038,8 +2101,8 @@ def _circle(vs, r=1.0, start=0):
     counterclockwise (rounded, so that the top is (0.0, r), not 6e-17)."""
     import math
     n = len(vs)
-    return {v: (round(r * math.cos(math.pi / 2 + 2 * math.pi * i / max(n, 1)), 12) + 0.0,
-                round(r * math.sin(math.pi / 2 + 2 * math.pi * i / max(n, 1)), 12) + 0.0) for i, v in enumerate(vs)}
+    return {v: (round(r * math.cos(math.pi / 2 + 2 * math.pi * i / max(n, 1)), 10) + 0.0,
+                round(r * math.sin(math.pi / 2 + 2 * math.pi * i / max(n, 1)), 10) + 0.0) for i, v in enumerate(vs)}
 
 
 class _GraphGenerators:
@@ -2061,11 +2124,10 @@ class _GraphGenerators:
         return G
 
     def __call__(self, vertices, property=None):
-        """Simple graphs on a fixed number of vertices, up to isomorphism."""
+        """Simple graphs up to isomorphism. A property must be inherited
+        under edge deletion."""
         from _sage_combinat import _nonneg
-        for g in _search.unlabelled(_nonneg(vertices), Graph):
-            if property is None or property(g):
-                yield g
+        yield from _search.unlabelled(_nonneg(vertices), Graph, property)
 
     def ClawGraph(self):
         """The three-leaf star."""
@@ -2085,6 +2147,9 @@ class _GraphGenerators:
             for j in range(5):
                 for x in range(5):
                     g.add_edge(5 * i + x, 25 + 5 * j + (x + i * j) % 5)
+        # Alternate the pentagons and pentagrams around the circle.
+        g._pos = _circle([start + 5 * i + j for i in range(5)
+                          for start in (25, 0) for j in range(5)])
         return g
 
     def KneserGraph(self, n, k):
@@ -2137,7 +2202,12 @@ class _GraphGenerators:
             [(0, 1), (1, 2), (2, 3)]
         """
         n = int(n)
-        return self._make("Path graph", n, [(i, i + 1) for i in range(n - 1)])
+        if 10 < n <= 40:
+            pos = _circle(range(n))
+        else:
+            # A straight row, folding back every ten vertices on long paths.
+            pos = {i: (9 - i % 10 if i // 10 % 2 else i % 10, -(i // 10)) for i in range(n)}
+        return self._make("Path graph", n, [(i, i + 1) for i in range(n - 1)], pos)
 
     def CompleteGraph(self, n):
         """The complete graph on n vertices.
