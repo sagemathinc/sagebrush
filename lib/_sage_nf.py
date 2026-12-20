@@ -393,12 +393,13 @@ class NumberField_absolute(_ParentMethods):
         # same object (_unique) and their elements, ideals and coercions agree
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
-        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
+        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._var == self._var
+                and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
-        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
+        return hash((self._uf, self._var, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
         return isinstance(x, NumberFieldElement) and x._K is self
@@ -2171,7 +2172,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old

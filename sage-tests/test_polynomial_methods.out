@@ -132,3 +132,7 @@ prime tower [(False, False, True), (True, True, True)]
 tower source False
 close order (True, True)
 close display [(1.000000000000000?, 1), (1.000000000000001?, 1)]
+separated display [(1.000000000000000?, 1), (3.000000000000000?, 1)]
+defining variable (False, False, True)
+absent index (0, 0)
+nongenerator degree TypeError argument is not a generator

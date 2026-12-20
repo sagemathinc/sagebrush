@@ -196,3 +196,11 @@ def close_roots():
     return roots[0] < roots[1], roots[0] == 1
 check("close order", close_roots)
 check("close display", lambda: ((u-1)*(u-1-1/2^65)).roots(AA))
+check("separated display", lambda: ((u-1-1/2^65)*(u-3)).roots(AA))
+def field_parents():
+    F = (u^2-3).root_field('r')
+    G = (w^2-3).root_field('r')
+    return F == G, F is G, F is (ZZ['u'].gen()^2-3).root_field('r')
+check("defining variable", field_parents)
+check("absent index", lambda: (p[3].degree(q[0]), (p[1]+q[2]).degree(p[0])))
+check("nongenerator degree", lambda: p[1].degree(p[1]^2))

@@ -109,12 +109,32 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: _IndexedVariable.__getitem__ :: self._ring._max_index = max(i, self._ring._max_index) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _IndexedVariable.__getitem__ :: self._variables[i]._max_index = self._ring._max_index #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.__init__ :: self._max_index = ring._max_index if poly._ring._names else -1 #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_mpoly.py :: _InfinitePolynomial.__pow__ :: raise NotImplementedError(\"fractional powers of indexed polynomials\") #0": {
   "class": "coverage",
   "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: _InfinitePolynomial.__truediv__ :: raise NotImplementedError(\"division by a nonconstant indexed polynomial\") #0": {
   "class": "coverage",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfinitePolynomial.degree :: if int(name.rsplit(\"_\", 1)[1]) > self._max_index: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _InfiniteRing.__init__ :: self._max_index = -1 #0": {
+  "class": "none",
   "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {

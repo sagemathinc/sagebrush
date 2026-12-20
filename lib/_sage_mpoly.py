@@ -5558,6 +5558,7 @@ class _InfiniteRing:
     def __init__(self, base, names, order):
         self._base, self._names, self._order = base, names, order
         self._gens = tuple(_IndexedVariable(self, name) for name in names)
+        self._max_index = -1
 
     def __repr__(self):
         return "Infinite polynomial ring in %s over %s" % (", ".join(self._names), self._base)
@@ -5637,15 +5638,20 @@ class _IndexedVariable:
         i = int(i)
         if i < 0:
             raise ValueError("the index (= %d) must be nonnegative" % i)
+        # A generator lookup extends the ambient dense index range.
+        # Keep only this bound, without materializing intervening names.
+        self._ring._max_index = max(i, self._ring._max_index)
         if i not in self._variables:
             R = self._ring._finite(("%s_%d" % (self._name, i),))
             self._variables[i] = _InfinitePolynomial(self._ring, R.gen())
+        self._variables[i]._max_index = self._ring._max_index
         return self._variables[i]
 
 
 class _InfinitePolynomial:
     def __init__(self, ring, poly):
         self._ring, self._poly = ring, poly
+        self._max_index = ring._max_index if poly._ring._names else -1
 
     def parent(self):
         return self._ring
@@ -5670,9 +5676,14 @@ class _InfinitePolynomial:
             return self._poly.degree()
         if not isinstance(x, _InfinitePolynomial) or x._ring is not self._ring:
             raise TypeError("argument is not coercible to the parent")
-        if str(x) not in self._poly._ring._names:
-            raise TypeError("argument is not coercible to the parent")
-        return self._poly.degree(str(x))
+        if len(x._poly) != 1 or x._poly.degree() != 1 or x._poly._leading()[1] != 1:
+            raise TypeError("argument is not a generator")
+        name = str(x)
+        if name not in self._poly._ring._names:
+            if int(name.rsplit("_", 1)[1]) > self._max_index:
+                raise TypeError("argument is not coercible to the parent")
+            return _sa().Integer(0 if self else -1)
+        return self._poly.degree(name)
 
     def is_constant(self):
         return self._poly.is_constant()

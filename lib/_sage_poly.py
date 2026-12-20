@@ -2628,7 +2628,7 @@ class Polynomial:
                         if r._is_real_gen():
                             root = T(r._gen, r._c, r._civ)
                             if R is _sage_qqbar.AA and r._is_rational():
-                                root._isolated = degrees[e] > 1
+                                root._isolation_radius = abs(r._q()) / 2**_sage_qqbar.PREC if degrees[e] > 1 else 0
                             out.append((root, e))
                         elif T is _sage_qqbar.AlgebraicNumber:
                             out.append((r, e))
@@ -2641,6 +2641,18 @@ class Polynomial:
                 re, im = r._approx(20)[:2]
                 return (1, float(re), float(im), r)
             out.sort(key=root_key)
+            if R is _sage_qqbar.AA:
+                # Refine the display intervals only where neighbouring
+                # rational roots of the same square-free part overlap.
+                previous = {}
+                for r, e in out:
+                    if r._is_rational():
+                        if e in previous:
+                            left = previous[e]
+                            radius = (r._q() - left._q()) / 4
+                            left._isolation_radius = min(left._isolation_radius, radius)
+                            r._isolation_radius = min(r._isolation_radius, radius)
+                        previous[e] = r
             return out if multiplicities else [r for r, _ in out]
         if R is sa.RR or R is getattr(sa, "CC", None):
             from _sage_matrix import numeric_roots
