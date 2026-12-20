@@ -6841,6 +6841,8 @@ def _str1(v, indent, col, tail):
         return _defining_poly_str(v, col, indent, tail), True
     if isinstance(v, MTuple) and not _making_string() and not _IN_REC[0] and _SPRINT[0] is None and _order_tuple(v):
         return _order_tuple_str(v, col, indent, tail), True
+    if isinstance(v, _ClassGroupMap):
+        return v._str(col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
         return _inline(v), False
     if isinstance(v, MTuple) and any(_multiline(p) for p in v):
@@ -7639,8 +7641,10 @@ def _type_name(x):
         return "Rec"
     if isinstance(x, MRecFormat):
         return "RecFrmt"
-    if isinstance(x, MMap):
+    if isinstance(x, (MMap, _ClassGroupMap)):
         return "Map"
+    if isinstance(x, _AbGroup):
+        return "GrpAb"
     if _is_ff(x):
         return "FldFinElt"
     if isinstance(x, _MFinField):
@@ -13760,14 +13764,37 @@ def ClassNumber(K):
 
 
 class _ClassGroupMap:
-    _magma_nowrap = True
+    """ClassGroup's map to the ideals of the ring of integers, or UnitGroup's
+    to the order. As Magma prints it, a structure a global variable holds
+    goes by that name ("GrpAb: g", "Set of ideals of O", "RngOrd: O"); the
+    rest is written out, its lines broken from where it falls."""
 
     def __init__(self, G, O, ideals=True):
         self.G, self.O, self.ideals = G, O, ideals
 
+    def _target(self):
+        name = _global_name(self.O)
+        if name is None:
+            return None
+        return "Set of ideals of " + name if self.ideals else _struct_name(self.O)
+
     def __repr__(self):
-        target = ("Set of ideals of %r" if self.ideals else "%r") % self.O
-        return "Mapping from: %r to %s" % (self.G, target)
+        target = self._target() or (("Set of ideals of %r" if self.ideals else "%r") % self.O)
+        return "Mapping from: %s to %s" % (_struct_name(self.G), target)
+
+    def _str(self, col, indent, tail):
+        if _making_string() or _IN_REC[0]:
+            return repr(self) + tail
+        head = "Mapping from: %s to " % _struct_name(self.G)
+        target = self._target()
+        if target is not None:
+            return _wrap(head + target + tail, col, indent, indent)
+        if self.ideals:
+            return _wrap(head + "Set of ideals of %r" % self.O + tail, col, indent, indent)
+        # (the order laid out as it prints alone, from the column the head ends at)
+        last = head.rsplit("\n", 1)
+        at = (col if len(last) == 1 else 0) + len(last[-1])
+        return head + self.O._str(at, indent, tail)
 
 
 def ClassGroup(K, *, Bound=None, Proof=None):
