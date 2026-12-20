@@ -1488,7 +1488,7 @@
   },
   "preflight:scan": {
    "decision": "refused",
-   "why": "scan()'s arguments but file, what, sep, quiet and text refused before any argument is evaluated (conns.py's slice)"
+   "why": "scan()'s arguments but file, what, sep, quiet and text, and a literal file name, refused before any argument is evaluated (conns.py's preflight)"
   },
   "gate:readLines() of a file": {
    "decision": "refused",
@@ -1505,6 +1505,18 @@
   "gate:write-mode text connections": {
    "decision": "refused",
    "why": "textConnection(open = \"w\"/\"a\") binds a variable as output: refused until a later slice"
+  },
+  "preflight:readLines": {
+   "decision": "refused",
+   "why": "readLines()'s arguments but con and n, a literal file name and a non-numeric literal n, refused before any argument is evaluated (conns.py's preflight)"
+  },
+  "preflight:writeLines": {
+   "decision": "refused",
+   "why": "writeLines()'s arguments but text, con and sep, and a literal file name, refused before any argument is evaluated (conns.py's preflight)"
+  },
+  "gate:a literal file name": {
+   "decision": "refused",
+   "why": "a file route: refused before any argument is evaluated until the file slices go through the file gates (design §9)"
   }
  }
 }

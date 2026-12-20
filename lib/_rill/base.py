@@ -1573,15 +1573,16 @@ def _preflight_plot(call, plan):
     match(call, PLOT_GENERIC, "plot")
 
 
-def _preflight_scan(call, plan):
-    # (scan() reads text = or a text connection with what, sep and quiet here: any other argument is refused before
-    # one is evaluated, conns.py)
-    for formal in plan:
-        if formal not in (None, "file", "what", "sep", "quiet", "text"):
-            raise NotSupported("scan(%s =)" % formal)
+def _preflight_connection(call, plan):
+    # (readLines(), writeLines() and scan() refuse a file name or an argument they don't take before any argument is
+    # evaluated, conns.py)
+    from .conns import preflight
+    preflight(call, plan)
 
 
-PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_scan}
+PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print, "scan": _preflight_connection}
+PREFLIGHT["readLines"] = _preflight_connection
+PREFLIGHT["writeLines"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw

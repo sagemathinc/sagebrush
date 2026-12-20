@@ -123,6 +123,26 @@ def textConnection(sess, call, args):
     return _value(k, "textConnection")
 
 
+# (the arguments each takes here; a literal file name, or any other argument, is refused before an argument is
+# evaluated: base.PREFLIGHT)
+_ALLOWED = {"readLines": ("con", "n"), "writeLines": ("text", "con", "sep"),
+            "scan": ("file", "what", "sep", "quiet", "text")}
+
+
+def preflight(call, plan):
+    name = call.fn.name
+    for formal, (_, value) in zip(plan, call.args):
+        if formal is not None and formal not in _ALLOWED[name]:
+            raise NotSupported("%s(%s =)" % (name, formal))
+        if not isinstance(value, RVector):
+            continue
+        if formal == "n" and not (value.type in ("integer", "double", "logical") and len(value.data) == 1):
+            raise NotSupported("readLines(n =) of this kind")
+        if formal in ("con", "file") and value.type == "character" and value.data != [""]:
+            # gate: a literal file name refused before evaluation (a file route, until the file slices: §9)
+            raise NotSupported("%s() of a file" % name)
+
+
 def readLines(sess, call, args):
     """readLines(con, n = -1L): the next n lines of a text connection (all of them for a negative n)."""
     con = _arg(args, "con")
