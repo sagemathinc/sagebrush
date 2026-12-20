@@ -28,6 +28,20 @@ sub-millisecond digits, a documented divergence.
 |---|---|---|---|
 | fractional seconds beyond the microsecond, `datetime(2024,1,1,0,0,0.123456789,'Format','ss.SSSSSS')` | `00.123456` (truncated) | `00.123457` | A float64 number of milliseconds keeps about 0.24 µs near the present, so the display rounds to the nearest microsecond. Truncating would show `06.12344` for 6.12345 s. An exact store (whole milliseconds plus a fraction, as MATLAB's own) is a backlog item. |
 
+
+## Text in comparisons
+
+`isequal` and `isequaln` of a datetime or duration with text read the text in the value's own format, exactly:
+
+- **datetime:** the letters `yyyy`, `uuuu`, `uu` (a four-digit year), `MM`, `MMM`, `MMMM` (English month names), `dd`,
+  `HH`, `mm`, `ss`, and `S` to `SSSSSSSSS` after a literal `.`, each at its documented width, with literal text between
+  them. A format with only time letters reads today's date; a format with part of a date (`MM-dd`) is refused.
+- **duration:** text in the duration's digital layout (`dd:hh:mm:ss`, `hh:mm:ss`, `mm:ss`, `hh:mm`, with an optional
+  fraction of seconds). A duration shown in a unit (`hours(1)`) reads `hh:mm:ss` or `dd:hh:mm:ss` text only.
+- Any other format letter (`y`, `yy`, `d`, `h`, `a`, `eeee`, `SSS` without a `.` before it, ...) is refused with
+  "Comparison of a datetime with text in the format '…' is not supported in Sagebrush yet". Text that is not a value
+  in the format raises "Unable to read the text …". A comparison never guesses a true or false.
+
 ## The core hook: value objects
 
 `_matlab.py` gains one small base class, `ValueObj`, and one generic branch at each place that dispatches

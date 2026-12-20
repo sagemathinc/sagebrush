@@ -52,11 +52,11 @@ test("datetime plus durations and calendar durations (month-end clamped), dateti
   ]);
 });
 
-test("comparisons: datetimes, durations with numbers as days, datetimes with text; calendarDuration refuses", () => {
+test("comparisons: datetimes, durations with numbers as days, datetimes with text in their format; calendarDuration refuses", () => {
   assert.deepEqual(lines([
     "t1 = datetime(2014,1,1); t2 = datetime(2014,1,3); disp([t1 < t2, t1 == t1, hours(1) > minutes(30)])",
     "disp(duration(0:2:6,30,0) < 1/24)",
-    "disp(datetime(2022,2:4:10,15,12,0,0) >= \"2022-06-01\")",
+    "disp(datetime(2022,2:4:10,15,12,0,0) >= \"01-Jun-2022 00:00:00\")",
   ].join("\n")), ["   1   1   1", "   1   0   0   0", "   0   1   1"]);
   refused("calmonths(1) == calmonths(1)", /Comparison is not defined for calendarDuration values/);
 });

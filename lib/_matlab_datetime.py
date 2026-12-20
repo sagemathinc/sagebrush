@@ -247,41 +247,55 @@ def _blocks_of(v, texts, right=False):
 
 # ------------------------------------------------------------------ text in a format (for comparisons)
 
+# (the format letters text equality reads, each at its exact width: anything else is refused, never guessed)
+_TEXT_TOKENS = "yyyy, uuuu, uu (a four-digit year), MM, MMM, MMMM, dd, HH, mm, ss, and S to SSSSSSSSS after a '.'"
+
+
+def _text_refused(what, fmt):
+    return _err("Comparison of a %s with text in the format '%s' is not supported in Sagebrush yet: text is read in the "
+                "letters %s." % (what, fmt, _TEXT_TOKENS))
+
+
 def _parse(fmt, text):
-    """the milliseconds of text read in format fmt (the letters d, M, y, u, H, h, m, s, S, a, and literals), or None
-    when it doesn't match; text input in general (InputFormat, other formats) comes in part 3"""
+    """the milliseconds of text read in format fmt exactly (the letters in _TEXT_TOKENS, each at its documented width,
+    and literal text), or None when the text doesn't match; a format with other letters raises, as does a date that
+    is only partly given (a time-only format reads today's date)"""
     import re as _re
+    from decimal import Decimal as _Decimal
     pat = []
     groups = []
-    for c, n in _tokens(fmt):
+    toks = _tokens(fmt)
+    for idx, (c, n) in enumerate(toks):
         if c is None:
             pat.append(_re.escape(n))
-        elif c == "M" and n >= 3:
+        elif (c == "y" and n == 4) or (c == "u" and n in (2, 4)):
+            pat.append("(\\d{4})")
+            groups.append(("y", n))
+        elif c == "M" and n == 2 or c in "dHms" and n == 2:
+            pat.append("(\\d{2})")
+            groups.append((c, n))
+        elif c == "M" and n in (3, 4):
             pat.append("([A-Za-z]+)")
             groups.append(("Mname", n))
-        elif c in "yu" and n != 2:
-            # (a year: at least as many digits as letters, more allowed; yy exactly two)
-            pat.append("(-?\\d{%d,})" % n)
-            groups.append((c, n))
-        elif c in "dMyuHhms":
-            # (a one-letter field is one or two digits; two letters exactly two, so a compact HHmmss reads right)
-            pat.append("(\\d{1,2})" if n == 1 else "(\\d{%d})" % n)
-            groups.append((c, n))
-        elif c == "S":
-            pat.append("(\\d+)")
+        elif c == "S" and n <= 9 and idx > 0 and toks[idx - 1] == (None, "."):
+            pat.append("(\\d{%d})" % n)
             groups.append(("S", n))
-        elif c == "a":
-            pat.append("(AM|PM|am|pm)")
-            groups.append(("a", n))
-        elif c in "eE":
-            pat.append("[A-Za-z]+")
         else:
-            return None
-    m = _re.fullmatch("".join(pat), text.strip())
+            raise _text_refused("datetime", fmt)
+    have = {g[0] for g in groups}
+    date = {"y", "M", "Mname", "d"} & have
+    if date and not ({"y", "d"} <= have and ({"M", "Mname"} & have)):
+        raise _text_refused("datetime", fmt)
+    m = _re.fullmatch("".join(pat), text)
     if not m:
         return None
-    from decimal import Decimal as _Decimal
-    y, mo, d, h, mi, s, frac, pm = 1970, 1, 1, 0, 0, 0, 0.0, None
+    if date:
+        y, mo, d = 1970, 1, 1
+    else:
+        # (a time-only format: today's date, as MATLAB reads such text)
+        today = _now(0.0, None, True).a[0]
+        y, mo, d = (int(x[0]) for x in _civil_from_days(np.array([int(_math.floor(today / _MS_DAY))])))
+    h, mi, s, frac = 0, 0, 0, 0.0
     for (c, n), g in zip(groups, m.groups()):
         if c == "Mname":
             names = [x.lower() for x in _MONTHS] if n == 4 else [x[:3].lower() for x in _MONTHS]
@@ -291,29 +305,35 @@ def _parse(fmt, text):
         elif c == "S":
             # (the fraction read exactly, in milliseconds: '.001' is 1 ms, never 0.9999...)
             frac = float(_Decimal("0." + g) * 1000)
-        elif c == "a":
-            pm = g.lower() == "pm"
         else:
             v = int(g)
-            if c == "d":
-                d = v
+            if c == "y":
+                y = v
             elif c == "M":
                 mo = v
-            elif c in "yu":
-                y = v
-            elif c in "Hh":
+            elif c == "d":
+                d = v
+            elif c == "H":
                 h = v
             elif c == "m":
                 mi = v
             elif c == "s":
                 s = v
-    if pm is not None:
-        h = h % 12 + (12 if pm else 0)
+    # (a field out of its range doesn't name a date: 13 for a month, 32 for a day)
+    if not (1 <= mo <= 12 and 1 <= d <= int(_days_in_month_one(y, mo)) and h <= 23 and mi <= 59 and s <= 59):
+        return None
     return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, s, frac)[0])
 
 
+def _days_in_month_one(y, m):
+    ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
+    return _days_from_civil(np.array([ny]), np.array([nm]), np.array([1]))[0] - _days_from_civil(
+        np.array([y]), np.array([m]), np.array([1]))[0]
+
+
 def _from_text(t, v):
-    """text compared with datetime t, read in t's format: a datetime, or None"""
+    """text compared with datetime t, read in t's format exactly: a datetime; text that isn't a date in that format
+    raises (never a guessed true or false)"""
     if type(v) is Cell:
         texts = [_m._text(x) for x in v.a]
         shape = v.shape
@@ -324,47 +344,54 @@ def _from_text(t, v):
         texts = [_m._text(v)]
         shape = (1, 1)
     vals = []
-    # (the datetime's own format first, then the common ones MATLAB also reads text in: the default formats, ISO
-    # dates with or without a time, and month/day/year)
-    fmts = [t.format_(), DEFAULT_FORMAT, DEFAULT_DATE, "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "MM/dd/yyyy HH:mm:ss",
-            "MM/dd/yyyy"]
+    fmt = t.format_()
     for x in texts:
-        ms = None
-        if x is not None:
-            for f in fmts:
-                ms = _parse(f, x)
-                if ms is not None:
-                    break
+        ms = _parse(fmt, x) if x is not None else None
         if ms is None:
-            return None
+            raise _err("Unable to read the text '%s' as a datetime in the format '%s'." % (x, fmt),
+                       "MATLAB:datetime:ParseErr")
         vals.append(ms)
     return Datetime(np.array(vals), shape, t.fmt, t.dateonly)
 
 
-def _dur_from_text(v):
-    """text compared with a duration: hh:mm:ss[.S…], mm:ss or dd:hh:mm:ss"""
+def _dur_from_text(d, v):
+    """text compared with duration d, read exactly in d's digital format (dd:hh:mm:ss, hh:mm:ss, mm:ss or hh:mm, with an
+    optional fraction of seconds); for a unit format (hours(1): '1 hr'), only hh:mm:ss or dd:hh:mm:ss text, the
+    unambiguous layouts; anything else raises"""
     import re as _re
+    from decimal import Decimal
     if not _m._istext(v):
         return None
-    m = _re.fullmatch(r"(-?)(\d+(?::\d+){1,3})(\.\d+)?", _m._text(v).strip())
-    if not m:
-        return None
-    from decimal import Decimal
+    text = _m._text(v).strip()
+    fmt = d.format_()
+    if fmt in _UNITS:
+        n = text.split(".")[0].count(":") + 1
+        layout = {3: ["hh", "mm", "ss"], 4: ["dd", "hh", "mm", "ss"]}.get(n)
+        if layout is None:
+            raise _err("Comparison of a duration in the format '%s' with the text '%s' is not supported in Sagebrush "
+                       "yet: give the text as hh:mm:ss or dd:hh:mm:ss." % (fmt, text))
+    else:
+        layout = fmt.partition(".")[0].split(":")
+    m = _re.fullmatch(r"(-?)(\d+(?::\d+){%d})(\.\d+)?" % (len(layout) - 1), text)
+    if not m or (m.group(3) and layout[-1] != "ss"):
+        raise _err("Unable to read the text '%s' as a duration in the format '%s'." % (text, fmt),
+                   "MATLAB:duration:ParseErr")
+    unit = {"dd": 86400, "hh": 3600, "mm": 60, "ss": 1}
     parts = [int(x) for x in m.group(2).split(":")]
-    unit = [86400, 3600, 60, 1][4 - len(parts):] if len(parts) != 2 else [3600, 60]
     # (in milliseconds, exactly: '00:00:01.001' is 1001 ms, as duration(0,0,1,1) is)
-    ms = Decimal(sum(p * u for p, u in zip(parts, unit)) * 1000) + (Decimal(m.group(3)) * 1000 if m.group(3) else 0)
+    ms = Decimal(sum(p * unit[u] for p, u in zip(parts, layout)) * 1000) + (Decimal(m.group(3)) * 1000 if m.group(3)
+                                                                             else 0)
     return Duration(np.array([float(-ms if m.group(1) else ms)]), (1, 1))
 
 
 def equal_text(a, b):
-    """isequal of a datetime or duration with text, as MATLAB reads the text in the value's format; None when neither
-    side is such a pair"""
+    """isequal of a datetime or duration with text, read exactly in the value's format (refused, never guessed, where
+    that can't be done); None when neither side is such a pair"""
     for x, y in ((a, b), (b, a)):
         if type(x) is Datetime and (_m._istext(y) or type(y) in (Cell, StrArr)):
             return _from_text(x, y)
         if type(x) is Duration and _m._istext(y):
-            return _dur_from_text(y)
+            return _dur_from_text(x, y)
     return None
 
 
