@@ -2754,13 +2754,6 @@ function fdivmod(a: number, b: number): [number, number] {
   return [floordiv, mod];
 }
 
-// Complex comparisons order by real part, breaking ties by imaginary
-// part. A NaN in either component makes every ordered comparison false.
-function orderedComparison(f: Bin) {
-  const c: CBin = (a, b, x, y) => [b !== b || y !== y ? 0 : a === x ? f(b, y) : f(a, x), 0];
-  return { f, c, out: "bool" as const };
-}
-
 // (complex maximum/minimum (skip: fmax/fmin), as NumPy's loops: ordered by the real part, then the imaginary part; a
 // NaN in either part of either operand propagates (the first operand's when both are), or is passed over (fmax/fmin);
 // on equality the first operand, so a reduction keeps its accumulator)
@@ -2791,10 +2784,10 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return m === -Infinity ? m : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
-  less: orderedComparison((x, y) => +(x < y)),
-  less_equal: orderedComparison((x, y) => +(x <= y)),
-  greater: orderedComparison((x, y) => +(x > y)),
-  greater_equal: orderedComparison((x, y) => +(x >= y)),
+  less: { f: (x, y) => +(x < y), out: "bool" },
+  less_equal: { f: (x, y) => +(x <= y), out: "bool" },
+  greater: { f: (x, y) => +(x > y), out: "bool" },
+  greater_equal: { f: (x, y) => +(x >= y), out: "bool" },
   logical_and: { f: (x, y) => +(x !== 0 && y !== 0), out: "bool" },
   logical_or: { f: (x, y) => +(x !== 0 || y !== 0), out: "bool" },
   logical_xor: { f: (x, y) => +((x !== 0) !== (y !== 0)), out: "bool" },
@@ -3746,7 +3739,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
   const a = A.arr, b = B.arr;
   const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply imul" : op; // the kernel
-  const shape = broadcastShapes(a.shape, b.shape);
+  const ordered = ct.cplx && CMP_OPS[op] && !spec.c;
+  const mask = ordered && call.where;
+  const shape = mask ? broadcastShapes(a.shape, b.shape, mask.shape) : broadcastShapes(a.shape, b.shape);
   if (tryOut && (rt !== out!.dt || out!.offset !== 0 || !out!.isC() || shape.length !== out!.ndim || shape.some((v, i) => v !== out!.shape[i]))) return undefined;
   // fast paths: real dtypes whose arithmetic needs no wrapping or truncation
   const plain = (d: DType) => d.kind === "f" || d.kind === "b" || (d.isInt && d.ctor !== Float64Array) || d === D.int64;
@@ -3776,6 +3771,26 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const sa = bstrides(a, shape), sb = bstrides(b, shape);
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
+  if (ordered) {
+    // NumPy orders complex numbers lexicographically. A NaN in either
+    // part makes the result false, but only a part actually compared
+    // signals invalid, once for the whole operation.
+    let invalid = false;
+    const cast = ct === D.complex64 ? f32 : (v: number) => v;
+    const compare = (p: number, q: number, k: number) => {
+      const ar = cast(ad[a.dt.cplx ? 2 * p : p]), ai = a.dt.cplx ? cast(ad[2 * p + 1]) : 0;
+      const br = cast(bd[b.dt.cplx ? 2 * q : q]), bi = b.dt.cplx ? cast(bd[2 * q + 1]) : 0;
+      const nan = ai !== ai || bi !== bi;
+      if (ar !== ar || br !== br || (ar === br && nan)) invalid = true;
+      od[k] = nan ? 0 : ar === br ? spec.f(ai, bi) : spec.f(ar, br);
+    };
+    if (mask) loop3(shape, sa, a.offset, sb, b.offset, bstrides(mask, shape), mask.offset, (p, q, m, k) => {
+      if (mask.data[m]) compare(p, q, k);
+    });
+    else loop2(shape, sa, a.offset, sb, b.offset, compare);
+    if (invalid) scalarStatus("invalid", op);
+    return res;
+  }
   if (ct.cplx) {
     if (rt === D.complex64 && !shape.length && !out) computed64.add(res);
     // Scalar operators use step-rounded arithmetic. Explicit multiply
@@ -3789,7 +3804,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
           ...call, scalar: !call.ufunc && !shape.length && scalar64(x) && scalar64(y),
         })
       : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
-      : ct === D.complex64 && CMP_OPS[op] ? (p: number, q: number, u: number, v: number) => spec.c!(f32(p), f32(q), f32(u), f32(v))
+      : ct === D.complex64 && (op === "equal" || op === "not_equal") ? (p: number, q: number, u: number, v: number) => spec.c!(f32(p), f32(q), f32(u), f32(v))
       : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;

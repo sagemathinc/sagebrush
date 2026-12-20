@@ -218,3 +218,14 @@ try:
             print(type(e).__name__, str(e))
 except Exception as e:
     print(type(e).__name__, str(e))
+
+
+# An imaginary NaN only signals invalid when the real parts tie.
+try:
+    with np.errstate(invalid="raise"):
+        f = np.array([complex(1, np.nan), 2j]).flat
+        print("ordered", (f < 2).tolist(),
+              np.less(f, 1, where=np.array([False, True]), out=np.zeros(2, bool)).tolist())
+        print(f < 1)
+except Exception as e:
+    print(type(e).__name__, str(e))

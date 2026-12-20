@@ -2136,6 +2136,7 @@ class ufunc:
         # (the loop NumPy selects, #14613, included: dtype=complex64 or a
         # complex64 signature computes in compute_loop, under the hint)
         hint = (order != "K" or (pairs is not None and dt == complex64) or (self._op == "square" and not bare)
+                or (self._op in _LOOP_CMP and where is not True)
                 or (self._op == "multiply" and (out is not None or where is not True)))
         if hint:
             sources = None if pairs is None else [x for x, _ in pairs]
