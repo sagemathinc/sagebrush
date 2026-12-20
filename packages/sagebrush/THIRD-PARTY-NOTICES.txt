@@ -403,6 +403,13 @@ quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
 `kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
 `scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
 
+The dense constraint and Hessian update classes in `lib/scipy/optimize.py`
+and the solvers in `lib/scipy/_constraints.py`, `lib/scipy/_trust.py` and
+`lib/scipy/_slsqp.py` adapt SciPy 1.18.1's `scipy/optimize` modules
+`_constraints`, `_hessian_update_strategy`, `_differentiable_functions`,
+`_numdiff`, `_minimize`, `_trustregion_constr` and `_slsqp_py`, including
+the SLSQP and least-distance steps in `src/slsqp.c` and `src/nnls.c`.
+
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
 differences only): `minimize`'s BFGS, CG and Nelder-Mead and
