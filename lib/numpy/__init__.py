@@ -5064,6 +5064,10 @@ def unravel_index(indices, shape, order="C"):
             a = a // d
             if shape[axis] < 0:
                 negative = not negative
+    # (a scalar index gives NumPy's integer scalars: coords is 1-d, and coords[..., axis] on it is a 0-d array, as an
+    # Ellipsis index always gives an array; [()] takes the scalar)
+    if coords.ndim == 1:
+        return tuple(coords[axis] for axis in axes)
     return tuple(coords[..., axis] for axis in axes)
 
 
