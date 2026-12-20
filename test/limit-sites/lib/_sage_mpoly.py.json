@@ -31,7 +31,7 @@
   "class": "coverage",
   "owner": "multivariate polynomials"
  },
- "lib/_sage_mpoly.py :: MPolynomial.subs :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R._base, v.parent())) #0": {
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage polynomials"
  },
@@ -152,6 +152,22 @@
   "owner": "multivariate polynomials",
   "row": "inv-11"
  },
+ "lib/_sage_mpoly.py :: _evaluate :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _evaluate :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, A)) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _evaluation_point :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
+ "lib/_sage_mpoly.py :: _evaluation_point :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (B, x.parent())) #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_mpoly.py :: _lift :: import _limits #0": {
   "class": "3",
   "disposition": {
@@ -181,10 +197,6 @@
   },
   "owner": "Sage polynomials",
   "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
- },
- "lib/_sage_mpoly.py :: _lift.insert :: raise NotImplementedError(\"nonunit leading coefficient in integer ideal basis\") #0": {
-  "class": "coverage",
-  "owner": "Sage polynomials"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",

@@ -1555,11 +1555,12 @@ def _isolate_pair(left, right):
         unit /= 2
     width = unit / 2**(PREC // 2)
     if gap > width:
-        # Three half-ulp rounding errors in the quadratic residual,
-        # translated to a root error by the derivative.
-        radius = 3 * unit * unit / (2**(PREC + 1) * gap)
-        left._isolation = _Iv._around(a, radius)
-        right._isolation = _Iv._around(b, radius)
+        # Scale the residual by the inverse derivative. At a power of
+        # two the spacing immediately below the lower root is halved,
+        # reducing one of the three half-ulp errors for the upper root.
+        ulp = unit * unit / (2**PREC * gap)
+        left._isolation = _Iv._around(a, 3*ulp/2)
+        right._isolation = _Iv._around(b, ulp + (ulp/4 if a == unit else ulp/2))
         return
     # Subdivide by two bits at a time. Once more than half the
     # remaining precision has been spent separating the roots, use
@@ -1605,6 +1606,9 @@ class AlgebraicReal(AlgebraicNumber):
 
             sage: AA(3).sqrt().parent()
             Algebraic Real Field
+            sage: u = QQ['u'].gen()
+            sage: ((u-1)*(u-1-1/2^20)).roots(AA, multiplicities=False)
+            [1.0000000000000?, 1.0000009536743?]
         """
         return AA
 

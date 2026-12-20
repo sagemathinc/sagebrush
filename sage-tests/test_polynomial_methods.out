@@ -170,3 +170,46 @@ trivial units [False, True, True]
 pari duplicate one PariError impossible inverse in gdiv: 0
 adjacent intervals [[1.000000000000?, 1.000000000001?], [1.0000000000000?, 1.0000000000001?], [1.00000000000000?, 1.0000000000001?], [1.000000000000000?, 1.00000000000001?], [1.000000000000000?, 1.000000000000001?]]
 shifted dyadics [(10.00000000000000?, 1), (10.00000000000003?, 1)]
+rational multivariate (Multivariate Polynomial Ring in jx, jy over Rational Field, (1/2*jx + 1/2*jy + 1/2, 0))
+rational keyword (Multivariate Polynomial Ring in jx, jy over Rational Field, jx^2 - 2*jx*jy + jy^2 + 1)
+rational positional (Full MatrixSpace of 2 by 2 dense matrices over Rational Field, [2 2]
+[0 2])
+rational constant (Multivariate Polynomial Ring in jx, jy over Rational Field, 0)
+rational incompatible TypeError no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 5'
+finite dictionary (Univariate Polynomial Ring in z over Finite Field of size 5, z^2 + z + 1)
+finite keyword (Multivariate Polynomial Ring in jx, jy over Finite Field of size 5, jx + jy + 1)
+extension composition (Univariate Polynomial Ring in v over Finite Field in g of size 5^2, v + 1)
+residue composition (Multivariate Polynomial Ring in jx, jy over Ring of integers modulo 6, jx + jy + 1)
+number field dictionary (Multivariate Polynomial Ring in jx, jy over Number Field in j with defining polynomial x^2 - 2 with j = 1.414213562373095?, jx + jy + 1)
+real dictionary (Multivariate Polynomial Ring in jx, jy over Real Field with 53 bits of precision, jx + jy + 1.00000000000000)
+complex dictionary (Multivariate Polynomial Ring in jx, jy over Complex Field with 53 bits of precision, jx + jy + 1.00000000000000)
+conflicting keys TypeError only the generator can be substituted, use __call__ instead
+vanishing term (Multivariate Polynomial Ring in jx, jy over Finite Field of size 5, 1)
+unused variable (Integer Ring, 2)
+multi promotion (Multivariate Polynomial Ring in jx, jy over Rational Field, jx^2 + 2*jx*jy + jy^2 + 1)
+multi positional (Multivariate Polynomial Ring in jx, jy over Rational Field, jx + jy + 1)
+prime reduction (Univariate Polynomial Ring in u over Finite Field of size 5, u + 3)
+zero numerator bound 3
+prime pari duplicate PariError impossible inverse in Fl_inv: Mod(0, 5)
+integer nonunit lift [1, 1]
+integer nonunit mod 0
+integer gcd pair [-jy, jx]
+integer residues jx - jy
+collected mixed (2*b, 2)
+collected nonexact ValueError not integral
+tower finite source s
+indexed leading zeros 2*x_1
+indexed rational x_1 + 2
+indexed real signs x_1 - 2.00000000000000
+short dyadics [1.0000000000000?, 1.0000009536743?]
+embedded argument (Real Field with 53 bits of precision, 1.41421356237309)
+embedded coefficient (Complex Field with 53 bits of precision, 3.41421356237309)
+embedded multiple (Real Field with 53 bits of precision, 3.00000000000000)
+zero multivariate (Finite Field of size 5, 0)
+partial matrix (Full MatrixSpace of 2 by 2 dense matrices over Multivariate Polynomial Ring in jx, jy over Integer Ring, [  jy + 2 2*jy + 4]
+[       0   jy + 2])
+partial complex (Multivariate Polynomial Ring in jx, jy over Complex Field with 53 bits of precision, (2.00000000000000 + 1.00000000000000*I)*jy + 4.00000000000000 + 4.00000000000000*I)
+key order 3
+common variable (Multivariate Polynomial Ring in jx, jy over Rational Field, jx + jy)
+prime common variable (Multivariate Polynomial Ring in jx, jy over Finite Field of size 5, jx*jy + jy)
+prime mixed product TypeError

@@ -4626,6 +4626,11 @@ class PolynomialRing_ff_(_ParentMethods):
                 if j != i:
                     num = num * (x - xj)
                     den = den * (xi - xj)
+            if algorithm == "pari" and not den and B.is_field():
+                from _sage_numfun import PariError
+                if isinstance(B, FiniteField_ext):
+                    raise PariError("impossible inverse in Flxq_inv: 0")
+                raise PariError("impossible inverse in Fl_inv: Mod(0, %s)" % B.characteristic())
             r = r + num * (yi / den)
         return r
 
@@ -5110,7 +5115,7 @@ class Polynomial_ff:
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
-    def __call__(self, x):
+    def __call__(self, *args, **kwds):
         """Evaluate at x.
 
         EXAMPLES::
@@ -5118,12 +5123,19 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
         """
+        if not args:
+            return self(kwds[self._ring._name]) if self._ring._name in kwds else self
+        x, = args
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
+        from _sage_poly import _compose_value
+        result = _compose_value(self, x)
+        if result is not None:
+            return result
         r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
         for c in reversed(self._c):
             r = r * x + c
@@ -6107,6 +6119,8 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; (x^2 + 1).subs(x=2), (x^2 + 1).subs(3)
             (5, 3)
+            sage: (x+1).subs({x:ZZ['z'].gen()}).base_ring()
+            Finite Field of size 7
         """
         from _sage_poly import _univariate_subs
         return _univariate_subs(self, args, kwds, strict=True)

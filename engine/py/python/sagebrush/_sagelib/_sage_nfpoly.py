@@ -296,7 +296,7 @@ class _PolynomialRingOverRing(PolynomialRing_nf_):
         if isinstance(x, Polynomial_nf) and x._ring is self:
             return x
         from _sage_mpoly import MPolynomial
-        from _sage_poly import Polynomial, _dict_coeffs
+        from _sage_poly import Polynomial, PolynomialRing_, _dict_coeffs
         from _sage_ff import Polynomial_ff
         if isinstance(x, dict):
             return Polynomial_nf(self, _dict_coeffs(self._base, x, indexed=True))
@@ -309,6 +309,9 @@ class _PolynomialRingOverRing(PolynomialRing_nf_):
             if (x.parent() != getattr(self._base, "_R", None)
                     and not (self._coefficient_names() and _coerces_into(x.parent(), self._base))):
                 x = x.list()
+                if isinstance(self._base, PolynomialRing_) and self._base.base_ring() is _sa().QQ:
+                    from _sage_ff import IntegerMod
+                    x = [int(c) if isinstance(c, IntegerMod) else c for c in x]
         return Polynomial_nf(self, x if isinstance(x, (list, tuple)) else [x])
 
     def _coefficient_names(self):
@@ -868,6 +871,9 @@ class Polynomial_nf:
             if collected:
                 c, rem = a[i].quo_rem(b._c[-1])
                 if rem:
+                    from _sage_mpoly import _ring_kind
+                    if _ring_kind(K.base_ring()) in ("mod", "ff"):
+                        raise ValueError("not integral")
                     raise ArithmeticError("division non exact (consider coercing to polynomials over the fraction field)")
             else:
                 c = a[i] * inv
@@ -977,9 +983,22 @@ class Polynomial_nf:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
+        if _inexact_number(x) and hasattr(x, "parent"):
+            from _sage_rpoly import _quadratic_embedding
+            embed = _quadratic_embedding(self.base_ring(), x.parent())
+            if embed is not None:
+                r = embed(self.base_ring()(0))
+                for c in reversed(self._c):
+                    r = r*x + embed(c)
+                return r
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
+        if not isinstance(self._ring, _PolynomialRingOverRing):
+            from _sage_poly import _compose_value
+            result = _compose_value(self, x)
+            if result is not None:
+                return result
         if len(self._c) <= 1:
             # (a constant: c0 x^0, in the common parent of the field and the
             # argument's ring, as Sage's: R(1)(x) is R's one, not a field
@@ -1000,6 +1019,9 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
+        if isinstance(x, dict):
+            from _sage_poly import _univariate_subs
+            return _univariate_subs(self, (x,), kwds)
         if kwds:
             x = kwds.get(self._ring._name, x)
         if x is None:
@@ -1031,11 +1053,24 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^3 + a*y).derivative(), (y^3).derivative(y, 2)
             (3*y^2 + a, 6*y)
+            sage: a,b,c = QQ['a,b,c'].gens()
+            sage: f = (a*b^2+b*c+a).polynomial(b)
+            sage: f.derivative(f.base_ring().gen(), f.parent().gen())
+            2*b
         """
         from _sage_poly import _derivative_count
-        if (args and isinstance(self._ring, _PolynomialRingOverRing)
-                and self._ring._coefficient_names() and getattr(args[0], "parent", lambda: None)() == self.base_ring()):
-            return Polynomial_nf(self._ring, [c.derivative(*args) for c in self._c])
+        if args and isinstance(self._ring, _PolynomialRingOverRing) and self._ring._coefficient_names():
+            # Each order belongs to the immediately preceding variable.
+            # Derivatives in the coefficient and outer variables commute.
+            inner, outer = [], []
+            group = outer
+            for a in args:
+                if not isinstance(a, int):
+                    group = inner if _parent_of(a) == self.base_ring() else outer
+                group.append(a)
+            if inner:
+                g = Polynomial_nf(self._ring, [c.derivative(*inner) for c in self._c])
+                return g.derivative(*outer) if outer else g
         c = list(self._c)
         for _ in range(_derivative_count(args, self._ring.gen(), self._ring._name)):
             if not c:

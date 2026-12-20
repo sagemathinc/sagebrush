@@ -290,7 +290,7 @@ class _Ring:
         if self._field:
             # Validate before drawing. Truncating a positive fraction
             # to zero makes a nonzero leading coefficient impossible.
-            n = ZZ(x) if x is not None else 2
+            n = (ZZ(x) or 2) if x is not None else 2
             d = ZZ(y) if x is not None and y is not None else n
             if n < 0 or (x is not None and y is not None and d <= 0):
                 raise TypeError("x must be < y")
@@ -666,6 +666,8 @@ def _univariate_subs(f, args, kwds, strict=False):
     x, = args
     if isinstance(x, dict):
         gen = f.parent().gen()
+        if len(x) > 1:
+            raise TypeError("only the generator can be substituted, use __call__ instead")
         for key in x:
             if key != gen and key != 0:
                 raise TypeError("keys do not match self's parent")
@@ -673,6 +675,30 @@ def _univariate_subs(f, args, kwds, strict=False):
             return f
         x = x.get(gen, x.get(0))
     return f(x)
+
+
+def _compose_value(f, x):
+    """Compose in the argument's parent after extending its coefficients.
+
+    Integral coefficients may be stored as plain integers even over QQ.
+    Inferring the target from arithmetic on those integers loses the
+    coefficient ring, including for constant and zero polynomials.
+    """
+    from _sage_mpoly import _evaluation_point, MPolynomial
+    x = _evaluation_point(f.base_ring(), x)
+    if isinstance(x, (Polynomial, MPolynomial)) or type(x).__name__ in (
+            "Polynomial_ff", "Polynomial_nf", "PolynomialInexact"):
+        embed = x.parent()
+    elif callable(getattr(x, "nrows", None)) and x.nrows() == x.ncols():
+        one = x ** 0
+        embed = lambda c: one * c
+    else:
+        return None
+    cs = f._c
+    r = embed(cs[-1] if cs else 0)
+    for i in range(len(cs) - 2, -1, -1):
+        r = r * x + embed(cs[i])
+    return r
 
 
 def _neville(R, pts, previous_row):
@@ -702,8 +728,8 @@ def _degree_index(d):
 def _zero_range(B, args, kwds):
     """Can these options produce only zero, even in a coefficient ring?"""
     if B is QQ:
-        x = args[0] if args else kwds.get("num_bound", kwds.get("x"))
-        return x is not None and ZZ(x) == 0
+        # Zero selects the default numerator bound.
+        return False
     if B is ZZ:
         x = args[0] if args else kwds.get("x")
         y = args[1] if len(args) > 1 else kwds.get("y")
@@ -2024,6 +2050,10 @@ class Polynomial:
             if self._ring._base is QQ or t is Q:
                 return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
             return int(n, 16)
+        if self._ring._base is QQ:
+            result = _compose_value(self, v)
+            if result is not None:
+                return result
         if len(self._c) <= 1 and not isinstance(v, (int, _F)):
             c0 = self._out(self._c[0] if self._c else 0)
             nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
@@ -2048,7 +2078,15 @@ class Polynomial:
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 
     def subs(self, *args, **kwds):
-        """Substitute a value for the generator, by position, dictionary or name."""
+        """Substitute a value for the generator, by position, dictionary or name.
+
+        EXAMPLES::
+
+            sage: u = QQ['u'].gen()
+            sage: x,y = ZZ['x,y'].gens()
+            sage: (u+1).subs({u:x+y}).quo_rem(2)
+            (1/2*x + 1/2*y + 1/2, 0)
+        """
         return _univariate_subs(self, args, kwds)
 
     substitute = subs
