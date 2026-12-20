@@ -10,7 +10,8 @@ import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
 // (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
-const FORMAT_NAMES = /^(the(chapter|section|subsection|subsubsection|paragraph|subparagraph|enumi|enumii|enumiii|enumiv)|labelenum(i|ii|iii|iv))$/;
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
+const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
 // instead of being dropped with E-UNDEF-CS
@@ -207,11 +208,22 @@ export class Machine extends CoreMachine {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-    this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
+    const tpl = plain ? this.toks2str(d.body) : null;
+    // (kept as the machine's own local state too, so TeX's groups scope it: a group's end gives the value before back,
+    //  endGroup marks it)
+    this.setS("fmt:" + name, tpl ?? "\u0000", false);
+    this.mark({ k: "fmt", name, tpl });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
-  endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
+  // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
+  //  before it, marked for the renderer, null being LaTeX's own)
+  endGroup(kind) {
+    const before = FORMAT_LIST.map((n) => this.getS("fmt:" + n));
+    if (kind === "brace") this.mark({ k: "c" });
+    super.endGroup(kind);
+    FORMAT_LIST.forEach((n, i) => { const v = this.getS("fmt:" + n); if (v !== before[i]) this.mark({ k: "fmt", name: n, tpl: v === undefined || v === "\u0000" ? null : v }); });
+  }
   finishUnit(nextIndex) {
     super.finishUnit(nextIndex);
     this.units[this.units.length - 1].ev = this.ev;
