@@ -9086,7 +9086,10 @@ newBuiltinModule("_numpy", (m) => {
       if (dtype !== null && strSpec(dtype) !== null) return numToStr(obj, strSpec(dtype)!);
       // A numeric cast uses the same order as array (K by default). Its strides decide the next reduction's inner loop.
       const dt = dtype === null ? obj.dt : toDtype(dtype);
-      return dt === obj.dt ? obj : copyOrder(obj, dt, orderArg(order));
+      if (dt === obj.dt) return obj;
+      // For an asarray cast only explicit C or F forces contiguity. A keeps the stride permutation too.
+      const ord = orderArg(order);
+      return copyOrder(obj, dt, ord === "A" ? "K" : ord);
     }
     return fromPy(obj, dtype, undefined, true);
   }));

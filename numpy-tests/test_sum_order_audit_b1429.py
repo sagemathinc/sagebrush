@@ -211,7 +211,8 @@ show("astype default strides", lambda: strides(x3[:, ::2].transpose(2, 0, 1).ast
 moved = np.arange(24.).reshape(2, 3, 4)
 for name, src in (("move3", np.moveaxis(moved, 0, -1)), ("move4", np.moveaxis(moved.reshape(2, 3, 2, 2), 0, -1)),
                   ("broadcast", np.broadcast_to(np.arange(4.), (2, 3, 4)))):
-    show(f"asarray {name}", lambda: np.asarray(src, dtype=f32).strides)
+    for order in (None, "A", "C", "F"):
+        show(f"asarray {name} {order}", lambda: np.asarray(src, dtype=f32, order=order).strides)
 cancel = np.array([[2.**54, 1., -2.**54, 1., 0., 0., 0., 0.], [0.] * 8]).T
 for order in (None, "K", "C", "F", "A"):
     show(f"asarray {order} sum", lambda: np.sum(np.asarray(cancel, dtype=f32, order=order), axis=0, dtype=f64))
