@@ -7440,7 +7440,8 @@ class _IntegerRing:
     _magma_coerce = __call__
 
     def _magma_contains(self, x):
-        return isinstance(x, int) and not isinstance(x, bool) or isinstance(x, _Fraction) and x.denominator == 1
+        x = _rational(x)
+        return _int(x) or isinstance(x, _Fraction) and x.denominator == 1
 
     def _magma_card(self):
         raise MagmaError("Cardinality of an infinite structure")
@@ -7474,7 +7475,7 @@ class _RationalField:
     _magma_coerce = __call__
 
     def _magma_contains(self, x):
-        return isinstance(x, (int, _Fraction)) and not isinstance(x, bool)
+        return _num(_rational(x))
 
 
 _ZZ, _QQ = _IntegerRing(), _RationalField()
@@ -7761,6 +7762,8 @@ def _type_name(x):
         return "FldCyc"
     if isinstance(x, _MNumberField):
         return "FldQuad" if x._quadratic else "FldNum"
+    if isinstance(x, _MPrime) and x.place:
+        return "PlcNumElt"
     if isinstance(x, _MOrder):
         return "RngQuad" if x.K._quadratic else "RngCyc" if isinstance(x.K, _MCycField) else "RngOrd"
     if isinstance(x, _MNFElt):
@@ -13313,7 +13316,11 @@ class _MNumberField(_snf.NumberField_absolute):
         return "%s.1" % v if v is not None else "$.1"
 
     def _magma_gen(self, i):
-        return self.gen()
+        # A linear NumberField has the rational field's generator (see DefiningPolynomial).
+        return _qelt(1) if self.degree() == 1 else self.gen()
+
+    def _magma_contains(self, x):
+        return x in self or _num(_rational(x))
 
     def _magma_degree(self):
         return self.degree()
@@ -13567,6 +13574,24 @@ class _MCycField(_MNumberField):
 
     def __repr__(self):
         return "Cyclotomic Field of order %d and degree %d" % (self._cyclotomic_order, self._n)
+
+    def _magma_contains(self, x):
+        if not _cyc_elt(x) or x in self:
+            return super()._magma_contains(x)
+        # Q(zeta_m) intersects Q(zeta_n) in Q(zeta_g), g = gcd(m,n).
+        # Test the element itself: it must be fixed by every automorphism
+        # zeta_m -> zeta_m^k with k = 1 mod g, even for a proper subfield.
+        K = x.parent()
+        m = K._cyclotomic_order
+        g = _math.gcd(m, self._cyclotomic_order)
+        for k in range(1 + g, m, g):
+            if _math.gcd(k, m) == 1:
+                c = [0] * m
+                for i, a in enumerate(x._c):
+                    c[i * k % m] = a
+                if _snf._reduce(c, K._f) != list(x._c):
+                    return False
+        return True
 
     def _class_admit(self):
         if self._n > _CYCLO_CLASS_MAX:
@@ -13851,7 +13876,9 @@ def IntegralBasis(K):
     rev = _nfm.hermite_form([list(reversed(r)) for r in rows])
     rev = [list(reversed(r)) for r in rev]
     rev.reverse()
-    return MSeq(F([_Fraction(c, d["den"]) for c in r]) for r in rev)
+    # The rows are on powers of the integral model generator, which
+    # can be a multiple of the defining root for a non-monic polynomial.
+    return MSeq(F._from_model([_Fraction(c, d["den"]) for c in r]) for r in rev)
 
 
 def ClassNumber(K):
@@ -13905,20 +13932,42 @@ def UnitRank(K):
 
 
 class _MPrime:
-    def __init__(self, P, O):
-        self.P, self.O = P, O
+    """The prime of the order or the corresponding place of its field."""
+
+    def __init__(self, P, place):
+        self.P, self.place = P, place
+
+    def __eq__(self, other):
+        return isinstance(other, _MPrime) and self.place == other.place and self.P == other.P
+
+    def __hash__(self):
+        return hash((self.place, self.P))
 
     def __repr__(self):
-        p, pi = self.P._p, self.P._pi
-        return "Prime Ideal of O\nTwo element generators:\n    %s\n    %s" % (
-            _vec_str([p] + [0] * (self.P._K.degree() - 1)), _vec_str(pi.list()))
+        if self.place:
+            raise MagmaError("printing a number field place is not supported yet", "'Decomposition'")
+        # P's generators are field elements. Their power coordinates
+        # need not even generate P in the maximal order's basis.
+        raise MagmaError("printing prime ideal generators is not supported yet", "'Decomposition'")
 
     def _magma_norm(self):
+        if self.place:
+            raise _bad_types("Norm", (self,), _located("Norm"))
         return self.P.norm()
 
 
-def _vec_str(v):
-    return "[" + ", ".join(repr(x) for x in v) + "]"
+class _MSplitDecomposition:
+    """The count is independent of the unmodelled ordering of the primes."""
+    def __init__(self, count):
+        self.count = count
+
+    def _magma_card(self):
+        return self.count
+
+    def _refuse(self, *args):
+        raise MagmaError("the order of multiple primes is not supported yet", "'Decomposition'")
+
+    __repr__ = __iter__ = __eq__ = __hash__ = _magma_index = _refuse
 
 
 def Decomposition(*args):
@@ -13926,7 +13975,18 @@ def Decomposition(*args):
         raise _bad_types("Decomposition", args, _located("Decomposition"))  # (Decomposition(5): Magma's)
     O, p = args
     F = _field(O, "Decomposition", (O, p))
-    return MSeq(MTuple([_MPrime(P, F._maximal_order()), P.ramification_index()]) for P in F.primes_above(int(p)))
+    if not _int(p):
+        raise _bad_types("Decomposition", args, _located("Decomposition"))
+    if p < 2:
+        raise MagmaError("a positive prime is required", "'Decomposition'", True, _located("Decomposition"))
+    try:
+        primes = F.primes_above(p)
+    except ValueError as e:
+        raise MagmaError(str(e), "'Decomposition'", True, _located("Decomposition"))
+    if len(primes) > 1:
+        return _MSplitDecomposition(len(primes))
+    place = not isinstance(O, _MOrder)
+    return MSeq(MTuple([_MPrime(P, place), P.ramification_index()]) for P in primes)
 
 
 def Norm(x, sub=None):
