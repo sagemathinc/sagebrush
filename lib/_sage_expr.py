@@ -3225,7 +3225,7 @@ class _SymbolicRing:
             def product(m):
                 word, space = m.groups()
                 # Only a complete i denotes the imaginary unit (2i, but 2ix).
-                if word == "i":
+                if word == "i" and "i" not in _DECLARED_SYMBOLS:
                     word = "I"
                 c = v[m.end():m.end() + 1]
                 if c == "(" and word in ("I", "pi", "e"):
@@ -3264,6 +3264,7 @@ class _SymbolicRing:
         if len(names) == 1 and isinstance(names[0], str):
             names = names[0].replace(",", " ").split()
         _check_var_names(names)
+        _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
         if kw.get("latex_name") is not None:
             for n in names:
@@ -4953,6 +4954,12 @@ def _check_var_names(names):
             raise ValueError("The name \"%s\" is not a valid Python identifier." % n)
 
 
+# (names of symbolic variables made in this session. Sage's string parser
+# reads a declared i as that variable rather than the imaginary unit, and
+# keeps doing so after reset('i'))
+_DECLARED_SYMBOLS = set()
+
+
 def var(*names, **kw):
     """var('x y') or var('x', 'y'): symbolic variables, also defined in __main__.
 
@@ -4968,6 +4975,7 @@ def var(*names, **kw):
     if len(names) == 1 and isinstance(names[0], str):
         names = names[0].replace(",", " ").split()
     _check_var_names(names)
+    _DECLARED_SYMBOLS.update(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
     # (a symbol the user makes is not a solve family's integer, even with its
     # name: var('z1') after a solve that used z1)

@@ -105,3 +105,11 @@ for value in ['2i', '1+2i', '3 - 4i', '2I', '2 i', '2*i', '2e3i', '(1+i)i',
     else:
         print(A.list(), A[0, 0]^2, A[0, 0].variables())
 print([SR(s) for s in ['i', 'I', 'i^2', '2i^2', '(2i)^2', '3/2i', '2.5i', 'i*pi', '2 e', 'x2i']])
+# A declared symbolic variable named i wins over the imaginary unit (and stays declared after reset)
+i, j = var('i j')
+for s in ['i^2 + j', '2i', '1+2i', 'i', 'I^2']:
+    A = matrix(SR, 1, 1)
+    A[:, :] = [[s]]
+    print(A.list(), A[0, 0].variables())
+reset('i')
+A = matrix(SR, 1, 1); A[:, :] = [['2i']]; print(A.list(), A[0, 0].variables())
