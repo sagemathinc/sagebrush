@@ -15,7 +15,7 @@ export function pageSession(p: PageContext) {
   let nbJournal: any = null, nbHistoryOff: any = null;
   async function startHistory(id: string) {
     // (the journal's store let go only if the page now shows another: the same store reattached (a takeover's reload)
-    // keeps its lock and its history (astra's CORR-215-1); notebook/journal.js switchJournal)
+    // keeps its lock and its history (the correctness review's CORR-215-1); notebook/journal.js switchJournal)
     if (!nbJournal) p.nbHistory?.close();
     nbJournal = p.journalPage.switchJournal(nbJournal, p.nb.store);
     nbHistoryOff?.();
@@ -86,7 +86,7 @@ export function pageSession(p: PageContext) {
   // (DEV's switch, after the journal's activation: the notebook shown, if one was opened before it, opened again through
   // the journal, its synced history started (DOC_SYNC is on by then).  Whether it is: a failure lets go of the new store
   // and the old one (their writer locks: another tab, or this page reloaded, can take them), and leaves no store attached,
-  // so nothing is editable with nowhere to save it (astra's DEVSW-2))
+  // so nothing is editable with nowhere to save it (the correctness review's DEVSW-2))
   async function reopenJournaled() {
     // (one navigation lease over all of it, its cleanup (a detach, the writer locks let go) included: #447 r5c,
     // R5-NAV-2 (2))
@@ -118,7 +118,7 @@ export function pageSession(p: PageContext) {
   }
   // (a session's recreation (TimeTravel's replay, the reactive recompute): `run` with the notebook owned and read-only,
   // after DEV's switch if it holds it (checked with no await before replaying is set), and never once the switch ended in
-  // reload (astra's DEVSW-2-R3: a recreation queued behind it doesn't run, and can't unlock the notebook); the read-only
+  // reload (the correctness review's DEVSW-2-R3: a recreation queued behind it doesn't run, and can't unlock the notebook); the read-only
   // then set back from what holds (shownReadOnly: no store, another tab, quarantine, reload).  Resolves run's result, or
   // null if it didn't run)
   async function recreating(run: () => Promise<any>) {
@@ -140,7 +140,7 @@ export function pageSession(p: PageContext) {
       if (p.journal.session) p.journal.session.replay = false;
     }
   }
-  // (the notebook owned by DEV's switch from its read-only to its last restore (astra's DEVSW-2-R2): it waits for a
+  // (the notebook owned by DEV's switch from its read-only to its last restore (the correctness review's DEVSW-2-R2): it waits for a
   // session's recreation to end, and a recreation asked meanwhile waits for the switch (before it sets `replaying`);
   // returns the release)
   async function ownNotebook() {

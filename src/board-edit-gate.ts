@@ -80,7 +80,7 @@ export class Gate {
   }
 
   /** A tab gone: its bucket forgotten (a new connection starts full, as a new tab would); with a submission in
-   * flight, once that is released (daybreak3 SLOW-DROP-1). */
+   * flight, once that is released (the hardening review SLOW-DROP-1). */
   forget(tab: string) { if (this.inFlight.has(tab)) this.gone.add(tab); else this.tabs.delete(tab); }
 
   /** How many tabs have a bucket (for the tests: at most the connected tabs and those with a submission in flight). */

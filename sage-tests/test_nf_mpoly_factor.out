@@ -1,0 +1,22 @@
+z5 (y^2 + x) * (y^2 + a*x) * (y^2 + (a^2)*x) * (y^2 + (-a^3 - a^2 - a - 1)*x) * (y^2 + (a^3)*x)
+z5b (x^2 - y) * (x^4 + x^2*y + y^2)
+q2a (u + (-a)*v) * (u + a*v)
+q2b (u + (-a)*v) * (u + a*v) * (u^2 + 2*v^2)
+q2c (u + 1)^2 * (u + (-a)*v)^3
+q2d (3) * v * (u + (-a)*v) * (u + a*v)
+q2e u^2 + v^2 + 1
+q2f (v + (-a)) * (u + a) * (u*v - 2)
+c2a (s + (-b)*t) * (s^2 + b*s*t + (b^2)*t^2)
+c2b (-2) * (t*w + (-1/2*b^2)*s) * (t^2*w^2 + (1/2*b^2)*s*t*w + (1/2*b)*s^2)
+c2c (t - w) * (s + b*t)^2
+gi (p + (-c)*q) * (p + c*q)
+gi2 (p - q) * (p + q) * (p + (-c)*q) * (p + c*q)
+gi3 (c) * (p + (-c)*q) * (p + c*q)
+gi4 (p + 1) * (p + (-c)*q)^2
+prod True
+hecke (x - zeta6 - 2) * (x - 2*zeta6 - 1) * (x + zeta6 + 1)^2
+hecke23 (x - 3) * (x^2 + x - 1)^2
+hecke37 (x - 3) * x^2 * (x + 2)^2
+inv2 (4) * (u - 1/2*v + (-1/2*a)) * (u - 1/2*v + (1/2*a))
+inv3 (s - 2*t + w + (-b)) * (s^2 - 4*s*t + 4*t^2 + 2*s*w - 4*t*w + w^2 + b*s + (-2*b)*t + b*w + (b^2))
+inv3b (t - w)^3 * (s^2 + 2*s*t + t^2 - 2)

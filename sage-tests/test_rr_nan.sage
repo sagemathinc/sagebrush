@@ -19,13 +19,13 @@ show(RDF, ['inf*x', 'x*inf', 'ninf*x', 'nan*x', '-inf*x', '-(inf*x)', 'inf*x^2',
 for t in ['SR(RR(1.5))*0', "SR(RR('inf'))*0", "SR(RR('nan'))*0", "0*SR(RR('nan'))", "RR('nan')*x*0", "x*0*RR('inf')", 'RR(1.5)*x*0', "1/RR('nan')*x"]:
     print(t, '=>', sage_eval(t, locals=dict(x=x, y=y)))
 # a real float times a complex one with an infinite part, both orders: the complex formula, as Sage
-# (SR(RR(2))*SR(CC(infinity, 1)) is +infinity + NaN*I; the grader's r769 N4/N5), and the RR(infinity) controls
+# (SR(RR(2))*SR(CC(infinity, 1)) is +infinity + NaN*I; the test review's r769 N4/N5), and the RR(infinity) controls
 for t in ["SR(RR(2))*SR(CC(infinity, 1))", "SR(CC(infinity, 1))*SR(RR(2))", "SR(RR(2))*SR(CC(1, infinity))", "SR(CC(1, infinity))*SR(RR(2))",
           "SR(RR(-2))*SR(CC(infinity, 1))", "SR(CC(infinity, 1))*SR(RR(-2))", "SR(RR(-2))*SR(CC(1, infinity))", "SR(CC(1, infinity))*SR(RR(-2))",
           "SR(RR(infinity))*SR(CC(1, 2))", "SR(CC(1, 2))*SR(RR(infinity))", "SR(RR(-infinity))*SR(CC(1, 2))",
           "SR(RR(infinity))*SR(CC(1, 2))*x", "SR(RR(2))*SR(CC(infinity, 1))*x"]:
     print(t, '=>', sage_eval(t, locals=dict(x=x)))
-# an exact complex number with real part 1 times a float is the complex formula (the grader's r769b N10), and an
+# an exact complex number with real part 1 times a float is the complex formula (the test review's r769b N10), and an
 # exact 1 is the identity on either side of a product (N9)
 for t in ["SR(1 + 2*I)*SR(RR(2))", "SR(RR(2))*SR(1 + 2*I)", "SR(1 + I)*RR(1.5)*x", "RR(1.5)*x*(1 + I)", "SR(1 + 2*I)*SR(CC(3, 1))",
           "SR(CC(infinity, 1))*1", "1*SR(CC(infinity, 1))", "SR(1)*SR(CC(infinity, 1))*SR(1)", "SR(CC(infinity, 1))*x*1"]:
