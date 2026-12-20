@@ -1456,7 +1456,9 @@ class ModularSymbols:
     T = hecke_operator
 
     def _key(self):
-        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1)
+        # (the coefficient field too: equal characters with values in different cyclotomic fields give distinct
+        # spaces, as Sage's)
+        return (self._N, self._chi, self._k, self._sign, self._sagemath_basis, self._gamma1, _field_order(self._chi))
 
     def __eq__(self, other):
         if not isinstance(other, ModularSymbols):
@@ -2559,7 +2561,7 @@ class _QSpace:
 
     def _key(self):
         A = self._amb()
-        return (A._N, A._k, repr(A._chi), tuple(self._parts()))
+        return (A._N, A._k, repr(A._chi), _field_order(A._chi), tuple(self._parts()))
 
     def __eq__(self, other):
         return isinstance(other, _QSpace) and self._key() == other._key()
@@ -2794,7 +2796,7 @@ class ModularForms(_QSpace):
         return _space_base_ring(_field_order(self._chi))
 
     def _key(self):
-        return (self._N, self._chi, self._k)
+        return (self._N, self._chi, self._k, _field_order(self._chi))
 
     def __eq__(self, other):
         # (spaces made apart are equal when their level, character and weight are: Sage's)

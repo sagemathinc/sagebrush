@@ -1901,6 +1901,11 @@ class _ModularSymbolsSubspace:
             return True
         return o._B == self._B
 
+    def __hash__(self):
+        # (equal subspaces have equal ambient spaces, and a subspace equal to an ambient space is that space:
+        # the ambient's hash is consistent with every equality above, and never forces a Manin basis)
+        return hash(self._A)
+
     def __repr__(self):
         return "Modular Symbols subspace of dimension %d of %r" % (self.dimension(), self._A)
 
