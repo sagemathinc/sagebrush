@@ -62,6 +62,17 @@
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
  },
+ "lib/sage_permgroup.py :: _Projective._change_base :: _projective_budget(\"Projective orbit labels\", 32 * self._n * (len(self._orbit_bases) + 1)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "permutation groups",
+  "reason": "Each point can retain a relabeling of the parent orbit. Charge the next one before constructing it."
+ },
  "lib/sage_permgroup.py :: _projective :: if cost <= limit: #0": {
   "class": "none",
   "owner": "permutation groups",
