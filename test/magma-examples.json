@@ -1,6 +1,7 @@
 {
  "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py",
  "magma": {
+  "AbelianGroup": "> A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;\n12",
   "Abs": "> Abs(-7/3);\n7/3",
   "Alt": "> A := Alt(4);\n> #A;\n12\n> A.1;\n(1, 2)(3, 4)",
   "Alt(RngIntElt)": "> Order(Alt(5));\n60",

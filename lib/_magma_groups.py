@@ -110,6 +110,16 @@ def is_group(x):
     return isinstance(x, GROUP_TYPES) or isinstance(x, MPermGroup)
 
 
+def generator(G, gens, i):
+    k = len(gens)
+    if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
+        raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
+    if i == 0:
+        return G._identity()
+    g = _MPerm(G, gens[abs(i) - 1])
+    return g if i > 0 else g._inverse()
+
+
 def gens_of(G):
     """G's generators as image tuples: Magma's own for Sym(n) ((1, ..., n),
     (1, 2)) and DihedralGroup(n)."""
@@ -138,7 +148,7 @@ def _known(G):
 
 
 class _MapNotModelled:
-    """The map PermutationGroup< ... > and sub< ... > also return (Magma
+    """The map PermutationGroup< ... > also returns (Magma
     prints it after the group when the constructor is printed): not
     modelled, so printing or using it is refused."""
 
@@ -193,13 +203,7 @@ class MPermGroup:
         return _MPerm(self, tuple(range(1, self.n + 1)))
 
     def _magma_gen(self, i):
-        k = len(self.gens)
-        if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
-            raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
-        if i == 0:
-            return self._identity()
-        g = _MPerm(self, self.gens[abs(i) - 1])
-        return g if i > 0 else g._inverse()
+        return generator(self, self.gens, i)
 
     def _has(self, images):
         return bool(_call(["contains"], self.n, self.gens, g=[x - 1 for x in images])["contains"])
@@ -302,6 +306,8 @@ def sub(G, gens, pos=None):
     G (an element not in G is Magma's Illegal coercion)."""
     if not is_group(G):
         raise MagmaError("sub< ... > of this structure is not supported yet", "sub< ... >", True, pos)
+    if len(gens) == 1 and isinstance(gens[0], MSeq) and (not gens[0] or isinstance(gens[0][0], _MPerm)):
+        gens = gens[0]
     _admit_points((len(gens) + 1) * G.n)
     ims = []
     for g in gens:
@@ -312,7 +318,83 @@ def sub(G, gens, pos=None):
                 raise
             # (an element not in G: Magma's words)
             raise MagmaError("Can not build a generator from the arguments given", "sub< ... >", True, pos)
-    return _m._multi([MPermGroup(G.n, ims), _MapNotModelled("sub")])
+    H = MPermGroup(G.n, ims)
+    return _m._multi([H, _m.MMap(H, G, rule=lambda x: _MPerm(G, x.images))])
+
+
+def _product(x, y):
+    return tuple(y[i - 1] for i in x)
+
+
+def _images(G, B, images, pos):
+    """Follow the generators from the identity. Revisiting a point by a
+    different word must give the same image, including at the identity."""
+    gens = gens_of(G)
+    if len(gens) != len(images):
+        return _m._unsupported("hom", pos)
+    n = G.n + B.n
+    _admit_points((len(gens) + 1) * n)
+    todo = [G._identity().images]
+    table = {todo[0]: B._identity().images}
+    for x in todo:
+        for g, h in zip(gens, images):
+            y = _product(x, g)
+            z = _product(table[x], h)
+            if y not in table:
+                _admit_points((len(todo) + 1) * n)
+                todo.append(y)
+                table[y] = z
+            elif table[y] != z:
+                raise MagmaError("The images do not define a homomorphism", "hom< ... >", True, pos)
+    return table
+
+
+def hom(G, B, images, pos):
+    _admit_points((len(images) + 1) * (G.n + B.n))
+    table = _images(G, B, [B._magma_coerce(x).images for x in images], pos)
+    return _m.MMap(G, B, rule=lambda x: _MPerm(B, table[x.images]))
+
+
+def quotient(G, gens, pos):
+    """The regular action on right cosets. The kernel must be the given
+    subgroup: refuse a non-normal subgroup instead of returning its core."""
+    H = gens[0] if len(gens) == 1 and is_group(gens[0]) else sub(G, gens, pos)[0]
+    if H.n != G.n or not contains_all(G, H):
+        return _m._unsupported("quo", pos)
+    _admit_points(G.n)
+    gs, hs = gens_of(G), gens_of(H)
+    # Bound the points in the coset table and in the quotient generators
+    # before enumerating either. Each element occurs in exactly one coset.
+    size = order(G)
+    index = size // order(H)
+    _admit_points((size + len(hs)) * G.n + (len(gs) + 1) * index)
+    reps, coset = [], {}
+
+    def add(r):
+        if r in coset:
+            return
+        reps.append(r)
+        todo = [r]
+        coset[r] = len(reps)
+        for x in todo:
+            for h in hs:
+                y = _product(h, x)
+                if y not in coset:
+                    coset[y] = len(reps)
+                    todo.append(y)
+
+    add(G._identity().images)
+    for r in reps:
+        for g in gs:
+            add(_product(r, g))
+
+    def action(x):
+        return tuple(coset[_product(r, x)] for r in reps)
+
+    if any(coset[_product(r, h)] != i for i, r in enumerate(reps, 1) for h in hs):
+        return _m._unsupported("quo", pos)
+    Q = MPermGroup(index, [action(g) for g in gs], index)
+    return _m._multi([Q, _m.MMap(G, Q, rule=lambda x: _MPerm(Q, action(x.images)))], show=1)
 
 
 def alt(n):

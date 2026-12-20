@@ -656,10 +656,8 @@ test("functions take the values of their free variables when they are defined", 
 test("constructors name< ... > parse; those not implemented yet raise at run time", () => {
   // Magma has no `<` operator: an identifier followed by `<` starts a constructor
   for (const src of [
-    "Q, f := quo< G | H >;",
     "G<a, b> := Group< a, b | a^2 = b^3, (a*b)^5 >;",
-    "h := hom< A -> B | <1, 2>, <2, 4> >;",
-    "I := ideal< R | x^2 - y, sub< S | 1 > >;",
+    "R := RandomConstructor< R | x^2 - y, sub< S | 1 > >;",
   ]) {
     const out = py(src);
     assert.match(out, /_m\._unsupported\("[A-Za-z]+", \(1, \d+\)\)/, src);
@@ -691,8 +689,8 @@ test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := pmap< A -> B | [ <1, 2> ] >;"), /_m\._map\("pmap", A, B, graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\)\]/);
   assert.match(py("f := map< A -> B | [ 1 -> 2, 3 -> 4 ] >;"), /graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\), _m\.MTuple\(\[3, 4\]\)\]/);
   assert.match(py("f := map< A -> B | 1 -> 2, 3 -> 4 >;"), /pairs=\[\(1, 2\), \(3, 4\)\]/);
-  // hom< > by the images of generators depends on the domain: not yet
-  assert.match(py("h := hom< A -> B | [ 1, 2 ] >;"), /_m\._unsupported\("hom"/);
+  // hom< > by images of generators dispatches on the domain at run time.
+  assert.match(py("h := hom< A -> B | [ 1, 2 ] >;"), /_m\._hom_images\(A, _m\._ctx_enter\(B\), \[_m\._seq/);
   assert.match(py("y @@ f;"), /_m\._preimage\(f, y, \(1, 3\)\)/);
   // a rule takes its free variables' values when the map is made
   assert.match(py("f := map< A -> B | x :-> x + a >;"), /rule=lambda x, a=_m\._snap\(lambda: a, "a", \(1, \d+\)\): _m\._add\(x, _m\._val\(a, "a", \(1, \d+\)\), \(1, 28\)\)/);
@@ -2495,7 +2493,7 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 2); for v in Generators(V) do v; end for;", "the order of a set of vectors is not supported yet"],
     ["x := Zero(VectorSpace(Rationals(), 0));", "a vector of degree 0 is not supported yet"],
     ["x := VectorSpace(Rationals(), 0)!0;", "a vector of degree 0 is not supported yet"],
-    ["x := VectorSpace(GF(5), 2);", "VectorSpace over a ring other than the integers or the rationals is not supported yet"],
+    ["x := VectorSpace(GF(25), 2);", "VectorSpace over a ring other than the integers or the rationals is not supported yet"],
     ["x := VectorSpace(Rationals(), 10^9);", "a vector space of degree more than"],
     ["x := Basis(VectorSpace(Rationals(), 10^4));", "Basis of a vector space of degree more than"],
     // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's)
