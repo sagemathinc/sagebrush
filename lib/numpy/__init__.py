@@ -5314,6 +5314,8 @@ def argwhere(a):
 
 
 def _stable(kind, stable):
+    # (a stable sort asked for: an object array's default sort, NumPy's introsort, and a short float row's default
+    # argsort, the x86 bitonic network, differ from it)
     return bool(stable) or kind in ("stable", "mergesort")
 
 
