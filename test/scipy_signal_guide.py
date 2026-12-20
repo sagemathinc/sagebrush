@@ -1,4 +1,4 @@
-"""SciPy 1.18.1 signal tutorial. Skip drawing and use numpy.fft.fftshift."""
+"""SciPy 1.18.1 signal tutorial. Exclude the seven axx drawing calls."""
 import sys
 sys.tracebacklimit = 0
 
@@ -59,7 +59,7 @@ statements = [
     (886, 'w, h = signal.freqs(b, a)', False),
     (896, 'z, p, k = signal.tf2zpk(b, a)', False),
     (1898, 'import numpy as np', False),
-    (1899, 'from numpy.fft import fftshift', False),
+    (1899, 'from scipy.fft import fftshift', False),
     (1900, 'from scipy.signal import stft, istft, spectrogram, ShortTimeFFT', False),
     (1902, 'fs, N = (200, 1001)', False),
     (1903, 't_z = np.arange(N) / fs', False),
@@ -71,18 +71,11 @@ statements = [
     (1915, "SFT = ShortTimeFFT.from_window(win, fs, nperseg, noverlap, fft_mode='centered', scale_to='magnitude', phase_shift=None)", False),
     (1917, 'Sz1 = SFT.stft(z)', False),
     (1922, 't_lo, t_hi, f_lo, f_hi = SFT.extent(N, center_bins=True)', False),
-    (1923, "axx[0].set_title('Legacy stft() produces $%d\\\\times%d$ points' % Sz0.T.shape)", True),
-    (1924, 'axx[0].set_xlim(t_lo, t_hi)', True),
-    (1925, 'axx[0].set_ylim(f_lo, f_hi)', True),
-    (1926, "axx[1].set_title('ShortTimeFFT produces $%d\\\\times%d$ points' % Sz1.T.shape)", True),
-    (1927, "axx[1].set_xlabel(f'Time $t$ in seconds ($\\\\Delta t= {SFT.delta_t:g}\\\\,$s)')", True),
     (1931, 'dt2 = (nperseg - noverlap) / fs / 2', False),
     (1932, 'df2 = fs / nperseg / 2', False),
     (1933, 'extent0 = (-dt2, t0[-1] + dt2, f0[0] - df2, f0[-1] - df2)', False),
     (1934, 'extent1 = SFT.extent(N, center_bins=True)', False),
     (1936, "kw = dict(origin='lower', aspect='auto', cmap='viridis')", False),
-    (1937, 'im1a = axx[0].imshow(abs(Sz0), extent=extent0, **kw)', False),
-    (1938, 'im1b = axx[1].imshow(abs(Sz1), extent=extent1, **kw)', False),
     (1955, 'np.allclose(Sz0, Sz1[:, 2:-1])', True),
     (1961, '(abs(Sz1[:, 1]).min(), abs(Sz1[:, 1]).max())', True),
     (1966, "t0_r, z0_r = istft(Sz0_u, fs, win, nperseg, noverlap, input_onesided=False, scaling='spectrum')", False),
