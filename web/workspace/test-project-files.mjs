@@ -554,6 +554,23 @@ try {
       trashed = [];
       trow().click();
       r.tEmpty = await until2(() => [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "Trash is empty."));
+      // (an older Trash read answering late never replaces a newer one)
+      const heldT = [], tellsH = new Set();
+      const unH = registerLocation({ ...base, id: "cloud:th", label: "HeldTrash", trashDir: "trash:", onChange: (cb) => { tellsH.add(cb); return () => void tellsH.delete(cb); }, list: (d) => (d === "trash:" ? new Promise((res) => heldT.push(res)) : Promise.resolve([{ path: "/k", kind: "file", size: 1, mtime_ms: 1, version: "1" }])) });
+      const hrow = () => box.querySelector('.ltrash[data-location="cloud:th"]');
+      const hrows = () => [...box.querySelectorAll('.lrow[data-location="cloud:th"][data-trash]')].map((x) => x.textContent);
+      await until2(() => hrow());
+      hrow().click();
+      await until2(() => heldT.length === 1);
+      for (const f of [...tellsH]) f();
+      await until2(() => heldT.length === 2);
+      heldT[1]([{ path: "trash:/fresh", kind: "file", size: 1, mtime_ms: 1, version: "2" }]);
+      await until2(() => hrows().join() === "fresh");
+      heldT[0]([{ path: "trash:/old", kind: "file", size: 1, mtime_ms: 1, version: "1" }]);
+      await tick(100);
+      await b2.refresh();
+      r.tNewest = hrows().join();
+      unH();
       unT(); unN(); unI();
       r.tGone = await until2(() => !box.querySelector(".ltrash") && tells.size === 0);
     }
@@ -583,6 +600,7 @@ try {
   check(lr.tOpen && lr.tFocus, "the Trash row opens in place (its entries, expanded), the focus kept on it: " + JSON.stringify({ open: lr.tOpen, focus: lr.tFocus }));
   check(lr.tAgain, "a change while open: the Trash read again");
   check(lr.tShut && lr.tEmpty, "Enter closes it; opened again on an empty Trash: said so: " + JSON.stringify({ shut: lr.tShut, empty: lr.tEmpty }));
+  check(lr.tNewest === "fresh", "an older Trash read answering late never replaces the newer: " + lr.tNewest);
   check(lr.tGone, "unregistered: their Trash rows gone, unsubscribed");
   check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
