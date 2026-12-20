@@ -54,7 +54,6 @@
     "engine/lib/mod-sb-check.src": 4356,
     "engine/lib/mod-sbdata.src": 20193,
     "engine/lib/mod-sbx.src": 48044,
-    "engine/lib/mod-scipy-ndimage.src": 88662,
     "engine/lib/mod-scipy-special.src": 41877,
     "engine/lib/mod-scipy.src": 82824,
     "engine/lib/mod-string.src": 19182,
