@@ -262,3 +262,26 @@ try:
 except n.LinAlgError as e:
     print(type(e).__name__)
 `);
+
+row("numpy#28890", "ValueError (out cannot broadcast)", "(7, 8, 9) True True", `
+a = np.ones((3,4,5),complex)
+out = np.empty((7,8,9),complex)
+r = np.fft.fftn(a,s=out.shape,axes=(0,1,2),out=out)
+print(r.shape, r is out, np.allclose(r,np.fft.fftn(a,s=out.shape,axes=(0,1,2))))
+a = np.arange(12.).reshape(3,4)
+for fun in (np.fft.fft2,np.fft.ifft2,np.fft.rfft2):
+    for size in ((2,6),(3,7),(5,2)):
+        ref = fun(a,s=size)
+        out = np.empty(ref.shape,complex)
+        assert fun(a,s=size,out=out) is out and np.allclose(out,ref)
+try:
+    np.fft.fft2(a,s=(4,1),out=np.empty((4,2),complex))
+except ValueError:
+    pass
+else:
+    raise AssertionError("resized singleton broadcast to a wrong output shape")
+`);
+
+row("numpy#33396", "[False, False, False] (indeterminate padding)", "[True, True, True]", `
+print([bool(np.fft.hfft(np.array([],dtype=np.int64),n=1)[0] == 0) for k in range(3)])
+`);

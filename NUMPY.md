@@ -149,7 +149,9 @@ pass, and CI runs them.
     true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
     1e-14, and its rank is 30.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
-  `fftfreq` and `fftshift`.
+  `fftfreq` and `fftshift`. Unlike NumPy 2.5.1, multidimensional
+  transforms can resize several axes with `s` and write to the final
+  `out` buffer without broadcasting intermediate data (#28890).
 - **Polynomials:** `polyfit` (NumPy's scaled least squares, its rank cutoff,
   covariance and RankWarning), `polyval`, `roots`, `poly`, `poly1d`,
   `polyder`/`polyint`, ... (NumPy's code, complex coefficients kept), and

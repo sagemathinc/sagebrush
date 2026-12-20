@@ -494,22 +494,55 @@ def _axes(a, s, axes, inverse_real=False):
     return [a.shape[ax] if n == -1 else n for n, ax in zip(s, axes)], axes
 
 
-def _complex_nd(transform, a, s, axes, norm, out):
+def _transform_nd(transform, a, s, axes, norm, out):
     a = _asarray(a)
+    explicit = s is not None
     s, axes = _axes(a, s, axes)
-    for n, ax in reversed(list(zip(s, axes))):
-        a = transform(a, n, ax, norm, out)
+    if transform is rfft:
+        # rfftn indexes the last axis separately, even for custom sequences.
+        last = (s[-1], axes[-1])
+        steps = list(zip(s[:-1], axes[:-1])) + [last]
+    else:
+        steps = list(zip(s, axes))
+    # A later resize makes out unsuitable as scratch space. Broadcasting
+    # into it would repeat singleton axes instead of padding them with zeros.
+    resize = False
+    if explicit and out is not None and len(steps) > 1:
+        lengths = {}
+        for i in reversed(range(len(steps))):
+            n, ax = steps[i]
+            ax = _np._normalize_axis_index(ax, a.ndim)
+            previous = lengths.get(ax, a.shape[ax])
+            length = previous if n is None else n
+            if i == len(steps) - 1:
+                if transform is rfft:
+                    length = length // 2 + 1
+            elif length != previous:
+                resize = True
+            lengths[ax] = length
+        if resize:
+            dest = _out_arg(out)
+            # A resized singleton is still a transform dimension. The
+            # final one-dimensional call would allow it to broadcast.
+            if isinstance(dest, _np.ndarray) and (dest.ndim != a.ndim or
+                    any(dest.shape[ax] != n for ax, n in lengths.items())):
+                raise ValueError("output array has wrong shape.")
+    for i in reversed(range(len(steps))):
+        n, ax = steps[i]
+        a = transform(a, n, ax, norm, None if resize and i else out)
+        if transform is rfft:
+            transform = fft
     return a
 
 
 @_npfft.dispatch
 def fftn(a, s=None, axes=None, norm=None, out=None):
-    return _complex_nd(fft, a, s, axes, norm, out)
+    return _transform_nd(fft, a, s, axes, norm, out)
 
 
 @_npfft.dispatch
 def ifftn(a, s=None, axes=None, norm=None, out=None):
-    return _complex_nd(ifft, a, s, axes, norm, out)
+    return _transform_nd(ifft, a, s, axes, norm, out)
 
 
 @_npfft.dispatch
@@ -524,12 +557,7 @@ def ifft2(a, s=None, axes=(-2, -1), norm=None, out=None):
 
 @_npfft.dispatch
 def rfftn(a, s=None, axes=None, norm=None, out=None):
-    a = _asarray(a)
-    s, axes = _axes(a, s, axes)
-    a = rfft(a, s[-1], axes[-1], norm, out)
-    for n, ax in reversed(list(zip(s[:-1], axes[:-1]))):
-        a = fft(a, n, ax, norm, out)
-    return a
+    return _transform_nd(rfft, a, s, axes, norm, out)
 
 
 @_npfft.dispatch
