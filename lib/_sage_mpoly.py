@@ -4703,14 +4703,15 @@ class MPolynomialIdeal:
         n = Q._n
         xs = [coords(Q.gen(i)) for i in range(n)]
         one = coords(Q(1))
-        # (one of these values of c separates the points; the first nearly
-        # always does, and each try reduces D products, so the tries are
-        # capped)
+        # Two points coincide under t = sum c^i x_i for at most n-1
+        # projective values of c, counting infinity (the last coordinate)
+        # when their last coordinates coincide. In QQbar try infinity
+        # first to keep roots of unity in their own cyclotomic field.
         for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)):
-            # t = x_0 + c x_1 + c^2 x_2 + ...: two points have the same t for
-            # at most n - 1 values of c, so one of these c separates them all
-            # (the first one, almost always)
-            t = sum((c ** i) * Q.gen(i) for i in range(n))
+            if c == 1 and ring is qb.QQbar:
+                t = Q.gen(n - 1)
+            else:
+                t = sum((c ** i) * Q.gen(i) for i in range(n))
             M = [coords(t * b) for b in B]  # column j: t * B[j]
             P = [one]
             for _ in range(D):
@@ -4786,6 +4787,10 @@ def _clean_algebraic(v):
             return a
         return qb.QQbar(q) if a == q else a
     try:
+        # Neither component can vanish if its disk misses both axes.
+        x, y, err = v._ball(20)
+        if abs(x) > err and abs(y) > err:
+            return v
         im = v.imag()
         if im == 0:
             return qb.QQbar(rat(v.real()))

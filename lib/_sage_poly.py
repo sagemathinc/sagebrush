@@ -2296,6 +2296,15 @@ class Polynomial:
             return len(f) == 1 and f[0][1] == 1
         return len(f) == 1 and f[0][1] == 1 and f.unit() in (1, -1)
 
+    def root_field(self, names):
+        """Adjoin a root of this irreducible polynomial to the rationals."""
+        if self.degree() < 1 or not self.is_irreducible():
+            raise ValueError("polynomial must be irreducible")
+        if self.degree() == 1:
+            return QQ
+        from _sage_nf import NumberField
+        return NumberField(self, names=names)
+
     def galois_group(self, pari_group=False, algorithm=None, proof=None):
         """The Galois group of this irreducible polynomial over QQ (degree at
         most 13, or 17, 19, 23), as Sage's TransitiveGroup(n, k), computed by Sagebrush's
