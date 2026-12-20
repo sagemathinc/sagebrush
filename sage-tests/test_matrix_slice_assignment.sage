@@ -105,6 +105,12 @@ for value in ['2i', '1+2i', '3 - 4i', '2I', '2 i', '2*i', '2e3i', '(1+i)i',
     else:
         print(A.list(), A[0, 0]^2, A[0, 0].variables())
 print([SR(s) for s in ['i', 'I', 'i^2', '2i^2', '(2i)^2', '3/2i', '2.5i', 'i*pi', '2 e', 'x2i']])
+# Only names actually declared count: var('i', n=3) declares i0, i1, i2, not i
+currents = var('i', n=3); print(currents, SR.var('k', n=2), var('p,q'), var('r s'), var(['u', 'w']))
+for s in ['1+2i', 'i0 + 2i', '2k', 'p*i']:
+    A = matrix(SR, 1, 1)
+    A[:, :] = [[s]]
+    print(A.list(), A[0, 0]^2, A[0, 0].variables())
 # A declared symbolic variable named i wins over the imaginary unit
 i, j = var('i j')
 for s in ['i^2 + j', '2i', '1+2i', 'i', 'I^2']:

@@ -3263,6 +3263,9 @@ class _SymbolicRing:
             names = tuple(names[0])
         if len(names) == 1 and isinstance(names[0], str):
             names = names[0].replace(",", " ").split()
+        if kw.get("n") is not None:
+            # (var('x', n=3) is x0, x1, x2, as Sage's; x itself is not declared)
+            names = tuple("%s%d" % (name, k) for name in names for k in range(int(kw["n"])))
         _check_var_names(names)
         _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
@@ -4974,6 +4977,9 @@ def var(*names, **kw):
         names = tuple(names[0])
     if len(names) == 1 and isinstance(names[0], str):
         names = names[0].replace(",", " ").split()
+    if kw.get("n") is not None:
+        # (var('x', n=3) is x0, x1, x2, as Sage's; x itself is not declared)
+        names = tuple("%s%d" % (name, k) for name in names for k in range(int(kw["n"])))
     _check_var_names(names)
     _DECLARED_SYMBOLS.update(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
