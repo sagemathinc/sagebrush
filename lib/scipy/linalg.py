@@ -1228,6 +1228,11 @@ def _lapack_prefix(a, force_complex=False):
     return {np.float32: "s", np.float64: "d", np.complex64: "c", np.complex128: "z"}[dt]
 
 
+def _qr_dtype(a):
+    # The LAPACK dispatcher also promotes small integers to single.
+    return np.float32 if a.dtype.kind in "iu" and a.dtype.itemsize <= 2 else _lapack_dtype(a)
+
+
 def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_finite=True):
     """QR decomposition, with optional column pivoting (a[:, p] = q @ r)."""
     fixed = mode is _fixed_raw
@@ -1243,7 +1248,7 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     if lwork not in (None, -1) and lwork <= m:
         raise ValueError("lwork should be None, -1 or > M, got %s" % lwork)
     if not all(a.shape[:-2]):
-        lead, dt = a.shape[:-2], _lapack_dtype(a)
+        lead, dt = a.shape[:-2], _qr_dtype(a)
         r = np.empty(lead + (k if mode in ("economic", "raw") else m, n), dtype=dt)
         if mode == "raw":
             factors = ((np.empty(a.shape, dtype=dt), np.empty(lead + (k,), dtype=dt)), r)
@@ -1253,40 +1258,20 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
             factors = (np.empty(lead + (m, k if mode == "economic" else m), dtype=dt), r)
         return factors + (np.arange(n, dtype=np.int32),) if pivoting else factors
     if a.ndim > 2:
-        return _batch(lambda x: qr(x, mode=mode, pivoting=pivoting, check_finite=False), (a, 2))
-    single = _single(a)
-    if pivoting:
-        import _nplinalg
-        h, taus, p, q = _nplinalg.scipy_qr(_work(a), False, mode)
-    elif fixed and a.dtype.kind != "c":
-        # (private, for SLSQP's NNLS (lib/scipy/_slsqp.py): unblocked GEQR2, the same reflectors as GEQP3 with all
-        # columns fixed, including the extended precision tail norms; the public raw mode is unchanged)
-        import _nplinalg
-        h, taus, _, _ = _nplinalg.scipy_qr(_work(a), False, "fixed")
-    elif a.dtype.kind != "c":
-        packed, taus = np.linalg.qr(_work(a), mode="raw")
-        h = packed.T
-    else:
-        h = _work(a)
-        taus = np.empty(k, dtype=h.dtype)
-        for i in range(k):
-            beta, tau, v = _reflector(h[i:, i])
-            _left(h[i:, i+1:], v, tau)
-            h[i, i], h[i+1:, i], taus[i] = beta, v[1:], tau
-    r = _back(np.triu(h[:k] if mode in ("economic", "raw") else h), single)
+        result = _batch(lambda x: qr(x, mode=mode, pivoting=pivoting, check_finite=False), (a, 2))
+        if pivoting and not a.size:
+            return result[:-1] + (np.arange(n, dtype=np.int32),)
+        return result
+    import _nplinalg
+    # (fixed: the private _fixed_raw mode, SLSQP's unpivoted GEQR2 raw form; public modes never pass it)
+    h, taus, p, q = _nplinalg.scipy_qr(a.astype(_qr_dtype(a)), False, "fixed" if fixed else mode, pivoting)
+    r = np.triu(h[:k] if mode in ("economic", "raw") else h)
     if mode == "raw":
-        factors = ((_back(h, single), _back(taus, single)), r)
+        factors = ((h, taus), r)
     elif mode == "r":
         factors = (r,)
-    elif pivoting:
-        factors = (_back(q, single), r)
     else:
-        q = np.eye(m, k if mode == "economic" else m, dtype=h.dtype)
-        for i in reversed(range(k)):
-            v = h[i:, i].copy()
-            v[0] = 1
-            _left(q[i:, i:], v, taus[i].conjugate())
-        factors = (_back(q, single), r)
+        factors = (q, r)
     return factors + (p,) if pivoting else factors
 
 
@@ -1310,19 +1295,25 @@ def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):
     if a.ndim > 2:
         return _batch(lambda x: rq(x, lwork=lwork, mode=mode, check_finite=False), (a, 2), wrapped="rq")
     m, n = a.shape
-    if a.size and lwork not in (None, -1) and (lwork < m or (mode == "full" and lwork < n)):
+    if not a.size:
+        if mode == "r":
+            return a.copy()
+        if mode == "economic":
+            return np.empty((m, 0), dtype=a.dtype), np.empty((0, n), dtype=a.dtype)
+        return a.copy(), np.eye(n, dtype=a.dtype)
+    if lwork not in (None, -1) and (lwork < m or (mode == "full" and lwork < n)):
         routine = "gerqf" if lwork < m else ("ungrq" if a.dtype.kind == "c" else "orgrq")
         raise _flapack_error("(lwork>=m||lwork==-1) failed for 1st keyword lwork: %s%s:lwork=%s"
                     % (_lapack_prefix(a), routine, lwork))
 
     import _nplinalg
-    h, _, _, q = _nplinalg.scipy_qr(_work(a), True, mode)
+    h, _, _, q = _nplinalg.scipy_qr(a.astype(_qr_dtype(a)), True, mode, False)
     if mode == "economic" and m < n:
         h = h[:, n - m:]
-    r = _back(np.triu(h, h.shape[1] - m), _single(a))
+    r = np.triu(h, h.shape[1] - m)
     if mode == "r":
         return r
-    return r, _back(q, _single(a))
+    return r, q
 
 
 # ---------------------------------------------------------------- expm

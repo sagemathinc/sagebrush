@@ -1,7 +1,17 @@
 {
- "src/runtime/scipy_qr.ts :: inverse :: const scale = Math.abs(x) >= Number.MAX_VALUE / 2 ? 0.5 : Math.abs(x) <= 2 * safe ? 2 ** 107 : 1; #0": {
+ "src/runtime/scipy_qr.ts :: inverse :: const large = single ? (2 - 2 ** -23) * 2 ** 126 : Number.MAX_VALUE / 2; #0": {
   "class": "none",
   "owner": "python",
-  "reason": "ZLADIV uses the largest finite double to choose a scale for complex division. It accepts every matrix size."
+  "reason": "xLADIV scales complex division using half the largest finite value in the working precision."
+ },
+ "src/runtime/scipy_qr.ts :: pivoted :: const threshold = round(Math.sqrt(single ? eps32 : eps64)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "xGEQP3 uses the square root of machine epsilon to decide when to recompute a column norm."
+ },
+ "src/runtime/scipy_qr.ts :: pivoted :: if (round(t * round(round(vn[j] / exact[j]) ** 2)) <= threshold) refresh[pending++] = j; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "xGEQP3 uses the square root of machine epsilon to decide when to recompute a column norm."
  }
 }

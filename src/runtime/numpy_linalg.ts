@@ -2621,17 +2621,17 @@ newBuiltinModule("_nplinalg", (m) => {
     if (a.ndim !== 1 || a.dt.name !== "float64") raise(T.TypeError, "expected a double precision vector");
     return scipyNorm(a.data, a.offset, a.strides[0], a.size, 1);
   });
-  fn("scipy_qr", (a: NDArray, rq: boolean, mode: string) => {
+  fn("scipy_qr", (a: NDArray, rq: boolean, mode: string, pivoting: boolean) => {
     const [m, n] = dims(a), k = Math.min(m, n), size = rq ? n : m;
-    if (a.ndim !== 2 || (a.dt.name !== "float64" && a.dt.name !== "complex128"))
-      raise(T.TypeError, "expected a double precision matrix");
+    if (a.ndim !== 2 || !["float32", "float64", "complex64", "complex128"].includes(a.dt.name))
+      raise(T.TypeError, "expected a real or complex floating-point matrix");
     const d = a.dt.cplx ? 2 : 1;
     const nq = mode === "raw" || mode === "fixed" || mode === "r" ? 0 : mode === "economic" ? k : size;
     // Contiguous input, packed copy and output, Q and its output,
     // permutation, norms, tau, matrix-vector and panel workspaces.
     work(d * (3 * m * n + 2 * nq * size + 8 * (m + n) + qrPanelWork(m, n)), rq ? "rq" : "qr");
     const h = npcopy(a);
-    const { q, tau, perm } = scipyQR(h.data, m, n, d, !!rq, nq, mode === "fixed");
+    const { q, tau, perm } = scipyQR(h.data, m, n, d, !!rq, nq, !!pivoting, mode === "fixed");
     const Q = empty(rq ? [nq, n] : [m, nq], a.dt);
     const t = empty([k], a.dt), p = empty([n], toDtype("int32"));
     Q.data.set(q);

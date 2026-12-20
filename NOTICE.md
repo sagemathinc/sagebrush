@@ -1355,9 +1355,9 @@ gives permission. Nothing else in PSAGE is covered.
 
 ### LAPACK 3.12.0 (modified BSD)
 
-`src/runtime/scipy_qr.ts` implements the double precision real and complex
-GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ algorithms,
-including LARFG and LARF, following LAPACK 3.12.0.
+`src/runtime/scipy_qr.ts` implements single and double precision real and
+complex GEQRF, GEQP3 (LAQPS and LAQP2), GERQF, ORGQR/UNGQR and ORGRQ/UNGRQ,
+including LARFG, LARF, LARFT and LARFB, following LAPACK 3.12.0.
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
 R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference

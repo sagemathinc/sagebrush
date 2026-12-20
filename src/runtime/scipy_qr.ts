@@ -1,18 +1,25 @@
-// Double precision GEQP3 and GERQF, and their explicit Q factors (LAPACK
+// GEQRF, GEQP3 and GERQF, and their explicit Q factors (LAPACK
 // 3.12, see NOTICE.md). Row-major, complex values interleaved. The BLAS
 // summation orders below are for the single-threaded Haswell oracle.
-import { fma64, fmaParts, gemvN, gemvT } from "./numpy";
+import { fma32, fma64, fmaParts, gemvN, gemvT } from "./numpy";
 import { glibcHypot } from "./libm";
 import { pollInterrupt } from "./ops";
 
-// DLAMCH('Epsilon') is half the spacing at one.
-const eps = 2 ** -53, safe = 2 ** -1022 / eps, tol3z = Math.sqrt(eps);
+// xLAMCH('Epsilon') is half the spacing at one. xLARFG rescales
+// below the smallest normal divided by epsilon.
+const eps32 = 2 ** -24, eps64 = 2 ** -53;
+const safe32 = 2 ** -126 / eps32, safe64 = 2 ** -1022 / eps64;
 // ILAENV for GEQRF, GERQF and their explicit Q routines.
 const nb = 32, nx = 128;
-type Vec = Float64Array;
+type Vec = Float64Array | Float32Array;
+const identity = (x: number) => x;
+const precision = (a: Vec) => a instanceof Float32Array ? Math.fround : identity;
+function workspace(a: Vec, n: number): Vec {
+  return a instanceof Float32Array ? new Float32Array(n) : new Float64Array(n);
+}
 
 // x87 nrm2 rounds the squares, partial sums and square root to 64
-// significant bits *before* the store to double. All terms are positive.
+// significant bits *before* the store to single or double. All terms are positive.
 // Keep an integer significand and a power-of-two scale for each lane.
 function rounded(x: bigint, shift: number): bigint {
   if (shift <= 0) return x << BigInt(-shift);
@@ -54,30 +61,36 @@ export function norm(a: Vec, off: number, stride: number, length: number, d: num
   r = (r + s / r) >> 1n;
   if (r * r > s) --r;
   if (s > r * r + r) ++r;
-  const e = (exp[0] - shift) / 2, drop = Math.max(11, -1074 - e);
-  return Number(rounded(r, drop)) * 2 ** (e + drop);
+  const e = (exp[0] - shift) / 2;
+  const drop = a instanceof Float32Array ? Math.max(40, -149 - e) : Math.max(11, -1074 - e);
+  return precision(a)(Number(rounded(r, drop)) * 2 ** (e + drop));
 }
 
-// ZLADIV(1, x + iy), with |x| >= |y| after ZLARFG's choice of beta.
-function inverse(x: number, y: number): [number, number] {
-  const scale = Math.abs(x) >= Number.MAX_VALUE / 2 ? 0.5 : Math.abs(x) <= 2 * safe ? 2 ** 107 : 1;
+// xLADIV(1, x + iy), with |x| >= |y| after xLARFG's choice of beta.
+function inverse(x: number, y: number, single: boolean): [number, number] {
+  const f = single ? Math.fround : identity;
+  const large = single ? (2 - 2 ** -23) * 2 ** 126 : Number.MAX_VALUE / 2;
+  const small = 2 * (single ? safe32 : safe64);
+  const scale = Math.abs(x) >= large ? 0.5 : Math.abs(x) <= small ? (single ? 2 ** 49 : 2 ** 107) : 1;
   x *= scale;
   y *= scale;
-  const r = y / x, t = 1 / (x + y * r);
-  return [t * scale, (r === 0 ? 0 + y * (-1 / x) : -r) * t * scale];
+  const r = f(y / x), t = f(1 / f(x + f(y * r)));
+  const im = r === 0 ? 0 + f(y * f(-1 / x)) : -r;
+  return [f(t * scale), f(f(im * t) * scale)];
 }
 
-// The unit-stride ZSCAL loop always multiplies both components in
-// groups of eight. Its tail and strided path special-case zero parts,
+// The unit-stride complex SCAL loop always multiplies both components in
+// groups of 16 singles or eight doubles. Its tail and strided path special-case zero parts,
 // including for zero tau (observable through the signs of zeros).
 function scaleVector(a: Vec, p: number, st: number, n: number, d: number, x: number, y: number, unit: boolean) {
+  const f = precision(a), bulk = unit ? n - n % (a instanceof Float32Array ? 16 : 8) : 0;
   for (let j = 0; j < n; j++, p += st) {
     if (d === 1) a[p] *= x;
     else {
       const u = a[p], v = a[p + 1];
-      if ((unit && j < n - n % 8) || (x !== 0 && y !== 0)) {
-        a[p] = u * x - v * y;
-        a[p + 1] = u * y + v * x;
+      if (j < bulk || (x !== 0 && y !== 0)) {
+        a[p] = f(u * x) - f(v * y);
+        a[p + 1] = f(u * y) + f(v * x);
       } else if (x === 0 && y === 0) a[p] = a[p + 1] = 0;
       else if (y === 0) {
         a[p] = u * x;
@@ -93,82 +106,89 @@ function scaleVector(a: Vec, p: number, st: number, n: number, d: number, x: num
 // xLARFG. The pivot is first for QR, last for RQ. In either case the
 // other entries are visited in increasing subscript order.
 function larfg(a: Vec, pivot: number, tail: number, st: number, n: number, d: number, tau: Vec, i: number, unit: boolean) {
+  const single = a instanceof Float32Array, f = precision(a);
+  const small = single ? safe32 : safe64;
   let x = a[pivot], y = d === 2 ? a[pivot + 1] : 0;
   let u = norm(a, tail, st, n, d);
   if (u === 0 && y === 0) return;
   function beta() {
     const w = Math.max(Math.abs(x), Math.abs(y), u);
     if (!Number.isFinite(w)) return x < 0 || Object.is(x, -0) ? w : -w;
-    const z = d === 1 ? w * Math.sqrt(1 + (Math.min(Math.abs(x), u) / w) ** 2)
-      : w * Math.sqrt((x / w) ** 2 + (y / w) ** 2 + (u / w) ** 2);
+    const sq = (v: number) => f(f(v / w) ** 2);
+    const sum = d === 1 ? f(1 + sq(Math.min(Math.abs(x), u))) : f(f(sq(x) + sq(y)) + sq(u));
+    const z = f(w * f(Math.sqrt(sum)));
     return x < 0 || Object.is(x, -0) ? z : -z;
   }
   let b = beta(), count = 0;
-  while (Math.abs(b) < safe && count < 20) {
+  while (Math.abs(b) < small && count < 20) {
     count++;
-    for (let j = 0, p = tail; j < n; j++, p += st) {
-      a[p] /= safe;
-      if (d === 2) a[p + 1] /= safe;
-    }
-    x /= safe;
-    y /= safe;
-    b /= safe;
+    scaleVector(a, tail, st, n, d, 1 / small, 0, unit);
+    x /= small;
+    y /= small;
+    b /= small;
   }
   if (count) {
     u = norm(a, tail, st, n, d);
     b = beta();
   }
-  tau[i] = (b - x) / b;
-  if (d === 1) scaleVector(a, tail, st, n, d, 1 / (x - b), 0, unit);
+  tau[i] = f(b - x) / b;
+  if (d === 1) scaleVector(a, tail, st, n, d, f(1 / f(x - b)), 0, unit);
   else {
     tau[i + 1] = -y / b;
-    const [r, s] = inverse(x - b, y);
+    const [r, s] = inverse(f(x - b), y, single);
     scaleVector(a, tail, st, n, d, r, s, unit);
     a[pivot + 1] = 0;
   }
-  while (count--) b *= safe;
+  while (count--) b *= small;
   a[pivot] = b;
 }
 
-// ZGEMV(C) has two lanes per component, reduced after the complex
-// products. ZGEMV(N) adds groups of four columns to each output.
-function zgemv(trans: boolean, rows: number, cols: number, a: Vec, off: number, ld: number,
+// GEMV(C) reduces four complex lanes for single precision, two
+// for double. GEMV(N) adds groups of four columns to each output.
+function cgemv(trans: boolean, rows: number, cols: number, a: Vec, off: number, ld: number,
                x: Vec, start: number, stride: number, work: Vec, ar = 1, ai = 0, add = false, colMajor = false) {
+  const single = a instanceof Float32Array, f = precision(a), fma = single ? fma32 : fma64;
+  const lanes = trans ? (single ? 4 : 2) : 1;
   const outputs = trans ? cols : rows, k = trans ? rows : cols;
   const si = trans !== colMajor ? 2 : ld, sj = trans !== colMajor ? ld : 2;
+  const real = new Float64Array(4), imag = new Float64Array(4);
+  function reduce(v: Float64Array) {
+    if (lanes === 1) return v[0];
+    if (lanes === 2) return v[0] + v[1];
+    return f(f(v[0] + v[2]) + f(v[1] + v[3]));
+  }
   for (let i = 0; i < outputs; i++) {
     let re = 0, im = 0, j = 0;
     // F times the auxiliary vector is the only unit-stride N product.
     const stop = trans ? k - k % 4 : i >= rows - rows % 4 ? 0 : k - k % (colMajor && add ? 2 : 4);
     while (j < stop) {
       const end = trans ? stop : Math.min(j + 4, stop);
-      let sr = 0, sim = 0;
-      for (let l = 0; l < (trans ? 2 : 1); l++) {
+      for (let l = 0; l < lanes; l++) {
         let rr = 0, ri = 0, ir = 0, ii = 0;
-        for (let t = j + l; t < end; t += trans ? 2 : 1) {
+        for (let t = j + l; t < end; t += lanes) {
           const p = off + i * si + t * sj, q = start + t * stride;
-          rr = fma64(a[p], x[q], rr);
-          ri = fma64(a[p], x[q + 1], ri);
-          ir = fma64(a[p + 1], x[q], ir);
-          ii = fma64(a[p + 1], x[q + 1], ii);
+          rr = fma(a[p], x[q], rr);
+          ri = fma(a[p], x[q + 1], ri);
+          ir = fma(a[p + 1], x[q], ir);
+          ii = fma(a[p + 1], x[q + 1], ii);
         }
-        sr += trans ? rr + ii : rr - ii;
-        sim += trans ? ri - ir : ri + ir;
+        real[l] = f(trans ? rr + ii : rr - ii);
+        imag[l] = f(trans ? ri - ir : ri + ir);
       }
-      re += sr;
-      im += sim;
+      re = f(re + reduce(real));
+      im = f(im + reduce(imag));
       j = end;
     }
     let tr = trans ? 0 : re, ti = trans ? 0 : im;
     for (; j < k; j++) {
       const p = off + i * si + j * sj, q = start + j * stride;
       const u = a[p], v = trans ? -a[p + 1] : a[p + 1];
-      tr += u * x[q] - v * x[q + 1];
-      ti += u * x[q + 1] + v * x[q];
+      tr = f(tr + f(f(u * x[q]) - f(v * x[q + 1])));
+      ti = f(ti + f(f(u * x[q + 1]) + f(v * x[q])));
     }
     const oldR = add ? work[2 * i] : 0, oldI = add ? work[2 * i + 1] : 0;
-    work[2 * i] = (trans ? oldR + (ar * re - ai * im) : oldR) + (ar * tr - ai * ti);
-    work[2 * i + 1] = (trans ? oldI + (ar * im + ai * re) : oldI) + (ar * ti + ai * tr);
+    work[2 * i] = (trans ? f(oldR + f(f(ar * re) - f(ai * im))) : oldR) + f(f(ar * tr) - f(ai * ti));
+    work[2 * i + 1] = (trans ? f(oldI + f(f(ar * im) + f(ai * re))) : oldI) + f(f(ar * ti) + f(ai * tr));
   }
 }
 
@@ -195,25 +215,28 @@ function larf(right: boolean, d: number, a: Vec, off: number, ld: number, rows: 
       cols--;
     }
   }
-  if (d === 2) zgemv(!right, rows, cols, a, off, ld, v, start, stride, w);
-  else if (right) gemvN(false, rows, cols, a, off, ld, 1, rows + 1, v, start, stride, false, w);
-  else gemvT(false, cols, rows, a, off, 1, ld, v, start, stride, w);
+  const single = a instanceof Float32Array, f = precision(a), fma = single ? fma32 : fma64;
+  if (d === 2) cgemv(!right, rows, cols, a, off, ld, v, start, stride, w);
+  else if (right) gemvN(single, rows, cols, a, off, ld, 1, rows + 1, v, start, stride, false, w);
+  else gemvT(single, cols, rows, a, off, 1, ld, v, start, stride, w);
   const x = right ? w : v, y = right ? v : w;
+  // Only the complete GER strips use fused operations.
+  const bulk = rows - rows % (single ? 32 : 16);
   for (let j = 0; j < cols; j++) {
     const q = right ? start + j * stride : j * d;
     // Even zero multipliers participate in the update (signed zeros).
-    const r = d === 1 ? -tr * y[q] : -tr * y[q] - ti * y[q + 1];
-    const s = d === 2 ? tr * y[q + 1] - ti * y[q] : 0;
+    const r = d === 1 ? f(-tr * y[q]) : f(f(-tr * y[q]) - f(ti * y[q + 1]));
+    const s = d === 2 ? f(f(tr * y[q + 1]) - f(ti * y[q])) : 0;
     for (let i = 0, p = off + j * d; i < rows; i++, p += ld) {
       const h = right ? i * d : start + i * stride;
-      const fused = i < rows - rows % 16;
-      if (d === 1) a[p] = fused ? fma64(x[h], r, a[p]) : a[p] + x[h] * r;
+      const fused = i < bulk;
+      if (d === 1) a[p] = fused ? fma(x[h], r, a[p]) : a[p] + f(x[h] * r);
       else if (fused) {
-        a[p] = fma64(-x[h + 1], s, fma64(x[h], r, a[p]));
-        a[p + 1] = fma64(x[h], s, fma64(x[h + 1], r, a[p + 1]));
+        a[p] = fma(-x[h + 1], s, fma(x[h], r, a[p]));
+        a[p + 1] = fma(x[h], s, fma(x[h + 1], r, a[p + 1]));
       } else {
-        a[p] += x[h] * r - x[h + 1] * s;
-        a[p + 1] += x[h] * s + x[h + 1] * r;
+        a[p] += f(f(x[h] * r) - f(x[h + 1] * s));
+        a[p + 1] += f(f(x[h] * s) + f(x[h + 1] * r));
       }
     }
   }
@@ -225,17 +248,23 @@ function conjugate(a: Vec, start: number, end: number) {
 
 // C += sign * A B. Each operand may be transposed (by its strides)
 // and conjugated. The real kernel uses four accumulators for a lone
-// last column. Complex 4 by 6 tiles interleave real and imaginary
+// last column. Complex 4 or 8 by 6 tiles interleave real and imaginary
 // products, the fringes finish the four dot products separately.
 function gemm(d: number, m: number, n: number, k: number, sign: number,
               a: Vec, pa: number, ai: number, ak: number, ca: boolean,
               b: Vec, pb: number, bk: number, bj: number, cb: boolean,
               c: Vec, pc: number, ci: number, cj: number, triangular = false) {
   // Large inner dimensions are packed in chunks. Split the last
-  // two roughly in half, aligned to the kernel's four-row unroll.
-  const chunk = d === 1 ? 256 : 192;
+  // two roughly in half, aligned to the kernel's row unroll.
+  const single = a instanceof Float32Array, f = precision(a), fma = single ? fma32 : fma64;
+  const align = single ? 8 : 4;
+  const chunk = single ? (d === 1 ? 320 : 256) : (d === 1 ? 256 : 192);
+  function panel(len: number) {
+    return len <= chunk ? len : Math.min(chunk, Math.ceil(Math.floor(len / 2) / align) * align);
+  }
+  const firstRows = panel(m);
   while (k > chunk) {
-    const size = k >= 2 * chunk ? chunk : Math.ceil(Math.floor(k / 2) / 4) * 4;
+    const size = panel(k);
     gemm(d, m, n, size, sign, a, pa, ai, ak, ca, b, pb, bk, bj, cb, c, pc, ci, cj);
     pa += size * ak;
     pb += size * bk;
@@ -247,7 +276,25 @@ function gemm(d: number, m: number, n: number, k: number, sign: number,
       const p = pc + i * ci + j * cj;
       let r = 0, s = 0, t = 0, w = 0;
       if (d === 1) {
-        if (triangular && (i >= m - m % 4 || j >= n - n % 8)) {
+        if (single) {
+          // SGEMM processes pairs of six-column tiles, then groups of
+          // four. Some eight-row strips use separate even and odd sums.
+          const rows = m - m % 8, paired = n - n % 12;
+          const split = !triangular && i < rows && (j < paired
+            ? rows >= 16 && ((i < 8 && j % 12 < 6) || (i >= rows - 8 && (j % 12 < 6) === (rows % 16 === 0)))
+            : j < n - n % 4);
+          if (split) {
+            let h = 0;
+            for (; h < k - k % 8; h += 2, u += 2 * ak, v += 2 * bk) {
+              r = fma32(a[u], b[v], r);
+              s = fma32(a[u + ak], b[v + bk], s);
+            }
+            for (; h < k; h++, u += ak, v += bk) r = fma32(a[u], b[v], r);
+            r = f(r + s);
+          } else {
+            for (let h = 0; h < k; h++, u += ak, v += bk) r = fma32(a[u], b[v], r);
+          }
+        } else if (triangular && (i >= m - m % 4 || j >= n - n % 8)) {
           for (let h = 0; h < k; h++, u += ak, v += bk) r += a[u] * b[v];
         } else if (!triangular && j === n - 1 && n % 2 && i < m - m % 4) {
           let h = 0;
@@ -263,20 +310,24 @@ function gemm(d: number, m: number, n: number, k: number, sign: number,
           for (let h = 0; h < k; h++, u += ak, v += bk) r = fma64(a[u], b[v], r);
         }
       } else {
-        const tile = !triangular && i < m - m % 4 && j < n - n % 6;
+        // After the first packed block of rows, the four-column
+        // remainder also uses the alternating complex kernel.
+        const fringe = n % 6;
+        const tile = !triangular && i < m - m % align &&
+          j < n - fringe + (i >= firstRows && fringe >= 4 ? 4 : 0);
         for (let h = 0; h < k; h++, u += ak, v += bk) {
           const x = ca ? -a[u + 1] : a[u + 1], y = cb ? -b[v + 1] : b[v + 1];
-          r = fma64(a[u], b[v], r);
-          s = fma64(x, b[v], tile ? -s : s);
+          r = fma(a[u], b[v], r);
+          s = fma(x, b[v], tile ? -s : s);
           if (tile) {
-            r = fma64(-x, y, r);
-            s = fma64(-a[u], y, -s);
+            r = fma(-x, y, r);
+            s = fma(-a[u], y, -s);
           } else {
-            t = fma64(x, y, t);
-            w = fma64(a[u], cb ? -y : y, w);
+            t = fma(x, y, t);
+            w = fma(a[u], cb ? -y : y, w);
           }
         }
-        const real = r - t, imag = tile ? s : cb ? w - s : s + w;
+        const real = f(r - t), imag = tile ? s : f(cb ? w - s : s + w);
         // The alternating add/subtract kernel keeps the imaginary
         // accumulator negated. Include the signed imaginary zero of
         // the coefficient when adding the product back to C.
@@ -299,12 +350,14 @@ function gemm(d: number, m: number, n: number, k: number, sign: number,
 // early, so exact norms can be refreshed after the matrix update.
 function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32Array, work: Vec, fixed: boolean) {
   const k = Math.min(m, n), ld = n * d;
-  const vn = new Float64Array(n), exact = new Float64Array(n);
+  const round = precision(a), single = a instanceof Float32Array;
+  const threshold = round(Math.sqrt(single ? eps32 : eps64));
+  const vn = workspace(a, n), exact = workspace(a, n);
   for (let j = 0; j < n; j++) {
     perm[j] = j;
     if (!fixed) vn[j] = exact[j] = norm(a, j * d, ld, m, d);
   }
-  const f = new Float64Array(k > nx ? nb * ld : 0), aux = new Float64Array(nb * d);
+  const f = workspace(a, k > nx ? nb * ld : 0), aux = workspace(a, nb * d);
   const refresh = new Int32Array(n);
   let pending = 0;
   let first = 0;
@@ -330,14 +383,15 @@ function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32A
     }
     const p = i * (ld + d), base = i * ld + first * d;
     if (block && prev) {
+      // SGEMV takes the sign in the input vector, DGEMV in the sum.
       for (let j = 0; j < prev; j++) {
-        aux[j * d] = f[j * ld + i * d];
+        aux[j * d] = (d === 1 && single ? -1 : 1) * f[j * ld + i * d];
         if (d === 2) aux[j * d + 1] = -f[j * ld + i * d + 1];
       }
       for (let j = 0; j < m - i; j++)
         for (let l = 0; l < d; l++) work[j * d + l] = a[p + j * ld + l];
-      if (d === 1) gemvN(false, m - i, prev, a, base, ld, d, m, aux, 0, d, false, work, true, -1);
-      else zgemv(false, m - i, prev, a, base, ld, aux, 0, d, work, -1, -0, true);
+      if (d === 1) gemvN(single, m - i, prev, a, base, ld, d, m, aux, 0, d, false, work, true, single ? 1 : -1);
+      else cgemv(false, m - i, prev, a, base, ld, aux, 0, d, work, -1, -0, true);
       for (let j = 0; j < m - i; j++)
         for (let l = 0; l < d; l++) a[p + j * ld + l] = work[j * d + l];
     }
@@ -348,21 +402,21 @@ function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32A
       const col = f.subarray(prev * ld, (prev + 1) * ld);
       col.fill(0);
       const tail = col.subarray((i + 1) * d);
-      if (d === 1) gemvT(false, n - i - 1, m - i, a, p + d, d, ld, a, p, ld, tail, r);
-      else zgemv(true, m - i, n - i - 1, a, p + d, ld, a, p, ld, tail, r, s);
+      if (d === 1) gemvT(single, n - i - 1, m - i, a, p + d, d, ld, a, p, ld, tail, r);
+      else cgemv(true, m - i, n - i - 1, a, p + d, ld, a, p, ld, tail, r, s);
       if (prev) {
         const y = col.subarray(first * d);
         if (d === 1) {
-          gemvT(false, prev, m - i, a, base, d, ld, a, p, ld, aux, -r);
-          gemvN(false, n - first, prev, f, first * d, d, ld, n - first, aux, 0, d, true, y, true);
+          gemvT(single, prev, m - i, a, base, d, ld, a, p, ld, aux, -r);
+          gemvN(single, n - first, prev, f, first * d, d, ld, n - first, aux, 0, d, true, y, true);
         } else {
-          zgemv(true, m - i, prev, a, base, ld, a, p, ld, aux, -r, -s);
-          zgemv(false, n - first, prev, f, first * d, ld, aux, 0, d, y, 1, 0, true, true);
+          cgemv(true, m - i, prev, a, base, ld, a, p, ld, aux, -r, -s);
+          cgemv(false, n - first, prev, f, first * d, ld, aux, 0, d, y, 1, 0, true, true);
         }
       }
       if (d === 1) {
         for (let j = 0; j <= prev; j++) aux[j] = -a[base + j];
-        gemvN(false, n - i - 1, prev + 1, f, i + 1, 1, ld, n, aux, 0, 1, false, work);
+        gemvN(single, n - i - 1, prev + 1, f, i + 1, 1, ld, n, aux, 0, 1, false, work);
         for (let j = 0; j < n - i - 1; j++) a[p + 1 + j] += work[j];
       } else gemm(d, 1, n - i - 1, prev + 1, -1, a, base, ld, d, false,
                   f, (i + 1) * d, ld, d, true, a, p + d, ld, d);
@@ -374,11 +428,12 @@ function pivoted(a: Vec, m: number, n: number, d: number, tau: Vec, perm: Int32A
     for (let j = i + 1; j < n; j++) {
       if (vn[j] === 0) continue;
       const h = i * ld + j * d;
-      const ratio = (d === 1 ? Math.abs(a[h]) : glibcHypot(a[h], a[h + 1])) / vn[j];
+      const size = d === 1 ? Math.abs(a[h]) : single ? round(Math.hypot(a[h], a[h + 1])) : glibcHypot(a[h], a[h + 1]);
+      const ratio = round(size / vn[j]);
       // xLAQP2 and xLAQPS round this subtraction differently.
-      const t = Math.max(0, block ? (1 + ratio) * (1 - ratio) : 1 - ratio * ratio);
-      if (t * (vn[j] / exact[j]) ** 2 <= tol3z) refresh[pending++] = j;
-      else vn[j] *= Math.sqrt(t);
+      const t = Math.max(0, block ? round(round(1 + ratio) * round(1 - ratio)) : round(1 - round(ratio * ratio)));
+      if (round(t * round(round(vn[j] / exact[j]) ** 2)) <= threshold) refresh[pending++] = j;
+      else vn[j] *= round(Math.sqrt(t));
     }
     if (block && (pending || prev + 1 === nb || i + 1 === k - nx)) {
       gemm(d, m - i - 1, n - i - 1, prev + 1, -1, a, base + ld, ld, d, false,
@@ -406,7 +461,7 @@ class Matrix {
 
 function product(d: number, m: number, n: number, k: number, a: Matrix, b: Matrix,
                  triangular: boolean, c?: Matrix, sign = 1) {
-  const out = c ?? new Matrix(new Float64Array(m * n * d), 0, n * d, d);
+  const out = c ?? new Matrix(workspace(a.data, m * n * d), 0, n * d, d);
   gemm(d, m, n, k, sign, a.data, a.pos, a.row, a.col, a.conj,
        b.data, b.pos, b.row, b.col, b.conj, out.data, out.pos, out.row, out.col, triangular);
   return out;
@@ -415,7 +470,7 @@ function product(d: number, m: number, n: number, k: number, a: Matrix, b: Matri
 // xLARFT. For each pair of subpanels form -T1 (V1^H V2) T2,
 // starting with the unit triangular part of the second subpanel.
 function larft(d: number, rq: boolean, len: number, v: Matrix, tau: Vec) {
-  const t = new Matrix(new Float64Array(nb * nb * d), 0, nb * d, d);
+  const t = new Matrix(workspace(tau, nb * nb * d), 0, nb * d, d);
   for (let i = 0; i < nb; i++) t.data.set(tau.subarray(i * d, (i + 1) * d), i * (nb + 1) * d);
   for (let h = 1; h < nb; h *= 2) {
     for (let start = 0; start < nb; start += 2 * h) {
@@ -435,7 +490,7 @@ function larft(d: number, rq: boolean, len: number, v: Matrix, tau: Vec) {
 function blockReflect(d: number, rq: boolean, formingQ: boolean, len: number, width: number,
                       packed: Matrix, tau: Vec, c: Matrix) {
   if (!width) return;
-  const v = new Matrix(new Float64Array(len * nb * d), 0, nb * d, d);
+  const v = new Matrix(workspace(tau, len * nb * d), 0, nb * d, d);
   const diag = rq ? len - nb : 0, tail = rq ? 0 : nb;
   for (let j = 0; j < nb; j++) {
     v.data[(diag + j) * v.row + j * d] = 1;
@@ -471,11 +526,11 @@ export function qrPanelWork(m: number, n: number) {
 
 // (fixed: private, for SciPy-faithful trust-constr and SLSQP (lib/scipy/_trust.py, _slsqp.py) only: GEQR2 with every
 // column fixed, no pivoting, the same reflectors and tail norms as GEQP3; scipy.linalg's public modes never set it)
-export function scipyQR(a: Vec, m: number, n: number, d: number, rq: boolean, nq: number, fixed = false) {
+export function scipyQR(a: Vec, m: number, n: number, d: number, rq: boolean, nq: number, pivoting: boolean, fixed = false) {
   const k = Math.min(m, n), ld = n * d;
-  const tau = new Float64Array(k * d), perm = new Int32Array(n);
-  const work = new Float64Array(Math.max(m, n) * d);
-  const q = new Float64Array(nq * (rq ? n : m) * d);
+  const tau = workspace(a, k * d), perm = new Int32Array(n);
+  const work = workspace(a, Math.max(m, n) * d);
+  const q = workspace(a, nq * (rq ? n : m) * d);
   const blocks = k > nx ? Math.ceil((k - nx) / nb) * nb : 0;
   if (rq) {
     // xGERQ2 on each panel, followed by the deferred update.
@@ -514,7 +569,25 @@ export function scipyQR(a: Vec, m: number, n: number, d: number, rq: boolean, nq
       if (d === 2) q[p + 1] = 0 + s;
     }
   } else {
-    pivoted(a, m, n, d, tau, perm, work, fixed);
+    if (pivoting || fixed) pivoted(a, m, n, d, tau, perm, work, fixed);
+    else {
+      // xGEQR2 updates only the current panel. Beyond the crossover
+      // xLARFT and xLARFB apply it to all remaining columns at once.
+      for (let i = 0; i < k; i++) {
+        pollInterrupt();
+        const p = i * (ld + d), end = i >= blocks ? n : (Math.floor(i / nb) + 1) * nb;
+        larfg(a, p, p + ld, ld, m - i - 1, d, tau, i * d, true);
+        const b = a[p];
+        a[p] = 1;
+        larf(false, d, a, p + d, ld, m - i, end - i - 1, a, p, ld, tau[i * d], d === 2 ? -tau[i * d + 1] : 0, work);
+        a[p] = b;
+        if (i < blocks && i + 1 === end) {
+          const start = end - nb;
+          blockReflect(d, false, false, m - start, n - end, new Matrix(a, start * (ld + d), ld, d),
+                       tau.subarray(start * d), new Matrix(a, start * ld + end * d, ld, d));
+        }
+      }
+    }
     // xORG2R / xUNG2R
     const lq = nq * d;
     for (let j = k; j < nq; j++) q[j * (lq + d)] = 1;
