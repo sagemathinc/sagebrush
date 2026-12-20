@@ -69,7 +69,9 @@ def run():
     translated = kde(1e15 + np.arange(4))
     print("translated", float(translated(1e15)[0]), float(translated.logpdf(1e15)[0]))
     values("translated batch", translated([1e15, 1e15 + 1]))
-    x = 1e15 + np.random.default_rng(19).normal(size=(19, 41))
+    # At (19, 41) SciPy's densities vary with the OpenBLAS thread count.
+    # At (11, 25) the vector and batch results differ but each is stable for 1-16 threads.
+    x = 1e15 + np.random.default_rng(19).normal(size=(11, 25))
     multi = kde(x)
     check("translated columns", [multi(x[:, 0])[0], multi(x[:, :3])[0]], 3e-13)
 
