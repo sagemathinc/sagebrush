@@ -587,8 +587,11 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(.999999999999999, 1e6, .9)` | `902336` | `902335` |
+| `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 
 In the last row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
+
+In the `gamma` row, R is exact at the integers up to 28 and at 9 above, and Rill's integers are correctly rounded throughout. At non-integers, R's values were up to 2e-13 (relatively) from a 200-bit reference on 2000 sampled points, and Python's within 7e-16, so the two agree to 12 significant digits. For `choose(n, k)` with an integer `n` and `k >= 30`, R's value is up to 3e-11 from the exact binomial coefficient, and Rill rounds the exact one. Below `k = 30`, Rill's `choose` matches R to the last bit.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 
