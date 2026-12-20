@@ -56,7 +56,11 @@ row("list xy", lambda: scales(list_plot_loglog([(1,2),(2,4)],base=2)))
 row("xy", lambda: scales(plot_loglog(x^3,(x,1,10),**K)))
 row("x", lambda: scales(plot_semilogx(x,(x,1,100),**K)))
 row("y", lambda: scales(plot_semilogy(2^x,(x,0,4),**K)))
-row("domain", lambda: plot_semilogx(x,(x,0,1)))
+# The math-domain message changed in CPython 3.14; pin only the class.
+try:
+    plot_semilogx(x,(x,0,1))
+except ValueError as e:
+    print("domain", type(e).__name__)
 
 row("bars", lambda: shape(bar_chart([1,3,2])))
 row("disk", lambda: shape(disk((0,1),2,(0,pi/2),fill=False,thickness=2)))

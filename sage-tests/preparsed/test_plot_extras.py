@@ -57,7 +57,11 @@ row("list xy", lambda: scales(list_plot_loglog([(_sage_const_1 ,_sage_const_2 ),
 row("xy", lambda: scales(plot_loglog(x**_sage_const_3 ,(x,_sage_const_1 ,_sage_const_10 ),**K)))
 row("x", lambda: scales(plot_semilogx(x,(x,_sage_const_1 ,_sage_const_100 ),**K)))
 row("y", lambda: scales(plot_semilogy(_sage_const_2 **x,(x,_sage_const_0 ,_sage_const_4 ),**K)))
-row("domain", lambda: plot_semilogx(x,(x,_sage_const_0 ,_sage_const_1 )))
+# The math-domain message changed in CPython 3.14; pin only the class.
+try:
+    plot_semilogx(x,(x,_sage_const_0 ,_sage_const_1 ))
+except ValueError as e:
+    print("domain", type(e).__name__)
 
 row("bars", lambda: shape(bar_chart([_sage_const_1 ,_sage_const_3 ,_sage_const_2 ])))
 row("disk", lambda: shape(disk((_sage_const_0 ,_sage_const_1 ),_sage_const_2 ,(_sage_const_0 ,pi/_sage_const_2 ),fill=False,thickness=_sage_const_2 )))

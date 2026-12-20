@@ -26,7 +26,7 @@ list xy (Graphics object consisting of 1 graphics primitive, 'loglog', 2, Point 
 xy (Graphics object consisting of 1 graphics primitive, 'loglog', 10, Line defined by 3 points, [1.0, 3.16228, 10.0])
 x (Graphics object consisting of 1 graphics primitive, 'semilogx', 10, Line defined by 3 points, [1.0, 10.0, 100.0])
 y (Graphics object consisting of 1 graphics primitive, 'semilogy', 10, Line defined by 3 points, [0.0, 2.0, 4.0])
-domain ValueError math domain error
+domain ValueError
 bars (Graphics object consisting of 1 graphics primitive, BarChart defined by a 4 datalist, 'automatic', (0.0, 4.0, 0.0, 3.0))
 disk (Graphics object consisting of 1 graphics primitive, Disk defined by (0.0,1.0) with r=2.0 spanning (0.0, 1.5707963267948966) radians, 1.0, (-2.0, 2.0, -1.0, 3.0))
 point edge red
