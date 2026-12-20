@@ -5209,6 +5209,9 @@ def unravel_index(indices, shape, order="C"):
             a = a // d
             if shape[axis] < 0:
                 negative = not negative
+    # An ellipsis keeps a 0-d view even when it spans no axes.
+    if coords.ndim == 1:
+        return tuple(coords[axis] for axis in axes)
     return tuple(coords[..., axis] for axis in axes)
 
 
