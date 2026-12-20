@@ -1,5 +1,5 @@
 // ci: none (the cloud drive's fault rows, run by web/cloud/sync/test-cloud-two-tabs.mjs; not shipped)
-// gpu3's rows (plans/cloud-drive-interfaces.md §3, §8; browser-sync-core-interface.md), each driven through VolumeSync
+// The drive's fault rows (plans/cloud-drive-interfaces.md §3, §8; browser-sync-core-interface.md), each driven through VolumeSync
 // (web/workspace/cloud-volume.ts) over a real Workspace folder (cloud-volume-ws.ts's workspaceFiles, "/Cloud") in real
 // pages on two devices, against the real /api/cloud/v1 in Miniflare:
 //   1. a tab killed mid-push (its uploads staged, the commit not sent; VolumeSync's beforeCommit gate): HEAD unchanged,
@@ -13,11 +13,11 @@
 //      a second edit) and pulls the right final tree: the removed file gone from it, the edited one at its last version;
 //   6. a corrupt, then a missing, pack of two on read (the second generation's), with a remote removal in the same pull:
 //      the sync fails (state error); every local file is kept (the removal not applied), the device's base doesn't
-//      advance, and every file written is correct (gpu3's contract on #13531: a file whose own bytes were verified may
+//      advance, and every file written is correct (the contract on #13531: a file whose own bytes were verified may
 //      stay written; nothing else changes). Whole again, the next sync applies the rest;
 //   7a. HEAD there but unreadable (a 5xx or a throw): nothing applied or deleted, state error, no new volume;
 //   7. the volume a mount names is gone, as 404 and as 410: no automatic recreation; sync fails as "volume-missing", every
-//      local file kept, no HEAD made, nothing deleted (a missing or unreadable HEAD is never an empty tree; sec2's
+//      local file kept, no HEAD made, nothing deleted (a missing or unreadable HEAD is never an empty tree; the security review's
 //      condition 4, §1b; host's ruling, Dec 12).
 // Every wait is on an event or a condition (P.until), never a sleep. Syncs are called explicitly (never start(): its
 // watch would sync at times the rows don't choose).
