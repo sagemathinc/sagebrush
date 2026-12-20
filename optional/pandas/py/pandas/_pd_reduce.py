@@ -24,7 +24,7 @@ import numpy as np
 from ._pd_column import Column
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 
-__all__ = ["sequential_sum", "check_args", "reduce_column", "truth_column", "compare", "logical"]
+__all__ = ["check_args", "reduce_column", "truth_column", "compare", "logical"]
 
 
 def _unsupported(what):
@@ -154,20 +154,6 @@ def reduce_column(col, op, skipna):
     if op == "sum":
         return functools.reduce(operator.add, vals)
     return min(vals) if op == "min" else max(vals)
-
-
-def sequential_sum(col, op):
-    """The sum (or mean) of a float column added one value after another
-    in its own dtype, as NumPy reduces a column of a block whose rows are
-    contiguous (pandas' block of a cast 2-D array or a transposed frame)
-    rather than pairwise; a np.float32 or np.float64, as reduce_column."""
-    v = col._pd_values
-    s = _scalar(np.cumsum(v)[-1])
-    if col.dtype == "float32":
-        s = np.float32(s)
-        return s if op == "sum" else s / np.float32(len(v))
-    s = np.float64(s)
-    return s if op == "sum" else s / np.float64(len(v))
 
 
 def _reduce_float32(v, op, skipna):
