@@ -199,6 +199,12 @@ class _Loader:
         per = 8 * (1 if fields is None else len(fields))
         if per and math.prod(dims) * per > len(r.data) - r.p:
             raise MatReadError(_TRUNCATED)
+        # A fieldless struct array reads nothing per element, so its size
+        # comes from the header alone: refuse one with more elements than the
+        # file has bits rather than building an object for each.
+        if not per and math.prod(dims) > max(1024, 8 * len(r.data)):
+            raise MatReadError("struct array with no fields: %d elements is more than this file can describe"
+                               % math.prod(dims))
         if cls == 2:
             if self.record:
                 # A fieldless struct loads as an object array of None.
