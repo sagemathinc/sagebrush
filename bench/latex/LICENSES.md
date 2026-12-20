@@ -491,3 +491,22 @@ checks its sha256, or generates it, or takes it from `scripts/latex-examples.mjs
 | B039 | `example.tex`, the demo talk of HFUTTUG/HFUT-Beamer | [HFUTTUG/HFUT-Beamer @ dddbfc74](https://github.com/HFUTTUG/HFUT-Beamer/tree/dddbfc74b97b3014157bd5953cf956d06f7cdb71) | LPPL-1.3c (the repository's license) |
 | B040 | `slide.tex`, the demo talk of xinchen13/WHU-Beamer-Theme | [xinchen13/WHU-Beamer-Theme @ 3d9b3314](https://github.com/xinchen13/WHU-Beamer-Theme/tree/3d9b331449ab91e90cdbb1744cd9772396f41815) | LPPL-1.3c (the repository's license) |
 | B041 | `presentation.tex`, the demo talk of pmichaillat/latex-presentation | [pmichaillat/latex-presentation @ 78cb7f56](https://github.com/pmichaillat/latex-presentation/tree/78cb7f5667d7c6d0cb66397180c9bc1a377b1f0d) | MIT (the repository's license) |
+
+## The course-documents corpus (corpus-course.json)
+
+Original documents written for this benchmark by the Sagebrush contributors on 2026-12-19, in the forms instructors use: exams in the `exam` class, homework sheets,
+a problem-set template, beamer lectures and a syllabus. They are in this repository (`course/*.tex`), and
+`course-corpus.mjs` writes each one as a pinned archive for `scoreboard.mjs`.
+
+| id | document | source | author, date | license |
+|---|---|---|---|---|
+| K01 | an exam with parts, points, solutions and a grade table | `course/exam-midterm.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K02 | a quiz with multiple choice, check boxes, fill-ins and a point table | `course/exam-quiz-choices.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K03 | an exam with subparts, boxed points and a combined grade table | `course/exam-final-subparts.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K04 | a homework sheet with amsthm problems, enumitem labels and fancyhdr | `course/hw-amsthm-enumitem.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K05 | a problem sheet with tcolorbox answer boxes | `course/hw-answer-boxes.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K06 | a problem-set template with its own problem environment and framed answers | `course/pset-template.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K07 | a beamer lecture with overlays, columns and blocks (Madrid) | `course/beamer-lecture-overlays.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K08 | a beamer handout with theorem blocks and a fragile frame | `course/beamer-handout-blocks.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K09 | a beamer lecture in the metropolis theme | `course/beamer-metropolis.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
+| K10 | a course syllabus with tables and lists | `course/syllabus.tex` | Sagebrush contributors, 2026-12-19 | this repository's (MIT / Apache-2.0) |
