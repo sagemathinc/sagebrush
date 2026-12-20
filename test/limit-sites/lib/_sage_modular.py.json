@@ -189,6 +189,16 @@
   "owner": "modular forms (Sage mode)",
   "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
  },
+ "lib/_sage_modular.py :: _dirichlet_root :: raise NotImplementedError(\"DirichletGroup cannot determine a primitive root in %r\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Dirichlet characters require a supported value field and a primitive root of unity."
+ },
+ "lib/_sage_modular.py :: _dirichlet_root :: raise NotImplementedError(\"DirichletGroup with base ring %r is not implemented\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Dirichlet characters require a supported value field and a primitive root of unity."
+ },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",
   "owner": "modular forms (Sage mode)",

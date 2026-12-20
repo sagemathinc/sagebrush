@@ -1,0 +1,37 @@
+# Sage Tutorial, Dirichlet characters. List order and orbit order differ.
+G = DirichletGroup(21)
+print([(chi(8), chi(10)) for chi in G.list()])
+print(G[2].galois_orbit())
+chars = G.list()
+orbits = G.galois_orbits()
+print([len(o) for o in orbits])
+print([[chars.index(chi) for chi in o] for o in orbits])
+print(G.decomposition())
+print(DirichletGroup(20).decomposition())
+
+# The field can restrict the orders of the images of the unit generators.
+for K in [QQ, CyclotomicField(4), CyclotomicField(8, 'b')]:
+    G = DirichletGroup(20, K)
+    print(G)
+    print(G.order(), G.gens())
+    print(G.unit_gens(), G.zeta(), G.zeta_order())
+    print([chi.order() for chi in G.list()])
+G = DirichletGroup(20)
+print(G.unit_gens(), G.zeta(), G.zeta_order())
+
+# Specify a primitive eighth root. A generator mod 5 has order four.
+x = polygen(QQ, 'x')
+K = NumberField(x**4 + 1, 'a')
+a = K.gen()
+G = DirichletGroup(5, K, a)
+print(G)
+print(G.zeta(), G.zeta_order(), G.order())
+chi = G.gen()
+print(chi)
+print(chi.values())
+print([chi(j) for j in range(5)])
+print(chi(2) == a**2, chi(3) == -a**2)
+print(DirichletGroup(5, K, -a**2).gen())
+print(DirichletGroup(20, K).gens())
+K = CyclotomicField(8, 'a')
+print(DirichletGroup(5, K, K.gen()).gen().values())

@@ -282,7 +282,7 @@ def _field_order(chi):
     m = chi.order() if chi is not None else 1
     if m <= 2:
         return 1
-    lam = chi.parent()._zeta_order()
+    lam = chi.parent().zeta_order()
     return lam if _phi(lam) == _phi(m) else m
 
 
@@ -722,7 +722,7 @@ def _unit_gens(N):
 
 class DirichletCharacter:
     """A Dirichlet character mod N, by its values zeta_lambda^e_i on Sage's
-    generators of (Z/N)^* (lambda the exponent of the group).
+    generators of (Z/N)^* (lambda the order of the chosen root of unity).
 
     EXAMPLES::
 
@@ -832,12 +832,22 @@ class DirichletCharacter:
         """
         k = self._log(int(a))
         if k is None:
-            return 0
-        lam = self._G._lam
-        j = sum(ei * x for ei, x in zip(self._e, k)) % lam if lam else 0
-        if self._G._zeta_order() <= 2:
-            return 1 if j == 0 else -1
-        return _Cyc.zeta_power(lam, j)
+            return 0 if self._G._base is None else self._G._base(0)
+        j = sum(ei * x for ei, x in zip(self._e, k)) % self._G._lam
+        return self._G._power(j)
+
+    def galois_orbit(self):
+        """The conjugates of this character.
+
+        EXAMPLES::
+
+            sage: [c(3) for c in DirichletGroup(7).gen().galois_orbit()]
+            [-zeta6 + 1, zeta6]
+        """
+        m = self.order()
+        orbit = [self ** a for a in range(1, m + 1) if _gcd(a, m) == 1]
+        orbit.sort(key=self._G._orbit_key)
+        return orbit
 
     def values(self):
         """The values chi(0), ..., chi(N - 1).
@@ -888,7 +898,8 @@ class DirichletCharacter:
         """The values on the generators, in Q(zeta_m) (the group's field
         by default)."""
         lam = self._G._lam
-        m = self._G._zeta_order() if m is None else m
+        if m is None:
+            return [repr(self._G._power(e)) for e in self._e]
         return [repr(_Cyc.zeta_power(m, e * m // lam)) if m > 2 else repr((-1) ** (e * 2 // lam) if lam > 1 else 1)
                 for e in self._e]
 
@@ -900,8 +911,42 @@ class DirichletCharacter:
         return "Dirichlet character modulo %d of conductor %d mapping %s" % (self._G._N, self.conductor(), maps)
 
 
+def _dirichlet_root(K, lam, zeta):
+    """A root in K and its order. Only an explicit root can have order
+    greater than the exponent of the unit group."""
+    from sage_all import QQ
+    from _sage_nf import NumberField_absolute
+    if K is QQ:
+        n, w = None, 2
+    elif isinstance(K, NumberField_absolute):
+        n = getattr(K, "_cyclotomic_order", None)
+        w = _lcm(n, 2) if n else K.number_of_roots_of_unity()
+    else:
+        raise NotImplementedError("DirichletGroup with base ring %r is not implemented" % (K,))
+    if zeta is not None:
+        z = K(zeta)
+        if z ** w != 1:
+            raise TypeError("zeta must be a root of unity")
+        for p, _ in _factor(w):
+            while w % p == 0 and z ** (w // p) == 1:
+                w //= p
+        return z, w
+
+    m = _gcd(lam, w)
+    if m <= 2:
+        return K(1 if m == 1 else -1), m
+    if n:
+        # For n odd, -zeta_n^((n+1)/2) is the canonical 2n-th root.
+        z = K.gen() if n == w else -K.gen() ** ((n + 1) // 2)
+        return z ** (w // m), m
+    roots = K["t"](_cyclotomic(m)).roots(multiplicities=False)
+    if not roots:
+        raise NotImplementedError("DirichletGroup cannot determine a primitive root in %r" % K)
+    return roots[0], m
+
+
 class DirichletGroup:
-    """The Dirichlet characters mod N with values in Q(zeta_lambda).
+    """The Dirichlet characters mod N with values in a specified field.
 
     EXAMPLES::
 
@@ -911,7 +956,7 @@ class DirichletGroup:
         (4, 2)
     """
 
-    def __init__(self, N):
+    def __init__(self, N, base_ring=None, zeta=None):
         self._N = N = int(N)
         self._gens = _unit_gens(N) if N > 2 else []
         self._gen_primes = []
@@ -921,17 +966,79 @@ class DirichletGroup:
         lam = 1
         for _, o in self._gens:
             lam = _lcm(lam, o)
-        self._lam = lam
+        self._base = base_ring
+        self._explicit = zeta is not None
+        if base_ring is None:
+            if self._explicit:
+                raise ValueError("specify a base ring with zeta")
+            self._zeta, self._lam = None, lam
+        else:
+            self._zeta, self._lam = _dirichlet_root(base_ring, lam, zeta)
+        # The image of a unit of order o can be any gcd(o, lambda)-th
+        # root. Keep the original unit orders for evaluating characters.
+        self._orders = [_gcd(o, self._lam) for _, o in self._gens]
 
-    def _zeta_order(self):
-        return self._lam if self._lam > 2 or self._N <= 2 else 2
+    def unit_gens(self):
+        """The generators of the units modulo N, in character mapping order.
+
+        EXAMPLES::
+
+            sage: DirichletGroup(20).unit_gens()
+            (11, 17)
+        """
+        from sage_all import Mod
+        return tuple(Mod(g, self._N) for g, _ in self._gens)
+
+    def _power(self, j):
+        if self._base is not None:
+            return self._zeta ** j
+        if self._lam <= 2:
+            return 1 if j == 0 else -1
+        return _Cyc.zeta_power(self._lam, j)
+
+    def zeta(self):
+        """The chosen root of unity in the value field.
+
+        EXAMPLES::
+
+            sage: DirichletGroup(20, CyclotomicField(8)).zeta()
+            zeta8^2
+        """
+        return self._power(1 % self._lam)
+
+    def zeta_order(self):
+        """The order of the chosen root of unity.
+
+        EXAMPLES::
+
+            sage: DirichletGroup(20, QQ).zeta_order()
+            2
+        """
+        return self._lam
+
+    def decomposition(self):
+        """The groups at each prime power, over the same value field.
+
+        EXAMPLES::
+
+            sage: [H.modulus() for H in DirichletGroup(20).decomposition()]
+            [4, 5]
+        """
+        from _sage_matrix import _Sequence
+        from sage_all import CyclotomicField
+        K = self._base if self._base is not None else CyclotomicField(self._lam)
+        return _Sequence(DirichletGroup(p ** e, K) for p, e in _factor(self._N))
 
     def __repr__(self):
-        return "Group of Dirichlet characters modulo %d with values in %s" % (
-            self._N, "Cyclotomic Field of order %d and degree %d" % (self._zeta_order(), _phi(self._zeta_order())))
+        field = ("Cyclotomic Field of order %d and degree %d" % (self._lam, _phi(self._lam))
+                 if self._base is None else repr(self._base))
+        if self._explicit:
+            field = "the group of order %d generated by %s in %s" % (self._lam, self._zeta, field)
+        return "Group of Dirichlet characters modulo %d with values in %s" % (self._N, field)
 
     def __eq__(self, other):
-        return isinstance(other, DirichletGroup) and other._N == self._N
+        return (isinstance(other, DirichletGroup) and other._N == self._N
+                and other._base == self._base and other._zeta == self._zeta)
 
     def __hash__(self):
         return hash(("DirichletGroup", self._N))
@@ -954,7 +1061,10 @@ class DirichletGroup:
             sage: DirichletGroup(35).order()
             24
         """
-        return _phi(self._N)
+        size = 1
+        for o in self._orders:
+            size *= o
+        return size
 
     def __len__(self):
         return self.order()
@@ -980,7 +1090,7 @@ class DirichletGroup:
             Dirichlet character modulo 35 of conductor 7 mapping 22 |--> 1, 31 |--> zeta12^2
         """
         e = [0] * len(self._gens)
-        e[i] = self._lam // self._gens[i][1]
+        e[i] = self._lam // self._orders[i]
         return DirichletCharacter(self, e)
 
     def gens(self):
@@ -995,7 +1105,7 @@ class DirichletGroup:
 
     def __iter__(self):
         # the first generator varies fastest, as Sage lists them
-        orders = [o for _, o in self._gens]
+        orders = self._orders
         idx = [0] * len(orders)
         while True:
             yield DirichletCharacter(self, [i * (self._lam // o) for i, o in zip(idx, orders)])
@@ -1022,9 +1132,24 @@ class DirichletGroup:
     def __getitem__(self, i):
         return self.list()[i]
 
+    def _orbit_key(self, chi):
+        # Over QQ and quadratic fields compare the generator images by
+        # (real part, imaginary part). Distance in steps from -1 orders
+        # the real parts exactly, with the lower half-circle first on ties.
+        from sage_all import QQ
+        if self._base is not QQ:
+            degree = _phi(self._lam) if self._base is None else self._base.degree()
+            if degree != 2:
+                return ()
+        sign = 1
+        if self._base is not None and self._lam > 2 and self._zeta.list()[1] < 0:
+            sign = -1
+        return tuple((abs(2 * e - self._lam), -sign * e) for e in chi._e)
+
     def galois_orbits(self, reps_only=False):
         """Orbits under Galois conjugation (chi -> chi^a, a prime to the
-        order); the order of the orbits may differ from Sage's.
+        order). Within an orbit over a higher-degree field the order of
+        the conjugates may differ from Sage's.
 
         EXAMPLES::
 
@@ -1037,11 +1162,11 @@ class DirichletGroup:
         for chi in self:
             if chi._e in seen:
                 continue
-            m = chi.order()
-            orbit = [chi ** a for a in range(1, m + 1) if _gcd(a, m) == 1]
+            orbit = chi.galois_orbit()
             for c in orbit:
                 seen.add(c._e)
             out.append(chi if reps_only else orbit)
+        out.sort(key=self._orbit_key if reps_only else lambda o: self._orbit_key(o[0]))
         return out
 
 
