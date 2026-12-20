@@ -37,6 +37,12 @@ def copy_block():
     return data, result
 
 
+def mixed_block(n):
+    def x(dt):
+        return np.ones(n, dt)
+    return np.block([[x(np.uint16), x(np.int16)], [x(np.float32), x(np.float32)]]).dtype.name
+
+
 cases = [
     # Docstring examples, quickstart and coordinate grids for broadcasting.
     "np.mgrid[0:5, 0:5]",
@@ -186,6 +192,62 @@ cases = [
     "np.block([[[1], 2], 3])",
     "np.block([[1, 2], [3]])",
     "np.block([A, 0])",
+    # Length and fill arithmetic in the shared slice path.
+    "np.r_[np.float32(0):np.float32(1e-30):np.float32(1e30)]",
+    "np.mgrid[np.float32(0):np.float32(1e-30):np.float32(1e30)]",
+    "np.ogrid[np.float32(0):np.float32(1e-30):np.float32(-1e30)]",
+    "np.r_[0:np.array(3,dtype=np.uint64)]",
+    "np.ogrid[:np.array(3,dtype=np.uint64)]",
+    "np.mgrid[:np.array(3,dtype=np.uint64)]",
+    "np.r_[np.float32(0):np.float32(1e30):np.float32(1e-30)]",
+    "np.ogrid[np.float32(0):np.float32(1e30):np.float32(1e-30)]",
+    "np.mgrid[np.float32(0):np.float32(1e30):np.float32(1e-30)]",
+    "np.r_[0:np.complex64(3)]",
+    "np.r_[0:4+1j:np.float32(1)]",
+    "np.r_[0:3+3j:np.array(1)]",
+    "np.r_[0:1:np.array(.02,dtype=np.float32)].size",
+    "np.r_[np.array(2,'u1'):np.array(1,'u1'):100]",
+    "np.r_[np.array(False):np.array(True)]",
+    "np.r_[np.array([1,2]):]",
+    # Both sides of NumPy's switch from recursive concatenation to slicing.
+    "np.block([[np.ones(66000,bool),np.ones(66000,np.int8)],[np.full(66000,'x'),np.full(66000,'y')]])[0,0]",
+    "mixed_block(66000)",
+    "mixed_block(65536)",
+    "np.block([b.T]).ravel(order='K').tolist()",
+    "np.block([b.T]).strides",
+    "np.c_[[1,2]:[3,4]:3j].strides",
+    # Clip-mode conversion, signed dimensions, stride products and diagnostics.
+    "np.ravel_multi_index((-1,),(3,),mode=np.array(1))",
+    "np.ravel_multi_index((0,),(3,),mode=3)",
+    "np.ravel_multi_index((-1,),(3,),mode=3)",
+    "np.ravel_multi_index(([-1,0,1],),(-2,),mode='wrap')",
+    "np.ravel_multi_index(([-1,0,1],),(-2,),mode='clip')",
+    "np.unravel_index(np.array([],int),(2**32,2**32,0))",
+    "np.ravel_multi_index((np.array([],int),0,0),(0,2**32,2**32))",
+    "np.ravel_multi_index((np.array([],int),0,0),(0,2**32,2**32),order='F')",
+    "np.unravel_index(np.empty((2,0),int),(2,3))[0].strides",
+    "np.unravel_index(np.empty((3,0,2),int),(2,3))[0].strides",
+    "np.ravel_multi_index(iter([1,1]),(2,3))",
+    # Sequence shapes, buffers, wide dimensions, array steps and coordinate views.
+    "np.unravel_index(3,range(2,4))",
+    "np.ravel_multi_index((1,1),range(2,4))",
+    "np.ix_(memoryview(b'123'))",
+    "np.unravel_index(1,(2**63-1,))",
+    "np.ravel_multi_index((1,),(2**63-1,))",
+    "np.r_[0:3:np.array(1)]",
+    "np.r_[0:3:np.array(3j)]",
+    "np.r_[1:3:np.array([1,2])]",
+    "np.unravel_index(b.T,(2,3))[0].base.shape",
+    "np.unravel_index([[]],(2,))",
+    "np.ravel_multi_index(([[]],0),(2,3))",
+    "np.zeros(range(2,4))",
+    "np.unravel_index(0,range(65))",
+    "np.ix_(memoryview(b'1234').cast('H'))",
+    "np.ix_(memoryview(b'123')[::-1])[0].strides",
+    "np.r_[0:np.complex64(2j)]",
+    "np.r_[0:1:np.array([])]",
+    "np.c_[b.T,np.ones((3,2),order='F')].strides",
+    "np.block([[b.T],[b.T[:,:1]]])",
 ]
 
 for expr in cases:

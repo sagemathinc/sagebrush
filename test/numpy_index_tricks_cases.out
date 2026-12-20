@@ -143,3 +143,55 @@ np.block([1, [[2]]]) -> ValueError 'List depths are mismatched. First element wa
 np.block([[[1], 2], 3]) -> ValueError 'List depths are mismatched. First element was at depth 3, but there is an element at depth 2 (arrays[0][1])'
 np.block([[1, 2], [3]]) -> ValueError 'all the input array dimensions except for the concatenation axis must match exactly, but along dimension 1, the array at index 0 has size 2 and the array at index 1 has size 1'
 np.block([A, 0]) -> ValueError 'all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has size 2 and the array at index 1 has size 1'
+np.r_[np.float32(0):np.float32(1e-30):np.float32(1e30)] -> ((1,), 'float64', [0.0])
+np.mgrid[np.float32(0):np.float32(1e-30):np.float32(1e30)] -> ((1,), 'float64', [0.0])
+np.ogrid[np.float32(0):np.float32(1e-30):np.float32(-1e30)] -> ((0,), 'float64', [])
+np.r_[0:np.array(3,dtype=np.uint64)] -> ((3,), 'float64', [0.0, 1.0, 2.0])
+np.ogrid[:np.array(3,dtype=np.uint64)] -> ((3,), 'float64', [0.0, 1.0, 2.0])
+np.mgrid[:np.array(3,dtype=np.uint64)] -> ((3,), 'float64', [0.0, 1.0, 2.0])
+np.r_[np.float32(0):np.float32(1e30):np.float32(1e-30)] -> ValueError 'Maximum allowed size exceeded'
+np.ogrid[np.float32(0):np.float32(1e30):np.float32(1e-30)] -> ValueError 'Maximum allowed size exceeded'
+np.mgrid[np.float32(0):np.float32(1e30):np.float32(1e-30)] -> ValueError 'Maximum allowed size exceeded'
+np.r_[0:np.complex64(3)] -> ((3,), 'complex128', [0j, (1+0j), (2+0j)])
+np.r_[0:4+1j:np.float32(1)] -> ((4,), 'complex128', [0j, (1+0j), (2+0j), (3+0j)])
+np.r_[0:3+3j:np.array(1)] -> ((3,), 'complex128', [0j, (1+0j), (2+0j)])
+np.r_[0:1:np.array(.02,dtype=np.float32)].size -> 50
+np.r_[np.array(2,'u1'):np.array(1,'u1'):100] -> ((3,), 'int64', [2, 102, 202])
+np.r_[np.array(False):np.array(True)] -> TypeError 'numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.'
+np.r_[np.array([1,2]):] -> ValueError 'The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()'
+np.block([[np.ones(66000,bool),np.ones(66000,np.int8)],[np.full(66000,'x'),np.full(66000,'y')]])[0,0] -> np.str_('True')
+mixed_block(66000) -> 'float32'
+mixed_block(65536) -> 'float64'
+np.block([b.T]).ravel(order='K').tolist() -> [0, 1, 2, 3, 4, 5]
+np.block([b.T]).strides -> (8, 24)
+np.c_[[1,2]:[3,4]:3j].strides -> (8, 16)
+np.ravel_multi_index((-1,),(3,),mode=np.array(1)) -> np.int64(2)
+np.ravel_multi_index((0,),(3,),mode=3) -> ValueError "integer clipmode must be RAISE, WRAP, or CLIP from 'numpy._core.multiarray'"
+np.ravel_multi_index((-1,),(3,),mode=3) -> TypeError 'only int indices permitted'
+np.ravel_multi_index(([-1,0,1],),(-2,),mode='wrap') -> ((3,), 'int64', [-3, 0, 1])
+np.ravel_multi_index(([-1,0,1],),(-2,),mode='clip') -> ((3,), 'int64', [0, -3, -3])
+np.unravel_index(np.array([],int),(2**32,2**32,0)) -> ValueError "dimensions are too large; arrays and shapes with a total size greater than 'intp' are not supported."
+np.ravel_multi_index((np.array([],int),0,0),(0,2**32,2**32)) -> ValueError 'invalid dims: array size defined by dims is larger than the maximum possible size.'
+np.ravel_multi_index((np.array([],int),0,0),(0,2**32,2**32),order='F') -> ((0,), 'int64', [])
+np.unravel_index(np.empty((2,0),int),(2,3))[0].strides -> (0, 16)
+np.unravel_index(np.empty((3,0,2),int),(2,3))[0].strides -> (0, 32, 16)
+np.ravel_multi_index(iter([1,1]),(2,3)) -> ValueError 'parameter multi_index must be a sequence of length 2'
+np.unravel_index(3,range(2,4)) -> (np.int64(1), np.int64(0))
+np.ravel_multi_index((1,1),range(2,4)) -> np.int64(4)
+np.ix_(memoryview(b'123')) -> (((3,), 'uint8', [49, 50, 51]),)
+np.unravel_index(1,(2**63-1,)) -> (np.int64(1),)
+np.ravel_multi_index((1,),(2**63-1,)) -> np.int64(1)
+np.r_[0:3:np.array(1)] -> ((3,), 'int64', [0, 1, 2])
+np.r_[0:3:np.array(3j)] -> ((0,), 'complex128', [])
+np.r_[1:3:np.array([1,2])] -> ValueError 'The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()'
+np.unravel_index(b.T,(2,3))[0].base.shape -> (3, 2, 2)
+np.unravel_index([[]],(2,)) -> SystemError '<built-in function unravel_index> returned NULL without setting an exception'
+np.ravel_multi_index(([[]],0),(2,3)) -> SystemError '<built-in function ravel_multi_index> returned NULL without setting an exception'
+np.zeros(range(2,4)) -> ((2, 3), 'float64', [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+np.unravel_index(0,range(65)) -> ValueError 'maximum supported dimension for an ndarray is currently 64, found 65'
+np.ix_(memoryview(b'1234').cast('H')) -> (((2,), 'uint16', [12849, 13363]),)
+np.ix_(memoryview(b'123')[::-1])[0].strides -> (-1,)
+np.r_[0:np.complex64(2j)] -> ((0,), 'complex128', [])
+np.r_[0:1:np.array([])] -> ValueError 'The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.'
+np.c_[b.T,np.ones((3,2),order='F')].strides -> (8, 24)
+np.block([[b.T],[b.T[:,:1]]]) -> ValueError 'all the input array dimensions except for the concatenation axis must match exactly, but along dimension 1, the array at index 0 has size 2 and the array at index 1 has size 1'
