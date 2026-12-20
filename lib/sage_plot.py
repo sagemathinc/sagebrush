@@ -3,7 +3,7 @@
     plot(sin(x^2), (x, 0, 2*pi), color='red') + point((1, 0), size=30)
 
 Graphics keep their primitives and data; they display as SVG in the
-notebook and save to .svg files.
+notebook and save to .svg, .png and .pdf files.
 """
 
 import math
@@ -46,6 +46,26 @@ def _label(s):
     # is drawn, the rest stays as written, as Sage shows them through
     # matplotlib; '\\pi(x)' without dollars is those six characters there too)
     return str(s)
+
+
+def _pdf_figsize(size):
+    # A PDF uses the whole figure (as with fig_tight=False), in inches.
+    if size is None:
+        return 6.4, 4.8
+    if isinstance(size, (tuple, list)):
+        if len(size) != 2:
+            raise ValueError("figsize should be a positive number or a list of two positive numbers, not %s" % (size,))
+        w, h = map(float, size)
+        if w <= 0 or h <= 0:
+            raise ValueError("figsize should be positive numbers, not %s and %s" % (w, h))
+    else:
+        w = float(size)
+        if w <= 0:
+            raise ValueError("figsize should be positive, not %s" % w)
+        h = w * 0.75
+    if not math.isfinite(w * 100) or not math.isfinite(h * 100):
+        raise ValueError("figure size must be positive finite not %s" % ((w, h),))
+    return w, h
 
 
 class Graphics(_InlineFigure):
@@ -408,7 +428,8 @@ class Graphics(_InlineFigure):
         """Save the graphics to a file: SVG for a .svg name, PNG for .png
         (figsize inches at dpi pixels per inch: 640 x 480 by default; Sage
         crops its PNG to the drawing, so its sizes are a little smaller).
-        transparent=True leaves a PNG's background transparent.
+        A .pdf uses the full figure size at 72 points per inch.
+        transparent=True leaves a PNG or PDF background transparent.
 
         EXAMPLES::
 
@@ -423,7 +444,9 @@ class Graphics(_InlineFigure):
         """
         dpi = options.pop("dpi", self._options.get("dpi"))
         transparent = options.pop("transparent", self._options.get("transparent", False))
-        if str(filename).lower().endswith(".png"):
+        if str(filename).lower().endswith(".pdf"):
+            options["figsize"] = _pdf_figsize(options.get("figsize", self._options.get("figsize")))
+        elif str(filename).lower().endswith(".png"):
             # (the size and dpi checked before the picture is drawn at them)
             import _png
             fs = options.get("figsize", self._options.get("figsize", (6.4, 4.8)))
@@ -1440,7 +1463,7 @@ class GraphicsArray(_InlineFigure):
         _show(self._with(**kwds) if kwds else self, "plots")
 
     def save(self, filename, dpi=None, transparent=False, figsize=None, **kwds):
-        """Save the grid: SVG for a .svg name, PNG for .png (see
+        """Save the grid as SVG, PNG or PDF (see
         Graphics.save). figsize is the whole grid's; the other options apply
         to each graphics, as Sage's. (Sage's second positional parameter is
         figsize; here it stays dpi, as before: give figsize by name.)
@@ -1452,6 +1475,8 @@ class GraphicsArray(_InlineFigure):
             sage: G.save(os.path.join(d, 'a.png'), figsize=[8, 3]); open(os.path.join(d, 'a.png'), 'rb').read(4)
             b'\\x89PNG'
         """
+        if str(filename).lower().endswith(".pdf"):
+            figsize = _pdf_figsize(self._figsize if figsize is None else figsize)
         G = self._with(figsize, **kwds)
         if str(filename).lower().endswith(".png"):
             # (the size and dpi checked before the picture is drawn at them)
@@ -1459,6 +1484,9 @@ class GraphicsArray(_InlineFigure):
             w, h = G._size()
             _png.check_size(w, h, 100 if dpi is None else dpi)
         save_figure(G._svg(), filename, dpi, transparent)
+
+    # Sage reports the inherited method's name in argument errors.
+    save.__qualname__ = "MultiGraphics.save"
 
 
 def graphics_array(array, nrows=None, ncols=None, figsize=None):
