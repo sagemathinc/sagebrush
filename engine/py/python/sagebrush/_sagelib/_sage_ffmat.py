@@ -1081,7 +1081,10 @@ def _vector_op(u, v, op):
         w = _sage_matrix.Vector(r)
         w._ring = P
         return w
-    return FFVector(P, r)
+    w = FFVector(P, r)
+    if op in ("+", "-") and isinstance(u, FFVector) and isinstance(v, FFVector) and u._space is v._space:
+        w._space = u._space
+    return w
 
 
 def _symbolic(s):
@@ -1372,17 +1375,26 @@ class FFVector:
     # dimensions and rings checked first, _vector_op; a list or tuple is not
     # a vector, as in Sage)
     def __add__(self, o):
+        if isinstance(o, int) and o == 0:
+            return self
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(self, o, "+")
 
     def __radd__(self, o):
+        if isinstance(o, int) and o == 0:
+            return self
         if _vec_base(o) is None:
             return NotImplemented
         return _vector_op(o, self, "+")
 
+    def _linear(self, entries):
+        w = FFVector(self._base, entries)
+        w._space = self._space
+        return w
+
     def __neg__(self):
-        return FFVector(self._base, [-a for a in self._e])
+        return self._linear([-a for a in self._e])
 
     def __sub__(self, o):
         if _vec_base(o) is None:
@@ -1445,7 +1457,7 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return FFVector(K, [a * c for a in v._e])
+            return v._linear([a * c for a in v._e])
         if isinstance(o, FFMatrix):
             return o._vecmat(self)
         import _sage_matrix
@@ -1462,7 +1474,7 @@ class FFVector:
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
             return NotImplemented
-        return FFVector(self._base, [a * c for a in self._e])
+        return self._linear([a * c for a in self._e])
 
     def __rmul__(self, o):
         """o * self for a scalar o of the base ring (an integer).
@@ -1481,14 +1493,14 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return FFVector(K, [c * a for a in v._e])
+            return v._linear([c * a for a in v._e])
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
             return NotImplemented
-        return FFVector(self._base, [c * a for a in self._e])
+        return self._linear([c * a for a in self._e])
 
     def __truediv__(self, o):
         """self / c, as Sage: self * (1/c), the inverse in c's own ring (an
@@ -1665,6 +1677,13 @@ class FFVector:
 
     def __copy__(self):
         v = FFVector(self._base, self._e)
+        v._space = self._space
+        return v
+
+    def __deepcopy__(self, memo):
+        # Keep the coefficient field (especially extension fields) and
+        # subspace while copying the vector's mutable entry storage.
+        v = self.__copy__()
         v._space = self._space
         return v
 
@@ -3661,6 +3680,14 @@ class FFMatrixSpace:
             [1 0 1]
             [1 1 0]
         """
+        if isinstance(entries, FFMatrix):
+            for axis, expected, actual in (("rows", self._nrows, entries.nrows()),
+                                           ("columns", self._ncols, entries.ncols())):
+                if actual != expected:
+                    raise ValueError("inconsistent number of %s: should be %d but got %d" % (axis, expected, actual))
+            if entries.base_ring() == self._base:
+                return entries
+            return matrix(self._base, entries)
         return matrix(self._base, self._nrows, self._ncols, entries)
 
     def base_ring(self):
@@ -3878,6 +3905,8 @@ class FFVectorSpace:
             sage: VectorSpace(GF(3), 2)([4, 5])
             (1, 2)
         """
+        if isinstance(x, FFVector) and x._space is self and x.is_immutable():
+            return x
         if x == 0 and not isinstance(x, (list, tuple, FFVector)):
             _admit_vector(self._base, self._n)
             return FFVector(self._base, [0] * self._n)
@@ -3929,6 +3958,13 @@ class FFVectorSpace:
         return self._base
 
     base_field = base_ring
+
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        v = self.zero()
+        v[i] = self._base.one()
+        return v
 
     def basis(self):
         """The standard basis.
@@ -4133,7 +4169,26 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([FFVector(self._base, r) for r in self._basis], self)
+        vectors = [FFVector(self._base, r) for r in self._basis]
+        for v in vectors:
+            v._space = self
+        return _Basis(vectors, self)
+
+    def gen(self, i=0):
+        if not 0 <= i < self.dimension():
+            raise ValueError("Generator %s not defined." % i)
+        v = FFVector(self._base, self._basis[i])
+        v._space = self
+        return v
+
+    def __call__(self, x=0):
+        if hasattr(x, "__len__") and len(x) != self._n:
+            raise TypeError("x must be a list of the right length")
+        v = super().__call__(x)
+        if v not in self:
+            raise TypeError("element %s is not in free module" % list(v))
+        v._space = self
+        return v
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.

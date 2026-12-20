@@ -977,20 +977,22 @@ class Expression:
         ((x + 1)^2, 2*x + 2, 1/3*x^3 + x^2 + x, 16)
     """
 
-    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_display_s", "_gaussian", "__weakref__")
+    __slots__ = ("_s", "_repr", "_fast", "_h", "_sides", "_gaussian", "__weakref__")
 
     def __init__(self, s, gaussian=False):
+        # I and its field arithmetic have the same engine representation
+        # as symbolic Gaussian values, but a different coercion to RR + I.
+        self._gaussian = gaussian
         if _SPECIAL_RE.search(s) and _FLOAT_RE.search(s):
             s = _complete_special(s)
         if _MP_RE.search(s):
             s = _complete_mp(s)
         self._s, self._repr, self._fast, self._h = s, None, None, None
-        # The engine stores the same value for I and SR(I), and simplifies
-        # I^2 to a rational. Keep field membership separate from that value.
-        self._gaussian = gaussian
 
     def __reduce__(self):
-        return (Expression, (self._s, self._gaussian))
+        # Expression advertises Sage's module name, which is not importable
+        # under plain CPython. Reconstruct through this module instead.
+        return _restore_expression, (self._s, self._gaussian)
 
     def parent(self):
         """The symbolic ring SR.
@@ -1023,10 +1025,6 @@ class Expression:
                 r._gaussian = other._gaussian or (op == "pow" and not rev and isinstance(_py_number(o), int))
             else:
                 r._gaussian = isinstance(other, (int, _Fraction))
-        if hasattr(self, "_display_s") or (isinstance(other, Expression) and hasattr(other, "_display_s")):
-            a = getattr(self, "_display_s", self._s)
-            b = getattr(other, "_display_s", o) if isinstance(other, Expression) else o
-            r._display_s = _call(op, b, a)[0] if rev else _call(op, a, b)[0]
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
             # engine's arithmetic gives NaN
@@ -1062,8 +1060,6 @@ class Expression:
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
         r = _one("neg", self._s)
         r._gaussian = self._gaussian
-        if hasattr(self, "_display_s"):
-            r._display_s = _call("neg", self._display_s)[0]
         return r
     def __pos__(self): return self
     def __abs__(self):
@@ -1104,10 +1100,6 @@ class Expression:
                     return equal == (op == "==")
             return NotImplemented
         relation = _one("rel", op, self._s, o)
-        if hasattr(self, "_display_s") or (isinstance(other, Expression) and hasattr(other, "_display_s")):
-            a = getattr(self, "_display_s", self._s)
-            b = getattr(other, "_display_s", o) if isinstance(other, Expression) else o
-            relation._display_s = _call("rel", op, a, b)[0]
         if op in ("==", "!="):
             # Keep the actual keys, including any cached hash from before
             # a change in the available number-field budget.
@@ -1120,6 +1112,13 @@ class Expression:
     def __le__(self, o): return self._rel("<=", o)
     def __gt__(self, o): return self._rel(">", o)
     def __ge__(self, o): return self._rel(">=", o)
+
+    def _log2_value(self):
+        # Keep the named atom through subs and diff. For decisions and
+        # simplification substitute its exact value, even inside a relation.
+        if self._s == "cl" or "{cl}" in self._s:
+            return _one("subs", self._s, "cl", log(2)._s)
+        return self
 
     def __hash__(self):
         # an exact number hashes as that number (SR(1) == 1 with different
@@ -1228,6 +1227,7 @@ class Expression:
 
         A relation with an infinity: see _infinite_relation.
         """
+        self = self._log2_value()
         op = self._op()
         if op[0].startswith("rel:"):
             kind = _relop(op[0][4:])
@@ -1282,10 +1282,15 @@ class Expression:
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals); undecided is False, as in Sage
-            sg = _call("const_sign", (a - b)._s)[0]
+            difference = a - b
+            sg = _call("const_sign", difference._s)[0]
             if sg == "":
+                # Equality of logarithms can be exact even when the
+                # enclosure straddles zero, e.g. 2*log(2) <= log(4).
+                if kind in ("<=", ">=") and _log_form(difference) is True:
+                    return True
                 # (an algebraic constant: its sign exactly; not real: False)
-                sg = _exact_sign(a - b)
+                sg = _exact_sign(difference)
                 if sg is None or sg == "c":
                     return False
             sg = int(sg)
@@ -1394,7 +1399,7 @@ class Expression:
     # --- printing
     def __repr__(self):
         if self._repr is None:
-            self._repr = _call("str", getattr(self, "_display_s", self._s))[0]
+            self._repr = _call("str", self._s)[0]
         return self._repr
 
     __str__ = __repr__
@@ -1526,6 +1531,9 @@ class Expression:
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
         """
+        if self.is_relational():
+            return not bool(self)
+        self = self._log2_value()
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
@@ -2221,6 +2229,7 @@ class Expression:
             sage: assume(x > 0); sqrt(x^2).simplify(), sqrt(x^3).simplify(); forget()
             (x, x^(3/2))
         """
+        self = self._log2_value()
         if _log_form(self) is True:
             return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
@@ -2279,6 +2288,7 @@ class Expression:
             sage: arg(x).simplify_full()  # sagebrush only
             arg(x)
         """
+        self = self._log2_value()
         # (a relation too: its sides through the assumption pass, which
         # (sqrt(x^2) == y).simplify_full() skipped: the correctness review's REVISE 349ff797)
         if self.is_relational():
@@ -4832,8 +4842,8 @@ def _is_real(e, sage=False):
             return False
     t = e._op()[0]
     if t == "constant":
-        # pi, e, euler_gamma and +-oo; not unsigned infinity or undefined
-        return e._s in ("cp", "ce", "cg", "c+", "c-")
+        # pi, e, euler_gamma, log2 and +-oo; not unsigned infinity or undefined
+        return e._s in ("cp", "ce", "cg", "cl", "c+", "c-")
     if t in ("add", "mul"):
         return all(_is_real(a, sage) for a in e.operands())
     if t == "pow":
@@ -6380,15 +6390,16 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     return out[0] if len(out) == 1 else tuple(out)
 
 
+def _restore_expression(s, gaussian):
+    return Expression(s, gaussian)
+
+
 pi = Expression("cp")
 e = Expression("ce")
 I = Expression(_call("const", "I")[0], gaussian=True)
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")
-# Retain the name for display, while the engine evaluates the exact
-# logarithm at the precision of the target field.
-log2 = _one("fun", "log", _rat_s(2))
-log2._display_s = _sym_s("log2")
+log2 = Expression("cl")
 x = Expression(_sym_s("x"))
 
 

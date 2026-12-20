@@ -144,6 +144,13 @@ fn term_factors_sorted(e: &Expr) -> Vec<Expr> {
 
 /// The order of the terms of a sum (Less: a is printed first).
 pub fn sum_order(a: &Expr, b: &Expr) -> Ordering {
+    // Sage places the named log2 term before symbols and function calls.
+    let log2_term = |e: &Expr| e.is_const(Const::Log2)
+        || matches!(&e.kind, Kind::Mul(v) if v.len() == 2 && v[0].is_num() && v[1].is_const(Const::Log2));
+    let order = log2_term(b).cmp(&log2_term(a));
+    if order != Ordering::Equal {
+        return order;
+    }
     let class = |e: &Expr| -> u8 {
         if e.is_num() {
             3
@@ -698,6 +705,7 @@ fn sage(e: &Expr) -> (String, u8) {
                 Const::Pi => "pi",
                 Const::E => "e",
                 Const::EulerGamma => "euler_gamma",
+                Const::Log2 => "log2",
                 Const::Infinity => "+Infinity",
                 Const::MinusInfinity => "-Infinity",
                 Const::UnsignedInfinity => "Infinity",
@@ -956,6 +964,7 @@ fn latex(e: &Expr) -> (String, u8) {
                 Const::Pi => "\\pi".into(),
                 Const::E => "e".into(),
                 Const::EulerGamma => "\\gamma_E".into(),
+                Const::Log2 => "\\log(2)".into(),
                 Const::Infinity => "+\\infty".into(),
                 Const::MinusInfinity => "-\\infty".into(),
                 Const::UnsignedInfinity => "\\infty".into(),

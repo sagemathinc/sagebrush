@@ -294,7 +294,7 @@ fn trig_squares(t: &Expr) -> Vec<(Expr, Fun, Expr)> {
 fn plain(u: &Expr) -> bool {
     match &u.kind {
         Kind::Num(_) | Kind::Sym(_) => true,
-        Kind::Const(c) => matches!(c, Const::Pi | Const::E | Const::EulerGamma),
+        Kind::Const(c) => matches!(c, Const::Pi | Const::E | Const::EulerGamma | Const::Log2),
         Kind::Add(v) | Kind::Mul(v) => v.iter().all(plain),
         // (exp(a) is e^a)
         Kind::Pow(b, p) if b.is_const(Const::E) => plain(p),

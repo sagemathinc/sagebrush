@@ -45,6 +45,72 @@ print(type(B), B.universe(), B.is_immutable(), list(B))
 print(basis(QQ**_sage_const_0 ).universe(), basis(GF(_sage_const_5 )**_sage_const_2 ).universe())
 print(latex(Sequence([_sage_const_1 , _sage_const_2 /_sage_const_3 ])), latex(basis(QQ**_sage_const_2 )))
 
+# Mutable slices still coerce through the kernel or eigenspace.
+K = matrix(QQ, [[_sage_const_1 , _sage_const_0 ]]).right_kernel()
+F = matrix(GF(_sage_const_5 ), [[_sage_const_1 , _sage_const_0 ]]).right_kernel()
+A = matrix(QQ, _sage_const_2 , [_sage_const_1 , _sage_const_0 , _sage_const_0 , _sage_const_2 ])
+E = A.eigenspaces_right()[_sage_const_0 ][_sage_const_1 ]
+for space in (K, E):
+    C = space.basis()[:]
+    C[_sage_const_0 ] = C[_sage_const_0 ]
+    print(list(C), parent(C[_sage_const_0 ]) == space)
+    C[:] = [[_sage_const_0 , _sage_const_2 ]]
+    print(list(C), C[_sage_const_0 ].base_ring())
+    error(lambda: C.__setitem__(_sage_const_0 , [_sage_const_1 , _sage_const_0 ]))
+import pickle
+for B in (K.basis(), K.gens(), Sequence([_sage_const_1 , _sage_const_2 ])):
+    print(pickle.loads(pickle.dumps(B)) == B)
+def repeat_basis(B):
+    B *= (_sage_const_2 )
+    return len(B)
+for B in (basis(QQ**_sage_const_2 ), basis(GF(_sage_const_5 )**_sage_const_2 )):
+    error(lambda: repeat_basis(B))
+    print(len(B), B.is_immutable())
+for B in (K.basis(), F.basis(), A.eigenvectors_right()[_sage_const_0 ][_sage_const_1 ]):
+    print(parent(B[_sage_const_0 ]) == B.universe(), B.universe().dimension(), B[_sage_const_0 ].base_ring())
+C = F.basis()[:]
+C[_sage_const_0 ] = [_sage_const_0 , _sage_const_2 ]
+error(lambda: C.__setitem__(_sage_const_0 , vector(GF(_sage_const_5 ), [_sage_const_1 , _sage_const_0 ])))
+print(list(C), parent(C[_sage_const_0 ]) == F)
+
+# log2 is a constant, distinct from both log(2) and a symbol of the same name.
+print(N((log2 + log(_sage_const_2 )).subs({log(_sage_const_2 ): _sage_const_5 })), log2.subs({_sage_const_2 : _sage_const_3 }), log2.subs({log2: _sage_const_3 }))
+print(log2.operands(), log2.operator(), log2.variables(), log2.is_symbol(), latex(log2))
+print((x*log2).diff(x), log2 - SR.var('log2'), log2 - log(_sage_const_2 ))
+
+a = Sequence([[[_sage_const_1 ]]])
+b = deepcopy(a)
+b[_sage_const_0 ][_sage_const_0 ][_sage_const_0 ] = (_sage_const_9 )
+print(a, b)
+V = Sequence([vector(QQ, [_sage_const_1 , _sage_const_2 ]), vector(QQ, [_sage_const_3 , _sage_const_4 ])])
+V.append([_sage_const_5 , _sage_const_6 ])
+print(V.universe(), V, parent(V[-_sage_const_1 ]) == V.universe())
+M = Sequence([matrix(QQ, [[_sage_const_1 , _sage_const_2 ]]), matrix(QQ, [[_sage_const_3 , _sage_const_4 ]])])
+M.append([[_sage_const_5 , _sage_const_6 ]])
+print(M.universe(), M, parent(M[-_sage_const_1 ]) == M.universe())
+for pair in ([RR(_sage_const_1 ), RDF(_sage_const_1 )], [GF(_sage_const_5 )(_sage_const_1 ), Mod(_sage_const_3 , _sage_const_5 )], [RR(_sage_const_1 ), I], [ZZ['t'].gen(), _sage_const_1 /_sage_const_2 ], [CC(_sage_const_1 ), x], [QQ, ZZ]):
+    for values in (pair, pair[::-_sage_const_1 ]):
+        S = Sequence(values)
+        print(S.universe(), S)
+print(Sequence([_sage_const_1 , _sage_const_2 /_sage_const_3 , 'a'], check=False)[_sage_const_0 ].parent())
+print(Sequence([True], use_sage_types=True).universe(), Sequence(range(_sage_const_3 )).universe())
+
+print(flatten(basis(QQ**_sage_const_2 )), flatten([factor(_sage_const_12 )]))
+print(flatten([factor(_sage_const_12 )], ltypes=type(factor(_sage_const_12 ))))
+print(add(basis(QQ**_sage_const_2 )), add(basis(GF(_sage_const_5 )**_sage_const_2 )))
+for space in (QQ**_sage_const_2 , GF(_sage_const_5 )**_sage_const_2 , RR**_sage_const_2 ):
+    print(gen(space), objgen(space))
+error(lambda: gen(QQ**_sage_const_0 ))
+error(lambda: charpoly((_sage_const_1 , _sage_const_2 )))
+for space in (K, F):
+    error(lambda: space.basis()[:].__setitem__(_sage_const_0 , [_sage_const_1 , _sage_const_2 , _sage_const_3 ]))
+print(Sequence([x, I, RR(_sage_const_1 )]), Sequence([RR(_sage_const_1 ), I, x]), Sequence([RR(_sage_const_1 ), -I]).universe())
+print(N(log2 - log(_sage_const_2 )), N(log(_sage_const_2 ) - log2, _sage_const_120 ))
+
+# log2 is a distinct constant whose value is exactly log(2): relations prove it.
+print(bool(log2 == log(_sage_const_2 )), bool(log(_sage_const_2 ) == log2), bool(log2 != log(_sage_const_2 )), bool(log2 < log(_sage_const_3 )), bool(log2 > _sage_const_0 ))
+print(bool(_sage_const_2 *log2 == log(_sage_const_4 )), bool(log2 + x == x + log(_sage_const_2 )), bool(log2 == pi), bool(log2**_sage_const_2  == log(_sage_const_2 )**_sage_const_2 ))
+
 # Conversions must preserve the input, including the modulus.
 from decimal import Decimal
 error(lambda: rational_reconstruction(Decimal(".5"), _sage_const_2 ))
@@ -164,3 +230,18 @@ class InexactLift:
 print(Integer(Lift()), ZZ(Lift()), QQ((Lift(), _sage_const_3 )))
 error(lambda: Integer(InexactLift()))
 error(lambda: ZZ(InexactLift()))
+
+# An immutable basis entry survives a pickle and same-parent coercion.
+# A list assigned in its place makes a fresh, mutable vector.
+D = matrix(QQ, _sage_const_2 , [_sage_const_1 , _sage_const_0 , _sage_const_0 , _sage_const_2 ]).eigenspaces_right()[_sage_const_0 ][_sage_const_1 ]
+for space in (matrix(QQ, [[_sage_const_1 , _sage_const_0 ]]).right_kernel(), D, F, QQ**_sage_const_2 , parent(vector([_sage_const_1 , _sage_const_2 ]))):
+    B = space.basis()
+    T = pickle.loads(pickle.dumps(B))
+    C = B[:]
+    C[_sage_const_0 ] = B[_sage_const_0 ]
+    print(T[_sage_const_0 ].is_immutable(), parent(T[_sage_const_0 ]) == T.universe(), C[_sage_const_0 ] is B[_sage_const_0 ], C[_sage_const_0 ].is_immutable())
+    C[_sage_const_0 ] = list(B[_sage_const_0 ])
+    print(C[_sage_const_0 ].is_immutable(), parent(C[_sage_const_0 ]) == space)
+
+for z in (I**SR(_sage_const_2 ), SR(I)**_sage_const_2 , (I-I).conjugate(), I + SR(_sage_const_0 )):
+    print(z, hasattr(z, 'charpoly'), Sequence([RR(_sage_const_1 ), z]).universe())

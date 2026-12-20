@@ -873,6 +873,11 @@ class IntegerMod:
         self._parent = parent
         self._v = v
 
+    def __reduce__(self):
+        # The concrete classes display Sage module names. Restore through
+        # the same factory that selects the representation for this ring.
+        return _elt, (self._parent, self._v)
+
     def __repr__(self):
         return str(self._v)
 

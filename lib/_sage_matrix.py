@@ -192,22 +192,38 @@ class Vector(list):
     # vector arithmetic, as in Sage (a list would concatenate); with a
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
+    def _linear(self, entries, *others):
+        # A linear combination in a shared subspace stays in it. An
+        # ambient operand or a change of base ring loses that parent.
+        w = _over_qq(Vector(entries), self, *others)
+        if self._space is not None and w.base_ring() is self._ring:
+            if all(isinstance(t, (int, _F)) or getattr(t, "_space", None) is self._space for t in others):
+                w._space = self._space
+        return w
+
+    def __radd__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self
+        return NotImplemented
+
     def __add__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
             _different_degrees(self, other, "+")
-        return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
+        return self._linear((_norm(a + b) for a, b in zip(self, other)), other)
 
     def __sub__(self, other):
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
         if len(other) != len(self):
             _different_degrees(self, other, "-")
-        return _over_qq(self + (-Vector(other)), self, other)
+        return self._linear((_norm(a - b) for a, b in zip(self, other)), other)
 
     def __neg__(self):
-        return _over_qq(Vector(-a for a in self), self)
+        return self._linear(-a for a in self)
 
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number and self is over ZZ or QQ."""
@@ -242,13 +258,13 @@ class Vector(list):
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
-        return _over_qq(Vector(_norm(a * other) for a in self), self, other)
+        return self._linear((_norm(a * other) for a in self), other)
 
     def __rmul__(self, other):
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
-        return _over_qq(Vector(_norm(other * a) for a in self), self, other)
+        return self._linear((_norm(other * a) for a in self), other)
 
     def __truediv__(self, other):
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
@@ -2869,7 +2885,6 @@ class Matrix:
             import _sage_matrix_sr
             return _sage_matrix_sr.eigenvectors(self, side)
         import _sage_qqbar
-        import _sage_ffmat
         a = self if side == "right" else self.transpose()
         out = []
         n = self.nrows()
@@ -2879,7 +2894,7 @@ class Matrix:
                 k = _kernel(a - lam * identity_matrix(_sa().QQ, n), _sa().QQ)
                 if not extend:
                     lam = _sa().QQ(lam)  # (a Rational, over ZZ too, as Sage's eigenvectors)
-                out.append((lam, _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in k._basis]), e))
+                out.append((lam, k.basis(), e))
             elif not extend:
                 continue  # (only the eigenvalues in the base ring)
             else:
@@ -3277,13 +3292,17 @@ class Matrix:
 class _BasisVector(Vector):
     """A fixed row of a module basis. A copy can be edited independently."""
 
-    def __init__(self, space, entries):
+    def __init__(self, space, entries, ring=None):
         super().__init__(entries)
         self._space = space
-        self._ring = space.base_ring()
+        self._ring = space.base_ring() if ring is None else ring
 
     def is_immutable(self):
         return True
+
+    def __reduce__(self):
+        # Restore the entries at construction, before mutation is forbidden.
+        return _BasisVector, (self._space, list(list.__iter__(self)), self._ring)
 
     def __copy__(self):
         v = Vector(list.__iter__(self))
@@ -3344,6 +3363,25 @@ class FreeModule_:
         """
         import _sage_ffmat
         return _sage_ffmat._Basis([_BasisVector(self, (_norm(x) for x in r)) for r in self._basis], self)
+
+    def _element(self, row):
+        v = Vector(_norm(t) for t in row)
+        v._ring, v._space = self._base, self
+        return v
+
+    def __call__(self, x):
+        if isinstance(x, _BasisVector) and x._space is self:
+            return x
+        if isinstance(x, int) and x == 0:
+            _admit_plain_vector(self._degree)
+            x = [0] * self._degree
+        if hasattr(x, "__len__") and len(x) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        _admit_plain_vector(self._degree)
+        v = self._element(self._base(t) for t in _bounded_list(x, self._degree))
+        if v not in self:
+            raise TypeError("element %s is not in free module" % list(v))
+        return v
 
     gens = basis
 
@@ -3490,7 +3528,19 @@ class _EigenSpace:
             [(1, 0)]
         """
         import _sage_ffmat
+        if self._base_name == "Rational Field":
+            return _sage_ffmat._Basis([_BasisVector(self, r, _sa().QQ) for r in self._basis], self)
         return _sage_ffmat._Basis(self._basis, self)
+
+    def __call__(self, x):
+        if isinstance(x, _BasisVector) and x._space is self:
+            return x
+        if self._base_name != "Rational Field":
+            raise NotImplementedError("coercion into this eigenspace is not implemented")
+        space = FreeModule_(_sa().QQ, self._degree, [list(r) for r in self._basis])
+        v = space(x)
+        v._space = self
+        return v
 
     gens = basis
 
@@ -3557,6 +3607,8 @@ class VectorSpace_QQ(FreeModule_):
             sage: VectorSpace(QQ, 3)([1, 2, 3/4])
             (1, 2, 3/4)
         """
+        if isinstance(x, _BasisVector) and x._space is self:
+            return x
         if isinstance(x, int) and x == 0:
             return self.zero()
         _admit_plain_vector(self._degree)
@@ -3580,6 +3632,13 @@ class VectorSpace_QQ(FreeModule_):
         return _sage_ffmat._Basis([_BasisVector(self, (int(i == j) for j in range(n))) for i in range(n)], self)
 
     gens = basis
+
+    def gen(self, i=0):
+        if not 0 <= i < self._degree:
+            raise ValueError("Generator %s not defined." % i)
+        v = self.zero()
+        v[i] = 1
+        return v
 
     def dimension(self):
         """The dimension.
@@ -3659,6 +3718,11 @@ class _AmbientZZ(FreeModule_):
     def __init__(self, n):
         self._base, self._degree = _sa().ZZ, n
 
+    def __eq__(self, other):
+        if isinstance(other, _AmbientZZ):
+            return self._degree == other._degree
+        return super().__eq__(other)
+
     @property
     def _basis(self):
         # (built when asked for: vector(range(10^6)).parent() would build
@@ -3677,7 +3741,18 @@ class _AmbientZZ(FreeModule_):
             sage: vector([1, 2]).parent()([3, 4])
             (3, 4)
         """
-        return Vector(_norm(t) for t in _bounded_list(x, self._degree))
+        if isinstance(x, _BasisVector) and x._space is self:
+            return x
+        if isinstance(x, int) and x == 0:
+            _admit_plain_vector(self._degree)
+            return Vector([0] * self._degree)
+        if hasattr(x, "__len__") and len(x) != self._degree:
+            raise TypeError("x must be a list of the right length")
+        _admit_plain_vector(self._degree)
+        entries = _bounded_list(x, self._degree)
+        if len(entries) != self._degree:
+            raise TypeError("x must be a list of the right length")
+        return Vector(self._base(t) for t in entries)
 
 
 class _AmbientOther:

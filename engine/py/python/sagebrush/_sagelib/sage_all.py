@@ -5058,6 +5058,7 @@ mul = prod
 def flatten(in_list, ltypes=(list, tuple), max_level=_sys_limit.maxsize):
     """Flatten nested containers of the given types, up to max_level deep."""
     len(in_list)  # Sage requires a sized input, even at the outer level.
+    from _sage_matrix import Vector
     result = []
     stack = [(in_list, iter(in_list))]
     active = {id(in_list)}
@@ -5067,7 +5068,13 @@ def flatten(in_list, ltypes=(list, tuple), max_level=_sys_limit.maxsize):
         except StopIteration:
             active.discard(id(stack.pop()[0]))
             continue
-        if len(stack) - 1 < max_level and isinstance(item, ltypes):
+        descend = len(stack) - 1 < max_level and isinstance(item, ltypes)
+        # A list is only the storage for vectors and factorizations.
+        # They may still be requested explicitly through ltypes.
+        if descend and isinstance(item, (Vector, Factorization)):
+            types = ltypes if isinstance(ltypes, tuple) else (ltypes,)
+            descend = any(t is not list and isinstance(item, t) for t in types)
+        if descend:
             if max_level == _sys_limit.maxsize and id(item) in active:
                 raise ValueError("cannot flatten a recursive container")
             active.add(id(item))
@@ -5100,7 +5107,7 @@ def basis(x):
 
 def charpoly(x, var='x'):
     if not hasattr(x, "charpoly"):
-        raise NotImplementedError("computation of charpoly of M (=%s) not implemented" % x)
+        raise NotImplementedError("computation of charpoly of M (=%s) not implemented" % (x,))
     return x.charpoly(var)
 
 

@@ -44,6 +44,72 @@ print(type(B), B.universe(), B.is_immutable(), list(B))
 print(basis(QQ^0).universe(), basis(GF(5)^2).universe())
 print(latex(Sequence([1, 2/3])), latex(basis(QQ^2)))
 
+# Mutable slices still coerce through the kernel or eigenspace.
+K = matrix(QQ, [[1, 0]]).right_kernel()
+F = matrix(GF(5), [[1, 0]]).right_kernel()
+A = matrix(QQ, 2, [1, 0, 0, 2])
+E = A.eigenspaces_right()[0][1]
+for space in (K, E):
+    C = space.basis()[:]
+    C[0] = C[0]
+    print(list(C), parent(C[0]) == space)
+    C[:] = [[0, 2]]
+    print(list(C), C[0].base_ring())
+    error(lambda: C.__setitem__(0, [1, 0]))
+import pickle
+for B in (K.basis(), K.gens(), Sequence([1, 2])):
+    print(pickle.loads(pickle.dumps(B)) == B)
+def repeat_basis(B):
+    B *= (2)
+    return len(B)
+for B in (basis(QQ^2), basis(GF(5)^2)):
+    error(lambda: repeat_basis(B))
+    print(len(B), B.is_immutable())
+for B in (K.basis(), F.basis(), A.eigenvectors_right()[0][1]):
+    print(parent(B[0]) == B.universe(), B.universe().dimension(), B[0].base_ring())
+C = F.basis()[:]
+C[0] = [0, 2]
+error(lambda: C.__setitem__(0, vector(GF(5), [1, 0])))
+print(list(C), parent(C[0]) == F)
+
+# log2 is a constant, distinct from both log(2) and a symbol of the same name.
+print(N((log2 + log(2)).subs({log(2): 5})), log2.subs({2: 3}), log2.subs({log2: 3}))
+print(log2.operands(), log2.operator(), log2.variables(), log2.is_symbol(), latex(log2))
+print((x*log2).diff(x), log2 - SR.var('log2'), log2 - log(2))
+
+a = Sequence([[[1]]])
+b = deepcopy(a)
+b[0][0][0] = (9)
+print(a, b)
+V = Sequence([vector(QQ, [1, 2]), vector(QQ, [3, 4])])
+V.append([5, 6])
+print(V.universe(), V, parent(V[-1]) == V.universe())
+M = Sequence([matrix(QQ, [[1, 2]]), matrix(QQ, [[3, 4]])])
+M.append([[5, 6]])
+print(M.universe(), M, parent(M[-1]) == M.universe())
+for pair in ([RR(1), RDF(1)], [GF(5)(1), Mod(3, 5)], [RR(1), I], [ZZ['t'].gen(), 1/2], [CC(1), x], [QQ, ZZ]):
+    for values in (pair, pair[::-1]):
+        S = Sequence(values)
+        print(S.universe(), S)
+print(Sequence([1, 2/3, 'a'], check=False)[0].parent())
+print(Sequence([True], use_sage_types=True).universe(), Sequence(range(3)).universe())
+
+print(flatten(basis(QQ^2)), flatten([factor(12)]))
+print(flatten([factor(12)], ltypes=type(factor(12))))
+print(add(basis(QQ^2)), add(basis(GF(5)^2)))
+for space in (QQ^2, GF(5)^2, RR^2):
+    print(gen(space), objgen(space))
+error(lambda: gen(QQ^0))
+error(lambda: charpoly((1, 2)))
+for space in (K, F):
+    error(lambda: space.basis()[:].__setitem__(0, [1, 2, 3]))
+print(Sequence([x, I, RR(1)]), Sequence([RR(1), I, x]), Sequence([RR(1), -I]).universe())
+print(N(log2 - log(2)), N(log(2) - log2, 120))
+
+# log2 is a distinct constant whose value is exactly log(2): relations prove it.
+print(bool(log2 == log(2)), bool(log(2) == log2), bool(log2 != log(2)), bool(log2 < log(3)), bool(log2 > 0))
+print(bool(2*log2 == log(4)), bool(log2 + x == x + log(2)), bool(log2 == pi), bool(log2^2 == log(2)^2))
+
 # Conversions must preserve the input, including the modulus.
 from decimal import Decimal
 error(lambda: rational_reconstruction(Decimal(".5"), 2))
@@ -163,3 +229,18 @@ class InexactLift:
 print(Integer(Lift()), ZZ(Lift()), QQ((Lift(), 3)))
 error(lambda: Integer(InexactLift()))
 error(lambda: ZZ(InexactLift()))
+
+# An immutable basis entry survives a pickle and same-parent coercion.
+# A list assigned in its place makes a fresh, mutable vector.
+D = matrix(QQ, 2, [1, 0, 0, 2]).eigenspaces_right()[0][1]
+for space in (matrix(QQ, [[1, 0]]).right_kernel(), D, F, QQ^2, parent(vector([1, 2]))):
+    B = space.basis()
+    T = pickle.loads(pickle.dumps(B))
+    C = B[:]
+    C[0] = B[0]
+    print(T[0].is_immutable(), parent(T[0]) == T.universe(), C[0] is B[0], C[0].is_immutable())
+    C[0] = list(B[0])
+    print(C[0].is_immutable(), parent(C[0]) == space)
+
+for z in (I^SR(2), SR(I)^2, (I-I).conjugate(), I + SR(0)):
+    print(z, hasattr(z, 'charpoly'), Sequence([RR(1), z]).universe())

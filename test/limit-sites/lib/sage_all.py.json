@@ -428,7 +428,7 @@
   "owner": "combinatorics",
   "reason": "Admit the central binomial coefficient of up to 2*n bits against the single-number share of the heap before computing it."
  },
- "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % x) #0": {
+ "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % (x,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel"
  },
@@ -440,7 +440,7 @@
   "class": "none",
   "owner": "Sage kernel"
  },
- "lib/sage_all.py :: flatten :: if len(stack) - 1 < max_level and isinstance(item, ltypes): #0": {
+ "lib/sage_all.py :: flatten :: descend = len(stack) - 1 < max_level and isinstance(item, ltypes) #0": {
   "class": "none",
   "owner": "Sage kernel"
  },
