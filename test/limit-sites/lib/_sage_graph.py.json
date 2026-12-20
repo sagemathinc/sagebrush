@@ -54,7 +54,7 @@
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  },
- "lib/_sage_graph.py :: Graph.clique_number :: raise NotImplementedError(\"clique number algorithm or precomputed cliques\") #0": {
+ "lib/_sage_graph.py :: Graph.clique_number :: raise NotImplementedError(\"clique number algorithm or solver\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm, solver or weighting option is unavailable."

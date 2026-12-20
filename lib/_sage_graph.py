@@ -8,6 +8,7 @@ labels; no multiple edges yet)."""
 import _sage_graph_search as _search
 from _sage_combinat import EmptySetError
 from sage_permgroup import PermutationGroup as _PermutationGroup
+from sage_permgroup import PermutationGroupElement as _PermutationGroupElement
 
 
 def _sa():
@@ -1026,6 +1027,7 @@ class GenericGraph:
         elif not isinstance(perm, dict):
             perm = dict(zip(vs, perm))
         H = type(self)()
+        H._loops = self._loops
         H._name = self._name
         for v in vs:
             H.add_vertex(perm[v])
@@ -1444,20 +1446,43 @@ def edge_coloring(g, value_only=False, vizing=False, hex_colors=False):
 class _GraphAutomorphisms(_PermutationGroup):
     """A permutation group with graph vertices for its point labels."""
 
-    def __init__(self, domain, generators, order, orbits):
+    def __init__(self, domain, generators, order=None, orbits=None):
         super().__init__(domain=range(1, len(domain) + 1))
         self._labels = domain
         self._positions = {v: i for i, v in enumerate(domain)}
         self._gens = generators
-        self._cache["order"] = order
-        self._cache["is_transitive"] = len(orbits) <= 1
-        self._orbits = tuple(tuple(part) for part in orbits)
+        if order is not None:
+            self._cache["order"] = order
+        self._orbits = None
+        if orbits is not None:
+            self._cache["is_transitive"] = len(orbits) <= 1
+            self._orbits = tuple(tuple(part) for part in orbits)
+
+    def _coordinates(self, g):
+        # Only moved vertices have to belong to the target domain. A
+        # different graph can also enumerate the same vertices differently.
+        if isinstance(g, _PermutationGroupElement) and g.parent() is not self:
+            try:
+                return [tuple(self._positions[v] + 1 for v in cycle) for cycle in g.cycle_tuples()]
+            except KeyError:
+                raise ValueError("image outside the permutation domain") from None
+        return super()._coordinates(g)
+
+    def _sub(self, gens):
+        return _GraphAutomorphisms(self._labels, gens)
+
+    def stabilizer(self, point):
+        if point not in self._positions:
+            raise ValueError("%r does not belong to the domain" % (point,))
+        return super().stabilizer(self._positions[point] + 1)
 
     def orbits(self):
+        if self._orbits is None:
+            self._orbits = tuple(tuple(self._labels[i] for i in part) for part in self._q("orbits"))
         return self._orbits
 
     def orbit(self, point):
-        for part in self._orbits:
+        for part in self.orbits():
             if point in part:
                 return (point,) + tuple(v for v in part if v != point)
         raise ValueError("%s is not part of the domain" % (point,))
@@ -1663,8 +1688,9 @@ class Graph(GenericGraph):
 
     def clique_number(self, algorithm="Cliquer", cliques=None, solver=None, verbose=0,
                       *, integrality_tolerance=0.001):
-        if algorithm not in ("Cliquer", "MILP") or solver is not None or cliques is not None:
-            raise NotImplementedError("clique number algorithm or precomputed cliques")
+        # Neither of these backends uses the optional clique list.
+        if algorithm not in ("Cliquer", "MILP") or solver is not None:
+            raise NotImplementedError("clique number algorithm or solver")
         return _sa().Integer(len(_search.independent(self, clique=True)))
 
     def vertex_cover(self, algorithm="Cliquer", value_only=False, reduction_rules=True,
@@ -1685,17 +1711,31 @@ class Graph(GenericGraph):
             raise ValueError("algorithm 'BFS' does not work with weights")
         if algorithm == "DHV" and operation != "eccentricity":
             raise ValueError('unknown algorithm "DHV"')
-        if algorithm not in (None, "BFS", "Dijkstra_Boost", "DHV"):
+        floyd = algorithm == "Floyd-Warshall-Python"
+        if algorithm == "iFUB" or (floyd and operation == "lengths"):
+            raise ValueError('unknown algorithm "%s"' % algorithm)
+        if not floyd and algorithm not in (None, "BFS", "Dijkstra_Boost", "DHV"):
             raise NotImplementedError("distance algorithm %r" % algorithm)
-        if not weighted:
+        if not weighted and not floyd:
             return self._bfs_lengths
 
         _search.guard(4096 * len(self) + 1024 * sum(map(len, self._adj.values())))
         adj = {v: {} for v in self}
         first = None
         negative = False
-        for edge in self.edges():
+
+        # The first edge in graph iteration order determines the type
+        # used to convert distances. Labels need not be in sorted order.
+        def edge_order(edge):
+            u, v, _ = edge
+            i, j = self._mapped.get(u, u), self._mapped.get(v, v)
+            return (i, j) if i <= j else (j, i)
+
+        for edge in sorted(self.edges(sort=False), key=edge_order):
             x, y, label = edge
+            if not weighted:
+                adj[x][y] = adj[y][x] = 1
+                continue
             try:
                 w = weight_function(edge) if weight_function is not None else (1 if label is None else label)
                 if check_weight and isinstance(w, (str, bytes)):
@@ -1711,7 +1751,7 @@ class Graph(GenericGraph):
                 first = w
                 unit_default = weight_function is None and label is None
             negative = negative or d < 0
-            adj[x][y] = adj[y][x] = d
+            adj[x][y] = adj[y][x] = w if floyd else d
         if negative:
             if algorithm == "Dijkstra_Boost":
                 raise RuntimeError("Dijkstra requires nonnegative weights")
@@ -1721,6 +1761,21 @@ class Graph(GenericGraph):
                 raise ValueError("negative edge weights are unsupported by DHV")
             raise ValueError("the graph contains a negative cycle")
 
+        if floyd:
+            # Floyd-Warshall keeps the original weights, including exact
+            # rationals. Admit the full table before filling missing pairs.
+            _search.guard(4096 * len(self) + 1024 * len(self) ** 2)
+            for u in adj:
+                adj[u][u] = 0
+            for k, via in adj.items():
+                for row in adj.values():
+                    if k in row and row is not via:
+                        for v, d in via.items():
+                            candidate = row[k] + d
+                            if v not in row or candidate < row[v]:
+                                row[v] = candidate
+            return adj.__getitem__
+
         def distances(u):
             if u not in adj:
                 raise ValueError("the starting vertex %s is not in the graph" % u)
@@ -1729,9 +1784,11 @@ class Graph(GenericGraph):
             # single-source interface converts back to the first weight's type.
             if first is None or algorithm == "DHV" or operation == "wiener":
                 return dist
+            if isinstance(first, bool):
+                return {v: bool(d) for v, d in dist.items()}
             if isinstance(first, int):
-                # An unlabeled edge supplies a Python unit weight.
-                if unit_default:
+                # In the CLI Sage integers share the built-in int type.
+                if unit_default or (type(first) is int and type(_sa().Integer(0)) is not int):
                     return {v: int(d) for v, d in dist.items()}
                 if any(int(d) != d for d in dist.values()):
                     raise TypeError("cannot convert non-integral float to integer")
@@ -1739,7 +1796,9 @@ class Graph(GenericGraph):
             if isinstance(first, _sa().Rational):
                 return {v: _sa().QQ(d) for v, d in dist.items()}
             if _sa()._real_kind(first) == "rr":
-                raise TypeError("cannot convert a distance to the real edge label type")
+                if type(first).__name__ in ("_RealLiteral", "_RealLiteralMP"):
+                    raise TypeError("cannot convert a distance to the real edge label type")
+                return {v: _sa().RR(d) for v, d in dist.items()}
             if isinstance(first, float):
                 return {v: float(d) for v, d in dist.items()}
             raise TypeError("cannot convert float to the edge weight type")
@@ -1771,20 +1830,25 @@ class Graph(GenericGraph):
         _search.guard(2048 * len(self))
         vs = list(self) if v is None else (v if isinstance(v, list) else [v])
         _search.guard(2048 * len(self) + 256 * len(vs))
-        if dist_dict is None:
+        full = set(vs).issuperset(self)
+        if algorithm in ("DHV", "Floyd-Warshall-Python") and not full:
+            raise ValueError("algorithm '%s' works only if all eccentricities are needed" % algorithm)
+        if algorithm is not None or dist_dict is None:
             search = self._distance_search(by_weight, algorithm, weight_function, check_weight, "eccentricity")
         else:
             search = dist_dict.__getitem__
         # The all-vertices algorithms return a list even for one vertex.
         # A proper subset with just one distinct vertex returns a scalar.
-        full = set(vs) == set(self)
-        all_vertices = dist_dict is None and (algorithm == "DHV" or (
-            algorithm in (None, "BFS") and not by_weight and weight_function is None))
+        unweighted = not by_weight and weight_function is None
+        all_vertices = algorithm == "DHV" or (unweighted and (
+            algorithm == "BFS" or (algorithm is None and dist_dict is None)))
         if all_vertices and not self:
             return {} if with_labels else []
-        if algorithm == "DHV" and not full:
-            raise ValueError("algorithm 'DHV' works only if all eccentricities are needed")
         if all_vertices and full and len(vs) != len(self):
+            if unweighted and not self.is_connected():
+                if with_labels:
+                    return {u: _sa().infinity for u in vs if u in self}
+                return [_sa().infinity] * len(self)
             raise ValueError("parameter vertex_list is incorrect for this graph")
         values = {}
         for u in vs:
@@ -1803,6 +1867,8 @@ class Graph(GenericGraph):
                 return []
             name = "diameter" if which is max else "radius"
             raise ValueError("%s is not defined for the empty graph" % name)
+        if not vertices and algorithm == "Floyd-Warshall-Python" and len(self) == 1:
+            raise TypeError("'int' object is not iterable")
         if not vertices and algorithm is None and (by_weight or weight_function is not None):
             algorithm = "DHV"
         ecc = self.eccentricity(by_weight=by_weight, algorithm=algorithm,
@@ -1814,6 +1880,21 @@ class Graph(GenericGraph):
         return value
 
     def diameter(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
+        if algorithm == "iFUB" and self:
+            if by_weight or weight_function is not None:
+                raise ValueError("algorithm 'iFUB' does not work on weighted graphs")
+            # Process the BFS fringe from outside in. Unprocessed pairs
+            # are at most twice the current layer's distance apart.
+            _search.guard(4096 * len(self))
+            layers = self._bfs_lengths(next(iter(self)))
+            if len(layers) != len(self):
+                return _sa().infinity
+            best = max(layers.values())
+            for v in reversed(list(layers)):
+                if 2 * layers[v] <= best:
+                    break
+                best = max(best, max(self._bfs_lengths(v).values()))
+            return best
         return self._extreme_distance(max, False, by_weight, algorithm, weight_function, check_weight)
 
     def radius(self, by_weight=False, algorithm="DHV", weight_function=None, check_weight=True):
@@ -1893,6 +1974,8 @@ class Graph(GenericGraph):
         """Find a copy of G, requiring nonedges as well when induced."""
         if not isinstance(G, Graph):
             raise ValueError("the two graphs must be undirected")
+        _search.simple(self)
+        _search.simple(G)
         _search.guard(1024 * (len(self) + len(G) + int(G.size())))
         image = _search.embedding(self, G, induced)
         if image is None:
@@ -2025,6 +2108,14 @@ class Graph(GenericGraph):
         if path is None:
             raise EmptySetError("the given graph is not Hamiltonian")
         g = self.subgraph(edges=zip(path, path[1:]))
+        # A dense tour is built as a fresh simple graph. Below or at
+        # density 0.7 the restricted graph retains the input permission.
+        # Count the available edge slots after removing actual loops.
+        if self._loops:
+            loops = sum(v in row for v, row in self._adj.items())
+            slots = len(self) * (len(self) - 1 if loops else len(self) + 1) // 2
+            if 10 * (self.size() - loops) > 7 * slots:
+                g._loops = False
         g.name("TSP from %s" % self._name)
         return g
 

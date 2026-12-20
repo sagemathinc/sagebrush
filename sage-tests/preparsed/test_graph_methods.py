@@ -241,3 +241,71 @@ row("float-first", lambda: Graph([(_sage_const_0 ,_sage_const_1 ,float(_sage_con
 row("unit-first", lambda: Graph([(_sage_const_0 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_1 /_sage_const_2 )]).eccentricity(by_weight=True))
 row("negative-dijkstra", lambda: exception_type(lambda: neg.shortest_path_lengths(_sage_const_0 , by_weight=True, algorithm='Dijkstra_Boost')))
 row("negative-extrema", lambda: [exception_type(lambda: f(by_weight=True)) for f in [neg.diameter, neg.radius]])
+
+path3 = graphs.PathGraph(_sage_const_3 )
+numeric = path3.automorphism_group()
+letters = Graph([('a','b'),('b','c')]).automorphism_group()
+row("generator-images", lambda: (numeric.gens()[_sage_const_0 ].tuple(), letters.gen().domain(),
+                                  sorted(letters.gen().dict().items())))
+row("other-labels", lambda: (numeric.gens()[_sage_const_0 ] in letters, numeric.one() in letters,
+                              letters.gen() in Graph([('b','c'),('b','a')]).automorphism_group()))
+row("stabilizer-orders", lambda: (numeric.stabilizer(_sage_const_1 ).order(), numeric.stabilizer(_sage_const_0 ).order()))
+
+def vertex_stabilizer():
+    h = letters.stabilizer('b')
+    return list(h.domain()), h.gen().tuple(), sorted(h.orbit('a')), h.stabilizer('c').order()
+
+row("vertex-stabilizer", vertex_stabilizer)
+row("unknown-point", lambda: letters.stabilizer('x'))
+
+row("real-center", lambda: Graph([(_sage_const_0 ,_sage_const_1 ,RR(_sage_const_2 ))]).center(by_weight=True))
+row("real-callback", lambda: path3.eccentricity(_sage_const_0 , weight_function=lambda e:RR(_sage_const_1 )))
+mixed = Graph([('z','y'),('a','y',QQ(_sage_const_1 )/_sage_const_2 )])
+row("first-edge", lambda: (mixed.center(by_weight=True), mixed.eccentricity(by_weight=True)))
+row("numeric-order", lambda: Graph([(_sage_const_0 ,_sage_const_2 ),(_sage_const_0 ,_sage_const_1 ,_sage_const_1 /_sage_const_2 )]).eccentricity(by_weight=True))
+row("bool-weight", lambda: Graph([(_sage_const_0 ,_sage_const_1 ,True),(_sage_const_1 ,_sage_const_2 ,True)]).center(by_weight=True))
+row("bool-lengths", lambda: sorted(Graph([(_sage_const_0 ,_sage_const_1 ,False),(_sage_const_1 ,_sage_const_2 ,True)]).shortest_path_lengths(_sage_const_0 , by_weight=True).items()))
+
+def int_conversion():
+    # CPython has separate int and Integer types. In a runtime with one
+    # integer type the existing mixed-ecc refusal must still hold.
+    g = Graph([(_sage_const_0 ,_sage_const_1 ,int(_sage_const_1 )),(_sage_const_1 ,_sage_const_2 ,QQ(_sage_const_1 )/_sage_const_2 )])
+    result = exception_type(lambda: g.eccentricity(by_weight=True))
+    if type(int(_sage_const_1 )) is type(_sage_const_1 ):
+        return result == "TypeError"
+    return result == [_sage_const_1 ,_sage_const_1 ,_sage_const_1 ]
+
+row("int-conversion", int_conversion)
+
+cached = Graph([(_sage_const_0 ,_sage_const_1 ,_sage_const_4 ),(_sage_const_1 ,_sage_const_2 ,_sage_const_5 )])
+distances = {_sage_const_0 :{_sage_const_0 :_sage_const_0 ,_sage_const_1 :_sage_const_4 ,_sage_const_2 :_sage_const_9 }}
+row("explicit-bfs", lambda: cached.eccentricity(_sage_const_0 , algorithm='BFS', dist_dict=distances))
+row("weighted-bfs", lambda: cached.eccentricity(_sage_const_0 , algorithm='BFS', dist_dict=distances, by_weight=True))
+row("explicit-dhv", lambda: cached.eccentricity(algorithm='DHV', dist_dict=distances))
+row("repeat-disconnected", lambda: [Graph(_sage_const_2 ).eccentricity([_sage_const_0 ,_sage_const_1 ,_sage_const_1 ], algorithm=a) for a in [None,'BFS','DHV']])
+row("repeat-labels", lambda: sorted(Graph(_sage_const_2 ).eccentricity([_sage_const_1 ,_sage_const_0 ,_sage_const_1 ], with_labels=True).items()))
+
+loop_host = Graph([(_sage_const_0 ,_sage_const_1 )], loops=True)
+row("loop-match", lambda: exception_type(lambda: loop_host.subgraph_search(Graph(_sage_const_1 )).clique_number()))
+row("loop-relabel", lambda: exception_type(lambda: loop_host.relabel(inplace=False).clique_number()))
+row("simple-tour", lambda: Graph([(_sage_const_0 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_0 ),(_sage_const_0 ,_sage_const_0 )], loops=True).hamiltonian_cycle().clique_number())
+
+def tour_permissions():
+    # With just the loop removed this five-cycle has density 7/10,
+    # then 8/10 after adding a third chord.
+    g = Graph(graphs.CycleGraph(_sage_const_5 ), loops=True)
+    g.add_edges([(_sage_const_0 ,_sage_const_0 ), (_sage_const_0 ,_sage_const_2 ), (_sage_const_0 ,_sage_const_3 )])
+    before = exception_type(lambda: g.hamiltonian_cycle().clique_number())
+    g.add_edge(_sage_const_1 ,_sage_const_3 )
+    return before, g.hamiltonian_cycle().clique_number()
+
+row("tour-permissions", tour_permissions)
+
+row("ifub", lambda: [g.diameter(algorithm='iFUB') for g in [path3, S, F, L]])
+row("weighted-ifub", lambda: W.diameter(algorithm='iFUB', by_weight=True))
+row("floyd", lambda: path3.eccentricity(algorithm='Floyd-Warshall-Python'))
+row("weighted-floyd", lambda: mixed.eccentricity(algorithm='Floyd-Warshall-Python', by_weight=True))
+row("floyd-relax", lambda: W.eccentricity(algorithm='Floyd-Warshall-Python', by_weight=True))
+row("partial-floyd", lambda: path3.eccentricity(_sage_const_0 , algorithm='Floyd-Warshall-Python'))
+row("cliques", lambda: path3.clique_number(cliques=[[_sage_const_0 ,_sage_const_1 ],[_sage_const_1 ,_sage_const_2 ]]))
+row("unused-cliques", lambda: path3.clique_number(cliques=[[_sage_const_0 ]]))

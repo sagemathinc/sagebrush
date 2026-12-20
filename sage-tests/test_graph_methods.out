@@ -99,3 +99,32 @@ float-first [2.25, 2.0, 2.25]
 unit-first [1, 1, 1]
 negative-dijkstra RuntimeError
 negative-extrema ['ValueError', 'ValueError']
+generator-images ((2, 1, 0), ['c', 'b', 'a'], [('a', 'c'), ('b', 'b'), ('c', 'a')])
+other-labels (False, True, True)
+stabilizer-orders (2, 1)
+vertex-stabilizer (['a', 'b', 'c'], ('c', 'b', 'a'), ['a', 'c'], 1)
+unknown-point ValueError 'x' does not belong to the domain
+real-center [0, 1]
+real-callback 2.00000000000000
+first-edge (['z', 'y', 'a'], [1, 1, 1])
+numeric-order [1, 3/2, 3/2]
+bool-weight [0, 1, 2]
+bool-lengths [(0, False), (1, False), (2, True)]
+int-conversion True
+explicit-bfs 2
+weighted-bfs ValueError algorithm 'BFS' does not work with weights
+explicit-dhv [2, 1, 2]
+repeat-disconnected [[+Infinity, +Infinity], [+Infinity, +Infinity], [+Infinity, +Infinity]]
+repeat-labels [(0, +Infinity), (1, +Infinity)]
+loop-match ValueError
+loop-relabel ValueError
+simple-tour 3
+tour-permissions ('ValueError', 2)
+ifub [2, 0, +Infinity, 2]
+weighted-ifub ValueError algorithm 'iFUB' does not work on weighted graphs
+floyd [2, 1, 2]
+weighted-floyd [3/2, 1, 3/2]
+floyd-relax [5, 3, 5]
+partial-floyd ValueError algorithm 'Floyd-Warshall-Python' works only if all eccentricities are needed
+cliques 2
+unused-cliques 2

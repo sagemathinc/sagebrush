@@ -240,3 +240,71 @@ row("float-first", lambda: Graph([(0,1,float(0.25)),(1,2,2)]).eccentricity(by_we
 row("unit-first", lambda: Graph([(0,1),(1,2,1/2)]).eccentricity(by_weight=True))
 row("negative-dijkstra", lambda: exception_type(lambda: neg.shortest_path_lengths(0, by_weight=True, algorithm='Dijkstra_Boost')))
 row("negative-extrema", lambda: [exception_type(lambda: f(by_weight=True)) for f in [neg.diameter, neg.radius]])
+
+path3 = graphs.PathGraph(3)
+numeric = path3.automorphism_group()
+letters = Graph([('a','b'),('b','c')]).automorphism_group()
+row("generator-images", lambda: (numeric.gens()[0].tuple(), letters.gen().domain(),
+                                  sorted(letters.gen().dict().items())))
+row("other-labels", lambda: (numeric.gens()[0] in letters, numeric.one() in letters,
+                              letters.gen() in Graph([('b','c'),('b','a')]).automorphism_group()))
+row("stabilizer-orders", lambda: (numeric.stabilizer(1).order(), numeric.stabilizer(0).order()))
+
+def vertex_stabilizer():
+    h = letters.stabilizer('b')
+    return list(h.domain()), h.gen().tuple(), sorted(h.orbit('a')), h.stabilizer('c').order()
+
+row("vertex-stabilizer", vertex_stabilizer)
+row("unknown-point", lambda: letters.stabilizer('x'))
+
+row("real-center", lambda: Graph([(0,1,RR(2))]).center(by_weight=True))
+row("real-callback", lambda: path3.eccentricity(0, weight_function=lambda e:RR(1)))
+mixed = Graph([('z','y'),('a','y',QQ(1)/2)])
+row("first-edge", lambda: (mixed.center(by_weight=True), mixed.eccentricity(by_weight=True)))
+row("numeric-order", lambda: Graph([(0,2),(0,1,1/2)]).eccentricity(by_weight=True))
+row("bool-weight", lambda: Graph([(0,1,True),(1,2,True)]).center(by_weight=True))
+row("bool-lengths", lambda: sorted(Graph([(0,1,False),(1,2,True)]).shortest_path_lengths(0, by_weight=True).items()))
+
+def int_conversion():
+    # CPython has separate int and Integer types. In a runtime with one
+    # integer type the existing mixed-ecc refusal must still hold.
+    g = Graph([(0,1,int(1)),(1,2,QQ(1)/2)])
+    result = exception_type(lambda: g.eccentricity(by_weight=True))
+    if type(int(1)) is type(1):
+        return result == "TypeError"
+    return result == [1,1,1]
+
+row("int-conversion", int_conversion)
+
+cached = Graph([(0,1,4),(1,2,5)])
+distances = {0:{0:0,1:4,2:9}}
+row("explicit-bfs", lambda: cached.eccentricity(0, algorithm='BFS', dist_dict=distances))
+row("weighted-bfs", lambda: cached.eccentricity(0, algorithm='BFS', dist_dict=distances, by_weight=True))
+row("explicit-dhv", lambda: cached.eccentricity(algorithm='DHV', dist_dict=distances))
+row("repeat-disconnected", lambda: [Graph(2).eccentricity([0,1,1], algorithm=a) for a in [None,'BFS','DHV']])
+row("repeat-labels", lambda: sorted(Graph(2).eccentricity([1,0,1], with_labels=True).items()))
+
+loop_host = Graph([(0,1)], loops=True)
+row("loop-match", lambda: exception_type(lambda: loop_host.subgraph_search(Graph(1)).clique_number()))
+row("loop-relabel", lambda: exception_type(lambda: loop_host.relabel(inplace=False).clique_number()))
+row("simple-tour", lambda: Graph([(0,1),(1,2),(2,0),(0,0)], loops=True).hamiltonian_cycle().clique_number())
+
+def tour_permissions():
+    # With just the loop removed this five-cycle has density 7/10,
+    # then 8/10 after adding a third chord.
+    g = Graph(graphs.CycleGraph(5), loops=True)
+    g.add_edges([(0,0), (0,2), (0,3)])
+    before = exception_type(lambda: g.hamiltonian_cycle().clique_number())
+    g.add_edge(1,3)
+    return before, g.hamiltonian_cycle().clique_number()
+
+row("tour-permissions", tour_permissions)
+
+row("ifub", lambda: [g.diameter(algorithm='iFUB') for g in [path3, S, F, L]])
+row("weighted-ifub", lambda: W.diameter(algorithm='iFUB', by_weight=True))
+row("floyd", lambda: path3.eccentricity(algorithm='Floyd-Warshall-Python'))
+row("weighted-floyd", lambda: mixed.eccentricity(algorithm='Floyd-Warshall-Python', by_weight=True))
+row("floyd-relax", lambda: W.eccentricity(algorithm='Floyd-Warshall-Python', by_weight=True))
+row("partial-floyd", lambda: path3.eccentricity(0, algorithm='Floyd-Warshall-Python'))
+row("cliques", lambda: path3.clique_number(cliques=[[0,1],[1,2]]))
+row("unused-cliques", lambda: path3.clique_number(cliques=[[0]]))

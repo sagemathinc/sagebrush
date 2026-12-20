@@ -399,6 +399,8 @@ class PermutationGroupElement:
             sage: SymmetricGroup(4)('(1,2,3)').domain()
             [2, 3, 1, 4]
         """
+        if hasattr(self._parent, "_labels"):
+            return [self._parent._labels[x] for x in self._im]
         return [_Int(x + 1) for x in self._im]
 
     def tuple(self):
@@ -409,7 +411,7 @@ class PermutationGroupElement:
             sage: SymmetricGroup(4)('(1,2,3)').tuple()
             (2, 3, 1, 4)
         """
-        return tuple(_Int(x + 1) for x in self._im)
+        return tuple(self.domain())
 
     def dict(self):
         """The permutation as a dictionary {i: g(i)}.
@@ -419,6 +421,8 @@ class PermutationGroupElement:
             sage: SymmetricGroup(3)('(1,2)').dict()
             {1: 2, 2: 1, 3: 3}
         """
+        if hasattr(self._parent, "_labels"):
+            return dict(zip(self._parent._labels, self.domain()))
         return {_Int(i + 1): _Int(x + 1) for i, x in enumerate(self._im)}
 
     def conjugate(self, h):
