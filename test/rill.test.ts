@@ -1130,6 +1130,99 @@ print(json.dumps(out))
   }
 });
 
+// gl(): its codes and its levels' text stay within its reservation, for a long result, for many levels and with
+// given labels (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: gl() stays within its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('lab <- seq(0.5, by = 1, length.out = 100000L)')[0])
+s.evaluate(parse('lab2 <- seq(1000000.5, by = 1, length.out = 80000L)')[0])
+reserved = [0]
+before = [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['x <- gl(3L, 100000L)', 'x <- gl(200000L, 1L)', 'x <- gl(100000L, 2L, labels = lab)',
+             'x <- gl(5000L, 100L)', 'x <- gl(80000L, 0L, labels = lab2)', 'x <- gl(100000L, 0L)']:
+    reserved[0] = 0
+    before[0] = None
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], before[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    // (nothing sized by the arguments is built before the first reservation is taken)
+    assert.ok(before !== null && before < 100000, `${code}: ${before} bytes held before the first reservation`);
+  }
+});
+
+// (#19531's review) R 4.5.3 builds gl()'s whole pattern before cutting it to length, so a pattern too long to
+// build is R's error ("invalid 'times' value" for gl(2, 1e20, 3)): Rill refuses it, never an answer or a host error
+test("gl() refuses counts and patterns too long for R to build", () => {
+  for (const [src, what] of [
+    ["gl(2, 1e20, 3)", "gl\\(\\) with a pattern this long"],
+    ["gl(2, 1e308)", "gl\\(\\) with a pattern this long"],
+    ["gl(1e20, 1, 3)", "gl\\(\\) with a pattern this long"],
+    ["gl(2, 1, 1e308)", "gl\\(\\) with a length this large"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+  // (a pattern R builds is cut to length as before: gl(2, 3e9, 3) is 1 1 1 in R 4.5.3)
+  assert.equal(rill("gl(2, 3e9, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+});
+
+// gl()'s levels are reserved before they are made, the default ones too: a large n is refused at once, whatever
+// k and length are, without building anything first
+test("§8.5: gl() of a huge n is refused before its levels are built (measured)", () => {
+  const src = `
+import json, sys, time, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+out = {}
+for code in ['gl(1e9, 1)', 'gl(1e9, 0)', 'gl(1e9, 1, 2)']:
+    tracemalloc.start()
+    t = time.time()
+    try:
+        s.evaluate(parse(code)[0])
+        err = None
+    except Exception as e:
+        err = type(e).__name__
+    out[code] = [err, tracemalloc.get_traced_memory()[1], time.time() - t]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [err, peak, secs]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.equal(err, "SagebrushMemoryError", code);
+    assert.ok(peak < 50e6, `${code}: allocated ${peak} bytes before the refusal`);
+    assert.ok(secs < 5, `${code}: refused after ${secs} s`);
+  }
+});
+
 // (#4087's review) what as.vector(x, mode) refuses rather than answer differently from R 4.5.3: a factor's mode
 // that isn't one value (its S3 method's own condition errors), and a number to character under a scipen Rill's
 // character coercion doesn't read ("100000000" for 1e8 at scipen = 99)
