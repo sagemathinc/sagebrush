@@ -562,7 +562,7 @@ class _AlgebraicField(_ParentMethods):
         return "Algebraic Field"
 
     def _latex_(self):
-        return r"\overline{\Bold{Q}}"
+        return r"\overline{\QQ}"
 
     def __call__(self, x=0):
         """Convert a number or an exact symbolic expression.
