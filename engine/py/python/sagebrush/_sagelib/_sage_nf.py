@@ -549,18 +549,6 @@ class NumberField_absolute(_ParentMethods):
     defining_polynomial = polynomial
     absolute_polynomial = polynomial
 
-    def polynomial_quotient_ring(self):
-        """Present this field as a quotient by its defining polynomial.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 1, 'i').polynomial_quotient_ring()
-            Univariate Quotient Polynomial Ring in i over Rational Field with modulus x^2 + 1
-        """
-        f = self.polynomial()
-        return f.parent().quotient(f, self.variable_name())
-
     def _nfdata(self):
         if self._data is None:
             self._data = _nf().nf_data(self._f)
@@ -717,24 +705,15 @@ class NumberField_absolute(_ParentMethods):
         formalization are at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/.
 
         See lib/_erh.py for the default certificate.
-        In rank zero the tuple is empty. In real quadratic fields and
-        cubics with one real place, the generator is determined only up
-        to sign and inversion. Its representative can differ from Sage's.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^3 - 2, 'a').units()
-            (-a + 1,)
+        In rank zero the tuple is empty. In real quadratic fields choose
+        the generator greater than one at the positive square root. As in
+        Sage, the generator is determined only up to sign and inversion.
         """
         U = self.unit_group(proof=proof, unconditional=unconditional)
         if not U.rank():
             return ()
-        if self._n == 3 and U.rank() == 1:
-            data = self._bnf_checked(proof, "units", unconditional)
-            return (self._complex_cubic_unit(data["regulator"]),)
         if self._n != 2:
-            raise NotImplementedError("explicit fundamental units for this signature are not available yet")
+            raise NotImplementedError("explicit fundamental units of higher degree are not available yet")
         # log(epsilon) = R. Allow two bits per nat and room for the
         # convergents and temporary integers before expanding the unit.
         import _capacity, _memguard
@@ -764,52 +743,7 @@ class NumberField_absolute(_ParentMethods):
         # In the integral monic model, sqrt(D) = (2y + f[1]) / index.
         index = self._nfdata()["index"]
         sqrt_D = (2 * self._d * self.gen() + self._f[1]) / index
-        # For a pure square root with half-integral coordinates use
-        # the conjugate representative (same generator modulo torsion
-        # and inversion).
-        if not self._f[1] and t and q % 2:
-            sqrt_D = -sqrt_D
         return ((2 * p - t * q + q * sqrt_D) / 2,)
-
-    def _complex_cubic_unit(self, regulator):
-        # For the positive unit with real value r = exp(R), the other
-        # conjugates have modulus 1/sqrt(r). Thus |trace - r| < 2 and
-        # the minimal polynomial is X^3 - trace*X^2 + s*X - 1.
-        # Use floating point only to propose the two integer coefficients.
-        import math
-        try:
-            r = math.exp(float(regulator))
-        except OverflowError:
-            r = math.inf
-        if not math.isfinite(r*r):
-            raise NotImplementedError("regulator too large to reconstruct a cubic unit")
-
-        # Certify the exponent exactly: the unique real root must be in
-        # (1, exp(2R)), so cannot be a proper power. Allow two units
-        # of the last decimal for the certificate and decimal rounding.
-        # Without a fractional part we don't know the last place.
-        places = len(regulator.partition('.')[2])
-        L = _F(regulator) - _F(2, 10**places)
-        if not places or L <= 0:
-            raise NotImplementedError("insufficient regulator precision to bound a cubic unit")
-        # (1 + L/k)^(2k) < exp(2L) <= exp(2R).
-        k = int(L) + 1
-        bound = (1 + L/k)**(2*k)
-        ring = self['T']
-        for t in range(int(r) - 1, int(r) + 3):
-            s = round(r*(t-r) + 1/r)
-            # Exclude rational roots +/-1. An irreducible cubic with a
-            # root in this field has exactly one real root.
-            if s >= t or s + t == -2 or ((bound - t)*bound + s)*bound <= 1:
-                continue
-            roots = ring([-1, s, -t, 1]).roots(multiplicities=False)
-            if roots:
-                # Choose the inverse and fix its sign by taking positive
-                # resultant with the defining monic cubic (linear
-                # representatives have resultant minus their norm).
-                u = ~roots[0]
-                return u if u.list()[2] else -u
-        raise NotImplementedError("insufficient regulator precision to reconstruct a cubic unit")
 
     def _bnfdata(self):
         if self._bnf is None:
