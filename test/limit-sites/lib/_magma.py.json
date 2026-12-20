@@ -614,6 +614,11 @@
   "owner": "Magma compatibility",
   "reason": "one budget of the existing ff.work limit (lib/_limits.py) shared by a vector's entries; not a new cap"
  },
+ "lib/_magma.py :: _ffvec_coerce :: return _MFFVec(F, [F._magma_coerce(e, budget) for e in x]) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Passes the shared ff.work budget to the coercion of each sequence entry."
+ },
  "lib/_magma.py :: _ffvec_coerce :: y = _ff_into(F, e, budget) #0": {
   "class": "none",
   "owner": "Magma compatibility",

@@ -116,3 +116,25 @@ Q<y> := PolynomialRing(F); R<t> := PolynomialRing(K);
   }
   assert.ok(out.endsWith("true false false "), out);
 });
+
+test("sequence coercion shares the field work budget across a vector", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ff-vec-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "limits.json");
+  writeFileSync(file, JSON.stringify({ "ff.work": 100000 }));
+  // The image costs 192 once, then each of the 1500 entries costs 72.
+  const out = run(`K<a> := GF(4); F := GF(16); V := VectorSpace(F,1500);
+v := V![a : i in [1..1500]];
+u := KSpace(F,2)![a,a]; u[2]^3;
+`, "--limits", file).replace(/\s+/g, " ");
+  assert.match(out, /coercion of elements of GF\(2\^2\) and GF\(2\^4\) is not supported yet/);
+  assert.ok(out.endsWith("1 "), out);
+});
+
+test("explicit moduli respect the Python polynomial work budget under default limits", () => {
+  const out = run(`P<x> := PolynomialRing(GF(2));
+H := ext<GF(2)|x^83+x^2+1>;
+F<a> := ext<GF(2)|x^3+x+1>; a^7;
+`).replace(/\s+/g, " ");
+  assert.match(out, /by this polynomial is not supported yet \(work\) 1 $/);
+});

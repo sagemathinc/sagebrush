@@ -11295,8 +11295,11 @@ def _ext_polynomial(F, f, where, pos):
     # one for each distinct prime divisor, with a gcd after each extra pass.
     M = _ffsub.mn(F.p, n)
     cost = n.bit_length() * (n * _ffsub.pow_cost(F.p, M) + 2 * M)
-    _ffsub.charge([_ffsub.WORK], cost, lambda: MagmaError(
-        "ext< ... > by this polynomial is not supported yet (work)", where, True, pos))
+    refuse = lambda: MagmaError("ext< ... > by this polynomial is not supported yet (work)", where, True, pos)
+    _ffsub.charge([_ffsub.WORK], cost, refuse)
+    # GF checks an explicit modulus in Python even at small primes. Apply
+    # the same polynomial work allowance as the Python path in _ffp_factor.
+    _ffsub.charge([_FFPOLY_WORK], n ** 3 * F.p.bit_length(), refuse)
     try:
         # A distinct cache key even when GF(p, 2) uses the same polynomial
         # privately. Its choice of generator must stay hidden.
@@ -14974,6 +14977,7 @@ def _ffvec_coerce(V, x):
     field and degree, or a sequence of V's degree whose elements go into
     the field (integers, the field's elements)."""
     F = V.F
+    budget = [_ffsub.WORK]
     if isinstance(x, int) and not isinstance(x, bool) and x == 0:
         return _MFFVec(F, [F.K(0)] * V.n)
     if isinstance(x, (_MFFVec, _MVector)):
@@ -14987,7 +14991,6 @@ def _ffvec_coerce(V, x):
             raise MagmaError("Arguments have incompatible degrees\nLHS: ModTupFld\nRHS: ModTupFldElt", "'!'", False)
         if isinstance(x, _MFFVec) and x.F is F:
             return _MFFVec(F, v)
-        budget = [_ffsub.WORK]
         out = []
         for e in v:
             y = _ff_into(F, e, budget)
@@ -14999,7 +15002,7 @@ def _ffvec_coerce(V, x):
         n = x.size() if isinstance(x, MRange) else len(x)
         if n != V.n:
             raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (n, V.n), "'!'", True)
-        return _MFFVec(F, [F._magma_coerce(e) for e in x])
+        return _MFFVec(F, [F._magma_coerce(e, budget) for e in x])
     raise MagmaError("Illegal coercion", "'!'", True)
 
 
