@@ -83,7 +83,7 @@ export function familyViolation(path: string, group: string): string | null {
 // the service worker and the manifest name one group, not eight; the CLI embeds the same files lazily,
 // scripts/lazy-lib.mjs. None may be in a mode's start: libChunks refuses the build if one is.)
 const PATHLIB_FAMILY = new Set(["pathlib", "glob", "fnmatch", "stat", "ntpath", "genericpath", "errno", "_os_lazy"]);
-// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as daybreak2's SIZE design clear has
+// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as the hardening review's SIZE design clear has
 // it; xml.etree needs the parser always, so two groups would only add a fetch. Lazily embedded in the CLI too)
 const XML_FAMILY = new Set(["xml", "pyexpat"]);
 

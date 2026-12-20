@@ -1,5 +1,5 @@
 // A file moved to a new name in its folder, never over another file and never losing one (`sagebrush notebook`'s
-// api/rename, src/notebook.ts; astra's LOCAL-RENAME-3 on #531):
+// api/rename, src/notebook.ts; the correctness review's LOCAL-RENAME-3 on #531):
 //   1. the file at `from` is renamed to a hidden staging name beside it: whatever is at `from` at that instant, moved
 //      atomically (an editor's atomic save of `from` after it makes a new `from`, which is left alone);
 //   2. the staged file is linked at `to`: a link never replaces a name that exists (EEXIST), even one made meanwhile;
