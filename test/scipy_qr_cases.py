@@ -16,12 +16,12 @@ def bits(x):
     return x.dtype.name, x.shape, zlib.crc32(data), zlib.adler32(data)
 
 
-def case(label, a, mode="full", rq=False):
+def case(label, a, mode="full", rq=False, pivoting=True):
     try:
         if rq:
             result = la.rq(a, mode=mode)
         else:
-            result = la.qr(a, mode=mode, pivoting=True, check_finite=False)
+            result = la.qr(a, mode=mode, pivoting=pivoting, check_finite=False)
         print(label, mode, bits(result))
     except Exception as e:
         print(label, type(e).__name__, str(e))
@@ -85,7 +85,8 @@ a = np.round(rng.standard_normal((133, 133))) + 1j * np.round(rng.standard_norma
 a[rng.random(a.shape) < 0.55] = 0
 a[:, 1] = a[:, 0]
 case("qr-sparse", a, "raw")
-case("rq-sparse", a, "economic")
+case("qr-sparse-q", a, "economic")
+case("rq-sparse", a, "economic", rq=True)
 
 
 # scipy.optimize tutorial, constrained Rosenbrock, x0 = [.5, 0].
@@ -114,3 +115,35 @@ for i, row in enumerate(guide):
     for j in range(1, 8):
         a[j + 1, j] = row[j]
     case("guide-%d" % i, a, "economic")
+
+
+# The single precision norm downdate estimates .00500346 for the
+# second column. SLAMCH epsilon triggers a refresh and the third wins.
+case("single-refresh", np.array([[10, 1, 0], [0, .005, .0050005], [0, 0, 0]], dtype=np.float32), "raw")
+case("single-rescale", np.array([[1.e-40, 2.e-40, -3.e-40]], dtype=np.float32), rq=True)
+case("complex-single-rescale", np.array([[1.e-40j], [2.e-40], [1.e-41j]], dtype=np.complex64),
+     "raw", pivoting=False)
+case("single-signed", np.eye(10, 2, dtype=np.complex64), pivoting=False)
+case("small-integer", np.arange(12, dtype=np.int16).reshape(4, 3), "qr", pivoting=False)
+case("empty-integer-rq", np.empty((0, 3), dtype=np.int16), rq=True)
+case("empty-batch-core", np.empty((2, 0, 3), dtype=np.float32), "raw")
+
+# Both sides of the GEQRF crossover. Exercise the GER and GEMM
+# remainders as well as the explicit Q and the packed reflectors.
+rng = np.random.default_rng(181)
+for dt in ("f4", "c8", "f8", "c16"):
+    for m, n in [(37, 43), (145, 137)]:
+        a = rng.standard_normal((m, n))
+        if dt.startswith("c"):
+            a = a + 1j * rng.standard_normal((m, n))
+        a = a.astype(dt)
+        label = "%s-%dx%d" % (dt, m, n)
+        case("plain-" + label, a, "economic", pivoting=False)
+        case("plain-" + label, a, "raw", pivoting=False)
+        if dt in ("f4", "c8"):
+            case("pivot-" + label, a, "full")
+            case("right-" + label, a, "economic", rq=True)
+
+# Four columns left after the six-column tiles, across packed row blocks.
+a = rng.standard_normal((225, 228)) + 1j * rng.standard_normal((225, 228))
+case("plain-packed-fringe", a, "r", pivoting=False)
