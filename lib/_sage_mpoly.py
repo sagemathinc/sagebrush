@@ -331,17 +331,14 @@ _RINGS = {}
 
 def _normalize_names(n, names):
     if isinstance(names, (list, tuple)):
-        names = [str(x) for x in names]
-        if n is not None and len(names) == 1 and n > 1:
-            return [names[0] + str(i) for i in range(n)]
-        return names
+        return [str(x) for x in names]
     s = str(names)
     if "," in s:
         return [t.strip() for t in s.split(",") if t.strip()]
     if n is None or n == 1:
         return [s]
-    if len(s) == n and n > 1 and s.isalpha():
-        # (one letter per variable only when all are letters, as Sage:
+    if len(s) == n and n > 1 and s.isalpha() and len(set(s)) == n:
+        # (one letter per variable only for distinct letters, as Sage:
         # PolynomialRing(QQ, 2, 'a1') is in a10, a11)
         return list(s)
     return [s + str(i) for i in range(n)]

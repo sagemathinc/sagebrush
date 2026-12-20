@@ -1444,7 +1444,7 @@ class PolynomialRing_padic_:
             (1 + O(19^5))*x
         """
         if n != 0:
-            raise IndexError("only one generator")
+            raise IndexError("generator n not defined")
         return Polynomial_padic(self, [None, self._base(1)])
 
     def gens(self):
@@ -1559,6 +1559,9 @@ class Polynomial_padic:
         return [c for c in self._c if c is not None and not c.is_zero()]
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         c = self._coeff(int(i))
         return self._R._base(0) if c is None else c
 

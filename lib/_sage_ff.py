@@ -4305,13 +4305,11 @@ def _poly_ring_from_names(base, names):
     # (each name as given is checked as Sage checks it: GF(5)[('a{b',)] and
     # Zmod(6)['x', '_y'] are refused)
     import _sage_poly
-    _sage_poly.ring_names(names)
-    if (isinstance(names, (tuple, list)) and len(names) != 1) or (isinstance(names, str) and "," in names):
+    names = _sage_poly.ring_names(names)
+    if len(names) != 1:
         import _sage_mpoly
         return _sage_mpoly.MPolynomialRing(base, None, names)
-    if isinstance(names, (tuple, list)):
-        names = names[0]
-    return PolynomialRing_ff(base, str(names).strip())
+    return PolynomialRing_ff(base, names[0])
 
 
 class PolynomialRing_ff_(_ParentMethods):
@@ -4378,7 +4376,13 @@ class PolynomialRing_ff_(_ParentMethods):
 
             sage: GF(7)['t'].gen()
             t
+            sage: GF(7)['t'].gen(1)
+            Traceback (most recent call last):
+            ...
+            IndexError: generator n not defined
         """
+        if i != 0:
+            raise IndexError("generator n not defined")
         return Polynomial_ff(self, [self._base.zero(), self._base.one()])
 
     def gens(self):
@@ -4650,6 +4654,16 @@ class Polynomial_ff:
     EXAMPLES::
 
         sage: R.<x> = GF(7)[]
+        sage: x + GF(7)(1/2)
+        x + 4
+        sage: x + 1/2
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field'
+        sage: x^(3/2)
+        Traceback (most recent call last):
+        ...
+        TypeError: no conversion of this rational to integer
         sage: f = x^6 + 3*x + 5; f.factor(), f.roots()
         ((x + 2)^2 * (x^4 + 3*x^3 + 5*x^2 + 3*x + 3), [(5, 2)])
     """
@@ -4765,6 +4779,9 @@ class Polynomial_ff:
         return iter(self.list())
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base.zero()
 
     def variable_name(self):
@@ -4871,9 +4888,42 @@ class Polynomial_ff:
         except (TypeError, ValueError, ZeroDivisionError):
             return None
 
+    def _pair(self, b, op, rev=False):
+        """Find a common parent before converting a scalar. Explicit
+        conversion into the base can also reduce rationals and lift
+        residues of unrelated characteristic, neither a coercion."""
+        if op != "==":
+            refuse_inexact(self, b, op, rev)
+        B = self._ring._base
+        if not _is_ff_base(B) or not isinstance(b, (_F, IntegerMod, FiniteFieldElement)):
+            return self, self._coerce(b)
+        C = None
+        if not isinstance(b, _F):
+            A = b.parent()
+            if A is B:
+                C = B
+            elif isinstance(A, FiniteField_ext) and isinstance(B, FiniteField_ext):
+                # Include the common extension of compatible prefix fields.
+                try:
+                    _, b = _ff_pair(B.zero(), b, op)
+                    C = b.parent()
+                except TypeError:
+                    pass
+            else:
+                from _sage_ffmat import _mod_pushout
+                C = _mod_pushout(A, B)
+        if C is None:
+            if op == "==":
+                return self, None
+            if rev:
+                _no_coercion(op, b, self)
+            _no_coercion(op, self, b)
+        if C is not B:
+            self = self.change_ring(C)
+        return self, self._coerce(b)
+
     def __add__(self, b):
-        refuse_inexact(self, b, "+")
-        b = self._coerce(b)
+        self, b = self._pair(b, "+")
         if b is None:
             return NotImplemented
         n = max(len(self._c), len(b._c))
@@ -4881,29 +4931,26 @@ class Polynomial_ff:
         return Polynomial_ff(self._ring, [(self._c[i] if i < len(self._c) else z) + (b._c[i] if i < len(b._c) else z) for i in range(n)])
 
     def __radd__(self, b):
-        refuse_inexact(self, b, "+", True)
-        return self.__add__(b)
+        a, b = self._pair(b, "+", True)
+        return NotImplemented if b is None else a + b
 
     def __neg__(self):
         return Polynomial_ff(self._ring, [-c for c in self._c])
 
     def __sub__(self, b):
-        refuse_inexact(self, b, "-")
-        b = self._coerce(b)
+        self, b = self._pair(b, "-")
         if b is None:
             return NotImplemented
         return self + (-b)
 
     def __rsub__(self, b):
-        refuse_inexact(self, b, "-", True)
-        b = self._coerce(b)
+        self, b = self._pair(b, "-", True)
         if b is None:
             return NotImplemented
         return b + (-self)
 
     def __mul__(self, b):
-        refuse_inexact(self, b, "*")
-        b = self._coerce(b)
+        self, b = self._pair(b, "*")
         if b is None:
             return NotImplemented
         la, lb = _flen(self), _flen(b)
@@ -4936,13 +4983,27 @@ class Polynomial_ff:
         return Polynomial_ff(self._ring, prod)
 
     def __rmul__(self, b):
-        refuse_inexact(self, b, "*", True)
-        return self.__mul__(b)
+        a, b = self._pair(b, "*", True)
+        return NotImplemented if b is None else a * b
 
     def __pow__(self, e, mod=None):
-        e = int(e)
+        B = self._ring._base
+        binary = isinstance(B, IntegerModRing_) and B._n == 2
+        if binary and isinstance(e, str):
+            raise TypeError("an integer is required")
+        try:
+            e = _Integer(e)
+        except TypeError:
+            if binary:
+                raise TypeError("Only integral powers defined.") from None
+            raise
         if e < 0:
-            raise ValueError("negative exponent")
+            if not self:
+                return self
+            if not self._ring.is_integral_domain():
+                raise TypeError("self must be an integral domain")
+            den = self.__pow__(-e, mod)
+            return 1 / den if den else den
         r = Polynomial_ff(self._ring, [self._ring._base.one()])
         b = self
         if mod is not None:
@@ -4951,7 +5012,6 @@ class Polynomial_ff:
             # in Rust (engine/web nmod_poly_powmod: one call for the whole
             # power) over a prime field within its caps; an engine without the
             # op, e = 0, a constant modulus or b = 0 keep the loop below
-            B = self._ring._base
             p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
             lf, lb = _flen(mod), _flen(b)
             if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \
@@ -5016,12 +5076,11 @@ class Polynomial_ff:
         return self.quo_rem(b)[1]
 
     def __truediv__(self, b):
-        refuse_inexact(self, b, "/")
-        b2 = self._coerce(b)
+        self, b2 = self._pair(b, "/")
         if b2 is None:
             return NotImplemented
-        if not isinstance(b, Polynomial_ff) and b2.degree() == 0:
-            return self * (1 / b2._c[0])
+        if not isinstance(b, Polynomial_ff) and b2.degree() <= 0:
+            return self * (1 / b2[0])
         # a polynomial: an element of the fraction field, even when the
         # division is exact (x/x is 1 in Frac(GF(5)[x]), as Sage)
         if not b2:
@@ -5030,16 +5089,19 @@ class Polynomial_ff:
         return _sage_frac.FractionFieldElement(self, b2)
 
     def __rtruediv__(self, b):
-        refuse_inexact(self, b, "/", True)
+        self, b = self._pair(b, "/", True)
+        if b is None:
+            return NotImplemented
         import _sage_frac
-        return _sage_frac.FractionFieldElement(self._ring(b), self)
+        return _sage_frac.FractionFieldElement(b, self)
 
     def __eq__(self, b):
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
-        b = self._coerce(b) if not isinstance(b, Polynomial_ff) else b
-        if b is None:
-            return NotImplemented
+        if not isinstance(b, Polynomial_ff):
+            self, b = self._pair(b, "==")
+            if b is None:
+                return NotImplemented
         if b._ring is not self._ring:
             # in different rings, equal only as equal constants (x in
             # GF(7)['x'] was y in GF(7)['y']: the systematic review's API-F3)

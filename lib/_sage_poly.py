@@ -738,7 +738,7 @@ class PolynomialRing_(_ParentMethods):
             t
         """
         if i != 0:
-            raise IndexError("generator not defined")
+            raise IndexError("generator n not defined")
         return Polynomial(self, [0, 1])
 
     def gens(self):
@@ -985,7 +985,11 @@ def _check_ring_names(names):
     other than a letter, a digit or _ (a{b, x.y, 'x '), or one that does not
     start with a letter (1x, _x), in that order; a name of digits alone is
     no name at all.  Keywords and letters beyond ASCII are names."""
+    seen = set()
     for n in names:
+        if n in seen:
+            raise ValueError("variable name %r appears more than once" % n)
+        seen.add(n)
         if n == "":
             raise ValueError("variable name must be nonempty")
         if n.replace("_", "").isdigit():
@@ -1011,9 +1015,7 @@ def ring_names(names, n=None):
     if n is not None:
         import _sage_mpoly
     if isinstance(names, (list, tuple)):
-        out = [str(t) for t in names]
-        if n is not None:
-            out = _sage_mpoly._normalize_names(n, out)
+        out = [str(t).strip() for t in names]
     elif isinstance(names, str) and "," in names:
         out = [t.strip() for t in names.split(",")]
     elif n is not None:
@@ -1072,6 +1074,10 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in x over Rational Field
         sage: PolynomialRing(ZZ, 't')
         Univariate Polynomial Ring in t over Integer Ring
+        sage: QQ['u,v,u']
+        Traceback (most recent call last):
+        ...
+        ValueError: variable name 'u' appears more than once
         sage: S.<y> = ZZ[]; S
         Univariate Polynomial Ring in y over Integer Ring
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
@@ -1095,12 +1101,12 @@ def PolynomialRing(base, *args, **kwds):
     if multi:
         import _sage_mpoly
         if not internal:
-            ring_names(names, n)
+            names = ring_names(names, n)
         return _sage_mpoly.MPolynomialRing(base, n, names, order or "degrevlex")
-    if isinstance(names, (tuple, list)):
-        names = names[0]
     if not internal:
         ring_names(names)
+    if isinstance(names, (tuple, list)):
+        names = names[0]
     names = str(names).strip()
     _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
     # A rational Hecke polynomial, for example, needs none of the
@@ -1151,6 +1157,24 @@ def poly_hash(terms):
     if list(t) == [()]:
         return hash(t[()])
     return hash(frozenset((m, hash(c)) for m, c in t.items()))
+
+
+def _polynomial_slice(f, s):
+    """A prefix in the same parent, with the stop interpreted as a degree."""
+    if s.step is not None:
+        raise IndexError("polynomial slicing with a step is not defined")
+    if s.start is not None:
+        raise IndexError("polynomial slicing with a start is not defined")
+    stop = s.stop
+    if stop is None or stop > len(f._c):
+        stop = len(f._c)
+    elif not isinstance(stop, int):
+        if not hasattr(type(stop), "__index__"):
+            from _sage_series import _sage_type_name
+            raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(stop))
+        stop = stop.__index__()
+    stop = max(0, stop)
+    return type(f)(f.parent(), f._c[:stop])
 
 
 class Polynomial:
@@ -1309,6 +1333,8 @@ class Polynomial:
         return self._out(self._c[0] if self._c else 0)
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            return _polynomial_slice(self, i)
         return self._out(self._c[i] if 0 <= i < len(self._c) else 0)
 
     def __len__(self):

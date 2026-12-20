@@ -887,10 +887,28 @@ def _quotient(self, f, names=None):
         Univariate Quotient Polynomial Ring in a over Finite Field of size 97 with modulus x^3 + 7
         sage: a = S.gen(); a^2006
         4*a^2
+        sage: R.<x> = QQ[]; R.quotient(3*x + 1).modulus()
+        x + 1/3
+        sage: R.<x> = ZZ[]; R.quotient(0) is R
+        True
+        sage: R.quotient(3*x)
+        Traceback (most recent call last):
+        ...
+        TypeError: polynomial must have unit leading coefficient
     """
     if isinstance(f, PrincipalIdeal):
         f = f.gen()
     f = self(f)
+    if not f:
+        return self
+    B = self.base_ring()
+    if B.is_field():
+        f = f.monic()
+    else:
+        lc = f.leading_coefficient()
+        unit = abs(lc) == 1 if B is _sa().ZZ else lc.is_unit()
+        if not unit:
+            raise TypeError("polynomial must have unit leading coefficient")
     if names is None:
         names = self.variable_name() + "bar"
     if isinstance(names, (list, tuple)):
