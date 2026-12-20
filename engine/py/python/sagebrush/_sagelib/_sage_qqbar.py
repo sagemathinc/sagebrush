@@ -595,11 +595,6 @@ class _AlgebraicField(_ParentMethods):
             return AlgebraicNumber(a._gen, a._c, a._civ, a._gauss)
         return a
 
-    def __getitem__(self, names):
-        """Polynomial ring over this field."""
-        from _sage_poly import PolynomialRing
-        return PolynomialRing(self, names)
-
     def zeta(self, n=None):
         """A primitive n-th root of unity.
 
