@@ -7,6 +7,7 @@
 //   bun web/latex/test-latex-unsupported.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
+import { packageCommands } from "./engine/demo-machine.mjs";
 import { setKatex } from "./engine/render.mjs";
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";
@@ -205,5 +206,23 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   t("\\ifx\\sub\\undefined guard defines \\sub", run("$a\\sub{1}$", {}, "\\ifx\\sub\\undefined\\def\\sub{_}\\fi"), "a 1");
   t("\\usepackage{./mydefs}", run("\\result", { "/p/mydefs.sty": "\\def\\result{LOCAL}" }, "\\usepackage{./mydefs}"), "LOCAL");
 }
+// ---- package and class commands (demo-machine.mjs packageCommands, the staff rule): defined when the package or class
+//      is loaded, never over the document's own name; without the package, undefined
+{
+  packageCommands({ packages: ["sbtestpkg"], classes: [/^sbtestcls/], commands: { sbfoo: function () { this.pushList(this.str2toks("PKG")); } } });
+  const txt = (src) => new Engine({}).update(src, {}).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const d = (cls, pre, body) => "\\documentclass{" + cls + "}\n" + pre + "\\begin{document}\n" + body + "\n\\end{document}\n";
+  check(!/PKG/.test(txt(d("article", "", "X\\sbfoo Y"))), "a package's command without the package: not defined");
+  check(/PKG/.test(txt(d("article", "\\usepackage{sbtestpkg}\n", "X\\sbfoo Y"))), "with \\usepackage: defined");
+  check(/PKG/.test(txt(d("article", "\\usepackage{amsmath,sbtestpkg}\n", "X\\sbfoo Y"))), "in a list: defined");
+  const own = txt(d("article", "\\newcommand{\\sbfoo}{DOC}\n\\usepackage{sbtestpkg}\n", "X\\sbfoo Y"));
+  check(/DOC/.test(own) && !/PKG/.test(own), "the document's own, defined before the package: kept", own.slice(0, 80));
+  const re = txt(d("article", "\\usepackage{sbtestpkg}\n\\renewcommand{\\sbfoo}{DOC}\n", "X\\sbfoo Y"));
+  check(/DOC/.test(re) && !/PKG/.test(re), "\\renewcommand after the package: the document's", re.slice(0, 80));
+  const r2 = new Engine({}).update(d("article", "\\usepackage{sbtestpkg}\n", "\\newcommand{\\sbfoo}{DOC}X\\sbfoo Y"), {});
+  check(r2.problems.some((p) => p.kind === "redefined" && p.name === "sbfoo") && /PKG/.test(r2.chunks.join("")), "\\newcommand after the package: LaTeX's already defined (the package's kept)", r2.problems.map((p) => p.kind));
+  check(/PKG/.test(txt(d("sbtestcls-2", "", "X\\sbfoo Y"))), "a class's command: defined by \\documentclass");
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: packages and misspelt commands in the preview, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

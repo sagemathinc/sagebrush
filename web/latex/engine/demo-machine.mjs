@@ -87,6 +87,16 @@ let INPUT_RESOLVE = null, INPUT_JOB = null;
 //  \let to them, core/machine.mjs extMean; none until it is set)
 let EXT_KNOWN = null;
 export function setExtKnown(f) { EXT_KNOWN = f; }
+// ---- package and class commands: the one way a package's or class's own commands are added (staff rule, Dec 2026).
+// A command a package (or class) defines is defined when the document loads that package (\usepackage, \RequirePackage)
+// or class (\documentclass), as LaTeX defines it, and only if the document hasn't defined that name already
+// (\providecommand's rule): a document's \newcommand before the \usepackage is kept, one after it is LaTeX's "already
+// defined", its \renewcommand its own. Without the package, the name stays undefined (what the renderer draws, if
+// anything, as before). Register with packageCommands({ packages: ["xspace"], classes: [/^revtex/], commands: { name:
+// function (t) {...} } }): each command a primitive, called with the machine as this.
+const PKG_CMDS = [];
+export function packageCommands(spec) { PKG_CMDS.push(spec); }
+const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includes(name) : (spec.classes || []).some((c) => (typeof c === "string" ? c === name : c.test(name)));
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
@@ -102,6 +112,15 @@ export class Machine extends CoreMachine {
     this.installDemoPrimitives();
   }
   emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
+  //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
+  loadOwner(kind, name) {
+    if (this.getS("ld:" + kind + ":" + name)) return;
+    this.setS("ld:" + kind + ":" + name, 1, true);
+    for (const spec of PKG_CMDS) if (owns(spec, kind, name)) for (const [cs, fn] of Object.entries(spec.commands || {}))
+      if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
+  }
+  loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
   mark(o) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(o); this.reserve(32); }
   // where an item's command was read (R3.1-1 "at"): each frame's read point, bottom up, the main file's relative to H
   // (so an edit above doesn't move it)
@@ -507,7 +526,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.loadOwner("cls", cls);
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
       //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
@@ -569,6 +588,7 @@ export class Machine extends CoreMachine {
       this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
       core.call(this, t);
+      for (const n of list) this.loadOwner("pkg", n);
       if (reads.length) { (this.pkgFrames ??= []).push({ keys: reads, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
