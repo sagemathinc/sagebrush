@@ -12,3 +12,8 @@ from ._direct import MatrixRankWarning, SuperLU, factorized, spilu, splu, spsolv
 __all__ = ["LinearOperator", "aslinearoperator", "ArpackError", "ArpackNoConvergence", "eigs", "eigsh",
            "svds", "bicgstab", "cg", "expm_multiply", "gmres", "inv", "minres", "norm", "spsolve",
            "MatrixRankWarning", "SuperLU", "factorized", "spilu", "splu", "use_solver"]
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:
+    pass
