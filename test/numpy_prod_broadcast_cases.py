@@ -1,4 +1,4 @@
-# astra's numpy-int64-exact 948af89b evidence (CORR-948-1), compared with
+# the correctness review's numpy-int64-exact 948af89b evidence (CORR-948-1), compared with
 # NumPy by test/numpy-int64.test.ts
 import numpy as np
 import warnings

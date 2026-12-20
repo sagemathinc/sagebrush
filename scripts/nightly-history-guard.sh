@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage A layer 1's guarded re-runs, nightly-ready and NOT wired into any workflow (@sagebrush, Nov 2 2026: William's
+# Stage A layer 1's guarded re-runs, nightly-ready and NOT wired into any workflow (the coordinator, Nov 2 2026: William's
 # CI-speed ruling keeps new per-PR suites out until he decides on the nightly/full tier).  The five workspace suites run
 # again under history's census guard (HISTORY_GUARD=1: history ACTIVE, every source write checked to carry its token).
 # Needs a built tree (pnpm run build && node scripts/build-cli.mjs && bun web/build.ts) and Chrome; about 11 minutes.

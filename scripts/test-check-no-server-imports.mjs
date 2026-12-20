@@ -1,5 +1,5 @@
 // ci: inline (ci.yml)
-// Tests for scripts/check-no-server-imports.mjs (PR #59, astra's CORR-PR59-2):
+// Tests for scripts/check-no-server-imports.mjs (PR #59, the correctness review's CORR-PR59-2):
 // real imports however they are written are found; imports inside comments
 // and strings are not.  And the license direction: MIT code never depends on
 // web/cloud/ (MS-RSL), while web/cloud/ may import MIT code.
@@ -170,7 +170,7 @@ expectCloud("the listed text in another file", "web/workspace/other.mjs", `const
   }
 }
 
-// web/build.ts's shape (daybreak3's structural control): every Bun.build there runs through the checked build0.  The one
+// web/build.ts's shape (the hardening review's structural control): every Bun.build there runs through the checked build0.  The one
 // raw Bun.build is bound in a top-level block, build0 checks its metafile with cloudInputs, the global Bun.build is
 // replaced by a wrapper calling build0 in that same block, and every other Bun.build( call comes after that.
 {
@@ -222,7 +222,7 @@ expectCloud("the listed text in another file", "web/workspace/other.mjs", `const
   if (problems.length) { failures++; console.log("FAIL the builds' metafile checks: " + problems.join("; ")); }
 }
 
-// main, the step CI runs: a temporary repository, its verdict and exit code (grader's C16-C18; daybreak3's E2)
+// main, the step CI runs: a temporary repository, its verdict and exit code (the test review's C16-C18; the hardening review's E2)
 {
   const { mkdtempSync, writeFileSync, mkdirSync, chmodSync, rmSync, symlinkSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

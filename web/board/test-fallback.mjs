@@ -120,8 +120,12 @@ try {
   await replay.until('document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"');
   await replay.ev('window.holdNext = true; click("runpaused")');
   await replay.until('!!window.finish');
-  check(await replay.ev('openedFrames === 2 && document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"'),
-    "the reader keeps its previous result while the new runtime starts");
+  // (polled while the replay is still held: the second frame's count and the reader's repaint after the remount can land a
+  //  frame later on a busy runner; a reader that lost its result while held never satisfies it and fails the row)
+  const keeps = 'openedFrames === 2 && document.querySelector("[data-code=b] .board-code-out")?.textContent.trim() === "webr print(y * 7)"';
+  const kept = await replay.until(keeps, 5000).then(() => true, () => false);
+  check(kept, "the reader keeps its previous result while the new runtime starts: " +
+    JSON.stringify(await replay.ev('[openedFrames, document.querySelector("[data-code=b] .board-code-out")?.textContent.trim()]')));
   await replay.ev("finish()");
   check(await replay.ev('B.outputs().then(o => !o[0].output)'), "a silent replay replaces the previous output");
   await replay.until('calls.includes("close")');

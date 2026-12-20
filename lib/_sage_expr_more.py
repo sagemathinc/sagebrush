@@ -124,3 +124,1025 @@ def _exact_sign_capped(d):
         return None
     finally:
         _sage_qqbar._degree_cap = old
+
+# ------------------------------------------------------------------ solve's kernel method
+# (solve(..., algorithm='maxima') and the refusal of a wrong []: lib/_sage_expr.py's solve imports this module
+# lazily, so this code is outside Sage mode's start)
+
+import re as _re
+from fractions import Fraction as _Fraction
+import _sage_expr as _E
+from _sage_expr import (_ARBITRARY, _assume_on, _assumed_real, _ASSUMPTIONS, _call, _decide, _expr, _FAMILY,
+                        _FAMILY_INTEGERS, _Feature, _find_abs, _one, _put_back, _REAL_FUNS, _real_given,
+                        _rename_new_apart, _satisfies, _solution_dicts, _solve_abs, _solve_system,
+                        _SYM_NAMES, _sym_s, _system_assume, _system_out, _to_s, _var_name,
+                        _with_inequalities, Expression, Solution, solve)
+
+
+_SAGE_INVERSE = {"fun:sin": "arcsin", "fun:cos": "arccos", "fun:tan": "arctan",
+                 "fun:sinh": "arcsinh", "fun:cosh": "arccosh", "fun:tanh": "arctanh",
+                 "fun:arcsin": "sin", "fun:arccos": "cos", "fun:arctan": "tan"}
+
+
+def _sage_principal(eq, x, sols):
+    """algorithm='maxima': Sage's answer from the complete one: generic
+    solutions, or principal ones by the kernel method (_sage_kernel), a
+    product factor by factor, else the equation; roots ruled out by the
+    assumptions dropped."""
+    v = Expression(_sym_s(_var_name(x))) if isinstance(x, str) else x
+    unresolved = any(str(s.lhs()) != str(v) for s in sols)
+    if not unresolved and not any(isinstance(s, Solution) and s._params for s in sols):
+        return [s for s, _ in _generic(sols, eq)]
+    r = _sage_kernel(eq, v)
+    if r is None and eq.rhs()._s == _to_s(0) and eq.lhs()._op()[0] == "mul":
+        r, seen = [], set()
+        for c in eq.lhs()._op()[1:]:
+            c = Expression(c)
+            if _var_name(v) not in c._names():
+                continue
+            for t in solve(c == 0, v, algorithm="maxima"):
+                if str(t) not in seen:
+                    seen.add(str(t))
+                    r.append(t)
+    if r is None:
+        return [eq]
+    if _E._ASSUMPTIONS:
+        names = [_var_name(v)]
+        kept = []
+        for t in r:
+            if str(t.lhs()) != str(v):
+                kept.append(t)
+                continue
+            a = _assume_on([Solution(t._s)], names)
+            if a is not None and _satisfies(a):
+                kept.append(t)
+        r = kept
+    return r
+
+
+def _log_principal(r):
+    """log(r) as Sage's solve prints it: q*log(b) for a rational power b^q,
+    I*pi + log(-r) for a negative rational, k*log(b) for an integer b^k."""
+    op = r._op()
+    if op[0] == "rational":
+        try:
+            q = _Fraction(str(r))
+        except (ValueError, ZeroDivisionError):
+            q = None
+        if q is not None and q < 0:
+            return Expression("z0/1;1/1;") * Expression("cp") + _log_principal(Expression(_to_s(-q)))
+        if q is not None and q.denominator == 1 and q > 3:
+            n = int(q)
+            for k in range(n.bit_length(), 1, -1):
+                b = round(n ** (1.0 / k))
+                for c in (b - 1, b, b + 1):
+                    if c > 1 and c ** k == n:
+                        return Expression(_to_s(k)) * _one("fun", "log", _to_s(c))
+    if op[0] == "pow":
+        b, q = Expression(op[1]), Expression(op[2])
+        if b._op()[0] == "rational" and q._op()[0] == "rational" and _decide(b > 0) is True:
+            return q * _one("fun", "log", b._s)
+    return _one("fun", "log", r._s)
+
+
+def _log_base(r, b):
+    """log(r)/log(b), exact where r is a rational power of b (8 and 2: 3)."""
+    if b._s == "ce":
+        return _log_principal(r)
+    w = _log_principal(r) / _one("fun", "log", b._s)
+    if r._op()[0] == "rational" and b._op()[0] == "rational":
+        try:
+            fr, fb = _Fraction(str(r)), _Fraction(str(b))
+        except (ValueError, ZeroDivisionError):
+            return w
+        if fr > 0 and fb > 0 and fb != 1:
+            import math
+            k = _Fraction(math.log(fr) / math.log(fb)).limit_denominator(64)
+            if _call("is_zero", (b ** k - r)._s)[0] == "1":
+                return Expression(_to_s(k))
+    return w
+
+
+def _verified(eq, x, sols):
+    """(proved, undecided) explicit solutions of eq, three-valued (_zero3)."""
+    z = eq.lhs() - eq.rhs()
+    v = _expr(x)
+    yes, maybe = [], []
+    for s in sols:
+        if str(s.lhs()) != str(v) or s.rhs().variables():
+            continue
+        try:
+            t = _zero3(z.subs({v: s.rhs()}))
+        except (ValueError, ZeroDivisionError, ArithmeticError, TypeError):
+            t = None
+        if t is True:
+            yes.append(s)
+        elif t is None:
+            maybe.append(s)
+    return yes, maybe
+
+
+def _sage_kernel(eq, v, complete=False):
+    """Principal solutions of eq as a polynomial in one kernel h(u) of v (sin,
+    exp, b^u, ...), or None; powers b^(k*v + c) as t = b^v (several, or one
+    with c = 0 and k > 1); u == h^-1(root) solved recursively; a root 0 of
+    b^v skipped; complete=True: every branch of the logarithm."""
+    xn = _var_name(v)
+    z = eq.lhs() - eq.rhs()
+    kern = []
+
+    def walk(e):
+        op = e._op()
+        if xn not in e._names():
+            return True
+        k = op[0]
+        if k in _SAGE_INVERSE and len(op) == 2:
+            kern.append(e)
+            return True
+        if k == "pow" and xn in Expression(op[2])._names() and xn not in Expression(op[1])._names():
+            kern.append(e)
+            return True
+        if k in ("add", "mul") or (k == "pow" and xn not in Expression(op[2])._names()):
+            return all(walk(Expression(c)) for c in op[1:])
+        return False
+
+    if not walk(z) or not kern:
+        return None
+    taken = set(eq._names()) | _E._SYM_NAMES
+    tn = "_sage_kernel_t"
+    while tn in taken:
+        tn += "_"
+    t = Expression(_sym_s(tn))
+    ops = [k._op() for k in kern]
+    rep, base, inv, power = None, None, None, False
+    if all(o[0] == "pow" for o in ops) and len(set(o[1] for o in ops)) == 1:
+        # powers of one base b: t = b^v when every exponent is k*v + c, k an integer
+        b = Expression(ops[0][1])
+        lin = []
+        for o in ops:
+            u = Expression(o[2])
+            a = u.diff(v)
+            c = u - a * v
+            if xn in a._names() or xn in c._names() or not str(a).lstrip("-").isdigit() or str(a) == "0":
+                lin = None
+                break
+            lin.append((a, c))
+        distinct = len(set(k._s for k in kern)) > 1
+        if lin is not None and (distinct or (str(lin[0][1]) == "0" and int(str(lin[0][0])) > 1)):
+            rep = {k: _one("pow", b._s, c._s) * t ** a for k, (a, c) in zip(kern, lin)}
+            base, power = v, True
+            inv = lambda r, b=b: _log_base(r, b)
+    if rep is None:
+        if len(set(k._s for k in kern)) != 1:
+            return None
+        k, o = kern[0], ops[0]
+        rep = {k: t}
+        if o[0] == "pow":
+            base, b = Expression(o[2]), Expression(o[1])
+            inv = lambda r, b=b: _log_base(r, b)
+            power = True
+        else:
+            base = Expression(o[1])
+            inv = lambda r, f=_SAGE_INVERSE[o[0]]: _one("fun", f, r._s)
+    p = z.subs(rep)
+    if xn in p._names():
+        return None
+    roots = []
+    for s in _solve_full(p == 0, t):
+        # a root valid for generic parameters (t == b/a if a != 0) counts; a
+        # branch on an == of the parameters (a == 0) isn't decided by
+        # sampling: proved, it counts; else the kernel method gives up (the
+        # equation is left to the other paths: the coordinator's round 5)
+        if isinstance(s, Solution) and any(c._op()[0] == "rel:Eq" for c in s._conds):
+            if all(_tri(c) is True for c in s._conds if c._op()[0] == "rel:Eq"):
+                s = Solution(s._s, [c for c in s._conds if c._op()[0] != "rel:Eq"], s._params)
+            else:
+                return None
+        if str(s.lhs()) != str(t) or (isinstance(s, Solution) and (s._params or any(c._op()[0] != "rel:Ne" for c in s._conds))):
+            return None
+        roots.append(s.rhs())
+    if complete and not (power and str(base) == xn):
+        return None
+    out = []
+    for r in roots:
+        if power and _call("is_zero", r._s)[0] == "1":
+            continue
+        w = inv(r)
+        if complete:
+            # every branch of the logarithm: + 2*pi*I*z/log(b), z an integer
+            # (exp(x) == 2: x == 2*I*pi*z1 + log(2), as Sage's to_poly_solve)
+            taken = set(eq._names()) | _E._SYM_NAMES
+            zn = _fresh_family_name(taken)
+            _E._FAMILY_INTEGERS.add(zn)
+            _E._SYM_NAMES.add(zn)
+            zz = Expression(_sym_s(zn))
+            step = 2 * Expression("z0/1;1/1;") * Expression("cp") * zz
+            if b._s != "ce":
+                step = step / _one("fun", "log", b._s)
+            w = w + step
+        if str(base) == xn:
+            out.append(_one("rel", "==", v._s, w._s))
+            continue
+        for s in solve(base == w, v, algorithm="maxima"):
+            if str(s) not in {str(o) for o in out}:
+                out.append(s)
+    return out
+
+
+# The complete solver and its deciders (lib/_sage_expr.py solve; moved here, lazily, so they are
+# outside Sage mode's start)
+
+def _fresh_family_name(taken):
+    """A new z<k> free in taken and not bound in __main__ (not injected)."""
+    try:
+        import __main__
+        bound = set(vars(__main__))
+    except Exception:
+        bound = set()
+    while True:
+        _FAMILY[0] += 1
+        n = "z%d" % _FAMILY[0]
+        if n not in taken and n not in bound:
+            taken.add(n)
+            return n
+
+
+_NONANALYTIC = ("fun:arg", "fun:real_part", "fun:imag_part", "fun:abs", "fun:conjugate", "fun:sign", "fun:sgn",
+                "fun:csgn", "fun:floor", "fun:ceil")
+
+
+def _nonanalytic(c):
+    """Whether c involves arg, real_part, imag_part, abs, conjugate, sign,
+    floor or ceil: a condition in them can fail on a region of the
+    parameters (arg(a) != 0 fails for every a > 0), so it is never dropped
+    as generic."""
+    todo, seen = [c._s], 0
+    while todo and seen < 200:
+        t = todo.pop()
+        seen += 1
+        op = _call("operator", t)
+        if op[0] in _NONANALYTIC:
+            return True
+        todo.extend(k for k in op[1:] if isinstance(k, str) and k)
+    return False
+
+
+def _zero3(d):
+    """Whether d is zero: True (proved), False (proved nonzero), None
+    (undecided).  A constant by the exact test or certified signs of its
+    real and imaginary parts; an expression with variables is zero when the
+    exact test says so, nonzero when some rational point gives a proved
+    nonzero value (not zero identically), else undecided.
+    (Examples: engine/py/test_audit.py.)
+    """
+    if _call("is_zero", d._s)[0] == "1":
+        return True
+    if not d.variables():
+        # the certified sign of the exact constant (real_part() of a symbolic
+        # constant is a double, whose sign certifies nothing): 0 zero, +-1
+        # nonzero, "c" not real (so nonzero), else undecided
+        try:
+            sg = _call("const_sign", d._s)[0]
+            if sg == "":
+                sg = _exact_sign(d)
+        except (ValueError, ArithmeticError, TypeError, NotImplementedError):
+            return None
+        if sg is None:
+            return None
+        if sg == "c":
+            return False
+        return int(sg) == 0
+    names = d.variables()
+    for pt in ((_Fraction(1, 3), _Fraction(2, 7), _Fraction(5, 11)), (_Fraction(3, 2), _Fraction(-4, 5), _Fraction(7, 3))):
+        try:
+            e = d.subs({v: pt[k % 3] + k for k, v in enumerate(names)})
+        except (ValueError, ZeroDivisionError, ArithmeticError):
+            continue
+        if not e.variables() and _zero3(e) is False:
+            return False
+    return None
+
+
+def _true_for_integers(c, params):
+    """Whether a condition on a family's integer parameters holds for every
+    integer: imag_part(pi*n1) == 0 (a real assumption on x), proved when
+    the argument is affine in the parameters with real coefficients; else
+    False (the condition is kept).
+    (Examples: engine/py/test_audit.py.)
+    """
+    if c._op()[0] != "rel:Eq" or _call("is_zero", c.rhs()._s)[0] != "1":
+        return False
+    op = c.lhs()._op()
+    if op[0] != "fun:imag_part" or len(op) != 2:
+        return False
+    # proved, not sampled: u affine in the parameters, u = c0 + sum c_i*n_i,
+    # each c_i an exact constant proved real; then imag_part(u) == 0 for all
+    # integers exactly when imag_part(c0) == 0 (else the condition is kept)
+    u = Expression(op[1])
+    ns = [Expression(_sym_s(p)) for p in params]
+    c0 = u.subs({n: 0 for n in ns})
+    if c0.variables():
+        return False
+    for n in ns:
+        ci = u.diff(n)
+        if ci.variables() or _zero3(ci.imag_part()) is not True:
+            return False
+        if _zero3((u - c0 - sum(u.diff(m) * m for m in ns)).expand()) is not True:
+            return False
+    return _zero3(c0.imag_part()) is True
+
+
+def _assumed(sols, x):
+    """The solutions x == v compatible with the assumptions (a family gets
+    them as conditions; one they rule out is dropped), as _solve_full
+    filters its own (the fallbacks of the default path skipped this)."""
+    out = []
+    feats = [r for r in _ASSUMPTIONS if isinstance(r, _Feature) and str(r._v) == str(x)]
+    for s in sols:
+        if feats and isinstance(s, Expression) and s.is_relational() and s.rhs().variables():
+            continue   # (x real, x == 2*I*pi*z1 + I*pi: not proved, so not given)
+        a = _assume_on([s], [str(x)])
+        if a is not None and _satisfies(a):
+            out.append(a[0])
+    return out
+
+
+def _kernel_families(eq, x, mu):
+    """The kernel method's complete families for eq in x when all of them
+    hold under the assumptions and, with multiplicities asked for, none is a
+    family (whose members' multiplicities aren't proved); else []."""
+    import _sage_expr_more
+    ks = _sage_expr_more._sage_kernel(eq, _expr(x), complete=True) or []
+    ka = _assumed(ks, x)
+    if not ks or len(ka) != len(ks):
+        return []
+    if mu and any(set(s.rhs()._names()) & _FAMILY_INTEGERS for s in ka):
+        return []
+    return ka
+
+
+def _real_proved(w, _left=None):
+    """Whether w is proved real by its structure under the assumptions
+    (rationals, pi, e, symbols assumed real or bounded, sums and products
+    of reals, a positive base to a real power, real functions of reals,
+    log of a positive); False when not proved (never "not real").  At most
+    200 nodes."""
+    left = _left if _left is not None else [200]
+    left[0] -= 1
+    if left[0] < 0:
+        return False
+    t = w._s
+    if t[:1] in ("n", "f") or t in ("cp", "ce"):
+        return True
+    op = w._op()
+    kids = [Expression(k) for k in op[1:] if isinstance(k, str) and k]
+    if op[0] == "symbol":
+        n = str(w)
+        if n in _FAMILY_INTEGERS:
+            return True   # (a family's integer parameter z1)
+        for r in _ASSUMPTIONS:
+            if isinstance(r, _Feature):
+                if str(r._v) == n and r._kind in ("real", "integer", "rational", "even", "odd", "positive", "negative"):
+                    return True
+            elif r._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and (str(r.lhs()) == n or str(r.rhs()) == n):
+                return True   # (a > 0 bounds a itself; imag_part(a) > 0 says nothing of the kind)
+        return False
+    if op[0] in ("add", "mul"):
+        return all(_real_proved(k, left) for k in kids)
+    if op[0] == "pow" and len(kids) == 2:
+        b, k = kids
+        if not (_real_proved(b, left) and _real_proved(k, left)):
+            return False
+        return bool(_re.match(r"^n-?[0-9]+/1;$", k._s)) or bool(b > 0)
+    if op[0] in ("fun:real_part", "fun:imag_part", "fun:abs", "fun:arg"):
+        return True   # (real for any argument)
+    if op[0] in _REAL_FUNS:
+        return all(_real_proved(k, left) for k in kids)
+    if op[0] == "fun:log" and kids:
+        return _real_proved(kids[0], left) and bool(kids[0] > 0)
+    return False
+
+
+def _imag_sign(w):
+    """+1 or -1 when w is proved I*r with r real and of that sign (sqrt of a
+    negative, I times a nonzero real), else None."""
+    t = w._s
+    if t[:1] == "z":
+        re_, im = t[1:].split(";")[:2]
+        if re_.split("/")[0] in ("0", "-0") and im.split("/")[0] not in ("0", "-0"):
+            return -1 if im.startswith("-") else 1
+        return None
+    op = w._op()
+    kids = [Expression(k) for k in op[1:] if isinstance(k, str) and k]
+    if op[0] == "pow" and len(kids) == 2 and kids[1]._s == "n1/2;":
+        b = kids[0]
+        return 1 if _real_proved(b) and bool(b < 0) else None
+    if op[0] == "mul":
+        sign, ims = 1, 0
+        for k in kids:
+            si = _imag_sign(k)
+            if si is not None:
+                ims += 1
+                sign *= si
+            elif _real_proved(k) and bool(k > 0):
+                pass
+            elif _real_proved(k) and bool(k < 0):
+                sign = -sign
+            else:
+                return None
+        return sign if ims == 1 else None
+    return None
+
+
+def _nonreal_proved(w):
+    """Whether w is proved not real: its imaginary terms (_imag_sign) share a
+    sign and the rest are real (-1/2*a^(1/3) - 1/2*I*sqrt(3)*a^(1/3), a > 0)."""
+    op = w._op()
+    terms = [Expression(k) for k in op[1:] if isinstance(k, str) and k] if op[0] == "add" else [w]
+    signs = set()
+    for t in terms:
+        si = _imag_sign(t)
+        if si is not None:
+            signs.add(si)
+            continue
+        top = t._op()
+        if top[0] == "fun:log" and len(top) == 2:
+            b = Expression(top[1])
+            if _real_proved(b) and bool(b < 0):
+                signs.add(1)   # (log of a negative: its imaginary part is pi)
+                continue
+        if not _real_proved(t):
+            return False
+    return len(signs) == 1
+
+
+def _resolved_parts(c):
+    """c with imag_part(w) -> 0 and arg(w) -> 0 or pi where w is proved real
+    (and, for arg, proved positive or negative), so that the branch and
+    realness conditions the solver attaches can be decided."""
+    rep, todo, seen = {}, [c._s], 0
+    while todo and seen < 200:
+        t = todo.pop()
+        seen += 1
+        op = _call("operator", t)
+        kids = [k for k in op[1:] if isinstance(k, str) and k]
+        if op[0] in ("fun:imag_part", "fun:arg") and len(kids) == 1:
+            w = Expression(kids[0])
+            if _real_proved(w):
+                if op[0] == "fun:imag_part":
+                    rep[t] = _to_s(0)
+                elif bool(w > 0):
+                    rep[t] = _to_s(0)
+                elif bool(w < 0):
+                    rep[t] = "cp"
+            continue
+        todo.extend(kids)
+    if not rep:
+        return c
+    out = c._s
+    for k in sorted(rep, key=len, reverse=True):
+        out = out.replace(k, rep[k])
+    try:
+        return Expression(out)
+    except Exception:
+        return c
+
+
+def _tri(c):
+    """Whether the relation c holds under the assumptions: True (proved),
+    False (its negation proved; for ==, the difference proved positive or
+    negative), None (undecided).  bool(a != b) is True when equality isn't
+    proved, so it never disproves an ==.  imag_part and arg of values
+    proved real are resolved first (_resolved_parts)."""
+    try:
+        if c._op()[0] == "rel:Eq" and c.rhs()._s == "n0/1;" and c.lhs()._op()[0] == "fun:imag_part" \
+                and _nonreal_proved(Expression(c.lhs()._op()[1])):
+            return False   # (imag_part(sqrt(a)) == 0 with a < 0: not real)
+    except Exception:
+        pass
+    c = _resolved_parts(c)
+    try:
+        tag = c._op()[0]
+        if tag == "rel:Ne":
+            # (bool(a != b) is True unless a == b is proved: never a proof)
+            d = c.lhs() - c.rhs()
+            if bool(d > 0) or bool(d < 0) or (not d.variables() and _zero3(d) is False):
+                return True
+            return False if bool(Expression(_one("rel", "==", c.lhs()._s, c.rhs()._s)._s)) else None
+        if bool(c):
+            return True
+        if tag == "rel:Eq":
+            d = c.lhs() - c.rhs()
+            return False if (bool(d > 0) or bool(d < 0)) else None
+        if tag in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and _nonreal_proved(c.lhs() - c.rhs()):
+            return False   # (a value proved not real satisfies no inequality: x > 0 under x == I*sqrt(a))
+        neg = {"rel:Lt": ">=", "rel:Le": ">", "rel:Gt": "<=", "rel:Ge": "<"}.get(tag)
+        if neg and bool(Expression(_one("rel", neg, c.lhs()._s, c.rhs()._s)._s)):
+            return False
+    except Exception:
+        pass
+    return None
+
+
+def _about(r, xn):
+    """Whether the assumption r is about the variable named xn."""
+    if isinstance(r, _Feature):
+        return str(r._v) == xn
+    try:
+        return xn in r._names()
+    except Exception:
+        return False
+
+
+def _checked_roots(new, eq, x, mine):
+    """The solutions of eq in x checked against the assumptions on x (mine,
+    set aside while solving): each condition they put on a root is decided,
+    proved (dropped), disproved (the root dropped) or kept exactly; a root
+    whose equation is disproved under them is dropped; a family under a
+    property of x (real, integer, ...) isn't verified, so the equation is
+    returned unsolved (refused, never filtered by a guess)."""
+    xn = str(x)
+    feats = [r for r in mine if isinstance(r, _Feature)]
+    out = []
+    for s, m in new:
+        try:
+            if not s.is_relational() or s.lhs()._op()[0] != "symbol" or str(s.lhs()) != xn:
+                out.append((s, m))
+                continue
+        except Exception:
+            out.append((s, m))
+            continue
+        v = s.rhs()
+        if feats and set(v._names()) & _FAMILY_INTEGERS:
+            kinds = {f._kind for f in feats}
+            if kinds <= {"real"} and _nonreal_proved(v):
+                continue   # (x real, x == 2*I*pi*z1 + I*pi: no member is real)
+            if not (kinds <= {"real"} and _real_proved(v)):
+                return [(_one("rel", "==", _to_s(0), (eq.lhs() - eq.rhs())._s), 1)]
+        a = _assume_on([s if isinstance(s, Solution) else Solution(s._s)], [xn])
+        if a is None or not _satisfies(a):
+            continue
+        s2 = a[0]
+        base = list(s._conds) if isinstance(s, Solution) else []
+        seen = {str(c) for c in base}
+        keep, gone = list(base), False
+        for c in (list(s2._conds) if isinstance(s2, Solution) else []):
+            if str(c) in seen:
+                continue
+            t = _tri(c)
+            if t is False:
+                gone = True
+                break
+            if t is None:
+                keep.append(c)
+        if gone:
+            continue
+        for r in mine:
+            # (each assumption on x at the root, numeric roots too: _assume_on
+            # leaves those to _satisfies, which can't decide x > 0 at x == I)
+            if isinstance(r, _Feature):
+                if r._kind == "real" and _nonreal_proved(v):
+                    gone = True
+                continue
+            c = r.subs({x: v})
+            if not c.is_relational():
+                continue
+            t = _tri(c)
+            if t is False:
+                gone = True
+            elif t is None and str(c) not in {str(k) for k in keep}:
+                keep.append(c)
+        if gone:
+            continue
+        if not (set(v._names()) & _FAMILY_INTEGERS) and _tri(eq.subs({x: v})) is False:
+            continue   # (sqrt(x) == -pi*a, a > 0: x == pi^2*a^2 doesn't solve it)
+        rel = _one("rel", "==", s.lhs()._s, v._s)
+        params = list(s._params) if isinstance(s, Solution) else []
+        out.append((Solution(rel._s, keep, params) if keep or params else rel, m))
+    return out
+
+
+def _generic(sols, eq, mults=None):
+    """Default-path solutions: families in fresh integer z<k> (conditions on them
+    kept), special-parameter branches (a == 0) dropped, other parameter
+    conditions dropped (ruling R1, Dec 16 2026: generic, as Sage)."""
+    taken = set(eq._names()) | _SYM_NAMES
+    for r in _ASSUMPTIONS:
+        taken |= set(r._names()) if isinstance(r, Expression) else {str(r._v)}
+    mults = mults if mults is not None else [1] * len(sols)
+    out = []
+    for s, m in zip(sols, mults):
+        if not isinstance(s, Solution):
+            out.append((s, m))
+            continue
+        params = list(s._params)
+        keep, out_of = [], False
+        # (the root's own fresh variables, r1 of an arbitrary root: a
+        # condition on them, r1 != 1 at a pole, is the root's, never generic)
+        fresh = set(s.rhs()._names()) - set(eq._names()) - set(params)
+        for c in s._conds:
+            tag = c._op()[0]
+            if fresh and set(c._names()) & fresh:
+                t = _tri(c)
+                if t is False:
+                    out_of = True
+                    break
+                if t is None:
+                    keep.append(c)
+                continue
+            if set(c._names()) & set(params):
+                if not _true_for_integers(c, params):
+                    keep.append(c)   # (a family's own condition: n1 != 2)
+            elif tag == "rel:Eq":
+                # (no sampling: an == on the parameters is proved, disproved,
+                # or kept exactly; x == r1 if a == 0 and b == 0 keeps both:
+                # the coordinator's round 5)
+                t = _tri(c)
+                if t is False:
+                    out_of = True
+                    break
+                if t is None:
+                    keep.append(c)
+            elif tag == "rel:Ne":
+                t = _tri(c)
+                if t is False:
+                    out_of = True   # (a != 0 disproved by the assumptions: arg(a) != 0 with a > 0)
+                    break
+                if t is None and _nonanalytic(c):
+                    keep.append(c)   # (arg(a) != 0 fails for all a > 0: kept, not generic)
+                # (else a != 0: R1, generic)
+            else:
+                # (a branch or realness inequality, -pi/2 < arg(a) <= pi/2: it
+                # fails on a region, so it is decided under the assumptions,
+                # or kept exactly; never dropped unproved: coordinator HOLD)
+                t = _tri(c)
+                if t is False:
+                    out_of = True
+                    break
+                if t is None:
+                    keep.append(c)
+        if out_of:
+            continue
+        rhs = s.rhs()
+        if params:
+            rep = {}
+            for n in params:
+                z = _fresh_family_name(taken)
+                _FAMILY_INTEGERS.add(z)
+                _SYM_NAMES.add(z)
+                rep[Expression(_sym_s(n))] = Expression(_sym_s(z))
+            rhs = rhs.subs(rep)
+            keep = [c.subs(rep) for c in keep]
+        rel = _one("rel", "==", s.lhs()._s, rhs._s)
+        out.append((Solution(rel._s, keep, []) if keep else rel, m))
+    return out
+
+
+def _zero_at(d, conds=()):
+    """Whether d (a derivative at a root) is 0: True (proved: the exact
+    zero test), False (proved nonzero: a constant by certified signs, else
+    each factor proved nonzero: a nonzero constant, a power of a proved
+    nonzero base, a factor f with f != 0 among the root's conditions, or
+    one the assumptions put above or below 0), None (undecided).  Never
+    sampled (the coordinator: a sample shows a value nonzero at the sample,
+    not at the root)."""
+    if _call("is_zero", d._s)[0] == "1":
+        return True
+    if not d.variables():
+        return _zero3(d)
+    ne = set()
+    for c in conds:
+        try:
+            if c._op()[0] == "rel:Ne":
+                ne.add(str(c.lhs() - c.rhs()))
+                ne.add(str(c.rhs() - c.lhs()))
+        except Exception:
+            pass
+
+    def nonzero(f, depth=0):
+        if depth > 50:
+            return False
+        if not f.variables():
+            return _zero3(f) is False
+        if str(f) in ne:
+            return True
+        op = f._op()
+        if op[0] == "mul":
+            return all(nonzero(Expression(k), depth + 1) for k in op[1:] if isinstance(k, str) and k)
+        if op[0] == "pow" and _re.match(r"^n[0-9]+/1;$", op[2]):
+            return nonzero(Expression(op[1]), depth + 1)
+        try:
+            return bool(f > 0) or bool(f < 0)
+        except Exception:
+            return False
+
+    return False if nonzero(d) else None
+
+
+def _mults_by_count(z, v, roots):
+    """The multiplicities k of the explicit roots r of the polynomial z in v
+    when z == c*prod((v - r)^k) exactly (the exact zero test, c the leading
+    coefficient), each k a lower bound proved by exact zero derivatives at
+    r and their sum the degree: each root has exactly that multiplicity, as
+    listed; a special
+    parameter that makes two of them equal makes them equal in the list too,
+    so nothing is overstated (eigenvalues of [[a, b], [b, a]]: a - b and
+    a + b).  Else None (the derivative test decides).  Never sampled."""
+    try:
+        if not roots or any(not isinstance(r, Expression) or str(r.lhs()) != str(v) or
+                            (isinstance(r, Solution) and (r._conds or r._params)) for r in roots):
+            return None
+        n = int(z.degree(v))
+        if n < len(roots) or n < 1:
+            return None
+        # (each root's lower bound: 1 + the derivatives proved exactly 0 there)
+        ks = []
+        for r in roots:
+            k, d = 1, z.diff(v)
+            while k < n and _call("is_zero", d.subs({v: r.rhs()})._s)[0] == "1":
+                k += 1
+                d = d.diff(v)
+            ks.append(k)
+        if sum(ks) != n:
+            return None
+        c = z.coefficient(v, n)
+        prod = c
+        for r, k in zip(roots, ks):
+            prod = prod * (v - r.rhs()) ** k
+        if _call("is_zero", (z - prod).expand()._s)[0] == "1":
+            return ks
+    except Exception:
+        pass
+    return None
+
+
+def _root_mult(eq, x, s):
+    """The multiplicity of the root s.rhs() of eq in x (1 for an unresolved
+    equation): the derivatives are tested three-valued (_zero_at, never
+    sampled), a proved nonzero
+    one ends the count, and an undecided one (or past 1000) refuses with
+    NotImplementedError, rather than report a lower multiplicity.
+    (Examples: engine/py/test_audit.py.)
+    """
+    if str(s.lhs()) != str(x):
+        return 1
+    z = eq.lhs() - eq.rhs()
+    v = _expr(x)
+    m, d = 0, z
+    while True:
+        d = d.diff(v)
+        m += 1
+        t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
+        if t is False:
+            return m
+        if t is None or m > 1000:
+            raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
+
+
+def _solve_full(f, *args, **kw):
+    """Sagebrush's complete solve: solve(..., conditions=True), and
+    what library code solves with.
+
+    For one equation in one variable it differs from Sage, which
+    gives generic and principal solutions only: each solution is a
+    Solution, with the conditions on the
+    parameters under which it is one (sqrt(x) == a has x == a^2 only for
+    -pi/2 < arg(a) <= pi/2, the principal square roots), the cases where a
+    leading coefficient vanishes are solved too (a*x^2 + x - 1 == 0 also
+    has x == 1 when a == 0), and periodic equations give whole families in
+    new integer parameters n1, n2, ... (sin(x) == 0: x == pi*n1; a family
+    comes from the functions' periods, and is checked at a few integers).
+    The answer is meant to be read literally: [] means there is no
+    solution, and 0 == f remains whenever not every solution was found or
+    a candidate could not be decided (a factor of unknown roots, an
+    irrational exponent's other branches).  Each solution comes from an
+    exact inversion valid under its conditions, which are decided exactly
+    (or by separating enclosures) or left attached; a constant that cannot
+    be shown nonzero is never divided by unconditionally.  Assumptions on x become
+    conditions on a family (assume(x > 0): x == pi*n1 if pi*n1 > 0);
+    'integer' and the like on a family are refused.  Equations with square
+    roots are solved by squaring them away, each candidate checked in the
+    original equation (sqrt(x) == x - 2: x == 4 only).  Equations in sin,
+    cos and tan of arguments linear in x are solved as such (f(u) == f(v),
+    a*sin(u) + b*cos(u) == c, polynomials in sin and cos of one angle), and
+    families that are one family are merged (sin(x)^2 == 1/4: x == +-pi/6 +
+    pi*n); Sage gives these back unsolved or only principal solutions.
+    Cubics are solved in radicals, and with three real roots in Viete's
+    real trigonometric form (x^3 - 3*x + 1: 2*cos(2/9*pi), ...); roots of
+    unity exactly; sums of logarithms by exponentiating, each candidate
+    checked (log(x) + log(x - 1) == log(2): x == 2 only).  abs(u) is split
+    into u and -u where x is assumed real; for complex x, abs(x) == 2 is a
+    circle, which stays unresolved (Sage gives [x == -2, x == 2]).
+
+    Systems: linear ones by elimination; polynomial ones over QQ with
+    finitely many solutions through a lex Groebner basis; others by
+    substitution (an equation solved for one variable, recursively), with
+    variables left free as new symbols r1, r2, ...  (x*y == 0 in x, y has
+    both x == 0 and y == 0).  Inequalities given with the equations are
+    conditions on their solutions: false ones remove a solution, undecided
+    ones are kept beside it.  Not yet complete: exponents that are not
+    rational numbers (the principal branch only), and linear systems with
+    parameters (their pivots are assumed nonzero).
+
+    EXAMPLES::
+
+        sage: solve(x^2 == 4, x)
+        [x == -2, x == 2]
+        sage: g = function('g')(x); solve(g^2 == 4, g), solve((x - 1)^2 == 8, x)
+        ([g(x) == -2, g(x) == 2], [x == -2*sqrt(2) + 1, x == 2*sqrt(2) + 1])
+        sage: var('y')
+        y
+        sage: solve([x + y == 3, x - y == 1], x, y)
+        [[x == 2, y == 1]]
+        sage: a = var('a')
+        sage: solve(sin(x) == 0, x, conditions=True)  # sagebrush only
+        [x == pi*n1 for integer n1]
+        sage: solve(a*x^2 + x - 1 == 0, x, conditions=True)  # sagebrush only
+        [x == -1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1 if a == 0]
+        sage: solve(sqrt(x) == -1, x, conditions=True), solve(a*x == 1, x, conditions=True)  # sagebrush only
+        ([], [x == 1/a if a != 0])
+        sage: solve(sqrt(x) == x - 2, x, conditions=True)  # sagebrush only
+        [x == 4]
+        sage: solve([x^2 + y^2 == 1, y == x], x, y, conditions=True)  # sagebrush only
+        [[x == -1/2*sqrt(2), y == -1/2*sqrt(2)], [x == 1/2*sqrt(2), y == 1/2*sqrt(2)]]
+        sage: solve(x*y == 0, [x, y], conditions=True)  # sagebrush only
+        [[x == 0, y == r2], [x == r1, y == 0]]
+        sage: solve([x^2 == 4, x > 0], x, conditions=True)  # sagebrush only
+        [[x == 2]]
+        sage: solve(sin(x) == cos(x), x, conditions=True)  # sagebrush only
+        [x == pi*n1 + 1/4*pi for integer n1]
+        sage: solve(cos(2*x) == cos(x), x, conditions=True)  # sagebrush only
+        [x == 2/3*pi*n1 for integer n1]
+        sage: solve(x^3 - 3*x + 1 == 0, x, conditions=True)  # sagebrush only
+        [x == 2*cos(8/9*pi), x == 2*cos(4/9*pi), x == 2*cos(2/9*pi)]
+        sage: solve(log(x) + log(x - 1) == log(2), x, conditions=True)  # sagebrush only
+        [x == 2]
+    """
+    # (_raw: without the assumptions, for the system solver's own steps,
+    # which apply them to the whole assignment)
+    raw = kw.pop("_raw", False)
+    many = isinstance(f, (list, tuple))
+    # Python's booleans, as Sage takes them: False (alone or in a system) has
+    # no solution; True holds for every value, each variable an arbitrary
+    # constant c<k> (they were the numbers 0 and 1: solve(False, x) was every x)
+    items = list(f) if many else [f]
+    if any(g is False for g in items):
+        return []
+    if items and all(g is True for g in items):
+        vs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
+        if vs:
+            cs = []
+            # (a fresh name: never one of the unknowns, so solve(True, c1, y) doesn't give c1 == c1, nor a
+            # variable an assumption names, whose facts it would inherit, nor any symbol the session made: c3
+            # would be the user's c3)
+            taken = {str(v) for v in vs} | {n for r in _ASSUMPTIONS if isinstance(r, Expression) for n in r._names()}
+            taken |= _SYM_NAMES
+            taken |= {str(r._v) for r in _ASSUMPTIONS if isinstance(r, _Feature)}
+            for v in vs:
+                _ARBITRARY[0] += 1
+                while "c%d" % _ARBITRARY[0] in taken:
+                    _ARBITRARY[0] += 1
+                cs.append(Expression(_sym_s("c%d" % _ARBITRARY[0])))
+            if kw.get("solution_dict"):
+                return [dict(zip(vs, cs))]
+            return [[v == c for v, c in zip(vs, cs)]]
+    if many and any(g is True for g in items):
+        f = [g for g in f if g is not True]
+        if len(f) == 1:
+            # (one equation left: solved as one, solve([x == 1, True], x) is [x == 1])
+            f, many = f[0], False
+    eqs = [_expr(g) for g in (f if many else [f])]
+    vs = []
+    for a in args:
+        if isinstance(a, (list, tuple)):
+            vs.extend(a)
+        else:
+            vs.append(a)
+    if not vs:
+        names = sorted(set(n for g in eqs for n in g._names()))
+        vs = names
+    # a function value as the unknown (solve(ed, y) with y = function('y')(x),
+    # Sage's way with an ODE's solution: it was "y(x) is not a valid
+    # variable"): solved for a new symbol in its place, then put back
+    fns = [v for v in vs if isinstance(v, Expression) and not v.is_symbol() and v._op()[0].startswith("fun:")]
+    if fns:
+        # (not a name of the equations nor of a requested variable:
+        # solve([f(x) == 2], f(x), _solve_fn0) took the user's _solve_fn0)
+        taken = set(n for g in eqs for n in g._names())
+        taken |= set(n for v in vs for n in (_expr(v)._names() if not isinstance(v, str) else [v]))
+        # and not a name in the active assumptions (assume(_solve_fn0 > 0)
+        # made solve(ff(x) == -2, ff(x)) return [], the review's CORR-9E5-1)
+        for r in _ASSUMPTIONS:
+            taken |= set(r._names()) if isinstance(r, Expression) else {str(r._v)}
+        new = {}
+        for k, v in enumerate(fns):
+            name = "_solve_fn%d" % k
+            while name in taken:
+                name += "_"
+            taken.add(name)
+            new[str(v)] = Expression(_sym_s(name))
+        put = {fv: new[str(fv)] for fv in fns}
+        eqs2 = [g.subs(put) for g in eqs]
+        vs2 = [new[str(v)] if str(v) in new else v for v in vs]
+        r = _solve_full(eqs2 if many else eqs2[0], *vs2, **kw)
+        return _put_back(r, {new[str(fv)]: fv for fv in fns})
+    names = [_var_name(v) for v in vs]
+    eqs = [g if g.is_relational() else g == 0 for g in eqs]
+    # inequalities are conditions on the solutions of the equations (Sage's
+    # solve returned [x == 1, -2 > 0]: a false condition kept as a solution)
+    ineqs = [g for g in eqs if g._op()[0] != "rel:Eq"]
+    eqs = [g for g in eqs if g._op()[0] == "rel:Eq"]
+    if not eqs:
+        raise NotImplementedError("solve: inequalities without an equation")
+    # names the new symbols (r1, n1) must not take: those of the
+    # inequalities and the assumptions (assume(x > r1) had its r1 captured:
+    # the review's SOLVE2-F4/F6)
+    theirs = set(n for q in ineqs for n in q._names())
+    if not raw:
+        for r in _ASSUMPTIONS:
+            theirs |= set(r._names()) if isinstance(r, Expression) else {str(r._v)}
+    mine = set(n for g in eqs for n in g._names()) | set(names)
+    one = len(eqs) == 1 and len(names) == 1
+    if one and not raw and not ineqs and not kw.get("multiplicities") and _assumed_real(names[0]):
+        u = _find_abs(eqs[0], names[0])
+        if u is not None and _real_given(u, names[0]):
+            out = _solve_abs(eqs[0], u, names[0])
+            if kw.get("solution_dict"):
+                return _solution_dicts([[t] for t in out], 1)
+            # a list of equations gives one list per solution, as below
+            # (solve([abs(x) == 1], x) was flat: ABS-F3)
+            return [[t] for t in out] if many else out
+    if not one:
+        try:
+            r = _call("solve", str(len(eqs)), *[g._s for g in eqs], *names)
+        except ValueError as e:
+            if "only linear systems" not in str(e) and "underdetermined" not in str(e):
+                raise
+            # (the inequalities' names are reserved too: a new r1 captured
+            # a free r1 of y > r1, the review's SOLVE2-F4)
+            sols = _solve_system([g.lhs() - g.rhs() for g in eqs], names, theirs)
+            if sols is None:
+                raise NotImplementedError("solve: this system (%s) is not solved; it is not polynomial over QQ, or no equation can be solved for one of its variables" % ", ".join(str(g) for g in eqs))
+            sols = [_rename_new_apart(sol, theirs, mine) for sol in sols]
+            if ineqs:
+                sols = _with_inequalities(sols, ineqs, eqs, names)
+            if _ASSUMPTIONS and not raw:
+                sols = _system_assume(sols, names)
+            return _system_out(sols, names, kw)
+    else:
+        r = _call("solve", str(len(eqs)), *[g._s for g in eqs], *names)
+    k, i, sols = int(r[0]), 1, []
+    for _ in range(k):
+        m = int(r[i])
+        part = r[i + 1:i + 1 + m]
+        if one:
+            # x == v, its conditions, "@int:n" for its integer parameters
+            params = [t[5:] for t in part[1:] if t.startswith("@int:")]
+            conds = [Expression(t) for t in part[1:] if not t.startswith("@int:")]
+            sols.append([Solution(part[0], conds, params)])
+        else:
+            sols.append([Expression(t) for t in part])
+        i += 1 + m
+    sols = [_rename_new_apart(sol, theirs, mine) for sol in sols]
+    if ineqs:
+        sols = _with_inequalities(sols, ineqs, eqs, names)
+    if _ASSUMPTIONS and not raw:
+        if one:
+            sols = [sol for sol in (_assume_on(sol, names) for sol in sols) if sol is not None and _satisfies(sol)]
+        else:
+            sols = _system_assume(sols, names)
+    if kw.get("multiplicities"):
+        if many or len(names) != 1 or kw.get("solution_dict"):
+            raise NotImplementedError("solve: multiplicities=True for one equation in one variable")
+        out = [s for sol in sols for s in sol]
+        z = eqs[0].lhs() - eqs[0].rhs()
+        v = Expression(_sym_s(names[0]))
+        mults = []
+        # an identity (x == x: every x, the solution x == r1) has multiplicity
+        # 1, as in Sage, not the loop's cap 1001 (R2-SYMALG-F3)
+        identity = _call("is_zero", z._s)[0] == "1" or bool(z.simplify_full() == 0)
+        counted = None if identity else _mults_by_count(z, v, out)
+        if counted is not None:
+            return out, counted
+        for s in out:
+            if s.lhs()._op()[0] != "symbol" or identity:
+                mults.append(1)
+                continue
+            m, d = 0, z
+            while True:
+                d = d.diff(v)
+                m += 1
+                # (three-valued: an undecided derivative refuses rather than
+                # end the count, which reported a lower multiplicity)
+                t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
+                if t is False:
+                    break
+                if t is None or m > 1000:
+                    raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
+            mults.append(m)
+        return out, mults
+    if kw.get("solution_dict"):
+        return _solution_dicts(sols, 1 if one else len(names))
+    if len(names) == 1 and not many:
+        return [s for sol in sols for s in sol]
+    return [list(sol) for sol in sols]

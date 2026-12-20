@@ -1,7 +1,7 @@
-// astra's controlled-store cases on be486fe2 (CORR-BE4-1/2), from
-// /scratch/sagebrush-reviews/evidence/durability-detect-be4-astra/astra-be4-cases.js, hers but for two changes, marked:
+// the correctness review's controlled-store cases on be486fe2 (CORR-BE4-1/2), from
+// a review evidence folder, hers but for two changes, marked:
 // (A) the first check, live before the rebuild: the journal's version withheld or NEW (never old), and what's
-//     committed NEW (@sagebrush's decision: listed once the rebuild holds it, never wrong before);
+//     committed NEW (the coordinator's decision: listed once the rebuild holds it, never wrong before);
 // (B) the earlier rebuild, captured before close() and clear(), waited for: they start the session's next
 //     generation, so `rebuilding` is no longer the earlier one's, and `await h.rebuilding` alone wouldn't wait for it
 import {H} from './hist.js'; const {NotebookHistory}=H;
