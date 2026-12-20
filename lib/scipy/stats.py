@@ -2136,7 +2136,15 @@ class _hypergeom_gen(rv_discrete):
     def _evaluate(self, method, k, M, n, N):
         # Share Fisher's exact test's scalar hypergeometric probabilities.
         from _scipy_rv import map_scalar
-        return map_scalar(lambda *row: method(*(int(x) for x in row)), k, M, n, N)
+
+        def evaluate(x, total, good, draws):
+            # SciPy's hypergeometric cdf and sf reject fractional counts
+            # inside the support, after subtracting loc.
+            if x != int(x):
+                return _NAN
+            return method(int(x), int(total), int(good), int(draws))
+
+        return map_scalar(evaluate, k, M, n, N)
 
     def _pmf(self, k, M, n, N):
         from _scipy_stats_py import _hypergeom_pmf

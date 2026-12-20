@@ -118,6 +118,10 @@ check("hypergeometric sf", hg.sf(x), 1e-14)
 for delta in (0, 1e-8, -1e-8):
     print(hg.ppf(prb + delta))
 print(stats.hypergeom(20, 7, 12, loc=2).isf([0, .25, .5, .75, 1]))
+shifted_hg = stats.hypergeom(20, 7, 12, loc=.5)
+counts = [0, .5, 1, 7, 7.5]
+check("shifted hypergeom cdf", shifted_hg.cdf(counts), 1e-14)
+check("shifted hypergeom sf", shifted_hg.sf(counts), 1e-14)
 
 # Count actual distribution instances within the implemented subset of SciPy.
 for cls, names in [(stats.rv_continuous, "cauchy chi2 expon f gamma levy norm t truncnorm uniform"),
