@@ -107,13 +107,30 @@ row('text', lambda: numerical_integral('3', 0, 1))
 row('rational tolerance', lambda: nintegral(x, x, 0, 1, desired_relative_error='1/1000'))
 row('float infinity', lambda: numerical_integral(1/(1+x^2), 0, float('inf')))
 
-# Subtracting saturated primitives can produce a spurious tail many
-# orders of magnitude too large. Accept a specific refusal in that case.
-def small_tail():
+# A double can have a plausible magnitude and still have lost most of
+# its significant digits. Require the requested field and value, or a
+# refusal naming this integral and the requested precision.
+def moment_value(m, bits, check, digits=None):
     try:
-        value = N(integrate(exp(-x^2)*log(x), x, 9, 11), digits=40)
+        value = N(m, bits) if digits is None else N(m, digits=digits)
     except NotImplementedError as e:
-        return str(e) == 'Gaussian moment lost precision through cancellation'
-    return 0 < value < 1e-35
+        return str(e) == 'cannot evaluate %s at %s bits' % (m, bits)
+    return value.prec() == bits and check(value)
 
-row('tail cancellation', small_tail)
+moment = integrate(exp(-x^2)*log(x), x, 4, 5)
+row('moment machine', lambda: (N(moment), N(moment, prec=53)))
+row('moment bits', lambda: moment_value(moment, 100, lambda v: str(v) == '1.9331663603428459630828811847e-8'))
+row('moment digits', lambda: moment_value(moment, 103, lambda v: str(v) == '1.93316636034284596308264452642e-8', digits=30))
+row('moment bounds', lambda: moment_value(integrate(exp(-x^2)*log(x), x, 4, 4+1/10^30),
+                                          200, lambda v: 1.56e-37 < v < 1.57e-37))
+row('gamma moment', lambda: moment_value(integrate(x^(1/3)*exp(-x), x, 25, 26),
+                                         64, lambda v: str(v) == '2.58114585383594163e-11'))
+row('erfc tail', lambda: moment_value(integrate(erfc(x), x, 4, oo),
+                                     200, lambda v: str(v) == '1.8221417582127159331121240489923871502472057990644499793565e-9'))
+row('oscillatory tail', lambda: moment_value(integrate(sin(x^2)/x^2, x, 2, oo),
+                                            103, lambda v: str(v) == '-0.0480100352048966202113852159059', digits=30))
+row('tail cancellation', lambda: moment_value(integrate(exp(-x^2)*log(x), x, 9, 11),
+                                             137, lambda v: 0 < v < 1e-35, digits=40))
+
+# Sage leaves this half-line integral unevaluated and returns a machine float.
+row('held Gaussian tail', lambda: N(integrate(exp(-x^2)*log(x), x, 4, oo), prec=100))

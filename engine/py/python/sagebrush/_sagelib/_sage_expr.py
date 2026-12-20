@@ -1716,6 +1716,13 @@ class Expression:
 
             sage: pi.n(), sqrt(2).n(), (1 + I).n(), exp(1).N()  # sagebrush only
             (3.14159265358979, 1.41421356237310, 1.00000000000000 + 1.00000000000000*I, 2.71828182845905)
+            sage: m = integrate(exp(-x^2)*log(x), x, 4, 5)
+            sage: m.n()
+            1.93316631591500e-8
+            sage: m.n(100)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits
         """
         if self.is_relational():
             return _one("rel", _relop(self._op()[0][4:]), _expr(self.lhs().n())._s, _expr(self.rhs().n())._s)
@@ -8299,6 +8306,44 @@ def _evaluate_integrals(expr, bits):
     return _one("subs", expr._s, *rules) if rules else expr
 
 
+def _moment_primitive(f, x, a, b):
+    # Power moments of exponentials and error functions, optionally with
+    # a logarithm, and quadratic oscillations have special-function
+    # primitives. Both our primitive evaluators and QAG use doubles.
+    kernel = None
+    logarithm = False
+    for t in (f.operands() if f._op()[0] == "mul" else [f]):
+        if not t._names() or t._s == x._s:
+            continue
+        op = t._op()
+        if op[:2] == ["pow", x._s] and not Expression(op[2])._names():
+            continue
+        if op[0] == "fun:log" and not (Expression(op[1]) / x)._names():
+            logarithm = True
+            continue
+        if kernel is not None:
+            return False
+        if op[:2] == ["pow", "ce"]:
+            exponent = Expression(op[2])
+            if not (exponent / x)._names():
+                kernel = "exponential"
+            elif not (exponent / x**2)._names():
+                kernel = "gaussian"
+            else:
+                return False
+        elif op[0] in ("fun:erf", "fun:erfc") and not (Expression(op[1]) / x)._names():
+            kernel = "error function"
+        elif op[0] in ("fun:sin", "fun:cos") and not (Expression(op[1]) / x**2)._names():
+            kernel = "oscillation"
+        else:
+            return False
+    # On the half-line Sage leaves the log-Gaussian tail unevaluated
+    # when the finite endpoint contributes a nonzero erf(x)*log(x).
+    if kernel == "gaussian" and logarithm and b._s == "c+":
+        return a._s in ("n0/1;", "n1/1;")
+    return kernel is not None
+
+
 def _integral_value(f, x, a, b, bits):
     """Machine evaluation of a held definite integral.
 
@@ -8306,11 +8351,15 @@ def _integral_value(f, x, a, b, bits):
     these before the quadrature fallback, since a rapidly oscillating
     transformed tail can require many subdivisions.
     """
+    # Check before rounding even the endpoints: distinct exact bounds
+    # can coincide as doubles. A small difference is not an error bound.
+    if bits is not None and bits > 53 and _moment_primitive(f, x, a, b):
+        raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits" % (f, x, a, b, bits))
     a, b = float(a), float(b)
     if a == b:
         return _real(0.0)
     if a > b:
-        return -_integral_value(f, x, b, a, bits)
+        return -_integral_value(f, x, b, a, None)
     if a > 0 and f._op()[0] == "mul":
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
@@ -8324,7 +8373,7 @@ def _integral_value(f, x, a, b, bits):
                 if op[:2] == ["pow", "ce"] and weight._s == log(x)._s and _m.isfinite(b):
                     rate = -Expression(op[2]) / x**2
                     if not rate._names() and float(rate) > 0:
-                        return _real(scale * _log_gaussian(float(rate), a, b, bits))
+                        return _real(scale * _log_gaussian(float(rate), a, b))
                 if op[0] in ("fun:sin", "fun:cos") and weight._s == (x**-2)._s:
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
@@ -8355,7 +8404,7 @@ def _quadratic_tail(rate, a, b, sine):
     return tail(a) - tail(b)
 
 
-def _log_gaussian(rate, a, b, bits):
+def _log_gaussian(rate, a, b):
     # Integration by parts gives sqrt(pi)/2 erf(u) log(x) - u H(u),
     # divided by sqrt(rate), with u = sqrt(rate)*x and H a 2F2.
     import mpmath as mp
@@ -8374,11 +8423,6 @@ def _log_gaussian(rate, a, b, bits):
 
     with mp.workprec(53):
         left, right = primitive(a), primitive(b)
-        # At default precision Sage rounds both primitives to doubles.
-        # A higher precision request must not reuse their roundoff residue.
-        if bits is not None and bits > 53:
-            if abs(right - left) <= _m.sqrt(_sys.float_info.epsilon) * max(abs(left), abs(right)):
-                raise NotImplementedError("Gaussian moment lost precision through cancellation")
         return (right - left) / root
 
 

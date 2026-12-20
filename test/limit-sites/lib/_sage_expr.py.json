@@ -59,6 +59,11 @@
   "owner": "Sage numerics",
   "reason": "Brent solver arguments and validation."
  },
+ "lib/_sage_expr.py :: Expression.n :: NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Doctest for the named refusal of a double approximation at higher precision."
+ },
  "lib/_sage_expr.py :: Expression.n :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -219,6 +224,11 @@
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
  },
+ "lib/_sage_expr.py :: _integral_value :: raise NotImplementedError(\"cannot evaluate integrate(%s, %s, %s, %s) at %s bits\" % (f, x, a, b, bits)) #0": {
+  "class": "coverage",
+  "owner": "Sage numerics",
+  "reason": "No certified high-precision evaluator for these held special-function moments."
+ },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -238,11 +248,6 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
- },
- "lib/_sage_expr.py :: _log_gaussian :: raise NotImplementedError(\"Gaussian moment lost precision through cancellation\") #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "Refuse an unresolved difference of Gaussian primitives after catastrophic cancellation."
  },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",

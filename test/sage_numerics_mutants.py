@@ -52,7 +52,15 @@ def check(topic, mutants):
 
 if __name__ == "__main__":
     check("quadrature", [
-        ("tail cancellation", fault("expr._log_gaussian", "if abs(right - left) <=", "if False and abs(right - left) <=")),
+        ("moment machine", fault("expr._log_gaussian", "right - left", "left - right")),
+        ("moment bits", fault("expr._integral_value", "bits > 53", "bits > 100")),
+        ("moment digits", fault("expr._integral_value", "a, b, bits))", "a, b, 53))")),
+        ("moment bounds", fault("expr._integral_value", "if bits is not None", "if float(a) != float(b) and bits is not None")),
+        ("gamma moment", fault("expr._moment_primitive", 'kernel = "exponential"', "return False")),
+        ("erfc tail", fault("expr._moment_primitive", '("fun:erf", "fun:erfc")', '("fun:erf",)')),
+        ("oscillatory tail", fault("expr._moment_primitive", 'kernel = "oscillation"', "return False")),
+        ("tail cancellation", fault("expr._integral_value", "bits > 53", "False")),
+        ("held Gaussian tail", fault("expr._moment_primitive", 'and b._s == "c+"', "and False")),
         ("Fresnel", fault("expr.integrate", "8 * rate", "4 * rate")),
         ("argument order", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),
         ("unused argument", fault("expr._integrand", "[str(v) for v in f.arguments()]", "f.expression()._names()")),

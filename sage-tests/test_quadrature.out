@@ -64,4 +64,12 @@ nested maximum (5.000000047832366, 2.0074662682481424e-06)
 text TypeError must be real number, not str
 rational tolerance (0.5, 5.551115123125784e-15, 21, 0)
 float infinity (nan, nan)
+moment machine (1.93316631591500e-8, 1.93316631591500e-8)
+moment bits True
+moment digits True
+moment bounds True
+gamma moment True
+erfc tail True
+oscillatory tail True
 tail cancellation True
+held Gaussian tail 1.9333882383505243e-08
