@@ -8179,7 +8179,8 @@ newBuiltinModule("_numpy", (m) => {
   M("__copy__", cp);
   M("__deepcopy__", (a: any, memo: any) => cp(a));
   M("__array__", (a: NDArray) => a);
-  M("copy", (a: NDArray) => scalarMethod(a, cp(a)));
+  M("copy", (a: NDArray, order = "C") => scalarMethod(a,
+    a instanceof NDArray ? orderedCopy(a, a.dt, order) : cp(a)), Obj.sig(["self", "order"]));
   M("tolist", (a: NDArray) => (isS(a) ? strTolist(a) : isO(a) ? objTolist(a) : tolist(a)));
   M("item", (a: NDArray, ...idx: any[]) => {
     // (an object array's element itself)
@@ -8255,16 +8256,30 @@ newBuiltinModule("_numpy", (m) => {
     return a;
   };
   function orderedCopy(a: NDArray, dt: DType, order: string) {
-    // Keep the reduction order of transposed floating-point observations across astype.
-    if ((dt !== D.complex64 && dt.kind !== "f") || a.ndim < 2) return copy(a, dt);
+    if ((dt.kind !== "f" && !dt.cplx) || a.ndim < 2 || !a.size) return copy(a, dt);
+    // NewLikeArray first resolves contiguous sources. For a strided K
+    // copy, zero is a real stride (unlike the ufunc iterator's wildcard).
+    const o = typeof order === "string" ? order.toUpperCase() : "K";
+    const axes = a.shape.map((_, i) => i);
+    if (o === "K" && !cContig(a) && !fContig(a)) {
+      axes.sort((i, j) => Math.abs(a.strides[i]) - Math.abs(a.strides[j]) || j - i);
+    } else if (o !== "F" && !((o === "A" || o === "K") && fContig(a) && !cContig(a))) {
+      return copy(a, dt);
+    }
     const out = empty(a.shape, dt);
-    complexLayout(out, [bstrides(a, a.shape)], { order });
+    let step = 1;
+    for (const d of axes) {
+      out.strides[d] = step;
+      step *= a.shape[d];
+    }
     assign(out, a);
     return out;
   }
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
-    const c = orderedCopy(a, a.dt, "K");
+    const c = empty(a.shape, a.dt);
+    if (a.dt === D.complex64) complexLayout(c, [bstrides(a, a.shape)], { order: "K" });
+    assign(c, a);
     for (let k = 0; k < c.size; k++) c.data[2 * k + 1] = -c.data[2 * k + 1];
     return c;
   };
