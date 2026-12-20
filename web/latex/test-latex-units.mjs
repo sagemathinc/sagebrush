@@ -1336,6 +1336,23 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const [rv, rp] = lines("revtex4-2", "", "A: \\citep[see][p.~5]{k}.", "\\begin{thebibliography}{1}\n\\bibitem{k} Jones, 2020.\n\\end{thebibliography}\n");
     check("natbib-two-notes-under-a-class-that-loads-it", rv === "A: [see 1, p. 5]." && !rp.length, [rv, rp]);
   }
+  // (Codex round 1 of #20640, each line pdflatex's: \citet's prenote in every bracket; a note that is an empty group is
+  //  left out; elsarticle loads natbib; acmart's natbib=false doesn't)
+  {
+    const bib2 = "\\begin{thebibliography}{2}\n\\bibitem[Jones(2020)]{k} Jones, 2020.\n\\bibitem[Smith(2021)]{m} Smith, 2021.\n\\end{thebibliography}\n";
+    const bib1 = "\\begin{thebibliography}{1}\n\\bibitem{k} Jones, 2020.\n\\end{thebibliography}\n";
+    const lineOf = (cls, pre, body, bib) => { const r = new Engine().update("\\documentclass" + cls + "\n" + pre + "\n\\begin{document}\n" + body + "\n" + bib + "\\end{document}\n", { cold: true });
+      return (r.chunks.join("\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, "\u00a0").match(/^\s*[A-H]: .*$/gm) || []).map((x) => x.trim().replace(/\u00a0/g, " ")).join(" | "); };
+    const N = "\\usepackage[numbers]{natbib}";
+    const multi = lineOf("{article}", N, "A: \\citet[see][p.~5]{k,m}.\n\nB: \\citet*[see][p.~5]{k,m}.", bib2);
+    check("natbib-citet-prenote-in-every-bracket", multi === "A: Jones [see 1], Smith [see 2, p. 5]. | B: Jones [see 1], Smith [see 2, p. 5].", multi);
+    const empty = lineOf("{article}", N, "C: \\citep[see][{}]{k}.\n\nD: \\citep[{}][p.~5]{k}.\n\nE: \\citep[{}]{k}.", bib2);
+    check("natbib-empty-group-notes-left-out", empty === "C: [see 1]. | D: [1, p. 5]. | E: [1].", empty);
+    const els = lineOf("{elsarticle}", "", "G: \\citep[see][p.~5]{k}.", bib1);
+    check("natbib-two-notes-under-elsarticle", els === "G: [see 1, p. 5].", els);
+    const acm = lineOf("[natbib=false]{acmart}", "", "A: \\cite[see][p.~5]{k}.", bib1);
+    check("natbib-false-acmart-reads-one-note", !/\[see 1, p\. 5\]/.test(acm), acm);
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");
