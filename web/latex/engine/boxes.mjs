@@ -27,6 +27,16 @@ export function definitions({ CAT, mkChar, catOf, SPACE_TOK }) {
       start = i + 1; eq = -1;
     }
   }
+  // A value that is already one group from its first token to its last ({\\bfseries}, {yellow}) is kept as it is.
+  function whole(v) {
+    if (catOf(v[0]) !== CAT.BGROUP) return false;
+    let d = 0;
+    for (let i = 0; i < v.length; i++) {
+      if (catOf(v[i]) === CAT.BGROUP) d++;
+      else if (catOf(v[i]) === CAT.EGROUP && --d === 0) return i === v.length - 1;
+    }
+    return false;
+  }
   function report(m, kind, name) { m.mark({ k: "box", cmd: "problem", kind, name }); }
   function ignored(m, opts) {
     for (const [key] of entries(opts || [])) {
@@ -55,7 +65,7 @@ export function definitions({ CAT, mkChar, catOf, SPACE_TOK }) {
     if (n && !/^\d$/.test(this.toks2str(n).trim())) { this.d("E-ILLEGAL-PARAMETER"); return; }
     // Each value braced, so a bracket in it (title=Problem [#1 points]) can't end the options.
     const braced = [];
-    for (const [key, value] of entries(opts)) braced.push(...key, ...(value.length ? [mkChar(CAT.OTHER, 61), ...group(value)] : []), mkChar(CAT.OTHER, 44));
+    for (const [key, value] of entries(opts)) braced.push(...key, ...(value.length ? [mkChar(CAT.OTHER, 61), ...(whole(value) ? value : group(value))] : []), mkChar(CAT.OTHER, 44));
     this.pushList(this.tokenizeString("\\newenvironment{").concat(name, close, bracket(n), bracket(d),
       this.tokenizeString("{\\begin{tcolorbox}["), braced, this.tokenizeString("]}{\\end{tcolorbox}}")));
   }

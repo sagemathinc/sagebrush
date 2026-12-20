@@ -86,11 +86,17 @@ Before \tcbox{Short} after`);
   const pts = boxes("points", String.raw`\usepackage{tcolorbox}
 \newtcolorbox{problem}[1]{title=Problem [#1 points],colback=yellow}`, String.raw`\begin{problem}{5}Solve.\end{problem}`);
   check("newtcolorbox-bracket-in-value", !pts.problems.length && />Problem \[5 points\]</.test(pts.html) && /background:#cc0/.test(pts.html) && />Solve\.</.test(pts.html) && !/colback/.test(pts.html), pts);
+  // pdfLaTeX: a yellow 6 cm box titled "Score [3]"; a bold title. Already-braced values are kept, not wrapped again
+  const braced = boxes("braced", String.raw`\usepackage{tcolorbox}
+\newtcolorbox{mybox}[1]{title={Score [#1]},colback={yellow},width={6cm}}
+\newtcolorbox{examplebox}{title=Example,fonttitle={\bfseries}}`, String.raw`\begin{mybox}{3}Body\end{mybox}
+\begin{examplebox}Text\end{examplebox}`);
+  check("newtcolorbox-braced-values", /width:170\.7\d*pt|width:6cm/.test(braced.html) && /background:#cc0/.test(braced.html) && />Score \[3\]</.test(braced.html) && /class="b"[^>]*>Example</.test(braced.html), braced.html);
   // pdfLaTeX: "x = 42" with 42 boxed; the options are not typeset
   // (KaTeX's own markup, so not the box-markup check: the sanitizer only normalizes its inline styles)
   const m = { html: new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$x=\\tcbox[on line,colback=yellow]{42}$\n\\end{document}").chunks.join("") };
-  // (no options: the chunk still pushes an empty options group, so the box takes 42 and the group after it stays)
-  const m2 = new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$\\tcbox{42}\\,{y}$\n\\end{document}").chunks.join("");
+  // (the box takes 42 and the group after it stays: the chunk always pushes the options group, so the skip is exact)
+  const m2 = new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$\\tcbox[on line]{42}\\,{y}$\n\\end{document}").chunks.join("");
   check("tcbox-in-math-no-options", /fbox/.test(m2) && /42/.test(m2) && /mathnormal[^>]*>y</.test(m2), m2);
   // pdfLaTeX: "Net" and "Tax" above the boxed 1000 and 250
   const m3 = new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$\\tcbox[on line,title=Net]{1000}+\\tcbox[on line,title=Tax]{250}=1250$\n\\end{document}").chunks.join("");

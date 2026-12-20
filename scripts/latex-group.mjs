@@ -216,8 +216,9 @@ export const LATEX_LAZY_CAPS = {
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
-  // Dec 20, brackets inside declared values and \tcbox in math (4,951 / 2,263 measured, + 64 each)
-  BOXES: { label: "the LaTeX boxes chunk", raw: 5015, gzip: 2327 },
+  // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
+  //  + 64 each)
+  BOXES: { label: "the LaTeX boxes chunk", raw: 5195, gzip: 2397 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
