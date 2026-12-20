@@ -27,7 +27,9 @@ if (!built.success) {
 }
 writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>project files test</title><div id="box" style="width:400px;height:700px"></div>
 <script type="module">
-import { mountBrowser } from "/browser.js";
+import { mountBrowser, registerLocation, locations } from "/browser.js";
+window.registerLocation = registerLocation;
+window.locationIds = () => locations().map((l) => l.id);
 import { ProjectFiles } from "/project-files.js";
 // (the project: path -> bytes for a file, null for a folder; paths as the service has them, "" the top)
 const now = Date.now();
@@ -456,6 +458,50 @@ try {
     return { before, stale: after.includes("/target/old.txt") };
   })()`);
   check(capped.before && !capped.stale, "a folder past the cap shows nothing of what it held after a listing that didn't reach it: " + JSON.stringify(capped));
+
+  // the Files section's locations (locations.ts): this browser's workspace registered by its browser; a second
+  // location drawn as its own node with its entries, drawn again when it says it changed, its status said, and gone
+  // when it unregisters; with none but this browser's, nothing more drawn
+  const lr = await ev(`(async () => {
+    const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+    const until2 = async (c) => { for (let i = 0; i < 100 && !c(); i++) await tick(20); return c(); };
+    const box = document.createElement("div"); box.style.cssText = "width:400px;height:400px"; document.body.append(box);
+    const es = [{ path: "/p.ipynb", kind: "notebook", ref: "r1", created: 1, updated: 1 }];
+    const ws = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
+    const r = { before: locationIds() };
+    const b2 = mountBrowser(box, { ws, open: () => {} });
+    await b2.refresh();
+    r.own = locationIds();
+    r.noNode = !box.querySelector(".floc") && !box.querySelector(".lrow");
+    r.rowsBefore = [...box.querySelectorAll(".frow[data-sel]")].map((x) => x.dataset.path);
+    let entries = [{ path: "/results", kind: "folder", size: 3, mtime_ms: 1, version: "1" }, { path: "/a.csv", kind: "file", size: 3, mtime_ms: 1, version: "1" }], status = "online";
+    // (every browser on the page listens to it: the project's browser too)
+    const listening = new Set();
+    const tellIt = () => { for (const f of [...listening]) f(); };
+    const loc = { id: "cloud:t", label: "Cloud test", kind: "cloud", caps: {}, writable: () => false, status: () => status, onChange: (cb) => { listening.add(cb); return () => void listening.delete(cb); }, list: async () => entries.slice() };
+    const unregister = registerLocation(loc);
+    const rows = () => [...box.querySelectorAll('.lrow[data-location="cloud:t"]')].map((x) => x.textContent);
+    r.drawn = await until2(() => box.querySelector('.floc[data-location="cloud:t"]')?.textContent === "Cloud test" && rows().length === 2);
+    r.rows = rows();
+    entries = [...entries, { path: "/b.txt", kind: "file", size: 1, mtime_ms: 2, version: "1" }];
+    tellIt();
+    r.redrawn = await until2(() => rows().length === 3);
+    status = "offline"; tellIt();
+    r.offline = await until2(() => [...box.querySelectorAll(".fempty")].some((x) => x.textContent.includes("Cloud test can't be reached (offline)")));
+    unregister();
+    r.gone = await until2(() => !box.querySelector('.floc[data-location="cloud:t"]') && rows().length === 0);
+    r.unsubscribed = listening.size === 0;
+    r.rowsAfter = [...box.querySelectorAll(".frow[data-sel]")].map((x) => x.dataset.path);
+    b2.destroy(); box.remove();
+    r.after = locationIds();
+    return r;
+  })()`);
+  check(JSON.stringify(lr.before) === "[]" && JSON.stringify(lr.own) === '["browser"]' && lr.noNode, "this browser's workspace registers itself as the location 'browser', and alone draws nothing more: " + JSON.stringify({ before: lr.before, own: lr.own, noNode: lr.noNode }));
+  check(lr.drawn && JSON.stringify(lr.rows) === JSON.stringify(["results/", "a.csv"]), "a second location: its own node, its top folder's entries: " + JSON.stringify(lr.rows));
+  check(lr.redrawn, "its onChange draws it again");
+  check(lr.offline, "its status said (offline), not an empty list");
+  check(lr.gone && lr.unsubscribed, "unregister: its node gone, its onChange unsubscribed: " + JSON.stringify({ gone: lr.gone, unsubscribed: lr.unsubscribed }));
+  check(JSON.stringify(lr.rowsBefore) === JSON.stringify(lr.rowsAfter) && JSON.stringify(lr.after) === "[]", "this browser's rows the same throughout; its location unregistered with the browser: " + JSON.stringify({ before: lr.rowsBefore, after: lr.rowsAfter, ids: lr.after }));
 
   // this browser's own workspace: a time of 0 is a time (Jan 1 1970), shown, and Recent as before
   const reg = await ev(`(async () => {

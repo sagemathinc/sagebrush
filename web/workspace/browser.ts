@@ -25,6 +25,10 @@ import { inApp as tauriApp } from "../tauri-ipc";
 import { spaceOffered } from "./space-gate";
 import { serialRefresh } from "./serial-refresh";
 import type { ProjectFiles } from "./project-files";
+import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "./locations";
+import { browserLocation } from "./location-browser";
+/** (the registry, from the browser's own module: a page and its tests register through the same one) */
+export { registerLocation, locations } from "./locations";
 // (a board copy's pictures not copied as files: kept in this browser, which the copy shows them from)
 import { keepHere } from "../board/images";
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -336,6 +340,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const remote = (w as ProjectFiles).project === true ? (w as ProjectFiles) : null;
   const ws = remote ? null : (w as Workspace);
   const writable = remote ? remote.writable : true;
+  // (the Files section's other registered locations, as last read: locations.ts)
+  type OtherLocation = { loc: FileLocation; entries: LocationEntry[] | null; error?: string; off: () => void };
+  const others = new Map<string, OtherLocation>();
   let entries: Entry[] = [], trashView = false, query = "", toast: { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string } | null = null;
   const open = new Set<string>(JSON.parse((() => { try { return localStorage.getItem(OPEN_KEY) ?? "[]"; } catch { return "[]"; } })()));
   const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open].slice(-500))); } catch {} };
@@ -748,6 +755,27 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         if (host.newLatex) empty.append(" ", h("button", { textContent: "New " + fileLabel("newLatex"), onclick: () => host.newLatex!("/") }));
         if (host.fromExample) empty.append(" ", h("button", { textContent: fileLabel("fromExample"), onclick: () => host.fromExample!() }));
         tree.append(empty);
+      }
+      // (the Files section's other locations (locations.ts): each a top-level node with its top folder's entries,
+      //  after this tree; none registered but this one: nothing drawn, the panel as before)
+      if (!q) for (const [id, x] of others) {
+        const head = h("div", { className: "fgrp floc", textContent: x.loc.label });
+        head.dataset.location = id;
+        tree.append(head);
+        const st = x.loc.status();
+        if (st !== "online") tree.append(h("div", { className: "fempty", textContent: st === "locked" ? `${x.loc.label}: this device can't open it yet` : `${x.loc.label} can't be reached (offline)` }));
+        else if (x.error) tree.append(h("div", { className: "fempty", textContent: x.error }));
+        else if (!x.entries) tree.append(h("div", { className: "fempty", textContent: "Loading…" }));
+        else if (!x.entries.length) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
+        else for (const e of x.entries) {
+          const r = h("div", { className: "frow lrow", tabIndex: 0 });
+          r.setAttribute("role", "treeitem");
+          r.dataset.location = id;
+          r.dataset.lpath = e.path;
+          r.style.paddingLeft = "8px";
+          r.append(h("span", { className: "n", textContent: nameOf(e.path) + (e.kind === "folder" ? "/" : "") }));
+          tree.append(r);
+        }
       }
     }
     foot.replaceChildren();
@@ -1208,12 +1236,40 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     showSync();
     if (!iconTimer) iconTimer = setTimeout(() => { iconTimer = null; paintIcons(); }, ROWICON.minGapMs);
   }) : () => {};
+  // (this browser's workspace registered as the Files section's first location, once, by the first browser mounted on
+  //  it; and the others followed: each read when it registers and when it says it changed, dropped when it goes)
+  const unregisterOwn = ws && !locations().some((l) => l.id === "browser") ? registerLocation(browserLocation(ws, host.heading ?? "This browser")) : () => {};
+  const ownId = remote ? null : "browser";
+  async function loadLocation(id: string) {
+    const x = others.get(id);
+    if (!x) return;
+    try { const got = await x.loc.list("/"); if (others.get(id) === x) { x.entries = got; x.error = undefined; } }
+    catch (e) { if (others.get(id) === x) x.error = `${x.loc.label}: ${String((e as Error)?.message ?? e)}`; }
+    render();
+  }
+  function syncLocations() {
+    const now = new Map(locations().filter((l) => l.id !== ownId && l.id !== "browser").map((l) => [l.id, l]));
+    let changed = false;
+    for (const [id, x] of others) if (now.get(id) !== x.loc) { x.off(); others.delete(id); changed = true; }
+    for (const [id, loc] of now) if (!others.has(id)) {
+      const x: OtherLocation = { loc, entries: null, off: () => {} };
+      others.set(id, x);
+      x.off = loc.onChange(() => void loadLocation(id));
+      void loadLocation(id);
+      changed = true;
+    }
+    // (drawn again only when the set changed: with none but this browser's, the panel draws exactly as before)
+    if (changed) render();
+  }
+  const offLocations = onLocations(syncLocations);
+  syncLocations();
   showSync();
   refresh();
   return {
     el: root,
     refresh,
     destroy() {
+      offLocations(); for (const x of others.values()) x.off(); others.clear(); unregisterOwn();
       unwatch(); unowner(); clearInterval(minute); seen?.disconnect(); document.removeEventListener("visibilitychange", shownAgain); if (iconTimer) clearTimeout(iconTimer);
       root.remove();
     },
