@@ -5107,6 +5107,9 @@ class Polynomial_ff:
         # A zero base after initial reduction stays zero (except in
         # GF2X). A nonzero base whose power vanishes has no reciprocal.
         if e < 0:
+            if not b and mod is None and getattr(B, "_use_generic_polynomials", False):
+                # (over a field such as AA or QQbar a zero polynomial has no reciprocal, as Sage's)
+                raise ZeroDivisionError("division by zero in algebraic field")
             if not b and not binary:
                 return b
             if not self._ring.is_integral_domain():
