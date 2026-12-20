@@ -47,6 +47,15 @@ def evaluations():
     return len(calls)
 
 row('default subdivisions', evaluations)
+
+def unmet_tolerance():
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = numerical_integral(sin(100000*x), 0, 1, eps_abs=1e-10, eps_rel=1e-10)
+        return result, len(caught)
+
+row('unmet tolerance', unmet_tolerance)
 row('nested', lambda: numerical_integral(lambda u: numerical_integral(lambda t: t+u, 0, u)[0], 0, 1))
 row('divergence', lambda: nintegral(x^(-2), x, 0, 1))
 row('log pole', lambda: nintegral(1/x, x, 0, 1, maximum_num_subintervals=10))
