@@ -629,3 +629,54 @@ for n in [0,1,2]:
 `);
   assert.deepEqual(out.trim().split("\n"), Array(6).fill("[1] [1]"));
 });
+
+test("Sage 10.10 conjugation on external elements, membership and ambient groups", () => {
+  const out = cli("--sage", "-c", `
+def probe(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__)
+S = SymmetricGroup(4)
+A = AlternatingGroup(4)
+C = CyclicPermutationGroup(4)
+D = DihedralGroup(4)
+p = Permutation([1,3,2,4])
+print(sorted(C.conjugacy_class(S('(1,3)')).list()))
+print(A.conjugacy_class(S('(1,2)')).cardinality())
+print(sorted(C.conjugacy_class(SymmetricGroup(5)('(3,5)')).list()))
+print((p in S.conjugacy_class([2,1,1]), 1 in A.conjugacy_class(A.one())))
+print((p in S, 1 in A, p in A))
+probe(lambda: S('(1,2)') in A.conjugacy_class(A.one()))
+print(C.conjugacy_class(C.gen(0)**2) == D.conjugacy_class(D.gen(0)**2))
+print(C.conjugacy_class(C.gen(0)) == D.conjugacy_class(D.gen(0)))
+print(A.center() == S.center(), A.center() == A.subgroup([]), C.center() == C)
+probe(lambda: S.conjugacy_class(SymmetricGroup(3)('(1,2)')).cardinality())
+probe(lambda: S.conjugacy_class(A.gen(0)))
+probe(lambda: A.conjugacy_class('(1,2,3)').cardinality())
+probe(lambda: A.conjugacy_class(p))
+for G in [SymmetricGroup(3), QuaternionGroup(), DiCyclicGroup(4), C]:
+    probe(lambda: G.gen())
+print([SymmetricGroup(i).an_element() for i in range(6)])
+probe(lambda: C.conjugacy_class(S('(1,3)')) == D.conjugacy_class(S('(1,3)')))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(2,4), (1,3)]",
+    "6",
+    "[(4,5), (3,5), (2,5), (1,5)]",
+    "(True, True)",
+    "(True, True, False)",
+    "ValueError",
+    "True",
+    "False",
+    "False True True",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "GAPError",
+    "ValueError",
+    "ValueError",
+    "ValueError",
+    "(1,2,3,4)",
+    "[(), (), (1,2), (2,3), (2,3,4), (2,3,4,5)]",
+    "ValueError",
+  ]);
+});

@@ -117,6 +117,17 @@ def _cycles_of(g):
     raise TypeError("cannot make a permutation from %r" % (g,))
 
 
+def _is_combinatorial_permutation(g):
+    combinat = _sys.modules.get("_sage_combinat")
+    return combinat is not None and isinstance(g, combinat.Permutation)
+
+
+def _membership_input(g):
+    if not g or isinstance(g, int) and g == 1:
+        return ()
+    return list(g) if _is_combinatorial_permutation(g) else g
+
+
 def _images(g, n=None, exact_domain=False):
     """0-based images, padded to n when given."""
     if isinstance(g, PermutationGroupElement):
@@ -534,6 +545,10 @@ class PermutationGroup:
         if isinstance(self, SymmetricGroup):
             from _sage_characters import symmetric_class
             if isinstance(g, PermutationGroupElement):
+                if not isinstance(g.parent(), SymmetricGroup) or len(g._im) != self._n:
+                    if g.is_one() and self._n:
+                        raise ValueError("empty cycle type")
+                    raise TypeError("expected an element of this symmetric group")
                 rep = self(g)
                 partition = rep.cycle_type()
             else:
@@ -548,6 +563,15 @@ class PermutationGroup:
                     raise ValueError("invalid cycle type")
             standard, size = symmetric_class(self, partition)
             return _ConjugacyClass(self, standard if rep is None else rep, None, size)
+        if not isinstance(g, PermutationGroupElement):
+            if isinstance(g, int) or _is_combinatorial_permutation(g):
+                from sage_all import GAPError
+                raise GAPError("expected a permutation group element")
+            raise TypeError("expected a permutation group element")
+        # The conjugation action extends to permutations outside the
+        # group. Such orbits have no column in the character table.
+        if g not in self:
+            return _ConjugacyClass(self, g, None)
         return _ConjugacyClass(self, self(g), self._class_index(g))
 
     def center(self):
@@ -665,7 +689,7 @@ class PermutationGroup:
         # (the trivial group's generators are [()], as Sage lists them)
         return [self._elt(g) for g in self._gens] or [self._elt(range(self._n))]
 
-    def gen(self, i=0):
+    def gen(self, i=None):
         """The i-th generator.
 
         EXAMPLES::
@@ -673,7 +697,12 @@ class PermutationGroup:
             sage: DihedralGroup(4).gen(1)
             (2,4)
         """
-        return self.gens()[i]
+        gens = self.gens()
+        if i is None:
+            if len(gens) != 1:
+                raise ValueError("specify a generator index")
+            return gens[0]
+        return gens[i]
 
     def ngens(self):
         """The number of generators.
@@ -808,7 +837,7 @@ class PermutationGroup:
 
     def __contains__(self, g):
         try:
-            im = _images(g, self._n)
+            im = _images(_membership_input(g), self._n)
         except (TypeError, ValueError):
             return False
         if len(im) > self._n:
@@ -822,7 +851,11 @@ class PermutationGroup:
         # AlternatingGroup(2), as in Sage, B71-F11)
         if not isinstance(other, PermutationGroup):
             return False
-        return self is other or (self.order() == other.order() and other.is_subgroup(self))
+        if self is other:
+            return True
+        if hasattr(self, "_ambient") and self._ambient != getattr(other, "_ambient", other):
+            return False
+        return self.order() == other.order() and other.is_subgroup(self)
 
     def __ne__(self, other):
         return not self == other
@@ -941,8 +974,7 @@ class PermutationGroup:
             sage: H = G.subgroup([G('(1,2,3,4)')]); H.order()
             4
         """
-        H = PermutationGroup([PermutationGroupElement(g, self) for g in gens], domain=range(1, self._n + 1))
-        return H
+        return _Subgroup(self, [PermutationGroupElement(g, self) for g in gens])
 
     def random_element(self):
         """A random element.
@@ -1214,7 +1246,8 @@ class _Subgroup(PermutationGroup):
 class _ConjugacyClass:
     def __init__(self, group, rep, index, size=None):
         self._group, self._rep, self._index = group, rep, index
-        self._size = size if size is not None else group._classes()[index][1]
+        self._size = size if index is None else group._classes()[index][1]
+        self._orbit = None
 
     def __repr__(self):
         desc = self._rep
@@ -1228,36 +1261,66 @@ class _ConjugacyClass:
     an_element = representative
 
     def cardinality(self):
+        if self._size is None:
+            self._orbit = self._generate_orbit()
+            self._size = _Int(len(self._orbit))
         return self._size
 
     def __len__(self):
         return int(self.cardinality())
 
     def __contains__(self, x):
-        if x not in self._group:
-            return False
+        x = self._group(_membership_input(x))
         if isinstance(self._group, SymmetricGroup):
-            return self._group(x).cycle_type() == self._rep.cycle_type()
-        return self._group._class_index(x) == self._index
+            return x.cycle_type() == self._rep.cycle_type()
+        return self._index is not None and self._group._class_index(x) == self._index
 
     def __eq__(self, other):
-        return isinstance(other, _ConjugacyClass) and self._group == other._group and other._rep in self
+        if not isinstance(other, _ConjugacyClass):
+            return False
+        if isinstance(self._group, SymmetricGroup):
+            return isinstance(other._group, SymmetricGroup) and self._rep.cycle_type() == other._rep.cycle_type()
+        # Generic equality compares sets of elements coerced into
+        # their own groups. An external orbit cannot be so coerced.
+        if self._index is None or (other._index is None and not isinstance(other._group, SymmetricGroup)):
+            raise ValueError("representative outside its acting group")
+        if self._group == other._group:
+            return other._rep in self
+        if self.cardinality() != other.cardinality():
+            return False
+        return set(self) == set(other)
+
+    def _generate_orbit(self):
+        # Enumerate only the orbit, even for a very large acting group.
+        # The size of an external orbit is unknown until it closes.
+        from _sage_characters import admit
+        n = max(self._group._n, len(self._rep._im))
+        gens = self._group.gens()
+        cost = 320 + 40*n
+        admit("Conjugacy class", cost*(len(gens) + (self._size or 1)))
+        steps = [(h.inverse(), h) if isinstance(self._group, SymmetricGroup)
+                 else (h, h.inverse()) for h in gens]
+        xs, seen = [self._rep], {self._rep}
+        for x in xs:
+            for h, inv in steps:
+                y = h * x * inv
+                if y not in seen:
+                    if self._size is None:
+                        admit("Conjugacy class", cost*(len(gens)+len(xs)+1))
+                    seen.add(y)
+                    xs.append(y)
+        return xs
 
     def list(self):
         g = self._group
         from _sage_characters import admit
-        admit("Conjugacy class", int(self.cardinality())*(320+40*g._n))
+        if self._size is None:
+            self.cardinality()
+        if self._orbit is not None:
+            return list(self._orbit)
         if isinstance(g, SymmetricGroup):
-            # A transposition class has only n choose 2 members even
-            # when enumerating the whole ambient group is infeasible.
-            xs, seen, gens = [self._rep], {self._rep}, g.gens()
-            for x in xs:
-                for h in gens:
-                    y = h.inverse() * x * h
-                    if y not in seen:
-                        seen.add(y)
-                        xs.append(y)
-            return xs
+            return self._generate_orbit()
+        admit("Conjugacy class", int(self.cardinality())*(320+40*g._n))
         xs = [g._elt(x) for x in g._q("class_members", g=list(self._rep._im))]
         xs.remove(self._rep)
         return [self._rep] + xs
@@ -1309,6 +1372,13 @@ class SymmetricGroup(_Named):
 
     def __init__(self, n):
         pass
+
+    def an_element(self):
+        if self._n < 2:
+            return self.one()
+        if self._n == 2:
+            return self.gen(0)
+        return self(tuple(range(2, self._n+1)))
 
     def gens(self):
         # Expose the long cycle first without changing the stabilizer
