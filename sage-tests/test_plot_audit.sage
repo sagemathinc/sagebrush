@@ -154,6 +154,8 @@ row("R05 generator", lambda: grid(animate((q for q in [P,L])).graphics_array(1))
 # R06 also exercises the native colormap table through rows 01 and 03.
 row("R06 colormap", lambda: len(contour_plot(x*y, X, Y, cmap="viridis", plot_points=7)))
 
+row("R06 lookup", lambda: (colormaps.twilight.N, tuple(int(c) for c in colormaps.tab10(int(3), bytes=True))))
+
 def display_state():
     g = line([(1,1),(4,4)], xmin=-1, axes_labels=["A","B"])
     render(g, xmin=0, axes_labels=["C","D"])
@@ -183,6 +185,7 @@ def tick_tags():
         return ["TAG%sV%sEND" % (i,i) in svg for i in range(1,5)]
 
 row("R10 indices", tick_tags)
+
 def missing_vertex(**kw):
     try:
         return len(Graph(3).plot(**kw))

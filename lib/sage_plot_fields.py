@@ -387,7 +387,13 @@ class Colormaps(_Mapping):
             from _cmap_data import KNOWN
             if name not in KNOWN:
                 raise KeyError("no colormap with name '%s'" % (name,))
-            from matplotlib.colors import Colormap
+            # The native package ships the same lookup code privately.
+            # It must neither require nor shadow an installed matplotlib.
+            import sys
+            if sys.implementation.name == "cpython":
+                from _sage_colormap import Colormap
+            else:
+                from matplotlib.colors import Colormap
             self._made[name] = Colormap(name)
         return self._made[name]
 

@@ -72,6 +72,7 @@ R04 reverse [0.0, 1.0]
 R04 clockwise [-1.0, 0.0]
 R05 generator (2, 1, 2, [1, 1])
 R06 colormap 1
+R06 lookup (510, (214, 39, 40, 255))
 R07 defaults ((0.0, ('C', 'D')), (-1.0, ('A', 'B')))
 R08 sum (1.0, None)
 R09 columns TypeError
