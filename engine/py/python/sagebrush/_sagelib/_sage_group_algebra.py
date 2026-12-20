@@ -642,10 +642,19 @@ class _Element:
             raise ValueError("zero is not a unit")
         if isinstance(A, _Center):
             return A.retract(self.lift().inverse())
+        R = A.base_ring()
         if len(self._data) == 1:
             g, c = next(iter(self))
+            # Division can leave a QQ coefficient in ZZ[G]. A scalar
+            # only needs an integral reciprocal. Other terms must also
+            # have integral input coefficients, as in the matrix solve.
+            if R is ZZ and isinstance(c, Fraction):
+                if g.is_one():
+                    if abs(c.numerator) != 1:
+                        raise ValueError("nonintegral inverse")
+                    return A(ZZ(1/c))
+                c = ZZ(c)
             return A.monomial(g.inverse()) / c
-        R = A.base_ring()
         # A unit supported on H has its inverse in R[H]: project the
         # equation a*x=1 onto H along the other right cosets.
         from sage_all import matrix, vector
@@ -674,6 +683,8 @@ class _Element:
                 imag = QQ(z.imag.as_integer_ratio())
             elif R is RR:
                 c = RR(c).exact_rational()
+            elif R is ZZ and isinstance(c, Fraction):
+                c = ZZ(c)
             for j, h in enumerate(keys):
                 i = index[g*h]
                 rows[i][j] = c

@@ -369,6 +369,29 @@ for n in [2,3]:
   ]);
 });
 
+test("integer algebra inverses after rational division (Sage 10.10)", () => {
+  const out = sage(`
+G=SymmetricGroup(3); g=G('(1,2)'); D=G.algebra(ZZ)
+x=D(g)/QQ(1/2)
+print((x,x==2*D(g)))
+for a in [x,D(g)/QQ(2),D(g)/QQ(2)+D.one(),D(g)/QQ(-1),D.one()/QQ(2),D.one()/QQ(2/3)]:
+    try:
+        u=a.inverse()
+        print((u,u.coefficients()[0].parent()))
+    except Exception as exc:
+        print(type(exc).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(2*(1,2), True)",
+    "ValueError",
+    "TypeError",
+    "TypeError",
+    "(-(1,2), Integer Ring)",
+    "(2*(), Integer Ring)",
+    "ValueError",
+  ]);
+});
+
 test("center parents and permutation domains (Sage 10.10)", () => {
   const out = sage(`
 G=SymmetricGroup(3); g=G('(1,2)'); A=G.algebra(QQ)
