@@ -388,7 +388,7 @@ def _characters(a, v4_order=None):
     if v4_order is None and not any(rows):
         return (0, 0), ""
     if v4_order is not None and width == 1:
-        return _dimensions(a, v4_order), "".join(s or " " for s in rows)
+        return _dimensions(a, v4_order), "".join(s or "\0" for s in rows)
     # MATLAB uses space padding and stores the character axis last.
     padded = [s.replace("\0", " ").ljust(width) for s in rows]
     return (a.shape or (1,)) + (width,), "".join("".join(col) for col in zip(*padded))

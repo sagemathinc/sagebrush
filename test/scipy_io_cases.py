@@ -395,3 +395,9 @@ case("MAT v4 chars", v4_chars)
 case("MAT bytes", lambda: mat("5", {"x": b"abc", "padded": b"a\0b"}))
 case("Market uint64", lambda: market(np.array([[1, 2], [3, 4]], dtype="uint64")))
 case("Market uint64 zero diagonal", lambda: market(np.array([[0, 2], [3, 0]], dtype="uint64")))
+for fmt in ("4", "5"):
+    for order in ("row", "column"):
+        case("MAT %s empty character %s" % (fmt, order),
+             lambda: mat(fmt, {"grades": ["A", "", "B"]}, oned_as=order))
+        case("MAT %s empty word %s" % (fmt, order),
+             lambda: mat(fmt, {"grades": ["AA", "", "B"]}, oned_as=order))
