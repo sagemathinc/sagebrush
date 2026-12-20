@@ -7,7 +7,8 @@ from ._data import c, zero_Celsius
 def _operand(x, op, other):
     # NumPy arithmetic on 0-D arrays returns scalars. Keep the original
     # array when no arithmetic is needed (Kelvin to Kelvin).
-    if x.dtype.kind in "US":
+    # Object-dtype and big-int input give Python scalars here, which have no dtype.
+    if getattr(x, "dtype", None) is not None and x.dtype.kind in "US":
         if op == "divide":
             raise TypeError("ufunc 'divide' not supported for the input types, and the inputs could not be "
                             "safely coerced to any supported types according to the casting rule ''safe''")

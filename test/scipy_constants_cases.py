@@ -115,3 +115,9 @@ for case in [
         print(repr(case()))
     except Exception as exc:
         print(type(exc).__name__, str(exc))
+
+# Intermediate Python scalars (object arrays, big ints).
+print(repr(convert_temperature(np.array(0., dtype=object), 'C', 'F')))
+print(repr(convert_temperature(10**40, 'C', 'F')))
+print(repr(convert_temperature(np.array([0., 100.], dtype=object), 'C', 'K')))
+print(repr(convert_temperature(10**40, 'K', 'R')))
