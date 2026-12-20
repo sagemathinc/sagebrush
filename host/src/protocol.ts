@@ -80,11 +80,12 @@ export const FAMILIES = {
 /** The slice that owns a method name, or null for a name in no family. */
 export function familyOf(method: string): string | null {
   if (!/^[a-z][a-z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/.test(method)) return null;
-  if (method in FAMILIES && !method.endsWith(".")) return FAMILIES[method as keyof typeof FAMILIES];
+  // (own keys only: "constructor" or "toString" are in every object's prototype, never families)
+  if (Object.hasOwn(FAMILIES, method)) return FAMILIES[method as keyof typeof FAMILIES];
   const dot = method.indexOf(".");
   if (dot < 0) return null;
-  const fam = method.slice(0, dot + 1) as keyof typeof FAMILIES;
-  return FAMILIES[fam] ?? null;
+  const fam = method.slice(0, dot + 1);
+  return Object.hasOwn(FAMILIES, fam) ? FAMILIES[fam as keyof typeof FAMILIES] : null;
 }
 
 // ---- bound contexts for wrapped keys

@@ -15,7 +15,7 @@ for (const bad of [0, -1, 1.5, "1", null, {}, { min: 2, max: 1 }, { min: 1 }]) o
 
 // ---- families
 ok(familyOf("hello") === "P1" && familyOf("chat.message") === "P2" && familyOf("memory.gardener.log") === "P6" && familyOf("drive.ls") === "P10", "methods belong to their slices' families");
-for (const bad of ["nope.x", "chat", "Chat.message", "chat..x", "chat.", "", "chat.message ", "__proto__", "constructor.x", "hello.x"]) ok(familyOf(bad) === null, `no family for ${JSON.stringify(bad)}`);
+for (const bad of ["nope.x", "chat", "Chat.message", "chat..x", "chat.", "", "chat.message ", "__proto__", "constructor", "toString", "hasOwnProperty.x", "constructor.x", "hello.x"]) ok(familyOf(bad) === null, `no family for ${JSON.stringify(bad)}`);
 
 // ---- wrapped keys
 const base = { purpose: "volume-key-to-browser", version: 1, account: "acct-1", key: { kind: "volume", id: "vol-a", generation: 1 }, recipient: { kind: "device", id: "dev-1" } };
