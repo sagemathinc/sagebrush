@@ -29,6 +29,21 @@
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
  },
+ "lib/_sage_graph.py :: Graph._extreme_distance :: name = \"diameter\" if which is max else \"radius\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
+ "lib/_sage_graph.py :: Graph.clique_number :: raise NotImplementedError(\"clique number algorithm or precomputed cliques\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.diameter :: return self._extreme_distance(max, False, by_weight, algorithm, weight_function, check_weight) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
  "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"explicit edge connectivity algorithm\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -39,10 +54,20 @@
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm or weighting option is unavailable."
  },
+ "lib/_sage_graph.py :: Graph.has_perfect_matching :: raise NotImplementedError(\"matching solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
  "lib/_sage_graph.py :: Graph.independent_set :: \"\"\"A maximum independent set or its cardinality.\"\"\" #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.is_hamiltonian :: raise NotImplementedError(\"Hamiltonian cycle solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  },
  "lib/_sage_graph.py :: Graph.matching :: \"\"\"Maximum cardinality matching.\"\"\" #0": {
   "class": "none",
@@ -53,6 +78,26 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.periphery :: return self._extreme_distance(max, True, by_weight, algorithm, weight_function, check_weight) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The graph diameter is the largest eccentricity."
+ },
+ "lib/_sage_graph.py :: Graph.shortest_path_lengths :: raise NotImplementedError(\"custom distance algorithm or weight function\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.vertex_connectivity :: raise NotImplementedError(\"vertex connectivity solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.vertex_cover :: raise NotImplementedError(\"vertex cover solver selection\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm, solver or weighting option is unavailable."
  },
  "lib/_sage_graph.py :: edge_coloring :: raise NotImplementedError(\"Vizing heuristic\") #0": {
   "class": "coverage",

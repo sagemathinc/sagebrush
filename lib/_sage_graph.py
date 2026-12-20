@@ -7,6 +7,7 @@ labels; no multiple edges yet)."""
 
 import _sage_graph_search as _search
 from _sage_combinat import EmptySetError
+from sage_permgroup import PermutationGroup as _PermutationGroup
 
 
 def _sa():
@@ -1435,6 +1436,28 @@ def edge_coloring(g, value_only=False, vizing=False, hex_colors=False):
     return _sa().Integer(len(groups)) if value_only else _classes(groups, hex_colors)
 
 
+class _GraphAutomorphisms(_PermutationGroup):
+    """A permutation group with graph vertices for its point labels."""
+
+    def __init__(self, domain, generators, order, orbits):
+        super().__init__(domain=range(1, len(domain) + 1))
+        self._labels = domain
+        self._positions = {v: i for i, v in enumerate(domain)}
+        self._gens = generators
+        self._cache["order"] = order
+        self._cache["is_transitive"] = len(orbits) <= 1
+        self._orbits = tuple(tuple(part) for part in orbits)
+
+    def orbits(self):
+        return self._orbits
+
+    def orbit(self, point):
+        for part in self._orbits:
+            if point in part:
+                return (point,) + tuple(v for v in part if v != point)
+        raise ValueError("%s is not part of the domain" % (point,))
+
+
 class Graph(GenericGraph):
     """An undirected graph.
 
@@ -1447,6 +1470,295 @@ class Graph(GenericGraph):
     """
 
     _directed = False
+
+    def degree_sequence(self):
+        """Degrees in nonincreasing order."""
+        return sorted(self.degree(), reverse=True)
+
+    def degree_histogram(self):
+        """Number of vertices of each degree, starting at zero."""
+        degrees = self.degree()
+        counts = [0] * (1 + max(degrees, default=-1))
+        for d in degrees:
+            counts[d] += 1
+        return counts
+
+    def average_degree(self):
+        if not self:
+            raise ZeroDivisionError("rational division by zero")
+        return _sa().QQ(2 * self.size()) / len(self)
+
+    def is_hamiltonian(self, solver=None, constraint_generation=None, verbose=0,
+                       verbose_constraints=False, *, integrality_tolerance=0.001):
+        """Whether a spanning cycle exists."""
+        if solver is not None:
+            raise NotImplementedError("Hamiltonian cycle solver selection")
+        _search.guard(2048 * len(self))
+        return len(self) >= 3 and self.is_connected() and _search.hamiltonian(self) is not None
+
+    def vertex_connectivity(self, value_only=True, sets=False, k=None, solver=None,
+                            verbose=0, *, integrality_tolerance=0.001):
+        """Minimum vertex cut size, or test connectivity at least k."""
+        if k is not None and k <= 0:
+            raise ValueError("parameter k must be strictly positive")
+        if solver is not None:
+            raise NotImplementedError("vertex connectivity solver selection")
+        value, cut, sides = _search.vertex_cut(self, k)
+        if k is not None:
+            return value >= k
+        value = _sa().Integer(value)
+        if sets:
+            return value, cut, sides
+        return value if value_only else (value, cut)
+
+    def automorphism_group(self, partition=None, verbosity=0, edge_labels=False,
+                           order=False, return_group=True, orbits=False, algorithm=None):
+        """Order and vertex orbits of the partition-preserving automorphisms."""
+        if algorithm not in (None, "sage", "bliss"):
+            raise ValueError("'algorithm' must be equal to 'bliss', 'sage', or None")
+        size, parts, generators = _search.automorphisms(self, partition, edge_labels, return_group)
+        result = []
+        if return_group:
+            result.append(_GraphAutomorphisms(list(self), generators, size, parts))
+        if order:
+            result.append(_sa().Integer(size))
+        if orbits:
+            result.append(parts)
+        if len(result) > 1:
+            return tuple(result)
+        return result[0] if result else None
+
+    def is_bipartite(self, certificate=False):
+        """Two-colour each component. A conflict gives an odd cycle."""
+        _search.guard(2048 * len(self))
+        colour, parent = {}, {}
+        for root in self:
+            if root in colour:
+                continue
+            colour[root] = 1
+            queue = [root]
+            for u in queue:
+                for v in self._adj[u]:
+                    if v not in colour:
+                        parent[v] = u
+                        colour[v] = 1 - colour[u]
+                        queue.append(v)
+                    elif colour[u] == colour[v]:
+                        if not certificate:
+                            return False
+                        # The endpoints are at equal BFS depth.
+                        a, b = [], []
+                        while u != v:
+                            a.append(u)
+                            b.append(v)
+                            u, v = parent[u], parent[v]
+                        return False, a + [u] + b[::-1]
+        return (True, colour) if certificate else True
+
+    def bipartite_sets(self):
+        ok, colour = self.is_bipartite(certificate=True)
+        if not ok:
+            raise RuntimeError("Graph is not bipartite.")
+        return {v for v in self if colour[v]}, {v for v in self if not colour[v]}
+
+    def is_eulerian(self, path=False):
+        """Ignore isolated vertices. An open trail has two odd ends."""
+        _search.guard(2048 * len(self))
+        if sum(bool(self._adj[c[0]]) for c in self.connected_components()) > 1:
+            return False
+        odd = tuple(v for v in self if self.degree(v) % 2)
+        if path:
+            return odd if len(odd) == 2 else False
+        return not odd
+
+    def is_forest(self, certificate=False, output="vertex"):
+        _search.guard(2048 * len(self))
+        acyclic = self.size() == len(self) - len(self.connected_components())
+        if not certificate:
+            return acyclic
+        if acyclic:
+            return True, None
+        if output not in ("vertex", "edge"):
+            raise ValueError("output must be either vertex or edge")
+        _, cycle = self.girth(certificate=True)
+        if output == "edge":
+            cycle = [(u, v, self._adj[u][v]) for u, v in zip(cycle, cycle[1:] + cycle[:1])]
+        return False, cycle
+
+    def is_cycle(self, directed_cycle=True):
+        return bool(self) and self.is_regular(2) and self.is_connected()
+
+    def is_path(self):
+        return self.is_tree() and all(d <= 2 for d in self.degree())
+
+    def is_clique(self, vertices=None, directed_clique=False, induced=True, loops=False):
+        """Check every pair in the specified vertex set."""
+        _search.guard(1024 * len(self))
+        if vertices is None:
+            vs = set(self)
+        elif vertices in self:
+            vs = {vertices}
+        else:
+            vs = set()
+            for v in vertices:
+                if v not in self:
+                    return False
+                vs.add(v)
+        for u in vs:
+            if (u in self._adj[u]) != loops and (loops or induced):
+                return False
+            if any(v != u and v not in self._adj[u] for v in vs):
+                return False
+        return True
+
+    def is_triangle_free(self, algorithm="dense_graph", certificate=False):
+        _search.simple(self)
+        if algorithm not in ("dense_graph", "bitset", "matrix"):
+            raise ValueError("Algorithm '%s' not yet implemented. Please contribute." % algorithm)
+        for u, row in self._adj.items():
+            for v in row:
+                for w in self._adj[v]:
+                    if w in row:
+                        return (False, [u, v, w]) if certificate else False
+        return (True, []) if certificate else True
+
+    def is_strongly_regular(self, parameters=False):
+        """Check the common-neighbour counts on edges and nonedges."""
+        _search.simple(self)
+        _search.guard(1024 * len(self))
+        vs = list(self)
+        if not vs or not self.is_regular():
+            return False
+        k = len(self._adj[vs[0]])
+        if not k or k == len(vs) - 1:
+            return False
+        counts = {}
+        for i, u in enumerate(vs):
+            row = self._adj[u]
+            for v in vs[:i]:
+                adjacent = v in row
+                common = sum(w in row for w in self._adj[v])
+                if counts.setdefault(adjacent, common) != common:
+                    return False
+        return (len(vs), k, counts[True], counts[False]) if parameters else True
+
+    def has_perfect_matching(self, algorithm="Edmonds", solver=None, verbose=0,
+                             *, integrality_tolerance=0.001):
+        if algorithm not in ("Edmonds", "LP_matching", "LP"):
+            raise ValueError('algorithm must be set to "Edmonds", "LP_matching" or "LP"')
+        if solver is not None:
+            raise NotImplementedError("matching solver selection")
+        return len(self) % 2 == 0 and 2 * len(_search.matching(self)) == len(self)
+
+    def clique_number(self, algorithm="Cliquer", cliques=None, solver=None, verbose=0,
+                      *, integrality_tolerance=0.001):
+        if algorithm not in ("Cliquer", "MILP", "networkx", "mcqd") or solver is not None or cliques is not None:
+            raise NotImplementedError("clique number algorithm or precomputed cliques")
+        return _sa().Integer(len(_search.independent(self, clique=True)))
+
+    def vertex_cover(self, algorithm="Cliquer", value_only=False, reduction_rules=True,
+                     solver=None, verbose=0, *, integrality_tolerance=0.001):
+        """A smallest vertex cover, by complementing an independent set."""
+        if solver is not None:
+            raise NotImplementedError("vertex cover solver selection")
+        independent = set(self.independent_set(algorithm=algorithm))
+        return self.order() - len(independent) if value_only else _sorted(set(self) - independent)
+
+    def shortest_path_lengths(self, u, by_weight=False, algorithm=None,
+                              weight_function=None, check_weight=True):
+        """Distances from u to the vertices reachable from it."""
+        if u not in self._adj:
+            label = "(%s)" % u if isinstance(u, int) else repr(u)
+            raise LookupError("vertex %s is not a vertex of the graph" % label)
+        if algorithm == "BFS" and by_weight:
+            raise ValueError("the 'BFS' algorithm does not work on weighted graphs")
+        if weight_function is not None or algorithm not in (None, "BFS", "Dijkstra_Boost"):
+            raise NotImplementedError("custom distance algorithm or weight function")
+        _search.guard(2048 * len(self))
+        if by_weight:
+            _search.guard(2048 * len(self) + 512 * sum(map(len, self._adj.values())))
+            return self._dijkstra(u)[0]
+        dist = {u: 0}
+        queue = [u]
+        for x in queue:
+            for y in self._adj[x]:
+                if y not in dist:
+                    dist[y] = dist[x] + 1
+                    queue.append(y)
+        return dist
+
+    def eccentricity(self, v=None, by_weight=False, algorithm=None, weight_function=None,
+                     check_weight=True, dist_dict=None, with_labels=False):
+        """Farthest distance from each requested vertex, one search at a time."""
+        _search.guard(2048 * len(self))
+        if v is None:
+            vs = list(self)
+        else:
+            vs = v if isinstance(v, list) else [v]
+            _search.guard(2048 * len(self) + 256 * len(vs))
+        values = []
+        for u in vs:
+            row = (self.shortest_path_lengths(u, by_weight, algorithm, weight_function, check_weight)
+                   if dist_dict is None else dist_dict[u])
+            values.append(max(row.values()) if len(row) == len(self) else _sa().infinity)
+        if with_labels:
+            return dict(zip(vs, values))
+        return values[0] if v is not None and len(vs) == 1 else values
+
+    def _extreme_distance(self, which, vertices, by_weight, algorithm, weight_function, check_weight):
+        if not self:
+            if vertices:
+                return []
+            name = "diameter" if which is max else "radius"
+            raise ValueError("%s is not defined for the empty graph" % name)
+        ecc = self.eccentricity(by_weight=by_weight, algorithm=algorithm,
+                                weight_function=weight_function, check_weight=check_weight,
+                                with_labels=True)
+        value = which(ecc.values())
+        if vertices:
+            return [u for u in ecc if ecc[u] == value]
+        if value == _sa().infinity:
+            return value
+        return float(value) if by_weight else value
+
+    def diameter(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
+        return self._extreme_distance(max, False, by_weight, algorithm, weight_function, check_weight)
+
+    def radius(self, by_weight=False, algorithm="DHV", weight_function=None, check_weight=True):
+        if algorithm == "DHV":
+            algorithm = None
+        return self._extreme_distance(min, False, by_weight, algorithm, weight_function, check_weight)
+
+    def center(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
+        return self._extreme_distance(min, True, by_weight, algorithm, weight_function, check_weight)
+
+    def periphery(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
+        return self._extreme_distance(max, True, by_weight, algorithm, weight_function, check_weight)
+
+    def wiener_index(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
+        """Sum over unordered pairs, counting each pair once."""
+        if not self:
+            raise ValueError("Wiener index is not defined for the empty graph")
+        _search.guard(2048 * len(self))
+        seen = set()
+        total = 0
+        for u in self:
+            row = self.shortest_path_lengths(u, by_weight, algorithm, weight_function, check_weight)
+            if len(row) != len(self):
+                return _sa().infinity
+            total += sum(row[v] for v in seen)
+            seen.add(u)
+        return total
+
+    def average_distance(self, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
+        if len(self) < 2:
+            raise ValueError("average distance is not defined for empty or one-element graph")
+        total = self.wiener_index(by_weight, algorithm, weight_function, check_weight)
+        if total == _sa().infinity:
+            return total
+        if isinstance(total, int):
+            total = _sa().QQ(total)
+        return total / (len(self) * (len(self) - 1) // 2)
 
     def complement(self):
         """The simple complement, retaining the vertices."""

@@ -138,15 +138,17 @@ def edge_classes(g):
             return groups
 
 
-def independent(g):
-    """Maximum clique in the complement, with greedy colouring bounds."""
+def independent(g, clique=False):
+    """Search for a largest clique in the graph or its complement using greedy colouring bounds."""
     simple(g)
     n = len(g)
     guard(n * (2048 + 128 * n))
     vs = sorted(g, key=lambda v: len(g._adj[v]))
     idx = {v: i for i, v in enumerate(vs)}
     full = (1 << n) - 1
-    neighbours = [full ^ (1 << idx[v]) ^ sum(1 << idx[u] for u in g._adj[v]) for v in vs]
+    neighbours = [sum(1 << idx[u] for u in g._adj[v]) for v in vs]
+    if not clique:
+        neighbours = [full ^ (1 << i) ^ row for i, row in enumerate(neighbours)]
 
     def bounds(mask):
         # The first c colour classes can contribute at most c vertices.
@@ -183,18 +185,18 @@ def independent(g):
     return [vs[i] for i in best]
 
 
-def embedding(g, h, induced, root=None, edge_labels=False):
-    """Inject h into g, optionally pinning the first vertex."""
+def embedding(g, h, induced, root=None, edge_labels=False, pins=None, colour=None):
+    """Inject h into g, optionally prescribing images and colour classes."""
     if len(h) > len(g):
         return None
     if not len(h):
         return {}
     guard(1024 * (len(g) + len(h)))
-    order = list(h)
+    order = list(h) if pins is None else list(pins) + [x for x in h if x not in pins]
     # Grow a connected prefix where possible. This matters in particular
     # for regular graphs where degree refinement alone cannot help.
-    prefix = set()
-    for i in range(len(order)):
+    prefix = set(pins or ())
+    for i in range(len(prefix), len(order)):
         v = max(order[i:], key=lambda x: sum(y in prefix for y in h._adj[x]))
         order.remove(v)
         order.insert(i, v)
@@ -202,6 +204,8 @@ def embedding(g, h, induced, root=None, edge_labels=False):
     image = {}
     used = set()
     vs = list(g)
+    if pins:
+        root = pins[order[0]]
     stack = [iter(vs if root is None else [root])]
     while stack:
         u = order[len(image)]
@@ -212,6 +216,8 @@ def embedding(g, h, induced, root=None, edge_labels=False):
                 used.remove(image.pop(order[len(image) - 1]))
             continue
         if v in used or len(h._adj[u]) > len(g._adj[v]):
+            continue
+        if colour is not None and colour[u] != colour[v]:
             continue
         image[u] = v
         for x, y in image.items():
@@ -225,6 +231,9 @@ def embedding(g, h, induced, root=None, edge_labels=False):
                 return image
             used.add(v)
             w = order[len(image)]
+            if pins and w in pins:
+                stack.append(iter([pins[w]]))
+                continue
             parent = next((image[x] for x in h._adj[w] if x in image), None)
             stack.append(iter(vs if parent is None else g._adj[parent]))
             continue
@@ -572,3 +581,155 @@ def unlabelled(n, graph):
         layer = new
         previous = need
     return layer
+
+
+def vertex_cut(g, k):
+    """Minimum separator by integral flows on a vertex-split network.
+
+    A cut smaller than the minimum degree either separates a fixed
+    minimum-degree vertex from a non-neighbour, or deletes it and
+    separates two of its neighbours. Adjacent pairs cannot be separated.
+    """
+    guard(4096 * len(g) + 1024 * sum(map(len, g._adj.values())))
+    vs = list(g)
+    if not vs:
+        return 0, [], [[], []]
+    components = g.connected_components()
+    if len(components) > 1:
+        return 0, [], [components[-1], [v for c in components[:-1] for v in c]]
+    index = {v: i for i, v in enumerate(vs)}
+    adj = [[index[w] for w in g._adj[v] if w != v] for v in vs]
+    root = min(range(len(vs)), key=lambda i: len(adj[i]))
+    neighbours = adj[root]
+    best = len(neighbours)
+    if best == len(vs) - 1:
+        return best, [], [[], []]
+    cut = set(neighbours)
+    sides = [[vs[root]], [v for i, v in enumerate(vs) if i != root and i not in cut]]
+
+    if best == 1 or k == 1:
+        return best, [vs[i] for i in neighbours], sides
+
+    def pairs():
+        for i in range(len(vs)):
+            if i != root and i not in adj[root]:
+                yield root, i
+        for i, u in enumerate(neighbours):
+            for v in neighbours[:i]:
+                if v not in adj[u]:
+                    yield u, v
+
+    # Start at the source's out-node and end at the sink's in-node.
+    # Only in -> out arcs have unit capacity. Stop as soon as a pair
+    # cannot improve the incumbent (or proves the requested threshold).
+    bound = min(best, k) if k is not None else best
+    for a, b in pairs():
+        residual = [{} for _ in range(2 * len(vs))]
+        for u, row in enumerate(adj):
+            residual[2 * u][2 * u + 1] = 1
+            for v in row:
+                residual[2 * u + 1][2 * v] = len(vs)
+        source, target = 2 * a + 1, 2 * b
+        flow = 0
+        while flow < bound:
+            prev = {source: None}
+            queue = [source]
+            for x in queue:
+                for y, capacity in residual[x].items():
+                    if capacity and y not in prev:
+                        prev[y] = x
+                        queue.append(y)
+                if target in prev:
+                    break
+            if target not in prev:
+                break
+            y = target
+            while y != source:
+                x = prev[y]
+                residual[x][y] -= 1
+                residual[y][x] = residual[y].get(x, 0) + 1
+                y = x
+            flow += 1
+        if flow < bound:
+            bound = best = flow
+            cut = {i for i in range(len(vs)) if 2 * i in prev and 2 * i + 1 not in prev}
+            sides = [[], []]
+            for i, v in enumerate(vs):
+                if i not in cut:
+                    sides[int(2 * i + 1 not in prev)].append(v)
+            if best == 1 or k is not None:
+                break
+    return best, [vs[i] for i in sorted(cut)], sides
+
+
+def automorphisms(g, partition, edge_labels, return_group):
+    """Orbit-stabilizer chain. At each level find one automorphism per
+    possible image of the next vertex fixing the earlier vertices.
+    These transversals generate the group, so merging their point pairs
+    gives the full orbits without storing or enumerating the group.
+    """
+    guard(4096 * len(g))
+    vs = list(g)
+    cell = {}
+    if partition is not None:
+        for i, part in enumerate(partition):
+            for u in part:
+                if u not in g or u in cell:
+                    raise ValueError("invalid vertex partition")
+                cell[u] = i
+        if len(cell) != len(vs):
+            raise ValueError("invalid vertex partition")
+    colour = {u: (cell.get(u), len(g._adj[u])) for u in vs}
+    parent = {v: v for v in vs}
+
+    def root(v):
+        while parent[v] != v:
+            parent[v] = parent[parent[v]]
+            v = parent[v]
+        return v
+
+    positions = {v: i for i, v in enumerate(vs)}
+    generators = []
+
+    def record(image):
+        if return_group:
+            guard(len(vs) * (4096 + 64 * (len(generators) + 1)))
+            generators.append(tuple(positions[image.get(u, u)] for u in vs))
+
+    order = 1
+    fixed = {}
+    for i, u in enumerate(vs):
+        count = 1
+        twin = False
+        for v in vs[i + 1:]:
+            if colour[u] != colour[v]:
+                continue
+            # A transposition of twins also fixes every earlier vertex.
+            a, b = g._adj[u], g._adj[v]
+            if not edge_labels and u not in a and v not in b and all(w == v or w in b for w in a):
+                # Consecutive swaps generate the whole twin class.
+                if not twin:
+                    record({u: v, v: u})
+                    twin = True
+                parent[root(v)] = root(u)
+            else:
+                fixed[u] = v
+                image = embedding(g, g, True, edge_labels=edge_labels, pins=fixed, colour=colour)
+                if image is None:
+                    continue
+                record(image)
+                for x, y in image.items():
+                    parent[root(x)] = root(y)
+            count += 1
+        order *= count
+        fixed[u] = u
+        # The next stabilizer preserves adjacency to this vertex.
+        # Intern the refined classes to keep their storage linear.
+        classes = {}
+        for v in vs:
+            key = (colour[v], v in g._adj[u])
+            colour[v] = classes.setdefault(key, len(classes))
+    orbits = {}
+    for v in vs:
+        orbits.setdefault(root(v), []).append(v)
+    return order, list(orbits.values()), generators

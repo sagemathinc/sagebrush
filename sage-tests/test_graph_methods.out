@@ -1,0 +1,53 @@
+hamiltonian [False, False, False, False, False, False, True, False, True, True, False, True]
+connectivity [0, 0, 1, 0, 1, 1, 2, 2, 2, 3, 3, 4]
+threshold [True, True, False]
+invalid-k ValueError parameter k must be strictly positive
+complete-cut (4, [], [[], []])
+separator (1, [3], [[0, 1, 2], [4, 5, 6]])
+actions [(1, True, []), (1, True, [[0]]), (2, True, [[0, 1]]), (2, False, [[0, 4], [1, 3], [2], [5]]), (6, False, [[0], [1, 2, 3]]), (2, False, [[0, 4], [1, 3], [2]]), (10, True, [[0, 1, 2, 3, 4]]), (12, False, [[0, 1], [2, 3, 4]]), (4, False, [[(0, 0), (0, 2), (1, 0), (1, 2)], [(0, 1), (1, 1)]]), (48, True, [['000', '001', '010', '011', '100', '101', '110', '111']]), (120, True, [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]), (120, True, [[0, 1, 2, 3, 4]])]
+stabilizer (2, [[0], [1, 4], [2, 3]])
+orbit ((4, 0), 5)
+twins 479001600
+labels (8, 8, 2, [[0, 1], [2, 3]])
+degrees [[], [2, 2, 2, 1, 1, 0], [3, 3, 2, 2, 2], [3, 3, 2, 2, 2, 2]]
+histogram [[], [1, 2, 3], [0, 0, 3, 2], [0, 0, 4, 2]]
+mean-degree [0, 8/5, 7/3, 4]
+empty-degree ZeroDivisionError rational division by zero
+bipartite [True, True, True, True, True, True, False, True, True, True, False, False]
+parts [([], []), ([0, 2, 4, 5], [1, 3]), ([0, 1], [2, 3, 4]), ([(0, 0), (0, 2), (1, 1)], [(0, 1), (1, 0), (1, 2)])]
+no-parts RuntimeError Graph is not bipartite.
+odd-cycle (False, 1, True)
+eulerian [True, True, False, False, False, False, True, False, False, False, False, True, True, False]
+open-trail [False, (0, 4), False, ((0, 1), (1, 1))]
+forest [True, True, True, True, True, True, False, False, False, False, False, False]
+forest-proof ((True, None), 5)
+cycle [False, False, False, False, False, False, True, False, False, False, False, False, False]
+path [False, True, True, False, False, True, False, False, False, False, False, False]
+clique [True, True, True, False, False, False, False, False, False, False, False, True, True, False]
+triangles [True, True, True, True, True, True, True, True, True, True, True, False, False]
+regular [False, False, False, False, False, False, (5, 2, 0, 1), False, False, False, (10, 3, 0, 1), False, (6, 2, 1, 0)]
+perfect [True, False, True, False, False, False, False, False, True, True, True, False]
+clique-number [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 3]
+cover [0, 0, 1, 2, 1, 2, 3, 2, 3, 4, 6, 4]
+cover-proof [(6, True), (2, True), (2, True)]
+diameter [0, 1, +Infinity, 2, 4, 2, 2, 3, 3, 2, 1]
+radius [0, 1, +Infinity, 1, 2, 2, 2, 2, 3, 2, 1]
+center [[], [2], [0, 1, 2, 3, 4, 5], [(0, 1), (1, 1)], [0]]
+periphery [[], [0, 4], [0, 1, 2, 3, 4, 5], [(0, 0), (0, 2), (1, 0), (1, 2)], [1, 2, 3]]
+eccentricity ([4, 3, 2, 3, 4], 2, [4, 2, 3], 2)
+labels-distance [(0, 4), (1, 3), (2, 2), (3, 3), (4, 4)]
+lengths [(0, 2), (1, 1), (2, 0), (3, 1), (4, 2)]
+missing LookupError vertex (9) is not a vertex of the graph
+mean-distance [2, 3/2, 5/3, +Infinity, 1]
+Wiener [0, 20, 15, 25, 75, +Infinity]
+empty-diameter ValueError diameter is not defined for the empty graph
+empty-radius ValueError radius is not defined for the empty graph
+empty-Wiener ValueError Wiener index is not defined for the empty graph
+singleton-mean ValueError average distance is not defined for empty or one-element graph
+weights ([5, 3, 5], 10/3, 5.0)
+BFS (4, [(0, 2), (1, 1), (2, 0), (3, 1), (4, 2)])
+weighted-BFS ValueError the 'BFS' algorithm does not work on weighted graphs
+fixed-point (12, [[0], [1, 4, 5], [2, 3, 6, 7, 8, 9]])
+missing-label LookupError vertex 'abc' is not a vertex of the graph
+generators [(True, 120, True), (True, 4, True), (True, 12, True), (True, 48, True)]
+seeded-edges ([2, 2, 2, 2, 1, 1], False, 0, (12, False, [[0, 5], [1], [2, 3, 4]]))
