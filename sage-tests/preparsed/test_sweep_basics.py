@@ -1,5 +1,5 @@
 # Generated from ../test_sweep_basics.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_275 = Integer(275); _sage_const_3 = Integer(3); _sage_const_45 = Integer(45); _sage_const_10 = Integer(10); _sage_const_742 = Integer(742); _sage_const_100 = Integer(100); _sage_const_20 = Integer(20); _sage_const_0 = Integer(0); _sage_const_31 = Integer(31); _sage_const_2 = Integer(2); _sage_const_16 = Integer(16); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_18 = Integer(18); _sage_const_23 = Integer(23); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_864 = Integer(864); _sage_const_7 = Integer(7); _sage_const_120 = Integer(120); _sage_const_48 = Integer(48); _sage_const_175 = Integer(175); _sage_const_60 = Integer(60); _sage_const_49 = Integer(49); _sage_const_27 = Integer(27); _sage_const_4 = Integer(4); _sage_const_987 = Integer(987); _sage_const_610 = Integer(610); _sage_const_14 = Integer(14); _sage_const_11 = Integer(11); _sage_const_0p001 = RealNumber('0.001'); _sage_const_1p1 = RealNumber('1.1'); _sage_const_40 = Integer(40); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_0p6 = RealNumber('0.6'); _sage_const_0p8 = RealNumber('0.8'); _sage_const_9 = Integer(9); _sage_const_6 = Integer(6); _sage_const_17 = Integer(17)# Sage 10.10 sweep rows and neighbours. Preserve repr, including line breaks.
+_sage_const_275 = Integer(275); _sage_const_3 = Integer(3); _sage_const_45 = Integer(45); _sage_const_10 = Integer(10); _sage_const_742 = Integer(742); _sage_const_100 = Integer(100); _sage_const_20 = Integer(20); _sage_const_0 = Integer(0); _sage_const_31 = Integer(31); _sage_const_2 = Integer(2); _sage_const_16 = Integer(16); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_18 = Integer(18); _sage_const_23 = Integer(23); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_864 = Integer(864); _sage_const_7 = Integer(7); _sage_const_120 = Integer(120); _sage_const_48 = Integer(48); _sage_const_175 = Integer(175); _sage_const_60 = Integer(60); _sage_const_49 = Integer(49); _sage_const_27 = Integer(27); _sage_const_4 = Integer(4); _sage_const_987 = Integer(987); _sage_const_610 = Integer(610); _sage_const_14 = Integer(14); _sage_const_11 = Integer(11); _sage_const_0p001 = RealNumber('0.001'); _sage_const_1p1 = RealNumber('1.1'); _sage_const_40 = Integer(40); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_0p6 = RealNumber('0.6'); _sage_const_0p8 = RealNumber('0.8'); _sage_const_9 = Integer(9); _sage_const_6 = Integer(6); _sage_const_17 = Integer(17); _sage_const_63 = Integer(63); _sage_const_53 = Integer(53); _sage_const_257 = Integer(257); _sage_const_2p0 = RealNumber('2.0'); _sage_const_1en12 = RealNumber('1e-12'); _sage_const_1p00000000000001en12 = RealNumber('1.00000000000001e-12'); _sage_const_2en12 = RealNumber('2e-12'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_1600 = Integer(1600); _sage_const_101 = Integer(101)# Sage 10.10 sweep rows and neighbours. Preserve repr, including line breaks.
 def check(label, f):
     try:
         print(label, repr(f()))
@@ -86,6 +86,7 @@ for C in [matrix(RDF,[[_sage_const_1 ,_sage_const_2 ],[_sage_const_0 ,_sage_cons
     check("definite", lambda: C.is_positive_definite())
     check("factor", lambda: C.cholesky())
 
+check("bad curve algorithm", lambda: EllipticCurve(GF(_sage_const_5 ),[_sage_const_1 ,_sage_const_1 ]).cardinality(algorithm="bogus"))
 E = EllipticCurve(GF(_sage_const_17 ),[_sage_const_2 ,_sage_const_2 ])
 check("E42", lambda: E.cardinality(extension_degree=_sage_const_2 ))
 check("extensions", lambda: [E.order(extension_degree=k) for k in [_sage_const_1 ,_sage_const_3 ,_sage_const_4 ,_sage_const_1 ]])
@@ -107,3 +108,103 @@ S = LaurentSeriesRing(QQ,default_prec=_sage_const_7 , names=('z',)); (z,) = S._f
 check("T33", lambda: (z**-_sage_const_3 +_sage_const_4 /z+z).residue())
 check("residues", lambda: ((z**-_sage_const_2 +z).residue(),(-_sage_const_2 /z+O(z**_sage_const_2 )).residue()))
 check("unknown coefficient", lambda: O(z**-_sage_const_1 ).residue())
+
+# Alphabet lookup depends on zero, radix, and whether the alphabet is empty.
+check("zero symbols", lambda: (ZZ(_sage_const_0 ).digits(_sage_const_2 ,[_sage_const_1 ]), ZZ(_sage_const_0 ).digits(_sage_const_2 ,"a",padto=_sage_const_3 )))
+check("empty binary", lambda: (ZZ(-_sage_const_5 ).digits(_sage_const_2 ,[],padto=_sage_const_4 ), ZZ(_sage_const_5 ).digits(_sage_const_2 ,"")))
+check("empty zero", lambda: ZZ(_sage_const_0 ).digits(_sage_const_2 ,[]))
+check("empty ternary", lambda: ZZ(-_sage_const_5 ).digits(_sage_const_3 ,[]))
+check("short binary", lambda: ZZ(-_sage_const_5 ).digits(_sage_const_2 ,[_sage_const_7 ]))
+check("alphabet padding", lambda: [ZZ(-_sage_const_5 ).digits(b,"abcd",padto=_sage_const_4 ) for b in [_sage_const_2 ,_sage_const_3 ]])
+check("bad factor", lambda: QQ(_sage_const_4 /_sage_const_3 ).prime_to_S_part([_sage_const_1 ]))
+check("string factor", lambda: QQ(_sage_const_4 /_sage_const_3 ).prime_to_S_part(["2"]))
+check("string modulus", lambda: QQ(_sage_const_3 /_sage_const_7 ).mod_ui("5"))
+check("largest modulus", lambda: QQ(_sage_const_1 ).mod_ui(_sage_const_2 **_sage_const_31 -_sage_const_1 ))
+check("modulus overflow", lambda: QQ(_sage_const_1 ).mod_ui(_sage_const_2 **_sage_const_31 ))
+check("long overflow", lambda: QQ(_sage_const_1 ).mod_ui(_sage_const_2 **_sage_const_63 ))
+check("two bounds", lambda: RR(_sage_const_1 ).nearby_rational(max_error=_sage_const_1 /_sage_const_10 ,max_denominator=_sage_const_10 ))
+for rnd in ["RNDN","RNDZ","RNDU","RNDD"]:
+    check(rnd, lambda: [RealField(_sage_const_53 ,rnd=rnd)(q).nearby_rational(max_error=_sage_const_1 /_sage_const_10 ) for q in [-_sage_const_11 /_sage_const_10 ,_sage_const_11 /_sage_const_10 ,-_sage_const_9 /_sage_const_10 ,_sage_const_9 /_sage_const_10 ]])
+check("special binary", lambda: [RR(q).str(_sage_const_2 ,skip_zeroes=True) for q in ["NaN","+infinity","-infinity"]])
+check("complex precision", lambda: ComplexField(_sage_const_100 )(_sage_const_0 ,-_sage_const_1 ).multiplicative_order())
+
+check("binary pair", lambda: matrix(GF(_sage_const_2 ),[[_sage_const_0 ,_sage_const_1 ],[_sage_const_1 ,_sage_const_1 ]]).eigenvalues())
+check("large field pair", lambda: matrix(GF(_sage_const_257 ),[[_sage_const_0 ,-_sage_const_3 ],[_sage_const_1 ,_sage_const_6 ]]).eigenvalues(algorithm="sage"))
+check("large field shift", lambda: matrix(GF(_sage_const_257 ),[[_sage_const_0 ,-_sage_const_10 ],[_sage_const_1 ,_sage_const_8 ]]).eigenvalues())
+check("binary cubic", lambda: matrix(GF(_sage_const_2 ),[[_sage_const_0 ,_sage_const_0 ,_sage_const_1 ],[_sage_const_1 ,_sage_const_0 ,_sage_const_1 ],[_sage_const_0 ,_sage_const_1 ,_sage_const_0 ]]).eigenvalues())
+check("ternary cubic", lambda: matrix(GF(_sage_const_3 ),[[_sage_const_0 ,_sage_const_0 ,-_sage_const_1 ],[_sage_const_1 ,_sage_const_0 ,_sage_const_1 ],[_sage_const_0 ,_sage_const_1 ,_sage_const_0 ]]).eigenvalues())
+check("bad eigen algorithm", lambda: matrix(GF(_sage_const_2 ),[[_sage_const_0 ,_sage_const_1 ],[_sage_const_1 ,_sage_const_1 ]]).eigenvalues(algorithm="bogus"))
+check("real degree", lambda: EllipticCurve(GF(_sage_const_5 ),[_sage_const_1 ,_sage_const_1 ]).cardinality(extension_degree=_sage_const_2p0 ))
+check("integer degree", lambda: EllipticCurve(GF(_sage_const_5 ),[_sage_const_1 ,_sage_const_1 ]).cardinality(extension_degree=QQ(_sage_const_2 )))
+for delta in [_sage_const_1en12 ,_sage_const_1p00000000000001en12 ,_sage_const_2en12 ]:
+    check("near symmetric", lambda: matrix(RDF,[[_sage_const_1 ,_sage_const_0 ],[delta,_sage_const_1 ]]).is_positive_definite())
+    check("near factor", lambda: matrix(RDF,[[_sage_const_1 ,_sage_const_0 ],[delta,_sage_const_1 ]]).cholesky().list())
+check("immutable factor", lambda: matrix(RDF,[[_sage_const_4 ,_sage_const_2 ],[_sage_const_2 ,_sage_const_5 ]]).cholesky().is_immutable())
+check("small coefficient", lambda: [matrix(RDF,[[q,_sage_const_0 ],[_sage_const_0 ,_sage_const_1 ]]).charpoly().list() for q in [_sage_const_1 /_sage_const_10 **_sage_const_16 ,_sage_const_2 /_sage_const_10 **_sage_const_16 ]])
+check("symbolic denominators", lambda: [matrix(SR,[[q,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]]).denominator() for q in [_sage_const_1 ,_sage_const_1 /_sage_const_6 ]])
+K = matrix(ZZ,[[_sage_const_1 ,_sage_const_2 ],[_sage_const_2 ,_sage_const_4 ]]).kernel()
+check("generators", lambda: (K.gens(),matrix(QQ,[[_sage_const_1 ]]).kernel().gens()))
+check("immutable basis", lambda: (K.basis().is_immutable(),K.basis().is_mutable(),K.basis()[_sage_const_0 ].is_immutable()))
+check("basis slice", lambda: (K.gens()[_sage_const_0 ][:],K.gens()[_sage_const_0 ][:].is_immutable()))
+check("append basis", lambda: K.basis().append(K.basis()[_sage_const_0 ]))
+def change_vector():
+    K.gens()[_sage_const_0 ][_sage_const_0 ] = ZZ(_sage_const_5 )
+check("change vector", change_vector)
+
+D = ZZ["a"]
+w = PowerSeriesRing(D,"w",default_prec=_sage_const_7 ).gen()
+check("polynomial sine", lambda: (w.sin(),w.sin().parent().base_ring()))
+check("polynomial cosine", lambda: (w.cos(),w.cos().parent().base_ring()))
+check("polynomial coefficient", lambda: (w*D.gen()).sin(_sage_const_5 ))
+check("fractional sin", lambda: t.sin(_sage_const_3 /_sage_const_2 ))
+check("fractional cos", lambda: t.cos(prec=_sage_const_5 /_sage_const_2 ))
+check("integral rational", lambda: t.cos(QQ(_sage_const_4 )))
+check("Laurent sine", lambda: z.sin())
+check("Laurent cosine", lambda: z.cos())
+check("power residue", lambda: t.residue())
+check("real precision", lambda: t.sin(_sage_const_3p0 ))
+check("clamped precision", lambda: (t+O(t**_sage_const_2 )).cos(_sage_const_5 /_sage_const_2 ))
+check("small trace", lambda: matrix(RDF,[[_sage_const_1 /_sage_const_10 **_sage_const_16 ,_sage_const_0 ],[_sage_const_0 ,_sage_const_2 /_sage_const_3 ]]).charpoly().list())
+check("symbolic parent", lambda: matrix(SR,[[var("q")/_sage_const_2 ,_sage_const_1 /_sage_const_3 ]]).denominator().parent())
+H = matrix(GF(_sage_const_2 ),[[_sage_const_1 ,_sage_const_2 ],[_sage_const_2 ,_sage_const_4 ]]).kernel()
+check("finite generators", lambda: (H.gens(),H.gens()[_sage_const_0 ].is_immutable(),H.basis().is_mutable()))
+check("rational factor", lambda: QQ(_sage_const_4 /_sage_const_3 ).prime_to_S_part([QQ(_sage_const_2 )]))
+
+# Sagebrush-only refusals. Use a small heap figure so a missed guard
+# would still allocate only a few symbols. Sage's zero modulus emits a
+# native diagnostic as well as the RuntimeError, so check it here too.
+try:
+    import _capacity
+except ImportError:
+    pass
+else:
+    def refusal(f, exc):
+        try:
+            f()
+        except exc as err:
+            return err
+        raise AssertionError("expected refusal")
+    assert str(refusal(lambda: QQ(_sage_const_3 /_sage_const_7 ).mod_ui(_sage_const_0 ), RuntimeError)) == "Aborted"
+    L = GF(_sage_const_4 ,"c")
+    N = matrix(L,[[_sage_const_0 ,L.gen()],[_sage_const_1 ,_sage_const_1 ]])
+    assert N.eigenvalues(extend=False) == []
+    refusal(lambda: N.eigenvalues(), NotImplementedError)
+    heap = _capacity.heap_figure
+    try:
+        _capacity.heap_figure = lambda: int(_sage_const_1600 )
+        assert len(ZZ(_sage_const_1 ).digits(_sage_const_2 ,padto=_sage_const_10 )) == int(_sage_const_10 )
+        assert refusal(lambda: ZZ(_sage_const_1 ).digits(_sage_const_2 ,padto=_sage_const_11 ), MemoryError).allowance_for == "one list"
+        assert RR(_sage_const_1 ).str(_sage_const_2 ,digits=_sage_const_100 )
+        assert refusal(lambda: RR(_sage_const_1 ).str(_sage_const_2 ,digits=_sage_const_101 ), MemoryError).allowance_for == "one string"
+    finally:
+        _capacity.heap_figure = heap
+
+def clear_kernel_basis():
+    basis = matrix(QQ,[[_sage_const_1 ,_sage_const_0 ]]).right_kernel().basis()
+    basis.clear()
+    return len(basis), basis.is_immutable()
+check("kernel clear", clear_kernel_basis)
+def replace_basis_vector():
+    basis = matrix(ZZ,[[_sage_const_1 ,_sage_const_0 ]]).right_kernel().basis()
+    basis[_sage_const_0 ] = basis[_sage_const_0 ]
+check("kernel replace", replace_basis_vector)

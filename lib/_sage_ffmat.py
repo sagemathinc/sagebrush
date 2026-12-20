@@ -3069,6 +3069,12 @@ class FFMatrix:
             raise ArithmeticError("charpoly of non-square matrix not defined")
         n = self.nrows()
         R = _ff.PolynomialRing_ff(self._base, var)
+        if n == 2 and self._base is _sa().RDF:
+            # Evaluate the constant via Cayley-Hamilton in the last
+            # diagonal entry, preserving the rounding of the trace.
+            (a, b), (c, d) = self._rows
+            trace = a + d
+            return R([d * trace - (b * c + d * d), -trace, self._base.one()])
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)
@@ -4042,7 +4048,7 @@ class FFVectorSpace:
         return hash((repr(self._base), self._n))
 
 
-class _Basis(list):
+class _KernelBasis(list):
     """A basis: a list, whose str (print) has one vector per line, as
     Sage's sequences of basis vectors, and immutable, as Sage's.
 
@@ -4066,8 +4072,9 @@ class _Basis(list):
     def _immutable(self, *a, **k):
         raise ValueError("object is immutable; please change a copy instead.")
 
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
-    append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+    # Sage 10.10 reports an immutable kernel basis but leaves clear,
+    # deletion and in-place list operators available on the sequence.
+    __setitem__ = append = extend = insert = pop = remove = sort = reverse = _immutable
 
     def __copy__(self):
         # (built from its items: the generic copy appends to an empty one, which it refuses)
@@ -4082,6 +4089,14 @@ class _Basis(list):
 
     def is_immutable(self):
         return True
+
+    def is_mutable(self):
+        return False
+
+
+class _Basis(_KernelBasis):
+    # Retain the stronger protection of other basis lists.
+    __delitem__ = __iadd__ = __imul__ = clear = _KernelBasis._immutable
 
 
 class FFSubspace(FFVectorSpace):
@@ -4142,7 +4157,14 @@ class FFSubspace(FFVectorSpace):
             sage: V = VectorSpace(GF(2), 3); V.subspace([V([1, 1, 0])]).basis()
             [(1, 1, 0)]
         """
-        return _Basis([FFVector(self._base, r) for r in self._basis])
+        return _KernelBasis(self.gens())
+
+    def gens(self):
+        """The tuple of basis vectors."""
+        vectors = tuple(FFVector(self._base, r) for r in self._basis)
+        for v in vectors:
+            v.set_immutable()
+        return vectors
 
     def basis_matrix(self):
         """The basis as the rows of a matrix.

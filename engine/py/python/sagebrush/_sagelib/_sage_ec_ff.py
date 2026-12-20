@@ -1555,8 +1555,14 @@ class EllipticCurve_finite_field:
         if degree is None:
             raise TypeError("extension_degree must be an integer")
         if degree > 1:
+            if _sa()._real_kind(extension_degree) is not None:
+                raise NotImplementedError("non-integral exponents not supported")
             return self.count_points(degree)[-1]
         if self._order is None:
+            if algorithm == "subfield":
+                raise ValueError("j-invariant does not lie in a subfield")
+            if algorithm not in (None, "pari", "bsgs", "exhaustive", "all"):
+                raise ValueError("algorithm '%s' is not known" % algorithm)
             self._order = _count(self._C)
         return _sa().Integer(self._order)
 

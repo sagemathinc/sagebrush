@@ -87,6 +87,7 @@ definite False
 factor ValueError matrix is not Hermitian
 definite True
 factor []
+bad curve algorithm ValueError algorithm 'bogus' is not known
 E42 323
 extensions [19, 4864, 83011, 19]
 another curve 108
@@ -108,3 +109,61 @@ nonunit factorial ZeroDivisionError inverse of Mod(0, 5) does not exist
 T33 4
 residues (0, -2)
 unknown coefficient IndexError coefficient not known
+zero symbols ([], ['a', 'a', 'a'])
+empty binary ([-1, 0, -1, 0], [1, 0, 1])
+empty zero IndexError list index out of range
+empty ternary IndexError list index out of range
+short binary IndexError list index out of range
+alphabet padding [['b', 'a', 'b', 'a'], ['b', 'c', 'a', 'a']]
+bad factor ValueError p must be at least 2.
+string factor TypeError Cannot convert str to sage.rings.integer.Integer
+string modulus TypeError an integer is required
+largest modulus 1
+modulus overflow OverflowError value too large to convert to int
+long overflow OverflowError Python int too large to convert to C long
+two bounds ValueError Must specify exactly one of max_error or max_denominator in nearby_rational()
+RNDN [-1, 1, -1, 1]
+RNDZ [-1, 1, -4/5, 4/5]
+RNDU [-1, 6/5, -4/5, 1]
+RNDD [-6/5, 1, -1, 4/5]
+special binary ['NaN', '+infinity', '-infinity']
+complex precision 4
+binary pair [z2 + 1, z2]
+large field pair [256*z2 + 6, z2]
+large field shift [z2 + 1, 256*z2 + 7]
+binary cubic [z3^2 + z3, z3^2, z3]
+ternary cubic [z3 + 1, z3 + 2, z3]
+bad eigen algorithm ValueError algorithm value not recognized
+real degree NotImplementedError non-integral exponents not supported
+integer degree 27
+near symmetric True
+near factor [1.0, 0.0, 1e-12, 1.0]
+near symmetric False
+near factor ValueError matrix is not Hermitian
+near symmetric False
+near factor ValueError matrix is not Hermitian
+immutable factor True
+small coefficient [[0.0, -1.0, 1.0], [2.220446049250313e-16, -1.0000000000000002, 1.0]]
+symbolic denominators [1, 6]
+generators (((2, -1),), ())
+immutable basis (True, False, True)
+basis slice ((2, -1), False)
+append basis ValueError object is immutable; please change a copy instead.
+change vector ValueError vector is immutable; please change a copy instead (use copy())
+polynomial sine (w - 1/6*w^3 + 1/120*w^5 + O(w^7), Fraction Field of Univariate Polynomial Ring in a over Integer Ring)
+polynomial cosine (1 - 1/2*w^2 + 1/24*w^4 - 1/720*w^6 + O(w^7), Fraction Field of Univariate Polynomial Ring in a over Integer Ring)
+polynomial coefficient a*w - a^3/6*w^3 + O(w^5)
+fractional sin TypeError unable to convert rational 3/2 to an integer
+fractional cos TypeError no conversion of this rational to integer
+integral rational 1 - 1/2*t^2 + O(t^4)
+Laurent sine AttributeError 'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'sin'
+Laurent cosine AttributeError 'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'cos'
+power residue AttributeError 'sage.rings.power_series_poly.PowerSeries_poly' object has no attribute 'residue'
+real precision TypeError unsupported operand parent(s) for //: 'Real Field with 53 bits of precision' and 'Real Field with 53 bits of precision'
+clamped precision 1 + O(t^2)
+small trace [5.551115123125783e-17, -0.6666666666666667, 1.0]
+symbolic parent Symbolic Ring
+finite generators (((0, 1),), True, False)
+rational factor TypeError Cannot convert sage.rings.rational.Rational to sage.rings.integer.Integer
+kernel clear (0, True)
+kernel replace ValueError object is immutable; please change a copy instead.

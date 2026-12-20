@@ -12,6 +12,10 @@
   "class": "coverage",
   "owner": "Sage arithmetic"
  },
+ "lib/_sage_ffmat_more.py :: FFMatrixMethods.eigenvalues :: raise NotImplementedError(\"eigenvalue algorithm '%s' is not available over %r\" % (algorithm, self._base)) #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic"
+ },
  "lib/_sage_ffmat_more.py :: FFMatrixMethods.jordan_form :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "finite fields + configuration",

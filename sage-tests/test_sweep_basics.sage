@@ -85,6 +85,7 @@ for C in [matrix(RDF,[[1,2],[0,1]]),matrix(RDF,[[1,2],[2,1]]),matrix(RDF,2,3),ma
     check("definite", lambda: C.is_positive_definite())
     check("factor", lambda: C.cholesky())
 
+check("bad curve algorithm", lambda: EllipticCurve(GF(5),[1,1]).cardinality(algorithm="bogus"))
 E = EllipticCurve(GF(17),[2,2])
 check("E42", lambda: E.cardinality(extension_degree=2))
 check("extensions", lambda: [E.order(extension_degree=k) for k in [1,3,4,1]])
@@ -106,3 +107,103 @@ S.<z> = LaurentSeriesRing(QQ,default_prec=7)
 check("T33", lambda: (z^-3+4/z+z).residue())
 check("residues", lambda: ((z^-2+z).residue(),(-2/z+O(z^2)).residue()))
 check("unknown coefficient", lambda: O(z^-1).residue())
+
+# Alphabet lookup depends on zero, radix, and whether the alphabet is empty.
+check("zero symbols", lambda: (ZZ(0).digits(2,[1]), ZZ(0).digits(2,"a",padto=3)))
+check("empty binary", lambda: (ZZ(-5).digits(2,[],padto=4), ZZ(5).digits(2,"")))
+check("empty zero", lambda: ZZ(0).digits(2,[]))
+check("empty ternary", lambda: ZZ(-5).digits(3,[]))
+check("short binary", lambda: ZZ(-5).digits(2,[7]))
+check("alphabet padding", lambda: [ZZ(-5).digits(b,"abcd",padto=4) for b in [2,3]])
+check("bad factor", lambda: QQ(4/3).prime_to_S_part([1]))
+check("string factor", lambda: QQ(4/3).prime_to_S_part(["2"]))
+check("string modulus", lambda: QQ(3/7).mod_ui("5"))
+check("largest modulus", lambda: QQ(1).mod_ui(2^31-1))
+check("modulus overflow", lambda: QQ(1).mod_ui(2^31))
+check("long overflow", lambda: QQ(1).mod_ui(2^63))
+check("two bounds", lambda: RR(1).nearby_rational(max_error=1/10,max_denominator=10))
+for rnd in ["RNDN","RNDZ","RNDU","RNDD"]:
+    check(rnd, lambda: [RealField(53,rnd=rnd)(q).nearby_rational(max_error=1/10) for q in [-11/10,11/10,-9/10,9/10]])
+check("special binary", lambda: [RR(q).str(2,skip_zeroes=True) for q in ["NaN","+infinity","-infinity"]])
+check("complex precision", lambda: ComplexField(100)(0,-1).multiplicative_order())
+
+check("binary pair", lambda: matrix(GF(2),[[0,1],[1,1]]).eigenvalues())
+check("large field pair", lambda: matrix(GF(257),[[0,-3],[1,6]]).eigenvalues(algorithm="sage"))
+check("large field shift", lambda: matrix(GF(257),[[0,-10],[1,8]]).eigenvalues())
+check("binary cubic", lambda: matrix(GF(2),[[0,0,1],[1,0,1],[0,1,0]]).eigenvalues())
+check("ternary cubic", lambda: matrix(GF(3),[[0,0,-1],[1,0,1],[0,1,0]]).eigenvalues())
+check("bad eigen algorithm", lambda: matrix(GF(2),[[0,1],[1,1]]).eigenvalues(algorithm="bogus"))
+check("real degree", lambda: EllipticCurve(GF(5),[1,1]).cardinality(extension_degree=2.0))
+check("integer degree", lambda: EllipticCurve(GF(5),[1,1]).cardinality(extension_degree=QQ(2)))
+for delta in [1e-12,1.00000000000001e-12,2e-12]:
+    check("near symmetric", lambda: matrix(RDF,[[1,0],[delta,1]]).is_positive_definite())
+    check("near factor", lambda: matrix(RDF,[[1,0],[delta,1]]).cholesky().list())
+check("immutable factor", lambda: matrix(RDF,[[4,2],[2,5]]).cholesky().is_immutable())
+check("small coefficient", lambda: [matrix(RDF,[[q,0],[0,1]]).charpoly().list() for q in [1/10^16,2/10^16]])
+check("symbolic denominators", lambda: [matrix(SR,[[q,2],[3,4]]).denominator() for q in [1,1/6]])
+K = matrix(ZZ,[[1,2],[2,4]]).kernel()
+check("generators", lambda: (K.gens(),matrix(QQ,[[1]]).kernel().gens()))
+check("immutable basis", lambda: (K.basis().is_immutable(),K.basis().is_mutable(),K.basis()[0].is_immutable()))
+check("basis slice", lambda: (K.gens()[0][:],K.gens()[0][:].is_immutable()))
+check("append basis", lambda: K.basis().append(K.basis()[0]))
+def change_vector():
+    K.gens()[0][0] = ZZ(5)
+check("change vector", change_vector)
+
+D = ZZ["a"]
+w = PowerSeriesRing(D,"w",default_prec=7).gen()
+check("polynomial sine", lambda: (w.sin(),w.sin().parent().base_ring()))
+check("polynomial cosine", lambda: (w.cos(),w.cos().parent().base_ring()))
+check("polynomial coefficient", lambda: (w*D.gen()).sin(5))
+check("fractional sin", lambda: t.sin(3/2))
+check("fractional cos", lambda: t.cos(prec=5/2))
+check("integral rational", lambda: t.cos(QQ(4)))
+check("Laurent sine", lambda: z.sin())
+check("Laurent cosine", lambda: z.cos())
+check("power residue", lambda: t.residue())
+check("real precision", lambda: t.sin(3.0))
+check("clamped precision", lambda: (t+O(t^2)).cos(5/2))
+check("small trace", lambda: matrix(RDF,[[1/10^16,0],[0,2/3]]).charpoly().list())
+check("symbolic parent", lambda: matrix(SR,[[var("q")/2,1/3]]).denominator().parent())
+H = matrix(GF(2),[[1,2],[2,4]]).kernel()
+check("finite generators", lambda: (H.gens(),H.gens()[0].is_immutable(),H.basis().is_mutable()))
+check("rational factor", lambda: QQ(4/3).prime_to_S_part([QQ(2)]))
+
+# Sagebrush-only refusals. Use a small heap figure so a missed guard
+# would still allocate only a few symbols. Sage's zero modulus emits a
+# native diagnostic as well as the RuntimeError, so check it here too.
+try:
+    import _capacity
+except ImportError:
+    pass
+else:
+    def refusal(f, exc):
+        try:
+            f()
+        except exc as err:
+            return err
+        raise AssertionError("expected refusal")
+    assert str(refusal(lambda: QQ(3/7).mod_ui(0), RuntimeError)) == "Aborted"
+    L = GF(4,"c")
+    N = matrix(L,[[0,L.gen()],[1,1]])
+    assert N.eigenvalues(extend=False) == []
+    refusal(lambda: N.eigenvalues(), NotImplementedError)
+    heap = _capacity.heap_figure
+    try:
+        _capacity.heap_figure = lambda: int(1600)
+        assert len(ZZ(1).digits(2,padto=10)) == int(10)
+        assert refusal(lambda: ZZ(1).digits(2,padto=11), MemoryError).allowance_for == "one list"
+        assert RR(1).str(2,digits=100)
+        assert refusal(lambda: RR(1).str(2,digits=101), MemoryError).allowance_for == "one string"
+    finally:
+        _capacity.heap_figure = heap
+
+def clear_kernel_basis():
+    basis = matrix(QQ,[[1,0]]).right_kernel().basis()
+    basis.clear()
+    return len(basis), basis.is_immutable()
+check("kernel clear", clear_kernel_basis)
+def replace_basis_vector():
+    basis = matrix(ZZ,[[1,0]]).right_kernel().basis()
+    basis[0] = basis[0]
+check("kernel replace", replace_basis_vector)

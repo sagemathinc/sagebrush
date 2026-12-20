@@ -1750,8 +1750,11 @@ class RealNumberMP:
             error = abs(self._R(max_error))
             if error >= abs(self):
                 return sa.QQ(0)
-            lo, hi = abs(self) - error, abs(self) + error
-            q = sa._simplest_in(lo._q(), hi._q(), True, True)
+            # Directed rounding does not commute with negation.
+            lo, hi = (self - error)._q(), (self + error)._q()
+            if x < 0:
+                lo, hi = -hi, -lo
+            q = sa._simplest_in(lo, hi, True, True)
         return sa.QQ(-q if x < 0 else q)
 
     def simplest_rational(self):
@@ -1875,7 +1878,7 @@ class RealNumberMP:
                 raise ValueError("truncate is only supported in base 10")
             if not self._special:
                 return self._binary_str(digits, no_sci, e, skip_zeroes)
-            base = 10
+            base, e, skip_zeroes = 10, None, False
         _str_supported("RealField(%d)" % self._R._prec, base, e, skip_zeroes, args)
         _str_digits(digits, truncate)
         if self._special:

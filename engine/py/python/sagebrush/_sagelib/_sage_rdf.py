@@ -1538,14 +1538,16 @@ def _cholesky(M):
     """The lower Cholesky factor of a symmetric positive definite RDF matrix."""
     if M._base is not RDF:
         raise NotImplementedError("Cholesky factorization requires an RDF matrix")
-    if not _is_symmetric(M):
+    if not _is_symmetric(M, tol=1e-12):
         raise ValueError("matrix is not Hermitian")
     np = _np()
     try:
         L = np.linalg.cholesky(_array(M))
     except np.linalg.LinAlgError:
         raise ValueError("matrix is not positive definite")
-    return _from_array(M._base, L)
+    factor = _from_array(M._base, L)
+    factor.set_immutable()
+    return factor
 
 
 def _is_positive_definite(M):

@@ -2166,6 +2166,20 @@ class Series:
             raise ValueError("can only apply %s to formal power series with zero constant term" % name)
         if not self._c and self._prec is None:
             raise TypeError("unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'")
+        if prec is not None and not isinstance(prec, int):
+            # Clamp before conversion. For a truncation at the leading
+            # term Sage needs an index, beyond it an exact integer.
+            if self._prec is not None and self._prec <= prec:
+                prec = self._prec
+            elif prec <= (self._v if sine else 0) + 1:
+                if not hasattr(prec, "__index__"):
+                    raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(prec))
+                prec = prec.__index__()
+            else:
+                p = _sa()._int_value(prec)
+                if _sa()._real_kind(prec) == "rr":
+                    raise TypeError("unsupported operand parent(s) for //: '%s' and '%s'" % (prec.parent(), prec.parent()))
+                prec = p
         p = self._target_prec(prec)
         x = self.add_bigoh(p)
         term = x if sine else self._R.one().add_bigoh(p)
@@ -2180,6 +2194,12 @@ class Series:
         self._admit_terms(p, name)
         last -= (last - first) % 2
         self._divides_char(last + 1)
+        # Over ZZ[a] factorials need not be units. Accumulate in its
+        # fraction field from the first division, including the initial term.
+        B = self._R._base
+        if _poly_base(B) and B.base_ring() is _sa().ZZ:
+            x = x._over(_frac(B))
+            term = term._over(x._R._base)
         square = (x * x).add_bigoh(p)
         result = term
         for k in range(first, last + 1, 2):

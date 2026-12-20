@@ -950,6 +950,14 @@ class Rational(_Fraction):
         a, b = self._numerator, self._denominator
         if a:
             for p in S:
+                # Only Sage integers are factors (plain ints in Sage mode).
+                if p is not None and type(p) is not (_Integer or int):
+                    name = type(p).__name__
+                    if isinstance(p, Rational):
+                        name = "sage.rings.rational.Rational"
+                    elif _real_kind(p) == "rr":
+                        name = "sage.rings.real_mpfr." + ("RealLiteral" if "Literal" in name else "RealNumber")
+                    raise TypeError("Cannot convert %s to sage.rings.integer.Integer" % name)
                 p = _int_value(p)
                 if p < 2:
                     raise ValueError("p must be at least 2.")
@@ -965,11 +973,18 @@ class Rational(_Fraction):
 
     def mod_ui(self, n):
         """The nonnegative residue modulo an unsigned long."""
-        n = _int_value(n)
+        if not hasattr(n, "__int__"):
+            raise TypeError("an integer is required")
+        n = int(n)
         if n < 0:
             raise OverflowError("can't convert negative value to unsigned long")
         if n.bit_length() > 64:
             raise OverflowError("Python int too large to convert to C unsigned long")
+        # The unsigned argument is narrowed to a signed C int.
+        if n.bit_length() > 63:
+            raise OverflowError("Python int too large to convert to C long")
+        if n.bit_length() > 31:
+            raise OverflowError("value too large to convert to int")
         if not n:
             raise RuntimeError("Aborted")
         try:
@@ -3452,10 +3467,15 @@ def digits(n, base=10, digits=None, padto=0):
     # A custom binary alphabet maps the two bit values directly.
     # Other bases index the alphabet with the signed digit.
     if digits is not None:
+        if not n:
+            return [digits[0]] * padto
         if base == 2:
-            digits = (digits[0], digits[1])
-            sign = 1
-        elif n and not isinstance(digits, list):
+            if digits:
+                digits = (digits[0], digits[1])
+                sign = 1
+            else:
+                digits = None
+        elif not isinstance(digits, list):
             # Non-list alphabets supply the first base symbols. Use
             # their indices directly without allocating a table of size base.
             digits[base - 1]

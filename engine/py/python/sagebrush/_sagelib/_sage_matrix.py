@@ -151,10 +151,16 @@ class Vector(list):
 
     __hash__ = list.__hash__
 
+    def is_immutable(self):
+        return False
+
+    def is_mutable(self):
+        return not self.is_immutable()
+
     def __getitem__(self, i):
         x = list.__getitem__(self, i)
         if isinstance(i, slice):
-            if type(self) is not Vector:
+            if type(self) not in (Vector, _BasisVector):
                 return x
             # (a slice is a vector over the same ring, as in Sage)
             w = Vector(x)
@@ -2393,13 +2399,20 @@ class Matrix:
         """The least common denominator of the entries."""
         if self._base is _sa().ZZ:
             return _sa().Integer(1)
-        if self._base is not _sa().QQ:
-            raise NotImplementedError("matrix denominator requires ZZ or QQ")
+        symbolic = self._base is _sa().SR
+        if not symbolic and self._base is not _sa().QQ:
+            raise NotImplementedError("matrix denominator requires ZZ, QQ or SR")
         d = 1
         for row in self._rows:
             for x in row:
-                d = _math.lcm(d, _F(x).denominator)
-        return _sa().Integer(d)
+                if symbolic:
+                    den = _sr_rational(_sa().SR(x).denominator())
+                    if not isinstance(den, int):
+                        raise NotImplementedError("symbolic matrix denominators must be integers")
+                else:
+                    den = _F(x).denominator
+                d = _math.lcm(d, den)
+        return _sa().SR(d) if symbolic else _sa().Integer(d)
 
     def subs(self, *args, **kw):
         """Substitution in each entry (also substitute).
@@ -3338,9 +3351,11 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
-        return _Sequence(Vector(_norm(x) for x in r) for r in self._basis)
+        return _ffmat()._KernelBasis(self.gens())
 
-    gens = basis
+    def gens(self):
+        """The generators as a tuple of immutable vectors."""
+        return tuple(_BasisVector(self._base, r) for r in self._basis)
 
     def dimension(self):
         """The dimension (rank).
@@ -3432,6 +3447,26 @@ class FreeModule_:
             c = Matrix(_sa().QQ, self._basis, self._degree).solve_left(Vector(_F(x) for x in v))
             return all(_F(x).denominator == 1 for x in c)
         return True
+
+
+class _BasisVector(Vector):
+    def __init__(self, base, row):
+        super().__init__(_norm(x) for x in row)
+        self._ring = base
+
+    def is_immutable(self):
+        return True
+
+    def _immutable(self, *args, **kwds):
+        raise ValueError("vector is immutable; please change a copy instead (use copy())")
+
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
+    append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+
+    def __copy__(self):
+        v = Vector(self)
+        v._ring = self._ring
+        return v
 
 
 class _Sequence(list):

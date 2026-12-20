@@ -74,10 +74,20 @@
   "owner": "number theory",
   "reason": "The docstring defines a mathematical extremum."
  },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage conversion to a signed C integer."
+ },
  "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
   "class": "none",
   "owner": "Sage arithmetic",
   "reason": "Conversion to the unsigned long argument of mod_ui."
+ },
+ "lib/sage_all.py :: Rational.mod_ui :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Sage conversion to a signed C integer."
  },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",

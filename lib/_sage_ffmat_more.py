@@ -704,12 +704,20 @@ class FFMatrixMethods:
             elif extend:
                 if not _ff._is_finite_field(self._base) or not self._base.is_prime_field():
                     raise NotImplementedError(what)
-                # Sage lists conjugates by their coordinates in the Conway basis.
+                # Conjugates occur in reverse factor order (the factors
+                # x - r are ordered by the coordinates of -r).
                 K = _ff.GF(int(self._base.order()) ** d)
                 roots = g.roots(K, multiplicities=False)
                 if len(roots) != d:
                     raise NotImplementedError(what)
-                out.extend((r, int(e)) for r in sorted(roots, key=_ff._sort_key))
+                # Above the small-field representation, odd characteristic
+                # orders -r by polynomial degree, then constant term first.
+                if K._q >= 2 ** 16 and K._p != 2:
+                    def factor_key(r):
+                        coeffs = (-r).polynomial().list()
+                        return len(coeffs), coeffs
+                    roots.sort(key=factor_key)
+                out.extend((r, int(e)) for r in reversed(roots))
         return out
 
     def eigenvalues(self, *args, **kwds):
@@ -727,6 +735,11 @@ class FFMatrixMethods:
         if getattr(self._base, "_numeric", False):
             return self._numeric_route("eigenvalues", args, kwds)
         extend = kwds.get("extend", args[0] if args else True)
+        algorithm = kwds.get("algorithm", args[1] if len(args) > 1 else None)
+        if algorithm not in (None, "sage"):
+            if algorithm in ("flint", "mpmath", "pari", "pari_charpoly"):
+                raise NotImplementedError("eigenvalue algorithm '%s' is not available over %r" % (algorithm, self._base))
+            raise ValueError("algorithm value not recognized")
         ev = self._split_eigenvalues("extension eigenvalues over %r are not supported" % self._base, bool(extend))
         return [lam for lam, e in ev for _ in range(e)]
 
