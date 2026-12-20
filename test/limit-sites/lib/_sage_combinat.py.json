@@ -4,6 +4,11 @@
   "owner": "partitions (HRR)",
   "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
  },
+ "lib/_sage_combinat.py :: DisjointUnionEnumeratedSets.__init__ :: raise NotImplementedError(\"only finite lists of enumerated sets with facade=True are supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported parent or enumeration, independent of size"
+ },
  "lib/_sage_combinat.py :: Partitions :: \"\"\"The partitions of n (keywords length, max_part, min_part). #0": {
   "class": "none",
   "owner": "Sage kernel",
