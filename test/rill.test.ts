@@ -1481,7 +1481,7 @@ def denied(fd, count):
 conns.os.read = denied
 assert "Permission denied" in run('readLines("data")', ample)[-1]
 conns.os.read = read
-for payload in [b"\x1f\x8b", b"BZh", b"\xfd7zXZ\0", b"\x28\xb5\x2f\xfd", b"\xff", b"a\0b"]:
+for payload in [b"\x1f\x8b", b"BZh91AY&SY", b"\xfd7zXZ\0", b"\x28\xb5\x2f\xfd", b"\xff", b"a\0b"]:
     size = len(payload)
     status, _, _, _, err = run('scan("data")', ample)
     assert status == 1 and "doesn't support" in err

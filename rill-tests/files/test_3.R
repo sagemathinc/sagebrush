@@ -107,3 +107,12 @@ scan(text = '"ab"cd x', what = "", quiet = TRUE)
 scan(text = '"a b"c d', what = "", quiet = TRUE)
 scan(text = 'a"b c"d e', what = "", quiet = TRUE)
 scan(text = "abc", what = "", sep = "\n", quiet = TRUE)
+
+#-- file-review-round1
+readLines("rill-tests/files/data/bzh.txt")
+e <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
+f <- textConnection("a")
+close(f)
+e(readLines(f, TRUE))
+e(scan(f, what = list()))
+e(readLines("rill-tests/files/data/absent", TRUE))

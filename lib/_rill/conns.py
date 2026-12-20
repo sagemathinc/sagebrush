@@ -300,7 +300,9 @@ def _load(state):
     # allocating any strings for the lines, keeping the first reservation live throughout the split.
     with mem.reserve(0, "character", extra_bytes=12 * (size + 1)):
         data = _read_bytes(state.path, size)
-        if data.startswith((b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"PK\x03\x04")):
+        # (bzip2 only with its block header: a text file may start "BZh", R 4.5.3 reads "BZhello" as text)
+        if data.startswith((b"\x1f\x8b", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"PK\x03\x04")) or \
+                re.match(rb"BZh[1-9]1AY&SY", bytes(data[:10])):
             # gate: compressed file data refused
             raise NotSupported("compressed files")
         if b"\0" in data:
@@ -345,6 +347,9 @@ def readLines(sess, call, args):
     con = _arg(args, "con")
     if con is MISSING:
         raise NotSupported("readLines() from the console")
+    # (the connection first, as R 4.5.3: a closed one is an invalid connection and a missing file can't be opened,
+    # whatever n is)
+    state = _input(sess, con, call)
     n = _arg(args, "n")
     if n is MISSING:
         count = -1
@@ -360,7 +365,6 @@ def readLines(sess, call, args):
     if warn is not MISSING and not (isinstance(warn, RVector) and warn.type == "logical" and
                                     len(warn.data) == 1 and warn.data[0] is not None):
         raise NotSupported("readLines(warn =) of this kind")
-    state = _input(sess, con, call)
     end = len(state.lines) if count < 0 else min(len(state.lines), state.pos + count)
     # (the lines are reserved before any is taken, and consumed only once that is admitted: a refusal leaves them
     # to be read again)
@@ -550,6 +554,9 @@ def scan(sess, call, args):
     errors. Blank lines are skipped; a failed read consumes a connection's lines up to the line it failed on."""
     file, text, what = _arg(args, "file"), _arg(args, "text"), _arg(args, "what")
     _options("scan", args)
+    if file is not MISSING and not (isinstance(file, RVector) and file.type == "character"):
+        # (a connection is checked before what: a closed one is an invalid connection, R 4.5.3)
+        _connection(sess, file, call)
     if what is MISSING:
         kind = "double"
     elif isinstance(what, RVector) and what.type in ("double", "integer", "character", "logical"):
