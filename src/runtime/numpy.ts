@@ -745,8 +745,9 @@ function outWritable(a: NDArray) {
 // ndarray.flags, NumPy's flagsobj: the contiguity, ownership and
 // writeability of an array, read live (a flags object follows its array),
 // and writeable, aligned and writebackifcopy set as NumPy's rules allow
-const cContig = (a: NDArray) => a.size === 0 || a.isC();
-function fContig(a: NDArray): boolean {
+type ArrayValue = NDArray | StrArray | ObjArray;
+const cContig = (a: ArrayValue) => a.size === 0 || a.isC();
+function fContig(a: ArrayValue): boolean {
   if (a.size === 0) return true;
   let want = 1;
   for (let d = 0; d < a.shape.length; d++) {
@@ -2450,8 +2451,8 @@ type ComplexLoop = {
 // Array conversion materializes a new array, scalar methods preserve origin.
 const computed64 = new WeakSet<NDArray>();
 const scalar64 = (x: any) => !(x instanceof NDArray) || computed64.has(x);
-function scalarMethod(a: NDArray, r: NDArray) {
-  if (!r.ndim && r.dt === D.complex64 && computed64.has(a)) computed64.add(r);
+function scalarMethod<R extends ArrayValue>(a: NDArray, r: R): R {
+  if (!r.ndim && r instanceof NDArray && r.dt === D.complex64 && computed64.has(a)) computed64.add(r);
   return r;
 }
 
@@ -8179,8 +8180,6 @@ newBuiltinModule("_numpy", (m) => {
   M("__copy__", cp);
   M("__deepcopy__", (a: any, memo: any) => cp(a));
   M("__array__", (a: NDArray) => a);
-  M("copy", (a: NDArray, order = "C") => scalarMethod(a,
-    a instanceof NDArray ? orderedCopy(a, a.dt, order) : cp(a)), Obj.sig(["self", "order"]));
   M("tolist", (a: NDArray) => (isS(a) ? strTolist(a) : isO(a) ? objTolist(a) : tolist(a)));
   M("item", (a: NDArray, ...idx: any[]) => {
     // (an object array's element itself)
@@ -8255,24 +8254,31 @@ newBuiltinModule("_numpy", (m) => {
     if (dt === D.complex64 && like && like.ndim === a.ndim) complexLayout(a, [like.strides], { order });
     return a;
   };
-  function orderedCopy(a: NDArray, dt: DType, order: string) {
-    if ((dt.kind !== "f" && !dt.cplx) || a.ndim < 2 || !a.size) return copy(a, dt);
-    // NewLikeArray first resolves contiguous sources. For a strided K
-    // copy, zero is a real stride (unlike the ufunc iterator's wildcard).
-    const o = typeof order === "string" ? order.toUpperCase() : "K";
+  function castCopy(a: ArrayValue, dt: DType | StrDType | ObjDType): ArrayValue {
+    if (a.dt === dt) return cp(a);
+    if (a instanceof ObjArray) return objAstype(a, dt);
+    if (dt instanceof ObjDType) return toObj(a);
+    if (a instanceof StrArray) return strAstype(a, dt);
+    return dt instanceof StrDType ? numToStr(a, dt) : copy(a, dt);
+  }
+  function orderedCopy(a: ArrayValue, order: string, dt = a.dt): ArrayValue {
+    if (a.ndim < 2 || !a.size || order === "C" || (order !== "F" && cContig(a))) return castCopy(a, dt);
+    // Copy a view in slowest-to-fastest axis order. This lets every dtype
+    // use its normal C-order conversion, with just one owning allocation.
     const axes = a.shape.map((_, i) => i);
-    if (o === "K" && !cContig(a) && !fContig(a)) {
-      axes.sort((i, j) => Math.abs(a.strides[i]) - Math.abs(a.strides[j]) || j - i);
-    } else if (o !== "F" && !((o === "A" || o === "K") && fContig(a) && !cContig(a))) {
-      return copy(a, dt);
+    if (order === "K" && !fContig(a)) {
+      // Zero is a real stride here, unlike the ufunc iterator's wildcard.
+      axes.sort((i, j) => Math.abs(a.strides[j]) - Math.abs(a.strides[i]) || i - j);
+    } else if (order === "F" || fContig(a)) {
+      axes.reverse();
+    } else {
+      return castCopy(a, dt);
     }
-    const out = empty(a.shape, dt);
-    let step = 1;
-    for (const d of axes) {
-      out.strides[d] = step;
-      step *= a.shape[d];
-    }
-    assign(out, a);
+    const out = castCopy(tr(a, axes), dt);
+    out.shape = a.shape.slice();
+    const strides = out.strides;
+    out.strides = strides.slice();
+    axes.forEach((axis, i) => (out.strides[axis] = strides[i]));
     return out;
   }
   const conj = (a: NDArray) => {
@@ -8285,16 +8291,30 @@ newBuiltinModule("_numpy", (m) => {
   };
 
   // creation (strings in the data, a string array or a string dtype: a string array)
-  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => dtypeScope(() => {
+  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
-    if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
+    const minDims = intNum(ndmin);
+    if (minDims > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     let r: any;
-    if (obj instanceof ObjArray) r = dtype === null ? (copyFlag === false ? obj : objCopy(obj)) : objAstype(obj, dtype);
-    else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = toObj(obj);
-    else if (obj instanceof StrArray) r = dtype === null ? (copyFlag === false ? obj : strCopy(obj)) : strAstype(obj, dtype);
-    else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
-    else r = obj instanceof NDArray ? (copyFlag === false && (dtype === null || toDtype(dtype) === obj.dt) ? obj : copy(obj, dtype === null ? obj.dt : toDtype(dtype))) : fromPy(obj, dtype, copyFlag, true);
-    while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
+    if (anyArray(obj)) {
+      const dt = dtype === null ? obj.dt : anySpec(dtype);
+      // A dtype conversion in np.array preserves axis order unless C or F
+      // was requested explicitly. astype(order="A") still chooses C or F.
+      const layout = order === "A" && dt !== obj.dt ? "K" : order;
+      r = copyFlag === false && dt === obj.dt ? obj : orderedCopy(obj, layout, dt);
+    } else {
+      r = fromPy(obj, dtype, copyFlag, true);
+      if (order === "F" || (order === "C" && !cContig(r))) r = orderedCopy(r, order);
+    }
+    if (r.ndim < minDims) {
+      // ndmin adds a view with leading singleton axes, even for non-C layouts.
+      const step = !r.ndim || order === "F" || (fContig(r) && !cContig(r)) ? 1 : r.shape[0] * r.strides[0];
+      const extra = minDims - r.ndim;
+      const v = new NDArray(r.dt, r.data, [...new Array(extra).fill(1), ...r.shape],
+        [...new Array(extra).fill(step), ...r.strides], r.offset, r.base ?? r);
+      v.ro = r.ro;
+      return isS(r) ? strView(v) : isO(r) ? objView(v) : v;
+    }
     return r;
   }));
   fn("asarray", (obj: any, dtype: any = null) => dtypeScope(() => {
@@ -8734,8 +8754,7 @@ newBuiltinModule("_numpy", (m) => {
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
-  fn("copy", (a: any, order = "K") => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) :
-    a instanceof NDArray ? orderedCopy(a, a.dt, order) : copy(asarray(a))));
+  fn("copy", (a: any, order = "K") => scalarMethod(a, orderedCopy(a, order)));
   // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
   fn("einsum_sop", (ops: any, spec: any, dt: any) => {
     const xs = O.toArray(ops).map((x: any) => asarray(x));
@@ -8827,14 +8846,11 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
-  fn("astype", (a: any, dtype: any, order = "K") => dtypeScope(() => {
-    if (a instanceof ObjArray) return objAstype(a, dtype);
-    if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
-    if (a instanceof StrArray) return strAstype(a, dtype);
-    const sd = strSpec(dtype);
-    if (sd !== null) return numToStr(asarray(a), sd);
-    const dt = toDtype(dtype);
-    return scalarMethod(a, orderedCopy(asarray(a), dt, order));
+  fn("astype", (a: any, dtype: any, order = "K", copyFlag = true) => dtypeScope(() => {
+    const dt = anySpec(dtype);
+    const x = anyArray(a) ? a : asarray(a);
+    if (!copyFlag && dt === x.dt && (order === "K" || (order !== "F" && cContig(x)) || (order !== "C" && fContig(x)))) return x;
+    return scalarMethod(a, orderedCopy(x, order, dt));
   }));
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
@@ -8918,21 +8934,13 @@ newBuiltinModule("_numpy", (m) => {
   fn("broadcast_to", (a: any, shape: any) => {
     // (NumPy's limits on the exact dimensions, with the dtype's own itemsize (a str array's 4 bytes a character),
     // before a dimension a double doesn't hold is refused)
-    if (a instanceof StrArray) {
-      const big = shapeBig(shape);
-      tooBig(big, a.dt.itemsize);
-      const sh = shapeNums(big);
-      const v = new StrArray(a.dt, a.data, sh, bstrides(N(a), sh), a.offset, a.base ?? a);
-      v.ro = true;
-      return v;
-    }
-    const x = asarray(a), big = shapeBig(shape);
+    const x = isS(a) ? N(a) : isO(a) ? NO(a) : asarray(a), big = shapeBig(shape);
     tooBig(big, x.dt.itemsize);
     const sh = shapeNums(big);
     // read-only, as in NumPy: a write would change every repeated element
     const v = new NDArray(x.dt, x.data, sh, bstrides(x, sh), x.offset, x.base ?? x);
     v.ro = true;
-    return v;
+    return isS(a) ? strView(v) : isO(a) ? objView(v) : v;
   });
   // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
   fn("shape_dims", (s: any) => tuple(shapeBig(s).map((b) => O.normBig(b))));

@@ -955,7 +955,7 @@ def can_cast(from_, to, casting="safe"):
 # ------------------------------------------------------------------ creation
 
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    return _np.array(object, dtype, copy, ndmin)
+    return _np.array(object, dtype, copy, ndmin, _order_arg(order, "K"))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
@@ -1018,13 +1018,11 @@ def asfortranarray(a, dtype=None, *, like=None):
         a = a.reshape(1)
     if _contiguous(a, True):
         return a
-    # (a Fortran-ordered array of its own, as NumPy's: the copy's transpose
-    # becomes the owner of the copy's data)
-    return _np._own(a.T.copy().T)
+    return a.copy(order="F")
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a, order)
+    return _np.array(a, None, True, 0, _order_arg(order, "K"))
 
 
 def _shape(shape):
@@ -4448,13 +4446,12 @@ def _m_reshape(self, *shape, order="C", copy=None):
     return _reshape(self, shape[0] if len(shape) == 1 else shape, order, copy)
 
 
-def _ravel_order(a, order):
-    # (the axis order NumPy's ravel/flatten read the elements in: 'C' as is; 'F' reversed; 'A' as 'F' for a
-    # Fortran-contiguous array that isn't C-contiguous; 'K' NumPy's nditer memory order; the argument read as
-    # NumPy's order converter reads it: a str or bytes value, a subclass's own methods never consulted, any
-    # other type TypeError naming the type as its C tp_name does)
+def _order_arg(order, default):
+    # NumPy reads a str or bytes value without consulting subclass overrides.
     if order is None:
-        return a
+        return default
+    if type(order) is str and order in ("C", "F", "A", "K"):
+        return order
     if isinstance(order, bytes):
         shown = bytes.__getitem__(order, slice(None))
         o = bytes.decode(shown, "latin-1")
@@ -4468,6 +4465,11 @@ def _ravel_order(a, order):
     o = str.upper(o)
     if o not in ("C", "F", "A", "K"):
         raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (shown,))
+    return o
+
+
+def _ravel_order(a, order):
+    o = _order_arg(order, "C")
     if a.ndim <= 1 or o == "C":
         return a
     if o == "A":
@@ -7461,8 +7463,12 @@ def spacing(x, *args, out=_NoValue, **kw):
 
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
+def _m_copy(self, order="C"):
+    return _np.copy(self, _order_arg(order, "C"))
+
+
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    return _np.astype(self, dtype, order)
+    return _np.astype(self, dtype, _order_arg(order, "K"), copy)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
