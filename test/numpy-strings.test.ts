@@ -15,19 +15,19 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "import numpy as np",
     "u = np.array(['a', 'bc'])",
     "for k, f in enumerate([",
-    "    lambda: u + u, lambda: u * 2, lambda: -u, lambda: u.sum(), lambda: np.mean(u), lambda: u.max(),",
-    "    lambda: np.add(u, 'x'), lambda: np.cumsum(u), lambda: np.result_type(u), lambda: np.zeros(2) + u,",
+    "    lambda: u * 2, lambda: -u, lambda: u.sum(), lambda: np.mean(u), lambda: u.max(),",
+    "    lambda: np.cumsum(u), lambda: np.zeros(2) + u,",
     "    lambda: np.ones(2, dtype='>U3'), lambda: np.arange(3, dtype='U3'), lambda: np.clip(u, None, None),",
     "    lambda: float(np.array('1.5')), lambda: np.cov(np.array(['1', '2'])), lambda: np.sinc(np.array(['1'])),",
     "    lambda: np.median(u), lambda: u.conj(), lambda: u.imag,",
-    "    lambda: np.array([['a'], ['b']]) @ u, lambda: u.tobytes(), lambda: np.linspace(0, 1, 3, dtype='U3'),",
+    "    lambda: np.array([['a'], ['b']]) @ u, lambda: np.linspace(0, 1, 3, dtype='U3'),",
     "]):",
     "    try:",
     "        r = f(); print(k, 'no error', repr(r))",
     "    except NotImplementedError as e:",
     "        print(k, e)",
   ].join("\n"));
-  assert.equal(got.length, 22);
+  assert.equal(got.length, 18);
   for (const [k, line] of got.entries()) assert.equal(line, `${k} ${REFUSED}`, `call ${k}`);
 });
 
