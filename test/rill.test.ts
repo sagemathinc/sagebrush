@@ -1081,6 +1081,24 @@ print(json.dumps(out))
   }
 });
 
+// (#19531's review) R 4.5.3 builds gl()'s whole pattern before cutting it to length, so a pattern too long to
+// build is R's error ("invalid 'times' value" for gl(2, 1e20, 3)): Rill refuses it, never an answer or a host error
+test("gl() refuses counts and patterns too long for R to build", () => {
+  for (const [src, what] of [
+    ["gl(2, 1e20, 3)", "gl\\(\\) with a pattern this long"],
+    ["gl(2, 1e308)", "gl\\(\\) with a pattern this long"],
+    ["gl(1e20, 1, 3)", "gl\\(\\) with a pattern this long"],
+    ["gl(2, 1, 1e308)", "gl\\(\\) with a length this large"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+  // (a pattern R builds is cut to length as before: gl(2, 3e9, 3) is 1 1 1 in R 4.5.3)
+  assert.equal(rill("gl(2, 3e9, 3)", ROOT).stdout, "[1] 1 1 1\nLevels: 1 2\n");
+});
+
 // gl()'s levels are reserved before they are made, the default ones too: a large n is refused at once, whatever
 // k and length are, without building anything first
 test("§8.5: gl() of a huge n is refused before its levels are built (measured)", () => {
