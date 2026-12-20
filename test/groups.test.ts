@@ -531,3 +531,14 @@ print([(c.representative(), c.cardinality()) for c in SymmetricGroup(range(4)).c
     "[((), 1), ((0,1), 6), ((0,1)(2,3), 3), ((0,1,2), 8), ((0,1,2,3), 6)]",
   ]);
 });
+
+test("AbelianGroup with a list of too few generator names raises IndexError, as Sage 10.10", () => {
+  const out = cli("--sage", "-c", `
+try:
+    AbelianGroup(2, [2,3], names=["x"])
+except Exception as e:
+    print(type(e).__name__)
+print(AbelianGroup(2, [2,3], names=["x","y"]).gens())
+`);
+  assert.deepEqual(out.trim().split("\n"), ["IndexError", "(x, y)"]);
+});

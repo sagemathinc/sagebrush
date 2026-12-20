@@ -25,6 +25,8 @@ class AbelianGroup:
             raise ValueError("invalid generator orders for AbelianGroup")
         _admit("AbelianGroup generators", n * 128)
         self._orders = (0,) * (n - len(orders)) + orders
+        if isinstance(names, (list, tuple)) and len(names) < n:
+            raise IndexError("list index out of range")  # (too few names given as a list, as Sage's)
         self._name_key = tuple(names) if isinstance(names, list) else names
         # A compact name splits into letters only if they are distinct.
         if isinstance(names, str) and len(names) == n and names.isalpha() and len(set(names)) < n:
