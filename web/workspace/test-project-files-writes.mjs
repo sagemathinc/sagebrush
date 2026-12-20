@@ -249,5 +249,51 @@ const names = async (fake, dir = "") => (await fake.files.list(dir)).map((e) => 
   ok(e.kind === "folder" && e.path === "/deeper" && e.ref === null, "#13: a folder renamed, the read-back failing: still a folder", e);
 }
 
+// ---- Codex final round on #19484
+{
+  // (#2: the moved entry carries the version that moved, never the read-back's: a replacement there by the time it's
+  //  read back (or with the read-back failing) is never what Undo moves)
+  for (const how of ["replaced before the read-back", "read-back offline, then replaced"]) {
+    const fake = fakeSession({ files: START });
+    let afterRename = false;
+    const fs = {
+      ...fake.files,
+      rename: async (...a) => {
+        await fake.files.rename(...a);
+        if (how === "replaced before the read-back") { await fake.files.rename("data/a.txt", "elsewhere.txt"); fake.touch("data/a.txt", "someone else's"); }
+        afterRename = how !== "replaced before the read-back";
+      },
+      list: async (d) => { if (afterRename) { afterRename = false; throw Object.assign(new Error("offline"), { code: "OFFLINE" }); } return fake.files.list(d); },
+    };
+    const files = new ProjectFiles(fs, { poll: POLL, write: true });
+    const row = (await files.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/a.txt");
+    const moved = await files.rename("/a.txt", "/data/a.txt", { expect: { kind: row.kind, fid: row.fid } });
+    if (how !== "replaced before the read-back") { await fake.files.rename("data/a.txt", "elsewhere.txt"); fake.touch("data/a.txt", "someone else's"); }
+    await files.list("/", { recursive: true, open: new Set(["/data"]) });
+    const undo = await refusal(files.rename("/data/a.txt", "/a.txt", { expect: { kind: moved.kind, fid: moved.fid } }));
+    ok(undo.code === "conflict" && (await names(fake, "data")).includes("a.txt") && !(await names(fake)).includes("a.txt"), `#2 (final): Undo after the move, ${how}: refused, the replacement left`, undo);
+  }
+  {
+    // (and with nothing replaced, Undo still goes through after a failed read-back: the version that moved is the file's)
+    const fake = fakeSession({ files: START });
+    let off = false;
+    const fs = { ...fake.files, rename: async (...a) => { await fake.files.rename(...a); off = true; }, list: async (d) => { if (off) { off = false; throw Object.assign(new Error("offline"), { code: "OFFLINE" }); } return fake.files.list(d); } };
+    const files = new ProjectFiles(fs, { poll: POLL, write: true });
+    const row = (await files.list("/", { recursive: true, open: new Set() })).find((e) => e.path === "/a.txt");
+    const moved = await files.rename("/a.txt", "/data/a.txt", { expect: { kind: row.kind, fid: row.fid } });
+    const back = await files.rename("/data/a.txt", "/a.txt", { expect: { kind: moved.kind, fid: moved.fid } });
+    ok(back.path === "/a.txt" && (await names(fake)).includes("a.txt"), "#2 (final): Undo of an unchanged move after a failed read-back: moved back", back);
+  }
+  {
+    // (backlog: a folder made whose check afterwards fails (offline): made, not reported as not made)
+    const fake = fakeSession({ files: START });
+    let off = false;
+    const fs = { ...fake.files, mkdir: async (p) => { await fake.files.mkdir(p); off = true; }, list: async (d) => { if (off) { off = false; throw Object.assign(new Error("offline"), { code: "OFFLINE" }); } return fake.files.list(d); } };
+    const files = new ProjectFiles(fs, { poll: POLL, write: true });
+    const e = await files.mkdir("/made");
+    ok(e.path === "/made" && e.kind === "folder" && (await names(fake)).includes("made"), "a folder made, its check offline: reported made", e);
+  }
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nall ok");
 process.exit(failures ? 1 : 0);

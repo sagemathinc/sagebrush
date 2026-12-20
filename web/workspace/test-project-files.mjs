@@ -476,7 +476,7 @@ try {
     const until2 = async (c) => { for (let i = 0; i < 100 && !c(); i++) await tick(50); return c(); };
     const shown = () => [...document.querySelectorAll(".sbfmenu button")].map((x) => x.textContent);
     const close = () => document.querySelectorAll(".sbfmenu").forEach((m) => m.sbClose?.());
-    const menuOf = async (p) => { close(); q(p).querySelector(".more").click(); await tick(); return shown(); };
+    const menuOf = async (p) => { close(); if (!q(p)) return ["(no row " + p + ")"]; q(p).querySelector(".more").click(); await tick(); return shown(); };
     const r = {};
     r.newShown = !box.querySelector(".fh button[aria-label=New]").hidden;
     r.uploadHidden = box.querySelector(".fh button[aria-label=Upload]").hidden;
@@ -486,12 +486,28 @@ try {
     r.folderMenu = await menuOf("/data");
     close();
     r.draggable = q("/a.txt").draggable;
-    // (New folder from New: made in the project, its name then typed in place; Escape keeps "New folder")
+    // (New folder from New: its name asked first, then made under it (never made, then renamed))
+    const asked = []; window.prompt = (msg, def) => (asked.push(def), "Results");
     box.querySelector(".fh button[aria-label=New]").click(); await tick();
     [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === r.newMenu[0]).click();
-    r.made = await until2(() => q("/New folder") && box.querySelector(".frow input"));
-    box.querySelector(".frow input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    r.madeInProject = (await fake.files.list("")).some((e) => e.name === "New folder" && e.isDir);
+    r.made = await until2(() => q("/Results") && !box.querySelector(".frow input"));
+    r.madeInProject = (await fake.files.list("")).some((e) => e.name === "Results" && e.isDir) && !(await fake.files.list("")).some((e) => e.name === "New folder");
+    r.askedDefault = asked[0];
+    // (Move to…: the rows as they were when it was chosen; b.txt replaced elsewhere while its folders load, and the
+    //  list refreshed meanwhile: refused, the replacement not moved (Codex final round, #1))
+    let hold = null, release;
+    const list0 = fake.files.list;
+    fake.files.list = async (d) => { if (hold === "arm" && d === "") { hold = new Promise((res) => (release = res)); await hold; } return list0(d); };
+    hold = "arm";
+    await menuOf("/b.txt");
+    [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Move to…").click();
+    await until2(() => typeof release === "function");
+    fake.touch("b.txt", "replaced elsewhere"); await b2.refresh();
+    release(); await until2(() => [...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "data"));
+    [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "data").click();
+    await tick(300);
+    fake.files.list = list0;
+    r.moveToReplaced = { top: (await fake.files.list("")).some((e) => e.name === "b.txt"), inData: (await fake.files.list("data")).some((e) => e.name === "b.txt") };
     // (F2: rename in place; a file keeps its extension)
     await until2(() => !box.querySelector(".frow input"));
     q("/a.txt").focus(); q("/a.txt").dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
@@ -502,9 +518,9 @@ try {
     r.renamedInProject = (await fake.files.list("")).some((e) => e.name === "alpha.txt");
     // (Move to Trash from the menu: gone from the list, in the project's Trash, no Undo (no Restore yet))
     await menuOf("/b.txt");
-    [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Move to Trash").click();
+    [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Move to Trash")?.click();
     r.trashed = await until2(() => !q("/b.txt"));
-    r.trashedInProject = (await fake.files.list(".local/share/sagebrush/trash")).some((e) => e.name === "b.txt");
+    r.trashedInProject = (await fake.files.list(".local/share/sagebrush/trash").catch(() => [])).some((e) => e.name === "b.txt");
     r.toast = box.querySelector(".ftoast span")?.textContent ?? "";
     r.undo = [...box.querySelectorAll(".ftoast button")].some((x) => x.textContent === "Undo");
     // (Trash: listed, nothing offered on its rows, no Empty Trash)
@@ -520,7 +536,8 @@ try {
   check(JSON.stringify(wr.fileMenu) === JSON.stringify(["Rename", "Move to…", "Download", "Copy path name", "Move to Trash"]), "a file's menu: Rename, Move to…, Download, Copy path name, Move to Trash (no Duplicate): " + JSON.stringify(wr.fileMenu));
   check(wr.folderMenu.includes("New folder here") && !wr.folderMenu.some((x) => /New notebook|New board|New file|Upload|Duplicate/.test(x)) && wr.folderMenu.includes("Move to Trash"), "a folder's menu: New folder here, Rename, Move, Trash; nothing it can't do: " + JSON.stringify(wr.folderMenu));
   check(wr.draggable, "rows can be dragged (a move)");
-  check(wr.made && wr.madeInProject, "New folder: made in the project, named in place: " + JSON.stringify({ made: wr.made, inProject: wr.madeInProject }));
+  check(wr.made && wr.madeInProject && wr.askedDefault === "New folder", "New folder: its name asked first (default New folder), made under it, never renamed: " + JSON.stringify({ made: wr.made, inProject: wr.madeInProject, asked: wr.askedDefault }));
+  check(wr.moveToReplaced.top && !wr.moveToReplaced.inData, "Move to…: b.txt replaced while its folders loaded: not moved (the row as chosen): " + JSON.stringify(wr.moveToReplaced));
   check(wr.f2 && wr.renamed && wr.renamedInProject, "F2 renames in place, keeping the extension: " + JSON.stringify({ f2: wr.f2, renamed: wr.renamed, inProject: wr.renamedInProject }));
   check(wr.trashed && wr.trashedInProject && /moved to Trash/.test(wr.toast) && !wr.undo, "Move to Trash: gone from the list, in the project's Trash, said, no Undo it couldn't honour: " + JSON.stringify({ trashed: wr.trashed, inProject: wr.trashedInProject, toast: wr.toast, undo: wr.undo }));
   check(wr.inTrash && wr.trashMenu.length === 0 && !wr.emptyTrash, "Trash: listed, no Restore or Delete for good offered, no Empty Trash: " + JSON.stringify({ inTrash: wr.inTrash, menu: wr.trashMenu, empty: wr.emptyTrash }));
@@ -549,10 +566,10 @@ try {
       await tick(50);
       r.trashOpened = opened.slice();
       close(); box.querySelector(".fh button[aria-label=New]").click(); await tick();
+      window.prompt = () => "From trash";
       [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Folder").click();
-      r.fromTrashShown = await until2(() => q("/New folder") && box.querySelector(".frow input"));
+      r.fromTrashShown = await until2(() => q("/From trash"));
       r.backToAll = !q("/Trash/n.ipynb");
-      box.querySelector(".frow input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       close(); b.destroy(); box.remove();
     }
     // (#9, #10: a session giving mkdir only)
@@ -564,6 +581,7 @@ try {
       await b.refresh();
       const q = (p) => box.querySelector('.frow[data-path="' + CSS.escape(p) + '"]');
       close(); box.querySelector(".fh button[aria-label=New]").click(); await tick();
+      window.prompt = () => "New folder";
       [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Folder").click();
       r.mkdirOnlyMade = await until2(() => q("/New folder"));
       await tick(100);
@@ -582,7 +600,7 @@ try {
     return r;
   })()`);
   check(cr.trashOpened.length === 0, "#14: a middle-click on a notebook in Trash opens nothing: " + JSON.stringify(cr.trashOpened));
-  check(cr.fromTrashShown && cr.backToAll, "#15: New folder from Trash: back to all files, the new folder shown and named in place: " + JSON.stringify({ shown: cr.fromTrashShown, back: cr.backToAll }));
+  check(cr.fromTrashShown && cr.backToAll, "#15: New folder from Trash: back to all files, the new folder shown: " + JSON.stringify({ shown: cr.fromTrashShown, back: cr.backToAll }));
   check(cr.mkdirOnlyMade && !cr.mkdirOnlyEditor, "#9: a session with New folder only: made, and no rename editor it couldn't honour: " + JSON.stringify({ made: cr.mkdirOnlyMade, editor: cr.mkdirOnlyEditor }));
   check(cr.dropAnswered && /can't be uploaded into this project/.test(cr.dropSaid), "#10: files dropped where no upload is offered: taken (not left to the browser) and said: " + JSON.stringify({ answered: cr.dropAnswered, said: cr.dropSaid }));
 

@@ -849,11 +849,12 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   //  selection); the move is moveInto's, as a drop's)
   async function moveTo(at: HTMLElement, e: Entry) {
     const paths = selected.has(e.path) ? [...selected] : [e.path];
+    // (the rows as they are now, when Move to… is chosen: a refresh while the folders load never swaps them)
+    const seenNow = entries.filter((x) => paths.includes(x.path));
     let folders: string[] = [];
     try { folders = (await w.list("/", { recursive: true })).filter((x) => x.kind === "folder" && !x.trashed && x.path !== TRASH && !x.path.startsWith(TRASH + "/")).map((x) => x.path); } catch (err) { return fail(err); }
     const to = ["/", ...folders.sort((a, b) => a.localeCompare(b))].filter((f) => movableOf(paths, f).length);
     if (!to.length) return say(`There's no folder to move ${paths.length === 1 ? "it" : "them"} to`);
-    const seenNow = entries.filter((x) => paths.includes(x.path));
     popup(at, to.map((f): Item => [f === "/" ? "Top folder" : f.slice(1), () => void moveInto(f, movableOf(paths, f), seenNow)]));
   }
 
@@ -1019,6 +1020,22 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   async function make(folder: string, kind: "notebook" | "board" | "folder", mode?: string) {
     // (on a project's files: made from Trash or while searching, shown where it's made, so it's never made unseen)
     if (remote && (trashView || query)) { trashView = false; query = ""; search.value = ""; await refresh(); }
+    // (a project's new folder is named first, then made under that name, never made and renamed after: another
+    //  client making a folder of the same name meanwhile shares it (mkdir accepts it), and a rename then would move
+    //  their files)
+    if (remote && kind === "folder") {
+      const taken0 = new Set(entries.map((x) => x.path));
+      const name = (globalThis.prompt?.("Name of the new folder", nameOf(freePath(folder, "New folder", "", (x) => taken0.has(x)) ?? "/New folder")) ?? "").trim();
+      if (!name) return;
+      if (name.includes("/") || name === "." || name === "..") return sayError(`"${name}" can't be a folder's name`);
+      try {
+        const e = await w.mkdir(join(folder, name));
+        if (folder !== "/") { open.add(folder); saveOpen(); }
+        await refresh();
+        focusList(e.path);
+      } catch (err) { fail(err); await refresh(); }
+      return;
+    }
     const taken = new Set(entries.map((x) => x.path));
     const [base, ext] = kind === "notebook" ? ["Untitled", ".ipynb"] : kind === "board" ? ["Untitled board", ".board.json"] : ["New folder", ""];
     const p = freePath(folder, base, ext, (x) => taken.has(x));

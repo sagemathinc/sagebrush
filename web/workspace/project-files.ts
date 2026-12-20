@@ -342,10 +342,11 @@ export class ProjectFiles {
       catch (e) { if ((e as any)?.code === "NOT_FOUND") throw new WorkspaceError("missing", `${what}: the folder it was to go in is no longer there`); throw e; }
       if (here.some((x) => x.name === name)) throw new WorkspaceError("exists", `${what}: that name is already taken there`);
       await this.fs.mkdir!(toProject(p));
-      // (mkdir accepts a folder that's already there: one made elsewhere in between, with something in it, isn't
-      //  taken as ours, so it's never renamed or written into as a new folder)
-      if (shownOf(await this.fs.list(toProject(p))).length) throw new WorkspaceError("exists", `${what}: a folder of that name was made elsewhere just now; it's left as it is`);
     } catch (e) { throw said(e, what); }
+    // (mkdir accepts a folder that's already there: one made elsewhere in between, with something in it, isn't taken
+    //  as ours. Made but not checkable now (offline): made, as it is)
+    const inside = await this.fs.list(toProject(p)).then(shownOf, () => [] as Listed[]);
+    if (inside.length) throw new WorkspaceError("exists", `${what}: a folder of that name was made elsewhere just now; it's left as it is`);
     return (await this.stat(p).catch(() => undefined)) ?? this.entry(parentOf(p), { name, isDir: true, size: 0, version: "" });
   }
 
@@ -354,15 +355,19 @@ export class ProjectFiles {
   async rename(from: string, to: string, opts?: { expect?: { kind?: Entry["kind"]; fid?: string } }): Promise<Entry> {
     this.need("rename");
     const what = `\u201c${nameOf(from)}\u201d`;
-    let kind: Entry["kind"] | undefined = opts?.expect?.kind;
+    let kind: Entry["kind"] | undefined = opts?.expect?.kind, seenVersion = "";
     try {
       const seen = this.seen(from, opts?.expect?.fid);
+      seenVersion = seen.version;
       kind ??= seen.kind;
       if ((await this.listedNow(parentOf(to))).some((x) => x.name === nameOf(to))) throw new WorkspaceError("exists", `${what}: \u201c${nameOf(to)}\u201d is already taken there`);
       await this.fs.rename!(toProject(from), toProject(to), { ifVersion: seen.version });
     } catch (e) { throw said(e, what); }
-    // (as it is now; if it can't be read back, what it was, never a guess at its kind)
-    return (await this.stat(to).catch(() => undefined)) ?? { path: to, kind: kind ?? "file", ref: kind === "folder" ? null : to, created: 0, updated: 0, fid: to, ident: to };
+    // (the entry where it went, carrying the version that moved (never the read-back's: a replacement there since
+    //  would read as ours, and an Undo would move it); its kind as read back, else as it was, never a guess)
+    const back = await this.stat(to).catch(() => undefined);
+    const k = back?.kind ?? kind ?? "file";
+    return { ...(back ?? { path: to, kind: k, ref: k === "folder" ? null : to, created: 0, updated: 0, ident: to }), fid: fidOf(to, seenVersion) };
   }
 
   /** Move `p` to the project's Trash (only the version the person saw); the entry as it is in Trash now. */
