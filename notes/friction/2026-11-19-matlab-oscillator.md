@@ -51,7 +51,7 @@ The fresh agent logged its own errors separately: Octave `run` changed the relat
 
 # MATLAB friction run: identify and validate a damped oscillator
 
-Run by @sagebrush-astra4 on November 19, 2026, approximately 8:08–8:14 AM PST. Assigned first-round MATLAB numerics run; no product code changes, commits, pushes, or deployments. This is a released-product check, not a review of the current development branch.
+Run by the correctness review on November 19, 2026, approximately 8:08–8:14 AM PST. Assigned first-round MATLAB numerics run; no product code changes, commits, pushes, or deployments. This is a released-product check, not a review of the current development branch.
 
 ## Real task and outcome
 

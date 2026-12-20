@@ -108,7 +108,7 @@ check(springLayout(pts(10), Array.from({ length: MAX_EDGES + 1 }, () => ["v0", "
   check(springWork.pairs <= WORK, `forced sweeps: ${springWork.pairs} pair evaluations, within WORK`);
   check(pos !== null && gapViolations(nodes, pos, 24).length === 0, "forced sweeps: still no two boxes closer than the gap");
 }
-// ... and with the links' forces counted (HARD-7C9-1): daybreak2's
+// ... and with the links' forces counted (HARD-7C9-1): the hardening review's
 // envelope, 550 boxes and MAX_EDGES links, iterations 1000 asked (cut to
 // 870 by the budget), a fixed box under them as above
 {
@@ -234,7 +234,7 @@ check(springLayout(pts(1, 10, 10), [["v0", "v0"], ["v0", "nobody"]], { seed: 1 }
   }
 }
 
-// the animation's packing slides, never jumps (astra2's review of #240):
+// the animation's packing slides, never jumps (the correctness review's review of #240):
 // two parts of 100 x h; between h = 148.22 and 148.23 the packing's own row
 // break moves the second part to the other row, but with the rows kept, as
 // the animation keeps them, its offset moves by about the 0.01 of growth, in
@@ -252,10 +252,10 @@ check(springLayout(pts(1, 10, 10), [["v0", "v0"], ["v0", "nobody"]], { seed: 1 }
   }
 }
 
-// the packing is exactly the one finish() always did (astra2's review of
+// the packing is exactly the one finish() always did (the correctness review's review of
 // #240 r2): master's packing, verbatim below as the oracle, sorts the parts
 // before summing their area, and one ulp of that sum decides whether a part
-// fits its row.  Three parts on such a threshold (astra2's counterexample:
+// fits its row.  Three parts on such a threshold (the correctness review's counterexample:
 // summed in input order, part 2 wraps), and seeded random ones
 {
   const masterPacking = (parts, gap) => {
@@ -315,7 +315,7 @@ check(springLayout(pts(1, 10, 10), [["v0", "v0"], ["v0", "nobody"]], { seed: 1 }
   rmSync(dir, { recursive: true, force: true });
 }
 
-// never a layout with two boxes closer than gap (CORR-828-1): astra's two
+// never a layout with two boxes closer than gap (CORR-828-1): the correctness review's two
 // cases (web/graph/spring-cases.json), and many random graphs, with fixed
 // boxes, mixed sizes and seeds; checked strictly, after rounding
 const strict = (nodes, pos, gap) => {
