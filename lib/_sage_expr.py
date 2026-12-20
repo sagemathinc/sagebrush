@@ -13,7 +13,7 @@ import re as _re
 from fractions import Fraction as _Fraction
 import sys as _sys
 import _display_budget
-from _sage_enclosure import _Enclosure
+from _sage_real import _Enclosure
 from _display_budget import _charge
 
 try:  # the CPython package

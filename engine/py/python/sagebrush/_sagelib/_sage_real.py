@@ -13,7 +13,197 @@ import math
 import sys as _sys
 from fractions import Fraction as _F
 
-from _sage_enclosure import _RealEnclosure, _is_symbolic
+# The interval and ball elements' base classes (the directed kernels are _sage_enclosure's, imported
+# where they are used, so that module stays out of Sage mode's start).
+
+
+def _is_symbolic(other, include_i=False):
+    module = _sys.modules.get("_sage_expr")
+    return module is not None and isinstance(other, module.Expression) and (include_i or other is not module.I)
+
+
+class _Enclosure:
+    """Use one common parent for both operands, in either order.
+
+    Explicit conversions between balls, intervals and floating point are
+    useful, but are not implicit coercions. Within a family, use the lower
+    precision and promote real coordinates to complex when necessary.
+    """
+    __slots__ = ()
+    _complex = False
+    _ball = False
+
+    def is_zero(self):
+        return not self
+
+    def is_exact(self):
+        if self._complex:
+            return self._x.is_exact() and self._y.is_exact()
+        return self._lo == self._hi
+
+    def _pair(self, other):
+        field = self._F_
+        if isinstance(other, _Enclosure):
+            if field is other._F_:
+                return self, other
+            if self._ball != other._ball:
+                raise TypeError("no common parent for intervals and balls")
+            if self._complex == other._complex:
+                if other._F_._prec < field._prec:
+                    field = other._F_
+            else:
+                from _sage_balls import ComplexBallField, ComplexIntervalField
+                field = (ComplexBallField if self._ball else ComplexIntervalField)(
+                    min(field._prec, other._F_._prec))
+        elif not isinstance(other, (int, _F)):
+            from _sage_real import _is_algebraic
+            if _is_algebraic(other):
+                from _sage_qqbar import QQbar
+                promote = other.parent() is QQbar
+            elif other is getattr(_sys.modules.get("_sage_expr"), "I", None) and other is not None:
+                promote = True
+            else:
+                raise TypeError("no common enclosure parent")
+            if promote:
+                from _sage_balls import ComplexBallField, ComplexIntervalField
+                field = (ComplexBallField if self._ball else ComplexIntervalField)(field._prec)
+        return (self if field is self._F_ else field(self)), field(other)
+
+    def __add__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
+        a, b = self._pair(other)
+        return a._add(b)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
+        a, b = self._pair(other)
+        return a._add(-b)
+
+    def __rsub__(self, other):
+        a, b = self._pair(other)
+        return b._add(-a)
+
+    def __mul__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
+        if type(other).__name__ in ("FFMatrix", "FFVector"):
+            return NotImplemented
+        a, b = self._pair(other)
+        return a._mul(b)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        if _is_symbolic(other):
+            return NotImplemented
+        a, b = self._pair(other)
+        return a._div(b)
+
+    def __rtruediv__(self, other):
+        a, b = self._pair(other)
+        return b._div(a)
+
+    def _relation(self, op, other):
+        from _sage_expr import _EnclosureExpression
+        return _EnclosureExpression(self)._rel(op, other)
+
+    def __eq__(self, other):
+        if _is_symbolic(other):
+            return self._relation("==", other)
+        try:
+            a, b = self._pair(other)
+        except (TypeError, ValueError):
+            return False
+        if a._complex:
+            return a._x == b._x and a._y == b._y
+        return a._lo == a._hi == b._lo == b._hi
+
+    def __ne__(self, other):
+        """Overlapping enclosures are not certainly unequal.
+
+        EXAMPLES::
+
+            sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
+            (False, True, False)
+            sage: CIF(2, 3) == CIF(2, 3), CBF(0) != CBF(RBF(0, 1))
+            (True, False)
+        """
+        if _is_symbolic(other):
+            return self._relation("!=", other)
+        try:
+            a, b = self._pair(other)
+        except (TypeError, ValueError):
+            return True
+        if a._complex:
+            return a._x != b._x or a._y != b._y
+        return a._hi < b._lo or b._hi < a._lo
+
+    def __hash__(self):
+        if self._complex:
+            return hash(self._x) if not self._y else hash((self._x, self._y))
+        return hash((self._lo, self._hi))
+
+    def _ordered(self, other):
+        a, b = self._pair(other)
+        if a._complex:
+            raise TypeError("complex enclosures are unordered")
+        return a, b
+
+    def __lt__(self, other):
+        if _is_symbolic(other):
+            return self._relation("<", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._hi < b._lo
+
+    def __le__(self, other):
+        if _is_symbolic(other):
+            return self._relation("<=", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._hi <= b._lo
+
+    def __gt__(self, other):
+        if _is_symbolic(other):
+            return self._relation(">", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._lo > b._hi
+
+    def __ge__(self, other):
+        if _is_symbolic(other):
+            return self._relation(">=", other)
+        if self._complex:
+            return NotImplemented
+        a, b = self._ordered(other)
+        return a._lo >= b._hi
+
+
+def _admit(bits):
+    import _capacity
+    import _memguard
+    need = 48 * ((bits + 7) // 8)
+    allowance = _capacity.heap_figure() // 4
+    if need > allowance:
+        raise _memguard.memory_guard("interval arithmetic", need, allowance, "one number")
+
+
+class _RealEnclosure(_Enclosure):
+    __slots__ = ()
+
+    def real(self):
+        return self
+
+    def imag(self):
+        return self._F_.zero()
+
 
 _LOG10_2 = 0.30102999566398119521
 _LOG2_10 = 3.32192809488736234787
@@ -5837,7 +6027,6 @@ def RealIntervalField(prec=53):
     if prec < 1:
         raise ValueError("precision must be at least 1")
     if prec not in _IFIELDS:
-        from _sage_enclosure import _admit
         _admit(prec)
         _IFIELDS[prec] = RealIntervalField_(prec)
     return _IFIELDS[prec]
@@ -6499,7 +6688,6 @@ class RealIntervalElement(_RealEnclosure):
         x = 1 / self
         if not self or self._lo < 0 < self._hi:
             return x if n % 2 else x ** 2
-        from _sage_enclosure import _admit
         finite = x._lo if self._hi > 0 else x._hi
         _admit(n * (finite.numerator.bit_length() + finite.denominator.bit_length()))
         k = n if n % 2 else n // 2
@@ -6542,7 +6730,6 @@ class RealIntervalElement(_RealEnclosure):
         lo, hi = self._lo, self._hi
         if self._nan():
             return self._F_(math.nan)
-        from _sage_enclosure import _admit
         bits = max([abs(q.numerator).bit_length() + q.denominator.bit_length()
                     for q in (lo, hi) if not isinstance(q, float)] or [0])
         _admit(int(n) * bits)

@@ -138,7 +138,6 @@ def show(obj, *more, **options):
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
 from _sage_poly import ZZ, QQ, PolynomialRing, polygen, Polynomial as _Polynomial
 from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
-from _sage_balls import RealBallField, ComplexBallField, ComplexIntervalField, RBF, CBF, CIF
 true, false = True, False
 
 
