@@ -181,7 +181,7 @@ class Graphics(_InlineFigure):
             raise TypeError("l must be a list or tuple")
         if len(l) != 2:
             raise ValueError("l must have length 2")
-        self._options["axes_labels"] = self._getters["axes_labels"] = tuple(l)
+        self._getters["axes_labels"] = tuple(l)
 
     def axes(self, show=None):
         """Show the axes (or not), or say whether they are shown.
@@ -314,8 +314,11 @@ class Graphics(_InlineFigure):
     def _display_options(self, extra):
         # Rendering sets these getters on the original picture. Other
         # overrides (e.g. title and scale) belong to this display only.
-        o = dict(self._options)
-        o.update(self.__dict__.get("_axes_range", {}))
+        # Earlier displays supply defaults only where the constructor
+        # didn't specify a value. A sum inherits constructor options alone.
+        o = dict(self.__dict__.get("_axes_range", {}))
+        o["axes_labels"] = self.axes_labels()
+        o.update(self._options)
         o.update(extra)
         self.set_axes_range(*(o.get(k) for k in ("xmin", "xmax", "ymin", "ymax")))
         if o.get("axes_labels") is not None:
@@ -445,7 +448,7 @@ class Graphics(_InlineFigure):
             sage: plot(sin(x), (x, 0, 1)).show()  # random
 
         A numeric ticks= step: Sage's errors for a step of 0 or fewer than two
-        multiples, and its count admitted against the memory::
+        full intervals, and its count admitted against the memory::
 
             sage: G = line([(0, 0), (1, 1)])
             sage: from sage_plot import _ticks  # sagebrush only
@@ -517,7 +520,7 @@ _TICK_BYTES = 200
 def _ticks(spec, lo, hi, g, axis):
     """The ticks of a ticks= entry: its positions, or every multiple of a
     numeric step in the axis's range.  As Sage's: a step of 0 is its
-    ZeroDivisionError, fewer than two multiples its ValueError; the count is
+    ZeroDivisionError, fewer than two full steps its ValueError; the count is
     admitted against the memory before the ticks are made (a tiny step over
     an ordinary range is a SagebrushMemoryError, not an exhausted heap).
     """
@@ -530,7 +533,8 @@ def _ticks(spec, lo, hi, g, axis):
     # (a step of 0: the division's ZeroDivisionError, as Sage's)
     k = math.ceil(a / step - 1e-9)
     count = math.floor(b / step + 1e-9) - k + 1
-    if count < 2:
+    # Require two intervals between tick multiples, then draw both ends.
+    if count - 1 < 2:
         raise ValueError("Expand the range of the independent variable to allow two multiples of your tick locator (option `ticks`).")
     import _capacity
     need, allowance = count * _TICK_BYTES, _capacity.heap_figure() // 4
@@ -592,14 +596,25 @@ def _callable(f, imaginary_tolerance=1e-8):
         if len(names) > 1:
             raise ValueError("Variable %r not found in %r" % (names[1], names[:1]))
         evaluate = f._fast_callable()
+        evaluate_complex = None
         tol = float(imaginary_tolerance)
 
         def symbolic(t):
             # A symbolic domain failure is a non-finite sample, including
             # at an endpoint. Python callables retain their own exceptions.
+            nonlocal evaluate_complex
             try:
                 v = evaluate(t)
-            except (ArithmeticError, ValueError):
+            except (TypeError, ValueError):
+                # A real result may have complex intermediate values.
+                # Apply the imaginary tolerance only to the final result.
+                if evaluate_complex is None:
+                    evaluate_complex = f._complex_callable()
+                try:
+                    v = evaluate_complex(t)
+                except (ArithmeticError, TypeError, ValueError, AttributeError):
+                    return math.nan
+            except ArithmeticError:
                 return math.nan
             if isinstance(v, complex):
                 return v.real if abs(v.imag) < tol else math.nan
@@ -703,7 +718,9 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
             ts[i][0] += (_plot_jitter() - 0.5) * delta
     ts += [[e, 0] for e in extra]
     ts.sort(key=lambda q: q[0])
-    ts[0][1], ts[-1][1] = -1, 1
+    # Retry slots are indexed by plot_points even after inserting the
+    # neighbours of exclusions into the sorted grid.
+    ts[0][1], ts[n - 1][1] = -1, 1
 
     def ev(t):
         try:
@@ -870,12 +887,15 @@ def _plot_many(draw, functions, args, options):
     g = Graphics()
     colors = options.pop("color", None)
     labels = options.pop("legend_label", None)
+    # Numeric components specify one color for every curve. Named
+    # colors and nested RGB sequences are a palette, even in a tuple.
+    palette = isinstance(colors, (list, tuple)) and (not colors or isinstance(colors[0], (str, list, tuple)))
     for i, fi in enumerate(functions):
         o = dict(options)
-        if isinstance(colors, list):
+        if palette:
             from sage_all import hue
             if not colors:
-                raise IndexError("list index out of range")
+                raise IndexError("%s index out of range" % type(colors).__name__)
             # Unspecified colors continue the automatic palette, stepping
             # by the golden ratio around the hue circle from blue.
             o["color"] = colors[i] if i < len(colors) else hue(2 / 3 + i * (math.sqrt(5) - 1) / 2, 1, 0.8)
@@ -886,7 +906,7 @@ def _plot_many(draw, functions, args, options):
             if isinstance(fill, list):
                 # The one-element list names another curve, whereas an
                 # integer is the height of a horizontal baseline.
-                fill = functions[fill[0]] if fill and 0 <= fill[0] < len(functions) else None
+                fill = _callable(functions[fill[0]]) if fill and fill[0] < len(functions) else None
             o["fill"] = fill
         if isinstance(labels, (list, tuple)):
             o["legend_label"] = labels[i]
@@ -1395,6 +1415,8 @@ def point(points, **options):
         try:
             points = _listed(points)
         except TypeError:
+            if not hasattr(points, "parent"):
+                raise
             points = [_point2(points)]
     # Two or three real scalars describe a single point. A non-real
     # entry instead makes each scalar a point in the complex plane.
@@ -1715,13 +1737,15 @@ def disk(center, radius, angle=(0, 2 * math.pi), **options):
     x, y = map(float, center[:2] if len(center) == 3 else center)
     a, b = map(float, angle)
     r = float(radius)
-    span = (b - a) % (2 * math.pi) or (0 if a == b else 2 * math.pi)
+    span = b - a
+    if len(center) != 3:
+        span = span % (2 * math.pi) or (0 if a == b else 2 * math.pi)
     pts = _arc((x, y), r, a, a + span)
-    if span < 2 * math.pi:
+    if abs(span) < 2 * math.pi:
         pts.insert(0, (x, y))
     if len(center) == 3:
         fill = options.pop("fill", True)
-        if not fill and span < 2 * math.pi:
+        if not fill and abs(span) < 2 * math.pi:
             pts.append((x, y))
         return _spatial_arc(center, pts, fill, options)
     color = _color(p)
@@ -1922,6 +1946,16 @@ def bar_chart(datalist, width=0.5, **options):
     return _g(prim, gopts)
 
 
+def _admit_cells(count):
+    # Budget a Graphics object and its option dictionaries per cell,
+    # including padding and frames created by animation addition.
+    import _capacity
+    need, limit = count * 1024, _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("%d graphics cells" % count, need, limit, "one list")
+
+
 class GraphicsArray(_InlineFigure):
     """graphics_array([[g1, g2], [g3, g4]]): several plots side by side.
 
@@ -1932,9 +1966,10 @@ class GraphicsArray(_InlineFigure):
     """
 
     def __init__(self, rows, figsize=None):
-        rows = list(rows)
         if rows and isinstance(rows[0], Graphics):
             rows = [rows]
+        if not all(isinstance(row, (list, tuple)) for row in rows):
+            raise TypeError("array must be a list of equal-size lists of Graphics objects")
         self._rows = [list(r) for r in rows]
         if any(len(r) != self.ncols() for r in self._rows):
             raise TypeError("array must be a list of equal-size lists of Graphics objects")
@@ -1975,6 +2010,8 @@ class GraphicsArray(_InlineFigure):
 
     def _size(self, dpi=None):
         nr, nc = self.nrows(), self.ncols()
+        if self._figsize is None and not (nr and nc):
+            return _figsize((6.4, 4.8), dpi)
         return _figsize(self._figsize if self._figsize is not None else (min(3.4 * nc, 9.2), 2.8 * nr), dpi)
 
     def _svg(self):
@@ -2028,26 +2065,28 @@ def graphics_array(array, nrows=None, ncols=None, figsize=None):
         sage: graphics_array([[plot(x, (x, 0, 1)), plot(x^2, (x, 0, 1))]])
         Graphics Array of size 1 x 2
     """
-    arr = list(array)
+    # Reject unsized inputs before reading even the first element.
+    _admit_cells(len(array))
+    if not isinstance(array, (list, tuple)):
+        raise TypeError("array must be a list of lists of Graphics objects")
+    nested = array and isinstance(array[0], (list, tuple))
+    if nested:
+        if not all(isinstance(row, (list, tuple)) for row in array):
+            raise TypeError("array must be a list of equal-size lists of Graphics objects")
+        _admit_cells(sum(len(row) for row in array))
+    arr = array
     if nrows is not None or ncols is not None:
         nrows = int(nrows) if nrows is not None else None
         ncols = int(ncols) if ncols is not None else None
-        if arr and isinstance(arr[0], (list, tuple)):
-            arr = [g for row in arr for g in row]
+        arr = [g for row in array for g in row] if nested else list(array)
         if nrows is None:
             nrows = max(1, (len(arr) + ncols - 1) // ncols)
         if ncols is None:
             ncols = max(1, (len(arr) + nrows - 1) // nrows)
         if nrows <= 0 or ncols <= 0:
             raise ValueError("array sizes must be positive")
-        # A requested rectangle includes real, empty Graphics in spare
-        # cells. Charge for the objects and their option dictionaries.
-        import _capacity
         count = nrows * ncols
-        need, limit = count * 1024, _capacity.heap_figure() // 4
-        if need > limit:
-            import _memguard
-            raise _memguard.memory_guard("%d graphics cells" % count, need, limit, "one list")
+        _admit_cells(count)
         arr.extend(Graphics() for _ in range(count - len(arr)))
         arr = [arr[i:i + ncols] for i in range(0, count, ncols)]
     return GraphicsArray(arr, figsize)
@@ -2087,10 +2126,22 @@ class Animation:
     def __iter__(self):
         return iter(self._frames)
 
+    def _collect(self):
+        # Animation grids (unlike graphics_array itself) accept generators.
+        # Check growth before appending, without trusting a length hint.
+        if isinstance(self._frames, (list, tuple)):
+            _admit_cells(len(self))
+            return self._frames
+        frames = []
+        for f in self._frames:
+            _admit_cells(len(frames) + 1)
+            frames.append(f)
+        return frames
+
     def _plots(self):
         # Keep the original frames for indexing. The animation's x limits
         # are also the domain on which to sample each expression.
-        return [f if isinstance(f, Graphics) else plot(f, **self._kwds) for f in self._frames]
+        return [f if isinstance(f, Graphics) else plot(f, **self._kwds) for f in self._collect()]
 
     def __add__(self, other):
         """Frame by frame: a + b draws b's frames over a's."""
@@ -2100,7 +2151,9 @@ class Animation:
             return NotImplemented
         kw = dict(self._kwds)
         kw.update(other._kwds)
-        return Animation([f + g for f, g in zip(self, other)], **kw)
+        count = min(len(self), len(other))
+        _admit_cells(count)
+        return Animation([f + g for _, f, g in zip(range(count), self, other)], **kw)
 
     def __mul__(self, other):
         """One after the other."""
@@ -2188,7 +2241,8 @@ class Animation:
             Graphics Array of size 1 x 3
         """
         ncols = int(ncols)
-        return graphics_array(self._frames, nrows=(len(self) + ncols - 1) // ncols, ncols=ncols)
+        frames = self._collect()
+        return graphics_array(frames, nrows=(len(frames) + ncols - 1) // ncols, ncols=ncols)
 
 
 def animate(frames, **kwds):

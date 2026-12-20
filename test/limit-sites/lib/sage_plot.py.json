@@ -89,6 +89,39 @@
   "owner": "Sage graphics",
   "reason": "The arc view follows its reported geometric extent."
  },
+ "lib/sage_plot.py :: _admit_cells :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage graphics",
+  "reason": "Charge grid cells, animation frames and padding against a quarter of the heap before allocation."
+ },
+ "lib/sage_plot.py :: _admit_cells :: need, limit = count * 1024, _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage graphics",
+  "reason": "Charge grid cells, animation frames and padding against a quarter of the heap before allocation."
+ },
+ "lib/sage_plot.py :: _admit_cells :: raise _memguard.memory_guard(\"%d graphics cells\" % count, need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage graphics",
+  "reason": "Charge grid cells, animation frames and padding against a quarter of the heap before allocation."
+ },
  "lib/sage_plot.py :: _admit_samples :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -148,39 +181,6 @@
   "class": "coverage",
   "owner": "Sage graphics",
   "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
- },
- "lib/sage_plot.py :: graphics_array :: if need > limit: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "Sage graphics",
-  "reason": "Admit the padded grid and its empty Graphics objects against a quarter of the heap before allocating cells."
- },
- "lib/sage_plot.py :: graphics_array :: need, limit = count * 1024, _capacity.heap_figure() // 4 #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "Sage graphics",
-  "reason": "Admit the padded grid and its empty Graphics objects against a quarter of the heap before allocating cells."
- },
- "lib/sage_plot.py :: graphics_array :: raise _memguard.memory_guard(\"%d graphics cells\" % count, need, limit, \"one list\") #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "Sage graphics",
-  "reason": "Admit the padded grid and its empty Graphics objects against a quarter of the heap before allocating cells."
  },
  "lib/sage_plot.py :: histogram :: raise NotImplementedError(\"histogram does not support %s=%r\" % (key, value)) #0": {
   "class": "coverage",

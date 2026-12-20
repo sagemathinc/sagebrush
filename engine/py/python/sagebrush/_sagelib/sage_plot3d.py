@@ -189,7 +189,10 @@ class Mesh(_Prim):
         return [self.vertices[i] for i in used]
 
     def _map(self, T):
-        return Mesh([None if v is None else T(v) for v in self.vertices], self.faces, self.colors, **self.options)
+        mesh = Mesh([None if v is None else T(v) for v in self.vertices], self.faces, self.colors, **self.options)
+        if hasattr(self, "_bounds"):
+            mesh._bounds = [T(p) for p in self._bounds]
+        return mesh
 
     def __repr__(self):
         return "Mesh with %d faces" % len(self.faces)
@@ -406,7 +409,7 @@ class Graphics3d:
             sage: cube().bounding_box()
             ((-0.5, -0.5, -0.5), (0.5, 0.5, 0.5))
         """
-        pts = [p for q in self._primitives for p in q.points() if p is not None]
+        pts = [p for q in self._primitives for p in (getattr(q, "_bounds", None) or q.points()) if p is not None]
         if not pts:
             return ((-1.0, -1.0, -1.0), (1.0, 1.0, 1.0))
         lo = tuple(min(p[i] for p in pts) for i in range(3))
@@ -1774,19 +1777,53 @@ def arrow3d(start, end, width=1, **options):
     a, b = _finite3(start), _finite3(end)
     color = p.pop("color", p.pop("rgbcolor", "blue"))
     d = [b[i] - a[i] for i in range(3)]
-    L = math.sqrt(_dot(d, d)) or 1.0
-    head = 0.15 * L
-    # a cone for the head: a small fan of triangles
+    length = math.sqrt(_dot(d, d))
+    radius = float(p.get("radius", float(width) / 50))
+    rr = float(p.get("head_radius", 3 * radius))
+    head = float(p.get("head_len", 3 * rr))
+    if head > length:
+        rr *= length / head
+        head = length
+
+    # Rotate the local z axis to the arrow direction. The bounds are the
+    # rotated boxes of the shaft and head separately, including the rim
+    # extent at the tip plane, not just the extrema of the mesh vertices.
     t = _norm(d)
-    q = _norm(_cross(t, (0, 0, 1) if abs(t[2]) < 0.9 else (1, 0, 0)))
-    s = _cross(t, q)
-    base = tuple(b[i] - t[i] * head for i in range(3))
-    rr = head * 0.35
-    ring = [tuple(base[i] + rr * (math.cos(2 * math.pi * k / 12) * q[i] + math.sin(2 * math.pi * k / 12) * s[i]) for i in range(3)) for k in range(12)]
-    verts = ring + [b]
-    faces = [(k, (k + 1) % 12, 12) for k in range(12)]
-    return Graphics3d([Lines([a, base], color=color, thickness=float(width) * 2),
-                       Mesh(verts, faces, None, color=color, what="arrow head")], **gopts)
+    x, y, z = t
+    radial = math.hypot(x, y)
+    if radial:
+        c, s = x / radial, y / radial
+        u = (1 - (1 - z) * c * c, -(1 - z) * c * s, -x)
+        v = (u[1], 1 - (1 - z) * s * s, -y)
+    else:
+        u, v = (1, 0, 0), (0, 1 if z >= 0 else -1, 0)
+
+    def place(x, y, z):
+        return tuple(a[i] + x*u[i] + y*v[i] + z*t[i] for i in range(3))
+
+    def box(xs, ys, zs):
+        return [place(x, y, z) for x in xs for y in ys for z in zs]
+
+    # The cone starts on +y. Match the sampled rim: a pentagon for
+    # small cones, then .075 units per side down to a 1/6 radian step.
+    step = max(1 / 6, 0.075 / abs(rr)) if rr else 2 * math.pi
+    n = max(5, int(2 * math.pi / step))
+    angles = [2 * math.pi * i / n for i in range(n)]
+    rim = [(rr * math.sin(h), rr * math.cos(h)) for h in angles]
+    base = length - head
+    verts = [place(x, y, base) for x, y in rim] + [b]
+    faces = [(n, (i + 1) % n, i) for i in range(n)] + [tuple(range(n))]
+    cone = Mesh(verts, faces, None, color=color, what="arrow head")
+    xs, ys = zip(*rim)
+    cone._bounds = box((min(xs), max(xs)), (min(ys), max(ys)), (base, length))
+    parts = []
+    if base:
+        verts = [place(radius * math.sin(h), radius * math.cos(h), z) for z in (0, base) for h in angles]
+        faces = [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)] + [tuple(range(n))]
+        shaft = Mesh(verts, faces, None, color=color, what="arrow shaft")
+        shaft._bounds = box((-radius, radius), (-radius, radius), (0, base))
+        parts.append(shaft)
+    return Graphics3d(parts + [cone], **gopts)
 
 
 def text3d(txt, pos, **options):

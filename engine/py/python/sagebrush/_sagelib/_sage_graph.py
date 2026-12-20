@@ -1242,7 +1242,12 @@ def _plot_graph(G, options):
     elif options.get("partition") is not None:
         parts = [members(p, "partition") for p in _bounded(options["partition"], sp.MAX_NODES, "partition")]
         groups = list(zip(_rainbow(len(parts)), parts))
-    coloured = {v for _, p in groups for v in p}
+    coloured = set()
+    for _, part in groups:
+        for v in part:
+            if v not in pos:
+                raise KeyError(v)
+            coloured.add(v)
     rest = [v for v in vs if v not in coloured]
     if rest or not groups:
         groups = [(options.get("vertex_color", "#fec7b8"), rest)] + groups

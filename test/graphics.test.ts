@@ -675,6 +675,8 @@ L.show(axes_labels=["X","Y"])
 print("labels", L.axes_labels())
 L.show(figsize=5/2, ticks=1)
 show(D, tick_formatter=[None, lambda z,pos:"<y>"])
+show(L,L,L,L,L)
+show(L,L,nrows=2)
 `);
     const svg = (i: number) => readFileSync(join(dir, "figure-" + i + ".svg"), "utf8");
     const xs = (i: number) => /<path d="M([\d.]+) [\d.]+L([\d.]+) [\d.]+L([\d.]+) [\d.]+" fill="none" stroke="blue"/
@@ -685,7 +687,19 @@ show(D, tick_formatter=[None, lambda z,pos:"<y>"])
     assert.ok(u > v && v > w);
     assert.match(svg(3), />ABC<\/text>/);
     assert.ok((svg(4).match(/>ABC<\/text>/g) ?? []).length > 1);
-    assert.equal(svg(5).match(/class="sb-panel"/g)?.length, 2);
+    assert.deepEqual(out.match(/^Graphics Array of size .*$/gm), [
+      "Graphics Array of size 1 x 1", "Graphics Array of size 1 x 4",
+      "Graphics Array of size 2 x 4", "Graphics Array of size 2 x 4",
+    ]);
+    for (const [i, rows] of [[5, 1], [10, 2], [11, 2]]) {
+      const boxes = [...svg(i).matchAll(/class="sb-panel"[^>]*data-box="([^"]+)"/g)].map(m => m[1].split(" ").map(Number));
+      assert.equal(boxes.length, rows * 4);
+      // Label margins can differ between filled and empty panels.
+      boxes.forEach(([x, y], j) => {
+        if (j % 4) assert.ok(x > boxes[j - 1][0] + boxes[j - 1][2]);
+        if (j >= 4) assert.ok(y > boxes[j - 4][1] + boxes[j - 4][3]);
+      });
+    }
     assert.match(out, /^range 0\.0$/m);
     assert.match(out, /^labels \('X', 'Y'\)$/m);
     assert.match(svg(7), /data-xr="0.0 4.0"/);
@@ -704,7 +718,7 @@ print(region_plot(x==y,(x,0,1),(y,0,1),bordercol="red",plot_points=7)._svg())
 print(Graph([(0,1),(1,2)]).plot(partition=[[0,2],[1]])._svg())
 print(Polyhedron(vertices=[[0,0],[1,0],[0,1]]).plot(wireframe=False)._svg())
 for g in [circle((0,0,2),1), disk((0,0,2),1,(0,pi)), arrow((0,0,1),(1,2,3))]:
-    print([q[2] for q in g.bounding_box()])
+    print([round(float(q[2]),6) for q in g.bounding_box()])
 print(animate([x,x^2])._repr_svg_().count('class="sb-frame"'))
 `);
   const [fill, eq, graph, face, ...rest] = out.trim().split("\n");
@@ -716,7 +730,7 @@ print(animate([x,x^2])._repr_svg_().count('class="sb-frame"'))
   assert.equal(graph.match(/fill="#00ffff"/g)?.length, 1);
   assert.match(face, /Z" fill="green"/);
   assert.doesNotMatch(face, /<circle|stroke="blue"/);
-  assert.deepEqual(rest, ["[2.0, 2.0]", "[2.0, 2.0]", "[1.0, 3.0]", "2"]);
+  assert.deepEqual(rest, ["[2.0, 2.0]", "[2.0, 2.0]", "[0.98, 3.051382]", "2"]);
 });
 
 test("Sage refuses unsupported plotting options by name and admits padded grids against the heap", () => {
@@ -737,4 +751,31 @@ except MemoryError as e:
     print(type(e).__name__)
 `);
   assert.deepEqual(out.trim().split("\n"), ["axes_pad True", "tick_formatter True", "path True", "wireframe True", "SagebrushMemoryError"]);
+});
+
+test("Sage tuple palettes reach inline SVG and arrow width reaches the 3D scene", () => {
+  const out = cli("--sage", "-c", `
+for draw in (plot, polar_plot):
+    g = draw([x,x^2], (0,1), color=("red","blue"), plot_points=5, adaptive_recursion=0)
+    s = g._repr_svg_()
+    print(s.count('stroke="red"'), s.count('stroke="blue"'))
+scene = arrow((0,0,0),(1,0,0),width=5)._scene()
+print(max(scene["objects"][-1]["pos"][1::3]))
+`);
+  assert.deepEqual(out.trim().split("\n"), ["1 1", "1 1", "0.3"]);
+});
+
+test("Sage animation collection checks the frame budget during iteration and before addition", () => {
+  const out = cli("--sage", "-c", `
+import _capacity
+P = point((0,0))
+_capacity.heap_figure = lambda: 4 * 1024 * 2
+for f in [lambda: animate(iter([P,P,P])).graphics_array(1),
+          lambda: animate([P,P,P]) + animate([P,P,P])]:
+    try:
+        f()
+    except MemoryError as e:
+        print(type(e).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), ["SagebrushMemoryError", "SagebrushMemoryError"]);
 });

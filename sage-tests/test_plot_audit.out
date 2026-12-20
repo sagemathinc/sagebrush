@@ -59,3 +59,38 @@
 36 arrow 0
 36 half TypeError
 36 ellipse 1
+R01 grid TypeError
+R01 nested TypeError
+R01 add TypeError
+R02 plot (True, ['red', 'blue', 'green'])
+R02 polar (True, ['red', 'blue', 'green'])
+R02 pair (True, ['red', 'blue'])
+R02 RGB (True, [(1, 0, 0), (1, 0, 0), (1, 0, 0)])
+R03 root [[-1.0, 0.0]]
+R03 modulus [[1.0, 1.0, 1.0]]
+R04 reverse [0.0, 1.0]
+R04 clockwise [-1.0, 0.0]
+R05 generator (2, 1, 2, [1, 1])
+R06 colormap 1
+R07 defaults ((0.0, ('C', 'D')), (-1.0, ('A', 'B')))
+R08 sum (1.0, None)
+R09 columns TypeError
+R09 layout (2, 4, 8, [1, 1, 1, 1, 1, 0, 0, 0])
+R10 indices [True, True, True, True]
+R11 partition ('KeyError', '3')
+R11 colors ('KeyError', '3')
+R12 negative 3
+R12 constant [6, 3, 3]
+R13 width [-0.297634, 0.3]
+R13 short [-0.026967, 0.033333]
+R13 diagonal [0.98, 3.051382]
+R14 retry [[-1.0], [-0.498, -0.005], [0.502, 1.0]]
+R15 step ValueError
+R15 multiples True
+R16 empty True
+R16 PNG b'\x89PNG'
+R17 complex TypeError
+R17 CC [([1.0], [2.0])]
+R18 border ['dashed']
+R18 width [3]
+R18 filled [True, False]

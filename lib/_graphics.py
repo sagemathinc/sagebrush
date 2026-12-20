@@ -2802,7 +2802,7 @@ class Panel:
     def ticks(self, lo, hi, log, positions, labels, target, axis="x"):
         ticks = self._tick_labels(lo, hi, log, positions, labels, target, axis)
         formatter = self.options.get(axis + "tick_formatter")
-        if formatter is not None:
+        if formatter is not None and positions is None:
             return [(v, _rich(formatter(v, i))) for i, (v, _) in enumerate(ticks)]
         return ticks
 
@@ -2825,7 +2825,11 @@ class Panel:
             pos = [float(v) for v in positions]
             self._majors[axis] = pos
             strfmt = self.options.get(axis + "tick_strfmt")
-            if labels is not None:
+            formatter = self.options.get(axis + "tick_formatter")
+            if formatter is not None:
+                # Fixed tick positions keep their indices outside the view.
+                labs = [_rich(formatter(v, i)) for i, v in enumerate(pos)]
+            elif labels is not None:
                 labs = [rich(s) for s in labels]
             elif strfmt is not None:
                 # (a colorbar's format=: its formatter's labels)

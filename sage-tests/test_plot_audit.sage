@@ -122,3 +122,95 @@ row("35 variables", lambda: len(plot(x*y)))
 row("36 arrow", lambda: len(arrow()))
 row("36 half", lambda: arrow((0,0)))
 row("36 ellipse", lambda: len(ellipse((0,0), 2, 1)))
+
+# Follow-up review. A read is itself a failure here, so even a broken
+# implementation cannot run out of memory or hang the fixture.
+def unread():
+    raise AssertionError("iterator was consumed")
+    yield P
+
+row("R01 grid", lambda: graphics_array(unread(), nrows=1, ncols=1))
+row("R01 nested", lambda: graphics_array([unread()]))
+row("R01 add", lambda: animate(unread()) + animate(unread()))
+
+def palette(draw, colors):
+    g = draw([x, x^2, x^3][:len(colors)], (0,1), color=colors, **K)
+    return render(g), [p.options()["rgbcolor"] for p in g]
+
+row("R02 plot", lambda: palette(plot, ("red","blue","green")))
+row("R02 polar", lambda: palette(polar_plot, ("red","blue","green")))
+row("R02 pair", lambda: palette(plot, ("red","blue")))
+row("R02 RGB", lambda: palette(plot, (1,0,0)))
+K3 = dict(K, plot_points=3)
+row("R03 root", lambda: [list(p.ydata) for p in plot(I*sqrt(x), (-1,1), **K3)])
+row("R03 modulus", lambda: [list(p.ydata) for p in plot(abs(exp(I*x)), (-1,1), **K3)])
+
+def bounds3(g, i):
+    return [round(float(q[i]), 6) + float(0) for q in g.bounding_box()]
+
+row("R04 reverse", lambda: bounds3(disk((0,0,2), 1, (pi,0)), 1))
+row("R04 clockwise", lambda: bounds3(disk((0,0,2), 1, (0,-pi/2), fill=False), 1))
+row("R05 generator", lambda: grid(animate((q for q in [P,L])).graphics_array(1)))
+# R06 also exercises the native colormap table through rows 01 and 03.
+row("R06 colormap", lambda: len(contour_plot(x*y, X, Y, cmap="viridis", plot_points=7)))
+
+def display_state():
+    g = line([(1,1),(4,4)], xmin=-1, axes_labels=["A","B"])
+    render(g, xmin=0, axes_labels=["C","D"])
+    first = (g.xmin(), g.axes_labels())
+    render(g)
+    return first, (g.xmin(), g.axes_labels())
+
+def compose():
+    g = line([(1,1),(4,4)])
+    render(g, xmin=-1, axes_labels=["A","B"])
+    h = g + line([(1,1),(4,4)])
+    render(h)
+    return h.xmin(), h.axes_labels()
+
+row("R07 defaults", display_state)
+row("R08 sum", compose)
+row("R09 columns", lambda: show(L, L, ncols=1))
+# Actual show() panel positions are tested in graphics.test.ts.
+row("R09 layout", lambda: grid(graphics_array([L]*5, ncols=4)))
+
+def tick_tags():
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "ticks.svg")
+        L.save(path, ticks=[[0,1,2,3,4],None],
+               tick_formatter=lambda v,i: "TAG"+str(i)+"V"+str(int(v))+"END")
+        svg = open(path).read()
+        return ["TAG%sV%sEND" % (i,i) in svg for i in range(1,5)]
+
+row("R10 indices", tick_tags)
+def missing_vertex(**kw):
+    try:
+        return len(Graph(3).plot(**kw))
+    except KeyError as e:
+        return type(e).__name__, str(e)
+
+row("R11 partition", lambda: missing_vertex(partition=[[0,1],[2,3]]))
+row("R11 colors", lambda: missing_vertex(vertex_colors={"red":[0,3]}))
+row("R12 negative", lambda: len(plot([x,x^2], fill={0:[-1]}, **K3)))
+row("R12 constant", lambda: [len(p.xdata) for p in plot([x,2], (-1,1), fill={0:[1]}, **K3)])
+row("R13 width", lambda: bounds3(arrow((0,0,0),(1,0,0),width=5), 1))
+row("R13 short", lambda: bounds3(arrow((0,0,0),(0.1,0,0),width=5), 1))
+row("R13 diagonal", lambda: bounds3(arrow((0,0,1),(1,2,3)), 2))
+row("R14 retry", lambda: [list(p.xdata) for p in plot(lambda t:1/t, (-1,1), exclude=[-0.5,0.5], **K)])
+row("R15 step", lambda: render(L, ticks=2))
+row("R15 multiples", lambda: render(line([(0,1),(4,4)]), ticks=2))
+row("R16 empty", lambda: render(graphics_array([])))
+
+def png():
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "empty.png")
+        graphics_array([]).save(path)
+        return open(path,"rb").read(4)
+
+row("R16 PNG", png)
+
+row("R17 complex", lambda: data(point(complex(1,2))))
+row("R17 CC", lambda: data(point(CC(1,2))))
+row("R18 border", lambda: region_plot(x<y, X, Y, borderstyle="dashed", plot_points=7)[1].options().get("linestyles"))
+row("R18 width", lambda: region_plot(x<y, X, Y, borderwidth=3, plot_points=7)[1].options().get("linewidths"))
+row("R18 filled", lambda: [p.options().get("fill") for p in implicit_plot(x+y==0, X, Y, fill=True, plot_points=7)])

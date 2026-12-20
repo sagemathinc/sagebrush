@@ -457,8 +457,8 @@ def _grid_shape(plot_points, xa, xb, ya, yb):
 class _ContourPlot(Patches):
     """The bands and all level curves belong to one sampled field."""
 
-    def __init__(self, nx, ny, box, layers):
-        super().__init__([], [], bbox=box)
+    def __init__(self, nx, ny, box, layers, **options):
+        super().__init__([], [], bbox=box, **options)
         self._shape = (ny, nx)
         self._layers = layers
 
@@ -564,8 +564,9 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     nx, ny = _grid_shape(plot_points, *box)
     xs, ys, vals = _sample(F, *box, nx - 1, ny - 1)
     fin = [v for row in vals for v in row if v is not None]
+    opts = dict(fill=fill, linestyles=linestyles, contours=contours, plot_points=plot_points)
     if not fin:
-        return Graphics([_ContourPlot(nx, ny, box, [])], **_frame_opts(gopts, box))
+        return Graphics([_ContourPlot(nx, ny, box, [], **opts)], **_frame_opts(gopts, box))
     lo, hi = min(fin), max(fin)
     levels = _levels(lo, hi, contours)
     prims = []
@@ -589,7 +590,7 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
             th = 1.2
         prims.append(Line(lx, ly, color=color, thickness=float(th if linewidths is None else linewidths), alpha=0.6 if fill else None,
                           linestyle=linestyles or "-"))
-    return Graphics([_ContourPlot(nx, ny, box, prims)], **_frame_opts(gopts, box))
+    return Graphics([_ContourPlot(nx, ny, box, prims, **opts)], **_frame_opts(gopts, box))
 
 
 def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
@@ -633,9 +634,9 @@ def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue
         raise TypeError("unable to convert %s to a symbolic expression" % (f,))
     if hasattr(f, "is_relational") and f.is_relational():
         f = f.lhs() - f.rhs()
-    width = linewidth if linewidth is not None else p.pop("thickness", 1)
-    style = p.pop("linestyle", "-")
     if not fill:
+        width = linewidth if linewidth is not None else p.pop("thickness", 1)
+        style = p.pop("linestyle", "-")
         gopts.setdefault("axes", False)
         cmap = p.get("cmap", [color])
         g = contour_plot(f, xrange, yrange, plot_points=plot_points, fill=False, contours=contours,
@@ -648,7 +649,7 @@ def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue
     yn, ya, yb = _rng(yrange, "y")
     F = _fn(f, [xn, yn])
     return _region(lambda x, y: -F(x, y), (xa, xb, ya, yb), plot_points, gopts, "region f < 0",
-                   p.get("fillcolor", color), None, color, width, style, p.get("alpha", 1))
+                   p.get("fillcolor", color), None, color, linewidth, p.get("linestyle"), p.get("alpha", 1))
 
 
 def _condition(c, names):
@@ -700,13 +701,14 @@ def _region(G, box, plot_points, gopts, what, incol, outcol, bordercol, borderwi
     xs, ys, vals = _sample(G, *box, nx - 1, ny - 1)
     layer = _filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
                     what, box, alpha if alpha != 1 else None)
-    prims = [_ContourPlot(nx, ny, box, [layer])]
+    prims = [_ContourPlot(nx, ny, box, [layer], fill=True, plot_points=plot_points)]
     if bordercol or borderwidth or borderstyle:
         lx, ly = _isolines(xs, ys, vals, 0.0)
         layers = [Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5,
                        linestyle=borderstyle or "-")] if lx else []
-        border = _ContourPlot(nx, ny, box, layers)
-        border.options["cmap"] = [bordercol]
+        border = _ContourPlot(nx, ny, box, layers, cmap=[bordercol], fill=False, plot_points=plot_points,
+                              linestyles=[borderstyle] if borderstyle else None,
+                              linewidths=[borderwidth] if borderwidth else None, contours=[0])
         prims.append(border)
     gopts.setdefault("frame", False)
     gopts.setdefault("axes", True)
