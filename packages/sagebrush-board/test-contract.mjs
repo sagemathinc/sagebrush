@@ -1,4 +1,4 @@
-// astra's contract probes on 74b4e93f (/scratch/sagebrush-reviews/evidence/board-host-gate-74b-astra/probes.mjs),
+// the correctness review's contract probes on 74b4e93f (a review evidence folder),
 // verbatim but for the two imports: the source and the built /submission, from this checkout.  Run with Bun
 // (test.mjs runs it after the build).
 const source=await import('../../web/board/edit-state.ts');
