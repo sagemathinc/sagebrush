@@ -22,6 +22,19 @@ A float64 number of milliseconds holds dates within a few thousand years of 1970
 microsecond. That is enough for the documented display formats (`S` up to `SSSSSS`). Larger spans lose
 sub-millisecond digits, a documented divergence.
 
+## Text in comparisons
+
+`isequal` and `isequaln` of a datetime or duration with text read the text in the value's own format, exactly:
+
+- **datetime:** the letters `yyyy`, `uuuu`, `uu` (a four-digit year), `MM`, `MMM`, `MMMM` (English month names), `dd`,
+  `HH`, `mm`, `ss`, and `S` to `SSSSSSSSS` after a literal `.`, each at its documented width, with literal text between
+  them. A format with only time letters reads today's date; a format with part of a date (`MM-dd`) is refused.
+- **duration:** text in the duration's digital layout (`dd:hh:mm:ss`, `hh:mm:ss`, `mm:ss`, `hh:mm`, with an optional
+  fraction of seconds). A duration shown in a unit (`hours(1)`) reads `hh:mm:ss` or `dd:hh:mm:ss` text only.
+- Any other format letter (`y`, `yy`, `d`, `h`, `a`, `eeee`, `SSS` without a `.` before it, ...) is refused with
+  "Comparison of a datetime with text in the format '…' is not supported in Sagebrush yet". Text that is not a value
+  in the format raises "Unable to read the text …". A comparison never guesses a true or false.
+
 ## The core hook: value objects
 
 `_matlab.py` gains one small base class, `ValueObj`, and one generic branch at each place that dispatches

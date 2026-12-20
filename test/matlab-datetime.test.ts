@@ -229,8 +229,32 @@ test("posixtime keeps its own precision; isequal and isequaln read text in a dat
 test("text equality reads fixed-width fields, string scalars in either order, and fractions exactly", () => {
   assert.deepEqual(lines([
     "a = datetime(2024,1,1,1,2,3,'Format','yyyy-MM-dd HHmmss'); b = datetime(2024,1,5,6,0,3,'Format','yyyy-MM-dd HHmmss');",
-    "disp([isequal(a,'2024-01-01 010203') isequal(b,'2024-01-01 010203') isequal(a,'2024-1-1 010203')])",
+    "disp([isequal(a,'2024-01-01 010203') isequal(b,'2024-01-01 010203')])",
     "disp([isequal(datetime(2024,1,1),\"01-Jan-2024\") isequal(\"01-Jan-2024\",datetime(2024,1,1)) isequaln(hours(1),\"01:00:00\") isequaln(\"01:00:00\",hours(1))])",
     "d = duration(0,0,1,1,'Format','hh:mm:ss.SSS'); disp([isequal(d,milliseconds(1001)) isequal(d,'00:00:01.001') isequaln('00:00:01.001',d) isequal(d,'00:00:01.002')])",
-  ].join("\n")), ["   1   0   0", "   1   1   1   1", "   1   1   1   0"]);
+  ].join("\n")), ["   1   0", "   1   1   1   1", "   1   1   1   0"]);
+});
+
+// Ruling on #19783 (Codex narrow at 9f88270c): text is read only in the format letters parsed exactly; others refused
+
+test("text equality: exact letters only (uu, time-only formats read today, mm:ss.SSS durations); anything else refused, never a guessed answer", () => {
+  assert.deepEqual(lines([
+    "a = duration(0,1,34,862,'Format','mm:ss.SSS'); disp(isequal(a,\"1:34.862\"))",
+    "a = datetime('today','Format','HHmm'); a.Hour = 12; b = datetime(1970,1,1,12,0,0,'Format','HHmm'); disp([isequal(a,'1200') isequaln('1200',b)])",
+    "t = datetime(2024,1,1,'Format','uu-MM-dd'); disp([isequal(t,'2024-01-01') isequaln('2024-01-01',t)])",
+  ].join("\n")), ["   1", "   1   0", "   1   1"]);
+  for (const [code, msg] of [
+    ["isequal(datetime(2024,1,1,'Format','yy-MM-dd'),'24-01-01')", /text in the format 'yy-MM-dd' is not supported in Sagebrush yet/],
+    ["isequal(datetime(2024,1,1,'Format','yyyy-MM-dd HHmmssSSS'),'2024-01-01 000000000')", /format 'yyyy-MM-dd HHmmssSSS' is not supported/],
+    ["isequal(datetime(2024,1,1,'Format','d-MMM-y'),'1-Jan-2024')", /format 'd-MMM-y' is not supported/],
+    ["isequal(datetime(2024,1,1,'Format','hh:mm a'),'12:00 AM')", /format 'hh:mm a' is not supported/],
+    ["isequal(datetime(2024,1,1,'Format','MM-dd'),'01-01')", /format 'MM-dd' is not supported/],
+    ["isequal(datetime(2024,1,1),'2024-1-1')", /Unable to read the text '2024-1-1' as a datetime in the format 'dd-MMM-uuuu'/],
+    ["isequaln('1:34.862', duration(1,34,0,862))", /Unable to read the text '1:34.862' as a duration in the format 'hh:mm:ss'/],
+    ["isequal(hours(1),'1:00')", /duration in the format 'h' with the text '1:00' is not supported/],
+  ] as [string, RegExp][]) {
+    const r = run(code);
+    assert.notEqual(r.status, 0, code);
+    assert.match(r.stderr, msg, code);
+  }
 });
