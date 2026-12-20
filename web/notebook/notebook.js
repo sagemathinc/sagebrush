@@ -3552,8 +3552,8 @@ export function createNotebook(root, opts = {}) {
   function showResult(c, r) {
     forgetInteracts(c.out);
     c.out.replaceChildren(...r.nodes);
-    c.excluded = false;
     setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
+    c.excluded = false;
     settle(c);
     c.el.classList.remove("cancelled", "error");
     setFailed(c, r.failed);
