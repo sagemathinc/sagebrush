@@ -1498,6 +1498,30 @@ assert s.globals["z"].data[::2] == s.globals["d"].data
 assert run(r'z <- scan("data", what = "", sep = "\n", quiet = TRUE)', ample)[0] == 0
 assert run('d <- readLines("data")', ample)[0] == 0
 assert s.globals["z"].data == s.globals["d"].data
+# R 4.5.3 files/test_3, scan-sep-quotes and scan-quotes-more. Stress both
+# many pieces in one field and many physical lines in one quoted piece.
+def check_field(text, expected, stress=False, sep=","):
+    global payload, size
+    code = 'z <- scan(f, what = "", sep = "%s", quiet = TRUE)' % sep
+    payload = (text + "\n").encode()
+    size = len(payload)
+    assert run('f <- file("data", "r")', ample)[0] == 0
+    if stress:
+        status, peak, _, _, err = run(code, 0)
+        assert status == 1 and "cannot allocate" in err and peak < 1000000, (status, peak, err)
+    status, peak, charge, _, err = run(code, ample)
+    assert status == 0 and s.globals["z"].data == expected, err
+    if stress:
+        assert peak <= charge, (peak, charge)
+    assert run('readLines(f)', ample)[-1] == "character(0)\n"
+    assert run('close(f)', ample)[0] == 0
+check_field('ab"cd",x', ["abcd", "x"])
+check_field('"a\nb",c', ["a\nb", "c"])
+check_field('λ"λ"' * 20000 + ',x', ["λλ" * 20000, "x"], True)
+check_field("λ'λ'" * 20000 + ',x', ["λλ" * 20000, "x"], True)
+span = 'a' + '\n' * 20000 + 'b'
+check_field('"' + span + '",c', [span, "c"], True)
+check_field('"' + span + '"c', [span, "c"], True, sep="")
 print(json.dumps(rows))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });

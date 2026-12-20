@@ -557,14 +557,18 @@ def scan(sess, call, args):
     else:
         raise NotSupported("scan() from the console")
     character = kind == "character"
-    # Bound fields without copying the unread lines. Charge for the field text, its unescaped
-    # copy and the join, including at most one fragment per physical line of a quoted field.
+    # _quoted holds one fragment per physical line. With a separator, _fields also
+    # retains each quoted run and the unquoted text before it until the field joins.
+    # Each such pair needs two quotes. The field allowance covers its trailing text.
     bound = chars = 0
+    fragments = len(lines) - start if character else 0
+    mixed = character and sep not in ("", "\n")
     for i in range(start, len(lines)):
         line = lines[i]
         bound += line.count(sep) + 1 if sep else (len(line) + 1) // 2
         chars += len(line)
-    fragments = len(lines) - start if character else 0
+        if mixed:
+            fragments += line.count('"') + line.count("'")
     with mem.reserve(bound, kind, (bound, "character"), (fragments, "character"), extra_bytes=12 * chars):
         out = []
         i = start
