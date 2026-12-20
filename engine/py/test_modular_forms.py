@@ -111,7 +111,29 @@ def check_series():
     raises(NotImplementedError, lambda: ModularForms(25, 4).eisenstein_series())
 
 
+
+def check_eigenfields():
+    from sagebrush.sage import Newforms
+    with open(os.path.join(HERE, "fixtures", "modular_forms_fields_sage.json")) as stream:
+        rows = json.load(stream)
+    for n, k, want in rows:
+        fs = Newforms(n, k, names="a")
+        assert str([f.coefficients(8) for f in fs]) == want, (n, k)
+    f = Newforms(23, names="t")[0]
+    assert str(f.hecke_eigenvalue_field()) == "Number Field in t0 with defining polynomial x^2 + x - 1"
+    assert f[0].parent() == f[2].parent() == f.qexp(8).parent().base_ring()
+    assert str(f.qexp(8)) == ("q + t0*q^2 + (-2*t0 - 1)*q^3 + (-t0 - 1)*q^4 + "
+                              "2*t0*q^5 + (t0 - 2)*q^6 + (2*t0 + 2)*q^7 + O(q^8)")
+    assert str(f.coefficients([1, 2, 3, 7, 11, 23])) == "[1, t0, -2*t0 - 1, 2*t0 + 2, -2*t0 - 4, 1]"
+    assert f != Newforms(23, names="b")[0]
+    raises(ValueError, lambda: Newforms(23))
+    # Sage 10.10 gives [1, 1, -1/2*a1 + 1/2] for the first three coefficients
+    # of the second orbit at 98. Its rational a_2 cannot generate that field.
+    raises(NotImplementedError, lambda: Newforms(98, names="a"))
+
+
 def main():
+    check_eigenfields()
     check_series()
     check_indices()
     checked = 0

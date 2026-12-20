@@ -2182,8 +2182,8 @@ class ModularFormElement:
             sage: CuspForms(37, 2).basis()[1].coefficients(6)
             [0, 1, 2, -2, 1, -3]
         """
-        from sage_all import QQ, ZZ, Integer, Rational
-        if isinstance(X, (int, Integer)):
+        from sage_all import QQ, ZZ, Rational
+        if isinstance(X, int) or type(X).__name__ == "Integer":
             X = range(1, int(X) + 1)
         elif isinstance(X, Rational):
             X = [X]
@@ -2785,7 +2785,7 @@ class ModularForms(_QSpace):
         return c
 
     def newforms(self, names=None):
-        """The newforms with rational coefficients (the others: newform_orbits()).
+        """Normalized cuspidal newforms.
 
         EXAMPLES::
 
@@ -2934,14 +2934,12 @@ class _Subspace(_QSpace):
         return _Subspace(self._A, "Modular Forms subspace", self._A._dims()["new"] + self._A._new_eisenstein_dim())
 
     def newforms(self, names=None):
-        """The newforms with rational coefficients in the subspace.
+        """Normalized newforms in the subspace.
 
         EXAMPLES::
 
-            sage: CuspForms(23, 2).newforms('a')  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: newforms with non-rational coefficients: sagebrush describes them by newform_orbits(23, 2) (label, dimension, trace form)
+            sage: CuspForms(23, 2).newforms('a')[0][2]
+            a0
         """
         if self._part == "Eisenstein subspace":
             return []
@@ -5602,8 +5600,40 @@ def newform_orbits(group=1, weight=2, prec=100):
     return [NewformOrbit(N, weight, chi, o, d["T"]) for o in d["newforms"]]
 
 
+def _eigenbasis(o, name):
+    """Recover the eigenform in the power basis of a_2 from its trace form.
+
+    Write V_i = T_2^i Tr(f) in the echelon basis of the new space. Its
+    q^n coefficient is Tr(a_2^i a_n). Thus the first dependence of the
+    V_i gives the minimal polynomial, and inverting the trace pairing
+    recovers all coordinates of f at once. Require full orbit degree:
+    otherwise a_2 alone does not identify a conjugate.
+    """
+    from _sagebrush_lib.linalg import matmul_qq
+    from sage_all import NumberField, PolynomialRing, QQ
+    N, k, d = o._N, o._k, o.dimension()
+    s = _sturm_bound(N, k) + 2
+    m = _part_dim(N, k, "cusp_new")
+    _series_space("Newform trace pairing", 6 * m * (s + m), 2 * k * d * (d + s).bit_length())
+    B = _qbasis(N, k, "cusp_new", s)
+    V = _solve_rows(B, [[0] + o.traces(s - 1)])
+    T, den = _cusp_hecke(N, k, 2, s, True)
+    for i in range(1, 2 * d - 1):
+        V.append([_Fr(x) / den for x in matmul_qq([V[-1]], T)[0]])
+    # The q coefficient gives the power traces, since a_1 = 1.
+    traces = [sum(x * b[1] for x, b in zip(v, B)) for v in V]
+    H = [traces[i:i + d] for i in range(d)]
+    try:
+        rel = _solve_rows(V[:d], [V[d]])[0]
+        coords = _solve_rows(H, list(zip(*V[:d])))
+    except ValueError:
+        raise NotImplementedError("the eigenvalue at 2 does not generate this orbit's field") from None
+    polynomial = PolynomialRing(QQ, "x")([-x for x in rel] + [1])
+    return NumberField(polynomial, name), [list(r) for r in zip(*coords)]
+
+
 class Newform:
-    """A newform with rational coefficients, as Sage's Newform prints it.
+    """A normalized newform over its Hecke eigenvalue field.
 
     EXAMPLES::
 
@@ -5613,8 +5643,23 @@ class Newform:
         (-2, [1, -2, -1, 2, 1])
     """
 
-    def __init__(self, orbit):
+    def __init__(self, orbit, name=None):
+        from sage_all import QQ
         self._o = orbit
+        self._field, self._coords = (QQ, None) if orbit.dimension() == 1 else _eigenbasis(orbit, name)
+        self._coeffs = []
+
+    def _known(self, n):
+        if self._coords is None:
+            return self._o._known(n)
+        if n > len(self._coeffs):
+            from _sagebrush_lib.linalg import matmul_qq
+            N, k = self.level(), self.weight()
+            _series_space("Newform coefficients", 3 * len(self._coords) * (n + 1), k * n.bit_length())
+            rows = _qbasis(N, k, "cusp_new", n + 1)
+            values = matmul_qq(self._coords, [r[1:] for r in rows])
+            self._coeffs = [self._field(list(c)) for c in zip(*values)]
+        return self._coeffs
 
     def level(self):
         """The level.
@@ -5639,7 +5684,7 @@ class Newform:
     def coefficients(self, X):
         """[a_1, ..., a_X] for an integer X; for any other X, the
         coefficients a_n for n in X (a rational number is one index, taken
-        to an integer as int() does), as Sage's: rational numbers.
+        to an integer as int() does).
 
         EXAMPLES::
 
@@ -5653,22 +5698,22 @@ class Newform:
             ...
             IndexError: n must be a positive integer
         """
-        from sage_all import QQ
         if isinstance(X, int) or type(X).__name__ == "Integer":
             # (the first X: f.coefficients(QQ(2)) is [a_2], not [a_1, a_2])
             X = range(1, int(X) + 1)
         elif type(X).__name__ == "Rational":
             X = [X]  # (a rational number iterates as itself in Sage)
-        out = []
+        indices = []
         for n in X:
             n = int(n)
             if n <= 0:
                 raise IndexError("n must be a positive integer")
-            out.append(QQ(self._o._known(n)[n - 1]))
-        return out
+            indices.append(n)
+        values = self._known(max(indices, default=0))
+        return [self._field(values[i - 1]) for i in indices]
 
     def __getitem__(self, n):
-        """a_n, a rational number (0 for n = 0 or -1); a slice gives a list.
+        """a_n (0 for n = 0 or -1); a slice gives a list.
 
         EXAMPLES::
 
@@ -5676,17 +5721,17 @@ class Newform:
             sage: f[2], parent(f[2]), f[0], f[-1], f[1:4]
             (-2, Rational Field, 0, 0, [1, -2, -1])
         """
-        from sage_all import QQ, ZZ
+        from sage_all import ZZ
         if isinstance(n, slice):
             return _form_slice(self, n)
         n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
         if n <= 0:
             _prec_arg(n + 1)
-            return QQ(0)
-        return QQ(self._o._known(n)[n - 1])
+            return self._field(0)
+        return self._field(self._known(n)[n - 1])
 
     def _key(self):
-        return (self._o._N, self._o._k, self._o._chi, self._o._letter)
+        return (self._o._N, self._o._k, self._o._chi, self._o._letter, self._field)
 
     def __eq__(self, other):
         # (the same newform, however made: Newforms(11)[0] == Newforms(Gamma0(11))[0])
@@ -5698,7 +5743,7 @@ class Newform:
     __hash__ = None  # (unhashable, as Sage's)
 
     def q_expansion(self, prec=6):
-        """The q-expansion to the given precision (6 for None): a power series over QQ.
+        """The q-expansion to the given precision (6 for None): a series over the eigenvalue field.
 
         EXAMPLES::
 
@@ -5709,7 +5754,7 @@ class Newform:
             sage: latex(f.q_expansion(4))
             q - 2 q^{2} -  q^{3} + O(q^{4})
         """
-        from sage_all import QQ, ZZ
+        from sage_all import ZZ
         from _sage_series import PowerSeriesRing, Series
         if prec is None:
             prec = 6  # (the default precision, as Sage's; it was O(q^0))
@@ -5717,10 +5762,10 @@ class Newform:
         if prec < 0:
             raise ValueError("prec (= %d) must be nonnegative" % prec)
         n = max(prec - 1, 0)
-        coeffs = self._o._known(n)
+        coeffs = self._known(n)
         if n > len(coeffs):
             raise ValueError("only %d coefficients are known" % len(coeffs))
-        return Series(PowerSeriesRing(QQ, "q"), 1, coeffs[:n], prec)
+        return Series(PowerSeriesRing(self._field, "q"), 1, coeffs[:n], prec)
 
     qexp = q_expansion
 
@@ -5740,8 +5785,7 @@ class Newform:
             sage: Newforms(11, names='a')[0].hecke_eigenvalue_field()
             Rational Field
         """
-        from _sage_poly import QQ
-        return QQ
+        return self._field
 
     def label(self):
         """The LMFDB label of the newform's Galois orbit.
@@ -5758,22 +5802,21 @@ class Newform:
 
 
 def Newforms(group, weight=2, base_ring=None, names=None):
-    """The newforms of weight k on Gamma_0(N) (or with a character), as Sage's
-    Newforms, when they all have rational coefficients; otherwise use
-    newform_orbits(N, k), which describes every Galois orbit.
+    """The newforms of weight k, naming the eigenvalue fields with names.
 
     EXAMPLES::
 
         sage: Newforms(11, names='a')
         [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
-        sage: Newforms(23, names='a')  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: newforms with non-rational coefficients: sagebrush describes them by newform_orbits(23, 2) (label, dimension, trace form)
+        sage: Newforms(23, names='a')[0].coefficients(3)
+        [1, a0, -2*a0 - 1]
     """
     if base_ring is not None and repr(base_ring) != "Rational Field":
         raise NotImplementedError("Newforms: base_ring %r is not supported" % (base_ring,))
     orbits = newform_orbits(group, weight, prec=20)
     if any(o.dimension() != 1 for o in orbits):
-        raise NotImplementedError("newforms with non-rational coefficients: sagebrush describes them by newform_orbits(%s, %s) (label, dimension, trace form)" % (group, weight))
-    return [Newform(o) for o in orbits]
+        if any(o._chi is not None for o in orbits):
+            raise NotImplementedError("non-rational newforms with character")
+        if names is None:
+            raise ValueError("a generator name is required for the eigenvalue field")
+    return [Newform(o, "%s%d" % (names, i)) for i, o in enumerate(orbits)]
