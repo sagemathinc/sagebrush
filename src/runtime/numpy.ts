@@ -186,8 +186,9 @@ export function toDtype(x: any, dflt: DType | null = null): DType {
     if (n) return x.startsWith(">") ? withOrder(D[n], ">") : D[n];
     if (strSpec(x) !== null || /^>U *\d*$/.test(x)) strRefuse();
     if (objSpec(x)) objRefuse();
-    // (a datetime64 or timedelta64 dtype, which NumPy has and this numpy doesn't: refused, never "not understood")
-    if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|μs|ns|ps|fs|as)\])?$/.test(x)) {
+    // (a datetime64 or timedelta64 dtype, which NumPy has and this numpy doesn't: refused, never "not understood";
+    // the micro sign written as an escape, so the file stays one-byte Latin-1 in V8, test/runtime-source-latin1)
+    if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|\u03bcs|ns|ps|fs|as)\])?$/.test(x)) {
       raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`);
     }
     // (bytes and void dtypes: refused too)
@@ -8739,6 +8740,15 @@ newBuiltinModule("_numpy", (m) => {
     return arrayFunctionDispatch(f, names, String(label));
   }, "array_function_dispatch");
   const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
+  // (numpy's ufuncs ask this first, NEP 13: true when no operand's type defines __array_ufunc__, which a Python or NumPy
+  // scalar, a list and a plain value never do; an ndarray or other object by its type's lookup)
+  fn("_no_override", (...xs: any[]) => {
+    for (const v of xs) {
+      if (v === null || typeof v !== "object" || Array.isArray(v) || pyScalar(v, true) !== null) continue;
+      if (Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined) return false;
+    }
+    return true;
+  });
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
@@ -9045,20 +9055,43 @@ newBuiltinModule("_numpy", (m) => {
     if (!scalar) square64Cached = true;
     return unary(f, a, { target, scalar });
   }
+  // (NumPy's binop override, NEP 13: an operand whose type defines __array_ufunc__ takes the operation through the
+  // ufunc, np.add(a, o) for a + o, which asks its __array_ufunc__; __array_ufunc__ = None defers to its reflected
+  // method (NotImplemented), and an in-place operator refuses it. An ndarray, a Python or NumPy scalar or a list is
+  // never asked: a type lookup only for other objects)
+  const overrideOf = (o: any): any => (o === null || typeof o !== "object" || Array.isArray(o)
+    || (o instanceof NDArray ? Obj.typeOf(o) === A : pyScalar(o, true) !== null) ? undefined : Obj.lookupType(Obj.typeOf(o), "__array_ufunc__"));
+  const viaUfunc = (name: string, args: any[], out?: any) => {
+    const f = Obj.getattr(Obj.hooks.importModule("numpy"), name);
+    const r = out === undefined ? Obj.callObj(f, args) : Obj.callKw(f, args, ["out"], [tuple([out])]);
+    // (what an override returns may be any array, an operand's own: never a fresh temporary to reuse)
+    O.FRESH.v = null;
+    return r;
+  };
+  const auRefuse = (o: any) => raise(T.TypeError, `operand '${typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
       return both ? boolOp(op) : op;
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
+      const au = overrideOf(o);
+      if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
       o = sageArray(o) ?? o;
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       return (O.FRESH.v = f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
     }).$fresh = true;
-    M(`__r${py}__`, (a: NDArray, o: any) => ((o = sageArray(o) ?? o), isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented)).$fresh = true;
+    M(`__r${py}__`, (a: NDArray, o: any) => {
+      const au = overrideOf(o);
+      if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [o, a]);
+      o = sageArray(o) ?? o;
+      return isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented;
+    }).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
+      const au = overrideOf(o);
+      if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [a, o], a);
       o = sageArray(o) ?? o;
       if (isO(a) || isO(o)) objRefuse();
       // (the object loop's result can't be cast back into a numeric array: NumPy's error)
@@ -9111,6 +9144,9 @@ newBuiltinModule("_numpy", (m) => {
   }
   for (const [py, op] of CMPS) {
     const compare = (a: NDArray, o: any, flat = false) => {
+      // (an operand overriding __array_ufunc__ takes the comparison, as master's dunders do)
+      const au = overrideOf(o);
+      if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
       o = sageArray(o) ?? o;
       if (o instanceof FlatIter) return arrayCompare(op, o.array(), a, true);
       if (isO(a)) return objCompareOut(op, a, o);
@@ -9570,7 +9606,12 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false) => {
+  // (a ufunc's own call, ufunc true: NotImplemented where an operand's type defines __array_ufunc__, NEP 13, so that the
+  // ufunc asks it; a Python or NumPy scalar, a list and a plain value are passed without a type lookup)
+  const overrides = (v: any) => !(v === null || typeof v !== "object" || Array.isArray(v)
+    || (v instanceof NDArray ? Obj.typeOf(v) === A : pyScalar(v, true) !== null))
+    && Obj.lookupType(Obj.typeOf(v), "__array_ufunc__") !== undefined;
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, operator: boolean = false, ufunc: boolean = false) => {
     // (an np.float64 or a Python float: unaryRaw's float64 0-d path on one-element buffers, the same kernels and
     // bits, without making the arrays, #4191)
     const v = O.f64Scalar(x);
@@ -9578,6 +9619,7 @@ newBuiltinModule("_numpy", (m) => {
       const r = f64Unary(op, v);
       if (r !== undefined) return O.f64Make(r);
     }
+    if (ufunc && overrides(x)) return NotImplemented;
     if (UN_BIG[op] !== undefined) {
       const w = pyScalar(x, true);
       if (w?.dt && isWide(w.dt)) {
@@ -9591,7 +9633,8 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "square" && r.dt === D.complex64 && !mulHint?.sources) square64Cached = true;
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false) => {
+    if (ufunc && (overrides(x) || overrides(y))) return NotImplemented;
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       const a = pyScalar(x, true), b = pyScalar(y, true);
       if (a && b && integralScalar(a) && integralScalar(b) && ((a.dt && isWide(a.dt)) || (b.dt && isWide(b.dt)))) {

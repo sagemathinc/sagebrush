@@ -478,6 +478,12 @@ def _arr(v):
     raise _err("Expected a numeric value, not %s." % class_(v))
 
 
+def _vo_op(name, a, b):
+    """an operator with a datetime, duration or calendarDuration operand: lib/_matlab_datetime.py's binop"""
+    import _matlab_datetime
+    return _matlab_datetime.binop(name, a, b)
+
+
 def _value_refusal(v):
     """a datetime, duration or calendarDuration where only numbers go: arithmetic, comparisons and the numeric
     functions on them come next (design/matlab-datetime.md), refused clearly until then"""
@@ -878,6 +884,8 @@ def _scalar_div(a, b):
 def plus(a, b):
     if type(a) is float and type(b) is float:
         return a + b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('plus', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("plus", a, b)
     if type(a) is Str or type(b) is Str or type(a) is StrArr or type(b) is StrArr:
@@ -888,6 +896,8 @@ def plus(a, b):
 def minus(a, b):
     if type(a) is float and type(b) is float:
         return a - b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('minus', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("minus", a, b)
     return _elementwise(a, b, _sub, "minus")
@@ -896,6 +906,8 @@ def minus(a, b):
 def times(a, b):
     if type(a) is float and type(b) is float:
         return a * b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('times', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("times", a, b)
     return _elementwise(a, b, _mul, "times")
@@ -904,6 +916,8 @@ def times(a, b):
 def rdivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(a, b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('rdivide', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("rdivide", a, b)
     return _elementwise(a, b, _div, "rdivide")
@@ -961,6 +975,8 @@ def _matprod_finite(*vals):
 def mtimes(a, b):
     if type(a) is float and type(b) is float:
         return a * b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('mtimes', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         if not (_isscalar(a) or _isscalar(b)):
             _matprod_finite(a, b)
@@ -1347,6 +1363,8 @@ def mldivide(a, b):
 def mrdivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(a, b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('mrdivide', a, b)
     if not _isscalar(b):
         _solve_finite("A linear solve (/)", a, b, rows=_dims(a)[0], cols=_dims(b)[0])
     if type(a) is Sparse or type(b) is Sparse:
@@ -1433,6 +1451,8 @@ def mpower(a, b):
 
 def uminus(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        return _vo_op("uminus", a, None)
     if t is Sparse:
         return _sp.unop("uminus", a)
     if t is float:
@@ -1484,6 +1504,8 @@ def _cmp(a, b, f, name):
 def eq(a, b):
     if type(a) is float and type(b) is float:
         return a == b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('eq', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("eq", a, b)
     return _cmp(a, b, lambda x, y: x == y, "eq")
@@ -1492,6 +1514,8 @@ def eq(a, b):
 def ne(a, b):
     if type(a) is float and type(b) is float:
         return a != b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('ne', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ne", a, b)
     return _cmp(a, b, lambda x, y: x != y, "ne")
@@ -1500,6 +1524,8 @@ def ne(a, b):
 def lt(a, b):
     if type(a) is float and type(b) is float:
         return a < b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('lt', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("lt", a, b)
     return _cmp(a, b, lambda x, y: x < y, "lt")
@@ -1508,6 +1534,8 @@ def lt(a, b):
 def le(a, b):
     if type(a) is float and type(b) is float:
         return a <= b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('le', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("le", a, b)
     return _cmp(a, b, lambda x, y: x <= y, "le")
@@ -1516,6 +1544,8 @@ def le(a, b):
 def gt(a, b):
     if type(a) is float and type(b) is float:
         return a > b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('gt', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("gt", a, b)
     return _cmp(a, b, lambda x, y: x > y, "gt")
@@ -1524,6 +1554,8 @@ def gt(a, b):
 def ge(a, b):
     if type(a) is float and type(b) is float:
         return a >= b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('ge', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ge", a, b)
     return _cmp(a, b, lambda x, y: x >= y, "ge")
@@ -1641,6 +1673,13 @@ def cond(v):
 
 def transpose(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
+        d = a.shape
+        if len(d) > 2:
+            raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
+        pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
+        return a._like(a.a[pos], (d[1], d[0]))
     if t is float or t is bool or t is complex or t is Obj:
         return a
     if t is np.ndarray:
@@ -1664,6 +1703,13 @@ def transpose(a):
 
 def ctranspose(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
+        d = a.shape
+        if len(d) > 2:
+            raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
+        pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
+        return a._like(a.a[pos], (d[1], d[0]))
     if t is float or t is bool or t is Obj:
         return a
     if t is complex:
@@ -1784,6 +1830,9 @@ def colon(a, b, c=None):
         start, step, stop = a, 1.0, b
     else:
         start, step, stop = a, b, c
+    if isinstance(start, ValueObj) or isinstance(step, ValueObj) or isinstance(stop, ValueObj):
+        # (t1:hours(1):t2, d1:d2: a value class's range, lib/_matlab_datetime.py)
+        return _vo_op("colon", (start, step, stop), None)
     cls = "double"
     for v in (start, step, stop):
         k = class_(v)
@@ -15296,7 +15345,9 @@ _lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
 # (datetime, duration and calendarDuration, design/matlab-datetime.md: lazy too, in matlab-more)
 _lazy_family("_matlab_datetime", ("datetime", "NaT", "duration", "milliseconds", "seconds", "minutes", "hours", "days",
                                   "years", "calendarDuration", "calyears", "calquarters", "calmonths", "calweeks",
-                                  "caldays", "isdatetime", "isduration", "iscalendarduration", "isnat"))
+                                  "caldays", "isdatetime", "isduration", "iscalendarduration", "isnat",
+                                  "year", "quarter", "month", "week", "day", "hour", "minute", "second", "ymd", "hms",
+                                  "timeofday", "isweekend", "isbetween", "dateshift"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
