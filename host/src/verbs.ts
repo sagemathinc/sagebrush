@@ -1,5 +1,5 @@
-// The host's verb table: each method a browser or a peer may call is registered here by the module that implements it
-// (host/src/verbs/<area>.ts in the slices that follow), never added to one big switch. A slice adds its files and one
+// The host's verb table: each method a client (a browser, the terminal client, the app) or a peer host may call is
+// registered here by the module that implements it (host/src/verbs/<area>.ts), never added to one big switch. A slice adds its files and one
 // import line, so several slices can be built at once without editing the same lines.
 //   - A method's name must be in a family protocol.ts assigns to a slice (familyOf); anything else is refused when
 //     it's registered, so the protocol's map stays the one list of what exists.
@@ -46,10 +46,11 @@ export type Verb<P, R> = {
 };
 
 export class VerbError extends Error {
-  constructor(readonly code: number, message: string) { super(message); }
+  /** `data`: plain values a client may act on (a refusal's reason), never a secret */
+  constructor(readonly code: number, message: string, readonly data?: Record<string, unknown>) { super(message); }
 }
 
-export type Reply = { result: unknown } | { error: { code: number; message: string } };
+export type Reply = { result: unknown } | { error: { code: number; message: string; data?: Record<string, unknown> } };
 
 export class VerbTable {
   private verbs = new Map<string, Verb<unknown, unknown>>();
@@ -73,7 +74,7 @@ export class VerbTable {
     try { params = v.params(raw); } catch (e) { return { error: { code: e instanceof VerbError ? e.code : ERR.BAD_PARAMS, message: short(e) } }; }
     try { return { result: await v.handler(params, ctx) }; }
     catch (e) {
-      if (e instanceof VerbError) return { error: { code: e.code, message: short(e) } };
+      if (e instanceof VerbError) return { error: { code: e.code, message: short(e), ...(e.data ? { data: e.data } : {}) } };
       // (the log never stops the reply: a logger that throws is ignored here)
       try { this.log(`${name}: ${text(() => (e as Error)?.stack) ?? text(() => String(e)) ?? "(an unprintable throw)"}`); } catch {}
       return { error: { code: ERR.INTERNAL, message: `${name} failed: ${short(e)}` } };
