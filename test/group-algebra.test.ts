@@ -392,3 +392,23 @@ print((len(B),len(list(B)),len(tuple(B)),next(iter(B))))
     "(24, 24, 24, ())",
   ]);
 });
+
+test("inverse and conjugacy class support order (Sage 10.10)", () => {
+  const out = sage(`
+A=SymmetricGroup(3).algebra(QQ)
+print(list((2+A.gen()).inverse().support()))
+print(list((3+A.gen()+A.gen(1)).inverse().support()))
+print(list(SymmetricGroup(4).algebra(QQ).center_basis()[1].support()))
+print(list(SymmetricGroup(5).algebra(QQ).center_basis()[1].support()))
+print([list(x.support()) for x in AlternatingGroup(4).algebra(QQ).center_basis()])
+print(list((2+SymmetricGroup(4).algebra(QQ).gen()).inverse().support()))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(), (1,3,2), (1,2,3)]",
+    "[(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)]",
+    "[(2,4), (3,4), (1,4), (1,3), (1,2), (2,3)]",
+    "[(2,4), (3,4), (4,5), (3,5), (2,5), (1,5), (1,4), (1,3), (1,2), (2,3)]",
+    "[[()], [(1,2)(3,4), (1,3)(2,4), (1,4)(2,3)], [(1,2,3), (1,4,2), (1,3,4), (2,4,3)], [(1,2,4), (1,4,3), (2,3,4), (1,3,2)]]",
+    "[(), (1,3)(2,4), (1,4,3,2), (1,2,3,4)]",
+  ]);
+});

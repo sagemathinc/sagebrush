@@ -646,7 +646,16 @@ class _Element:
         # solve the equivalent two real block equations before rounding.
         m = 2*n if R is CC else n
         _guard(m*m*128, "Group algebra inversion matrix")
-        keys = [A._G._elt(g._im) for g in H]
+        # Solve in the ambient basis order when its traversal fits
+        # within the quadratic work of even writing down the matrix.
+        # Never enumerate a huge ambient group for a small support.
+        if A.dimension() == n:
+            keys = list(_basis_keys(A._G))
+        else:
+            keys = [A._G._elt(g._im) for g in _basis_keys(H)]
+            if A.dimension() <= 2*n*n:
+                support = set(keys)
+                keys = [g for g in _basis_keys(A._G) if g in support]
         index = {g: i for i, g in enumerate(keys)}
         rows = [[0]*m for _ in range(m)]
         for g, c in self:
@@ -686,13 +695,46 @@ class _GroupElement(_Element):
         return sum(self._data.values(), self._A.base_ring()(0))
 
 
+def _class_order(G, orbit):
+    """Order within a class, independently of the order of the classes."""
+    if isinstance(G, SymmetricGroup):
+        cycles = orbit[0].cycle_tuples()
+        if len(cycles) == 1:
+            d = len(cycles[0])
+            if d == 2:
+                # Traverse the pairs in alternating directions at each
+                # larger endpoint, then return along the pairs through 1.
+                def pair(g):
+                    i, j = g.cycle_tuples()[0]
+                    if G._n == 3:
+                        return i == 1, j
+                    if i == 1:
+                        return G._n+1, -j
+                    if j == 3:
+                        return G._n+2, i
+                    return j, i if j % 2 == 0 else -i
+                return sorted(orbit, key=pair)
+            if d >= G._n-1:
+                def cycle(g):
+                    c = g.cycle_tuples()[0]
+                    return 1 in c, sorted(c), c
+                return sorted(orbit, key=cycle)
+    if isinstance(G, (SymmetricGroup, AlternatingGroup)) and G._n == 4:
+        return orbit
+    return sorted(orbit)
+
+
 def _classes(G):
     """Generator conjugation orbits. Split alternating classes stay separate."""
     _guard(int(G.order())*(512 + 32*G._n), "Group algebra class sums")
-    gens = [(g.inverse(), g) for g in G.gens()]
-    unseen = set(G)
+    # The degree-four actions traverse each orbit by inverse generator
+    # conjugation from the first cycle representative.
+    four = isinstance(G, (SymmetricGroup, AlternatingGroup)) and G._n == 4
+    gens = ([(g, g.inverse()) for g in _generators(G)] if four
+            else [(g.inverse(), g) for g in G.gens()])
+    unseen = set(_basis_keys(G))
     classes = []
-    for g in sorted(unseen):
+    for g in sorted(unseen, key=(lambda g: g.cycle_tuples()) if four else None):
         if g not in unseen:
             continue
         unseen.remove(g)
@@ -703,7 +745,7 @@ def _classes(G):
                 if k in unseen:
                     unseen.remove(k)
                     orbit.append(k)
-        classes.append(sorted(orbit))
+        classes.append(_class_order(G, orbit))
     if isinstance(G, (SymmetricGroup, AlternatingGroup)):
         def key(orbit):
             rep = min(orbit, key=lambda g: (tuple(i for i, j in enumerate(g._im) if i != j), g))
