@@ -17,6 +17,7 @@ root 9
 zeta digits 25229775264726758894297191308875867
 tangent (1.0, 'No extra data')
 root options 1.4142133199955025
+root var TypeError find_root() got an unexpected keyword argument 'var'
 reverse 8
 xtol ValueError xtol too small (0 <= 0)
 rtol ValueError rtol too small (0 < 8.88178e-16)

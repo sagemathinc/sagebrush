@@ -28,6 +28,7 @@ divergence (-1.0, 9.094947017729282e-13, 231, 5)
 log pole (13.950953452990209, 9.350560373140226, 399, 1)
 positional (0.6666668625761593, 4.0514966681224663e-05)
 keyword (6.0, 6.661338147750939e-14)
+integral f TypeError numerical_integral() got an unexpected keyword argument 'f'
 algorithm TypeError invalid integration algorithm
 trivial ((0.0, 0.0), (3.0, 0.0))
 points TypeError an integer is required

@@ -41,6 +41,7 @@ row('zeta digits', lambda: str(zeta(N(5, digits=1100)))[-35:])
 row('tangent', lambda: find_root((x-1)^2+1e-17, 0, 2, full_output=True))
 
 row('root options', lambda: find_root(x^2-2, 0, 2, 1e-5))
+row('root var', lambda: find_root(x-1, 0, 3, var=x))
 row('reverse', lambda: find_root(lambda t: t^2-2, 2, 0, full_output=True)[1].iterations)
 row('xtol', lambda: find_root(x, 0, 2, xtol=0))
 row('rtol', lambda: find_root(x^2-2, 0, 2, rtol=0))

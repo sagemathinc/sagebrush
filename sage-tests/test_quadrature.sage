@@ -54,6 +54,7 @@ row('log pole', lambda: nintegral(1/x, x, 0, 1, maximum_num_subintervals=10))
 # Signature, option validation and shortcuts.
 row('positional', lambda: numerical_integral(sqrt(x), 0, 1, 'qag', 1))
 row('keyword', lambda: numerical_integral(func=x, a=[2, 4], b=0))
+row('integral f', lambda: numerical_integral(f=x, a=1, b=3))
 row('algorithm', lambda: numerical_integral(x, 0, 1, 3))
 row('trivial', lambda: (numerical_integral(x, 1, 1, algorithm='bad'),
                         numerical_integral(3, 0, 1, algorithm='bad')))
