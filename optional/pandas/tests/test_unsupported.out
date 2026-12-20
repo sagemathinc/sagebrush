@@ -586,24 +586,12 @@ Index: [a, b, b, b, c, c, c, c, d, d, d, d, d, d, d, x, x, x]
 !! NotImplementedError: read_excel from a URL isn't supported; download the file into the project first
 == csv.url-nothing-opened
 []
-== csv.dtype-uint8
-!! NotImplementedError: pandas.read_csv(dtype=uint8) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int32
-!! NotImplementedError: pandas.read_csv(dtype=int32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int8
-!! NotImplementedError: pandas.read_csv(dtype=int8) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-uint16
-!! NotImplementedError: pandas.read_csv(dtype=uint16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-int16
-!! NotImplementedError: pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-int16
-!! NotImplementedError: pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-uint32
-!! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-dict-uint32
-!! NotImplementedError: pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset
-== csv.dtype-float32
-!! NotImplementedError: pandas.read_csv(dtype=float32) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-index-col
+!! NotImplementedError: pandas.read_csv(dtype=int8 for an index column) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-dict-index
+!! NotImplementedError: pandas.read_csv(dtype=float32 for an index column) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-narrow-position-usecols-index
+!! NotImplementedError: pandas.read_csv(dtype={position: float32 or a smaller integer} with usecols= and index_col=) is not in Sagebrush's pandas 0.x subset
 == num.int-beyond-int64-str
 !! NotImplementedError: pandas.to_numeric of an integer outside int64 (pandas gives uint64, or keeps the values) is not in Sagebrush's pandas 0.x subset
 == num.int-beyond-int64
