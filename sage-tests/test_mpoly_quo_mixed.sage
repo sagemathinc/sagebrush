@@ -1,5 +1,5 @@
 # Elements of two quotients meet through the canonical quotient maps, or not at all
-# (astra's CORR-3E3-1: a == b and b == a differed, and a + b was taken in a's parent)
+# (the correctness review's CORR-3E3-1: a == b and b == a differed, and a + b was taken in a's parent)
 def T(name, fun):
     try: print(name, '::', fun())
     except Exception as e: print(name, '::', type(e).__name__, str(e)[:150])

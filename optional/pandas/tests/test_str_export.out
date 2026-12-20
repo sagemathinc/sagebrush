@@ -15,11 +15,14 @@
 == series.unique-missing
 !! NotImplementedError: pandas.Series.unique() of a str column with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == frame.missing
-!! NotImplementedError: pandas.DataFrame.to_numpy() of str columns with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([['a'],
+       [nan]], dtype=object)
 == frame.mixed
-!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([['a', 1],
+       ['b', 2]], dtype=object)
 == frame.mixed-values
-!! NotImplementedError: pandas.DataFrame.values of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
+array([['a', 1.5],
+       ['b', 2.0]], dtype=object)
 == object.to_numpy
 array([1, 'a'], dtype=object)
 == index.to_numpy

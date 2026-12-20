@@ -3317,12 +3317,18 @@ method(list, "sort", (a: any[], key: any = null, reverse: any = false) => {
 // Subclass instances of list/tuple are plain arrays with an own $cls.
 list.$jsBase = ListLayout;
 tupleType.$jsBase = TupleLayout;
+// (CPython's list___init___impl: the list cleared first, then list_extend, which iterates a subclass with its own
+// __iter__ and keeps the items appended before an error)
 method(list, "__init__", (a: any[], it: any = undefined) => {
-  const items = it === undefined ? [] : O.toArray(it);
-  // The source is already a private copy, even for a.__init__(a). Size the backing store
-  // once: growing from empty by push reserves 17 slots even for a two-element Magma sequence.
-  a.length = items.length;
-  for (let i = 0; i < items.length; i++) a[i] = items[i];
+  a.length = 0;
+  if (it === undefined) return null;
+  // (an exact list or tuple other than the list itself: list_extend's fast path by its items, with the backing store
+  // sized once, since growing from empty by push reserves 17 slots even for a two-element Magma sequence)
+  if (it !== a && Array.isArray(it) && (it as any).$cls === undefined) {
+    const n = it.length;
+    a.length = n;
+    for (let i = 0; i < n; i++) a[i] = it[i];
+  } else O.listExtend(a, it);
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
