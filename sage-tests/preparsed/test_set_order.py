@@ -296,3 +296,17 @@ def iterator_metadata(s):
 check(lambda: iterator_metadata(Set(iter([[_sage_const_1 ], [_sage_const_2 ]]))))
 check(lambda: iterator_metadata(Set(iter([[_sage_const_1 ]]))))
 check(lambda: Set([[_sage_const_1 ], [_sage_const_2 ]]).is_empty())
+
+
+# Copying an occupied table can compact it, but must not reinsert
+# colliding keys when its size is unchanged.
+def union_order(s):
+    return list(s), s.last(), s.rank(-_sage_const_1 ), s.unrank(_sage_const_6 ), s[_sage_const_6 ]
+
+
+check(lambda: union_order(Set().union(Set(IntegerRange(-_sage_const_5 , _sage_const_6 )))))
+check(lambda: union_order(Set(IntegerRange(-_sage_const_5 , _sage_const_6 )) + Set()))
+check(lambda: (Set() + Set(Partitions(_sage_const_6 )))[_sage_const_1 ])
+check(lambda: Set(Partitions(_sage_const_6 )).union(Set()).unrank(_sage_const_1 ))
+check(lambda s=Set(IntegerRange(_sage_const_14 , _sage_const_19 )): (s.list(), (Set() + s).list(), (s + Set()).list()))
+check(lambda s=Set([_sage_const_1 , _sage_const_1 /_sage_const_2 , -_sage_const_1 , -_sage_const_2 , _sage_const_2 ]): (list(Set() + s), list(s.union(Set()))))

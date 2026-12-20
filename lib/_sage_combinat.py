@@ -1438,10 +1438,12 @@ class Set_object_enumerated:
         if isinstance(other, (_InfiniteSet, _sa().Primes)):
             return _SetUnion(self, other)
         _require_set(other)
+        # Copy the occupied table in either operand order. Reinserting
+        # its keys into an empty table can move colliding entries.
+        if not self:
+            self, other = other, self
         # Only a range already uses key membership without a table.
         # A finite parent's membership can include other representatives.
-        if not self and other._range is not None:
-            return other
         if not other and self._range is not None:
             return self
         total = len(self) + len(other)

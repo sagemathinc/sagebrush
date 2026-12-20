@@ -295,3 +295,17 @@ def iterator_metadata(s):
 check(lambda: iterator_metadata(Set(iter([[1], [2]]))))
 check(lambda: iterator_metadata(Set(iter([[1]]))))
 check(lambda: Set([[1], [2]]).is_empty())
+
+
+# Copying an occupied table can compact it, but must not reinsert
+# colliding keys when its size is unchanged.
+def union_order(s):
+    return list(s), s.last(), s.rank(-1), s.unrank(6), s[6]
+
+
+check(lambda: union_order(Set().union(Set(IntegerRange(-5, 6)))))
+check(lambda: union_order(Set(IntegerRange(-5, 6)) + Set()))
+check(lambda: (Set() + Set(Partitions(6)))[1])
+check(lambda: Set(Partitions(6)).union(Set()).unrank(1))
+check(lambda s=Set(IntegerRange(14, 19)): (s.list(), (Set() + s).list(), (s + Set()).list()))
+check(lambda s=Set([1, 1/2, -1, -2, 2]): (list(Set() + s), list(s.union(Set()))))
