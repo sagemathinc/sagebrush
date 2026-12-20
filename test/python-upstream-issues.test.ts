@@ -126,3 +126,59 @@ a, info = i.odeint(lambda y,t:np.zeros_like(y)+np.floor(t), [0.], [0.,1.5],
                    tcrit=[0.,1.,2.], full_output=True)
 print(info["message"], np.allclose(a[-1],[.5]))
 `);
+
+row("scipy#10200", "['a'] ['MatWriteWarning']", "['a'] ['MatWriteWarning']", `
+f = BytesIO()
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    j.savemat(f, {"_x":1, "a":2})
+f.seek(0)
+d = j.loadmat(f)
+print(sorted(k for k in d if not k.startswith("__")), [x.category.__name__ for x in w])
+assert w[0].category is j.matlab.MatWriteWarning and "_x" in str(w[0].message)
+assert d["a"].tolist() == [[2]]
+`);
+
+// scipy.io — intentional: fixed upstream bug #17641. The Level 4 and Level 5
+// files hold the same array, and SciPy keeps it complex only from Level 4.
+row("scipy#17641", "[[1.0]]", "[[(1+2j)]]", `
+def load(a, format, **kw):
+    f = BytesIO()
+    j.savemat(f, {"x":a}, format=format)
+    f.seek(0)
+    return j.loadmat(f, **kw)["x"]
+print(load(np.array([1+2j]), "5", mat_dtype=True).tolist())
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    for dt in (np.complex64, np.complex128):
+        a = np.array([[1+2j, 3]], dt)
+        for kw in ({"mat_dtype":True}, {"matlab_compatible":True}):
+            four, five = [load(a, v, **kw) for v in "45"]
+            assert four.dtype == five.dtype == dt and np.array_equal(four, a) and np.array_equal(five, a)
+assert load(np.array([[1, 2]], np.int16), "5", mat_dtype=True).dtype == np.int16
+`);
+
+row("scipy#8567", "bool", "bool", `
+f = BytesIO()
+j.savemat(f, {"x":np.array([True])})
+f.seek(0)
+print(j.loadmat(f, matlab_compatible=True)["x"].dtype)
+`);
+
+row("scipy#7752", "1 3", "1 1", `
+f = BytesIO()
+j.savemat(f, {"M":np.array([[1]],np.uint8)})
+f.seek(0)
+a = j.loadmat(f)["M"]
+v = bytes([1])[0]
+a[:] = 3
+assert a[0,0] == 3
+print(v, bytes([1])[0])
+`);
+
+row("scipy#26499", "['a�����']", "['aäöüßé']", `
+b = b'MATLAB 5.0 MAT-file'.ljust(124) + bytes([0,1,73,77]) + bytes.fromhex(
+    '0e00000040000000060000000800000004000000000000000500000008000000'
+    '01000000060000000100010063000000040000000c0000006100e400f600fc00df00e90000000000')
+print(j.loadmat(BytesIO(b))['c'].tolist())
+`);
