@@ -517,7 +517,9 @@ assert CartanType(CartanMatrix([[2, -1], [-1, 2]])).is_finite() and CartanType(C
 assert not CartanType("A1~xA1").is_finite()
 assert (0 * Polyhedron(lines=[[1]])).dim() == 0 and Polyhedron(ieqs=[], ambient_dim=2).dim() == 2
 _R = PolynomialRing(ZZ, "z"); _z = _R.gen()
-raises(NotImplementedError, _R.ideal, 2, _z)
+# A two-generator ideal over ZZ is built as in Sage 10.10 (membership stays refused, as there).
+_I = _R.ideal(2, _z)
+assert str(_I) == "Ideal (2, z) of Univariate Polynomial Ring in z over Integer Ring" and _I.gens() == (2, _z)
 assert _R(0) in _R.ideal(0)
 _T = PolynomialRing(QQ, "t"); _t = _T.gen(); _A = _T.quotient(_t**3, "a3"); _B = _T.quotient(_t**2, "b2")
 assert _B(_A.gen()**2) == _B(0)
