@@ -119,3 +119,37 @@ a/(1-v);
 `, ["--magma", "--limits", file]).replace(/\s+/g, " ").trim();
   assert.match(out, /^>> a\/\(1-v\); .*configured field work is not supported yet continued$/);
 });
+
+test("series and complex sequences keep their coefficient arithmetic and parent on writes", () => {
+  // Scalar images and membership checked with Sage 10.10.
+  assert.equal(run(`F<x> := PowerSeriesRing(GF(5),5); P<q> := PowerSeriesRing(Rationals());
+L<t> := LaurentSeriesRing(Rationals()); C<i> := ComplexField(10);
+S := [F | 5,10]; IsZero(S[1]), IsZero(S[2]), IsZero(&+S);
+A := [5,x]; IsZero(A[1]), Universe(A) eq F;
+S[1] := 6; Append(~S,15); Coefficient(S[1],0), IsZero(S[3]);
+B := [P | 1]; D := [L | 1]; E := [C | 1];
+Parent(B[1]) eq P, Parent(D[1]) eq L, Parent(E[1]) eq C;
+Real(E[1]) eq 1, Imaginary(E[1]) eq 0;
+q in P, t in L, i in C, x in [x], [i] eq [i], [x] eq [x+1];
+`), "true true true\ntrue true\n1 true\ntrue true true\ntrue true\ntrue true true true true false\n");
+});
+
+test("unmodelled analytic collections refuse instead of silently keeping values or comparing unequal", () => {
+  const out = run(`F<x> := PowerSeriesRing(GF(5),5); C<i> := ComplexField(10); D<j> := ComplexField(10);
+[F | 1/5];
+[Integers() | x];
+[C | x];
+{x};
+{i};
+1 in C;
+C eq D;
+[C!1] eq [D!1];
+[<i>] eq [<j>];
+i in [j];
+"continued";
+`).replace(/\s+/g, " ");
+  assert.match(out, /Illegal coercion/);
+  assert.equal(out.split("not supported yet").length - 1, 9, out);
+  assert.doesNotMatch(out, /TypeError|false/);
+  assert.match(out, / continued $/);
+});

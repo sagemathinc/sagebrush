@@ -8,7 +8,7 @@ from _magma import MagmaError, _int, _QQ, _ZZ
 
 
 def _refuse(what):
-    raise MagmaError(what + " is not supported yet")
+    raise _m._AnalyticRefusal(what + " is not supported yet")
 
 
 def _admit(n, bits=1):
@@ -38,7 +38,7 @@ def _height(f):
     return bits + top
 
 
-class SeriesRing:
+class SeriesRing(_m._MAnalyticRing):
     def __init__(self, base, prec, laurent):
         if base is _QQ or base is _ZZ:
             B = _m._sa.QQ if base is _QQ else _m._sa.ZZ
@@ -181,7 +181,7 @@ class Series(_m._MAnalytic):
             _refuse("Exp over this coefficient ring at this precision")
 
 
-class ComplexField:
+class ComplexField(_m._MAnalyticRing):
     category = "FldCom"
 
     def __init__(self, prec):

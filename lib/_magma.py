@@ -1250,6 +1250,8 @@ class _MCycles(list):
 
 
 def _key(x):
+    if isinstance(x, _MAnalytic):
+        raise MagmaError("a set of series or complex elements is not supported yet")
     if isinstance(x, (MSeq, MRange, list)):
         return ("seq",) + tuple(_key(y) for y in x)
     if isinstance(x, MTuple):
@@ -1371,6 +1373,10 @@ def _into_universe(items, universe, kind):
     field; a finite field's elements into the integers (those of the prime
     field) or the rationals (none), as Magma does (CORR-A6D-1).  Other
     universes keep their items as before."""
+    if isinstance(universe, _MAnalyticRing):
+        return [x if x is _UNDEF else universe._magma_coerce(x) for x in items]
+    if universe is not None and _MSeries and any(isinstance(x, _MAnalytic) for x in items):
+        raise MagmaError("this universe for series or complex elements is not supported yet", _UNIVERSE_FAIL[kind])
     if isinstance(universe, _MResRing) or (universe is None and any(isinstance(x, _MResElt) for x in items)):
         return _res_items(items, universe, kind)
     if isinstance(universe, (_MFFMatSpace, _MFFVecSpace)):
@@ -1696,6 +1702,10 @@ def _nested_universe(items, kind):
 
 def _seq(items, universe=None):
     items = list(items)
+    if universe is None and _MSeries:
+        # Fix the parent before a scalar can survive as an integer in
+        # positive characteristic, including when the scalar comes first.
+        universe = next((x.R for x in items if isinstance(x, _MAnalytic)), None)
     if universe is None:
         _no_common_universe(items, "sequence")
         items = _cyc_items(items, "[ ... ]")
@@ -2555,6 +2565,8 @@ def _coerce_struct(x, u):
     takes integers, rationals prime to p and its subfields' elements
     (_ff_into); the integers take a prime field's elements, the rationals
     none (as Magma does, CORR-A6D-1)."""
+    if isinstance(u, _MAnalyticRing):
+        return u._magma_coerce(x)
     if isinstance(u, _MPairUniverse):
         return u.coerce(x)
     if isinstance(u, _MFinField):
@@ -2664,7 +2676,7 @@ def _like(c, val, refuse, depth=2):
             # (a range becomes a sequence of its elements: bounded first)
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
         u = _fixed_universe(c)
-        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse)))
+        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MAnalyticRing)))
         budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None
         # (else the elements are made like c's first defined element; an
         # emptied c keeps its sample, CORR-9348-FU1)
@@ -4943,6 +4955,10 @@ def _eq(a, b, pos=None, op="eq"):
     a, b = _resolved(a), _resolved(b)
     if isinstance(a, _MAnalytic) or isinstance(b, _MAnalytic):
         return _analytic_binary("eq", a, b)
+    if isinstance(a, _MAnalyticRing) and isinstance(b, _MAnalyticRing):
+        if a is b:
+            return True
+        raise _AnalyticRefusal("comparison of distinct series or complex parents is not supported yet")
     for x, y in ((a, b), (b, a)):
         if isinstance(x, _MCoeffPolyRing):
             if isinstance(y, _MCoeffPolyRing):
@@ -5131,6 +5147,8 @@ def _ge(a, b, pos=None):
 def _cmpeq(a, b):
     try:
         return _eq(a, b)
+    except _AnalyticRefusal:
+        raise  # also through nested sequences and tuples
     except Exception:
         return False
 
@@ -5149,7 +5167,7 @@ def _universe(s, fixed=False):
     whole collection."""
     # Writes use the fixed universe even when it was inferred (CORR-D689-2).
     u = _fixed_universe(s) if fixed else getattr(s, "universe", None)
-    if u is not None and (_is_struct(u) or isinstance(u, _MVectorSpace)):
+    if u is not None and (_is_struct(u) or isinstance(u, _MVectorSpace) or (fixed and isinstance(u, _MAnalyticRing))):
         return ("struct", u)
     if isinstance(s, MRange):
         return ("struct", _ZZ) if fixed else (("elt", s.a) if len(s) else None)
@@ -5796,6 +5814,8 @@ def _cat(a, b, pos=None, replacing=False):
             u = getattr(s, "universe", None)
             if isinstance(u, _MPairUniverse):
                 return u.cat(a, b, pos)
+            if isinstance(u, _MAnalyticRing) and getattr(a, "universe", None) is not getattr(b, "universe", None):
+                raise MagmaError("concatenating these series or complex sequences is not supported yet", "'cat'", True, pos)
         old = len(a) if replacing and isinstance(a, MSeq) else 0
         # S cat:= [F!i] needs no coercions or scan of S: its declared
         # universe is enforced on every write. Keep the operands intact.
@@ -6525,6 +6545,17 @@ class MReal:
 
 # The adapters register their types on first use, as for _magma_coeffpoly.
 _MSeries = _MSeriesRing = _MComplex = _MComplexField = ()
+
+
+class _AnalyticRefusal(MagmaError):
+    """A missing series or complex operation cannot establish inequality."""
+
+
+class _MAnalyticRing:
+    def _magma_contains(self, x):
+        if isinstance(x, _MAnalytic) and x.R is self:
+            return True
+        raise MagmaError("this membership test in a series or complex parent is not supported yet", "'in'")
 
 
 class _MAnalytic:
