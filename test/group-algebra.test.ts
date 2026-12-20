@@ -1,0 +1,194 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+const sage = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", code], { encoding: "utf8" });
+
+test("finite permutation group algebras over QQ, ZZ, GF(p), CC and RR (Sage 10.10)", () => {
+  const out = sage(`
+G=SymmetricGroup(3); A=GroupAlgebra(G,QQ)
+print((A, GroupAlgebra(G), A is G.algebra(QQ), A.group() is SymmetricGroup(3), A.base_ring(), A.dimension(), A.is_commutative()))
+print((A.basis(), A.basis().keys() is G, A.basis().list(), A.basis().cardinality()))
+print((A.gens(), A.algebra_generators(), A.an_element(), A.an_element().monomial_coefficients()))
+C=CyclicPermutationGroup(3); D=C.algebra(ZZ)
+print((D, D.an_element(), list(D.basis()), D.rank(), D.is_commutative(), D.one(), D.zero()))
+H=DihedralGroup(4); E=H.algebra(QQ)
+print((E.gens(), E.basis().list(), E.an_element()))
+T=AlternatingGroup(4).algebra(GF(2))
+print((T, T.gens(), T.an_element(), T.cardinality(), list(T.basis())))
+S=SymmetricGroup(4).algebra(QQ)
+print((S.an_element(), list(S.basis())))
+F=SymmetricGroup(5).algebra(QQ)
+print((F.an_element(), len(set(g for x in F.basis() for g in x.support()))))
+P=PermutationGroup(['(1,2)','(3,4,5)']).algebra(QQ)
+print((P.gens(), P.an_element(), list(P.basis())))
+x=G('(1,2)'); y=G('(2,3)'); u=A(x); v=A(y)
+print((u*v, v*u, u==x, x*v, A.product_on_basis(x,y), A.basis()[x]+2, A([2,1,3]), A('(1,3)')))
+print((A._from_dict({x:2,y:-1}), A.sum_of_terms([(x,2),(y,3),(x,-2)]), A.sum_of_monomials(G)))
+a=2*u-v+3
+print((a, a.support(), a.coefficients(), a.monomial_coefficients(), a.coefficient(x), a[x*y], a.terms(), a.leading_term(), a.trailing_term()))
+print((a.map_coefficients(lambda c:c**2), list(a), a.counit(), (u*v).antipode(), a.parent() is A, (1-u)*(1+u), (a-a).is_zero(), a==0, A.one()==1))
+print(((u-v)**2, (u+v)**3, (u+v)/2, (2+u).inverse(), (u*v)**-1, ~A(2), u**0))
+r,t=E.gens()
+print((r*t, t*r, (r+t)**2, t*r*t==r**3, sum(E.basis())**2==8*sum(E.basis())))
+d=D.gen()
+print(((1-d)*(1+d+d**2), (d-1)**3, d**-1, (2*d)/2))
+M=C.algebra(GF(3)); m=M.gen()
+print(((m-1)**3, (m-1)**2, 2*m-1, m/2, (m-1).counit(), GF(3)(2)*m))
+N=G.algebra(GF(5))
+print(((2+N(x)).inverse(), N(2)-N(y)))
+w=C.algebra(CC).gen()
+print((CC(0,1)*w+1, (CC(0,1)*w)**2, CC(-1,2)*w, (CC(2,-3)*w).coefficients(), (2+w).inverse()))
+b=C.algebra(RR).gen()
+print((b-1, b**-1, (b+1)**3))
+Z=A.center()
+print((Z, Z.dimension(), Z.basis().list(), Z.basis()[1]**2, Z.basis()[1].lift(), Z.retract(A.center_basis()[2])))
+print((A.center_basis(), A.center_basis()[1]**2, [q.is_central() for q in A.center_basis()], u.is_central(), sum(A.center_basis())==sum(A.basis())))
+print((E.center_basis(), E.center().dimension(), E.center_basis()[1]*E.center_basis()[2], (r**2).is_central()))
+print((T.center_basis(), T.center().dimension(), D.center_basis(), D.center().dimension()))
+try:
+    A({x:2})
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    A([(x,2)])
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    A([x,y])
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    A(GF(5)(2))
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    D(1/2)
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    d/2
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    u/v
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    u/0
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    ~(1+u)
+except Exception as exc:
+    print(type(exc).__name__)
+print(~(u+v))
+try:
+    ~D(2)
+except Exception as exc:
+    print(type(exc).__name__)
+try:
+    Z.retract(u)
+except Exception as exc:
+    print(type(exc).__name__)
+print(((1+u).support(), (x-v).support(), A.one()==None, A.one()==GF(3)(0), A(GF(3)(0)), A(2).coefficient(1)))
+try:
+    u*GF(3)(0)
+except Exception as exc:
+    print(type(exc).__name__)
+print(((Z.basis()[1]+Z.basis()[2]).lift(), (Z.basis()[1]**2).lift(), (Z.basis()[2].inverse()).lift()))
+print((SymmetricGroup(5).algebra(QQ).center().dimension(), DihedralGroup(5).algebra(QQ).center().dimension()))
+print((AlternatingGroup(5).algebra(QQ).an_element(), DihedralGroup(6).algebra(QQ).an_element(), SymmetricGroup(2).algebra(QQ).algebra_generators()))
+print((Z.one_basis, Z.one(), Z.one().lift(), Z.one().is_one(), 2*Z.one()))
+try:
+    Z.one_basis()
+except Exception as exc:
+    print(type(exc).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(Symmetric group algebra of order 3 over Rational Field, Symmetric group algebra of order 3 over Integer Ring, True, True, Rational Field, 6, False)",
+    "(Lazy family (Term map from Symmetric group of order 3! as a permutation group to Symmetric group algebra of order 3 over Rational Field(i))_{i in Symmetric group of order 3! as a permutation group}, True, [(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)], 6)",
+    "(((1,2,3), (1,2)), Family ((1,2), (1,2,3)), () + (2,3) + 3*(1,2,3) + 2*(1,3,2), {(2,3): 1, (): 1, (1,3,2): 2, (1,2,3): 3})",
+    "(Algebra of Cyclic group of order 3 as a permutation group over Integer Ring, () + 3*(1,2,3) + 3*(1,3,2), [(), (1,2,3), (1,3,2)], 3, True, (), 0)",
+    "(((1,2,3,4), (1,4)(2,3)), [(), (1,3)(2,4), (1,4,3,2), (1,2,3,4), (2,4), (1,3), (1,4)(2,3), (1,2)(3,4)], () + (1,3) + 2*(1,3)(2,4) + 3*(1,4,3,2))",
+    "(Algebra of Alternating group of order 4!/2 as a permutation group over Finite Field of size 2, ((1,2,3), (2,3,4)), (), 4096, [(), (1,2)(3,4), (1,3)(2,4), (1,4)(2,3), (2,3,4), (1,2,4), (1,3,2), (1,4,3), (2,4,3), (1,2,3), (1,3,4), (1,4,2)])",
+    "(() + (2,3,4) + 2*(1,3)(2,4) + 3*(1,4)(2,3), [(), (1,3)(2,4), (1,4)(2,3), (1,2)(3,4), (2,3,4), (1,3,2), (1,4,3), (1,2,4), (2,4,3), (1,3,4), (1,4,2), (1,2,3), (3,4), (1,3,2,4), (1,4,2,3), (1,2), (2,3), (1,3,4,2), (1,4), (1,2,4,3), (2,4), (1,3), (1,4,3,2), (1,2,3,4)])",
+    "(() + (2,3,4,5) + 3*(1,2) + 2*(1,5,4,3,2), 120)",
+    "(((3,4,5), (1,2)), () + 3*(3,4,5) + 2*(3,5,4) + (1,2)(3,4,5), [(), (3,5,4), (3,4,5), (1,2), (1,2)(3,5,4), (1,2)(3,4,5)])",
+    "((1,3,2), (1,2,3), True, (1,3,2), (1,3,2), 2*() + (1,2), (1,2), (1,3))",
+    "(-(2,3) + 2*(1,2), 3*(2,3), () + (2,3) + (1,2) + (1,2,3) + (1,3,2) + (1,3))",
+    "(3*() - (2,3) + 2*(1,2), SupportView({(1,2): 2, (2,3): -1, (): 3}), [3, -1, 2], {(1,2): 2, (2,3): -1, (): 3}, 2, 0, [2*(1,2), -(2,3), 3*()], 2*(1,2), 3*())",
+    "(9*() + (2,3) + 4*(1,2), [((1,2), 2), ((2,3), -1), ((), 3)], 4, (1,2,3), True, 0, True, False, True)",
+    "(2*() - (1,2,3) - (1,3,2), 3*(2,3) + 3*(1,2) + 2*(1,3), 1/2*(2,3) + 1/2*(1,2), 2/3*() - 1/3*(1,2), (1,2,3), 1/2*(), ())",
+    "((1,3), (2,4), () + (2,4) + (1,3) + (1,3)(2,4), True, True)",
+    "(0, 3*(1,2,3) - 3*(1,3,2), (1,3,2), (1,2,3))",
+    "(0, () + (1,2,3) + (1,3,2), 2*() + 2*(1,2,3), 2*(1,2,3), 0, 2*(1,2,3))",
+    "(4*() + 3*(1,2), 2*() + 4*(2,3))",
+    "(1.00000000000000*() + 1.00000000000000*I*(1,2,3), -1.00000000000000*(1,3,2), -(1.00000000000000-2.00000000000000*I)*(1,2,3), [2.00000000000000 - 3.00000000000000*I], 0.444444444444444*() - 0.222222222222222*(1,2,3) + 0.111111111111111*(1,3,2))",
+    "(-1.00000000000000*() + 1.00000000000000*(1,2,3), 1.00000000000000*(1,3,2), 2.00000000000000*() + 3.00000000000000*(1,2,3) + 3.00000000000000*(1,3,2))",
+    "(Center of Symmetric group algebra of order 3 over Rational Field, 3, [B[0], B[1], B[2]], 3*B[0] + 3*B[2], (2,3) + (1,2) + (1,3), B[2])",
+    "(((), (2,3) + (1,2) + (1,3), (1,2,3) + (1,3,2)), 3*() + 3*(1,2,3) + 3*(1,3,2), [True, True, True], False, True)",
+    "(((), (2,4) + (1,3), (1,2)(3,4) + (1,4)(2,3), (1,2,3,4) + (1,4,3,2), (1,3)(2,4)), 5, 2*(1,2,3,4) + 2*(1,4,3,2), True)",
+    "(((), (1,2)(3,4) + (1,3)(2,4) + (1,4)(2,3), (2,4,3) + (1,2,3) + (1,3,4) + (1,4,2), (2,3,4) + (1,2,4) + (1,3,2) + (1,4,3)), 4, ((), (1,2,3), (1,3,2)), 3)",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "ValueError",
+    "TypeError",
+    "ZeroDivisionError",
+    "ValueError",
+    "1/2*(2,3) + 1/2*(1,2) - 1/2*(1,3)",
+    "ValueError",
+    "ValueError",
+    "(SupportView({(): 1, (1,2): 1}), SupportView({(1,2): 1, (2,3): -1}), False, False, (), 2)",
+    "TypeError",
+    "((2,3) + (1,2) + (1,2,3) + (1,3,2) + (1,3), 3*() + 3*(1,2,3) + 3*(1,3,2), -1/2*() + 1/2*(1,2,3) + 1/2*(1,3,2))",
+    "(7, 4)",
+    "(() + (1,2,4,3,5) + 3*(1,4,2,5,3) + 2*(1,5,4,3,2), () + 3*(1,3,5)(2,4,6) + (1,5)(2,4) + 2*(1,5,3)(2,6,4), Family ((1,2), (1,2)))",
+    "(NotImplemented, B[0], (), True, 2*B[0])",
+    "TypeError",
+  ]);
+});
+
+test("explicit generator order and singular inexact inputs", () => {
+  const out = sage(`
+G = PermutationGroup(['(1,2,3)', '(1,2)'])
+print(G.algebra(QQ).group())
+for R in [CC, RR]:
+    A = SymmetricGroup(3).algebra(R)
+    u = A.gen(1)
+    try:
+        print((1+u).inverse())
+    except ValueError:
+        print("singular")
+`);
+  const [group, ...inverses] = out.trim().split("\n");
+  // The parent retains G. Both generator orders give the same subgroup.
+  // Allow the group constructor's canonicalization to land independently.
+  assert.ok([
+    "Permutation Group with generators [(1,2), (1,2,3)]", // Sage 10.10
+    "Permutation Group with generators [(1,2,3), (1,2)]", // current constructor
+  ].includes(group));
+  // Sage 10.10 prints 1.00000000000000*() in each case. But (1+u)(1-u)
+  // is zero with 1-u nonzero, so there can be no inverse.
+  assert.deepEqual(inverses, ["singular", "singular"]);
+});
+
+test("basis keys are the original group, including its independent iteration order", () => {
+  const out = sage(`
+G = SymmetricGroup(3)
+A = G.algebra(QQ)
+print(A.basis().keys() is G)
+print(list(A.basis().keys()))
+`);
+  const [same, keys] = out.trim().split("\n");
+  assert.equal(same, "True");
+  // The group iterator is shared with non-algebra callers. Both lists
+  // enumerate all six distinct keys. The family order is pinned above.
+  assert.ok([
+    "[(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)]", // Sage 10.10
+    "[(), (1,2), (1,3,2), (2,3), (1,2,3), (1,3)]", // current group iterator
+  ].includes(keys));
+});

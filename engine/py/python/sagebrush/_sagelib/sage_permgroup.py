@@ -11,6 +11,7 @@ stabilizer chains are completed by the deterministic Schreier-Sims test.
 
 import operator
 import sys as _sys
+from weakref import WeakValueDictionary as _WeakValueDictionary
 
 from _sagebrush_lib._engine import call as _call
 
@@ -607,6 +608,17 @@ class PermutationGroup:
 
     cardinality = order
 
+    def algebra(self, base_ring):
+        """The group algebra over base_ring.
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(3).algebra(QQ).dimension()
+            6
+        """
+        from _sage_group_algebra import GroupAlgebra
+        return GroupAlgebra(self, base_ring)
+
     def cayley_graph(self, side="right", simple=False, elements=None, generators=None, connecting_set=None):
         """The Cayley graph: a DiGraph on the elements, with an edge from g to
         g*s for each generator s (side='left': to s*g), labelled by s's label.
@@ -1109,6 +1121,20 @@ def _named(name, n, cls, text):
     return G
 
 
+# Intern the standard actions so that a cached algebra retains its group
+# and its basis key set across repeated named constructor calls.
+_standard_groups = _WeakValueDictionary()
+
+
+def _standard(name, n, cls, text):
+    key = (cls, int(n))
+    group = _standard_groups.get(key)
+    if group is None:
+        group = _named(name, n, cls, text)
+        _standard_groups[key] = group
+    return group
+
+
 class _Named(PermutationGroup):
     def __repr__(self):
         return self._text
@@ -1125,7 +1151,7 @@ class SymmetricGroup(_Named):
         120
     """
     def __new__(cls, n):
-        return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % int(n))
+        return _standard("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % int(n))
 
     def __init__(self, n):
         pass
@@ -1140,7 +1166,7 @@ class AlternatingGroup(_Named):
         (Alternating group of order 5!/2 as a permutation group, 60)
     """
     def __new__(cls, n):
-        return _named("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
+        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
 
     def __init__(self, n):
         pass
@@ -1158,7 +1184,7 @@ class CyclicPermutationGroup(_Named):
         n = _named_degree(n)
         if n < 1:
             raise ValueError("n (=%d) must be >= 1" % n)
-        return _named("cyclic", n, cls, "Cyclic group of order %d as a permutation group" % int(n))
+        return _standard("cyclic", n, cls, "Cyclic group of order %d as a permutation group" % int(n))
 
     def __init__(self, n):
         pass
@@ -1180,7 +1206,7 @@ class DihedralGroup(_Named):
         n = _named_degree(n)
         if n < 1:
             raise ValueError("n must be positive")
-        return _named("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
+        return _standard("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
 
     def __init__(self, n):
         pass

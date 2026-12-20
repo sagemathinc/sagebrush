@@ -1,0 +1,695 @@
+"""Sparse group algebras of finite permutation groups.
+
+The dictionary preserves the order of construction. Display and coefficients
+use image order, while the basis family follows the group's enumeration.
+"""
+
+import operator
+from fractions import Fraction
+from itertools import islice
+from weakref import WeakValueDictionary
+
+from sage_permgroup import (PermutationGroup, PermutationGroupElement, SymmetricGroup,
+                            AlternatingGroup, DihedralGroup, _Int)
+from sage_all import QQ, ZZ, CC, RR
+
+
+_parents = WeakValueDictionary()
+
+
+def GroupAlgebra(G, R=ZZ):
+    """The group algebra of G over R.
+
+    EXAMPLES::
+
+        sage: G = CyclicPermutationGroup(3)
+        sage: B = GroupAlgebra(G, GF(3))
+        sage: (B.gen() - 1)^3
+        0
+    """
+    from _sage_ff import IntegerModRing_
+    if not isinstance(G, PermutationGroup):
+        raise NotImplementedError("expected a finite permutation group")
+    if R not in (ZZ, QQ, CC, RR) and not (isinstance(R, IntegerModRing_) and R.is_prime_field()):
+        raise NotImplementedError("unsupported coefficient ring")
+    # Symmetric group algebras are distinct even when the underlying
+    # permutation group is equal to an explicitly generated one.
+    key = (isinstance(G, SymmetricGroup), G, R)
+    A = _parents.get(key)
+    if A is None:
+        A = _Algebra(G, R)
+        _parents[key] = A
+    return A
+
+
+def _guard(need, what):
+    import _capacity
+    import _memguard
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        raise _memguard.memory_guard(what, need, limit, "one group algebra computation")
+
+
+def _generators(G):
+    n = G._n
+    if isinstance(G, SymmetricGroup):
+        if n < 2:
+            return ()
+        return tuple(dict.fromkeys((G(tuple(range(1, n+1))), G((1, 2)))))
+    if isinstance(G, DihedralGroup) and G.order() > 4:
+        return G.gen(0), G(list(range(n, 0, -1)))
+    if isinstance(G, AlternatingGroup) and n >= 5:
+        return G(tuple(range(1, n + n % 2))), G((n-2, n-1, n))
+    if type(G) is PermutationGroup or isinstance(G, DihedralGroup):
+        return tuple(sorted(set(G.gens())))
+    return tuple(dict.fromkeys(G.gens()))
+
+
+def _basis_keys(G):
+    """Iterate coset representatives, with the smallest factor varying first."""
+    n = G._n
+    if isinstance(G, SymmetricGroup) and n >= 5:
+        # Stabilize 1, 2, ... successively. The first transversal uses
+        # (1, 2) in place of the forward rotation.
+        _guard(n**3 * 16, "Symmetric group basis transversals")
+        factors = []
+        for i in range(1, n):
+            if i <= 2:
+                r = G(tuple(range(i, n+1)))
+                reps = [r**-j for j in range(n-i+1)]
+                if i == 1:
+                    reps.insert(2, G((1, 2)))
+                    reps.pop()
+            else:
+                reps = [G(tuple(range(i, j+1))).inverse() for j in range(i, n+1)]
+            factors.append(reps)
+    elif isinstance(G, (SymmetricGroup, AlternatingGroup)) and n == 4:
+        # Klein four, alternating, symmetric.
+        v = [G([(1, i), tuple(j for j in (2, 3, 4) if j != i)])
+             for i in (2, 3, 4)]
+        factors = [[G.one()] + v, [G.one(), G((2, 3, 4)), G((2, 4, 3))]]
+        if isinstance(G, SymmetricGroup):
+            factors[0] = [G.one(), v[1], v[2], v[0]]
+            factors.append([G.one(), G((3, 4))])
+    elif isinstance(G, DihedralGroup) and G.order() <= 4:
+        factors = [[G.one(), g] for g in _generators(G)]
+    elif isinstance(G, DihedralGroup) or (isinstance(G, SymmetricGroup) and n == 3):
+        from sage_all import factor
+        r = G(tuple(range(1, n+1)))
+        step = n
+        factors = []
+        for p, e in reversed(list(factor(n))):
+            for _ in range(e):
+                step //= int(p)
+                factors.append([r**(-j*step) for j in range(p)])
+        factors.append([G.one(), G([1] + list(range(n, 1, -1)))])
+    elif isinstance(G, AlternatingGroup) and n == 5:
+        # Stabilizers A5 > A4 > A3 > 1.
+        r, s = _generators(G)
+        t = G((2, 3, 4))
+        factors = [[r**-i for i in range(5)], [G.one(), t, G((2, 5, 4)), t.inverse()],
+                   [G.one(), s.inverse(), s]]
+    elif type(G) is PermutationGroup and G.is_abelian() and len(G.gens()) > 1:
+        factors = []
+        size = 1
+        for g in _generators(G):
+            size *= g.order()
+            if size > G.order():
+                yield from G
+                return
+            _guard(int(size)*(128 + 16*n), "Group basis transversals")
+            factors.append([g**-j for j in range(g.order())])
+    else:
+        yield from G
+        return
+    from itertools import product
+    for word in product(*reversed(factors)):
+        g = word[0]
+        for h in word[1:]:
+            g = g*h
+        yield g
+
+
+class _Family:
+    def __init__(self, algebra, generators=None):
+        self._A, self._gens = algebra, generators
+
+    def keys(self):
+        if self._gens is not None:
+            return list(range(len(self._gens)))
+        if isinstance(self._A, _Center):
+            return set(range(self._A.dimension()))
+        return self._A.group()
+
+    def __iter__(self):
+        if self._gens is not None:
+            return iter(self._gens)
+        keys = range(self._A.dimension()) if isinstance(self._A, _Center) else _basis_keys(self.keys())
+        return (self._A.monomial(g) for g in keys)
+
+    def __getitem__(self, g):
+        if self._gens is not None:
+            return self._gens[g]
+        return self._A.monomial(g)
+
+    def cardinality(self):
+        return _Int(len(self._gens)) if self._gens is not None else self._A.dimension()
+
+    __len__ = cardinality
+
+    def list(self):
+        _guard(int(self.cardinality())*(512 + 32*self._A._G._n), "Group algebra basis list")
+        return list(self)
+
+    def __repr__(self):
+        if self._gens is not None:
+            return "Family " + repr(self._gens)
+        if isinstance(self._A, _Center):
+            return "Finite family " + repr(dict(enumerate(self)))
+        return "Lazy family (Term map from %s to %s(i))_{i in %s}" % (self.keys(), self._A, self.keys())
+
+
+class _Algebra:
+    def __init__(self, G, R):
+        self._G, self._R = G, R
+        self._basis = _Family(self)
+        self._center = None
+        self._classes = None
+
+    def _element(self, d):
+        return _GroupElement(self, d)
+
+    def __repr__(self):
+        if isinstance(self._G, SymmetricGroup):
+            return "Symmetric group algebra of order %s over %s" % (self._G.degree(), self._R)
+        return "Algebra of %s over %s" % (self._G, self._R)
+
+    def base_ring(self):
+        return self._R
+
+    def group(self):
+        return self._G
+
+    def dimension(self):
+        return self._G.order()
+
+    rank = dimension
+
+    def cardinality(self):
+        if self._R in (ZZ, QQ, RR, CC):
+            from sage_all import infinity
+            return infinity
+        q, d = int(self._R.order()), int(self.dimension())
+        _guard(d*q.bit_length()//8, "Group algebra cardinality")
+        return _Int(q**d)
+
+    def is_commutative(self):
+        return self._G.is_abelian()
+
+    def basis(self):
+        return self._basis
+
+    def one_basis(self):
+        return self._G.one()
+
+    def one(self):
+        return self.monomial(self.one_basis())
+
+    def zero(self):
+        return self._element({})
+
+    def gens(self):
+        return tuple(self.monomial(g) for g in _generators(self._G))
+
+    def gen(self, i=0):
+        return self.gens()[i]
+
+    def ngens(self):
+        return _Int(len(self.gens()))
+
+    def algebra_generators(self):
+        gens = self.gens()
+        if isinstance(self._G, SymmetricGroup) and gens:
+            gens = gens[-1], gens[0]
+        return _Family(self, gens)
+
+    def an_element(self):
+        g = self.one_basis()
+        gens = _generators(self._G)
+        for h in gens:
+            g *= h
+        G = self._G
+        if isinstance(G, (SymmetricGroup, AlternatingGroup)) and G._n >= 5:
+            r = gens[0]
+            third = gens[1] if isinstance(G, SymmetricGroup) else r**-2
+            keys = [G.one(), r.inverse(), third]
+        else:
+            keys = islice(_basis_keys(G), 3)
+        return self.sum_of_terms([(g, 1)] + [(h, i+1) for i, h in enumerate(keys)])
+
+    def _key(self, x):
+        if isinstance(x, PermutationGroupElement) and x.parent() is self._G:
+            return x
+        try:
+            return self._G(x)
+        except (AssertionError, ValueError, TypeError) as e:
+            raise TypeError("invalid group algebra basis key") from e
+
+    def _scalar(self, x):
+        R = self._R
+        if isinstance(x, int) or (isinstance(x, Fraction) and R in (QQ, RR, CC)):
+            return R(x)
+        if (isinstance(x, float) and R in (RR, CC)) or (isinstance(x, complex) and R is CC):
+            return R(x)
+        if hasattr(x, "parent") and x.parent() == R:
+            return R(x)
+        raise TypeError("no scalar coercion to %s" % R)
+
+    def __call__(self, x):
+        if isinstance(x, _Element):
+            A = x.parent()
+            if self is A:
+                return x
+            if isinstance(A, _Center):
+                return self(x.lift())
+            if not A.group().is_subgroup(self._G):
+                raise TypeError("incompatible groups")
+            self._scalar(A.base_ring()(1))
+            return self.sum_of_terms(x)
+        if isinstance(x, (PermutationGroupElement, list, tuple, str)):
+            return self.monomial(x)
+        if x is None or isinstance(x, dict) and not x:
+            return self.one()
+        try:
+            return self.term(self.one_basis(), x)
+        except TypeError:
+            # A noncoercible false object may still denote the empty
+            # permutation. Real and rational zeros embed as scalar zero.
+            if not x and isinstance(x, (float, Fraction)):
+                return self.zero()
+            if not x and hasattr(x, "parent"):
+                from _sage_ff import IntegerMod
+                if isinstance(x, (complex, IntegerMod)):
+                    return self.one()
+            raise
+
+    def term(self, g, c=1):
+        g, c = self._key(g), self._scalar(c)
+        return self._element({g: c} if c else {})
+
+    def monomial(self, g):
+        return self.term(g)
+
+    def sum_of_terms(self, terms):
+        d = {}
+        for g, c in terms:
+            g, c = self._key(g), self._scalar(c)
+            d[g] = d[g]+c if g in d else c
+        return self._element({g: c for g, c in d.items() if c})
+
+    def sum_of_monomials(self, keys):
+        return self.sum_of_terms((g, 1) for g in keys)
+
+    def _from_dict(self, d):
+        return self.sum_of_terms(d.items())
+
+    def product_on_basis(self, g, h):
+        return self.monomial(self._key(g)*self._key(h))
+
+    def center(self):
+        if self._center is None:
+            self._center = _Center(self)
+        return self._center
+
+    def center_basis(self):
+        if self._classes is None:
+            self._classes = tuple(self.sum_of_monomials(c) for c in _classes(self._G))
+        return self._classes
+
+
+class _Support:
+    def __init__(self, data):
+        self._data = data
+
+    def __repr__(self):
+        return "SupportView(%r)" % self._data
+
+    def __iter__(self):
+        return iter(self._data)
+
+    def __len__(self):
+        return len(self._data)
+
+    def __getitem__(self, i):
+        return list(self)[i]
+
+
+class _Element:
+    def __init__(self, A, data):
+        self._A, self._data = A, data
+
+    def parent(self):
+        return self._A
+
+    def __repr__(self):
+        terms = []
+        for g in sorted(self._data):
+            value = self._data[g]
+            c = str(value)
+            label = "B[%s]" % g if isinstance(self._A, _Center) else str(g)
+            if " + " in c or " - " in c:
+                negative = c.startswith("-")
+                if negative:
+                    c = str(-value)
+                c = ("-(" if negative else "(") + c.replace(" ", "") + ")"
+            if c.startswith("-"):
+                terms.append(" - " if terms else "-")
+                c = c[1:]
+            elif terms:
+                terms.append(" + ")
+            terms.append(label if c == "1" else c + "*" + label)
+        return "".join(terms) or "0"
+
+    def __iter__(self):
+        return iter(self._data.items())
+
+    def __bool__(self):
+        return bool(self._data)
+
+    def is_zero(self):
+        return not self
+
+    def is_one(self):
+        return self == self._A.one()
+
+    def __getitem__(self, g):
+        return self._data.get(g, self._A.base_ring()(0))
+
+    def coefficient(self, g):
+        if (g is None or isinstance(g, int) and g in (0, 1)) and not isinstance(self._A, _Center):
+            g = self._A.one_basis()
+        try:
+            return self[self._A._key(g)]
+        except TypeError as e:
+            raise AssertionError("invalid basis key") from e
+
+    def coefficients(self, sort=True):
+        return [self._data[g] for g in sorted(self._data)] if sort else list(self._data.values())
+
+    def monomial_coefficients(self, copy=True):
+        return self._data.copy() if copy else self._data
+
+    def support(self):
+        return _Support(self._data)
+
+    def terms(self):
+        return [self._A.term(g, c) for g, c in self]
+
+    def monomials(self):
+        return [self._A.monomial(g) for g in self._data]
+
+    def leading_term(self):
+        g = max(self._data)
+        return self._A.term(g, self[g])
+
+    def trailing_term(self):
+        g = min(self._data)
+        return self._A.term(g, self[g])
+
+    def map_coefficients(self, f):
+        return self._A.sum_of_terms((g, f(c)) for g, c in self)
+
+    def _pair(self, other):
+        # Explicit construction also accepts cycle syntax and empty
+        # permutations. Arithmetic uses only canonical coercions.
+        if isinstance(other, PermutationGroupElement):
+            if isinstance(self._A, _Center):
+                return self.lift()._pair(other)
+            return self, self._A.monomial(other)
+        if not isinstance(other, _Element):
+            if isinstance(self._A, _Center):
+                return self, self._A(other)
+            return self, self._A.term(self._A.one_basis(), other)
+        if self._A is other._A:
+            return self, other
+        if isinstance(self._A, _Center):
+            return self.lift()._pair(other)
+        try:
+            return self, self._A(other)
+        except TypeError:
+            return other._A(self), other
+
+    def __eq__(self, other):
+        try:
+            a, b = self._pair(other)
+        except TypeError:
+            return False
+        return a._data == b._data
+
+    def __neg__(self):
+        return self._A._element({g: -c for g, c in self})
+
+    def __add__(self, other):
+        a, b = self._pair(other)
+        d = a._data.copy()
+        for g, c in b:
+            d[g] = d[g]+c if g in d else c
+            if not d[g]:
+                del d[g]
+        return a._A._element(d)
+
+    def __radd__(self, other):
+        a, b = self._pair(other)
+        return b + a
+
+    def __sub__(self, other):
+        a, b = self._pair(other)
+        return a + (-b)
+
+    def __rsub__(self, other):
+        a, b = self._pair(other)
+        return b + (-a)
+
+    def __mul__(self, other):
+        a, b = self._pair(other)
+        return a._product(b)
+
+    def __rmul__(self, other):
+        a, b = self._pair(other)
+        return b._product(a)
+
+    def _product(self, other):
+        A = self._A
+        if isinstance(A, _Center):
+            return A.retract(self.lift() * other.lift())
+        # Both factors have the same domain. Accumulate on image tuples,
+        # avoiding a permutation allocation and normalization per pair.
+        right = [(h._im, c) for h, c in other]
+        d = {}
+        for g, a in self:
+            for h, b in right:
+                k = tuple([h[i] for i in g._im])
+                v = a*b
+                d[k] = d[k]+v if k in d else v
+        return A._element({A._G._elt(k): v for k, v in d.items() if v})
+
+    def __pow__(self, n):
+        n = operator.index(n)
+        if n < 0:
+            return self.inverse()**(-n)
+        if not n:
+            return self._A.one()
+        x, y = self, None
+        while n:
+            if n & 1:
+                y = x if y is None else y*x
+            n >>= 1
+            if n:
+                x = x*x
+        return y
+
+    def __truediv__(self, c):
+        A = self._A
+        if isinstance(c, (_Element, PermutationGroupElement)):
+            raise TypeError("division requires a scalar")
+        c = A._scalar(c)
+        if not c:
+            raise ZeroDivisionError("division by zero")
+        if A.base_ring() is ZZ:
+            if any(x % c for x in self._data.values()):
+                raise ValueError("nonintegral quotient")
+            return self.map_coefficients(lambda x: x//c)
+        return self.map_coefficients(lambda x: x/c)
+
+    def inverse(self):
+        A = self._A
+        if not self:
+            raise ValueError("zero is not a unit")
+        if isinstance(A, _Center):
+            return A.retract(self.lift().inverse())
+        if len(self._data) == 1:
+            g, c = next(iter(self))
+            return A.monomial(g.inverse()) / c
+        R = A.base_ring()
+        # A unit supported on H has its inverse in R[H]: project the
+        # equation a*x=1 onto H along the other right cosets.
+        from sage_all import matrix, vector
+        H = PermutationGroup(list(self._data), domain=A.group().domain())
+        n = int(H.order())
+        # Embed finite binary floats exactly in QQ. For complex inputs
+        # solve the equivalent two real block equations before rounding.
+        m = 2*n if R is CC else n
+        _guard(m*m*128, "Group algebra inversion matrix")
+        keys = [A._G._elt(g._im) for g in H]
+        index = {g: i for i, g in enumerate(keys)}
+        rows = [[0]*m for _ in range(m)]
+        for g, c in self:
+            if R is CC:
+                z = complex(c)
+                c = QQ(z.real.as_integer_ratio())
+                imag = QQ(z.imag.as_integer_ratio())
+            elif R is RR:
+                c = QQ(float(c).as_integer_ratio())
+            for j, h in enumerate(keys):
+                i = index[g*h]
+                rows[i][j] = c
+                if R is CC:
+                    rows[i][j+n], rows[i+n][j], rows[i+n][j+n] = -imag, imag, c
+        F = QQ if R in (ZZ, RR, CC) else R
+        rhs = [int(g.is_one()) for g in keys] + [0]*(m-n)
+        sol = matrix(F, rows).solve_right(vector(F, rhs))
+        if R is CC:
+            sol = [CC(sol[i], sol[i+n]) for i in range(n)]
+        if R is ZZ:
+            if any(c != int(c) for c in sol):
+                raise ValueError("nonintegral inverse")
+            sol = map(int, sol)
+        return A.sum_of_terms(zip(keys, sol))
+
+    __invert__ = inverse
+
+    def is_central(self):
+        return all(self*g == g*self for g in self._A.gens())
+
+
+class _GroupElement(_Element):
+    def antipode(self):
+        return self._A.sum_of_terms((g.inverse(), c) for g, c in self)
+
+    def counit(self):
+        return sum(self._data.values(), self._A.base_ring()(0))
+
+
+def _classes(G):
+    """Generator conjugation orbits. Split alternating classes stay separate."""
+    _guard(int(G.order())*(512 + 32*G._n), "Group algebra class sums")
+    gens = [(g.inverse(), g) for g in G.gens()]
+    unseen = set(G)
+    classes = []
+    for g in sorted(unseen):
+        if g not in unseen:
+            continue
+        unseen.remove(g)
+        orbit = [g]
+        for h in orbit:
+            for a, b in gens:
+                k = a*h*b
+                if k in unseen:
+                    unseen.remove(k)
+                    orbit.append(k)
+        classes.append(sorted(orbit))
+    if isinstance(G, (SymmetricGroup, AlternatingGroup)):
+        def key(orbit):
+            rep = min(orbit, key=lambda g: (tuple(i for i, j in enumerate(g._im) if i != j), g))
+            return tuple(rep.cycle_type()), rep
+        classes.sort(key=key)
+    elif isinstance(G, DihedralGroup) and G.order() > 4:
+        r = G.gen(0)
+        rotations = {r**i: i for i in range(G._n)}
+        classes.sort(key=lambda c: min(rotations[g] for g in c) if c[0] in rotations else 0)
+    return classes
+
+
+class _Center(_Algebra):
+    def __init__(self, A):
+        super().__init__(A.group(), A.base_ring())
+        self._ambient = A
+
+    def __repr__(self):
+        return "Center of %s" % self._ambient
+
+    def ambient(self):
+        return self._ambient
+
+    def dimension(self):
+        if isinstance(self._G, SymmetricGroup):
+            from sage_all import number_of_partitions
+            return number_of_partitions(self._G._n)
+        if self._G.is_abelian():
+            return self._G.order()
+        if isinstance(self._G, DihedralGroup):
+            n = self._G._n
+            return _Int(n//2 + 3 - n%2)
+        return _Int(len(self._ambient.center_basis()))
+
+    rank = dimension
+
+    def is_commutative(self):
+        return True
+
+    one_basis = NotImplemented
+
+    def one(self):
+        return self.monomial(0)
+
+    def _key(self, i):
+        i = operator.index(i)
+        if not 0 <= i < self.dimension():
+            raise KeyError(i)
+        return i
+
+    def __call__(self, x):
+        if isinstance(x, _Element):
+            return x if x.parent() is self else self.retract(self._ambient(x))
+        return self.term(0, x)
+
+    def _element(self, d):
+        return _CentralElement(self, d)
+
+    def gens(self):
+        return tuple(self.basis())
+
+    def an_element(self):
+        return self.one() + self.sum_of_terms((i, i+1) for i in range(min(3, self.dimension())))
+
+    def product_on_basis(self, g, h):
+        return self.monomial(g)*self.monomial(h)
+
+    def center(self):
+        return self
+
+    def center_basis(self):
+        return self.gens()
+
+    def algebra_generators(self):
+        return _Family(self, self.gens())
+
+    def retract(self, x):
+        x = self._ambient(x)
+        if not x.is_central():
+            raise ValueError("element outside the center")
+        d = {}
+        for i, b in enumerate(self._ambient.center_basis()):
+            c = x[next(iter(b._data))]
+            if c:
+                d[i] = c
+        return _CentralElement(self, d)
+
+
+class _CentralElement(_Element):
+    def is_central(self):
+        return True
+
+    def lift(self):
+        basis = self._A.ambient().center_basis()
+        return self._A.ambient().sum_of_terms((g, c) for i, c in self for g in basis[i]._data)
