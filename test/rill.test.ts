@@ -1050,12 +1050,29 @@ test("subset() refuses other kinds of x, extra arguments, a mismatched condition
     ["subset(data.frame(a = 1), stop(\"no\"))", "an error inside subset\\(\\)'s arguments"],
     ["subset(data.frame(a = 1), select = nope)", "an error inside subset\\(\\)'s arguments"],
     ["f <- function(d) subset(d, a > 0); f(data.frame(a = 1))", "subset\\(\\) called inside a user closure"],
+    ["invisible(lapply(list(data.frame(mpg = 0), data.frame(mpg = 30)), subset, mpg > 25))",
+     "subset\\(\\) called by lapply\\(\\) or another function's callback"],
   ]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\n$`), src);
   }
+});
+
+// (#20014's review) 200 subset() calls nested in one another's conditions: R's answer where the runtime's stack
+// allows it, else a refusal, never a host exception (a RecursionError on the host's CPython, _rill.run_cases)
+test("subset() nested 200 deep answers as R or is refused", () => {
+  const src = "TRUE" + " |> subset(TRUE, subset = _)".repeat(200);
+  const r = rill(src, ROOT);
+  if (r.status === 0) assert.equal(r.stdout, "[1] TRUE\n");
+  else assert.equal(r.stderr, "Error: Sagebrush's R doesn't support subset() nested this deeply yet\n");
+  const host = spawnSync("python3", ["-I", "-c", `import sys, json; sys.path.insert(0, "lib"); import _rill
+r = _rill.run_cases([["a", ${JSON.stringify(src)}]])[0]; print(json.dumps(r["stdout"] + r["stderr"]))`],
+    { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(host.status, 0, host.stderr);
+  assert.ok(["[1] TRUE\n", "Error: Sagebrush's R doesn't support subset() nested this deeply yet\n"].includes(
+    JSON.parse(host.stdout.trim().split("\n").pop()!)), host.stdout);
 });
 
 // (#20014's review) a deep condition, a chain of 550 &, is scanned for return, break and next without recursion

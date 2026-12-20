@@ -13,7 +13,8 @@ R 4.5.3 gives it (rill-tests/df/test_15.R, R as a black box and R's documentatio
   position; an empty argument (subset(d, , b)) takes its place and leaves that formal missing.
 - Refused: other kinds of x (matrices, lists, tibbles), a vector without a condition or with further arguments,
   a vector condition of another length than x, a partial name matching two formals or two names matching one
-  (R's errors), further arguments to a data frame, subset() inside a function, and an error or a jump (return,
+  (R's errors), further arguments to a data frame, subset() inside a function or as a callback (lapply(frames,
+  subset, cond)), hundreds of subset() calls nested in one another's conditions, and an error or a jump (return,
   break, next) while subset or select is evaluated.
 
 Memory (design §8.5): the environments refer to x's own columns; their names and bindings, one per column, are
@@ -22,7 +23,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, _LoopJump
+from .eval import LazyArg, NotSupported, RError, _LoopJump, _Promise
 from .values import MISSING, Lang, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -110,6 +111,10 @@ def _evaluate(sess, expr, scope):
         return sess.evaluate(expr)
     except (RError, _LoopJump):
         raise NotSupported("an error inside subset()'s arguments")
+    except RecursionError:
+        # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in
+        # one another's conditions are refused, never a host exception)
+        raise NotSupported("subset() nested this deeply")
     finally:
         if scope is not None:
             sess.scopes.pop()
@@ -187,6 +192,10 @@ def subset_(sess, call, args):
     if x is MISSING:
         raise NotSupported("subset() without x")
     rest = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "x"]
+    if any(isinstance(e, _Promise) for _, e in rest):
+        # (lapply(frames, subset, cond) hands every call one promise, whose value the first frame fixes: R
+        # evaluates cond afresh among each frame's columns; refused rather than reuse the first answer)
+        raise NotSupported("subset() called by lapply() or another function's callback")
     frame = is_df(x)
     if not frame and not isinstance(x, RVector):
         raise NotSupported("subset() of this kind of value")
