@@ -2455,9 +2455,8 @@ def _divide(f, G, quotients=True, *, normal=False, occupied=0):
     zz = R._base is _sa().ZZ
     modulus = None
     if zz and normal and not quotients:
-        # First center coefficients modulo the constant, if present.
-        # Then use the smallest applicable leading coefficient. In
-        # (2*y, 4), for instance, 3*y first becomes -y and stays there.
+        # Use the smallest applicable leading coefficient, comparing
+        # its remainder with the one from the constant below.
         G.sort(key=lambda g: (not g.is_constant(), abs(g._leading()[1])))
         if G and G[0].is_constant():
             modulus = int(G.pop(0)._leading()[1])
@@ -2497,13 +2496,19 @@ def _divide(f, G, quotients=True, *, normal=False, occupied=0):
         if c is None:
             continue
         if modulus and 2 * abs(c) > modulus:
-            bits -= int(c).bit_length()
             residue = int(c) % modulus
-            if not residue:
+            if 2 * residue > modulus:
+                residue -= modulus
+            # Only use the constant if its residue is already reduced.
+            # In (2*y, 4), 3*y becomes -y. In (x+y, 2), reduce 3*x
+            # by x+y first: -3*y gives y, while reducing x gives -y.
+            if not any(abs(lc) < 2 * abs(residue) and _divides_e(le, e) for le, lc in lead):
                 del p[e]
+                bits -= int(c).bit_length()
+                if residue:
+                    r[e] = _F(residue)
+                    bits += residue.bit_length()
                 continue
-            c = p[e] = _F(residue - modulus if 2 * residue > modulus else residue)
-            bits += int(c).bit_length()
         for j, (le, lc) in enumerate(lead):
             if all(x >= y for x, y in zip(e, le)):
                 if zz:

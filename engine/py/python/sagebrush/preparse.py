@@ -305,10 +305,14 @@ def _implicit_products(source, level):
         elif m[3] is None or level < 2:
             return left
         right = following.match(code, m.end())
-        if right and not keyword.iskeyword(right[1]):
-            return left + "*"
-        return left
-    following = re.compile(r"[ \t]*([^\W\d]\w*)")
+        if not right or keyword.iskeyword(right[1]):
+            return left
+        # A digit after ')' starts a product at level 2, after a
+        # space-separated name or number at level 3.
+        if right[1][0].isdigit() and m[3] is None and level < 3:
+            return left
+        return left + "*"
+    following = re.compile(r"[ \t]*(\w+)")
     code = tokens.sub(product, code)
     return re.sub(r"\0(\d+)\0", lambda m: lits[int(m[1])], code)
 

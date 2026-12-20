@@ -627,6 +627,8 @@ class PrincipalIdeal:
             sage: Z.ideal(z) == z + 1, Z.ideal(z) == 2*z, Z.ideal(1) == 1 + 2*z, Z.ideal(z) == 3*z
             (False, False, True, True)
         """
+        if isinstance(o, _PolynomialIdeal):
+            return o == self
         if not isinstance(o, PrincipalIdeal):
             if isinstance(self._g, int):
                 return isinstance(o, int) and self._g == abs(o)
@@ -808,13 +810,13 @@ def _ideal_operand(R, o):
     ring (a Python int, an element of ZZ; of QQ over QQ); None for anything
     else, an element of another polynomial ring among them (unequal, as
     Sage: QQ[t].ideal(t) == ZZ[t].gen() is False)."""
-    import _sage_ffmat, _sage_poly, _sage_mpoly
+    import _sage_ff, _sage_ffmat, _sage_poly, _sage_mpoly
     S = _sage_ffmat._scalar_parent(o)
     if S is None:
         return None
     if S is R or S == R:
         return o
-    if isinstance(S, (_sage_poly.PolynomialRing_, _sage_mpoly.MPolynomialRing_)):
+    if isinstance(S, (_sage_poly.PolynomialRing_, _sage_mpoly.MPolynomialRing_, _sage_ff.PolynomialRing_ff_)):
         return None
     B = R.base_ring()
     P = _sage_ffmat._vector_pushout(B, S)
@@ -842,6 +844,30 @@ class _PolynomialIdeal:
 
     def gen(self, i):
         return self._gens[i]
+
+    def __eq__(self, other):
+        if not isinstance(other, (_PolynomialIdeal, PrincipalIdeal)):
+            f = _ideal_operand(self._ring, other)
+            if f is None:
+                return False
+            other = self._ring.ideal(f)
+        S = other.ring()
+        if S != self._ring:
+            # For ideals over a field in the same variable compare
+            # after extending the integer generators to that field.
+            from _sage_poly import PolynomialRing_
+            from _sage_ff import PolynomialRing_ff_
+            if not isinstance(S, (PolynomialRing_, PolynomialRing_ff_)) or not S.base_ring().is_field():
+                return False
+            return S.variable_name() == self._ring.variable_name() and S.ideal(self._gens) == other
+        if self._gens == other.gens():
+            return True
+        # Compare by mutual containment in the one-variable version of
+        # the strong-basis engine. A gcd would turn (2, v) into (1).
+        from _sage_mpoly import MPolynomialRing
+        R = MPolynomialRing(_sa().ZZ, 1, self._ring.variable_name())
+        I, J = R.ideal(self._gens), R.ideal(other.gens())
+        return I <= J and J <= I
 
     def reduce(self, f):
         return self._ring(f)

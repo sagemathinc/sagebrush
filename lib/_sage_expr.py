@@ -1382,8 +1382,9 @@ class Expression:
     def _latex_(self):
         t = _call("latex", self._s)[0]
         from _sage_poly import _latex_variable_name
+        labels = {}
         for n in self._names():
-            if n not in _LATEX_NAMES and not n[-1].isdigit():
+            if n not in _LATEX_NAMES and not n[-1].isdigit() and "_" not in n:
                 continue
             label = _LATEX_NAMES.get(n) or _latex_variable_name(n)
             if n not in _LATEX_SYM:
@@ -1391,8 +1392,13 @@ class Expression:
             rendered = _LATEX_SYM[n]
             if t == rendered:
                 return label
-            if rendered.startswith("\\mathit{"):
-                t = t.replace(rendered, label)
+            if rendered != label:
+                labels[rendered] = label
+        if labels:
+            # Replace whole symbols in one pass. A letter inside a command,
+            # another symbol's subscript or an inserted label is not a name.
+            symbol = r"(?:\\mathit\{[^{}]*\}|\\[A-Za-z]+|[^\W\d])(?:_\{[^{}]*\})?"
+            t = _re.sub(symbol, lambda m: labels.get(m[0], m[0]), t)
         return t
 
     def __format__(self, spec):

@@ -84,3 +84,53 @@ show(lambda: M.basis()[0].parent() == M)
 
 for text in ['\f', '#abc\n\f', ' \f', '\f ', '\t\f\t']:
     show(lambda: compile(text,'ab','single'))
+
+# Equality uses the ideal, including redundant generators and proper inclusions.
+show(lambda: (2,v)*Z == Z.ideal(2,v))
+H = Z.ideal(2,v)
+show(lambda: (H == Z.ideal(v+2,-2,v), H == Z.ideal(2,3*v), H != Z.ideal(2,v+1)))
+show(lambda: (H == Z.ideal(2,v^2), Z.ideal(2,v^2) == H, H == 1))
+show(lambda: (Z.ideal(2,2*v) == 2, Z.ideal(2) == Z.ideal(2,2*v)))
+show(lambda: (H == QQ['v'].ideal(1), H == GF(2)['v'].ideal(GF(2)['v'].gen()), H == QQ['w'].ideal(1)))
+
+# Vector membership checks dimension, conversion and coefficient parents.
+M = (Z^2)
+show(lambda: (vector([1/2,2]) in M, vector(GF(5),[1,2]) in M, vector(GF(5),[0,0,0]) in M))
+show(lambda: (vector(QQ,[1,2]) in M, M(vector(GF(5),[4,0])), vector(GF(5),[0,0]) in M))
+show(lambda: M(vector([1/2,2])))
+show(lambda: M(vector(GF(5),[0,0,0])))
+show(lambda: (vector(GF(5),[1,2]) in QQ['v']^2, vector(QQ,[1,2]) in GF(5)['v']^2))
+F.<b> = GF(9)
+show(lambda: (vector(F,[1,2]) in M, vector(F,[b,2]) in M))
+show(lambda: M(vector(F,[2*b+1,1])))
+
+# A linear relation may reduce the term before centering its coefficient.
+R.<x,y> = ZZ[]
+I = R.ideal(2,x-y)
+Q = R.quotient(I)
+show(lambda: (I.reduce(3*x), Q(3*x) == Q(3*y), Q(3*x)-Q(3*y)))
+show(lambda: [I.reduce(h) for h in [x,-x,-3*x,3*x+2*y,3*x*y]])
+show(lambda: R.ideal(4,x+y).reduce(3*x+y))
+show(lambda: [R.ideal(4,2*x+2*y).reduce(h) for h in [3*x,6*x]])
+show(lambda: (vector(GF(5),[1,2]) in R^2, vector([1/2,2]) in R^2))
+
+# A closing parenthesis admits products a level earlier than a name.
+implicit_multiplication(2)
+show(lambda: sage_eval('x 2',locals={'x':3}))
+show(lambda: sage_eval('(x+1)2',locals={'x':3}))
+implicit_multiplication(True)
+show(lambda: sage_eval('x 2',locals={'x':3}))
+show(lambda: sage_eval('(x+1)2',locals={'x':3}))
+show(lambda: sage_eval('x 2x + 2 3',locals={'x':3}))
+show(lambda: sage_eval("('x 2', x2, x 1e2)",locals={'x':3,'x2':7}))
+implicit_multiplication(False)
+show(lambda: sage_eval('x 2',locals={'x':3}))
+
+# Apply symbol labels once, preserving commands and unrelated names.
+k = SR.var('k',latex_name='G')
+show(lambda: latex(k^2))
+show(lambda: latex(SR.var('a_b',2)[1]^2))
+u = SR.var('u',latex_name='s')
+s = SR.var('s',latex_name='J')
+show(lambda: latex(sin(s)+u^2))
+show(lambda: latex(s+SR.var('a_s')+SR.var('ss')))

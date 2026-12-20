@@ -70,3 +70,31 @@ SyntaxError
 SyntaxError
 IndentationError
 IndentationError
+True
+(True, True, True)
+(False, False, False)
+(True, True)
+(True, True, False)
+(False, True, False)
+(True, (4, 0), True)
+TypeError
+TypeError
+(False, False)
+(True, False)
+(2*v + 1, 1)
+(y, True, 0)
+[-y, y, y, -y, y^2]
+-2*y
+[-x, 2*y]
+(True, False)
+SyntaxError
+8
+6
+8
+24
+('x 2', 7, 300.000000000000)
+SyntaxError
+{G}^{2}
+a_{b_{1}}^{2}
+{s}^{2} + \sin\left({J}\right)
+a_{s} + {J} + \mathit{ss}

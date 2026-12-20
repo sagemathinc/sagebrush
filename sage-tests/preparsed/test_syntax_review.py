@@ -1,5 +1,5 @@
 # Generated from ../test_syntax_review.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_10 = Integer(10); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_2 = Integer(2); _sage_const_36 = Integer(36); _sage_const_87 = Integer(87); _sage_const_261 = Integer(261); _sage_const_12 = Integer(12); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_2p0 = RealNumber('2.0')# Sage 10.10. Check parents and operations as well as printed values.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_10 = Integer(10); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_2 = Integer(2); _sage_const_36 = Integer(36); _sage_const_87 = Integer(87); _sage_const_261 = Integer(261); _sage_const_12 = Integer(12); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_2p0 = RealNumber('2.0'); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6)# Sage 10.10. Check parents and operations as well as printed values.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -85,3 +85,53 @@ show(lambda: M.basis()[_sage_const_0 ].parent() == M)
 
 for text in ['\f', '#abc\n\f', ' \f', '\f ', '\t\f\t']:
     show(lambda: compile(text,'ab','single'))
+
+# Equality uses the ideal, including redundant generators and proper inclusions.
+show(lambda: (_sage_const_2 ,v)*Z == Z.ideal(_sage_const_2 ,v))
+H = Z.ideal(_sage_const_2 ,v)
+show(lambda: (H == Z.ideal(v+_sage_const_2 ,-_sage_const_2 ,v), H == Z.ideal(_sage_const_2 ,_sage_const_3 *v), H != Z.ideal(_sage_const_2 ,v+_sage_const_1 )))
+show(lambda: (H == Z.ideal(_sage_const_2 ,v**_sage_const_2 ), Z.ideal(_sage_const_2 ,v**_sage_const_2 ) == H, H == _sage_const_1 ))
+show(lambda: (Z.ideal(_sage_const_2 ,_sage_const_2 *v) == _sage_const_2 , Z.ideal(_sage_const_2 ) == Z.ideal(_sage_const_2 ,_sage_const_2 *v)))
+show(lambda: (H == QQ['v'].ideal(_sage_const_1 ), H == GF(_sage_const_2 )['v'].ideal(GF(_sage_const_2 )['v'].gen()), H == QQ['w'].ideal(_sage_const_1 )))
+
+# Vector membership checks dimension, conversion and coefficient parents.
+M = (Z**_sage_const_2 )
+show(lambda: (vector([_sage_const_1 /_sage_const_2 ,_sage_const_2 ]) in M, vector(GF(_sage_const_5 ),[_sage_const_1 ,_sage_const_2 ]) in M, vector(GF(_sage_const_5 ),[_sage_const_0 ,_sage_const_0 ,_sage_const_0 ]) in M))
+show(lambda: (vector(QQ,[_sage_const_1 ,_sage_const_2 ]) in M, M(vector(GF(_sage_const_5 ),[_sage_const_4 ,_sage_const_0 ])), vector(GF(_sage_const_5 ),[_sage_const_0 ,_sage_const_0 ]) in M))
+show(lambda: M(vector([_sage_const_1 /_sage_const_2 ,_sage_const_2 ])))
+show(lambda: M(vector(GF(_sage_const_5 ),[_sage_const_0 ,_sage_const_0 ,_sage_const_0 ])))
+show(lambda: (vector(GF(_sage_const_5 ),[_sage_const_1 ,_sage_const_2 ]) in QQ['v']**_sage_const_2 , vector(QQ,[_sage_const_1 ,_sage_const_2 ]) in GF(_sage_const_5 )['v']**_sage_const_2 ))
+F = GF(_sage_const_9 , names=('b',)); (b,) = F._first_ngens(1)
+show(lambda: (vector(F,[_sage_const_1 ,_sage_const_2 ]) in M, vector(F,[b,_sage_const_2 ]) in M))
+show(lambda: M(vector(F,[_sage_const_2 *b+_sage_const_1 ,_sage_const_1 ])))
+
+# A linear relation may reduce the term before centering its coefficient.
+R = ZZ['x, y']; (x, y,) = R._first_ngens(2)
+I = R.ideal(_sage_const_2 ,x-y)
+Q = R.quotient(I)
+show(lambda: (I.reduce(_sage_const_3 *x), Q(_sage_const_3 *x) == Q(_sage_const_3 *y), Q(_sage_const_3 *x)-Q(_sage_const_3 *y)))
+show(lambda: [I.reduce(h) for h in [x,-x,-_sage_const_3 *x,_sage_const_3 *x+_sage_const_2 *y,_sage_const_3 *x*y]])
+show(lambda: R.ideal(_sage_const_4 ,x+y).reduce(_sage_const_3 *x+y))
+show(lambda: [R.ideal(_sage_const_4 ,_sage_const_2 *x+_sage_const_2 *y).reduce(h) for h in [_sage_const_3 *x,_sage_const_6 *x]])
+show(lambda: (vector(GF(_sage_const_5 ),[_sage_const_1 ,_sage_const_2 ]) in R**_sage_const_2 , vector([_sage_const_1 /_sage_const_2 ,_sage_const_2 ]) in R**_sage_const_2 ))
+
+# A closing parenthesis admits products a level earlier than a name.
+implicit_multiplication(_sage_const_2 )
+show(lambda: sage_eval('x 2',locals={'x':_sage_const_3 }))
+show(lambda: sage_eval('(x+1)2',locals={'x':_sage_const_3 }))
+implicit_multiplication(True)
+show(lambda: sage_eval('x 2',locals={'x':_sage_const_3 }))
+show(lambda: sage_eval('(x+1)2',locals={'x':_sage_const_3 }))
+show(lambda: sage_eval('x 2x + 2 3',locals={'x':_sage_const_3 }))
+show(lambda: sage_eval("('x 2', x2, x 1e2)",locals={'x':_sage_const_3 ,'x2':_sage_const_7 }))
+implicit_multiplication(False)
+show(lambda: sage_eval('x 2',locals={'x':_sage_const_3 }))
+
+# Apply symbol labels once, preserving commands and unrelated names.
+k = SR.var('k',latex_name='G')
+show(lambda: latex(k**_sage_const_2 ))
+show(lambda: latex(SR.var('a_b',_sage_const_2 )[_sage_const_1 ]**_sage_const_2 ))
+u = SR.var('u',latex_name='s')
+s = SR.var('s',latex_name='J')
+show(lambda: latex(sin(s)+u**_sage_const_2 ))
+show(lambda: latex(s+SR.var('a_s')+SR.var('ss')))
