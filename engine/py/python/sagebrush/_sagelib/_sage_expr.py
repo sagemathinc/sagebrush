@@ -1875,7 +1875,10 @@ class Expression:
         return self._fast[1]
 
     def _compile_numeric(self, names, env):
-        src = "lambda %s: %s" % (", ".join("_v_" + n for n in names), _call("pysrc", self._s)[0])
+        body = _call("pysrc", self._s)[0]
+        if env["_m"] is _cmath:
+            body = _complex_arithmetic(body)
+        src = "lambda %s: %s" % (", ".join("_v_" + n for n in names), body)
         return eval(src, env)
 
     def _complex_callable(self):
@@ -1884,7 +1887,7 @@ class Expression:
         names = self._names() or ["z"]
         if len(names) != 1:
             raise TypeError("complex_plot requires a function of one complex variable")
-        env = dict(_FAST_GLOBALS, _m=_cmath)
+        env = dict(_FAST_GLOBALS, _m=_cmath, abs=lambda z: complex(abs(z)), _ipow=_complex_ipow)
         # The real evaluator has no phase operation. Compile each argument
         # once and pass its phase as an extra input, inside out for nesting.
         phases, rules = [], {}
@@ -1905,7 +1908,8 @@ class Expression:
         def with_phases(z):
             values = [z]
             for operand in phases:
-                values.append(_cmath.phase(operand(*values)))
+                w = operand(*values)
+                values.append(complex(_cmath.phase(w)) if w else 0j)
             return evaluate(*values)
 
         return with_phases
@@ -3940,6 +3944,49 @@ def _sgn(v):
 
 def _undefined(name):
     raise ValueError("cannot evaluate %s numerically" % name)
+
+
+def _complex_ipow(z, n):
+    # Positive integer powers. Starting the product at 1+0i would lose a
+    # negative imaginary zero on the real axis, e.g. (-1+0i) squared.
+    if n == 2:
+        return z * z
+    result = z
+    for bit in bin(n)[3:]:
+        result *= result
+        if bit == "1":
+            result *= z
+    return result
+
+
+def _complex_arithmetic(src):
+    # In complex plots each real summand contributes +0i. Mixed Python
+    # arithmetic instead preserves the other summand's imaginary sign.
+    # Negation, unlike multiplication by a complex coefficient, flips both
+    # signs. These distinctions select the branch of arg, sqrt and log.
+    import ast
+
+    class ComplexOps(ast.NodeTransformer):
+        def visit_BinOp(self, node):
+            mul = isinstance(node.op, ast.Mult)
+            if mul and isinstance(node.left, ast.BinOp) and isinstance(node.left.op, ast.Mult):
+                # A coefficient of a longer product is a complex factor.
+                node.left.factor = True
+            self.generic_visit(node)
+            a, b = node.left, node.right
+            if isinstance(node.op, ast.Pow) and isinstance(b, ast.Constant) and b.value > 0 and b.value.is_integer():
+                return ast.Call(ast.Name("_ipow", ast.Load()), [a, ast.Constant(int(b.value))], [])
+            if mul and not getattr(node, "factor", False) and isinstance(a, ast.UnaryOp):
+                if isinstance(a.op, ast.USub) and isinstance(a.operand, ast.Constant) and a.operand.value == 1:
+                    return ast.UnaryOp(ast.USub(), b)
+            if mul or isinstance(node.op, ast.Add):
+                for side in ("left", "right"):
+                    term = getattr(node, side)
+                    if isinstance(term, (ast.Constant, ast.UnaryOp, ast.Attribute)):
+                        setattr(node, side, ast.Call(ast.Name("complex", ast.Load()), [term], []))
+            return node
+
+    return ast.unparse(ComplexOps().visit(ast.parse(src, mode="eval")))
 
 
 _FAST_GLOBALS = {"_m": _M, "_gamma": _gamma, "_sp": _sp, "_sgn": _sgn, "_undefined": _undefined,

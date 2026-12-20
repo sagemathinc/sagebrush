@@ -9,7 +9,7 @@ notebook and save to .svg files.
 import math
 from _graphics import _raw_float
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, render_svg, render_frame,
-                       render_animation, adaptive_sample, show as _show, save_svg, save_figure, TAB10, describe_svg)
+                       render_animation, adaptive_sample, show as _show, save_svg, save_figure, describe_svg)
 
 __all__ = ["Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "line", "line2d",
            "point", "points", "point2d", "text", "polygon", "polygon2d", "circle", "disk",
@@ -491,7 +491,11 @@ def _color(p, default="blue"):
 
 
 def _line_options(p, default_color="blue"):
-    o = {"color": _color(p, default_color), "thickness": p.pop("thickness", p.pop("linewidth", 1.0)) * 1.5,
+    thickness = p.pop("thickness", p.pop("linewidth", 1.0))
+    # A sequence stays on each primitive. Only drawing requires a number.
+    if not isinstance(thickness, (list, tuple)):
+        thickness = thickness * 1.5
+    o = {"color": _color(p, default_color), "thickness": thickness,
          "linestyle": p.pop("linestyle", "-"), "alpha": p.pop("alpha", None),
          "legend_label": p.pop("legend_label", None)}
     m = p.pop("marker", None)
@@ -764,6 +768,8 @@ def _curve_option(value, i, default=None):
         return value.get(i, default)
     if isinstance(value, (list, tuple)):
         return value[i] if i < len(value) else default
+    if isinstance(value, str) and value == "automatic":
+        return default
     return value
 
 
@@ -778,7 +784,12 @@ def _plot_many(draw, functions, args, options):
     for i, fi in enumerate(functions):
         o = dict(options)
         color = colors if rgb else _curve_option(colors, i)
-        o["color"] = color if color is not None else TAB10[i % len(TAB10)]
+        if color is None:
+            # Sage spaces successive hues by the golden ratio, starting at blue.
+            from _sage_interact import Color
+            from sage_all import hue
+            color = Color(hue(0.66666666666666 + i * 0.61803398875, 1, 0.8))
+        o["color"] = color
         if "legend_label" in o:
             o["legend_label"] = _curve_option(o["legend_label"], i, str(fi))
         if "linestyle" in o:
