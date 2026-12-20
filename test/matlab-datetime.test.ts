@@ -223,3 +223,14 @@ test("posixtime keeps its own precision; isequal and isequaln read text in a dat
     "disp([isequal(datetime(2024,1,1,10,5,3),'01-Jan-2024 10:05:03') isequal('01-Jan-2024',datetime(2024,1,1))])",
   ].join("\n")), ["0.0078125", "   1   1   0", "   1   1"]);
 });
+
+// Codex narrow on #19783 (bf59a03f)
+
+test("text equality reads fixed-width fields, string scalars in either order, and fractions exactly", () => {
+  assert.deepEqual(lines([
+    "a = datetime(2024,1,1,1,2,3,'Format','yyyy-MM-dd HHmmss'); b = datetime(2024,1,5,6,0,3,'Format','yyyy-MM-dd HHmmss');",
+    "disp([isequal(a,'2024-01-01 010203') isequal(b,'2024-01-01 010203') isequal(a,'2024-1-1 010203')])",
+    "disp([isequal(datetime(2024,1,1),\"01-Jan-2024\") isequal(\"01-Jan-2024\",datetime(2024,1,1)) isequaln(hours(1),\"01:00:00\") isequaln(\"01:00:00\",hours(1))])",
+    "d = duration(0,0,1,1,'Format','hh:mm:ss.SSS'); disp([isequal(d,milliseconds(1001)) isequal(d,'00:00:01.001') isequaln('00:00:01.001',d) isequal(d,'00:00:01.002')])",
+  ].join("\n")), ["   1   0   0", "   1   1   1   1", "   1   1   1   0"]);
+});
