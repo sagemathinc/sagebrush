@@ -885,3 +885,78 @@ reversed array([[[2, 3, 3, 3],
         [3, 4, 4, 4]]])
 rank modes RuntimeError A sequence of modes is not supported by non-separable rank filters
 sparse labels array([0., 1., 0.])
+byte gaussian array([3, 6, 3], dtype=uint8)
+byte sobel array([10, 12, 10], dtype=uint8)
+negative mirror array([3, 2, 2])
+diagonal rotate array([[1, 3],
+       [2, 2]])
+complex grid array([0.+0.j, 0.+1.j, 0.+2.j, 0.+3.j])
+zero scale array([0, 0])
+integer metric array([[ 0, -1],
+       [-1,  1]], dtype=int32)
+list metric (array([[ 0, -1],
+       [-1,  1]], dtype=int32), array([[[0, 0],
+        [1, 0]],
+
+       [[0, 1],
+        [0, 0]]], dtype=int32))
+rank endpoint array([[0, 0],
+       [0, 0]])
+percentile endpoint array([[3, 3],
+       [3, 3]])
+nested minimum array([[1, 2]])
+scalar maximum np.int64(1)
+nested extrema (array([[1, 2]]), array([[1, 2]]), [(np.int64(0),), (np.int64(1),)], [(np.int64(0),), (np.int64(1),)])
+callback order array([3, 1])
+callback positions array([0, 1])
+nan minimum array([1.])
+nan extrema (array([1.]), array([nan]), [(np.int64(0),)], [(np.int64(1),)])
+nan maximum_filter1d array([1., 2., 2.])
+nan minimum_filter1d array([ 1.,  1., nan])
+nan median_filter array([1., 1., 2.])
+nonzero structure (array([1, 0, 2], dtype=int32), 2)
+bool labels (array([ True, False,  True]), 2)
+bool destination (2, array([ True, False,  True]))
+short mapping TypeError bad argument type for built-in operation
+list callback TypeError must be real number, not list
+complex callback TypeError must be real number, not complex
+complex padding TypeError must be real number, not complex
+complex weights ValueError Cannot provide a complex-valued cval when the input is real.
+complex correlation output RuntimeError array type not supported
+complex shift output RuntimeError data type not supported
+identity zoom RuntimeError spline order not supported
+identity gaussian RuntimeError sequence argument must have length equal to input rank
+identity uniform RuntimeError sequence argument must have length equal to input rank
+zero size array([1, 2, 3])
+fractional radius ValueError Radius must be a nonnegative integer.
+empty callback ValueError zero-size array to reduction operation minimum which has no identity
+empty histogram ValueError zero-size array to reduction operation minimum which has no identity
+empty labels IndexError index 0 is out of bounds for axis 0 with size 0
+broadcast position IndexError index 2 is out of bounds for axis 0 with size 2
+broadcast callback IndexError too many indices for array: array is 1-dimensional, but 2 were indexed
+fractional index array([1.])
+scalar index TypeError 'numpy.int64' object does not support item assignment
+fourier dtype RuntimeError output shape not correct
+fourier string AttributeError 'str' object has no attribute 'shape'
+zero fourier length array([ 1., nan])
+signed byte sobel array([10,  0, 10], dtype=int8)
+negative mirror knots array([3, 3, 3, 2, 2])
+full zero matrix array([1, 1, 1])
+short metric (array([[ 0, -1],
+       [-1,  1]], dtype=int32), array([[[0, 0],
+        [1, 0]],
+
+       [[0, 1],
+        [0, 0]]], dtype=int32))
+sparse index array([0., 0.])
+nan rank array([1., 2., 2., 0., 0., 2.])
+partition order array([4, 3, 0])
+partition order array([  4, 164, 169])
+rotation center array([[ 8,  4,  1,  2],
+       [ 8,  9,  6,  2],
+       [13, 10,  6,  7],
+       [14, 14, 11, 11]])
+mapping tail array([[2, 2],
+       [2, 2]])
+scalar extrema (np.int64(1), np.int64(1), (np.int64(0),), (np.int64(0),))
+plain float type RuntimeError output type not supported

@@ -148,6 +148,29 @@ def _line(a, axis, size, origin, mode, cval):
     return _extend(a, -1, c, size - 1 - c, mode, cval)
 
 
+def _real(value):
+    # Numeric C callbacks call PyFloat_AsDouble, which does not parse strings.
+    if not hasattr(value, "__float__") and not hasattr(value, "__index__"):
+        raise TypeError(f"must be real number, not {type(value).__name__}")
+    return float(value)
+
+
+def _filter_cval(a, out, cval, line=False):
+    if not np.iscomplexobj(a) and np.iscomplexobj(out):
+        if line:
+            raise RuntimeError(f"array type {out.dtype!r} not supported")
+        raise RuntimeError("array type not supported")
+    return cval if np.iscomplexobj(a) else _real(cval)
+
+
+def _correlation_cval(a, out, cx, cval, line=False):
+    if not cx:
+        return _filter_cval(a, out, cval, line)
+    if not np.iscomplexobj(a) and np.iscomplexobj(cval):
+        raise ValueError("Cannot provide a complex-valued cval when the input is real.")
+    return cval
+
+
 def _correlate1d(input, weights, axis, output, mode, cval, origin, reverse):
     a = _array(input)
     w = np.asarray(weights)
@@ -156,6 +179,7 @@ def _correlate1d(input, weights, axis, output, mode, cval, origin, reverse):
         raise RuntimeError("no filter weights given")
     cx = np.iscomplexobj(a) or np.iscomplexobj(w)
     out = _out(a, output, complex_result=cx)
+    cval = _correlation_cval(a, out, cx, cval, line=True)
     if not -(w.size // 2) <= origin <= (w.size - 1) // 2:
         raise ValueError("Invalid origin; origin must satisfy -(len(weights) // 2) <= origin <= (len(weights)-1) // 2")
     if reverse:
@@ -229,6 +253,7 @@ def _correlate(input, weights, output, mode, cval, origin, axes, reverse):
         raise RuntimeError(f"weights.ndim ({w.ndim}) must match len(axes) ({len(axes)})")
     cx = np.iscomplexobj(a) or np.iscomplexobj(w)
     out = _out(a, output, complex_result=cx)
+    cval = _correlation_cval(a, out, cx, cval)
     axes, origin = _footprint_axes(a, axes, origin)
     for n, o in zip(w.shape, origin):
         if not -(n // 2) <= o <= (n - 1) // 2:
@@ -259,8 +284,8 @@ def gaussian_filter1d(input, sigma, axis=-1, order=0, output=None, mode="reflect
                       cval=0.0, truncate=4.0, *, radius=None):
     """Smooth or differentiate along one axis with a Gaussian kernel."""
     s = float(sigma)
-    r = int(truncate * s + 0.5) if radius is None else _op.index(radius)
-    if r < 0:
+    r = int(truncate * s + 0.5) if radius is None else radius
+    if not isinstance(r, (int, np.integer)) or r < 0:
         raise ValueError("Radius must be a nonnegative integer.")
     if order < 0:
         raise ValueError("order must be non-negative")
@@ -275,29 +300,31 @@ def gaussian_filter1d(input, sigma, axis=-1, order=0, output=None, mode="reflect
     return correlate1d(input, (g * p)[::-1], axis, output, mode, cval)
 
 
-def _passes(input, output, axes, mode, sizes, op, threshold):
+def _passes(input, output, axes, mode, sizes, op, threshold, *params):
     a = _array(input)
     axes = _axes(a, axes)
     out = _out(a, output, complex_result=np.iscomplexobj(a))
     n = len(axes)
-    for i, (axis, m, size) in enumerate(zip(axes, _seq(mode, n), _seq(sizes, n))):
+    sequences = [_seq(x, n) for x in (mode, sizes, *params)]
+    for axis, m, size, *args in zip(axes, *sequences):
         if size > threshold:
-            a = op(a, size, axis, out, m, i, n)
+            a = op(a, size, axis, out, m, *args)
     return out if a is out else _put(out, a)
 
 
 def gaussian_filter(input, sigma, order=0, output=None, mode="reflect", cval=0.0,
                     truncate=4.0, *, radius=None, axes=None):
     """Apply a separable Gaussian filter, casting after each axis."""
-    def apply(a, s, axis, out, m, i, n):
-        return gaussian_filter1d(a, s, axis, _seq(order, n)[i], out, m, cval, truncate, radius=_seq(radius, n)[i])
-    return _passes(input, output, axes, mode, sigma, apply, 1e-15)
+    def apply(a, s, axis, out, m, derivative, r):
+        return gaussian_filter1d(a, s, axis, derivative, out, m, cval, truncate, radius=r)
+    return _passes(input, output, axes, mode, sigma, apply, 1e-15, order, radius)
 
 
 def uniform_filter1d(input, size, axis=-1, output=None, mode="reflect", cval=0.0, origin=0):
     """Moving average along one axis."""
     a = _array(input)
     out = _out(a, output, complex_result=np.iscomplexobj(a))
+    cval = _filter_cval(a, out, cval, line=True)
     size = _op.index(size)
     v = _line(a.astype(complex if np.iscomplexobj(a) else float), axis, size, origin, mode, cval)
     if not a.size:
@@ -311,9 +338,31 @@ def uniform_filter1d(input, size, axis=-1, output=None, mode="reflect", cval=0.0
 
 def uniform_filter(input, size=3, output=None, mode="reflect", cval=0.0, origin=0, *, axes=None):
     """Separable multidimensional moving average."""
-    def apply(a, s, axis, out, m, i, n):
-        return uniform_filter1d(a, s, axis, out, m, cval, _seq(origin, n)[i])
-    return _passes(input, output, axes, mode, size, apply, 1)
+    def apply(a, s, axis, out, m, o):
+        return uniform_filter1d(a, s, axis, out, m, cval, o)
+    return _passes(input, output, axes, mode, size, apply, 1, origin)
+
+
+def _moving_extreme(row, size, high):
+    # Keep candidate indices in order of expiry. A new best value clears
+    # even unordered candidates (NaN) between it and the head.
+    candidates = []
+    head = 0
+    better = _op.ge if high else _op.le
+    result = []
+    for i, x in enumerate(row):
+        if candidates and candidates[head] == i - size:
+            head += 1
+        if head == len(candidates) or better(x, row[candidates[head]]):
+            candidates = [i]
+            head = 0
+        else:
+            while better(x, row[candidates[-1]]):
+                candidates.pop()
+            candidates.append(i)
+        if i >= size - 1:
+            result.append(row[candidates[head]])
+    return result
 
 
 def _minmax1d(input, size, axis, output, mode, cval, origin, high):
@@ -322,7 +371,12 @@ def _minmax1d(input, size, axis, output, mode, cval, origin, high):
         raise TypeError("Complex type not supported")
     out = _out(a, output)
     n = a.shape[_axis(axis, a.ndim)]
+    cval = _filter_cval(a, out, cval, line=True)
     v = _line(a.astype(float), axis, _op.index(size), origin, mode, cval)
+    if size > 1 and np.isnan(v).any():
+        lines = v.reshape((-1, v.shape[-1]))
+        result = [_moving_extreme(row, size, high) for row in lines.tolist()]
+        return _put(out, np.moveaxis(np.asarray(result).reshape(v.shape[:-1] + (n,)), -1, axis))
     op = np.maximum if high else np.minimum
     # Combine adjacent blocks, doubling their width at each step.
     width = 1
@@ -343,6 +397,59 @@ def maximum_filter1d(input, size, axis=-1, output=None, mode="reflect", cval=0.0
     return _minmax1d(input, size, axis, output, mode, cval, origin, True)
 
 
+def _line_rank_nan(line, size, rank):
+    # NaNs are unordered. Preserve the comparisons of the running rank
+    # filter instead of independently sorting each window. A max-heap
+    # below the rank and a min-heap above it share the root at rank.
+    values = [0.] * size
+    slots = list(range(size))
+    where = slots.copy()
+
+    def swap(i, j):
+        i += rank
+        j += rank
+        slots[i], slots[j] = slots[j], slots[i]
+        where[slots[i]], where[slots[j]] = i, j
+
+    def before(i, j, side):
+        x = values[slots[rank + i]]
+        y = values[slots[rank + j]]
+        return x < y if side > 0 else x > y
+
+    def down(i, side):
+        while 0 <= rank + 2*i < size:
+            child = 2*i
+            if 0 <= rank + child + side < size and before(child + side, child, side):
+                child += side
+            if not before(child, i, side):
+                break
+            swap(i, child)
+            i = child
+
+    result = []
+    for k, x in enumerate(line):
+        slot = k % size
+        old, values[slot] = values[slot], x
+        i = where[slot] - rank
+        side = 1 if i > 0 else -1
+        if i and (x > old if side > 0 else x < old):
+            down(i, side)
+        else:
+            while i:
+                parent = side * (abs(i) // 2)
+                if not before(i, parent, side):
+                    break
+                swap(i, parent)
+                i = parent
+            if not i:
+                for child in (-1, 1):
+                    if before(child, 0, child):
+                        swap(child, 0)
+                        down(child, child)
+        result.append(values[slots[rank]])
+    return result
+
+
 def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
                   kind, value=None, structure=None, reverse=False):
     a = _array(input)
@@ -357,6 +464,8 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         if size is None:
             raise RuntimeError("no footprint or filter size provided")
         shape = tuple(_op.index(s) for s in _seq(size, len(axes)))
+        if kind in ("min", "max") and structure is None:
+            shape = tuple(max(1, s) for s in shape)
         _budget(_m.prod(shape))
         fp = np.ones(shape, dtype=bool)
     else:
@@ -366,12 +475,11 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
     if structure is not None and structure.shape != fp.shape:
         raise ValueError("structure and footprint must have the same shape")
     if kind in ("min", "max") and structure is None and fp.size and fp.all():
-        def apply(x, s, axis, out, m, i, n):
-            o = _seq(origin, n)[i]
+        def apply(x, s, axis, out, m, o):
             if reverse:
                 o = -o - int(s % 2 == 0)
             return _minmax1d(x, s, axis, out, m, cval, o, kind == "max")
-        return _passes(a, output, axes, mode, fp.shape, apply, 1)
+        return _passes(a, output, axes, mode, fp.shape, apply, 1, origin)
     if reverse:
         origin = [-o - int(n % 2 == 0) for n, o in zip(fp.shape, _seq(origin, len(axes)))]
         fp = np.flip(fp)
@@ -388,6 +496,7 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
             raise RuntimeError("invalid percentile")
         value = min(int(count * p / 100), count - 1)
     rank_dtype = None
+    fast_line = False
     if kind in ("rank", "median", "percentile"):
         rank = count // 2 if kind == "median" else _op.index(value)
         if rank < 0:
@@ -395,10 +504,12 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         if not 0 <= rank < count:
             raise RuntimeError("rank not within filter footprint size")
         if rank == 0 or rank == count - 1:
-            kind = "min" if rank == 0 else "max"
+            return _neighborhood(a, None, fp, out, mode, cval, origin, axes,
+                                 "min" if rank == 0 else "max")
         elif a.ndim == 1 and (a.size == 1 or a.size >= (fp.size - 1) // 2 - origin[0]):
             # SciPy 1.18.1's fast line filter takes the entire span,
             # and writes in the input type even for a supplied output.
+            fast_line = True
             fp = np.ones(fp.shape, dtype=bool)
             count = fp.size
             if a.dtype in (np.int64, np.float64, np.float32):
@@ -414,7 +525,18 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
             raise RuntimeError("A sequence of modes is not supported by non-separable rank filters")
         raise RuntimeError("A sequence of modes is not supported for non-separable footprints")
     _budget(fp.size, 128 + 32 * fp.ndim)
+    cval = _filter_cval(a, out, cval)
     v = _windows(a.astype(float), fp.shape, axes, origin, mode, cval)
+    if fast_line and np.isnan(v).any():
+        # The line filter seeds the heaps with one extra left sample,
+        # except for odd-width wrap where it starts on the first window.
+        if _mode(mode) != "wrap" or count % 2 == 0:
+            left = _center(count, origin[0])
+            v = _extend(a.astype(float), 0, left + 1, count - left - 1, mode, cval)
+        r = np.asarray(_line_rank_nan(v.tolist(), count, rank)[-a.size:])
+        if rank_dtype is not None:
+            r = np.frombuffer(r.astype(rank_dtype).tobytes(), dtype=out.dtype)
+        return _put(out, r)
     r = None
     windows = []
     for i, active in enumerate(fp.ravel().tolist()):
@@ -440,7 +562,7 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
             block = np.stack([part[key] for part in windows], axis=-1)
             if kind == "generic":
                 rows = block.reshape((-1, count))
-                r[key] = np.asarray([value(row.copy()) for row in rows]).reshape(block.shape[:-1])
+                r[key] = np.asarray([_real(value(row.copy())) for row in rows]).reshape(block.shape[:-1])
             else:
                 r[key] = np.sort(block, axis=-1)[..., rank]
     elif windows:
@@ -536,6 +658,10 @@ def _derivatives(input, fn, output, mode, cval, args, kw, axes, magnitude):
         if i == 0:
             d = out
         total += d * d if magnitude else d
+    # Preserve byte overflow in the accumulation. For byte inputs the
+    # half-precision sqrt loop and float32 truncate to the same integer.
+    if magnitude and total.dtype.itemsize == 1:
+        total = total.astype(np.float32)
     return _put(out, np.sqrt(total) if magnitude else total)
 
 
@@ -887,7 +1013,13 @@ def _metric(metric, n):
         if metric.lower() == "chessboard":
             return generate_binary_structure(n, n)
         raise ValueError("invalid metric provided")
-    return np.asarray(metric, dtype=bool)
+    metric = np.asarray(metric)
+    if any(s != 3 for s in metric.shape):
+        raise ValueError("metric sizes must be equal to 3")
+    # The chamfer scan consumes one byte per position, even when the
+    # caller supplied a wider dtype. Both passes use the same half-mask.
+    _budget(metric.size)
+    return np.frombuffer(metric.tobytes(), dtype=np.uint8)[:metric.size].astype(bool).reshape(metric.shape)
 
 
 def distance_transform_cdt(input, metric="chessboard", return_distances=True, return_indices=False,
@@ -957,8 +1089,10 @@ def label(input, structure=None, output=None):
     a = _array(input)
     if np.iscomplexobj(a):
         raise TypeError("Complex type not supported")
+    if structure is not None:
+        structure = np.asarray(structure, dtype=bool)
     offsets = _offsets(a.shape, structure)
-    if structure is not None and not np.array_equal(structure, np.flip(np.asarray(structure))):
+    if structure is not None and not np.array_equal(structure, np.flip(structure)):
         raise AssertionError("Structuring element is not symmetric")
     labels = [-1 if x else 0 for x in a.ravel().tolist()]
     count = 0
@@ -978,7 +1112,9 @@ def label(input, structure=None, output=None):
                     todo.append(j)
     out = _out(a, np.int32 if output is None else output)
     data = np.asarray(labels, dtype=int).reshape(a.shape)
-    if not np.array_equal(data, data.astype(out.dtype)):
+    # The labeling routine uses an unsigned byte view of boolean storage.
+    storage = np.uint8 if out.dtype.kind == "b" else out.dtype
+    if not np.array_equal(data, data.astype(storage)):
         raise RuntimeError("insufficient bit-depth in requested output type")
     _put(out, data)
     return count if isinstance(output, np.ndarray) else (out, count)
@@ -1041,21 +1177,144 @@ def watershed_ift(input, markers, structure=None, output=None):
     return _put(out, np.asarray(labels).reshape(a.shape))
 
 
-def _groups(a, labels, index):
+def _selection(labels, index, stats=False):
+    # Dense integer labels use indices into bincount. Sparse, signed-negative
+    # and noninteger labels instead match the original index values exactly.
+    dense = (labels.dtype.kind == "i" or
+             (labels.dtype.kind == "u" and labels.dtype.itemsize < np.dtype(int).itemsize))
+    dense = dense and labels.min() >= 0 and labels.max() <= labels.size
+    ix = np.asarray(index, dtype=int if dense else None)
+    if ix.ndim == 0 and (stats or not dense):
+        raise TypeError("'numpy.int64' object does not support item assignment")
+    if not labels.size and ix.size:
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
+    return ix
+
+
+def _label_order(labels):
+    # Callbacks can observe tie order. Mirror NumPy 2.5.1's indirect
+    # quicksort for narrow labels and its AVX2 path for 32/64-bit labels.
+    keys = labels.tolist()
+    order = list(range(len(keys)))
+    depth = 2 * (len(keys).bit_length() - 1)
+    if labels.dtype.itemsize < 4:
+        return _narrow_order(keys, order, depth)
+    if all(x <= y for x, y in zip(keys, keys[1:])):
+        return order
+    return _wide_order(keys, order, depth)
+
+
+def _narrow_order(keys, order, depth):
+    # Median-of-three pivot, then stable insertion order within each run.
+    n = len(order)
+    if n <= 16:
+        return sorted(order, key=keys.__getitem__)
+    if depth < 0:
+        raise NotImplementedError("scipy.ndimage label argsort depth fallback")
+    mid = (n - 1) // 2
+    for i, j in ((0, mid), (mid, -1), (0, mid)):
+        if keys[order[i]] > keys[order[j]]:
+            order[i], order[j] = order[j], order[i]
+    pivot = keys[order[mid]]
+    order[mid], order[-2] = order[-2], order[mid]
+    i, j = 1, n - 3
+    while True:
+        while keys[order[i]] < pivot:
+            i += 1
+        while keys[order[j]] > pivot:
+            j -= 1
+        if i >= j:
+            break
+        order[i], order[j] = order[j], order[i]
+        i, j = i + 1, j - 1
+    order[i], order[-2] = order[-2], order[i]
+    return (_narrow_order(keys, order[:i], depth - 1) + [order[i]] +
+            _narrow_order(keys, order[i+1:], depth - 1))
+
+
+def _wide_order(keys, order, depth):
+    n = len(order)
+    if not depth:
+        raise NotImplementedError("scipy.ndimage label argsort depth fallback")
+    if n > 256:
+        # Above the AVX2 sorting network threshold, partition in blocks
+        # of four four-lane registers. Reserve both end blocks until last.
+        stride = (n - 1) // 4
+        pivot = sorted(keys[order[i * stride]] for i in range(1, 5))[2]
+        left, right = 0, n
+        for _ in range(n % 16):
+            if keys[order[left]] < pivot:
+                left += 1
+            else:
+                right -= 1
+                order[left], order[right] = order[right], order[left]
+        lo, hi = order[:left], order[right:][::-1]
+        ends = order[left:left+16] + order[right-16:right]
+        left += 16
+        right -= 16
+        while left < right:
+            if n - len(hi) - right < left - len(lo):
+                right -= 16
+                start = right
+            else:
+                start = left
+                left += 16
+            for i in order[start:start+16]:
+                (lo if keys[i] < pivot else hi).append(i)
+        for i in ends:
+            (lo if keys[i] < pivot else hi).append(i)
+        hi.reverse()
+        if lo:
+            lo = _wide_order(keys, lo, depth - 1)
+        if any(keys[i] != pivot for i in hi):
+            hi = _wide_order(keys, hi, depth - 1)
+        return lo + hi
+    # Merge sorted runs by comparing reflected pairs, then halving
+    # the comparison distance. Equal keys stay in their lanes.
+    span = 2
+    while span // 2 < n:
+        gap = span // 2
+        while gap:
+            for start in range(0, n, 2 * gap):
+                for i in range(start, min(start + gap, n)):
+                    j = 2 * start + span - 1 - i if gap * 2 == span else i + gap
+                    if j < n and keys[order[i]] > keys[order[j]]:
+                        order[i], order[j] = order[j], order[i]
+            gap //= 2
+        span *= 2
+    return order
+
+
+def _groups(a, labels, index, positions=False, callback=False):
     """Return flat image and positions, preserving duplicate and absent indices."""
     if labels is None:
         return a.ravel(), [np.arange(a.size)], False
+    shape = a.shape
     a, labels = np.broadcast_arrays(a, np.asarray(labels))
-    _budget(a.size, 160)
-    labels = labels.ravel()
+    _budget(a.size, 192)
+    # Position arrays are made from the original shape, before broadcasting.
+    pos = np.arange(_m.prod(shape)).reshape(shape) if positions and shape != a.shape else None
     if index is None or np.isscalar(index):
         mask = labels > 0 if index is None else labels == index
-        return a.ravel(), [np.nonzero(mask)[0]], False
+        selected = pos[mask] if pos is not None else np.nonzero(mask.ravel())[0]
+        return a.ravel(), [selected], False
+    if callback:
+        mask = (labels >= index.min()) & (labels <= index.max())
+        selected = pos[mask] if pos is not None else np.nonzero(mask.ravel())[0]
+        order = _label_order(labels[mask])
+        indices = selected[order].tolist() if order else []
+    else:
+        index = _selection(labels, index)
+        indices = range(a.size)
+        if pos is not None and pos.size != a.size:
+            # Multi-label extrema gather positions in sorted intensity order.
+            indices = pos.ravel()[_label_order(a.ravel())].tolist()
     groups = {}
-    for i, key in enumerate(labels.tolist()):
-        groups.setdefault(key, []).append(i)
+    keys = labels.ravel().tolist()
+    for i in indices:
+        groups.setdefault(keys[i], []).append(i)
     result = []
-    for key in np.asarray(index).ravel().tolist():
+    for key in index.ravel().tolist():
         pos = groups.get(key, [])
         if isinstance(pos, list):
             pos = np.asarray(pos, dtype=int)
@@ -1076,7 +1335,7 @@ def _stat(input, labels, index, kind):
         keys, ids = np.unique(labels.ravel(), return_inverse=True)
         ids = ids.ravel()
         bins = {k: i for i, k in enumerate(keys.tolist())}
-        ix = np.asarray(index)
+        ix = _selection(labels, index, stats=True)
         selected = np.asarray([bins.get(k, len(keys)) for k in ix.ravel().tolist()], dtype=int).reshape(ix.shape)
         data = a.ravel().astype(float)
         totals = np.bincount(ids, weights=data, minlength=len(keys) + 1)
@@ -1127,25 +1386,31 @@ def standard_deviation(input, labels=None, index=None):
 
 def _extreme(input, labels, index, want):
     a = _array(input)
-    data, groups, many = _groups(a, labels, index)
+    positions = want in ("minimum_position", "maximum_position", "extrema")
+    data, groups, many = _groups(a, labels, index, positions)
     lo, hi, first, last = [], [], [], []
     for pos in groups:
         if many and not pos.size:
             low = high = i = j = 0
         else:
             v = data[pos]
-            low = v.min() if want in ("minimum", "minimum_position", "extrema") else None
-            high = v.max() if want in ("maximum", "maximum_position", "extrema") else None
+            # Sorted multi-label groups place NaNs last. Single-label
+            # reductions retain their ordinary NaN propagation.
+            nan = np.isnan(v) if many and v.dtype.kind == "f" else None
+            if want in ("minimum", "minimum_position", "extrema"):
+                low = v[~nan].min() if nan is not None and not nan.all() else v.min()
+            if want in ("maximum", "maximum_position", "extrema"):
+                high = v.max()
             # SciPy sorts the whole image for multiple labels. NumPy's
             # unstable argsort can pick different tied pixels by CPU.
             # A scalar label always uses the first matching pixel.
             if want in ("minimum_position", "extrema"):
-                matches = np.nonzero(v == low)[0]
+                matches = np.nonzero(nan if many and low != low else v == low)[0]
                 if many and matches.size > 1:
                     raise NotImplementedError("scipy.ndimage tied minimum positions for multiple labels")
                 i = int(pos[matches[0]])
             if want in ("maximum_position", "extrema"):
-                matches = np.nonzero(v == high)[0]
+                matches = np.nonzero(nan if many and high != high else v == high)[0]
                 if many and matches.size > 1:
                     raise NotImplementedError("scipy.ndimage tied maximum positions for multiple labels")
                 j = int(pos[matches[0]])
@@ -1158,7 +1423,16 @@ def _extreme(input, labels, index, want):
         if want in ("maximum_position", "extrema"):
             last.append(tuple(np.int64(x) for x in _coords(j, a.shape)))
     if many:
-        lo, hi = np.asarray(lo, dtype=a.dtype), np.asarray(hi, dtype=a.dtype)
+        shape = np.asarray(index).shape
+        if want in ("minimum", "extrema"):
+            lo = np.asarray(lo, dtype=a.dtype).reshape(shape)[()]
+        if want in ("maximum", "extrema"):
+            hi = np.asarray(hi, dtype=a.dtype).reshape(shape)[()]
+        if not shape and positions:
+            if first:
+                first = first[0]
+            if last:
+                last = last[0]
     if want == "extrema":
         return (lo, hi, first, last) if many else (lo[0], hi[0], first[0], last[0])
     result = {"minimum": lo, "maximum": hi, "minimum_position": first, "maximum_position": last}[want]
@@ -1211,7 +1485,7 @@ def labeled_comprehension(input, labels, index, func, out_dtype, default, pass_p
     if index is None:
         if labels is None:
             return func(a.ravel(), np.arange(a.size)) if pass_positions else func(a.ravel())
-        data, groups, _ = _groups(a, labels, None)
+        data, groups, _ = _groups(a, labels, None, pass_positions)
         pos = groups[0]
         return func(data[pos], pos) if pass_positions else func(data[pos])
     scalar = np.isscalar(index)
@@ -1220,9 +1494,10 @@ def labeled_comprehension(input, labels, index, func, out_dtype, default, pass_p
     if np.any(keys.astype(dtype).astype(keys.dtype) != keys):
         raise ValueError(f"Cannot convert index values from <{keys.dtype}> to <{dtype}> "
                          "(labels' type) without loss of precision")
-    data, groups, _ = _groups(a, labels, keys)
+    keys = keys.astype(dtype)
+    data, groups, _ = _groups(a, labels, keys, pass_positions, callback=True)
     result = np.empty(len(groups), dtype=out_dtype)
-    for i in np.argsort(keys).tolist():
+    for i in _label_order(keys):
         pos = groups[i]
         if pos.size:
             result[i] = func(data[pos], pos) if pass_positions else func(data[pos])
@@ -1361,7 +1636,15 @@ def _mapped(x, n, mode):
     reflect = mode in ("reflect", "grid-mirror")
     period = 2 * (n if reflect else n - 1)
     y = x % period
-    return np.where(y >= n, period - y - int(reflect), y)
+    positive = np.where(y >= n, period - y - int(reflect), y)
+    # Negative coordinates are reflected before rounding. In mirror
+    # mode -1.5 and +1.5 must select the same nearest sample.
+    distance = (-x) % period
+    if reflect:
+        negative = np.where(distance > n, period - distance, np.maximum(distance, 1e-15) - 1)
+    else:
+        negative = np.minimum(distance, period - distance)
+    return np.where(x < 0, negative, positive)
 
 
 def _interpolate(a, coords, out, order, mode, cval, prefilter):
@@ -1369,6 +1652,10 @@ def _interpolate(a, coords, out, order, mode, cval, prefilter):
         raise RuntimeError("spline order not supported")
     if not a.ndim or not out.ndim:
         raise RuntimeError("input and output rank must be > 0")
+    if not np.iscomplexobj(a):
+        if np.iscomplexobj(out):
+            raise RuntimeError("data type not supported")
+        cval = _real(cval)
     if len(coords) != a.ndim:
         raise RuntimeError("invalid shape for coordinate array")
     _mode(mode)
@@ -1447,7 +1734,10 @@ def geometric_transform(input, mapping, output_shape=None, output=None, order=3,
     _budget(out.size * a.ndim, 128)
     coords = np.empty((a.ndim, out.size))
     for i in range(out.size):
-        coords[:, i] = mapping(_coords(i, out.shape), *extra_arguments, **(extra_keywords or {}))
+        point = mapping(_coords(i, out.shape), *extra_arguments, **(extra_keywords or {}))
+        if not isinstance(point, tuple) or len(point) < a.ndim:
+            raise TypeError("bad argument type for built-in operation")
+        coords[:, i] = [_real(x) for x in point[:a.ndim]]
     return _interpolate(a, coords.reshape((a.ndim,) + out.shape), out, order, mode, cval, prefilter)
 
 
@@ -1465,7 +1755,20 @@ def affine_transform(input, matrix, offset=0.0, output_shape=None, output=None, 
     out = _out(a, output, output_shape, np.iscomplexobj(a))
     mat = np.asarray(matrix, dtype=float)
     if mat.ndim == 1:
-        mat = np.diag(mat)
+        if mat.size != a.ndim or out.ndim != a.ndim:
+            raise RuntimeError("affine matrix has wrong number of rows")
+        # The diagonal fast path shifts before scaling. A zero scale
+        # makes the shifted coordinate invalid, even at offset zero.
+        grid = _grid(out.shape)
+        for i, start in enumerate(_seq(offset, a.ndim)):
+            scale = float(mat[i])
+            if scale:
+                grid[i] = (grid[i] + float(start) / scale) * scale
+            elif mode == "constant":
+                grid[i] = -1
+            else:
+                raise NotImplementedError("scipy.ndimage zero diagonal scale outside constant mode")
+        return _interpolate(a, grid, out, order, mode, cval, prefilter)
     if mat.shape in ((a.ndim, a.ndim + 1), (a.ndim + 1, a.ndim + 1)):
         if len(mat) > a.ndim and mat[-1].tolist() != [0] * a.ndim + [1]:
             raise ValueError("invalid homogeneous transformation matrix")
@@ -1496,11 +1799,16 @@ def shift(input, shift, output=None, order=3, mode="constant", cval=0.0, prefilt
 def zoom(input, zoom, output=None, order=3, mode="constant", cval=0.0, prefilter=True, *, grid_mode=False):
     """Resample by factors along each axis, optionally scaling full pixel extents."""
     a = _array(input)
+    if not 0 <= order <= 5:
+        raise RuntimeError("spline order not supported")
     factors = _seq(zoom, a.ndim)
     shape = tuple(int(round(n * float(f))) for n, f in zip(a.shape, factors))
     out = _out(a, output, shape, np.iscomplexobj(a))
     if all(f == 1 for f in factors) and prefilter:
         return _put(out, a)
+    # SciPy zooms the real and imaginary components on the default grid.
+    if np.iscomplexobj(a):
+        grid_mode = False
     grid = _grid(shape)
     for i, (n, m) in enumerate(zip(a.shape, shape)):
         if grid_mode and m:
@@ -1517,16 +1825,27 @@ def rotate(input, angle, axes=(1, 0), reshape=True, output=None, order=3,
     if a.ndim < 2:
         raise ValueError("input array should be at least 2D")
     i, j = sorted(_axes(a, axes))
-    c, s = _m.cos(_m.radians(angle)), _m.sin(_m.radians(angle))
-    if angle % 90 == 0:
-        c, s = round(c), round(s)
+    # Reduce to the nearest quadrant as in cosdg/sindg. At exactly
+    # 45 degrees the residual is -45, which matters at half pixels.
+    quadrant = (int(abs(angle) // 45) + 1) // 2
+    t = _m.radians(abs(angle) - quadrant * 90)
+    c, s = _m.cos(t), _m.sin(t)
+    for _ in range(quadrant % 4):
+        c, s = -s, c
+    if angle < 0:
+        s = -s
     matrix = [[c, s], [-s, c]]
     h, w = a.shape[i], a.shape[j]
     if reshape:
         h1, w1 = int(abs(c*h) + abs(s*w) + 0.5), int(abs(s*h) + abs(c*w) + 0.5)
     else:
         h1, w1 = h, w
-    offset = [(h-1)/2 - (c*(h1-1)/2 + s*(w1-1)/2), (w-1)/2 - (-s*(h1-1)/2 + c*(w1-1)/2)]
+    # The reference matrix-vector product fuses the first multiply
+    # with the addition. Round just once for each center coordinate.
+    from fractions import Fraction
+    x, y = (h1 - 1) / 2, (w1 - 1) / 2
+    center = [float(Fraction(u) * Fraction(x) + Fraction(v * y)) for u, v in matrix]
+    offset = [(h - 1) / 2 - center[0], (w - 1) / 2 - center[1]]
     shape = list(a.shape)
     shape[i], shape[j] = h1, w1
     out = _out(a, output, shape, np.iscomplexobj(a))
@@ -1553,6 +1872,11 @@ def _fourier(input, parameters, n, axis, output, kind):
             output = np.complex128
         else:
             output = np.float32 if a.dtype == np.float32 else np.float64
+    elif isinstance(output, type):
+        if output not in (np.float32, np.float64, np.complex64, np.complex128):
+            raise RuntimeError("output type not supported")
+    elif isinstance(output, np.dtype) or output.shape != a.shape:
+        raise RuntimeError("output shape not correct")
     out = _out(a, output)
     if out.dtype.kind not in "cf" or (kind == "shift" and out.dtype.kind != "c"):
         raise RuntimeError("output type not supported")
@@ -1568,7 +1892,7 @@ def _fourier(input, parameters, n, axis, output, kind):
         if i != axis or n < 0:
             k = np.where(k < (m + 1) // 2, k, k - m)
         k = k.reshape((m,) + (1,) * (a.ndim - 1 - i))
-        step = _m.pi * p / length
+        step = np.divide(_m.pi * p, length)
         if kind == "gaussian":
             t = -2 * step * step * k * k
             kernel = kernel * np.where(t < -50, 0, np.exp(t))
