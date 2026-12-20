@@ -485,9 +485,10 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         fp = np.flip(fp)
         if structure is not None:
             structure = np.flip(structure)
+    requested_axes = axes
     axes, origin = _footprint_axes(a, axes, origin)
     count = int(fp.sum())
-    if count == 0:
+    if count == 0 and kind not in ("rank", "median", "percentile"):
         raise ValueError("All-zero footprint is not supported.")
     out = _out(a, output)
     if kind == "percentile":
@@ -504,6 +505,14 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         if not 0 <= rank < count:
             raise RuntimeError("rank not within filter footprint size")
         if rank == 0 or rank == count - 1:
+            # Footprint dimensions stay in image order, but modes always
+            # follow the requested axes, even for a full permutation.
+            if not isinstance(mode, str):
+                modes = _seq(mode, len(axes))
+                mode = [modes[requested_axes.index(axis)] for axis in axes]
+            # Separable passes skip singleton dimensions.
+            for n, o in zip(fp.shape, origin):
+                _center(n, o)
             return _neighborhood(a, None, fp, out, mode, cval, origin, axes,
                                  "min" if rank == 0 else "max")
         elif a.ndim == 1 and (a.size == 1 or a.size >= (fp.size - 1) // 2 - origin[0]):

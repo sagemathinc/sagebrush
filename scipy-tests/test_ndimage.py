@@ -155,6 +155,31 @@ show("integer metric", lambda: nd.distance_transform_cdt(b, np.ones((3, 3), int)
 show("list metric", lambda: nd.distance_transform_cdt(b, [[1]*3]*3, return_indices=True))
 show("rank endpoint", lambda: nd.rank_filter(b, 0, 3, mode=("wrap", "reflect")))
 show("percentile endpoint", lambda: nd.percentile_filter(b, 100, 3, mode=("wrap", "reflect")))
+
+# Endpoint modes follow the requested axes, even when the footprint stays in image order.
+image = np.arange(9).reshape(3, 3)
+for axes in (None, (0, 1), (1, 0)):
+    kw = dict(size=3, axes=axes, mode=("wrap", "reflect"))
+    show(("percentile 95", axes), lambda: nd.percentile_filter(image, 95, **kw).tolist())
+    show(("rank 0", axes), lambda: nd.rank_filter(image, 0, **kw).tolist())
+    show(("rank -1", axes), lambda: nd.rank_filter(image, -1, **kw).tolist())
+    show(("median", axes), lambda: nd.median_filter(image, **kw))
+    if axes == (1, 0):
+        show("reversed minimum", lambda: nd.minimum_filter(image, **kw).tolist())
+        show("reversed maximum", lambda: nd.maximum_filter(image, **kw).tolist())
+for axes in ((2, 1), (1, 2), (2, 0)):
+    kw = dict(size=(3, 2), axes=axes, mode=("wrap", "nearest"), origin=(0, -1))
+    show(("rank 0", axes), lambda: nd.rank_filter(vol, 0, **kw).tolist())
+    show(("percentile 100", axes), lambda: nd.percentile_filter(vol, 100, **kw).tolist())
+show("full permutation", lambda: nd.percentile_filter(vol, -100, (3, 2, 1), axes=(2, 0, 1),
+                                                      origin=(1, -1, 0), mode=("mirror", "wrap", "nearest")).tolist())
+show("singleton origin", lambda: nd.rank_filter(vol, 0, (1, 2), axes=(2, 1), origin=(0, -1)))
+show("masked endpoint", lambda: nd.percentile_filter(vol, -1, footprint=[[1, 0], [1, 1], [0, 1]],
+                                                     axes=(2, 1), origin=(0, -1), mode="wrap").tolist())
+show("masked modes", lambda: nd.rank_filter(image, 0, footprint=[[1, 0], [1, 1]],
+                                           axes=(1, 0), mode=("wrap", "reflect")))
+show("empty footprint", lambda: nd.rank_filter(image, 0, footprint=[[0, 0], [0, 0]]))
+
 show("nested minimum", lambda: nd.minimum(a, a, [[1, 2]]))
 show("scalar maximum", lambda: nd.maximum(a, a, np.array(1)))
 show("nested extrema", lambda: nd.extrema(a, a, [[1, 2]]))
