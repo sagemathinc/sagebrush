@@ -23,6 +23,10 @@
   "class": "coverage",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (its points could not be compared) is not available in sagebrush yet\" % (ring,)) from None #0": {
   "class": "coverage",
   "owner": "ideals/varieties"
