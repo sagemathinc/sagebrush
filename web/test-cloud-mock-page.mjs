@@ -45,6 +45,12 @@ try {
   const rows = await P.ev(`[...document.querySelectorAll('#wssidebar .lrow[data-location="cloud:mock-research"]')].map((r) => r.querySelector('.n').textContent)`);
   ok(JSON.stringify(rows) === JSON.stringify(["data/", "papers/", "README.txt"]), "the research volume's top folder", rows);
   ok(await P.ev(`[...document.querySelectorAll('#wssidebar .fempty')].some((x) => x.textContent === "Cloud (mock): Locked: this device can't open it yet")`), "the locked volume: said, never empty");
+  // (a row's state, and Keep on this device through the real location and mock source)
+  const rowOf = (name) => `[...document.querySelectorAll('#wssidebar .lrow[data-location="cloud:mock-research"]')].find((r) => r.querySelector('.n').textContent === ${JSON.stringify(name)})`;
+  const papers = await P.ev(`(() => { const r = ${rowOf("papers/")}; return { badge: r.querySelector('.lbadge')?.textContent, keep: r.querySelector('.lkeep')?.getAttribute('aria-pressed') }; })()`);
+  ok(papers.badge === "kept on this device, not all here yet" && papers.keep === "true", "a kept folder, not all here yet: said, its Keep pressed", papers);
+  await P.ev(`(${rowOf("README.txt")}.querySelector('.lkeep').click(), true)`);
+  ok(await waitFor(`${rowOf("README.txt")}?.querySelector('.lkeep')?.getAttribute('aria-pressed') === "true"`), "Keep on README.txt: kept (the location's answer)");
   await P.ev(`(document.querySelector('#wssidebar .ltrash[data-location="cloud:mock-research"]').click(), true)`);
   ok(await waitFor(`[...document.querySelectorAll('#wssidebar .lrow[data-trash]')].map((r) => r.querySelector('.n').textContent).join() === "notes.txt"`), "its Trash opens in place: what went there");
 
