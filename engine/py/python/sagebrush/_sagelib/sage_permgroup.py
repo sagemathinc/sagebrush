@@ -622,7 +622,7 @@ class PermutationGroup:
             [1, 2, 3]
         """
         if hasattr(self, "_labels"):
-            return list(self._labels)
+            return _PermutationDomain(self._labels)
         return _PermutationDomain(_Int(i) for i in range(1, self._n + 1))
 
     def gens(self):
