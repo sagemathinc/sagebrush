@@ -731,7 +731,7 @@ def det(a, overwrite_a=False, check_finite=True):
     stack = _work(a).reshape((-1, n, n))
     out = []
     for i in range(stack.shape[0]):
-        d, _perm, sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(stack[i]), False, False, False, True)
+        d, _perm, sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(stack[i]), False, False, False, True, True)
         if info == -1:
             out.append(float(np.linalg.det(stack[i])))
             continue
@@ -748,7 +748,7 @@ def det(a, overwrite_a=False, check_finite=True):
 def _finite_norm(a, r):
     """a vector's 2-norm, without the overflow or underflow of squaring: r if
     it is finite and not lost to underflow, else math.hypot's"""
-    if r == r and r != _math.inf and (r != 0 or not a.any()):
+    if r == r and r != _math.inf and (r >= _math.sqrt(np.finfo(float).tiny) or not a.any()):
         return float(r)
     return _math.hypot(*(abs(complex(v)) if a.dtype.kind == "c" else float(v) for v in a.tolist()))
 
@@ -760,6 +760,10 @@ def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
     if a.size and a.dtype.char in "fdFD" and axis is None and not keepdims:
         # (SciPy's LAPACK and BLAS paths, which give a Python float: a vector's 2-norm, a matrix's 1- and Inf-norms)
         if a.ndim == 1 and ord in (None, 2):
+            # BLAS snrm2/scnrm2 return a single rounded norm. Squaring
+            # in single precision can lose most of a subnormal product.
+            if a.dtype in (np.float32, np.complex64):
+                return float(np.float32(np.linalg.norm(_work(a))))
             return _finite_norm(a, np.linalg.norm(a))
         if a.ndim == 2 and ord in (1, np.inf):
             return float(np.linalg.norm(a, ord))
@@ -1085,7 +1089,7 @@ def _lu_one(m):
                 f[i+1:, i+1:] -= np.outer(f[i+1:, i], f[i, i+1:])
         return f, perm
     import _nplinalg
-    lu_, perm, _sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(m, dtype=np.float64), False, True)
+    lu_, perm, _sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(m, dtype=np.float64), False, True, False, False, True)
     if info == -1:
         raise _unsupported("lu of a matrix with an Inf or NaN (check_finite=False)")
     return np.asarray(lu_), [int(p) for p in np.asarray(perm).tolist()]
@@ -1360,6 +1364,15 @@ def _expm_one(A):
         return np.diag(np.exp(np.diag(A))).astype(A.dtype)
     I = np.eye(n, dtype=A.dtype)
     nrm = float(np.abs(A).sum(axis=0).max())
+    # Avoid overscaling nonnormal matrices: ||A|| may dwarf the growth
+    # of the powers in the Pade series. Use the fourth and sixth roots
+    # (Al-Mohy and Higham) when their products are safe to form.
+    if _THETA13 < nrm < np.finfo(float).max ** (1/6):
+        a2 = A @ A
+        a4 = a2 @ a2
+        a6 = a4 @ a2
+        nrm = max(float(abs(a4).sum(axis=0).max()) ** .25,
+                  float(abs(a6).sum(axis=0).max()) ** (1/6))
     for m, theta in _THETA:
         if nrm <= theta:
             b = _PADE[m]

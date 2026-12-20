@@ -1152,3 +1152,51 @@ case("circ-single", lambda: la.solve_circulant(np.array([2, 1], np.float32), np.
 case("circ-empty", lambda: la.solve_circulant([], []))
 case("conv-nonintegral", lambda: la.convolution_matrix([1, 2], 1.5))
 case("root-neg-inf", lambda: np.isposinf(la.sqrtm([[-np.inf]]).imag))
+
+# Regression cases against SciPy 1.18.1 and NumPy 2.5.1. Scale before
+# comparing so even subnormal squares cannot hide behind absolute tolerance.
+import warnings
+
+
+def warned(f):
+    with warnings.catch_warnings(record=True) as records:
+        warnings.simplefilter("always")
+        result = f()
+    return result, [(type(w.message).__name__, str(w.message)) for w in records]
+
+
+def gram(lib, full):
+    # The basis of the null space is not unique.
+    u, s, vh = lib.svd([[1, 0, 0], [1.1e-8, 0, 0], [0, 0, 0]], full_matrices=full)
+    return u.T @ u, s, vh @ vh.T, (u * s) @ vh
+
+
+def rotation(lib, scale, vectors):
+    m = np.array([[0, scale], [-scale, 0]])
+    if not vectors:
+        return lib.eigvals(m) / scale
+    w, v = lib.eig(m)
+    return w / scale, (m / scale) @ v - v * (w / scale), np.sum(abs(v)**2, axis=0)
+
+
+def nan_pattern(x):
+    return np.isnan(x), np.where(np.isnan(x), 0., x)
+
+
+dependent = [[2, 0, 1], [1, 1, 1], [3, 1, 2]]
+psd = [[10, 10], [10, 10]]
+chain = np.array([[0., 1., 0.], [1., 0., 1.], [0., 1., 0.]])
+tiny = np.array([3e-23], np.float32)
+for lib, prefix in ((la, "sp"), (np.linalg, "np")):
+    case("01-" + prefix, lambda: lib.solve(dependent, [1, 0, 0]))
+    case("02-" + prefix, lambda: lib.inv(dependent))
+    case("03-" + prefix, lambda: lib.cholesky(psd))
+    for full in (True, False):
+        case("04-" + prefix + str(full), lambda: gram(lib, full))
+    for scale in (1.e-200, 1.e200):
+        for vectors in (True, False):
+            case("06-" + prefix + str(scale) + str(vectors), lambda: rotation(lib, scale, vectors))
+        case("07-" + prefix + str(scale), lambda: lib.eigvalsh(chain * scale) / scale)
+    case("08-" + prefix, lambda: float(lib.norm(tiny)) / float(tiny[0]))
+case("05-scaled", lambda: la.expm([[0, 1.e-10], [1.e10, 0]]) * [[1, 1.e10], [1.e-10, 1]])
+case("07-values", lambda: la.eigh(chain * 1.e200, eigvals_only=True) / 1.e200)

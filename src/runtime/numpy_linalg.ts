@@ -86,13 +86,22 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
 // none. `divide`: every multiplier by division, as _lu_factors (rcond) and eigs' _dense_lu form them; `stop`: done
 // at the first zero pivot, as det, rcond and eigs stop there. (`diagOnly` in lu_factors: only U's diagonal back, det's)
 const SFMIN = 2.2250738585072014e-308;
-function luMatlab(a: Float64Array, m: number, n: number, divide = false, stop = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
+function luMatlab(a: Float64Array, m: number, n: number, divide = false, stop = false, left = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
   // (in place: `a` is the caller's own copy)
   const k = Math.min(m, n);
   const perm = Array.from({ length: m }, (_, i) => i);
   let sign = 1, info = 0;
-  for (let j = 0; j < k; j++) {
+  for (let j = 0; j < (left ? n : k); j++) {
     if ((j & 15) === 15) pollInterrupt();
+    // The unblocked OpenBLAS GETRF path forms each column from A - L U.
+    // Subtracting one product at a time instead can leave a spurious
+    // nonzero pivot. Include the part of U above the pivot, in row order.
+    if (left) for (let i = 0; i < m; i++) {
+      let sum = 0;
+      for (let h = 0; h < Math.min(i, j); h++) sum += a[i * n + h] * a[h * n + j];
+      a[i * n + j] -= sum;
+    }
+    if (j >= k) continue;
     let p = j, big = Math.abs(a[j * n + j]);
     if (big === big) {
       for (let i = j + 1; i < m; i++) {
@@ -122,7 +131,7 @@ function luMatlab(a: Float64Array, m: number, n: number, divide = false, stop = 
     for (let i = j + 1; i < m; i++) {
       const l = recip ? a[i * n + j] * r : a[i * n + j] / d;
       a[i * n + j] = l;
-      for (let c = j + 1; c < n; c++) a[i * n + c] = a[i * n + c] - l * a[j * n + c];
+      if (!left) for (let c = j + 1; c < n; c++) a[i * n + c] = a[i * n + c] - l * a[j * n + c];
     }
   }
   return { lu: a, perm, sign, info };
@@ -198,10 +207,14 @@ function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
 
 // ------------------------------------------------------------------ LU
 
-function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
+function lu(A: Float64Array, n: number, left = true): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
   const w = wasmLU(A, n);
   if (w) return w;
   const a = Float64Array.from(A);
+  if (left && a.every(Number.isFinite)) {
+    const f = luMatlab(a, n, n, false, true, true);
+    return { lu: a, piv: f.perm, sign: f.sign, singular: !!f.info };
+  }
   const piv = Array.from({ length: n }, (_, i) => i);
   let sign = 1, singular = false;
   for (let k = 0; k < n; k++) {
@@ -1277,6 +1290,19 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
 
+// Bring extreme magnitudes into LAPACK's safe interval before forming
+// products in the eigensolvers. Scale the owned copy after selecting UPLO
+// so that an unused triangle cannot affect either eigenvalues or vectors.
+function eigenScale(a: Float64Array): number {
+  let size = 0;
+  for (const v of a) size = Math.max(size, Math.abs(v));
+  const small = Math.sqrt(SFMIN) / Number.EPSILON;
+  if (!(size > 0 && Number.isFinite(size))) return 1;
+  const scale = size < small ? size / small : size > 1 / small ? size * small : 1;
+  if (scale !== 1) for (let i = 0; i < a.length; i++) a[i] /= scale;
+  return scale;
+}
+
 function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
@@ -2246,8 +2272,9 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     for (let e = 0; e < M; e++) {
       const col = new Float64Array(M);
       col[e] = 1;
-      for (let k = 0; k < N; k++) {
-        if (k === j || (So[k] === 0 && k > j)) continue;
+      // Reorthogonalize before normalizing a nearly dependent residual,
+      // just as for the extra columns in a full rectangular SVD.
+      for (let pass = 0; pass < 2; pass++) for (let k = 0; k < j; k++) {
         let dot = 0;
         for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
         for (let i = 0; i < M; i++) col[i] -= dot * Uo[i * N + k];
@@ -2461,7 +2488,7 @@ newBuiltinModule("_nplinalg", (m) => {
       }
     }
     const structure = candidate ? 5 : 0;
-    const L = lu(A, n);
+    const L = lu(A, n, false);
     if (L.singular) {
       // (a zero pivot: P, then L^-1 and U^-1 by column-oriented substitution with no step skipped, MATLAB's Inf and
       // NaN; luSolve skips a zero x_k's update, so [1 2; 3 6] \ [1; 3] would give [1; 0] where MATLAB gives
@@ -2490,7 +2517,7 @@ newBuiltinModule("_nplinalg", (m) => {
   // itself), a finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the same pivot rule; the blocked
   // schedule rounds differently, within about n*eps*growth: the coordinator's ruling, Dec 8), `blocked` true in the
   // result; det, rcond and eigs keep their own elimination at every size.
-  fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false, diagOnly = false) => {
+  fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false, diagOnly = false, left = false) => {
     const [m, n] = dims(a);
     if (a.ndim !== 2) raise(T.ValueError, "lu_factors: A must be a matrix");
     const nd = !!blocked && m === n && m >= LU_ND_MIN && useNd();
@@ -2511,7 +2538,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const c = ascontig(a.dt.name === "float64" ? a : npcopy(a, F64()));
     const A = c === a ? Float64Array.from(c.data.subarray(0, m * n)) : c.data.subarray(0, m * n);
     for (let i = 0; i < m * n; i++) if (!Number.isFinite(A[i])) return tuple([out([], [0]), out([], [0]), 1, -1, false]);
-    const L = luMatlab(A, m, n, !!divide, !!stop);
+    const L = luMatlab(A, m, n, !!divide, !!stop, !!left);
     if (diagOnly) {
       const k = Math.min(m, n), d = new Float64Array(k);
       for (let i = 0; i < k; i++) d[i] = L.lu[i * n + i];
@@ -2705,7 +2732,9 @@ newBuiltinModule("_nplinalg", (m) => {
       for (let i = j + 1; i < n; i++) {
         let t = A[i * n + j];
         for (let k = 0; k < j; k++) t -= L[i * n + k] * L[j * n + k];
-        L[i * n + j] = t / d;
+        // POTRF scales the column by the reciprocal. Direct division
+        // can round down enough to make a singular next pivot positive.
+        L[i * n + j] = nanPivots ? t * (1 / d) : t / d;
       }
     }
     const result = out(L, [n, n]);
@@ -2732,7 +2761,9 @@ newBuiltinModule("_nplinalg", (m) => {
     // use one triangle, as LAPACK (UPLO='L' by default)
     const S = new Float64Array(n * n);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) S[i * n + j] = upper ? (i <= j ? A[i * n + j] : A[j * n + i]) : i >= j ? A[i * n + j] : A[j * n + i];
+    const scale = eigenScale(S);
     const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
+    if (scale !== 1) for (let i = 0; i < n; i++) w[i] *= scale;
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
   fn("eig", (a: NDArray, nobalance: any) => {
@@ -2743,7 +2774,12 @@ newBuiltinModule("_nplinalg", (m) => {
     const [A, n, c] = mat(a);
     if (n !== c) linalgError("Last 2 dimensions of the array must be square");
     for (const v of A) if (!Number.isFinite(v)) linalgError("Array must not contain infs or NaNs");
+    const scale = eigenScale(A);
     const [wr, wi, vecs] = genEig(A, n, nobalance === true);
+    if (scale !== 1) for (let i = 0; i < n; i++) {
+      wr[i] *= scale;
+      wi[i] *= scale;
+    }
     const cplx = wi.some((v) => v !== 0);
     if (!cplx) {
       const vr = new Float64Array(n * n);
