@@ -339,3 +339,28 @@ print((CC('-1e-6')*G.algebra(CC)(g), CC('1e-6')*G.algebra(CC)(g), RR('-1e-6')*B(
     "(-(1.00000000000000e-6)*(1,2), (1.00000000000000e-6)*(1,2), -1.00000000000000e-6*(1,2))",
   ]);
 });
+
+test("center parents and permutation domains (Sage 10.10)", () => {
+  const out = sage(`
+G=SymmetricGroup(3); g=G('(1,2)'); A=G.algebra(QQ)
+Z=A.center(); C=CyclicPermutationGroup(3).algebra(QQ).center()
+print((A(), Z(), Z(G.one()), Z.retract(G.one()), A('(1,2)(3)')))
+print((Z.one()==C.one(), C.one()==Z.one(), C.basis()[1]==Z.basis()[1], Z.basis()[1]==C.basis()[1]))
+for f in [lambda:Z.one()+C.one(), lambda:C.one()*Z.one(), lambda:Z(g),
+          lambda:A('(1,2)(4)'), lambda:A('(4)'), lambda:A(g).coefficient('(1,2)(4)')]:
+    try:
+        print(f())
+    except Exception as exc:
+        print(type(exc).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(0, 0, B[0], B[0], (1,2))",
+    "(False, False, False, False)",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "AssertionError",
+  ]);
+});

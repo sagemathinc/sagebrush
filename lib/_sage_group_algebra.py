@@ -9,7 +9,7 @@ from fractions import Fraction
 from itertools import islice
 
 from sage_permgroup import (PermutationGroup, PermutationGroupElement, SymmetricGroup,
-                            AlternatingGroup, DihedralGroup, _Int, _ParentCache)
+                            AlternatingGroup, DihedralGroup, _Int, _ParentCache, _parse_cycles)
 from sage_all import QQ, ZZ, CC, RR
 
 
@@ -279,6 +279,12 @@ class _Algebra:
             if isinstance(x, list) and not isinstance(x[0], tuple) and len(x) > self._G._n:
                 raise TypeError("too many permutation images")
         try:
+            if isinstance(x, str):
+                # Check singleton cycles before the permutation constructor
+                # trims trailing fixed points or allocates an image vector.
+                x = _parse_cycles(x)
+                if any(i > self._G._n for cycle in x for i in cycle):
+                    raise ValueError("cycle outside the group domain")
             return self._G(x)
         except (AssertionError, ValueError, TypeError) as e:
             raise TypeError("invalid group algebra basis key") from e
@@ -293,7 +299,7 @@ class _Algebra:
             return R(x)
         raise TypeError("no scalar coercion to %s" % R)
 
-    def __call__(self, x):
+    def __call__(self, x=0):
         if isinstance(x, _Element):
             A = x.parent()
             if self is A:
@@ -475,6 +481,8 @@ class _Element:
         if self._A is other._A:
             return self, other
         if isinstance(self._A, _Center):
+            if isinstance(other._A, _Center):
+                raise TypeError("incompatible centers")
             return self.lift()._pair(other)
         try:
             return self, self._A(other)
@@ -699,9 +707,14 @@ class _Center(_Algebra):
             raise KeyError(i)
         return i
 
-    def __call__(self, x):
+    def __call__(self, x=0):
         if isinstance(x, _Element):
             return x if x.parent() is self else self.retract(self._ambient(x))
+        if isinstance(x, PermutationGroupElement):
+            try:
+                return self.retract(x)
+            except ValueError as exc:
+                raise TypeError("noncentral group element") from exc
         return self.term(0, self._scalar(x))
 
     def _element(self, d):
@@ -728,6 +741,8 @@ class _Center(_Algebra):
 
     def retract(self, x):
         x = self._ambient(x)
+        if x.is_one():
+            return self.one()
         if not x.is_central():
             raise ValueError("element outside the center")
         d = {}
