@@ -587,6 +587,9 @@ class PermutationGroup:
         8
     """
 
+    def __new__(cls, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
+        return object.__new__(_Generated if cls is PermutationGroup else cls)
+
     def __init__(self, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
         if gens is None:
             gens = []
@@ -622,10 +625,9 @@ class PermutationGroup:
             ims = [self._images(g) for g in gens]
         self._n = n
         self._gens = [tuple(i + list(range(len(i), n))) for i in ims]
-        self._canonicalize = canonicalize
-        # Only canonicalize generators supplied in string cycle notation.
-        # Explicit generators and the engine's subgroup chains are ordered.
-        if canonicalize and all(isinstance(g, str) for g in gens):
+        # Compare images in domain order, regardless of the input notation.
+        # Named groups and subgroups explicitly keep their generator sequence.
+        if canonicalize:
             self._gens = sorted(set(self._gens))
         self._cache = {}
 
@@ -798,7 +800,9 @@ class PermutationGroup:
         return PermutationGroupElement._make(im, self)
 
     def _sub(self, gens):
-        return PermutationGroup([self._elt(g) for g in gens], domain=self.domain(), canonicalize=False)
+        H = PermutationGroup([self._elt(g) for g in gens], domain=self.domain(), canonicalize=False)
+        H._ambient = self
+        return H
 
     def _contains_images(self, im):
         if all(x == i for i, x in enumerate(im)):
@@ -954,7 +958,7 @@ class PermutationGroup:
             if isinstance(self, SymmetricGroup):
                 d = list(self.domain())
                 pairs = [(i + 1, self([(d[i], d[i + 1])])) for i in range(len(d) - 1)]
-            elif type(self) is PermutationGroup:
+            elif type(self) is _Generated:
                 pairs = [(i, g) for i, g in enumerate(bounded(self.gens()))]
             else:
                 raise NotImplementedError("the default generators of %s's Cayley graph are not Sage's in Sagebrush: give generators=" % type(self).__name__)
@@ -968,7 +972,8 @@ class PermutationGroup:
         if len(gens) * self.order() > 200000:
             raise NotImplementedError("a Cayley graph of more than 200000 edges is not supported in Sagebrush")
         G = DiGraph()
-        elts = self.list()
+        # A graph needs the element set, independently of list ordering.
+        elts = [self._elt(g) for g in self._q("elements", limit=int(self.order()))]
         for g in elts:
             G.add_vertex(g)
         for g in elts:
@@ -993,9 +998,17 @@ class PermutationGroup:
     def __eq__(self, other):
         # (the same permutations, whatever the degrees: SymmetricGroup(1) ==
         # AlternatingGroup(2), as in Sage, B71-F11)
-        if not isinstance(other, PermutationGroup) or self._labels != other._labels:
+        if not isinstance(other, PermutationGroup):
             return False
-        return self is other or (self.order() == other.order() and other.is_subgroup(self))
+        # A subgroup on the left also compares the ambient actions.
+        if hasattr(self, "_ambient") and self._ambient != getattr(other, "_ambient", other):
+            return False
+        if isinstance(self, SymmetricGroup) and isinstance(other, SymmetricGroup):
+            return self._n == other._n and self._labels == other._labels
+        # Explicit groups compare their actions on domain positions. Pad
+        # fixed points just as for unlabelled groups, without moving labels.
+        return self is other or (self.order() == other.order()
+                                 and other._subgroup_query(self, "is_subgroup", positions=True))
 
     def __ne__(self, other):
         return not self == other
@@ -1082,10 +1095,10 @@ class PermutationGroup:
         """
         return self._subgroup_query(other, "is_subgroup")
 
-    def _subgroup_query(self, other, what):
+    def _subgroup_query(self, other, what, positions=False):
         if not isinstance(other, PermutationGroup):
             raise TypeError("other must be a permutation group")
-        if self._labels != other._labels:
+        if not positions and self._labels != other._labels:
             try:
                 sub = [other._images(g) for g in self.gens()]
             except KeyError:
@@ -1120,7 +1133,7 @@ class PermutationGroup:
             sage: H = G.subgroup([G('(1,2,3,4)')]); H.order()
             4
         """
-        return PermutationGroup([self(g) for g in gens], domain=self.domain(), canonicalize=False)
+        return self._sub([self(g)._im for g in gens])
 
     def random_element(self):
         """A random element.
@@ -1133,15 +1146,175 @@ class PermutationGroup:
         import random
         return self._elt(self._q("random", seed=random.getrandbits(62))[0])
 
+    def _affine_elements(self, gens, degree):
+        """Enumerate S3, A4 and S4 by a regular normal subgroup and a point
+        stabilizer. The first factor varies fastest. Work in domain order
+        throughout, even on a support embedded in a larger domain."""
+        one = self.identity()
+        g = next(x for x in gens if not x.is_one())
+        if degree == 2:
+            return [one, g]
+        # Find the cyclic subgroup of order three or the normal Klein four.
+        # Start with a prime-order power. A noncommuting conjugate gives a
+        # commutator deeper in the derived series.
+        if g.order() == 4:
+            g = g*g
+        while True:
+            conjugates = sorted({h.inverse() * g * h for h in gens} - {g})
+            h = next((x for x in conjugates if x*g != g*x), None)
+            if h is None:
+                break
+            g = h.inverse() * g.inverse() * h * g
+        if degree == 3:
+            kernel = [one, g.inverse(), g]
+        else:
+            h = conjugates[0]
+            kernel = [one, g, h, g*h]
+        # The least image tuple in each coset fixes the first moved point.
+        stabilizer = [min(x*k for k in kernel) for x in gens]
+        if all(x.is_one() for x in stabilizer):
+            return kernel
+        return [x*k for x in self._affine_elements(stabilizer, degree-1) for k in kernel]
+
+    def _square_elements(self, gens):
+        """The dihedral action on four points, including diagonal reflections."""
+        one = self.identity()
+        a = next(g for g in gens if not g.is_one())
+        if a.order() == 4:
+            block = [one, a*a, a.inverse(), a]
+        elif a.sign() == -1:
+            # The two diagonal reflections have disjoint supports. Between
+            # them enumerate the two cosets on the pairs of opposite points.
+            b = next(g.inverse() for g in gens if g*a != a*g)
+            c = b.inverse() * a * b
+            block = [one, a, b, a*b]
+            return block + [c*k for k in block]
+        else:
+            b = next((g.inverse() * a * g for g in gens if g*a != a*g), None)
+            if b is None:
+                # A central half turn needs a second fixed-point-free generator.
+                b = next(g.inverse() for g in gens if g != a
+                         and sum(i != j for i, j in enumerate(g._im)) == 4)
+            block = [one, a, b, a*b]
+        reflection = min(g*k for g in gens if g not in block for k in block)
+        return block + [reflection*k for k in block]
+
+    def _symmetric_elements(self, gens, points):
+        """Strong generators for the natural symmetric action, from degree
+        five on. Enumerate inverse transversals in orbit discovery order."""
+        one = self.identity()
+
+        def cycle(indices):
+            im = list(one._im)
+            for i, j in zip(indices, indices[1:] + indices[:1]):
+                im[points[i]] = points[j]
+            return self._elt(im)
+
+        n = len(points)
+        adjacent = [cycle([i, i+1]) for i in range(n-1)]
+        long_cycle = cycle(list(range(n)))
+        gens = list(dict.fromkeys(g for g in gens if not g.is_one()))
+        if set(gens) == set(adjacent):
+            chain = [adjacent[i:] for i in range(n-1)]
+        elif gens == [long_cycle, adjacent[0]]:
+            chain = [gens, [cycle(list(range(1, n)))]]
+            chain.extend(adjacent[i:] for i in range(2, n-1))
+        elif gens == [adjacent[0], long_cycle]:
+            # Adding the long cycle last gives a star of transpositions
+            # about the penultimate point in the two-point stabilizer.
+            chain = [gens, [adjacent[-1], cycle(list(range(1, n-2)) + [n-1])]]
+            star = [adjacent[-1]] + [cycle([i, n-2]) for i in range(n-3, 1, -1)]
+            chain.extend(star[:n-i-1] for i in range(2, n-1))
+        else:
+            return None
+        out = [one]
+        for point, generators in zip(points, chain):
+            steps = [g.inverse() for g in generators]
+            seen, reps = {point}, [one]
+            for r in reps:
+                for step in steps:
+                    image = step._im[r._im[point]]
+                    if image not in seen:
+                        seen.add(image)
+                        reps.append(r * step)
+            out = [r*x for r in reps for x in out]
+        return out
+
+    def _abelian_elements(self, gens):
+        """Extend the list by inverse powers in each successive prime factor."""
+        out = [self.identity()]
+        seen = {out[0]._im}
+        pivots = {}
+        for g in gens:
+            if g._im in seen:
+                continue
+            # Reduce on earlier orbits, e.g. (12)(34) modulo (34).
+            for i, reps in pivots.items():
+                if g._im[i] in reps:
+                    g = g * reps[g._im[i]]
+            i = next(i for i, j in enumerate(g._im) if i != j)
+            reps = pivots.setdefault(i, {})
+            n = int(g.order())
+            powers = []
+            p = 2
+            while n > 1:
+                while n % p:
+                    p += 1
+                powers.append((g.inverse(), p))
+                g = g**p
+                n //= p
+            for step, p in reversed(powers):
+                if step._im in seen:
+                    continue
+                block = len(out)
+                for j in range((p-1)*block):
+                    x = step * out[j]
+                    seen.add(x._im)
+                    if x._im[i] != i:
+                        reps.setdefault(x._im.index(i), x)
+                    out.append(x)
+        return out
+
     def list(self):
         """All the elements.
 
         EXAMPLES::
 
             sage: SymmetricGroup(3).list()
-            [(), (1,2), (1,3,2), (2,3), (1,2,3), (1,3)]
+            [(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)]
         """
-        return [self._elt(g) for g in self._q("elements", limit=10 ** 6)]
+        from _sage_groups import _admit
+        order = int(self.order())
+        _admit("Permutation group enumeration", order * (256 + 40*self._n))
+        gens = self.gens()
+        if order == 1:
+            return [self.identity()]
+        if len(gens) == 1:
+            out = [self.identity()]
+            for _ in range(order-1):
+                out.append(out[-1] * gens[0])
+            return out
+        support = {i for g in gens for i, j in enumerate(g._im) if i != j}
+        if (len(support), order) in ((3, 6), (4, 12), (4, 24)):
+            return self._affine_elements(gens, len(support))
+        if len(support) == 4 and order == 8:
+            return self._square_elements(gens)
+        if self.is_abelian():
+            return self._abelian_elements(gens)
+        # A full cycle of index two gives the rotations followed by the
+        # coset of the reflection fixing the first moved point.
+        if order == 2*len(support) and gens[0].order() == len(support) and len(gens[0].cycle_tuples()) == 1:
+            rotations = self._abelian_elements([gens[0]])
+            outside = next(g for g in gens if g not in rotations)
+            reflection = min(outside*r for r in rotations)
+            return rotations + [reflection*r for r in rotations]
+        # n! >= 2^(n-1). Avoid constructing a large factorial for a sparse action.
+        from math import factorial
+        if len(support) <= order.bit_length() and order == factorial(len(support)):
+            elements = self._symmetric_elements(gens, sorted(support))
+            if elements is not None:
+                return elements
+        raise NotImplementedError("permutation group enumeration order for these generators")
 
     def __iter__(self):
         return iter(self.list())
@@ -1172,8 +1345,6 @@ class PermutationGroup:
         # generator order, starting with the requested point.
         todo, seen = [pos], {pos}
         gens = [g._im for g in self.gens()]
-        if type(self) is PermutationGroup and self._canonicalize:
-            gens.sort()
         for x in todo:
             for g in gens:
                 y = g[x]
@@ -1426,6 +1597,13 @@ def _named(name, n, cls, text):
     return G
 
 
+class _Generated(PermutationGroup):
+    # Generated groups and named groups must be sibling types: Python
+    # otherwise tries the named subclass first even on the right of ==,
+    # bypassing a left subgroup's ambient comparison.
+    pass
+
+
 class _Center(PermutationGroup):
     def __init__(self, group, generators):
         super().__init__(generators, domain=group.domain())
@@ -1496,6 +1674,10 @@ class _SymmetricClass:
 
     def __repr__(self):
         return "Conjugacy class of cycle type %s in %s" % (list(self._lengths), self._group)
+
+    def __eq__(self, other):
+        # The partition includes the fixed points, hence also the degree.
+        return isinstance(other, _SymmetricClass) and self._lengths == other._lengths
 
     def representative(self):
         return _cycle_representative(self._group, self._lengths)

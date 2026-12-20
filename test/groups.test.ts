@@ -542,3 +542,152 @@ print(AbelianGroup(2, [2,3], names=["x","y"]).gens())
 `);
   assert.deepEqual(out.trim().split("\n"), ["IndexError", "(x, y)"]);
 });
+
+test("Sage 10.10 labelled generator order and iteration", () => {
+  const out = cli("--sage", "-c", `
+gs = [(0,1),(1,2),(0,1)]
+P = PermutationGroup(gs, domain=range(3))
+U = PermutationGroup(gs, domain=range(3), canonicalize=False)
+H = SymmetricGroup(range(3)).subgroup(gs)
+print((P.ngens(), P.gen(0), P.gen(0)(0)), P.gens(), P.gen(1))
+print(P.list(), list(P) == P.list())
+print(U.gens(), U.list(), list(U) == U.list())
+print(H.gens(), H.ngens(), H.gen(0)(0), list(H) == U.list())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(2, (1,2), 0) ((1,2), (0,1)) (0,1)",
+    "[(), (0,1,2), (0,2,1), (1,2), (0,1), (0,2)] True",
+    "((0,1), (1,2), (0,1)) [(), (0,2,1), (0,1,2), (1,2), (0,2), (0,1)] True",
+    "((0,1), (1,2), (0,1)) 3 1 True",
+  ]);
+});
+
+test("Sage 10.10 letter domains and ordered subgroups", () => {
+  const out = cli("--sage", "-c", `
+S = SymmetricGroup(['c','b','a'])
+A = S(('c','b')); B = S(('a','b'))
+Q = PermutationGroup([A,B,A], domain=['c','b','a'])
+print(Q.gens(), Q.ngens(), Q.gen(0)('c'), list(Q))
+print(S.subgroup([A,B,A]).gens(), S.subgroup([A,B,A]).list())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(('b','a'), ('c','b')) 2 c [(), ('c','b','a'), ('c','a','b'), ('b','a'), ('c','b'), ('c','a')]",
+    "(('c','b'), ('b','a'), ('c','b')) [(), ('c','a','b'), ('c','b','a'), ('b','a'), ('c','a'), ('c','b')]",
+  ]);
+});
+
+test("Sage 10.10 generator order and permutation enumeration", () => {
+  const out = cli("--sage", "-c", `
+print(PermutationGroup([(1,2,3),(1,2)]).gens(), PermutationGroup([(1,2,3),(1,2)]).list())
+S = SymmetricGroup(4)
+print(S.stabilizer(1).gen(0), list(S.stabilizer(1)))
+print(S.subgroup([(1,2),(3,4),(1,2)]).list(), PermutationGroup([(1,2),(3,4),(1,2)]).list())
+print(PermutationGroup([(1,2,3,4),(1,2)]).list()[:5], S.list()[:5])
+print(PermutationGroup([(1,2,3,4),(2,4)]).list())
+print(PermutationGroup([(1,2,3),(1,2,3)]).list(), PermutationGroup([(1,2,3),(1,2,3)],canonicalize=False).list())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "((1,2), (1,2,3)) [(), (1,2,3), (1,3,2), (2,3), (1,2), (1,3)]",
+    "(2,3,4) [(), (2,4,3), (2,3,4), (3,4), (2,4), (2,3)]",
+    "[(), (1,2), (3,4), (1,2)(3,4)] [(), (3,4), (1,2), (1,2)(3,4)]",
+    "[(), (1,4)(2,3), (1,2)(3,4), (1,3)(2,4), (2,4,3)] [(), (1,3)(2,4), (1,4)(2,3), (1,2)(3,4), (2,3,4)]",
+    "[(), (2,4), (1,4,3,2), (1,4)(2,3), (1,3), (1,3)(2,4), (1,2)(3,4), (1,2,3,4)]",
+    "[(), (1,2,3), (1,3,2)] [(), (1,3,2), (1,2,3)]",
+  ]);
+});
+
+test("Sage 10.10 permutation group equality with fixed points", () => {
+  const out = cli("--sage", "-c", `
+A = PermutationGroup([(0,1)],domain=range(3))
+B = PermutationGroup([(0,1)],domain=range(4))
+C = PermutationGroup([(1,2)],domain=range(4))
+print((A == B, A.is_subgroup(B), B.is_subgroup(A)), B == A, A == C, hash(A) == hash(B))
+D = PermutationGroup([('x','y')], domain=['x','y'])
+E = PermutationGroup([('x','y')], domain=['x','y','z'])
+print(D == E, E == D, D == A, D.is_subgroup(A))
+S = SymmetricGroup(range(3))
+H = S.subgroup([(0,1)])
+J = SymmetricGroup(range(4)).subgroup([(0,1)])
+print(A == H, H == A, H == J, H == S.stabilizer(2))
+print(H == S.subgroup([(0,1),(0,1)]), H.is_subgroup(J), J.is_subgroup(H))
+T = SymmetricGroup(2)
+K = SymmetricGroup(3).subgroup([(1,2)])
+print(T == K, K == T)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(True, True, True) True False True",
+    "True True True False",
+    "True False False True",
+    "True True True",
+    "True False",
+  ]);
+});
+
+test("Sage 10.10 matrix element parents and hashes", () => {
+  const out = cli("--sage", "-c", `
+M = matrix(GF(3), [[1,1],[0,1]])
+a = MatrixGroup(M).gen(0)
+b = MatrixGroup(M,M.transpose()).gen(0)
+c = MatrixGroup(M).gen(0)
+print((a == b, len({a,b})), a == c, hash(a) == hash(c), len({a,b,c}))
+print(a.parent().one() == b.parent().one(), a == M, M == a, hash(a) == hash(a.matrix()))
+G = GL(2,2)
+print(G.one() == Sp(2,2).one(), G.gen(0) == MatrixGroup(G.gens()).gen(0), G.one() == GL(2,3).one())
+print(a.parent().one() == GL(2,3).one(), b.parent().one() == Sp(2,3).one())
+R = matrix(GF(3), [[0,1],[-1,0]])
+print(Sp(2,3).one() == MatrixGroup(M,R).one(), Sp(2,3).one() == MatrixGroup(R,M).one())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(False, 2) True True 2",
+    "False True True True",
+    "True True False",
+    "False False",
+    "True False",
+  ]);
+});
+
+test("Sage 10.10 matrix group identities and scalars", () => {
+  const out = cli("--sage", "-c", `
+M = matrix(GF(3), [[1,1],[0,1]])
+a = MatrixGroup(M).gen(0)
+print((a**3 == 1, a**3 == a.parent().one()), GL(2,2).one() == 1)
+print(1 == a**3, a**3 == GF(3)(1), a**3 == identity_matrix(GF(3),2), len({a**3,1}))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(False, True) False",
+    "False False True 2",
+  ]);
+});
+
+test("Sage 10.10 symmetric conjugacy class equality", () => {
+  const out = cli("--sage", "-c", `
+G = SymmetricGroup(3)
+C = G.conjugacy_classes()
+print(G.conjugacy_classes() == G.conjugacy_classes(), C[1] == G.conjugacy_classes()[1])
+print(C[1] == C[2], C[0] == SymmetricGroup(4).conjugacy_classes()[0], C == SymmetricGroup(range(3)).conjugacy_classes())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "True True",
+    "False False True",
+  ]);
+});
+
+test("Sage 10.10 image lists, abelian factors and symmetric transversals", () => {
+  const out = cli("--sage", "-c", `
+P = PermutationGroup([[2,1,3],[1,3,2],[2,1,3]])
+print(P.gens(), list(P))
+for G in (PermutationGroup([(1,2), (1,2,3,4,5)]), SymmetricGroup(5), PermutationGroup([(1,2),(2,3),(3,4),(4,5)])):
+    L = G.list()
+    print(L[1:3], L[5], L[-1])
+print(PermutationGroup([(1,2), [(1,2),(3,4)]]).list())
+print(PermutationGroup([(1,2,3,4), (1,4,3,2)]).list())
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "((2,3), (1,2)) [(), (1,2,3), (1,3,2), (2,3), (1,2), (1,3)]",
+    "[(1,2), (1,5,4,3,2)] (2,5,3) (1,3,4)(2,5)",
+    "[(1,5,4,3,2), (1,2)] (2,5,4,3) (1,3,4,2,5)",
+    "[(1,2), (1,3,2)] (2,3) (1,5)(2,4)",
+    "[(), (1,2), (3,4), (1,2)(3,4)]",
+    "[(), (1,3)(2,4), (1,4,3,2), (1,2,3,4)]",
+  ]);
+});

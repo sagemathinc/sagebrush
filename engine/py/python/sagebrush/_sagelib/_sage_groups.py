@@ -138,10 +138,17 @@ class _MatrixGroupElement:
 
     def __eq__(self, other):
         if isinstance(other, _MatrixGroupElement):
-            other = other._matrix
-        return self._matrix == other
+            return self._group == other._group and self._matrix == other._matrix
+        # A matrix group element coerces into a compatible matrix space.
+        # Scalars do not lift to group elements, even for the identity.
+        if not getattr(other, "_is_ffmatrix", False):
+            return False
+        K = other.base_ring()
+        return (getattr(K, "_is_gf", True) and K.is_finite() and K.is_field()
+                and self._matrix == other)
 
     def __hash__(self):
+        # A group element and its underlying immutable matrix compare equal.
         return hash(self._matrix)
 
     def __mul__(self, other):
@@ -164,12 +171,24 @@ class _MatrixParent:
             return False
         if type(self) is type(other):
             return not isinstance(self, MatrixGroup) or self._gens == other._gens
-        # GL(2,2) and Sp(2,2) have the same ordered generators.
-        if self._n == 2 and self._K.order() == 2:
-            return self.gens() == other.gens()
-        if isinstance(self, MatrixGroup) or isinstance(other, MatrixGroup):
-            raise NotImplementedError("comparison with classical matrix group generators")
-        return False
+        if not isinstance(self, MatrixGroup) and not isinstance(other, MatrixGroup):
+            # GL(2,2) and Sp(2,2) have the same ordered generators.
+            return self._n == 2 and self._K.order() == 2
+        group, classical = (self, other) if isinstance(self, MatrixGroup) else (other, self)
+        if len(group._gens) != 2:
+            return False
+        if self._n == 2:
+            # Compare the defining matrices directly. Comparing elements
+            # would recurse through their parents.
+            q = self._K.order()
+            if q == 2 or (isinstance(classical, Sp) and q == 3):
+                a, b = [1, 1, 0, 1], [0, 1, -1, 0]
+            else:
+                z = self._K.multiplicative_generator()
+                a = [z, 0, 0, 1 if isinstance(classical, GL) else z**-1]
+                b = [-1, 1, -1, 0]
+            return group._gens == (group._matrix(a), group._matrix(b))
+        raise NotImplementedError("comparison with classical matrix group generators")
 
     def gen(self, i=0):
         return self.gens()[i]
