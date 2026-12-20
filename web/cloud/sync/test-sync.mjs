@@ -1,4 +1,5 @@
 // ci: web-sync.10 order=10
+// ci: sync-slowed order=10
 // Tests for the sync service (web/cloud/sync/, web/cloud/design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.
 //
@@ -186,7 +187,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -205,7 +206,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       ...base,
       script: plainScript,
       name: "plain",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody", SYNC_TEST_FAIL_SHARING_READ: J },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody", SYNC_TEST_FAIL_SHARING_READ: J },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["plain.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1007", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81007", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91007", simple: { limit: 1000000, period: 60 } } },
@@ -310,7 +311,7 @@ const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
 // (a call that outlives the tests' 1 s pin (SYNC_TEST_PIN_MS), as one can under load, is refused "busy: this call
 // expired; send again" before anything is stored; as that answer asks, it is sent again, at most 5 times, and any other
 // answer is the answer.  The 4924 clear's loop does the same.  The pin itself stays 1 s, so expiry is still tested)
-const callExpired = (r) => r?.t === "error" && r.code === "busy" && /this call expired; send again/.test(r.detail?.message ?? "");
+const callExpired = (r) => r?.t === "error" && r.code === "busy" && r.detail?.message === "this call expired; send again";
 async function resendExpired(send, tries = 5) {
   let r;
   for (let i = 0; i < tries; i++) {
@@ -356,6 +357,11 @@ async function recountOf(d) {
   // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
+  // (#6156: nor that refusal with more text around it)
+  for (const m of ["this call expired; send again after reconnecting", "note: this call expired; send again"]) {
+    const e = script([{ t: "error", code: "busy", detail: { message: m } }, { t: "ack" }]);
+    ok((await resendExpired(e.send))?.code === "busy" && e.sent() === 1, `resendExpired: "${m}" is not that refusal word for word: the answer, sent once (${e.sent()})`);
+  }
   // (#6515: sharedResends' budget is shared: a claim and three clears answered expired every time make 4 + 2 sends, not 30)
   const FWD = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
   for (const always of [EXP, FWD]) {
@@ -1150,12 +1156,20 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const s = await socket(sa);
   await hello(s, dev1);
   ok((await s.ask(batch(docE, 1, [[1, pid(1, "clientSEEE"), [], "seed"]])))?.t === "ack", "(#5986: the document made)");
+  const [c0, r0] = await Promise.all([d.testCounts(), recountOf(d)]);
   await d.hold({ name: `claim:${E1}` });
   const n0 = s.claims.length;
   const b1P = s.ask(batch(docE, 1, [[1, pid(2, E1), [], "one"]]), { wait: 30_000 });
   await until(async () => (await d.testWaiting()).includes(`claim:${E1}`));
   await new Promise((r) => setTimeout(r, 1100));
+  // (#6511: the claim sent again is held too, so the document is read between the refusal and it: a refused claim
+  // that committed its row anyway, and was answered "send again" after, would leave clientEXP1's row here)
+  await d.hold({ name: `claim:${E1}` });
+  await d.open({ name: `claim:${E1}`, waiting: true });
+  await until(async () => s.claims.length > n0 && (await d.testWaiting()).includes(`claim:${E1}`));
+  const [c1, r1] = await Promise.all([d.testCounts(), recountOf(d)]);
   await d.open({ name: `claim:${E1}` });
+  ok(c1?.clients === c0?.clients && c1?.batches === c0?.batches && r1.total === r0.total && r1.do_bytes === r0.do_bytes, "#5986 (#6511): the refused claim left the document as it was, no clientEXP1 row and the same totals, until it was sent again: " + JSON.stringify({ c0, c1, r0, r1 }));
   const b1 = await b1P;
   const cl = s.claims.slice(n0);
   ok(cl.length === 2 && cl[0].answer?.t === "error" && cl[0].answer.code === "busy" && cl[0].answer.detail?.message === "this call expired; send again", "#5986: the claim held past its pin is refused, 'this call expired; send again': " + JSON.stringify(cl.map((c) => c.answer)));
@@ -1163,6 +1177,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(b1?.t === "ack" && b1.batch?.new === 1, "#5986: batch 1 stored after the claim was sent again: " + JSON.stringify(b1));
   const b2 = await s.ask(batch(docE, 1, [[2, pid(3, E1), [pid(2, E1)], "two"]]), { wait: 30_000 });
   ok(b2?.t === "ack" && b2.batch?.new === 1 && s.claims.length === n0 + 2, "#5986: batch 2 stored, no gap, no claim again: " + JSON.stringify(b2));
+  ok((await d.testCounts())?.clients === c0?.clients + 1, "#5986 (#6511): the claim sent again made clientEXP1's row (the reading above sees one)");
   s.ws.close();
 }
 
@@ -4873,13 +4888,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct().crash().catch(() => {});
   await acct().testFailR2({ delete: true, head: false });
   await acct().wakeNow();
-  ok(await until(async () => (await acct().budget()).outbox_rows.every((r) => r.bytes !== null)), "2b-6: after a restart, the backfill HEADs the unknown rows");
+  // (rows listed again and all sized: an empty list, before the backfill has relisted them, isn't done)
+  ok(await until(async () => { const rows = (await acct().budget()).outbox_rows; return rows.length > 0 && rows.every((r) => r.bytes !== null); }), "2b-6: after a restart, the backfill HEADs the unknown rows");
   const b3 = await acct().budget();
   ok(b3.outbox === 1234 && JSON.stringify(b3.outbox_rows) === JSON.stringify([{ key: "s/test/0", bytes: 1234 }]), "2b-6: …a row whose object exists gets its exact size, rows whose object is gone are deleted; the charge only fell: " + JSON.stringify({ outbox: b3.outbox, rows: b3.outbox_rows }));
   // ---- a new row: an abandoned upload, its bytes moved from files to the outbox, kept while R2's delete fails
   const r = await acct().reserve({ account: CR, sha256: sha(Buffer.from("cr abandoned")), ct_sha256: sha(Buffer.from("cr abandoned")), size: 777 });
+  ok(r?.ok?.id !== undefined, "2b-6: (an upload reserved: " + JSON.stringify(r) + ")");
   const f0 = (await acct().budget()).files;
-  await acct().abandon({ id: r.ok.id });
+  if (r?.ok?.id !== undefined) await acct().abandon({ id: r.ok.id });
   const b4 = await acct().budget();
   ok(b4.files === f0 - 777 && b4.outbox === 1234 + 777, "2b-6: an abandoned upload's 777 bytes move from files into the outbox, in one transaction: " + JSON.stringify({ files: [f0, b4.files], outbox: b4.outbox }));
   for (let i = 0; i < 3; i++) {
@@ -5483,6 +5500,38 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct.testSettleCks();
   r = await inTime(() => reg(s3, 6, C));
   ok(r?.code === "invalid" && r.detail?.why === "not_materialized", "BH-0a-2: another device's token doesn't count: not_materialized: " + JSON.stringify(r?.detail));
+
+  // ---- r9 §6.4 step 0: hold a valid registration at the reserve gate through the 300 ms window and
+  // final reconcile. A late delivery must use the original deadline, even though its hold is gone.
+  ok(await ckGone(acct, doc), "BH-0a-2 late: the preceding hold is gone");
+  const before = await dd.testCk(), pins = await acct.testCkPins({ doc });
+  const history = (await pull(s, 0)).items;
+  ok(history.length === 6 && (await pull(s2, 0)).items.length === 6, "BH-0a-2 late: both writers saw all six batches");
+  const gate = { name: `reserve:${doc}` };
+  const request = { t: "snapshot", doc, at_seq: 6, ...C, cut_patch: ids[5] };
+  await acct.testCkHold(gate);
+  const pending = s.ask(request, { wait: 30_000 });
+  ok(await until(() => acct.testCkWaiting(gate)), "BH-0a-2 late: stopped before reservation");
+  ok((await acct.testCkPins({ doc })).held > pins.held, "BH-0a-2 late: the hold charged bytes");
+  ok(await ckGone(acct, doc), "BH-0a-2 late: the hold expires without renewal");
+  await acct.testCkOpen(gate);
+  const late = await pending;
+  ok(late?.t === "error" && reserveLate(late), "BH-0a-2 late: the client sees invalid {why: late}: " + JSON.stringify(late));
+  ok(JSON.stringify(await dd.testCk()) === JSON.stringify(before), "BH-0a-2 late: checkpoints, slot, marker, debt and tail unchanged");
+  ok(JSON.stringify((await pull(s, 0)).items) === JSON.stringify(history), "BH-0a-2 late: all six batches unchanged");
+  ok(JSON.stringify(await acct.testCkPins({ doc })) === JSON.stringify(pins), "BH-0a-2 late: pins unchanged and held bytes returned");
+
+  // Pause the retry with the normal window so the second writer definitely overlaps it.
+  await acct.testReserveMs({ ms: 0 });
+  await acct.testCkHold(gate);
+  const retry = s.ask(request, { wait: 30_000 });
+  ok(await until(() => acct.testCkWaiting(gate)), "BH-0a-2 late: the retry acquired the hold");
+  const other = await s2.ask(request);
+  await acct.testCkOpen(gate);
+  ok(other?.code === "busy" && other.detail?.why === "checkpoint_staging", "BH-0a-2 late: second writer refused: " + JSON.stringify(other));
+  ok((await retry)?.t === "ack", "BH-0a-2 late: retry acknowledged");
+  const after = await dd.testCk();
+  ok(after.kept.map((k) => k.at_seq).join() === "3,5,6" && after.kept[2].sha256 === C.sha256 && !after.slot && !after.marker, "BH-0a-2 late: one new checkpoint, no unfinished registration");
   s2.ws.close();
   s3.ws.close();
   s.ws.close();
@@ -6012,15 +6061,19 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const row = ((await acct.testCkHolds()) ?? []).find((h) => h.doc === doc);
   ok(lr?.code === "busy" && row?.state === "settled" && row.cgen !== null && (await acct.testCkPins({ doc })).pins.every((p) => p.sha256 !== E.sha256), "BH-0a-2 guards: the pin continuation after its hold settled (the row settled, not intent): refused; the row stays settled, no pin: " + JSON.stringify({ lr, state: row?.state }));
   // ==== a reviewer's SECURITY/DATA findings on cloud #98 4b642341 (CK-1 to CK-4), each with its witness
-  // (a fresh document of six one-patch batches; returns their ids)
+  // (a fresh document of six one-patch batches; returns their ids.  Its expiry clock is held while they commit
+  // (testFreezeExpiry): what these witnesses test isn't expiry, and a slow box would otherwise let one batch's
+  // forward pass its 1 s pin and leave a gap every later batch is refused for, #13309)
   const mk6 = async (d, base) => {
     const out = [];
+    await stub(d).testFreezeExpiry({ on: true });
     for (let i = 1; i <= 6; i++) {
       const id = pid(base + i, "clientW000");
       const r = await ask(s, batch(d, 1, [[i, id, i > 1 ? [out[i - 2]] : [], "w"]], i === 1 ? { kind: "board" } : {}));
       ok(r?.t === "ack", `BH-0a-2 CK: (${d} batch ${i}): ` + JSON.stringify(r?.t === "ack" ? "ack" : r));
       out.push(id);
     }
+    await stub(d).testFreezeExpiry({ on: false });
     await stub(d).testSnapshotCadence({ batches: 1, bytes: 2 ** 40, everyMs: 0 });
     return out;
   };

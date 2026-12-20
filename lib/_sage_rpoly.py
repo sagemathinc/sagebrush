@@ -491,6 +491,9 @@ class PolynomialRingInexact:
             sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
         """
         B = self._base
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
         if isinstance(x, PolynomialInexact):
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
@@ -970,6 +973,9 @@ class PolynomialInexact:
                 return self
             args = (kwds[self._ring._name],)
         x = args[0]
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         f = _foreign(x)
         if f is not None:
             _refuse_foreign_value(self._ring._base, x, f)
@@ -992,7 +998,7 @@ class PolynomialInexact:
         if not cs:
             if s is None:
                 # (a matrix or a polynomial: the zero of its codomain, times x^0 as Sage's,
-                # the zero matrix, or 0 in CDF['u'], not a number; the daybreak3 EVAL-1)
+                # the zero matrix, or 0 in CDF['u'], not a number; the hardening review EVAL-1)
                 return self._ring._base(0) * x ** 0
             return (F if s != "I" else self._ring._base)(0)
         if s is None and hasattr(x, "nrows"):
@@ -1053,6 +1059,28 @@ class PolynomialInexact:
         else:
             cs = [c / (i + 1) for i, c in enumerate(self._c)]
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
+
+    def roots(self, ring=None, multiplicities=True):
+        """Roots in RR or CC, using the stored coefficients exactly.
+
+        EXAMPLES::
+
+            sage: t = polygen(RR)
+            sage: ((t - 1)^2 * (t + 2)).roots()
+            [(-2.00000000000000, 1), (1.00000000000000, 2)]
+            sage: (t^2 + 1).roots(CC, multiplicities=False)
+            [-1.00000000000000*I, 1.00000000000000*I]
+        """
+        sa = _sa()
+        base = self.base_ring()
+        R = base if ring is None else ring
+        if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
+            raise NotImplementedError("roots of inexact polynomials are available only over RR and CC")
+        from _sage_matrix import numeric_roots
+        re = [c.real().exact_rational() for c in self._c]
+        im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
+        out = numeric_roots(re, R, im)
+        return out if multiplicities else [r for r, _ in out]
 
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.

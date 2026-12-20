@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-// LIMIT-PR55-3 (daybreak2): an operation's outputs and scratch are admitted
+// LIMIT-PR55-3 (the hardening review): an operation's outputs and scratch are admitted
 // together at its start (admitWork), before any is allocated. A spy counts
 // the typed buffers the runtime allocates (each typed-array class replaced,
 // in this process, before the runtime loads, by a subclass that adds up the
@@ -50,6 +50,7 @@ test("each widening operation is refused one byte under the typed buffers it all
       "OUT65 = np.zeros((3, 65), complex)",
       "C2 = rng.standard_normal((50, 40)) + 1j * rng.standard_normal((50, 40))",
       "S = rng.standard_normal((40, 40)); SPD = S @ S.T + 40 * np.eye(40); V = rng.standard_normal(40); BM = rng.standard_normal((40, 5))",
+      "CEYE = np.eye(2, dtype=complex)",
       "TALL = rng.standard_normal((90, 12)); WIDE = TALL.T.copy(); ROT = np.array([[0.0, -1.0], [1.0, 0.0]])",
       // (cholesky's engine/nd module is loaded once, at the session's first call that uses it (src/runtime/nd.ts;
       // from n = 48), as the PNG module is: that load is not the operation's work)
@@ -62,6 +63,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       "BT = np.ones((5, 6, 1, 1)).swapaxes(0, 1); ONE = np.ones((1, 1)); CBT = (np.ones((5, 6, 2, 2)) + 1j).swapaxes(0, 1); CTWO = np.ones((2, 2), complex)",
       // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
       "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
+      // (np.interp's witness in the Codex review of #9994: eight values on eight knots, so the slopes are precomputed)
+      "IX = np.arange(8.); IF = 2 * IX; IC = IF + 1j * IF",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -99,7 +102,7 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["cholesky", () => call("L", "cholesky", [g("SPD")])],
     // (an int64 matrix, converted, and a reversed transposed view, copied contiguous; large enough that n^2
     // dominates the module's scratch, and the int64 one larger than any before, so that engine/nd's memory grows,
-    // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
+    // which is counted too, below: the correctness review ND657-ADMIT-1, at the correctness review's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
     ["upper_inverse", () => call("L", "upper_inverse", [g("UT")])],
@@ -107,9 +110,13 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
+    // (numpy.linalg.eig of a complex matrix: Python over the runtime's arrays, admitted at its start)
+    ["eig of a complex matrix", () => Obj.callObj(Obj.getattr(Obj.getattr(g("np"), "linalg"), "eig"), [g("CEYE")])],
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],
+    ["interp, the output and slopes", () => call("N", "interp_f64", [g("IX"), g("IX"), g("IF"), null, null])],
+    ["interp complex, the output and slopes", () => call("N", "interp_c128", [g("IX"), g("IX"), g("IC"), null, null, null, null])],
   ];
   const saved = { ...np.ARRAY_LIMITS };
   try {
@@ -125,7 +132,7 @@ test("each widening operation is refused one byte under the typed buffers it all
         const n = { cholesky: 40, "cholesky int64": 1024, "cholesky of a view": 900 }[name]!, grew = nd.ndMemoryBytes() - w0;
         assert.ok(name !== "cholesky int64" || grew > 0, `${name}: the module's memory grew`);
         assert.ok(A + grew <= 8 * (5 * n * n + nd.ndScratch()), `${name}: ${A} typed + ${grew} grown > admitted ${8 * (5 * n * n + nd.ndScratch())}`);
-        // (the admitted figure exactly, the scratch included: refused one byte under it, run at it; grader N11)
+        // (the admitted figure exactly, the scratch included: refused one byte under it, run at it; the test review N11)
         if (n >= 48) {
           const exact = 8 * (5 * n * n + nd.ndScratch());
           np.ARRAY_LIMITS.bytes = exact - 1;
@@ -161,7 +168,7 @@ test("each widening operation is refused one byte under the typed buffers it all
   }
 });
 
-// LIMIT-PR56-2 (daybreak2): the tables the FFT keeps between transforms count
+// LIMIT-PR56-2 (the hardening review): the tables the FFT keeps between transforms count
 // against the cap with each transform's own need. Twenty distinct Bluestein
 // lengths under a 1.5 MB cap: their chirps and twiddles together (about 1.4
 // MB) and a transform's need (up to about 0.6 MB) would not fit, so the

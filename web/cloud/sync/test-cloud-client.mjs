@@ -86,6 +86,16 @@ try {
   const e409 = await refused(a.commit(vid, { push_id: p2, base_generation: 0, snapshot: sha(s2), index: [], packs: [], declared_bytes: 1, on_conflict: "reject" }));
   ok(e409 instanceof CloudError && e409.status === 409 && e409.head?.generation === 1 && e409.head?.snapshot === sha(snap),
     "a stale base: CloudError 409 with HEAD: " + e409?.status + " " + JSON.stringify(e409?.head));
+  ok(JSON.stringify(Object.keys(e409?.head ?? {}).sort()) === JSON.stringify(["generation", "snapshot"]), "…its head: the generation and snapshot only (ConflictHead): " + JSON.stringify(e409?.head));
+
+  // ---- the commit names every pack it adds: two named, one staged and none stored: 410, HEAD unchanged
+  {
+    const p3 = (await a.push(vid, 1)).push_id;
+    const s3 = Buffer.from("a third snapshot"), staged = Buffer.from("a staged pack"), missing = Buffer.from("a pack never staged");
+    for (const x of [s3, staged]) await a.putObject(vid, p3, sha(x), new Uint8Array(x));
+    const e410 = await refused(a.commit(vid, { push_id: p3, base_generation: 1, snapshot: sha(s3), index: [], packs: [sha(staged), sha(missing)], declared_bytes: 1, on_conflict: "reject" }));
+    ok(e410 instanceof CloudError && e410.status === 410 && (await a.head(vid)).generation === 1, "a commit naming a pack never staged: CloudError 410, HEAD unchanged: " + e410?.status);
+  }
 
   // ---- another account: 403, nothing of the volume
   const e403 = await refused(b.head(vid));
@@ -105,6 +115,32 @@ try {
   const n = bA.sent.length;
   ok((await a.head(vid)).generation === 1 && bA.tokens() === before + 2, "a refused token: one fresh one, the call answered");
   ok(bA.sent.length === n + 3, "…in three requests (the refused call, the token, the call again): " + (bA.sent.length - n));
+  // (two calls sent with the same token, both refused; the second refusal arrives after the first call's fresh token is in:
+  // it uses that one, no second load)
+  {
+    const bA3 = browser(bA.cookie);
+    // (the next two HEAD requests are refused; the second refusal is held until released)
+    let refuse = 0, refusals = 0, release = null;
+    const late = new Promise((r) => (release = r));
+    const g = async (u, i) => {
+      if (refuse > 0 && u.endsWith("/head")) {
+        refuse--;
+        if (++refusals === 2) await late;
+        return new Response("{}", { status: 401 });
+      }
+      return bA3.f(u, i);
+    };
+    const a3 = new CloudClient(h.url, { fetch: g });
+    await a3.head(vid);
+    const t0 = bA3.tokens(), h0 = bA3.sent.filter((x) => x.endsWith("/head")).length;
+    refuse = 2;
+    const first = a3.head(vid), second = a3.head(vid);
+    const one = await first;
+    release();
+    const two = await second;
+    ok(one.generation === 1 && two.generation === 1 && bA3.tokens() === t0 + 1, "two calls refused with the same token, the second refusal late: one fresh token, both answered: " + (bA3.tokens() - t0));
+    ok(bA3.sent.filter((x) => x.endsWith("/head")).length === h0 + 2, "…each sent once more (the refusals weren't counted as sent)");
+  }
   const always401 = new CloudClient(h.url, { fetch: async (u, i) => (u.endsWith("/token") ? bA.f(u, i) : new Response("{}", { status: 401 })) });
   ok((await refused(always401.head(vid)))?.status === 401, "a 401 after the fresh token: CloudError 401, no loop");
 
@@ -114,6 +150,10 @@ try {
   ok((await refused(a.putObject(vid, p2, "nothex", new Uint8Array(1))))?.code === "invalid", "a bad object name: refused");
   ok((await refused(a.read(vid, "data", "../" + sha(pack))))?.code === "invalid", "a bad object id: refused");
   ok((await refused(a.read(vid, "data", sha(pack), [5, 2])))?.code === "invalid", "a backwards range: refused");
+  const commitOf = (o) => ({ push_id: p2, base_generation: 1, snapshot: sha(s2), index: [], packs: [], declared_bytes: 1, ...o });
+  ok((await refused(a.commit(vid, commitOf({ packs: ["bad"] }))))?.code === "invalid", "a commit naming a bad pack: refused");
+  ok((await refused(a.commit(vid, commitOf({ snapshot: "bad" }))))?.code === "invalid", "a commit naming a bad snapshot: refused");
+  ok((await refused(a.commit(vid, commitOf({ index: ["bad"] }))))?.code === "invalid", "a commit naming a bad index: refused");
   ok(bA.sent.length === m, "…none of them sent: " + (bA.sent.length - m));
 } finally {
   await h.stop();

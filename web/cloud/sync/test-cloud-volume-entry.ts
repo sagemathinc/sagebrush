@@ -4,3 +4,4 @@ export { VolumeSync, conflictName, sha256 } from "../../workspace/cloud-volume.t
 export { CloudClient, CloudError } from "../../workspace/cloud-client.ts";
 export { mockCore } from "../../workspace/cloud-core-mock.ts";
 export { CoreError } from "../../workspace/cloud-core.ts";
+export { mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } from "../../workspace/cloud-mount.ts";

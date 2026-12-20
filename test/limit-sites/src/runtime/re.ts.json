@@ -28,5 +28,10 @@
   "class": "none",
   "owner": "python",
   "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
+ },
+ "src/runtime/re.ts :: subclassText :: raise(T.NotImplementedError, `a template of ${typeName(repl)}, a str subclass with its own __getitem__, is not supported by re in Sagebrush: use str(template)`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "documented deviation: a str subclass template with its own __getitem__ (design/python-deviations.md)"
  }
 }

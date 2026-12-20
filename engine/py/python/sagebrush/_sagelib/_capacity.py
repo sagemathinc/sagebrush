@@ -50,7 +50,7 @@ _NOMINAL = 1 << 30                 # (a host that cannot say: as before D0)
 _RESERVE_BASE = 256 << 20
 _NO_CEILING = 1 << 62              # (a cgroup v1 "limit" this large is none)
 _SNAPSHOT_S = 0.1          # (the CPython total's snapshot)
-_POLY_SNAPSHOT_S = 0.25    # (poly's share: daybreak2's 250 ms, D0)
+_POLY_SNAPSHOT_S = 0.25    # (poly's share: the hardening review's 250 ms, D0)
 
 # The kinds of memory a basis row may count or bound (plan-d0-domains-r2):
 # CPython's heap; descendant processes; the JS heap's objects; ArrayBuffer

@@ -4,7 +4,7 @@
 // reaches it only through its installer, in server.ts). A widening batch (an append, a pairing, a grant) carries the
 // chain head it was verified against and writes nothing if the head has moved (§2.4); the caller then re-reads the chain
 // and verifies once more. A revocation only narrows: it needs no head, and nothing ever undoes it.
-import { GATE_OPEN_SQL, type D1, type D1Stmt } from "./store.ts";
+import { GATE_OPEN_SQL, gpuCourseForeign, type D1, type D1Stmt } from "./store.ts";
 
 /** The parts of the fleet core these writers use (the mirrored core's own functions). */
 export interface WriterCore {
@@ -98,7 +98,7 @@ export function bindPolicy(body: { at_ms: number; not_after_ms: number; device: 
  * read-back decides: ok, or not_found (another account's fleet: the same answer as for any fleet that isn't yours),
  * not_granted (this account already has another fleet), or chain_fork (this account's own conflicting entry).
  */
-export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet: string; aud: string; bytes: Uint8Array; now: number; account: string }, hooks: WriterHooks = {}): Promise<{ ok: true; seq: number } | { refused: string }> {
+export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet: string; aud: string; bytes: Uint8Array; now: number; account: string; sessionChecked?: true }, hooks: WriterHooks = {}): Promise<{ ok: true; seq: number } | { refused: string }> {
   // (a later entry is judged only for the fleet's own account, before its chain is read)
   const owner = await db.prepare("SELECT account FROM fleet_accounts WHERE fleet = ?1").bind(input.fleet).first<{ account: string }>();
   if (owner && owner.account !== input.account) return { refused: "not_found" };
@@ -114,7 +114,7 @@ export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet:
     return first && first.bytes === text(input.bytes) ? { ok: true, seq: 0 } : { refused: "chain_fork" };
   }
   const chain = owner ? await loadChain(db, core, input.fleet, input.aud) : null;
-  const next = (await core.applyChainEntry(chain ? chain.state : null, input.bytes, { aud: input.aud, fleet: input.fleet, now: input.now, checkAuthTime: true })).state;
+  const next = (await core.applyChainEntry(chain ? chain.state : null, input.bytes, { aud: input.aud, fleet: input.fleet, now: input.now, checkAuthTime: input.sessionChecked !== true })).state;
   const body = core.parseCanonical(input.bytes)?.body as { op?: string; at_ms?: number; not_after_ms?: number; device?: string; bound?: { purpose: string }[] };
   // (every entry's own clock within the service's: an entry dated far off can't be kept to be used later or earlier)
   if (typeof body?.at_ms !== "number" || Math.abs(input.now - body.at_ms) > ENTRY_SKEW_MS) return { refused: "bad_form" };
@@ -228,6 +228,9 @@ export interface Pair { transfer: string; receipt: string }
 export type GrantResult = { ok: true; gen: number; reapply: boolean; replayed: boolean; pairs: Pair[] } | { refused: string };
 
 const TEN_MIN = 600_000, WINDOW_MS = 300_000;
+/** `sessionChecked`: the caller (person.ts, the service's own submit paths) has just checked the signed sign-in against
+ * this session's own grant (reauthCovers), which replaces the core's fixed-age check of it; every other caller keeps
+ * the core's. */
 /** A signed write's sign-in is fresh this long (ms): the core's AUTH_MAX_AGE_MS (its freshAuth), which it doesn't export.
  * 15 minutes, cocalc-ai's default fresh-auth window (William, Dec 9 2026). Served to the signer page as fresh_ms. */
 export const AUTH_MAX_AGE_MS = 900_000;
@@ -247,7 +250,7 @@ export const RESULT_MAX = 1_048_576;
  * `serviceKeys` are the keys the Worker holds (the current one, and the next during a rotation): receipts are signed by
  * the one the fleet's chain has in force at the verified head.
  */
-export async function applyGrant(db: D1, core: WriterCore, input: { fleet: string; aud: string; grant: Uint8Array; transfers: Uint8Array[]; now: number; serviceKeys: ServiceKey[] },
+export async function applyGrant(db: D1, core: WriterCore, input: { fleet: string; aud: string; grant: Uint8Array; transfers: Uint8Array[]; now: number; serviceKeys: ServiceKey[]; sessionChecked?: true },
   hooks: WriterHooks = {}): Promise<GrantResult> {
   const { fleet, aud, now } = input;
   if (input.transfers.length > TRANSFERS_MAX) core.refuse("limit", "transfers in one request");
@@ -276,7 +279,7 @@ export async function applyGrant(db: D1, core: WriterCore, input: { fleet: strin
     if (host.revoked) return { refused: "host_revoked" };
     const cur = await db.prepare("SELECT gen, bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen DESC LIMIT 1").bind(fleet, g.host).first<{ gen: number; bytes: string }>();
     const current = cur ? { gen: cur.gen, bytes: core.enc(cur.bytes), body: core.parseCanonical(core.enc(cur.bytes)).body as Grant } : null;
-    const v = await core.verifyGrant(input.grant, { ...ctx, cert: { body: { host: g.host }, hash: host.cert }, current, now, checkAuthTime: true });
+    const v = await core.verifyGrant(input.grant, { ...ctx, cert: { body: { host: g.host }, hash: host.cert }, current, now, checkAuthTime: input.sessionChecked !== true });
     // (§3.2: the byte-identical re-apply of the accepted grant is accepted with no effect. With transfers, only the
     // request's exact retry, served above, may name an accepted generation: anything else goes to the batch, whose
     // nonce check comes first (a reused nonce is a replay, §3.7.2) and whose generation check refuses the rest)
@@ -385,6 +388,8 @@ async function grantBatch(db: D1, d: {
     check("agent_revoked", "EXISTS (SELECT 1 FROM fleet_agents WHERE agent = ?2 AND fleet = ?3 AND revoked = 1) OR EXISTS (SELECT 1 FROM fleet_revocations WHERE fleet = ?3 AND kind = 'agent' AND id = ?2)", t.agent, d.fleet);
   // 4. to_host paired, unrevoked, with the certificate the grant names and the fingerprint each transfer names
   check("unknown_host", "NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3)", d.host, d.fleet);
+  // (G3: a gpu-course host is its member's only; store.ts gpuCourseForeign, census-pinned by test-fleet-g3.mjs)
+  check("not_granted", gpuCourseForeign("?2", "?3"), d.host, d.fleet);
   check("host_revoked", "EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3 AND revoked = 1)", d.host, d.fleet);
   check("not_granted", "NOT EXISTS (SELECT 1 FROM fleet_host_certs WHERE fleet = ?3 AND host = ?2 AND cert = ?4)", d.host, d.fleet, d.cert);
   for (const t of d.transfers) check("not_granted", "NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?3 AND fingerprint = ?4)", d.host, d.fleet, t.to_host_key);

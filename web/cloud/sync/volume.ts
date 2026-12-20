@@ -154,24 +154,42 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     // keys/<its SHA-256> as restic names key files)
     const keyFile = a.key === undefined ? null : b64bytes(a.key);
     if (a.key !== undefined && (!keyFile || keyFile.length === 0 || keyFile.length > VOLUME.keyMax)) return err(400, "invalid", "key");
-    const b = this.bucket();
-    // (a volume id is random and fresh: anything already at its HEAD means it isn't, refused)
-    if (await b.head(keys.head(a.vid))) return err(409, "conflict", "this volume exists");
-    await b.put(keys.config(a.vid), config);
-    const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
-    const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
-    if (!put) return err(409, "conflict", "this volume exists");
-    let keyId: string | undefined;
-    if (keyFile) {
-      keyId = hexOf(await crypto.subtle.digest("SHA-256", keyFile));
-      await b.put(keys.key(a.vid, keyId), keyFile, { sha256: keyId });
+    // (one create at a time: a volume id names this one object, so a second create of the same id waits for nothing and
+    // writes nothing; it is refused before its first await, and the one in progress writes config, key and HEAD alone)
+    if (this.creating) return err(409, "conflict", "this volume exists");
+    this.creating = true;
+    try {
+      const b = this.bucket();
+      // (a volume id is random and fresh: anything already at its HEAD means it isn't, refused)
+      if (await b.head(keys.head(a.vid))) return err(409, "conflict", "this volume exists");
+      // (HEAD last: it is what makes the volume exist. A write that fails before it removes what this create wrote, so
+      // nothing is left unreachable and a retry of the same id starts clean)
+      const keyId = keyFile ? hexOf(await crypto.subtle.digest("SHA-256", keyFile)) : undefined;
+      const written: string[] = [];
+      try {
+        await b.put(keys.config(a.vid), config);
+        written.push(keys.config(a.vid));
+        if (keyFile && keyId) {
+          written.push(keys.key(a.vid, keyId));
+          await b.put(keys.key(a.vid, keyId), keyFile, { sha256: keyId });
+        }
+        const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
+        const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
+        if (!put) return err(409, "conflict", "this volume exists");
+      } catch (e) {
+        await b.delete(written).catch(() => {});
+        throw e;
+      }
+      this.set("owner", a.owner);
+      this.set("vid", a.vid);
+      this.set("key_commitment", a.key_commitment);
+      this.set("created", String(Date.now()));
+      return { ok: { vid: a.vid, generation: 0, ...(keyId ? { key: keyId } : {}) } };
+    } finally {
+      this.creating = false;
     }
-    this.set("owner", a.owner);
-    this.set("vid", a.vid);
-    this.set("key_commitment", a.key_commitment);
-    this.set("created", String(Date.now()));
-    return { ok: { vid: a.vid, generation: 0, ...(keyId ? { key: keyId } : {}) } };
   }
+  private creating = false;
 
   /** The ids of the volume's key files (keys/), for the page to try its passphrase on: the owner's only. */
   async keyIds(a: { owner: string }): Promise<VolResult<{ keys: string[] }>> {

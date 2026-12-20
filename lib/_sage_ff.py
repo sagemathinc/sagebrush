@@ -21,6 +21,7 @@ import random as _random
 import collections as _collections
 from fractions import Fraction as _F
 import sys as _sys
+import struct as _struct
 
 
 def _inexact_polynomial(x):
@@ -151,7 +152,45 @@ def _is_symbolic(x):
         return False
     return issubclass(type(x), Expression)
 
-class IntegerModRing_:
+
+# Sagebrush's own polynomials, vectors and series, which GF(p^n) reads by their coefficients (module, class); a
+# class's module is loaded once it has an instance, so none is imported here
+_COEFFICIENT_TYPES = (("_sage_poly", "Polynomial"), ("_sage_rpoly", "PolynomialInexact"), ("_sage_nfpoly", "Polynomial_nf"),
+                      ("_sage_padic_ext", "Polynomial_padic"), ("_sage_modular", "Polynomial"), ("_sage_ffmat", "FFVector"),
+                      ("_sage_series", "Series"))
+
+
+def _has_coefficients(x):
+    """Whether x is one of Sagebrush's polynomials, vectors or series, never any other object that merely has list()
+    and degree(), which Sage refuses (a parent such as Integers(9) too).  By isinstance(), as Sage's conversion
+    checks it: a proxy whose __class__ is a polynomial's converts as that polynomial (Codex, #10592)."""
+    if isinstance(x, Polynomial_ff):
+        return True
+    for mod, name in _COEFFICIENT_TYPES:
+        cls = getattr(_sys.modules.get(mod), name, None)
+        if cls is not None and isinstance(x, cls):
+            return True
+    return False
+
+def _ring_exponent_error(e):
+    """The TypeError for an exponent that is an element of Z/nZ or of a
+    finite field: such an exponent has no well-defined integer value
+    (exponents of a unit act modulo its order, not modulo n), so the power
+    is refused rather than taken at one lift. A deviation from Sage 10.10,
+    which lifts it (GF(5)(3)^GF(5)(3) is 2 there)."""
+    if isinstance(e, RingExtensionElement_ff):
+        e = e.backend()
+    P = e.parent()
+    if isinstance(e, IntegerMod):
+        name = ("GF(%d)" % P._n) if P._is_gf else ("Integers(%d)" % P._n)
+    else:
+        q = P._q
+        name = "GF(%d)" % q
+    return TypeError("exponent in %s is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()" % name)
+
+
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class IntegerModRing_(_ParentMethods):
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
 
@@ -407,10 +446,10 @@ class IntegerModRing_:
                 raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (d, n))
             return _elt(self, x.numerator * pow(d, -1, n) % n)
         if isinstance(x, str):
-            s = x.strip()
-            if "/" in s:
-                return self(_F(s))
-            return self(int(s))
+            # (read as an integer, as Sage's ZZ reads a string: a fraction
+            # or a decimal is its TypeError, never a quotient in the ring,
+            # so GF(3)("1/2") and matrix(GF(3), [["1/2"]]) are refused)
+            return self(int(_sa().ZZ(_mod_int_str(x))))
         if isinstance(x, FiniteFieldElement) and x._parent._p == self._n:
             # (by value, the shared core's prime-field test; else Sage's
             # error, naming the prime field's embedding)
@@ -446,14 +485,28 @@ class IntegerModRing_:
             return self(x.lift())
         if isinstance(x, float) or type(x).__name__ in ("RealNumberMP", "_RealLiteralMP"):
             # (a real converts only when it is an integer, as in Sage:
-            # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], astra's
+            # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], the correctness review's
             # CORR-A1D-1)
+            # (int()'s own ValueError for a float or RDF element, a NaN's
+            # included, as Sage's Integer conversion gives it:
+            # GF(7)(SR(RDF('NaN'))) is a ValueError in Sage 10.10, issue
+            # #5390; an RR or RealField element, by its class and not a
+            # user class's name, stays a TypeError, as ZZ(RR('NaN')) is,
+            # and so does a NumPy scalar other than float64, which in Sage
+            # is no float: GF(7)(np.float32('nan')), a subclass's too, by
+            # its first NumPy class)
             try:
                 i = int(x)
-            except (ValueError, OverflowError):
+            except ValueError:
+                rr = tuple(getattr(_sys.modules.get(m), c, None) for m, c in (("_sage_lang", "RealNumber"), ("_sage_real", "RealNumberMP"), ("_sage_real", "_RealLiteralMP")))
+                npc = next((c for c in type(x).__mro__ if c.__module__ == "numpy"), None)
+                if isinstance(x, tuple(c for c in rr if isinstance(c, type))) or (npc is not None and npc.__name__ != "float64"):
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
+                raise
+            except OverflowError:
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             # (compared on the real's side: int == RR is not symmetric past
-            # the doubles, and RR("1e400") was taken as non-integral, astra's
+            # the doubles, and RR("1e400") was taken as non-integral, the correctness review's
             # CORR-ADD-1)
             if not (x == i):
                 if type(x).__name__ in ("RealNumber", "RealNumberMP", "_RealLiteralMP", "RealLiteral"):
@@ -1020,8 +1073,29 @@ class IntegerMod:
         return NotImplemented
 
     def __pow__(self, e, mod=None):
-        if isinstance(e, IntegerMod):
-            e = e._v
+        """A power with an integer exponent. An exponent in Z/nZ or a finite
+        field is refused: it has no well-defined integer value (a
+        deviation; Sage 10.10 gives GF(5)(3)^GF(5)(3) = 2).
+
+        EXAMPLES::
+
+            sage: GF(5)(3)^3, Mod(3, 7)^-1
+            (2, 5)
+            sage: GF(5)(3)^GF(5)(3)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+            sage: GF(7)(2)^GF(5)(2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in GF(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+            sage: Mod(3, 7)^Mod(2, 5)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            TypeError: exponent in Integers(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+        """
+        if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
+            raise _ring_exponent_error(e)
         if isinstance(e, _F) and e.denominator != 1:
             # (int() truncated it: pow(GF(5)(2), 3/2, 5) was 2), as Sage
             raise TypeError("no conversion of this rational to integer")
@@ -1340,7 +1414,7 @@ _SBW1_LE = _sys.byteorder == "little"
 def _sbw1_u641(words):
     """A U641 payload of an array('Q'), with its u32 length prefix."""
     n = len(words)
-    return b"".join(((12 + 8 * n).to_bytes(4, "little"), b"U641", n.to_bytes(8, "little"), words.tobytes()))
+    return _struct.pack("<I4sQ", 12 + 8 * n, b"U641", n) + words.tobytes()
 
 
 def _sbw1_reply(r):
@@ -1349,6 +1423,30 @@ def _sbw1_reply(r):
     Every field is checked against the bytes present, each result must be
     exactly its declared words, and nothing may follow the last result: a
     truncated or padded reply is an error, never a value."""
+    # (the common case, a well-formed ok reply, read with one unpack per
+    # result; anything else, an error record or a reply that fails any of
+    # the same checks, goes to _sbw1_parse, which raises as before)
+    n = len(r)
+    if n >= 10 and r[:6] == b"SBW1ok":
+        # (the payloads are read through a view: no copy of the reply's words
+        # before the array's own)
+        mv = memoryview(r)
+        count = int.from_bytes(r[6:10], "little")
+        if count <= 8:
+            out, i = [], 10
+            for _ in range(count):
+                if i + 16 > n:
+                    break
+                m, tag, words = _struct.unpack_from("<I4sQ", r, i)
+                if tag != b"U641" or m != 12 + 8 * words or i + 4 + m > n:
+                    break
+                a = _array.array("Q")
+                a.frombytes(mv[i + 16:i + 4 + m])
+                out.append(a)
+                i += 4 + m
+            else:
+                if i == n:
+                    return out
     return _sbw1_parse(r, raising=True)[1]
 
 
@@ -1400,6 +1498,9 @@ def _sbw1_parse(r, raising=False):
     return None, out
 
 
+_SBW1_HEAD = {}
+
+
 def _engine_bin(op, p, *polys):
     """The engine's binary op on polynomials over GF(p) (Polynomial_ff,
     nonzero): its results as arrays('Q') of words, or None when the engine
@@ -1407,12 +1508,61 @@ def _engine_bin(op, p, *polys):
     if not _SBW1_LE:
         return None
     from _sagebrush_lib._engine import call_bin
-    o = op.encode()
-    parts = [b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(polys)).to_bytes(4, "little"),
-             _sbw1_u641(_array.array("Q", (p,)))]
-    parts.extend(_sbw1_u641(_words(f)) for f in polys)
+    # (the header, the op's name, the argument count and the scalar p are the
+    # same for every call of an op over one field: made once)
+    # (keyed by op, then the argument count, then p: nested dicts of str and
+    # int keys, each level exact, so no two requests share an entry; a tuple
+    # key's hash costs more than the rest of the request)
+    by_count = _SBW1_HEAD.get(op)
+    if by_count is None:
+        by_count = _SBW1_HEAD[op] = {}
+    by_p = by_count.get(len(polys))
+    if by_p is None:
+        by_p = by_count[len(polys)] = {}
+    head = by_p.get(p)
+    if head is None:
+        o = op.encode()
+        head = b"".join([b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(polys)).to_bytes(4, "little"),
+                         _sbw1_u641(_array.array("Q", (p,)))])
+        if len(by_p) < 64:
+            by_p[p] = head
+    parts = [head]
+    for f in polys:
+        parts.append(_sbw1_u641(_words(f)))
     r = call_bin(b"".join(parts))
     return None if r is None else _sbw1_reply(r)
+
+
+# engine/web bin_ops.rs caps of the composite ops (longer inputs keep the
+# Python paths)
+_ENGINE_POWMOD_MAX_LEN = 1 << 14
+_ENGINE_POWMOD_MAX_EXP = 64
+_ENGINE_IRRED_MAX_LEN = 1 << 12
+
+
+def _engine_bin_op(op, p, *args):
+    """The engine's binary op over GF(p) on polynomials (Polynomial_ff,
+    nonzero) or raw word arrays (array('Q')): its results as arrays('Q'), or
+    None when the engine lacks it: no binary entry point, or an engine
+    older than the op, whose reply is the wire's unknown-op error (code 3).
+    Any other error record raises as _sbw1_reply's do."""
+    if not _SBW1_LE:
+        return None
+    from _sagebrush_lib._engine import call_bin
+    o = op.encode()
+    parts = [b"SBW1", len(o).to_bytes(4, "little"), o, (1 + len(args)).to_bytes(4, "little"),
+             _sbw1_u641(_array.array("Q", (p,)))]
+    for a in args:
+        parts.append(_sbw1_u641(a if isinstance(a, _array.array) else _words(a)))
+    r = call_bin(b"".join(parts))
+    if r is None:
+        return None
+    err, out = _sbw1_parse(r)
+    if err is None:
+        return out
+    if err[0] == 3:
+        return None
+    raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
 
 def _words(f):
@@ -1644,14 +1794,41 @@ def primitive_root(n, check=True):
     return _Integer(g)
 
 
+_ASCII_SPACE = " \t\n\v\f\r"
+
+
+def _mod_int_str(x):
+    """x, a string for Integers(n) to read as ZZ reads it, refused (Sage's
+    TypeError) where Sage's residue conversion is stricter than ZZ: a
+    non-ASCII space anywhere ('1\\xa02'), a space inside a radix prefix
+    ('0 x10') and a sign after one ('0x-10')."""
+    bad = any(c.isspace() and c not in _ASCII_SPACE for c in x)
+    t = x.strip(_ASCII_SPACE)
+    if t[:1] in ("+", "-"):
+        t = t[1:].lstrip(_ASCII_SPACE)
+    if t[:1] == "0" and len(t) > 1:
+        u = t[1:].lstrip(_ASCII_SPACE)
+        if u[:1] in ("x", "X", "b", "B", "o", "O"):
+            bad = bad or len(u) < len(t) - 1 or u[1:].lstrip(_ASCII_SPACE)[:1] in ("+", "-")
+    if bad:
+        raise TypeError("unable to convert %r to an integer" % (x,))
+    return x
+
+
 # ------------------------------------------------------------------ polynomials over F_p (ints)
 
-def _eval_str(x, name, gen, const):
+# The largest decimal exponent a polynomial string's literal may carry (1e-1000000: a
+# denominator of about 3.3 million bits, 415 KB).
+_DEC_EXP_MAX = 10**6
+
+
+def _eval_str(x, name, gen, const, names=None, decimals=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
     review's R2-POL-F4).  A small tokenizer of its own: the browser runtime
-    has no tokenize module (Astra's review)."""
+    has no tokenize module (Astra's review).  `names` adds other names (the
+    base field's generator); `name` wins over them when they share one."""
     src = x.replace("^", "**")
     toks = []  # (kind, text): "num", "name", "op", "sp"
     k = 0
@@ -1662,7 +1839,9 @@ def _eval_str(x, name, gen, const):
             k += 1
         elif ch.isdigit() or (ch == "." and k + 1 < len(src) and src[k + 1].isdigit()):
             m = k
-            while m < len(src) and (src[m].isalnum() or src[m] in "._"):
+            while m < len(src) and (src[m].isalnum() or src[m] in "._" or
+                                    (src[m] in "+-" and src[m - 1] in "eE" and not src[k:m].lower().startswith("0x"))):
+                # (a decimal exponent's sign is the literal's: 1e-3)
                 m += 1
             toks.append(("num", src[k:m]))
             k = m
@@ -1678,35 +1857,184 @@ def _eval_str(x, name, gen, const):
         else:
             toks.append(("op", ch))
             k += 1
-    out = []
-    # an exponent (the operand after **: a number, a parenthesized group, with
-    # unary signs) keeps its integers: a^(3), a^-1, a^(2+1) (Astra's review)
-    expo = False
-    depth = 0
-    for kind, t in toks:
-        in_exponent = expo or depth > 0
-        if kind == "num" and not in_exponent:
-            if not t.isdigit():
-                raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
-            out.append("__c(%s)" % t)
-        else:
-            out.append(t)
-        if kind == "sp":
-            continue
-        if t == "**":
-            if depth == 0:
-                expo = True
-        elif expo and depth == 0:
-            if t == "(":
-                depth, expo = 1, False
-            elif t not in ("-", "+"):
-                expo = False
-        elif depth > 0:
-            if t == "(":
+    def dec(t):
+        # (a decimal literal, '0.1' or '1e23', as Sage reads one in a
+        # polynomial string: its 53-bit value, then the simplest rational
+        # rounding to it, so 1e23 is 99999999999999991611392 and 0.1 is 1/10
+        # (Codex's final round on #11295). A decimal exponent past
+        # _DEC_EXP_MAX is refused before any number is made: 1e-999999999
+        # built a 3.3-Gbit power (ENGINE review))
+        import re
+        m = re.fullmatch(r"(\d*\.?\d*)(?:[eE]([+-]?\d+))?", t)
+        if m is None or not any(ch.isdigit() for ch in m.group(1)):
+            raise TypeError("unable to convert %r: %r is not a number" % (x, t))
+        if m.group(2) is not None and len(m.group(2).lstrip("+-")) > 12 or (
+                m.group(2) is not None and abs(int(m.group(2))) > _DEC_EXP_MAX):
+            import _memguard
+            raise _memguard.memory_guard("Reading the decimal %s exactly" % t[:40], 1 << 40,
+                                         _DEC_EXP_MAX // 2, "a decimal in a polynomial string", fixed=True)
+        S = _sa()
+        return S.QQ(S.RR(t))
+
+    def lit(t):
+        # (a literal's value, as Sage reads it: '001' is 1 (Codex's review of
+        # #11295); an integer is a Python int, which every constant maker
+        # takes; a decimal where the caller reads decimals (over a number
+        # field, as Sage), else Sage's TypeError (QQ['x']('x+0.25'))
+        if t.isdigit():
+            return int(t)
+        if decimals:
+            return dec(t)
+        raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
+
+    def rat(t):
+        # (an exponent's literal: a rational, so that 4/2 is exact; a decimal
+        # one as above, so that x^2.0 is x^2 and x^1e1 is x^10, as Sage)
+        if t.isdigit():
+            return _sa().Rational(int(t))
+        return dec(t)
+
+    def conv(kind, t, exponent):
+        if kind != "num":
+            return t
+        return "__r(%r)" % t if exponent else "__c(__q(%r))" % t
+
+    n = len(toks)
+
+    def group_end(j):
+        depth, k = 0, j
+        while k < n:
+            if toks[k][1] == "(":
                 depth += 1
-            elif t == ")":
+            elif toks[k][1] == ")":
                 depth -= 1
-    return eval("".join(out), {name: gen, "__c": const, "__builtins__": {}})
+                if depth == 0:
+                    return k
+            k += 1
+        return n - 1
+
+    def exponent(j):
+        # (the operand of **: unary signs, a number, a name or a parenthesized
+        # group, then any further ** to its right, as Python and Sage bind
+        # them: 2^-2^2 is 2^(-(2^2)), 1/16 (Codex's final round on #11295))
+        pre = []
+        while j < n and (toks[j][0] == "sp" or toks[j][1] in ("+", "-")):
+            pre.append(toks[j][1])
+            j += 1
+        if j >= n:
+            raise SyntaxError("unable to convert %r: an exponent is missing" % (x,))
+        k = group_end(j) if toks[j][1] == "(" else j
+        text = "".join(pre) + "".join(conv(kd, tt, True) for kd, tt in toks[j:k + 1])
+        j = k + 1
+        k = j
+        while k < n and toks[k][0] == "sp":
+            k += 1
+        if k < n and toks[k][1] == "**":
+            t2, j = exponent(k + 1)
+            text = "%s**(%s)" % (text, t2)
+        return text, j
+
+    def pop_atom(out):
+        # (the left operand of **: a number, a name or an earlier power, or a
+        # parenthesized group, with a function name before it)
+        while out and out[-1].isspace():
+            out.pop()
+        if not out:
+            raise SyntaxError("unable to convert %r: a power has no base" % (x,))
+        if out[-1] != ")":
+            return out.pop()
+        depth, parts = 0, []
+        while out:
+            u = out.pop()
+            parts.append(u)
+            if u == ")":
+                depth += 1
+            elif u == "(":
+                depth -= 1
+                if depth == 0:
+                    break
+        if out and (out[-1][:1].isalpha() or out[-1][:1] == "_"):
+            parts.append(out.pop())
+        return "".join(reversed(parts))
+
+    # a power x^e is __p(x, e), its exponent computed exactly with its literals
+    # as rationals: x^(4/2) is x^2 and 2^(1/10+2/10-3/10) is 1, as Sage; a
+    # fractional exponent is an exact root of a constant (4^(1/2) is 2 and
+    # GF(7)'s 1^(1/2) is 1) or Sage's refusal (the correctness review; Codex's reviews
+    # of #11295)
+    out = []
+    i = 0
+    while i < n:
+        kind, t = toks[i]
+        if kind == "op" and t == "**":
+            base = pop_atom(out)
+            e, i = exponent(i + 1)
+            out.append("__p(%s, %s)" % (base, e))
+            continue
+        out.append(conv(kind, t, False))
+        i += 1
+
+    def degree(b):
+        if isinstance(b, int) or getattr(b, "degree", None) is None:
+            return None
+        try:
+            return b.degree()
+        except Exception:
+            return None
+
+    def power(b, v):
+        if isinstance(v, _F) and v.denominator == 1:
+            v = int(v.numerator)
+        d = degree(b)
+        if isinstance(v, int):
+            if v < 0 and d is not None and d > 0:
+                # (Sage's TypeError: x^-1 is not in the polynomial ring)
+                raise TypeError("unable to convert %r: a negative power of a polynomial" % (x,))
+            return b ** int(v)
+        if not isinstance(v, _F):
+            raise TypeError("unable to convert %r: the exponent %r is not a number" % (x, v))
+        if d is not None and d > 0:
+            # (no such power in the ring: Sage's ValueError for QQ['x'] and
+            # ZZ['x']'s x^(3/2), its TypeError over a number field)
+            raise (TypeError if decimals else ValueError)("unable to convert %r: the exponent %s is not an integer" % (x, v))
+        if d is not None and d <= 0 and hasattr(b, "__getitem__"):
+            # (a constant polynomial: its coefficient's root, GF(7)'s 4^(1/2) is 2)
+            b = b[0]
+        if b == 1:
+            return b
+        root = getattr(b, "nth_root", None)
+        if root is not None:
+            try:
+                r = root(int(v.denominator))
+            except NotImplementedError:
+                # (a square root with two roots: the one sqrt() gives, as Sage's
+                # GF(7) 4^(1/2) is 2)
+                r = None
+                if v.denominator == 2 and hasattr(b, "sqrt"):
+                    try:
+                        r = b.sqrt()
+                    except (ValueError, ArithmeticError, TypeError, NotImplementedError):
+                        r = None
+                    if r is not None and getattr(r, "parent", None) is not None and getattr(b, "parent", None) is not None and r.parent() is not b.parent():
+                        r = None
+            except (ValueError, ArithmeticError, TypeError):
+                r = None
+            if r is not None:
+                return r ** int(v.numerator)
+        raise TypeError("unable to convert %r: %s has no exact power %s" % (x, b, v))
+
+    env = dict(names or {})
+    env.update({name: gen, "__c": const, "__q": lit, "__r": rat, "__p": power, "__builtins__": {}})
+    r = eval("".join(out), env)
+    if type(r).__name__ == "FractionFieldElement":
+        # (an exact quotient is the polynomial, as Sage reads it:
+        # '(x^2-1)/(x-1)' is x + 1; another quotient is refused (Codex's
+        # review of #11295))
+        den = r._den
+        if getattr(den, "degree", lambda: 1)() != 0:
+            raise TypeError("unable to convert %r: not a polynomial" % (x,))
+        return r._num if den == 1 else r._num * (1 / den[0])
+    return r
 
 
 def _derivative_count(args, gen, name):
@@ -1872,7 +2200,7 @@ def _conway_charge(budget, cops, p, n):
 # Magma modes alike) does at most this much work, counted by _conway's budget
 # (prime-field coefficient operations).  Measured cold over every p^n <= 10^7
 # that GF admits (all 555 with n >= 2), the most is C_max = 594,117,177, for
-# GF(11^6); the bound is ceil(1.1 C_max) (daybreak2's ruling), so every
+# GF(11^6); the bound is ceil(1.1 C_max) (the hardening review's ruling), so every
 # field admitted before is admitted still.  A common field made inside an
 # embedding (_sage_ffsub) has that operation's budget instead.  It is the
 # session's ff.conway_work (lib/_limits.py): unlimited by default (plan-c0
@@ -1900,7 +2228,7 @@ def _conway(p, n, budget=None):
     # (transactional: every polynomial the search finds, the subfields'
     # too, is staged and committed only once the target is found, so a
     # refusal, an error or an interrupt leaves _CONWAY as it was;
-    # daybreak2 LIMIT-PR48-1)
+    # the hardening review LIMIT-PR48-1)
     stage = {}
     c = _conway_search(p, n, budget, stage)
     _CONWAY.update(stage)
@@ -1999,7 +2327,7 @@ def _padd(a, b, p):
 
 # ------------------------------------------------------------------ GF(p^n)
 
-class FiniteField_ext:
+class FiniteField_ext(_ParentMethods):
     """The finite field GF(p^n) = F_p[x]/(f), with f the Conway polynomial
     (or modulus=...), generated by the root of f.
 
@@ -2308,6 +2636,34 @@ class FiniteField_ext:
 
             sage: k('1/2')  # sagebrush only
             2
+
+        A polynomial converts by its coefficients, but no other object with
+        list() and degree(), nor a parent::
+
+            sage: k(ZZ['x']([1, 2]))
+            2*a + 1
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9), GF(27, 'b')):
+            ....:     try:
+            ....:         k(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+            TypeError
+
+        A proxy whose ``__class__`` is a polynomial's converts as that
+        polynomial::
+
+            sage: class Proxy:
+            ....:     def __init__(self, f): self.f = f
+            ....:     @property
+            ....:     def __class__(self): return type(self.f)
+            ....:     def __getattr__(self, name): return getattr(self.f, name)
+            sage: k(Proxy(ZZ['x']([1, 2]))), k(Proxy(GF(3)['x']([1, 2])))
+            (2*a + 1, 2*a + 1)
         """
         if isinstance(x, FiniteFieldElement):
             if x._parent is self:
@@ -2326,13 +2682,34 @@ class FiniteField_ext:
             return self._make([int(x)])
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
+        if type(x).__name__ in ("Vector", "FFVector") and hasattr(x, "base_ring"):
+            # (a vector is its coordinates over the prime field: Sage's
+            # conversion takes one of GF(p)^n only, not a vector over ZZ or
+            # of another length; audit B1903 #10)
+            if x.base_ring() is not self._prime_field or len(x) != self._n:
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return self._reduce([int(c) for c in x])
         if isinstance(x, (list, tuple)):
-            return self._reduce([int(GF(self._p)(c)) for c in x])
+            # (a field with fewer than 2^16 elements refuses a string coefficient, '1' too, as Sage's givaro
+            # fields do; larger fields read it as the prime field does.  As Sage 10.10, a tuple holding a symbolic
+            # value is a TypeError in odd characteristic, (SR(1/5), 1) too; a list converts it by value, as GF(p)
+            # does, and so does a tuple in characteristic 2, where an ntl field, by default GF(2^n) for
+            # 2^n >= 2^16 or any with impl='ntl', accepts it.  One pass, in order: x's iterator may not restart,
+            # and the first bad coefficient's error is the one raised)
+            refuse = isinstance(x, tuple) and self._p != 2
+            F, cs = GF(self._p), []
+            for c in x:
+                if isinstance(c, str) and self._q < 2 ** 16:
+                    raise TypeError("unable to convert %r to %r" % (x, self))
+                if refuse and _is_symbolic(c):
+                    raise TypeError("unable to convert %r to %r" % (x, self))
+                cs.append(int(F(c)))
+            return self._reduce(cs)
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
-        if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
+        if _has_coefficients(x):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: self._make([n]))
@@ -2451,12 +2828,21 @@ class FiniteField_ext:
         return self._small_gen
 
     def __iter__(self):
-        """0, then the powers of the generator (Sage's order), or all
-        polynomials when the modulus is not primitive."""
+        """0, then the powers of the generator (Sage's order below 2^16
+        elements, its givaro fields), or all polynomials in the order of
+        to_integer (Sage's generic order, its fields of 2^16 elements or more,
+        and here a modulus that is not primitive).
+
+        EXAMPLES::
+
+            sage: from itertools import islice
+            sage: [x.to_integer() for x in islice(GF(2^16, 'b'), 4)]
+            [0, 1, 2, 3]
+        """
         yield self.zero()
-        if self._primitive is None:
+        if self._primitive is None and self._q < 2 ** 16:
             self.multiplicative_generator()
-        if self._primitive:
+        if self._primitive and self._q < 2 ** 16:
             g = self.gen()
             x = g
             for _ in range(self._q - 1):
@@ -2711,7 +3097,16 @@ class FiniteFieldElement:
     def __invert__(self):
         return self._inverse()
 
+    def __rpow__(self, base):
+        if not isinstance(base, int):
+            return NotImplemented
+        if any(self._c[1:]):
+            raise TypeError("not in prime subfield")
+        return self._parent(base) ** self._c[0]
+
     def __pow__(self, e, mod=None):
+        if isinstance(e, (IntegerMod, FiniteFieldElement, RingExtensionElement_ff)):
+            raise _ring_exponent_error(e)
         e = int(e)
         K = self._parent
         if e < 0:
@@ -2781,8 +3176,6 @@ class FiniteFieldElement:
         """
         p = self._parent._p
         return _Integer(sum(c * p ** i for i, c in enumerate(self._c)))
-
-    integer_representation = to_integer
 
     def frobenius(self, k=1):
         """self^(p^k).
@@ -3041,6 +3434,14 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         sage: F.<z> = GF(3^4); z^80
         1
 
+    A list of integers is the coefficients, each reduced mod p. Known
+    difference from Sage, by ruling (audit B1903): Sage's NTL fields
+    GF(2^n), n >= 16, pack the entries as bits, so there GF(2^16)([2]) is
+    the generator; here it is 0, as in Sage's smaller fields::
+
+        sage: N = GF(2^16, 'b'); N([2]), N([2, 1]), GF(4, 'a')([2])  # sagebrush only
+        (0, b, 0)
+
     A given modulus must be irreducible of the right degree (it is made
     monic)::
 
@@ -3148,7 +3549,7 @@ def _ff_nth_root(x, k, all):
             return []
         raise ValueError("")
     # (the exponent's bits, then ONE charge with the inverse, before the
-    # inverse or any power: astra CORR-FF2-3)
+    # inverse or any power: the correctness review CORR-FF2-3)
     st, r = S.root(x, abs(k), [S.WORK],
                    lambda: NotImplementedError("nth_root of an exponent of more than %d bits is not supported yet" % S.ROOT_BITS),
                    _ff_work("nth_root", x), invert=k < 0)
@@ -3180,7 +3581,7 @@ def _ff_extension(self, modulus, name=None, names=None, **kwds):
     if k < 1:
         raise ValueError("the order of a finite field must be a prime power")
     # (the size admitted on small integers before p^(n k) is formed:
-    # p^(n k) has at least n k (bits(p) - 1) + 1 bits; astra CORR-FF2-1)
+    # p^(n k) has at least n k (bits(p) - 1) + 1 bits; the correctness review CORR-FF2-1)
     if n * k > _FF_EXT_BITS or n * k * (p.bit_length() - 1) >= _FF_EXT_BITS:
         raise NotImplementedError("extension of a finite field to more than %d bits is not supported yet" % _FF_EXT_BITS)
     q = p ** (n * k)
@@ -3206,7 +3607,7 @@ _FF_EXT_BITS = 1024  # (as Magma mode's GF and ext< >: _magma._FF_BITS)
 # bases, are refused.
 
 # K.over(F) is K.over(F), as Sage's parents are unique: a small LRU of the
-# extensions made (daybreak2 LIMIT-FF2-4), each entry holding its fields
+# extensions made (the hardening review LIMIT-FF2-4), each entry holding its fields
 # themselves and checked by identity (an id() reused after a field is
 # collected never returns a stale extension); at most _OVER_MAX entries,
 # evicted least recently used first; a generator name of more than
@@ -3228,12 +3629,38 @@ def _ff_over(self, base=None, names=None, **kwds):
         (z2 + 2) + (3*z2 + 1)*z4
         sage: z.trace(), z.norm(), (z^10).minpoly()
         (z2 + 2, z2, x^2 + 3*z2*x + 4*z2 + 4)
+
+    A generator other than the field's own is refused (its coordinates were
+    silently those over the field's generator)::
+
+        sage: A.<z> = GF(4); A.over(GF(2), gen=z + 1, names='v')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet
+        sage: A.over(GF(2), gen=z, names='v')(z + 1).vector()
+        (1, 1)
     """
     S = _ffsub()
     p = S.pnq(self)[0]
     F = GF(p) if base is None else base
     if not (F is self or (_is_finite_field(F) and _ff_embeds(F, self))):
         raise ValueError("No coercion map from %r to %r" % (F, self))
+    # (the extension is computed in the basis of the powers of self.gen():
+    # another generator, Sage's gen= or gens=, is refused, not ignored;
+    # audit B1903 #2)
+    for key, given in (("gen", kwds.get("gen")), ("gens", kwds.get("gens"))):
+        if given is None:
+            continue
+        if key == "gens":
+            given = list(given) if isinstance(given, (list, tuple)) else [given]
+            ok = len(given) == 1
+            given = given[0] if ok else None
+        try:
+            ok = given is not None and self(given) == self.gen()
+        except (TypeError, ValueError, ZeroDivisionError):
+            ok = False
+        if not ok:
+            raise NotImplementedError("a generator of %r over %r other than %r is not supported yet" % (self, F, self.gen()))
     name = _gf_name(0, names) or _gf_name(0, kwds.get("name"))
     if name is not None:
         name = _ff_var_name(name)
@@ -3440,7 +3867,7 @@ class RingExtensionElement_ff:
         return RingExtensionElement_ff(self._L, -self._x)
 
     def __pow__(self, e):
-        return RingExtensionElement_ff(self._L, self._x ** int(e))
+        return RingExtensionElement_ff(self._L, self._x ** e)
 
     def __eq__(self, o):
         y = self._L._lift(o)
@@ -3698,7 +4125,7 @@ def _ff_hom(self, im_gens, codomain=None, check=True):
         raise ValueError("number of images must equal number of generators")
     C = codomain if codomain is not None else imgs[0].parent()
     # (no field map unless C has a subfield of this degree, check or not:
-    # astra CORR-PR53-1; a Horner check alone would admit GF(4) -> GF(9))
+    # the correctness review CORR-PR53-1; a Horner check alone would admit GF(4) -> GF(9))
     if not _is_finite_field(C) or _ff_char(C) != self._p or _ff_degree(C) % self._n:
         raise ValueError("No embedding of %r into %r" % (self, C))
     img = C(imgs[0])
@@ -3887,7 +4314,7 @@ def _poly_ring_from_names(base, names):
     return PolynomialRing_ff(base, str(names).strip())
 
 
-class PolynomialRing_ff_:
+class PolynomialRing_ff_(_ParentMethods):
     """Univariate polynomials over GF(q) or Z/nZ.
 
     EXAMPLES::
@@ -3994,8 +4421,64 @@ class PolynomialRing_ff_:
 
             sage: R.<x> = GF(7)[]; R([1, 2, 3]), R(9)
             (3*x^2 + 2*x + 1, 2)
+
+        Another object with list() and degree() is not a polynomial::
+
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9)):
+            ....:     try:
+            ....:         R(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
+        ... unless it converts as an integer by its ``_integer_``; never by
+        ``int()`` or ``lift()``::
+
+            sage: class Four:
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [4]
+            ....:     def _integer_(self, ring): return ring(4)
+            sage: R(Four())
+            4
+            sage: class Int(Coefficients):
+            ....:     def __int__(self): return 4
+            sage: class Lift(Coefficients):
+            ....:     def lift(self): return self
+            sage: for v in (Int(), Lift()):
+            ....:     try:
+            ....:         R(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
+        An integer by ``__index__``, or an int or float subclass, is its
+        number::
+
+            sage: class Indexed:
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [4]
+            ....:     def __index__(self): return 4
+            sage: class TaggedInt(int):
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [int(self)]
+            sage: class TaggedFloat(float):
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [float(self)]
+            sage: R(Indexed()), R(TaggedInt(4)), R(TaggedFloat(4.0))
+            (4, 4, 4)
         """
         B = self._base
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            # Moduli beyond an unsigned word use the list-indexed
+            # constructor, with scalar coefficients rather than blocks.
+            indexed = isinstance(B, IntegerModRing_) and B._n.bit_length() > 64
+            return Polynomial_ff(self, _dict_coeffs(B, x, indexed=indexed))
         if isinstance(x, Polynomial_ff):
             if x._ring is self:
                 return x
@@ -4005,8 +4488,17 @@ class PolynomialRing_ff_:
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod)):
+        if _has_coefficients(x) or _is_symbolic(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
+        if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
+            # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
+            # as in Sage, and is refused otherwise: never by its list(), int() or lift(); an int or float subclass is
+            # its number (Codex, #10592))
+            if hasattr(x, "__index__"):
+                return Polynomial_ff(self, [B(x.__index__())])
+            if not hasattr(x, "_integer_"):
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return Polynomial_ff(self, [B(x._integer_(_sa().ZZ))])
         return Polynomial_ff(self, [B(x)])
 
     def __eq__(self, other):
@@ -4162,6 +4654,9 @@ class Polynomial_ff:
         ((x + 2)^2 * (x^4 + 3*x^3 + 5*x^2 + 3*x + 3), [(5, 2)])
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
+
     # _raw: the coefficients as an array('Q') of words, when the engine made
     # the polynomial; _c is then unset until something asks for it
     # (__getattr__), so a chain of engine operations makes no coefficient
@@ -4257,6 +4752,17 @@ class Polynomial_ff:
             1
         """
         return self._c[0] if self._c else self._ring._base.zero()
+
+    def __iter__(self):
+        """The coefficients, constant first, as list() (iteration by index
+        alone would never end: a coefficient past the degree is 0).
+
+        EXAMPLES::
+
+            sage: list(Zmod(2)['a'].gen()), [c for c in GF(5)['x']([4, 0, 2])]
+            ([0, 1], [4, 0, 2])
+        """
+        return iter(self.list())
 
     def __getitem__(self, i):
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base.zero()
@@ -4442,6 +4948,22 @@ class Polynomial_ff:
         if mod is not None:
             mod = self._coerce(mod)
             b = b % mod
+            # in Rust (engine/web nmod_poly_powmod: one call for the whole
+            # power) over a prime field within its caps; an engine without the
+            # op, e = 0, a constant modulus or b = 0 keep the loop below
+            B = self._ring._base
+            p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+            lf, lb = _flen(mod), _flen(b)
+            if p and e > 0 and lb and 2 <= lf <= _ENGINE_POWMOD_MAX_LEN and lb <= _ENGINE_POWMOD_MAX_LEN \
+                    and e.bit_length() <= 64 * _ENGINE_POWMOD_MAX_EXP:
+                ew = _array.array("Q")
+                t = e
+                while t:
+                    ew.append(t & 0xFFFFFFFFFFFFFFFF)
+                    t >>= 64
+                w = _engine_bin_op("nmod_poly_powmod", p, b, ew, mod)
+                if w is not None:
+                    return _from_words(self._ring, w[0])
         while e:
             if e & 1:
                 r = r * b
@@ -4539,6 +5061,9 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
         """
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
@@ -5270,6 +5795,14 @@ class Polynomial_ff:
             return False
         if n == 1:
             return True
+        # in Rust (engine/web nmod_poly_is_irreducible: Rabin's test in one
+        # call) over a prime field within its cap; an engine without the op
+        # keeps the Ben-Or loop below
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+        if p and _flen(self) <= _ENGINE_IRRED_MAX_LEN:
+            w = _engine_bin_op("nmod_poly_is_irreducible", p, self)
+            if w is not None:
+                return bool(w[0][0])
         f = self.monic()
         q = int(self._ring._base.order())
         x = self._ring.gen()
@@ -5302,7 +5835,7 @@ class Polynomial_ff:
         sa, S = _sa(), _ffsub()
         P = sa.PolynomialRing(R, self._ring._name, _internal=True)
         # (the polynomial's own coefficient list: not copied, converted or
-        # visited before its work is charged; daybreak2 LIMIT-F3-2)
+        # visited before its work is charged; the hardening review LIMIT-F3-2)
         cs, B = self._c, self._ring._base
         if not cs:
             return P(0)
@@ -5357,7 +5890,7 @@ class Polynomial_ff:
             p, un, _ = S.pnq(U)
             sn = _ff_degree(D)
             # (charged from the number of coefficients before any is
-            # converted or mapped; daybreak2 LIMIT-F3-2)
+            # converted or mapped; the hardening review LIMIT-F3-2)
             each = 1 + (un if sn == 1 else sn * (S.mn(p, un) + un))
             refuse = _ff_bounded("map_coefficients", D, U)
             paid = [len(self._c) * each]

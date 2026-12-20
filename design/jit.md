@@ -23,7 +23,7 @@ The files involved today (none of them change until this design is cleared):
 - **`lib/_rill/parse.py`, `eval.py`, `values.py`**: R's parser, its tree-walking evaluator and its value model.
 - **`src/runtime/interrupt.ts`**: the shared interrupt word `INTR` that compiled loops poll.
 
-## William's decision (Dec 8 2026, 2:00 PM PST, relayed by @sagebrush)
+## William's decision (Dec 8 2026, 2:00 PM PST, relayed by the coordinator)
 
 "Yes, let's definitely do it this way up front." His reasoning: running on JS gives no automatic speedup. With an explicit decorator, or explicit assumptions from the user, we can compile to JIT-friendly JS and get potentially massive speedups, without a long compile pause (unlike Julia). On code generation: "js beats wasm for certain types of work, e.g., machine loops with machine ints. But maybe some of the more magma-style symbolic work can really benefit from JIT wasm." That is now the backend question of §3.3: chosen per kernel class, and measured before any wasm backend is built.
 
@@ -264,7 +264,7 @@ Inputs come from three sources:
 
 **Oracles.** The interpreter is the oracle for the JIT. The language references (CPython/NumPy, MATLAB via its existing recorded outputs, R 4.5.3, Sage 10.10, Magma's recorded outputs) remain the oracles for the interpreter, as now. The JIT never introduces its own reference.
 
-**Aliasing after the return.** Where the interpreter returns a view (`a[1:]`), the compiled code returns a view of the same buffer, never a copy. The harness checks it: after the call it writes into every returned array and compares the argument arrays with the interpreter's after the same write.
+**Aliasing after the return.** Where the interpreter returns a view (`a[1:]`), the compiled code returns a view of the same buffer, never a copy. The harness checks it: after the call it writes into every element of each returned array, one element at a time, each time a value of the array's dtype that differs from the cell's current value (for a Boolean cell, its negation), and after each write compares every returned array and every argument array with the interpreter's after the same write. Writing every element, not a sample such as the first or the endpoints, is what reaches the cells two results share: for `b = a.copy(); return b[:2], b[1:]`, writing `9` into `x[1]` of the first result must show `9` at `y[0]` of the second, while the argument stays `[1, 2, 3]` either way; and for `b = a.copy(); return b[:2, 1:], b[1:, :2]` with `a = np.arange(1., 10.).reshape(3, 3)`, the shared cell `b[1, 1]` is interior to both results (neither one's first nor last element), and writing `9` into `x[1, 0]` must show `9` at `y[0, 1]`. Both are harness cases.
 
 **Gate.** A compiled function that disagrees with the interpreter on any harness case is a bug in the JIT, never a "known deviation". The only exception is fastmath code, whose differences §4.1 bounds.
 
@@ -283,7 +283,7 @@ Estimates are in agent-days of focused work, review rounds included. They assume
 
 That is about 36-55 agent-days for phases 1-4 (the notebook hint is the 1-2 days added to phase 1; each later phase's docs are in its estimate). Each phase lands as small PRs (IR, inference, codegen, rollback, then each lowering), each through the normal lanes, so the work can be paused after any phase with something useful merged.
 
-## 7. William's answers to the open questions (Dec 8 2026, 2:14 PM PST, relayed by @sagebrush)
+## 7. William's answers to the open questions (Dec 8 2026, 2:14 PM PST, relayed by the coordinator)
 
 1. **Floats.** Bit-identical by default: the runtime's own kernels, never `Math.*`. A default-off opt-in for flexible floats, `@njit(fastmath=True)` as in numba, may use the browser's `Math.*` and reassociation, and is documented to differ from the default results: usually in the last bits, by much more when terms cancel (§4.1).
 2. **R's `<<-` and `assign`.** Refused: such a closure runs in the interpreter (phase 3). An environment undo log is added only if real R code shows the refusals matter.

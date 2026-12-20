@@ -366,7 +366,8 @@ def MPolynomialRing(base, n=None, names=None, order="degrevlex"):
     return _RINGS[key]
 
 
-class MPolynomialRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class MPolynomialRing_(_ParentMethods):
     """A multivariate polynomial ring.
 
     EXAMPLES::
@@ -771,18 +772,33 @@ class MPolynomialRing_:
                 return x
             return _map_vars(x, self, convert=True)
         if isinstance(x, dict):
-            # exponents nonnegative integers, coefficients in the base (an
-            # exponent -1 printed as x, 3/2 became 1, 1/2 entered ZZ[x, y]:
-            # the systematic review's MUL-F1, F2)
+            from _sage_poly import _dict_coefficient, _dict_int
+            from _sage_rpoly import is_inexact_field
+            inexact = is_inexact_field(self._base)
             d = {}
             for e, c in x.items():
-                e = tuple(e) if isinstance(e, (tuple, list)) else (e,)
-                if len(e) != self._n or any(_F(t).denominator != 1 or t < 0 for t in e):
-                    raise ValueError("exponents must be %d nonnegative integers: %r" % (self._n, e))
-                c = dom._conv(c)
-                if self._base is _sa().ZZ and _F(c).denominator != 1:
-                    raise TypeError("no conversion of this rational to integer")
-                d[tuple(int(t) for t in e)] = c
+                c = _dict_coefficient(self._base, c)
+                # Exact rings discard zero terms before reading the key.
+                # Inexact rings convert every component, even beyond ngens.
+                if not inexact and not c:
+                    continue
+                if not isinstance(e, tuple) or (not inexact and len(e) != self._n):
+                    raise TypeError("tuple key must have same length as ngens")
+                e = tuple(_dict_int(t) for t in e)
+                if inexact and len(e) != self._n:
+                    if not c:
+                        continue
+                    if any(e[self._n:]):
+                        raise IndexError("tuple index out of range")
+                    e = e[:self._n] + (0,) * (self._n - len(e))
+                if c and any(t < 0 for t in e):
+                    raise OverflowError("can't convert negative value to unsigned long")
+                # In exact rings, terms coinciding after truncation drop
+                # out in pairs, irrespective of their nonzero coefficients.
+                if not inexact and e in d:
+                    del d[e]
+                else:
+                    d[e] = c if dom.generic else dom._conv(c)
             return MPolynomial(self, d)
         if isinstance(x, str):
             return _eval_string(self, x)
@@ -910,9 +926,14 @@ def _coerces_into(S, R):
     if S is B or S == B:
         return True
     names = list(R._names) if hasattr(R, "_names") else [R._name]
+    # a power or Laurent series ring: its elements are not polynomials, whatever its variable
+    if callable(getattr(S, "default_prec", None)) and hasattr(S, "_laurent"):
+        return False
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
-    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)):
+    # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
+    # GF(9, 'a'), QuadraticField(2, 'a'))
+    elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
@@ -1977,6 +1998,14 @@ class MPolynomial:
             sage: S.<a,b> = GF(2)[]
             sage: ((a + b + 1)^2*(a^2 + a*b + 1)).factor()
             (a + b + 1)^2 * (a^2 + a*b + 1)
+
+        Over number fields (Trager's norm method)::
+
+            sage: K.<r> = NumberField(polygen(QQ)^2 - 2); P.<u,v> = K[]
+            sage: (u^4 - 4*v^4).factor()
+            (u + (-r)*v) * (u + r*v) * (u^2 + 2*v^2)
+            sage: ((u - r*v)^3 * (u + 1)^2).factor()
+            (u + 1)^2 * (u + (-r)*v)^3
         """
         F = _factor(self)
         # the product is the polynomial (a factorization of another one came
@@ -2530,6 +2559,10 @@ def _engine_try(R, op, *args):
         r = _mp(op, *[a if isinstance(a, str) else a._bytes() for a in args])
     except ValueError as e:
         m = str(e)
+        # The dense FGLM rows may not fit even for a sparse basis.
+        # Let the caller try Buchberger just as for a packing failure.
+        if m.startswith("FGLM:") and "do not fit" in m:
+            return None
         if "too large to pack" in m or "not in the engine" in m or "unsupported term order" in m or "no lucky" in m:
             return None
         raise
@@ -3083,6 +3116,8 @@ def _factor(f):
     dom = R._dom
     if not f._d:
         raise ArithmeticError("factorization of 0 is not defined")
+    if _is_number_field(R._base):
+        return _factor_nf(f)
     if dom.p is not None or dom.generic:
         return _factor_ff(f)
     S = R if R._base is sa.QQ else R.change_ring(sa.QQ)
@@ -3148,6 +3183,141 @@ def _factor(f):
                 out2.append((R(p), int(k)))
         return MPolyFactorization(out2 + out, sa.Integer(1 if u > 0 else -1), R)
     return MPolyFactorization(out, dom._out(unit), R)
+
+
+def _factor_nf(f):
+    """The factorization of f over a number field K = QQ(a): Trager's norm
+    method (B. M. Trager, "Algebraic factoring and rational function
+    integration", SYMSAC 1976; Cohen, GTM 138, 3.6.2), multivariate.
+
+    The radical r = f / gcd(f, its partial derivatives) (characteristic 0) is
+    shifted, x_j -> x_j - s_j a, until its norm N = Res_t(m(t), r(x - s t))
+    over QQ is squarefree; each irreducible factor N_i of N over QQ gives the
+    irreducible factor gcd(N_i(x + s a), r) of r over K, and a factor's
+    multiplicity in f comes from dividing f by it.  The factors are monic for
+    the ring's order, the unit takes the rest.
+    """
+    import functools
+    R = f._ring
+    K = R._base
+    sa = _sa()
+    n = R._n
+    vs = [i for i in range(n) if any(e[i] for e in f._d)]
+    if not vs:
+        return MPolyFactorization([], R._dom._out(next(iter(f._d.values()))), R)
+    gens = R.gens()
+    # (the radical: in characteristic 0, gcd(f, df/dx_1, ..., df/dx_n) is the
+    # product of p^(e - 1) over the irreducible factors p^e of f)
+    g = f
+    for i in vs:
+        g = g.gcd(f.derivative(gens[i]))
+    rad = _exact_div(f, g) if not g.is_constant() else f
+    names = list(R.variable_names())
+    tn = "nf_t"
+    while tn in names:
+        tn += "_"
+    S = sa.PolynomialRing(sa.QQ, names + [tn])
+    T = sa.PolynomialRing(sa.QQ, names)
+    Sg = S.gens()
+    t = Sg[n]
+    m = sum(sa.QQ(c) * t ** k for k, c in enumerate(K.polynomial().list()))
+
+    def lift(h):
+        # h over K as a polynomial over QQ in the variables and t
+        d = {}
+        for e, c in h._d.items():
+            for k, q in enumerate(c._c):
+                if q:
+                    key = tuple(e) + (k,)
+                    d[key] = d.get(key, _F(0)) + q
+        return S({k: v for k, v in d.items() if v})
+
+    rS = lift(rad)
+    a = K.gen()
+    # (the shift direction varies with k, s_j = k^(j+1) for the j-th active
+    # variable: a fixed direction leaves a polynomial in a linear form
+    # orthogonal to it, as 2x - y to (1, 2), invariant, with the same norm for
+    # every k.  For each linear form c, c.s(k) is a nonzero polynomial in k,
+    # and only finitely many shifts leave the norm non-squarefree (Trager's
+    # lemma), so the search ends)
+    def tries():
+        yield 0
+        k = 1
+        while True:
+            yield k
+            yield -k
+            k += 1
+    N = None
+    for k in tries():
+        shift = [k ** (vs.index(j) + 1) if j in vs else 0 for j in range(n)]
+        G = rS(*([Sg[j] - shift[j] * t for j in range(n)] + [t]))
+        Nk = m.resultant(G, t)
+        Nt = T({e[:n]: c for e, c in Nk.dict().items()})
+        if not Nt.is_constant() and Nt.is_squarefree():
+            N = Nt
+            break
+    back = [gens[j] + shift[j] * a for j in range(n)]
+    irr = []
+    for h, _ in N.factor():
+        hk = R({e: K(c) for e, c in h.dict().items()})(*back)
+        q = rad.gcd(hk)
+        if not q.is_constant():
+            irr.append(q)
+    rest = f
+    items = []
+    key = R._key
+    for h in irr:
+        lead = max(h._d, key=key)
+        c = h._d[lead]
+        h = MPolynomial(R, {e: v / c for e, v in h._d.items()})
+        e = 0
+        while True:
+            qr = _exact_div_or_none(rest, h)
+            if qr is None:
+                break
+            rest, e = qr, e + 1
+        if e:
+            items.append((h, e))
+    if not rest.is_constant():
+        raise RuntimeError("factor: the factors over %s do not divide the polynomial" % K)
+    unit = next(iter(rest._d.values()))
+    # (Sage orders the coefficients of a multivariate polynomial over a
+    # number field by their representation, not numerically: the degree in
+    # the generator, then the coordinates from the top; fitted on 17
+    # factorizations over QQ(sqrt2), QQ(i), QQ(2^(1/3)) and QQ(zeta5))
+    def ekey(c):
+        co = list(c._c)
+        while co and co[-1] == 0:
+            co.pop()
+        return (len(co) - 1, list(reversed(co)))
+
+    def ecmp(c1, c2):
+        k1, k2 = ekey(c1), ekey(c2)
+        return (k1 > k2) - (k1 < k2)
+
+    def pcmp(s, u):
+        (p1, e1), (p2, e2) = s, u
+        if p1.degree() != p2.degree():
+            return -1 if p1.degree() < p2.degree() else 1
+        if e1 != e2:
+            return -1 if e1 < e2 else 1
+        t1 = sorted(p1._d.items(), key=lambda z: key(z[0]), reverse=True)
+        t2 = sorted(p2._d.items(), key=lambda z: key(z[0]), reverse=True)
+        for (m1, c1), (m2, c2) in zip(t1, t2):
+            if m1 != m2:
+                return 1 if key(m1) > key(m2) else -1
+            r = ecmp(c1, c2)
+            if r:
+                return r
+        return (len(t1) > len(t2)) - (len(t1) < len(t2))
+    items.sort(key=functools.cmp_to_key(pcmp))
+    return MPolyFactorization(items, R._dom._out(unit), R)
+
+
+def _exact_div_or_none(a, b):
+    """a / b when b divides a exactly, else None."""
+    q = a // b
+    return q if q * b == a else None
 
 
 def _cmp_key_rev(self):
@@ -4239,7 +4409,7 @@ class MPolynomialIdeal:
         """
         if isinstance(base, MPolynomialRing_):
             # the target ring itself (it was taken as the coefficient ring:
-            # a nested ring in the old term order; astra's HUNT-E4A-1)
+            # a nested ring in the old term order; the correctness review's HUNT-E4A-1)
             return MPolynomialIdeal(base, [base(g) for g in self._gens])
         if "PolynomialRing" in type(base).__name__ or "olynomial" in str(base):
             raise NotImplementedError("change_ring of an ideal to %s is not available in sagebrush yet" % (base,))
@@ -4576,7 +4746,7 @@ class MPolynomialIdeal:
         if ring is not None and any("NumberField" in c.__name__ for c in type(ring).__mro__):
             # (the roots of each univariate step in a number field were not
             # found, so J.variety(QuadraticField(2)) was [], a wrong answer;
-            # astra's hunt at e4a9ce94)
+            # the correctness review's hunt at e4a9ce94)
             raise NotImplementedError("variety over %s is not available in sagebrush yet (over QQbar or AA, the points are exact)" % (ring,))
         if ring is not None and _algebraic_target(ring):
             # (numerical fields gave wrong points: the floating values of one
@@ -4639,7 +4809,7 @@ class MPolynomialIdeal:
         if R._base is not sa.QQ and R._base is not sa.ZZ:
             raise NotImplementedError("variety over %r of an ideal over %r is not available in sagebrush yet" % (ring, R._base))
         I = self if R._base is sa.QQ else MPolynomialIdeal(self._field_ring(), [self._field_ring()(g) for g in self._gens])
-        # (each cap is checked before the work it bounds: daybreak2's
+        # (each cap is checked before the work it bounds: the hardening review's
         # HARD-11A-1, where ideal([x^1000000 - 1, y]).variety(RR) took 8 s and
         # 1 GB before the point count was read)
         refuse = "variety over %r of an ideal with more than %d points is not available in sagebrush yet" % (ring, _VARIETY_MAX_POINTS)
@@ -4827,7 +4997,7 @@ def _numeric_points(g, rems, ring, kind):
     sa = _sa()
     gi = [int(x) for x in qb._primitive(g)]
     prec = int(ring.prec()) if hasattr(ring, "prec") else 53
-    # (checked before 2^-(prec+10) is built: daybreak2's HARD-11A-2)
+    # (checked before 2^-(prec+10) is built: the hardening review's HARD-11A-2)
     if prec * 30103 // 100000 + 20 > 20000:
         raise NotImplementedError("variety over %r: the points could not be evaluated to its precision within 20000 digits" % (ring,))
     eps = _F(1, 2 ** (prec + 10))
@@ -5151,7 +5321,7 @@ class QuotientRing_:
             return None
         # (a small cache on self only: at most _PUSHOUT_CACHE pairs, oldest
         # dropped first; an unbounded one on both parents kept every peer
-        # and every pushout alive, daybreak2's HARD-ACE-1)
+        # and every pushout alive, the hardening review's HARD-ACE-1)
         cache = self.__dict__.setdefault("_pushouts", {})
         hit = cache.get(id(Q))
         if hit is not None and hit[0] is Q:
@@ -5166,7 +5336,7 @@ class QuotientRing_:
             P = None
         else:
             # (with the names both quotients share: R/(x^2) and R/(y^2) named
-            # u, v meet in R/(x^2, y^2) named u, v, astra's CORR-3D3-1)
+            # u, v meet in R/(x^2, y^2) named u, v, the correctness review's CORR-3D3-1)
             P = QuotientRing_(R, J, list(self._show._names))
         while len(cache) >= _PUSHOUT_CACHE:
             del cache[next(iter(cache))]

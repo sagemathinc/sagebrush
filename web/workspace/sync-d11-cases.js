@@ -500,7 +500,7 @@ async function n8Stays() {
   check(pathOf(r, f.ids.I) === "/U/F (2)" && pathOf(r, f.ids.X) === "/U/F", `…I at /U/F (2), X at /U/F (${J({ I: pathOf(r, f.ids.I), X: pathOf(r, f.ids.X) })})`);
 }
 async function n8StaysY() {
-  // (3: and Y at /T/F (2), carried and staying: I at /U/F (3), no new mapping (astra's Y))
+  // (3: and Y at /T/F (2), carried and staying: I at /U/F (3), no new mapping (the correctness review's Y))
   const f = outerInner("/U/F", [["X", "/T/F", null, "file"], ["Y", "/T/F (2)", null, "file"]]);
   const r = await bothOrders("N8 3: X and Y staying", f, ["/U"], ["/U/F", "/U"]);
   check(pathOf(r, f.ids.I) === "/U/F (3)" && r.nmaps === 2, `…I at /U/F (3), two mappings (${J({ I: pathOf(r, f.ids.I), maps: r.nmaps })})`);
@@ -1298,7 +1298,7 @@ async function fixtureMaxPlan(wide) {
 }
 
 async function fixtureChain(wide, folders = 97) {
-  // (N8 v3 §8, daybreak3 5: one outer lift (/T -> /U) and one large inner mapping (I, 1,001 entries under it), and a
+  // (N8 v3 §8, the hardening review 5: one outer lift (/T -> /U) and one large inner mapping (I, 1,001 entries under it), and a
   // single chain of 1,000 one-row occupants, each closure step finding exactly one: O0 sits where the outer lift
   // carries it onto I's view, and O(j)'s view is where O(j+1) is carried; the rest filled to near 100,000 rows with
   // folders the outer lift carries, all at maximum width)
@@ -1384,7 +1384,7 @@ async function forgetPlain() {
   t.a.w.close(); t.b.w.close();
 }
 async function forgetMovedOut() {
-  // (astra's CORR-D11-FORGET-1: /p/s moved out locally to /out/s, its files with no intent of their own: found by the
+  // (the correctness review's CORR-D11-FORGET-1: /p/s moved out locally to /out/s, its files with no intent of their own: found by the
   // ledger, by identity, and treated as today's view treats them)
   const { t, P } = await forgetPair();
   for (const x of [t.a, t.b]) { await x.w.mkdir("/out"); await x.w.rename("/p/s", "/out/s"); }
@@ -1416,14 +1416,17 @@ async function forgetProducerComplete() {
   // it does nothing and its marker survives; after a reload, every id replayed, the marker retired only then)
   const { t, P } = await forgetPair();
   W.configureD11({ ...SMALL, fails: 100 });
-  let pages = 0;
-  W.setConfirmedCut(() => { if (++pages >= 2) throw new Error("producer paused (test)"); });
+  // (the producer's real pause awaited, its second page refused, never a time window: each page commits in its own
+  //  transaction, so the first page's ledger rows are committed by then; 30 s without it fails the row, not a hang)
+  let pages = 0, onPause;
+  const paused = new Promise((r) => (onPause = r));
+  W.setConfirmedCut(() => { if (++pages >= 2) { onPause(true); throw new Error("producer paused (test)"); } });
   const run = t.a.apply([t.both({ op: "forget", path: "/p", kind: "folder", fid: P.id })[0]]).catch((e) => e);
-  await sleep(300);
+  const didPause = await Promise.race([paused, sleep(30000).then(() => false)]);
   await W.runReplay(t.a.w, t.a.ns);
   const m = await W.replayOf(t.a.w, t.a.ns);
   const ledger = (await raw(t.a.w.ws, "syncIndex")).filter((r) => String(r.ns).includes("~forget")).length;
-  check(m?.kind === "forget" && ledger >= 1 && (await t.a.w.stat("/p/s/f0.txt")), `the producer paused mid-rewrite: the replay driven directly does nothing, its marker kept (${J({ marker: m?.phase, ledger })})`);
+  check(didPause && m?.kind === "forget" && ledger >= 1 && (await t.a.w.stat("/p/s/f0.txt")), `the producer paused mid-rewrite: the replay driven directly does nothing, its marker kept (${J({ paused: didPause, marker: m?.phase, ledger })})`);
   W.setConfirmedCut(null);
   W.configureD11(SMALL);
   await run;

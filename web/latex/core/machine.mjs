@@ -58,7 +58,7 @@ export const DEFAULT_LIMITS = {
 // ---------------------------------------------------------------- meanings
 let vhSeq = 1;
 // The intern of the machine currently creating meanings: token hashes use control-sequence NAMES, so
-// meaning hashes (and the A/C state hashes) do not depend on intern-id assignment (astra4 D4 r1 R3).
+// meaning hashes (and the A/C state hashes) do not depend on intern-id assignment (the correctness review D4 r1 R3).
 let CUR_INTERN = null;
 export function setCurrentIntern(i) { CUR_INTERN = i; }
 const canonTok = (t) => (t >= 0 ? t : (strHash(CUR_INTERN.name(t)) ^ 0x6b43a9b5) | 0x40000000);
@@ -76,6 +76,7 @@ function computeVh(m) {
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
     case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
     case "prim": case "xprim": return strHash(m.type + ":" + m.name);
+    case "ext": return Math.imul(m.tok ^ 0x2545f491, 2654435761) >>> 0;
     case "data": return strHash(m.type + ":" + JSON.stringify(m.data, (k, v) => (typeof v === "number" && v < 0 && CUR_INTERN ? "\\" + CUR_INTERN.name(v) : v)));
     default: return vhSeq++;
   }
@@ -106,8 +107,8 @@ export class Machine {
     this.known = opts.known || new Set();    // catalog names treated as unexpandable "stomach" commands
     this.limits = Object.assign({}, DEFAULT_LIMITS, opts.limits || {});
     // the document budget's denominator is FIXED before the run: the admitted source size in bytes
-    // (all files of the snapshot). Re-reading files can never replenish it (daybreak2 D4 r1).
-    // unit: UTF-8 bytes of the admitted decoded texts (astra4 D4 r2 R5: not UTF-16 code units)
+    // (all files of the snapshot). Re-reading files can never replenish it (the hardening review D4 r1).
+    // unit: UTF-8 bytes of the admitted decoded texts (the correctness review D4 r2 R5: not UTF-16 code units)
     let adm = 0; for (const v of opts.files.values()) adm += Buffer.byteLength(v, "utf8"); this.admittedBytes = adm;
     this.stopFlag = opts.stopFlag || null;   // Int32Array over a SharedArrayBuffer: [0]=stop, [1]=heartbeat
     this.intern = opts.intern || new Intern();
@@ -633,6 +634,7 @@ export class Machine {
       case "char": this.step(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
+      case "ext": this.emit(m.tok); this.tokensSinceCkpt++; return;
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
   }
@@ -697,7 +699,7 @@ export class Machine {
       if (r.partial) { f.pos = r.lineStart + d; const ei = f.endinput; f.endinput = false; this.loadLine(f); f.endinput = ei; f.li = r.li; f.st = r.st; }   // rebuild the half-read line exactly
       this.stack.push(f);
     }
-    // this position was already examined (the checkpoint itself): do not create it again (daybreak2 D4 r1)
+    // this position was already examined (the checkpoint itself): do not create it again (the hardening review D4 r1)
     const top = this.topFile(); if (top) top.ckptChecked = top.pos;
     this.conds = []; this.prefix = 0; this.afterAssign = null; this.edefDepth = 0;
     this.docLevel = ck.docLevel; this.inBody = ck.inBody;
@@ -986,18 +988,34 @@ export class Machine {
   letTo(cs, t, global) {
     let m;
     if (t === null) m = undefined;
-    else if (isCs(t)) m = this.mean(t);
+    else if (isCs(t)) {
+      m = this.extMean(t);
+    }
     else m = meaning("char", { tok: t });
     this.setS("m:" + this.intern.name(cs), m, global);
+  }
+  // (\let to a command this machine leaves undefined but its host draws (the math renderer's \Delta: extKnown, the
+  //  host's; none in the core): a meaning of its own, "ext", the command itself, so \let\D\Delta makes \D emit \Delta's
+  //  token whatever \Delta becomes later, \let\Delta\D gives it back, and \ifx\D\Delta is true. Only \let makes one:
+  //  \ifx\N\undefined on KaTeX's own \N stays true, so a document's guarded definition still runs. Any other undefined
+  //  command stays undefined)
+  extMean(t) {
+    const m = this.mean(t);
+    return m === undefined && this.extKnown?.(this.intern.name(t)) ? meaning("ext", { tok: t }) : m;
   }
   sameMeaning(a, b) {
     if (a === null || b === null) return a === b;
     if (!isCs(a) && !isCs(b)) return a === b;
     const ma = isCs(a) ? this.mean(a) : meaning("char", { tok: a });
     const mb = isCs(b) ? this.mean(b) : meaning("char", { tok: b });
+    // (an "ext" made by \let\D\Delta is the same as \Delta itself while \Delta is still undefined here; an undefined
+    //  command is never made "ext" by being compared, so \ifx\N\undefined stays true for KaTeX's own \N)
+    if (ma?.type === "ext" && mb === undefined) return isCs(b) && ma.tok === b;
+    if (mb?.type === "ext" && ma === undefined) return isCs(a) && mb.tok === a;
     if (ma === undefined || mb === undefined) return ma === mb;
     if (ma === mb) return true;
     if (ma.type !== mb.type) return false;
+    if (ma.type === "ext") return ma.tok === mb.tok;
     if (ma.type === "macro") return ma.vh === mb.vh && ma.long === mb.long && arrEq(ma.body, mb.body) && arrEq(ma.pre, mb.pre) && ma.delims.length === mb.delims.length && ma.delims.every((d, i) => arrEq(d, mb.delims[i]));
     return ma.vh === mb.vh;
   }

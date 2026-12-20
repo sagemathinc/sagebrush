@@ -11,18 +11,23 @@
 //   4. edit(head, our changes) -> staged objects; upload them under a push's lease; commit at HEAD's generation;
 //   5. a 409 (HEAD moved) starts again at 1; a 410 (a staged object gone) uploads the same objects again once.
 //
-// What it never does (the security review's ruling, A0 §1b): treat an error as an empty volume. A HEAD or tree that can't be read
-// applies nothing and deletes nothing; a volume that answers 404 or 410 stops here as "volume-missing", every local
+// What it never does (the security review's ruling, A0 §1b): treat an error as an empty volume. On any error, no remote
+// removal is applied, every local file is kept and the base doesn't move: a pull that fails partway may already have
+// written some files, but each only once its own bytes were read and checked, and removals come after all of them, so
+// the next sync converges. A volume that answers 404 or 410 stops here as "volume-missing", every local
 // file kept, and is recreated only when the person confirms (not this week). A remote removal moves the local file to
 // Trash (Files.remove), never deletes it outright; a remote write over a file changed since it was listed keeps both.
 
 import { CloudClient, CloudError } from "./cloud-client.ts";
-import { CoreError, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
+import { MAX_NAME, PathError } from "./paths.ts";
+import { CoreError, MAX_FILE_BYTES, MAX_INDEX_FILES, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
 
 /** The folder being synced, by paths relative to it ("a/b.txt", no leading "/"). */
 export interface Files {
-  /** every file under the folder, with its SHA-256 (hex) */
-  list(): Promise<Map<string, string>>;
+  /** which folder on this device the base belongs to */
+  readonly scope?: string;
+  /** every file under the folder, with its SHA-256 (hex); paths still awaiting a hash go in skipped */
+  list(skipped?: Set<string>): Promise<Map<string, string>>;
   /** one file's SHA-256 now, or null if it isn't there */
   sha(path: string): Promise<string | null>;
   read(path: string): Promise<Bytes>;
@@ -41,10 +46,14 @@ export interface BaseStore {
 }
 
 export type SyncState =
-  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[] }
+  /** too_large: files over the core's per-file limit, kept here and not pushed */
+  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[] }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
   | { state: "error"; message: string }
+  /** the volume has as many index files as a snapshot may name: nothing can be pushed until it's compacted; pulls
+   *  still work, and no file is to blame */
+  | { state: "needs-compaction"; index_files: number }
   /** the volume answered 404 or 410: nothing applied, every local file kept; recreate only on the person's word */
   | { state: "volume-missing"; status: number };
 
@@ -64,8 +73,14 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
   const dir = path.slice(0, slash + 1), name = path.slice(slash + 1);
   const dot = name.lastIndexOf(".");
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  const enc = new TextEncoder();
   for (let n = 1; ; n++) {
-    const p = `${dir}${stem} (conflict, ${device}${n > 1 ? ` ${n}` : ""})${ext}`;
+    const tail = ` (conflict, ${device}${n > 1 ? ` ${n}` : ""})${ext}`;
+    const room = MAX_NAME - enc.encode(tail).length;
+    if (room < 0) throw new PathError("the conflict suffix and extension are too long for a file name");
+    // (encodeInto reads only whole characters that fit, including when the number gets longer)
+    const { read } = enc.encodeInto(stem, new Uint8Array(room));
+    const p = dir + stem.slice(0, read) + tail;
     if (!taken(p)) return p;
   }
 }
@@ -159,15 +174,24 @@ export class VolumeSync {
     return s;
   }
 
+  /** Whether this device has synced this folder with this volume before. */
+  hasBase(): boolean {
+    return this.loadBase() !== null;
+  }
+
   private baseKey() {
-    return `sagebrush-cloud-volume:${this.vid}:${this.o.device}`;
+    const key = `sagebrush-cloud-volume:${this.vid}:${this.o.device}`;
+    return this.files.scope === undefined ? key : `sagebrush-cloud-folder:${JSON.stringify([this.vid, this.o.device, this.files.scope])}`;
   }
   private loadBase(): Base | null {
     const t = this.store?.get(this.baseKey());
     if (!t) return null;
     try {
       const b = JSON.parse(t) as Base;
-      return typeof b.generation === "number" && b.files && typeof b.files === "object" ? b : null;
+      if (typeof b.generation !== "number" || !b.files || typeof b.files !== "object") return null;
+      // (JSON gives the table a prototype again: every path, even "__proto__", is just a file)
+      b.files = Object.assign(Object.create(null), b.files);
+      return b;
     } catch {
       return null;
     }
@@ -207,9 +231,12 @@ export class VolumeSync {
   private async once(): Promise<SyncState> {
     const attempts = this.o.attempts ?? 5;
     try {
-      for (let i = 0; i < attempts; i++) {
+      for (let i = 0; i < attempts; ) {
         const r = await this.attempt();
+        // (a push split because the core refused it whole: the rest is pushed next, not counted as a retry)
+        if (r === "more") continue;
         if (r !== "moved") return r;
+        i++;
       }
       return this.tell({ state: "error", message: "the volume kept changing during the sync; it will be tried again" });
     } catch (e) {
@@ -219,36 +246,42 @@ export class VolumeSync {
     }
   }
 
-  /** One pass: pull and merge, then push. "moved" when HEAD moved under the commit (start again). */
-  private async attempt(): Promise<SyncState | "moved"> {
+  /** One pass: pull and merge, then push. "moved" when HEAD moved under the commit (start again); "more" when only
+   *  part of our changes fit one push (the core's TooLarge: over its packs or index files per snapshot). */
+  private async attempt(): Promise<SyncState | "moved" | "more"> {
     const { client, repo, device } = this.o;
     this.tell({ state: "pulling" });
-    // (any error from here on applies nothing more and deletes nothing: it propagates to once())
+    // (any error from here on removes nothing and leaves the base where it was: it propagates to once())
     const head = await client.head(this.vid);
+    if (head.generation > 0 && !head.snapshot) throw new CoreError("CorruptBlob", "the volume HEAD has no snapshot");
     await repo.loadIndex(head.index, this.fetch);
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const base = this.loadBase();
-    const baseFiles: Record<string, string> = { ...(base?.files ?? {}) };
-    const local = await this.files.list();
+    const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
+    const skipped = new Set<string>();
+    const local = await this.files.list(skipped);
 
     // (our changes since the base: written, made or removed)
     const ours = new Map<string, string | null>();
     for (const [p, sha] of local) if (baseFiles[p] !== sha) ours.set(p, sha);
-    for (const p of Object.keys(baseFiles)) if (!local.has(p)) ours.set(p, null);
+    for (const p of Object.keys(baseFiles)) if (!local.has(p) && !skipped.has(p)) ours.set(p, null);
 
     // (theirs, applied: what HEAD has that the base didn't)
     const conflicts: string[] = [];
-    const agreed: Record<string, string> = { ...baseFiles };
+    const agreed: Record<string, string> = Object.assign(Object.create(null), baseFiles);
     if (headSnap && base?.snapshot !== head.snapshot) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       const diff = await repo.diff(baseSnap, headSnap, this.fetch);
-      const taken = (p: string) => local.has(p) || ours.has(p);
-      for (const d of diff) {
+      const taken = (p: string) => local.has(p) || skipped.has(p) || ours.has(p);
+      // (written and changed files first, each once its own bytes are read and checked; removals only after all of
+      // them: a pull that fails partway has written only correct files, removed nothing, and not moved the base)
+      const ordered = [...diff.filter((d) => d.kind !== "removed"), ...diff.filter((d) => d.kind === "removed")];
+      for (const d of ordered) {
         const p = d.path;
         if (d.kind === "removed") {
           delete agreed[p];
           if (ours.has(p)) continue; // (changed here, removed there: ours is pushed again)
-          if ((await this.files.sha(p)) === local.get(p) && local.has(p)) await this.files.remove(p);
+          if (local.has(p) && (await this.files.sha(p)) === local.get(p)) await this.files.remove(p);
           continue;
         }
         const bytes = await repo.read(headSnap, p, this.fetch);
@@ -278,9 +311,17 @@ export class VolumeSync {
       return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
     }
 
-    // (ours, pushed on HEAD)
+    // (every push adds one index file: a volume at the limit takes none until its index is compacted, whatever we
+    // send; that's the volume's state, not any file's)
+    if (head.index.length + 1 > MAX_INDEX_FILES) {
+      this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
+      return this.tell({ state: "needs-compaction", index_files: head.index.length });
+    }
+
+    // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
-    const pushed: Record<string, string | null> = {};
+    const pushed: Record<string, string | null> = Object.create(null);
+    const tooLarge: string[] = [];
     for (const [p] of ours) {
       const sha = await this.files.sha(p);
       if (sha === null) {
@@ -289,22 +330,40 @@ export class VolumeSync {
         continue;
       }
       const bytes = await this.files.read(p);
+      if (bytes.length > MAX_FILE_BYTES) {
+        tooLarge.push(p);
+        continue;
+      }
       changes.push({ path: p, bytes, mtime_ms: this.now() });
       pushed[p] = await sha256(bytes);
     }
     if (changes.length === 0) {
       this.saveBase({ generation: head.generation, snapshot: head.snapshot, files: agreed });
-      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts });
+      return this.tell({ state: "idle", generation: head.generation, snapshot: head.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
     }
-    const staged = await repo.edit(headSnap, changes, this.fetch, { device, time_ms: this.now() });
+    // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
+    let batch = changes, staged: Staged;
+    for (;;) {
+      try {
+        staged = await repo.edit(headSnap, batch, this.fetch, { device, time_ms: this.now() });
+        break;
+      } catch (e) {
+        if (!(e instanceof CoreError && e.kind === "TooLarge" && batch.length > 1)) throw e;
+        batch = batch.slice(0, Math.ceil(batch.length / 2));
+      }
+    }
     const generation = await this.push(head.generation, staged);
     if (generation === "moved") return "moved";
+    const inBatch = new Set(batch.map((c) => c.path));
+    const deferred = new Set(changes.filter((c) => !inBatch.has(c.path)).map((c) => c.path));
     for (const [p, sha] of Object.entries(pushed)) {
+      if (deferred.has(p)) continue;
       if (sha === null) delete agreed[p];
       else agreed[p] = sha;
     }
     this.saveBase({ generation, snapshot: staged.snapshot, files: agreed });
-    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts });
+    if (deferred.size > 0) return "more";
+    return this.tell({ state: "idle", generation, snapshot: staged.snapshot, conflicts, ...(tooLarge.length ? { too_large: tooLarge } : {}) });
   }
 
   /** Upload `staged` under a push's lease and commit it at `base`: the new generation, or "moved" on a 409. A 410

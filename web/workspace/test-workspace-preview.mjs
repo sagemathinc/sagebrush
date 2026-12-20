@@ -398,31 +398,27 @@ try {
   }
   check(!data.canCjk || drawn(cjkShown), "the preview of a CJK font's PDF: its text drawn (opaque dark pixels, not a blank or a dark canvas), where the browser has a CJK font: " + JSON.stringify(cjkShown));
   await closePanel();
-  // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
-  // Fit width fits it in the viewer, below the least zoom)
+  // (zoom, through the viewer's own drawing: a small page's Fit width is past the largest zoom, and Zoom in from it
+  // draws it no smaller. Deterministic (#13505): the scroll area's scrollbar is kept on, so its width can't change
+  // between the two, and each reading waits for the viewer's next drawing (data-draws), never for a time. The rule's
+  // arithmetic, and a width changed between Fit width and Zoom in: web/pdf/test-pdf-zoom.mjs, no browser)
   await openRow("/small.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
-  // (the two widths compared only when taken at the same width of the PDF's scroll area, .sbpdf-view, the element Fit
-  // width measures and a scrollbar narrows: the panel's layout may still settle after the first page is shown, and the
-  // page is fitted again to it, which is no zoom. Fit width is asked for afresh before each pair; a pair is eligible
-  // only if Fit width settled (the canvas within the scroll area) and the scroll area kept its width across Zoom in.
-  // No eligible pair in 5 tries is a failure, with the pairs: a mismatched pair is never compared)
-  const SV = `${V}?.querySelector(".sbpdf-view")`;
-  const widths = `[parseFloat(${V}.querySelector("canvas").style.width), ${SV}.clientWidth]`;
-  let pair = null;
-  const pairs = [];
-  for (let i = 0; i < 5 && !pair; i++) {
-    await pdfButton("Fit width");
-    const settled = await until(`parseFloat(${V}.querySelector("canvas").style.width) <= ${SV}.clientWidth`, 10000);
-    const [w0, v0] = await ev(widths);
-    await pdfButton("Zoom in");
-    await sleep(500);
-    const [w1, v1] = await ev(widths);
-    pairs.push({ settled, w0, v0, w1, v1 });
-    if (settled && v0 === v1) pair = [w0, w1];
-  }
-  check(!!pair && pair[0] > 0 && pair[1] >= pair[0], "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify(pair ?? { "no pair at a steady scroll-area width": pairs }) + (pairs.length > 1 ? ` (tries: ${JSON.stringify(pairs)})` : ""));
+  const SV = `${V}.querySelector(".sbpdf-view")`;
+  const zoomRead = `[parseFloat(${V}.querySelector("canvas").style.width), Number(${V}.dataset.scale), ${SV}.clientWidth]`;
+  const drawCount = async () => Number(await ev(`${V}.dataset.draws ?? 0`));
+  await ev(`(() => { const v = ${SV}; v.style.overflowY = "scroll"; return 1; })()`);
+  let zd = await drawCount();
+  await pdfButton("Fit width");
+  await until(`Number(${V}.dataset.draws ?? 0) > ${zd}`, 10000);
+  const [zw0, zs0, zv0] = await ev(zoomRead);
+  zd = await drawCount();
+  await pdfButton("Zoom in");
+  const zoomDrawn = await until(`Number(${V}.dataset.draws ?? 0) > ${zd}`, 10000);
+  const [zw1, zs1, zv1] = await ev(zoomRead);
+  check(zoomDrawn && zv0 === zv1 && zw0 > 0 && zw1 >= zw0 && zs1 >= zs0, "a 72-point page at Fit width: Zoom in draws it no smaller: " + JSON.stringify({ zoomDrawn, zw0, zw1, zs0, zs1, zv0, zv1 }));
   await closePanel();
+  // (on a very wide page Fit width fits it in the viewer, below the least zoom)
   await openRow("/wide.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
   await pdfButton("Zoom in");
