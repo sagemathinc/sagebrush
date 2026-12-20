@@ -3610,6 +3610,7 @@ class MFraction:
         -9/5
     """
 
+    _sb_ring_element = True  # callable for substitution, but a scalar in a matrix
     __slots__ = ("_num", "_den")
 
     def __init__(self, num, den, reduce=True):

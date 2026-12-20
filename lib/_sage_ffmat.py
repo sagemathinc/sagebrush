@@ -47,9 +47,13 @@ def _poly_base(R):
     return _prime_poly(R) or _qq_mpoly(R) or _poly_fraction(R)
 
 
-def _poly_entry(x):
+def _fraction_entry(x):
     mp = _sys.modules.get("_sage_mpoly")
-    if isinstance(x, _frac.FractionFieldElement) or (mp is not None and isinstance(x, mp.MFraction)):
+    return isinstance(x, _frac.FractionFieldElement) or (mp is not None and isinstance(x, mp.MFraction))
+
+
+def _poly_entry(x):
+    if _fraction_entry(x):
         return _poly_fraction(x.parent())
     return _poly_base(getattr(x, "_ring", None))
 
@@ -4105,7 +4109,8 @@ def _matrix_args(base, args, kwds):
         return (base, entries) if size is None else (base, size, entries)
     if not _is_matrix_row(entries):
         if size is None:
-            if entries is not None and entries != 0:
+            if entries is not None and (isinstance(entries, _F) or
+                                        getattr(entries, "_sb_ring_element", False) or entries != 0):
                 raise TypeError("the dimensions of the matrix must be specified")
             size = 0
         return base, size, size, 0 if entries is None else entries

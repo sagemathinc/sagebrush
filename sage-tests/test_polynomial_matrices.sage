@@ -144,3 +144,21 @@ print(any(v==0 for v in random_matrix(P,12,density=1).list()))
 D = matrix(R,[u,1],sparse=True)
 print(D.parent(), D.is_sparse(), D.list(), D == matrix(R,[u,1]))
 print(zero_matrix(R,0,0).solve_right(zero_matrix(F,0,10000000)).dimensions())
+
+# A callable fraction is a scalar even when the target is QQ or ZZ.
+c = matrix([[2*x,x]]).rref()[0,1]
+M = matrix(QQ,2,2,entries=c)
+print(c, M.list(), M.det())
+print(matrix(ZZ,2,2,2*c).list(), matrix(QQ,2,-c).list())
+print(matrix(QQ,2,3,entries=G(0)).list(), result(lambda: matrix(QQ,2,3,c)))
+print(result(lambda: matrix(ZZ,2,2,c)), result(lambda: matrix(QQ,2,2,G(x))),
+      result(lambda: matrix(QQ,2,2,1/y)))
+print(matrix(QQ,2,2,lambda i,j: i+j).list())
+print(matrix(QQ,2,2,lambda i,j: c).list(), matrix(QQ,[[c,c],[c,c]]).det())
+print(matrix(SR,2,2,entries=x/y).list(), matrix(QQ,2,2,S(2)).list())
+h = (ZZ['t'].fraction_field()(2)/3)
+print(matrix(QQ,2,2,h).list(), result(lambda: matrix(ZZ,2,2,h)))
+print(matrix(ZZ,2,2,F(2)).list(), result(lambda: matrix(QQ,2,2,F(2))),
+      result(lambda: matrix(ZZ,2,2,1/u)), result(lambda: matrix(ZZ,2,2,F(u))))
+print(result(lambda: matrix(QQ,entries=G(0))), result(lambda: matrix(QQ,G(0))),
+      result(lambda: matrix(QQ,entries=QQ(0))), matrix(QQ,2,2,R(2)).list())

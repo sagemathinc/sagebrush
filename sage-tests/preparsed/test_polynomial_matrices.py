@@ -145,3 +145,21 @@ print(any(v==_sage_const_0  for v in random_matrix(P,_sage_const_12 ,density=_sa
 D = matrix(R,[u,_sage_const_1 ],sparse=True)
 print(D.parent(), D.is_sparse(), D.list(), D == matrix(R,[u,_sage_const_1 ]))
 print(zero_matrix(R,_sage_const_0 ,_sage_const_0 ).solve_right(zero_matrix(F,_sage_const_0 ,_sage_const_10000000 )).dimensions())
+
+# A callable fraction is a scalar even when the target is QQ or ZZ.
+c = matrix([[_sage_const_2 *x,x]]).rref()[_sage_const_0 ,_sage_const_1 ]
+M = matrix(QQ,_sage_const_2 ,_sage_const_2 ,entries=c)
+print(c, M.list(), M.det())
+print(matrix(ZZ,_sage_const_2 ,_sage_const_2 ,_sage_const_2 *c).list(), matrix(QQ,_sage_const_2 ,-c).list())
+print(matrix(QQ,_sage_const_2 ,_sage_const_3 ,entries=G(_sage_const_0 )).list(), result(lambda: matrix(QQ,_sage_const_2 ,_sage_const_3 ,c)))
+print(result(lambda: matrix(ZZ,_sage_const_2 ,_sage_const_2 ,c)), result(lambda: matrix(QQ,_sage_const_2 ,_sage_const_2 ,G(x))),
+      result(lambda: matrix(QQ,_sage_const_2 ,_sage_const_2 ,_sage_const_1 /y)))
+print(matrix(QQ,_sage_const_2 ,_sage_const_2 ,lambda i,j: i+j).list())
+print(matrix(QQ,_sage_const_2 ,_sage_const_2 ,lambda i,j: c).list(), matrix(QQ,[[c,c],[c,c]]).det())
+print(matrix(SR,_sage_const_2 ,_sage_const_2 ,entries=x/y).list(), matrix(QQ,_sage_const_2 ,_sage_const_2 ,S(_sage_const_2 )).list())
+h = (ZZ['t'].fraction_field()(_sage_const_2 )/_sage_const_3 )
+print(matrix(QQ,_sage_const_2 ,_sage_const_2 ,h).list(), result(lambda: matrix(ZZ,_sage_const_2 ,_sage_const_2 ,h)))
+print(matrix(ZZ,_sage_const_2 ,_sage_const_2 ,F(_sage_const_2 )).list(), result(lambda: matrix(QQ,_sage_const_2 ,_sage_const_2 ,F(_sage_const_2 ))),
+      result(lambda: matrix(ZZ,_sage_const_2 ,_sage_const_2 ,_sage_const_1 /u)), result(lambda: matrix(ZZ,_sage_const_2 ,_sage_const_2 ,F(u))))
+print(result(lambda: matrix(QQ,entries=G(_sage_const_0 ))), result(lambda: matrix(QQ,G(_sage_const_0 ))),
+      result(lambda: matrix(QQ,entries=QQ(_sage_const_0 ))), matrix(QQ,_sage_const_2 ,_sage_const_2 ,R(_sage_const_2 )).list())

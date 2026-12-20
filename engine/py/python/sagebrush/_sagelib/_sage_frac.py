@@ -214,6 +214,7 @@ class FractionFieldElement:
         (-7/2, x^3 + 1, x^2 - 17)
     """
 
+    _sb_ring_element = True  # callable for substitution, but a scalar in a matrix
     __slots__ = ("_num", "_den")
 
     def __init__(self, num, den, reduce=True):

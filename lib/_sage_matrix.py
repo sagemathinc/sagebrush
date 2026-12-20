@@ -38,11 +38,13 @@ def _norm(c):
 def _exact_entry(base, x):
     """x as an entry of a matrix or vector over base (ZZ or QQ), for the
     entries a constructor converts itself: a string as QQ(s) or ZZ(s) read
-    it (their TypeError if not), None as 0, anything else as it is."""
+    it, None as 0, and a polynomial or fraction by its constant value."""
     if x is None:
         return 0
     if isinstance(x, str):
         return base(x)
+    if callable(x) and getattr(x, "_sb_ring_element", False):
+        return _ring_entry(x, base)
     return x
 
 
@@ -3832,13 +3834,52 @@ def _matrix_rows_read(rows, limit, loose):
     return out
 
 
+def _ring_entry(e, base):
+    """Convert a ring element to a matrix entry without evaluating it at indices."""
+    import _sage_ffmat
+    sa = _sa()
+    if _sage_ffmat._fraction_entry(e):
+        # Convert the reduced numerator and denominator separately. In
+        # particular a nonconstant denominator cannot be sampled at (i,j).
+        n, d = e.numerator(), e.denominator()
+        if not n:
+            return base(0)
+        if _sage_ffmat._prime_poly(n.parent()):
+            # A nonzero finite-field fraction has no rational conversion.
+            if base is sa.QQ:
+                raise TypeError("unable to convert %s to a rational" % e)
+            if base is sa.ZZ:
+                if d.degree() > 0:
+                    raise ValueError("not integral")
+                if n.degree() > 0:
+                    raise ValueError("not constant")
+        num, den = _ring_entry(n, base), _ring_entry(d, base)
+        if base is sa.ZZ:
+            if den not in (1, -1):
+                raise ArithmeticError("inverse does not exist")
+            return num * den
+        return num / den
+    mp = _sys.modules.get("_sage_mpoly")
+    if base is not sa.SR and mp is not None and isinstance(e, mp.MPolynomial):
+        if not e.is_constant():
+            raise TypeError("%s is not a constant polynomial" % e)
+        e = e.constant_coefficient()
+    elif base is not sa.SR and _sage_ffmat._prime_poly(getattr(e, "_ring", None)):
+        if e.degree() > 0:
+            if base is sa.QQ:
+                raise TypeError("cannot convert nonconstant polynomial")
+            raise TypeError("%s is not a constant polynomial" % e)
+        e = e.constant_coefficient().lift()
+    return base(e)
+
+
 def _ring_scalar(e, base):
     """(e, zero) for the scalar matrix of a ring element e (a polynomial or
     series): converted into base when one is given (its refusal is the
     caller's error), else in e's own ring, whose exact zero fills the rest
     (e - e keeps a p-adic precision)."""
     if base is not None:
-        return base(e), base(0)
+        return _ring_entry(e, base), base(0)
     P = e.parent()
     return e, (P.zero() if hasattr(P, "zero") else P(0))
 
@@ -4577,7 +4618,8 @@ def matrix(*args, **kwds):
     if polynomial or kwds.keys() & {"nrows", "ncols", "entries"}:
         # Normalize before inference, so keyword entries participate in
         # the same shape checks and parent selection as positional data.
-        if polynomial or (args and _is_parent(args[0]) and _sage_ffmat._vec_base(args[0]) is None):
+        if polynomial or (args and (args[0] is sa.SR or _is_parent(args[0]))
+                          and _sage_ffmat._vec_base(args[0]) is None):
             args = _sage_ffmat._matrix_args(args[0], args[1:], kwds)
         else:
             args = _sage_ffmat._matrix_args(None, args, kwds)
@@ -4691,12 +4733,10 @@ def matrix(*args, **kwds):
         elif getattr(ent, "_sb_ring_element", False):
             # (a polynomial or series is a scalar, not a list of entries: matrix(2, 2, p^3)
             # is p^3 times the identity, as Sage; its coefficients are never the entries)
-            # (with an explicit ring, converted into it first: matrix(QQ, 2, 2, x) over GF(5) is
-            # Sage's TypeError, never GF(5) entries under QQ)
-            ent, zero = _ring_scalar(ent, base)
-            if ent != zero and r != c:
+            if r != c and ent:
                 raise TypeError("nonzero scalar matrix must be square")
             _shape(r, c)
+            ent, zero = _ring_scalar(ent, base)
             rows = [[ent if i == j else zero for j in range(c)] for i in range(r)]
         elif callable(ent) and not hasattr(ent, "__iter__") and not hasattr(ent, "__len__") and not hasattr(ent, "__getitem__"):
             # matrix(QQ, 2, 2, lambda i, j: i + j): the entries f(i, j), as
@@ -4714,6 +4754,8 @@ def matrix(*args, **kwds):
                 for j in range(c):
                     v = ent(i, j)
                     if base is sa.ZZ or base is sa.QQ:
+                        if getattr(v, "_sb_ring_element", False):
+                            v = _ring_entry(v, base)
                         q = _F(v)
                         if base is sa.ZZ and q.denominator != 1:
                             raise TypeError("no conversion of this rational to integer")
@@ -4748,6 +4790,8 @@ def matrix(*args, **kwds):
         n, _ = _shape(args[0], args[0])
         rows = [[0] * n for _ in range(n)]
     else:
+        if len(args) == 1 and getattr(args[0], "_sb_ring_element", False):
+            raise TypeError("the dimensions of the matrix must be specified")
         rows = _bounded_list(args[0] if args else [], what="rows")
         if rows and not any(_is_matrix_row(r) for r in rows):
             rows = [rows]  # matrix([1, 2, 3]): one row
