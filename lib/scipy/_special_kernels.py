@@ -17,14 +17,144 @@ def _poly(x, coefficients):
     return p
 
 
+def log_gamma(x):
+    # Cephes lgam, Stirling branch. Keep the correction separate from
+    # the constant term to preserve rounding in exponentials.
+    if x < 13:
+        return math.lgamma(x)
+    return (x - 0.5) * math.log(x) - x + 0.9189385332046727 + _stirling_correction(x)
+
+
+def _stirling_correction(x):
+    t = 1 / (x * x)
+    correction = _poly(t, (1 / 1188, -1 / 1680, 1 / 1260, -1 / 360, 1 / 12))
+    return correction / x
+
+
+# AMOS exponential range, with three decimal digits of headroom.
+_ELIM = 2.303 * (1021 * math.log10(2) - 3)
+_TINY = 1000 * 2.2250738585072014e-308
+
+
+def k_overflow(v, x, scaled, hankel=False):
+    # H is evaluated as K at a rotated argument. Above order two,
+    # screen the exponent of the large-order expansion before recursion.
+    if x < _TINY:
+        return True
+    if v <= 1:
+        return False
+    if v <= 2:
+        return -v * math.log(x / 2) > _ELIM
+    if x >= v:
+        return False
+    z = x / v
+    t = math.sqrt(1 - z * z if hankel else 1 + z * z)
+    return v * (math.log((1 + t) / z) - t) + (x if scaled else 0) > _ELIM
+
+
+# AMOS switches to large-order expansions at FNUL for double precision.
+_FNUL = 10 + 6 * (min(18, 52 * math.log10(2)) - 3)
+
+
+def _debye(v, t):
+    # DLMF 10.41.9. Generate U_k(t) one at a time. Negative v
+    # alternates the signs for the expansion of K.
+    total = power = 1.0
+    coeff = [1.0]
+    prev = older = 1.0
+    while True:
+        new = [0.0] * (len(coeff) + 3)
+        for i, c in enumerate(coeff):
+            new[i + 1] += (i / 2 + 1 / (8 * (i + 1))) * c
+            new[i + 3] -= (i / 2 + 5 / (8 * (i + 3))) * c
+        power /= v
+        term = power * _poly(t, new[::-1])
+        total += term
+        if abs(term) <= _EPS * abs(total):
+            return total
+        # A single polynomial can be close to a root.
+        if abs(term) >= max(prev, older):
+            raise _S.NotCovered("large-order expansion lost precision")
+        older, prev = prev, abs(term)
+        coeff = new
+
+
+def _uniform_i(v, x):
+    # Cephes, DLMF 10.41.3. exp(v eta) can overflow even when
+    # multiplying by the amplitude first would give a finite value.
+    z = x / v
+    root = math.sqrt(1 + z * z)
+    eta = root + math.log(z / (1 + root))
+    if v * eta > 709.782712893384:
+        return _INF
+    return math.exp(v * eta) / math.sqrt(2 * math.pi * v * root) * _debye(v, 1 / root)
+
+
+def uniform_bessel(v, x, second=False, scaled=False, ordinary=False):
+    # AMOS forms zeta1 and zeta2 separately. For scaled I and K use
+    # (zeta2 - x) = v^2 / (zeta2 + x), avoiding subtraction near x.
+    z = x * (1 / v)
+    root = math.sqrt(1 - z * z if ordinary else 1 + z * z)
+    zeta1 = v * math.log((1 + root) / z)
+    zeta2 = v * root
+    exponent = zeta1 - (v * v / (x + zeta2) if scaled else zeta2)
+    if not second:
+        exponent = -exponent
+    if abs(exponent) > _ELIM:
+        return _INF if exponent > 0 else 0.0
+    factor = math.sqrt(math.pi / (2 * zeta2)) if second else 1 / math.sqrt(2 * math.pi * zeta2)
+    if exponent + math.log(factor) < -_ELIM:
+        return 0.0
+    return math.exp(exponent) * factor * _debye(-v if second else v, 1 / root)
+
+
+def bessel_series(v, x, scaled=False):
+    # AMOS power series for J_v and scaled I_v. The exponential
+    # range test applies before summation and spherical normalization.
+    z = v + 1
+    if z < 13 or (z <= 100 and z == int(z)):
+        lg = math.lgamma(z)
+    else:
+        t = math.log(z)
+        lg = z * (t - 1) + 0.5 * (1.8378770664093453 - t) + _stirling_correction(z)
+    exponent = v * math.log(x / 2) - lg
+    if scaled:
+        exponent -= x
+    if exponent < -_ELIM:
+        return 0.0
+    arg = (0.25 if scaled else -0.25) * x * x
+    term = total = 1.0
+    k = 0
+    while abs(term) > _EPS * abs(total):
+        k += 1
+        term *= arg / (k * (v + k))
+        total += term
+    return math.exp(exponent) * total
+
+
 # Modified Bessel functions (scipy_iv.h). Keep exp(x) K and exp(-x) I
 # scaled throughout, even for unscaled output, to avoid losing the other
 # solution in the Wronskian.
-def _scaled_k_pair(u, x):
+def _scaled_k_pair(u, x, wronskian):
     if x <= 2:
         # Temme series for |u| <= 1/2. Use the reciprocal gamma series
         # shared with Y to avoid subtracting nearly equal gamma values.
-        g1, g2, gp, gm = _S._temme_gamma12(u)
+        if wronskian:
+            # Close to 1, Cephes reduces gamma to the interval [2,3).
+            # Its rounded gamma difference can make a term vanish and
+            # stop the Temme sum early. The Wronskian must use that sum.
+            def near_one(t):
+                a = 1 + t
+                if a >= 1:
+                    return math.gamma(a + 1) / a
+                return math.gamma(a + 2) * ((1 / a) / (a + 1))
+
+            plus, minus = near_one(u), near_one(-u)
+            g1 = (plus - minus) / (2 * u * plus * minus)
+            g2 = (plus + minus) / (2 * plus * minus)
+            gp, gm = 1 / plus, 1 / minus
+        else:
+            g1, g2, gp, gm = _S._temme_gamma12(u)
         a = -math.log(x / 2)
         s = u * a
         c = _S._sinpi(u) / (math.pi * u) if abs(u) > _EPS else 1.0
@@ -73,8 +203,8 @@ def _scaled_k_pair(u, x):
             return y, y * (0.5 + u + x + (u * u - 0.25) * f) / x
 
 
-def _scaled_i(v, x, y, z):
-    if x <= 2:
+def _scaled_i(v, x, y, z, wronskian):
+    if x <= 2 and not wronskian:
         # DLMF 10.25.2 avoids dividing by an overflowing K of order v+1.
         term = total = 1.0
         k = 0
@@ -132,11 +262,22 @@ def modified_bessel(order, arg, second, scaled):
         if scaled:
             return _NAN
         return 0.0 if second else sign * _INF
-    if x < 2.2250738585072014e-305:
-        raise _S.NotCovered("subnormal argument in the AMOS underflow region")
+    if second and k_overflow(v, x, scaled):
+        return _INF
+    if x < _TINY:
+        if reflect or (not scaled and x < 2.2250738585072014e-308):
+            raise _S.NotCovered("order or argument below the AMOS range")
+        return 1.0 if v == 0 else sign * 0.0
+    if not second and not scaled and v > 50 and not reflect:
+        return sign * _uniform_i(v, x)
+    if scaled and not second and not reflect and (x <= 2 or x * x <= 4 * (v + 1)):
+        return sign * bessel_series(v, x, True)
+    if v > _FNUL and (second or (scaled and not reflect)):
+        return sign * uniform_bessel(v, x, second, scaled)
     n = int(v + 0.5)
     u = v - n
-    y, z = _scaled_k_pair(u, x)
+    wronskian = not scaled and not second and abs(u) > _EPS and x <= 2
+    y, z = _scaled_k_pair(u, x, wronskian)
     for j in range(n):
         y, z = z, y + (2 * (u + j + 1) / x) * z
         if math.isinf(y):
@@ -150,10 +291,8 @@ def modified_bessel(order, arg, second, scaled):
             return _INF
         # AMOS flushes underflows before reaching subnormal output.
         log_value = math.log(y) - x
-        if log_value < -701:
+        if log_value < -_ELIM:
             return 0.0
-        if log_value < -697:
-            raise _S.NotCovered("K near the AMOS underflow threshold")
         if x > 700:
             scale = math.exp(-x / 2)
             return y * scale * scale
@@ -163,16 +302,17 @@ def modified_bessel(order, arg, second, scaled):
         return sign * 0.0
     if x > 2 and not math.isfinite(z):
         raise _S.NotCovered("overflow in the I Wronskian")
-    value = _scaled_i(v, x, y, z)
+    value = _scaled_i(v, x, y, z, wronskian)
     if reflect:
-        correction = (2 / math.pi) * _S._sinpi(v) * y * math.exp(-2 * x)
+        sine = math.sin(math.pi * v) if scaled else _S._sinpi(v)
+        correction = (2 / math.pi) * sine * y * math.exp(-2 * x)
         if abs(value + correction) < 0.02 * value:
             raise _S.NotCovered("cancellation for negative nonintegral order")
         value += correction
     if scaled:
         if reflect and not math.isfinite(value):
             return _NAN
-        if abs(value) < 1e-305:
+        if abs(value) < math.exp(-_ELIM):
             return sign * 0.0
         return sign * value
     # Split the exponential for finite I between exp overflow and I overflow.
@@ -443,13 +583,13 @@ def ellipj(u, m):
         d = 0.25 * m * (u - s * c)
         return s - d * c, c + d * s, 1 - 0.5 * m * s * s, u - d
     if m >= 0.9999999999:
-        if abs(u) >= 356:
+        if abs(u) > 710.4758600739439:
             return (_NAN,) * 4
         a = 0.25 * (1 - m)
         b, t = math.cosh(u), math.tanh(u)
         w = b * math.sinh(u)
         sn = t + a * (w - u) / (b * b)
-        ph = 2 * math.atan(math.exp(u)) - math.pi / 2 + a * (w - u) / b
+        ph = 2 * math.atan(math.exp(u) if u <= 709.782712893384 else _INF) - math.pi / 2 + a * (w - u) / b
         a *= t / b
         return sn, 1 / b - a * (w - u), 1 / b + a * (w + u), ph
     a, b, c = 1.0, math.sqrt(1 - m), math.sqrt(m)
@@ -526,6 +666,8 @@ def struve(v, arg):
                 return _NAN
             return -_INF if _S._sinpi(v + 1.5) < 0 and v < -1.5 else _INF
         return 0.0
+    if v == _INF and 0 < arg <= 2:
+        return 0.0
     if not math.isfinite(v) or math.isnan(arg):
         return _NAN
     if arg < 0 and v != math.floor(v):
@@ -540,7 +682,7 @@ def struve(v, arg):
         raise _S.NotCovered("argument outside the Struve power-series region")
     # xsf's power series (DLMF 11.2.1). Keep the residual of each
     # product, division and sum to preserve cancellation near the zeros.
-    log_term = (v + 1) * math.log(x / 2) - math.lgamma(v + 1.5)
+    log_term = (v + 1) * math.log(x / 2) - log_gamma(v + 1.5)
     if abs(log_term) > 600:
         raise _S.NotCovered("Struve series requires exponent scaling")
     term = 2 / math.sqrt(math.pi) * math.exp(log_term)
