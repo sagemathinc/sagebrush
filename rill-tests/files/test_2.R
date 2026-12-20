@@ -164,3 +164,13 @@ scan(text="1\t000,2", sep=",", quiet=TRUE)
 scan(text="1 000\t2", sep="\t", quiet=TRUE)
 scan(text="T RUE,F", sep=",", what=logical(), quiet=TRUE)
 scan(text="1 0,2", sep=",", what=integer(), quiet=TRUE)
+
+#-- scan-unread-lookahead
+f <- function(x) { tc <- textConnection(x); tryCatch(scan(tc, quiet = TRUE), error = function(e) NULL); print(readLines(tc)); close(tc) }
+f(c("1 x 123 456", "7"))
+f(c("1 x  ", "7"))
+f(c("1 x\t\t45", "7"))
+f(c("1 xy 2", "7"))
+tc <- textConnection("1 x 123 456")
+tryCatch(scan(tc, quiet = TRUE), error = function(e) NULL)
+scan(tc, quiet = TRUE)
