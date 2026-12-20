@@ -142,3 +142,9 @@ TypeError [0]
 [2*i + 1] (i,)
 [i] (i,)
 [-1] ()
+(a0,) (c0,)
+ValueError the number of variables should be a positive integer
+ValueError cannot specify n for multiple symbol names
+ValueError cannot specify n for multiple symbol names
+ValueError the number of variables should be a positive integer
+False False

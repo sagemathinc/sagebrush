@@ -117,3 +117,11 @@ for s in ['i^2 + j', '2i', '1+2i', 'i', 'I^2']:
     A = matrix(SR, 1, 1)
     A[:, :] = [[s]]
     print(A.list(), A[0, 0].variables())
+# var(..., n=) returns a tuple even for n=1, and refuses several names or a nonpositive count before binding anything
+print(repr(var('a', n=1)), repr(SR.var('c', n=1)))
+for f in [lambda: var('d', n=0), lambda: var('pp qq', n=2), lambda: SR.var('tt uu', n=2), lambda: var('w', n=-1)]:
+    try:
+        print(f())
+    except ValueError as e:
+        print('ValueError', e)
+print('pp' in globals(), 'd0' in globals())

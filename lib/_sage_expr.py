@@ -3264,8 +3264,15 @@ class _SymbolicRing:
         if len(names) == 1 and isinstance(names[0], str):
             names = names[0].replace(",", " ").split()
         if kw.get("n") is not None:
-            # (var('x', n=3) is x0, x1, x2, as Sage's; x itself is not declared)
-            names = tuple("%s%d" % (name, k) for name in names for k in range(int(kw["n"])))
+            # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+            # declared. Checked before anything is bound.)
+            import operator as _operator
+            if len(names) != 1:
+                raise ValueError("cannot specify n for multiple symbol names")
+            count = _operator.index(kw["n"])
+            if count <= 0:
+                raise ValueError("the number of variables should be a positive integer")
+            names = tuple("%s%d" % (names[0], k) for k in range(count))
         _check_var_names(names)
         _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
@@ -3275,7 +3282,7 @@ class _SymbolicRing:
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
-        return vs[0] if len(vs) == 1 else vs
+        return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
     def _latex_(self):
         return "\\text{SR}"
@@ -4978,8 +4985,15 @@ def var(*names, **kw):
     if len(names) == 1 and isinstance(names[0], str):
         names = names[0].replace(",", " ").split()
     if kw.get("n") is not None:
-        # (var('x', n=3) is x0, x1, x2, as Sage's; x itself is not declared)
-        names = tuple("%s%d" % (name, k) for name in names for k in range(int(kw["n"])))
+        # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+        # declared. Checked before anything is bound.)
+        import operator as _operator
+        if len(names) != 1:
+            raise ValueError("cannot specify n for multiple symbol names")
+        count = _operator.index(kw["n"])
+        if count <= 0:
+            raise ValueError("the number of variables should be a positive integer")
+        names = tuple("%s%d" % (names[0], k) for k in range(count))
     _check_var_names(names)
     _DECLARED_SYMBOLS.update(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
@@ -4997,7 +5011,7 @@ def var(*names, **kw):
     if main is not None:
         for n, v in zip(names, vs):
             setattr(main, n, v)
-    return vs[0] if len(vs) == 1 else vs
+    return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
 
 def _numeric_arg(a):
