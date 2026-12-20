@@ -583,12 +583,19 @@ class _Element:
             return A.retract(self.lift() * other.lift())
         # Both factors have the same domain. Accumulate on image tuples,
         # avoiding a permutation allocation and normalization per pair.
+        R = A.base_ring()
+        prime_field = R not in (ZZ, QQ, RR, CC)
         right = [(h._im, c) for h, c in other]
         d = {}
         for g, a in self:
             for h, b in right:
                 k = tuple([h[i] for i in g._im])
                 v = a*b
+                # Explicit terms retain their supplied coefficients. Apply
+                # the product to the field basis before accumulating. A sign
+                # acts directly even when its parent does not coerce to R.
+                if prime_field and (not hasattr(v, "parent") or v.parent() is not R):
+                    v = A._scalar(1 if v == 1 else -1 if v == -1 else v)
                 d[k] = d[k]+v if k in d else v
         return A._element({A._G._elt(k): v for k, v in d.items() if v})
 

@@ -344,6 +344,31 @@ print((CC('-1e-6')*G.algebra(CC)(g), CC('1e-6')*G.algebra(CC)(g), RR('-1e-6')*B(
   ]);
 });
 
+test("prime field products of explicit terms (Sage 10.10)", () => {
+  const out = sage(`
+G=SymmetricGroup(3); g=G('(1,2)'); F=G.algebra(GF(3))
+a=F.sum_of_terms([(G.one(),1),(g,1)])
+b=F.sum_of_terms([(G.one(),1),(g,2)])
+print((a*b,(a*b).is_zero()))
+t=F.term(g,2)*F._from_dict({g:2})
+print((t,t.coefficient(G.one()).parent(),F.term(g,3)**2))
+u=F.term(g,GF(5)(2))*F.term(g,2)
+print((u,u.coefficient(G.one()).parent()))
+for n in [2,3]:
+    try:
+        print(F.term(g,QQ(1/2))*F.term(g,n))
+    except TypeError as exc:
+        print(type(exc).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(0, True)",
+    "((), Finite Field of size 3, 0)",
+    "(2*(), Finite Field of size 3)",
+    "()",
+    "TypeError",
+  ]);
+});
+
 test("center parents and permutation domains (Sage 10.10)", () => {
   const out = sage(`
 G=SymmetricGroup(3); g=G('(1,2)'); A=G.algebra(QQ)
