@@ -239,3 +239,32 @@ print(RIF(2)^I, [parent(f(2)^I) for f in [RIF, RBF, CIF, CBF]])
 edge = RIF(-2,0)
 print((edge+RIF(0)).endpoints(), (RIF(0)-edge).endpoints(), (edge*edge).endpoints())
 print((RIF(0)+RIF(0,0)).endpoints(), (RIF(0)/RIF(0)).endpoints())
+
+# Wide exponentials have asymmetric images. The decimal radius alone
+# cannot distinguish a positive enclosure from one straddling zero.
+u, v = exp(RBF(0,1)), exp(RBF(2,1))
+print(u, u.mid(), u.rad(), u.contains_zero(), u > 0)
+print(1/u, v, v.log(), v.sqrt())
+print(exp(RBF(-2,1)) > 0, exp(RBF(0,10)).contains_zero())
+print(sinh(RBF(2,1)) > 0, cosh(RBF(0,2)) > 0, tanh(RBF(2,1)) > 0, arctan(RBF(2,1)) > 0)
+print(RBF(3,1)^2 > 0, RBF(3,1)^(-2) > 0, abs(RBF(-2,1)) > 0, log(RBF(3,1)) > 0)
+w = CBF(RBF(0,1),1).exp()
+print(w.real() > 0, w.imag() > 0, CBF(RBF(2,1),1).arg() > 0)
+print(log(RIF(100),10) == 2, RIF(10,1000).log(10).endpoints())
+m = abs(CBF(RBF(2,1),1))
+print(m.contains_zero(), m >= 0, abs(CBF(RBF(2,1),2)) > 0)
+print(bool(RIF(1,2) < sqrt(5)), bool(sqrt(5) > RIF(1,2)), error_name(lambda: bool(RIF(1,2) < sqrt(2))))
+rel = RIF(1,2) < x
+print(bool(rel.subs(x=3)), bool(rel.substitute(x=0)), bool((x > RIF(1,2)).subs(x=3)))
+print(bool(RIF(0) < SR(I)), bool(RIF(0) > SR(I)))
+print(error_name(lambda: RIF(1) + SR(1.5)), RIF(1) + SR(2), parent(RIF(1) + SR(2)) is SR)
+print(error_name(lambda: x/RIF(0)))
+print(RBF(infinity) - RBF(infinity))
+print(CBF(1,infinity).arg(), CBF(1,-infinity).arg(), CBF(infinity,infinity).arg())
+print(RIF(2)^RIF(1/2), RIF(4)^RIF(1/2))
+print(RIF(2).log(1), RIF(1,2).log(1))
+try:
+    print(CBF(1,1) in RIF(1))
+except ValueError as exc:
+    print(type(exc).__name__)
+print(sinh(RBF(2,1)), cosh(RBF(0,1)), tanh(RBF(2,1)), arctan(RBF(2,1)), arctan(RBF(-infinity)))

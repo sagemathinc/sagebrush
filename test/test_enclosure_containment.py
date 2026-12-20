@@ -32,6 +32,23 @@ def elementary(x):
     return s, c, e, h, err
 
 
+@lru_cache(None)
+def atan_bounds(x):
+    """Alternating series on [-1/2, 1/2], reducing once by atan(1/2)."""
+    if x < 0:
+        a, b = atan_bounds(-x)
+        return -b, -a
+    if 2*x > 1:
+        a, b = atan_bounds(Q(1, 2))
+        c, d = atan_bounds((2*x - 1) / (2 + x))
+        return a+c, b+d
+    term, total = x, Q(0)
+    for k in range(60):
+        total += term / (2*k + 1)
+        term *= -x*x
+    return total, total + term/121
+
+
 def check(v, x, err=0):
     assert v._lo <= x - err <= x + err <= v._hi, (v._lo, x, err, v._hi)
 
@@ -51,6 +68,27 @@ def test_containment():
         except ArithmeticError:
             continue
         check(v, Q(-1)**n)
+    # An upper bound alone cannot distinguish exp([-1,1]) from a
+    # ball that extends across zero. Exercise both downstream domains.
+    for p in (8, 24, 53, 83):
+        real, complex_field = RealBallField(p), ComplexBallField(p)
+        for r in (1, 2, 10, 20):
+            wide = real(0, r)
+            image = wide.exp()
+            assert image._lo > 0 and (1/image)._lo > 0
+            assert (image * 2)._lo > 0 and (image / 2)._lo > 0
+            assert abs(wide)._lo == 0 and abs(wide).sqrt()._lo == 0
+            check(image.log(), Q(0))
+            assert image.sqrt()._lo > 0 and wide.cosh()._lo > 0
+            assert (wide**2)._lo == 0
+            assert abs(complex_field(wide, 1))._lo >= 0
+        positive = real(2, 1)
+        for v in (positive.exp().log(), positive.exp().sqrt(), positive**2,
+                  positive**-2, abs(-positive), positive.sinh(), positive.tanh(),
+                  positive.arctan(), complex_field(positive, 1).arg()):
+            assert v._lo > 0
+        z = complex_field(real(0, 1), real(1, Q(1, 2))).exp()
+        assert z.real()._lo > 0 and z.imag()._lo > 0
     rng = Random(72983)
 
     def sample(field, low=-64, high=64):
@@ -91,18 +129,38 @@ def test_containment():
         check(square.imag(), 2*x*y)
         rbf = RealBallField(p)
         u, ball = rbf(a), rbf(b)
+        assert abs(u)._lo >= 0
         check(abs(u), abs(x))
         check(u + ball, x + y)
         check(u - ball, x - y)
         check(u * ball, x * y)
         check(u / ball, x / y)
-        check(u.exp(), e, err)
-        # Only take the real root when the entire ball is nonnegative.
-        if ball._lo >= 0:
-            root = ball.sqrt()
-            assert max(0, root._lo)**2 <= y <= root._hi**2
-        modulus = abs(ComplexBallField(p)(a, b))
-        assert max(0, modulus._lo)**2 <= x*x + y*y <= modulus._hi**2
+        check(u**2, x**2)
+        check(u**3, x**3)
+        check(ball**-2, y**-2)
+        image = u.exp()
+        assert image._lo > 0
+        check(image, e, err)
+        check(image.log(), x)
+        check(1/image, elementary(-x)[2], err)
+        check(u.sin(), s, err)
+        check(u.cos(), c, err)
+        check(u.sinh(), h, err)
+        ch = (e + elementary(-x)[2]) / 2
+        check(u.cosh(), ch, err)
+        check(u.tanh(), h/ch, 3*err)
+        lo, hi = atan_bounds(x)
+        angle = u.arctan()
+        assert angle._lo <= lo <= hi <= angle._hi
+        root = ball.sqrt()
+        assert 0 <= root._lo and root._lo**2 <= y <= root._hi**2
+        cbf = ComplexBallField(p)
+        modulus = abs(cbf(a, b))
+        assert 0 <= modulus._lo and modulus._lo**2 <= x*x + y*y <= modulus._hi**2
+        z = cbf(a, b).exp()
+        sy, cy, _, _, err_y = elementary(y)
+        check(z.real(), e*cy, err + 3*err_y)
+        check(z.imag(), e*sy, err + 3*err_y)
 
 
 if __name__ == "__main__":

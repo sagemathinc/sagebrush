@@ -6014,6 +6014,8 @@ class RealIntervalField_:
             if callable(im):
                 re, im = re(), im()
             if im:
+                if balls is not None and isinstance(x, balls._ComplexBall):
+                    raise ValueError("nonzero imaginary part")
                 raise TypeError("unable to convert a nonreal value to a real interval")
             return self(re)
         if isinstance(x, RealIntervalElement) or (balls is not None and isinstance(x, balls.RealBall)):
@@ -6362,6 +6364,8 @@ class RealIntervalElement(_RealEnclosure):
         # (whether x lies in the interval; an algebraic real by its exact value:
         # see the class's examples for the known difference from Sage)
         from _sage_enclosure import _Enclosure
+        if isinstance(x, _Enclosure) and x._ball and x._complex:
+            x = self._F_(x)  # A nonreal ball is a conversion error.
         if _is_algebraic(x) or isinstance(x, (_Enclosure, float, complex, RealNumberMP, ComplexNumberMP)) or hasattr(x, "_s"):
             # (an algebraic real by its enclosure: AA(1) in RIF(0, 2) was False, audit B1876)
             try:
@@ -6503,7 +6507,9 @@ class RealIntervalElement(_RealEnclosure):
         power maps it to the nonnegative half-line."""
         if _is_symbolic(n, include_i=True):
             return NotImplemented
-        if isinstance(n, RealIntervalElement) and n.is_exact():
+        if isinstance(n, RealIntervalElement):
+            if not n.is_exact() or (isinstance(n._lo, _F) and n._lo.denominator != 1):
+                return (self.log() * n).exp()
             n = n._lo
         if isinstance(n, bool) or not isinstance(n, int):
             if isinstance(n, _F) and n.denominator == 1:
@@ -6600,13 +6606,28 @@ class RealIntervalElement(_RealEnclosure):
         from _sage_enclosure import _log, _magnitude
         if base is not None:
             b = self._F_(base)
-            if b == 1:
-                return self._F_(math.nan)
-            if b == 2 and self._lo > 0 and self._hi != math.inf:
-                l, h = _magnitude(self._lo), _magnitude(self._hi)
-                if self._lo == _F(2)**l and self._hi == _F(2)**h:
-                    return self._F_(l, h)
-            return self.log() / b.log()
+            # Division by log(1) uses the ordinary signed-zero rules,
+            # including an undefined endpoint when log(x) is also zero.
+            result = self.log() / b.log()
+            if (b == 2 or b == 10) and self._lo >= 0:
+                # Recognize powers independently at either endpoint.
+                radix = b._lo
+
+                def exact(x, fallback):
+                    if not x or isinstance(x, float):
+                        return fallback
+                    # An exact dyadic power of ten is integral and its
+                    # number of trailing binary zeros is its exponent.
+                    if radix == 10:
+                        if x.denominator != 1:
+                            return fallback
+                        k = (x.numerator & -x.numerator).bit_length() - 1
+                    else:
+                        k = _magnitude(x)
+                    return _F(k) if radix**k == x else fallback
+
+                return self._F_._mk(exact(self._lo, result._lo), exact(self._hi, result._hi))
+            return result
         if self._hi < 0:
             from _sage_balls import ComplexIntervalField
             return ComplexIntervalField(self._F_._prec)((-self).log(), self._F_.pi())

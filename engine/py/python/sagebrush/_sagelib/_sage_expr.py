@@ -2821,6 +2821,8 @@ class _EnclosureExpression(Expression):
     def _bin(self, op, other, rev=False):
         import operator
         a = self._value
+        if rev and op == "div" and not a:
+            raise ZeroDivisionError("symbolic division by zero")
         if isinstance(other, _EnclosureExpression):
             b = other._value
         elif isinstance(other, _Enclosure):
@@ -2848,6 +2850,8 @@ class _EnclosureExpression(Expression):
                     if other.is_symbol() or other._s in ("cp", "ce"):
                         return _EnclosureFormula(self, op, other, rev)
                     return Expression(self._s)._bin(op, other, rev)
+                if op != "pow" and not isinstance(q, (int, _Fraction)):
+                    raise TypeError("no common parent for an enclosure and a symbolic floating-point value")
                 if op == "div" and not rev and isinstance(q, (int, _Fraction)) and q:
                     return _EnclosureExpression(a * a.parent()(_Fraction(1) / q))
                 if op == "pow":
@@ -2928,13 +2932,7 @@ def _enclosure_power(a, b):
     if not a._complex and a._ball and a._lo < 0:
         return a.parent()._nan()
     if not a.imag() and a.real()._lo >= 0:
-        exponent = a.real().log() * b
-        if a._ball and not exponent._complex and not b.is_exact():
-            # An exponential of a wide ball can be highly asymmetric.
-            # Bound it by its monotone endpoint images.
-            field = a.parent()._interval
-            return a.parent()(field(exponent).exp())
-        return exponent.exp()
+        return (a.real().log() * b).exp()
     if not a._complex:
         from _sage_balls import ComplexBallField, ComplexIntervalField
         a = (ComplexBallField if a._ball else ComplexIntervalField)(a.parent()._prec)(a)
@@ -3033,9 +3031,29 @@ class _EnclosureRelation(Expression):
 
     __str__ = __repr__
 
+    def subs(self, *args, **kw):
+        # Serializing the relation would lose a non-point operand.
+        sides = [v if isinstance(v, _EnclosureExpression) else v.subs(*args, **kw)
+                 for v in self._sides]
+        return _EnclosureRelation(self._comparison, *sides)
+
+    substitute = subs
+
     def __bool__(self):
         a, b = self._sides
-        d = a._bin("sub", b) if isinstance(a, _EnclosureExpression) else b._bin("sub", a, True)
+        rev = not isinstance(a, _EnclosureExpression)
+        atom, other = (b, a) if rev else (a, b)
+        v = atom._value
+        if not isinstance(other, _EnclosureExpression) and not v._ball and not v and other._s.startswith("z"):
+            # Subtraction would simplify away the zero enclosure.
+            from _sage_balls import ComplexIntervalField
+            other = ComplexIntervalField(v.parent()._prec)(other)
+        elif (not isinstance(other, _EnclosureExpression) and not v.is_exact()
+              and not other._s.startswith("z") and not other._names() and _py_number(other._s) is None):
+            # Compare a constant by its certified bounds. The symbolic
+            # engine cannot serialize a non-point coefficient.
+            other = v.parent()(other)
+        d = atom._bin("sub", other, rev)
         if isinstance(d, _EnclosureFormula):
             v = d._atom._value
             if not v._ball and v.imag() and self._comparison not in ("==", "!="):
@@ -3061,6 +3079,8 @@ class _EnclosureRelation(Expression):
         x, y = v.real(), v.imag()
         if x > 0 or (not x and y > 0) or (not v and op in (">=", "<=")):
             return True
+        if not x and y < 0:
+            return False
         if not y and (x < 0 or (op in ("<", ">") and x <= 0)):
             return False
         if not y and x >= 0 and op in (">=", "<="):
