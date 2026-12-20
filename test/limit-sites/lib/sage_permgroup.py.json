@@ -131,5 +131,10 @@
   "explained": true,
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
+ },
+ "lib/sage_permgroup.py :: SymmetricGroup.__new__ :: raise NotImplementedError(\"only the domain 1..n is supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Permutation groups only support the domain 1 through n."
  }
 }
