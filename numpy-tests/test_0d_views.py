@@ -318,3 +318,16 @@ def complex64_rounded():
     z = np.complex64(0.1, -1e-8)
     return hash(x) == hash(y), len({x, y}), x.item(), z.item(), np.complex64(np.complex128(1.1 + 2.2j)).item()
 row(complex64_rounded)
+
+# A basic integer with ellipsis aliases its element, a 0-d integer array with ellipsis copies it.
+def ellipsis_writes(x, value):
+    view = x[0, ...]
+    detached = x[np.array(0), ...]
+    view[()] = value
+    first = x.tolist()
+    detached[()] = x[1]
+    return first, x.tolist(), detached.shape
+
+
+for x, value in [(np.arange(2), 7), (np.array(["a", "b"]), "z"), (np.array([1, "b"], object), "z")]:
+    row(lambda: ellipsis_writes(x, value))

@@ -82,3 +82,12 @@ case("number labels, bool keys", lambda: vals(pd.Series({True: 1, False: 0}, ind
 case("none key, nan label", lambda: vals(pd.Series({None: 1.0, "a": 2.0}, index=[nan, "a"])))
 case("none key, none label", lambda: vals(pd.Series({None: 1.0, "a": 2.0}, index=[None, "a"])))
 case("NaT key, date-string labels", lambda: vals(pd.Series({pd.NaT: 5.0, TS("2024-01-01"): 1.0}, index=["2024-01-01", "2024-01-02", "2024-01-03"])))
+# (and more Series(dict, index=) rows without dtype from #15967's merge with #18463: None among the values, a float
+# among them cast to str, bool keys with 0/1 and int labels, int and float keys with bool labels, str values unfound)
+case("merge-18463.none-value-selected", lambda: vals(pd.Series({"a": 1, "b": None}, index=["b"])))
+case("merge-18463.float-among-values-astype-str", lambda: pd.Series({"a": 1, "b": 2.5}, index=["a"]).astype(str).tolist())
+case("merge-18463.bool-keys-zero-one-labels", lambda: vals(pd.Series({True: 4, False: 5}, index=[0, 1])))
+case("merge-18463.bool-key-int-labels", lambda: vals(pd.Series({True: 7.0}, index=[2, 1])))
+case("merge-18463.int-key-bool-label", lambda: vals(pd.Series({1: 7.0, 0: 8.0}, index=[True, 2])))
+case("merge-18463.float-key-bool-label", lambda: vals(pd.Series({1.0: 7.0}, index=[True, False])))
+case("merge-18463.str-values-no-key", lambda: vals(pd.Series({"a": "x", "b": "y"}, index=["c"])))

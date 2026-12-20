@@ -148,7 +148,7 @@ test("astra's cases, IPython 9.15's text (past the line: the repr)", async () =>
   }
 });
 
-// LIMIT-PR57-1 (daybreak2): a value past the line shows as its repr, so the
+// LIMIT-PR57-1 (the hardening review): a value past the line shows as its repr, so the
 // work is one repr plus the trial line, which stops at 79 columns. The walk
 // is counted by wrapping _pyjs_pretty._walk, which it calls for each item
 // and container; with no user code run, it stops with the line and the
@@ -166,7 +166,7 @@ test("past the line: one repr, and a trial bounded by the line (counted)", async
   await run("P._walk = _t");
 });
 
-// LIMIT-PR57-3 (daybreak2): no element's __repr__ runs twice. The trial line
+// LIMIT-PR57-3 (the hardening review): no element's __repr__ runs twice. The trial line
 // runs an element's __repr__ (as IPython's does) and, past the line, the
 // repr is built with the strings it already got.
 test("past the line, no element's __repr__ is called twice (counted)", async () => {
@@ -199,7 +199,7 @@ test("past the line, no element's __repr__ is called twice (counted)", async () 
   assert.equal((await run("seen")).out, "[1, 2, 3, 4, 5]\n");
 });
 
-// CORR-PR57-4 (astra): a __repr__ that changes the value it is in. One walk
+// CORR-PR57-4 (the correctness review): a __repr__ that changes the value it is in. One walk
 // builds the line and the repr together, as repr walks a list (by index, to
 // its length at each step), and nothing is walked again. Past the line, the
 // expected texts are CPython 3.14.8's repr of a fresh copy (IPython 9.17.1
@@ -232,7 +232,7 @@ test("a __repr__ that changes its container: one walk, as repr's, each __repr__ 
     assert.equal(out, want + "\n", label);
     assert.equal((await run("Clear.n")).out, "1\n", `${label}: __repr__ calls`);
   }
-  // (astra's probes at e812c295: as CPython's repr; and the dict whose current
+  // (the correctness review's probes at e812c295: as CPython's repr; and the dict whose current
   // key, or an earlier one, is deleted by its value's __repr__: IPython's
   // RuntimeError, as its printer iterates the dict)
   await run("seen = []\nclass M:\n    def __init__(self, action): self.action=action\n    def __repr__(self):\n        seen.append('repr')\n        self.action()\n        return 'Q'*80");
@@ -276,7 +276,7 @@ test("a __repr__ that changes its container: one walk, as repr's, each __repr__ 
   assert.equal((await run("Clear.n")).out, "1\n");
 });
 
-// LIMIT-PR57-1 again (daybreak2, at e812c295): a __repr__ that adds to its
+// LIMIT-PR57-1 again (the hardening review, at e812c295): a __repr__ that adds to its
 // list, or a new key to its dict, at every step would keep the walk going.
 // One display's work, its nested displays' too, is at most
 // _pyjs_pretty.LIMITS (2**23 steps, 2**26 characters); past it, MemoryError,
@@ -318,7 +318,7 @@ test("a value that a __repr__ makes grow forever: refused past the display's lim
   assert.equal((await run("P.LIMITS")).out, "{'steps': 8388608, 'chars': 67108864}\n");
 });
 
-// LIMIT-PR57-2 (daybreak2): a container nested past the recursion limit
+// LIMIT-PR57-2 (the hardening review): a container nested past the recursion limit
 // raises RecursionError, as its repr does, not a JavaScript stack overflow.
 test("nesting past the recursion limit raises RecursionError, as repr does", async () => {
   const run = await session();

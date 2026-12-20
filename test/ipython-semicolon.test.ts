@@ -71,7 +71,7 @@ test("a Sage cell ending with ; shows no value too", async () => {
 });
 
 // %time's code ending with ; shows no value either, as IPython's %time 7;
-// (CORR-PR60-1, astra3): the ; is in the magic's code, which the cell's own
+// (CORR-PR60-1, the correctness review): the ; is in the magic's code, which the cell's own
 // check doesn't see. %timeit -o's result is shown, ; or not, as IPython's
 // (there the ; is the timed statement's). Expected: IPython 9.17.1 on CPython
 // 3.14.8, its timing lines aside.

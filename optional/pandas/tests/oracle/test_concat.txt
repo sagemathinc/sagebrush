@@ -274,28 +274,10 @@ Index(['a', 0], dtype='object')
 0  1  u
 1  2  v,    b    c
 7  w  0.5)
-== columns-none-nan
-
-       x    y
-NaN  NaN  3.0
-a    2.0  NaN
-NaN  NaN  3.0
-b    NaN  4.0
-== columns-none-nan.labels
-((4, 2), 'str', [('float', nan), ('str', 'a'), ('float', nan), ('str', 'b')])
-== columns-none-nan-sort
-((4, 2), 'str', [('str', 'a'), ('str', 'b'), ('float', nan), ('float', nan)])
 == columns-none-nan-inner
 ((0, 2), 'object', [])
 == columns-nat-nan
 ((4, 2), 'object', [('float', nan), ('str', 'b'), ('NaTType', NaT), ('str', 'c')])
-== columns-series-none-nan
-
-       x    y
-NaN  NaN  3.0
-a    2.0  NaN
-NaN  NaN  3.0
-b    NaN  4.0
 == columns-equal-none-nan
 (((1, 2), 'object', [('NoneType', None)]), [[2, 60]])
 == columns-equal-none-nan-inner
@@ -340,6 +322,146 @@ None
 (((2, 2), 'object', [('NoneType', None), ('NoneType', None)]), [[2, 60], [7, 3]])
 == columns-same-unhashable-inner
 [[1, 1], [2, 2]]
+== times-unsorted
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-unsorted-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-unsorted-sort-false
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, 20.0]])
+== times-unsorted-sort-false-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, 20.0]])
+== times-unsorted-sort-true
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-unsorted-sort-true-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0], [10.0, nan]])
+== times-nat-twice-once
+(['NaT', 'NaT'], [[10.0, 20.0], [11.0, 20.0]])
+== times-nat-twice-once-frames
+(['NaT', 'NaT'], [[10.0, 20.0], [11.0, 20.0]])
+== times-nat-once-twice
+(['NaT', 'NaT'], [[10.0, 20.0], [10.0, 21.0]])
+== times-nat-once-twice-frames
+(['NaT', 'NaT'], [[10.0, 20.0], [10.0, 21.0]])
+== times-t-twice-once
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 20.0]])
+== times-t-twice-once-frames
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 20.0]])
+== times-nat-last
+(['2024-01-01 00:00:00', 'NaT'], [[11.0, 20.0], [10.0, 21.0]])
+== times-nat-last-frames
+(['2024-01-01 00:00:00', 'NaT'], [[11.0, 20.0], [10.0, 21.0]])
+== times-equal-unsorted
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 21.0]])
+== times-equal-unsorted-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0], [11.0, 21.0]])
+== times-equal-sort-true
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 21.0], [10.0, 20.0]])
+== times-equal-sort-true-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 21.0], [10.0, 20.0]])
+== times-equal-and-empty
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan], [11.0, 21.0, nan]])
+== times-equal-and-empty-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan], [11.0, 21.0, nan]])
+== times-repeats-and-empty
+(['2024-01-01 00:00:00', 'NaT', 'NaT'], [[10.0, nan], [11.0, nan], [12.0, nan]])
+== times-repeats-and-empty-frames
+(['2024-01-01 00:00:00', 'NaT', 'NaT'], [[10.0, nan], [11.0, nan], [12.0, nan]])
+== times-t-twice-and-empty
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, nan]])
+== times-t-twice-and-empty-frames
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan], [11.0, nan]])
+== times-empty-sort-true
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, nan], [10.0, nan]])
+== times-empty-sort-true-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, nan], [10.0, nan]])
+== times-inner-nat-twice-once
+'ValueError'
+== times-inner-nat-twice-once-frames
+'InvalidIndexError'
+== times-inner-empty
+([], [])
+== times-inner-empty-frames
+([], [])
+== times-inner-empty-repeats
+'ValueError'
+== times-inner-empty-repeats-frames
+'InvalidIndexError'
+== times-reindex-repeats
+'ValueError'
+== times-reindex-repeats-frames
+'InvalidIndexError'
+== times-reindex-repeats-sorted
+'ValueError'
+== times-reindex-repeats-sorted-frames
+'InvalidIndexError'
+== times-repeats-in-place
+(['NaT', '2024-01-01 00:00:00', 'NaT'], [[10.0, nan], [11.0, 20.0], [12.0, nan]])
+== times-repeats-in-place-frames
+(['NaT', '2024-01-01 00:00:00', 'NaT'], [[10.0, nan], [11.0, 20.0], [12.0, nan]])
+== times-repeats-sort-true-empty
+'ValueError'
+== times-repeats-sort-true-empty-frames
+'InvalidIndexError'
+== times-grouped-repeat-sort-false
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[10.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== times-grouped-repeat-sort-false-frames
+(['2024-01-01 00:00:00', '2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[10.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== times-interleaved-repeat-sort-false
+'ValueError'
+== times-interleaved-repeat-sort-false-frames
+'InvalidIndexError'
+== times-equal-third-sort-false
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, 30.0], [11.0, nan, 31.0], [12.0, 20.0, 32.0]])
+== times-equal-third-sort-false-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, 30.0], [11.0, nan, 31.0], [12.0, 20.0, 32.0]])
+== times-empty-between
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan], [11.0, nan, 30.0]])
+== times-empty-between-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan], [11.0, nan, 30.0]])
+== times-empty-between-new
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[10.0, nan, nan], [11.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-new-frames
+(['2024-01-02 00:00:00', '2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[10.0, nan, nan], [11.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-last
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0, nan], [10.0, nan, nan]])
+== times-empty-last-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[11.0, 20.0, nan], [10.0, nan, nan]])
+== times-empty-first
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
+== times-empty-first-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00'], [[nan, 21.0, 30.0], [nan, 20.0, nan]])
+== times-empty-between-nat
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[11.0, nan, nan], [10.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-nat-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[11.0, nan, nan], [10.0, nan, nan], [nan, nan, 30.0]])
+== times-nat-empty-between
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[nan, nan, 31.0], [nan, nan, 30.0], [10.0, nan, nan]])
+== times-nat-empty-between-frames
+(['2024-01-01 00:00:00', '2024-01-02 00:00:00', 'NaT'], [[nan, nan, 31.0], [nan, nan, 30.0], [10.0, nan, nan]])
+== times-nat-empty-between-later
+(['NaT', '2024-01-01 00:00:00'], [[10.0, nan, nan], [nan, nan, 30.0]])
+== times-nat-empty-between-later-frames
+(['NaT', '2024-01-01 00:00:00'], [[10.0, nan, nan], [nan, nan, 30.0]])
+== times-empty-between-repeats
+'ValueError'
+== times-empty-between-repeats-frames
+'InvalidIndexError'
+== times-empty-between-out-of-order
+(['2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[nan, nan, nan, 40.0], [10.0, nan, 30.0, nan]])
+== times-empty-between-out-of-order-frames
+(['2024-01-01 00:00:00', '2024-01-03 00:00:00'], [[nan, nan, nan, 40.0], [10.0, nan, 30.0, nan]])
+== times-empty-after-out-of-order
+(['2024-01-03 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan, nan], [nan, nan, nan, 40.0]])
+== times-empty-after-out-of-order-frames
+(['2024-01-03 00:00:00', '2024-01-01 00:00:00'], [[10.0, 20.0, nan, nan], [nan, nan, nan, 40.0]])
+== times-empty-around-unsorted
+(['2024-01-03 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan, nan], [nan, nan, 30.0, nan], [nan, nan, 31.0, nan]])
+== times-empty-around-unsorted-frames
+(['2024-01-03 00:00:00', '2024-01-02 00:00:00', '2024-01-01 00:00:00'], [[10.0, nan, nan, nan], [nan, nan, 30.0, nan], [nan, nan, 31.0, nan]])
+== times-no-columns-repeats
+'InvalidIndexError'
+== times-integrity-before-rows
+('ValueError', 'Indexes have overlapping values')
 == sorted-equal-none-nan
 ([('NoneType', None)], [[2.0, 60.0]])
 == sorted-equal-object-none-nan
@@ -358,3 +480,107 @@ None
 ([1.0, nan], [[1, 3], [2, 4]])
 == sorted-equal-float-object-axis0
 [[1, 2], [3, 4]]
+== float-nan-inner
+(['nan', '1.0'], 'float64', [[10.0, 21.0], [11.0, 20.0]])
+== float-nan-inner-axis0
+(['nan', '1.0'], 'float64', [[10.0, 11.0], [21.0, 20.0]])
+== float-nan-inner-sort
+(['1.0', 'nan'], 'float64', [[11.0, 20.0], [10.0, 21.0]])
+== float-nan-inner-sort-axis0
+(['1.0', 'nan'], 'float64', [[11.0, 10.0], [20.0, 21.0]])
+== float-nan-equal-inner-sort
+(['1.0', 'nan'], 'float64', [[11.0, 21.0], [10.0, 20.0]])
+== float-nan-equal-inner-sort-axis0
+(['1.0', 'nan'], 'float64', [[11.0, 10.0], [21.0, 20.0]])
+== float-none-nan-inner
+(['nan', '1.0'], 'float64', [[10.0, 21.0], [11.0, 20.0]])
+== float-none-nan-inner-axis0
+(['nan', '1.0'], 'float64', [[10.0, 11.0], [21.0, 20.0]])
+== float-nan-only-inner
+(['nan'], 'float64', [[10.0, 20.0]])
+== float-nan-only-inner-axis0
+(['nan'], 'float64', [[10.0], [20.0]])
+== float-nan-outer
+(['1.0', 'nan', '2.0'], 'float64', [[10.0, nan], [11.0, 21.0], [nan, 20.0]])
+== float-nan-outer-axis0
+(['1.0', 'nan', '2.0'], 'float64', [[10.0, 11.0, nan], [nan, 21.0, 20.0]])
+== float-nan-outer-sort
+(['1.0', '2.0', 'nan'], 'float64', [[11.0, nan], [nan, 20.0], [10.0, 21.0]])
+== float-nan-outer-sort-axis0
+(['1.0', '2.0', 'nan'], 'float64', [[11.0, nan, 10.0], [nan, 20.0, 21.0]])
+== float-nan-numbers-inner
+(['1.0'], 'float64', [[10.0, 21.0]])
+== float-nan-numbers-inner-axis0
+(['1.0'], 'float64', [[10.0], [21.0]])
+== float-nan-str-inner
+(['nan'], 'object', [[10.0, 20.0]])
+== float-nan-str-inner-axis0
+(['nan'], 'object', [[10.0], [20.0]])
+== float-numbers-none-inner
+([], 'object', [])
+== float-numbers-none-inner-axis0
+([], 'object', (2, 0))
+== missing-float32-nans
+([], 'object', (0, 2))
+== missing-float32-nans-axis0
+([], 'object', (2, 0))
+== missing-float64-nan-objects
+([], 'object', (0, 2))
+== missing-float64-nan-objects-axis0
+([], 'object', (2, 0))
+== missing-three-way-none-nan
+(['None'], 'object', [[10.0, 20.0, 30.0]])
+== missing-three-way-none-nan-axis0
+(['None'], 'object', [[10.0], [20.0], [30.0]])
+== missing-three-way-none-nan-sort
+(['None'], 'object', [[10.0, 20.0, 30.0]])
+== missing-three-way-none-nan-sort-axis0
+(['None'], 'object', [[10.0], [20.0], [30.0]])
+== missing-none-nan-with-float-nan
+(['None', 'nan'], 'object', [[10.0, nan], [11.0, 20.0]])
+== missing-none-nan-with-float-nan-axis0
+(['None', 'nan'], 'object', [[10.0, 11.0], [nan, 20.0]])
+== missing-equal-object-sorted
+(['1', 'None', 'nan'], 'object', [[12.0, 20.0], [10.0, 21.0], [11.0, 22.0]])
+== missing-equal-object-sorted-axis0
+(['1', 'None', 'nan'], 'object', [[12.0, 10.0, 11.0], [20.0, 21.0, 22.0]])
+== missing-empty-float-intersection
+([], 'float64', (0, 2))
+== missing-empty-float-intersection-axis0
+([], 'float64', (2, 0))
+== missing-object-nan-intersection
+(['nan'], 'object', [[10.0, 20.0]])
+== missing-object-nan-intersection-axis0
+(['nan'], 'object', [[10.0], [20.0]])
+== missing-str-nan-intersection
+(['nan'], 'str', [[10.0, 20.0]])
+== missing-str-nan-intersection-axis0
+(['nan'], 'str', [[10.0], [20.0]])
+== missing-equal-sorted-keeps-dtype
+(['1.0', 'nan'], 'float64', [[11.0, 21.0], [10.0, 20.0]])
+== missing-equal-sorted-keeps-dtype-axis0
+(['1.0', 'nan'], 'float64', [[11.0, 10.0], [21.0, 20.0]])
+== missing-object-argsort
+(['1', '2', 'nan'], 'object', [[11.0, 21.0], [10.0, 20.0], [12.0, 22.0]])
+== missing-object-argsort-axis0
+(['1', '2', 'nan'], 'object', [[11.0, 10.0, 12.0], [21.0, 20.0, 22.0]])
+== missing-object-argsort-nan-first
+(['nan', '1.0'], 'object', [[10.0, 20.0], [11.0, 21.0]])
+== missing-object-argsort-nan-first-axis0
+(['nan', '1.0'], 'object', [[10.0, 11.0], [20.0, 21.0]])
+== nat-columns-sorted
+[[11, 10]]
+== nat-columns-sorted-inner
+[[11, 10]]
+== missing-equal-object-outer-sorted
+(['nan', '1', '2'], 'object', [[10.0, 20.0], [12.0, 22.0], [11.0, 21.0]])
+== missing-equal-object-outer-sorted-axis0
+(['nan', '1', '2'], 'object', [[10.0, 12.0, 11.0], [20.0, 22.0, 21.0]])
+== missing-object-argsort-17
+(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '12', '13', '14', '15', '16', 'nan', '11', '17'], 'object', [[27.0, 37.0], [26.0, 36.0], [25.0, 35.0], [24.0, 34.0], [23.0, 33.0], [22.0, 32.0], [21.0, 31.0], [20.0, 30.0], [19.0, 29.0], [18.0, 28.0], [16.0, 26.0], [15.0, 25.0], [14.0, 24.0], [13.0, 23.0], [12.0, 22.0], [11.0, 21.0], [17.0, 27.0], [10.0, 20.0]])
+== missing-object-argsort-17-axis0
+(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '12', '13', '14', '15', '16', 'nan', '11', '17'], 'object', [[27.0, 26.0, 25.0, 24.0, 23.0, 22.0, 21.0, 20.0, 19.0, 18.0, 16.0, 15.0, 14.0, 13.0, 12.0, 11.0, 17.0, 10.0], [37.0, 36.0, 35.0, 34.0, 33.0, 32.0, 31.0, 30.0, 29.0, 28.0, 26.0, 25.0, 24.0, 23.0, 22.0, 21.0, 27.0, 20.0]])
+== missing-object-argsort-32
+(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', 'nan', '18', '32'], 'object', [[42.0, 52.0], [41.0, 51.0], [40.0, 50.0], [39.0, 49.0], [38.0, 48.0], [37.0, 47.0], [36.0, 46.0], [35.0, 45.0], [34.0, 44.0], [33.0, 43.0], [32.0, 42.0], [31.0, 41.0], [30.0, 40.0], [29.0, 39.0], [28.0, 38.0], [27.0, 37.0], [26.0, 36.0], [24.0, 34.0], [23.0, 33.0], [22.0, 32.0], [21.0, 31.0], [20.0, 30.0], [19.0, 29.0], [18.0, 28.0], [17.0, 27.0], [16.0, 26.0], [15.0, 25.0], [14.0, 24.0], [13.0, 23.0], [12.0, 22.0], [11.0, 21.0], [25.0, 35.0], [10.0, 20.0]])
+== missing-object-argsort-32-axis0
+(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', 'nan', '18', '32'], 'object', [[42.0, 41.0, 40.0, 39.0, 38.0, 37.0, 36.0, 35.0, 34.0, 33.0, 32.0, 31.0, 30.0, 29.0, 28.0, 27.0, 26.0, 24.0, 23.0, 22.0, 21.0, 20.0, 19.0, 18.0, 17.0, 16.0, 15.0, 14.0, 13.0, 12.0, 11.0, 25.0, 10.0], [52.0, 51.0, 50.0, 49.0, 48.0, 47.0, 46.0, 45.0, 44.0, 43.0, 42.0, 41.0, 40.0, 39.0, 38.0, 37.0, 36.0, 34.0, 33.0, 32.0, 31.0, 30.0, 29.0, 28.0, 27.0, 26.0, 25.0, 24.0, 23.0, 22.0, 21.0, 35.0, 20.0]])

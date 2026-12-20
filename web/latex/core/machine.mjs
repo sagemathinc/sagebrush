@@ -76,6 +76,7 @@ function computeVh(m) {
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
     case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
     case "prim": case "xprim": return strHash(m.type + ":" + m.name);
+    case "ext": return Math.imul(m.tok ^ 0x2545f491, 2654435761) >>> 0;
     case "data": return strHash(m.type + ":" + JSON.stringify(m.data, (k, v) => (typeof v === "number" && v < 0 && CUR_INTERN ? "\\" + CUR_INTERN.name(v) : v)));
     default: return vhSeq++;
   }
@@ -84,6 +85,8 @@ function computeVh(m) {
 const COUNTER_CLASS = /^(c@|the|p@|cl@)/;
 const MKEY_CLASS = new Map();
 const FORMAT_PRIMS = new Set(["arabic", "roman", "Roman", "alph", "Alph", "fnsymbol", "value"]);
+// (\fnsymbol's nine marks, as pdfLaTeX prints them; past 9 or below 1, nothing, as \alph past 26)
+const FNSYMBOL = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
 
 // default catcodes (plain TeX / LaTeX initial)
 function defaultCat(code) {
@@ -633,6 +636,7 @@ export class Machine {
       case "char": this.step(m.tok); return;
       case "count": this.skipEquals(); { const v = this.scanInt(); this.regSet(m.n, v, this.prefix & 1); } this.finishAssignment(); return;
       case "chardef": this.emit(mkChar(CAT.OTHER, m.n & 0x1fffff)); return;
+      case "ext": this.emit(m.tok); this.tokensSinceCkpt++; return;
       default: this.emit(t); this.tokensSinceCkpt++; return;
     }
   }
@@ -714,7 +718,10 @@ export class Machine {
 
   // ---------------- primitives
   prim(name, fn) { this.A = this.A.set("m:" + name, meaning("prim", { name, fn })); }   // fn is called with this = the running machine
-  xprim(name, fn, cond = false) { this.A = this.A.set("m:" + name, meaning("xprim", { name, fn, cond })); }
+  // (\arabic and the other formats are counter-class keys, read from C (isCounterKey): installed there, or getS never
+  //  finds them and they reach the renderer as unknown commands. \value stays where it was: without \the, the register
+  //  it gives would be read as an assignment from the text after it, a silently changed counter)
+  xprim(name, fn, cond = false) { const k = "m:" + name, v = meaning("xprim", { name, fn, cond }); if (FORMAT_PRIMS.has(name) && name !== "value") this.C = this.C.set(k, v); else this.A = this.A.set(k, v); }
   installPrimitives() {
     const P = this;
     // --- expandable
@@ -908,11 +915,27 @@ export class Machine {
     P.prim("newcounter", function () { const name = this.readArgString(); const w = this.readOptRaw(); this.newCounter(name, w ? this.toks2str(w).trim() : null); });
     P.prim("stepcounter", function () { this.stepCounter(this.readArgString()); });
     P.prim("refstepcounter", function () { this.stepCounterRef(this.readArgString()); });
-    P.prim("setcounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
-    P.prim("addtocounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
+    // (the value ends at the argument's end, as LaTeX's \relax ends it: a number formatted right after, \arabic{q}'s
+    //  digits, is never read into it)
+    P.prim("setcounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
+    P.prim("addtocounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
     P.xprim("value", function () { const name = this.readArgString(); const n = this.counterReg(name); this.back(n >= 0 ? this.csTok("c@" + name) : this.csTok("relax")); });
-    for (const [nm, f] of [["arabic", String], ["roman", (n) => roman(n)], ["Roman", (n) => roman(n).toUpperCase()], ["alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : ""], ["Alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : ""]]) {
-      P.xprim(nm, function () { const name = this.readArgString(); const r = this.counterReg(name); this.pushList(this.str2toks(f(r >= 0 ? this.regGet(r) : 0))); });
+    // (each format: its text, or null where LaTeX stops with "Counter too large" (\alph past 26, \fnsymbol past 9, a
+    //  negative one), or past the Roman numerals' bound: then the command is left as it was, said, never a made-up value)
+    const az = (base) => (n) => n === 0 ? "" : n >= 1 && n <= 26 ? String.fromCharCode(base + n) : null;
+    for (const [nm, f] of [["arabic", String], ["roman", (n) => (n > 100000 ? null : roman(n))], ["Roman", (n) => (n > 100000 ? null : roman(n).toUpperCase())], ["alph", az(96)], ["Alph", az(64)], ["fnsymbol", (n) => n === 0 ? "" : FNSYMBOL[n - 1] ?? null]]) {
+      // (enumitem's \arabic* in a label is the item's own number, the renderer's: left as it is, unless a counter is named *)
+      P.xprim(nm, function (t) {
+        const s = this.skipSpacesRaw();
+        if (s === mkChar(CAT.OTHER, 42) && this.counterReg("*") < 0) { this.back(s); this.pushList([t], "back", { noexpand: true }); return; }
+        if (s !== null) this.back(s);
+        const arg = this.readArgRaw(), name = this.toks2str(arg).trim(), r = this.counterReg(name);
+        // (left as it was, and so said: a counter the renderer numbers itself (an item's, a figure's, the page's), whose
+        //  value here is stale; a name that isn't a counter (or names one through a macro); a value LaTeX refuses)
+        const text = r >= 0 && !this.rendererCounts?.(name) ? f(this.regGet(r)) : null;
+        if (text === null) { this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]); this.pushList([t], "back", { noexpand: true }); return; }
+        this.pushList(this.str2toks(text));
+      });
     }
     P.prim("label", function () { const l = this.readArgString(); this.setS("lbl:" + l, meaning("data", { data: this.A.get("curlabel")?.data ?? "" }), true); });
     for (const nm of ["ref", "eqref", "pageref", "cite", "cref", "Cref", "autoref", "citep", "citet"]) P.prim(nm, function (t) { this.readOptRaw(); this.readArgRaw(); this.emit(t); });
@@ -986,18 +1009,34 @@ export class Machine {
   letTo(cs, t, global) {
     let m;
     if (t === null) m = undefined;
-    else if (isCs(t)) m = this.mean(t);
+    else if (isCs(t)) {
+      m = this.extMean(t);
+    }
     else m = meaning("char", { tok: t });
     this.setS("m:" + this.intern.name(cs), m, global);
+  }
+  // (\let to a command this machine leaves undefined but its host draws (the math renderer's \Delta: extKnown, the
+  //  host's; none in the core): a meaning of its own, "ext", the command itself, so \let\D\Delta makes \D emit \Delta's
+  //  token whatever \Delta becomes later, \let\Delta\D gives it back, and \ifx\D\Delta is true. Only \let makes one:
+  //  \ifx\N\undefined on KaTeX's own \N stays true, so a document's guarded definition still runs. Any other undefined
+  //  command stays undefined)
+  extMean(t) {
+    const m = this.mean(t);
+    return m === undefined && this.extKnown?.(this.intern.name(t)) ? meaning("ext", { tok: t }) : m;
   }
   sameMeaning(a, b) {
     if (a === null || b === null) return a === b;
     if (!isCs(a) && !isCs(b)) return a === b;
     const ma = isCs(a) ? this.mean(a) : meaning("char", { tok: a });
     const mb = isCs(b) ? this.mean(b) : meaning("char", { tok: b });
+    // (an "ext" made by \let\D\Delta is the same as \Delta itself while \Delta is still undefined here; an undefined
+    //  command is never made "ext" by being compared, so \ifx\N\undefined stays true for KaTeX's own \N)
+    if (ma?.type === "ext" && mb === undefined) return isCs(b) && ma.tok === b;
+    if (mb?.type === "ext" && ma === undefined) return isCs(a) && mb.tok === a;
     if (ma === undefined || mb === undefined) return ma === mb;
     if (ma === mb) return true;
     if (ma.type !== mb.type) return false;
+    if (ma.type === "ext") return ma.tok === mb.tok;
     if (ma.type === "macro") return ma.vh === mb.vh && ma.long === mb.long && arrEq(ma.body, mb.body) && arrEq(ma.pre, mb.pre) && ma.delims.length === mb.delims.length && ma.delims.every((d, i) => arrEq(d, mb.delims[i]));
     return ma.vh === mb.vh;
   }
