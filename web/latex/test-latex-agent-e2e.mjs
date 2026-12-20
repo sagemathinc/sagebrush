@@ -175,10 +175,12 @@ try {
   const seen = await ev(`(() => { const it = document.querySelector(".sb-cm-list .sb-cm-item"); return { text: it?.textContent ?? "", agent: !!it?.querySelector(".sb-cm-agent") }; })()`);
   ok(seen.agent && seen.text.includes("doubled by my edit"), "with the agent's reply, labelled agent", seen);
 
-  // Revoke: the tools get nothing
-  ok(await go(`?tex=${encodeURIComponent(fid)}&latex=1`), "the page again");
+  // A reload resumes this grant. Revoke it from the bar before checking that the tools get nothing.
+  ok(await go(`?tex=${encodeURIComponent(fid)}&latex=1`) && await until(`!!document.querySelector(".sbag-bar")`), "the page again: the grant resumes");
+  await ev(`([...document.querySelectorAll(".sbag-bar button")].find((b) => b.textContent === "Revoke").click(), true)`);
+  ok(await until(`!document.querySelector(".sbag-bar")`), "Revoke closes the bar");
   const st = await drive({ op: "status" });
-  ok(st.ok?.paired === false || st.ok?.granted === false, "a grant 'until the page closes' ended with the page", st);
+  ok(st.ok?.paired === false || st.ok?.granted === false, "Revoke ended the grant", st);
   const after = await tool("latex_comments_list", { path: "/papers/paper.tex" });
   ok(after.is_error && /not_connected|closed|revoked/.test(after.structured.error.code + " " + after.structured.error.message), "after it, the tools get nothing", after.structured);
 } catch (e) {
