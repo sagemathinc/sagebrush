@@ -5049,6 +5049,11 @@ class Polynomial_ff:
         if b is None:
             return NotImplemented
         if b._ring is not self._ring:
+            ka, kb = self._ring.base_ring(), b._ring.base_ring()
+            if ({type(ka).__name__, type(kb).__name__} <= {"_AlgebraicField", "_AlgebraicRealField"}
+                    and self._ring.variable_name() == b._ring.variable_name()):
+                # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
+                return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
             # in different rings, equal only as equal constants (x in
             # GF(7)['x'] was y in GF(7)['y']: the systematic review's API-F3)
             if len(self._c) > 1 or len(b._c) > 1:

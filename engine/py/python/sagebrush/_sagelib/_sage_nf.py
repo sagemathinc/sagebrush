@@ -1255,6 +1255,10 @@ class _RelativeElement(QuotientElement):
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             return other.degree() <= 0 and self == other[0]
+        m = _sys.modules.get("_sage_mpoly")
+        if m is not None and isinstance(other, m.MPolynomial):
+            # (a multivariate polynomial equals an element only as a constant, (v + p) - p == v)
+            return other.is_constant() and self == other.constant_coefficient()
         return super().__eq__(other)
 
     def __hash__(self):
