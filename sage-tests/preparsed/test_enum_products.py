@@ -213,3 +213,69 @@ show(lambda: (cartesian_product([Permutations(_sage_const_3 ), Subsets(_sage_con
               wrapped_union() == DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )])))
 show(lambda: list(itertools.islice(DisjointUnionEnumeratedSets(
     Family(NonNegativeIntegers(), lambda i: IntegerRange(oo)), keepkey=True), _sage_const_6 )))
+
+
+def layers(name=None):
+    return Family([_sage_const_1 , _sage_const_2 , _sage_const_3 ], lambda i: IntegerRange(i), lazy=True, name=name)
+
+
+def wrapped(parts):
+    return DisjointUnionEnumeratedSets(parts, keepkey=True, facade=False)
+
+
+def products_equal(A, B):
+    R = IntegerRange(_sage_const_2 )
+    return cartesian_product([A, R]) == cartesian_product([B, R])
+
+
+def dict_unions(a, b):
+    A, B = IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )
+    X = DisjointUnionEnumeratedSets({a: A, b: B}, keepkey=True)
+    Y = DisjointUnionEnumeratedSets({b: B, a: A}, keepkey=True)
+    return (X == Y, X is Y, Y.first(), Y.rank(X.first()), list(Y),
+            [X.rank(y) for y in Y], [Y.unrank(i) for i in range(_sage_const_4 )])
+
+
+def convert_union():
+    X = DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 )], facade=False)
+    Y = DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 )], facade=False)
+    Z = DisjointUnionEnumeratedSets([IntegerRange(_sage_const_3 )], facade=False)
+    x = X.first()
+    return (Y(x).parent() is Y, x in Z, Z(x) == Z.first(), Z.rank(x), Z.unrank(_sage_const_2 ) in X)
+
+
+def family_ranks(P):
+    F = Family(P)
+    return (F[_sage_const_1 ], [F[i] for i in F.keys()] == list(F))
+
+
+show(lambda: (layers() == layers(), hash(layers()) == hash(layers()),
+              layers("a") == layers("b"), layers() == Family([_sage_const_1 , _sage_const_2 , _sage_const_3 ], IntegerRange)))
+show(lambda: wrapped_pair(wrapped(layers()), wrapped(layers())))
+show(lambda: (Family([_sage_const_1 , _sage_const_2 ], ZZ) == Family([_sage_const_1 , _sage_const_2 ], QQ),
+              Family({'x': _sage_const_1 }) == Family({'x': QQ(_sage_const_1 )}),
+              Family([_sage_const_1 ]) == Family([QQ(_sage_const_1 )]), Family({'x': _sage_const_1 }) == Family({'x': QQ(_sage_const_2 )})))
+show(lambda: (products_equal(Family([_sage_const_1 , _sage_const_2 ], ZZ), Family([_sage_const_1 , _sage_const_2 ], QQ)),
+              products_equal(Family({'x': _sage_const_1 }), Family({'x': QQ(_sage_const_1 )}))))
+show(lambda: (products_equal(Subsets(_sage_const_3 ), Subsets(IntegerRange(_sage_const_1 , _sage_const_4 ))),
+              products_equal(Subsets(_sage_const_3 , _sage_const_2 ), Subsets(IntegerRange(_sage_const_1 , _sage_const_4 ), _sage_const_2 )),
+              products_equal(Subsets(_sage_const_3 ), Subsets([_sage_const_1 , _sage_const_2 , _sage_const_3 ])),
+              products_equal(Subsets(_sage_const_3 ), Subsets(_sage_const_3 , _sage_const_2 ))))
+show(lambda: wrapped_pair(wrapped([Subsets(_sage_const_3 )]), wrapped([Subsets(IntegerRange(_sage_const_1 , _sage_const_4 ))])))
+show(lambda: dict_unions('a', 'b'))
+show(lambda: dict_unions(_sage_const_5 , _sage_const_2 ))
+show(lambda: [Family(P)[_sage_const_2 ] for P in (GF(_sage_const_5 ), Integers(_sage_const_5 ), Zmod(_sage_const_6 ), GF(_sage_const_7 ))])
+show(lambda: [parent(Family(P)[_sage_const_2 ]) for P in (GF(_sage_const_5 ), Integers(_sage_const_5 ), Zmod(_sage_const_6 ))])
+show(lambda: Family(GF(_sage_const_5 ))[_sage_const_5 ])
+show(lambda: family_ranks(TransitiveGroups(_sage_const_3 )))
+show(lambda: Family(TransitiveGroups(_sage_const_3 ))[_sage_const_2 ])
+show(lambda: [family_ranks(P) for P in (Partitions(_sage_const_4 ), Permutations(_sage_const_3 ), GF(_sage_const_7 ), IntegerRange(_sage_const_2 , _sage_const_9 ))])
+show(lambda: Family(Partitions(_sage_const_4 ))[-_sage_const_1 ])
+show(lambda: Family(Permutations(_sage_const_3 ))[-_sage_const_1 ])
+show(lambda: (Family(IntegerRange(_sage_const_2 , _sage_const_9 ))[-_sage_const_1 ], Family(FiniteEnumeratedSet([_sage_const_1 , _sage_const_2 ]))[:_sage_const_2 ]))
+show(lambda: (family_ranks(SymmetricGroup(_sage_const_3 )), list(Family(SymmetricGroup(_sage_const_3 )))))
+show(lambda: products_equal(Partitions(_sage_const_4 ), Partitions(_sage_const_4 , min_part=_sage_const_1 )))
+show(convert_union)
+show(lambda: wrapped_pair(wrapped([Family([_sage_const_1 , _sage_const_2 ], Permutations)]),
+                          wrapped([Family([_sage_const_1 , _sage_const_2 ], Permutations)])))
+show(lambda: wrapped_union()(DisjointUnionEnumeratedSets([IntegerRange(_sage_const_8 , _sage_const_9 )], facade=False).first()))
