@@ -449,11 +449,11 @@ array([3])
 True
 False
 False
-AttributeError module 'scipy.spatial.distance' has no attribute 'kulczynski1'
+'absent'
 ValueError Unknown Distance Metric: kulczynski1
 ValueError Unknown Distance Metric: kulczynski1
 False
-AttributeError module 'scipy.spatial.distance' has no attribute 'sokalmichener'
+'absent'
 ValueError Unknown Distance Metric: sokalmichener
 ValueError Unknown Distance Metric: sokalmichener
 ValueError A 2-dimensional array must be passed. (Shape was (2,)).

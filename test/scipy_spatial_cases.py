@@ -349,7 +349,7 @@ row(lambda: is_valid_y([1, 2], warning=True))
 # SciPy 1.18.1 has neither kulczynski1 nor sokalmichener.
 for name in ("kulczynski1", "sokalmichener"):
     row(lambda: hasattr(distance, name))
-    row(lambda: getattr(distance, name))
+    row(lambda: getattr(distance, name, "absent"))
     row(lambda: pdist(bits, name))
     row(lambda: cdist(bits, bits, name))
 

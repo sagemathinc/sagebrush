@@ -716,3 +716,9 @@ def num_obs_y(Y):
 
 __all__ = sorted(_METRICS) + ["cdist", "pdist", "squareform", "is_valid_dm", "is_valid_y",
                               "num_obs_dm", "num_obs_y", "directed_hausdorff"]
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
