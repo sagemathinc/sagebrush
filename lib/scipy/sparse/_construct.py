@@ -77,6 +77,11 @@ def _random(matrix, shape, density, format, dtype, rng, random_state, sampler):
     dtype = np.dtype(float if dtype is None else dtype)
     if sampler is not None:
         values = sampler(size) if matrix else sampler(size=size)
+        values = values.astype(dtype)
+        if values.size != size:
+            raise ValueError("all index and data arrays must have the same length")
+        if values.ndim != 1:
+            raise ValueError("coordinates and data arrays must be 1-D")
     elif dtype.kind in "iu":
         info = np.iinfo(dtype)
         draw = rng.integers if hasattr(rng, "integers") else rng.randint
@@ -90,8 +95,22 @@ def _random(matrix, shape, density, format, dtype, rng, random_state, sampler):
                 ((int(i) % rows, int(i) // rows, v) for i, v in zip(indices, values))).asformat(format)
 
 
-def random(m, n, density=0.01, format="coo", dtype=None, rng=None, data_rvs=None, *, random_state=None):
-    return _random(True, (m, n), density, format, dtype, rng, random_state, data_rvs)
+def random(m, n, density=0.01, format="coo", dtype=None, *args, rng=_default, data_rvs=None, random_state=_default):
+    # The sixth positional argument still uses the legacy RandomState.
+    if len(args) > 2:
+        raise TypeError("random() takes at most 7 positional arguments")
+    if args:
+        if random_state is not _default:
+            raise TypeError("random() got multiple values for argument 'random_state'")
+        random_state = args[0]
+        if len(args) == 2:
+            if data_rvs is not None:
+                raise TypeError("random() got multiple values for argument 'data_rvs'")
+            data_rvs = args[1]
+    if rng is not _default and random_state is not _default:
+        raise TypeError("random() got multiple values for argument now known as `rng`. Specify one of `rng` or `random_state`.")
+    return _random(True, (m, n), density, format, dtype, None if rng is _default else rng,
+                   None if random_state is _default else random_state, data_rvs)
 
 
 def random_array(shape, *, density=0.01, format="coo", dtype=None, rng=None, data_sampler=None, random_state=None):
@@ -105,7 +124,7 @@ def _sparse(a):
 def _blocks(blocks, format, dtype, array):
     if not blocks or not blocks[0] or any(len(row) != len(blocks[0]) for row in blocks):
         raise ValueError("blocks must be 2-D")
-    sizes = [[0] * len(blocks), [0] * len(blocks[0])]
+    sizes = [[None] * len(blocks), [None] * len(blocks[0])]
     formats, types, parts = set(), [], []
     for i, row in enumerate(blocks):
         for j, a in enumerate(row):
@@ -113,15 +132,16 @@ def _blocks(blocks, format, dtype, array):
                 formats.add(None)
                 continue
             a = _sparse(a)
-            if a.ndim != 2:
-                _unsupported("vector blocks")
+            if a.ndim == 1:
+                a = a.reshape(1, -1).asformat(a.format)
             array = array or isinstance(a, sparray)
             formats.add(a.format)
             types.append(a.dtype)
             parts.append((i, j, a))
             for axis, pos in enumerate((i, j)):
-                if sizes[axis][pos] not in (0, a.shape[axis]):
-                    raise ValueError("incompatible dimensions for axis %d" % axis)
+                if sizes[axis][pos] not in (None, a.shape[axis]):
+                    dims = {sizes[axis][pos], a.shape[axis]}
+                    raise ValueError("Mismatching dimensions along axis %d: %s" % (axis, dims))
                 sizes[axis][pos] = a.shape[axis]
     if format is None:
         format = next(iter(formats)) if formats in ({"csr"}, {"csc"}) else "coo"
@@ -130,7 +150,7 @@ def _blocks(blocks, format, dtype, array):
     offsets = [[0], [0]]
     for seq, dims in zip(offsets, sizes):
         for n in dims:
-            seq.append(seq[-1] + n)
+            seq.append(seq[-1] + (n or 0))
     entries = ((x + offsets[0][i], y + offsets[1][j], v)
                for i, j, a in parts for x, y, v in a._entries())
     return _new(format, not array, (offsets[0][-1], offsets[1][-1]), dtype, entries)

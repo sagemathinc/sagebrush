@@ -3,6 +3,7 @@
 import numpy as np
 from scipy import linalg
 from _numpy import _admit_work
+from .._arrays import csc_array, csr_array, csr_matrix, issparse
 from ._operator import _dense, _unsupported, aslinearoperator
 
 
@@ -251,7 +252,7 @@ def _action(a, b, exponential=False):
 
 
 def inv(A):
-    """Return the inverse in the input sparse container."""
+    """Return a sparse inverse, converting non-compressed inputs to CSC."""
     if not hasattr(A, "toarray"):
         raise TypeError("Input must be a sparse arrays")
     if A.shape[0] != A.shape[1]:
@@ -262,7 +263,7 @@ def inv(A):
     except np.linalg.LinAlgError:
         raise RuntimeError("Factor is exactly singular")
     try:
-        return type(A)(result)
+        return type(A)(result) if A.format in ("csr", "csc") else csc_array(result)
     except (TypeError, ValueError):
         _unsupported("reconstructing this sparse format")
 
@@ -271,6 +272,19 @@ def norm(x, ord=None, axis=None):
     """Matrix or vector norm of a sparse array."""
     if not hasattr(x, "toarray"):
         raise TypeError("input is not sparse. use numpy.linalg.norm")
+    if x.ndim == 1:
+        if axis is None and ord in (None, "fro", "f"):
+            a = x.tocsr()
+            a.sum_duplicates()
+            return np.linalg.norm(a.data)
+        if axis is not None and axis not in (0, -1, (0,), (-1,)):
+            axes = axis if isinstance(axis, tuple) else (axis,)
+            raise ValueError(f"Invalid axis {axes} for an array with shape {x.shape}")
+        if isinstance(ord, str):
+            raise ValueError("Invalid norm order for vectors.")
+        if ord == 0:
+            return x.count_nonzero()
+        return np.linalg.norm(_dense(x), ord=ord, keepdims=True)
     a = _dense(x)
     if axis is None or isinstance(axis, tuple) and len(axis) == 2:
         if ord == -2:
@@ -286,12 +300,25 @@ def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=N
     """Apply the matrix exponential at one time or a linspace of times."""
     if len(A.shape) != 2 or A.shape[0] != A.shape[1]:
         raise ValueError("expected A to be like a square matrix")
-    B = np.asarray(B)
+    rhs = B if issparse(B) else None
+    if rhs is not None and rhs.ndim == 1:
+        raise ValueError("axis out of range for ndim")
+    B = _dense(B) if rhs is not None else np.asarray(B)
     if A.shape[1] != B.shape[0]:
         raise ValueError(f"shapes of matrices A {A.shape} and B {B.shape} are incompatible")
     a = _dense(A)
+    if rhs is not None and not issparse(A) and a.size > 1:
+        # A nonzero trace-shifted dense operator mixes dense and sparse
+        # terms in SciPy's convergence test.
+        if not np.array_equal(a, np.eye(len(a)) * (np.trace(a) / len(a))):
+            raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().")
     if start is stop is num is endpoint is None:
-        return _action(a, B, True)
+        result = _action(a, B, True)
+        if rhs is None:
+            return result
+        if rhs.format in ("csr", "csc"):
+            return type(rhs)(result)
+        return (csr_matrix if rhs._matrix else csr_array)(result)
     if start is None or stop is None:
         _unsupported("incomplete time interval")
     if num is None:

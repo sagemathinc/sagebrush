@@ -26,6 +26,9 @@ def csgraph_from_dense(graph, null_value=0, nan_null=True, infinity_null=True):
         raise ValueError("graph should have two dimensions")
     if a.shape[0] != a.shape[1]:
         raise ValueError("graph should be a square array")
+    if null_value is not None:
+        nan_null = nan_null or _math.isnan(null_value)
+        infinity_null = infinity_null or _math.isinf(null_value)
     edges = []
     for i, row in enumerate(a):
         for j, x in enumerate(row):
@@ -205,8 +208,10 @@ def floyd_warshall(csgraph, directed=True, return_predecessors=False, unweighted
     n = graph.shape[0]
     d = _np.full((n, n), _inf)
     p = _np.full((n, n), _null, dtype=_np.int32) if return_predecessors else None
-    for i, row in enumerate(_rows(graph, directed, unweighted)):
+    for i, row in enumerate(_rows(graph, directed)):
         for j, w in row:
+            if unweighted and _math.isfinite(w):
+                w = 1.0
             if w < d[i, j]:
                 d[i, j] = w
                 if return_predecessors:
@@ -304,7 +309,11 @@ def depth_first_order(csgraph, i_start, directed=True, return_predecessors=True)
 def reconstruct_path(csgraph, predecessors, directed=True):
     """Build the sparse tree described by a vector of predecessors."""
     graph = _graph(csgraph)
-    weights = _weights(graph)
+    # Tree reconstruction indexes the adjacency matrix, so parallel
+    # edges add. Shortest paths instead use the least edge weight.
+    weights = {}
+    for i, j, v in graph._entries():
+        weights[i, j] = weights.get((i, j), 0.) + float(v)
     edges = []
     if len(predecessors) != graph.shape[0]:
         _unsupported("invalid predecessor vector")
@@ -314,10 +323,10 @@ def reconstruct_path(csgraph, predecessors, directed=True):
             continue
         if not 0 <= i < len(predecessors):
             _unsupported("invalid predecessor")
-        w = weights.get((i, j), _inf)
+        w = weights.get((i, j), 0.)
         if not directed:
-            w = min(w, weights.get((j, i), _inf))
-        edges.append((i, j, 0.0 if w == _inf else w))
+            w = min(w or _inf, weights.get((j, i)) or _inf)
+        edges.append((i, j, w))
     return _new("csr", _matrix(csgraph), graph.shape, float, edges)
 
 
@@ -409,6 +418,8 @@ def laplacian(csgraph, normed=False, return_diag=False, use_out_degree=False, *,
         operation, source = ("divide", "float64") if normed else ("multiply", "int64")
         raise _np._UFuncTypeError("Cannot cast ufunc '%s' output from dtype('%s') to dtype('bool') "
                                   "with casting rule 'same_kind'" % (operation, source))
+    if not normed and a.dtype.kind == "u":
+        raise OverflowError("Python integer -1 out of bounds for %s" % a.dtype)
     if normed and a.dtype.kind in "iu":
         a = a.astype(float)
     if symmetrized:

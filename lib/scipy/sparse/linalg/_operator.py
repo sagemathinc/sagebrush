@@ -2,6 +2,7 @@
 
 import numpy as np
 from _numpy import _admit_work
+from .._arrays import issparse
 
 
 def _unsupported(what):
@@ -21,8 +22,7 @@ def _dense(A):
             out[:, j] = A.matvec(e)
         return out
     if hasattr(A, "toarray"):
-        m, n = A.shape
-        _admit_work(16 * m * n, "dense sparse array")
+        _admit_work(16 * A.shape[0] * (A.shape[1] if A.ndim == 2 else 1), "dense sparse array")
         A = A.toarray()
     return np.asarray(A)
 
@@ -79,7 +79,8 @@ class LinearOperator:
         return self._columns(x, True)
 
     def _apply(self, x, reverse, matrix):
-        x = np.asarray(x)
+        if not (matrix and issparse(x)):
+            x = np.asarray(x)
         m, n = self.shape[::-1] if reverse else self.shape
         if matrix:
             if x.ndim < 2:
@@ -101,7 +102,8 @@ class LinearOperator:
             _admit_work(32 * int(np.prod(out)), "LinearOperator batch")
             rows = x.reshape((int(np.prod(batch)),) + x.shape[len(batch):])
             return np.asarray([f(row) for row in rows]).reshape(out)
-        return np.asarray(f(x)).reshape(out)
+        result = f(x)
+        return result if issparse(result) else np.asarray(result).reshape(out)
 
     def matvec(self, x):
         return self._apply(x, False, False)
@@ -120,7 +122,8 @@ class LinearOperator:
             return _ProductLinearOperator(self, x)
         if np.isscalar(x):
             return _ScaledLinearOperator(self, x)
-        x = np.asarray(x)
+        if not issparse(x):
+            x = np.asarray(x)
         n = self.shape[1]
         if x.ndim == 0:
             raise ValueError("scalar expected as alpha")
@@ -212,6 +215,10 @@ class MatrixLinearOperator(LinearOperator):
         return self.A @ x
 
     def _rmatmat(self, x):
+        if issparse(self.A):
+            if self.A.dtype.kind != "c":
+                return self.A.T @ x
+            return self.A._unary(np.conj).T @ x
         return self.A.conj().T @ x
 
     def _rmatvec(self, x):
@@ -317,6 +324,8 @@ def aslinearoperator(A):
     """Return A as a LinearOperator, retaining an existing operator."""
     if isinstance(A, LinearOperator):
         return A
+    if issparse(A):
+        return MatrixLinearOperator(A)
     if isinstance(A, np.ndarray) or hasattr(A, "toarray"):
         return MatrixLinearOperator(np.atleast_2d(_dense(A)))
     if hasattr(A, "shape") and hasattr(A, "matvec"):

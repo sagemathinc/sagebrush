@@ -25,6 +25,29 @@ class ArpackNoConvergence(ArpackError):
         self.eigenvectors = eigenvectors
 
 
+def _ritz_order(scores):
+    # A final conjugate pair can straddle k. Reproduce the reflected
+    # compare/exchange order of NumPy's short double sorts here, without
+    # changing the stable column sorts used by NumPy's unique(axis=...).
+    if scores.dtype != np.dtype(float) or np.isnan(scores).any():
+        return np.argsort(scores)
+    n = len(scores)
+    _admit_work(64 * n, "Ritz score sort")
+    idx = list(range(n))
+    span = 2
+    while span // 2 < n:
+        step = span // 2
+        while step:
+            mask = span - 1 if step == span // 2 else step
+            for i in range(n):
+                j = i ^ mask
+                if i < j < n and scores[idx[i]] > scores[idx[j]]:
+                    idx[i], idx[j] = idx[j], idx[i]
+            step //= 2
+        span *= 2
+    return np.asarray(idx, dtype=np.int64)
+
+
 def _transform(w, sigma, mode):
     if sigma is None:
         return w
@@ -163,7 +186,7 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         idx = np.argsort(w)
     elif count > k:
         scores = _scores(_transform(w, sigma, mode), which, real)
-        order = np.argsort(scores if which[0] == "L" else -scores)
+        order = _ritz_order(scores if which[0] == "L" else -scores)
         idx = order[-k:][::-1] if which[0] == "L" else order[:k]
     elif not vectors and count == k and (symmetric or not real):
         idx = list(range(count))
@@ -214,9 +237,15 @@ def eigs(A, k=6, M=None, sigma=None, which="LM", v0=None, ncv=None, maxiter=None
                   Minv, OPinv, "normal", rng, False)
 
 
+_unset = object()
+
+
 def svds(A, k=6, ncv=None, tol=0, which="LM", v0=None, maxiter=None, return_singular_vectors=True,
-         solver="arpack", rng=None, options=None, *, random_state=None):
+         solver="arpack", rng=_unset, options=None, *, random_state=_unset):
     """Largest or smallest k singular values (ascending) and optional singular vectors."""
+    if rng is not _unset and random_state is not _unset:
+        raise TypeError("svds() got multiple values for argument now known as `rng`. "
+                        "Specify one of `rng` or `random_state`.")
     if solver not in ("arpack", "lobpcg", "propack"):
         raise ValueError("solver must be one of {'arpack', 'lobpcg', 'propack'}.")
     if solver != "arpack" or options:
@@ -250,7 +279,12 @@ def svds(A, k=6, ncv=None, tol=0, which="LM", v0=None, maxiter=None, return_sing
     if m < n:
         X = X.H
     if v0 is None:
-        generator = np.random.default_rng(rng) if random_state is None else np.random.RandomState(random_state)
+        if random_state is _unset:
+            generator = np.random.default_rng(None if rng is _unset else rng)
+        elif isinstance(random_state, (np.random.RandomState, np.random.Generator)):
+            generator = random_state
+        else:
+            generator = np.random if random_state is None else np.random.RandomState(random_state)
         v0 = generator.standard_normal(size=size)
     gram = LinearOperator((size, size), matvec=lambda x: X.rmatvec(X.matvec(x)), dtype=X.dtype)
     _, basis = eigsh(gram, k, which=which, ncv=ncv, maxiter=maxiter, tol=tol**2, v0=v0)

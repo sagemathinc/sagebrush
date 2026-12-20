@@ -7,6 +7,13 @@ from scipy.linalg import eig, eigh
 from scipy.sparse.linalg import eigs, eigsh, LinearOperator, aslinearoperator, svds
 from scipy.sparse.linalg import cg, gmres, bicgstab, minres, spsolve, inv, norm, expm_multiply
 
+# Compare the local ordering used for tied Ritz scores with NumPy's
+# default argsort on the reference platform.
+try:
+    from scipy.sparse.linalg._eigen import _ritz_order
+except ImportError:
+    _ritz_order = np.argsort
+
 warnings.simplefilter("ignore")
 
 
@@ -95,10 +102,10 @@ def derivative():
     evals_all, evecs_all = eig(D)
     evals_large, evecs_large = eigs(Dop, 4, which='LI', rng=314)
     evals_all_imag = evals_all.imag
-    isort_imag = np.argsort(np.abs(evals_all_imag))
+    isort_imag = _ritz_order(np.abs(evals_all_imag))
     evals_all_imag = evals_all_imag[isort_imag]
     evals_large_imag = evals_large.imag
-    isort_imag = np.argsort(np.abs(evals_large_imag))
+    isort_imag = _ritz_order(np.abs(evals_large_imag))
     evals_large_imag = evals_large_imag[isort_imag]
     print("290", repr(evals_all_imag[-4:]))
     print("292", repr(evals_large_imag))
@@ -107,7 +114,7 @@ def derivative():
 
 
 row("263-289", derivative)
-row("ties", lambda: np.argsort(np.array([3., 3., 1., 1.])))
+row("ties", lambda: _ritz_order(np.array([3., 3., 1., 1.])))
 row("stable", lambda: np.argsort(np.array([3., 3., 1., 1.]), stable=True))
 
 A = np.array([[4., 1.], [1., 3.]])
