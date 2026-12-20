@@ -210,3 +210,34 @@ padding type TypeError unsupported operand parent(s) for *: '<class 'list'>' and
 padding type TypeError can't multiply sequence by non-int of type 'sage.rings.real_mpfr.RealNumber'
 unused padding [0, 1, 1]
 zero padding TypeError can't multiply sequence by non-int of type 'sage.rings.real_mpfr.RealNumber'
+symbolic entry 2
+symbolic entry sqrt(x)
+symbolic entry 6
+symbolic entry x^(3/2)
+symbolic entry sqrt(x) + 2
+symbolic entry 6*sqrt(x)
+symbolic entry 6
+symbolic entry sqrt(x)
+symbolic pair 4*x + 4
+symbolic pair 4*x + 4
+symbolic pair 2*x
+symbolic pair 2*x + 2
+symbolic pair 2*(x + 2)*(x + 1)
+symbolic pair sqrt(x)
+symbolic pair sqrt(x)
+symbolic pair x^2
+symbolic pair 6*sqrt(x)
+symbolic pair 3*sqrt(x) + 3
+directed RNDD [4/5, -1, 1, -1]
+directed RNDD [4/5, -1, 1, -1]
+directed RNDD [1, -1, 1, -1]
+directed RNDU [1, -4/5, 1, -1]
+directed RNDU [1, -4/5, 1, -1]
+directed RNDU [1, -1, 1, -1]
+directed RNDZ [4/5, -4/5, 1, -1]
+directed RNDZ [4/5, -4/5, 1, -1]
+directed RNDZ [1, -1, 1, -1]
+mixed sum 4*(x + 1)*sqrt(x)
+function pair 4*(cos(x) + 1)*(sin(x) + 1)
+repeated factor x^2 + 2*x + 1
+three entries 8*x + 8

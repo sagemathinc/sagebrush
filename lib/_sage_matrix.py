@@ -54,27 +54,140 @@ def _sr_rational(x):
     return x
 
 
-def _sr_lcm_denominator(d, x):
-    """Extend the common denominator d by one symbolic entry."""
-    # Factoring clears coefficients inside sums and cancels common factors.
-    # Keep an already reduced denominator in its original form, e.g. x^2-1.
-    den = x.factor().denominator()
-    raw = x.denominator()
-    if raw._s != den._s and raw._s == den.expand()._s:
-        den = raw
-    one = _sa().SR(1)._s
-    if d._s == one:
+def _sr_rational_form(x):
+    """Return a rational function and substitutions to restore its powers."""
+    # Polynomial factoring cannot clear coefficients in e.g. sqrt(x)/2 + 1.
+    # Replace nonintegral powers by independent symbols, keeping reciprocals
+    # on the denominator side. In particular sqrt(x) and x are independent
+    # during reduction, even though they combine when the symbols go back.
+    names = set(x._names())
+    replace, restore = {}, {}
+    i = 0
+    pending = [x]
+    while pending:
+        t = pending.pop()
+        op = t._op()[0]
+        if op in ("add", "mul"):
+            pending.extend(t.operands())
+            continue
+        inverse = False
+        if op.startswith("fun:"):
+            atom = t
+        elif op == "pow":
+            b, p = t.operands()
+            q = _sr_rational(p)
+            if isinstance(q, int):
+                pending.append(b)
+                continue
+            # (1/x)^r is x^(-r), including when r is fractional.
+            if isinstance(q, _F) and b._op()[0] == "pow":
+                base, exponent = b.operands()
+                if _sr_rational(exponent) == -1:
+                    b, p, q = base, -p, -q
+            inverse = isinstance(q, _F) and q < 0
+            if p._op()[0] == "mul" and b._s != _sa().e._s:
+                c = _sr_rational(p.operands()[0])
+                if isinstance(c, (int, _F)) and c < 0:
+                    raise NotImplementedError("matrix denominator with a negative symbolic exponent")
+            atom = b ** (-p if inverse else p)
+        else:
+            continue
+        if atom not in replace:
+            while "_den%d" % i in names:
+                i += 1
+            symbol = _sa().SR.var("_den%d" % i)
+            i += 1
+            replace[atom] = symbol
+            restore[symbol] = atom
+        replace[t] = 1 / replace[atom] if inverse else replace[atom]
+    return x.subs(replace), restore
+
+
+def _sr_denominator(x):
+    """Reduce one entry before combining it with the matrix denominator."""
+    fraction, restore = _sr_rational_form(x)
+    den = fraction.factor().denominator()
+    # Keep a common denominator in its original form, e.g. x^2 - 1.
+    if fraction._op()[0] == "add":
+        raw = _sa().SR(1)
+        for term in fraction.operands():
+            raw = _sr_lcm(raw, term.denominator())
+        scale = _sr_rational((raw / den).factor())
+        if isinstance(scale, (int, _F)):
+            if scale == 1:
+                den = raw
+            else:
+                if raw._op()[0] == "add":
+                    den = raw / scale
+                if isinstance(scale, int):
+                    # An integer in a product does not cancel against a sum.
+                    numerator = (fraction * raw).factor().expand()
+                    if (numerator._op()[0] == "add") != (raw._op()[0] == "add"):
+                        den = raw
+    else:
+        raw = fraction.denominator()
+        if raw._s != den._s and raw._op()[0] == "add" and raw._s == den.expand()._s:
+            den = raw
+        elif raw._op()[0] == den._op()[0] == "mul" and raw.factor()._s == den._s:
+            # Preserve products of sums unless factoring extracted content.
+            if not isinstance(_sr_rational(den.operands()[0]), int):
+                den = raw
+    return den.subs(restore)
+
+
+def _sr_den_factors(d):
+    """Integer content and powers of the irreducible factors of d."""
+    form, restore = _sr_rational_form(d)
+    f = form.factor()
+    content, powers = 1, {}
+    for t in f.operands() if f._op()[0] == "mul" else [f]:
+        t = t.subs(restore)
+        n = _sr_rational(t)
+        if isinstance(n, int):
+            content = n
+            continue
+        if t._op()[0] == "pow":
+            base, p = t.operands()
+            exponent = _sr_rational(p)
+            if isinstance(exponent, (int, _F)):
+                powers[base] = exponent
+                continue
+        powers[t] = 1
+    return content, powers, {restore.get(v, v) for v in form.variables()}
+
+
+def _sr_lcm(d, den):
+    """Extend the symbolic LCM, preserving the form of each denominator."""
+    one = _sa().SR(1)
+    if d._s == one._s:
         return den
-    if den._s == one:
+    if den._s == one._s or d._s == den._s:
         return d
-    # The denominator of d/den in lowest terms is just the missing factor.
-    ratio = (d / den).factor()
-    if d._op()[0] == den._op()[0] == "add" and isinstance(_sr_rational(ratio), (int, _F)):
-        # Sage treats proportional sums as associates and keeps the latter.
+    a, left, vars_d = _sr_den_factors(d)
+    b, right, vars_den = _sr_den_factors(den)
+    # An integer does not divide a sum in the symbolic gcd, even when
+    # it divides every coefficient. Two sums in the same variables can
+    # share content, and proportional sums keep the latter representative.
+    add_d = d._op()[0] == "add"
+    add_den = den._op()[0] == "add"
+    common = _math.gcd(a, b)
+    if (add_d or add_den) and not (add_d and add_den and vars_d == vars_den):
+        common = 1
+    gcd = one
+    shared = {}
+    for base in left.keys() & right.keys():
+        m, n = left[base], right[base]
+        # A bare base divides any power of itself, including a root.
+        power = 1 if m == 1 or n == 1 else min(m, n)
+        shared[base] = power
+        gcd *= base ** power
+    # When a sum divides the other expression, keep the original multiple.
+    # For a product against a sum, its factors are compared individually.
+    if add_d and left == shared and (add_den or right != shared):
         return den
-    if ratio.numerator()._s == one:
-        return den
-    return d * ratio.denominator()
+    if add_den and right == shared:
+        return d if add_d else _math.lcm(a, b) * (d / a)
+    return (a * b // common) * ((d / a) * (den / b) / gcd)
 
 
 def _is_sr_scalar(x):
@@ -2428,7 +2541,7 @@ class Matrix:
                 for x in row:
                     if isinstance(x, int):
                         continue
-                    d = _sr_lcm_denominator(d, _sa().SR(x))
+                    d = _sr_lcm(d, _sr_denominator(_sa().SR(x)))
             return d
         if self._base is not _sa().QQ:
             raise NotImplementedError("matrix denominator requires ZZ, QQ or SR")

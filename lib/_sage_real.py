@@ -1749,7 +1749,10 @@ class RealNumberMP:
             # the simplest fraction, e.g. RR(1.1) - RR(0.1) is exactly 1.
             # A coarser real bound determines the field of both endpoints.
             R = self._other(max_error)[1] or self._R
-            center, error = R(self), abs(R(max_error))
+            # A double bound uses the center rounded to double in its
+            # own rounding mode. Coercing directly to RR rounds to nearest.
+            center = R(float(self) if self._uses_double(max_error) else self)
+            error = abs(R(max_error))
             if error >= abs(center):
                 return sa.QQ(0)
             # Directed rounding does not commute with negation.
@@ -2053,8 +2056,11 @@ class RealNumberMP:
             return _to_real(R53, o), (R53 if self._R._prec > 53 else self._R)
         return None, None
 
+    def _uses_double(self, o):
+        return self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement")
+
     def _binop(self, o, op, rev=False):
-        if self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement"):
+        if self._uses_double(o):
             # (a double against a finer field: the double's arithmetic, a
             # Python float or RDF's, as Sage: RealField(100)(2) + 0.5r is
             # the float 2.5)

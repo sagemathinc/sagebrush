@@ -446,5 +446,10 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _sr_rational_form :: raise NotImplementedError(\"matrix denominator with a negative symbolic exponent\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic",
+  "reason": "The symbolic engine combines the quotient of symbolic powers that the matrix denominator needs to preserve."
  }
 }

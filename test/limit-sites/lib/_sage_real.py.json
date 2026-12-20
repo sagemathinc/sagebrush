@@ -114,7 +114,7 @@
   "owner": "Sage arithmetic",
   "reason": "User-supplied approximation bounds and exclusivity check."
  },
- "lib/_sage_real.py :: RealNumberMP.nearby_rational :: center, error = R(self), abs(R(max_error)) #0": {
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: center = R(float(self) if self._uses_double(max_error) else self) #0": {
   "class": "none",
   "owner": "Sage arithmetic",
   "reason": "Coercion into the common real field for a user-supplied approximation bound."
@@ -123,6 +123,11 @@
   "class": "none",
   "owner": "Sage arithmetic",
   "reason": "User-supplied approximation bounds and exclusivity check."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: error = abs(R(max_error)) #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Coercion into the common real field for a user-supplied approximation bound."
  },
  "lib/_sage_real.py :: RealNumberMP.nearby_rational :: if (max_error is None) == (max_denominator is None): #0": {
   "class": "none",

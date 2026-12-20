@@ -245,3 +245,24 @@ for padding in [QQ(4),RR(4)]:
     check("padding type", lambda: ZZ(1).digits(3,padto=padding))
 check("unused padding", lambda: ZZ(12).digits(3,padto=QQ(2)))
 check("zero padding", lambda: ZZ(0).digits(3,padto=RR(0)))
+
+# Within one entry, reduce with roots and exponentials as independent terms.
+for entry in [sqrt(x)/2+1, 1/sqrt(x)+1, exp(x)/2+1/3, 1/sqrt(x)+1/x,
+              1/(sqrt(x)/2+1), 1/(2*sqrt(x))+1/3, x^(1/3)/2+1/6, sqrt(1/x)+1]:
+    check("symbolic entry", lambda: matrix(SR,[[entry]]).denominator())
+# Across entries the symbolic LCM distinguishes a sum from a product.
+for entries in [[1/2,1/(2*x+2)], [1/(2*x+2),1/2], [1/2,1/(2*x)],
+                [1/(3*x+3),1/(2*x+2)], [1/(2*x+2),1/(2*x+4)],
+                [1/sqrt(x),1/x], [1/x,1/sqrt(x)], [1/sqrt(x),1/x^2],
+                [1/(2*sqrt(x)),1/(3*x)], [1/(2*sqrt(x)+2),1/(3*sqrt(x)+3)]]:
+    check("symbolic pair", lambda: matrix(SR,[entries]).denominator())
+for rnd in ["RNDD","RNDU","RNDZ"]:
+    center = RealField(100,rnd=rnd)
+    for bound in [RDF(0.1),float(0.1),RR(0.1)]:
+        check("directed " + rnd, lambda: [center(q).nearby_rational(max_error=bound) for q in [9/10,-9/10,11/10,-11/10]])
+check("mixed sum", lambda: matrix(SR,[[1/(2*sqrt(x))+1/(2*x+2)]]).denominator())
+check("function pair", lambda: matrix(SR,[[1/(2*sin(x)+2),1/(2*cos(x)+2)]]).denominator())
+check("repeated factor", lambda: matrix(SR,[[1/(x^2+2*x+1),1/(x+1)]]).denominator())
+check("three entries", lambda: matrix(SR,[[1/2,1/(2*x+2),1/2]]).denominator())
+if "_capacity" in globals():
+    refusal(lambda: matrix(SR,[[x^(-y)]]).denominator(), NotImplementedError)
