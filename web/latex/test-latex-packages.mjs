@@ -89,6 +89,9 @@ Before \tcbox{Short} after`);
   // pdfLaTeX: "x = 42" with 42 boxed; the options are not typeset
   // (KaTeX's own markup, so not the box-markup check: the sanitizer only normalizes its inline styles)
   const m = { html: new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$x=\\tcbox[on line,colback=yellow]{42}$\n\\end{document}").chunks.join("") };
+  // (no options: the chunk still pushes an empty options group, so the box takes 42 and the group after it stays)
+  const m2 = new Engine().update("\\documentclass{article}\n\\usepackage{tcolorbox}\n\\begin{document}\n$\\tcbox{42}\\,{y}$\n\\end{document}").chunks.join("");
+  check("tcbox-in-math-no-options", /fbox/.test(m2) && /42/.test(m2) && /mathnormal[^>]*>y</.test(m2), m2);
   check("tcbox-in-math", !/online|colback|yellow/.test(m.html.replace(/<[^>]*>/g, "")) && /42/.test(m.html) && /fbox/.test(m.html), m.html);
 }
 {
