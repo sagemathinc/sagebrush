@@ -1838,7 +1838,7 @@ def _eis_components(m, j, L, k, prec):
     return comps
 
 
-def _eis_rows(N, k, prec, new=False):
+def _eis_rows(N, k, prec, new=False, individual=False):
     """A basis over QQ of E_k(Gamma0(N)) (new=True: its new part) to precision prec."""
     if k % 2 or k < 2:
         return []
@@ -1855,6 +1855,7 @@ def _eis_rows(N, k, prec, new=False):
         else:
             ts = [t for t in _divisors(N) if t > 1]
         rows += [[a - t * b for a, b in zip(e2, _subs_qd(e2, t, prec))] for t in ts]
+    trivial = len(rows)
     # the pairs (chi, chibar), chi primitive mod L > 1, L^2 t | N
     for L in _divisors(N):
         if L < 3 or N % (L * L):
@@ -1863,9 +1864,14 @@ def _eis_rows(N, k, prec, new=False):
         if new and L * L != N:
             continue
         for m, j in _primitive_orbit_reps(L):
+            if individual and m > 2:
+                raise NotImplementedError("individual Eisenstein series over cyclotomic fields")
             comps = _eis_components(m, j, L, k, prec)
             for t in ts:
                 rows += [_subs_qd(c, t, prec) for c in comps]
+    if individual:
+        # Nontrivial pairs precede the trivial pair, deepest dilation first.
+        return rows[trivial:][::-1] + rows[:trivial]
     return rows
 
 
@@ -1927,9 +1933,6 @@ class _Basis(list):
     """A basis: a list, which print() shows as Sage does, a bracketed column."""
 
     def __repr__(self):
-        return "[" + ", ".join(repr(x) for x in self) + "]"
-
-    def __str__(self):
         return "[\n" + ",\n".join(repr(x) for x in self) + "\n]"
 
 
@@ -1948,6 +1951,135 @@ def _prec_arg(prec):
     if prec < 0:
         raise ValueError("prec (= %d) must be nonnegative" % prec)
     return prec
+
+
+def _series_space(what, entries, bits):
+    import _sage_modsym as ms
+    ms._reserve(ms._Charge(what), entries, bits)
+
+
+def eisenstein_series_qexp(k, prec=10, K=None, var="q", normalization="linear"):
+    """Eisenstein series, including the quasimodular series of weight two.
+
+    EXAMPLES::
+
+        sage: eisenstein_series_qexp(4, 4)
+        1/240 + q + 9*q^2 + 28*q^3 + O(q^4)
+        sage: eisenstein_series_qexp(6, 3, normalization='constant')
+        1 - 504*q - 16632*q^2 + O(q^3)
+    """
+    from sage_all import QQ, ZZ, bernoulli, PowerSeriesRing
+    k, prec = int(ZZ(k)), _prec_arg(prec)
+    if k <= 0 or k % 2:
+        raise ValueError("expected a positive even weight")
+    if normalization not in ("linear", "constant", "integral"):
+        raise ValueError("unknown normalization")
+    K = QQ if K is None else K
+    R = PowerSeriesRing(K, var)
+    _series_space("Eisenstein coefficients", 3 * prec + 1, 2 * k * (k + prec).bit_length())
+    c = -_qfrac(bernoulli(k)) / (2 * k)
+    scale = {"linear": _Fr(1), "constant": 1 / c, "integral": _Fr(c.denominator)}[normalization]
+    char = int(K.characteristic())
+    if char and _gcd(char, (c * scale).denominator * scale.denominator) > 1:
+        raise ValueError("normalization requires an invertible denominator")
+    # Sieve the divisor sums sigma_(k-1).
+    a = [0] * prec
+    for d in range(1, prec):
+        w = d ** (k - 1)
+        for i in range(d, prec, d):
+            a[i] += w
+    if prec:
+        a[0] = c
+    return R([QQ(x * scale) for x in a], prec=prec)
+
+
+def _eta_coeffs(prec, d=1):
+    """Euler's pentagonal number theorem for product (1 - q^(dn))."""
+    c = [0] * prec
+    c[0] = 1
+    j = 1
+    while d * j * (3 * j - 1) // 2 < prec:
+        for i in (-1, 1):
+            n = d * j * (3 * j + i) // 2
+            if n < prec:
+                c[n] = -1 if j % 2 else 1
+        j += 1
+    return c
+
+
+def delta_qexp(prec=10, var="q", K=None):
+    """The weight twelve discriminant q times the 24th power of Euler's product.
+
+    EXAMPLES::
+
+        sage: delta_qexp(5)
+        q - 24*q^2 + 252*q^3 - 1472*q^4 + O(q^5)
+    """
+    from sage_all import ZZ, PowerSeriesRing
+    prec = _prec_arg(prec)
+    if not prec:
+        raise ValueError("positive precision required")
+    _series_space("Delta coefficients", 6 * prec, 24 * prec.bit_length())
+    R = PowerSeriesRing(ZZ, var)
+    f = (R(_eta_coeffs(prec), prec=prec) ** 24).shift(1).add_bigoh(prec)
+    return f if K is None else PowerSeriesRing(K, var)(f)
+
+
+def victor_miller_basis(k, prec=10, cusp_only=False, var="q"):
+    """Level-one integral echelon basis, ordered by vanishing at infinity.
+
+    EXAMPLES::
+
+        sage: victor_miller_basis(12, 4)
+        [
+        1 + 196560*q^2 + 16773120*q^3 + O(q^4),
+        q - 24*q^2 + 252*q^3 + O(q^4)
+        ]
+    """
+    from sage_all import ZZ, PowerSeriesRing
+    from _sage_series import Series
+    k, prec = int(ZZ(k)), int(ZZ(prec))
+    if k < 0:
+        raise ValueError("negative weight")
+    if k % 2 or k == 2:
+        return []
+    R = PowerSeriesRing(ZZ, var)
+    d = k // 12 + (k % 12 != 2)
+    if k == 0:
+        return _Basis([R(1).add_bigoh(prec)])
+    if cusp_only and d == 1:
+        return []
+    if prec < d:
+        # Below the dimension Sage retains all slots, including a zero
+        # first slot for cusp_only when the constant can be seen.
+        _series_space("Truncated Miller basis", d, 1)
+        rows = _Basis(Series(R, i, [1], prec) for i in range(d))
+        if cusp_only and prec > 0:
+            rows[0] = R.zero()
+        return rows
+    _series_space("Miller basis", 4 * d * prec, k * (prec.bit_length() + 8))
+    # Delta^i E4^a E6^b, with b in {0,1}, has leading term q^i.
+    # Row reduction over QQ therefore stays integral.
+    e4 = eisenstein_series_qexp(4, prec, ZZ, var, "constant")
+    e6 = eisenstein_series_qexp(6, prec, ZZ, var, "constant") if k % 4 else R(1)
+    delta = delta_qexp(prec, var)
+    rows = []
+    for i in range(int(bool(cusp_only)), d):
+        a = (k - 12 * i - (6 if k % 4 else 0)) // 4
+        f = delta ** i * e4 ** a * e6
+        rows.append(f.padded_list(prec))
+    return _Basis(R(r, prec=prec) for r in _rref_exact(rows))
+
+
+def EisensteinForms(group=1, weight=2, base_ring=None):
+    """The Eisenstein subspace of ModularForms(group, weight, base_ring).
+
+    EXAMPLES::
+
+        sage: EisensteinForms(11, 2).dimension()
+        1
+    """
+    return ModularForms(group, weight, base_ring).eisenstein_subspace()
 
 
 def _form_slice(f, sl):
@@ -2208,9 +2340,14 @@ class _QSpace:
         EXAMPLES::
 
             sage: CuspForms(11, 2).basis()
-            [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
+            [
+            q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)
+            ]
             sage: CuspForms(37, 2).basis()
-            [q + q^3 - 2*q^4 + O(q^6), q^2 + 2*q^3 - 2*q^4 + q^5 + O(q^6)]
+            [
+            q + q^3 - 2*q^4 + O(q^6),
+            q^2 + 2*q^3 - 2*q^4 + q^5 + O(q^6)
+            ]
             sage: print(ModularForms(11, 2).basis())
             [
             q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6),
@@ -2219,7 +2356,9 @@ class _QSpace:
             sage: [f.is_cuspidal() for f in ModularForms(37, 2).basis()]
             [True, True, False]
             sage: CuspForms(11, 3).basis(), ModularForms(11, 1).dimension()
-            ([], 0)
+            ([
+            <BLANKLINE>
+            ], 0)
             sage: CuspForms(DirichletGroup(13).0^2, 2).basis()  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -2268,6 +2407,25 @@ class _QSpace:
         """
         return self.dimension()
 
+    def eisenstein_series(self):
+        """The individual Eisenstein series before row reduction.
+
+        EXAMPLES::
+
+            sage: ModularForms(5, 4).eisenstein_series()[1].qexp(7)
+            1/240 + q^5 + O(q^7)
+        """
+        self._check_trivial()
+        if self.is_ambient():
+            return self.eisenstein_subspace().eisenstein_series()
+        if self._parts() != ["eis"]:
+            raise NotImplementedError("individual series require the Eisenstein subspace")
+        N, k = int(self.level()), int(self.weight())
+        s = self.sturm_bound() + 2
+        _series_space("Eisenstein basis", 4 * self.dimension() * s, k * s.bit_length())
+        rows = _eis_rows(N, k, s, individual=True)
+        return _Basis(ModularFormElement(self, v) for v in _solve_rows(self._qrows(s), rows))
+
     def q_expansion_basis(self, prec=None):
         """The q-expansions of the basis to precision prec (6 by default).
 
@@ -2279,7 +2437,9 @@ class _QSpace:
             q^2 + 2*q^3 - 2*q^4 + q^5 - 3*q^6 - 4*q^9 + O(q^10)
             ]
             sage: CuspForms(11, 2).q_expansion_basis(1)
-            [O(q^1)]
+            [
+            O(q^1)
+            ]
         """
         prec = 6 if prec is None else _prec_arg(prec)
         return _Basis(_series(r, prec) for r in self._qrows(max(prec, 1)))

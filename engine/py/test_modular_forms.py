@@ -79,7 +79,40 @@ def check_indices():
     assert Newforms(1, 12, names="a")[0][2] == -24
 
 
+
+def check_series():
+    from sagebrush.sage import (EisensteinForms, GF, ZZ, delta_qexp, eisenstein_series_qexp,
+                                victor_miller_basis)
+    with open(os.path.join(HERE, "fixtures", "modular_forms_series_sage.json")) as stream:
+        data = json.load(stream)
+    for k, linear, constant, miller in data["level_one"]:
+        assert str(eisenstein_series_qexp(k, 9)) == linear
+        assert str(eisenstein_series_qexp(k, 7, normalization="constant")) == constant
+        assert repr(victor_miller_basis(k, 8)) == miller
+    for p, want in data["delta"]:
+        assert str(delta_qexp(p)) == want
+    assert str(delta_qexp(5, "t")) == "t - 24*t^2 + 252*t^3 - 1472*t^4 + O(t^5)"
+    assert delta_qexp(5).parent().base_ring() == ZZ
+    raises(ValueError, lambda: delta_qexp(0))
+    assert str(eisenstein_series_qexp(6, 6, normalization="integral")) == data["integral"]
+    assert str(eisenstein_series_qexp(4, 5, GF(7))) == "4 + q + 2*q^2 + 3*q^4 + O(q^5)"
+    raises(ValueError, lambda: eisenstein_series_qexp(4, 5, GF(5)))
+    raises(ValueError, lambda: eisenstein_series_qexp(3))
+    assert str(victor_miller_basis(24, 4, True)) == data["cusp"]
+    assert str(victor_miller_basis(24, 1)) == "[\n1 + O(q),\nO(q^1),\nO(q^1)\n]"
+    assert str(victor_miller_basis(12, 1, True)) == "[\n0,\nO(q^1)\n]"
+    assert repr(CuspForms(11, 3).basis()) == "[\n\n]"
+    assert repr(CuspForms(11, 2).q_expansion_basis(1)) == "[\nO(q^1)\n]"
+    assert EisensteinForms(11, 2) == ModularForms(11, 2).eisenstein_subspace()
+    for n, k, want in data["individual"]:
+        assert repr(ModularForms(n, k).eisenstein_series()) == want
+    # At level 25 Sage 10.10 also returns series with zeta4 coefficients.
+    # The rational components used to span the space are not those series.
+    raises(NotImplementedError, lambda: ModularForms(25, 4).eisenstein_series())
+
+
 def main():
+    check_series()
     check_indices()
     checked = 0
     for r in DATA["spaces"]:
