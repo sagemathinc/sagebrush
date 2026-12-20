@@ -87,7 +87,12 @@ def _text_lines(v, call):
     if not isinstance(v, RVector) or v.type != "character":
         raise RError("invalid 'text' argument", call)
     count = sum(1 if s is None else s.count("\n") + s.count("\r") + 1 for s in v.data)
-    with mem.reserve(count, "character", extra_bytes=sum(len(s) for s in v.data if s is not None)):
+    # Split strings may use four bytes per character. Removing a leading BOM
+    # also copies the first line while the split still holds its original.
+    text_bytes = sum(len(s) * (1 if s.isascii() else 4) for s in v.data if s is not None)
+    if v.data and v.data[0] and v.data[0].startswith("\ufeff"):
+        text_bytes += 4 * len(v.data[0])
+    with mem.reserve(count, "character", extra_bytes=text_bytes):
         return _lines(v.data)
 
 
@@ -132,7 +137,10 @@ def readLines(sess, call, args):
     n = _arg(args, "n")
     if n is MISSING:
         count = -1
-    elif isinstance(n, RVector) and n.type in ("integer", "double", "logical") and len(n.data) == 1:
+    elif isinstance(n, RVector) and n.type == "logical" and len(n.data) == 1:
+        # (a logical n is not a count, R 4.5.3: n = TRUE and n = NA are both an invalid 'n')
+        raise RError("invalid 'n' argument", call)
+    elif isinstance(n, RVector) and n.type in ("integer", "double") and len(n.data) == 1:
         x = n.data[0]
         if x is None or x != x:
             raise RError("invalid 'n' argument", call)
@@ -200,52 +208,101 @@ _LOGICAL = {"T": True, "TRUE": True, "true": True, "True": True, "F": False, "FA
             "False": False}
 
 
-def _fields(line, sep, quotes, strip):
-    """A line's fields: split at runs of white space (sep "") or at each sep, a quoted field kept whole (quotes
-    only for character input: a number's quotes are part of its field, R 4.5.3); with sep, a field's surrounding
-    blanks are removed only for numbers (strip)."""
-    out, cur, i, n = [], [], 0, len(line)
-    if sep == "":
-        while i < n:
-            while i < n and line[i] in " \t":
-                i += 1
-            if i >= n:
-                break
-            if line[i] in quotes:
-                q = line[i]
-                j = line.find(q, i + 1)
-                j = n if j < 0 else j
-                out.append(line[i + 1:j])
-                i = j + 1
-                continue
-            j = i
-            while j < n and line[j] not in " \t":
+def _quoted(lines, row, i, sep):
+    """Read a quoted field, including line breaks. Keep at most one fragment per physical line."""
+    q = lines[row][i]
+    escape = q + q if sep else "\\" + q
+    start = i + 1
+    parts = []
+    while row < len(lines):
+        line = lines[row]
+        j = start
+        while j < len(line):
+            if line.startswith(escape, j):
+                j += 2
+            elif line[j] == q:
+                parts.append(line[start:j].replace(escape, q))
+                return "\n".join(parts), row, j + 1
+            elif not sep and line[j] == "\\":
+                raise NotSupported("scan() with this quoted escape")
+            else:
                 j += 1
-            out.append(line[i:j])
-            i = j
-        return out
-    quoted = False
-    while i < n:
-        c = line[i]
-        if c in quotes and not cur:
-            j = line.find(c, i + 1)
-            j = n if j < 0 else j
-            cur.append(line[i + 1:j])
-            quoted = True
-            i = j + 1
+        parts.append(line[start:].replace(escape, q))
+        row += 1
+        start = 0
+    raise NotSupported("scan() with an unterminated quote")
+
+
+def _fields(lines, row, sep, character):
+    """One record and its final line. With sep = "\\n" quoting is off, even for character fields.
+
+    Quotes are for character input only (a number's quotes are part of its field), R 4.5.3:
+    - with sep, a quote opens anywhere in a field and its text joins the field without the quotes, a doubled quote
+      inside being one quote: '"a ""b"" c"' is 'a "b" c', 'ab"cd"' is 'abcd', ' "a b" ' is ' a b ';
+    - with white space, a quote opens only at a field's start and its closing quote ends the field: '"ab"cd' is
+      "ab" then "cd"; a quote inside a field is a character of it ('a"b' is 'a"b').
+    A quoted field may span lines (joined with "\\n")."""
+    quotes = "\"'" if character and sep != "\n" else ""
+    out = []
+    i = 0
+    line = lines[row]
+    if not sep:
+        while True:
+            while i < len(line) and line[i] in " \t":
+                i += 1
+            if i == len(line):
+                return out, row
+            if line[i] in quotes:
+                field, row, i = _quoted(lines, row, i, sep)
+                line = lines[row]
+            else:
+                start = i
+                while i < len(line) and line[i] not in " \t":
+                    i += 1
+                field = line[start:i]
+            out.append(field)
+    cur = []
+    while True:
+        if i < len(line) and line[i] in quotes:
+            field, row, i = _quoted(lines, row, i, sep)
+            cur.append(field)
+            line = lines[row]
             continue
-        if c == sep:
-            f = "".join(cur)
-            out.append(f.strip(" \t") if strip and not quoted else f)
-            cur, quoted = [], False
-        else:
-            cur.append(c)
+        j = i
+        while j < len(line) and line[j] != sep and line[j] not in quotes:
+            j += 1
+        cur.append(line[i:j])
+        i = j
+        if i < len(line) and line[i] in quotes:
+            continue
+        field = "".join(cur)
+        out.append(field.strip(" \t") if not character else field)
+        if i == len(line):
+            return out, row
+        cur = []
         i += 1
-    f = "".join(cur)
-    out.append(f.strip(" \t") if strip and not quoted else f)
-    return out
 
 
+def _unread(state, i, k, sep):
+    """After field k of line i failed to convert, leave the rest of that line to be read next, as R 4.5.3 does: with
+    sep, what follows the failed field's separator ('1,x,20,30' leaves '20,30'; '1,x,' leaves ''); with white space,
+    what follows the next field, which R has already read ('1 x 9 10' leaves ' 10'). Nothing is left when the failed
+    field ends the line. (A field that fails is never quoted: only numbers and logicals fail.)"""
+    line = state.lines[i]
+    if sep:
+        parts = line.split(sep)
+        rest = sep.join(parts[k + 1:]) if k + 1 < len(parts) else None
+    else:
+        spans = [m.end() for m in _TOKEN.finditer(line)]
+        rest = line[spans[k + 1]:] if k + 1 < len(spans) else None
+    if rest is None:
+        state.pos = i + 1
+    else:
+        state.lines[i] = rest
+        state.pos = i
+
+
+_TOKEN = re.compile(r"[^ \t]+")
 _INTEGER = re.compile(r"[+-]?0*([0-9]{1,10})\Z")
 
 
@@ -282,9 +339,9 @@ def scan(sess, call, args):
         k, state = _connection(sess, file, call)
         if not isinstance(state, _TextIn):
             raise NotSupported("scan() from the console")
-        lines = state.lines[state.pos:]
+        lines, start = state.lines, state.pos
     elif text is not MISSING:
-        lines = _text_lines(text, call)
+        lines, start = _text_lines(text, call), 0
     else:
         raise NotSupported("scan() from the console")
     if what is MISSING:
@@ -314,31 +371,43 @@ def scan(sess, call, args):
     else:
         raise NotSupported("scan(quiet =) of this kind")
     character = kind == "character"
-    quotes = "\"'" if character else ""
-    # (at most a field per separator, or per two characters with white space; each field's text and its value,
-    # reserved before any is built)
-    bound = sum((line.count(sep) + 1) if sep else (len(line) + 1) // 2 for line in lines)
-    with mem.reserve(bound, kind, (bound, "character"), extra_bytes=sum(map(len, lines))):
+    # _quoted holds one fragment per physical line. With a separator, _fields also
+    # retains each quoted run and the unquoted text before it until the field joins.
+    # Each such pair needs two quotes. The field allowance covers its trailing text.
+    bound = chars = 0
+    fragments = len(lines) - start if character else 0
+    mixed = character and sep not in ("", "\n")
+    for i in range(start, len(lines)):
+        line = lines[i]
+        bound += line.count(sep) + 1 if sep else (len(line) + 1) // 2
+        chars += len(line)
+        if mixed:
+            fragments += line.count('"') + line.count("'")
+    with mem.reserve(bound, kind, (bound, "character"), (fragments, "character"), extra_bytes=12 * chars):
         out = []
-        for i, line in enumerate(lines):
-            # (a blank line is skipped: an empty one, or for numbers one of blanks only, R 4.5.3)
-            if line == "" or (not character and not line.strip(" \t")):
+        i = start
+        while i < len(lines):
+            line = lines[i]
+            # (a blank line is skipped: an empty one, or for numbers one of blanks only, R 4.5.3; a blank that is the
+            # separator is not blank: "\t" with sep = "\t" is two missing fields)
+            if line == "" or (not character and not line.strip(" \t".replace(sep, "") if sep else " \t")):
+                i += 1
                 continue
-            try:
-                out.extend(_convert(f, kind, call) for f in _fields(line, sep, quotes, not character))
-            except RError:
-                if state is not None:
-                    state.pos += i + 1
-                raise
+            fields, end = _fields(lines, i, sep, character)
+            for k, f in enumerate(fields):
+                try:
+                    out.append(_convert(f, kind, call))
+                except RError:
+                    if state is not None:
+                        _unread(state, i, k, sep)
+                    raise
+            i = end + 1
         if state is not None:
             state.pos = len(state.lines)
     if not quiet:
         sess.write_err("Read %d item%s\n" % (len(out), "" if len(out) == 1 else "s"))
     return RVector(kind, out)
 
-
-# (the arguments scan() takes here; any other is refused before an argument is evaluated: base.PREFLIGHT)
-SCAN_FORMALS = frozenset(("file", "what", "sep", "quiet", "text"))
 
 ENTRIES = {"textConnection": textConnection, "readLines": readLines, "writeLines": writeLines, "close": close,
            "stdout": stdout, "stderr": stderr, "scan": scan}
