@@ -1349,6 +1349,15 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       check(name, t === want && !r.problems.length, [t, r.problems.map((p) => p.kind + ":" + p.name)]);
     }
   }
+  // (Codex's final round of #19575: a command with an optional argument or a robust one stops the package's look ahead
+  //  (its first step is unexpandable in LaTeX), so the space comes even when its text begins with a group; a plain
+  //  \newcommand's group still takes none. pdflatex's line, exactly)
+  {
+    const pre = "\\usepackage{xspace}\\newcommand\\sam{SAM\\xspace}\\newcommand{\\version}[1][2]{{\\bfseries v#1}}\\DeclareRobustCommand{\\tool}{{\\itshape tool}\\xspace}\\newcommand\\plain{{\\bfseries P}}";
+    const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\nUse \\sam\\version[3] now. The \\sam\\tool is ready. X \\sam\\version{} y. Z \\sam\\plain.\n\\end{document}\n", { cold: true });
+    const t = r.chunks.join("").replace(/<[^>]+>/g, "").trim();
+    check("xspace-before-optional-argument-and-robust-commands", t === "Use SAM v3 now. The SAM tool is ready. X SAM v2 y. Z SAMP." && !r.problems.length, [t, r.problems.map((p) => p.name)]);
+  }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
   const r2 = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\begin{enumerate}[(a)]\n\\item X.\n\\end{enumerate}\n\\begin{enumerate}[i]\n\\item I.\n\\end{enumerate}\n\\begin{enumerate}[start=x]\n\\item Y.\n\\end{enumerate}\n\\end{document}\n", { cold: true }).chunks.join("");

@@ -20,7 +20,7 @@ export function canonValue(v, I) {
   if (typeof v === "number") return v;
   switch (v.type) {
     case "macro": return ["macro", ctoks(v.pre, I), v.delims.map((d) => ctoks(d, I)), ctoks(v.body, I), !!v.long, !!v.prot];
-    case "lmacro": return ["lmacro", v.n, v.dflt ? ctoks(v.dflt, I) : null, ctoks(v.body, I), !!v.prot];
+    case "lmacro": return ["lmacro", v.n, v.dflt ? ctoks(v.dflt, I) : null, ctoks(v.body, I), !!v.prot, ...(v.robust ? [true] : [])];
     case "char": return ["char", ctok(v.tok, I)];
     case "count": case "chardef": case "toksdef": return [v.type, v.n];
     case "prim": case "xprim": return [v.type, v.name];

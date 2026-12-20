@@ -75,7 +75,7 @@ function meaning(type, extra) { const m = Object.assign({ type }, extra); m.vh =
 function computeVh(m) {
   switch (m.type) {
     case "macro": { let h = tokHash(m.pre, 0x1b873593); h = Math.imul(h ^ delimsHash(m.delims), 0xcc9e2d51) >>> 0; h = tokHash(m.body, h); return (h ^ (m.long ? 0x1000 : 0) ^ (m.prot ? 0x2000 : 0)) >>> 0; }
-    case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0)) >>> 0; }
+    case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0) ^ (m.robust ? 0x4000 : 0)) >>> 0; }
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
     case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
     case "prim": case "xprim": return strHash(m.type + ":" + m.name);
@@ -860,13 +860,16 @@ export class Machine {
         if (XSPACE_CS.has(nm) || (nm.startsWith("\u0001") && XSPACE_CHARS.has(nm.codePointAt(1)))) { this.back(t); return; }
         if (m && m.type === "char") { this.back(t); const c = catOf(m.tok); if (c === CAT.SPACE || c === CAT.EGROUP || c === CAT.BGROUP || XSPACE_CHARS.has(codeOf(m.tok))) return; this.back(SPACE_TOK); return; }
         if (m && (m.type === "prim" || m.type === "xprim") && XSPACE_CS.has(m.name)) { this.back(t); return; }
+        // (a command with an optional argument, or a robust one: in LaTeX its first step is unexpandable (the optional
+        //  argument's test, \protect), so the package stops there and adds its space, whatever the text begins with)
+        if (m && m.type === "lmacro" && (m.dflt != null || m.robust)) { this.back(t); this.back(SPACE_TOK); return; }
         if (m && (m.type === "macro" || m.type === "lmacro" || (m.type === "xprim" && m.name !== "sb@xspace"))) { this.back(t); this.nextXOnce(); continue; }
         this.back(t); this.back(SPACE_TOK); return;
       }
     });
     P.prim("makeatletter", function () { this.setS("cat:64", CAT.LETTER, false); });
     P.prim("makeatother", function () { this.setS("cat:64", CAT.OTHER, false); });
-    const newcmd = (name, mode) => P.prim(name, function () {
+    const newcmd = (name, mode, robust = false) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const cs = this.csArg(); if (cs === null) return;
       const nOpt = this.readOptRaw(); const n = nOpt ? parseInt(this.toks2str(nOpt), 10) || 0 : 0;
@@ -879,10 +882,10 @@ export class Machine {
       if (mode === "provide" && exists) return;
       const body = raw.map((x) => x); const b2 = [];
       for (let i = 0; i < body.length; i++) { const x = body[i]; if (!isCs(x) && catOf(x) === CAT.PARAM && i + 1 < body.length) { const y = body[i + 1]; const k = isCs(y) ? 0 : codeOf(y) - 48; if (k >= 1 && k <= 9) { b2.push(mkChar(PMARK, k)); i++; continue; } if (!isCs(y) && catOf(y) === CAT.PARAM) { b2.push(x); i++; continue; } } b2.push(x); }
-      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false }), false);
+      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false, ...(robust ? { robust: true } : {}) }), false);
       this.finishAssignment();
     });
-    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew");
+    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew", true);
     const newenv = (name, mode) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const env = this.readArgString();
