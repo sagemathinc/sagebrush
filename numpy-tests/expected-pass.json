@@ -23,6 +23,7 @@
   "test_diag_indices.py",
   "test_diagonal_axes.py",
   "test_diff_audit_b1440.py",
+  "test_dot_dispatch.py",
   "test_dragon4.py",
   "test_dtype_names.py",
   "test_eig_complex.py",

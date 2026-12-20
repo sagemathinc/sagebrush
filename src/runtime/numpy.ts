@@ -665,14 +665,19 @@ function loop3(shape: number[], s1: number[], o1: number, s2: number[], o2: numb
 }
 
 // Strides of `a` broadcast to `shape` (0 along stretched or new axes).
-function bstrides(a: NDArray, shape: number[]): number[] {
+function bstrides(a: NDArray, shape: number[], assigning = false): number[] {
   const nd = shape.length, k = nd - a.ndim;
   const out = new Array(nd).fill(0);
   for (let d = 0; d < a.ndim; d++) {
     const n = a.shape[d];
     if (n === shape[k + d]) out[k + d] = n === 1 ? 0 : a.strides[d];
     else if (n === 1) out[k + d] = 0;
-    else raise(T.ValueError, `operands could not be broadcast together with shapes ${shapeStr(a.shape)} ${shapeStr(shape)} `);
+    else if (assigning) {
+      // NumPy drops excess leading unit axes before broadcasting into an assignment target.
+      let first = 0;
+      while (first < -k && a.shape[first] === 1) first++;
+      raise(T.ValueError, `could not broadcast input array from shape ${shapeStr(a.shape.slice(first))} into shape ${shapeStr(shape)}`);
+    } else raise(T.ValueError, `operands could not be broadcast together with shapes ${shapeStr(a.shape)} ${shapeStr(shape)} `);
   }
   // (a stride kept exactly (keepExact) stays exact through the broadcast)
   const ex: bigint[] | undefined = (a.strides as any).exact;
@@ -887,7 +892,7 @@ function assign(out: NDArray, src: NDArray) {
     out.data.set(src.data.subarray(k * src.offset, k * (src.offset + src.size)), k * out.offset);
     return;
   }
-  const sb = bstrides(src, out.shape);
+  const sb = bstrides(src, out.shape, true);
   // (float32 into float32 by its bits: a float32 read as a number would quiet a signaling NaN, which NumPy copies as
   // it is)
   const same32 = src.dt === out.dt && out.data instanceof Float32Array && src.data instanceof Float32Array;
@@ -8565,8 +8570,13 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
-  M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
+  M("__matmul__", (a: NDArray, o: any) =>
+    Obj.lookupType(Obj.typeOf(o), "__array_ufunc__") === null ? NotImplemented : matmul(a, o));
+  M("__rmatmul__", (a: NDArray, o: any) => {
+    if (Obj.lookupType(Obj.typeOf(o), "__array_ufunc__") === null)
+      raise(T.TypeError, `operand '${typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
+    return matmul(o, a);
+  });
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
@@ -8960,6 +8970,12 @@ newBuiltinModule("_numpy", (m) => {
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
+          // V8 can canonicalize a NaN in the temporary JS array literal, changing its sign. Keep its bits
+          // in the same typed scratch slot as signbit until the scalar has been boxed.
+          if (v !== v) {
+            SIGN_F[0] = v;
+            return pyScalarOf(rt, SIGN_F, 0);
+          }
           return pyScalarOf(rt, [v], 0);
         }
       }
