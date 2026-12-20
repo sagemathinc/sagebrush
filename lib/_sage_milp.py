@@ -773,8 +773,15 @@ class MixedIntegerLinearProgram:
             best = _branch_and_bound(c, rows, lo, hi, ints)
         except _Unbounded:
             if self._highs:
-                # An unbounded relaxation does not prove integer feasibility.
-                status = "unbounded or infeasible" if ints else "unbounded"
+                # An unbounded relaxation does not prove integer feasibility:
+                # look for any integer point (zero objective, a bounded search).
+                status = "unbounded"
+                if ints:
+                    try:
+                        point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000)
+                    except MIPSolverException:
+                        point = True
+                    status = "infeasible" if point is None else "unbounded or infeasible"
                 raise MIPSolverException("HiGHS: Problem is " + status) from None
             raise MIPSolverException("GLPK: The LP (relaxation) problem has no dual feasible solution") from None
         if best is None:

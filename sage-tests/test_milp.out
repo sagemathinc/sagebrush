@@ -15,3 +15,7 @@ ValueError argument must be a linear function or constraint, got False
 MIPSolverException HiGHS: Problem is unbounded or infeasible
 MIPSolverException GLPK: The LP (relaxation) problem has no dual feasible solution
 MIPSolverException GLPK: Problem has no feasible solution
+MIPSolverException: HiGHS: Problem is infeasible
+MIPSolverException: HiGHS: Problem is infeasible
+MIPSolverException: HiGHS: Problem is unbounded or infeasible
+MIPSolverException: HiGHS: Problem is unbounded

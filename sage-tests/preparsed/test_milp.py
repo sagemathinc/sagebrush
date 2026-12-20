@@ -55,3 +55,20 @@ p.set_objective(p[_sage_const_0 ])
 attempt(p.solve)
 p.add_constraint(_sage_const_4  <= p[_sage_const_0 ] <= _sage_const_3 )
 attempt(p.solve)
+
+# An unbounded relaxation: "infeasible" once the integer variables have no
+# feasible value, "unbounded or infeasible" when they do, "unbounded" with none.
+def _milp_status(add, integer=True):
+    p = MixedIntegerLinearProgram()
+    x = p.new_variable(real=True)
+    p.set_objective(x[_sage_const_0 ])
+    if integer:
+        add(p, p.new_variable(integer=True)[_sage_const_0 ])
+    try:
+        print(p.solve())
+    except Exception as e:
+        print(type(e).__name__ + ": " + str(e))
+_milp_status(lambda p, y: p.add_constraint(_sage_const_2 *y == _sage_const_1 ))
+_milp_status(lambda p, y: (p.add_constraint(y >= _sage_const_1p25 ), p.add_constraint(y <= _sage_const_1p5 )))
+_milp_status(lambda p, y: p.add_constraint(_sage_const_2 *y == _sage_const_2 ))
+_milp_status(None, integer=False)

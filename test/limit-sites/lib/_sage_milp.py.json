@@ -18,5 +18,10 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Validate model constraint arguments. These bounds apply to linear functions."
+ },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram.solve :: point = _branch_and_bound([_F(0)] * n, rows, lo, hi, ints, limit=20000) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a node cap on the integer feasibility probe after an unbounded relaxation; an unfinished probe keeps the 'unbounded or infeasible' status"
  }
 }
