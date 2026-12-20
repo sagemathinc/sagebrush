@@ -197,6 +197,9 @@ for make in (np.array, np.asarray):
                         ("one", lambda a: 1), ("truthy", lambda a: [1]), ("false", lambda a: np.bool_(False))):
         check((make.__name__, label), lambda: clipped(make, flag))
     check((make.__name__, "contiguous"), lambda: contiguous(make))
+    for width in ("U2", np.dtype("U2")):
+        a = np.ones(2, "U2")
+        check((make.__name__, "same width"), lambda: written(a, make(a, dtype=width, copy=False)))
     for dt in (int, "U1", object):
         a = np.arange(6).astype(dt).reshape(2, 3).T
         check((make.__name__, "transpose"), lambda: written(a, make(a, copy=True)))
@@ -206,6 +209,21 @@ for make in (np.array, np.asarray):
     check((make.__name__, "strided K"), lambda: written(a, make(a, copy=True)))
     check((make.__name__, "no copy cast"), lambda: written(a, make(a, dtype=float, copy=False)))
 
+
+def flat_write():
+    a = np.arange(6).reshape(2, 3).T
+    b = np.asarray(a, copy=True)
+    flat = b.flat
+    flat[1] = 9
+    return int(flat[1]), b.tolist(), a.tolist()
+
+
+check("flat write", flat_write)
+for make in (np.array, np.asarray):
+    a = np.arange(6).reshape(2, 3).T
+    check("flat snapshot", lambda: written(a, make(a.flat)))
+for order in (2, np.ones(2, "U2")):
+    check("copy bad order", lambda: np.copy(np.ones(2, "U2"), order))
 a = np.arange(6).reshape(2, 3).T
 check("copy K", lambda: written(a, np.copy(a, order="k")))
 for dt in (object, int, "U2", np.int32):

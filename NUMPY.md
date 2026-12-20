@@ -184,8 +184,8 @@ pass, and CI runs them.
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as
   does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8);
-- `.flat` of a noncontiguous array is a read-only copy (writing through it
-  raises instead of reaching the array).
+- `.flat` of a non-C-contiguous array is a snapshot. Single integer writes
+  on numeric arrays reach the source. Other writes raise an error.
 
 ## Speed
 

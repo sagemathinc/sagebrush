@@ -2380,7 +2380,20 @@ function admitSmallScalar(dt: DType, x: any, floats: boolean, npScalars: boolean
   if (rg && (big < BigInt(rg[0]) || big > BigInt(rg[1]))) raise(T.OverflowError, `Python integer ${big} out of bounds for ${dt.name}`);
 }
 
+// A non-C numeric array's flat snapshot can route a single write back
+// through the original strides. Other writes must still fail, never vanish.
+const flatSources = new WeakMap<NDArray, NDArray>();
 function setitem(a: NDArray, key: any, value: any) {
+  const source = a.ro && typeof key === "number" && Number.isInteger(key) && flatSources.get(a);
+  if (source) {
+    const p = itemPos(source, [key]);
+    const slot = viewOf(new NDArray(a.dt, source.data, [1], [1], p, source), source);
+    setitem(slot, 0, value);
+    // Refresh this position in the snapshot without converting value twice.
+    const q = itemPos(a, [key]);
+    assign(new NDArray(a.dt, a.data, [1], [1], q), slot);
+    return;
+  }
   writable(a);
   // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
   // path's cast gives it)
@@ -6875,8 +6888,8 @@ export function strRefuse(): never {
 // (a string array where a generic helper reads only its shape, strides and
 // offset; and such a helper's view back as a string array)
 const N = (a: StrArray): NDArray => a as unknown as NDArray;
-function strView(v: NDArray): StrArray {
-  const s = new StrArray(v.dt as unknown as StrDType, v.data, v.shape, v.strides, v.offset, v.base as unknown as StrArray | null);
+function strView(v: NDArray, dt = v.dt as unknown as StrDType): StrArray {
+  const s = new StrArray(dt, v.data, v.shape, v.strides, v.offset, v.base as unknown as StrArray | null);
   s.ro = v.ro;
   return s;
 }
@@ -6922,7 +6935,9 @@ function strSpec(x: any): StrDType | null {
   const m = /^[<=|]?U *(\d*)$/.exec(x);
   if (m === null) return null;
   const n = m[1] ? Number(m[1]) : 0;
-  return n < 2 ** 29 ? strDtype(n) : null;
+  // Explicit widths have distinct descriptors. Requesting an equal but
+  // distinct descriptor gives a view rather than the input array itself.
+  return n < 2 ** 29 ? new StrDType(n) : null;
 }
 
 // Code points, as NumPy counts and orders them (a JS string's length and
@@ -8305,8 +8320,8 @@ newBuiltinModule("_numpy", (m) => {
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
   Ty.getset(A, "real", (a: NDArray) => (isO(a) ? objRefuse() : realPart(a)), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
   Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
-  // (a noncontiguous array's .flat is a copy: read-only, so that a write
-  // raises instead of being silently lost)
+  // (a non-C array's .flat is a read-only snapshot, except for indexed
+  // numeric writes that setitem can send through to the source)
   Ty.getset(A, "flat", (a: NDArray) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
     if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
@@ -8324,6 +8339,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     if (a.isC()) return ravel(a);
     const c = ravel(copy(a));
+    flatSources.set(c, a);
     c.ro = true;
     return c;
   });
@@ -8526,7 +8542,7 @@ newBuiltinModule("_numpy", (m) => {
     const dt = dtype === undefined ? a.dt : anySpec(dtype);
     if (dt.name !== a.dt.name) raise(T.NotImplementedError, "ndarray.view with a reinterpretation of storage is not supported yet");
     const v = dtypeView(a, dt instanceof DType ? dt : a.dt);
-    return isS(a) ? strView(v) : isO(a) ? objView(v) : v;
+    return dt instanceof StrDType ? strView(v, dt) : isO(a) ? objView(v) : v;
   }, Obj.sig(["self", "dtype"]));
   m.ndarray = A;
 
@@ -8577,8 +8593,19 @@ newBuiltinModule("_numpy", (m) => {
   function arrayFromArray(a: NDArray | StrArray | ObjArray, dtype: any, copyFlag: boolean | null, order: string) {
     const dt = dtype === null ? a.dt : anySpec(dtype);
     const same = dt.name === a.dt.name || (isS(a) && dt instanceof StrDType && !dt.n);
+    // Converting a non-C flat iterator to an array gives a read-only
+    // snapshot. Only the iterator itself may write through to the source.
+    if (same && a instanceof NDArray && a.ro && flatSources.has(a)) {
+      const out = copy(a);
+      out.ro = true;
+      return out;
+    }
     const fits = order === "C" ? a.isC() : order !== "F" || fContig(a);
-    if (!copyFlag && same && fits) return a instanceof NDArray && dt instanceof DType && dt !== a.dt ? dtypeView(a, dt) : a;
+    if (!copyFlag && same && fits) {
+      if (a instanceof NDArray && dt instanceof DType && dt !== a.dt) return dtypeView(a, dt);
+      if (isS(a) && dt instanceof StrDType && dt.n && dt !== a.dt) return strView(dtypeView(N(a), N(a).dt), dt);
+      return a;
+    }
     if (copyFlag === false) raise(T.ValueError, NO_COPY_ERROR);
     return orderedCopy(a, same ? a.dt : dt, order);
   }
