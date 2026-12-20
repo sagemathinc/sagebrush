@@ -190,6 +190,9 @@ K ne F; w in K; z in F; w eq z; w+z;
 IsSubfield(F,K); Degree(K,F); Generator(F,K); Embed(F,K);
 [F|] cat [K|]; [w,z]; w in {z};
 [F|] eq [K|]; [w] ne [z,z]; [<1,w>] eq [<2,z>];
+U:=Universe([<1,w>]); V:=Universe([<2,z>]);
+[U|] eq [V|];
+S:=[<w,1>] cat [<2,z>]; print Parent(S[1][2]) eq K, Parent(S[2][1]) eq F;
 M := KMatrixSpace(F,2,2); A := Matrix(F,2,2,[1,0,0,1]);
 M ne Parent(A); A in KMatrixSpace(K,2,2);
 <F eq F, K eq GF(9), w in F, GF(3)!1 in F, M eq KMatrixSpace(F,2,2)>;
@@ -205,7 +208,8 @@ M ne Parent(A); A in KMatrixSpace(K,2,2);
     assert.ok(out.includes(`Runtime error in ${name}:`) && out.split(`Runtime error in ${name}:`)[1].split(">>")[0].includes(
       "between these field presentations is not supported yet"), out);
   }
-  assert.equal(out.match(/Incompatible sequences/g)?.length, 4, out);
+  assert.equal(out.match(/Incompatible sequences/g)?.length, 5, out);
+  assert.ok(out.includes(">> [U|] eq [V|]; ^ Runtime error in 'eq': Incompatible sequences true true "), out);
   assert.ok(out.endsWith("<true, true, true, true, true> "), out);
 });
 

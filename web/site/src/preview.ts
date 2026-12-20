@@ -13,7 +13,7 @@
 // so a live share's title reveals nothing its link doesn't; an uncommitted
 // draft has no latest version and gets the generic card.  A future private
 // or signed-in-only share mode needs its own gate in sharePreview (#171's
-// review, astra3).
+// review, the correctness review).
 import { ghPolicy } from "../../csp-policy.mts";
 import { noindex, sharePreview } from "../../share/server.ts";
 

@@ -7629,7 +7629,8 @@ def _find_abs(e, x):
     return None
 
 
-_REAL_FUNS = frozenset(("fun:" + f for f in ("abs", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arctan", "exp")))
+# (real for real arguments; floor and ceil too, #18018)
+_REAL_FUNS = frozenset(("fun:" + f for f in ("abs", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arctan", "exp", "floor", "ceil")))
 
 
 def _real_given(u, x):
