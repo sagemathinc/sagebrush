@@ -1475,7 +1475,16 @@ class MPolynomial:
         if not isinstance(key, (tuple, list)) or len(key) != self._ring._n:
             raise TypeError("x must have length self.ngens()")
         dom = self._ring._dom
-        exponents = tuple(key[i] for i in range(self._ring._n))
+        # Numeric exponents truncate toward zero, then must fit a
+        # nonnegative signed 32-bit exponent. int("1") is too permissive.
+        def exponent(x):
+            if isinstance(x, (str, bytes, bytearray)):
+                raise TypeError("an integer is required")
+            n = int(x)
+            if n < 0 or n.bit_length() > 31:
+                raise OverflowError("exponent overflow")
+            return n
+        exponents = tuple(exponent(key[i]) for i in range(self._ring._n))
         return self._ring._base(dom._out(self._d.get(exponents, dom.zero)))
 
     def monomial_coefficient(self, mon):

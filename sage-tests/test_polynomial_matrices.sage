@@ -108,3 +108,39 @@ print(A.solve_left(matrix(ZZ,[[1]])))
 F = R.fraction_field()
 print(zero_matrix(R,0,3).change_ring(F).dimensions())
 print(zero_matrix(F,0,4).change_ring(R).dimensions())
+
+# Keep one output row per regression, including failures and their inputs' state.
+def result(thunk):
+    try:
+        return thunk()
+    except Exception as e:
+        return type(e).__name__
+
+a = SR.var('a')
+G = S.fraction_field()
+B = matrix([[x]])
+Q = matrix(QQ,[[1]])
+M = matrix(ZZ,[[1]])
+H = matrix(F,[[u]])
+v = vector(GF(5),[4])
+f = 2*x+3*y
+print(matrix([[x,a]]).list(), vector([x,a]).list(), matrix([[x,ZZ['x,y'].gen()]]).list())
+print((B+Q).list(), (Q+B).list(), (B*Q).list(), (Q*B).list())
+print((A/2).list(), (A/2).base_ring() == R, (A*(1/u)).list(), ((1/u)*A).base_ring() == F)
+print(A.change_ring(F).change_ring(R).list(), A.rref().change_ring(R).list(), result(lambda: matrix(F,[[1/u]]).change_ring(R)))
+print(result(lambda: block_matrix([M,M],nrows=0,ncols=1).dimensions()), M.list())
+print(matrix(base_ring=R,ncols=2,entries=[u,1]).list(), matrix([u,1],ncols=1).dimensions(),
+      result(lambda: matrix([u],entries=[1])), matrix(entries=zero_matrix(R,0,2)).base_ring() == R,
+      matrix(R,2,2,entries=[u,u]).list())
+print(matrix(G,2,2,entries=G(x+y)).list(), matrix(F,2,2,entries=1/u).list())
+print(A.solve_left(vector([1])))
+print(result(lambda: H.solve_right(v)), result(lambda: H.solve_left(v)), H.list())
+print(result(lambda: A.solve_right(vector(QQ,[1,2]))), A.list())
+print(A.rref().rref().is_immutable(), B.rref().rref().is_immutable())
+print(result(lambda: f[-1,0]), f[QQ(3)/2,0], result(lambda: f["1",0]))
+print(all(v==1 for v in random_matrix(P,2,degree=(0,0)).list()), result(lambda: random_matrix(P,1,degree=QQ(3)/2)))
+set_random_seed(131)
+print(any(v==0 for v in random_matrix(P,12,density=1).list()))
+D = matrix(R,[u,1],sparse=True)
+print(D.parent(), D.is_sparse(), D.list(), D == matrix(R,[u,1]))
+print(zero_matrix(R,0,0).solve_right(zero_matrix(F,0,10000000)).dimensions())

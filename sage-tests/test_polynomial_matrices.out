@@ -74,3 +74,19 @@ TypeError
 [1/u]
 (0, 3)
 (0, 4)
+[x, a] [x, a] [x, x]
+[x + 1] [x + 1] [x] [x]
+[4*u] True [1] True
+[u] [1] ValueError
+ValueError [1]
+[u, 1] (2, 1) TypeError True [0, 1, 0, 1]
+[x + y, 0, 0, x + y] [1/u, 0, 0, 1/u]
+(1/u)
+TypeError TypeError [u]
+ValueError [u]
+True True
+OverflowError 2 TypeError
+True TypeError
+False
+Full MatrixSpace of 1 by 2 sparse matrices over Univariate Polynomial Ring in u over Finite Field of size 7 True [u, 1] True
+(0, 10000000)

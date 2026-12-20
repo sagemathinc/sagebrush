@@ -1,5 +1,5 @@
 # Generated from ../test_polynomial_matrices.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_12 = Integer(12); _sage_const_33 = Integer(33); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_26 = Integer(26); _sage_const_16 = Integer(16); _sage_const_69 = Integer(69); _sage_const_10 = Integer(10); _sage_const_29 = Integer(29); _sage_const_18 = Integer(18); _sage_const_53 = Integer(53); _sage_const_32 = Integer(32); _sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_84 = Integer(84); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_350 = Integer(350); _sage_const_7 = Integer(7); _sage_const_131 = Integer(131)# Adapted from Computational Mathematics with SageMath (CC BY-SA 4.0),
+_sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_12 = Integer(12); _sage_const_33 = Integer(33); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_26 = Integer(26); _sage_const_16 = Integer(16); _sage_const_69 = Integer(69); _sage_const_10 = Integer(10); _sage_const_29 = Integer(29); _sage_const_18 = Integer(18); _sage_const_53 = Integer(53); _sage_const_32 = Integer(32); _sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_84 = Integer(84); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_350 = Integer(350); _sage_const_7 = Integer(7); _sage_const_131 = Integer(131); _sage_const_10000000 = Integer(10000000)# Adapted from Computational Mathematics with SageMath (CC BY-SA 4.0),
 # answers 2 and 9, chapters 5 and 8. Expected output from Sage 10.10.
 def error_type(f):
     try:
@@ -109,3 +109,39 @@ print(A.solve_left(matrix(ZZ,[[_sage_const_1 ]])))
 F = R.fraction_field()
 print(zero_matrix(R,_sage_const_0 ,_sage_const_3 ).change_ring(F).dimensions())
 print(zero_matrix(F,_sage_const_0 ,_sage_const_4 ).change_ring(R).dimensions())
+
+# Keep one output row per regression, including failures and their inputs' state.
+def result(thunk):
+    try:
+        return thunk()
+    except Exception as e:
+        return type(e).__name__
+
+a = SR.var('a')
+G = S.fraction_field()
+B = matrix([[x]])
+Q = matrix(QQ,[[_sage_const_1 ]])
+M = matrix(ZZ,[[_sage_const_1 ]])
+H = matrix(F,[[u]])
+v = vector(GF(_sage_const_5 ),[_sage_const_4 ])
+f = _sage_const_2 *x+_sage_const_3 *y
+print(matrix([[x,a]]).list(), vector([x,a]).list(), matrix([[x,ZZ['x,y'].gen()]]).list())
+print((B+Q).list(), (Q+B).list(), (B*Q).list(), (Q*B).list())
+print((A/_sage_const_2 ).list(), (A/_sage_const_2 ).base_ring() == R, (A*(_sage_const_1 /u)).list(), ((_sage_const_1 /u)*A).base_ring() == F)
+print(A.change_ring(F).change_ring(R).list(), A.rref().change_ring(R).list(), result(lambda: matrix(F,[[_sage_const_1 /u]]).change_ring(R)))
+print(result(lambda: block_matrix([M,M],nrows=_sage_const_0 ,ncols=_sage_const_1 ).dimensions()), M.list())
+print(matrix(base_ring=R,ncols=_sage_const_2 ,entries=[u,_sage_const_1 ]).list(), matrix([u,_sage_const_1 ],ncols=_sage_const_1 ).dimensions(),
+      result(lambda: matrix([u],entries=[_sage_const_1 ])), matrix(entries=zero_matrix(R,_sage_const_0 ,_sage_const_2 )).base_ring() == R,
+      matrix(R,_sage_const_2 ,_sage_const_2 ,entries=[u,u]).list())
+print(matrix(G,_sage_const_2 ,_sage_const_2 ,entries=G(x+y)).list(), matrix(F,_sage_const_2 ,_sage_const_2 ,entries=_sage_const_1 /u).list())
+print(A.solve_left(vector([_sage_const_1 ])))
+print(result(lambda: H.solve_right(v)), result(lambda: H.solve_left(v)), H.list())
+print(result(lambda: A.solve_right(vector(QQ,[_sage_const_1 ,_sage_const_2 ]))), A.list())
+print(A.rref().rref().is_immutable(), B.rref().rref().is_immutable())
+print(result(lambda: f[-_sage_const_1 ,_sage_const_0 ]), f[QQ(_sage_const_3 )/_sage_const_2 ,_sage_const_0 ], result(lambda: f["1",_sage_const_0 ]))
+print(all(v==_sage_const_1  for v in random_matrix(P,_sage_const_2 ,degree=(_sage_const_0 ,_sage_const_0 )).list()), result(lambda: random_matrix(P,_sage_const_1 ,degree=QQ(_sage_const_3 )/_sage_const_2 )))
+set_random_seed(_sage_const_131 )
+print(any(v==_sage_const_0  for v in random_matrix(P,_sage_const_12 ,density=_sage_const_1 ).list()))
+D = matrix(R,[u,_sage_const_1 ],sparse=True)
+print(D.parent(), D.is_sparse(), D.list(), D == matrix(R,[u,_sage_const_1 ]))
+print(zero_matrix(R,_sage_const_0 ,_sage_const_0 ).solve_right(zero_matrix(F,_sage_const_0 ,_sage_const_10000000 )).dimensions())

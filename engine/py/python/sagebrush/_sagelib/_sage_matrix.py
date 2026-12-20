@@ -891,7 +891,7 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
     """
     import _sage_ffmat
     if _sage_ffmat._matrix_base(base):
-        return _sage_ffmat.MatrixSpace(base, nrows, ncols)
+        return _sage_ffmat.MatrixSpace(base, nrows, ncols, sparse)
     if _is_padic(base):
         import _sage_padic
         return _sage_padic.PadicMatrixSpace(base, nrows, nrows if ncols is None else ncols)
@@ -1637,6 +1637,8 @@ class Matrix:
         TypeError (other was taken as a scalar, entry by entry)."""
         if type(other).__name__ != "FFMatrix" or getattr(other._base, "_is_generic_field", False):
             return None
+        if _ffmat()._poly_base(other._base):
+            return other._from_qq(self, op, left=True)
         bad = self.ncols() != other.nrows() if op == "*" else self.dimensions() != other.dimensions()
         if bad or self._base is not _sa().ZZ:
             raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, self.parent(), other.parent()))
@@ -3857,7 +3859,7 @@ def _bounded_rows(rows, limit=None):
     return _matrix_rows_read(rows, limit, True)
 
 
-def _matrix_data(entries, m, n, admit):
+def _matrix_data(entries, m, n, admit, infer=False):
     """Read rectangular data with explicit dimensions and validate its shape."""
     if type(entries) not in (list, tuple, range):
         # An iterator must fit before it is read. Read at most m rows or
@@ -3888,6 +3890,20 @@ def _matrix_data(entries, m, n, admit):
         return rows
     if count != m * n:
         if count and count == m:
+            # Flat data take precedence. When only the row count fits,
+            # univariate polynomials can themselves supply coefficient rows.
+            import _sage_ff
+            if all(isinstance(x, _sage_ff.Polynomial_ff) for x in entries):
+                if any(x.degree() + 1 != n for x in entries):
+                    raise ValueError("the rows of a matrix must all have %d entries" % n)
+                admit(m, n)
+                return [x.list() for x in entries]
+            # Without a specified ring, row widths are checked before
+            # coercing any multivariate (coefficient, monomial) pairs.
+            mp = _sys.modules.get("_sage_mpoly")
+            if infer and mp and all(isinstance(x, mp.MPolynomial) for x in entries):
+                if any(len(x) != n for x in entries):
+                    raise ValueError("the rows of a matrix must all have %d entries" % n)
             raise TypeError("a row of a matrix must be iterable")
         raise ValueError("entries has the wrong length")
     admit(m, n)
@@ -4183,12 +4199,20 @@ def _inferred_field(rows):
     import _sage_ffmat
     from itertools import chain
 
-    if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
-               or (not isinstance(x, (int, _F)) and (_inexact_parent(x) is not None or _sage_ffmat._poly_entry(x)))
-               for x in chain.from_iterable(rows)):
-        return None
-
     base = _sa().ZZ
+    for x in chain.from_iterable(rows):
+        if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex)):
+            break
+        if not isinstance(x, (int, _F)):
+            # Start with the polynomial parent even if a compatible entry
+            # over ZZ occurs first and has no matrix implementation of its own.
+            if _sage_ffmat._poly_entry(x):
+                base = x.parent()
+                break
+            if _inexact_parent(x) is not None:
+                break
+    else:
+        return None
     for x in chain.from_iterable(rows):
         parent = _sage_ffmat._scalar_parent(x)
         if parent is None:
@@ -4545,8 +4569,20 @@ def matrix(*args, **kwds):
     # over Qp the column count became the scalar entry)
     args = _int_dims(args)
     import _sage_ffmat
-    if args and _sage_ffmat._poly_base(args[0]):
-        args = _sage_ffmat._poly_matrix_args(args[0], args[1:], kwds)
+    if "base_ring" in kwds:
+        ring = kwds.pop("base_ring")
+        if ring is not None:
+            args = (ring,) + args
+    polynomial = args and _sage_ffmat._poly_base(args[0])
+    if polynomial or kwds.keys() & {"nrows", "ncols", "entries"}:
+        # Normalize before inference, so keyword entries participate in
+        # the same shape checks and parent selection as positional data.
+        if polynomial or (args and _is_parent(args[0]) and _sage_ffmat._vec_base(args[0]) is None):
+            args = _sage_ffmat._matrix_args(args[0], args[1:], kwds)
+        else:
+            args = _sage_ffmat._matrix_args(None, args, kwds)
+            if args[0] is None:
+                args = args[1:]
     if args and isinstance(args[-1], dict) and 1 <= len(args) <= 4:
         # matrix(D), matrix(R, D), matrix([R,] n, D), matrix([R,] r, c, D):
         # the entries of a dict of positions (its keys were read as a list
@@ -4566,6 +4602,10 @@ def matrix(*args, **kwds):
                 else:
                     vals = _inferred_rows(base, [vals])[0]
                     placed = [(p, v) for (p, _), v in zip(placed, vals)]
+            if _sage_ffmat._poly_base(base):
+                _sage_ffmat._admit_size(base, r, c)
+                if kwds.get("sparse") is None:
+                    kwds["sparse"] = True
             ent = [0] * (r * c)
             # (Sage's flag by truth value: None, or no flag, is a dict's
             # default, sparse; 0 is False; the correctness review's CORR-PR107-2)
@@ -4622,7 +4662,7 @@ def matrix(*args, **kwds):
         return _sage_ffmat.matrix(*args, **kwds)
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFMatrix):
         a = args[0]
-        return _sage_ffmat.FFMatrix(a.base_ring(), a._rows, a.ncols())
+        return _sage_ffmat.FFMatrix(a.base_ring(), a._rows, a.ncols(), kwds.get("sparse", a.is_sparse()))
     if args and _is_padic(args[0]):
         import _sage_padic
         return _sage_padic.padic_matrix(*args)
@@ -4636,6 +4676,8 @@ def matrix(*args, **kwds):
         r, c = _dimensions(args[0], args[1])
         ent = args[2] if len(args) > 2 else 0
         ncols = c
+        if base is None and _sage_ffmat._poly_entry(ent):
+            return _sage_ffmat.matrix(ent.parent(), r, c, ent, **kwds)
         if base is None and not _is_matrix_row(ent) and not callable(ent):
             inferred = _inferred_field([[ent]])
             if _sage_ffmat._matrix_base(inferred):
@@ -4681,7 +4723,9 @@ def matrix(*args, **kwds):
                     row.append(x)
                 rows.append(row)
         else:
-            rows = _matrix_data(ent, r, c, _shape)
+            rows = _matrix_data(ent, r, c, _shape, infer=base is None)
+    elif len(args) == 2 and isinstance(args[0], int) and base is None and _sage_ffmat._poly_entry(args[1]):
+        return _sage_ffmat.matrix(args[1].parent(), args[0], args[0], args[1], **kwds)
     elif len(args) == 2 and isinstance(args[0], int) and getattr(args[1], "_sb_ring_element", False):
         # matrix(n, p) with a polynomial or series p: p times the n x n identity, as Sage
         r = _dim(args[0])
@@ -4719,7 +4763,7 @@ def matrix(*args, **kwds):
     if base is None:
         base = _inferred_field(rows)
         if _sage_ffmat._matrix_base(base):
-            return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)
+            return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols, kwds.get("sparse", False))
         if base is sa.SR:
             return Matrix(base, _inferred_rows(base, rows), ncols)
         for r in rows:
@@ -4925,9 +4969,9 @@ def block_matrix(*args, **kwds):
         else:
             if "ncols" in kwds or "nrows" in kwds:
                 nr, nc = _dimensions(kwds.get("nrows", 0), kwds.get("ncols", 0))
-                if not nr and nc:
+                if "nrows" not in kwds:
                     nr = len(L) // nc
-                if not nc and nr:
+                if "ncols" not in kwds:
                     nc = len(L) // nr
                 if nr * nc != len(L):
                     raise ValueError("given number of rows (%d), columns (%d) incompatible with number of submatrices (%d)" % (nr, nc, len(L)))

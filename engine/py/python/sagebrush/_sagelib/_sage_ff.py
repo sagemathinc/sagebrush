@@ -4473,6 +4473,10 @@ class PolynomialRing_ff_(_ParentMethods):
             (4, 4, 4)
         """
         B = self._base
+        if isinstance(x, _frac.FractionFieldElement) and x.parent().ring() == self:
+            if x.denominator() != self.one():
+                raise ValueError("not integral")
+            return x.numerator()
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
             # Moduli beyond an unsigned word use the list-indexed

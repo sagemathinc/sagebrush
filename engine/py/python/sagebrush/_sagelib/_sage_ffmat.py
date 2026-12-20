@@ -275,6 +275,8 @@ def _common_field(a, b):
             P = R.ring() if _poly_fraction(R) else R
             if S is _sa().ZZ or S == P.base_ring() or S == P:
                 return R
+            if _qq_mpoly(P) and isinstance(S, type(P)) and P.has_coerce_map_from(S):
+                return R
     import _sage_qqbar as qb
     if (a is qb.AA and b is qb.QQbar) or (a is qb.QQbar and b is qb.AA):
         return qb.QQbar
@@ -554,6 +556,8 @@ def _admit(B, o):
     # a TypeError: the correctness review's CORR-8F9-2)
     if o is None or isinstance(o, (list, tuple, str, dict)) or getattr(o, "_is_ffmatrix", False) or isinstance(o, FFVector):
         return None
+    if _poly_base(B) and _common_field(B, _scalar_parent(o)) != B:
+        return None
     if not _strict_base(B):
         k = _num_kind(B)
         if k is not None and not k[0] and _complex_kind(o) is not None:
@@ -591,6 +595,8 @@ def _pushout(B, o):
     import _sage_qqbar as qb
     if isinstance(o, int):
         return None
+    if _poly_base(B):
+        return _common_field(B, _scalar_parent(o))
     if _mod_ring(B):
         # (a scalar over another GF(q) or Z/m: the common ring, as Sage's
         # coercion has it, _mod_pushout; GF(3)(2) * matrix(Zmod(12), ...) is
@@ -802,6 +808,11 @@ def _vector_pushout(R, S):
     """
     if R is S or R == S:
         return R
+    if R is _sa().SR or S is _sa().SR:
+        P = R if S is _sa().SR else S
+        mp = _sys.modules.get("_sage_mpoly")
+        if mp is not None and isinstance(P, mp.MPolynomialRing_) and P.base_ring() in (_sa().ZZ, _sa().QQ):
+            return _sa().SR
     if _poly_base(R) or _poly_base(S):
         return _common_field(R, S)
     a, b = _ring_class(R), _ring_class(S)
@@ -978,7 +989,7 @@ def _entries(rows):
     """The stored entries of rows (lists, or a Vector: its raw entries, an
     integral one of QQ stored as an int), in order, without a copy."""
     for r in rows:
-        yield from list.__iter__(r)
+        yield from r if isinstance(r, _SparseRow) else list.__iter__(r)
 
 
 def _characteristic(R):
@@ -1012,7 +1023,7 @@ def _coerced_eq(x, y):
             return not rows and b[1] is _sa().SR and _characteristic(R) > 0
         c, zero = P(y), P(0)  # (the image of the scalar: c times the identity)
         for i, r in enumerate(rows):
-            for j, e in enumerate(list.__iter__(r)):
+            for j, e in enumerate(r):
                 if not bool(P(e) == (c if i == j else zero)):
                     return False
         return True
@@ -1741,33 +1752,43 @@ def _ff_poly_work(work):
         raise NotImplementedError("polynomial matrix operation exceeds the ff.work budget")
 
 
+def _check_poly_rhs(A, b):
+    """Validate dimensions before checking the original right-hand side parent."""
+    from _sage_matrix import Matrix
+    if _vec_base(b) is not None:
+        if len(b) != A.nrows():
+            raise ValueError("number of rows of self must equal degree of right-hand side")
+    elif isinstance(b, (Matrix, FFMatrix)):
+        if b.nrows() != A.nrows():
+            raise ValueError("number of rows of self must equal number of rows of right-hand side")
+    else:
+        raise TypeError("the second argument must be a vector or a matrix")
+    R, B = A._base, b.base_ring()
+    if _poly_fraction(R) and B is _sa().QQ:
+        return
+    if _common_field(R, B) is None:
+        raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, B))
+
+
 def _poly_solve_right(A, b):
     """Solve all right-hand sides together in GF(p)(x), including free columns."""
-    from _sage_matrix import Matrix
     m, n = A.dimensions()
     R = A._base
     F = R.fraction_field()
     vector_rhs = _vec_base(b) is not None
-    if vector_rhs:
-        k = 1
-    elif isinstance(b, (Matrix, FFMatrix)):
-        if b.nrows() != m:
-            raise ValueError("number of rows of self must equal number of rows of right-hand side")
-        k = b.ncols()
-    else:
-        raise TypeError("the second argument must be a vector or a matrix")
-    if b.base_ring() not in (_sa().ZZ, R.base_ring(), R, F):
-        raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (R, b.base_ring()))
+    k = 1 if vector_rhs else b.ncols()
 
     _admit_size(F, m, n + k, 2)
     _admit_size(F, n, k)
+    _ff_poly_work(m * (n + k))  # Include the degree scan even with no unknowns.
     rhs = [[v] for v in _rhs_entries(b, m, "rows")] if vector_rhs else b._rows
     # Reduced entries are ratios of minors. Bound their degrees before
     # making the augmented matrix, including the extra column of a minor.
     d = max((int(x.degree()) for rows in (A._rows, rhs) for row in rows
              for x in row if isinstance(x, _ff.Polynomial_ff)), default=0)
     width = 1 + (min(m, n) + 1) * max(0, d)
-    if b.base_ring() == F:
+    # With no rows there are no denominators, regardless of RHS width.
+    if m and b.base_ring() == F:
         # Clearing each RHS column's denominators adds at most the sum
         # of their degrees and the largest numerator degree.
         width += max((sum(int(row[j].denominator().degree()) for row in rhs)
@@ -1984,8 +2005,43 @@ def _ff_index(k, n):
     return k
 
 
+class _SparseRow:
+    """Fixed-width row storing only nonzero entries, with list-style indexing."""
+
+    __slots__ = ("_values", "_zero", "_indices")
+
+    def __init__(self, base, row):
+        self._indices = range(len(row))
+        self._zero = base.zero()
+        self._values = {j: x for j, x in enumerate(map(base, row)) if x}
+
+    def __len__(self):
+        return len(self._indices)
+
+    def __iter__(self):
+        return (self._values.get(j, self._zero) for j in self._indices)
+
+    def __getitem__(self, j):
+        if isinstance(j, slice):
+            return [self[i] for i in self._indices[j]]
+        return self._values.get(self._indices[j], self._zero)
+
+    def __setitem__(self, j, x):
+        j = self._indices[j]
+        if x:
+            self._values[j] = x
+        else:
+            self._values.pop(j, None)
+
+    def __add__(self, other):
+        return list(self) + list(other)
+
+    def __radd__(self, other):
+        return list(other) + list(self)
+
+
 class FFMatrix:
-    """A dense matrix over a finite field.
+    """A matrix over a finite field.
 
     EXAMPLES::
 
@@ -2020,7 +2076,7 @@ class FFMatrix:
         TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix'
     """
 
-    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr")
+    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr", "_sparse")
 
     # (the entries: rows of elements in _rows_, or, for a matrix over a
     # prime field the engine takes built from plain ints or returned by the
@@ -2041,7 +2097,7 @@ class FFMatrix:
         self._rows_ = v
         self._w = None
 
-    def __init__(self, base, rows, ncols=None):
+    def __init__(self, base, rows, ncols=None, sparse=False):
         # read boundedly, within the heap budget, and check the shape and
         # the heap its entries take before converting anything
         rows = _admitted_rows(base, rows, ncols)
@@ -2050,8 +2106,11 @@ class FFMatrix:
             raise ValueError("the rows of a matrix must all have %d entries" % ncols)
         _admit_size(base, len(rows), ncols)
         self._base = base
+        self._sparse = bool(sparse) and _poly_base(base)
         charge = _entry_charge(base)
-        if charge is not None:
+        if self._sparse:
+            self._rows = [_SparseRow(base, r) for r in rows]
+        elif charge is not None:
             # (charged by what the entries hold, row by row as converted)
             self._rows = [charge.row([base(x) for x in r]) for r in rows]
         else:
@@ -2068,7 +2127,11 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 2], [3, 4]]).parent()
             Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 7
         """
-        return MatrixSpace(self._base, self.nrows(), self.ncols())
+        return MatrixSpace(self._base, self.nrows(), self.ncols(), sparse=self.is_sparse())
+
+    def is_sparse(self):
+        """Whether the matrix stores only nonzero entries."""
+        return getattr(self, "_sparse", False)
 
     def base_ring(self):
         """The field.
@@ -2300,7 +2363,7 @@ class FFMatrix:
         # (the subdivisions kept or not as by Sage's matrix class for the
         # base: dropped over Z/n, n != 2 (GF(p), p odd, among them) and over
         # GF(2^k), 1 < k <= 16; kept over GF(2) and the other fields)
-        m = FFMatrix(self._base, self._rows, self._ncols)
+        m = FFMatrix(self._base, self._rows, self._ncols, self.is_sparse())
         sd = getattr(self, "_subdiv", None)
         B = self._base
         drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or (
@@ -2311,7 +2374,7 @@ class FFMatrix:
 
     def __deepcopy__(self, memo):
         # (never the subdivisions, as Sage's deepcopy over every field)
-        return FFMatrix(self._base, self._rows, self._ncols)
+        return FFMatrix(self._base, self._rows, self._ncols, self.is_sparse())
 
     def copy(self):
         """A copy (mutable independently).
@@ -2334,7 +2397,7 @@ class FFMatrix:
             [2 0]
         """
         _admit_size(self._base, self._ncols, len(self._rows))
-        m = FFMatrix(self._base, [[r[j] for r in self._rows] for j in range(self._ncols)], len(self._rows))
+        m = FFMatrix(self._base, [[r[j] for r in self._rows] for j in range(self._ncols)], len(self._rows), self.is_sparse())
         sd = getattr(self, "_subdiv", None)
         if sd is not None:
             m._subdiv = (list(sd[1]), list(sd[0]))
@@ -2429,12 +2492,14 @@ class FFMatrix:
         if not isinstance(o, _sage_matrix.Matrix):
             return o
         generic = getattr(self._base, "_is_generic_field", False)
+        compatible = generic or o._base is _sa().ZZ or (
+            _poly_base(self._base) and _common_field(self._base, o._base) == self._base)
         if op is not None:
             a, b = (o, self) if left else (self, o)
             bad = a.ncols() != b.nrows() if op == "*" else a.dimensions() != b.dimensions()
-            if bad or not (generic or o._base is _sa().ZZ):
+            if bad or not compatible:
                 raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, a.parent(), b.parent()))
-        if generic or o._base is _sa().ZZ:
+        if compatible:
             return FFMatrix(self._base, o._rows, o.ncols())
         return o
 
@@ -2621,7 +2686,10 @@ class FFMatrix:
         if res is not None:
             return _packed(self._base, self._nr, self._ncols, res[0])
         m, piv, d = _echelon(self._rows, self._base, self._ncols)
-        return FFMatrix(self._base, m, self._ncols)
+        result = FFMatrix(self._base, m, self._ncols)
+        if _poly_fraction(self._base):
+            result.set_immutable()
+        return result
 
     def rref(self):
         """Reduced row echelon form over the fraction field."""
@@ -3030,6 +3098,8 @@ class FFMatrix:
             (1, 0, 0)
         """
         from _sage_matrix import Matrix
+        if _prime_poly(self._base) or _poly_fraction(self._base):
+            _check_poly_rhs(self, b)
         if _prime_poly(self._base):
             return _poly_solve_right(self, b)
         if _qq_mpoly(self._base):
@@ -3179,9 +3249,13 @@ class FFMatrix:
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
             # Polynomial solve_right checks compatibility before conversion.
             # Else convert a ZZ or QQ matrix here, keeping even a 0 x n shape.
-            if not isinstance(b, FFMatrix) and not _prime_poly(self._base):
+            if not isinstance(b, FFMatrix) and not _poly_base(self._base):
                 b = FFMatrix(self._base, b._rows, b.ncols())
             return self.transpose().solve_right(b.transpose()).transpose()
+        if _poly_base(self._base) and _vec_base(b) is not None:
+            if len(b) != self.ncols():
+                raise ValueError("number of columns of self must equal degree of right-hand side")
+            return self.transpose().solve_right(b)
         e = _rhs_entries(b, self.ncols(), "columns")
         # (a vector keeps its field, for solve_right's pushout)
         return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
@@ -3195,6 +3269,10 @@ class FFMatrix:
         if c is None:
             p = self._numeric_op(o, "/")
             return NotImplemented if p is None else p
+        # Keep coefficient division in the polynomial ring. Dividing by
+        # a polynomial instead promotes even an exact quotient to its field.
+        if _prime_poly(self._base) or _qq_mpoly(self._base):
+            return self * (self._base.one() / o)
         return self * (1 / c)
 
     def __rtruediv__(self, o):
@@ -3414,6 +3492,8 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 6]]).change_ring(ZZ)
             [1 6]
         """
+        if self.is_sparse() and _poly_base(R):
+            return FFMatrix(R, self._rows, self._ncols, sparse=True)
         if not self._rows:
             return _sa().zero_matrix(R, 0, self._ncols)
         if _matrix_base(R):
@@ -3819,11 +3899,17 @@ class FFMatrixSpace:
         [3 4]
     """
 
-    def __init__(self, base, nrows, ncols):
+    def __init__(self, base, nrows, ncols, sparse=False):
         self._base, self._nrows, self._ncols = base, nrows, ncols
+        self._sparse = bool(sparse) and _poly_base(base)
+
+    def is_sparse(self):
+        """Whether the space uses sparse storage."""
+        return self._sparse
 
     def __repr__(self):
-        return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)
+        storage = "sparse" if self._sparse else "dense"
+        return "Full MatrixSpace of %d by %d %s matrices over %r" % (self._nrows, self._ncols, storage, self._base)
 
     def __call__(self, entries=0):
         """A matrix from entries (row by row), rows, or a scalar.
@@ -3834,7 +3920,7 @@ class FFMatrixSpace:
             [1 0 1]
             [1 1 0]
         """
-        return matrix(self._base, self._nrows, self._ncols, entries)
+        return matrix(self._base, self._nrows, self._ncols, entries, sparse=self._sparse)
 
     def base_ring(self):
         """The field.
@@ -3885,6 +3971,8 @@ class FFMatrixSpace:
             [1 0]
             [0 1]
         """
+        if self._sparse:
+            return self(1)
         return identity_matrix(self._base, self._nrows)
 
     one = identity_matrix
@@ -3897,7 +3985,7 @@ class FFMatrixSpace:
             sage: MatrixSpace(GF(3), 1, 2).zero()
             [0 0]
         """
-        return matrix(self._base, self._nrows, self._ncols, 0)
+        return self(0)
 
     def random_element(self, *args, **kwds):
         """A random matrix.
@@ -3908,26 +3996,43 @@ class FFMatrixSpace:
             Full MatrixSpace of 3 by 4 dense matrices over Finite Field of size 2
         """
         if _prime_poly(self._base):
-            exact = "degree" in kwds
-            degree = int(kwds.pop("degree", 2))
+            degree = kwds.pop("degree", (-1, 2))
             density = kwds.pop("density", None)
-            if degree < -1:
-                raise ValueError("degree must be at least -1")
+            if isinstance(degree, (tuple, list)):
+                if len(degree) != 2:
+                    raise ValueError("degree must be an integer or a pair of integers")
+                low, high = degree
+            else:
+                low = high = degree
+            if not isinstance(low, int) or not isinstance(high, int):
+                raise TypeError("degree bounds must be integers")
+            low, high = int(low), int(high)
+            if high < -1 or low > high:
+                raise ValueError("invalid polynomial degree range")
+            if density is not None and high >= 0:
+                low = max(0, low)
             if args or kwds:
                 raise NotImplementedError("unsupported polynomial matrix randomization options")
             R, m, n = self._base, self._nrows, self._ncols
             _admit_size(R, m, n)
-            _admit_size(R.base_ring(), m, n, degree + 1)
-            _ff_poly_work(m * n * max(1, degree + 1))
+            _admit_size(R.base_ring(), m, n, high + 1)
+            _ff_poly_work(m * n * max(1, high + 1))
+
             def entry():
                 if density is not None and _random.random() >= density:
                     return R.zero()
-                if not exact or degree == -1:
-                    return R.random_element(degree)
-                # Draw the leading coefficient uniformly from the nonzero residues.
+                if low < 0:
+                    return R.random_element(high)
+                # Uniform coefficients conditional on a nonzero high part.
                 K = R.base_ring()
-                return R([K.random_element() for _ in range(degree)] + [_random.randrange(1, int(K.order()))])
-            return FFMatrix(R, [[entry() for j in range(n)] for i in range(m)], n)
+                if low == high:
+                    top = [_random.randrange(1, int(K.order()))]
+                else:
+                    top = [K.random_element() for _ in range(high - low + 1)]
+                    while not any(top):
+                        top = [K.random_element() for _ in range(high - low + 1)]
+                return R([K.random_element() for _ in range(low)] + top)
+            return FFMatrix(R, [[entry() for j in range(n)] for i in range(m)], n, self._sparse)
         if _qq_mpoly(self._base) or _poly_fraction(self._base):
             raise NotImplementedError("random matrices over %r are not available in sagebrush yet" % self._base)
         _admit_size(self._base, self._nrows, self._ncols)
@@ -3944,14 +4049,15 @@ class FFMatrixSpace:
         return _sa().Integer(int(self._base.order()) ** (self._nrows * self._ncols))
 
     def __eq__(self, o):
-        return isinstance(o, FFMatrixSpace) and (o._base, o._nrows, o._ncols) == (self._base, self._nrows, self._ncols)
+        return (isinstance(o, FFMatrixSpace) and o._sparse == self._sparse
+                and (o._base, o._nrows, o._ncols) == (self._base, self._nrows, self._ncols))
 
     def __hash__(self):
         return hash((repr(self._base), self._nrows, self._ncols))
 
 
 def MatrixSpace(base, nrows, ncols=None, sparse=False):
-    """The matrix space over a finite field (dense; sparse=True is accepted).
+    """Matrix space with optional sparse storage over polynomial bases.
 
     EXAMPLES::
 
@@ -3960,11 +4066,11 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
     """
     from _sage_matrix import _dimensions
     m, n = _dimensions(nrows, nrows if ncols is None else ncols)
-    return FFMatrixSpace(base, m, n)
+    return FFMatrixSpace(base, m, n, sparse)
 
 
-def _poly_matrix_args(base, args, kwds):
-    """Normalize polynomial matrix data before the ordinary constructor dispatch."""
+def _matrix_args(base, args, kwds):
+    """Normalize positional and keyword entries, preserving an inferred base."""
     from _sage_matrix import Matrix, _dim, _is_matrix_row
     m, n = kwds.pop("nrows", None), kwds.pop("ncols", None)
     if m is None and n is None:
@@ -3982,9 +4088,16 @@ def _poly_matrix_args(base, args, kwds):
     if n is not None:
         n = _dim(n, "columns")
     if isinstance(entries, (Matrix, FFMatrix)):
-        m = entries.nrows() if m is None else m
-        n = entries.ncols() if n is None else n
+        if isinstance(entries, FFMatrix):
+            kwds.setdefault("sparse", entries.is_sparse())
+        if (m is not None and m != entries.nrows()) or (n is not None and n != entries.ncols()):
+            raise ValueError("inconsistent matrix dimensions")
+        if base is None:
+            base = entries.base_ring()
+        m, n = entries.dimensions()
         entries = entries._rows
+    elif base is None:
+        base = _vec_base(entries)
     if m is not None and n is not None:
         return base, m, n, 0 if entries is None else entries
     size = m if n is None else n
@@ -4029,8 +4142,9 @@ def matrix(base, *args, **kwds):
         [3 4 0]
     """
     from _sage_matrix import _dimensions, _dim, _matrix_data
+    sparse = kwds.get("sparse", False)
     if not args:
-        return FFMatrix(base, [], 0)
+        return FFMatrix(base, [], 0, sparse)
     if len(args) == 1:
         rows = args[0]
         if isinstance(rows, FFMatrix):
@@ -4054,8 +4168,9 @@ def matrix(base, *args, **kwds):
         P = _packed_from_ints(base, rows, m, n)
         if P is not None:
             return P
-        return FFMatrix(base, rows, n)
-    if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
+        return FFMatrix(base, rows, n, sparse)
+    if (callable(entries) and not _poly_entry(entries) and not hasattr(entries, "__iter__")
+            and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__")):
         # matrix(F, m, n, f): the entries f(i, j), as Sage, after the shape
         # is checked; each value converted as it is returned, and over QQbar
         # and AA (and a number field, by its coordinates) each row charged as
@@ -4067,14 +4182,14 @@ def matrix(base, *args, **kwds):
         for i in range(m):
             r = [base(entries(i, j)) for j in range(n)]
             rows.append(charge.row(r) if charge is not None else r)
-        return FFMatrix(base, rows, n)
+        return FFMatrix(base, rows, n, sparse)
+    _admit_size(base, m, n)
     c = base(entries)
     zero = base.zero()
     if c != zero and m != n:
         # (matrix(GF(5), 2, 3, 1) was a 2 x 3 "diagonal" matrix)
         raise TypeError("nonzero scalar matrix must be square")
-    _admit_size(base, m, n)
-    return FFMatrix(base, [[c if i == j else zero for j in range(n)] for i in range(m)], n)
+    return FFMatrix(base, [[c if i == j else zero for j in range(n)] for i in range(m)], n, sparse)
 
 
 def identity_matrix(base, n):
