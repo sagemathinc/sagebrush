@@ -37,6 +37,28 @@ def shape_names(shapes, *methods):
     return names
 
 
+def scalar_arithmetic(op, *args):
+    """Native arrays cannot store wide integers. Broadcast indices instead
+    and use scalar arithmetic, including signed and unsigned promotion."""
+    def scalar(v):
+        if type(v) is int:
+            # Larger Python integers give an object dtype, rejected by the
+            # distribution's isnan check even when their difference is small.
+            if not -(1 << 63) <= v < 1 << 64:
+                raise TypeError("ufunc 'isnan' not supported for the input types, and the inputs could not be "
+                                "safely coerced to any supported types according to the casting rule ''safe''")
+            return np.uint64(v) if v >= 1 << 63 else np.int64(v)
+        return v
+
+    arrays = [np.asarray([a], dtype=object).reshape(()) if isinstance(a, np.integer) else np.asarray(a, dtype=object)
+              for a in args]
+    indices = np.broadcast_arrays(*[np.arange(a.size).reshape(a.shape) for a in arrays])
+    out = np.empty(indices[0].shape)
+    for i, row in enumerate(zip(*(idx.flat for idx in indices))):
+        out.flat[i] = float(op(*(scalar(a.flat[j]) for a, j in zip(arrays, row))))
+    return out
+
+
 def map_scalar(func, *args):
     arrays = np.broadcast_arrays(*args)
     if not arrays[0].ndim:

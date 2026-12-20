@@ -33,6 +33,7 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
            "DegenerateDataWarning"]
 
+_UNSET = object()
 _NAN = float("nan")
 _INF = float("inf")
 _LOG_SQRT_2PI = 0.9189385332046727
@@ -65,16 +66,55 @@ def _ibeta_root(a, b, p):
     return x, y, lx
 
 
-def _flat(*arrays):
-    """the arguments broadcast together, as float64 copies flattened to 1-d (the
-    computation's masks need an axis), and the broadcast shape to restore"""
-    b = np.broadcast_arrays(*[np.asarray(a, dtype=float) for a in arrays])
-    shape = b[0].shape
-    return shape, [np.array(x, dtype=float).reshape(-1) for x in b]
+def _flat(*arrays, first_dtype=float):
+    """Broadcast and flatten for the computation's masks, keeping complex observations."""
+    b = np.broadcast_arrays(*[np.asarray(a, dtype=float if i else first_dtype) for i, a in enumerate(arrays)])
+    return b[0].shape, [np.array(x).reshape(-1) for x in b]
 
 
 def _done(out, shape):
-    return _scalar_or(np.asarray(out, dtype=float).reshape(shape))
+    return _scalar_or(out.reshape(shape))
+
+
+def _place(out, mask, values):
+    # np.place checks safe casting even for an empty selection. For stats
+    # and continuous quantiles the output dtype comes from badvalue.
+    dtype = np.asarray(values).dtype
+    if not np.can_cast(dtype, out.dtype):
+        raise TypeError("Cannot cast array data from %r to %r according to the rule 'safe'" % (dtype, out.dtype))
+    out[mask] = values
+
+
+def _subtract(a, b):
+    if isinstance(a, np.ndarray) and (a.dtype.kind in "SU" or b.dtype.kind in "SU") and hasattr(np, "_UFuncTypeError"):
+        raise np._UFuncTypeError("ufunc 'subtract' did not contain a loop with signature matching types "
+                                 "(%r, %r) -> None" % (a.dtype, b.dtype))
+    return a - b
+
+
+def _endpoint(bound, scale, loc):
+    return bound * scale + loc
+
+
+def _arithmetic(op, *args):
+    # Compute in the inputs' dtypes before promotion to float64. The difference
+    # can be small even when neither integer fits exactly in a double.
+    try:
+        arrays = [np.asarray(a) for a in args]
+        if not any(a.dtype.kind == "O" for a in arrays):
+            return np.asarray(op(*arrays))
+    except NotImplementedError as exc:
+        if "beyond 2**53" not in str(exc):
+            raise
+    from _scipy_rv import scalar_arithmetic
+    return scalar_arithmetic(op, *args)
+
+
+def _le(x, y):
+    # NumPy orders complex observations lexicographically against real support bounds.
+    if np.iscomplexobj(x) or np.iscomplexobj(y):
+        return (np.real(x) < np.real(y)) | ((np.real(x) == np.real(y)) & (np.imag(x) <= np.imag(y)))
+    return x <= y
 
 
 def _unsupported(what):
@@ -89,7 +129,12 @@ class rv_frozen:
     def __init__(self, dist, *args, **kwds):
         self.args = args
         self.kwds = kwds
-        self.dist = type(dist)(**dist._ctor_param)
+        # SciPy reconstructs the generator with the settings in force at freeze time.
+        params = dist._ctor_param.copy()
+        fields = ("moment_tol", "inc") if dist.discrete else ("xtol",)
+        for field in ("a", "b", "name", "shapes", "badvalue") + fields:
+            params[field] = getattr(dist, field)
+        self.dist = type(dist)(**params)
         shapes, _, _ = self.dist._parse(args, kwds, not dist.discrete)
         self.a, self.b = self.dist._support(*shapes)
 
@@ -117,7 +162,11 @@ class rv_frozen:
         if name not in self.dist._frozen_methods:
             raise AttributeError(name)
         method = getattr(self.dist, name)
-        if name in ("pdf", "logpdf", "pmf", "logpmf", "cdf", "logcdf", "sf", "logsf", "ppf", "isf"):
+        if name in ("ppf", "isf"):
+            return lambda q: method(q, *self.args, **self.kwds)
+        if name in ("pmf", "logpmf"):
+            return lambda k: method(k, *self.args, **self.kwds)
+        if name in ("pdf", "logpdf", "cdf", "logcdf", "sf", "logsf"):
             return lambda x: method(x, *self.args, **self.kwds)
         if name in ("mean", "var", "std", "median", "entropy", "support"):
             return lambda: method(*self.args, **self.kwds)
@@ -158,8 +207,7 @@ class _Dist:
             self._stats_has_moments = "moments" in params or any(p.kind == p.VAR_KEYWORD for p in params.values())
         self._names = tuple(names)
         self.numargs = len(names)
-        if not self._specialized:
-            self.shapes = ", ".join(names) or None
+        self.shapes = ", ".join(names) or None
 
     @property
     def random_state(self):
@@ -177,11 +225,11 @@ class _Dist:
 
     def _support_mask(self, x, *args):
         a, b = self._support(*args)
-        return (a <= x) & (x <= b)
+        return _le(a, x) & _le(x, b)
 
     def _open_support_mask(self, x, *args):
         a, b = self._support(*args)
-        return (a < x) & (x < b)
+        return ~(_le(x, a) | _le(b, x) | np.isnan(x))
 
     def _sf(self, x, *args):
         return 1 - self._cdf(x, *args)
@@ -197,10 +245,10 @@ class _Dist:
     def _optional(self, args, value, default, name):
         # The last optional positional argument of _parse_args_stats / _parse_args_rvs.
         if len(args) == self.numargs + (2 if self.discrete else 3):
-            if value != default:
+            if value is not _UNSET:
                 raise TypeError("multiple values for argument '%s'" % name)
             return args[:-1], args[-1]
-        return args, value
+        return args, default if value is _UNSET else value
 
     def _parameters(self, args, kwds):
         args, loc, scale = self._parse(args, kwds, not self.discrete)
@@ -208,20 +256,22 @@ class _Dist:
         ok = (scale > 0) & self._argcheck(*shp) & (loc == loc)
         return shape, ok, loc[ok], scale[ok], [s[ok] for s in shp]
 
-    def _generic_stats(self, args, kwds, moments):
+    def stats(self, *args, moments=_UNSET, **kwds):
         from _scipy_rv import complete_stats
         args, moments = self._optional(args, moments, "mv", "moments")
         shape, ok, loc, scale, shp = self._parameters(args, kwds)
         out = []
-        if np.any(ok):
+        # SciPy returns one placeholder per selector when the entire input is invalid.
+        if not np.any(ok):
+            out = [_done(np.full(ok.shape, self.badvalue), shape) for _ in moments]
+        else:
             values = complete_stats(self, shp, moments)
-        for i, c in enumerate("mvsk"):
-            if c in moments:
-                r = np.full(ok.shape, self.badvalue, dtype=float)
-                if np.any(ok):
+            for i, c in enumerate("mvsk"):
+                if c in moments:
+                    r = np.full(ok.shape, self.badvalue)
                     v = values[i]
-                    r[ok] = v * scale + loc if c == "m" else v * scale * scale if c == "v" else v
-                out.append(_done(r, shape))
+                    _place(r, ok, v * scale + loc if c == "m" else v * scale * scale if c == "v" else v)
+                    out.append(_done(r, shape))
         return out[0] if len(out) == 1 else tuple(out)
 
     def moment(self, order, *args, **kwds):
@@ -476,43 +526,58 @@ class rv_continuous(_Dist):
 
     def _logcdf(self, z, *args):
         # (log1p(-sf) where the cdf is above 1/2: log(cdf) would lose the sf's digits there)
-        c = np.asarray(self._cdf(z, *args), dtype=float)
+        c = np.asarray(self._cdf(z, *args))
+        if c.dtype.kind == "c":
+            return np.log(c)
         with np.errstate(divide="ignore"):
             return np.where(c > 0.5, np.log1p(-np.asarray(self._sf(z, *args), dtype=float)), np.log(c))
 
     def _logsf(self, z, *args):
-        c = np.asarray(self._sf(z, *args), dtype=float)
+        c = np.asarray(self._sf(z, *args))
+        if c.dtype.kind == "c":
+            return np.log(c)
         with np.errstate(divide="ignore"):
             return np.where(c > 0.5, np.log1p(-np.asarray(self._cdf(z, *args), dtype=float)), np.log(c))
 
     def _isf(self, q, *args):
         return self._ppf(1 - q, *args)
 
-    def _prep(self, x, args, kwds):
-        args, loc, scale = self._parse(args, kwds)
-        shape, arrs = _flat(x, loc, scale, *args)
+    def _prep(self, x, args, loc, scale, dtype=float):
+        shape, arrs = _flat(x, loc, scale, *args, first_dtype=dtype)
         x, loc, scale = arrs[:3]
         shp = arrs[3:]
         ok = (scale > 0) & self._argcheck(*shp) & (loc == loc) & np.ones(x.shape, dtype=bool)
         a, b = self._support(*shp)
-        a = a + np.zeros(x.shape)
-        b = b + np.zeros(x.shape)
+        a = np.broadcast_to(np.asarray(a), x.shape)
+        b = np.broadcast_to(np.asarray(b), x.shape)
         return shape, x, loc, scale, shp, ok, a, b
 
     def _eval(self, which, x, args, kwds, inside, below, above):
-        shape, x, loc, scale, shp, ok, a, b = self._prep(x, args, kwds)
+        args, loc, scale = self._parse(args, kwds)
         with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
-            z = (x - loc) / scale
-        out = np.full(x.shape, self.badvalue, dtype=float)
-        lo = ok & (z <= a) & (z == z)
-        hi = ok & (z >= b) & (z == z)
-        mid = ok & (z > a) & (z < b)
-        out[lo] = below
-        out[hi] = above
-        if not self._specialized and which in ("pdf", "logpdf"):
-            mid = ok & self._support_mask(z, *shp)
-            out[ok & (z == z) & ~mid] = below
-        if self._pdf_at_ends and which in ("pdf", "logpdf"):
+            x = _arithmetic(_subtract, x, loc)
+            dtype = np.promote_types(x.dtype, np.float64)
+            # The centered observation already carries loc's shape and NaNs.
+            shape, x, _, scale, shp, ok, a, b = self._prep(x, args, 0, scale, dtype)
+            z = x / scale
+        out = np.full(x.shape, self.badvalue, dtype=z.dtype)
+        valid = ok & ~np.isnan(z)
+        density = which in ("pdf", "logpdf")
+        if density:
+            out[valid] = below
+            if self._specialized:
+                mid = valid & ~(_le(z, a) | _le(b, z))
+            else:
+                mid = valid & self._support_mask(z, *shp)
+        else:
+            if which in ("cdf", "logcdf"):
+                out[valid] = below
+                out[valid & _le(b, z)] = above
+            else:
+                out[valid] = above
+                out[valid & _le(z, a)] = below
+            mid = valid & self._open_support_mask(z, *shp)
+        if self._pdf_at_ends and density:
             # (SciPy evaluates these distributions' density formula at the support's ends, 0 and inf: inf, a
             # value, 0 or nan by the shape, as chi2.pdf(0, 1) = inf, f.pdf(inf, 3, 7.5) = nan)
             ends = ok & ((z == a) | (z == b))
@@ -523,7 +588,7 @@ class rv_continuous(_Dist):
         if np.any(mid):
             sub = [s[mid] for s in shp]
             v = inside(z[mid], *sub)
-            if which in ("pdf",):
+            if which == "pdf":
                 v = v / scale[mid]
             elif which == "logpdf":
                 v = v - np.log(scale[mid])
@@ -549,15 +614,17 @@ class rv_continuous(_Dist):
         return self._eval("logsf", x, args, kwds, self._logsf, 0.0, -_INF)
 
     def _quantile(self, q, args, kwds, inner, end0, end1):
-        shape, q, loc, scale, shp, ok, a, b = self._prep(q, args, kwds)
-        out = np.full(q.shape, self.badvalue, dtype=float)
+        args, raw_loc, raw_scale = self._parse(args, kwds)
+        shape, q, loc, scale, shp, ok, a, b = self._prep(q, args, raw_loc, raw_scale)
+        out = np.full(q.shape, self.badvalue)
         e0 = ok & (q == 0)
         e1 = ok & (q == 1)
         mid = ok & (q > 0) & (q < 1)
-        out[e0] = (end0(a, b) * scale + loc)[e0]
-        out[e1] = (end1(a, b) * scale + loc)[e1]
+        for mask, end in ((e0, end0), (e1, end1)):
+            bound = _arithmetic(_endpoint, end(a, b).reshape(shape), raw_scale, raw_loc)
+            _place(out, mask, bound.reshape(-1)[mask])
         if np.any(mid):
-            out[mid] = inner(q[mid], *[s[mid] for s in shp]) * scale[mid] + loc[mid]
+            _place(out, mid, inner(q[mid], *[s[mid] for s in shp]) * scale[mid] + loc[mid])
         return _done(out, shape)
 
     def ppf(self, q, *args, **kwds):
@@ -566,42 +633,15 @@ class rv_continuous(_Dist):
     def isf(self, q, *args, **kwds):
         return self._quantile(q, args, kwds, self._isf, lambda a, b: b, lambda a, b: a)
 
-    def stats(self, *args, moments="mv", **kwds):
-        if not self._specialized:
-            return self._generic_stats(args, kwds, moments)
+    def rvs(self, *args, size=_UNSET, random_state=None, **kwds):
+        args, size = self._optional(args, size, None, "size")
         args, loc, scale = self._parse(args, kwds)
-        shape, arrs = _flat(loc, scale, *args)
-        loc, scale = arrs[:2]
-        shp = arrs[2:]
-        ok = (scale > 0) & self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
-        m, v, s, k = self._stats(*shp)
-        res = []
-        for c in moments:
-            if c == "m":
-                r = np.asarray(m, dtype=float) * scale + loc
-            elif c == "v":
-                r = np.asarray(v, dtype=float) * scale * scale
-            elif c == "s":
-                r = np.broadcast_to(np.asarray(s, dtype=float), loc.shape).copy()
-            elif c == "k":
-                r = np.broadcast_to(np.asarray(k, dtype=float), loc.shape).copy()
-            else:
-                continue
-            r = np.where(ok, r, _NAN)
-            res.append(_done(r, shape))
-        return res[0] if len(res) == 1 else tuple(res)
-
-    def rvs(self, *args, size=None, random_state=None, **kwds):
-        if not self._specialized:
-            args, size = self._optional(args, size, None, "size")
-        args, loc, scale = self._parse(args, kwds)
-        shape, z_args = _rvs_shape(self, args, loc, scale, size, True)
+        shape, z_args, loc, scale = _rvs_shape(self, args, loc, scale, size)
+        if np.all(scale == 0):
+            return _scalar_or(loc * np.ones(shape))
         rs = self.random_state if random_state is None else _random_state(random_state)
-        if not self._specialized and np.all(np.asarray(scale) == 0):
-            z = np.zeros(shape)
-        else:
-            z = self._rvs(*z_args, size=shape, random_state=rs)
-        out = np.asarray(z, dtype=float) * np.asarray(scale, dtype=float) + np.asarray(loc, dtype=float)
+        z = self._rvs(*z_args, size=shape, random_state=rs)
+        out = np.asarray(z, dtype=float) * scale + loc
         return _scalar_or(np.asarray(out, dtype=float).reshape(shape))
 
     def _rvs(self, *args, size=None, random_state=None):
@@ -617,23 +657,19 @@ _DOMAIN = ("Domain error in arguments. The `scale` parameter must be positive fo
            "distributions have restrictions on shape parameters. Please see the `scipy.stats.%s` documentation for details.")
 
 
-def _rvs_shape(dist, args, loc, scale, size, continuous):
+def _rvs_shape(dist, args, loc, scale, size):
     """the sample's shape (size, else the parameters' broadcast shape) after SciPy's checks: every parameter in its
     domain (ValueError otherwise) and the parameters broadcasting to size"""
-    fargs = [np.asarray(a, dtype=float) for a in args]
-    scales = np.asarray(scale, dtype=float)
-    ok = dist._argcheck(*fargs)
-    if continuous:
-        ok = ok & (scales > 0 if dist._specialized else scales >= 0)
-    if not np.all(ok):
+    # Remove leading singleton axes after broadcasting, including those of loc and scale.
+    arrays = np.broadcast_arrays(*[np.asarray(a) for a in args], np.asarray(loc), np.asarray(scale))
+    bshape = arrays[0].shape
+    while bshape and bshape[0] == 1:
+        bshape = bshape[1:]
+    *fargs, loc, scale = [a.reshape(bshape) for a in arrays]
+    if not np.all(dist._argcheck(*fargs) & (scale >= 0)):
         raise ValueError(_DOMAIN % dist.name)
-    bshape = np.broadcast_arrays(np.asarray(loc), np.asarray(scale), *fargs)[0].shape
-    if not dist._specialized:
-        while bshape and bshape[0] == 1:
-            bshape = bshape[1:]
-        fargs = [a.reshape(bshape) for a in np.broadcast_arrays(*fargs, np.asarray(loc), scales)[:-2]]
     if size is None:
-        return bshape, fargs
+        return bshape, fargs, loc, scale
     # (SciPy's, from NumPy's: a scalar bool is refused; an array gives its elements, a sequence its items, a bool
     # among them taken as 0 or 1; a dimension that isn't an integer is a TypeError, never truncated; checked before
     # any array is made of them, Sagebrush's numpy having no string arrays)
@@ -662,13 +698,13 @@ def _rvs_shape(dist, args, loc, scale, size, continuous):
     if any(v < 0 for v in size_):
         raise ValueError("negative dimensions are not allowed")
     try:
-        fits = np.broadcast_arrays(np.zeros(size_), np.zeros(bshape))[0].shape == size_
+        fits = np.broadcast_shapes(size_, bshape) == size_
     except ValueError:
         fits = False
     if not fits:
         raise ValueError("size does not match the broadcast shape of the parameters. %s, %s, %s"
                          % (size, tuple(np.int64(v) for v in size_), bshape))
-    return size_, fargs
+    return size_, fargs, loc, scale
 
 
 def _no_sampler(name, method):
@@ -1561,12 +1597,14 @@ class rv_discrete(_Dist):
 
     def _prep(self, k, args, kwds, shift=True):
         args, loc, _ = self._parse(args, kwds, scale_ok=False)
+        if shift:
+            k, loc = _arithmetic(_subtract, k, loc), 0
         shape, arrs = _flat(k, loc, *args)
         k, loc = arrs[:2]
         shp = arrs[2:]
         ok = self._argcheck(*shp) & (loc == loc) & np.ones(k.shape, dtype=bool)
         a, b = self._support(*shp)
-        return shape, (k - loc if shift else k), loc, shp, ok, a + np.zeros(k.shape), b + np.zeros(k.shape)
+        return shape, k, loc, shp, ok, a + np.zeros(k.shape), b + np.zeros(k.shape)
 
     def pmf(self, k, *args, **kwds):
         shape, k, loc, shp, ok, a, b = self._prep(k, args, kwds)
@@ -1639,36 +1677,17 @@ class rv_discrete(_Dist):
     def isf(self, q, *args, **kwds):
         return self._quantile(q, args, kwds, self._isf, True)
 
-    def stats(self, *args, moments="mv", **kwds):
-        if not self._specialized:
-            return self._generic_stats(args, kwds, moments)
+    def rvs(self, *args, size=_UNSET, random_state=None, **kwds):
+        args, size = self._optional(args, size, None, "size")
         args, loc, _ = self._parse(args, kwds, scale_ok=False)
-        shape, arrs = _flat(loc, *args)
-        loc = arrs[0]
-        shp = arrs[1:]
-        ok = self._argcheck(*shp) & np.ones(loc.shape, dtype=bool)
-        m, v, s, k = self._stats(*shp)
-        res = []
-        for c in moments:
-            r = {"m": np.asarray(m, dtype=float) + loc, "v": np.asarray(v, dtype=float) + 0 * loc,
-                 "s": np.asarray(s, dtype=float) + 0 * loc, "k": np.asarray(k, dtype=float) + 0 * loc}.get(c)
-            if r is None:
-                continue
-            res.append(_done(np.where(ok, r, _NAN), shape))
-        return res[0] if len(res) == 1 else tuple(res)
-
-    def rvs(self, *args, size=None, random_state=None, **kwds):
-        if not self._specialized:
-            args, size = self._optional(args, size, None, "size")
-        args, loc, _ = self._parse(args, kwds, scale_ok=False)
-        shape, fargs = _rvs_shape(self, args, loc, 1, size, False)
+        shape, fargs, loc, _ = _rvs_shape(self, args, loc, 1, size)
         rs = self.random_state if random_state is None else _random_state(random_state)
         if self._specialized:
-            fargs = [np.broadcast_to(np.asarray(a), shape) for a in args]
+            fargs = [np.broadcast_to(a, shape) for a in fargs]
         z = self._rvs(*fargs, size=shape, random_state=rs)
         if self._sample:
             return _scalar_or(np.asarray(z + np.asarray(loc)).reshape(shape))
-        if not self._specialized and not shape:
+        if not shape:
             return int((np.asarray(z) + np.asarray(loc)).reshape(()))
         return _scalar_or(np.asarray(np.asarray(z) + np.asarray(loc), dtype=np.int64).reshape(shape))
 
