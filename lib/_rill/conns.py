@@ -94,6 +94,7 @@ def textConnection(sess, call, args):
     """textConnection(object, open = "r"): reads object's lines (an element's newlines split it; NA is "NA")."""
     opn = _arg(args, "open")
     if opn is not MISSING and not (isinstance(opn, RVector) and opn.type == "character" and opn.data in (["r"], [""])):
+        # gate: write-mode text connections refused (they bind a variable: a later slice)
         raise NotSupported('textConnection(open =) other than "r"')
     for formal in ("local", "name", "encoding"):
         if _arg(args, formal) is not MISSING:
@@ -112,6 +113,7 @@ def readLines(sess, call, args):
     if con is MISSING:
         raise NotSupported("readLines() from the console")
     if isinstance(con, RVector) and con.type == "character":
+        # gate: readLines() of a file refused (a file route, until the file slices go through the file gate: §9)
         raise NotSupported("readLines() of a file")
     k, state = _connection(sess, con, call)
     if not isinstance(state, _TextIn):
@@ -143,6 +145,7 @@ def writeLines(sess, call, args):
     if con is not MISSING:
         k, state = _connection(sess, con, call)
         if state != "terminal":
+            # gate: writeLines() to a file or text connection refused (a file route: the file slices, §9)
             raise NotSupported("writeLines() to this connection")
     if sep is MISSING:
         sep = "\n"
@@ -229,6 +232,7 @@ def scan(sess, call, args):
     elif file is MISSING or (isinstance(file, RVector) and file.type == "character" and file.data == [""]):
         raise NotSupported("scan() from the console")
     elif isinstance(file, RVector) and file.type == "character":
+        # gate: scan() of a file refused (a file route, until the file slices go through the file gate: §9)
         raise NotSupported("scan() of a file")
     else:
         k, state = _connection(sess, file, call)
