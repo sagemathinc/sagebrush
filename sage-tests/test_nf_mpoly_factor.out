@@ -17,3 +17,6 @@ prod True
 hecke (x - zeta6 - 2) * (x - 2*zeta6 - 1) * (x + zeta6 + 1)^2
 hecke23 (x - 3) * (x^2 + x - 1)^2
 hecke37 (x - 3) * x^2 * (x + 2)^2
+inv2 (4) * (u - 1/2*v + (-1/2*a)) * (u - 1/2*v + (1/2*a))
+inv3 (s - 2*t + w + (-b)) * (s^2 - 4*s*t + 4*t^2 + 2*s*w - 4*t*w + w^2 + b*s + (-2*b)*t + b*w + (b^2))
+inv3b (t - w)^3 * (s^2 + 2*s*t + t^2 - 2)

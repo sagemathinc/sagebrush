@@ -3234,8 +3234,12 @@ def _factor_nf(f):
 
     rS = lift(rad)
     a = K.gen()
-    # (only finitely many shifts leave the norm non-squarefree: Trager's
-    # lemma, so the search ends)
+    # (the shift direction varies with k, s_j = k^(j+1) for the j-th active
+    # variable: a fixed direction leaves a polynomial in a linear form
+    # orthogonal to it, as 2x - y to (1, 2), invariant, with the same norm for
+    # every k.  For each linear form c, c.s(k) is a nonzero polynomial in k,
+    # and only finitely many shifts leave the norm non-squarefree (Trager's
+    # lemma), so the search ends)
     def tries():
         yield 0
         k = 1
@@ -3245,7 +3249,7 @@ def _factor_nf(f):
             k += 1
     N = None
     for k in tries():
-        shift = [k * (j + 1) if j in vs else 0 for j in range(n)]
+        shift = [k ** (vs.index(j) + 1) if j in vs else 0 for j in range(n)]
         G = rS(*([Sg[j] - shift[j] * t for j in range(n)] + [t]))
         Nk = m.resultant(G, t)
         Nt = T({e[:n]: c for e, c in Nk.dict().items()})
