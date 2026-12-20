@@ -256,6 +256,14 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(!/AMSMATH/.test(opt("nomath", "amsart", "sbamstest")), "amsart[nomath]: no amsmath", "");
   check(/AMSMATH/.test(opt("reprint, amsmath", "revtex4-2", "sbamstest")), "revtex4-2[reprint,amsmath]: amsmath", "");
   check(/NATBIB/.test(opt("usenatbib", "mnras", "sbcitetest")), "mnras[usenatbib]: natbib", "");
+  // (Codex narrow on #19907 at 3c0f2cdb: a command a class defines itself stays with it whatever its options load: amsart
+  //  defines \numberwithin under nomath too; implied.mjs "cmd:")
+  const nwDef = (pre) => txt(pre + "\\begin{document}\n\\ifdefined\\numberwithin Within\\else Plain\\fi\n\\end{document}\n");
+  const nwBefore = nwDef("\\documentclass{article}\n");
+  packageCommands({ packages: ["amsmath"], commands: { numberwithin: function () { this.readArgString(); this.readArgString(); } } });
+  for (const cls of ["amsart", "amsbook", "amsproc"]) check(/Within/.test(nwDef("\\documentclass[nomath]{" + cls + "}\n")), cls + "[nomath]: its own \\numberwithin", "");
+  check(/Within/.test(nwDef("\\documentclass{amsart}\n")), "amsart: \\numberwithin", "");
+  check(/Plain/.test(nwBefore) && /Plain/.test(nwDef("\\documentclass{article}\n")), "article: no \\numberwithin", nwBefore.slice(0, 60));
   check(/URL/.test(txt(d("achemso", "", "X\\sburltest Y"))), "achemso loads url", "");
   check(/URL/.test(txt(d("article", "\\usepackage{xurl}\n", "X\\sburltest Y"))), "xurl loads url", "");
   // (narrow 2: in a list, each package's commands after the earlier package's file is read, as LaTeX loads them)

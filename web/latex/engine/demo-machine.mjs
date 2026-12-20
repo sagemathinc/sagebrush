@@ -128,7 +128,10 @@ export class Machine extends CoreMachine {
     if (this.getS("ld:" + kind + ":" + name)) return;
     this.setS("ld:" + kind + ":" + name, 1, true);
     for (const p of impliedBy(kind, name, opts)) this.loadOwner("pkg", p);
-    for (const spec of PKG_CMDS) if (owns(spec, kind, name)) for (const [cs, fn] of Object.entries(spec.commands || {}))
+    // (and a command a class defines itself, whatever its options load (implied.mjs "cmd:", pdfLaTeX's \ifdefined): the
+    //  AMS classes' \numberwithin under nomath too)
+    const own = kind === "cls" ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
+    for (const spec of PKG_CMDS) for (const [cs, fn] of Object.entries(spec.commands || {})) if (owns(spec, kind, name) || own?.has(cs))
       if (this.getS("m:" + cs) === undefined) this.setS("m:" + cs, meaning("prim", { name: cs, fn }), true);
   }
   loaded(kind, name) { return !!this.getS("ld:" + kind + ":" + name); }
