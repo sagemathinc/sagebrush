@@ -523,6 +523,13 @@ class PermutationGroup:
         8
     """
 
+    def __new__(cls, *args, **kwds):
+        # Python tries the right operand first if its type is a strict
+        # subclass of the left's. Keep generic actions (including their
+        # subgroups) siblings of named and specialized actions so that
+        # equality always sees the actual left operand.
+        return object.__new__(_GenericPermutationGroup if cls is PermutationGroup else cls)
+
     def __init__(self, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
         if gens is None:
             gens = []
@@ -585,11 +592,14 @@ class PermutationGroup:
     def _elt(self, im):
         return PermutationGroupElement._make(im, self)
 
-    def _sub(self, gens, *, ambient=True):
+    def _sub(self, gens):
         domain = getattr(self, "_subset_domain", range(1, self._n + 1))
-        group = PermutationGroup([self._elt(g) for g in gens], domain=domain)
-        if ambient and hasattr(self, "_subset_domain"):
-            group._ambient = self
+        return PermutationGroup([self._elt(g) for g in gens], domain=domain)
+
+    def _subgroup(self, gens):
+        # Let subclasses construct the action before attaching its ambient.
+        group = self._sub(gens)
+        group._ambient = self
         return group
 
     def _contains_images(self, im):
@@ -757,7 +767,7 @@ class PermutationGroup:
             if isinstance(self, SymmetricGroup):
                 d = list(self.domain())
                 pairs = [(i + 1, self([(d[i], d[i + 1])])) for i in range(len(d) - 1)]
-            elif type(self) is PermutationGroup:
+            elif type(self) is _GenericPermutationGroup:
                 pairs = [(i, g) for i, g in enumerate(bounded(self.gens()))]
             else:
                 raise NotImplementedError("the default generators of %s's Cayley graph are not Sage's in Sagebrush: give generators=" % type(self).__name__)
@@ -806,8 +816,8 @@ class PermutationGroup:
             return False
         if self is other:
             return True
-        # Only a subgroup on a subset domain keeps its ambient comparison
-        # on the left. Ordinary groups compare their generated permutations.
+        # Only a subgroup on the left compares ambients. An ordinary
+        # group is its own ambient, so G.subgroup(G.gens()) == G.
         if hasattr(self, "_ambient") and self._ambient != getattr(other, "_ambient", other):
             return False
         return self.order() == other.order() and other._subgroup_query(self, "is_subgroup")
@@ -939,7 +949,7 @@ class PermutationGroup:
             sage: H = G.subgroup([G('(1,2,3,4)')]); H.order()
             4
         """
-        return self._sub([self(g)._im for g in gens])
+        return self._subgroup([self(g)._im for g in gens])
 
     def random_element(self):
         """A random element.
@@ -1130,7 +1140,7 @@ class PermutationGroup:
         if hasattr(self, "_labels"):
             if self._cache.get("orbit_base", (None, False))[0] != i:
                 self._cache["orbit_base"] = (i, False)
-        H = self._sub(r["gens"])
+        H = self._subgroup(r["gens"])
         H._cache["order"] = r["order"]
         return H
 
@@ -1143,8 +1153,10 @@ class PermutationGroup:
             (12, 12)
         """
         r = self._q("derived_subgroup")
-        # A commutator is a group in its own right even on a subset domain.
-        H = self._sub(r["gens"], ambient=False)
+        # A commutator is ordinary even if a subclass's _sub attached an ambient.
+        H = self._sub(r["gens"])
+        if hasattr(H, "_ambient"):
+            del H._ambient
         H._cache["order"] = r["order"]
         return H
 
@@ -1160,7 +1172,7 @@ class PermutationGroup:
         """
         out = []
         for r in self._q("derived_series"):
-            H = self._sub(r["gens"])
+            H = self._subgroup(r["gens"])
             H._cache["order"] = r["order"]
             out.append(H)
         return out
@@ -1252,6 +1264,10 @@ class PermutationGroup:
         if r.get("exact", True):
             return d
         return CycleTypeSample(d, int(samples))
+
+
+class _GenericPermutationGroup(PermutationGroup):
+    pass
 
 
 class CycleTypeSample(dict):
@@ -1877,12 +1893,13 @@ class _Projective(_Named):
             group = _ProjectiveStabilizer(h.gens(), domain=self.domain(), canonicalize=False)
             group._cache["order"] = h.order()
             self._change_base(point - 1)
-            return group
-        _, gens, trans = self._chain()[1]
-        self._change_base(0)
-        group = _ProjectiveStabilizer([self._elt(g) for g in gens],
-                                      domain=range(1, self._n + 1), canonicalize=False)
-        group._orbit = tuple(_Int(i + 1) for i in trans)
+        else:
+            _, gens, trans = self._chain()[1]
+            self._change_base(0)
+            group = _ProjectiveStabilizer([self._elt(g) for g in gens],
+                                          domain=range(1, self._n + 1), canonicalize=False)
+            group._orbit = tuple(_Int(i + 1) for i in trans)
+        group._ambient = self
         return group
 
     def _factors(self):
