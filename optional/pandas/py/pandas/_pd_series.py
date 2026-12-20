@@ -359,7 +359,7 @@ class Series(object):
                      "remainder": (S.__mod__, S.__rmod__), "power": (S.__pow__, S.__rpow__),
                      "equal": (S.__eq__, S.__eq__), "not_equal": (S.__ne__, S.__ne__), "less": (S.__lt__, S.__gt__),
                      "less_equal": (S.__le__, S.__ge__), "greater": (S.__gt__, S.__lt__),
-                     "greater_equal": (S.__ge__, S.__le__)}
+                     "greater_equal": (S.__ge__, S.__le__), "matmul": (S.__matmul__, S.__rmatmul__)}
         if method == "__call__" and not kwargs and len(inputs) == 2:
             pair = operators.get(ufunc.__name__)
             if pair is not None:
