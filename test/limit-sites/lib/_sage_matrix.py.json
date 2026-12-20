@@ -1,9 +1,4 @@
 {
- "lib/_sage_matrix.py :: ComplexField_.__call__ :: NotImplementedError: CC of a number beyond the range of doubles is not available in sagebrush yet #0": {
-  "class": "none",
-  "owner": "Sage-mode complex numbers (CC's double range)",
-  "reason": "CC's documentation of its refusal of a RealField(p) or ComplexField(p) part past the double range or subnormal as a double (Sagebrush only, where Sage gives the value): an example, not a limit"
- },
  "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: -1.72184794563858e361*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

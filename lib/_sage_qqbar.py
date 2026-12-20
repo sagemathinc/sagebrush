@@ -633,7 +633,7 @@ class _AlgebraicField(_ParentMethods):
     def has_coerce_map_from(self, S):
         """Whether S coerces in: as the parent defaults decide, and a number
         field with an embedding (QuadraticField, CyclotomicField) too, into
-        QQbar always and into AA when the embedding is real.
+        QQbar for algebraic embeddings and into AA for real embeddings.
 
         EXAMPLES::
 
@@ -641,6 +641,10 @@ class _AlgebraicField(_ParentMethods):
             (True, False)
             sage: AA.has_coerce_map_from(QuadraticField(2, 'a')), QQbar.has_coerce_map_from(NumberField(x^2 - 2, 'b'))
             (True, False)
+            sage: AA.has_coerce_map_from(QuadraticField(2, 'a', embedding=CC(-2)))
+            False
+            sage: AA(1) == NumberField(x^2-2, 'a')(1), AA(0) == I-I
+            (False, False)
         """
         from _sage_nf import NumberField_absolute
         if isinstance(S, NumberField_absolute):
@@ -649,7 +653,7 @@ class _AlgebraicField(_ParentMethods):
                 return self is QQbar
             if emb is None or getattr(S, "_symbolic_embedding", False):
                 return False
-            return self is QQbar or "I" not in str(emb)
+            return self is QQbar or not getattr(S, "_complex_embedding", "I" in str(emb))
         return _ParentMethods.has_coerce_map_from(self, S)
 
     def base_ring(self):
@@ -973,6 +977,12 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        # Comparison, like arithmetic, requires a canonical map even
+        # for a rational element. Explicit AA(o) can accept more inputs.
+        from _sage_nf import NumberFieldElement
+        if isinstance(o, NumberFieldElement) or getattr(o, "_gaussian", False):
+            if not self.parent().has_coerce_map_from(o.parent()):
+                return None
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
@@ -1061,6 +1071,9 @@ class AlgebraicNumber:
         if mod is not None:
             # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
             raise TypeError("pow() with a modulus is not supported for algebraic numbers")
+        from _sage_expr import Expression
+        if isinstance(e, Expression) and not e._gaussian and e._names():
+            return self._mixed_symbolic() ** e
         r = self._inexact_pow(e)
         if r is not NotImplemented:
             return r

@@ -165,3 +165,106 @@ ZeroDivisionError
 (1.5707963267948966192313 - 7.8886090522101180541173e-31*I, 3.5928595458442839e-61 + 1.3169578969248167*I)
 (7.45058059692383e-9 - 7.45058059692383e-9*I, 0.00000000000000000, Complex Field with 60 bits of precision)
 (True, False, True, 3.1415926535897932385128)
+(False, False, True)
+TypeError
+TypeError
+(False, False, True)
+TypeError
+TypeError
+(False, False, True)
+TypeError
+TypeError
+(False, False, True)
+TypeError
+TypeError
+TypeError
+False
+(True, True, -1.414213562373095?)
+-1.414213562373095?
+-2.828427124746190?
+(False, True, -1.414213562373095?)
+TypeError
+TypeError
+(False, True, -1.414213562373095?)
+TypeError
+TypeError
+(False, True, -1.414213562373095?)
+TypeError
+TypeError
+(True, True, -1.414213562373095?)
+-1.414213562373095?
+-2.828427124746190?
+ValueError
+ValueError
+1.414213562373095?*I
+1.618033988749895?
+-0.618033988749895?
+1.259921049894873?
+(Symbolic Ring, Symbolic Ring, Symbolic Ring)
+NotImplementedError
+(NaN, Real Field with 67 bits of precision)
+(False, False, True, True)
+TypeError
+TypeError
+(Rational Field, Rational Field, 5, sqrt(2))
+(1, 4, 25)
+ZeroDivisionError
+NotImplementedError
+<class 'bool'>
+TypeError
+TypeError
+NaN
+NaN
+Symbolic Ring
+(True, True)
+NaN + NaN*I
+ValueError
+(+infinity + 1.57079632679490*I, +infinity - 1.57079632679490*I, NaN + NaN*I)
+ValueError
+ValueError
+1.00000000000000
+(True, True, True, True)
+(True, True, True)
+TypeError cannot approximate to a precision of 54 bits, use at most 53 bits
+Complex Field with 40 bits of precision
+(True, True)
+NaN + NaN*I
+ValueError
+(+infinity + 1.5707963267948966192313*I, +infinity - 1.5707963267948966192313*I, NaN + NaN*I)
+ValueError
+ValueError
+1.0000000000000000000000
+(True, True, True, True)
+(True, True, True)
+Complex Field with 54 bits of precision
+Complex Field with 40 bits of precision
+PariError
+PariError
+PariError
+(+infinity + 1.5707963267948966*I, +infinity - 1.5707963267948966*I, NaN + NaN*I)
+PariError
+PariError
+PariError
+(True, True, True, False)
+(True, True, True)
+TypeError cannot approximate to a precision of 54 bits, use at most 53 bits
+Complex Field with 40 bits of precision
+(True, False)
+(False, True)
+(True, False)
+(True, False)
+(False, True)
+(False, True)
+(1.35829852904939e331 + 1.00000000000000*I, 1.35829852904939e331 + 1.00000000000000*I, 7.36215182902286e-332*I)
+(1.35829852904939e331, 7.36215182902286e-332)
+(NaN - 1.31695789692482*I, NaN + 1.31695789692482*I)
+(NaN, NaN)
+(NaN, NaN, NaN + 3.14159265358979*I)
+(1.57079632679490*I, -1.31695789692482 + 3.14159265358979*I, 0.000000000000000)
+(NaN - 1.3169578969248167086250*I, NaN + 1.3169578969248167086250*I)
+(NaN, NaN)
+(NaN, NaN, NaN + 3.1415926535897932384626*I)
+(1.5707963267948966192313*I, -1.3169578969248167086250 + 3.1415926535897932384626*I, NaN)
+(1.35829852904939e331, 7.36215182902286e-332)
+(2.0000, -1.0000)
+(0.000000000000000, 3.14159265358979*I)

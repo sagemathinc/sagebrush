@@ -2262,6 +2262,10 @@ def n(x, prec=None, digits=None, algorithm=None):
         3.14159265358979
         sage: n(1/7, digits=20), n(10^30/7, digits=20), n(2/3, digits=3)
         (0.14285714285714285714, 1.4285714285714285714e29, 0.667)
+        sage: N(CC(1), 54)
+        Traceback (most recent call last):
+        ...
+        TypeError: cannot approximate to a precision of 54 bits, use at most 53 bits
         sage: n(pi, digits=5), N(pi, prec=100)
         (3.1416, 3.1415926535897932384626433833)
         sage: N(pi, digits=50)
@@ -2278,6 +2282,10 @@ def n(x, prec=None, digits=None, algorithm=None):
         p = _sage_real._prec_int(q)
         q = _sage_real._Bits(p, q)
         if p != 53 or getattr(x, "_s", None) is None:
+            from _sage_rdf import ComplexDoubleElement
+            from _sage_matrix import ComplexNumber as CCElement
+            if isinstance(x, (CCElement, ComplexDoubleElement)):
+                return x.n(prec=q)
             if hasattr(x, "n") and not isinstance(x, (int, float, _Fraction)) and getattr(x, "_s", None) is None and not isinstance(x, (_sage_real.RealNumberMP, _sage_real.ComplexNumberMP)):
                 try:
                     return x.n(prec=p)
@@ -4736,6 +4744,9 @@ def factorial(n):
             if n.is_negative_infinity() or (n < -1 and n.is_integer()):
                 return SR(float("nan"))
         elif n.parent() is not RDF and (n.is_NaN() or n.is_infinity()):
+            if n.parent() is CDF and n.imag() != 0:
+                from _sage_numfun import PariError
+                raise PariError("non-finite argument to factorial")
             if n.parent() is CDF and n.is_infinity():
                 raise OverflowError("cannot convert infinity to integer")
             raise ValueError("non-finite argument to factorial")

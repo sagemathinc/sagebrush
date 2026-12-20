@@ -848,7 +848,11 @@ class RealNumber(float):
 
             sage: RR(5).gamma(), RR(1/2).gamma()
             (24.0000000000000, 1.77245385090552)
+            sage: RR(-oo).gamma(), RR(float('nan')).log_gamma()
+            (NaN, NaN)
         """
+        if self.is_negative_infinity() or self.is_NaN():
+            return RealNumber(_m.nan)
         if self <= 0 and self.is_integer():
             return 1 / self if not self else RealNumber(_m.nan)
         g = getattr(_m, "gamma", None)
@@ -876,8 +880,8 @@ class RealNumber(float):
             return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
         if x == 0:
             return RealNumber(_m.inf)
-        if not x > 0:
-            raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
+        if _m.isnan(x):
+            return RealNumber(_m.nan)
         return _rr_fn(self, _m.lgamma, "log_gamma")
 
     def nth_root(self, n):

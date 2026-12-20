@@ -961,6 +961,8 @@ class ComplexDoubleElement:
 
     EXAMPLES::
 
+        sage: CDF(2) > 1.5, CDF(0, float('nan')) >= 0
+        (True, True)
         sage: z = CDF(1, 2); z^2, z.abs(), z.arg(), z.conjugate()
         (-2.9999999999999987 + 4.0*I, 2.23606797749979, 1.1071487177940904, 1.0 - 2.0*I)
     """
@@ -978,7 +980,7 @@ class ComplexDoubleElement:
             return "0.0" if re == 0 else _frepr(re)
         si = _frepr(abs(im)) + "*I"
         if re == 0:
-            return ("-" if im < 0 else "") + si
+            return _frepr(im) + "*I"
         return "%s %s %s" % (_frepr(re), "-" if im < 0 else "+", si)
 
     __str__ = __repr__
@@ -1114,16 +1116,16 @@ class ComplexDoubleElement:
         return CDF(b) ** self
 
     from _sage_real import _complex_order
-    __lt__ = _complex_order(tuple.__lt__)
-    __gt__ = _complex_order(tuple.__gt__)
-    __le__ = _complex_order(tuple.__le__)
-    __ge__ = _complex_order(tuple.__ge__)
+    __lt__ = _complex_order(int.__lt__)
+    __gt__ = _complex_order(int.__gt__)
+    __le__ = _complex_order(int.__le__)
+    __ge__ = _complex_order(int.__ge__)
 
     def __eq__(self, o):
-        if type(o).__name__ in ("RealNumberMP", "ComplexNumberMP") and o.prec() < 53:
-            if type(o).__name__ == "RealNumberMP":
-                return self.imag() == 0 and self.real() == o
-            return o == self
+        from _sage_real import _complex_compare
+        c = _complex_compare(self, o)
+        if c is not None:
+            return c == 0
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":

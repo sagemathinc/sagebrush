@@ -1158,6 +1158,8 @@ class IntegerMod:
         return r if r is NotImplemented else not r
 
     def _cmp_value(self, b):
+        if isinstance(b, IntegerMod) and _field_to_trivial(self._parent, b._parent):
+            _no_coercion("<", self, b)
         v = self._other(b, "<")
         if v is None:
             raise TypeError("cannot compare %r and %r" % (self, b))

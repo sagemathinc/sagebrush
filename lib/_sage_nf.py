@@ -394,11 +394,11 @@ class NumberField_absolute(_ParentMethods):
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
-                and getattr(other, "_emb", None) == getattr(self, "_emb", None)
+                and _embedding_key(other) == _embedding_key(self)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
-        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
+        return hash((self._uf, self._name, _embedding_key(self), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
         return isinstance(x, NumberFieldElement) and x._K is self
@@ -1284,6 +1284,9 @@ class NumberFieldElement:
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        from _sage_qqbar import AlgebraicNumber
+        if isinstance(other, AlgebraicNumber):
+            return NotImplemented
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
@@ -2123,6 +2126,8 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         (-1/3, [3/2*b + 1/2, 3*b], -3)
         sage: NumberField(x^2 + 5, 'b')
         Number Field in b with defining polynomial x^2 + 5
+        sage: AA(0) + NumberField(x^2-x-1, 'a', embedding=1.6).gen()
+        1.618033988749895?
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -2138,12 +2143,11 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     if name is None:
         raise TypeError("you must specify the name of the generator")
     K = NumberField_absolute(polynomial, str(name))
-    if kwds.get("embedding") is not None and len(K._uf) == 3 and K._uf[1:] == (0, 1):
-        D = -K._uf[0]
-        if _F(D).denominator == 1:
-            Q = QuadraticField(D, name, embedding=kwds["embedding"])
-            K._emb = Q._emb
-            K._symbolic_embedding = Q._symbolic_embedding
+    choice = kwds.get("embedding")
+    if choice is not None and choice is not False:
+        if len(K._uf) == 3 and K._uf[1:] == (0, 1) and _F(K._uf[0]).denominator == 1:
+            return QuadraticField(-K._uf[0], name, embedding=choice)
+        _set_embedding(K, choice)
     return _unique(K)
 
 
@@ -2153,8 +2157,53 @@ def NumberField(polynomial, name=None, names=None, **kwds):
 _FIELDS = {}
 
 
+def _embedding_key(K):
+    emb = getattr(K, "_emb", None)
+    return (emb, getattr(K, "_complex_embedding", "I" in str(emb)), getattr(K, "_symbolic_embedding", False))
+
+
+def _embedding_target(K, choice):
+    """Record the codomain independently of the selected root's value."""
+    from _sage_expr import Expression
+    from _sage_real import ComplexNumberMP
+    from _sage_rdf import ComplexDoubleElement
+    sa = _sa()
+    if isinstance(choice, Expression) and not choice._gaussian:
+        if K.defining_polynomial()(choice) != 0:
+            raise ValueError("the proposed embedding is not a root")
+        K._symbolic_embedding = True
+        K._emb = str(choice)
+        return None
+    K._complex_embedding = (isinstance(choice, (complex, ComplexNumberMP, ComplexDoubleElement))
+                            or sa.parent(choice) is sa.QQbar or getattr(choice, "_gaussian", False))
+    return sa.QQbar(choice) if isinstance(choice, Expression) else choice
+
+
+def _set_embedding(K, choice):
+    from _sage_qqbar import _roots_of, _check_degree
+    choice = _embedding_target(K, choice)
+    if choice is None:
+        return
+    sa = _sa()
+    _check_degree(K.degree(), "an algebraic number")
+    roots = [r / K._d for r in _roots_of(K._f) if K._complex_embedding or r._is_real()]
+    if not roots:
+        raise ValueError("no real embedding of this number field")
+
+    def exact(t):
+        if hasattr(t, "exact_rational"):
+            return sa.AA(t.exact_rational())
+        return sa.AA(_F(t) if isinstance(t, float) else t)
+
+    x, y = exact(sa.real_part(choice)), exact(sa.imag_part(choice))
+    # Compare squared distances exactly, keeping the first root on a tie.
+    root = min(roots, key=lambda r: (r.real() - x)**2 + (r.imag() - y)**2)
+    K._embedded_gen = root
+    K._emb = repr(root)
+
+
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._name, _embedding_key(K), getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old
@@ -2226,26 +2275,20 @@ def QuadraticField(D, name="a", names=None, **kwds):
     root = str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))
     emb = root if D > 0 else root + "*I"
     choice = kwds.get("embedding", True)
-    symbolic = False
+    K = NumberField_absolute([-D, 0, 1], str(name), emb)
     if choice is False or choice is None:
-        emb = None
+        K._emb = None
     elif choice is not True:
-        from _sage_expr import Expression
-        if isinstance(choice, Expression) and not choice._gaussian:
-            # A map into SR does not give a coercion into AA or QQbar.
-            emb = str(choice)
-            symbolic = True
-        else:
-            if isinstance(choice, Expression):
-                choice = _sa().QQbar(choice)
+        choice = _embedding_target(K, choice)
+        if choice is not None:
+            if D < 0 and not K._complex_embedding:
+                raise ValueError("no real embedding of this number field")
             # Nearest of the two roots, with the lower root first on a tie.
             part = _sa().real_part(choice) if D > 0 else _sa().imag_part(choice)
             if part <= 0:
-                emb = "-" + emb
+                K._emb = "-" + emb
             elif not part > 0:
                 raise ValueError("cannot determine a quadratic embedding")
-    K = NumberField_absolute([-D, 0, 1], str(name), emb)
-    K._symbolic_embedding = symbolic
     return _unique(K)
 
 

@@ -1021,8 +1021,8 @@ class Expression:
     def _gaussian_op(self, op, other, rev):
         import operator
         import sage_all as sa
-        if op == "pow" and not rev and (_algebraic(other) or isinstance(other, float)
-                                         or type(other).__name__ == "RealNumberMP"):
+        from _sage_real import RealNumberMP
+        if op == "pow" and not rev and (_algebraic(other) or isinstance(other, (float, RealNumberMP))):
             if not other:
                 return self ** 0
             if other.is_integer():
@@ -1070,9 +1070,19 @@ class Expression:
             r = _rel_arith(op, self, Expression(o), rev)
             if r is not None:
                 return r
+        gaussian = self._gaussian and (isinstance(other, (int, _Fraction)) or
+                                       isinstance(other, Expression) and other._gaussian)
+        if op == "pow" and gaussian:
+            exponent = self if rev else other
+            if isinstance(exponent, Expression):
+                a, b = exponent._gaussian_parts()
+                if b:
+                    # This is a symbolic power even when the base is 0 or 1.
+                    return Expression("P{%s}{%s}" % ((o, self._s) if rev else (self._s, o)))
+                if a and a.denominator == 1:
+                    raise NotImplementedError("non-integral exponents not supported")
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
-        if self._gaussian and r._s.startswith(("n", "z")) and (
-                isinstance(other, (int, _Fraction)) or isinstance(other, Expression) and other._gaussian):
+        if gaussian and r._s.startswith(("n", "z")):
             r._gaussian = True
         if r._s == "c?" and op in _SIGN_ERRORS and ("c+" in (o, self._s) or "c-" in (o, self._s)):
             # oo*0, oo - oo: Sage's infinity raises (SignError), where the
@@ -1092,7 +1102,7 @@ class Expression:
         if mod is not None:
             # (the modulus was ignored: pow(SR(2), 3/2, 5) was 2*sqrt(2)), as Sage
             raise TypeError("the 3-argument version of pow() is not supported")
-        if self._gaussian and self._s == "n0/1;" and isinstance(o, int) and o < 0:
+        if self._gaussian and self._s == "n0/1;" and isinstance(o, (int, _Fraction)) and o < 0 and o.denominator == 1:
             raise ZeroDivisionError("division by zero")
         if self._s == "ce" and _exp_in_own_field(o):
             # e^x for an element x of a real or complex field is x.exp() in
@@ -1115,7 +1125,42 @@ class Expression:
     def __pos__(self): return self
     def __invert__(self):
         return 1 / self
+
+    def _gaussian_norm(self):
+        a, b = self._gaussian_parts()
+        from sage_all import QQ
+        return QQ(a*a + b*b)
+
+    @property
+    def norm(self):
+        """The norm method of an element of the Gaussian field.
+
+        EXAMPLES::
+
+            sage: (1+I).norm()
+            2
+        """
+        if not self._gaussian:
+            raise AttributeError("norm")
+        return self._gaussian_norm
+
+    @property
+    def trace(self):
+        """The trace method of an element of the Gaussian field.
+
+        EXAMPLES::
+
+            sage: (2+I).trace()
+            4
+        """
+        if not self._gaussian:
+            raise AttributeError("trace")
+        return lambda: 2 * self.real()
+
     def __abs__(self):
+        if self._gaussian:
+            from sage_all import sqrt
+            return sqrt(self._gaussian_norm())
         r = _one("fun", "abs", self._s)
         if _ASSUMPTIONS and r._op()[0] == "fun:abs":
             sg = _sign_of(self)
@@ -1133,9 +1178,12 @@ class Expression:
                 return cmp(self._gaussian_parts(), (other, 0))
             if isinstance(other, Expression) and other._gaussian:
                 return cmp(self._gaussian_parts(), other._gaussian_parts())
-            if _algebraic(other) and op in ("==", "!="):
-                from _sage_qqbar import QQbar
-                return cmp(QQbar(self), other)
+            if _algebraic(other):
+                if not other.parent().has_coerce_map_from(self.parent()):
+                    if op in ("==", "!="):
+                        return op == "!="
+                    raise TypeError("cannot compare elements of these parents")
+                return cmp(other.parent()(self), other)
             if _exp_in_own_field(other):
                 return cmp(*self._gaussian_pair(other))
         if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
@@ -5329,7 +5377,7 @@ def _rr_special(name, args):
 def _field_special(name, a, real_function):
     """Field-specific special values, before conversion to machine numbers."""
     from _sage_rdf import RDF, CDF
-    from _sage_real import ComplexField, ComplexNumberMP, _cc_mp, _cc_from_mp
+    from _sage_real import ComplexField, ComplexNumberMP, RealNumberMP, _cc_mp, _cc_from_mp
     R = a.parent()
     if R is RDF:
         if a.is_infinity() or a.is_NaN():
@@ -5341,7 +5389,7 @@ def _field_special(name, a, real_function):
                 return CDF(_m.nan, _m.nan)
             return RDF(_m.nan)
         return None
-    if isinstance(a, float) or type(a).__name__ == "RealNumberMP":
+    if isinstance(a, (float, RealNumberMP)):
         if a.is_infinity() or a.is_NaN():
             if name == "log_gamma" and a < 0:
                 return ComplexField(a.prec())(_m.nan, _m.nan)
@@ -5353,16 +5401,26 @@ def _field_special(name, a, real_function):
         return None
 
     if a.is_infinity() or a.is_NaN():
+        x, y = a.real(), a.imag()
+        if R is CDF and (name == "zeta" or name == "gamma" and y != 0):
+            from _sage_numfun import PariError
+            raise PariError("non-finite argument to %s" % name)
         if name == "zeta":
-            if R is CDF:
-                from _sage_numfun import PariError
-                raise PariError("non-finite argument to zeta")
-            if a.is_NaN():
+            if (x.is_NaN() and y == 0) or (x == 1 and y.is_NaN()):
                 return Expression("cu")
-            raise ValueError("cannot convert infinity to integer")
-        if name == "log_gamma" and not a.is_positive_infinity():
+            raise ValueError("cannot convert non-finite number to integer")
+        if name == "psi" and x == 0 and y.is_infinity():
+            half_pi = (RDF if R is CDF else x.parent()).pi() / 2
+            return R(_m.inf, -half_pi if y < 0 else half_pi)
+        # In an MP complex field a NaN imaginary part compares as zero.
+        # CDF instead distinguishes a non-finite imaginary component here.
+        if y != 0 and (R is CDF or not y.is_NaN()):
             return R(_m.nan, _m.nan)
-        return R(_m.inf if name == "gamma" and a.is_positive_infinity() else _m.nan)
+        if x.is_positive_infinity():
+            return R(_m.inf if name == "gamma" else _m.nan)
+        if x.is_NaN() or x.is_infinity() or x <= 0 and x.is_integer():
+            return R(_m.nan, _m.nan) if name == "log_gamma" else R(_m.nan)
+        return R(real_function(x))
     if not a.imag():
         x = a.real()
         if x <= 0 and x.is_integer():
@@ -5407,7 +5465,8 @@ def _special_function(name, nargs=(1,)):
             value = _field_special(name, args[0], f)
             if value is not None:
                 return value
-        if len(args) == 1 and type(args[0]).__name__ == "RealNumberMP":
+        from _sage_real import RealNumberMP
+        if len(args) == 1 and isinstance(args[0], RealNumberMP):
             a = args[0]
             R = a.parent()
             if name == "gamma":
@@ -5422,6 +5481,8 @@ def _special_function(name, nargs=(1,)):
                     return R(_m.nan)
                 if a == 1:
                     return -R.euler_constant()
+                if a == 2:
+                    return 1 - R.euler_constant()
             if name == "zeta" and a.is_integer():
                 if a == 1:
                     return R(_m.inf)
@@ -5647,17 +5708,14 @@ _FUNCTION_DOCS = {
         sage: arccosh(x).diff(x)
         1/(sqrt(x + 1)*sqrt(x - 1))
 
-    Below 1 its value is Sage's: -arccosh(-x) + pi*I for x <= -1, and
-    arccos(x)*I between -1 and 1. Known differences from Sage, under the
-    correctness rule (audit B1901): Sage's arccosh(1/2).n() is NaN (and
-    arccosh(-1/2).n() is NaN + pi*I), though its arccosh(0).n() is pi/2*I;
-    and its 53-bit arccosh(1 + 2^-53).n() is 0, the argument rounded to 1,
-    where its .n(100) is 1.49e-8::
+    Negative rational arguments use I*pi - arccosh(-x). A real
+    argument is rounded at the requested precision before checking
+    the domain::
 
         sage: arccosh(-2).n(100), arccosh(1/2).n()
-        (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, 1.04719755119660*I)
+        (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, NaN)
         sage: arccosh(1 + 2^-53).n()
-        1.49011611938477e-8""",
+        0.000000000000000""",
     'arctanh': """The inverse hyperbolic tangent (also atanh).
 
     EXAMPLES::

@@ -2003,6 +2003,10 @@ class RealNumberMP:
         return None, None
 
     def _binop(self, o, op, rev=False):
+        if self._R._prec < 53 and type(o).__name__ == "ComplexDoubleElement":
+            C = ComplexField(self._R._prec)
+            x, y = (C(o), C(self)) if rev else (C(self), C(o))
+            return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y
         if self._R._prec > 53 and isinstance(o, float) and (type(o) is float or type(o).__name__ == "RealDoubleElement"):
             # (a double against a finer field: the double's arithmetic, a
             # Python float or RDF's, as Sage: RealField(100)(2) + 0.5r is
@@ -4723,18 +4727,39 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def _complex_compare(a, b):
+    """Compare components in the common field, including its exponent range."""
+    from _sage_rdf import CDF, ComplexDoubleElement
+    p = a.parent().prec()
+    if isinstance(b, (int, _F)):
+        q = p
+    elif isinstance(b, (RealNumberMP, ComplexNumberMP, ComplexDoubleElement, float, complex)):
+        q = b.parent().prec() if hasattr(b, "parent") else 53
+        if type(b) is complex and p > 53:
+            return None
+    else:
+        return None
+    # At equal precision the left complex parent wins. Below 53 bits
+    # even a double is converted to the lower precision MP field.
+    double = (isinstance(a, ComplexDoubleElement) and q >= 53 or
+              isinstance(b, ComplexDoubleElement) and p > 53)
+    C = CDF if double else _complex_mp_field(min(p, q))
+    x, y = C(a), C(b)
+    u, v = x.real(), y.real()
+    # In MP a single real NaN gives a negative comparison in either
+    # order. Two real NaNs tie. Unordered imaginary parts also tie.
+    if not double and u.is_NaN() != v.is_NaN():
+        return -1
+    if u < v or u > v:
+        return 1 if u > v else -1
+    u, v = x.imag(), y.imag()
+    return 1 if u > v else -1 if u < v else 0
+
+
 def _complex_order(op):
-    """Lexicographic order after coercing an exact scalar to the field."""
     def compare(self, other):
-        if isinstance(other, (int, _F)):
-            C = self.parent() if type(self).__name__ == "ComplexDoubleElement" else _complex_mp_field(self.parent().prec())
-        elif isinstance(other, (RealNumberMP, ComplexNumberMP)) or type(other).__name__ in (
-                "RealNumber", "RealDoubleElement", "ComplexNumber", "ComplexDoubleElement"):
-            C = _complex_mp_field(min(self.parent().prec(), other.parent().prec()))
-        else:
-            return NotImplemented
-        a, b = C(self), C(other)
-        return op((a.real(), a.imag()), (b.real(), b.imag()))
+        c = _complex_compare(self, other)
+        return NotImplemented if c is None else op(c, 0)
     compare.__name__ = op.__name__
     return compare
 
@@ -4744,6 +4769,9 @@ class ComplexNumberMP:
 
     EXAMPLES::
 
+        sage: C = ComplexField(80)
+        sage: C(2) > 1.5, C(2^-1100) > CDF(0), C(2^1100) == CDF(oo)
+        (True, False, True)
         sage: z = ComplexField(100)(1, 1); z^2, z.abs(), z.arg()
         (2.0000000000000000000000000000*I, 1.4142135623730950488016887242, 0.78539816339744830961566084582)
     """
@@ -4863,6 +4891,8 @@ class ComplexNumberMP:
             return None
         t = type(o).__name__
         if t == "ComplexDoubleElement":
+            if self._C._prec == 53:
+                return _CC_WIDE
             import _sage_rdf
             return _sage_rdf.CDF(complex(self))
         if t == "ComplexNumber" or t == "RealDoubleElement" or isinstance(o, float) or (
@@ -4880,10 +4910,10 @@ class ComplexNumberMP:
     def _cc_wide(self, o, op):
         """op(self, o) in CC for self past the doubles and o a 53-bit number:
         both in CC's 53-bit field (MPFR's exponents, as Sage's CC), the
-        result an element of CC, refused only if it is past the doubles too."""
+        result kept in MP if it too lies outside the doubles."""
         C = _cc_mp()
         x = ComplexNumberMP(C, C._R(self._re), C._R(self._im))
-        return _cc_from_mp(op(x, x._c(o)))
+        return _cc_from_mp(op(x, x._c(o)), allow_wide=True)
 
     def _pair(self, o):
         """(self, o) in their common field, the coarser one, as Sage's
@@ -5023,10 +5053,10 @@ class ComplexNumberMP:
         n = a * a + b * b
         return ComplexNumberMP(self._C, a / n, (-b) / n)
 
-    __lt__ = _complex_order(tuple.__lt__)
-    __gt__ = _complex_order(tuple.__gt__)
-    __le__ = _complex_order(tuple.__le__)
-    __ge__ = _complex_order(tuple.__ge__)
+    __lt__ = _complex_order(int.__lt__)
+    __gt__ = _complex_order(int.__gt__)
+    __le__ = _complex_order(int.__le__)
+    __ge__ = _complex_order(int.__ge__)
 
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
@@ -5039,11 +5069,11 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
-        if isinstance(o, RealNumberMP):
-            return self._im.is_zero() and self._re == o
-        if isinstance(o, (float, complex)) or type(o).__name__ == "ComplexDoubleElement":
-            if self._C._prec > 53:
-                return _cc_mp()(self) == o
+        if getattr(o, "_gaussian", False):
+            return NotImplemented
+        c = _complex_compare(self, o)
+        if c is not None:
+            return c == 0
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -5638,7 +5668,24 @@ def _ev(s, R, prec, endpoints=None):
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
         f = {"pi": "p"}.get(name)
         raise TypeError("cannot evaluate the constant %r" % name)
-    args = [_ev(t, R, prec, endpoints) for t in op[1:]]
+    args = []
+    deferred = None
+    for t in op[1:]:
+        try:
+            args.append(_ev(t, R, prec, endpoints))
+        except NotImplementedError as exc:
+            # A real summand cannot change a NaN real part or contribute
+            # to the imaginary part. Defer its fallback until we know
+            # whether the sum needs its value at all.
+            if endpoints is None or tag != "add":
+                raise
+            term = _sage_expr._bare(t)
+            if not (_sage_expr._is_real(term) or
+                    term._op()[0] == "fun:erf" and _sage_expr._is_real(term.operands()[0])):
+                raise
+            deferred = exc
+    if deferred is not None and not any(a.real().is_NaN() for a in args):
+        raise deferred
     cx = any(isinstance(a, ComplexNumberMP) for a in args)
     if tag == "add":
         r = args[0]
@@ -5689,6 +5736,24 @@ def _ev(s, R, prec, endpoints=None):
             raise NotImplementedError("log_gamma of a negative real at more than 53 bits is not available in sagebrush yet")
         if name in ("abs",):
             return a._x_abs() if isinstance(a, ComplexNumberMP) else abs(a)
+        if endpoints is not None and isinstance(a, RealNumberMP):
+            if name == "arcsin" and abs(a) > 1:
+                # Symbolic asin continues across the cut even in a sum
+                # whose real part becomes NaN from acos or acosh.
+                sign = 1 if a > 0 else -1
+                return _complex_mp_field(prec)(sign * R.pi()/2, -sign * abs(a).arccosh())
+            if name == "arccosh" and not a.is_infinity():
+                if op[1].startswith("n") and a <= 0:
+                    # For negative rationals the symbolic identity is
+                    # i*pi - acosh(-a). Zero has the exact value i*pi/2.
+                    if not a:
+                        return _complex_mp_field(prec)(0, R.pi()/2)
+                    if a == -1:
+                        endpoints.append(True)
+                    return _complex_mp_field(prec)(-(-a).arccosh(), R.pi())
+                if a == 1:
+                    endpoints.append(True)
+                return a.arccosh()
         if name in ("arctanh", "arccosh") and len(args) == 1 and not isinstance(a, ComplexNumberMP):
             v = _ev_arc_hyp(name, a, op[1], R, prec)
             if v is not None:
@@ -5819,10 +5884,10 @@ def _certified_n(expr, prec):
         raise TypeError("cannot evaluate symbolic expression numerically")
     if expr._s == "cu":
         raise ValueError("can only convert signed infinity to RR")
-    # Real arccos stays in the real field even outside its domain.
+    # Real arccos and arccosh stay in the real field outside their domains.
     # Check the argument at the requested precision before a complex
     # enclosure can select the analytic continuation.
-    if "F6:arccos1{" in expr._s:
+    if "F6:arccos1{" in expr._s or "F7:arccosh1{" in expr._s:
         try:
             endpoints = []
             v = _ev(expr._s, R, prec, endpoints)

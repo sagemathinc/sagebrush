@@ -5354,7 +5354,12 @@ def _cc_or_none(o):
         # (a symbolic expression takes the number into SR, as Sage: CC(1, 2)*SR(0)
         # is the symbolic 0, not CC's; complex() of it gave CC)
         return None
-    if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
+    from _sage_real import ComplexNumberMP
+    if isinstance(o, ComplexNumberMP):
+        # Let the MP operand perform the common-field conversion, even
+        # when it needs the wider exponent range of CC.
+        return None
+    if type(o).__name__ == "RealNumberMP" and o.prec() < 53:
         # (a coarser field's number: the operation is in that field, its own
         # reflected one, as Sage's coercion: CC(1) + ComplexField(20)(1))
         return None
@@ -6064,6 +6069,9 @@ class ComplexNumber(complex):
             return NotImplemented
         x, y = t
         z = op(x, y)
+        from _sage_real import ComplexNumberMP, _cc_from_mp
+        if isinstance(c, ComplexNumberMP) and isinstance(z, ComplexNumberMP) and z._C._prec == 53:
+            return _cc_from_mp(z, allow_wide=True)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def _mp_route(self, c):
@@ -6149,18 +6157,13 @@ class ComplexNumber(complex):
         z = self._as_mp().__rpow__(b)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
-    __lt__ = _complex_order(tuple.__lt__)
-    __gt__ = _complex_order(tuple.__gt__)
-    __le__ = _complex_order(tuple.__le__)
-    __ge__ = _complex_order(tuple.__ge__)
+    __lt__ = _complex_order(int.__lt__)
+    __gt__ = _complex_order(int.__gt__)
+    __le__ = _complex_order(int.__le__)
+    __ge__ = _complex_order(int.__ge__)
 
     def __eq__(self, o):
-        # (an element of RR past the doubles compares by its value: its
-        # own __eq__)
-        global _RR_BIG
-        if _RR_BIG is None:
-            _cc(0)
-        if isinstance(o, _RR_BIG):
+        if getattr(o, "_gaussian", False):
             return NotImplemented
         if type(o).__name__ == "Expression":
             c = _cc_of_nonreal_number(o)
@@ -6172,8 +6175,10 @@ class ComplexNumber(complex):
             # Expression._rel does when the operands are reversed.
             relation._sides = self, o
             return relation
-        if isinstance(o, (int, _F)) or type(o).__name__ == "RealNumberMP":
-            return self._as_mp() == o
+        from _sage_real import _complex_compare
+        c = _complex_compare(self, o)
+        if c is not None:
+            return c == 0
         return complex.__eq__(self, o)
 
     def __abs__(self):
@@ -6472,16 +6477,13 @@ class ComplexField_(_ParentMethods):
             ...
             NotImplementedError: CC('1e-400j'): complex numbers beyond the range of doubles are not available in sagebrush yet
 
-        A number of RealField(p) or ComplexField(p) goes to the nearest double,
-        whatever its field's rounding mode; one a double can't hold at 53 bits is
-        refused (Sage's CC holds 1e-320 and 1e400)::
+        A number of RealField(p) or ComplexField(p) is rounded to nearest
+        at 53 bits, keeping the wider exponent range when needed::
 
             sage: float(CC(RealField(100, rnd='RNDD')('0.1')).real())
             0.1
-            sage: CC(ComplexField(100)(3, RealField(100)('1e-320')))  # sagebrush only (Sage: 3.00000000000000 + 1.00000000000000e-320*I)
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: CC of a number beyond the range of doubles is not available in sagebrush yet
+            sage: CC(ComplexField(100)(3, RealField(100)('1e-320')))
+            3.00000000000000 + 1.00000000000000e-320*I
         """
         if im is None and type(re).__name__ == "_WideComplex":
             from _sage_real import _WideComplex
@@ -6498,6 +6500,8 @@ class ComplexField_(_ParentMethods):
             raise ValueError("given string %r is not a complex number" % re)
         if isinstance(re, (int, _F)) and isinstance(im, (int, _F)):
             return _sr._cc_from_mp(_sr._cc_mp()(re, im), allow_wide=True)
+        if one and isinstance(re, (_sr.ComplexNumberMP, _sr.RealNumberMP)):
+            return _sr._cc_from_mp(_sr._cc_mp()(re), allow_wide=True)
         if isinstance(re, _sr.ComplexNumberMP):
             re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
         elif isinstance(re, _sr.RealNumberMP):

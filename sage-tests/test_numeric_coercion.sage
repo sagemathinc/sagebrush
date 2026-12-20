@@ -153,3 +153,73 @@ check(lambda: (I-I)^(-1))
 check(lambda: (N(arccos(I/2^100), 80), N(arccos(2-I/2^200), 60)))
 check(lambda: (N(arccos(1+I/2^54)), N(arccos(1+I/2^80), 60), parent(N(arccos(1+I/2^80), 60))))
 check(lambda: (bool(N(arccos(1+I/2^63), 64)), bool(N(arccos(1+I/2^64), 64)), bool(N(arccos(1+I/2^64), 65)), N(arccos(-1-I/2^128), 80)))
+
+# 17. Comparisons require the same canonical maps as mixed arithmetic.
+for K in (NumberField(x^2-2, 'a'), CyclotomicField(1), CyclotomicField(2), QuadraticField(-1, 'j')):
+    check(lambda: (AA(1) == K(1), K(1) == AA(1), AA(1) != K(1)))
+    check(lambda: AA(0) < K.gen())
+    check(lambda: K.gen() > AA(0))
+check(lambda: QQbar(0) < NumberField(x^2-2, 'a')(1))
+check(lambda: AA(1) == CyclotomicField(1).gen())
+for hint in (RR(-2), CC(-2), QQbar(-2), CDF(-2), AA(-2)):
+    K = QuadraticField(2, 'a', embedding=hint)
+    check(lambda: (AA.has_coerce_map_from(K), QQbar.has_coerce_map_from(K), QQbar(0) + K.gen()))
+    check(lambda: AA(0) + K.gen())
+    check(lambda: K.gen() * AA(2))
+check(lambda: QuadraticField(-2, 'a', embedding=1.5))
+check(lambda: QuadraticField(-2, 'a', embedding=AA(1)))
+check(lambda: QQbar(QuadraticField(-2, 'a', embedding=CC(0,1)).gen()))
+check(lambda: AA(0) + NumberField(x^2-x-1, 'a', embedding=1.6).gen())
+check(lambda: NumberField(x^2-x-1, 'a', embedding=-0.6).gen() + AA(0))
+check(lambda: QQbar(0) + NumberField(x^3-2, 'u', embedding=1.3).gen())
+
+# 18. Gaussian powers, comparisons and real literal subclasses.
+check(lambda: (parent(1^I + RR(1)), parent(0^I), parent(I^I)))
+check(lambda: I^2.0000000000000000000)
+check(lambda: (gamma(-2.0000000000000000000), parent(gamma(2.0000000000000000000))))
+check(lambda: (AA(0) == I-I, I-I == AA(0), QQbar(0) == I-I, I-I == QQbar(0)))
+check(lambda: AA(0) < I)
+check(lambda: I > AA(0))
+check(lambda: (parent(abs(I)), parent(norm(I)), abs(3+4*I), abs(1+I)))
+check(lambda: (I.norm(), (2+I).trace(), (3+4*I).norm()))
+check(lambda: (I-I)^(-1/1))
+check(lambda: 2^(I^2))
+check(lambda: parent(CC(1) == I^0))
+check(lambda: Zmod(1)(0) <= GF(5)(1))
+check(lambda: GF(5)(1) >= Zmod(1)(0))
+check(lambda: RR(-oo).gamma())
+check(lambda: RR(float('nan')).log_gamma())
+check(lambda: parent(AA(2).sqrt()^x))
+
+# 19. The two components of non-finite arguments matter separately.
+nan = float('nan')
+for C in (CC, ComplexField(80), CDF):
+    z = C(nan, 1)
+    check(lambda: (gamma(z).imag().is_NaN(), psi(z).imag().is_NaN()))
+    check(lambda: gamma(C(0,oo)))
+    check(lambda: factorial(C(0,oo)))
+    check(lambda: (psi(C(0,oo)), psi(C(0,-oo)), psi(C(1,oo))))
+    check(lambda: zeta(C(0,nan)))
+    check(lambda: zeta(C(nan,1)))
+    check(lambda: gamma(C(1,nan)))
+    check(lambda: (C(nan) <= 0, C(0,nan) >= 0, C(0,nan) == 0, C(nan) < 0))
+    check(lambda: (C(2) > 1.5, 1.5 < C(2), C(2) <= 2.0000000000000000000))
+    check(lambda: parent(N(C(1),54)), True)
+    check(lambda: parent(N(C(1),40)))
+for C in (CC, ComplexField(20), ComplexField(80)):
+    check(lambda: (C(2^-1100) > CDF(0), C(2^1100) == CDF(oo)))
+    check(lambda: (CDF(0) < C(2^-1100), CDF(oo) == C(2^1100)))
+check(lambda: (CC(2^1100)+I, I+CC(2^1100), I*CC(2^-1100)))
+check(lambda: (ComplexField(80)(2^1100).n(), ComplexField(80)(2^-1100).n()))
+
+# 20. Real domain failures in a sum preserve independent imaginary parts.
+for bits in (53, 80):
+    check(lambda: (N(arccos(2)+arcsin(2), bits), N(arccos(2)+arcsin(-2), bits)))
+    check(lambda: (N(arccos(2)+zeta(3), bits), N(arccos(2)+erf(1), bits)))
+    check(lambda: (N(arccosh(-pi), bits), N(arccosh(1/2), bits), N(arccosh(-1/2), bits)))
+    check(lambda: (N(arccosh(0), bits), N(arccosh(-2), bits), N(arccosh(1-2^-70), bits)))
+
+# Wide components and lower precision in the reflected direction.
+check(lambda: (CC(2^1100)+CDF(1), CC(1)*ComplexField(80)(2^-1100)))
+check(lambda: (CDF(2)*RealField(20)(1), RealField(20)(1)-CDF(2)))
+check(lambda: (N(arccosh(1+2^-53)), N(arccosh(-1-2^-53))))
