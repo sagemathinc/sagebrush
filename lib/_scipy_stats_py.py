@@ -617,14 +617,18 @@ def _ibeta_half32(a, x, y, invert, step=0):
     t = a + (b - 1) / 2
     lx = f(_math.log1p(-y))
     u = -t * lx
-    h = f(_math.pow(u, b)) * f(_math.exp(-u)) / f(_math.gamma(b))
+    # Boost evaluates Gamma(1/2) with the same float32 Lanczos sum.
+    # Its rounding matters in both the prefix and the initial J term.
+    g = f(1.4284561350941658)
+    gamma_half = _lanczos24(b, False) * (1 / f(_math.exp(g)))
+    h = f(_math.pow(u, b)) * f(_math.exp(-u)) / gamma_half
     if h <= np.finfo(f).tiny:
         return 1 - step if invert else step
-    ag = a + f(1.4284561350941658) - 0.5
+    ag = a + g - 0.5
     ratio = f(_math.exp((0.5 - a) * f(_math.log1p(b / ag))))
     ratio *= _lanczos24(a, False) / _lanczos24(a + b, False)
     ratio *= f(_math.pow(f(_math.e) / (ag + b), b))
-    prefix = h / (ratio * f(_math.pow(t, b)))
+    prefix = h / ratio / f(_math.pow(t, b))
     # Q(1/2, u) = erfc(sqrt(u)). Boost evaluates z*erfcx(z) and exp(-z*z)/z separately.
     z = np.sqrt(u)
     j = f(_sc.erfcx(float(z)) * float(z)) * (f(_math.exp(-z*z)) / z) / h
@@ -685,6 +689,15 @@ def _ibeta32(a, b, x, invert):
         # arguments, since subtracting twice loses a bit.
         if a*y < b*x:
             a, b, x, y, invert = b, a, y, x, not invert
+        if a % 1 == 0.5 and b < 40 and b % 1 == 0 and b*x > 0.7:
+            # Reduce integer b to one. After Boost's shift of small a
+            # the remaining I_x(a, 1) is simply x**a.
+            step = _ibeta_step32(f(1), a, y, x, int(b) - 1)
+            if a <= 15:
+                step += _ibeta_step32(a, f(1), x, y)
+                a += 20
+            tail = f(_math.pow(x, a))
+            return -((step - 1) + tail) if invert else step + tail
         if a >= 15 and b < 40 and b % 1 == 0.5 and b*x > 0.7:
             step = _ibeta_step32(f(0.5), a, y, x, int(b))
             return _ibeta_half32(a, x, y, invert, step)

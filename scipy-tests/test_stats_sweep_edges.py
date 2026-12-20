@@ -108,6 +108,12 @@ x = np.arange(2, dtype=f)
 check("student", lambda: stats.ttest_ind(x, x + 2).pvalue)
 u = np.arange(20, dtype=f)
 check("F", lambda: stats.levene(u, 2*u, 3*u, 4*u).pvalue)
+check("F near center", lambda: stats.levene(u, 1.1*u, 1.2*u, 1.3*u).pvalue)
+x = 1e6 + np.arange(200, dtype=f).reshape(100, 2)/16
+check("shifted means", lambda: np.mean(x.T + .5, axis=1))
+check("transposed t", lambda: stats.ttest_ind(x.T, x.T + .5, axis=1).statistic)
+check("transposed p", lambda: stats.ttest_ind(x.T, x.T + .5, axis=1).pvalue)
+check("strided p", lambda: stats.ttest_ind(x.T, (x + .5).T, axis=1).pvalue)
 x = np.arange(50, dtype=f)
 check("JB columns", lambda: stats.jarque_bera(np.stack([x, x], axis=1), axis=0).statistic)
 
