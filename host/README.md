@@ -10,9 +10,58 @@ slice. The prototype at `landing-spec-2026-12-20` (host `ce8d52e`, page `10ff415
 slice is cut fresh from master, not rebased from the prototype. It is licensed like the rest of Sagebrush: Apache-2.0
 OR MIT.
 
-## Status: P0, foundations
+## Status: P1, transport
 
-Nothing here runs a host yet, and nothing a person sees has changed. P0 adds:
+Nothing a person sees has changed yet: the page's side of the channel, and `sagebrush host` itself, come in later
+PRs. P1 adds how a client (a browser, the terminal client, the app) reaches a host and talks to it end to end
+encrypted:
+
+| file | what |
+|---|---|
+| `src/relay/relay.ts`, `main.ts` | the relay: hosts register by an Ed25519 challenge, clients ask for a host by id, pipes are spliced; gated (admission), metered, bounded (below) |
+| `src/relay/admission.ts` | the admission hook's self-hosted form: a token list (hashes only), re-read when it changes |
+| `src/relay/wire.ts` | a host's relay id, a relay's origin, the texts a host signs (bound to the relay's origin and a fresh nonce) |
+| `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
+| `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
+| `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
+| `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
+| `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
+| `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
+| `src/defaults.ts` | every default limit and time of the above, in one table, each with why |
+
+### Sessions are device keys
+
+A client's device key is its Noise static key (a browser's is a non-extractable WebCrypto key, in the page's PR). The
+host knows a device by that key whichever way it comes, the relay or loopback; nothing is trusted because it's
+local (on a shared computer every agent and every user is local).
+- **Pairing:** an unknown key is let in only with the host's one-time code, which the host shows in its own terminal
+  or panel, never in a message. The code works once, for 5 minutes, and after 5 wrong tries pairing locks until a new
+  code is made on the host.
+- **Adding from a device the host knows** (`device.add`) is two calls, never one: the request answers the new key's
+  fingerprint, the person compares it with the one the new device shows, and only a second call with that
+  fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
+- **Removing** (`device.remove`) ends that key's connections at once, and the key is refused from then on (that
+  device makes a new key to come back).
+- A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
+  that sends nothing for 30 minutes is closed.
+
+### The relay: what it sees
+
+The relay is a small program anyone can run (`bun host/src/relay/main.ts --origin wss://relay.example --tokens
+FILE`); it won't start without a token list or an explicit `--open` (a self-hosted test relay). Hosts and clients
+both show a sign-in token: a host when it registers, a client when it asks for a host, before any pipe opens. Everything a client and a host say to each
+other through it is Noise ciphertext: it can't read it, change it, or stand in for the host. What it does see:
+- the IP address of each socket (kept in memory for the limits below; never logged);
+- which host ids are registered, which host id each client asks for, and the account each sign-in token belongs to
+  (the token itself is never logged or stored, only its hash in the token list);
+- when each pipe opens and closes, to which host id, and how many bytes pass each way (metered per account).
+
+It logs host ids, accounts and refusals, and once an hour each account's pipes and bytes: never a payload, a token
+or an address. Its limits: WebSocket connections per IP and in all, registrations per IP per minute, pipes per host
+id open at once and opened per minute (a token bucket), frame size (one Noise message), deadlines to register and to accept, pipe idle time, bytes held before the host
+accepts and bytes buffered for a reader that stopped reading.
+
+## P0, foundations
 
 | file | what |
 |---|---|
@@ -31,8 +80,8 @@ matters.
 
 | slice | contents |
 |---|---|
-| P0 | foundations (this) |
-| P1 | transport: the Noise channel (master's `web/workspace/fleet/channel`), relay, pairing, sessions |
+| P0 | foundations |
+| P1 | transport: the Noise channel (master's `web/workspace/fleet/channel`), relay, pairing, sessions (this; the page's side next) |
 | P2 | host core: conversations, the Claude Code and Codex drivers, pinned installs, MCP, terminal; the page's `page.ts` split first |
 | P3 | install, service, signed upgrades, releases; `sagebrush host` in the `sagebrush` executable |
 | P4 | files and addresses on hosts |
