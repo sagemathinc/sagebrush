@@ -126,7 +126,7 @@ export async function boardHtml(file: string, name: string): Promise<{ html: str
 
 /**
  * A LaTeX preview as served: the committed preview.html with the corpus's one KaTeX stylesheet back where its
- * marker is. The marker must be the only one and name that stylesheet's sha256 (r4.1; astra: the renderer's own
+ * marker is. The marker must be the only one and name that stylesheet's sha256 (r4.1; the correctness review: the renderer's own
  * resource, never CSS from an example); the preview may hold no script.
  */
 export function latexPreview(committed: string, css: string): string {

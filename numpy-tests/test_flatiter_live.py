@@ -244,3 +244,24 @@ for src in ["a = np.ones((2, 3), int).T; idx = np.array([[1, 2], [3, 4]]).T.flat
     except Exception as e:
         out = type(e).__name__ + " " + str(e)
     print("flat key tuple", src, "|", out)
+
+# A kept iterator as the source of unpacking, an object scatter and an ordered conversion.
+def flat_reads():
+    a = np.arange(4).reshape(2, 2).T
+    f = a.flat
+    a[1, 0] = 8
+    w, x, y, z = f
+    print("unpack", w, x, y, z)
+    b = np.array([["a", "b"], ["c", "d"]], dtype=object).T
+    g = b.flat
+    b[0, 1] = "e"
+    dst = np.empty(4, dtype=object)
+    dst[[3, 1, 0, 2]] = g
+    print("scatter", dst.tolist())
+    print("ordered", np.asarray(g, order="F", copy=None).tolist())
+
+
+try:
+    flat_reads()
+except Exception as e:
+    print(type(e).__name__, str(e))

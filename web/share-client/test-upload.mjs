@@ -1,7 +1,7 @@
 // ci: web-sync.4 order=50 runner=bun
 // uploadCollection (web/share-client/upload.ts): the batch is sent before the next file is read
 // whenever that file would take it over the limit, or its size isn't known, so at most
-// max(batchBytes, the largest file) is held (#172 r2's review: daybreak3's LIMIT-SHAREB-1, astra3's
+// max(batchBytes, the largest file) is held (#172 r2's review: the hardening review's LIMIT-SHAREB-1, the correctness review's
 // observation).  A fake share API records the order of reads and requests, and the bytes held.
 //   bun web/share-client/test-upload.mjs
 import { uploadCollection, AttemptError, signInUrl } from "./upload.ts";
@@ -140,7 +140,7 @@ const run = async (files, limit) => {
   ok(used instanceof AttemptError && used.kind === "used" && used.share?.id === "c7" && used.share.url === "https://sagebrush.test/s/c7" && gone instanceof AttemptError && gone.kind === "retired", "U4 409 attempt_used and 410 attempt_retired: typed errors (the earlier share named), never a result");
 }
 {
-  // U5 (daybreak3's S2): this page against a server from before this change (a Worker rolled back), which has
+  // U5 (the hardening review's S2): this page against a server from before this change (a Worker rolled back), which has
   // no first-upload route (404) and whose /api/share/collections would make an empty collection: the upload
   // fails, and nothing is ever sent to that older path
   events = [];
@@ -150,7 +150,7 @@ const run = async (files, limit) => {
   ok(e instanceof Error && /not found/.test(e.message) && !events.includes("create"), `U5 against a rolled-back server: the upload fails (${e?.message}), and no empty collection is asked for (${JSON.stringify(events)})`);
 }
 {
-  // U6 (astra3's L1): beforeCommit runs before the first-upload request, and its refusal sends nothing
+  // U6 (the correctness review's L1): beforeCommit runs before the first-upload request, and its refusal sends nothing
   events = [];
   let called = 0;
   const e = await uploadCollection({ id: null, attempt: ATT, title: "t", files: [lazy("a", 4)] }, () => {}, { beforeCommit: () => { called++; throw new Error("the notebook's share changed"); } }).then(() => null, (x) => x);
