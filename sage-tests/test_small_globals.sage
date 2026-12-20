@@ -71,3 +71,8 @@ C = F.basis()[:]
 C[0] = [0, 2]
 error(lambda: C.__setitem__(0, vector(GF(5), [1, 0])))
 print(list(C), parent(C[0]) == F)
+
+# log2 is a constant, distinct from both log(2) and a symbol of the same name.
+print(N((log2 + log(2)).subs({log(2): 5})), log2.subs({2: 3}), log2.subs({log2: 3}))
+print(log2.operands(), log2.operator(), log2.variables(), log2.is_symbol(), latex(log2))
+print((x*log2).diff(x), log2 - SR.var('log2'), log2 - log(2))

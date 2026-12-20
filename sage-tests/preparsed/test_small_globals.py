@@ -72,3 +72,8 @@ C = F.basis()[:]
 C[_sage_const_0 ] = [_sage_const_0 , _sage_const_2 ]
 error(lambda: C.__setitem__(_sage_const_0 , vector(GF(_sage_const_5 ), [_sage_const_1 , _sage_const_0 ])))
 print(list(C), parent(C[_sage_const_0 ]) == F)
+
+# log2 is a constant, distinct from both log(2) and a symbol of the same name.
+print(N((log2 + log(_sage_const_2 )).subs({log(_sage_const_2 ): _sage_const_5 })), log2.subs({_sage_const_2 : _sage_const_3 }), log2.subs({log2: _sage_const_3 }))
+print(log2.operands(), log2.operator(), log2.variables(), log2.is_symbol(), latex(log2))
+print((x*log2).diff(x), log2 - SR.var('log2'), log2 - log(_sage_const_2 ))

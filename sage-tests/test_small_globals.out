@@ -45,3 +45,6 @@ True 1 Finite Field of size 5
 True 1 Rational Field
 TypeError element [1, 0] is not in free module
 [(0, 2)] True
+5.69314718055995 log2 3
+[] None () False \log(2)
+log2 log2 - log2 log2 - log(2)
