@@ -141,3 +141,57 @@ row("step style", lambda: style(plot_step_function(steps,thickness=2,color="red"
 row("bad scale tuple", lambda: saved(ellipse((3,4),2,1,scale=("semilogy",))))
 row("level endpoints", lambda: saved(implicit_plot(x,X,Y,contours=3,plot_points=9)))
 row("one group", lambda: saved(histogram([[1,2,3]],bins=2,weights=[1,-2,-3])))
+
+# Check draw-time validation separately from construction and data access.
+def error_class(fn):
+    try:
+        fn()
+    except Exception as e:
+        return type(e).__name__
+
+row("tangent grids", lambda: [implicit_plot(-x^2,X,Y,plot_points=n)[0] for n in (10,20,(10,10))])
+row("missed level", lambda: implicit_plot(-x^2-1,X,Y,plot_points=10)[0])
+row("explicit color", lambda: [implicit_plot(x,X,Y,color="red",cmap=c,plot_points=9)[0].options()["cmap"]
+                               for c in (["blue"],"gray")])
+row("gray levels", lambda: saved(contour_plot(x,X,Y,plot_points=9,contours=2,fill=False)))
+row("explicit log range", lambda: saved(list_plot_semilogy([5,6,7],base=2,ymin=5,ymax=7)))
+row("joined log data", lambda: coords(list_plot_semilogy([1,-1,2],plotjoined=True)))
+row("zero lower limit", lambda: saved(list_plot_semilogy([1,2,3],ymin=0)))
+row("negative upper limit", lambda: saved(list_plot_semilogx([(1,1),(3,2)],xmax=-1)))
+
+def saved_log(g):
+    # Sage prints a verbose list of options for log=True.
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):
+        return saved(g)
+
+row("log histogram", lambda: saved_log(histogram([1,1,2,2],bins=2,log=True)))
+row("cumulative log", lambda: saved_log(histogram([1,2,3],bins=2,cumulative=True,log=True)))
+row("constant groups", lambda: bounds(histogram([[1,1],[5,5]],bins=2)))
+row("constant negatives", lambda: bounds(histogram([[-4,-4],[-2,-2]],bins=2)))
+row("fixed group edges", lambda: bounds(histogram([[1,1],[5,5]],bins=[1,3,5])))
+row("histogram colors", lambda: saved(histogram([[1,2],[3,4]],bins=2,color=("red","blue"))))
+row("single color", lambda: saved(histogram([1,2],bins=2,color=["red"])))
+row("color count", lambda: error_class(lambda: saved(histogram([1,2],bins=2,color=["red","blue"]))))
+
+def empty_histogram():
+    g = histogram([],bins=2)
+    return len(g), error_class(lambda: bounds(g))
+
+row("empty histogram", empty_histogram)
+row("empty group", lambda: bounds(histogram([[]],bins=2)))
+row("bar limits", lambda: bounds(bar_chart([2,4])))
+row("constant bars", lambda: bounds(bar_chart([2,2])))
+pairs = [(1,1),(2,2)]
+row("scatter shapes", lambda: [saved(scatter_plot(pairs,marker=m,facecolor=["red","blue"],markersize=[10,20]))
+                               for m in ("p","h","P")])
+
+def draw_error(g):
+    return bounds(g[0]), error_class(lambda: saved(g))
+
+row("bad face", lambda: draw_error(scatter_plot(pairs,facecolor=[0.1,0.9])))
+row("bad marker", lambda: draw_error(scatter_plot(pairs,marker="bad")))
+row("primitive bounds", lambda: [bounds(g[0]) for g in [ellipse((0,0),2,1),arc((0,0),2,1,sector=(0,pi/4)),
+    histogram([1,2,3],bins=2),scatter_plot([(1,2),(1,3)]),disk((0,0),1,(0,pi)),bar_chart([2,2])]])
+row("shape widths", lambda: [g[0].options()["thickness"] for g in
+    [ellipse((0,0),2,1,thickness=2),disk((0,0),1,(0,pi),thickness=2)]])

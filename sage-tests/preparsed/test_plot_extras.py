@@ -1,5 +1,5 @@
 # Generated from ../test_plot_extras.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_36 = Integer(36); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13); _sage_const_15 = Integer(15); _sage_const_0p5 = RealNumber('0.5'); _sage_const_20 = Integer(20)# Sage 10.10. Check the primitive and its data as well as the Graphics count.
+_sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_36 = Integer(36); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13); _sage_const_15 = Integer(15); _sage_const_0p5 = RealNumber('0.5'); _sage_const_20 = Integer(20); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p9 = RealNumber('0.9')# Sage 10.10. Check the primitive and its data as well as the Graphics count.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 x = var("x")
@@ -142,3 +142,57 @@ row("step style", lambda: style(plot_step_function(steps,thickness=_sage_const_2
 row("bad scale tuple", lambda: saved(ellipse((_sage_const_3 ,_sage_const_4 ),_sage_const_2 ,_sage_const_1 ,scale=("semilogy",))))
 row("level endpoints", lambda: saved(implicit_plot(x,X,Y,contours=_sage_const_3 ,plot_points=_sage_const_9 )))
 row("one group", lambda: saved(histogram([[_sage_const_1 ,_sage_const_2 ,_sage_const_3 ]],bins=_sage_const_2 ,weights=[_sage_const_1 ,-_sage_const_2 ,-_sage_const_3 ])))
+
+# Check draw-time validation separately from construction and data access.
+def error_class(fn):
+    try:
+        fn()
+    except Exception as e:
+        return type(e).__name__
+
+row("tangent grids", lambda: [implicit_plot(-x**_sage_const_2 ,X,Y,plot_points=n)[_sage_const_0 ] for n in (_sage_const_10 ,_sage_const_20 ,(_sage_const_10 ,_sage_const_10 ))])
+row("missed level", lambda: implicit_plot(-x**_sage_const_2 -_sage_const_1 ,X,Y,plot_points=_sage_const_10 )[_sage_const_0 ])
+row("explicit color", lambda: [implicit_plot(x,X,Y,color="red",cmap=c,plot_points=_sage_const_9 )[_sage_const_0 ].options()["cmap"]
+                               for c in (["blue"],"gray")])
+row("gray levels", lambda: saved(contour_plot(x,X,Y,plot_points=_sage_const_9 ,contours=_sage_const_2 ,fill=False)))
+row("explicit log range", lambda: saved(list_plot_semilogy([_sage_const_5 ,_sage_const_6 ,_sage_const_7 ],base=_sage_const_2 ,ymin=_sage_const_5 ,ymax=_sage_const_7 )))
+row("joined log data", lambda: coords(list_plot_semilogy([_sage_const_1 ,-_sage_const_1 ,_sage_const_2 ],plotjoined=True)))
+row("zero lower limit", lambda: saved(list_plot_semilogy([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],ymin=_sage_const_0 )))
+row("negative upper limit", lambda: saved(list_plot_semilogx([(_sage_const_1 ,_sage_const_1 ),(_sage_const_3 ,_sage_const_2 )],xmax=-_sage_const_1 )))
+
+def saved_log(g):
+    # Sage prints a verbose list of options for log=True.
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):
+        return saved(g)
+
+row("log histogram", lambda: saved_log(histogram([_sage_const_1 ,_sage_const_1 ,_sage_const_2 ,_sage_const_2 ],bins=_sage_const_2 ,log=True)))
+row("cumulative log", lambda: saved_log(histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ,cumulative=True,log=True)))
+row("constant groups", lambda: bounds(histogram([[_sage_const_1 ,_sage_const_1 ],[_sage_const_5 ,_sage_const_5 ]],bins=_sage_const_2 )))
+row("constant negatives", lambda: bounds(histogram([[-_sage_const_4 ,-_sage_const_4 ],[-_sage_const_2 ,-_sage_const_2 ]],bins=_sage_const_2 )))
+row("fixed group edges", lambda: bounds(histogram([[_sage_const_1 ,_sage_const_1 ],[_sage_const_5 ,_sage_const_5 ]],bins=[_sage_const_1 ,_sage_const_3 ,_sage_const_5 ])))
+row("histogram colors", lambda: saved(histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]],bins=_sage_const_2 ,color=("red","blue"))))
+row("single color", lambda: saved(histogram([_sage_const_1 ,_sage_const_2 ],bins=_sage_const_2 ,color=["red"])))
+row("color count", lambda: error_class(lambda: saved(histogram([_sage_const_1 ,_sage_const_2 ],bins=_sage_const_2 ,color=["red","blue"]))))
+
+def empty_histogram():
+    g = histogram([],bins=_sage_const_2 )
+    return len(g), error_class(lambda: bounds(g))
+
+row("empty histogram", empty_histogram)
+row("empty group", lambda: bounds(histogram([[]],bins=_sage_const_2 )))
+row("bar limits", lambda: bounds(bar_chart([_sage_const_2 ,_sage_const_4 ])))
+row("constant bars", lambda: bounds(bar_chart([_sage_const_2 ,_sage_const_2 ])))
+pairs = [(_sage_const_1 ,_sage_const_1 ),(_sage_const_2 ,_sage_const_2 )]
+row("scatter shapes", lambda: [saved(scatter_plot(pairs,marker=m,facecolor=["red","blue"],markersize=[_sage_const_10 ,_sage_const_20 ]))
+                               for m in ("p","h","P")])
+
+def draw_error(g):
+    return bounds(g[_sage_const_0 ]), error_class(lambda: saved(g))
+
+row("bad face", lambda: draw_error(scatter_plot(pairs,facecolor=[_sage_const_0p1 ,_sage_const_0p9 ])))
+row("bad marker", lambda: draw_error(scatter_plot(pairs,marker="bad")))
+row("primitive bounds", lambda: [bounds(g[_sage_const_0 ]) for g in [ellipse((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ),arc((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,sector=(_sage_const_0 ,pi/_sage_const_4 )),
+    histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ),scatter_plot([(_sage_const_1 ,_sage_const_2 ),(_sage_const_1 ,_sage_const_3 )]),disk((_sage_const_0 ,_sage_const_0 ),_sage_const_1 ,(_sage_const_0 ,pi)),bar_chart([_sage_const_2 ,_sage_const_2 ])]])
+row("shape widths", lambda: [g[_sage_const_0 ].options()["thickness"] for g in
+    [ellipse((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,thickness=_sage_const_2 ),disk((_sage_const_0 ,_sage_const_0 ),_sage_const_1 ,(_sage_const_0 ,pi),thickness=_sage_const_2 )]])

@@ -80,3 +80,28 @@ step style (2, 'red')
 bad scale tuple ValueError If the input is a tuple, it must be of the form (scale, base) or (scale, basex, basey)
 level endpoints True
 one group True
+tangent grids [ContourPlot defined by a 40 x 40 data grid, ContourPlot defined by a 80 x 80 data grid, ContourPlot defined by a 10 x 10 data grid]
+missed level ContourPlot defined by a 10 x 10 data grid
+explicit color [['red'], ['red']]
+gray levels True
+explicit log range True
+joined log data [([0.0, 1.0, 2.0], [1.0, -1.0, 2.0])]
+zero lower limit True
+negative upper limit True
+log histogram True
+cumulative log True
+constant groups (0.0, 5.5, 0.0, 2.0)
+constant negatives (-4.5, 0.0, 0.0, 2.0)
+fixed group edges (0.0, 5.0, 0.0, 2.0)
+histogram colors True
+single color True
+color count ValueError
+empty histogram (1, 'IndexError')
+empty group (0.0, 1.0, -1.0, 1.0)
+bar limits (0.0, 2.0, 2.0, 4.0)
+constant bars (0.0, 2.0, 1.0, 3.0)
+scatter shapes [True, True, True]
+bad face ((1.0, 2.0, 1.0, 2.0), 'ValueError')
+bad marker ((1.0, 2.0, 1.0, 2.0), 'ValueError')
+primitive bounds [(-2.0, 2.0, -1.0, 1.0), (1.414214, 2.0, 0.0, 0.707107), (1.0, 3.0, 0.0, 2.0), (1.0, 1.0, 2.0, 3.0), (-1.0, 1.0, -1.0, 1.0), (0.0, 2.0, 2.0, 2.0)]
+shape widths [2, 2]

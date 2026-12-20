@@ -7,9 +7,8 @@
     plot_vector_field((-y, x), (x, -2, 2), (y, -2, 2))
     plot_slope_field(x - y, (x, -3, 3), (y, -3, 3))
 
-The grid is sampled once; contours come from linear interpolation on
-triangles (each grid cell split in two), so filled bands and their
-boundary lines agree exactly.
+Contours come from linear interpolation on triangles (each grid cell
+split in two), so filled bands and their boundary lines agree exactly.
 """
 
 import math
@@ -549,7 +548,7 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
     return Graphics([_ComplexPlot(data, box)], **_frame_opts(gopts, box))
 
 
-def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap="gray",
+def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap=None,
                  linewidths=None, linestyles=None, labels=False, colorbar=False, **options):
     """Level curves of f(x, y), filled between levels by default (Sage's
     gray colormap; cmap='viridis', 'coolwarm', ...)."""
@@ -568,11 +567,29 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
         return Graphics([_ContourPlot(nx, ny, box, [])], **_frame_opts(gopts, box))
     lo, hi = min(fin), max(fin)
     levels = _levels(lo, hi, contours)
+    # A single level tangent to the sampled surface need not separate
+    # any two vertices. Sage moves it a quarter grid step into the
+    # surface and refines a scalar resolution, keeping explicit grids.
+    if not fill and len(levels) == 1 and isinstance(contours, (tuple, list)):
+        step = max(abs(xs[1] - xs[0]), abs(ys[1] - ys[0])) / 4
+        level = levels[0]
+        negate = hi <= level
+        near, far = (-hi, -lo) if negate else (lo, hi)
+        if level <= near < level + step < far:
+            levels = [level + step]
+            if not isinstance(plot_points, (list, tuple)):
+                nx, ny = _grid_shape(4 * nx, *box)
+                xs, ys, vals = _sample(F, *box, nx - 1, ny - 1)
+        if negate:
+            for row in vals:
+                for i, v in enumerate(row):
+                    if v is not None:
+                        row[i] = -v
     prims = []
     what = "contour plot of %s with %d levels" % (f, len(levels)) if hasattr(f, "_names") else "contour plot with %d levels" % len(levels)
     nb = len(levels) + 1
     if fill:
-        colors = [colormap(k / max(1, nb - 1), cmap) for k in range(nb)]
+        colors = [colormap(k / max(1, nb - 1), cmap or "gray") for k in range(nb)]
         prims.append(_filled(xs, ys, vals, levels, colors, what, (xa, xb, ya, yb)))
     for lev in levels:
         lx, ly = _isolines(xs, ys, vals, lev)
@@ -582,10 +599,16 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
             color, th = "#000000", 0.6
         else:
             t = (lev - levels[0]) / (levels[-1] - levels[0]) if levels[-1] > levels[0] else 0.0
-            if isinstance(cmap, (list, tuple)):
+            if cmap is None and contours is not None:
+                # The default palette has one shade per requested level,
+                # even when the locator returns more levels than requested.
+                n = int(contours) if isinstance(contours, int) else len(levels)
+                shade = min(int(t * n), n - 1) / max(1, n)
+                color = p.get("color") or to_color((shade,) * 3)
+            elif isinstance(cmap, (list, tuple)):
                 color = cmap[min(int(t * len(cmap)), len(cmap) - 1)]
             else:
-                color = p.get("color") or colormap(t, cmap)
+                color = p.get("color") or colormap(t, cmap or "gray")
             th = 1.2
         prims.append(Line(lx, ly, color=color, thickness=float(th if linewidths is None else linewidths), alpha=0.6 if fill else None,
                           linestyle=linestyles or "-"))
@@ -626,7 +649,7 @@ def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
     return Graphics([Patches(polys, cols, what=what, bbox=(xa, xb, ya, yb))], **_frame_opts(gopts, (xa, xb, ya, yb)))
 
 
-def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue", linewidth=None, fill=False, **options):
+def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color=None, linewidth=None, fill=False, **options):
     """The curve f(x, y) = 0 (or lhs == rhs): implicit_plot(x^2 + y^2 == 1, (x, -2, 2), (y, -2, 2))."""
     gopts, p = _split(options)
     if isinstance(f, (list, tuple)):
@@ -637,18 +660,18 @@ def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue
     style = p.pop("linestyle", "-")
     if not fill:
         gopts.setdefault("axes", False)
-        cmap = p.get("cmap", [color])
+        cmap = [color] if color is not None else p.get("cmap", ["blue"])
         g = contour_plot(f, xrange, yrange, plot_points=plot_points, fill=False, contours=contours,
                          cmap=cmap, linewidths=float(width) * 1.5, linestyles=style, **gopts)
         g[0].options.update(contours=contours, linewidths=linewidth, cmap=cmap)
         if p.get("legend_label"):
-            g[0].options.update(legend_label=p["legend_label"], color=color)
+            g[0].options.update(legend_label=p["legend_label"], color=color or "blue")
         return g
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
     F = _fn(f, [xn, yn])
     return _region(lambda x, y: -F(x, y), (xa, xb, ya, yb), plot_points, gopts, "region f < 0",
-                   p.get("fillcolor", color), None, color, width, style, p.get("alpha", 1))
+                   p.get("fillcolor", color or "blue"), None, color or "blue", width, style, p.get("alpha", 1))
 
 
 def _condition(c, names):

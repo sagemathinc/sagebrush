@@ -4,6 +4,16 @@
   "owner": "Sage graphics",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics._panel :: a, b = axis + \"min\", axis + \"max\" #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: Graphics._panel :: bounds = self.get_minmax_data() #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
  "lib/sage_plot.py :: Graphics._panel :: for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)) #0": {
   "class": "none",
   "owner": "Sage graphics",
@@ -78,6 +88,26 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "The arc view follows its reported geometric extent."
+ },
+ "lib/sage_plot.py :: _BarChart :: bbox = _minmax #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: _SageBounds.get_minmax_data :: def get_minmax_data(self): #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: _SageBounds.get_minmax_data :: return dict(zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), self.bbox())) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: _ScatterPlot.svg :: raise NotImplementedError(\"scatter_plot does not support marker %r\" % (marker,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Scatter rejects marker specifications without a renderer."
  },
  "lib/sage_plot.py :: _admit_samples :: if need > limit: #0": {
   "class": "2",
