@@ -961,8 +961,9 @@ function nestedTooDeep(): never {
 // CORR-76A-1)
 function discover(x: any, depth: number, shape: number[] & { leaf?: number }, kinds: { dt: DType | null; bytes?: boolean }, shapeOnly = false, strings = false) {
   if (x instanceof StrArray && !shapeOnly) throw STRS;
-  if (x instanceof ObjArray && !shapeOnly) throw OBJS;
-  if (x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) {
+  // With inferred dtype leave object arrays to the protocol walk, so
+  // their siblings' __array__ results participate in shape discovery.
+  if (x instanceof NDArray || (shapeOnly && (x instanceof StrArray || x instanceof ObjArray))) {
     const s = x.shape;
     if (depth + s.length > MAX_DIMS) nestedTooDeep();
     for (let i = 0; i < s.length; i++) setDim(shape, depth + i, s[i]);
