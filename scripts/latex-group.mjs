@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  JOURNALS: "dist/sagebrush-latex-journals.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   NAMES: "dist/sagebrush-latex-names.js",
@@ -206,6 +207,10 @@ export const LATEX_LAZY_CAPS = {
   //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
+  // (the astronomy journal abbreviations' text, engine/journals.mjs, the worker's, fetched when a document uses one:
+  //  \apj, \aap, \mnras and 46 more. Dec 19 2026: a first cap, 1.5 KiB / 1 KiB, above a minified build's 1,064 / 570;
+  //  set to CI's measurement + 64 once its size gate has run)
+  JOURNALS: { label: "the LaTeX journal abbreviations chunk", raw: 1.5 * 1024, gzip: 1024 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

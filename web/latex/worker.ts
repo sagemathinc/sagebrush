@@ -8,7 +8,7 @@
 // KaTeX's renderToString and layout tree come from the site's shared sagebrush-math.js, imported once (no copy of KaTeX here).
 import "./engine/shim.mjs";
 import { Engine, withChunks, installPythontex, once, declaresBeamer, declaresFigures } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures } from "./engine/render.mjs";
+import { setKatex, installBeamer, installFigures, installJournals } from "./engine/render.mjs";
 import { previewResult } from "./preview-result";
 import { WRAPPER_VERSION } from "./engine/sagetex.mjs";
 import { engineInputs, inputsVersion, renderInputs, type Known } from "./inputs";
@@ -25,6 +25,7 @@ const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex
 // (TikZ's drawing, engine/figures.mjs: a chunk of its own too, fetched with KaTeX's when the text has a tikzpicture, else
 //  when a render first meets one (needFigures); a failed fetch stays failed until a reload)
 const loadFigures = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-figures.js", self.location.href).href).then(installFigures));
+const loadJournals = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-journals.js", self.location.href).href).then(installJournals));
 // (PythonTeX's results pass, engine/pythontex.mjs: a chunk of its own too, fetched only when a document has a PythonTeX
 //  result to read back (the update's needPy); then the same text rendered again, not expanded again)
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
@@ -64,7 +65,7 @@ self.onmessage = async (e: MessageEvent) => {
     } else r = eng.update(text, { cold: !!m.cold });
     // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each, not expanded again)
-    r = await withChunks(r, { beamer: loadBeamer, pythontex: loadPythontex, figures: loadFigures }, () => eng.update(text, opts));
+    r = await withChunks(r, { beamer: loadBeamer, pythontex: loadPythontex, figures: loadFigures, journals: loadJournals }, () => eng.update(text, opts));
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)
