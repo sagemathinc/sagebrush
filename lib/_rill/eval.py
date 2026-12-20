@@ -1488,7 +1488,7 @@ class Session:
             if v is not None:
                 return v
         if any(getattr(v, "attrs", None) for _, v in args):
-            _user_attrs_checked(self, f, name, args)
+            args = _user_attrs_checked(self, f, name, args)
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
@@ -1779,11 +1779,14 @@ def _builtin_name(sess, f):
 def _user_attrs_checked(sess, f, name, args):
     """A value with attributes or a class of the user's own (attrs.user_marked) reaches only the builtins R 4.5.3 was
     checked to treat as Rill does (attrs.USER_OK); and not one R would dispatch to a method of the user's for its
-    class, which Rill can't yet (attrs.user_method)."""
+    class, which Rill can't yet (attrs.user_method).  The arguments, with those the builtin ignores taken off
+    (attrs.stripped_args: x[i] and c(x) see only names, dim and dimnames)."""
     from .values import user_marked
+    marked = False
     for _, v in args:
         if not user_marked(v):
             continue
+        marked = True
         from .attrs import USER_GENERICS, USER_OK, user_method
         if name in ("<-", "=", "<<-") and not isinstance(f, RBuiltin):
             name = _builtin_name(sess, f) or name
@@ -1794,6 +1797,10 @@ def _user_attrs_checked(sess, f, name, args):
             if m is not None:
                 raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented "
                                    "yet)" % m)
+    if not marked:
+        return args
+    from .attrs import stripped_args
+    return stripped_args(name, args)
 
 
 def _is_plain_array(v):

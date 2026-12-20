@@ -32,9 +32,27 @@ USER_OK = frozenset((
     "structure", "attr", "attr<-", "attributes", "attributes<-", "class", "class<-", "oldClass", "oldClass<-",
     "unclass", "inherits", "is.object", "print", "length", "typeof", "is.null", "is.list", "is.numeric",
     "is.character", "is.logical", "is.integer", "is.double", "invisible", "list", "names", "is.function",
-    "$", "[["))
+    "$", "[[", "[", "c"))
 # (of those, the ones R dispatches on a class: a user's method for one is refused, user_method)
-USER_GENERICS = frozenset(("print", "length", "names", "is.numeric", "$", "[["))
+USER_GENERICS = frozenset(("print", "length", "names", "is.numeric", "$", "[[", "[", "c"))
+# the builtins whose default method sees only some of a value's attributes, each with those it sees (R 4.5.3: x[2:3]
+# and x[[2]] keep names, dim and dimnames, c(x, 4) only names; every other attribute and the class are dropped),
+# given the value without the rest
+STRIPPING = {"[": ("names", "dim", "dimnames"), "[[": ("names", "dim", "dimnames"), "c": ("names",)}
+
+
+def stripped_args(name, args):
+    """args for builtin name: for one in STRIPPING, each user-marked value with only the attributes it sees."""
+    seen = STRIPPING.get(name)
+    if seen is None:
+        return args
+    out = []
+    for k, v in args:
+        if user_marked(v):
+            kept = {a: w for a, w in v.attrs.items() if a in seen} or None
+            v = RList(v.data, kept) if isinstance(v, RList) else RVector(v.type, v.data, kept)
+        out.append((k, v))
+    return out
 
 
 def _classes(v):
