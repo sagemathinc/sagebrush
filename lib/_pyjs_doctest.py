@@ -609,6 +609,12 @@ def _run_example(ex, ns):
     import builtins
     from io import StringIO
 
+    # A comment-only doctest is a note. An empty prompt still goes
+    # through single-input compilation and raises SyntaxError.
+    if ex.source.lstrip().startswith("#") and all(
+            not line.strip() or line.lstrip().startswith("#") for line in ex.source.splitlines()):
+        return "", None
+
     err = None
 
     def execute():
