@@ -35,3 +35,8 @@ summary(g)
 d <- data.frame(y = y, g = g)
 d[5:8, ]
 levels(d$g)
+#-- gl-6
+x <- 1
+gl(k = x, n = (x <- 2))
+y <- 3
+gl(labels = c("p", "q", "r"), n = (y <- 3), k = y - 2)

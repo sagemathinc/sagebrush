@@ -27,14 +27,25 @@ def _number(v, what):
     return e
 
 
+# (R 4.5.3 builds the whole pattern, n codes each k times, before cutting it to length: a pattern too long to build
+# is its error, "invalid 'times' value" for gl(2, 1e20, 3) or an allocation failure for gl(2, 1e15, 3), where
+# gl(2, 3e9, 3) is 1 1 1.  Rill refuses a count or a pattern past this bound rather than answer where R errors)
+_LONGEST = 2 ** 33
+
+
 def _count(v, what):
     """A whole count, truncated toward zero as R does (2.7 is 2)."""
-    return int(_number(v, what))
+    e = _number(v, what)
+    if e > _LONGEST:
+        raise NotSupported("gl() with a %s this large" % what)
+    return int(e)
 
 
 def gl(sess, call, args):
     n0 = _number(_arg(args, "n"), "n")
     k0 = _number(_arg(args, "k"), "k")
+    if n0 > _LONGEST or k0 > _LONGEST or n0 * k0 > _LONGEST:
+        raise NotSupported("gl() with a pattern this long")
     n, k = int(n0), int(k0)
     length = _arg(args, "length")
     # (the default length is n * k before either is truncated: gl(2, 1.9) has length 3)
@@ -59,10 +70,18 @@ def gl(sess, call, args):
             text = _strings(labels, "gl()'s labels")
             if any(t is None for t in text):
                 raise NotSupported("gl() with NA among the labels")
-            if len(set(text)) != len(text):
+            # (the set of the labels, a table of references held while it is made: reserved as strings)
+            with mem.reserve(n, "character"):
+                duplicated = len(set(text)) != len(text)
+            if duplicated:
                 raise NotSupported("gl() with duplicated labels")
-        with mem.reserve(length, "integer"):
+        # (the codes refer to one int object per level, made once: the length references and the n objects)
+        with mem.reserve(length, "integer", (n, "integer"), (n, "list")):
             period = n * k
             # (no levels or no repeats: an empty pattern, recycled as NA, gl(2, 0, 3) is three NA)
-            codes = [i % period // k + 1 for i in range(length)] if period else [None] * length
+            if period:
+                level = list(range(1, n + 1))
+                codes = [level[i % period // k] for i in range(length)]
+            else:
+                codes = [None] * length
             return make(codes, text, ordered)

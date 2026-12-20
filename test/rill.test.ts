@@ -1048,28 +1048,36 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('lab <- seq(0.5, by = 1, length.out = 100000L)')[0])
+s.evaluate(parse('lab2 <- seq(1000000.5, by = 1, length.out = 80000L)')[0])
 reserved = [0]
+before = [None]
 real_enter = mem.Reservation.__enter__
 def spy(self):
+    if before[0] is None:
+        before[0] = tracemalloc.get_traced_memory()[0]
     r = real_enter(self)
     reserved[0] = max(reserved[0], mem.open_bytes())
     return r
 mem.Reservation.__enter__ = spy
 out = {}
-for code in ['x <- gl(3L, 100000L)', 'x <- gl(200000L, 1L)', 'x <- gl(100000L, 2L, labels = lab)']:
+for code in ['x <- gl(3L, 100000L)', 'x <- gl(200000L, 1L)', 'x <- gl(100000L, 2L, labels = lab)',
+             'x <- gl(5000L, 100L)', 'x <- gl(80000L, 0L, labels = lab2)', 'x <- gl(100000L, 0L)']:
     reserved[0] = 0
+    before[0] = None
     tracemalloc.start()
     s.evaluate(parse(code)[0])
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
-    out[code] = [peak, reserved[0]]
+    out[code] = [peak, reserved[0], before[0]]
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
-  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+  for (const [code, [peak, reserved, before]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(peak > 1000000, `${code}: the measure saw the result (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    // (nothing sized by the arguments is built before the first reservation is taken)
+    assert.ok(before !== null && before < 100000, `${code}: ${before} bytes held before the first reservation`);
   }
 });
 

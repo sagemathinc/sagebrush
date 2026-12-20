@@ -29,6 +29,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "g\na b c \n4 4 4 \n [1] 1 1 1 1 2 2 2 2 3 3 3 3\na b c \n4 4 4 \n  y g\n5 8 b\n6 7 b\n7 9 b\n8 8 b\n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "gl-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 2 2\nLevels: 1 2\n[1] p q r\nLevels: p q r\n"
   }
  ],
  "file": "rill-tests/fac/test_12.R",
