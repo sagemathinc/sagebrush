@@ -170,9 +170,11 @@ test("split prime indexing, identity and ramification survive generator formatti
     "A := MaximalOrder(NumberField(x^4+1)); S := Decomposition(A,17);",
     "[#S,Norm(S[1][1]),RamificationIndex(S[1][1]),S[1][2]];",
     "S[1][1];",
+    "Decomposition(A,3)[1][1];",
   );
-  assert.equal(out.split("\n\n>>")[0], "false\ntrue\n2\n[ 5, 2 ]\n[ 4, 1 ]\n[ 121, 11 ]\n[ 2, 1 ]\n[ 4, 17, 1, 1 ]");
-  assert.match(out.replace(/\s+/g, " "), /Runtime error in 'Decomposition': prime ideal generators in fields of degree above three/);
+  assert.equal(out.split("\n\n>>")[0], "false\ntrue\n2\n[ 5, 2 ]\n[ 4, 1 ]\n[ 121, 11 ]\n[ 2, 1 ]\n[ 4, 17, 1, 1 ]\n" +
+    "Prime Ideal of A\nTwo element generators:\n    [17, 0, 0, 0]\n    [2, 1, 0, 0]");
+  assert.match(out.replace(/\s+/g, " "), /Runtime error in 'Decomposition': generators for this residue degree are not supported yet/);
 });
 
 test("Decomposition orders equal-norm primes by the generator's residues mod p, before a lift by p (Magma 2.18-5)", () => {
@@ -180,4 +182,83 @@ test("Decomposition orders equal-norm primes by the generator's residues mod p, 
   assert.equal(run("O10 := MaximalOrder(NumberField(x^2-10)); Decomposition(O10,3);"),
     "[\n    <Prime Ideal of O10\n    Two element generators:\n        [3, 0]\n        [4, 1], 1>,\n" +
     "    <Prime Ideal of O10\n    Two element generators:\n        [3, 0]\n        [2, 1], 1>\n]\n");
+});
+
+test("quartic degree-one and inert primes print their generators (Magma 2.18-5)", () => {
+  assert.equal(run(
+    "K<a> := NumberField(x^4-2); O := MaximalOrder(K); Decomposition(O,2)[1][1];",
+    "Decomposition(O,5);",
+    "Universe(Generators(Decomposition(O,5)[1][1])) eq O;",
+  ), `Prime Ideal of O
+Two element generators:
+    [2, 0, 0, 0]
+    [0, 1, 0, 0]
+[
+    <Principal Prime Ideal of O
+    Generator:
+        [5, 0, 0, 0], 1>
+]
+true
+`);
+});
+
+const split = [
+  "K<a> := NumberField(x^2-5); O := MaximalOrder(K);",
+  "I := Decomposition(O,11)[1][1]; g := Generators(I)[2];",
+];
+
+test("field collections convert order coordinates to the power basis (Magma 2.18-5)", () => {
+  assert.equal(run(...split,
+    "S := [K | g]; Eltseq(S[1]); [Norm(S[1]),Norm(K!Eltseq(S[1]))];",
+    "Append(~S,g); Eltseq(S[2]); S[1] := g; Eltseq(S[1]);",
+    "Eltseq(Setseq({K | g})[1]); Eltseq({@K | g@}[1]);",
+    "Eltseq([g][1]); Eltseq(g);",
+  ), "[ 4, 1 ]\n[ 11, 11 ]\n[ 4, 1 ]\n[ 4, 1 ]\n[ 4, 1 ]\n[ 4, 1 ]\n[ 5, 2 ]\n[ 5, 2 ]\n");
+});
+
+test("order arithmetic selects the parent from both operands (Magma 2.18-5)", () => {
+  assert.equal(run(...split,
+    "Eltseq(g+a/2); Eltseq(a/2+g); [Parent(g/2) eq O, g/2 in O];",
+    "g/2 in O; Type(g^1) eq Type(g);",
+    "Eltseq(g-a/2); Eltseq(a/2-g); Eltseq(g*(a/2)); Eltseq(a/2*g);",
+    "[Parent(g^0) eq O, Parent(g^2) eq O, Parent(g+g) eq O, Parent(g+a) eq K, Parent(a+g) eq K];",
+  ), `[ 4, 3/2 ]
+[ 4, 3/2 ]
+
+>> Eltseq(g+a/2); Eltseq(a/2+g); [Parent(g/2) eq O, g/2 in O];
+                                              ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldOrd[FldRat], RngOrd[RngInt]
+
+false
+true
+[ 4, 1/2 ]
+[ -4, -1/2 ]
+[ 5/2, 2 ]
+[ 5/2, 2 ]
+[ true, true, true, true, true ]
+`);
+});
+
+test("order norms, traces and categories (Magma 2.18-5)", () => {
+  assert.equal(run(...split,
+    "Type(Norm(g)); #Decomposition(O,Norm(g));",
+    "Trace(g); Type(I) eq RngOrdIdl; Type(g) eq RngOrdElt;",
+    "Type(Norm(K!g));",
+  ), "RngIntElt\n2\n8\ntrue\ntrue\nFldRatElt\n");
+});
+
+test("generator sequences retain their order universe (Magma 2.18-5)", () => {
+  assert.equal(run(...split,
+    "T := Generators(I); Universe(T) eq O; Append(~T,1/2);",
+    "#T; Append(~T,1); Eltseq(T[3]);",
+  ), `true
+
+>> T := Generators(I); Universe(T) eq O; Append(~T,1/2);
+                                               ^
+Runtime error in 'Append': Cannot coerce element into the universe
+
+2
+[ 1, 0 ]
+`);
 });
