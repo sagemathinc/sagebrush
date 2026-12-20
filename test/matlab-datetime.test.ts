@@ -1,0 +1,160 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+// MATLAB's datetime, duration and calendarDuration, construction and display (design/matlab-datetime.md, part 1):
+// MathWorks' documented outputs for the constructors, the default and explicit formats, indexing, assignment,
+// concatenation and the properties; arithmetic, text input and time zones are refused clearly until their parts.
+
+const CLI = join(__dirname, "..", "src", "cli.js");
+
+function run(code: string, env: Record<string, string> = {}): { status: number | null; stdout: string; stderr: string } {
+  const dir = mkdtempSync(join(tmpdir(), "sb-dt-"));
+  try {
+    writeFileSync(join(dir, "main.m"), code + "\n");
+    return spawnSync(process.execPath, [CLI, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...process.env, ...env } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function lines(code: string): string[] {
+  const r = run(code);
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.split("\n").filter((l) => l.trim() !== "");
+}
+
+test("datetime from year, month and day vectors, in the default date format and an explicit one (failing before: datetime was absent)", () => {
+  assert.deepEqual(lines("Y = [2014;2013;2012]; M = 01; D = [31;30;31];\nt = datetime(Y,M,D); disp(t)\nt = datetime(Y,M,D,'Format','eeee, MMMM d, y'); disp(t)"), [
+    "   31-Jan-2014", "   30-Jan-2013", "   31-Jan-2012",
+    "   Friday, January 31, 2014   ", "   Wednesday, January 30, 2013", "   Tuesday, January 31, 2012  ",
+  ]);
+});
+
+test("datetime's default format shows the time of day only when a value has one; Format and the components can be set", () => {
+  assert.deepEqual(lines([
+    "disp(datetime(2016,1,1,10,30,0))",
+    "t = datetime(2018,6,25,11,23,37.712); disp(t); t.Format = 'MMM dd, yyyy HH:mm:ss.SSS'; disp(t); disp(t.Format)",
+    "t.Year = 2020; disp(t); disp([t.Month t.Day t.Hour t.Minute])",
+    "disp(datetime([2014 1 31; 2014 2 28]))",
+    "disp(datetime(2014,13,32))",
+  ].join("\n")), [
+    "   01-Jan-2016 10:30:00",
+    "   25-Jun-2018 11:23:37", "   Jun 25, 2018 11:23:37.712", "MMM dd, yyyy HH:mm:ss.SSS",
+    "   Jun 25, 2020 11:23:37.712", "     6    25    11    23",
+    "   31-Jan-2014", "   28-Feb-2014",
+    "   01-Feb-2015",
+  ]);
+});
+
+test("datetime's ConvertFrom: excel, yyyymmdd, datenum (a whole day shows the date alone), posixtime and juliandate", () => {
+  assert.deepEqual(lines([
+    "t = datetime([39558, 39600; 39700, 39800],'ConvertFrom','excel'); disp(t)",
+    "t = datetime([20140628 20140701 20140704],'ConvertFrom','yyyymmdd'); disp(t)",
+    "disp(datetime(738000,'ConvertFrom','datenum')); disp(datetime(738000.25,'ConvertFrom','datenum'))",
+    "disp(datetime(0,'ConvertFrom','posixtime')); disp(datetime(2451545,'ConvertFrom','juliandate'))",
+  ].join("\n")), [
+    "   20-Apr-2008   01-Jun-2008", "   09-Sep-2008   18-Dec-2008",
+    "   28-Jun-2014   01-Jul-2014   04-Jul-2014",
+    "   28-Jul-2020", "   28-Jul-2020 06:00:00",
+    "   01-Jan-1970", "   01-Jan-2000 12:00:00",
+  ]);
+});
+
+test("duration: hh:mm:ss by default, the rows of a matrix, an mm:ss format; unit functions show their unit", () => {
+  assert.deepEqual(lines([
+    "disp(duration(1,30:33,0))",
+    "X = [2 3 16;1 5 59;1 45 0]; disp(duration(X,'Format','mm:ss'))",
+    "disp(hours(0:2:6)); disp(days(magic(2)))",
+  ].join("\n")), [
+    "   01:30:00   01:31:00   01:32:00   01:33:00",
+    "   123:16", "    65:59", "   105:00",
+    "   0 hr   2 hr   4 hr   6 hr",
+    "    1 day   3 days", "   4 days   2 days",
+  ]);
+});
+
+test("calendarDuration and its unit functions, as their pages show them", () => {
+  assert.deepEqual(lines([
+    "disp(calendarDuration(1,3,15)); disp(calmonths(0:3))",
+    "disp(calmonths(magic(4)))",
+    "disp(calquarters(16)); disp(calweeks(16)); disp(caldays([17 24 1]))",
+    "disp(calendarDuration(1,1,5:9,'Format','mwdt'))",
+  ].join("\n")), [
+    "   1y 3mo 15d", "   0mo   1mo   2mo   3mo",
+    "   1y 4mo      2mo      3mo   1y 1mo", "      5mo     11mo     10mo      8mo",
+    "      9mo      7mo      6mo       1y", "      4mo   1y 2mo   1y 3mo      1mo",
+    "   16q", "   16w", "   17d   24d    1d",
+    "      13mo 5d      13mo 6d      13mo 1w   13mo 1w 1d   13mo 1w 2d",
+  ]);
+});
+
+test("indexing, indexed assignment, growth with NaT, deletion and concatenation keep the class and format", () => {
+  assert.deepEqual(lines([
+    "d = datetime([20140628 20140701 20140704],'ConvertFrom','yyyymmdd');",
+    "disp(d(2)); d(5) = datetime(2015,1,1); disp(d); disp(isnat(d))",
+    "d(4) = []; disp(size(d)); e = [d(1); d(2)]; disp(e); disp(class(e))",
+    "x = [seconds(1:2) NaN]; disp(x); disp(class(x))",
+  ].join("\n")), [
+    "   01-Jul-2014",
+    "   28-Jun-2014   01-Jul-2014   04-Jul-2014   NaT           01-Jan-2015",
+    "   0   0   0   1   0",
+    "     1     4", "   28-Jun-2014", "   01-Jul-2014", "datetime",
+    "   1 sec   2 sec     NaN", "duration",
+  ]);
+});
+
+test("class, isdatetime, isduration, iscalendarduration, isnat and NaT", () => {
+  assert.deepEqual(lines([
+    "disp(class(datetime(2020,1,1))); disp(class(hours(1))); disp(class(caldays(1)))",
+    "disp([isdatetime(NaT) isduration(minutes(1)) iscalendarduration(calyears(1)) isdatetime(1)])",
+    "disp(size(NaT(2,3))); disp(isnat(NaT(1,2)))",
+  ].join("\n")), [
+    "datetime", "duration", "calendarDuration",
+    "   1   1   1   0",
+    "     2     3", "   1   1",
+  ]);
+});
+
+test("the Command Window's display and the documentation's: datetime array headers, a scalar's, and a cell holding them", () => {
+  const code = "t = datetime(2014,1,31:32)\ns = datetime(2019,1,9)\nC = {1, 2, 3; 'text', datetime(2019,1,9), hours(1)}";
+  const cw = run(code + "\nformat compact");
+  assert.equal(cw.status, 0, cw.stderr);
+  assert.match(cw.stdout, /t = \n\n  1×2 datetime array\n\n   31-Jan-2014   01-Feb-2014\n/);
+  assert.match(cw.stdout, /s = \n\n  datetime\n\n   09-Jan-2019\n/);
+  const doc = run(code, { SAGEBRUSH_MATLAB_DISPLAY: "doc" });
+  assert.equal(doc.status, 0, doc.stderr);
+  assert.match(doc.stdout, /t = 1×2 datetime\n   31-Jan-2014   01-Feb-2014\n/);
+  assert.match(doc.stdout, /\{'text'\}    \{\[09-Jan-2019\]\}    \{\[1 hr\]\}/);
+});
+
+test("what comes in later parts is refused clearly: arithmetic and numeric functions, text input, time zones", () => {
+  for (const [code, msg] of [
+    ["t = datetime(2020,1,1); y = sum(t)", /Arithmetic, comparisons and numeric functions on datetime values are not supported in Sagebrush yet/],
+    ["t = datetime(2020,1,1):hours(8):datetime(2020,1,2)", /not supported in Sagebrush yet/],
+    ["t = datetime('2014-05-26','InputFormat','yyyy-MM-dd')", /'InputFormat' option is not supported in Sagebrush yet/],
+    ["t = datetime('2014-05-26')", /Text input to datetime is not supported in Sagebrush yet/],
+    ["t = datetime(2020,1,1,'TimeZone','UTC')", /Time zones are not supported in Sagebrush yet/],
+  ] as [string, RegExp][]) {
+    const r = run(code);
+    assert.notEqual(r.status, 0, code);
+    assert.match(r.stderr, msg, code);
+  }
+});
+
+test("matlab-datetime: _matlab's stubs are exactly the built-ins _matlab_datetime registers", () => {
+  const r = spawnSync(process.execPath, [CLI, "-c", [
+    "import _matlab as m",
+    "fam = set(m._LAZY_FAMILIES['_matlab_datetime'])",
+    "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_datetime'}",
+    "before = {k: v.f for k, v in m._B.items()}",
+    "import _matlab_datetime",
+    "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
+    "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
+  ].join("\n")], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.trim(), "[] [] 19");
+});

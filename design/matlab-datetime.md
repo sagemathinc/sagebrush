@@ -1,0 +1,71 @@
+# MATLAB mode: datetime, duration and calendarDuration
+
+Owner: MATLAB front end. Reference: MathWorks' documentation pages for `datetime`, `duration`,
+`calendarDuration` and the functions on them, and black-box behaviour. No Octave source.
+
+## Representation
+
+The three classes are value types in `lib/_matlab_datetime.py`, a lazily loaded module. Its built-ins
+(`datetime`, `duration`, `seconds`, `hours`, …) are stubs in `_matlab.py` until the first call, like the
+other lazy families.
+
+| class | stored as | NaN-like value |
+|---|---|---|
+| `datetime` | float64 array of milliseconds since 1970-01-01 00:00:00 (proleptic Gregorian, no leap seconds), plus `Format` and `TimeZone` | `NaT` (NaN) |
+| `duration` | float64 array of milliseconds, plus `Format` | NaN |
+| `calendarDuration` | three arrays: months, days and milliseconds, plus `Format` | NaN |
+
+The array has the MATLAB shape (column-major, like every other Sagebrush array). An array of any size
+is one object, as in MATLAB, never an array of per-element objects.
+
+A float64 number of milliseconds holds dates within a few thousand years of 1970 to better than a
+microsecond. That is enough for the documented display formats (`S` up to `SSSSSS`). Larger spans lose
+sub-millisecond digits, a documented divergence.
+
+## The core hook: value objects
+
+`_matlab.py` gains one small base class, `ValueObj`, and one generic branch at each place that dispatches
+on a value's type. The branch always comes after the existing fast paths for doubles, so ordinary code is
+unaffected. A value object answers:
+
+- `class_` (`'datetime'`), `size`, `numel`, `ndims`, `isempty` and `length`;
+- `paren` indexing `t(i)`, `t(i,j)` and `t(end)`, and indexed assignment `t(i) = v`, including deletion `t(i) = []`;
+- `[a b]` and `[a; b]` concatenation, with documented conversions (text into datetime, for example);
+- `'` and `.'`, `reshape`, `repmat`, `isequal`, `sort`, `unique`, `min` and `max`;
+- the operators it supports (`+`, `-`, `*`, `/`, comparisons), refusing the rest with MATLAB's message;
+- property reads and writes `t.Format`, `t.Year`, `d.Format`, …;
+- display: the `name = M×N datetime` header and its rows.
+
+The protocol is generic, so `table` and `categorical` can reuse it later.
+
+## Pull requests, in order
+
+1. **Construction and display.** The `ValueObj` hook in the core, and:
+   - `datetime(Y,M,D)`, `datetime(Y,M,D,H,MI,S)` and `datetime(Y,M,D,H,MI,S,MS)`; `datetime(DateVectors)`;
+     `datetime('now')`, `'today'`, `'tomorrow'`, `'yesterday'`; `datetime(X,'ConvertFrom',type)` for
+     datenum, excel, posixtime, juliandate and yyyymmdd; `NaT`;
+   - `duration(H,MI,S)` and `duration(H,MI,S,MS)`; `milliseconds`, `seconds`, `minutes`, `hours`, `days`
+     and `years` from numbers;
+   - `calendarDuration(Y,M,D)` and `calendarDuration(Y,M,D,H,MI,S)`; `calyears`, `calquarters`,
+     `calmonths`, `calweeks` and `caldays` from numbers;
+   - the `Format` name-value argument and property; display formats rendered from the documented
+     codes (`y u M d D e E a H h m s S Z …`); the default formats (date-only `dd-MMM-uuuu` for values
+     built without a time part, `dd-MMM-uuuu HH:mm:ss` otherwise; `hh:mm:ss` for durations, or a unit
+     such as `1.5 hr` for one built by `hours`);
+   - `isdatetime`, `isduration`, `iscalendarduration`, `isnat`; indexing, assignment, concatenation;
+     the component properties (`Year`, `Month`, `Day`, `Hour`, `Minute`, `Second`).
+2. **Arithmetic and comparisons.**
+   - `datetime ± duration`, `datetime ± calendarDuration`, `datetime - datetime` giving a duration;
+     `duration` arithmetic with numbers and with durations;
+   - comparisons, `sort`, `min`, `max`, `diff`, `colon` ranges such as `t1:hours(1):t2`;
+   - `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute`, `second`, `ymd`, `hms`, `timeofday`;
+   - `dateshift`, `isbetween`, `between`, `caldiff`, `split`, `isweekend`.
+3. **Format and parse.**
+   - text input with `InputFormat` and the documented default text formats; `string`, `char` and
+     `cellstr` of datetimes and durations;
+   - `datestr`, `datenum`, `datevec`, `convertTo`, `posixtime`, `juliandate` and `exceltime`;
+   - `TimeZone` (UTC offsets and `'UTC'`; IANA zones only where the runtime has a zone database,
+     otherwise refused with a clear error); `Locale` other than English refused with a clear error.
+
+Each pull request adds tests with MATLAB's documented outputs, a failing-before row, and the usual
+review lanes.
