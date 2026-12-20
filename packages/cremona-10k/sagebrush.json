@@ -1,0 +1,12 @@
+{
+  "name": "@sagebrush/cremona-10k",
+  "version": "0.1.0",
+  "sagebrush": ">=0.5 <0.6",
+  "modes": ["sage"],
+  "python": { "root": "py", "modules": ["_cremona_10k"] },
+  "files": {
+    "py/_cremona_10k.py": "9cef81cf2a8dc9f2e6cc7118abc926e25d66b632381f39d9ddabe8a726734c3c"
+  },
+  "requires": [],
+  "catalog": null
+}
