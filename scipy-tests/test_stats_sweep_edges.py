@@ -122,3 +122,24 @@ cycle.append(cycle)
 check("cycle describe", lambda: stats.describe(cycle))
 check("cycle JB", lambda: stats.jarque_bera(cycle))
 check("cycle t", lambda: stats.ttest_ind(cycle, [1, 2]))
+
+
+# A ufunc override sees the original masked fields, including when out or where overrides.
+class Override:
+    def __array_ufunc__(self, ufunc, method, *args, **kw):
+        return ufunc.__name__, method, tuple(type(x).__name__ for x in args), sorted(kw)
+
+
+field = stats.describe([[1., np.nan], [3., np.nan]], nan_policy="omit").minmax[0]
+for call in (lambda: np.add(field, Override()), lambda: np.add(Override(), field),
+             lambda: np.add(field, 1, out=Override()), lambda: np.add(field, 1, where=Override())):
+    try:
+        print("masked override", call())
+    except Exception as exc:
+        print(type(exc).__name__, str(exc))
+a = np.array([3., 7.])
+check("masked reflected", lambda: a.__rsub__(field))
+check("masked inplace", lambda: a.__iadd__(field))
+check("inplace target", lambda: a)
+for reduce in (np.sum, np.mean, np.var, np.std, np.min, np.max, np.all, np.any):
+    check("explicit where", lambda: reduce(field, where=True))

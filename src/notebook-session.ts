@@ -572,7 +572,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   // come later: said so).
   function evaluate(m: any, host: any): string {
     const e = m.evaluate ?? {}, finish = (error: string | null) => {
-      // (by expressions only: no name bound or deleted where the board's names are, a board's _j or _sb_check its own, astra's CORR-AE0-1)
+      // (by expressions only: no name bound or deleted where the board's names are, a board's _j or _sb_check its own, the correctness review's CORR-AE0-1)
       run(`__import__("_sb_check").finish(__import__("json").loads(${JSON.stringify(JSON.stringify(error))}))\n`, host, "exec", "<check>");
       return String(R.getattr(R.importModule("_sb_check"), "out"));
     };
@@ -629,7 +629,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       // (the registry's and the optional set's, found after sys.path).
       const sys = R.importModule("sys");
       const path = (R.toArray(sys.path) as unknown[]).filter((d): d is string => typeof d === "string");
-      // (unknown is null, never a guess: the dialog then resolves no name in the code, CORR-172-ASTRA-1)
+      // (unknown is null, never a guess: the dialog then resolves no name in the code, CORR-172, item 1)
       let cwd: string | null = null;
       try {
         cwd = String(R.importModule("os").getcwd());
@@ -697,7 +697,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       ok = run(`import _interact\n_interact._update(${Number(m.interact)}, ${JSON.stringify(JSON.stringify(m.values))})\n`, host, "exec", "<interact>");
     } else {
       // (the language's environment first: a failed or stopped load ends the
-      // run there, its code not run, astra2's WARM-1; the load's time is the
+      // run there, its code not run, the correctness review's WARM-1; the load's time is the
       // interpreter's, not the cell's)
       const mode = modeOf(m), wasLoaded = loaded.has(mode) || !LOAD[mode];
       const r = ensureMode(mode, main, host, id);

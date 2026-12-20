@@ -1,4 +1,4 @@
-# Graphics bounds as drawn, Sagebrush only (test/graphics-bounds.test.ts; grader's r918 P10, G2, G1): a range set with
+# Graphics bounds as drawn, Sagebrush only (test/graphics-bounds.test.ts; the test review's r918 P10, G2, G1): a range set with
 # set_axes_range or xmin(v) is the drawn x range (the SVG's data-xr), a graph's picture drawn before a range change
 # drops its canvas view after it (the SVG is redrawn), and a graph's picture keeps the margin range its plot set.
 import re

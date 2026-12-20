@@ -338,3 +338,6 @@ for _base in (list, tuple):
             return lambda dtype=None, copy=None: np.array([1])
 
     print("sequence subclass lookups", _base.__name__, np.array(_SeqOnce([1]), dtype=object).tolist(), _SeqOnce.n)
+
+t("copy-flag-string", lambda: np.asarray(np.arange(3), copy="yes"))
+t("buffer-copy-false", lambda: np.asarray(bytearray(b"ab"), dtype=np.int16, copy=False))
