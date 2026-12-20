@@ -1366,7 +1366,7 @@ def _ff_collection_budget(U, items, where):
     return [total]
 
 
-def _into_universe(items, universe, kind):
+def _into_universe(items, universe, kind, pos=None):
     """A collection's items with a declared universe: coerced into a finite
     field; a finite field's elements into the integers (those of the prime
     field) or the rationals (none), as Magma does (CORR-A6D-1).  Other
@@ -1380,7 +1380,7 @@ def _into_universe(items, universe, kind):
         # its error, or w in K where its field is in K; the correctness review CORR-E65-1)
         return _nf_items(items, universe, kind)
     if isinstance(universe, (_MFFPolyRing, _MVectorSpace, _MPairUniverse, _MPolyQuotient, _AbGroup)):
-        # Coerce each item as R!x, preserving refusals.
+        # An explicit A!0 or K!x need not be an implicit collection coercion.
         if isinstance(universe, _AbGroup):
             count = sum(x is not _UNDEF and not (isinstance(x, _AbElt) and x.A is universe) for x in items)
             if count:
@@ -1393,6 +1393,11 @@ def _into_universe(items, universe, kind):
             coerce = lambda x: universe._magma_coerce(x, budget)
         out = []
         for k, x in enumerate(items):
+            ab_integer = isinstance(universe, _AbGroup) and _int(x)
+            if ab_integer and kind == "seq":
+                raise MagmaError("integers in abelian group sequences are not supported yet", "[ ... ]")
+            if ab_integer or (kind == "set" and isinstance(universe, _MPolyQuotient) and isinstance(x, _sp.Polynomial)):
+                raise MagmaError("Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind], True, pos)
             try:
                 out.append(x if x is _UNDEF else coerce(x))
             except MagmaError as e:
@@ -1697,9 +1702,9 @@ def _nested_universe(items, kind):
     return [_usig_into_once(x, g, made, memo) for x in items]
 
 
-def _collection_items(items, where):
-    # Normalize before a set hashes its entries. A residue and its lift
-    # can compare equal even though their original hashes differ.
+def _collection_items(items, where, pos=None):
+    # Normalize before hashing: a residue and an integer constant can
+    # compare equal even though their original hashes differ.
     sample = next((x for x in items if isinstance(x, (_sfrac.QuotientElement, _AbElt))), None)
     if sample is None:
         return _zq_items(items, where)
@@ -1711,7 +1716,7 @@ def _collection_items(items, where):
                 if common is None:
                     raise MagmaError("a collection of unrelated abelian groups' elements is not supported yet", where)
                 R = common
-    return _into_universe(items, R, "seq" if where == "[ ... ]" else "set")
+    return _into_universe(items, R, "seq" if where == "[ ... ]" else "set", pos)
 
 
 def _seq(items, universe=None):
@@ -1778,11 +1783,11 @@ def _set_universe(items):
     return items
 
 
-def _set(items, universe=None, derived=False):
+def _set(items, universe=None, derived=False, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "set")
-        items = _collection_items(_cyc_items(items, "{ ... }"), "{ ... }")
+        items = _collection_items(_cyc_items(items, "{ ... }"), "{ ... }", pos)
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
     m = MSet(_set_universe(_as_inferred(items, inf)), "set", universe)
@@ -4961,11 +4966,18 @@ def _resolved(x):
 
 def _eq(a, b, pos=None, op="eq"):
     a, b = _resolved(a), _resolved(b)
+    if isinstance(a, _AbGroup) and isinstance(b, _AbGroup):
+        if a is b:
+            return True
+        # Finite subgroups in one ambient group coincide iff one contains
+        # the other's generators and their orders agree.
+        return (hasattr(a, "ambient") and hasattr(b, "ambient") and a._common_ambient(b)[0] is not None
+                and a._magma_card() == b._magma_card() and all(b._magma_contains(x) for x in a.images))
     for x, y in ((a, b), (b, a)):
         if isinstance(x, _sfrac.QuotientElement):
             return x == x.parent()._magma_coerce(y)
         if isinstance(x, _AbElt) and _int(y) and y == 0:
-            return IsZero(x)
+            return not any(x.v)
         if isinstance(x, _MCoeffPolyRing):
             if isinstance(y, _MCoeffPolyRing):
                 return x is y
@@ -5247,6 +5259,8 @@ def _meets(x, s):
 
 def _in(x, s, pos=None, op="in"):
     if isinstance(s, _sfrac.PrincipalIdeal) and s.ring() is _sp.ZZ and not _int(x):
+        if isinstance(x, _Fraction):
+            return x._denominator == 1 and x._numerator in s
         raise MagmaError("membership of a non-integer in an integer ideal is not supported yet", "'%s'" % op, True, pos)
     if isinstance(s, _MATRIX_SPACES):
         return _matrix_contains(x, s, pos)
@@ -10801,7 +10815,7 @@ def Sqrt(x):
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
-    "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
+    "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
@@ -11484,7 +11498,7 @@ def IsOdd(n):
 
 def IsZero(x):
     if isinstance(x, _AbElt):
-        return not any(x.v)
+        raise _bad_types("IsZero", (x,))
     if isinstance(x, _MCoeffPoly):
         return not x.cs
     if isinstance(x, _MResElt):
@@ -13179,7 +13193,7 @@ class _AbElt:
         return hash(self._key())
 
     def __repr__(self):
-        return " + ".join(("%d*" % x if x > 1 else "") + "%s.%d" % (self.A.name, i)
+        return " + ".join(("%d*" % x if x > 1 else "") + self.A._gen_name(i)
                           for i, x in enumerate(self.v, 1) if x) or "0"
 
     def __add__(self, y):
@@ -13273,6 +13287,15 @@ class _AbGroup:
         # would change the meaning of A.i. Other callers give invariants.
         self.invs = list(invs) if presented else sorted(d for d in invs if d > 1) + [0 for d in invs if d == 0]
         self.name = "$"
+        self.names = ()
+
+    def _magma_names(self, names):
+        if len(names) > len(self.invs):
+            raise MagmaError("extra abelian group generator names are not supported yet")
+        self.names = names
+
+    def _gen_name(self, i):
+        return self.names[i - 1] if i <= len(self.names) else "%s.%d" % (self.name, i)
 
     def _magma_gen(self, i):
         if not _int(i) or not 1 <= i <= len(self.invs) or 0 in self.invs:
@@ -13309,6 +13332,8 @@ class _AbGroup:
         return x
 
     def _magma_contains(self, x):
+        if not isinstance(x, _AbElt):
+            raise MagmaError("Bad argument types", "'in'")
         return self._element(x) is not None
 
     def _magma_coerce(self, x):
@@ -13338,7 +13363,7 @@ class _AbGroup:
             return "Abelian Group of order 1"
         lines = ["Abelian Group isomorphic to " + " + ".join("Z/%d" % d if d else "Z" for d in self.invs),
                  "Defined on %d generator%s" % (len(self.invs), "s" if len(self.invs) > 1 else ""), "Relations:"]
-        lines += ["    %d*%s.%d = 0" % (d, self.name, i + 1) for i, d in enumerate(self.invs) if d]
+        lines += ["    %d*%s = 0" % (d, self._gen_name(i + 1)) for i, d in enumerate(self.invs) if d]
         return "\n".join(lines)
 
 
@@ -16357,10 +16382,10 @@ class _MPolyQuotient(_sfrac.QuotientRing_):
                 % (self._name, self._display(self._f.list())))
 
     def _magma_contains(self, x):
-        return isinstance(x, _sfrac.QuotientElement) and x.parent() is self
+        return _num(x) or isinstance(x, _sfrac.QuotientElement) and x.parent() is self
 
     def _magma_coerce(self, x):
-        if self._magma_contains(x):
+        if isinstance(x, _sfrac.QuotientElement) and x.parent() is self:
             return x
         if _num(x) or isinstance(x, _sp.Polynomial) and x.parent() is self._R:
             return self(x)

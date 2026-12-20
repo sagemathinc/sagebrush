@@ -61,32 +61,68 @@ test("unmodelled quotients and images are refused in words", () => {
   assert.doesNotMatch(out, /TypeError|AttributeError|ValueError/);
 });
 
-// Mathematical identities, independent of the choice of Smith generators.
-test("abelian zero and the element category agree with the constructor", () => {
+// Magma 2.18-5, stdin. A failed print emits none of its earlier values.
+const abelian = "A := AbelianGroup([8]); H,j := sub<A|2*A.1>; T,k := sub<H|2*H.1>;";
+const quotient = "P<x> := PolynomialRing(Rationals()); K<a> := quo<P|x^2-2>;";
+
+test("IsZero rejects GrpAbElt while equality with zero remains defined", () => {
   assert.equal(session([
-    "A := AbelianGroup([8]); print IsZero(Zero(A)), IsZero(A.1), IsZero(8*A.1), IsZero(Zero(sub<A|>));",
-    "print Type(A.1) eq GrpAbElt;",
-  ]), "true false true true\ntrue\n");
+    abelian,
+    "print IsZero(Zero(A)), IsZero(8*A.1), IsZero(A.1);",
+    "Type(A.1) eq GrpAbElt;",
+    "print Zero(A) eq 0, A.1 eq 0;",
+  ]), "\n>> print IsZero(Zero(A)), IsZero(8*A.1), IsZero(A.1);\n               ^\n" +
+    "Runtime error in 'IsZero': Bad argument types\nArgument types given: GrpAbElt\n\ntrue\ntrue false\n");
 });
 
 test("abelian membership and equality follow inclusions through a common ambient group", () => {
   assert.equal(session([
-    "A := AbelianGroup([8]); H,j := sub<A|2*A.1>; T,k := sub<H|2*H.1>; x := T.1; y := j(k(x));",
+    abelian,
+    "print H.1 eq j(H.1), #{H.1,j(H.1)};",
+    "print T.1 in A, 4*A.1 in T, j(k(T.1)) eq T.1;",
+    "H eq sub<A|2*A.1>;",
+    "x := T.1; y := j(k(x));",
     "print x in A, y in T, A.1 in T, A!x eq y, T!y eq x, x eq y, y eq x, #{x,y};",
     "J := sub<A|4*A.1>; print x in J, J.1 in T, J!x eq x, x in [y];",
-  ]), "true true false true true true true 1\ntrue true true true\n");
+    "B := AbelianGroup([4,4]); print sub<B|B.1> eq sub<B|B.2>, H eq sub<A|6*A.1>;",
+  ]), "true 1\ntrue true true\ntrue\ntrue true false true true true true 1\ntrue true true true\nfalse true\n");
 });
 
-test("constructor collections coerce lifts before hashing and preserve parents", () => {
+test("abelian membership requires a group element", () => {
+  assert.equal(session([abelian, "print 0 in A, A!0 in A;", "A!0 in A;"]),
+    "\n>> print 0 in A, A!0 in A;\n           ^\nRuntime error in 'in': Bad argument types\n\ntrue\n");
+});
+
+test("named abelian generators print their assigned names", () => {
+  assert.equal(session(["X<u,v> := AbelianGroup([2,3]); print <u,v>;"]), "<u, v>\n");
+});
+
+test("abelian sets reject implicit integer coercion", () => {
+  assert.equal(session([abelian, "print #{A!0,0}, Parent([A|0][1]);", "#{A!0,A.1,0};"]),
+    "\n>> print #{A!0,0}, Parent([A|0][1]);\n          ^\n" +
+    "Runtime error in { ... }: Cannot coerce argument 2 into the universe\n\n" +
+    "\n>> #{A!0,A.1,0};\n    ^\nRuntime error in { ... }: Cannot coerce argument 3 into the universe\n\n");
+});
+
+test("unverified abelian sequence coercion is refused in words", () => {
+  assert.match(session([abelian, "[A|0];"]), /integers in abelian group sequences are not supported\s+yet/);
+});
+
+test("quotient sets admit constants but reject polynomial lifts", () => {
   assert.equal(session([
-    "A := AbelianGroup([8]); print #{A!0,0}, Parent([A|0][1]) eq A, Parent([0,A.1][1]) eq A;",
-    "P<x> := PolynomialRing(Rationals()); K<a> := quo<P|x^2-2>;",
-    "print #{a^2,2}, #{a,x}, #{K|2,a^2}, Parent([a,2][2]) eq K, Parent([K|1][1]) eq K, 2 in {a^2};",
-  ]), "1 true true\n1 1 1 true true true\n");
+    quotient,
+    "print #{a^2,2}, #{K!x,x};",
+    "#{a^2,2};",
+    "print #{K|2,a^2}, Parent([a,2][2]) eq K, Parent([K|1][1]) eq K, 2 in {a^2};",
+  ]), "\n>> print #{a^2,2}, #{K!x,x};\n                    ^\n" +
+    "Runtime error in { ... }: Cannot coerce argument 2 into the universe\n\n1\n1 true true true\n");
 });
 
-test("integer ideal membership refuses non-integers in words", () => {
-  const out = session(["print 1/2 in ideal<Integers()|2>;"]);
-  assert.match(out, /membership of a non-integer in an integer ideal/);
-  assert.doesNotMatch(out, /TypeError/);
+test("quotient membership admits constants without skipping explicit conversion", () => {
+  assert.equal(session([quotient, "print 2 in K, K!2 in K;", "Parent(K!2) eq K;"]), "true true\ntrue\n");
+});
+
+test("integer ideal membership excludes nonintegral rationals", () => {
+  assert.equal(session(["1/2 in ideal<Integers()|2>;", "I := ideal<Integers()|2>; print 4/2 in I, 6/2 in I;"]),
+    "false\ntrue false\n");
 });
