@@ -316,6 +316,7 @@ OVERRIDES = {
 # public name -> the NAMES name sage_all binds it to (the same object)
 ALIASES = {
     'Matrix': 'matrix',
+    'i': 'I',
 }
 
 # the names `from sage_all import *` gives (sage_all.__all__)
@@ -556,6 +557,7 @@ ALL = (
     'hilbert_symbol',
     'hue',
     'hurwitz_zeta',
+    'i',
     'icosahedron',
     'ideal',
     'identity_matrix',
@@ -688,6 +690,8 @@ ALL = (
     'real',
     'real_part',
     'region_plot',
+    'reset',
+    'restore',
     'revolution_plot3d',
     'rising_factorial',
     'sage_eval',
