@@ -259,8 +259,13 @@ def _parse(fmt, text):
         elif c == "M" and n >= 3:
             pat.append("([A-Za-z]+)")
             groups.append(("Mname", n))
+        elif c in "yu" and n != 2:
+            # (a year: at least as many digits as letters, more allowed; yy exactly two)
+            pat.append("(-?\\d{%d,})" % n)
+            groups.append((c, n))
         elif c in "dMyuHhms":
-            pat.append("(-?\\d+)")
+            # (a one-letter field is one or two digits; two letters exactly two, so a compact HHmmss reads right)
+            pat.append("(\\d{1,2})" if n == 1 else "(\\d{%d})" % n)
             groups.append((c, n))
         elif c == "S":
             pat.append("(\\d+)")
@@ -275,6 +280,7 @@ def _parse(fmt, text):
     m = _re.fullmatch("".join(pat), text.strip())
     if not m:
         return None
+    from decimal import Decimal as _Decimal
     y, mo, d, h, mi, s, frac, pm = 1970, 1, 1, 0, 0, 0, 0.0, None
     for (c, n), g in zip(groups, m.groups()):
         if c == "Mname":
@@ -283,7 +289,8 @@ def _parse(fmt, text):
                 return None
             mo = names.index(g.lower()) + 1
         elif c == "S":
-            frac = int(g) / 10 ** len(g)
+            # (the fraction read exactly, in milliseconds: '.001' is 1 ms, never 0.9999...)
+            frac = float(_Decimal("0." + g) * 1000)
         elif c == "a":
             pm = g.lower() == "pm"
         else:
@@ -302,7 +309,7 @@ def _parse(fmt, text):
                 s = v
     if pm is not None:
         h = h % 12 + (12 if pm else 0)
-    return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, s + frac)[0])
+    return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, s, frac)[0])
 
 
 def _from_text(t, v):
@@ -333,10 +340,12 @@ def _dur_from_text(v):
     m = _re.fullmatch(r"(-?)(\d+(?::\d+){1,3})(\.\d+)?", _m._text(v).strip())
     if not m:
         return None
+    from decimal import Decimal
     parts = [int(x) for x in m.group(2).split(":")]
     unit = [86400, 3600, 60, 1][4 - len(parts):] if len(parts) != 2 else [3600, 60]
-    secs = sum(p * u for p, u in zip(parts, unit)) + (float(m.group(3)) if m.group(3) else 0.0)
-    return Duration(np.array([(-1 if m.group(1) else 1) * secs * 1000.0]), (1, 1))
+    # (in milliseconds, exactly: '00:00:01.001' is 1001 ms, as duration(0,0,1,1) is)
+    ms = Decimal(sum(p * u for p, u in zip(parts, unit)) * 1000) + (Decimal(m.group(3)) * 1000 if m.group(3) else 0)
+    return Duration(np.array([float(-ms if m.group(1) else ms)]), (1, 1))
 
 
 def equal_text(a, b):
