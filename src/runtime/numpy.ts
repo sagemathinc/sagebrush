@@ -1312,7 +1312,7 @@ function holdsObjArray(x: any, depth = 0): boolean {
 // method gives there is kept in place of x, as a numeric one is, and fromPy makes the whole data an object array of
 // the converted items (objFromPy, which goes into them): NumPy's np.asarray([orow]) of an object array's row is a
 // (1, n) object array, and a list of two 2x2 SymPy matrices a (2, 2, 2) one; elsewhere it is refused)
-function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined, inObjOK = false): any {
+function viaArrayProtocol(x: any, dt: DType | StrDType | ObjDType | null, copyKw: any, objOK = false, method: any = undefined, inObjOK = false): any {
   // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
   if (method === undefined && isSeq(x) && !protocolSeq(x)) {
     const items = seqItems(x);
@@ -1346,6 +1346,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
       legacy = true;
     }
   }
+  if (r instanceof StrArray && copyKw === false) return r;
   if (r instanceof StrArray) throw STRS;
   if (objOK && r instanceof ObjArray) return legacy && O.truth(copyKw) ? objCopy(r) : r;
   if (inObjOK && r instanceof ObjArray) return r;
@@ -2084,7 +2085,7 @@ function getitem(a: NDArray, key: any): any {
     const v = r.view;
     // Ellipsis retains a view, so augmented assignment has a destination.
     if (v.ndim) return v;
-    if (v.dt === D.complex64 && (key === Obj.Ellipsis || (Array.isArray(key) && key.includes(Obj.Ellipsis))))
+    if (key === Obj.Ellipsis || (Array.isArray(key) && key.includes(Obj.Ellipsis)))
       return computed64.has(a) ? copy(v) : v;
     return pyScalarOf(v.dt, v.data, v.offset);
   }
@@ -8122,6 +8123,9 @@ newBuiltinModule("_numpy", (m) => {
     if (!scalar) square64Cached = true;
     return unary(f, a, { target, scalar });
   }
+  // A scalar result of an ordinary operator is a NumPy scalar. In-place
+  // operators and explicit out arrays keep the destination instead.
+  const operatorResult = (r: NDArray) => r.ndim ? (O.FRESH.v = r) : pyScalarOf(r.dt, r.data, r.offset);
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
@@ -8131,9 +8135,9 @@ newBuiltinModule("_numpy", (m) => {
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
-      return (O.FRESH.v = f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
+      return operatorResult(f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
     }).$fresh = true;
-    M(`__r${py}__`, (a: NDArray, o: any) => (isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : NotImplemented)).$fresh = true;
+    M(`__r${py}__`, (a: NDArray, o: any) => (isO(a) || isO(o) ? objRefuse() : isOperand(o) ? operatorResult(binary(pick(o, a), o, a)) : NotImplemented)).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
       if (isO(a) || isO(o)) objRefuse();
       if (!isOperand(o)) return NotImplemented;
@@ -8255,7 +8259,7 @@ newBuiltinModule("_numpy", (m) => {
     return a;
   };
   function orderedCopy(a: NDArray, dt: DType, order: string) {
-    if (dt !== D.complex64 || a.ndim < 2) return copy(a, dt);
+    if (a.ndim < 2 || (dt !== D.complex64 && order !== "F")) return copy(a, dt);
     const out = empty(a.shape, dt);
     complexLayout(out, [bstrides(a, a.shape)], { order });
     assign(out, a);
@@ -8269,15 +8273,33 @@ newBuiltinModule("_numpy", (m) => {
   };
 
   // creation (strings in the data, a string array or a string dtype: a string array)
-  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => dtypeScope(() => {
+  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     let r: any;
-    if (obj instanceof ObjArray) r = dtype === null ? (copyFlag === false ? obj : objCopy(obj)) : objAstype(obj, dtype);
-    else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = toObj(obj);
-    else if (obj instanceof StrArray) r = dtype === null ? (copyFlag === false ? obj : strCopy(obj)) : strAstype(obj, dtype);
-    else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
-    else r = obj instanceof NDArray ? (copyFlag === false && (dtype === null || toDtype(dtype) === obj.dt) ? obj : copy(obj, dtype === null ? obj.dt : toDtype(dtype))) : fromPy(obj, dtype, copyFlag, true);
+    // copy=False needs existing storage. Ask the protocol once and check
+    // the returned array before allocating anything for a cast or re-layout.
+    if (copyFlag === false && !anyArray(obj)) {
+      const method = arrayMethod(obj);
+      if (method === undefined) raise(T.ValueError, NO_COPY_ERROR);
+      if (dtype !== null) dtype = anySpec(dtype);
+      obj = viaArrayProtocol(obj, dtype, false, true, method);
+    }
+    const o = typeof order === "string" ? order.toUpperCase() : "K";
+    if (copyFlag !== true && anyArray(obj)) {
+      const dt = dtype === null ? obj.dt : anySpec(dtype);
+      const same = dt === obj.dt || (dt instanceof StrDType && !dt.n && obj instanceof StrArray);
+      if (same && (o !== "C" || cContig(obj)) && (o !== "F" || fContig(obj))) r = obj;
+      else if (copyFlag === false) raise(T.ValueError, NO_COPY_ERROR);
+    }
+    if (r === undefined) {
+      if (obj instanceof ObjArray) r = dtype === null ? objCopy(obj) : objAstype(obj, dtype);
+      else if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) r = toObj(obj);
+      else if (obj instanceof StrArray) r = dtype === null ? strCopy(obj) : strAstype(obj, dtype);
+      else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
+      else if (obj instanceof NDArray) r = orderedCopy(obj, dtype === null ? obj.dt : toDtype(dtype), o);
+      else r = fromPy(obj, dtype, copyFlag === null ? undefined : copyFlag, true);
+    }
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
   }));

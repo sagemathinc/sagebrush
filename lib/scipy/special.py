@@ -116,11 +116,12 @@ def _admit(name, work, cols):
                                   % (name, total, count, _WORK_MAX))
 
 
-def _ufunc(name, nin, real, cplx=None, work=None):
+def _ufunc(name, nin, real, cplx=None, work=None, finish=None):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
     work(*floats) -> (terms, reason) declares a real loop's variable work."""
 
     def f(*args, **kw):
+        subok = np._check_subok(kw.pop("subok", True))
         if kw:
             raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (name, ", ".join(sorted(kw))))
         if len(args) != nin:
@@ -140,7 +141,9 @@ def _ufunc(name, nin, real, cplx=None, work=None):
                 _work_started[0] += 1
             out.append(one(*[conv(v) for v in vals]))
         res = np.array(out, dtype=c).reshape(shape)
-        return res[()] if shape == () else res
+        if finish is not None:
+            res = finish(arrs[0], res)
+        return np._ufunc_result(f, args, res, subok)
 
     f.__name__ = name
     f.__qualname__ = name
@@ -299,8 +302,7 @@ def _psi_real(x):
 
 psi = _ufunc("psi", 1, _guard("psi", _psi_real, pole=_psi_pole),
              _guard("psi", lambda z: complex(_S.psi(z)), pole=lambda z: complex(_NAN, _NAN)))
-digamma = _ufunc("digamma", 1, _guard("digamma", _psi_real, pole=_psi_pole),
-                 _guard("digamma", lambda z: complex(_S.psi(z)), pole=lambda z: complex(_NAN, _NAN)))
+digamma = psi
 
 
 def polygamma(n, x):
@@ -1197,21 +1199,14 @@ def _log_expit(x):
     return -_math.log1p(_math.exp(-x))
 
 
-_expit_values = _ufunc("expit", 1, _guard("expit", _expit))
-
-
-def expit(*args, **kw):
+def _expit_nans(x, r):
     # (a NaN x: xsf's exp(-x) carries -x's NaN through, quieted, so SciPy's NaN is x's payload with its sign bit
     # flipped and its quiet bit set. Done on the bytes: a NaN carried as a JavaScript number may lose its sign or
     # payload)
-    y = _expit_values(*args, **kw)
-    r = np.asarray(y)
-    if r.dtype.kind != "f":
-        return y
-    x = np.broadcast_to(np.asarray(args[0]), r.shape).astype(r.dtype)
+    x = x.astype(r.dtype)
     nans = np.flatnonzero(np.isnan(x)).tolist()
     if not nans:
-        return y
+        return r
     w = r.dtype.itemsize
     q = 0x08 if w == 8 else 0x40
     xb = x.tobytes()
@@ -1228,10 +1223,10 @@ def expit(*args, **kw):
         j = i + 1
     parts.append(rb[j * w:])
     # (a copy: frombuffer's array is read-only, a ufunc's result is not)
-    res = np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
-    return res[()] if r.shape == () else res
+    return np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
 
 
+expit = _ufunc("expit", 1, _guard("expit", _expit), finish=_expit_nans)
 logit = _ufunc("logit", 1, _guard("logit", _logit))
 log_expit = _ufunc("log_expit", 1, _guard("log_expit", _log_expit))
 
