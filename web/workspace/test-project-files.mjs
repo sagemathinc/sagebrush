@@ -483,7 +483,7 @@ try {
     // (every browser on the page listens to it: the project's browser too)
     const listening = new Set();
     const tellIt = () => { for (const f of [...listening]) f(); };
-    const loc = { id: "cloud:t", label: "Cloud test", kind: "cloud", caps: {}, writable: () => false, status: () => status, onChange: (cb) => { listening.add(cb); return () => void listening.delete(cb); }, list: async () => entries.slice() };
+    const loc = { id: "cloud:t", label: "Cloud test", kind: "machine", caps: {}, writable: () => false, status: () => status, onChange: (cb) => { listening.add(cb); return () => void listening.delete(cb); }, list: async () => entries.slice() };
     const unregister = registerLocation(loc);
     const rows = () => [...box.querySelectorAll('.lrow[data-location="cloud:t"]')].map((x) => x.textContent);
     r.drawn = await until2(() => box.querySelector('.floc[data-location="cloud:t"]')?.textContent === "Cloud test" && rows().length === 2);
@@ -502,7 +502,7 @@ try {
     {
       const held = [], tells = new Set();
       // (every browser on the page reads it: the project's and this one)
-      const loc2 = { id: "cloud:h", label: "Held", kind: "cloud", caps: {}, writable: () => false, status: () => st2, onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); }, list: () => new Promise((res) => held.push(res)) };
+      const loc2 = { id: "cloud:h", label: "Held", kind: "machine", caps: {}, writable: () => false, status: () => st2, onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); }, list: () => new Promise((res) => held.push(res)) };
       let st2 = "online";
       const tell2 = () => { for (const f of [...tells]) f(); };
       const un2 = registerLocation(loc2);
@@ -523,7 +523,7 @@ try {
       for (const res of held.slice(2 * first)) res([]);
       un2();
       const many = Array.from({ length: 1001 }, (_, i) => ({ path: "/f" + String(i).padStart(4, "0"), kind: "file", size: 1, mtime_ms: 1, version: "1" }));
-      const un3 = registerLocation({ id: "cloud:m", label: "Many", kind: "cloud", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => many });
+      const un3 = registerLocation({ id: "cloud:m", label: "Many", kind: "machine", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => many });
       await until2(() => box.querySelectorAll('.lrow[data-location="cloud:m"]').length > 0);
       r.capped = { drawn: box.querySelectorAll('.lrow[data-location="cloud:m"]').length, more: [...box.querySelectorAll(".fempty")].some((x) => x.textContent === "1 more not shown") };
       un3();
