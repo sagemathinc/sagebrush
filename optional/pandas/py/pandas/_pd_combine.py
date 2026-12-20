@@ -239,7 +239,7 @@ def _intersection(indexes, plain):
             continue
         keys = set(_hash_key(lab) for lab in ix.tolist())
         labels = [lab for lab in labels if _hash_key(lab) in keys]
-        dtype = _common_dtype(dtype, _dtype_name(ix)) if plain else None
+        dtype = _index_common_dtype(dtype, _dtype_name(ix)) if plain else None
         cur = _labels_of(labels, dtype, None) if dtype is not None else Index(labels)
     return labels, dtype
 
@@ -260,7 +260,7 @@ def _dtype_name(index):
     return d if isinstance(d, str) else None
 
 
-def _common_dtype(a, b):
+def _index_common_dtype(a, b):
     # (find_common_type of two plain indexes' dtypes: one dtype itself; numbers their numpy promotion; numbers, bool,
     # object and str together object; None to infer it)
     if a is None or b is None:
