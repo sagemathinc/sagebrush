@@ -393,6 +393,11 @@ try:
 finally:
     builtins.open = real_open
 case("csv.url-nothing-opened", lambda: opened)
+# (float32 or a smaller integer for an index column: pandas makes that index its own way (an int64 RangeIndex for
+# consecutive integers, numeric missing markers after the cast); refused rather than mis-built)
+case("csv.dtype-narrow-index-col", lambda: rc("a,b\n1,2\n3,4\n", dtype="int8", index_col=0))
+case("csv.dtype-narrow-dict-index", lambda: rc("a,b\n1,2\n", dtype={"a": "float32"}, index_col=0))
+case("csv.dtype-narrow-position-usecols-index", lambda: rc("a,b,c\n1,2,5\n", usecols=["b", "c"], index_col=0, dtype={0: "float32"}))
 
 # to_numeric's refusals: pandas gives a dtype outside the subset (uint64, complex128, an object array, a nullable
 # dtype) or a value of another kind, so these raise rather than give another dtype

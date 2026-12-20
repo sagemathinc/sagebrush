@@ -1,7 +1,8 @@
 # read_csv with dtype= float32 or a smaller integer dtype (int8, int16, int32, uint8, uint16, uint32): pandas parses
 # such a column as float64 or int64, then casts it. float32 is rounded from the float64 (beyond its range infinite);
 # an integer dtype keeps int64's refusals of missing values and text, and refuses a decimal or an out-of-range value,
-# the message naming the dtype asked for. A scalar dtype, one per label or position, and an index column take it.
+# the message naming the dtype asked for, each column's in field order. A scalar dtype and one per label or position
+# take it (an index column of such a dtype is refused: see test_unsupported).
 import io
 
 import numpy as np
@@ -27,7 +28,6 @@ for d in ("float32", "int8", "int16", "int32", "uint8", "uint16", "uint32"):
     case(d + " missing text", lambda: show(read("x\n1\nNA\n", dtype=d)))
     case(d + " decimal", lambda: show(read("x\n1.5\n", dtype=d)))
     case(d + " text", lambda: show(read("x\nabc\n", dtype=d)))
-    case(d + " index column", lambda: show(read("x,y\n1,2\n", dtype=d, index_col=0)))
     case(d + " no rows", lambda: show(read("x,y\n", dtype=d)))
 case("int8 overflow", lambda: show(read("x\n300\n", dtype="int8")))
 case("int8 at its bounds", lambda: show(read("x\n-128\n127\n", dtype="int8")))
@@ -44,3 +44,16 @@ case("float32 inf", lambda: show(read("x\ninf\n", dtype="float32")))
 case("float32 -0", lambda: repr(read("x\n-0\n", dtype="float32").iloc[0, 0]))
 case("mixed per column", lambda: show(read("x,y,z\n1,2.5,a\n", dtype={"x": "int8", "y": "float32"})))
 case("float32 sum", lambda: read("x\n0.1\n0.2\n0.3\n", dtype="float32")["x"].sum())
+
+# (a review's cases: each column cast as it is parsed, so its errors come in field order; the data's dtype in the
+# message; integers beyond int64's exact range; a dropped field still cast; NumPy's overflow under the caller's
+# errstate)
+case("int8: out of range before a later column's NA", lambda: show(read("x,y\n300,NA\n", dtype="int8")))
+case("int8: 300.0 is float64 data", lambda: show(read("x\n300.0\n", dtype="int8")))
+case("int8: beyond 2**53", lambda: show(read("x\n9007199254740993\n", dtype="int8")))
+case("int8: a dropped field out of range", lambda: show(read("x\n1,300\n", index_col=False, dtype="int8")))
+def overflow_raises():
+    with np.errstate(over="raise"):
+        return show(read("x\n1e40\n", dtype="float32"))
+case("float32: 1e40 under errstate(over='raise')", overflow_raises)
+case("int16: many rows", lambda: read("x,y\n" + "".join("%d,2\n" % i for i in range(3000)), dtype="int16").sum().tolist())

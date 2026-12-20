@@ -30,8 +30,6 @@ option display.max_colwidth 50
 ('DataFrame', [[1.5]], ['float32'], [0], 'int64')
 == float32 text
 !! ValueError: could not convert string to float: 'abc'
-== float32 index column
-('DataFrame', [[2.0]], ['float32'], [1.0], 'float32')
 == float32 no rows
 ('DataFrame', [], ['float32', 'float32'], [], 'int64')
 == int8 scalar
@@ -48,8 +46,6 @@ option display.max_colwidth 50
 !! ValueError: cannot safely convert passed user dtype of int8 for float64 dtyped data in column 0
 == int8 text
 !! ValueError: invalid literal for int() with base 10: 'abc'
-== int8 index column
-('DataFrame', [[2]], ['int8'], [1], 'int8')
 == int8 no rows
 ('DataFrame', [], ['int8', 'int8'], [], 'int64')
 == int16 scalar
@@ -66,8 +62,6 @@ option display.max_colwidth 50
 !! ValueError: cannot safely convert passed user dtype of int16 for float64 dtyped data in column 0
 == int16 text
 !! ValueError: invalid literal for int() with base 10: 'abc'
-== int16 index column
-('DataFrame', [[2]], ['int16'], [1], 'int16')
 == int16 no rows
 ('DataFrame', [], ['int16', 'int16'], [], 'int64')
 == int32 scalar
@@ -84,8 +78,6 @@ option display.max_colwidth 50
 !! ValueError: cannot safely convert passed user dtype of int32 for float64 dtyped data in column 0
 == int32 text
 !! ValueError: invalid literal for int() with base 10: 'abc'
-== int32 index column
-('DataFrame', [[2]], ['int32'], [1], 'int32')
 == int32 no rows
 ('DataFrame', [], ['int32', 'int32'], [], 'int64')
 == uint8 scalar
@@ -102,8 +94,6 @@ option display.max_colwidth 50
 !! ValueError: cannot safely convert passed user dtype of uint8 for float64 dtyped data in column 0
 == uint8 text
 !! ValueError: invalid literal for int() with base 10: 'abc'
-== uint8 index column
-('DataFrame', [[2]], ['uint8'], [1], 'uint8')
 == uint8 no rows
 ('DataFrame', [], ['uint8', 'uint8'], [], 'int64')
 == uint16 scalar
@@ -120,8 +110,6 @@ option display.max_colwidth 50
 !! ValueError: cannot safely convert passed user dtype of uint16 for float64 dtyped data in column 0
 == uint16 text
 !! ValueError: invalid literal for int() with base 10: 'abc'
-== uint16 index column
-('DataFrame', [[2]], ['uint16'], [1], 'uint16')
 == uint16 no rows
 ('DataFrame', [], ['uint16', 'uint16'], [], 'int64')
 == uint32 scalar
@@ -138,8 +126,6 @@ option display.max_colwidth 50
 !! ValueError: cannot safely convert passed user dtype of uint32 for float64 dtyped data in column 0
 == uint32 text
 !! ValueError: invalid literal for int() with base 10: 'abc'
-== uint32 index column
-('DataFrame', [[2]], ['uint32'], [1], 'uint32')
 == uint32 no rows
 ('DataFrame', [], ['uint32', 'uint32'], [], 'int64')
 == int8 overflow
@@ -172,3 +158,15 @@ np.float32(1.6777216e+07)
 ('DataFrame', [[1, 2.5, 'a']], ['int8', 'float32', 'str'], [0], 'int64')
 == float32 sum
 np.float32(0.6)
+== int8: out of range before a later column's NA
+!! ValueError: cannot safely convert passed user dtype of int8 for int64 dtyped data in column 0
+== int8: 300.0 is float64 data
+!! ValueError: cannot safely convert passed user dtype of int8 for float64 dtyped data in column 0
+== int8: beyond 2**53
+!! ValueError: cannot safely convert passed user dtype of int8 for int64 dtyped data in column 0
+== int8: a dropped field out of range
+!! ValueError: cannot safely convert passed user dtype of int8 for int64 dtyped data in column 1
+== float32: 1e40 under errstate(over='raise')
+!! FloatingPointError: overflow encountered in cast
+== int16: many rows
+[4498500, 6000]
