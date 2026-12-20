@@ -6,10 +6,11 @@
 // the SVD by one-sided Jacobi.  Batched (stacked) matrices are handled in
 // lib/numpy/linalg.py, which calls these on one matrix at a time.
 
+import { qrPanelWork, scipyQR } from "./scipy_qr";
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
-import { glibcLog, glibcExp } from "./libm";
+import { glibcLog, glibcExp, fmaExact } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
@@ -601,7 +602,7 @@ function lvec(a: Float64Array, iv: number, st: number, lv: number): Float64Array
 // LAPACK's dlarf from the left: C = (I - tau v v^T) C, C the rows r0..r0+lv-1 and columns c0..c1-1 of the
 // column-major c (ld rows), v = [1, a[iv + st], a[iv + 2 st], ...] (lv elements); its last nonzero row of v and last
 // nonzero column of C first (which matter only for an Inf or NaN)
-function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number): void {
+function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number, fused = false): void {
   if (tau === 0) return;
   const v = lvec(a, iv, st, lv);
   while (lv > 0 && v[lv - 1] === 0) lv--;
@@ -617,7 +618,12 @@ function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: numb
     let w = 0;
     for (let i = 0; i < lv; i++) w += c[off + i] * v[i];
     const tw = -tau * w;
-    for (let i = 0; i < lv; i++) c[off + i] += v[i] * tw;
+    // In the scaled SciPy reduction a fused rank-one update retains
+    // the small residual of nearly dependent columns at rcond=0.
+    for (let i = 0; i < lv; i++) {
+      if (fused) c[off + i] = fmaExact(v[i], tw, c[off + i]);
+      else c[off + i] += v[i] * tw;
+    }
   }
 }
 
@@ -803,7 +809,7 @@ function lasrRows(back: boolean, A: Float64Array, nc: number, r0: number, mm: nu
 // LAPACK's dbdsqr (relative accuracy, tol > 0) on the upper bidiagonal d (n), e (n - 1), rotating the rows of the
 // row-major vt (n x nvt) and c (n x nc) as its right and left transformations; then dlasdq's order, ascending. false
 // when it doesn't converge
-function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number): boolean {
+function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, descending = false): boolean {
   // (1-based, as the reference: D[i] = d[i - 1], E[i] = e[i - 1], row i of vt and c is i - 1)
   const D = (i: number) => d[i - 1], E = (i: number) => e[i - 1];
   const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS;
@@ -1010,6 +1016,7 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
       swapRows(c, nc, isub - 1, n - i);
     }
   }
+  if (descending) return true;
   for (let i = 0; i < n; i++) {
     let isub = i, smin = d[i];
     for (let j = i + 1; j < n; j++) if (d[j] < smin) [isub, smin] = [j, d[j]];
@@ -1135,7 +1142,7 @@ function larfRight(a: Float64Array, iv: number, st: number, lv: number, tau: num
 
 // dgebd2's upper bidiagonalization of the column-major M x N a (M >= N), in place: d (N), e (N - 1); H(i) = I -
 // tq[i] v v^T with v = [1, a[i+1.., i]] (rows i..), G(i) = I - tp[i] v v^T with v = [1, a[i, i+2..]] (rows i+1..)
-function gebd2(a: Float64Array, M: number, N: number) {
+function gebd2(a: Float64Array, M: number, N: number, fused = false) {
   const d = new Float64Array(N), e = new Float64Array(Math.max(0, N - 1));
   const tq = new Float64Array(N), tp = new Float64Array(Math.max(0, N - 1));
   for (let i = 0; i < N; i++) {
@@ -1144,7 +1151,7 @@ function gebd2(a: Float64Array, M: number, N: number) {
     tq[i] = larfg(a, ii, ii + 1, M - i - 1, 1);
     d[i] = a[ii];
     if (i < N - 1) {
-      larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N);
+      larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N, fused);
       const ij = (i + 1) * M + i;
       tp[i] = larfg(a, ij, ij + M, N - i - 2, M);
       e[i] = a[ij];
@@ -1439,7 +1446,7 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 // 2^-522 of the largest.)  Interrupts are polled at each row or column searched and scaled.  Returns B = D^-1 P' A P D, the permutation p (B's row k
 // is A's row p[k], scaled) and D.
 const BALANCE_SWEEPS = 100;
-function balance(A: Float64Array, n: number): [Float64Array, Int32Array, Float64Array] {
+function balance(A: Float64Array, n: number, permuteOnly = false): [Float64Array, Int32Array, Float64Array] {
   const B = Float64Array.from(A), D = new Float64Array(n).fill(1);
   const p = new Int32Array(n);
   for (let i = 0; i < n; i++) p[i] = i;
@@ -1480,6 +1487,7 @@ function balance(A: Float64Array, n: number): [Float64Array, Int32Array, Float64
       }
     }
   }
+  if (permuteOnly) return [B, p, D];
   const HI = 2 ** 1000, LO = 2 ** -1000;
   for (let sweep = 0, again = true; again && sweep < BALANCE_SWEEPS; sweep++) {
     again = false;
@@ -1543,8 +1551,8 @@ function genEig(A: Float64Array, n: number, nobalance = false): [Float64Array, F
   return eigNormalize(n, d, e, V);
 }
 
-function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]] {
-  const g = wasmGenEig(A, n);
+function genEigCore(A: Float64Array, n: number, schur?: Float64Array): [number[], number[], number[][]] {
+  const g = schur ? null : wasmGenEig(A, n);
   if (g === "noconv") linalgError("Eigenvalues did not converge");
   if (g) {
     const V = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => g.W[j * n + i]));
@@ -1558,6 +1566,7 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
   // reduce to Hessenberg form (orthes)
   const low = 0, high = n - 1;
   for (let m = low + 1; m <= high - 1; m++) {
+    pollInterrupt();
     let scale = 0;
     for (let i = m; i <= high; i++) scale += Math.abs(H[i][m - 1]);
     if (scale !== 0) {
@@ -1567,7 +1576,11 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
         h += ort[i] * ort[i];
       }
       let g = Math.sqrt(h);
-      if (ort[m] > 0) g = -g;
+      if (schur && scale === Math.abs(H[m][m - 1]) && H.slice(m + 1).every(row => row[m - 1] === 0)) {
+        ort[m] = 0;
+        continue;
+      }
+      if (schur ? ort[m] >= 0 : ort[m] > 0) g = -g;
       h -= ort[m] * g;
       ort[m] -= g;
       for (let j = m; j < n; j++) {
@@ -1587,7 +1600,8 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
     }
   }
   for (let m = high - 1; m >= low + 1; m--) {
-    if (H[m][m - 1] !== 0) {
+    pollInterrupt();
+    if (H[m][m - 1] !== 0 && (!schur || ort[m] !== 0)) {
       for (let i = m + 1; i <= high; i++) ort[i] = H[i][m - 1];
       for (let j = m; j <= high; j++) {
         let g = 0;
@@ -1622,6 +1636,7 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
     }
   };
   while (N >= low) {
+    pollInterrupt();
     let l = N;
     while (l > low) {
       s = Math.abs(H[l - 1][l - 1]) + Math.abs(H[l][l]);
@@ -1704,6 +1719,17 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
       if (l < N) {
         y = H[N - 1][N - 1];
         w = H[N][N - 1] * H[N - 1][N];
+      }
+      if (schur) {
+        // A real trailing pair gives two equal shifts at the root closest
+        // to the bottom diagonal, as in the Francis step of DLAHQR.
+        const half = (y - x) / 2, delta = half * half + w;
+        if (delta >= 0) {
+          const root = half + fsign(Math.sqrt(delta), half);
+          if (root) x -= w / root;
+          y = x;
+          w = 0;
+        }
       }
       if (iter === 10) {
         exshift += x;
@@ -1799,6 +1825,13 @@ function genEigCore(A: Float64Array, n: number): [number[], number[], number[][]
         }
       }
     }
+  }
+  if (schur) {
+    for (let i = 0; i < n; i++) {
+      for (let j = i; j < n; j++) schur[i * n + j] = H[i][j];
+      if (e[i] < 0) schur[i * n + i - 1] = H[i][i - 1];
+    }
+    return [d, e, V];
   }
   // back substitution for the eigenvectors of the Schur form
   if (norm !== 0) {
@@ -2583,6 +2616,24 @@ newBuiltinModule("_nplinalg", (m) => {
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
+  fn("scipy_qr", (a: NDArray, rq: boolean, mode: string) => {
+    const [m, n] = dims(a), k = Math.min(m, n), size = rq ? n : m;
+    if (a.ndim !== 2 || (a.dt.name !== "float64" && a.dt.name !== "complex128"))
+      raise(T.TypeError, "expected a double precision matrix");
+    const d = a.dt.cplx ? 2 : 1;
+    const nq = mode === "raw" || mode === "r" ? 0 : mode === "economic" ? k : size;
+    // Contiguous input, packed copy and output, Q and its output,
+    // permutation, norms, tau, matrix-vector and panel workspaces.
+    work(d * (3 * m * n + 2 * nq * size + 8 * (m + n) + qrPanelWork(m, n)), rq ? "rq" : "qr");
+    const h = npcopy(a);
+    const { q, tau, perm } = scipyQR(h.data, m, n, d, !!rq, nq);
+    const Q = empty(rq ? [nq, n] : [m, nq], a.dt);
+    const t = empty([k], a.dt), p = empty([n], toDtype("int32"));
+    Q.data.set(q);
+    t.data.set(tau);
+    p.data.set(perm);
+    return tuple([h, t, p, Q]);
+  });
   // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw", "r" and "economic"): (the factored A, m x n, tau)
   fn("qr_raw", (a: NDArray) => {
     const [r0, c0] = dims(a);
@@ -2708,6 +2759,51 @@ newBuiltinModule("_nplinalg", (m) => {
     const v = empty([n, n], cdt);
     v.data.set(vecs);
     return tuple([w, v]);
+  });
+  // scipy.linalg: keep the orthogonal transformations before hqr2 back-substitution.
+  fn("real_schur", (a: NDArray) => {
+    const [m, n] = dims(a);
+    if (m !== n) linalgError("expected square matrix");
+    work(16 * n * n + 16 * n, "schur");
+    const [A] = mat(a);
+    const T = new Float64Array(n * n), Z = new Float64Array(n * n);
+    const [B, p] = balance(A, n, true);
+    const [, , v] = genEigCore(B, n, T);
+    for (let i = 0; i < n; i++) Z.set(v[i], p[i] * n);
+    return tuple([out(T, [n, n]), out(Z, [n, n])]);
+  });
+  // Upper bidiagonal reduction for scipy.linalg.svd. Apply the reflectors to
+  // identity columns in reverse order, then rotate their transposes in bdsqr.
+  fn("svd_bidiagonal", (a: NDArray, full: boolean, transposed: boolean) => {
+    const [m, n] = dims(a), k = full ? m : n;
+    if (!n || m < n) linalgError("expected a nonempty tall matrix");
+    work(6 * m * k + 6 * m * n + 32 * m, "svd");
+    const [A] = mat(a), W = new Float64Array(m * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) W[j * m + i] = A[i * n + j];
+    const { d, e, tq, tp } = gebd2(W, m, n, true);
+    const ut = new Float64Array(k * m), vt = new Float64Array(n * n);
+    for (let i = 0; i < k; i++) ut[i * m + i] = 1;
+    for (let i = 0; i < n; i++) vt[i * n + i] = 1;
+    for (let i = n - 1; i >= 0; i--) {
+      pollInterrupt();
+      larfLeft(W, i * m + i, 1, m - i, tq[i], ut, m, i, i, k);
+      if (i < n - 1) larfLeft(W, (i + 1) * m + i, m, n - i - 1, tp[i], vt, n, i + 1, i + 1, n);
+    }
+    if (transposed) {
+      // The original wide matrix has a lower bidiagonal. Rotate it to
+      // upper form on the left, accumulating those rotations in U^T.
+      for (let i = 0; i < n - 1; i++) {
+        const [cs, sn, r] = lartg(d[i], e[i]);
+        d[i] = r;
+        e[i] = sn * d[i + 1];
+        d[i + 1] *= cs;
+        rotRows(vt, n, i, i + 1, cs, sn);
+      }
+      if (!bdsqr(n, d, e, ut, m, vt, n, true)) linalgError("SVD did not converge");
+      return tuple([out(vt, [n, n]), out(d, [n]), out(ut, [k, m])]);
+    }
+    if (!bdsqr(n, d, e, vt, n, ut, m, true)) linalgError("SVD did not converge");
+    return tuple([out(ut, [k, m]), out(d, [n]), out(vt, [n, n])]);
   });
   fn("svd", (a: NDArray, fullMatrices: any, computeUV: any) => {
     // (mat's copies, U and V as rows and as columns, the transpose work,

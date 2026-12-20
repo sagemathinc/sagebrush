@@ -955,14 +955,127 @@ def can_cast(from_, to, casting="safe"):
 # ------------------------------------------------------------------ creation
 
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    return _np.array(object, dtype, copy, ndmin)
+    a = _np.array(object, dtype, copy, ndmin, order)
+    return asfortranarray(a) if order == "F" and a.ndim > 1 else a
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype)
+    if copy is not None:
+        return array(a, dtype, order=order, copy=copy)
+    a = _np.asarray(a, dtype)
+    return asfortranarray(a) if order == "F" and a.ndim > 1 else a
 
 
 asanyarray = asarray
+
+
+class matrix:
+    """Two-dimensional array adapter for legacy matrix expressions."""
+
+    __array_priority__ = 10.0
+
+    def __init__(self, data, dtype=None, copy=True):
+        if isinstance(data, str):
+            # Matrix strings contain numeric literals only. Never evaluate them.
+            def number(s):
+                try:
+                    return int(s)
+                except ValueError:
+                    return complex(s) if "j" in s.lower() else float(s)
+            data = [[number(s) for s in row.replace(",", " ").split()]
+                    for row in data.strip().strip("[]").split(";")]
+        a = asarray(data, dtype)
+        if a.ndim > 2:
+            raise ValueError("matrix must be 2-dimensional")
+        self.A = atleast_2d(a.copy() if copy else a)
+
+    def __array__(self, dtype=None, copy=None):
+        return array(self.A, dtype) if copy else asarray(self.A, dtype)
+
+    def __len__(self):
+        return len(self.A)
+
+    def __getitem__(self, key):
+        a = self.A[key]
+        if not isinstance(a, ndarray):
+            return a
+        if a.ndim == 1 and isinstance(key, tuple) and isinstance(key[0], slice):
+            a = a[:, None]
+        return asmatrix(a)
+
+    def __setitem__(self, key, value):
+        self.A[key] = value
+
+    @property
+    def shape(self):
+        return self.A.shape
+
+    @property
+    def dtype(self):
+        return self.A.dtype
+
+    @property
+    def T(self):
+        return asmatrix(self.A.T)
+
+    @property
+    def H(self):
+        return asmatrix(self.A.conj().T)
+
+    @property
+    def I(self):
+        inverse = linalg.inv if self.shape[0] == self.shape[1] else linalg.pinv
+        if self.A.dtype.kind == "c":
+            # The real representation preserves inverses and adjoints.
+            x, y = self.A.real, self.A.imag
+            r = inverse(vstack((hstack((x, -y)), hstack((y, x)))))
+            m, n = self.shape
+            return asmatrix(r[:n, :m] + 1j * r[n:, :m], self.dtype)
+        return asmatrix(inverse(self.A))
+
+    def __mul__(self, other):
+        return asmatrix(self.A * other if isscalar(other) else self.A @ atleast_2d(asarray(other)))
+
+    def __rmul__(self, other):
+        return asmatrix(other * self.A if isscalar(other) else asarray(other) @ self.A)
+
+    def __matmul__(self, other):
+        return asmatrix(self.A @ asarray(other))
+
+    __rmatmul__ = __rmul__
+
+    def __add__(self, other):
+        return asmatrix(self.A + asarray(other))
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return asmatrix(self.A - asarray(other))
+
+    def __rsub__(self, other):
+        return asmatrix(asarray(other) - self.A)
+
+    def __abs__(self):
+        return asmatrix(abs(self.A))
+
+    def __str__(self):
+        return str(self.A)
+
+    def __repr__(self):
+        return "matrix" + repr(self.A)[5:].replace("\n", "\n ")
+
+
+def asmatrix(data, dtype=None):
+    if isinstance(data, matrix) and (dtype is None or data.dtype == dtype):
+        return data
+    return matrix(data, dtype, copy=False)
+
+
+def shares_memory(a, b, /, max_work=None):
+    """Whether two arrays overlap in storage."""
+    if max_work is not None:
+        raise NotImplementedError("numpy.shares_memory with max_work")
+    return _np._shares_memory(asarray(a), asarray(b))
 
 
 def _asfarray(a, dtype="float64"):
@@ -6629,11 +6742,16 @@ def _bmm_einsum(eq, a, b):
 
 def kron(a, b):
     a, b = asarray(a), asarray(b)
-    if a.ndim == 1 and b.ndim == 1:
-        return outer(a, b).ravel()
-    a2, b2 = atleast_2d(a), atleast_2d(b)
-    r = a2[:, None, :, None] * b2[None, :, None, :]
-    return r.reshape(a2.shape[0] * b2.shape[0], a2.shape[1] * b2.shape[1])
+    if a.ndim == 0 or b.ndim == 0:
+        return a * b
+    # Interleave corresponding axes so that each pair can be collapsed
+    # into one product dimension, padding the shorter shape on the left.
+    n = _builtins.max(a.ndim, b.ndim)
+    sa = (1,) * (n - a.ndim) + a.shape
+    sb = (1,) * (n - b.ndim) + b.shape
+    left = a.reshape(tuple(d for x in sa for d in (x, 1)))
+    right = b.reshape(tuple(d for x in sb for d in (1, x)))
+    return (left * right).reshape(tuple(x * y for x, y in zip(sa, sb)))
 
 
 def trace(a, offset=0, axis1=0, axis2=1, dtype=None, out=None):

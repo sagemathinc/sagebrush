@@ -5089,7 +5089,7 @@ function addOdd(x: number, y: number): number {
 // (Boldo and Melquiond's emulated FMA; in that range the split and the partial products neither overflow nor lose
 // bits, ulp(a) ulp(b) >= 2^-1006, and the sum stays below 2^1002). Elsewhere (a product that overflows or underflows,
 // a sum near the overflow threshold, a sum among the subnormals of a tiny product, infinities, NaN) fmaWide
-function fma64(a: number, b: number, c: number): number {
+export function fma64(a: number, b: number, c: number): number {
   const p = a * b, ap = Math.abs(p);
   if (!(ap >= 2 ** -900 && ap <= 2 ** 1000 && Math.abs(c) <= 2 ** 1000 && Math.abs(a) <= 2 ** 995 && Math.abs(b) <= 2 ** 995))
     return fmaWide(a, b, c, p);
@@ -5132,7 +5132,7 @@ function fmaWide(a: number, b: number, c: number, p: number): number {
   return neg ? -r : r;
 }
 // a finite nonzero double as m * 2^e, m a signed integer
-function fmaParts(x: number): [bigint, number] {
+export function fmaParts(x: number): [bigint, number] {
   gvF[0] = x;
   const hi = gvU[1], bexp = (hi >>> 20) & 0x7ff;
   let m = (BigInt(hi & 0xfffff) << 32n) | BigInt(gvU[0]);
@@ -5146,7 +5146,7 @@ const fr = Math.fround;
 // y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
 // at xd[px + k*sx]. The summed axis in blocks of NBK (OpenBLAS's block length: 2048 doubles, 4096 floats) and a last
 // of a multiple of 4, each block's sum added to y; then the last K mod 4 terms
-function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array): void {
+export function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array, alpha = 1): void {
   const NBK = f32 ? 4096 : 2048, m3 = K & 3, m2 = (K & (NBK - 1)) - m3, n4 = N & -4;
   const acc = new Float64Array(8), a9 = new Float64Array(4);
   let m1 = K & -4, NB = NBK, o = 0;
@@ -5203,7 +5203,7 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
         for (let i = 0; i < NB; i++) acc[i & 3] += ad[r + i * sk] * xd[xr + i * sx];
         t = acc[0] + acc[2] + (acc[1] + acc[3]);
       }
-      y[j] = f32 ? fr(y[j] + t) : y[j] + t;
+      y[j] = f32 ? fr(y[j] + t) : y[j] + alpha * t;
     }
     o += NB;
   }
@@ -5211,7 +5211,7 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
   // (the last K mod 4 terms, C: y += a0*x0 + a1*x1 + a2*x2. GCC fuses the first product into the second's sum, and
   // that into the third's, for doubles, and a lone term into y; for floats, nothing)
   for (let j = 0; j < N; j++) {
-    const r = pa + j * sj + o * sk, xr = px + o * sx, a0 = ad[r], x0 = xd[xr];
+    const r = pa + j * sj + o * sk, xr = px + o * sx, a0 = ad[r], x0 = alpha * xd[xr];
     if (f32) {
       let s = fr(a0 * x0);
       if (m3 > 1) s = fr(s + fr(ad[r + sk] * xd[xr + sx]));
@@ -5219,8 +5219,8 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
       y[j] = fr(y[j] + s);
     } else if (m3 === 1) y[j] = fma64(a0, x0, y[j]);
     else {
-      let s = fma64(a0, x0, ad[r + sk] * xd[xr + sx]);
-      if (m3 === 3) s = fma64(ad[r + 2 * sk], xd[xr + 2 * sx], s);
+      let s = fma64(a0, x0, ad[r + sk] * (alpha * xd[xr + sx]));
+      if (m3 === 3) s = fma64(ad[r + 2 * sk], alpha * xd[xr + 2 * sx], s);
       y[j] += s;
     }
   }
@@ -5229,7 +5229,7 @@ function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: numb
 // y[i] = the sum over k < K of A[i, k] x[k], i < M, as dgemv_n (f32: sgemv_n): A[i, k] at ad[pa + i*si + k*sk], the
 // kernels' leading dimension lda, x[k] at xd[px + k*sx], ux: x unit-strided. The outputs in blocks of NBK and a last
 // of a multiple of 4, each output a sum over the columns in groups; then the last M mod 4 outputs, each a plain sum
-function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array): void {
+export function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array, add = false, sign = 1): void {
   const NBK = f32 ? 4096 : 2048, m3 = M & 3, m2 = (M & (NBK - 1)) - m3;
   let m1 = M & -4, NB = NBK, o = 0;
   while (NB === NBK) {
@@ -5243,7 +5243,7 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
     const s4 = NB & 4 ? 4 : 0, s12 = s4 + ((NB - s4) & 8 ? 8 : 0);
     for (let i = o; i < o + NB; i++) {
       const r = pa + i * si, pre = i - o < s12;
-      let yi = 0, k = 0;
+      let yi = add ? y[i] : 0, k = 0;
       if (f32) {
         const g = ux ? 8 : 4;
         // (columns g at a time (8 by 4x8, where x is unit-strided; 4 by 4x4), then 4 by 4x4, then 2 and 1 by SSE)
@@ -5277,13 +5277,13 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
         for (; k + 3 < K; k += 4) {
           const t = fma64(ad[r + (k + 2) * sk], xd[px + (k + 2) * sx], ad[r + k * sk] * xd[px + k * sx]);
           const u = fma64(ad[r + (k + 3) * sk], xd[px + (k + 3) * sx], ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]);
-          yi += t + u;
+          yi += sign * (t + u);
         }
         if (ux && K - k >= 2) {
-          yi += ad[r + k * sk] * xd[px + k * sx] + ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx];
+          yi += sign * (ad[r + k * sk] * xd[px + k * sx] + ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]);
           k += 2;
         }
-        for (; k < K; k++) yi += ad[r + k * sk] * xd[px + k * sx];
+        for (; k < K; k++) yi += sign * ad[r + k * sk] * xd[px + k * sx];
       }
       y[i] = yi;
     }
@@ -5301,7 +5301,7 @@ function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: numb
           t = f32 ? fr(t + fr(fr(s) + fr(u))) : t + (s + u);
         }
     for (; k < K; k++) t = f32 ? fr(t + fr(ad[r + k * sk] * xd[px + k * sx])) : t + ad[r + k * sk] * xd[px + k * sx];
-    y[i] = 0 + t;
+    y[i] = (add ? y[i] : 0) + sign * t;
   }
 }
 
@@ -8112,6 +8112,10 @@ newBuiltinModule("_numpy", (m) => {
     ["lshift", "left_shift"], ["rshift", "right_shift"],
   ];
   const isOperand = (o: any) => o instanceof NDArray || pyScalar(o) !== null || Array.isArray(o) || hasArrayProtocol(o);
+  // Legacy matrix products take precedence over ndarray elementwise
+  // multiplication. Let the higher-priority operand handle its reflected op.
+  const deferProduct = (o: any) => !(o instanceof NDArray) && pyScalar(o) === null &&
+    hasArrayProtocol(o) && toNum(Obj.getattr(o, "__array_priority__", 0)) > 0;
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
   // try_trivial_scalar_call uses two zero strides for a bare scalar
   // only after the square ufunc has resolved this dtype once.
@@ -8129,7 +8133,7 @@ newBuiltinModule("_numpy", (m) => {
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
       if (isO(a) || isO(o)) objRefuse();
-      if (!isOperand(o)) return NotImplemented;
+      if (!isOperand(o) || (py === "mul" && deferProduct(o))) return NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       return (O.FRESH.v = f !== null ? arrayPower(f, a) : binary(pick(a, o), a, o));
     }).$fresh = true;
@@ -8157,7 +8161,7 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
+  M("__matmul__", (a: NDArray, o: any) => deferProduct(o) ? NotImplemented : matmul(a, o));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
@@ -8269,7 +8273,7 @@ newBuiltinModule("_numpy", (m) => {
   };
 
   // creation (strings in the data, a string array or a string dtype: a string array)
-  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => dtypeScope(() => {
+  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order: any = null) => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     let r: any;
@@ -8278,6 +8282,10 @@ newBuiltinModule("_numpy", (m) => {
     else if (obj instanceof StrArray) r = dtype === null ? (copyFlag === false ? obj : strCopy(obj)) : strAstype(obj, dtype);
     else if (obj instanceof NDArray && dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
     else r = obj instanceof NDArray ? (copyFlag === false && (dtype === null || toDtype(dtype) === obj.dt) ? obj : copy(obj, dtype === null ? obj.dt : toDtype(dtype))) : fromPy(obj, dtype, copyFlag, true);
+    if (copyFlag === false && r instanceof NDArray &&
+        ((obj instanceof NDArray && r !== obj) || (order === "F" && !fContig(r)) || (order === "C" && !cContig(r)))) {
+      raise(T.ValueError, NO_COPY_ERROR);
+    }
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
   }));
@@ -8927,6 +8935,14 @@ newBuiltinModule("_numpy", (m) => {
     if (!(a instanceof NDArray) && !(allDtypes && anyArray(a))) raise(T.TypeError, "_own: an ndarray is required");
     a.base = null;
     return a;
+  });
+  fn("_shares_memory", (a: NDArray, b: NDArray) => {
+    if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, "shares_memory for nonnumeric arrays");
+    const overlap = complexOverlap(a, b);
+    if (!overlap || overlap === "span") return false;
+    if (overlap === "same" || overlap === "shift" || ((a.isC() || fContig(a)) && (b.isC() || fContig(b)))) return true;
+    if (a.ndim === 1 && b.ndim === 1 && a.dt === b.dt && a.size === b.size && a.strides[0] && b.strides[0]) return true;
+    raise(T.NotImplementedError, "shares_memory for overlapping bounds of strided views");
   });
   // (a library's own combined admission, admitWork's, for what a Python step
   // keeps at once: lib/scipy/optimize.py's differences and scratch)

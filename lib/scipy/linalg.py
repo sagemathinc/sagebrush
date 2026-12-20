@@ -1,21 +1,8 @@
-"""scipy.linalg for Sagebrush: eigvals, eig, eigh, eigvalsh, inv, solve,
-det, norm, lstsq, svd, svdvals, cholesky, lu, lu_factor, lu_solve, qr and
-expm, on Sagebrush's numpy.linalg, with SciPy 1.18's conventions where they
-differ from NumPy's: eigvals and eig's eigenvalues are always complex,
-cholesky gives the upper factor by default, lu gives (p, l, u) with
-A = p @ l @ u, qr gives the full Q by default, a matrix with an Inf or NaN
-is refused (check_finite), and SciPy's messages.  (Under CPython, use SciPy
-itself.)
+"""Linear algebra with SciPy 1.18 conventions on Sagebrush's NumPy.
 
-Written for Sagebrush and matched to SciPy 1.18.1 by its behaviour, not its
-code.  Results agree with SciPy's to rounding, and to the last bit for
-small matrices; SciPy calls LAPACK's own routines (and picks a solver by the
-matrix's structure), so from about 3 x 3 on the last bits can differ.
-float32 matrices are computed in float64 and given back as float32.  expm
-is the scaling and squaring method with Pade approximants (N. J. Higham,
-SIAM J. Matrix Anal. Appl. 26, 2005).  What is not here (generalized
-eigenproblems, LAPACK driver choices, assume_a's banded structures, qr's
-pivoting, ...) raises NotImplementedError, never a plausible answer.
+Single precision inputs use double precision work arrays. Factorizations
+can differ from LAPACK in rounding, eigenvalue order and choice of bases.
+Overwrite flags permit storage reuse. Banded systems use dense workspace.
 """
 try:
     from _not_yet import missing as _missing
@@ -27,21 +14,22 @@ import numpy as np
 from numpy.linalg import LinAlgError
 
 __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh", "inv", "solve", "det", "norm",
-           "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm"]
+           "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm", "solve_triangular",
+           "solve_banded", "solveh_banded", "pinv", "pinvh", "diagsvd", "cho_factor", "cho_solve", "rq", "schur",
+           "rsf2csf", "hessenberg", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm", "null_space", "orth",
+           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
-_NOT_YET = ("bandwidth", "block_diag", "cdf2rdf", "cho_factor", "cho_solve", "cho_solve_banded", "cholesky_banded",
-            "circulant", "clarkson_woodruff_transform", "companion", "convolution_matrix", "coshm", "cosm", "cossin",
-            "dft", "diagsvd", "eig_banded", "eigh_tridiagonal", "eigvals_banded", "eigvalsh_tridiagonal",
-            "expm_cond", "expm_frechet", "fiedler", "fiedler_companion", "fractional_matrix_power", "funm",
-            "hadamard", "hankel", "helmert", "hessenberg", "hilbert", "invhilbert", "invpascal", "ishermitian",
-            "issymmetric", "khatri_rao", "ldl", "leslie", "logm", "matmul_toeplitz", "matrix_balance", "null_space",
-            "ordqz", "orth", "orthogonal_procrustes", "pascal", "pinv", "pinvh", "polar", "qr_delete", "qr_insert",
-            "qr_multiply", "qr_update", "qz", "rq", "rsf2csf", "schur", "signm", "sinhm", "sinm", "solve_banded",
+_NOT_YET = ("bandwidth", "cdf2rdf", "cho_solve_banded", "cholesky_banded", "clarkson_woodruff_transform",
+            "convolution_matrix", "coshm", "cossin", "dft", "eig_banded", "eigh_tridiagonal", "eigvals_banded",
+            "eigvalsh_tridiagonal", "expm_cond", "expm_frechet", "fiedler", "fiedler_companion",
+            "fractional_matrix_power", "hadamard", "helmert", "invpascal", "ishermitian", "issymmetric",
+            "khatri_rao", "ldl", "leslie", "matmul_toeplitz", "matrix_balance", "ordqz", "orthogonal_procrustes",
+            "pascal", "polar", "qr_delete", "qr_insert", "qr_multiply", "qr_update", "qz", "signm", "sinhm",
             "solve_circulant", "solve_continuous_are", "solve_continuous_lyapunov", "solve_discrete_are",
-            "solve_discrete_lyapunov", "solve_lyapunov", "solve_sylvester", "solve_toeplitz", "solve_triangular",
-            "solveh_banded", "sqrtm", "subspace_angles", "tanhm", "tanm", "toeplitz")
+            "solve_discrete_lyapunov", "solve_lyapunov", "solve_sylvester", "solve_toeplitz", "subspace_angles",
+            "tanhm")
 
 
 class LinAlgWarning(RuntimeWarning):
@@ -105,17 +93,63 @@ def _singular():
     return LinAlgError("A singular matrix detected: slice(s) [0] are singular.")
 
 
+def _lapack_dtype(a, b=None, force_complex=False):
+    single = _single(a) if b is None else _single_pair(a, b)
+    if force_complex or a.dtype.kind == "c" or (b is not None and b.dtype.kind == "c"):
+        return np.complex64 if single else np.complex128
+    return np.float32 if single else np.float64
+
+
+def _batch(func, *args, wrapped=None):
+    """Broadcast (array, number of core axes) pairs and stack each result."""
+    lead = np.broadcast_shapes(*(x.shape[:-k] for x, k in args))
+    if not lead:
+        return func(*(x for x, k in args))
+    if not all(lead):
+        if wrapped:
+            raise ValueError("`%s` does not support zero-size batches." % wrapped)
+        raise _unsupported("empty batches")
+    count = _math.prod(lead)
+    arrays = [np.broadcast_to(x, lead + x.shape[-k:]).reshape((count,) + x.shape[-k:]) for x, k in args]
+    rows = [func(*(x[i] for x in arrays)) for i in range(count)]
+
+    def collect(items):
+        if items[0] is None:
+            return None
+        if isinstance(items[0], tuple):
+            return tuple(collect(col) for col in zip(*items))
+        return np.stack(items).reshape(lead + np.shape(items[0]))
+    result = collect(rows)
+    # SciPy's apply-over-batch decorator collects multiple results in a list.
+    return list(result) if wrapped and isinstance(result, tuple) else result
+
+
+def _adj(a):
+    return np.swapaxes(a, -1, -2).conj()
+
+
+def _dense_solve(a, b):
+    if a.dtype.kind != "c" and b.dtype.kind != "c":
+        return np.linalg.solve(_work(a), _work(b))
+    if a.ndim > 2 or b.ndim > 2:
+        return _batch(_dense_solve, (a, 2), (b, min(b.ndim, 2)))
+    factors = lu_factor(a, check_finite=False)
+    if (np.diag(factors[0]) == 0).any():
+        raise _singular()
+    return lu_solve(factors, b, check_finite=False)
+
+
 # ---------------------------------------------------------------- eigenvalues
 
-def _eig_checks(a, b, check_finite, homogeneous_eigvals):
-    if b is not None:
-        raise _unsupported("the generalized eigenproblem (b)")
-    if homogeneous_eigvals:
-        raise _unsupported("homogeneous_eigvals=True")
-    a = _validated(a, check_finite)
-    if a.ndim < 2 or a.shape[-1] != a.shape[-2]:
-        raise ValueError("Expected a square matrix or a batch of square matrices. Got a.shape = %s" % (a.shape,))
-    return a
+def _match(w, target):
+    """Pair two computations of the same spectrum without reusing columns."""
+    available = list(range(len(w)))
+    indices = []
+    for value in target:
+        j = min(available, key=lambda k: abs(w[k] - value))
+        indices.append(j)
+        available.remove(j)
+    return indices
 
 
 def _eig_both(a):
@@ -123,69 +157,289 @@ def _eig_both(a):
     w, v = np.linalg.eig(_work(a))
     w = np.asarray(w).astype(np.complex128)
     v = np.asarray(v)
-    # (a real matrix's eigenvectors are real when every eigenvalue is, as LAPACK's dgeev gives them)
     if a.dtype.kind != "c" and v.dtype.kind == "c" and not w.imag.any():
         v = v.real.copy()
+    # Follow the real double-shift QR deflation order. Keep eigenvectors
+    # computed with balancing, particularly for poorly scaled problems.
+    if a.dtype.kind != "c" and len(a) > 2:
+        t, z = schur(_work(a))
+        order = []
+        i = 0
+        while i < len(t):
+            if i+1 < len(t) and t[i+1, i]:
+                b = _math.sqrt(abs(t[i, i+1])) * _math.sqrt(abs(t[i+1, i]))
+                order.extend([complex(t[i, i], b), complex(t[i, i], -b)])
+                i += 2
+            else:
+                order.append(t[i, i])
+                i += 1
+        ix = _match(w, order)
+        w, v = w[ix], v[:, ix]
+        for i in range(len(w)):
+            if w[i].imag == 0 and (z[:, i] @ v[:, i]).real < 0:
+                v[:, i] *= -1
     return _back(w, single), _back(v, single)
 
 
-def eigvals(a, b=None, overwrite_a=False, check_finite=True, homogeneous_eigvals=False):
-    """The eigenvalues of the square matrix a, always complex."""
-    a = _eig_checks(a, b, check_finite, homogeneous_eigvals)
-    if a.shape[-1] == 0:
-        return np.zeros(a.shape[:-1], dtype=np.complex128)
-    return _eig_both(a)[0]
+def eigvals(a, b=None, overwrite_a=False, overwrite_b=False, check_finite=True, homogeneous_eigvals=False):
+    """The eigenvalues of a square matrix or regular pencil."""
+    return eig(a, b, right=False, check_finite=check_finite, homogeneous_eigvals=homogeneous_eigvals)
+
+
+def _real_diagonal_pair(a, b):
+    """A two by two real pencil with nonnegative diagonal B.
+
+    For a real first root, its right vector starts the orthogonal
+    reduction Z. Normalizing B Z[:, 0] gives the first column of Q.
+    The diagonals of Q.T A Z and Q.T B Z are the homogeneous pairs.
+    A zero row of B instead determines the finite invariant line.
+    """
+    if a.dtype.kind == "c" or b.dtype.kind == "c" or a.shape != (2, 2):
+        return None
+    if b[1, 0] or b[0, 1] or b[0, 0] < 0 or b[1, 1] < 0:
+        return None
+    if not b[0, 0] and not b[1, 1]:
+        return None
+    if not b[0, 0]:
+        z = np.eye(2)
+        first = a[:, 0]
+    else:
+        if not b[1, 1]:
+            v = np.array([a[1, 1], -a[1, 0]])
+        else:
+            w, vectors = _eig_both(_dense_solve(b, a))
+            if w.imag.any() or w[0] == w[1]:
+                return None
+            v = vectors[:, 0]
+        if not v[0]:
+            return None
+        v = v * _math.copysign(1., v[0]) / norm(v)
+        z = np.array([[v[0], -v[1]], [v[1], v[0]]])
+        first = b @ v
+    if not norm(first):
+        return None
+    u = first / norm(first)
+    q = np.array([[u[0], -u[1]], [u[1], u[0]]])
+    s = q.T @ a @ z
+    t = q.T @ b @ z
+    alpha = np.diag(s).astype(complex)
+    beta = np.diag(t).astype(complex)
+    w = np.empty(2, dtype=complex)
+    vr, vl = z.copy(), q.copy()
+    for i in range(2):
+        if not beta[i] and not alpha[i]:
+            return None
+        x, y = alpha[i].real, beta[i].real
+        w[i] = x / y if y else complex(np.inf)
+        # The pencil is homogeneous. Normalize the coefficients before
+        # forming the shift so products of two large entries cannot overflow.
+        size = max(abs(x), abs(y))
+        shifted = (y / size) * s - (x / size) * t
+        if not shifted[1-i, 1-i]:
+            return None
+        factor = shifted[0, 1] / shifted[1-i, 1-i]
+        if i:
+            vr[:, 1] -= factor * z[:, 0]
+        else:
+            vl[:, 0] -= factor * q[:, 1]
+    return w, alpha, beta, vl / norm(vl, axis=0), vr / norm(vr, axis=0)
 
 
 def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False, check_finite=True,
         homogeneous_eigvals=False):
-    """The eigenvalues w (always complex) and the right eigenvectors vr of
-    the square matrix a, as (w, vr): a @ vr[:, i] = w[i] * vr[:, i]."""
-    if left:
-        raise _unsupported("eig's left eigenvectors (left=True)")
-    a = _eig_checks(a, b, check_finite, homogeneous_eigvals)
-    if a.shape[-1] == 0:
-        w = np.zeros(a.shape[:-1], dtype=np.complex128)
-        return (w, np.zeros(a.shape, dtype=np.float64)) if right else w
-    w, v = _eig_both(a)
-    return (w, v) if right else w
-
-
-def _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, driver):
-    if b is not None:
-        raise _unsupported("the generalized eigenproblem (b)")
-    if subset_by_index is not None or subset_by_value is not None:
-        raise _unsupported("a subset of the eigenvalues (subset_by_index, subset_by_value)")
-    if driver is not None:
-        raise _unsupported("a LAPACK driver choice (driver)")
-    if type != 1:
-        raise _unsupported("type=%r (a generalized eigenproblem)" % (type,))
+    """Eigenvalues and optional normalized left and right eigenvectors."""
+    original = a
     a = _validated(a, check_finite)
     if a.ndim < 2 or a.shape[-1] != a.shape[-2]:
-        raise ValueError('expected square "a" matrix')
-    return a
+        # SciPy formats its diagnostic with the original argument's shape.
+        if not hasattr(original, "shape"):
+            raise AttributeError("'%s' object has no attribute 'shape'" % type(original).__name__)
+        raise ValueError("Expected a square matrix or a batch of square matrices. Got a.shape = %s" % (a.shape,))
+    args = [(a, 2)]
+    if b is not None:
+        b = _validated(b, check_finite)
+        _square_or_raise(b, "expected square matrix")
+        if a.shape[-2:] != b.shape[-2:]:
+            raise ValueError("a and b must have the same shape")
+        args.append((b, 2))
+    if any(x.ndim > 2 for x, k in args):
+        lead = np.broadcast_shapes(*(x.shape[:-2] for x, k in args))
+        if not all(lead):
+            dt = _lapack_dtype(a, b)
+            n = a.shape[-1]
+            w = np.empty(lead + ((2, n) if homogeneous_eigvals else (n,)),
+                         dtype=_lapack_dtype(a, b, force_complex=True))
+            vectors = [np.empty(lead + (n, n), dtype=dt) for flag in (left, right) if flag]
+            return (w, *vectors) if vectors else w
+        return _batch(lambda *xs: eig(*xs, left=left, right=right, check_finite=False,
+                                      homogeneous_eigvals=homogeneous_eigvals), *args)
+    single = _single(a) if b is None else _single_pair(a, b)
+    m = _work(a)
+    diagonal = b is not None and not (m - np.diag(np.diag(m))).any() and not (b - np.diag(np.diag(b))).any()
+    pair = _real_diagonal_pair(m, _work(b)) if b is not None and not diagonal else None
+    if pair is not None:
+        w, alpha, beta, vl, vr = pair
+    elif diagonal:
+        alpha = np.diag(m).astype(complex)
+        beta = np.diag(b).astype(complex)
+        vr = np.eye(len(m), dtype=np.result_type(m, b))
+        vl = vr.copy()
+        for i in range(len(m)):
+            if beta[i]:
+                phase = beta[i].conjugate() / abs(beta[i])
+                alpha[i] *= phase
+                beta[i] = abs(beta[i])
+                vr[i, i] = phase if vr.dtype.kind == "c" else phase.real
+        with np.errstate(divide="ignore", invalid="ignore"):
+            w = alpha / beta
+        for i in range(len(m)):
+            if beta[i] == 0:
+                w[i] = complex(np.inf) if alpha[i] else complex(np.nan)
+    else:
+        if b is not None:
+            if homogeneous_eigvals and not np.array_equal(b, b[0, 0] * np.eye(len(b))):
+                raise _unsupported("homogeneous generalized eigenvalues for this pencil")
+            try:
+                m = _dense_solve(_work(b), m)
+            except LinAlgError:
+                raise _unsupported("a nondiagonal pencil with singular b") from None
+        w, vr = _eig_both(m)
+        alpha, beta = w, np.ones_like(w)
+        if b is not None and homogeneous_eigvals:
+            beta *= abs(b[0, 0])
+            alpha = w * beta
+        if left:
+            u, vl = _eig_both(_adj(m))
+            vl = vl[:, _match(u, w.conj())] if len(w) else vl
+            if b is not None:
+                vl = _dense_solve(_adj(_work(b)), vl)
+                vl /= norm(vl, axis=0)
+            elif m.dtype.kind != "c" and len(w):
+                # Orient each real eigenvector along the corresponding
+                # Schur vector. In a conjugate pair use the larger component.
+                t, z = schur(m)
+                for i in range(len(w)):
+                    if w[i].imag == 0:
+                        if (z[:, i] @ vl[:, i]).real < 0:
+                            vl[:, i] *= -1
+                    elif w[i].imag > 0 and i+1 < len(w):
+                        if abs(t[i+1, i]) >= abs(t[i, i+1]) and t[i+1, i] > 0:
+                            vl[:, i:i+2] *= -1
+    out = [_back(np.stack((alpha, beta)) if homogeneous_eigvals else w, single)]
+    if left:
+        out.append(_back(vl, single))
+    if right:
+        out.append(_back(vr, single))
+    return tuple(out) if len(out) > 1 else out[0]
+
+
+def _symmetric_pair(a, b, c):
+    """The plane rotation of a real symmetric two-by-two block (LAEV2).
+
+    Form the larger component first to avoid cancellation. LAEV2 reports
+    the root of larger magnitude first, eigh uses ascending order.
+    """
+    scale = max(abs(a), abs(b), abs(c))
+    if scale:
+        a, b, c = a / scale, b / scale, c / scale
+    d = a - c
+    t = 2 * b
+    # LAEV2 branches on d >= 0, which includes negative zero.
+    r = _math.hypot(d, t)
+    u = d + r if d >= 0 else d - r
+    if abs(u) > abs(t):
+        x, y = -t / u, 1.
+    elif t:
+        x, y = 1., -u / t
+    else:
+        x, y = 1., 0.
+    if (a+c >= 0) == (d >= 0):
+        x, y = -y, x
+    v = np.array([[x, -y], [y, x]]) / _math.hypot(x, y)
+    return v[:, ::-1] if a+c >= 0 else v
 
 
 def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwrite_b=False, type=1,
          check_finite=True, subset_by_index=None, subset_by_value=None, driver=None):
-    """The eigenvalues (ascending, real) and eigenvectors of the symmetric or
-    Hermitian matrix a, as (w, v); only the lower (lower=True) or upper
-    triangle of a is read."""
-    a = _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, driver)
-    single = _single(a)
-    w, v = np.linalg.eigh(_work(a), UPLO="L" if lower else "U")
-    w, v = _back(w, single), _back(v, single)
+    """Hermitian eigenproblem, optionally reduced by a Cholesky factor of b."""
+    a = _validated(a, check_finite)
+    _square_or_raise(a, 'expected square "a" matrix')
+    args = [(a, 2)]
+    if b is not None:
+        b = _validated(b, check_finite)
+        _square_or_raise(b, 'expected square "b" matrix')
+        if b.shape[-2:] != a.shape[-2:]:
+            raise ValueError("wrong b dimensions %s, should be %s" % (b.shape, a.shape))
+        if type not in (1, 2, 3):
+            raise ValueError('"type" keyword only accepts 1, 2, and 3.')
+        args.append((b, 2))
+    if any(x.ndim > 2 for x, k in args):
+        return _batch(lambda *xs: eigh(*xs, lower=lower, eigvals_only=eigvals_only, type=type, check_finite=False,
+                                       subset_by_index=subset_by_index, subset_by_value=subset_by_value, driver=driver),
+                      *args, wrapped="eigh")
+    if driver not in (None, "ev", "evd", "evr", "evx", "gv", "gvd", "gvx"):
+        raise ValueError('"%s" is unknown. Possible values are "None", "ev", "evd", "evr", "evx", "gv", "gvd", "gvx".' % driver)
+    if driver and driver.startswith("g") and b is None:
+        raise ValueError("%s requires input b array to be supplied for generalized eigenvalue problems." % driver)
+    if driver and driver.startswith("e") and b is not None:
+        raise ValueError('"%s" does not accept input b array for standard eigenvalue problems.' % driver)
+    n = len(a)
+    if subset_by_index is not None and subset_by_value is not None:
+        raise ValueError("Either index or value subset can be requested.")
+    if subset_by_index is not None:
+        lo, hi = map(int, subset_by_index)
+        if not 0 <= lo <= hi < n:
+            raise ValueError("Requested eigenvalue indices are not valid. Valid range is [0, %d] and start <= end, "
+                             "but start=%d, end=%d is given" % (n-1, lo, hi))
+    if subset_by_value is not None:
+        lo, hi = subset_by_value
+        if not lo < hi:
+            raise ValueError("Requested eigenvalue bounds are not valid. Valid range is (-inf, inf) and low < high, "
+                             "but low=%s, high=%s is given" % (lo, hi))
+    if (subset_by_index is not None or subset_by_value is not None) and driver in ("ev", "evd", "gv", "gvd"):
+        raise ValueError('"%s" cannot compute subsets of eigenvalues' % driver)
+    single = _single(a) if b is None else _single_pair(a, b)
+    m = _work(a)
+    if b is not None:
+        l = _work(b) if lower else _adj(_work(b))
+        try:
+            l = _chol(l)
+        except LinAlgError:
+            raise LinAlgError("The leading minor of order %d of B is not positive definite. The factorization of B "
+                              "could not be completed and no eigenvalues or eigenvectors were computed." % _pd_info(l)) from None
+        m = _structured(m, "her", lower)
+        if type == 1:
+            tmp = solve_triangular(l, m, lower=True)
+            m = _adj(solve_triangular(l, _adj(tmp), lower=True))
+        else:
+            m = _adj(l) @ m @ l
+    if m.dtype.kind == "c":
+        t, v = schur(_structured(m, "her", lower))
+        ix = np.argsort(np.diag(t).real)
+        w, v = np.diag(t).real[ix], v[:, ix]
+    else:
+        w, v = np.linalg.eigh(m, UPLO="L" if lower else "U")
+        if n == 2 and not eigvals_only and subset_by_value is None and subset_by_index is None:
+            off = m[1, 0] if lower else m[0, 1]
+            if off or (b is None and driver in (None, "evr")):
+                v = _symmetric_pair(float(m[0, 0]), float(off), float(m[1, 1]))
+    if subset_by_index is not None:
+        w, v = w[lo:hi+1], v[:, lo:hi+1]
+    if subset_by_value is not None:
+        keep = (w > lo) & (w <= hi)
+        w, v = w[keep], v[:, keep]
     if eigvals_only:
-        return w
-    # (a stack of matrices gives a list, as SciPy's)
-    return [w, v] if a.ndim > 2 else (w, v)
+        return _back(w, single)
+    if b is not None:
+        v = l @ v if type == 3 else solve_triangular(l, v, trans=2, lower=True)
+    return _back(w, single), _back(v, single)
 
 
 def eigvalsh(a, b=None, *, lower=True, overwrite_a=False, overwrite_b=False, type=1, check_finite=True,
              subset_by_index=None, subset_by_value=None, driver=None):
-    """The eigenvalues (ascending, real) of the symmetric or Hermitian matrix a."""
-    a = _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, driver)
-    return _back(np.linalg.eigvalsh(_work(a), UPLO="L" if lower else "U"), _single(a))
+    """Ascending eigenvalues of the Hermitian problem."""
+    return eigh(a, b, lower=lower, type=type, check_finite=check_finite, subset_by_index=subset_by_index,
+                subset_by_value=subset_by_value, driver=driver, eigvals_only=True)
 
 
 # ---------------------------------------------------------------- inverse, solve, determinant
@@ -197,17 +451,34 @@ def inv(a, overwrite_a=False, check_finite=True, *, assume_a=None, lower=False):
         raise ValueError("Expected at least ndim=2, got a1.ndim=%d" % a.ndim)
     if a.shape[-1] != a.shape[-2]:
         raise ValueError("Expected square matrix, got a1.shape=%s" % (a.shape,))
+    if assume_a is not None and (assume_a not in _STRUCTURES or assume_a in ("tridiagonal", "banded")):
+        raise KeyError(assume_a)
+    if not all(a.shape[:-2]):
+        return np.empty(a.shape, dtype=_lapack_dtype(a))
     m = _structured(a, assume_a, lower)
     try:
-        r = np.linalg.inv(_work(m))
+        r = _dense_solve(m, np.eye(m.shape[-1])) if m.dtype.kind == "c" else np.linalg.inv(_work(m))
     except LinAlgError:
         raise _singular() from None
-    return _back(r, _single(a))
+    if assume_a == "diagonal":
+        # SciPy inverts only the diagonal in the input copy.
+        r += np.triu(a, 1) + np.tril(a, -1)
+    r = _back(r, _single(a))
+    return _reuse(a, r, overwrite_a)
+
+
+def _reuse(a, result, overwrite, allow_c=False):
+    """A LAPACK output can replace a writable input of matching layout."""
+    if (overwrite and a.shape == result.shape and a.dtype == result.dtype and a.flags.writeable
+            and (a.flags.f_contiguous or (allow_c and a.flags.c_contiguous))):
+        a[...] = result
+        return a
+    return result
 
 
 _STRUCTURES = {"general": "gen", "gen": "gen", "symmetric": "sym", "sym": "sym", "hermitian": "her", "her": "her",
                "positive definite": "pos", "pos": "pos", "diagonal": "diagonal", "upper triangular": "upper",
-               "lower triangular": "lower", "tridiagonal": None, "banded": None}
+               "lower triangular": "lower", "tridiagonal": "tri", "banded": "gen"}
 
 
 def _structured(a, assume_a, lower):
@@ -219,12 +490,14 @@ def _structured(a, assume_a, lower):
     if assume_a not in _STRUCTURES:
         raise ValueError("%s is not a recognized matrix structure" % (assume_a,))
     kind = _STRUCTURES[assume_a]
-    if kind is None:
-        raise _unsupported("assume_a=%r" % (assume_a,))
     if kind == "gen":
         return a
-    if a.ndim != 2:
-        raise _unsupported("assume_a=%r for a stack of matrices" % (assume_a,))
+    if not a.size:
+        return a
+    if a.ndim > 2:
+        return _batch(lambda m: _structured(m, assume_a, lower), (a, 2))
+    if kind == "tri":
+        return np.tril(np.triu(a, -1), 1)
     if kind == "upper":
         return np.triu(a)
     if kind == "lower":
@@ -238,7 +511,7 @@ def _structured(a, assume_a, lower):
     full = t + (d.real if a.dtype.kind == "c" else d) + t.conj().T
     if kind == "pos" and full.shape[0]:
         try:
-            np.linalg.cholesky(_work(full))
+            _chol(_work(full))
         except LinAlgError:
             raise _singular() from None
     return full
@@ -254,22 +527,167 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
     if a1.shape[-1] != a1.shape[-2]:
         raise ValueError("Expected square matrix, got a1.shape=%s" % (a1.shape,))
     b2 = b1.reshape(-1, 1) if b1.ndim < 2 else b1
+    if a1.shape[-1] == 1 and b1.ndim == 1:
+        b2 = b1.reshape(1, -1)
     if b2.shape[-2] != a1.shape[-1]:
         raise ValueError("incompatible shapes: a1.shape=%s and b1.shape=%s" % (a1.shape, b2.shape))
     m = _structured(a1, assume_a, lower)
     if transposed:
-        if m.dtype.kind == "c":
-            raise _unsupported("transposed=True for a complex matrix")
+        if m.dtype.kind == "c" or b1.dtype.kind == "c":
+            raise NotImplementedError("scipy.linalg.solve can currently not solve a^T x = b or a^H x = b for complex matrices.")
         m = np.swapaxes(m, -1, -2)
     single = _single_pair(a1, b1)
-    if a1.shape[-1] == 0:
-        dt = np.result_type(_work(a1), _work(b1))
-        return np.zeros(b1.shape, dtype=dt)
+    if not a1.size or not b2.size:
+        lead = np.broadcast_shapes(a1.shape[:-2], b2.shape[:-2])
+        tail = b1.shape if b1.ndim < 2 else b2.shape[-2:]
+        return np.empty(lead + tail, dtype=_lapack_dtype(a1, b1))
+    # When the input is usable as LAPACK workspace, solve from the
+    # factors stored there. Diagonal and triangular solves leave a intact.
+    kind = None
+    if (overwrite_a and a1.ndim == b2.ndim == 2 and not np.shares_memory(a1, b2) and a1.flags.f_contiguous
+            and a1.flags.writeable and a1.dtype == _lapack_dtype(a1, b1)):
+        kind = _STRUCTURES.get(assume_a)
+        if kind is None and np.tril(a1, -1).any() and np.triu(a1, 1).any():
+            kind = "pos" if np.array_equal(a1, _adj(a1)) else "gen"
     try:
-        x = np.linalg.solve(_work(m), _work(b1) if b1.ndim else _work(b2))
+        if kind == "gen":
+            factors = lu_factor(a1, overwrite_a=True, check_finite=False)
+            if (np.diag(factors[0]) == 0).any():
+                raise _singular()
+            x = lu_solve(factors, b2, trans=int(transposed), check_finite=False)
+        elif kind == "pos":
+            try:
+                factors = cho_factor(a1, lower, overwrite_a=True, check_finite=False)
+            except LinAlgError:
+                # An automatically detected Hermitian matrix may be indefinite.
+                x = _dense_solve(m, b2)
+            else:
+                x = cho_solve(factors, b2, check_finite=False)
+        else:
+            x = _dense_solve(m, b2)
+        if b1.ndim < 2:
+            x = x.reshape(x.shape[:-2] + (b1.size,))
     except LinAlgError:
         raise _singular() from None
-    return _back(x, single)
+    return _reuse(b1, _back(x, single), overwrite_b)
+
+
+def solve_triangular(a, b, trans=0, lower=False, unit_diagonal=False, overwrite_b=False, check_finite=True):
+    """Solve a triangular system, optionally transposed or conjugate transposed."""
+    a, b = _validated(a, check_finite), _validated(b, check_finite)
+    _square_or_raise(a, "expected square matrix")
+    if a.ndim > 2 or b.ndim > 2:
+        return _batch(lambda t, x: solve_triangular(t, x, trans, lower, unit_diagonal, check_finite=False),
+                      (a, 2), (b, min(b.ndim, 2)), wrapped="solve_triangular")
+    if a.shape[0] != b.shape[0]:
+        raise ValueError("shapes of a %s and b %s are incompatible" % (a.shape, b.shape))
+    t = _work(a)
+    if unit_diagonal:
+        for i in range(len(t)):
+            t[i, i] = 1
+    else:
+        for i in range(len(t)):
+            if t[i, i] == 0:
+                raise LinAlgError("singular matrix: resolution failed at diagonal %d" % i)
+    if trans not in (0, "N"):
+        t = t.T.conj() if trans in (2, "C") else t.T
+        lower = not lower
+    x = b.astype(np.result_type(t.dtype, b.dtype))
+    return _reuse(b, _back(_tri_solve(t, x, lower), _single_pair(a, b)), overwrite_b)
+
+
+def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
+    ab, b = _validated(ab, check_finite), _validated(b, check_finite)
+    if ab.ndim > 2 or b.ndim > 2:
+        return _batch(lambda a, x: _banded(a, x, bands, lower, False), (ab, 2), (b, min(b.ndim, 2)))
+    ab = np.atleast_2d(ab)
+    rows, n = ab.shape
+    if not b.ndim or n != b.shape[0]:
+        raise ValueError("shapes of ab and b are not compatible.")
+    if bands is None:
+        if n == 1 and rows == 2:
+            raise ValueError("unexpected array size: new_size=1, got array with arr_size=0\n")
+        l, u = (rows - 1, 0) if lower else (0, rows - 1)
+    else:
+        l, u = bands
+        if l + u + 1 != rows:
+            raise ValueError("invalid values for the number of lower and upper diagonals: "
+                             "l+u+1 (%d) does not equal ab.shape[0] (%d)" % (l + u + 1, rows))
+        if min(l, u) < 0:
+            raise ValueError("negative bandwidth")
+    a = np.zeros((n, n), dtype=ab.dtype)
+    for j in range(n):
+        start, stop = max(j - u, 0), min(j + l + 1, n)
+        a[start:stop, j] = ab[start + u - j:stop + u - j, j]
+    if bands is None:
+        try:
+            f = cho_factor(a, lower, check_finite=False)
+        except LinAlgError:
+            raise LinAlgError("%dth leading minor not positive definite" %
+                              _pd_info(_work(a if lower else _adj(a)))) from None
+        return cho_solve(f, b, overwrite_b=overwrite_b, check_finite=False)
+    try:
+        return solve(a, b, overwrite_b=overwrite_b, check_finite=False)
+    except LinAlgError:
+        raise LinAlgError("singular matrix") from None
+
+
+def solve_banded(l_and_u, ab, b, overwrite_ab=False, overwrite_b=False, check_finite=True):
+    """Solve with ab[u + i - j, j] storing a[i, j]."""
+    return _banded(ab, b, l_and_u, False, check_finite, overwrite_b)
+
+
+def solveh_banded(ab, b, overwrite_ab=False, overwrite_b=False, lower=False, check_finite=True):
+    """Solve a positive definite Hermitian system given one band triangle."""
+    return _banded(ab, b, None, lower, check_finite, overwrite_b)
+
+
+def _chol(a, upper=False):
+    if a.dtype.kind != "c":
+        return np.linalg.cholesky(a, upper=upper)
+    if not a.size:
+        return a.copy()
+    if a.ndim > 2:
+        return _batch(lambda x: _chol(x, upper), (a, 2))
+    if upper:
+        return _adj(_chol(_adj(a)))
+    f = np.zeros_like(a)
+    for i in range(len(a)):
+        d = float(a[i, i].real) - float(np.sum(abs(f[i, :i]) ** 2))
+        if d <= 0:
+            raise LinAlgError("Matrix is not positive definite")
+        f[i, i] = _math.sqrt(d)
+        f[i+1:, i] = (a[i+1:, i] - f[i+1:, :i] @ f[i, :i].conj()) / f[i, i]
+    return f
+
+
+def cho_factor(a, lower=False, overwrite_a=False, check_finite=True):
+    """Return the Cholesky factor and the triangle flag used by cho_solve."""
+    original = a
+    a = _validated(a, check_finite)
+    c = cholesky(a, lower, check_finite=False)
+    if not hasattr(original, "shape"):
+        raise AttributeError("'%s' object has no attribute 'shape'" % type(original).__name__)
+    if overwrite_a and a.dtype == c.dtype:
+        c += np.triu(a, 1) if lower else np.tril(a, -1)
+        c = _reuse(a, c, overwrite_a, allow_c=True)
+    return c, np.full(c.shape[:-2], lower, dtype=bool)
+
+
+def cho_solve(c_and_lower, b, overwrite_b=False, check_finite=True):
+    """Solve with a packed upper or lower Cholesky factor."""
+    c, lower = c_and_lower
+    c, b = _validated(c, check_finite), _validated(b, check_finite)
+    _square_or_raise(c, "The factored matrix c is not square.")
+    if c.ndim > 2 or b.ndim > 2:
+        return _batch(lambda t, x, flag: cho_solve((t, bool(flag[0])), x, check_finite=False),
+                      (c, 2), (b, min(b.ndim, 2)), (np.asarray(lower)[..., None], 1), wrapped="cho_solve")
+    if b.shape[:1] != c.shape[:1]:
+        raise ValueError("incompatible dimensions (%s and %s)" % (c.shape, b.shape))
+    l = c if lower else _adj(c)
+    # A supplied factor is trusted, even when singular (potrs).
+    y = _tri_solve(l, b.astype(np.result_type(_work(c), b)), True)
+    return _reuse(b, _back(_tri_solve(_adj(l), y, False), _single_pair(c, b)), overwrite_b)
 
 
 def det(a, overwrite_a=False, check_finite=True):
@@ -279,11 +697,15 @@ def det(a, overwrite_a=False, check_finite=True):
         raise ValueError("The input array must be at least two-dimensional.")
     if a.shape[-1] != a.shape[-2]:
         raise ValueError("Last 2 dimensions of the array must be square but received shape %s." % (a.shape,))
-    if a.shape[-1] == 0:
+    if not a.size:
         r = np.ones(a.shape[:-2], dtype=np.complex128 if a.dtype.kind == "c" else np.float64)
         return r[()]
     if a.dtype.kind == "c":
-        return np.asarray(np.linalg.det(_work(a)))[()]
+        def complex_det(x):
+            f, perm = _lu_one(_work(x))
+            swaps = sum(i > j for k, i in enumerate(perm) for j in perm[k+1:])
+            return np.prod(np.diag(f)) * (-1)**swaps
+        return _batch(complex_det, (a, 2))
     # (as SciPy's: the product of U's diagonal from the LU factorization, in order, and the permutation's sign;
     # numpy.linalg.det's own product rounds otherwise, det([[2, 0], [0, 4]]) not 8.0)
     import _nplinalg
@@ -328,31 +750,87 @@ def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
 
 # ---------------------------------------------------------------- least squares, SVD
 
+def _qr_rank(r, rcond):
+    # Incremental condition estimation. Restrict each growing block of R
+    # to the preceding estimated extreme left singular vector and the new
+    # coordinate, as in LAIC1. This only needs two small SVDs per column.
+    if r[0, 0] == 0:
+        return 0
+    estimates = [abs(r[0, 0])] * 2
+    vectors = [np.ones(1, dtype=r.dtype)] * 2
+    for j in range(1, min(r.shape)):
+        for i in (0, 1):
+            x = vectors[i]
+            cross = x.conj() @ r[:j, j]
+            block = np.array([[estimates[i], cross], [0, r[j, j]]])
+            u, s, vh = svd(block)
+            estimates[i] = s[i]
+            vectors[i] = np.concatenate((u[0, i] * x, u[1:, i]))
+        if not estimates[1] or estimates[1] < rcond * estimates[0]:
+            return j
+    return min(r.shape)
+
+
 def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=True, lapack_driver=None):
     """The least-squares solution x of a @ x = b, as (x, residues, rank, s):
-    residues the squared 2-norms of b - a @ x's columns (an empty array unless
-    a has more rows than columns and full rank), s a's singular values."""
-    if lapack_driver not in (None, "gelsd"):
-        if lapack_driver in ("gelsy", "gelss"):
-            raise _unsupported("lapack_driver=%r (only gelsd's)" % (lapack_driver,))
+    residues the squared 2-norms of b - a @ x's columns for tall systems
+    (NaN if deficient), s the singular values. With gelsy the residues are
+    empty and s is None."""
+    if lapack_driver not in (None, "gelsd", "gelsy", "gelss"):
         raise ValueError('LAPACK driver "%s" is not found' % (lapack_driver,))
     a1 = _validated(a, check_finite)
     b1 = _validated(b, check_finite)
-    if a1.ndim != 2:
-        raise _unsupported("lstsq of an array that is not a matrix")
-    if b1.ndim not in (1, 2):
-        raise _unsupported("lstsq with b of %d dimensions" % b1.ndim)
+    if a1.ndim < 2:
+        if not hasattr(a, "shape"):
+            raise AttributeError("'%s' object has no attribute 'shape'" % type(a).__name__)
+        raise ValueError("Input array a should be at least 2D, got {a.shape = }")
+    dt = _lapack_dtype(a1, b1)
+    if a1.ndim > 2 or b1.ndim > 2:
+        lead = np.broadcast_shapes(a1.shape[:-2], b1.shape[:-2])
+        if not all(lead):
+            m, n = a1.shape[-2:]
+            cols = () if b1.ndim == 1 else b1.shape[-1:]
+            x = np.empty(lead + (n,) + cols, dtype=dt)
+            count = (cols or (1,))[0] if m > n and lapack_driver != "gelsy" else 0
+            res = np.empty(lead + (count,), dtype=dt)
+            s = None if lapack_driver == "gelsy" else np.empty(lead + (min(m, n),), dtype=x.real.dtype)
+            return x, res, np.empty(lead, dtype=np.int64), s
+        return _batch(lambda x, y: lstsq(x, y, cond, check_finite=False, lapack_driver=lapack_driver),
+                      (a1, 2), (b1, min(2, b1.ndim)))
     m, n = a1.shape
     if b1.shape[0] != m:
         raise ValueError("Shape mismatch: a and b should have the same number of rows (%d != %d)." % (m, b1.shape[0]))
-    if m == 0 or n == 0 or (b1.ndim == 2 and b1.shape[1] == 0):
-        raise _unsupported("lstsq of an empty matrix")
+    if m and n and b1.ndim == 2 and b1.shape[1] == 0:
+        if lapack_driver in (None, "gelsd"):
+            raise ValueError("Internal LAPACK errors: slice 0 emits lapack info=-4.")
+        x = np.empty((n, 0), dtype=dt)
+        if lapack_driver == "gelsy":
+            return x, np.empty(0, dtype=dt), np.int64(0), None
+        _, _, rank, s = lstsq(a1, np.zeros(m), cond, lapack_driver="gelss")
+        return x, np.empty(0, dtype=dt), rank, s
+    if m == 0 or n == 0:
+        dt = np.result_type(_work(a1), _work(b1))
+        res = (abs(b1)**2).sum(axis=0) if m > n else np.empty(0)
+        return np.zeros((n,) + b1.shape[1:], dtype=dt), res, 0, np.empty(0)
     if cond is not None and cond < 0:
         raise ValueError("Expected rcond >= 0.")
     single = _single_pair(a1, b1)
     # (the default cutoff is the machine epsilon of the precision SciPy solves in)
     rcond = cond if cond is not None else np.finfo(np.float32 if single else np.float64).eps
+    if lapack_driver == "gelsy":
+        # Rank-revealing QR followed by the minimum-norm solution of the
+        # retained rows. Estimate conditioning on the leading triangular blocks.
+        q, r, p = qr(_work(a1), mode="economic", pivoting=True)
+        rank = _qr_rank(r, rcond)
+        target = _adj(q[:, :rank]) @ _work(b1)
+        basis, tri = qr(_adj(r[:rank]), mode="economic")
+        y = solve_triangular(tri, target, trans=2)
+        x = (basis @ y)[np.argsort(p)]
+        return _back(x, single), np.empty(0, dtype=dt), np.int64(rank), None
     x, res, rank, s = np.linalg.lstsq(_work(a1), _work(b1), rcond=rcond)
+    if lapack_driver == "gelss" and rcond >= 1:
+        x = np.zeros_like(x)
+        rank = 0
     if m > n:
         shape = () if b1.ndim == 1 else (b1.shape[1],)
         if rank == n:
@@ -361,25 +839,171 @@ def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=Tr
             res = np.full(shape, np.nan)
     else:
         res = np.zeros(0)
-    return _back(x, single), _back(res, single), np.int64(rank), _back(s, single)
+    return _back(x, single), np.asarray(res, dtype=dt), np.int64(rank), _back(s, single)
+
+
+def _lapack_scale(a):
+    # GESDD and GEES scale to the nearest edge of the safe interval.
+    # Normalizing to unit norm instead can underflow small singular values.
+    small = _math.sqrt(np.finfo(float).tiny) / np.finfo(float).eps
+    size = float(abs(a).max()) if a.size else 0
+    if 0 < size < small:
+        return size / small
+    if size > 1 / small:
+        return size * small
+    return 1.
+
+
+def _svd_vectors(a, full):
+    """Bidiagonal QR, reducing wide matrices by LQ first."""
+    import _nplinalg
+    m, n = a.shape
+    if not min(m, n):
+        k = min(m, n)
+        return np.eye(m, m if full else k, dtype=a.dtype), np.empty(k), np.eye(n if full else k, n, dtype=a.dtype)
+    # GESDD switches from direct lower bidiagonalization to LQ at
+    # floor(11 min(m, n) / 6). The reductions choose different bases.
+    if m < n < 11 * m // 6 and a.dtype.kind != "c":
+        ut, s, vh = _nplinalg.svd_bidiagonal(a.T, full, True)
+        return np.asarray(ut).T, np.asarray(s), np.asarray(vh)
+    if m < n:
+        q, r = qr(_adj(a), mode="full" if full else "economic", check_finite=False)
+        u, s, vh = _svd_vectors(_adj(r[:m]), True)
+        top = vh @ _adj(q[:, :m])
+        return u, s, np.vstack((top, _adj(q[:, m:]))) if full else top
+    if a.dtype.kind != "c":
+        ut, s, vh = _nplinalg.svd_bidiagonal(a, full, False)
+        return np.asarray(ut).T, np.asarray(s), np.asarray(vh)
+    # Complex reflectors put a real bidiagonal between two unitary bases.
+    z = a.copy()
+    vh = np.eye(n, dtype=a.dtype)
+    refs = []
+    for i in range(n):
+        beta, tau, v = _reflector(z[i:, i])
+        _left(z[i:, i+1:], v, tau)
+        refs.append((v, tau))
+        z[i, i], z[i+1:, i] = beta, 0
+        if i + 1 < n:
+            beta, tau, v = _reflector(z[i, i+1:].conj())
+            _right(z[i+1:, i+1:], v, tau)
+            _left(vh[i+1:], v, tau)
+            z[i, i+1], z[i, i+2:] = beta, 0
+    u, s, vt = _svd_vectors(z.real, full)
+    u = u.astype(a.dtype)
+    for i in reversed(range(n)):
+        v, tau = refs[i]
+        _left(u[i:], v, tau.conjugate())
+    return u, s, vt @ vh
 
 
 def svd(a, full_matrices=True, compute_uv=True, overwrite_a=False, check_finite=True, lapack_driver="gesdd"):
-    """The singular value decomposition a = u @ diag(s) @ vh, as (u, s, vh),
-    s descending; s alone with compute_uv=False."""
+    """Singular vectors and descending singular values, or just the values."""
     if lapack_driver not in ("gesdd", "gesvd"):
         raise ValueError('lapack_driver must be "gesdd" or "gesvd", not "%s"' % (lapack_driver,))
-    if lapack_driver == "gesvd":
-        raise _unsupported('lapack_driver="gesvd" (only gesdd\'s)')
     a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("Expected at least ndim=2, got a1.ndim=%d" % a.ndim)
     single = _single(a)
-    r = np.linalg.svd(_work(a), full_matrices=full_matrices, compute_uv=compute_uv)
+    if not all(a.shape[:-2]):
+        lead, m, n = a.shape[:-2], a.shape[-2], a.shape[-1]
+        s = np.empty(lead + (0,), dtype=np.float32 if single else float)
+        if not compute_uv:
+            return s
+        u = np.empty(lead + (m, m if full_matrices else 0), dtype=_lapack_dtype(a))
+        vh = np.empty(lead + (n if full_matrices else 0, n), dtype=_lapack_dtype(a))
+        return u, s, vh
+    if not check_finite and lapack_driver == "gesdd":
+        invalid = np.isnan(a)
+        if invalid.any():
+            index = int(np.argmax(invalid)) // (a.shape[-2] * a.shape[-1])
+            raise ValueError("slice %d has a NaN entry" % index)
+    if a.ndim > 2:
+        return _batch(lambda x: svd(x, full_matrices, compute_uv, check_finite=False,
+                                    lapack_driver=lapack_driver), (a, 2))
+    w = _work(a)
+    scale = _lapack_scale(w)
+    if not compute_uv and a.dtype.kind != "c" and np.isfinite(w).all():
+        return _back(np.linalg.svd(w / scale, compute_uv=False) * scale, single)
+    u, s, vh = _svd_vectors(w / scale, full_matrices and compute_uv)
+    s = _back(s * scale, single)
     if not compute_uv:
-        return _back(r, single)
-    u, s, vh = r
-    return _back(u, single), _back(s, single), _back(vh, single)
+        return s
+    return _back(u, single), s, _back(vh, single)
+
+
+def diagsvd(s, M, N):
+    """Place the singular values on the diagonal of an M by N matrix."""
+    s = np.asarray(s)
+    if s.ndim > 1:
+        return _batch(lambda x: diagsvd(x, M, N), (s, 1), wrapped="diagsvd")
+    if len(s) not in (M, N):
+        raise ValueError("Length of s must be M or N.")
+    if len(s) > min(M, N):
+        raise ValueError("negative dimensions are not allowed")
+    d = np.zeros((M, N), dtype=s.dtype)
+    for i in range(len(s)):
+        d[i, i] = s[i]
+    return d
+
+
+def _rank_mask(s, shape, atol, rtol):
+    atol = 0 if atol is None else atol
+    rtol = max(shape) * np.finfo(s.dtype).eps if rtol is None else rtol
+    if atol < 0 or rtol < 0:
+        raise ValueError("atol and rtol values must be positive.")
+    return abs(s) > atol + rtol * (abs(s).max() if s.size else 0)
+
+
+def pinv(a, *, atol=None, rtol=None, return_rank=False, check_finite=True):
+    """Moore-Penrose inverse using the retained singular triplets."""
+    a = _validated(a, check_finite)
+    if not all(a.shape[:-2]):
+        p = np.empty(a.shape[:-2] + a.shape[-2:][::-1], dtype=_lapack_dtype(a))
+        return (p, np.empty(a.shape[:-2], dtype=np.int64)) if return_rank else p
+    if a.ndim > 2:
+        return _batch(lambda x: pinv(x, atol=atol, rtol=rtol, return_rank=return_rank, check_finite=False), (a, 2))
+    u, s, vh = svd(a, full_matrices=False, check_finite=False)
+    rank = np.int64(_rank_mask(s, a.shape, atol, rtol).sum())
+    p = _adj(vh[:rank]) @ _adj(u[:, :rank] / s[:rank])
+    return (p, rank) if return_rank else p
+
+
+def pinvh(a, atol=None, rtol=None, lower=True, return_rank=False, check_finite=True):
+    """Hermitian pseudoinverse, retaining signed eigenvalues above the cutoff in magnitude."""
+    a = _validated(a, check_finite)
+    if a.ndim > 2:
+        return _batch(lambda x: pinvh(x, atol, rtol, lower, return_rank, False), (a, 2), wrapped="pinvh")
+    w, v = eigh(a, lower=lower, check_finite=False)
+    keep = _rank_mask(w, a.shape, atol, rtol)
+    u = v[:, keep]
+    p = (u / w[keep]) @ _adj(u)
+    return (p, int(keep.sum())) if return_rank else p
+
+
+def _subspace_rank(s, shape, rcond):
+    # Unlike pinv, orth and null_space accept negative relative cutoffs.
+    if rcond is None:
+        rcond = max(shape) * np.finfo(s.dtype).eps
+    return int((s > rcond * (s.max() if s.size else 0)).sum())
+
+
+def orth(A, rcond=None):
+    """An orthonormal basis for the column space."""
+    a = _validated(A)
+    if a.ndim > 2:
+        return _batch(lambda x: orth(x, rcond), (a, 2), wrapped="orth")
+    u, s, vh = svd(a, full_matrices=False)
+    return u[:, :_subspace_rank(s, a.shape, rcond)]
+
+
+def null_space(A, rcond=None, *, overwrite_a=False, check_finite=True, lapack_driver="gesdd"):
+    """An orthonormal basis for the right null space."""
+    a = _validated(A, check_finite)
+    if a.ndim > 2:
+        return _batch(lambda x: null_space(x, rcond, check_finite=False, lapack_driver=lapack_driver),
+                      (a, 2), wrapped="null_space")
+    u, s, vh = svd(a, check_finite=False, lapack_driver=lapack_driver)
+    return _adj(vh[_subspace_rank(s, a.shape, rcond):])
 
 
 def svdvals(a, overwrite_a=False, check_finite=True):
@@ -397,7 +1021,7 @@ def _pd_info(m):
     while hi - lo > 1:
         mid = (lo + hi) // 2
         try:
-            np.linalg.cholesky(m[:mid, :mid])
+            _chol(m[:mid, :mid])
             lo = mid
         except LinAlgError:
             hi = mid
@@ -414,22 +1038,35 @@ def cholesky(a, lower=False, overwrite_a=False, check_finite=True):
         raise ValueError("Expected a square matrix or batch thereof, got a1.shape=%s" % (a1.shape,))
     w = _work(a1)
     try:
-        r = np.linalg.cholesky(w, upper=not lower)
+        r = _chol(w, upper=not lower)
     except LinAlgError:
         stack = w.reshape((-1,) + w.shape[-2:])
         for i in range(stack.shape[0]):
             # (the lower triangle's own factor, of the matrix that triangle says: the upper triangle transposed)
             m = stack[i] if lower else np.swapaxes(stack[i], -1, -2).conj()
             try:
-                np.linalg.cholesky(m)
+                _chol(m)
             except LinAlgError:
                 raise LinAlgError("Internal potrf return info = [%d] for slices [%d]." % (_pd_info(m), i)) from None
         raise
-    return _back(r, _single(a1))
+    return _reuse(a1, _back(r, _single(a1)), overwrite_a, allow_c=True)
 
 
 def _lu_one(m):
-    """(packed factors, perm) of the real m x n matrix m: partial pivoting, perm[i] the row of m now at row i"""
+    """Packed factors and the input row now at each row."""
+    if m.dtype.kind == "c":
+        f = m.copy()
+        perm = list(range(len(f)))
+        for i in range(min(f.shape)):
+            col = f[i:, i]
+            j = i + int(np.argmax(abs(col.real) + abs(col.imag)))
+            if i != j:
+                f[[i, j]] = f[[j, i]]
+                perm[i], perm[j] = perm[j], perm[i]
+            if f[i, i] != 0:
+                f[i+1:, i] /= f[i, i]
+                f[i+1:, i+1:] -= np.outer(f[i+1:, i], f[i, i+1:])
+        return f, perm
     import _nplinalg
     lu_, perm, _sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(m, dtype=np.float64), False, True)
     if info == -1:
@@ -437,32 +1074,28 @@ def _lu_one(m):
     return np.asarray(lu_), [int(p) for p in np.asarray(perm).tolist()]
 
 
-def _lu_checks(a, check_finite):
-    a = _validated(a, check_finite)
-    if a.dtype.kind == "c":
-        raise _unsupported("the LU factorization of a complex matrix")
-    return a
-
-
 def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False):
     """The LU factorization with partial pivoting a = p @ l @ u, as (p, l, u):
     l unit lower triangular (m x k), u upper triangular (k x n), k =
     min(m, n); (pl, u) with pl = p @ l for permute_l=True, and p as row
     indices (a = l[p] @ u) for p_indices=True."""
-    a = _lu_checks(a, check_finite)
+    a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("The input array must be at least two-dimensional.")
     single = _single(a)
     M, N = a.shape[-2:]
     K = min(M, N)
     lead = a.shape[:-2]
+    if not K:
+        l, u = _work(a)[..., :K], _work(a)[..., :K, :]
+        if permute_l:
+            return _back(l, single), _back(u, single)
+        p = np.empty(lead + (0,), dtype=np.int32) if p_indices else _back(np.empty(lead + (0, 0)), single)
+        return p, _back(l, single), _back(u, single)
     stack = _work(a).reshape((-1, M, N))
     P, L, U = [], [], []
     for i in range(stack.shape[0]):
-        if K:
-            f, perm = _lu_one(stack[i])
-        else:
-            f, perm = np.zeros((M, N)), list(range(M))
+        f, perm = _lu_one(stack[i])
         L.append(np.tril(f[:, :K], -1) + np.eye(M, K))
         U.append(np.triu(f[:K, :]))
         P.append(perm)
@@ -488,9 +1121,10 @@ def lu_factor(a, overwrite_a=False, check_finite=True):
     """The packed LU factorization of a, as (lu, piv) for lu_solve: lu holds
     l below the diagonal (its unit diagonal not stored) and u on and above
     it; row i was interchanged with row piv[i]."""
-    a = _lu_checks(a, check_finite)
-    if a.ndim != 2:
-        raise _unsupported("lu_factor of an array that is not a matrix")
+    a = _validated(a, check_finite)
+    if a.ndim > 2:
+        return _batch(lambda m: lu_factor(m, check_finite=False), (a, 2), wrapped="lu_factor")
+    a = np.atleast_2d(a)
     M, N = a.shape
     if min(M, N) == 0:
         return _back(np.zeros((M, N)), _single(a)), np.zeros(0, dtype=np.int32)
@@ -505,7 +1139,7 @@ def lu_factor(a, overwrite_a=False, check_finite=True):
         ri, rj = cur[i], cur[j]
         cur[i], cur[j] = rj, ri
         where[rj], where[ri] = i, j
-    return _back(f, _single(a)), np.array(piv, dtype=np.int32)
+    return _reuse(a, _back(f, _single(a)), overwrite_a), np.array(piv, dtype=np.int32)
 
 
 def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
@@ -516,6 +1150,9 @@ def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
     b1 = _validated(b, check_finite)
     if trans not in (0, 1, 2):
         raise ValueError("trans must be 0, 1 or 2")
+    if lu_.ndim > 2:
+        return _batch(lambda f, p, x: lu_solve((f, p), x, trans, check_finite=False),
+                      (lu_, 2), (np.asarray(piv), 1), (b1, min(2, b1.ndim)), wrapped="lu_solve")
     if lu_.ndim != 2 or lu_.shape[0] != lu_.shape[1]:
         raise _unsupported("lu_solve with factors that are not of a square matrix")
     n = lu_.shape[0]
@@ -523,11 +1160,13 @@ def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
     core = b1.shape[-2:] if b1.ndim > 2 else b1.shape
     if core[:1] != (n,):
         raise ValueError("Shapes of lu %s and b %s are incompatible" % (lu_.shape, core))
-    if lu_.dtype.kind == "c" or b1.dtype.kind == "c":
-        raise _unsupported("lu_solve with complex factors or right-hand sides")
-    f = lu_.astype(np.float64)
+    if n == 0:
+        return _work(b1)
+    f = _work(lu_)
+    if trans == 2:
+        f = f.conj()
     moved = np.moveaxis(b1, -2, 0) if b1.ndim > 2 else b1
-    x = moved.astype(np.float64).reshape(n, -1).copy()
+    x = moved.astype(np.result_type(f.dtype, b1.dtype)).reshape(n, -1).copy()
     piv = [int(p) for p in np.asarray(piv).tolist()]
     L = np.tril(f, -1) + np.eye(n)
     U = np.triu(f)
@@ -545,7 +1184,7 @@ def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
             if p != i:
                 x[[i, p]] = x[[p, i]]
     x = np.moveaxis(x.reshape(moved.shape), 0, -2) if b1.ndim > 2 else x.reshape(b1.shape)
-    return _back(x, _single(lu_) and _single(b1))
+    return _reuse(b1, _back(x, _single_pair(lu_, b1)), overwrite_b)
 
 
 def _tri_solve(T, x, lower):
@@ -559,24 +1198,114 @@ def _tri_solve(T, x, lower):
     return y
 
 
+def _reflector(x):
+    """H = I - tau v v.H with H.H x a real multiple of e1."""
+    from numpy._linalg_complex import _zlarfg
+    values = x.tolist()
+    beta, tau, tail = _zlarfg(complex(values[0]), values[1:])
+    if x.dtype.kind != "c":
+        return beta.real, tau.real, np.array([1.] + [z.real for z in tail])
+    return beta, tau, np.array([1.] + tail, dtype=x.dtype)
+
+
+def _left(a, v, tau):
+    if tau and a.size:
+        a -= np.outer(v, tau.conjugate() * (v.conj() @ a))
+
+
+def _right(a, v, tau):
+    if tau and a.size:
+        a -= np.outer(tau * (a @ v), v.conj())
+
+
+# (a LAPACK wrapper's invalid-argument error, as SciPy's private _flapack.error; it is not a public
+# scipy.linalg name)
+_flapack_error = type("error", (Exception,), {"__doc__": "Invalid argument to a LAPACK wrapper.", "__module__": "_flapack"})
+
+
+def _lapack_prefix(a, force_complex=False):
+    dt = _lapack_dtype(a, force_complex=force_complex)
+    return {np.float32: "s", np.float64: "d", np.complex64: "c", np.complex128: "z"}[dt]
+
+
 def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_finite=True):
-    """The QR factorization a = q @ r, as (q, r): q orthogonal (unitary) and
-    m x m, r upper triangular m x n (mode="full"); q m x k and r k x n, k =
-    min(m, n) (mode="economic"); (r,) alone, m x n (mode="r")."""
+    """QR decomposition, with optional column pivoting (a[:, p] = q @ r)."""
     if mode not in ("full", "qr", "r", "raw", "economic"):
         raise ValueError("Mode argument should be one of ['full', 'qr', 'r', 'raw', 'economic']")
-    if mode in ("qr", "raw"):
-        raise _unsupported("qr's mode=%r" % (mode,))
-    if pivoting:
-        raise _unsupported("qr with column pivoting (pivoting=True)")
     a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("Expected at least a 2-D array")
+    m, n = a.shape[-2:]
+    k = min(m, n)
+    if lwork not in (None, -1) and lwork <= m:
+        raise ValueError("lwork should be None, -1 or > M, got %s" % lwork)
+    if not all(a.shape[:-2]):
+        lead, dt = a.shape[:-2], _lapack_dtype(a)
+        r = np.empty(lead + (k if mode in ("economic", "raw") else m, n), dtype=dt)
+        if mode == "raw":
+            factors = ((np.empty(a.shape, dtype=dt), np.empty(lead + (k,), dtype=dt)), r)
+        elif mode == "r":
+            factors = (r,)
+        else:
+            factors = (np.empty(lead + (m, k if mode == "economic" else m), dtype=dt), r)
+        return factors + (np.arange(n, dtype=np.int32),) if pivoting else factors
+    if a.ndim > 2:
+        return _batch(lambda x: qr(x, mode=mode, pivoting=pivoting, check_finite=False), (a, 2))
     single = _single(a)
-    q, r = np.linalg.qr(_work(a), mode="reduced" if mode == "economic" else "complete")
+    if pivoting:
+        import _nplinalg
+        h, taus, p, q = _nplinalg.scipy_qr(_work(a), False, mode)
+    elif a.dtype.kind != "c":
+        packed, taus = np.linalg.qr(_work(a), mode="raw")
+        h = packed.T
+    else:
+        h = _work(a)
+        taus = np.empty(k, dtype=h.dtype)
+        for i in range(k):
+            beta, tau, v = _reflector(h[i:, i])
+            _left(h[i:, i+1:], v, tau)
+            h[i, i], h[i+1:, i], taus[i] = beta, v[1:], tau
+    r = _back(np.triu(h[:k] if mode in ("economic", "raw") else h), single)
+    if mode == "raw":
+        factors = ((_back(h, single), _back(taus, single)), r)
+    elif mode == "r":
+        factors = (r,)
+    elif pivoting:
+        factors = (_back(q, single), r)
+    else:
+        q = np.eye(m, k if mode == "economic" else m, dtype=h.dtype)
+        for i in reversed(range(k)):
+            v = h[i:, i].copy()
+            v[0] = 1
+            _left(q[i:, i:], v, taus[i].conjugate())
+        factors = (_back(q, single), r)
+    return factors + (p,) if pivoting else factors
+
+
+def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):
+    """RQ decomposition by Householder reflections from the right."""
+    if mode not in ("full", "r", "economic"):
+        raise ValueError("Mode argument should be one of ['full', 'r', 'economic']")
+    a = _validated(a, check_finite)
+    if a.ndim < 2:
+        raise ValueError("expected matrix")
+
+    if a.ndim > 2:
+        return _batch(lambda x: rq(x, lwork=lwork, mode=mode, check_finite=False), (a, 2), wrapped="rq")
+    m, n = a.shape
+    if a.size and lwork not in (None, -1) and (lwork < m or (mode == "full" and lwork < n)):
+        routine = "gerqf" if lwork < m else ("ungrq" if a.dtype.kind == "c" else "orgrq")
+        raise _flapack_error("(lwork>=m||lwork==-1) failed for 1st keyword lwork: %s%s:lwork=%s"
+                    % (_lapack_prefix(a), routine, lwork))
+
+    import _nplinalg
+    h, _, _, q = _nplinalg.scipy_qr(_work(a), True, mode)
+    if mode == "economic" and m < n:
+        h = h[:, n - m:]
+    r = _back(np.triu(h, h.shape[1] - m), _single(a))
     if mode == "r":
-        return (_back(r, single),)
-    return _back(q, single), _back(r, single)
+        return r
+    return r, _back(q, _single(a))
 
 
 # ---------------------------------------------------------------- expm
@@ -617,8 +1346,11 @@ def _expm_one(A):
                 P.append(P[-1] @ P[1])
             U = A @ sum(b[2 * k + 1] * P[k] for k in range(len(P)))
             V = sum(b[2 * k] * P[k] for k in range(len(P)))
-            return np.linalg.solve(V - U, V + U)
+            return _dense_solve(V - U, V + U)
     s = max(0, int(_math.ceil(_math.log2(nrm / _THETA13))))
+    lower = not np.triu(A, 1).any()
+    triangular = lower or not np.tril(A, -1).any()
+    original = A
     A = A / 2.0 ** s
     b = _PADE[13]
     A2 = A @ A
@@ -626,9 +1358,30 @@ def _expm_one(A):
     A6 = A4 @ A2
     U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
     V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
-    R = np.linalg.solve(V - U, V + U)
-    for _ in range(s):
-        R = R @ R
+    R = _dense_solve(V - U, V + U)
+    # For a triangular matrix avoid amplifying rounding of the diagonal
+    # through repeated squaring. Recompute the adjacent diagonal with
+    # the exponential divided difference, including its coincident limit.
+    if triangular:
+        # Suppress fill from pivoting in the Padé solve before squaring.
+        R = np.tril(R) if lower else np.triu(R)
+        d = np.diag(original)
+    for step in range(s, -1, -1):
+        if step < s:
+            R = R @ R
+        if triangular:
+            factor = 2.0 ** -step
+            diagonal = np.exp(d * factor)
+            for i in range(n):
+                R[i, i] = diagonal[i]
+                if i:
+                    delta = (d[i] - d[i-1]) * factor
+                    if abs(delta) < 1.e-5:
+                        slope = diagonal[i-1] * (1 + delta * (0.5 + delta / 6))
+                    else:
+                        slope = (diagonal[i] - diagonal[i-1]) / delta
+                    j, k = (i, i-1) if lower else (i-1, i)
+                    R[j, k] = original[j, k] * factor * slope
     return R
 
 
@@ -651,11 +1404,409 @@ def expm(A):
     single = a.dtype in (np.float32, np.float16, np.complex64)
     w = _work(a)
     n = a.shape[-1]
-    if n == 0:
+    if not w.size:
         return _back(w, single)
     stack = w.reshape((-1, n, n))
     out = np.array([_expm_one(stack[i]) for i in range(stack.shape[0])]).reshape(a.shape)
     return _back(out, single)
+
+
+# ---------------------------------------------------------------- Schur forms
+
+def hessenberg(a, calc_q=False, overwrite_a=False, check_finite=True):
+    """Reduce by unitary similarities to upper Hessenberg form."""
+    a = _validated(a, check_finite)
+    _square_or_raise(a, "expected square matrix")
+    if a.ndim > 2:
+        return _batch(lambda x: hessenberg(x, calc_q, check_finite=False), (a, 2), wrapped="hessenberg")
+    n = len(a)
+    if n <= 2:
+        return (a, np.eye(n)) if calc_q else a
+    h = _work(a)
+    q = np.eye(n, dtype=h.dtype) if calc_q else None
+    for i in range(1, n):
+        beta, tau, v = _reflector(h[i:, i-1])
+        _right(h[:, i:], v, tau)
+        _left(h[i:, i:], v, tau)
+        h[i, i-1], h[i+1:, i-1] = beta, 0
+        if calc_q:
+            _right(q[:, i:], v, tau)
+    h = _back(h, _single(a))
+    return (h, _back(q, _single(a))) if calc_q else h
+
+
+def _similarity(t, z, i, q):
+    block = slice(i, i + len(q))
+    t[block, :] = _adj(q) @ t[block, :]
+    t[:, block] = t[:, block] @ q
+    z[:, block] = z[:, block] @ q
+
+
+def _standardize(t, z):
+    # Equal diagonals in a conjugate pair by a real plane rotation.
+    for i in range(len(t) - 1):
+        if t[i+1, i] == 0:
+            continue
+        diff = float(t[i, i] - t[i+1, i+1])
+        off = float(t[i, i+1] + t[i+1, i])
+        if diff != 0:
+            r = _math.hypot(diff, off)
+            c = _math.sqrt(0.5 * (1 + abs(off) / r))
+            s = -diff / (2 * c * _math.copysign(r, off))
+            # Preserve the trace before roundoff in the rotation can
+            # change the half-plane of a purely imaginary pair.
+            center = (t[i, i] + t[i+1, i+1]) / 2
+            _similarity(t, z, i, np.array([[c, -s], [s, c]]))
+            t[i, i] = t[i+1, i+1] = center
+
+
+def _order_schur(t, z, sort):
+    real = t.dtype.kind != "c"
+
+    def selected(w):
+        if callable(sort):
+            if real:
+                try:
+                    return sort(w.real, w.imag)
+                except TypeError:
+                    return sort(w.real)
+            return sort(w)
+        if sort == "lhp":
+            return w.real < 0
+        if sort == "rhp":
+            return w.real >= 0
+        if sort == "iuc":
+            return abs(w) <= 1
+        if sort == "ouc":
+            return abs(w) > 1
+        raise ValueError("'sort' parameter must either be 'None', or a callable, or one of ('lhp','rhp','iuc','ouc')")
+
+    # Exchange adjacent blocks A, B by orthogonalizing the invariant
+    # subspace [X; I] of B, A X - X B = -C. Each block has order 1 or 2.
+    i = count = 0
+    skipped = []
+    while i < len(t):
+        k = 2 if real and i+1 < len(t) and t[i+1, i] != 0 else 1
+        w = complex(t[i, i])
+        if k == 2:
+            w += 1j * _math.sqrt(abs(t[i, i+1])) * _math.sqrt(abs(t[i+1, i]))
+        if selected(w) or (k == 2 and selected(w.conjugate())):
+            j = i
+            for m in reversed(skipped):
+                a, b, c = t[j-m:j, j-m:j], t[j:j+k, j:j+k], t[j-m:j, j:j+k]
+                if m == k == 1:
+                    # Givens rotation of [C, B-A] with real, positive cosine.
+                    f, g = c[0, 0], b[0, 0] - a[0, 0]
+                    r = _math.hypot(abs(f), abs(g))
+                    cs = abs(f) / r
+                    sn = (f.conjugate() / abs(f) if f else 1) * g / r
+                    q = np.array([[cs, -sn.conjugate()], [sn, cs]])
+                else:
+                    op = np.kron(a, np.eye(k)) - np.kron(np.eye(m), b.T)
+                    x = _dense_solve(op, -c.ravel()).reshape(m, k)
+                    q, _ = qr(np.vstack((x, np.eye(k))))
+                _similarity(t, z, j-m, q)
+                j -= m
+                t[j+k:j+k+m, j:j+k] = 0
+            count += k
+        else:
+            skipped.append(k)
+        i += k
+    if real:
+        _standardize(t, z)
+    return count
+
+
+def schur(a, output="real", lwork=None, overwrite_a=False, sort=None, check_finite=True):
+    """Real quasi-triangular or complex triangular Schur decomposition."""
+    a = _validated(a, check_finite)
+    _square_or_raise(a, "expected square matrix")
+    if output not in ("real", "complex", "r", "c"):
+        raise ValueError("argument must be 'real', or 'complex'")
+    if a.ndim > 2:
+        return _batch(lambda x: schur(x, output, lwork=lwork, sort=sort, check_finite=False),
+                      (a, 2), wrapped="schur")
+    if a.size and lwork not in (None, -1):
+        prefix = _lapack_prefix(a, output in ("c", "complex"))
+        if lwork < 2 * len(a):
+            raise _flapack_error("((lwork==-1)||(lwork >= MAX(1,2*n))) failed for 3rd keyword lwork: %sgees:lwork=%s"
+                        % (prefix, lwork))
+        if prefix in ("s", "d") and lwork < 3 * len(a):
+            raise ValueError("illegal value in 13-th argument of internal gees")
+    if not a.size:
+        t = a.astype(complex) if output in ("complex", "c") else _work(a)
+        z = t.copy()
+    elif a.dtype.kind == "c" or output in ("c", "complex"):
+        import _numpy
+        from numpy._linalg_complex import _ceigvals1
+        _numpy._admit_work(128 * a.size, "schur")
+        if not np.isfinite(a).all():
+            raise LinAlgError("Schur form not found. Possibly ill-conditioned.")
+        t, z = _ceigvals1(a.astype(complex).tolist(), len(a), True, schur=True)
+    else:
+        import _nplinalg
+        w = _work(a)
+        scale = _lapack_scale(w)
+        t, z = _nplinalg.real_schur(w / scale)
+        _standardize(t, z)
+        t *= scale
+    count = _order_schur(t, z, sort) if sort is not None else None
+    pair = _reuse(a, _back(t, _single(a)), overwrite_a), _back(z, _single(a))
+    return pair if count is None else pair + (count,)
+
+
+def rsf2csf(T, Z, check_finite=True):
+    """Convert the two-by-two blocks in a real Schur form to complex triangular form."""
+    t, z = _validated(T, check_finite), _validated(Z, check_finite)
+    _square_or_raise(z, "Input 'Z' must be square.")
+    _square_or_raise(t, "Input 'T' must be square.")
+    if t.shape[-2:] != z.shape[-2:]:
+        raise ValueError("Input array shapes must match: Z: %s vs. T: %s" % (z.shape, t.shape))
+    if t.ndim > 2 or z.ndim > 2:
+        return _batch(lambda x, y: rsf2csf(x, y, False), (t, 2), (z, 2), wrapped="rsf2csf")
+    single = _single_pair(t, z)
+    t, z = t.astype(complex), z.astype(complex)
+    for j in range(len(t)-1, 0, -1):
+        i = j - 1
+        x = t[j, i]
+        if x == 0:
+            continue
+        mu = eigvals(t[i:j+1, i:j+1].real)[0] - t[j, j]
+        r = _math.hypot(abs(mu), abs(x))
+        c, s = mu / r, x / r
+        _similarity(t, z, i, np.array([[c, -s.conjugate()], [s, c.conjugate()]]))
+        t[j, i] = 0
+    return _back(t, single), _back(z, single)
+
+
+# ---------------------------------------------------------------- matrix functions
+
+def _triangular_root(t):
+    diag = np.diag(t)
+    if (diag.imag == 0).all() and (diag.real >= 0).all() and (t.imag == 0).all():
+        t = t.real
+    r = np.diag(np.sqrt(np.diag(t)))
+    for gap in range(1, len(t)):
+        for i in range(len(t) - gap):
+            j = i + gap
+            x = t[i, j] - r[i, i+1:j] @ r[i+1:j, j]
+            if x != 0:
+                r[i, j] = x / (r[i, i] + r[j, j])
+    return r
+
+
+def _matrix_function(a, evaluate):
+    if a.ndim > 2:
+        if not all(a.shape[:-2]) and evaluate is _triangular_root:
+            return np.empty(a.shape, dtype=_lapack_dtype(a))
+        return _batch(lambda x: _matrix_function(x, evaluate), (a, 2),
+                      wrapped="sqrtm" if evaluate is _triangular_root else "logm")
+    if not np.tril(a, -1).any():
+        # Already triangular. Schur scaling here could flush a nonzero
+        # diagonal entry before taking its root or logarithm.
+        t = a.astype(complex)
+        result = evaluate(t)
+    else:
+        t, z = schur(_work(a))
+        if t.dtype.kind != "c":
+            t, z = rsf2csf(t, z)
+        result = z @ evaluate(t) @ _adj(z)
+    if a.dtype.kind == "c":
+        result = result.astype(complex)
+    elif evaluate is _triangular_root:
+        # A negative real eigenvalue lies on the branch cut, however
+        # small its magnitude. Conjugate pairs alone give a real root.
+        d = np.diag(t)
+        if not ((d.imag == 0) & (d.real < 0)).any():
+            result = result.real
+    elif (abs(result.imag) < 1e3 * np.finfo(float).eps).all():
+        result = result.real
+    return _back(result, _single(a) and evaluate is not _triangular_log)
+
+
+def sqrtm(A):
+    """Principal square root by a triangular recurrence in a Schur basis."""
+    a = _validated(A)
+    if a.ndim < 2:
+        raise LinAlgError("The input array must be at least two-dimensional")
+    if a.shape[-1] != a.shape[-2]:
+        raise LinAlgError("Last 2 dimensions of the array must be square")
+    return _matrix_function(a, _triangular_root)
+
+
+def _triangular_log(t):
+    # Inverse scaling and squaring, then log(T) = 2 atanh((T-I)/(T+I)).
+    if not len(t):
+        raise ValueError("attempt to get argmax of an empty sequence")
+    eye = np.eye(len(t))
+    for i in range(len(t)):
+        if t[i, i] == 0:
+            t[i, i] = 1.e-20
+    diag = np.log(np.diag(t))
+    scale = 1
+    while norm(t - eye, 1) > 0.5:
+        root = _triangular_root(t)
+        if not np.isfinite(root).all() or np.array_equal(root, t):
+            raise LinAlgError("Matrix logarithm did not converge")
+        t = root
+        scale *= 2
+    term = solve_triangular(t + eye, t - eye)
+    square = term @ term
+    total = term.copy()
+    k = 1
+    while True:
+        term = term @ square
+        k += 2
+        new = total + term / k
+        if not np.isfinite(new).all():
+            raise LinAlgError("Matrix logarithm did not converge")
+        if np.array_equal(total, new):
+            break
+        total = new
+    total *= 2 * scale
+    for i in range(len(t)):
+        total[i, i] = diag[i] if total.dtype.kind == "c" else diag[i].real
+    return total
+
+
+def logm(A):
+    """Principal matrix logarithm."""
+    a = _validated(A)
+    _square_or_raise(a, "expected a square matrix")
+    return _matrix_function(a, _triangular_log)
+
+
+def funm(A, func, disp=True):
+    """Apply a vectorized scalar function by the Schur-Parlett recurrence."""
+    a = _validated(A)
+    _square_or_raise(a, "expected square array_like input")
+    if a.ndim > 2:
+        return _batch(lambda x: funm(x, func, disp), (a, 2), wrapped="funm")
+    eps = np.finfo(np.float32 if _single(a) else float).eps
+    err = eps
+
+    def evaluate(t):
+        nonlocal err
+        f = np.diag(func(np.diag(t))).astype(complex)
+        sep = abs(t[0, 0])
+        for gap in range(1, len(t)):
+            for i in range(len(t) - gap):
+                j = i + gap
+                x = t[i, j] * (f[j, j] - f[i, i])
+                x += t[i, i+1:j] @ f[i+1:j, j] - f[i, i+1:j] @ t[i+1:j, j]
+                d = t[j, j] - t[i, i]
+                sep = min(sep, abs(d))
+                f[i, j] = x / d if d else x
+        err = min(1, max(eps, eps / (sep or eps) * norm(np.triu(t, 1), 1)))
+        return f
+    result = _matrix_function(a, evaluate)
+    if disp:
+        if err > 1000 * eps:
+            print("funm result may be inaccurate, approximate err =", err)
+        return result
+    return result, err
+
+
+def _trig(A, sine):
+    a = np.asarray(A)
+    _square_or_raise(a, "expected square array_like input")
+    if not all(a.shape[:-2]):
+        raise ValueError("`%s` does not support zero-size batches." % ("sinm" if sine else "cosm"))
+    plus = expm(1j * a)
+    if a.dtype.kind != "c":
+        return plus.imag if sine else plus.real
+    minus = expm(-1j * a)
+    return (plus - minus) / (2j) if sine else (plus + minus) / 2
+
+
+def sinm(A):
+    return _trig(A, True)
+
+
+def cosm(A):
+    return _trig(A, False)
+
+
+def tanm(A):
+    if not all(np.shape(A)[:-2]):
+        raise ValueError("`tanm` does not support zero-size batches.")
+    return solve(cosm(A), sinm(A))
+
+
+# ---------------------------------------------------------------- structured matrices
+
+
+
+def block_diag(*arrs):
+    """Place the matrices along a common diagonal, broadcasting batches."""
+    blocks = [np.atleast_2d(x) for x in (arrs or ([],))]
+    lead = np.broadcast_shapes(*(a.shape[:-2] for a in blocks))
+    shape = (sum(a.shape[-2] for a in blocks), sum(a.shape[-1] for a in blocks))
+    result = np.zeros(lead + shape, dtype=np.result_type(*(a.dtype for a in blocks)))
+    i = j = 0
+    for a in blocks:
+        m, n = a.shape[-2:]
+        result[..., i:i+m, j:j+n] = a
+        i += m
+        j += n
+    return result
+
+
+def toeplitz(c, r=None):
+    """Matrix with constant diagonals, using c[0] at the origin."""
+    c = np.atleast_1d(c)
+    r = c.conj() if r is None else np.atleast_1d(r)
+    if c.ndim > 1 or r.ndim > 1:
+        return _batch(toeplitz, (c, 1), (r, 1))
+    values = np.concatenate((c, r[:0:-1]))
+    return values[np.arange(len(c))[:, None] - np.arange(len(r))]
+
+
+def circulant(c):
+    """Circulant matrix with first column c."""
+    c = np.atleast_1d(c)
+    return toeplitz(c, np.concatenate((c[..., :1], c[..., :0:-1]), axis=-1))
+
+
+def hankel(c, r=None):
+    """Constant antidiagonals, first column c and last row r."""
+    c = np.ravel(c)
+    r = np.zeros_like(c) if r is None else np.ravel(r)
+    values = np.concatenate((c, r[1:]))
+    return values[np.arange(len(c))[:, None] + np.arange(len(r))]
+
+
+def hilbert(n):
+    i = np.arange(n, dtype=float)
+    return 1 / (1 + i[:, None] + i)
+
+
+def invhilbert(n, exact=False):
+    """Inverse Hilbert matrix by the integer binomial formula."""
+    choose = _math.comb
+    dtype = (np.int64 if n <= 14 else object) if exact else float
+    a = np.empty((n, n), dtype=dtype)
+    for i in range(n):
+        for j in range(i+1):
+            x = ((-1)**(i+j) * (i+j+1) * choose(n+i, n-j-1) * choose(n+j, n-i-1)
+                 * choose(i+j, i)**2)
+            a[i, j] = a[j, i] = x if exact else float(x)
+    return a
+
+
+def companion(a):
+    """Companion matrix of polynomial coefficients in descending order."""
+    a = np.atleast_1d(a)
+    if a.shape[-1] < 2:
+        raise ValueError("The length of `a` along the last axis must be at least 2.")
+    if (a[..., 0] == 0).any():
+        raise ValueError("The first coefficient(s) of `a` (i.e. elements of `a[..., 0]`) must not be zero.")
+    row = -a[..., 1:] / a[..., :1]
+    n = row.shape[-1]
+    m = np.zeros(row.shape + (n,), dtype=row.dtype)
+    m[..., 0, :] = row
+    m[..., 1:, :] = np.eye(n-1, n)
+    return m
 
 
 try:

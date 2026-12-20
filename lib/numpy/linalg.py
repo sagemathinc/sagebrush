@@ -625,7 +625,7 @@ def _reshape(r, shape):
 
 def _multi_svd_norm(x, row_axis, col_axis, op, initial=None):
     y = _np.moveaxis(x, (row_axis, col_axis), (-2, -1))
-    s = _to(_svd(y, False, False), _real_t(x))
+    s = _complex_svals(y) if y.dtype.kind == "c" else _to(_svd(y, False, False), _real_t(x))
     return op(s, axis=-1) if initial is None else op(s, axis=-1, initial=initial)
 
 
