@@ -92,7 +92,7 @@ inplace("batch, a's 1", np.ones((1, 2, 2)), np.ones((3, 2, 2)))
 inplace("batch, a's inner 1", np.ones((2, 1, 2, 2)), np.ones((3, 2, 2)))
 inplace("batch, a's 1s", np.ones((1, 1, 3, 2)), np.ones((4, 1, 2, 2)))
 
-# ---- empty and mixed-rank batches (Codex round 1, item 4): a length 0 is a length, not a 1 to broadcast; a's 1
+# ---- empty and mixed-rank batches (review round 1, item 4): a length 0 is a length, not a 1 to broadcast; a's 1
 # against a longer batch is NumPy's non-broadcastable output before any reduction it would need
 inplace("empty batch, a's 1", np.ones((1, 0, 2)), np.ones((0, 2, 2)))
 inplace("empty batch, a's 1, rows", np.ones((1, 2, 2)), np.ones((0, 2, 2)))
@@ -116,7 +116,7 @@ for shape, dt in (((1, 1), float), ((2, 2), float), ((2, 2), np.int8)):
     inplace("read-only, ragged b %s" % (shape,), r, [[1], [2, 3]])
 inplace("ragged b", np.ones((2, 2)), [[1], [2, 3]])
 
-# ---- any array-like b converted as np.asarray converts it, never handed back to a @ b (Codex round 1 at 66141b87,
+# ---- any array-like b converted as np.asarray converts it, never handed back to a @ b (review round 1 at 66141b87,
 # claim 5): a 1-D b is the in-place 2-D error, a 0-d one the dimension error, an object one the object loop's cast
 # error, with a and its aliases untouched; NumPy defers only to an __array_priority__ above the array's
 
@@ -331,7 +331,7 @@ for cls in (HugePriority, HugeNegativePriority, HugeIndexPriority, InfPriority, 
         except BaseException as e:
             print(cls.__name__, op, "%s: %s" % (type(e).__name__, e), a is alias, show(alias))
 
-# ---- b's attributes read as often as NumPy reads them (Codex round 2): __array__ once, for @ and @=, and
+# ---- b's attributes read as often as NumPy reads them (review round 2): __array__ once, for @ and @=, and
 # __array_priority__ once where it is read
 reads = []
 
@@ -371,7 +371,7 @@ for cls, a0 in ((CountedArray, [[2]]), (CountedPriority, [[2]]), (CountedRows, [
         print(cls.__name__, op, a is alias, show(r), show(alias), sorted(reads), len(reads))
 
 
-# ---- (Codex final check) the once-read of b's __array__ is matmul's alone: np.dot reads it as it did, twice, the
+# ---- (final review check) the once-read of b's __array__ is matmul's alone: np.dot reads it as it did, twice, the
 # second read's method called
 class CountedR:
     n = 0
@@ -397,7 +397,7 @@ for op in ("@", "@="):
     print(op, "reads", a.tolist(), r.n)
 
 
-# ---- (Codex final check) an __array_priority__ that is an array of one or more dimensions, a list or a tuple: no
+# ---- (final review check) an __array_priority__ that is an array of one or more dimensions, a list or a tuple: no
 # float (NumPy 2's float() takes only a 0-d array), the TypeError cleared, the default priority: no deferral. A 0-d
 # array or a NumPy scalar is its number
 class ArrayLikePriority:
@@ -421,7 +421,7 @@ for name, pr in (("0-d", np.array(3)), ("0-d negative", np.array(-3)), ("1-D", n
           r if isinstance(r, str) else r.tolist())
 
 
-# ---- (Codex final check) b converted once, as NumPy's matmul converts it: an __array__ provider nested in b's lists
+# ---- (final review check) b converted once, as NumPy's matmul converts it: an __array__ provider nested in b's lists
 # and tuples, at any depth, read and called once, for @, @= and the reflected b @ a. The witness: the caller's array
 # gets the product of the one read
 nested_reads = []
@@ -507,7 +507,7 @@ for name, b in (("bytearray", [bytearray([1, 2]), BufferPeer()]),
         print("buffer", name, op, out, a is alias, alias.tolist(), nested_reads)
 
 
-# ---- (Codex final check) b's one pass checks its shape as it goes, as NumPy's discovery: a ragged b is refused where
+# ---- (final review check) b's one pass checks its shape as it goes, as NumPy's discovery: a ragged b is refused where
 # its raggedness is met, before a list shared 2**45 times over behind it is walked, and no provider in it is read
 shared = [1]
 for _ in range(45):
@@ -534,7 +534,7 @@ for name, b in (("ragged shared", [1, [1], shared]), ("ragged shared providers",
         print(name, op, out, a is alias, alias.tolist(), nested_reads)
 
 
-# ---- (Codex final check) a provider whose array is a string array is called once, its result refused as it is: a
+# ---- (final review check) a provider whose array is a string array is called once, its result refused as it is: a
 # @= b raises NumPy's UFuncTypeError before any write (a @ b and b @ a raise too; Sagebrush's error there is its own:
 # matmul of string arrays is not implemented)
 str_calls = []
@@ -564,7 +564,7 @@ for name, make in (("S()", lambda: StrThenInt()), ("[S()]", lambda: [StrThenInt(
         print("string provider", name, op, out, a is alias, alias.tolist(), len(str_calls))
 
 
-# ---- (Codex final check) every array met in b's one pass adds its dimensions before more is walked, a string array a
+# ---- (final review check) every array met in b's one pass adds its dimensions before more is walked, a string array a
 # provider gave included: [S(), x] is ragged after 1 dimension, refused before x (a list shared 2**30 times over) is
 # walked. And the size refused is the complete shape's: an empty b, any dimension 0, passes however large the others
 class StrProvider:
@@ -602,7 +602,7 @@ for name, make in (("[S(), x]", lambda: [StrProvider(), shared30]), ("(S(), x)",
         print("shape first", name, op, out, a is alias, alias.tolist())
 
 
-# ---- (Codex final check) every element of b ends its shape where it lies, a scalar at its depth, an array of any
+# ---- (final review check) every element of b ends its shape where it lies, a scalar at its depth, an array of any
 # dtype (a 0-d one included) past its dimensions: [np.array("x"), x], x a list of 0-d arrays shared 2**45 times over,
 # is ragged after 1 dimension, refused before x is walked; and arrays beside lists, scalars and other arrays
 leaf0 = np.array(1)
