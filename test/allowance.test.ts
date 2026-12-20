@@ -117,7 +117,7 @@ test("strict JSON: duplicates, prototype keys, depth and size", () => {
   assert.throws(() => t('{"schema":"sagebrush.allowance/1","scope":"cell","source":"instructor","work":{"f":[[[1]]]}}'), /nested deeper than 4/);
   assert.throws(() => t('{"schema":"sagebrush.allowance/1"'), /not valid JSON/);
   assert.throws(() => t(" ".repeat(16 * 1024 + 1)), /longer than 16384 bytes of UTF-8/);
-  // the cap is UTF-8 bytes, not UTF-16 code units (astra2's #115 note): pad a
+  // the cap is UTF-8 bytes, not UTF-16 code units (the correctness review's #115 note): pad a
   // valid allowance with whitespace and a string value to the exact limit
   const head = '{"schema":"sagebrush.allowance/1","scope":"cell","source":"server","steps":1';
   const at = (bytes: number) => head + " ".repeat(bytes - head.length - 1) + "}";

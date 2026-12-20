@@ -235,7 +235,7 @@ export async function handleSync(req: Request, env: Env): Promise<Response | nul
   if (p === "/api/sync/v1/status" && m === "GET") {
     // (the account the answer is for, as its hash: from this same request's session, never from anything the caller
     // sends; the page checks it against /api/share/me's, so an answer computed for another session is never taken as
-    // its own (PR #130, astra3's CORR-PR130-4))
+    // its own (PR #130, the correctness review's CORR-PR130-4))
     const account = await accountHash(who.id);
     if (!allowed(env, who.id)) return json({ available: false, reason: "not_allowlisted", state: "off", account });
     return json({ ...(await env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + account)).status({ account: who.id })), account });
@@ -784,11 +784,11 @@ async function verifyStep(env: Env, stub: ReturnType<NonNullable<Env["SYNC_ACCOU
   await gate(env, "verify-stream");
   const h = Sha256.from(step.sha_state);
   let short = false;
-  // (the work stops at its slot's end, a margin before it: the object records nothing from a call past its end, astra's
+  // (the work stops at its slot's end, a margin before it: the object records nothing from a call past its end, the correctness review's
   // #880 SEC 1.  Every R2 get and every pending read is raced with that deadline, and a read is cancelled at it
-  // (daybreak3's r2 note).  An R2 get can't be aborted, so a step that stops waits for its get to settle (cancelling its
+  // (the hardening review's r2 note).  An R2 get can't be aborted, so a step that stops waits for its get to settle (cancelling its
   // body unread) and only then frees its slot: the slot stays owned while any R2 operation of this call is outstanding
-  // (astra's b012addb note); a Worker that died holds none, and its slot is admitted again after the object's hold)
+  // (the correctness review's b012addb note); a Worker that died holds none, and its slot is admitted again after the object's hold)
   const deadline = step.until - (testMode(env) ? 200 : 5000);
   const LATE = Symbol("late");
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -797,7 +797,7 @@ async function verifyStep(env: Env, stub: ReturnType<NonNullable<Env["SYNC_ACCOU
     await stub.verifyRelease({ sha256, attempt: step.attempt });
     return err(503, "busy", { message: "this verification step took too long; verify again" });
   };
-  // (a get or read that fails leaves nothing outstanding: the step frees its own slot, daybreak3's r4 note)
+  // (a get or read that fails leaves nothing outstanding: the step frees its own slot, the hardening review's r4 note)
   const failed = async () => {
     await stub.verifyRelease({ sha256, attempt: step.attempt });
     return err(503, "busy", { message: "a chunk's bytes couldn't be read; try again" });

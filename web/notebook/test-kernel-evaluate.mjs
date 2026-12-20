@@ -2,7 +2,7 @@
 // A board question's check (WorkerKernel.evaluate) given to an interpreter
 // that never takes it up (a worker that never answers): given up within its
 // bound, nothing left pending, rather than holding its Check, and the queue
-// behind it, for good (daybreak2's HARD-729-1).
+// behind it, for good (the hardening review's HARD-729-1).
 //   bun web/notebook/test-kernel-evaluate.mjs
 import { WorkerKernel } from "./worker-kernel.js";
 
@@ -19,7 +19,7 @@ check(!r.ok && /did not take it up/.test(r.error ?? ""), "a check never taken up
 check(took < 2000, `within its bound (${took} ms)`);
 check(k.pending.size === 0, "nothing left pending");
 // (a computed hint, given the hints' shared deadline: given up by it, not
-// after the 30 s wait, daybreak2's HARD-729-1 at 88302973)
+// after the 30 s wait, the hardening review's HARD-729-1 at 88302973)
 globalThis.__sbEvaluateStartMs = 30_000;
 const t1 = Date.now();
 const h = await k.evaluate("'a hint'", 1, "python", 5000, Date.now() + 250);

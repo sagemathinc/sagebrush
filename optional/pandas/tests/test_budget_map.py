@@ -1,4 +1,4 @@
-# read_csv's decoded-memory budget, shape 6 (plan-pandas r7 E 1c; daybreak3's
+# read_csv's decoded-memory budget, shape 6 (plan-pandas r7 E 1c; the hardening review's
 # ruling): a duplicate index's lookup map on its own, under the same 8 MiB
 # limit as test_budget.py (test_budget_map.limits.json; a file of its own, as
 # the limit is fixed once per process).  A read of that size can't fit with

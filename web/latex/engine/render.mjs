@@ -10,18 +10,56 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown } from "./demo-machine.mjs";
+// (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
+const KATEX_KNOWN = new Map();
+setExtKnown((name) => {
+  if (!renderToString || !/^[A-Za-z]+$/.test(name)) return false;
+  let k = KATEX_KNOWN.get(name);
+  // (alone, or with arguments: \mathbb and \frac need them)
+  if (k === undefined) { k = ["", "{a}", "{a}{b}"].some((args) => { try { renderToString("\\" + name + args, { throwOnError: true, strict: "ignore" }); return true; } catch { return false; } }); KATEX_KNOWN.set(name, k); }
+  return k;
+});
+import { needsSaying, ENV_PACKAGE, HARMLESS, STANDARD_CLASSES } from "./packages.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
-import { renderTikz, TikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz.mjs";
+import { TikzError, isTikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz-shared.mjs";
 import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
 // eslint-disable-next-line no-control-regex
+// (KaTeX's error, as its class attribute: a formula whose text says "katex-error" (\texttt{katex-error}) is no error, as
+//  KaTeX writes text with its quotes escaped and never as this attribute)
+const KATEX_ERROR = 'class="katex-error"';
+// (a KaTeX rendering's visible text: its MathML copy and tags left out)
+// (the marks around a \tag's TeX in a reference's text for math, U+0001: never in a document's text, which drops controls)
+const TAG_MARK = "\u0001", TAG_TEX = /\u0001/;
+const htmlPlain = (h) => h.replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").trim();
 export const esc = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/[&<>"']/g, (c) => ESC[c]);
 // (esc's inverse, for HTML made here turned back into text)
 const UNESC = Object.fromEntries(Object.entries(ESC).map(([c, e]) => [e, c]));
 const unesc = (s) => s.replace(/&(?:amp|lt|gt|quot|#39|#x27|apos);/g, (e) => UNESC[e] ?? e);
+// (a reference's text as text in math: its markup dropped, its characters as TeX writes them in \text)
+const TEX_TEXT = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", $: "\\$", "&": "\\&", "#": "\\#", _: "\\_", "%": "\\%", "^": "\\textasciicircum{}", "~": "\\textasciitilde{}" };
+// (a typeset formula in it, KaTeX's span, goes back in as its TeX between $...$, which \text takes: a label like
+//  alpha's [ABC$^{+}$23] shows as the bibliography shows it)
+const texText = (h) => {
+  h = String(h);
+  let out = "", i = 0;
+  const plain = (t) => unesc(t.replace(/<[^>]*>/g, "")).replace(/[\\{}$&#^_%~]/g, (c) => TEX_TEXT[c]);
+  for (let k; (k = h.indexOf('<span class="katex', i)) >= 0;) {
+    out += plain(h.slice(i, k));
+    // (the span's end: spans counted, as KaTeX's nest)
+    let depth = 0, j = k;
+    const re = /<span\b|<\/span>/g; re.lastIndex = k;
+    for (let m; (m = re.exec(h));) { depth += m[0] === "</span>" ? -1 : 1; if (depth === 0) { j = re.lastIndex; break; } }
+    if (j === k) j = h.length;
+    const tex = /<annotation encoding="application\/x-tex">([\s\S]*?)<\/annotation>/.exec(h.slice(k, j));
+    out += tex ? "$" + unesc(tex[1]) + "$" : plain(h.slice(k, j));
+    i = j;
+  }
+  return out + plain(h.slice(i));
+};
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
 const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
@@ -60,6 +98,10 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
 export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+// TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
+// tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
+let figures = false;
+export function installFigures(m) { m.install(Renderer.prototype); figures = true; }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
@@ -134,6 +176,15 @@ export function buildTree(events, items = []) {
   // (an \input file's line, {k:"fpos", file, line}, or back in the main file, {file: null}: on the next node as n.fp)
   let fp;
   const top = () => st[st.length - 1];
+  // (the \begin's that no \end ever closes, the tree's way: an \end closes the latest open one of its name and any
+  //  begun after it; such a one begun in a brace group ends with the group, below)
+  const open = [], unended = new Set();
+  for (const e of events) {
+    if (typeof e !== "object") continue;
+    if (e.k === "be") open.push(e);
+    else if (e.k === "ee") { let i = open.length - 1; while (i >= 0 && open[i].env !== e.env) i--; if (i >= 0) open.length = i; }
+  }
+  for (const e of open) unended.add(e);
   for (const e of events) {
     const before = top().kids.length, at = top();
     if (typeof e === "number") { top().kids.push({ t: "x", v: e }); if (pos >= 0) { at.kids[before].p = pos; pos = -1; } if (fp !== undefined) { at.kids[before].fp = fp; fp = undefined; } continue; }
@@ -141,13 +192,18 @@ export function buildTree(events, items = []) {
     if (e.k === "fpos") { fp = e.file ? { file: e.file, line: e.line } : null; continue; }
     switch (e.k) {
       case "o": { const g = { t: "g", kids: [] }; top().kids.push(g); st.push(g); break; }
-      case "c": if (st.length > 1 && top().t === "g") st.pop(); break;
-      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; top().kids.push(n); st.push(n); break; }
+      // (a group's end closes it, and the environments begun in it that no \end ever closes: \author{A\begin{x} B}, as
+      //  IEEEtran's \linebreakand writes it, else such an environment took the rest of the document into the group. One
+      //  that an \end closes later stays open, as LaTeX keeps it: beamer's \only<1>{\begin{description}} ... \end)
+      case "c": { let i = st.length - 1; while (i > 0 && st[i].t === "e" && st[i].unended) i--; if (i > 0 && st[i].t === "g") st.length = i; break; }
+      case "be": { const n = { t: "e", env: e.env, user: !!e.user, kids: [] }; if (unended.has(e)) n.unended = true; top().kids.push(n); st.push(n); break; }
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v }); break;
+      case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
+      case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
         const v = { t: "V", env: e.env, text: e.text };
         if (isCodeEnv(e.env)) { v.n = items.length; v.it = itemOf(e); v.it.at = last; items.push(v.it); }
@@ -162,6 +218,7 @@ export function buildTree(events, items = []) {
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "natbib": top().kids.push({ t: "natbib", opt: e.opt }); break;
+      case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name }); break;
       case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text }); break;
@@ -307,8 +364,8 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   }
   flushText();
   if (!src) return { html: "", w: 0, h: 0, d: 0 };
-  const html = texMath(src, false, macros, macroSig, stats);
-  if (html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
+  const { html, undef } = texMath(src, false, macros, macroSig, stats);
+  if (undef.length || html.includes(KATEX_ERROR)) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
   if (!renderToHTMLTree) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
@@ -407,20 +464,42 @@ export function braceAccentFonts(src, depth = 0) {
   }
   return at ? out + src.slice(at) : src;
 }
+const macroHash = (t) => {
+  let a = 0x811c9dc5, b = 5381;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0; }
+  return t.length + ":" + (a >>> 0).toString(36) + ":" + (b >>> 0).toString(36);
+};
+// (-> { html, undef }: undef, the control sequences KaTeX doesn't know (at most UNDEF_MAX), which with throwOnError: false it shows as
+//  its name in errorColor without a katex-error (pdfLaTeX: "! Undefined control sequence."); named from the ParseError
+//  of a render with throwOnError: true, the formula then rendered as before. A katex-error: KaTeX can't typeset it)
+export const UNDEF_MAX = 8;
 function texMath(src, display, macros, macroSig, stats) {
   src = braceAccentFonts(src);
   const key = (display ? "D" : "I") + macroSig + "\u0000" + src;
-  const hit = KCACHE.get(key);
-  if (hit !== undefined) { if (hit.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); } return hit; }
-  let html;
-  try {
-    html = renderToString(src, { displayMode: display, throwOnError: false, trust: false, maxSize: 20, maxExpand: 1000,
-      strict: () => { stats.katexWarnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
-  } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
-  if (html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
-  if (KCACHE.size > 20000) KCACHE.clear();
-  KCACHE.set(key, html);
-  return html;
+  let hit = KCACHE.get(key);
+  if (hit === undefined) {
+    let warnings = 0, html, undef = [];
+    const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
+      strict: () => { warnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
+    try { html = renderToString(src, opts(true)); }
+    catch (e0) {
+      // (the others after the first: each named in turn, made known as KaTeX shows it, text, at most UNDEF_MAX)
+      const found = [], more = Object.assign({}, macros), U = "Undefined control sequence: ";
+      for (let e = e0; e && String(e.rawMessage).startsWith(U) && found.length < UNDEF_MAX; ) {
+        const u = String(e.rawMessage).slice(U.length); found.push(u); more[u] = "\\text{}"; e = null;
+        try { renderToString(src, { ...opts(true), macros: Object.assign({}, more) }); } catch (e1) { e = e1; }
+      }
+      warnings = 0;
+      try { html = renderToString(src, opts(false)); } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
+      if (!html.includes(KATEX_ERROR)) undef = found;
+    }
+    stats.katexWarnings += warnings;
+    hit = { html, undef };
+    if (KCACHE.size > 20000) KCACHE.clear();
+    KCACHE.set(key, hit);
+  }
+  if (hit.html.includes(KATEX_ERROR)) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
+  return hit;
 }
 
 // ------------------------------------------------------------------ the renderer
@@ -472,9 +551,9 @@ const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfil
   "floatsep", "textfloatsep", "intextsep", "dblfloatsep", "dbltextfloatsep", "medskipamount", "bigskipamount", "multicolsep", "headwidth"]);
 // commands whose arguments are consumed silently: name -> [optional count, mandatory count]
 // (saved boxes: their copies, all \usebox's together, at most BOX_MAX: each copy's HTML characters, and BOX_KEY for each
-//  of its SageTeX items, which a box with no HTML still copies (astra, BOX653-EXPAND-1's residual))
+//  of its SageTeX items, which a box with no HTML still copies (the correctness review, BOX653-EXPAND-1's residual))
 // (a \nameref's title as text: at most NAME_MAX characters each, NAME_TOTAL for all the \nameref's of a document
-//  together, and titles naming titles at most NAME_DEPTH deep (astra, REF682-EXPAND-1))
+//  together, and titles naming titles at most NAME_DEPTH deep (the correctness review, REF682-EXPAND-1))
 export const NAME_MAX = 4096, NAME_TOTAL = 1 << 20, NAME_DEPTH = 64;
 // (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
 export const CITE_KEYS = 4096;
@@ -515,6 +594,7 @@ class Renderer {
     this.metaSage = { title: [], subtitle: [], author: [], date: [], institute: [], thanks: [] }; this.sageField = null;
     this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {};
     this.boxes = new Map(); this.boxUsed = 0;   // (saved boxes: \sbox, \savebox, lrbox; shown by \usebox, BOX_MAX for the copies)
+    this.pkgSaid = new Set(); this.pre = [];
     this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
     this.idn = 0; this.lists = []; this.unitlength = 1; // pt
     this.secnumdepth = 3;
@@ -524,12 +604,32 @@ class Renderer {
   //  saved box never used takes no name)
   htTarget(name) { return '<span id="' + htId(name) + '"></span>'; }
   setTarget(text, id, kind) { this.target = { text: String(text), id, kind }; }
+  // (\refstepcounter of a counter of the document's own: a \label after it is that counter's, its \the as LaTeX prints it;
+  //  local, as LaTeX's \@currentlabel is, so a group or an environment ending gives the label before it back)
+  counterTarget(n) { this.setTarget(this.counterText(n.num), "", n.name); this.target.local = true; }
+  // (a counter's \the from the machine: each format's mark filled, its value the machine's or, named with @, the
+  //  renderer's own (an item's, a figure's, an equation's))
+  counterText(t) {
+    const own = (c) => { const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[c]; return d ? this.lists.filter((x) => x.kind === "enum")[d - 1]?.n ?? 0 : this.ctr[c] ?? 0; };
+    return t.replace(/\u0001(\w+):(-?\d+|@\w+)\u0002/g, (m, f, v) => { const k = v[0] === "@" ? own(v.slice(1)) : +v; return k < 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", k); });
+  }
+  // (a group's end: LaTeX's \@currentlabel, and cleveref's type with it, are local, so the text a \label takes is the one
+  //  before the group (a \label after a display, a list, a figure or a closed group refers to the section around it);
+  //  hyperref's \@currentHref is global, so the link and \autoref's type stay the last ones set (#18285))
+  groupTarget(before) {
+    const t = this.target;
+    if (t === before) return;
+    if (t.local) { this.target = before; return; }
+    if (t.text !== before.text || (t.ckind ?? t.kind) !== (before.ckind ?? before.kind)) this.target = Object.assign({}, t, { text: before.text, ckind: before.ckind ?? before.kind });
+  }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   unk(name, flow, st) {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
-    if (this.inPreamble) return;
+    // (in the preamble, a command the preview doesn't know draws nothing and isn't said, unless check finds it misspelt:
+    //  packages.ts classify, "Undefined control sequence")
+    if (this.inPreamble) { this.prePush({ kind: "precommand", name, ...this.where() }); return; }
     this.stats.unknownCommands++; this.unknown.set(name, (this.unknown.get(name) || 0) + 1);
     this.problem("command", name);
     flow.html('<span class="unk" title="not supported in this prototype">\\' + esc(name) + "</span>", st);
@@ -537,7 +637,17 @@ class Renderer {
 
   // (where a problem is: the main file's offset, and, inside an \input file, that file and its line)
   where() { return this.lastFile ? { at: this.lastPos, file: this.lastFile.file, fline: this.lastFile.line } : { at: this.lastPos }; }
-  problem(kind, name) { if (!this.inPreamble && this.problems.length < 500) this.problems.push({ kind, name: String(name), ...this.where() }); }
+  // (what only check's names can make exact: preamble commands and packages, apart, so that a long preamble never
+  //  takes the body's 500 problems; at most 200)
+  prePush(p) { if (this.pre.length < 200) this.pre.push(p); }
+  // (at most 500 problems, and apart from them at most 500 mathcommand warnings, so those never crowd out an error)
+  problem(kind, name, w = this.where()) {
+    if (this.inPreamble) return;
+    const mc = kind === "mathcommand", n = this.nMathCmd || 0;
+    if (mc ? n >= 500 : this.problems.length - n >= 500) return;
+    if (mc) this.nMathCmd = n + 1;
+    this.problems.push({ kind, name: String(name), ...w });
+  }
 
   // ---- argument readers over a sibling list
   isSp(n) { return n && n.t === "x" && !isCs(n.v) && catOf(n.v) === CAT.SPACE; }
@@ -592,14 +702,29 @@ class Renderer {
   inline(nodes, ctx) { const f = new Flow(true); this.walk(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
+  // (a formula is a group: a \refstepcounter's target set in it ends with it)
   mathStr(nodes, row) {
+    if (this.inMathStr) return this.mathStr1(nodes, row);
+    const t0 = this.target; this.inMathStr = true;
+    try { return this.mathStr1(nodes, row); } finally { this.inMathStr = false; this.groupTarget(t0); }
+  }
+  mathStr1(nodes, row) {
     let s = "";
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
+      // (the line a token is on: its line's marker, or the formula's start; each control sequence's first, so a
+      //  mathcommand warning is at the line of the command itself (mCur, mCs: read and cleared by math, cleared by walk))
+      if (n.p !== undefined || n.fp !== undefined) {
+        const c = (this.mCur ??= { at: this.lastPos, file: this.lastFile });
+        if (n.p !== undefined) c.at = n.p;
+        if (n.fp !== undefined) c.file = n.fp;
+      }
       switch (n.t) {
         case "x":
           if (isCs(n.v)) {
             const nm = this.I.name(n.v);
+            const cs = (this.mCs ??= new Map()), c = this.mCur;
+            if (!cs.has(nm)) cs.set(nm, c ? (c.file ? { at: c.at, file: c.file.file, fline: c.file.line } : { at: c.at }) : null);
             if (nm.startsWith("\u0001")) { s += nm.slice(1); break; }
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
@@ -615,14 +740,20 @@ class Renderer {
         case "g": s += "{" + this.mathStr(n.kids, row) + "}"; break;
         case "e": {
           if (KATEX_ENVS.has(n.env)) { s += "\\begin{" + n.env + "}" + this.mathStr(n.kids, row) + "\\end{" + n.env + "}"; break; }
+          // (an environment from a package the preview doesn't draw, psmatrix's or tikzcd's (not one the document defines
+          //  under that name): a mark in the formula's source, so that the formula it is in becomes its placeholder,
+          //  math() below, and no other)
+          if (!n.user && Object.hasOwn(ENV_PACKAGE, n.env)) { s += "\ue000" + n.env + "\ue001"; break; }
           let kids = n.kids;
           if (n.env === "minipage") { let j = -1; for (let q = 0; q < 3; q++) [, j] = this.opt(kids, j); [, j] = this.arg(kids, j); kids = kids.slice(j + 1); }
           s += "\\text{" + this.mathStr(kids, row).replace(/\\par\b/g, " ") + "}"; break;
         }
         case "s": s += this.mathStr(n.kids, row); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
+        case "K": this.counterTarget(n); break;
         case "L": this.label(n.key); break;
-        case "R": { this.cited(n); const ref = this.resolveRef(n, true); s += "\\text{" + ref.replace(/[\\{}$&#^_%~]/g, "") + "}"; break; }
+        // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
+        case "R": { this.cited(n); s += "\\text{" + this.mathRef(n).split(TAG_TEX).map((x, k) => (k % 2 ? x : texText(x))).join("") + "}"; break; }
         case "S": {
           const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -651,8 +782,19 @@ class Renderer {
       else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$\\blacksquare$}") : "")); this.qed.here = true; }
     }
     if (after) return this.math(src, display) + after;
-    const h = texMath(src, display, this.macros, this.macroSig, this.stats);
-    if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
+    // (an environment KaTeX doesn't have, psmatrix's or tikzcd's in \[...\]: a placeholder naming it and its package,
+    //  and check's problem, not KaTeX's red source)
+    const ue = src.includes("\ue000") ? /\ue000([^\ue001]*)\ue001/.exec(src) : null;
+    if (ue) { this.mCur = this.mCs = null; return this.envPlaceholder(ue[1], display); }
+    // (in the preamble the macros are still being made: the key from them as they are now, not the body's signature)
+    const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
+    const { html: h, undef } = texMath(src, display, this.macros, sig, this.stats);
+    const cs = this.mCs; this.mCur = this.mCs = null;
+    if (h.includes(KATEX_ERROR)) this.problem("math", String(src).slice(0, 120));
+    // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
+    //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
+    else for (const u of undef) this.problem("mathcommand", u.slice(1).replace(/[^\p{L}\p{N}\p{P}\p{S}]/gu, (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")),
+      cs?.get(u.slice(1)) ?? undefined);
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
     this.mathStale = false;
@@ -661,18 +803,40 @@ class Renderer {
     return marked + mathFailHtml(f, esc);
   }
 
+  // (an environment the preview doesn't draw: a compact box naming it and the package it comes from, linked to check's
+  //  problem by its title; in a display, a block)
+  envPlaceholder(env, display) {
+    const pkg = Object.hasOwn(ENV_PACKAGE, env) ? ENV_PACKAGE[env] : null;
+    const what = env + (pkg ? " (" + pkg + ")" : "");
+    this.problem("not-rendered", what);
+    const tag = display ? "div" : "span";
+    return "<" + tag + ' class="placeholder" title="' + esc(what) + ' is not drawn by the preview">[' + esc(what) + ": not drawn by the preview]</" + tag + ">";
+  }
+
   // ---- the walk
+  // (each walk is a group in TeX's sense, an argument, a cell, an environment, the body: a \refstepcounter's target set
+  //  in it ends with it)
   walk(nodes, ctx, flow) {
+    const t0 = this.target;
+    try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
+  }
+  walk1(nodes, ctx, flow) {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
+      this.mCur = this.mCs = null;
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
-        case "g": this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); break;
-        case "e":
+        case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
+        case "K": this.counterTarget(n); break;
+        case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
+        case "e": {
+          const t0e = this.target;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
+          this.groupTarget(t0e);
           break;
+        }
         case "s": this.sec(n, ctx, flow); break;
         case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
@@ -698,11 +862,13 @@ class Renderer {
         case "err":
           // (an \input or \include not read: its name and why, never silent; in the preamble too, listed for the page's note)
           if (n.code === "input") {
-            if (this.problems.length < 500) this.problems.push({ kind: "input", name: String(n.name), ...this.where(), why: String(n.text || "") });
+            if (this.problems.length - (this.nMathCmd || 0) < 500) this.problems.push({ kind: "input", name: String(n.name), ...this.where(), why: String(n.text || "") });
             if (this.inPreamble) { if (this.inputMisses.length < 50) this.inputMisses.push({ name: String(n.name), why: String(n.text || "") }); }
             else flow.html('<span class="unk errchip" title="\\input or \\include: the file is not in the preview">[input: ' + esc(n.name) + ": " + esc(n.text || "not found") + "]</span>", ctx.st);
             break;
           }
+          // (a \documentclass whose class is neither TeX Live's nor a file beside the .tex: said, in the preamble too)
+          if (n.code === "class") { if (this.problems.length < 500) this.problems.push({ kind: "class", name: String(n.name), ...this.where(), why: String(n.text || "") }); break; }
           // (a half-typed argument: what was read, then a note; LaTeX would say "Paragraph ended before \x was complete")
           this.problem(n.code === "runaway" ? "runaway" : "redefined", n.name);
           if (n.code === "runaway") { const tx = String(n.text || "").replace(/\s+$/, ""); flow.html('<span class="unk errchip" title="LaTeX: Paragraph ended before \\' + esc(n.name) + ' was complete">\\' + esc(n.name) + esc(tx.length > 40 ? tx.slice(0, 40) + "…" : tx) + " not finished</span>", ctx.st); break; }
@@ -710,7 +876,17 @@ class Renderer {
         // (natbib's options: numbers (its entries numbered, whatever label BibTeX gave), sort and compress (a citation's
         //  numbers in order, and a run of three or more as a range))
         case "natbib": { const o = String(n.opt || "").split(",").map((x) => x.trim()); this.nat = { numbers: o.includes("numbers"), sort: o.includes("sort") || o.includes("sort&compress"), compress: o.includes("compress") || o.includes("sort&compress") }; break; }
-        case "cls": this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls); break;
+        // (a package the preview neither draws nor ignores: a "package" problem at its \usepackage, preamble or not,
+        //  made exact by check (packages.ts classify): not found, or not supported yet)
+        //  (a harmless one: "quietpackage", never said, so that check knows a command may be its)
+        //  (one beside the .tex, or not yet looked for by the host: "quietpackage" too: the document's own, or maybe)
+        case "pkg": for (const name of n.names) if ((needsSaying(name) || HARMLESS.has(name)) && !this.pkgSaid.has(name)) {
+          // (own: the document's own code, a style beside it, or maybe: it may define anything, LaTeX's names too)
+          this.pkgSaid.add(name); this.prePush({ kind: needsSaying(name) && !Object.hasOwn(n.where, name) ? "package" : "quietpackage", name, ...(Object.hasOwn(n.where, name) ? { own: true } : {}), ...this.where() });
+        } break;
+        // (a class other than the standard ones (a conference's, KOMA's): it may define commands near LaTeX's, packages.mjs)
+        case "cls": if (!STANDARD_CLASSES.has(n.cls)) this.prePush({ kind: "quietpackage", name: n.cls + ".cls", own: true, ...this.where() });
+          this.cls = n.cls; this.clsOpt = typeof n.opt === "string" ? n.opt : ""; this.book = /^(book|report|memoir|scrbook|scrreprt)$/.test(n.cls); this.secnumdepth = depthOf(n.cls); break;
         default: break;
       }
     }
@@ -818,7 +994,7 @@ class Renderer {
     let num = "";
     if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = roman(this.ctr.part).toUpperCase(); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
-    else if (n.num !== undefined) num = n.num.replace(/\u0001(\w+):(\d+)\u0002/g, (m, f, v) => labelFill("\\" + f + "*", +v));
+    else if (n.num !== undefined) num = this.counterText(n.num);
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
     //  \paragraph before \setcounter{secnumdepth}{4} doesn't count for the one after)
     // (\@startsection's own level, when it gives one, the level numbering goes by: \@startsection{paragraph}{2} numbered
@@ -969,18 +1145,17 @@ class Renderer {
       case "tikzpicture": {
         // (TikZ's drawing: tikz.mjs: paths, styles, transforms, \foreach; what it doesn't draw, a placeholder
         //  naming it, and check's problem says it)
-        try { flow.html(renderTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
+        if (!figures) { this.needFigures = true; flow.block('<div class="placeholder">[tikzpicture]</div>'); return; }
+        try { flow.html(this.drawTikz(this.tikzStr(n.kids), { styles: this.tikzStyles || "", label: (t, f) => tikzLabel(t, f, this.macros, this.macroSig, this.stats) }, this), c2.st); }
         catch (e) {
-          if (!(e instanceof TikzError)) throw e;
+          if (!isTikzError(e)) throw e;
           this.problem("not-rendered", "tikzpicture (" + e.why + ")");
           flow.block('<div class="placeholder">[tikzpicture: ' + esc(e.why) + "]</div>");
         }
         return;
       }
-      case "tikzcd": case "axis": case "pspicture": {
-        this.problem("not-rendered", env);
-        flow.block('<div class="placeholder">[' + esc(env) + ": not rendered in this prototype]</div>"); return;
-      }
+      // (the document's own environment under one of these names: its own, as any)
+      case "tikzcd": case "axis": case "pspicture": case "psmatrix": if (n.user) this.walk(n.kids, c2, flow); else flow.block(this.envPlaceholder(env, true)); return;
       // (beamer: its blocks, and each frame a slide; in another class, unknown environments as before)
       case "block": case "alertblock": case "exampleblock":
         if (this.cls === "beamer" && beamer) return this.bblock(n, c2, flow);
@@ -990,6 +1165,8 @@ class Renderer {
       // falls through
       default:
         if (n.user) { this.walk(n.kids, c2, flow); return; }
+        // (another environment from a package the preview doesn't draw: circuitikz, forest, xy)
+        if (Object.hasOwn(ENV_PACKAGE, env)) { flow.block(this.envPlaceholder(env, true)); return; }
         if (!Object.hasOwn(SIZES, env)) { this.unknown.set("env:" + env, (this.unknown.get("env:" + env) || 0) + 1); this.problem("environment", env); }
         else c2.st.size = SIZES[env];
         { const b = flow.open("div", ' class="env-unknown" title="' + esc(env) + '"'); this.walk(n.kids, c2, flow); flow.close(b); }
@@ -1031,6 +1208,30 @@ class Renderer {
     }
     return parts.length ? parts.join(",") : null;
   }
+  // (a tagged row's labels made since `had`: their text is the \tag's, its argument in the row's source made (braced, or
+  //  one token: \tag Z), kept as TeX for the reference to typeset as the tag is (math, \&, \textbf), and they are
+  //  equations' (\autoref, \cref), even in a starred display; the target goes back to `before`, so a \label after the
+  //  display is the section's, as LaTeX's group gives)
+  tagLabels(src, had, id, before) {
+    const m = /\\tag\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src);
+    if (m) {
+      let tex = m[2] ?? "";
+      if (m[1]) {
+        let d = 1, k = m.index + m[0].length;
+        for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
+        tex = src.slice(m.index + m[0].length, k - 1).trim();
+      }
+      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation", ckind: "equation" }));
+    }
+    this.target = before;
+  }
+  // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
+  tagRef(L, plain) {
+    // (in math (mathRef's "tex"): the tag's own TeX, between TAG_TEX marks, for KaTeX to typeset in place)
+    if (plain === "tex") return TAG_MARK + L.tex + TAG_MARK;
+    const html = this.math("\\text{" + L.tex + "}", false);
+    return plain ? htmlPlain(html) : html;
+  }
   mathEnv(n, ctx, flow) {
     const env = n.env, base = env.replace(/\*$/, ""), numbered = !env.endsWith("*") && env !== "displaymath" && env !== "math";
     if (env === "math") { flow.html(this.math(this.mathStr(n.kids), false), ctx.st); return; }
@@ -1038,8 +1239,12 @@ class Renderer {
       const row = {};
       const id = this.nid("eq");
       let num = null;
+      const before = this.target, had = new Set(this.labels.keys());
       if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(n.kids, row);
+      // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
+      //  display's own citations keep their order; and the label target after the display is the one before it)
+      if (row.tag) this.tagLabels(src, had, id, before);
       if (base === "multline") src = "\\begin{gathered}" + src + "\\end{gathered}";
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
       flow.par();
@@ -1056,8 +1261,10 @@ class Renderer {
       const row = {};
       let num = null;
       const empty = r.every((x) => this.isSp(x));
+      const before = this.target, had = new Set(this.labels.keys());
       if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(r, row);
+      if (row.tag) this.tagLabels(src, had, id, before);
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
@@ -1382,6 +1589,28 @@ class Renderer {
     }
     return out;
   }
+  // (a \cite or \ref in math is typeset where it stands, so its number must be known there: one before the bibliography or
+  //  its \label isn't yet, as in LaTeX's first run. The render then runs a second time, as LaTeX does, taking such a
+  //  reference from the first run's labels and bibliography (render, below). \nameref is left as it was: its titles are
+  //  copies of this run's own)
+  mathRef(n) {
+    if (n.cmd !== "nameref" && !this.refKnown(n)) {
+      if (this.prior) {
+        const now = [this.labels, this.bib];
+        [this.labels, this.bib] = [this.prior.labels, this.prior.bib];
+        try { return this.resolveRef(n, "tex"); } finally { [this.labels, this.bib] = now; }
+      }
+      (this.mathAhead ??= []).push(n);
+    }
+    return this.resolveRef(n, "tex");
+  }
+  // (its keys: a citation's and \cref's a list, a \ref's one key, commas and all (\eqref{eq:x,y}))
+  refKeys(n) {
+    const cite = n.cmd === "cite" || n.cmd === "citep" || n.cmd === "citet";
+    const ks = cite || n.cmd === "cref" || n.cmd === "Cref" ? String(n.key).split(",").map((k) => k.trim()).filter(Boolean) : [String(n.key)];
+    return ks.map((k) => (cite ? this.bib.has(k) : this.labels.has(k)));
+  }
+  refKnown(n) { return this.refKeys(n).every(Boolean); }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
@@ -1400,6 +1629,11 @@ class Renderer {
       // (all of a document's \nameref's together: at most NAME_TOTAL characters of titles, counted before each is shown)
       if ((this.nameOut = (this.nameOut ?? 0) + nm.length) > NAME_TOTAL) { this.nameSaid("past " + NAME_TOTAL + " characters of titles in all: the rest left out"); return "\u2026"; }
       return plain ? nm : L.id ? '<a class="ref" href="#' + L.id + '">' + nm + "</a>" : nm;
+    }
+    // (an equation's \tag: typeset, and an empty one is empty, as LaTeX prints it)
+    if (L.tex !== undefined && r.cmd !== "pageref") {
+      const t = this.tagRef(L, plain), pre = r.cmd === "autoref" ? "Equation " : "", body = r.cmd === "eqref" ? "(" + t + ")" : t;
+      return plain ? pre + body : L.id ? '<a class="ref" href="#' + L.id + '">' + pre + body + "</a>" : pre + body;
     }
     let txt = L.text || "??";
     if (r.cmd === "eqref") txt = "(" + txt + ")";
@@ -1441,7 +1675,7 @@ class Renderer {
     return "[" + out.join(", ") + note + "]";
   }
   // (a label's \nameref text: its title with the references in it resolved, as text (no link inside the link): the final
-  //  pass replaces each placeholder once, so one \nameref brings in is resolved here (daybreak3, #682); null if the title
+  //  pass replaces each placeholder once, so one \nameref brings in is resolved here (the hardening review, #682); null if the title
   //  names itself, directly or through others (TeX: "??"))
   nameText(key, plain, seen = new Set()) {
     const L = this.labels.get(key);
@@ -1451,10 +1685,10 @@ class Renderer {
     if (seen.size >= NAME_DEPTH) { this.nameSaid("titles naming titles past " + NAME_DEPTH + " deep: the rest left out"); this.nameTaint = (this.nameTaint ?? 0) + 1; return "??"; }
     // (each label's title as text, worked out once (a label reached through many titles isn't worked out again: whether it
     //  reaches a cycle doesn't depend on where it's reached from), at most NAME_MAX characters, checked before each piece
-    //  is added (titles naming others twice each doubled per level: astra, REF682-EXPAND-1); past it, cut and said once.
+    //  is added (titles naming others twice each doubled per level: the correctness review, REF682-EXPAND-1); past it, cut and said once.
     //  A title whose working out met the depth cut depends on how deep it was reached: kept only for that depth left
     //  (nameMemoAt), so the same label named directly, or less deep, is worked out again and gets its whole title
-    //  (daybreak3, #682 r3); at most NAME_DEPTH of those per label, so the work stays bounded)
+    //  (the hardening review, #682 r3); at most NAME_DEPTH of those per label, so the work stays bounded)
     const memo = (this.nameMemo ??= new Map()), memoAt = (this.nameMemoAt ??= new Map()), left = NAME_DEPTH - seen.size;
     let m = memo.get(key);
     if (m === undefined) {
@@ -1481,19 +1715,19 @@ class Renderer {
     }
     // (in HTML: the title as made, its markup kept; one with references in it, as its text, escaped once)
     //  (and a title cut at NAME_MAX, references in it or not, as the text it was cut to: what is shown is what was said,
-    //  astra's #682 r3 note)
+    //  the correctness review's #682 r3 note)
     return m === null ? null : plain ? m : /\u0001R/.test(L.name) || m.length > NAME_MAX ? esc(m) : L.name;
   }
   // (each kind of cut said once, as a problem)
   nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); }
-  // cleveref's \cref and \Cref, with its defaults (TeX Live's; astra4's digest, gap 2): each kind named ("section 1",
+  // cleveref's \cref and \Cref, with its defaults (TeX Live's; the correctness review's digest, gap 2): each kind named ("section 1",
   // "eq. (1)", "fig. 1"), the keys of one kind together, the kinds in the order they first come, each kind's sorted,
   // runs of three or more as "a to c"; "and" between two, commas and a last "and" between more (between kinds, ", and");
   // \Cref names the first kind capitalized; keys with no label, "??" each
   cref(r, plain) {
     const groups = new Map();
     for (const key of r.key.split(",").map((k) => k.trim()).filter(Boolean)) {
-      const L = this.labels.get(key), kind = L ? L.kind : "\u0000";
+      const L = this.labels.get(key), kind = L ? L.ckind ?? L.kind : "\u0000";
       if (!groups.has(kind)) groups.set(kind, []);
       groups.get(kind).push(L ?? { missing: key });
     }
@@ -1505,13 +1739,17 @@ class Renderer {
       // (keys with no label: "??" each, together, as cleveref prints them: "????" for two)
       if (kind === "\u0000") return Ls.map((x) => plain ? "??" : '<span class="missing" title="' + esc(x.missing) + '">??</span>').join("");
       Ls.sort(cmp);
-      const show = (L) => { const t = kind === "equation" ? "(" + L.text + ")" : L.text; return plain ? t : L.id ? '<a class="ref" href="#' + L.id + '">' + esc(t) + "</a>" : esc(t); };
+      const show = (L) => {
+        // (an equation's \tag: typeset, as \ref does)
+        if (L.tex !== undefined) { const h = "(" + this.tagRef(L, plain) + ")"; return plain ? h : L.id ? '<a class="ref" href="#' + L.id + '">' + h + "</a>" : h; }
+        const t = kind === "equation" ? "(" + L.text + ")" : L.text; return plain ? t : L.id ? '<a class="ref" href="#' + L.id + '">' + esc(t) + "</a>" : esc(t);
+      };
       const items = [];
       for (let i = 0; i < Ls.length; ) { let j = i; while (j + 1 < Ls.length && next(Ls[j], Ls[j + 1])) j++; if (j - i >= 2) items.push(show(Ls[i]) + " to " + show(Ls[j])); else for (let k = i; k <= j; k++) items.push(show(Ls[k])); i = j + 1; }
       const th = this.thms[kind]?.title.toLowerCase(), nm = CREF[kind] ?? (th ? [th, th + "s"] : null);
       let name = nm ? nm[Ls.length > 1 ? 1 : 0] : "";
       if (name && r.cmd === "Cref" && g === 0) name = CREF_CAP[name] ?? name[0].toUpperCase() + name.slice(1);
-      // (a theorem's name is the document's own text: escaped in HTML (astra, REF682-HTML-1))
+      // (a theorem's name is the document's own text: escaped in HTML (the correctness review, REF682-HTML-1))
       return (name ? (plain ? name : esc(name)) + " " : "") + and(items, false);
     });
     return and(parts, true);
@@ -1565,14 +1803,16 @@ class Renderer {
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
     this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
-    this.macroSig = String(Object.keys(this.macros).length) + ":" + Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";").length;
+    // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
+    //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
+    this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));
     const flow = new Flow(false);
     // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs))
     this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
     this.flushFootnotes(flow);
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
-    // SageTeX S1 (astra4 S1E01-A3): an item the preview never showed (in an argument the renderer drops, the
+    // SageTeX S1 (the correctness review S1E01-A3): an item the preview never showed (in an argument the renderer drops, the
     // preamble, ...) is never run: it becomes an error (so every later item is blocked), said once at the top
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
@@ -1666,9 +1906,10 @@ const CMDS = {
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
   // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
   //  restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl }); return i; },
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, target: this.target }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
+    if (g) this.groupTarget(g.target);
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
     return i;
   },
@@ -1693,7 +1934,7 @@ const CMDS = {
   ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   Ovalbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="tex-fbox oval">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
   makebox: box(function (nodes, i, ctx, flow) { return this.makebox(nodes, i, ctx, flow, false); }),
-  // saved boxes (astra4's digest, gap 3: they were dropped, silently): \sbox{\name}{text}, \savebox{\name}[width][pos]{text}
+  // saved boxes (the correctness review's digest, gap 3: they were dropped, silently): \sbox{\name}{text}, \savebox{\name}[width][pos]{text}
   // (as \makebox), and lrbox (the environments) kept, and \usebox{\name} shows the box; one never saved shows nothing,
   // as TeX's empty box, and check says so
   sbox: function (nodes, i, ctx) { const [a, j0] = this.arg(nodes, i), [b, j] = this.arg(nodes, j0); this.saveBox(a, () => this.inline(b, ctx)); return j; },
@@ -1702,13 +1943,13 @@ const CMDS = {
     const [a, j] = this.arg(nodes, i), b = this.boxes.get(this.boxName(a));
     if (!b) { this.problem("box", "\\usebox of a box not saved: " + this.boxName(a)); return j; }
     // (every copy within one budget, BOX_MAX, checked before it's made: a box copied into a box, again and again, would
-    //  double each time (astra, BOX653-EXPAND-1); its SageTeX items too, each once in the box (a box doubled into itself
+    //  double each time (the correctness review, BOX653-EXPAND-1); its SageTeX items too, each once in the box (a box doubled into itself
     //  with no HTML still doubled them, BOX653-EXPAND-1's residual); past it, left out, said once)
     const cost = boxCost(b);
     if (!fitsBoxes(this.boxUsed, cost)) { if (!this.boxOver) { this.boxOver = true; this.problems.push({ kind: "box", name: "saved boxes left out from here on: over the budget for their copies", at: this.lastPos }); } return j; }
     this.boxUsed += cost;
     // (its SageTeX seen as where it's used is: shown in the body, held in a field or another box until those are, never
-    //  in the preamble (daybreak3, BOX653-SAGE-CAPTURE-1))
+    //  in the preamble (the hardening review, BOX653-SAGE-CAPTURE-1))
     for (const k of b.keys) this.sageSeen(k);
     flow.html(b.h, ctx.st); return j;
   },
@@ -2066,12 +2307,16 @@ class PicParser {
 
 // ------------------------------------------------------------------ entry
 export function render(events, intern, opts) {
-  const R = new Renderer(opts);
-  const chunks = R.run(events, intern);
+  let R = new Renderer(opts);
+  let chunks = R.run(events, intern);
+  // (a \cite or \ref in math ahead of its entry or label: a second run, as LaTeX's, with the first's labels and
+  //  bibliography for those (mathRef): only when one of their keys is known by the end; once, so a document costs at most two
+  //  runs)
+  if (R.mathAhead?.some((n) => R.refKeys(n).some(Boolean))) { const R2 = new Renderer(opts); R2.prior = { labels: R.labels, bib: R.bib }; chunks = R2.run(events, intern); R = R2; }
   // (hyperref's targets: the first of each name in the page kept, later ones dropped, as a link goes to one place)
   const seen = new Set();
   for (let k = 0; k < chunks.length; k++) if (chunks[k].includes('<span id="h')) chunks[k] = chunks[k].replace(HT_SPAN, (m) => (seen.has(m) ? "" : (seen.add(m), m)));
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.pre.concat(R.problems), cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), needFigures: !figures && !!R.needFigures, stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }
