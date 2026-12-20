@@ -108,7 +108,8 @@ class generic:
         return asarray(self).repeat(repeats, axis)
 
     def take(self, indices, axis=None, out=None, mode="raise"):
-        return asarray(self).take(indices, axis, out, mode)
+        r = asarray(self).take(indices, axis, out, mode)
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
     def reshape(self, *shape, order="C", copy=None):
         r = asarray(self).reshape(*shape, order=order, copy=copy)
@@ -1642,11 +1643,16 @@ def _out_cast(name, dt, out, casting):
         raise _UFuncTypeError("Cannot cast ufunc '%s' output from %r to %r with casting rule '%s'" % (name, dt, o.dtype, casting))
 
 
+def _writeable(a):
+    # Test the WRITEABLE bit internally without warning on a broadcast view's flags.
+    return a.flags.num & 0x400
+
+
 def _out_writeable(out):
     """A ufunc's out=, refused before any computing where it is read-only,
     in NumPy's words"""
     for o in (out if isinstance(out, tuple) else (out,)):
-        if isinstance(o, ndarray) and not o.flags.writeable:
+        if isinstance(o, ndarray) and not _writeable(o):
             raise ValueError("output array is read-only")
 
 
@@ -2073,6 +2079,9 @@ class ufunc:
         # Share a boolean mask between loop selection, the iterator and the final store.
         if where is not True:
             where = _where_mask(None, where, None)
+            if out is None or where.shape != out.shape:
+                # A mask participates in broadcasting but cannot stretch out.
+                _float_out_shape([x.shape if isinstance(x, ndarray) else () for x in args], out, where)
         # (the loop NumPy selects from dtype= or signature=, and casting='no' or 'equiv''s check of the inputs against the
         # loop their dtypes select: numpy._ufunc_loops, imported the first time a call gives dtype= or signature= other
         # than None, or casting='no' or 'equiv'; for any other call it selects nothing, sig and loop None)
@@ -3323,7 +3332,7 @@ def _where_array_method(where):
     # (a where= mask's __array__, as NumPy takes it (#3941), or _NO_ARRAY_METHOD: never for an array, a NumPy scalar,
     # a type, a Python scalar or a subclass of one, or a buffer (a bytearray, a memoryview, or any type with __buffer__);
     # nor for an object with __array_struct__ or __array_interface__: NumPy reads those and buffers ahead of __array__
-    # (not read here: such an object keeps its truth value).
+    # (the array interfaces are not read here: such an object keeps its truth value).
     # Looked up on the object itself, so an __array__ of None is called, and refused, as NumPy's)
     if isinstance(where, (ndarray, generic, type, _builtins.int, _builtins.float, _builtins.complex, _builtins.str,
                           _builtins.bytes, _builtins.bytearray, _builtins.memoryview)) \
@@ -3331,6 +3340,11 @@ def _where_array_method(where):
             or hasattr(type(where), "__buffer__"):
         return _NO_ARRAY_METHOD
     return getattr(where, "__array__", _NO_ARRAY_METHOD)
+
+
+def _unsafe_mask(ndim, name):
+    raise TypeError("Cannot cast %s from dtype('%s') to dtype('bool') according to the rule 'safe'"
+                    % ("scalar" if ndim == 0 else "array data", name))
 
 
 def _where_mask(a, where, axis):
@@ -3344,12 +3358,24 @@ def _where_mask(a, where, axis):
         where = m(_np_dtype("bool"))
         if not isinstance(where, ndarray):
             raise ValueError("object __array__ method not producing an array")
+    if isinstance(where, (_builtins.bytearray, _builtins.memoryview)) or (
+            not isinstance(where, (ndarray, generic, bytes, str, type)) and hasattr(type(where), "__buffer__")):
+        # Reject unsafe buffers from their format, before reading their contents.
+        with memoryview(where) as view:
+            fmt = view.format.lstrip("@")
+            if fmt != "?":
+                if fmt == "c":
+                    _unsafe_mask(view.ndim, "S1")
+                if fmt not in "bBhHiIlLqQnNefd":
+                    raise ValueError("%r is not a valid PEP 3118 buffer format string" % view.format)
+                kind = "float" if fmt in "efd" else "uint" if fmt.isupper() else "int"
+                _unsafe_mask(view.ndim, kind + str(8 * view.itemsize))
+            where = array(view.tolist(), dtype=bool_)
     if isinstance(where, ndarray):
         w = where
         if w.dtype != bool_:
             if not can_cast(w.dtype, bool_):
-                raise TypeError("Cannot cast %s from dtype('%s') to dtype('bool') according to the rule 'safe'"
-                                % ("scalar" if w.ndim == 0 else "array data", w.dtype.name))
+                _unsafe_mask(w.ndim, w.dtype.name)
             w = w.astype(bool_)
     else:
         # (a Python value, NumPy scalar, list, tuple or range: each element's own truth value, as NumPy converts it, not
@@ -3357,6 +3383,11 @@ def _where_mask(a, where, axis):
         active = set()
 
         def truth(v):
+            # Preserve the shape of nested arrays for discovery and broadcasting.
+            if isinstance(v, ndarray):
+                return truth(v.tolist()) if v.dtype.kind in "OU" else v
+            if isinstance(v, (_builtins.bytearray, _builtins.memoryview)):
+                return memoryview(v).tolist()
             if not isinstance(v, (list, tuple, range)):
                 return _builtins.bool(v)
             if id(v) in active:
@@ -7495,9 +7526,9 @@ def _ufunc_out(out):
     return out
 
 
-def _float_out_shape(shapes, out):
+def _float_out_shape(shapes, out, mask=None):
     # (NumPy's iterator: the operands broadcast together, and with out if given, out itself not stretched)
-    shapes = shapes + ([] if out is None else [out.shape])
+    shapes = shapes + ([] if out is None else [out.shape]) + ([] if mask is None else [mask.shape])
     try:
         b = broadcast_shapes(*shapes)
     except ValueError:
@@ -7703,7 +7734,7 @@ def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
-    if not self.flags.writeable:
+    if not _writeable(self):
         raise ValueError("sort array is read-only")
     self[...] = sort(self, axis, kind, stable=stable)
 
@@ -7745,7 +7776,42 @@ def _m_repeat(self, repeats, axis=None):
 
 
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
-    return take(self, indices, axis)
+    # A rank-zero operand is treated as a length-one vector, even with an explicit axis.
+    if self.ndim and out is None and type(mode) is str and mode == "raise":
+        return take(self, indices, axis)
+    a = self.ravel() if axis is None or not self.ndim else self
+    ax = 0 if axis is None else _normalize_axis_index(_axis_arg(axis), a.ndim)
+    if out is not None and not isinstance(out, ndarray):
+        raise TypeError("output must be an array")
+    given_mode = mode
+    if isinstance(mode, bytes):
+        mode = mode.decode("latin-1")
+    if isinstance(mode, str):
+        if mode not in ("clip", "raise", "wrap"):
+            if mode[:1].lower() in ("c", "r", "w"):
+                raise ValueError("Use one of 'clip', 'raise', or 'wrap' for clip mode")
+            raise ValueError("clipmode must be one of 'clip', 'raise', or 'wrap' (got %r)" % given_mode)
+    elif mode is None or isinstance(mode, int):
+        mode = "wrap" if mode == 0 else "clip" if mode == 1 else "raise"
+    else:
+        raise TypeError("clipmode not understood")
+    if isinstance(indices, ndarray) and not can_cast(indices.dtype, int64, "same_kind"):
+        raise TypeError("Cannot cast %s from dtype('%s') to dtype('int64') according to the rule 'same_kind'"
+                        % ("scalar" if indices.ndim == 0 else "array data", indices.dtype.name))
+    ind = asarray(indices, dtype=int64)
+    if out is not None:
+        if out.shape != a.shape[:ax] + ind.shape + a.shape[ax + 1:]:
+            raise ValueError("output array does not match result of ndarray.take")
+        if not _writeable(out):
+            raise ValueError("WRITEBACKIFCOPY base is read-only")
+    n = a.shape[ax]
+    if not n and ind.size:
+        raise IndexError("cannot do a non-empty take from an empty axes.")
+    if mode == "wrap" and n:
+        ind = ind % n
+    elif mode == "clip" and n:
+        ind = clip(ind, 0, n - 1)
+    return _out(take(a, ind, ax), out)
 
 
 def _m_ptp(self, axis=None, out=None, keepdims=False):
@@ -7818,31 +7884,67 @@ class _StridedFlat:
 
     def __init__(self, a):
         self.base = a
+        self.index = 0
 
     def __len__(self):
         return self.base.size
 
     def __iter__(self):
-        return iter(self.base.ravel())
+        return self
+
+    def __next__(self):
+        if self.index >= self.base.size:
+            raise StopIteration
+        value = self.base[self._coords(self.index)]
+        self.index += 1
+        return value
+
+    def copy(self):
+        return self.base.flatten()
 
     def __array__(self, dtype=None, copy=None):
         return asarray(self.base.ravel(), dtype=dtype, copy=copy)
 
     def _coords(self, i):
-        i = range(self.base.size)[i]
+        if not -self.base.size <= i < self.base.size:
+            raise IndexError("index %d is out of bounds for size %d" % (i, self.base.size))
         coords = []
         for n in reversed(self.base.shape):
             i, j = divmod(i, n)
             coords.append(j)
         return tuple(reversed(coords))
 
+    def _key(self, key):
+        # Indexing a flat iterator resets its cursor. Scalar booleans retain
+        # the deprecated first-element / empty-slice behavior.
+        self.index = 0
+        if isinstance(key, bool_):
+            raise IndexError("boolean indices for iterators are not supported because of previous behavior that "
+                             "was confusing (valid boolean indices are expected to work in the future)")
+        if isinstance(key, _builtins.bool) or (isinstance(key, ndarray) and not key.ndim and key.dtype == bool_):
+            import warnings
+            warnings.warn("Indexing flat iterators with a 0-dimensional boolean index is deprecated and may be "
+                          "removed in a future version. (Deprecated NumPy 2.4)", DeprecationWarning, stacklevel=3)
+            return 0 if key else slice(0)
+        return key
+
     def __getitem__(self, key):
-        if isinstance(key, _builtins.int) and not isinstance(key, (_builtins.bool, bool_)):
+        key = self._key(key)
+        if isinstance(key, _builtins.int):
             return self.base[self._coords(key)]
         return self.base.ravel()[key]
 
     def __setitem__(self, key, value):
-        if not isinstance(key, _builtins.int) or isinstance(key, (_builtins.bool, bool_)):
+        key = self._key(key)
+        if isinstance(key, slice):
+            # NumPy cycles through the RHS in C order, even for a stepped slice.
+            values = asarray(value, dtype=self.base.dtype)
+            if values.size:
+                flat = values.flat
+                for j, i in enumerate(range(*key.indices(self.base.size))):
+                    self.base[self._coords(i)] = flat[j % values.size]
+            return
+        if not isinstance(key, _builtins.int):
             raise NotImplementedError("non-integer flat assignment to a strided array")
         self.base[self._coords(key)] = value
 
@@ -8514,9 +8616,13 @@ def _scalar_via_0d(name, npos, kws):
             else:
                 args = args[:1] + (dt,) + args[2:]
         # The complex scalar product includes the identity, even for infinities.
-        if name == "prod" and isinstance(self, complexfloating) and dt is None:
+        complex_prod = name == "prod" and isinstance(self, complexfloating) and dt is None
+        if complex_prod:
             kwargs["initial"] = 1
         r = getattr(array(self), name)(*args, **kwargs)
+        if complex_prod:
+            # The identity's imaginary zero multiplies each component.
+            _fp_report("reduce", invalid=_math.isinf(self.real) or _math.isinf(self.imag))
         if _errstate_raises():
             # (again after the call: an argument's __index__ or __float__ may have changed the error state)
             raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"

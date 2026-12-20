@@ -180,3 +180,130 @@ class Wrapped(list):
 
 check("Riemann", lambda: special.zeta(Wrapped([2])))
 check("Hurwitz", lambda: special.zeta(Wrapped([2]), 1))
+
+
+def rows(f, mask):
+    a = np.array([[1, 2], [3, 4]])
+    f(a, 10, out=a, where=mask)
+    return a.tolist()
+
+
+for f in (np.add, np.multiply):
+    check(f.__name__ + " column", lambda: rows(f, [np.array([True]), np.array([False])]))
+check("full mask", lambda: rows(np.add, [np.array([True, False]), np.array([True, True])]))
+check("expanded mask", lambda: rows(np.add, [[np.array([True]), np.array([False])]]))
+
+
+def buffer_mask(mask):
+    a = np.array([2, 3])
+    np.add(a, 10, out=a, where=mask)
+    return a.tolist()
+
+
+check("bool buffer", lambda: buffer_mask(memoryview(bytes([1, 0])).cast("?")))
+check("unsafe buffer", lambda: buffer_mask(bytearray([1, 0])))
+check("unsafe view", lambda: buffer_mask(memoryview(bytes([1, 0])).cast("h")))
+check("reversed buffer", lambda: buffer_mask(memoryview(bytes([1, 0])).cast("?")[::-1]))
+
+
+def take_out():
+    out = np.zeros(2, dtype=int)
+    r = np.int64(7).take([0, 0], out=out)
+    return r is out, out.tolist()
+
+
+check("take out", take_out)
+check("take wrap", lambda: np.int64(7).take(1, mode="wrap").item())
+check("take axis", lambda: np.int64(7).take(0, axis=0).item())
+check("take clip", lambda: np.int64(7).take([[-2, 1]], axis=-1, mode="clip").tolist())
+check("take bounds", lambda: np.int64(7).take(1))
+check("take shape", lambda: np.int64(7).take(0, out=np.zeros(2, dtype=int)))
+check("take bad mode", lambda: np.int64(7).take(0, mode=b"bad"))
+
+
+def take_strided():
+    out = np.zeros(4, dtype=int)
+    view = out[::2]
+    r = np.int64(7).take([1, -2], axis=-1, out=view, mode="wrap")
+    return r is view, out.tolist()
+
+
+check("take strided", take_strided)
+
+
+def transposed():
+    return np.arange(4).reshape(2, 2).T
+
+
+def flat_slice():
+    a = transposed()
+    a.flat[1:3] = [7, 8]
+    first = a.tolist()
+    a.flat[::-1] = [5, 6, 7]
+    return first, a.tolist()
+
+
+def flat_live():
+    a = transposed()
+    it = iter(a.flat)
+    next(it)
+    a[0, 1] = 9
+    return next(it).item()
+
+
+def flat_copy():
+    a = transposed()
+    it = a.flat
+    copy = it.copy()
+    a[0, 1] = 9
+    return copy.tolist()
+
+
+def flat_cursor():
+    it = transposed().flat
+    next(it)
+    it.copy()
+    return iter(it) is it, next(it).item(), it[2].item(), next(it).item()
+
+
+check("flat copy", flat_copy)
+check("flat slice", flat_slice)
+check("flat live", flat_live)
+check("flat next", lambda: next(transposed().flat).item())
+check("flat cursor", flat_cursor)
+
+
+def warned(f):
+    import warnings
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        result = f()
+        return result, [(x.category.__name__, str(x.message)) for x in w]
+
+
+def broadcast_write(explicit=False):
+    a, b = np.broadcast_arrays(np.arange(2), np.array([1]))
+    if explicit:
+        b.flags.writeable = True
+    b[1] = 7
+    first = b.tolist()
+    b[0] = 8
+    return first, b.tolist()
+
+
+check("flat true", lambda: warned(lambda: transposed().flat[True].tolist()))
+check("flat false", lambda: warned(lambda: transposed().flat[False].tolist()))
+
+
+def broadcast_flags():
+    a, b = np.broadcast_arrays(np.arange(2), np.array([1]))
+    before = b.flags.writeable, b.flags.num
+    b[0] = 7
+    return before, b.flags.writeable, b.flags.num
+
+
+check("broadcast flags", lambda: warned(broadcast_flags))
+check("broadcast write", lambda: warned(broadcast_write))
+check("broadcast explicit", lambda: warned(lambda: broadcast_write(True)))
+check("product warning", lambda: warned(lambda: np.complex128(complex(float("inf"), 0)).prod().item()))
+check("product finite", lambda: warned(lambda: np.complex128(2j).prod().item()))

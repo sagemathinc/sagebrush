@@ -738,8 +738,13 @@ function orderedCopy(a: NDArray, dt: DType, order: string) {
   return out;
 }
 
-// A view of a keeps a's read-only flag.
-const viewOf = (v: NDArray, a: NDArray): NDArray => ((v.ro = a.ro), scalarMethod(a, v));
+// A view inherits its source's read-only and warn-on-write flags.
+const warnOnWrite = new WeakSet<object>();
+function viewOf(v: NDArray, a: NDArray): NDArray {
+  v.ro = a.ro;
+  if (warnOnWrite.has(a)) warnOnWrite.add(v);
+  return scalarMethod(a, v);
+}
 // (frombuffer's array as NumPy's: of bytes, read-only for good, its base
 // the bytes; of a writeable buffer (lib/numpy passes a bytearray as a
 // memoryview, NumPy's base), writeable.  It is a copy here, aligned, where
@@ -756,12 +761,22 @@ function fromBytes(a: NDArray, buffer: any): NDArray {
   }
   return a;
 }
+function warnBroadcastWrite(a: NDArray) {
+  if (!warnOnWrite.has(a)) return;
+  const msg = "Numpy has detected that you (may be) writing to an array with\n"
+    + "overlapping memory from np.broadcast_arrays. If this is intentional\n"
+    + "set the WRITEABLE flag True or make a copy immediately before writing.";
+  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
+  warnOnWrite.delete(a);
+}
 function writable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "assignment destination is read-only");
+  warnBroadcastWrite(a);
 }
 // (a ufunc's out=, and an in-place operator's target, in NumPy's words)
 function outWritable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "output array is read-only");
+  warnBroadcastWrite(a);
 }
 
 // ------------------------------------------------------------------ flags
@@ -780,20 +795,23 @@ function fContig(a: NDArray): boolean {
 }
 const ownsData = (a: NDArray) => a.base === null && a.bufBase === null;
 // (NumPy's NPY_ARRAY_* bits)
-const F_C = 0x1, F_F = 0x2, F_OWN = 0x4, F_ALIGNED = 0x100, F_WRITE = 0x400;
+const F_C = 0x1, F_F = 0x2, F_OWN = 0x4, F_ALIGNED = 0x100, F_WRITE = 0x400, F_WARN = 0x80000000;
 function flagsNum(a: NDArray): number {
-  return (cContig(a) ? F_C : 0) | (fContig(a) ? F_F : 0) | (ownsData(a) ? F_OWN : 0) | (a.unaligned ? 0 : F_ALIGNED) | (a.ro ? 0 : F_WRITE);
+  return (cContig(a) ? F_C : 0) | (fContig(a) ? F_F : 0) | (ownsData(a) ? F_OWN : 0) | (a.unaligned ? 0 : F_ALIGNED) | (a.ro ? 0 : F_WRITE)
+    | (warnOnWrite.has(a) ? F_WARN : 0);
 }
 // writeable = True only where the memory may be written: not frombuffer's
 // bytes, and not a view of a read-only array (NumPy's check of the base);
 // broadcast_to's views may be made writeable, as in NumPy
 function setWriteable(a: NDArray, v: boolean) {
   if (!v) {
+    warnOnWrite.delete(a);
     a.ro = true;
     return;
   }
   if (a.fixedRO || (a.base !== null && a.base.ro)) raise(T.ValueError, "cannot set WRITEABLE flag to True of this array");
   a.ro = false;
+  warnOnWrite.delete(a);
 }
 // (NumPy's flagsobj is a snapshot: its flags are the array's when it was
 // made; setting a flag through it changes the array, not the snapshot)
@@ -6681,6 +6699,7 @@ const N = (a: StrArray): NDArray => a as unknown as NDArray;
 function strView(v: NDArray): StrArray {
   const s = new StrArray(v.dt as unknown as StrDType, v.data, v.shape, v.strides, v.offset, v.base as unknown as StrArray | null);
   s.ro = v.ro;
+  if (warnOnWrite.has(v)) warnOnWrite.add(s);
   return s;
 }
 const STR_DTS = new Map<number, StrDType>();
@@ -7206,6 +7225,7 @@ const NO = (a: ObjArray): NDArray => a as unknown as NDArray;
 function objView(v: NDArray): ObjArray {
   const o = new ObjArray(OBJ_DT, v.data, v.shape, v.strides, v.offset, v.base as unknown as ObjArray | null);
   o.ro = v.ro;
+  if (warnOnWrite.has(v)) warnOnWrite.add(o);
   return o;
 }
 // Whether a dtype argument names the object dtype: object, 'O', '|O', 'object',
@@ -7997,17 +8017,24 @@ newBuiltinModule("_numpy", (m) => {
   // (each flag: its attribute, its keys, and its value)
   // (each flag from the snapshot's bits n)
   const has = (n: number, bit: number) => (n & bit) !== 0;
+  const writeFlag = (n: number) => {
+    if (has(n, F_WARN)) {
+      const msg = "future versions will not create a writeable array from broadcast_array. Set the writable flag explicitly to avoid this warning.";
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.FutureWarning, 1]);
+    }
+    return has(n, F_WRITE);
+  };
   const FLAG: [string, string[], (n: number) => boolean][] = [
     ["c_contiguous", ["C", "CONTIGUOUS", "C_CONTIGUOUS"], (n) => has(n, F_C)],
     ["f_contiguous", ["F", "FORTRAN", "F_CONTIGUOUS"], (n) => has(n, F_F)],
     ["owndata", ["O", "OWNDATA"], (n) => has(n, F_OWN)],
-    ["writeable", ["W", "WRITEABLE"], (n) => has(n, F_WRITE)],
+    ["writeable", ["W", "WRITEABLE"], writeFlag],
     ["aligned", ["A", "ALIGNED"], (n) => has(n, F_ALIGNED)],
     ["writebackifcopy", ["X", "WRITEBACKIFCOPY"], () => false],
     ["fnc", ["FNC"], (n) => has(n, F_F) && !has(n, F_C)],
     ["forc", ["FORC"], (n) => has(n, F_F) || has(n, F_C)],
-    ["behaved", ["B", "BEHAVED"], (n) => has(n, F_ALIGNED) && has(n, F_WRITE)],
-    ["carray", ["CA", "CARRAY"], (n) => has(n, F_C) && has(n, F_ALIGNED) && has(n, F_WRITE)],
+    ["behaved", ["B", "BEHAVED"], (n) => has(n, F_ALIGNED) && writeFlag(n)],
+    ["carray", ["CA", "CARRAY"], (n) => writeFlag(n) && has(n, F_C) && has(n, F_ALIGNED)],
     // (NumPy's farray: any of F, aligned, writeable, and not C contiguous)
     ["farray", ["FA", "FARRAY"], (n) => (n & (F_F | F_ALIGNED | F_WRITE)) !== 0 && !has(n, F_C)],
   ];
@@ -8039,7 +8066,8 @@ newBuiltinModule("_numpy", (m) => {
   });
   const flagsText = (f: FlagsObj) =>
     ["C_CONTIGUOUS", "F_CONTIGUOUS", "OWNDATA", "WRITEABLE", "ALIGNED", "WRITEBACKIFCOPY"]
-      .map((k, i) => `  ${k} : ${FLAG[i][2](f.num) ? "True" : "False"}`).join("\n") + "\n";
+      .map((k, i) => k === "WRITEABLE" && has(f.num, F_WARN) ? "  WRITEABLE : True  (with WARN_ON_WRITE=True)"
+        : `  ${k} : ${FLAG[i][2](f.num) ? "True" : "False"}`).join("\n") + "\n";
   FM("__repr__", flagsText);
   FM("__str__", flagsText);
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
@@ -8964,6 +8992,7 @@ newBuiltinModule("_numpy", (m) => {
     const sh = shapeNums(big);
     const v = new NDArray(x.dt, x.data, sh, bstrides(x, sh), x.offset, x.base ?? x);
     v.ro = !writeable || x.ro;
+    if (!v.ro) warnOnWrite.add(v);
     return isS(x) ? strView(v) : isO(x) ? objView(v) : v;
   });
   // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
