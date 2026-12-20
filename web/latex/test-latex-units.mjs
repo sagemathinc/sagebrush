@@ -1350,6 +1350,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["beamer-name-providecommand-in-an-article", "\\providecommand{\\alt}[2]{#2}", "A \\alt{draft}{final} B.", "A final B."],
       ["href-options-dropped", "\\usepackage{hyperref}", "A \\href[page=2]{doc.pdf}{word} B.", "A word B."],
       ["href-percent-address", "\\usepackage{hyperref}", "\\href{a%20b.pdf}{Read} End.", "Read End."],
+      ["own-url-without-the-package", "\\newcommand{\\url}{guide.pdf}", "See \\url{} for details.", "See guide.pdf for details."],
+      ["ifdefined-href-without-hyperref", "", "\\ifdefined\\href\\href{guide.pdf}{Guide}\\else Guide (guide.pdf)\\fi.", "Guide (guide.pdf)."],
+      ["href-options-then-a-comment", "\\usepackage{hyperref}", "A \\href[page=2]% print edition\n  {guide.pdf}{Read} B.", "A Read B."],
     ];
     for (const [name, pre, body, want] of rows) {
       const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", { cold: true });

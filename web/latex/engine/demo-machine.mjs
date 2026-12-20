@@ -508,6 +508,7 @@ export class Machine extends CoreMachine {
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      if (/^revtex/.test(cls)) this.defineUrl(["url", "href"]);
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
       //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
@@ -557,6 +558,7 @@ export class Machine extends CoreMachine {
       //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
       //  and it isn't there; "local" while it is, "pending" until then)
       const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
+      if (list.includes("hyperref")) this.defineUrl(["url", "href"]); else if (list.includes("url")) this.defineUrl(["url"]);
       for (const n of list) {
         if (!needsSaying(n)) continue;
         this.mark({ k: "inref", name: n + ".sty" });
@@ -864,17 +866,24 @@ export class Machine extends CoreMachine {
     // \@sanitize does (makeindex's "|" in \index{x|(}, amsldoc's first index entry, was a \verb to the end of the line
     // that took the closing brace); then the command and its argument go on as before (render.mjs GOBBLE drops them)
     // \url{address} and \href[options]{address}{text}, as hyperref and url read them: the address with %, #, &, ~, _, ^
-    // and $ as other characters (a .bbl's doi:10.1000/a%2Fb kept, not a comment to the end of the line); hyperref's
-    // options dropped; then the command and its address go on to the renderer as before. Defined here, so a .bbl's
-    // \providecommand\url and \href (apsrev's, whose \endgroup closes the bibliography's group) leave them, as LaTeX
-    // leaves hyperref's, and \ifdefined and \let see them
+    // and $ as other characters (a .bbl's doi:10.1000/a%2Fb kept, not a comment to the end of the line), read after the
+    // spaces and comments before its brace (\href[page=2]% a note); hyperref's options dropped; then the command and its
+    // address go on to the renderer as before. Defined only where LaTeX defines them: by \usepackage{url} (\url) or
+    // {hyperref} (both), or a revtex class (both). There a .bbl's \providecommand\url and \href (apsrev's, whose
+    // \endgroup closes the bibliography's group) leaves them, as LaTeX leaves the package's, and \ifdefined and \let
+    // see them; elsewhere a document's own \url is its own, and the renderer draws \url and \href as before
     const URL_CPS = [37, 35, 38, 126, 95, 94, 36];
-    for (const nm of ["url", "href"]) P.prim(nm, function (t) {
+    const urlPrim = (nm) => function (t) {
       if (nm === "href") this.readOptRaw();
+      const b = this.skipSpacesRaw();
+      if (b === null || b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
       const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
-      let arg; try { arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
+      let arg; try { this.back(b); arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
-    });
+    };
+    const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
+    // (the package's or class's: each defined once, as a global meaning, unless the document defined its own first)
+    P.defineUrl = function (names) { for (const nm of names) if (this.getS("m:" + nm) === undefined) this.setS("m:" + nm, meaning("prim", { name: nm, fn: URL_FNS[nm] }), true); };
     for (const nm of ["index", "glossary"]) P.prim(nm, function (t) {
       const cps = [...(this.getS("svchars") ?? "")].map((c) => c.codePointAt(0));
       const saved = cps.map((cp) => this.cat(cp)); for (const cp of cps) this.setS("cat:" + cp, CAT.OTHER, true);
