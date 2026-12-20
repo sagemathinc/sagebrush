@@ -1,7 +1,7 @@
 // ci: checks.3 order=159 runner=bun
 // The LaTeX worker and its lazy chunks as BUILT (Codex on #18025: the source modules share one copy of every module,
 // the bundles don't, so a test of the sources can't see what crosses a chunk's boundary). The worker
-// (worker.ts), beamer's, PythonTeX's and the figures' chunks are bundled here as web/build.ts bundles them, and each
+// (worker.ts), beamer's, exam's, PythonTeX's and the figures' chunks are bundled here as web/build.ts bundles them, and each
 // case runs a fresh copy of the bundled worker in a folder of its own, its message handler called as the page calls
 // it; a chunk can be replaced by one whose import fails, as a 404 does:
 // - TikZ's problems are named through the chunk's boundary: a node's text width, an empty picture, an axis, a node's
@@ -15,7 +15,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, rmSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { Engine } from "./engine/pipeline.mjs";
+import { declaresExam, Engine } from "./engine/pipeline.mjs";
 import { itemKey, WRAPPER_VERSION } from "./engine/sagetex.mjs";
 
 const results = [];
@@ -26,10 +26,12 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
+  const examFile = join(built, "sagebrush-latex-exam.js");
+  writeFileSync(examFile, "self.examLoaded = true;\n" + readFileSync(examFile, "utf8"));
   // (the site's shared KaTeX, sagebrush-math.js, as the worker imports it: renderToString and the layout tree)
   const katexPath = join(here, "..", "..", "node_modules", "katex", "dist", "katex.mjs");
   writeFileSync(join(built, "sagebrush-math.js"), `import k from ${JSON.stringify(pathToFileURL(katexPath).href)};\nexport const renderToString = k.renderToString;\nexport const __renderToHTMLTree = k.__renderToHTMLTree;\n`);
@@ -39,7 +41,7 @@ try {
   let n = 0;
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-exam.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
     }
     const out = [];
@@ -54,6 +56,24 @@ try {
   const doc = (b, pre = "") => "\\documentclass{article}\n\\usepackage{tikz}\n" + pre + "\\begin{document}\n" + b + "\n\\end{document}\n";
   const B = "\\def\\B{\\begin}\\def\\E{\\end}\n";
   const pic = (body) => "\\B{tikzpicture}" + body + "\\E{tikzpicture}";
+
+  // ---- exam: only the class declaration preloads it. A late class declaration loads it on demand.
+  // A questions environment in another class never fetches it.
+  {
+    const exam = "\\documentclass[11pt,addpoints]{exam}\n\\begin{document}\\numpoints\\begin{questions}\\question[2] A\\end{questions}\\end{document}";
+    const late = "%".repeat(1024) + "\n" + exam;
+    check("exam-first-KiB", declaresExam("% hi\n\\RequirePackage{x}\n" + exam) && !declaresExam(late) && !declaresExam("% " + exam) && !declaresExam("\\verb|" + exam + "|"));
+    const plain = await ask({ text: doc("\\question % \\begin{questions}\nA") });
+    check("exam-not-fetched", plain?.ok && !self.examLoaded && probs(plain).some((p) => p.name === "question"), probs(plain));
+    const early = await ask({ text: exam });
+    check("exam-declared", early?.ok && self.examLoaded && early.stats.mode === "cold" && html(early).includes("(2 points)") && !probs(early).length, early);
+    const hidden = await ask({ text: doc("\\B{questions}\\question A\\E{questions}", B) });
+    check("exam-article", hidden?.ok && !self.examLoaded && probs(hidden).some((p) => p.name === "question"), hidden);
+    const demand = await ask({ text: late });
+    check("exam-on-demand", demand?.ok && self.examLoaded && demand.stats.mode === "unchanged" && html(demand).includes('class="exam-question"'), demand);
+    const failed = await ask({ text: late }, { fail: ["sagebrush-latex-exam.js"] });
+    check("exam-notice", failed?.ok && /Exam questions could not be loaded \(HTTP 404\).*reload/.test(html(failed)) && probs(failed).filter((p) => p.kind === "exam").length === 1, failed);
+  }
 
   // ---- TikZ's problems through the chunk's boundary
   {
