@@ -105,7 +105,9 @@ export function installFigures(m) { m.install(Renderer.prototype); figures = tru
 // the journal abbreviations' text (\apj: "ApJ") is engine/journals.mjs, installed by the host (installJournals) as the
 // figures are: until then a journal's name shows as written and the render says it needs them (needJournals)
 let journals = null;
-const journalFamily = (cls) => (cls === "mnras" ? "mnras" : /^aastex/.test(cls ?? "") ? "aastex" : null);
+// (AASTeX 6 and later: aastex6, aastex62, aastex63, aastex631, aastex701 print the same forms. The unversioned aastex
+//  class is AASTeX 5.x, whose forms differ (\apjl is "ApJ" there): no table, so its names are said as unknown, as before)
+const journalFamily = (cls) => (cls === "mnras" ? "mnras" : /^aastex[67]\d*$/.test(cls ?? "") ? "aastex" : null);
 export function installJournals(m) { journals = m.install(); }
 // (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
 //  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)

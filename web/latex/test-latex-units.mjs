@@ -1335,6 +1335,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const mn = one("mnras"), aas = one("aastex631"), art = one("article");
     check("astronomy-journal-abbreviations-mnras", txt(mn) === "In ApJ, ApJ, A&A and MNRAS; Phys. Rev. D, New Astron..", txt(mn));
     check("astronomy-journal-abbreviations-aastex", txt(aas) === "In ApJ, ApJL, A&A and MNRAS; PhRvD, NewA.", txt(aas));
+    // (the unversioned aastex class is AASTeX 5.x, whose forms differ from 6's (pdflatex: "ApJ, Phys. Rev. D."): not given
+    //  AASTeX 6's, said as unknown as before; aastex62 and aastex701 take AASTeX 6's)
+    {
+      const old = one("aastex"), a62 = one("aastex62"), a701 = one("aastex701");
+      check("astronomy-journal-abbreviations-not-aastex6-under-aastex5", !/ApJL|PhRvD/.test(txt(old)) && ["apjl", "prd"].every((n) => old.problems.some((p) => p.kind === "command" && p.name === n)), [txt(old), old.problems.map((p) => p.name)]);
+      check("astronomy-journal-abbreviations-aastex62-and-701", txt(a62) === txt(aas) && txt(a701) === txt(aas), [txt(a62), txt(a701)]);
+    }
     check("astronomy-journal-abbreviations-undefined-in-article", ["apj", "aap", "prd"].every((n) => art.problems.some((p) => p.kind === "command" && p.name === n)), art.problems.map((p) => p.name));
     // (Codex's final round of #19610: a note's own macros expanded, as LaTeX typesets it, and a journal's name in a note in
     //  its class's form, each line pdflatex's)
