@@ -1821,7 +1821,8 @@ def _user_attrs_checked(sess, f, name, args):
             name = _builtin_name(sess, f) or name
         if name not in USER_OK:
             raise NotSupported("%s() of a value with attributes or a class of its own" % name)
-        if name in USER_GENERICS:
+        if name in USER_GENERICS and v is args[0][1]:
+            # (these dispatch on their first argument only: a method for the index's class isn't called, R 4.5.3)
             m = user_method(sess, name, v)
             if m is not None:
                 raise NotSupported("dispatch to the S3 method %s() of the user's own (S3 dispatch isn't implemented "

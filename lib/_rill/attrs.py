@@ -24,8 +24,8 @@ mistake an attribute.  Rill has no S3 dispatch for a user's own methods yet, so 
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import (INTERNAL_ATTRS, INTERNAL_CLASSES, NULL, R_METHOD_CLASSES, Lang, RBuiltin, RList, RVector, sym,
-                     user_marked)
+from .values import (INTERNAL_ATTRS, INTERNAL_CLASSES, MISSING, NULL, R_METHOD_CLASSES, Lang, RList, RVector,
+                     sym, user_marked)
 
 # the builtins a user-marked value may reach: each checked against R 4.5.3 on one (rill-tests/attr/)
 USER_OK = frozenset((
@@ -46,6 +46,9 @@ def stripped_args(name, args):
     seen = STRIPPING.get(name)
     if seen is None:
         return args
+    if name == "[" and (len([k for k, _ in args if k is None]) < 2 or any(v is MISSING for _, v in args)):
+        # (an empty index keeps every attribute, R 4.5.3's x[], which this doesn't yet)
+        raise NotSupported("x[] with an empty index of a value with attributes or a class of its own")
     out = []
     for k, v in args:
         if user_marked(v):
@@ -69,14 +72,16 @@ def _rs_class(c):
 
 def user_method(sess, generic, v):
     """The name of a user's own S3 method for generic on v's class (print.myclass), seen from where the call is made
-    (a with() or local scope too), or None."""
+    (a with() or local scope too), or None.  Any binding of the user's counts, a builtin bound to the name too (R
+    4.5.3: c.foo <- rev makes c(x) of a "foo" x reversed); Rill's own builtins are never a user's."""
     for c in _classes(v):
         name = generic + "." + c
-        try:
-            f = sess._lookup(name)
-        except (RError, NotSupported):
-            continue
-        if not isinstance(f, RBuiltin):
+        if any(name in scope for scope, _ in sess.scopes):
+            return name
+        if sess.data_columns is not None and name in sess.data_columns:
+            return name
+        binding, _ = sess._binding(name, sess.frame)
+        if binding is not None:
             return name
     return None
 

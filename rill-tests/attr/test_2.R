@@ -9,3 +9,5 @@ m <- structure(matrix(1:4, 2), tag = "t"); c(m)
 l <- structure(list(a = 1, b = "q"), class = "rec", note = 2); l["a"]; l[2]; l[["b"]]
 #-- subset-user-class-only
 y <- structure(1:3, class = "foo"); y[2]; c(y); length(y[2:3])
+#-- subset-index-class-method
+i <- structure(2L, class = "foo"); `[.foo` <- function(...) 99; (11:13)[i]

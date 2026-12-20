@@ -29,6 +29,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n[1] 1 2 3\n[1] 2\n"
+  },
+  {
+   "id": "subset-index-class-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
   }
  ],
  "file": "rill-tests/attr/test_2.R",
