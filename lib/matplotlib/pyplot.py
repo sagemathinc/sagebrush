@@ -1018,6 +1018,7 @@ class _LineCollection:
         self.axes = None
         self._c, self._alpha, self._lw, self._ls, self._visible = rcParams["lines.color"], None, None, ["solid"], True
         self._mapped_colors = None
+        self._colorbars = []
 
     def _color_rows(self):
         # Mapped colors already include alpha, including the colormap's transparent bad color.
@@ -1148,7 +1149,16 @@ class _LineCollection:
         if vmax is None and vmin is not None and hasattr(vmin, "__len__") and len(vmin) == 2:
             vmin, vmax = vmin
         old = getattr(self, "_clim", (None, None))
-        self._clim = tuple(o if v is None else float(v) for v, o in zip((vmin, vmax), old))
+        self._set_clim(tuple(o if v is None else float(v) for v, o in zip((vmin, vmax), old)))
+
+    def _set_clim(self, limits, *, colorbar=False):
+        if colorbar or self._colorbars:
+            # A colorbar widens a constant range on the collection itself, also after autoscale().
+            from _graphics import _mpl_nonsingular
+            limits = (0.0, 1.0) if None in limits else _mpl_nonsingular(*limits, 0.1)
+        self._clim = limits
+        for cb in self._colorbars:
+            cb._update_limits(*limits)
 
     def get_clim(self):
         return getattr(self, "_clim", (None, None))
@@ -10284,7 +10294,10 @@ class Colorbar:
                 if hasattr(mappable, "set_clim"):
                     mappable.set_clim(lo, hi)
             lo, hi = float(lo), float(hi)
-            if not hi > lo:
+            if isinstance(mappable, _LineCollection):
+                mappable._set_clim((lo, hi), colorbar=True)
+                lo, hi = mappable.get_clim()
+            elif not hi > lo:
                 # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
                 lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
@@ -10337,6 +10350,24 @@ class Colorbar:
             set_scale("log")
         elif get_scale() != "linear":
             set_scale("linear")
+
+        if isinstance(mappable, _LineCollection):
+            self._strip = cax._prims[0]
+            mappable._colorbars.append(self)
+
+    def _update_limits(self, lo, hi):
+        # Linear scaling changes the strip's extent, not its pixels.
+        self.vmin, self.vmax = lo, hi
+        if self._strip not in self.ax._prims:
+            return
+        a = self._long()
+        self.ax._opts[a + "min"], self.ax._opts[a + "max"] = lo, hi
+        strip = self._strip
+        strip.options["what"] = "colorbar from %s to %s" % (_short(lo), _short(hi))
+        if a == "x":
+            strip.x0, strip.x1, strip.options["first_col_x"] = lo, hi, lo
+        else:
+            strip.y0, strip.y1, strip.options["first_row_y"] = lo, hi, hi
 
     def _long(self):
         # (the axis the values run along: y, x for a horizontal colorbar)

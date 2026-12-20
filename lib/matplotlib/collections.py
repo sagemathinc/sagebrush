@@ -54,7 +54,7 @@ class LineCollection(_LineCollection):
 
     def set_array(self, A):
         import numpy as np
-        from matplotlib.pyplot import get_cmap, _norm_for
+        from matplotlib.pyplot import get_cmap
         if A is None:
             self._values = self._mask = self._mapped_colors = None
             self._prims[0]._on_draw = None
@@ -67,13 +67,29 @@ class LineCollection(_LineCollection):
         if hasattr(A, "mask"):
             mask = mask | np.asarray(A.mask, dtype=bool)
         self.set_cmap(get_cmap(self.get_cmap()))
-        norm = _norm_for(None, *self.get_clim())
-        if data.size and not norm.scaled():
-            finite = data[~mask]
-            norm.autoscale_None(finite if finite.size else np.array([0.]))
-        self._clim = (norm.vmin, norm.vmax)
         self._values, self._mask = data, mask
+        self.autoscale_None()
         self._prims[0]._on_draw = self._update_colors
+
+    def autoscale(self):
+        self._autoscale(None, None)
+
+    def autoscale_None(self):
+        self._autoscale(*self.get_clim())
+
+    def _autoscale(self, vmin, vmax):
+        import numpy as np
+        from matplotlib.pyplot import _norm_for
+        if getattr(self, "_values", None) is None:
+            raise TypeError("You must first set_array for mappable")
+        if vmin is not None and vmax is not None:
+            return
+        norm = _norm_for(None, vmin, vmax)
+        if self._values.size:
+            # A wholly masked array sets zero bounds. An empty array leaves them unset.
+            valid = self._values[~self._mask]
+            norm.autoscale_None(valid if valid.size else np.array([0.]))
+        self._set_clim((norm.vmin, norm.vmax))
 
     def _update_colors(self):
         # A supplied edge color takes precedence over the scalar mapping.

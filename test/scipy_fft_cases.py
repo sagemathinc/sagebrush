@@ -272,3 +272,75 @@ print("explicit mask", needs_mask(lc))
 fig.canvas.draw()
 print("masked constant", lc.get_colors().tolist(), strokes(fig))
 plt.close(fig)
+
+
+def gray_strip(cb):
+    # Compare every RGBA cell, top to bottom: Agg's drawn mesh and Sagebrush's PNG.
+    if sys.implementation.name == "cpython":
+        rgba = cb.solids.get_facecolors()[::-1, None, :]
+    else:
+        import base64
+        png = base64.b64decode(cb.ax._prims[0].href.split(",", 1)[1])
+        rgba = plt.imread(io.BytesIO(png), format="png")
+        if cb.orientation == "horizontal":
+            rgba = rgba[0, ::-1, None, :]
+    pixels = (rgba * 255).round().astype(int)
+    return np.array_equal(pixels, [[[i, i, i, 255]] for i in range(255, -1, -1)])
+
+
+for kind, data in (("nan", [0, np.nan, 1]), ("explicit", values)):
+    fig, ax = plt.subplots()
+    lc = ax.add_collection(LineCollection(segments, array=data, cmap="gray", label=kind))
+    cb = fig.colorbar(lc)
+    legend = ax.legend()
+    fig.canvas.draw()
+    print(kind, "legend", [text.get_text() for text in legend.get_texts()])
+    print(kind, "colorbar", float(cb.vmin), float(cb.vmax), gray_strip(cb), lc.get_clim(), lc.get_colors().tolist())
+    lc.set_clim(-1, 3)
+    fig.canvas.draw()
+    print(kind, "bar limits", tuple(map(float, cb.ax.get_ylim())), lc.get_colors().tolist())
+    lc.set_array(data)
+    lc.autoscale()
+    fig.canvas.draw()
+    print(kind, "bar rescaled", float(cb.vmin), float(cb.vmax), lc.get_clim(), lc.get_colors().tolist())
+    plt.close(fig)
+
+    fig, ax = plt.subplots()
+    lc = ax.add_collection(LineCollection(segments, array=[-1., 0., 3.], cmap="gray"))
+    lc.set_array(data)
+    lc.autoscale_None()
+    fig.canvas.draw()
+    print(kind, "autoscale_None", lc.get_clim(), lc.get_colors().tolist())
+    lc.autoscale()
+    fig.canvas.draw()
+    print(kind, "autoscale", lc.get_clim(), lc.get_colors().tolist())
+    lc.set_clim(0, 2)
+    fig.canvas.draw()
+    print(kind, "set_clim", lc.get_clim(), lc.get_colors().tolist())
+    plt.close(fig)
+
+fig, ax = plt.subplots()
+lc = ax.add_collection(LineCollection(segments, array=[np.inf, np.nan, -np.inf], cmap="gray"))
+cb = plt.colorbar(lc, orientation="horizontal")
+fig.canvas.draw()
+print("all masked", float(cb.vmin), float(cb.vmax), gray_strip(cb), lc.get_clim(), lc.get_colors().tolist())
+lc.set_array([])
+lc.autoscale()
+fig.canvas.draw()
+print("empty with bar", lc.get_clim(), tuple(map(float, cb.ax.get_xlim())))
+plt.close(fig)
+
+lc = LineCollection(segments)
+row("no array", lc.autoscale)
+row("no array None", lc.autoscale_None)
+lc.set_array([])
+lc.autoscale()
+print("empty bounds", lc.get_clim())
+lc.set_clim(vmax=4)
+lc.set_array(values)
+lc.autoscale_None()
+print("partial bounds", lc.get_clim())
+lc.set_array([0., 1., 2.])
+lc.get_array()[1] = np.nan
+lc.autoscale()
+print("live nan bounds", lc.get_clim())
