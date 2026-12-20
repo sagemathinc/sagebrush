@@ -1480,6 +1480,16 @@ for payload in [b"\x1f\x8b", b"BZh", b"\xfd7zXZ\0", b"\x28\xb5\x2f\xfd", b"\xff"
 payload = b"\xef\xbb\xbfA\r\nB\rC\n"
 size = len(payload)
 assert run('readLines("data")', ample)[-1] == '[1] "A" "B" "C"\n'
+# Exercise the same quoted fields as the recorded df/test_9 csv-quotes case. Compare
+# the parsed values with those of read.csv, and the verbatim fields with readLines.
+payload = b'"a,b",1\n"c""d",2\n"a\nb",1\n'
+size = len(payload)
+assert run('z <- scan("data", what = "", sep = ",", quiet = TRUE)', ample)[0] == 0
+assert run(r'd <- read.csv(text = "x,y\n\"a,b\",1\n\"c\"\"d\",2\n\"a\nb\",1")$x', ample)[0] == 0
+assert s.globals["z"].data[::2] == s.globals["d"].data
+assert run(r'z <- scan("data", what = "", sep = "\n", quiet = TRUE)', ample)[0] == 0
+assert run('d <- readLines("data")', ample)[0] == 0
+assert s.globals["z"].data == s.globals["d"].data
 print(json.dumps(rows))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });

@@ -402,50 +402,64 @@ _LOGICAL = {"T": True, "TRUE": True, "true": True, "True": True, "F": False, "FA
             "False": False}
 
 
-def _fields(line, sep, quotes, strip):
-    """A line's fields: split at runs of white space (sep "") or at each sep, a quoted field kept whole (quotes
-    only for character input: a number's quotes are part of its field, R 4.5.3); with sep, a field's surrounding
-    blanks are removed only for numbers (strip)."""
-    out, cur, i, n = [], [], 0, len(line)
-    if sep == "":
-        while i < n:
-            while i < n and line[i] in " \t":
-                i += 1
-            if i >= n:
-                break
-            if line[i] in quotes:
-                q = line[i]
-                j = line.find(q, i + 1)
-                j = n if j < 0 else j
-                out.append(line[i + 1:j])
-                i = j + 1
-                continue
-            j = i
-            while j < n and line[j] not in " \t":
+def _quoted(lines, row, i, sep):
+    """Read a quoted field, including line breaks. Keep at most one fragment per physical line."""
+    q = lines[row][i]
+    escape = q + q if sep else "\\" + q
+    start = i + 1
+    parts = []
+    while row < len(lines):
+        line = lines[row]
+        j = start
+        while j < len(line):
+            if line.startswith(escape, j):
+                j += 2
+            elif line[j] == q:
+                parts.append(line[start:j].replace(escape, q))
+                return "\n".join(parts), row, j + 1
+            elif not sep and line[j] == "\\":
+                raise NotSupported("scan() with this quoted escape")
+            else:
                 j += 1
-            out.append(line[i:j])
-            i = j
-        return out
-    quoted = False
-    while i < n:
-        c = line[i]
-        if c in quotes and not cur:
-            j = line.find(c, i + 1)
-            j = n if j < 0 else j
-            cur.append(line[i + 1:j])
-            quoted = True
-            i = j + 1
-            continue
-        if c == sep:
-            f = "".join(cur)
-            out.append(f.strip(" \t") if strip and not quoted else f)
-            cur, quoted = [], False
+        parts.append(line[start:].replace(escape, q))
+        row += 1
+        start = 0
+    raise NotSupported("scan() with an unterminated quote")
+
+
+def _fields(lines, row, sep, character):
+    """One record and its final line. With sep = "\\n" quoting is off, even for character fields."""
+    quotes = "\"'" if character and sep != "\n" else ""
+    out, i = [], 0
+    while True:
+        line = lines[row]
+        if not sep:
+            while i < len(line) and line[i] in " \t":
+                i += 1
+            if i == len(line):
+                break
+        if i < len(line) and line[i] in quotes:
+            field, row, i = _quoted(lines, row, i, sep)
+            line = lines[row]
+            if i < len(line) and line[i] not in (sep or " \t"):
+                raise NotSupported("scan() with text after a closing quote")
         else:
-            cur.append(c)
+            start = i
+            if sep:
+                i = line.find(sep, i)
+                if i < 0:
+                    i = len(line)
+            else:
+                while i < len(line) and line[i] not in " \t":
+                    i += 1
+            field = line[start:i]
+            if sep and not character:
+                field = field.strip(" \t")
+        out.append(field)
+        if i == len(line):
+            break
         i += 1
-    f = "".join(cur)
-    out.append(f.strip(" \t") if strip and not quoted else f)
-    return out
+    return out, row
 
 
 _INTEGER = re.compile(r"[+-]?0*([0-9]{1,10})\Z")
@@ -512,28 +526,31 @@ def scan(sess, call, args):
     else:
         raise NotSupported("scan() from the console")
     character = kind == "character"
-    quotes = "\"'" if character else ""
-    # Iterate by position: no unreserved copy of all remaining lines. With a separator _fields also holds
-    # a list of individual characters for the current field (including non-ASCII character objects).
-    bound = chars = longest = 0
+    # Bound fields without copying the unread lines. Charge for the field text, its unescaped
+    # copy and the join, including at most one fragment per physical line of a quoted field.
+    bound = chars = 0
     for i in range(start, len(lines)):
         line = lines[i]
         bound += line.count(sep) + 1 if sep else (len(line) + 1) // 2
         chars += len(line)
-        longest = max(longest, len(line))
-    with mem.reserve(bound, kind, (bound, "character"), extra_bytes=4 * chars + (96 * longest if sep else 0)):
+    fragments = len(lines) - start if character else 0
+    with mem.reserve(bound, kind, (bound, "character"), (fragments, "character"), extra_bytes=12 * chars):
         out = []
-        for i in range(start, len(lines)):
+        i = start
+        while i < len(lines):
             line = lines[i]
             # (a blank line is skipped: an empty one, or for numbers one of blanks only, R 4.5.3)
             if line == "" or (not character and not line.strip(" \t")):
+                i += 1
                 continue
             try:
-                out.extend(_convert(f, kind, call) for f in _fields(line, sep, quotes, not character))
+                fields, i = _fields(lines, i, sep, character)
+                out.extend(_convert(f, kind, call) for f in fields)
             except RError:
                 if state is not None:
                     state.pos = i + 1
                 raise
+            i += 1
         if state is not None:
             state.pos = len(state.lines)
     if not quiet:
