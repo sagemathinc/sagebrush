@@ -11,12 +11,12 @@ import { devtoolsPort } from "./test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "./test-deadline.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// (a promise given a deadline: past it, an error naming what was awaited; nothing here waits unbounded, astra r1)
+// (a promise given a deadline: past it, an error naming what was awaited; nothing here waits unbounded, the correctness review r1)
 export const within = (ms, what, p) => deadline("within", what, () => p, ms);
 export const CDP_MS = WAIT_MS;
 
 // The cases a file reports, by id (the text of a line before its first colon), and the roster of each page or world:
-// a case a page didn't reach is NOT RUN, printed by name and counted as a failure (grader A2/A3)
+// a case a page didn't reach is NOT RUN, printed by name and counted as a failure (the test review A2/A3)
 export function tally() {
   const seen = new Set();
   const t = {
@@ -110,7 +110,7 @@ export async function browser({ cdpMs = CDP_MS } = {}) {
   const attached = new Map(); // sessionId -> {type, targetId, parentFrameId, parentSession, detached}
   const requests = []; // every Network.requestWillBeSent, in every session: {sessionId, url}
   const listeners = []; // (method, params, sessionId) => void
-  // What a call left unanswered says about the browser (grader's flake log: runner-broker P1's Network.setCookie, no
+  // What a call left unanswered says about the browser (the test review's flake log: runner-broker P1's Network.setCookie, no
   // answer within 30 s, twice under load, Nov 4): the target list, whether the same session still answers (and which
   // context did: Window, a worker's scope), whether the browser itself does, and the sessions; each step bounded,
   // nothing retried, and the call still fails
