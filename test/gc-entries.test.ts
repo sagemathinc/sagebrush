@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 // test/gc-entries.cjs, sbx.test.ts's GC log: every collection of a run is in
-// the log, however the event loop delivers the entries (astra2's
+// the log, however the event loop delivers the entries (the correctness review's
 // CORR-PR151-1: one zero timer at beforeExit lost all ten of a run's entries
 // in 5 of 60 fresh processes).  Each process forces K collections, a
 // synchronous program as a Python run is, and must log all K, marked

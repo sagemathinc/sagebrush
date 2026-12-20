@@ -67,7 +67,7 @@ export interface R2 {
 export interface ShareEnv {
   SHARE_DB?: D1;
   SHARE_BUCKET?: R2;
-  /** "on" once migration 0016 (budget_claims) is applied here: a holder (the log mirror) may then write its claim on the
+  /** "on" once migration 0016 (budget_claims) is applied here: a holder (none at present) may then write its claim on the
    *  storage budget (claimsWritable).  Counting claims doesn't depend on it: wherever the table exists, they count */
   BUDGET_CLAIMS?: string;
   /** e.g. https://cocalc.ai; with no origin, sign-in is off */
@@ -109,7 +109,7 @@ const DELETION_RECORD_DAYS = 30, ADMIN_RECORD_DAYS = 365, DELETION_RECORDS_MAX =
  * share's attempt gets 410 for DELETION_RECORD_DAYS, or until the account has deleted this many newer
  * shares; after either, it makes a new share with a new id (the deleted link stays dead).  So the table
  * holds at most MAX_COLLECTIONS + RETIRED_RECEIPTS_MAX rows per account, however fast shares are made
- * and deleted (daybreak3's S1).
+ * and deleted (the hardening review's S1).
  */
 const RETIRED_RECEIPTS_MAX = 1000;
 /** the deleted shares' receipts past their days, removed per scheduled run: pages of 500, until none is left or this many */
@@ -354,7 +354,7 @@ export const SHARING_USED = `(SELECT COALESCE(SUM(size), 0) FROM holdings WHERE 
  * Whether other holders' claims on the budget can exist here: whether the database has budget_claims (migration
  * 0016).  One way: asked of the database until it says yes, never again after (a table is never dropped).  So a
  * database without 0016 is never read for claims, and once it has the table every check counts every claim in it,
- * whatever the bindings say: turning BUDGET_CLAIMS off (which only lets a holder such as the log mirror write) can
+ * whatever the bindings say: turning BUDGET_CLAIMS off (which only lets a holder write) can
  * never leave a claim uncounted.
  */
 let claimsTable = false;

@@ -34,9 +34,9 @@ test("a tuple subclass hashes as its tuple, and a __hash__ result in range is th
   assert.equal(run("s.py", "import time\nclass T(tuple): pass\nclass A:\n    def __init__(self, h): self.h = h\n    def __hash__(self): return self.h\nst = time.gmtime(0)\nprint(hash(st) == hash(tuple(st)), hash(T((1, 2))) == hash((1, 2)), hash(T((1, 2))))\nprint([hash(A(h)) for h in (2**62, -2**63, 2**63, -1, 2**61 - 1, 2**61, 10**30)])\nd = {(1, 2): \"t\"}; print(d[T((1, 2))], {T((1, 2)): 1}[(1, 2)], d.get(st, \"no\"))\nprint(hash(frozenset([T((1, 2))])) == hash(frozenset([(1, 2)])))\n"), "True True -3550055125485641917\n[4611686018427387904, -9223372036854775808, 4, -2, 2305843009213693951, 2305843009213693952, 465258685558744706]\nt 1 no\nTrue\n");
 });
 
-// (daybreak3's HASH-EXACT-CONSUMER-1: a GenericAlias's hash, origin ^ args, and a union's, xored over its members,
+// (the hardening review's HASH-EXACT-CONSUMER-1: a GenericAlias's hash, origin ^ args, and a union's, xored over its members,
 // combine exact hashes, now often bigints, on one 64-bit lane; equal aliases and unions find each other as keys)
-// (grader's TYPE-HASH-ROUND-1: a class whose metaclass defines __hash__ gets its result as an instance does, exactly,
+// (the test review's TYPE-HASH-ROUND-1: a class whose metaclass defines __hash__ gets its result as an instance does, exactly,
 // in the 64-bit range as is and a larger one hashed; it was rounded through a double)
 test("a metaclass's __hash__ is a class's hash, exactly, as an instance's, as CPython's", () => {
   assert.equal(run("m.py", "t = hash((int,))\nclass M(type):\n    def __hash__(s): return ~t\nC = M(\"C\", (), {})\nclass I:\n    def __hash__(s): return ~t\nclass M2(type):\n    def __hash__(s): return 2**62\nD = M2(\"D\", (), {})\nclass M3(type):\n    def __hash__(s): return 10**30\nE = M3(\"E\", (), {})\nprint(hash(C) == ~t, hash(I()) == ~t, hash(D), hash(E), {C: 1}[C], hash(int) == hash(int), len({C, D, E, I}))\n"), "True True 4611686018427387904 465258685558744706 1 True 4\n");

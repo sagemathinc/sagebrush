@@ -50,7 +50,7 @@ case("lbl.slice-sorted-missing", lambda: ds.loc[15:35])
 case("lbl.slice-sorted-open", lambda: ds.loc[:25])
 case("lbl.slice-reversed", lambda: ds.loc[30:10])
 
-# label slices on a decreasing index (astra's PD626-2): missing bounds by
+# label slices on a decreasing index (the correctness review's PD626-2): missing bounds by
 # sorted position, as on an increasing one
 dd = pd.Series([1, 2, 3], index=[6, 4, 2])
 case("lbl.dec-both-missing", lambda: dd.loc[5:1])

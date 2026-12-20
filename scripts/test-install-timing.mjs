@@ -76,7 +76,7 @@ try {
   }
   check("order: alternates A→B, B→A by round", [1, 2, 3, 4, 5, 6, 7].map((r) => order(r).join("")).join(",") === "AB,BA,AB,BA,AB,BA,AB");
   check("7 rounds", ROUNDS === 7);
-  // ---- versions as integers (astra2: no float parsing)
+  // ---- versions as integers (the correctness review: no float parsing)
   check("version: stable names parse", JSON.stringify(parseVersion("v0.10.2")?.map(String)) === '["0","10","2"]');
   for (const bad of ["v1.0.0-rc.1", "v1.0", "vbad", "v01.0.0", "1.0.0", "v1.0.0+b", "v1.0.0 ", "release-x"]) check(`version: ${JSON.stringify(bad)} is not stable`, parseVersion(bad) === null);
   check("version: integer order (0.10 > 0.9)", cmpVersion(parseVersion("v0.10.0"), parseVersion("v0.9.0")) > 0);

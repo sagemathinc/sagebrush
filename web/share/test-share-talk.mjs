@@ -1,5 +1,5 @@
 // ci: web-browser/latex order=60 chrome
-// ci: web-sync.2 order=56 chrome env=TALKS_OFF=1
+// ci: web-artifacts.3 order=20 chrome env=TALKS_OFF=1
 // A talk on a shared collection's page (S2), the page's side, end to end in headless Chromium, on web/dist built with
 // the LaTeX editor on loopback (SAGEBRUSH_LATEX_PREVIEW=test) and served by web/serve.py. The share API's answer, the
 // collection's files and the page at /s/<id> are given by the test (CDP Fetch), so no share server is needed: the
@@ -22,13 +22,15 @@
 //      window, is scrolled to (its bar at the window's top) with focus on its name;
 //   7. "Copy to my workspace": the talk, its results and its folder's files (no others) in the reader's files, opened
 //      in the LaTeX editor (/?tex=<id>); the next visit's button reads "Open my copy" and opens that same copy.
-// With TALKS_OFF=1, on the site's build (no LaTeX on loopback): a talk is a file like any other, listed with its download
-// link and no button; ?f= of it opens the first notebook, saying so; the LaTeX view's chunk is never fetched.
+// With TALKS_OFF=1, on a build without the LaTeX editor (SAGEBRUSH_LATEX_PREVIEW=0: the editor is on wherever it is
+// built, no host list since #18147, so this is the long tier's editor-free build, web-artifacts.3): a talk is a file
+// like any other, listed with its download link and no button; ?f= of it opens the first notebook, saying so; the LaTeX
+// view's chunk is never fetched.
 //   SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts && node web/share/test-share-talk.mjs
-//   bun web/build.ts && TALKS_OFF=1 node web/share/test-share-talk.mjs
+//   SAGEBRUSH_LATEX_PREVIEW=0 bun web/build.ts && TALKS_OFF=1 node web/share/test-share-talk.mjs
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +69,8 @@ let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const J = JSON.stringify;
 const OFF = process.env.TALKS_OFF === "1";
+// (TALKS_OFF=1 insists on a build without the editor: with it, talks are on everywhere)
+if (OFF && existsSync(new URL("../dist/sagebrush-latex.js", import.meta.url))) throw new Error("TALKS_OFF=1 but this web/dist has sagebrush-latex.js: build it with SAGEBRUSH_LATEX_PREVIEW=0");
 // (every request for the LaTeX view's chunk, whatever answered it)
 let chunkAsked = 0;
 const b64 = (s) => Buffer.from(s).toString("base64");
@@ -210,7 +214,7 @@ try {
     await until("/notebook ran/.test(document.querySelector('#nb .cell .out')?.textContent ?? '')", 90000);
     ok(true, "…and it runs");
 
-    // ---- 5. a start still under way is never overlapped by the next view's (astra S2-HOST-OPEN-2, S2-HOST-ATTACH-1)
+    // ---- 5. a start still under way is never overlapped by the next view's (the correctness review S2-HOST-OPEN-2, S2-HOST-ATTACH-1)
     // (a talk's openShared pending, then the notebook: its interpreter starts only once that view is disposed)
     // (interpreter starts counted: the page's kernel's start(), and the runner frames in the page)
     await ev("(() => { const k = window.shared.kernel, s = k.start.bind(k); window.__starts = 0; k.start = () => { window.__starts++; return s(); }; return true; })()");

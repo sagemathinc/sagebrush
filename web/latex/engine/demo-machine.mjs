@@ -6,6 +6,7 @@
 // incremental-demo.mjs is core/incremental.mjs with only its two import lines changed (to this module).
 import { isCodeEnv, utf8len } from "./sagetex.mjs";
 import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning } from "../core/machine.mjs";
+import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
 
@@ -43,6 +44,19 @@ class RunawayArg extends Error { constructor(text) { super("runaway argument"); 
 const L = true, S = false;
 // (secnumdepth and tocdepth by class, as TeX Live 2025's classes set them)
 export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 2 : cls === "memoir" ? 1 : 3);
+// (TeX Live's document classes, the ones papers and notes use, by name (from its file lists, not their code): a
+//  \documentclass naming none of them is looked for beside the .tex as \input looks, and, not there, latex check warns,
+//  as pdfLaTeX stops at "File `x.cls' not found" (#5850). A class missing from this list is only a warning, never more;
+//  a name here must be a TeX Live file, or a missing class goes unsaid (review of #10220: ones not in its catalog dropped))
+const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal ltxdoc ltxguide ltnews l3doc " +
+  "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 memoir beamer standalone subfiles " +
+  "extarticle extreport extbook extletter extproc artikel1 artikel2 artikel3 rapport1 rapport3 boek boek3 brief " +
+  "elsarticle revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
+  "aomart tufte-book tufte-handout elegantbook elegantpaper elegantnote yathesis moderncv " +
+  "exam examdesign flashcards leaflet octavo novel screenplay combine powerdot prosper seminar ffslides tikzposter " +
+  "a0poster sciposter beamerswitch dinbrief isodoc newlfm " +
+  "ucthesis uwthesis lni ctexart ctexrep ctexbook ctexbeamer jarticle jbook jreport ujarticle ujbook ujreport " +
+  "ltjsarticle ltjsbook ltjarticle ltjbook bxjsarticle bxjsbook ltugboat ltugproc").split(" "));
 const ARG_MODES = new Map([["footnote", [S, L]], ["caption", [L, L]], ["thanks", [L, L]],
   ...["newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"].map((n) => [n, [S, S, L]])]);
 function guardRunaway(name, fn) {
@@ -69,12 +83,21 @@ export function setPyResults(p) { PY = p; }
 // file not found or refused, or nested deeper than INPUT_NEST (a cycle)
 // (and \bibliography: the host's \jobname, whose .bbl, made by BibTeX beside the .tex, is read as \input reads)
 let INPUT_RESOLVE = null, INPUT_JOB = null;
+// (the commands the host draws though this machine doesn't define them: the math renderer's (render.mjs setKatex), for
+//  \let to them, core/machine.mjs extMean; none until it is set)
+let EXT_KNOWN = null;
+export function setExtKnown(f) { EXT_KNOWN = f; }
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
 
+// (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
+const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
+const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
+    this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
@@ -156,6 +179,21 @@ export class Machine extends CoreMachine {
       }
     }
   }
+  // (a counter as LaTeX prints it, \the<counter>, read through: other \the's in it, \arabic, \alph, \Alph, \roman,
+  //  \Roman of counters, each a mark with its value that the renderer's formats print (labelFill); anything else: its
+  //  arabic value. \thesection.\arabic{exercise} is 1.1)
+  resetByRenderer(name) {
+    for (const p of RENDER_OWNED) if (!SECTIONS.has(p) && (this.getS("cl:" + p)?.data ?? []).includes(name)) return true;
+    return false;
+  }
+  theText(name) {
+    const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
+    let t = "\\the" + name + " ";
+    for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
+    // (a counter the renderer numbers itself, an item's, a figure's: its name, the renderer's value filled in)
+    t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
+    return /[\\{}]/.test(t) ? String(val(name)) : t;
+  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
@@ -167,7 +205,7 @@ export class Machine extends CoreMachine {
   // (the marked-line frontier, restored: it is always the start of the line holding the main file's source high-water
   //  mark (the core's srcSeen, restored and shifted with the checkpoint): every counted main token marks its line
   //  unless a line at or after it is marked, so the highest line marked is that of the highest offset counted. Not the
-  //  outer reader's place: after the main file read itself, that is behind lines already marked (astra4 POS-A4-1))
+  //  outer reader's place: after the main file read itself, that is behind lines already marked (the correctness review POS-A4-1))
   restore(ck, files, delta = 0) {
     super.restore(ck, files, delta); this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.fposF = null;
     this.akH = this.srcSeen.get(this.mainPath); this.rt = 0; this.dd = 0;
@@ -215,6 +253,22 @@ export class Machine extends CoreMachine {
     // (a file may \input itself, guarded by a conditional, as TeX allows; one that never stops is a cycle, stopped here)
     if (open.length > INPUT_NEST) return miss(open.some((f) => f.path === r.key) ? "an \\input cycle: stopped " + INPUT_NEST + " deep" : "nested more than " + INPUT_NEST + " deep");
     this.openFile(r.key);
+  }
+  nextPkg() {
+    const fr = this.pkgFrames?.at(-1);
+    if (!fr) return;
+    const read = (this.styRead ??= new Set());
+    while (fr.keys.length) {
+      const k = fr.keys.shift();
+      if (read.has(k)) continue;
+      if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) { this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" }); continue; }
+      read.add(k);
+      this.pushList([this.csTok("sb@nextpkg")]);
+      this.openFile(k);
+      return;
+    }
+    this.pkgFrames.pop();
+    this.setS("cat:64", fr.cat, false);
   }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
@@ -408,7 +462,7 @@ export class Machine extends CoreMachine {
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
-    // reserved before it replaces the one before, which a refusal leaves as it was (astra, #631 LATEX631-HOOK-1): so its
+    // reserved before it replaces the one before, which a refusal leaves as it was (the correctness review, #631 LATEX631-HOOK-1): so its
     // memory is checked first, setS's own 64 bytes included
     P.prim("AtBeginDocument", function () {
       const a = this.readArgRaw();
@@ -450,8 +504,25 @@ export class Machine extends CoreMachine {
     P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
     P.prim("documentclass", function (t) {
-      const opt = this.readOptRaw(); const cls = this.readArgString();
+      const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
+      // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
+      const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
+      //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
+      //  The name as pdfLaTeX looks for it: leading spaces dropped, a trailing one kept ("article .cls"); a name with a
+      //  control sequence in it (\documentclass{\cls}) is expanded by LaTeX, not here, so not looked for)
+      const nm = raw.replace(/^ +/, "");
+      if (!TEXLIVE_CLASSES.has(nm) && !nm.includes("\\")) {
+        const f = nm + ".cls";
+        this.mark({ k: "inref", name: f });
+        const r = INPUT_RESOLVE ? INPUT_RESOLVE(f) : this.files.has(this.mainDir + f) ? { key: this.mainDir + f } : { why: "not found", absent: true };
+        if (r && r.absent && !r.key) {
+          const e = { k: "err", code: "class", name: nm, text: r.why || "not found" };
+          // (at the \documentclass's own line: before the markers of the lines its arguments ran over)
+          if (this.ev === ev0) { this.mark(e); ev0.pop(); ev0.splice(i0, 0, e); } else this.mark(e);
+        }
+      }
       if (cls === "beamer") this.setS("m:column", this.getS("m:sb@column"), true);
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
       //  rest (article) 3; so an \addtocounter on them starts from the class's value)
@@ -476,13 +547,46 @@ export class Machine extends CoreMachine {
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
     // the number read as TeX reads it, and dropped
     P.prim("penalty", function () { this.scanInt(); });
-    // \usepackage: natbib's options marked (how its citations look: numbers, sort, compress), then the core's
-    P.prim("usepackage", function (t) {
+    // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
+    //  the core's
+    const usePkg = (core) => function (t) {
       const opt = this.readOptRaw(); const names = this.readArgString();
       if (names.split(",").some((x) => x.trim() === "natbib")) this.mark({ k: "natbib", opt: opt ? this.toks2str(opt) : "" });
+      // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
+      //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
+      //  file) is the document's own: asked of the host as an \input's file is, and said only once the host has looked
+      //  and it isn't there; "local" while it is, "pending" until then)
+      const list = names.split(",").map((x) => x.trim().replace(/^(\.\/)+/, "")).filter((x) => /^[A-Za-z0-9_.@-]+$/.test(x)).slice(0, 64), where = {}, reads = [];
+      for (const n of list) {
+        if (!needsSaying(n)) continue;
+        this.mark({ k: "inref", name: n + ".sty" });
+        const r = INPUT_RESOLVE ? INPUT_RESOLVE(n + ".sty") : (this.files.has(this.mainDir + n + ".sty") ? { key: 1 } : { why: "not found" });
+        // (there, or there but unreadable (too large, a link outside): the document's own; only "not found" is absent)
+        if (r.key || (r.why && !/^not found/.test(r.why) && r.why !== "not read yet")) where[n] = "local"; else if (r.why === "not read yet") where[n] = "pending";
+        // (read, as LaTeX reads a package: in order, each once, with @ a letter: only a .sty the host has given)
+        if (r.key && /\.sty$/i.test(r.key) && this.files.has(r.key)) reads.push(r.key);
+      }
+      this.mark({ k: "pkg", names: list, where });
       this.pushArg(names);
-      coreUse.call(this, t);
-    });
+      core.call(this, t);
+      if (reads.length) { (this.pkgFrames ??= []).push({ keys: reads, cat: this.cat(64) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+    };
+    // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
+    //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
+    //  read, @ goes back to what it was before the line)
+    P.prim("sb@nextpkg", function () { this.nextPkg(); });
+    P.prim("usepackage", usePkg(coreUse));
+    // (a package file's own declarations, read in the document's own packages above: the preview keeps no options, so
+    //  each takes its arguments and does nothing)
+    const star = (m) => { const t = m.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42) && t !== null) m.back(t); };
+    P.prim("ProvidesPackage", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("ProvidesFile", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("NeedsTeXFormat", function () { this.readArgRaw(); this.readOptRaw(); });
+    P.prim("DeclareOption", function () { const t = this.skipSpacesRaw(); if (t !== mkChar(CAT.OTHER, 42)) { if (t !== null) this.back(t); this.readArgRaw(); } this.readArgRaw(); });
+    P.prim("ExecuteOptions", function () { this.readArgRaw(); });
+    P.prim("PassOptionsToPackage", function () { this.readArgRaw(); this.readArgRaw(); });
+    P.prim("ProcessOptions", function () { star(this); });
+    P.prim("RequirePackage", usePkg(core("RequirePackage")));
     // labels and references: the key is kept as a marker
     P.prim("label", function (t) {
       const key = this.readArgString();
@@ -533,13 +637,13 @@ export class Machine extends CoreMachine {
     P.prim("sageplot", function () {
       const ap = this.placeOf(), o1 = this.readOptRaw(); const o2 = o1 === null ? null : this.readOptRaw();
       const opts = [o1, o2].filter((o) => o !== null).map((o) => this.toks2str(o).trim());
-      // (options are kept whole: over 1 KiB is an error, never a silent truncation; astra4 S1E01-A2)
+      // (options are kept whole: over 1 KiB is an error, never a silent truncation; the correctness review S1E01-A2)
       const tooLong = opts.some((o) => o.length > 1024);
       const a = this.readSageArg();
       this.item(Object.assign({ k: "sage", mode: "plot", opts: tooLong ? [] : opts }, a, tooLong && !a.err ? { err: "optstoolong", code: undefined } : {}), ap);
     });
     // SageTeX commands this preview doesn't support: their arguments are consumed RAW here, never expanded, so a
-    // \sage inside them can't become a hidden item (astra4 S1E01-A3); a chip shows each one
+    // \sage inside them can't become a hidden item (the correctness review S1E01-A3); a chip shows each one
     for (const [nm, nargs] of [["sagestr", 1], ["sagetexpause", 0], ["sagetexunpause", 0], ["sagetexindent", 1],
       // (PythonTeX's inline commands: the same "not run" chip; its code environments are shown as code)
       ["pyc", 1], ["pys", 1], ["pyb", 1]]) P.prim(nm, function () {
@@ -582,17 +686,7 @@ export class Machine extends CoreMachine {
       const numbered = !star && Number.isFinite(level) && level <= depth && cr >= 0;
       if (numbered) this.stepCounterRef(name);
       // (a counter of its own printed as LaTeX prints it, \the<counter>: \thesection.\arabic{exercise} is 1.1)
-      let num = "";
-      if (!own && numbered) {
-        // (\the<c> read through: other \the's in it, \arabic, \alph, \Alph, \roman, \Roman of counters; anything else:
-        //  its arabic value)
-        const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
-        let t = "\\the" + name + " ";
-        for (let k = 0; k < 8 && /\\the[A-Za-z@]/.test(t); k++) t = t.replace(/\\the([A-Za-z@]+) ?/g, (m, c) => { const d = this.getS("m:the" + c); return d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0)) ? this.toks2str(d.body) : m; });
-        // (each format of a counter as a mark, its value, the renderer's formats print it: labelFill)
-        t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + val(c.trim()) + "\u0002").trim();
-        num = /[\\{}]/.test(t) ? String(val(name)) : t;
-      }
+      const num = !own && numbered ? this.theText(name) : "";
       this.mark(Object.assign({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, runin }, own ? (Number.isFinite(level) ? { lvl: level } : {}) : { num }));
       const B = mkChar(CAT.BGROUP, 123), E = mkChar(CAT.EGROUP, 125);
       this.pushList([B].concat(style, [B], arg, [E, E, this.csTok("sb@eot")]));
@@ -680,8 +774,24 @@ export class Machine extends CoreMachine {
       out.push(def, cs, B, this.csTok("@nil"), E);
       this.pushList(out);
     });
+    // \refstepcounter: the core's, and the counter's new value and its \the marked for the renderer, so a \label after it
+    //  is that counter's, as LaTeX's \@currentlabel is (\theexercise, 1.1), not the section's before it
+    // \stepcounter of a figure's, a table's, an equation's or a footnote's counter: the renderer's numbering steps with it,
+    //  as LaTeX's does (a caption after \stepcounter{figure} is the next one; \thefigure in a \the reads it)
+    { const f = core("stepcounter");
+      P.prim("stepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (STEP_FOLLOWED.has(name) && this.counterReg(name) >= 0) this.mark({ k: "ctrstep", name });
+      }); }
+    //  (a counter the renderer numbers itself, a section's, an item's, an equation's, is left to it, as before; so is one
+    //  reset by such a counter other than a section's, [enumi] or [figure], whose value here doesn't follow the renderer's)
+    { const f = core("refstepcounter");
+      P.prim("refstepcounter", function (t) {
+        const name = this.readArgString(); this.pushArg(name); f.call(this, t);
+        if (!RENDER_OWNED.has(name) && this.counterReg(name) >= 0 && !this.resetByRenderer(name)) this.mark({ k: "rsc", name, num: this.theText(name) });
+      }); }
     // \setcounter and \addtocounter: the core's, and the counter's new value marked for the renderer, whose own numbering
-    // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (astra4's fidelity digest, gap 1)
+    // (sections, figures, tables, equations, footnotes, enumerate's items) follows it (the correctness review's fidelity digest, gap 1)
     for (const nm of ["setcounter", "addtocounter"]) {
       const f = core(nm);
       P.prim(nm, function (t) {

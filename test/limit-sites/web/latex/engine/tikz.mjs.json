@@ -1,27 +1,13 @@
 {
- "web/latex/engine/tikz.mjs ::  :: COORD_MAX: 2845275.6, // |x|, |y| in pt (1000 m): past it, a named problem, not an SVG of that size #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
+ "web/latex/engine/tikz.mjs ::  :: export { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth }; #0": {
+  "class": "none",
   "owner": "the LaTeX preview's TikZ",
-  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+  "reason": "matched words (TIKZ_LIMITS) in an import and its re-export from tikz-shared.mjs, where the limits now live: a line that bounds nothing itself"
  },
- "web/latex/engine/tikz.mjs ::  :: SRC_MAX: 256 * 1024, // a picture's source, and one \\foreach body once its variables are replaced: UTF-8 bytes #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
+ "web/latex/engine/tikz.mjs ::  :: import { TIKZ_LIMITS, TikzError, isTikzError, utf8Len, designWidth } from \"./tikz-shared.mjs\"; #0": {
+  "class": "none",
   "owner": "the LaTeX preview's TikZ",
-  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
- },
- "web/latex/engine/tikz.mjs ::  :: export const TIKZ_LIMITS = { #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the LaTeX preview's TikZ",
-  "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+  "reason": "matched words (TIKZ_LIMITS) in an import and its re-export from tikz-shared.mjs, where the limits now live: a line that bounds nothing itself"
  },
  "web/latex/engine/tikz.mjs :: MORE_TEXT :: const MORE_TEXT = () => \"more than \" + TIKZ_LIMITS.LEX_TEXT / 2 ** 20 + \" MiB of picture text read, \\\\foreach bodies expanded included\"; #0": {
   "class": "1",
@@ -88,6 +74,14 @@
   },
   "owner": "the LaTeX preview's TikZ",
   "reason": "the LaTeX preview's TikZ pictures (TIKZ_LIMITS): each bound a named problem and a placeholder, never a partial picture or unbounded work; protects the page and its session"
+ },
+ "web/latex/engine/tikz.mjs :: defineColor :: const n = String(spec).split(\",\").map((x) => (/^\\s*(\\d+\\.?\\d*|\\.\\d+)\\s*$/.test(x) ? +x : NaN)), ok = (k, max) => n.length === k && n.every((x) => x >= 0 && x <= max); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX preview's TikZ",
+  "reason": "a colour model's own range, not a cap: xcolor's rgb/gray/cmyk in 0..1 and RGB in 0..255; a value outside is named, not drawn"
  },
  "web/latex/engine/tikz.mjs :: dim :: case \"line cap\": if (!/^(butt|round|rect)$/.test(val)) fail(\"a line cap the preview doesn't draw: \" + val); st.cap = val === \"rect\" ? \"square\" : val; return; #0": {
   "class": "coverage",

@@ -15,7 +15,7 @@
 // off (__SAGEBRUSH_NO_WASM__, SAGEBRUSH_NO_WASM) or the module can't be had,
 // the runtime's TypeScript code runs instead. Which of the two runs is decided
 // once, at the first call, and kept for the session, so the same input gives
-// the same bits all session (r4.3 §7: deterministic per backend; @sagebrush's
+// the same bits all session (r4.3 §7: deterministic per backend; the coordinator's
 // CHOL-1 ruling R1); ndPath() says which, and why (np.linalg._kernels()).
 // In the notebook's worker the module is also compiled ahead, at idle: numpy's
 // import asks for it (ndRequestWarm), and after that run the worker fetches
