@@ -1,24 +1,22 @@
 """Lazy helpers for rational elliptic curves and their period lattices."""
 
 from _sage_modular import (EllipticCurve, EllipticCurvePoint, EllipticCurve_rational_field,
-                           _cremona, _exact_int, _is_RR, _legendre, _qfrac)
+                           _cremona, _label_conductor, _exact_int, _is_RR, _legendre, _qfrac)
 
 
 def _isogeny_members(label):
     """Breadth-first order from the chosen curve in its prime-isogeny graph."""
-    from _cremona_small import ISOGENIES
+    by_label, _, graphs = _cremona(_label_conductor(label))
     name = label.rstrip("0123456789")
-    for line in ISOGENIES.splitlines():
-        graph, *classes = line.split()
-        if name in classes:
-            edges = graph.split(",")
-            order = [label[len(name):]]
-            for i in order:
-                for j in edges[int(i)-1]:
-                    if j not in order:
-                        order.append(j)
-            return [name + i for i in order]
-    return [label] + [l for l in (name + "1", name + "2") if l != label and l in _cremona()[0]]
+    if name not in graphs:
+        return [label] + [l for l in (name + "1", name + "2") if l != label and l in by_label]
+    edges = graphs[name].split(",")
+    order = [label[len(name):]]
+    for i in order:
+        for j in edges[int(i)-1]:
+            if j not in order:
+                order.append(j)
+    return [name + i for i in order]
 
 
 class _IsogenyClass:
@@ -240,18 +238,34 @@ def construct(x, y, j, minimal_twist):
             from _sage_ec_rr import EllipticCurve_real_field
             return EllipticCurve_real_field(_coefficients(x))
     if isinstance(x, str):
-        lab = x.strip()
-        if _re.fullmatch(r"\d+[a-z]+", lab):
-            lab += "1"
-        by_label = _cremona()[0]
-        if lab not in by_label:
-            m = _re.fullmatch(r"(\d+)[a-z]+\d*", lab)
-            if m and int(m.group(1)) >= 1000:
-                # a curve Sage has (its database goes much further): a
-                # refusal, not an error
-                raise NotImplementedError("Cremona label %r: sagebrush's table has the curves of conductor < 1000; this one is not available in sagebrush yet" % x)
-            raise ValueError("unknown Cremona label %r" % x)
-        return EllipticCurve_rational_field(by_label[lab][0], lab)
+        # (as Sage: any Unicode decimal digits, and one final newline
+        # allowed, so a label read from a text file works)
+        m = _re.match(r"(\d+)(?:([a-z]+|[A-Z]+)(\d*))?$", x)
+        if not m:
+            raise ValueError("%s is not a valid Cremona label" % x)
+        N = int(m.group(1))
+        code = m.group(2) or "a"
+        if code.isupper():
+            # Old-style classes A, ..., Z, AA, BB, ... number the same
+            # classes as a, ..., z, ba, bb, ... in base 26.
+            if code != code[0] * len(code):
+                raise ValueError("%s is not a valid Cremona label" % x)
+            k = len(code) - 1
+            code = code[0].lower()
+            while k:
+                k, digit = divmod(k, 26)
+                code = chr(97 + digit) + code
+        lab = str(N) + code + str(int(m.group(3) or "1"))
+        row = _cremona(N)[0].get(lab)
+        if row is None:
+            message = "There is no elliptic curve with label %s in the " % lab
+            # Sage gives the installation hint even for a missing curve
+            # at the last conductor in the default database.
+            if N >= 9999:
+                raise ValueError(message + "default database; try installing the optional package "
+                                 "database_cremona_ellcurve which contains the complete Cremona database")
+            raise ValueError(message + "database")
+        return EllipticCurve_rational_field(row[0], lab)
     import _sage_expr
     if any(isinstance(t, _sage_expr.Expression) and t._s in ("c+", "c-") for t in x):
         # (Sage's curve arithmetic meets oo*0 or oo - oo)
@@ -278,7 +292,7 @@ def isogeny_class(self):
 
 
 def integral_points(self, mw_base, both_signs):
-    """Integral points on minimal models in Cremona's tables.
+    """Integral points on minimal models in the small Cremona table.
 
     Integral translations between minimal equations preserve integrality.
     On a rank-zero curve every point is torsion, even on a rescaled model.
@@ -290,9 +304,9 @@ def integral_points(self, mw_base, both_signs):
         raise ValueError("integral_points requires an integral equation")
     m = self.minimal_model()
     label = m._cremona_entry()
-    if label is None:
+    if label is None or _label_conductor(label) >= 1000:
         raise NotImplementedError("integral_points requires a curve in the Cremona table")
-    if _cremona()[0][label][1] == 0:
+    if m._cremona_row()[1] == 0:
         pts = [P for P in self.torsion_points() if P and all(t.denominator == 1 for t in P._P)]
     elif self._is_minimal():
         from _cremona_small import INTEGRAL_X
