@@ -154,3 +154,42 @@ for name, obj in (("cell", np.array([[1.0]], dtype=object)), ("struct", {"a": 1.
     "",
   ].join("\n"));
 });
+
+test("a MAT v5 struct array with no fields and header dimensions larger than the file can describe is refused at once", () => {
+  const out = execFileSync(process.execPath, [cli, "-c", `
+import io, struct, time
+import scipy.io as sio
+
+def element(tag, data):
+    return struct.pack("<II", tag, len(data)) + data + b"\\0" * (-len(data) % 8)
+
+def fieldless(rows, cols):
+    # miMATRIX: array flags (mxSTRUCT), dimensions, name "x", field name length 32, an empty field-name list
+    body = element(6, struct.pack("<II", 2, 0)) + element(5, struct.pack("<ii", rows, cols)) + element(1, b"x")
+    body += struct.pack("<HHi", 5, 4, 32) + struct.pack("<II", 1, 0)
+    head = b"MATLAB 5.0 MAT-file".ljust(116, b" ") + b"\\0" * 8 + struct.pack("<H", 0x0100) + b"IM"
+    return io.BytesIO(head + element(14, body))
+
+# The file is 200 bytes, including its header. Test both sides of 8 * len(file).
+for rows, cols in ((1, 5), (1, 1600), (1, 1601), (60000, 60000), (2**31 - 1, 2**31 - 1)):
+    for record in (True, False):
+        t = time.time()
+        try:
+            print(rows, cols, record, sio.loadmat(fieldless(rows, cols), struct_as_record=record)["x"].shape)
+        except sio.MatReadError as e:
+            print(rows, cols, record, "MatReadError", time.time() - t < 1)
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "1 5 True (1, 5)",
+    "1 5 False (1, 5)",
+    "1 1600 True (1, 1600)",
+    "1 1600 False (1, 1600)",
+    "1 1601 True MatReadError True",
+    "1 1601 False MatReadError True",
+    "60000 60000 True MatReadError True",
+    "60000 60000 False MatReadError True",
+    "2147483647 2147483647 True MatReadError True",
+    "2147483647 2147483647 False MatReadError True",
+    "",
+  ].join("\n"));
+});
