@@ -125,7 +125,9 @@ def _images(g, n=None, exact_domain=False):
     """0-based images, padded to n when given."""
     if isinstance(g, PermutationGroupElement):
         if hasattr(g.parent(), "_labels") and not g.is_one():
-            raise ValueError("subset permutation on an integer domain")
+            # The source's indices need not be its points. Only moved
+            # labels have to lie in the target's integer domain.
+            return _images(g.cycle_tuples(), n, exact_domain=n is not None)
         im = list(g._im)
         if exact_domain and len(im) > n:
             if any(im[i] != i for i in range(n, len(im))):
@@ -316,7 +318,10 @@ class PermutationGroupElement:
         return a == b
 
     def _moved_pairs(self):
-        return frozenset((x, y) for x, y in self.dict().items() if x != y)
+        labels = getattr(self._parent, "_labels", None)
+        if labels is None:
+            return frozenset((i + 1, j + 1) for i, j in enumerate(self._im) if i != j)
+        return frozenset((labels[i], labels[j]) for i, j in enumerate(self._im) if i != j)
 
     def __ne__(self, other):
         return not self == other
@@ -326,12 +331,7 @@ class PermutationGroupElement:
         return a < b
 
     def __hash__(self):
-        if hasattr(self._parent, "_labels") and not self.is_one():
-            return hash(self._moved_pairs())
-        im = list(self._im)
-        while im and im[-1] == len(im) - 1:
-            im.pop()
-        return hash(tuple(im))
+        return hash(self._moved_pairs())
 
     def cycle_tuples(self, singletons=False):
         """The cycles as tuples (singletons=True: also the fixed points).
@@ -585,10 +585,11 @@ class PermutationGroup:
     def _elt(self, im):
         return PermutationGroupElement._make(im, self)
 
-    def _sub(self, gens):
+    def _sub(self, gens, *, ambient=True):
         domain = getattr(self, "_subset_domain", range(1, self._n + 1))
         group = PermutationGroup([self._elt(g) for g in gens], domain=domain)
-        group._ambient = self
+        if ambient and hasattr(self, "_subset_domain"):
+            group._ambient = self
         return group
 
     def _contains_images(self, im):
@@ -805,8 +806,8 @@ class PermutationGroup:
             return False
         if self is other:
             return True
-        # A subgroup on the left also compares its ambient group. Group
-        # equality itself uses coordinates, while is_subgroup uses labels.
+        # Only a subgroup on a subset domain keeps its ambient comparison
+        # on the left. Ordinary groups compare their generated permutations.
         if hasattr(self, "_ambient") and self._ambient != getattr(other, "_ambient", other):
             return False
         return self.order() == other.order() and other._subgroup_query(self, "is_subgroup")
@@ -1142,7 +1143,8 @@ class PermutationGroup:
             (12, 12)
         """
         r = self._q("derived_subgroup")
-        H = self._sub(r["gens"])
+        # A commutator is a group in its own right even on a subset domain.
+        H = self._sub(r["gens"], ambient=False)
         H._cache["order"] = r["order"]
         return H
 
