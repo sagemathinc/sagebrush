@@ -295,6 +295,8 @@ def integral_points(self, mw_base, both_signs):
     if _cremona()[0][label][1] == 0:
         pts = [P for P in self.torsion_points() if P and all(t.denominator == 1 for t in P._P)]
     elif self._is_minimal():
+        if m.conductor() >= 1000:
+            raise NotImplementedError("integral_points data for Cremona label %s is not bundled" % label)
         from _cremona_small import INTEGRAL_X
         xs = next((line.split()[1] for line in INTEGRAL_X.splitlines()
                    if line.startswith(label + " ")), "")

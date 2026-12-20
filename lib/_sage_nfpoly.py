@@ -794,7 +794,7 @@ class Polynomial_nf:
             if b is None:
                 return NotImplemented
         elif b._ring is not self._ring and b._ring != self._ring:
-            if len(self._c) > 1 or len(b._c) > 1:
+            if self.variable_name() != b.variable_name() or len(self._c) > 1 or len(b._c) > 1:
                 return False
             if not (self._ring._base == b._ring._base):
                 return NotImplemented
@@ -1303,7 +1303,7 @@ class NFFactorization(list):
                     s = "(" + s + ")"
             parts.append(s if e == 1 else "%s^%d" % (s, e))
         out = " * ".join(parts)
-        if self._unit != 1:
+        if self._unit != 1 or not parts:
             out = "(%r) * " % (self._unit,) + out if parts else repr(self._unit)
         return out
 
