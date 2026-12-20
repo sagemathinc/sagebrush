@@ -58,3 +58,20 @@ for t in range(600):
     sl = tuple(slice(None, None, -1) if rng.random() < 0.25 else slice(None, None, 2) if rng.random() < 0.2 else slice(None) for _ in range(nd))
     y = y[sl]
     print(t, np.ravel(y, "K").tolist(), y.flatten("K").tolist() == y.ravel("K").tolist())
+
+# Copies have their own K order. Check the actual storage and the values
+# read in both logical and memory order, including tied broadcast strides.
+def layout(x):
+    return x.strides, x.ravel().tolist(), x.ravel(order="K").tolist()
+
+
+for dt in (np.float32, float, np.complex64, complex):
+    a = np.arange(12.).astype(dt).reshape(3, 4)
+    if np.iscomplexobj(a):
+        a.imag[:] = a.real + 1
+    for x in (a.T, a.T[::-1], a[::-1, ::-2], a[0, ::-1], a[:1].T,
+              np.broadcast_to(a[0], (3, 4)), np.broadcast_to(a[0], (2, 3, 4))):
+        print("default", x.dtype, x.shape, layout(x.astype(dt)), layout(np.copy(x)))
+        for order in ("C", "F", "A", "K"):
+            print(order, layout(x.astype(dt, order=order)), layout(np.copy(x, order=order)),
+                  layout(x.copy(order=order)))
