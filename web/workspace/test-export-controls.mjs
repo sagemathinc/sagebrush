@@ -1,5 +1,5 @@
 // ci: export-controls order=20 chrome
-// The export's controls (E1 r2, grader's G-1/G-2): each rule undone in a copy of the export's chunk (or worker), built as
+// The export's controls (E1 r2, the test review's G-1/G-2): each rule undone in a copy of the export's chunk (or worker), built as
 // web/build.ts builds them, with a fixed text substitution asserted to have happened; then test-export.mjs runs the
 // scenario that covers the rule against that copy (served in place of the built file), and its named check must FAIL,
 // with every other check of the run passing.  A control whose check doesn't fail means the test doesn't guard its rule.
@@ -32,28 +32,28 @@ const CONTROLS = [
   ["A1a", "an accepted write kept the file's identity, exactly as captured", X + "run.ts", "c.ident !== null && c.ident === a.id", "true", "structure", /changed the file's identity|the status line unchanged by every stopped export/, "chunk"],
   ["A1b", "the log's floor is read again after the scan", X + "run.ts", "    await pause();\n  }\n  if ((await w.opsFloor()) > s0) throw new ExportStopped(trimmed);", "    await pause();\n  }", "structure", /the log trimmed while the check runs|the status line unchanged by every stopped export/, "chunk"],
   ["A1c", "an accepted write kept the kind captured at its path (astra's E1-R2-A1)", X + "run.ts", "!!c && c.kind === op.kind && c.ident", "!!c && c.ident", "structure", /a write that changed the file's kind|the status line unchanged by every stopped export/, "chunk"],
-  // (E1 r2a, daybreak2's and grader's buffering controls: the observation boundary, the lookup's settle, removed)
+  // (E1 r2a, the hardening review's and the test review's buffering controls: the observation boundary, the lookup's settle, removed)
   ["A1t", "the capture log's lookup settles its spool's buffered tail before reading", X + "run.ts", "    await this.spool.settle();\n", "", "tail", /tail t0: an accepted write|tail t1: an accepted write|tail t1: the capture log as the lookup read it/, "chunk"],
   // (since B3, #545: a data file whose bytes aren't here is left out and named at Ready, not refused.  Undone, it isn't
   // named, and every export of the scenario stops halfway on it ("/gone.bin isn't on this device"): B3's checks of what
-  // Ready names and of the export made fail, and only they (grader's nightly drift diagnosis, Nov 9))
+  // Ready names and of the export made fail, and only they (the test review's nightly drift diagnosis, Nov 9))
   ["A2", "preflight checks a data file's bytes are here", X + "run.ts", "if (!(await w.present(e.path)))", "if (false)", "unavailable", /^FAIL (B3 \((1|1, 2|3)\): |…the manifest's totals count the workspace's files only|…and "Last export prepared" says it was partial|B3: Cancel at Ready clears the panel at once)/, "chunk"],
   // (the lock's hold through the handoff undone: the sweep then removes the handing-off archive.  The sweep's own half,
   // a file removed only under its export's lock, is A2s, in the worker)
   ["A3", "a live export's files are kept from other exports' sweeps (its lock held through the handoff)", X + "entry.ts", "    void after.then(settle, settle);", "    release();\n    void after.then(() => worker.terminate(), () => worker.terminate());", "hand", /during the handoff the archive's scratch file stays|leaving the handing-off archive alone|then the lock let go/, "chunk"],
-  // (astra's E1-R2-A2, grader's controls: the sweep's per-file lock undone into r2's snapshot of the live exports, taken
+  // (the correctness review's E1-R2-A2, the test review's controls: the sweep's per-file lock undone into r2's snapshot of the live exports, taken
   // when the sweep starts; each setup fault's cleanup removed.  These are in the worker, served by the test in place of
   // the built one, which the test asserts)
   ["A2s", "a sweep removes a file only while holding its export's lock, not by a snapshot of the live exports", X + "worker.ts", "      if (m.pauseMs) await new Promise((r) => setTimeout(r, m.pauseMs));\n      const d = await scratch();\n      const names: string[] = [];\n      for await (const [name] of (d as any).entries()) names.push(name);\n      let n = 0;\n      for (const name of names) {\n        const id = name.slice(0, 36);\n        await navigator.locks.request(m.lockPrefix + id, { ifAvailable: true }, async (lock: unknown) => {\n          if (!lock) return;\n          try { await d.removeEntry(name); n++; } catch {}\n        });\n      }", "      const q = await navigator.locks.query();\n      const live = new Set([...(q.held ?? []), ...(q.pending ?? [])].map((l: any) => String(l.name)).filter((n) => n.startsWith(m.lockPrefix)).map((n) => n.slice(m.lockPrefix.length)));\n      if (m.pauseMs) await new Promise((r) => setTimeout(r, m.pauseMs));\n      const d = await scratch();\n      const names: string[] = [];\n      for await (const [name] of (d as any).entries()) names.push(name);\n      let n = 0;\n      for (const name of names) {\n        if (live.has(name.slice(0, 36))) continue;\n        try { await d.removeEntry(name); n++; } catch {}\n      }", "scratch", /leaves its handing-off archive/, "worker"],
   ["A2p", "a failed probe leaves no file", X + "worker.ts", "      } finally { await d.removeEntry(m.name).catch(() => {}); }\n      return true;", "      } finally {}\n      return true;", "scratch", /the probe's (write|flush) fails|a scratch spool's open fails|the archive's scratch file's open fails/, "worker"],
   ["A2o", "a failed open closes its handle and removes its file", X + "worker.ts", "      } catch (e) {\n        try { h?.close(); } catch {}\n        await d.removeEntry(m.name).catch(() => {});\n        throw e;", "      } catch (e) {\n        throw e;", "scratch", /a scratch spool's open fails|the archive's scratch file's open fails/, "worker"],
-  // (astra's E1-R2-A3 / E1-A4: the capture's wait for the workspace's lock not given the export's Cancel)
+  // (the correctness review's E1-R2-A3 / E1-A4: the capture's wait for the workspace's lock not given the export's Cancel)
   ["A3w", "the capture's wait for the workspace's lock ends on Cancel", X + "run.ts", "w.readLocked(e.path, signal).then(", "w.readLocked(e.path).then(", "lockwait", /while the export waits for the workspace's lock|its request for the lock is withdrawn|the lock let go, nothing late/, "chunk"],
-  // (astra's E1-A5: the board page's own saves settled before preflight)
+  // (the correctness review's E1-A5: the board page's own saves settled before preflight)
   ["A5", "an export from a page waits for that page's own saves, and stops on a refused one", X + "entry.ts", "    await host.saveOpen?.();", "", "boardsave", /while this board's save is paused|while this board's last save was refused/, "chunk"],
   ["A6", "a failed stamp after the archive is saved is said as such", X + "run.ts", "    } catch (e) { r.stampFailed = String((e as Error)?.message ?? e); }", "    } catch (e) { throw e; }", "stamp", /a failed status write after the archive is saved/, "chunk"],
   ["D21", "a document is written as a stream, in bounded pieces of work", X + "run.ts", "  if (e.kind === \"notebook\") return notebookSlices(content, ipynbObject, pace);", "  if (e.kind === \"notebook\") return [new TextEncoder().encode(notebookFileText(content))];", "nearcap", /no main-thread task over 50 ms/, "chunk"],
-  // (E1 r2e, daybreak2's r11 review point 3 and STATIC REVISE 1: the compression feed restored to the 1 MiB slice; exactly
+  // (E1 r2e, the hardening review's r11 review point 3 and STATIC REVISE 1: the compression feed restored to the 1 MiB slice; exactly
   // the deterministic activation check fails.  The deflate task's duration is reported per run (TRACE-DEFLATE-MAX) and
   // gated only in the counted timing witness, never part of a control's identity)
   ["R-feed", "the compressor is fed at most DEFLATE_FEED (256 KiB) a write, a macrotask between", X + "zip.ts", "export const DEFLATE_FEED = 256 * 1024;", "export const DEFLATE_FEED = 1 << 20;", "nearcap2", /the largest write to a member's compressor/, "chunk"],
@@ -70,13 +70,13 @@ const CONTROLS = [
   // (P-1, H-A3: the numbers' JSON)
   ["R-num", "a number is written with JSON.stringify's semantics (NaN, ±Infinity as null)", X + "bytes.ts", "  if (n !== n || n === Infinity || n === -Infinity) return putAscii(b, at, \"null\");\n  if (n === 0)", "  if (n === 0)", "writer,identity", /^FAIL (writer: the direct writer|identity( \((opfs|picker|blob)\))?(: every member| P-1))/, "chunk", [X + "bytes.ts", "  if (n !== n || n === Infinity || n === -Infinity) return 4;\n", ""]],
   // (P-6: each fast path's slow path dropped)
-  // (E1 r2e, daybreak2's narrower mutant after CI1 at ff1de421: the central record started at once, beside the local
+  // (E1 r2e, the hardening review's narrower mutant after CI1 at ff1de421: the central record started at once, beside the local
   // header's wait (the order broken: the header buffer is the central record's before emit has copied the header), both
   // joined before the next folder, so no slot is lent twice; only byte identity can fail, no page error)
   ["R-emit", "a folder's local header waits for the archive's slice when it is due", X + "zip.ts", "    if (p) return p.then(() => this.central(n, 0x0800, 0, time, date, 0, 0, 0, offset, true));", "    if (p) return Promise.all([p, this.central(n, 0x0800, 0, time, date, 0, 0, 0, offset, true)]).then(() => {});", "fastpaths", /^FAIL fastpaths \((the archive held|the central directory held)\): every member, local header and central record byte-identical/, "chunk"],
   ["R-central", "a folder's central record waits for the CD spool's slice when it is due", X + "zip.ts", "    return this.central(n, 0x0800, 0, time, date, 0, 0, 0, offset, true);\n  }", "    void this.central(n, 0x0800, 0, time, date, 0, 0, 0, offset, true);\n    return undefined;\n  }", "fastpaths", /^FAIL (fastpaths \(the central directory held\)|no page errors: DataCloneError)/, "chunk"],
   ["R-append", "a folder's capture line waits for the capture spool's slice when it is due", X + "rows.ts", "  if (p) return p.then(() => captureFolderNow(log, b));", "  if (p) { void p.then(() => captureFolderNow(log, b)); return; }", "fastpaths", /^FAIL (fastpaths \(the capture log held\)|no page errors: DataCloneError)/, "chunk"],
-  // (R-breathe, "the writing loop yields when 8 ms have passed", retired (grader 221b02ff, on the trace
+  // (R-breathe, "the writing loop yields when 8 ms have passed", retired (the test review 221b02ff, on the trace
   // r-breathe-trace.md 219e8f2b): no real input has breathe() as its only yield beyond one rows segment, so undoing it
   // fails nothing.  K-starve shows instead that the yields check sees a starved page: the writing loop stalls 600 ms
   // once, at its 2,000th record, in the yields scenario's 20,000-folder window)
@@ -112,7 +112,7 @@ const CONTROLS = [
   ["R-reread", "writing doesn't read a folder's row again (O-3)", X + "run.ts", "          p = manifestFolder(man, seg, first);\n          if (p) await p;", "          { const e2 = await w.stat(JSON.parse(dec.decode(seg.subarray(R[PATH], R[PATH + 1])))); if (!e2) { p = manifestFolder(man, seg, first); if (p) await p; } else { const s2 = (first ? \"\" : \",\") + manifestEntry(e2, Number(dec.decode(seg.subarray(R[CAPTURED], R[CAPTURED + 1])))); p = man.room(3 * s2.length); if (p) await p; man.done(man.at + new TextEncoder().encodeInto(s2, man.buf.subarray(man.at)).written); } }", "metadata", /^FAIL metadata \(P-9\): an edit before Save is not exported/, "chunk"],
   // (P-8: the records counted toward the in-memory spools' cap; the entries' metadata spool counts beside them since #732)
   ["R-count", "without OPFS the records count toward the in-memory spools' cap", X + "run.ts", "plan.cdSpool + plan.manSpool + plan.capSpool + rows.size + meta > cap(\"spoolBlob\")", "plan.cdSpool + plan.manSpool + plan.capSpool + meta > cap(\"spoolBlob\")", "framing", /^FAIL P-8: without OPFS, the same with the cap at \d+ \(at the threshold\)/, "chunk"],
-  // (astra's E1 code review R1-R3: the page's one-export ownership, the panel's close cancelling its export, the
+  // (the correctness review's E1 code review R1-R3: the page's one-export ownership, the panel's close cancelling its export, the
   // handoff's failure before the download starts, and a failed worker's terminal state, each undone)
   ["O1", "a second export in the same tab is refused while one owns the page's export state", X + "entry.ts", "  if (owner) { host.say(\"An export is already running in this tab. Finish or cancel it first.\"); return; }\n", "", "own", /^FAIL own (a|b|c): /, "chunk"],
   ["O2", "closing the Storage panel cancels the export it shows", X + "entry.ts", "  const onClosed = () => { if (!ended) ac.abort(); };", "  const onClosed = () => {};", "own", /^FAIL own (a|c|d|e|f): /, "chunk"],

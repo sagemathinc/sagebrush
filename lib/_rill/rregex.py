@@ -15,6 +15,15 @@ _POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "A-Z
           "punct": "!-/:-@\\[-`{-~", "cntrl": "\\x00-\\x1f\\x7f", "print": " -~", "graph": "!-~"}
 
 
+# (TRE's word characters: letters, the ASCII digits and "_", R 4.5.3 in C.UTF-8: "\u00b2" is no word character, "\u00e9"
+# is one.  Python's \\w also takes other alphanumerics, which _word() leaves out for the names at hand)
+def _word(names):
+    import re
+    odd = sorted({c for n in names for c in n if not c.isascii() and c.isalnum() and not c.isalpha()})
+    letters = "[^\\W\\d_]" if not odd else "(?:(?![%s])[^\\W\\d_])" % re.escape("".join(odd))
+    return "(?:%s|[0-9_])" % letters
+
+
 def translate(p, names, what):
     """Pattern p as Python's re reads R's extended regular expressions; names, the strings it will be matched
     against; what, the call a refusal names ("matches()")."""
@@ -22,7 +31,13 @@ def translate(p, names, what):
     while i < len(p):
         c = p[i]
         if c == "\\":
-            out.append(p[i:i + 2])
+            # (TRE's word boundaries: \< starts a word, \> ends one; R 4.5.3's ls(pattern = "\\<x") lists x, #16133)
+            esc = p[i:i + 2]
+            if esc in ("\\<", "\\>"):
+                w = _word(names)
+                out.append("(?<!%s)(?=%s)" % (w, w) if esc == "\\<" else "(?<=%s)(?!%s)" % (w, w))
+            else:
+                out.append(esc)
             i += 2
             continue
         if c != "[":

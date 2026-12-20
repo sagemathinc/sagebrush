@@ -91,7 +91,7 @@ def set_limits(limits):
     keys and the ranges of finite values: _limits.TABLE (plan-ff-limits r3,
     plan-c0 r2).  Memory guards always apply."""
     L = _limits_module()
-    # (once locked, that is the answer, whatever the argument: astra)
+    # (once locked, that is the answer, whatever the argument: the correctness review)
     if L.finalized():
         raise RuntimeError(L.LOCKED)
     L.propose(L.validate(limits))

@@ -19,11 +19,11 @@ export const PARTIAL_PROBES = 1000;
 export const OVERLAY = {
   /** units a page may execute (plus one discarded trial) */
   pageUnits: 500_000,
-  /** units one op may take, retries included, across a discarded trial's handoff (daybreak3) */
+  /** units one op may take, retries included, across a discarded trial's handoff (the hardening review) */
   opUnits: 5_000_000,
   /** memory units a page may hold: base rows, dirty, the batch in hand, overlay clones, copied Set members */
   pageMemory: 200_000,
-  /** memory units an op running alone may hold, every live population counted (daybreak3's LIMIT-PR65-IMPL-1): at a
+  /** memory units an op running alone may hold, every live population counted (the hardening review's LIMIT-PR65-IMPL-1): at a
    * maximum move, ~100,000 base rows, ~100,000 overlay clones, ~100,000 members of the moved folders' copied children
    * Sets, and the ~100,000 identities it changes held twice (the reducer's Set and the array it returns), plus a folder
    * listing in hand (10,000): about 510,000.  D10 r3 said 250,000, which left out all but the first two */
@@ -313,7 +313,7 @@ export class Overlay {
   /** the ceiling in force, and whether an allocation was refused (the overlay is then discarded whole) */
   limit = Infinity;
   over = false;
-  /** Every live population, as D10 r3 counts them (daybreak3's LIMIT-PR65-IMPL-1): the base's rows, what else the
+  /** Every live population, as D10 r3 counts them (the hardening review's LIMIT-PR65-IMPL-1): the base's rows, what else the
    * page holds (its dirty set), this overlay's clones and copied Set members, and its changed identities. */
   total(): number {
     return this.base.memory + this.base.extra + this.memory + 2 * this.changed;
@@ -489,13 +489,13 @@ export type OpResult = { outcome: Outcome; units: number; rounds: number; memory
 /**
  * `op` run on fresh overlays over `base` until one completes with no miss, then merged: misses loaded from
  * `store` between rounds.  `carried`: units this op already took in a page that discarded it as a trial (its
- * cumulative meter, daybreak3).  `budget`: units the page has left; a completed op that would pass it isn't
- * merged (its overlay discarded, no changed identity kept: astra's proviso), and `null` is returned so the page
+ * cumulative meter, the hardening review).  `budget`: units the page has left; a completed op that would pass it isn't
+ * merged (its overlay discarded, no changed identity kept: the correctness review's proviso), and `null` is returned so the page
  * is cut before it.  Throws Halt past the op's own ceilings, or for a reducer fault.
  */
 export async function runOp(base: PartialIndex, store: Store, op: SyncOp, opts: { carried?: number; budget?: number; alone?: boolean; dirty?: number; check?: (ov: Overlay, outcome: Outcome) => string | undefined } = {}): Promise<OpResult | { trial: number }> {
   let units = opts.carried ?? 0;
-  // (the ceiling in force, every live population counted against it before it is allocated (daybreak3's
+  // (the ceiling in force, every live population counted against it before it is allocated (the hardening review's
   // LIMIT-PR65-IMPL-1): alone, the op's own; in a page, the page's, with its dirty set beside the base)
   const limit = opts.alone ? OVERLAY.opMemory : OVERLAY.pageMemory;
   base.limit = limit;
@@ -517,7 +517,7 @@ export async function runOp(base: PartialIndex, store: Store, op: SyncOp, opts: 
     try {
       outcome = reduce(ov.index, op);
     } catch (e) {
-      // (whatever escapes, the reducer's own undo included: the overlay's flag decides, astra's note on r2)
+      // (whatever escapes, the reducer's own undo included: the overlay's flag decides, the correctness review's note on r2)
       escaped = e;
     }
     units += ov.units;

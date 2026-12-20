@@ -1,6 +1,6 @@
 // ci: web-runner order=400 runner=bun
 // The safety claim behind exact-only merges for histories made before them (plan-exact-only r1 §7, risk 5; first the
-// grader's G-P2b-2): a history of one writer (every notebook's own history: a single writer per device) is one line of
+// the test review's G-P2b-2): a history of one writer (every notebook's own history: a single writer per device) is one line of
 // patches, and the codec without merge3 (patchflow's apply-all, every history's rule until now) and the notebook codec
 // (history.js notebookCodec, cocalc-ai's dbMerge3 as merge3) give the same value at every version of a line.  Seeded
 // random notebook histories (cells added, deleted, typed in, moved, retyped; the kernel), each one line of commits
