@@ -5,6 +5,8 @@ import numpy as np
 from scipy import signal as s
 
 x = np.arange(50.)
+ones = np.ones(64, dtype=np.float32)
+freqs = np.linspace(0, np.pi, 9, dtype=np.float32)
 a = s.StateSpace([[-1]], [[1]], [[1]], [[0]])
 rows = [
     (1, 'np.abs(np.array([1.3913377234543893e308+1.138367228280864e308j])).tolist()'),
@@ -57,6 +59,10 @@ rows = [
     (19, 's.bessel(20,.3)[1][[0,1,-2,-1]]'),
     (20, '__import__("scipy.fft",fromlist=["fftshift"]).fftshift(np.arange(5))'),
     (20, 'np.allclose(s.detrend([1.,2.,3.,4.,5.]),0)'),
+    (21, 'max(float(np.max(abs(s.symiirorder2(ones,.5,w)))) for w in freqs)'),
+    (21, 's.symiirorder2(ones,.5,freqs[-1])[-2:]'),
+    (22, 's.symiirorder1(ones,1.,1.-1e-10)'),
+    (22, 's.symiirorder1(ones,1.,.9,.01)[:3]'),
 ]
 
 for number, expression in rows:

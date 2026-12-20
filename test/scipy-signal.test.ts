@@ -31,6 +31,10 @@ for (const name of ["guide", "rows"]) {
   });
 }
 
+test("symmetric IIR boundary conditions across signal and frequency dtypes", () => {
+  assert.equal(py(fixture("symiir", "py")), reference("symiir"));
+});
+
 const review = readFileSync(fixture("review", "py"), "utf8");
 const refusal = (what: string) => "NotImplementedError: " + what + " is not in Sagebrush's scipy yet";
 function cases(output: string) {
@@ -129,6 +133,8 @@ np.abs = unfused`);
       [[19], "_design", "np.roots([c / n ** (n - i) for i, c in enumerate(coeffs)])", "np.roots(coeffs)"],
       [[19], "_design", "roots = np.array([_refine_bessel(complex(z), coeffs) for z in roots])", "return roots"],
       [[20], "../fft", "return _fft.fftshift(", "return _fft.ifftshift("],
+      [[21], "_splines", "omega = float(omega)", ""],
+      [[22], "_splines", "z1 = signal.dtype.type(z1 if np.iscomplexobj(signal) else np.real(z1))", ""],
     ];
     for (const [numbers, file, before, after] of mutations) {
       const path = join(dir, "scipy/signal", file + ".py");

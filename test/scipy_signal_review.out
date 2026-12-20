@@ -108,3 +108,11 @@ array([ 1.00000000e+00, -7.43517586e+00, -3.40878836e-05,  1.02612545e-06])
 array([3, 4, 0, 1, 2])
 >>> 20 np.allclose(s.detrend([1.,2.,3.,4.,5.]),0)
 True
+>>> 21 max(float(np.max(abs(s.symiirorder2(ones,.5,w)))) for w in freqs)
+1.3333332538604736
+>>> 21 s.symiirorder2(ones,.5,freqs[-1])[-2:]
+array([1.0001993, 0.9997902], dtype=float32)
+>>> 22 s.symiirorder1(ones,1.,1.-1e-10)
+ValueError: |z1| must be less than 1.0
+>>> 22 s.symiirorder1(ones,1.,.9,.01)[:3]
+array([99.54059 , 99.586525, 99.62787 ], dtype=float32)

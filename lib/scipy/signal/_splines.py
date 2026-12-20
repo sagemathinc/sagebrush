@@ -34,23 +34,13 @@ def _coeff_smooth(lam):
 
 
 def _hc(k, cs, rho, omega):
-    if omega == 0 or omega == math.pi:
-        pole = rho if omega == 0 else -rho
-        return cs * (k + 1) * pole**k
     return cs / sin(omega) * rho**k * sin(omega * (k + 1)) * greater(k, -1)
 
 
-def _hs(k, cs, rho, omega, dtype=None):
+def _hs(k, cs, rho, omega):
     c0 = cs * cs * (1 + rho * rho) / (1 - rho * rho) / (1 - 2 * rho * rho * cos(2 * omega) + rho**4)
-    if dtype == np.float32:
-        c0 = float(np.float32(c0))
     ak = abs(k)
-    gamma = (1 - rho * rho) / (1 + rho * rho)
-    if omega == 0 or omega == math.pi:
-        # Repeated real pole. At pi only the linear term alternates.
-        linear = ak if omega == 0 else ak * (-1.0) ** ak
-        return c0 * rho**ak * (1 + gamma * linear)
-    gamma /= tan(omega)
+    gamma = (1 - rho * rho) / (1 + rho * rho) / tan(omega)
     return c0 * rho**ak * (cos(omega * ak) + gamma * sin(omega * ak))
 
 
@@ -315,8 +305,12 @@ def symiirorder2(input, r, omega, precision=-1.0):
     cs = 1 - 2 * r * math.cos(omega) + rsq
     sos = np.asarray([cs, 0, 0, 1, -a2, -a3], dtype=input.dtype)
 
-    # Find the starting (forward) conditions.
-    ic_fwd = symiirorder2_ic_fwd(input, r, omega, precision)
+    # SciPy's boundary routines take C doubles, even for float32 signals.
+    # Comparing a NumPy float32 directly with pi would round pi to float32.
+    r = float(r)
+    omega = float(omega)
+    gain = float(input.dtype.type(1 - 2 * r * math.cos(omega) + r * r))
+    ic_fwd = symiirorder2_ic_fwd(input, gain, r, omega, precision)
 
     # Apply first the system cs / (1 - a2 * z^-1 - a3 * z^-2)
     # Compute the initial conditions in the form expected by sosfilt
@@ -327,7 +321,7 @@ def symiirorder2(input, r, omega, precision=-1.0):
     y_fwd = np.c_[ic_fwd, y_fwd]
 
     # Then compute the symmetric backward starting conditions
-    ic_bwd = symiirorder2_ic_bwd(input, r, omega, precision)
+    ic_bwd = symiirorder2_ic_bwd(input, gain, r, omega, precision)
 
     # Apply the system cs / (1 - a2 * z^1 - a3 * z^2)
     # Compute the initial conditions in the form expected by sosfilt
@@ -369,15 +363,20 @@ def _quadratic(x):
 
 
 def _precision(x, precision):
-    if 0 < precision <= 1:
-        return precision
-    return 1e-6 if x.dtype in (np.float32, np.complex64) else 1e-11
+    single = x.dtype in (np.float32, np.complex64)
+    if not 0 < precision <= 1:
+        precision = 1e-6 if single else 1e-11
+    return np.float32(precision) if single else float(precision)
 
 
 def symiirorder1_ic(signal, z1, precision):
     precision = _precision(signal, precision)
+    # The initial condition uses the pole in the signal's precision.
+    z1 = signal.dtype.type(z1 if np.iscomplexobj(signal) else np.real(z1))
+    if abs(z1) >= 1:
+        raise ValueError("|z1| must be less than 1.0")
     value = signal[:, :1].copy()
-    weight = 1.0
+    weight = signal.dtype.type(1)
     for j in range(signal.shape[1] - 1):
         weight *= z1
         value += weight * signal[:, j : j + 1]
@@ -386,28 +385,52 @@ def symiirorder1_ic(signal, z1, precision):
     raise ValueError("Sum to find symmetric boundary conditions did not converge.")
 
 
-def _boundary_sum(x, weights, tol):
-    total = np.zeros(x.shape[0], dtype=x.dtype)
+def _boundary_sum(x, weights, tol_sq, total=None):
+    # Accumulate directly into the starting value to round each addition
+    # in the signal dtype. The last sample is the convergence limit.
+    if total is None:
+        total = np.zeros(x.shape[0], dtype=x.dtype)
     for j in range(x.shape[1] - 1):
-        total += weights[j] * x[:, j]
-        if abs(weights[j]) <= tol:
+        weight = weights[j]
+        total += weight * x[:, j]
+        if weight * weight <= tol_sq:
             return total
     raise ValueError("Sum to find symmetric boundary conditions did not converge.")
 
 
-def symiirorder2_ic_fwd(x, r, w, precision):
-    cs = 1 - 2 * r * math.cos(w) + r * r
-    hc = _hc(np.arange(x.shape[1] + 2), cs, r, w).astype(x.dtype)
-    first = hc[0] * x[:, 0] + _boundary_sum(x, hc[1:], precision)
-    second = hc[0] * x[:, 1] + hc[1] * x[:, 0] + _boundary_sum(x, hc[2:], precision)
+def symiirorder2_ic_fwd(x, cs, rho, omega, precision):
+    k = np.arange(x.shape[1] + 2)
+    if omega == 0 or omega == math.pi:
+        pole = rho if omega == 0 else -rho
+        hc = cs * pole**k * (k + 1)
+    else:
+        hc = cs * rho**k * sin(omega * (k + 1)) / math.sin(omega)
+    hc = hc.astype(x.dtype)
+    tol_sq = precision * precision
+    first = _boundary_sum(x, hc[1:], tol_sq, hc[0] * x[:, 0])
+    second = _boundary_sum(x, hc[2:], tol_sq, hc[0] * x[:, 1] + hc[1] * x[:, 0])
     return np.column_stack((first, second))
 
 
-def symiirorder2_ic_bwd(x, r, w, precision):
-    tol = math.sqrt(precision)
-    cs = 1 - 2 * r * math.cos(w) + r * r
-    cs = float(x.dtype.type(cs))
-    hs = _hs(np.arange(-1, x.shape[1] + 2), cs, r, w, x.dtype).astype(x.dtype)
-    last = _boundary_sum(x[:, ::-1], hs[1:-2] + hs[2:-1], tol)
-    prev = _boundary_sum(x[:, ::-1], hs[:-3] + hs[3:], tol)
+def symiirorder2_ic_bwd(x, cs, rho, omega, precision):
+    k = abs(np.arange(-1, x.shape[1] + 2))
+    rsq = rho * rho
+    gamma = (1 - rsq) / (1 + rsq)
+    # SciPy rounds both cs squared and the resulting gain before using
+    # them in double-precision expressions.
+    cssq = float(x.dtype.type(cs * cs))
+    if omega == 0 or omega == math.pi:
+        d = 1 - rsq
+        c0 = cssq * ((1 + rsq) / (d * d * d))
+        # At pi only the linear term alternates.
+        linear = k if omega == 0 else k * (-1.0) ** k
+        factor = 1 + gamma * linear
+    else:
+        c0 = cssq * (1 + rsq) / (1 - rsq) / (1 - 2 * rsq * math.cos(2 * omega) + rsq * rsq)
+        factor = cos(omega * k) + (gamma / math.tan(omega)) * sin(omega * k)
+    hs = (float(x.dtype.type(c0)) * rsq ** (0.5 * k) * factor).astype(x.dtype)
+    # Unlike the forward sum, the backward sum compares the squared
+    # weight directly with precision.
+    last = _boundary_sum(x[:, ::-1], hs[1:-2] + hs[2:-1], precision)
+    prev = _boundary_sum(x[:, ::-1], hs[:-3] + hs[3:], precision)
     return np.column_stack((last, prev))
