@@ -11,7 +11,7 @@ import { requestCtrlC } from "../src/runtime/interrupt";
 
 // Rill's host pins for A1.1, its first host exposure (the hidden `--rill -c`): design/rill.md §9's baseline (astra,
 // plan r2) and §8 for what A1.1 makes reachable.  The corpus (test/rill-corpus-*.test.ts) pins R's behaviour; these
-// pin Rill's boundary: no escape from R to the host, no file, network or process route, the memory discipline, and
+// pin Rill's boundary: gated file reads, no file writes, network or process access, the memory discipline, and
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
@@ -226,13 +226,13 @@ test("table gap errors precede right/max/width errors without claiming wrapper d
 });
 
 // (§9: R calls shaped like escapes, foreign calls, introspection, and the file, network and process routes; A1.1
-// has none of these functions, so each must be an R error before any effect)
+// refuses these calls before any effect)
 const ESCAPES = [
   '.Call("x")', '.External("x")', '.C("x")', ".Internal(f())", '.Primitive("sum")',
   "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
-  'readLines("x")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
+  'readLines("https://example.invalid/")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
   'cat("a", file = "made-by-rill")', 'sink("made-by-rill")', 'png("made-by-rill.png")', 'setwd("/")',
   'install.packages("x")', "library(x)",
 ];
@@ -1349,6 +1349,147 @@ print(json.dumps(res))
 
 // (#19681's review) text connections, writeLines and scan admit their whole result before building it, and a refused
 // read leaves a connection's lines to be read again. Measured on the host's CPython.
+test("§9: file reads use the session HOME and the working directory, and leave no write route", () => {
+  const rows = py(String.raw`
+import json, _rill
+p = "rill-tests/files/data"
+cases = [
+    ("home", 'Sys.setenv(HOME = "' + p + '"); file.exists(c("~", "~/absent", NA_character_), "~/lines.txt"); readLines("~/lines.txt", 1)'),
+    ("close", 'f <- file("unused"); close(f); tryCatch(readLines(f), error = function(e) conditionMessage(e))'),
+    ("position", 'f <- file("' + p + '/numbers.txt", "r"); readLines(f, 1); scan(f, quiet = TRUE); readLines(f); close(f)'),
+    ("partial", 'f <- file("' + p + '/short.txt"); readLines(f, 1); readLines(f); readLines(f); close(f)'),
+    ("missing", 'readLines("' + p + '/absent")'),
+    ("directory", 'scan("' + p + '")'),
+    ("fields", 'scan("' + p + '/fields.csv", what = "", sep = ",", quiet = TRUE)[1:3]'),
+    ("write", 'file(cat("effect"), "w")'),
+    ("append", 'op <- "a"; f <- file("unused", op)'),
+    ("write-mode", 'f <- file("unused", "w")'),
+    ("encoding", 'readLines(cat("effect"), encoding = "latin1")'),
+    ("conn-encoding", 'f <- file("unused", encoding = "latin1")'),
+    ("fileEncoding", 'scan(cat("effect"), fileEncoding = "UTF-8")'),
+    ("network", 'readLines("https://example.invalid/")'),
+    ("output", 'f <- file("unused"); writeLines("x", f)'),
+    ("path-output", 'writeLines("x", "unused")'),
+]
+for name in ("url", "pipe", "fifo", "gzfile", "bzfile", "xzfile", "zstdfile", "unz", "gzcon"):
+    cases.append((name, name + '(cat("effect"))'))
+print(json.dumps(_rill.run_cases(cases)))
+`);
+  for (const { id, status, stdout, stderr } of rows) {
+    if (["home", "position", "partial", "fields", "close"].includes(id)) {
+      assert.equal(status, 0, stderr);
+      if (id === "close") assert.equal(stdout, '[1] "invalid connection"\n');
+      if (id === "home") assert.equal(stdout, '[1]  TRUE FALSE FALSE  TRUE\n[1] "one"\n');
+      if (id === "position") assert.equal(stdout, '[1] "1 2"\n[1]  3  4  5 NA\ncharacter(0)\n');
+      if (id === "fields") assert.match(stdout, /"red,blue"\s+"snow"\s+""/);
+      if (id === "partial") {
+        assert.equal(stdout, '[1] "first"\n[1] "last"\ncharacter(0)\n');
+        assert.equal(stderr.match(/incomplete final line found on 'rill-tests\/files\/data\/short.txt'/g)?.length, 1);
+        assert.match(stderr, /In readLines\(f\) :/);
+      } else assert.equal(stderr, "");
+    } else {
+      assert.equal(status, 1, id);
+      assert.equal(stdout, "", id);
+      if (id === "missing" || id === "directory") {
+        assert.match(stderr, /cannot open the connection\nCalls: .* -> file\nIn addition: Warning message:/);
+        assert.match(stderr, id === "missing" ? /cannot open file '.*absent': No such file or directory/ : /cannot open file '.*data': .*directory/);
+      } else assert.match(stderr, /doesn't support/, id);
+    }
+  }
+});
+
+test("§8.5: file reads reserve before open, bound short reads and release descriptors (measured)", () => {
+  const src = String.raw`
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import conns, mem
+from _rill.eval import Session
+from _rill.values import RVector
+from types import SimpleNamespace
+out = []
+s = Session(out.append, out.append)
+s.globals["paths"] = RVector("character", [None] * 150000)
+payload = b"1 2\n" * 30000
+size = len(payload)
+fds, requests = set(), []
+def open_read(path, flags):
+    global pos
+    assert flags == conns.os.O_RDONLY | conns.os.O_NONBLOCK
+    assert mem.open_bytes() >= size + 1 and not fds
+    pos = 0
+    fds.add(42)
+    return 42
+def read(fd, count):
+    global pos
+    assert fd in fds and 0 < count <= size + 1 - pos
+    requests.append(count)
+    part = payload[pos:pos + min(count, 8191)]
+    pos += len(part)
+    return part
+def info(_):
+    return SimpleNamespace(st_mode=0o100644, st_size=size)
+conns.os = SimpleNamespace(open=open_read, read=read, close=fds.remove, stat=info, fstat=info,
+                           O_RDONLY=0, O_NONBLOCK=2048)
+reserved = 0
+enter = mem.Reservation.__enter__
+def spy(self):
+    global reserved
+    result = enter(self)
+    reserved = max(reserved, mem.open_bytes())
+    return result
+mem.Reservation.__enter__ = spy
+def run(code, cap):
+    global reserved
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    reserved = 0
+    requests.clear()
+    out.clear()
+    tracemalloc.start()
+    status = _rill._run(s, code, out.append)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert not fds and not mem.open_bytes()
+    return [status, peak, reserved, len(requests), "".join(out)]
+ample = 256 << 20
+assert run('f <- file("data", "r")', ample)[0] == 0 and not requests
+rows = {}
+for code in ['z <- readLines(f)', 'z <- scan("data", quiet = TRUE)', 'z <- file.exists(paths)']:
+    rows[code] = [run(code, 0), run(code, ample)]
+    assert len(s.globals["z"].data) == (150000 if "exists" in code else 60000 if "scan" in code else 30000)
+assert not any(s.globals["z"].data)
+size = 2
+growth = run('readLines("data")', ample)
+assert growth[0] == 1 and "grew" in growth[-1] and requests == [3]
+conns.os.fstat = lambda fd: SimpleNamespace(st_mode=0o010600)
+assert run('readLines("data")', ample)[0] == 1 and not requests
+conns.os.fstat = info
+def denied(fd, count):
+    raise PermissionError(13, "Permission denied")
+conns.os.read = denied
+assert "Permission denied" in run('readLines("data")', ample)[-1]
+conns.os.read = read
+for payload in [b"\x1f\x8b", b"BZh", b"\xfd7zXZ\0", b"\x28\xb5\x2f\xfd", b"\xff", b"a\0b"]:
+    size = len(payload)
+    status, _, _, _, err = run('scan("data")', ample)
+    assert status == 1 and "doesn't support" in err
+payload = b"\xef\xbb\xbfA\r\nB\rC\n"
+size = len(payload)
+assert run('readLines("data")', ample)[-1] == '[1] "A" "B" "C"\n'
+print(json.dumps(rows))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [zero, ample]] of Object.entries<any>(JSON.parse(r.stdout))) {
+    assert.equal(zero[0], 1, code);
+    assert.match(zero[4], /cannot allocate/, code);
+    assert.ok(zero[1] < 1000000 && zero[3] === 0, code + " refused before building or reading");
+    assert.equal(ample[0], 0, ample[4]);
+    assert.ok(ample[1] <= ample[2], code + " peak " + ample[1] + " reserved " + ample[2]);
+    if (!code.includes("exists")) assert.ok(ample[3] > 1, code + " continued a short read");
+  }
+});
+
 test("§8.5: textConnection, writeLines and scan admit their peak first; a refused read consumes nothing (measured)", () => {
   const src = `
 import json, sys, tracemalloc
@@ -2846,10 +2987,14 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
 test("§9: the gate inventory lists every route in lib/_rill, each with its decision (scripts/rill-gates.mjs)", () => {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts", "rill-gates.mjs"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  // (and no host builtin that reaches outside the session is called at all, whatever its listed decision)
+  // The only file routes are the specific read-only operations in conns.py.
   const inventory = JSON.parse(readFileSync(join(ROOT, "scripts", "rill-gates.json"), "utf8")).routes;
   for (const k of Object.keys(inventory)) assert.ok(!/^call:(open|exec|eval|compile|__import__|setattr|delattr|globals|locals|vars|input|breakpoint)$/.test(k), `${k}: Rill calls no such host builtin`);
-  for (const k of Object.keys(inventory)) assert.ok(!/^import:(os|io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: Rill imports no host module of files, processes or the network in A1.1`);
+  for (const k of Object.keys(inventory)) assert.ok(!/^import:(io|subprocess|socket|shutil|pathlib|builtins|importlib|ctypes|js)$/.test(k), `${k}: no other file, process or network modules`);
+  assert.deepEqual(Object.keys(inventory).filter(k => k.startsWith("host:os.")).sort(), [
+    "host:os.O_NONBLOCK", "host:os.O_RDONLY", "host:os.close", "host:os.fstat", "host:os.open", "host:os.read", "host:os.stat",
+  ]);
+  for (const op of ["open", "read", "stat", "fstat", "close"]) assert.equal(inventory["host:os." + op].decision, "gated");
 });
 
 // (astra's R3) the census fails closed: each mutant plants one spelling in a copy of lib/_rill, and the census must

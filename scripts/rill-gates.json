@@ -1460,11 +1460,11 @@
   },
   "builtin:textConnection": {
    "decision": "internal",
-   "why": "read-mode text connections and the console only (conns.py): a text connection holds its lines and a position, no file or host handle; files are refused (gate entries); write mode is refused (gate:write-mode text connections)"
+   "why": "read-only text in the session table, with write modes refused"
   },
   "builtin:readLines": {
-   "decision": "internal",
-   "why": "read-mode text connections and the console only (conns.py): a text connection holds its lines and a position, no file or host handle; files are refused (gate entries); a file name is refused (gate:readLines() of a file)"
+   "decision": "gated",
+   "why": "reads session text or buffered lines. A file is loaded once through the Python read gate"
   },
   "builtin:writeLines": {
    "decision": "internal",
@@ -1472,7 +1472,7 @@
   },
   "builtin:close": {
    "decision": "internal",
-   "why": "closes a text connection in the session's table (conns.py); the console's connections can't be closed"
+   "why": "drops the session entry and any buffered lines. There is no host descriptor or flush"
   },
   "builtin:stdout": {
    "decision": "internal",
@@ -1483,20 +1483,12 @@
    "why": "R's console error connection value (conns.py): the session's own error output, no host stream"
   },
   "builtin:scan": {
-   "decision": "internal",
-   "why": "reads text = or a read-mode text connection (conns.py); a file is refused (gate:scan() of a file), the console too"
+   "decision": "gated",
+   "why": "reads session text or buffered lines. A file is loaded once through the Python read gate"
   },
   "preflight:scan": {
-   "decision": "refused",
-   "why": "scan()'s arguments but file, what, sep, quiet and text refused before any argument is evaluated (conns.py's slice)"
-  },
-  "gate:readLines() of a file": {
-   "decision": "refused",
-   "why": "a file route: an R error before any effect until the file slices go through the page's and the CLI's file gates (design §9)"
-  },
-  "gate:scan() of a file": {
-   "decision": "refused",
-   "why": "a file route: an R error before any effect until the file slices go through the page's and the CLI's file gates (design §9)"
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
   },
   "gate:writeLines() to a file or text connection": {
    "decision": "refused",
@@ -1505,6 +1497,158 @@
   "gate:write-mode text connections": {
    "decision": "refused",
    "why": "textConnection(open = \"w\"/\"a\") binds a variable as output: refused until a later slice"
+  },
+  "builtin:file": {
+   "decision": "internal",
+   "why": "records a path in the session. Only a read can open it, through the Python file layer"
+  },
+  "preflight:file": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "preflight:readLines": {
+   "decision": "internal",
+   "why": "checks supported arguments and literal options before evaluation. Computed options are checked before file access"
+  },
+  "builtin:file.exists": {
+   "decision": "gated",
+   "why": "one Python stat per nonempty path, expanding only the session HOME"
+  },
+  "gate:file.exists metadata": {
+   "decision": "gated",
+   "why": "metadata through the Python file layer only"
+  },
+  "gate:regular file reads": {
+   "decision": "gated",
+   "why": "read-only, size reserved before open, growth checked, descriptor closed within the call"
+  },
+  "import:os": {
+   "decision": "gated",
+   "why": "conns.py uses only the listed read-only operations through the Python file layer"
+  },
+  "import:stat": {
+   "decision": "internal",
+   "why": "tests mode bits for directories and regular files"
+  },
+  "host:os.stat": {
+   "decision": "gated",
+   "why": "path existence, type and size before a read"
+  },
+  "host:os.open": {
+   "decision": "gated",
+   "why": "read-only nonblocking open after reservation"
+  },
+  "host:os.fstat": {
+   "decision": "gated",
+   "why": "verify that the opened object is a regular file"
+  },
+  "host:os.read": {
+   "decision": "gated",
+   "why": "bounded by the reserved size plus one byte to detect growth"
+  },
+  "host:os.close": {
+   "decision": "gated",
+   "why": "release the read-only descriptor in finally"
+  },
+  "host:os.O_RDONLY": {
+   "decision": "internal",
+   "why": "read-only flag"
+  },
+  "host:os.O_NONBLOCK": {
+   "decision": "internal",
+   "why": "avoid blocking on a substituted FIFO"
+  },
+  "gate:file write and non-text modes": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:non-default file encodings": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:URL and pipe paths": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:compressed file data": {
+   "decision": "refused",
+   "why": "only ordinary UTF-8 text files can be read"
+  },
+  "gate:URL, process and compressed connections": {
+   "decision": "refused",
+   "why": "no network, process, FIFO or decompressor access"
+  },
+  "builtin:url": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:url": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:pipe": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:pipe": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:fifo": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:fifo": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:gzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:gzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:bzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:bzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:xzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:xzfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:zstdfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:zstdfile": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:unz": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:unz": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:gzcon": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
+  },
+  "preflight:gzcon": {
+   "decision": "refused",
+   "why": "unsupported connection, refused before arguments run"
   }
  }
 }

@@ -1,18 +1,15 @@
-"""Connections, without touching the file system (R-80 family #9, files & connections, its second slice): read-mode
-text connections, the console's stdout() and stderr(), readLines(), writeLines(), close() and scan(), as R 4.5.3
-gives them.
+"""R-80 family #9: text connections, read-only files and console output.
 
-A connection is R's value, an integer with class c("textConnection", "connection") (or "terminal" for the console),
-and the session's table holds what it reads. A text connection holds only its lines and a position: no file, no host
-handle. Files (readLines("f"), scan("f"), writeLines(con = file)), write-mode text connections and the console's input
-are refused here; they come with the slices that go through the page's file gate (design/rill.md §9, RILL-SEC-1).
-
-A first-use module: it adds nothing to Rill's start."""
+A connection is an integer with class c(kind, "connection"). The session table holds the lines and a position.
+A file is read through the Python file layer on first use. No host descriptor survives a call (design §9).
+"""
+import os
 import re
+import stat
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import Lang, MISSING, NULL, RVector, chr_, sym
 
 # (the console's connections, as R numbers them; a text connection is numbered from 3, in the session)
 STDIN, STDOUT, STDERR = 0, 1, 2
@@ -111,23 +108,210 @@ def textConnection(sess, call, args):
         if _arg(args, formal) is not MISSING:
             raise NotSupported("textConnection(%s =)" % formal)
     lines = _text_lines(_arg(args, "object"), call)
+    return _register(sess, "textConnection", _TextIn(lines))
+
+
+def _register(sess, kind, state):
     t = _table(sess)
     k = sess.r_connection_next
     sess.r_connection_next = k + 1
-    t[k] = _TextIn(lines)
-    return _value(k, "textConnection")
+    t[k] = state
+    return _value(k, kind)
+
+
+# ---------------------------------------------------------------- read-only files
+
+_ALLOWED = {"file": ("description", "open", "encoding"),
+            "readLines": ("con", "n", "encoding", "warn"),
+            "scan": ("file", "what", "sep", "quiet", "text", "fileEncoding", "encoding")}
+
+
+def preflight(call, plan):
+    name = call.fn.name
+    for formal, (_, value) in zip(plan, call.args):
+        if formal not in _ALLOWED[name]:
+            raise NotSupported("%s(%s =)" % (name, formal))
+        if isinstance(value, RVector):
+            _option(name, formal, value)
+
+
+def _option(name, formal, v):
+    if formal == "open":
+        if not isinstance(v, RVector) or v.type != "character" or v.data not in ([""], ["r"]):
+            # gate: file write and non-text modes refused
+            raise NotSupported('file(open =) other than "r"')
+    if formal in ("encoding", "fileEncoding"):
+        default = "" if formal == "fileEncoding" else "native.enc" if name == "file" else "unknown"
+        if not isinstance(v, RVector) or v.type != "character" or v.data != [default]:
+            # gate: non-default file encodings refused
+            raise NotSupported("%s(%s =)" % (name, formal))
+
+
+def _options(name, args):
+    for formal, v in args:
+        _option(name, formal, v)
+
+
+def _home(sess):
+    from .sysenv import _env
+    return _env(sess).get("HOME", "")
+
+
+def _expand(home, path):
+    # Only the session HOME. Never consult the host's environment or account database for ~user.
+    if path == "~" or path.startswith("~/"):
+        path = home + path[1:]
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", path) or path.startswith(("file:", "|")):
+        # gate: URL and pipe paths refused
+        raise NotSupported("URL or pipe connections")
+    return path
+
+
+def _exists(home, path):
+    if not path:
+        return False
+    try:
+        # gate: file.exists metadata gated by the Python file layer
+        os.stat(_expand(home, path))
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def file_exists(sess, call, args):
+    """One result per path, in argument order. Only one expanded name is live at a time."""
+    n = longest = 0
+    if all(v is NULL for _, v in args):
+        # (no names at all, as R 4.5.3: file.exists() and file.exists(NULL) are errors, character(0) is not)
+        raise RError("invalid 'file' argument", call)
+    for _, v in args:
+        if v is NULL:
+            continue
+        if not isinstance(v, RVector) or v.type != "character":
+            raise RError("invalid 'file' argument", call)
+        n += len(v.data)
+        for path in v.data:
+            if path:
+                longest = max(longest, len(path))
+    home = _home(sess)
+    # The list slots plus growth, and the expanded name, slice and encoded name.
+    with mem.reserve(n, "logical", (n, "list"), extra_bytes=12 * (longest + len(home))):
+        return RVector("logical", [_exists(home, p) for _, v in args if v is not NULL for p in v.data])
+
+
+class _FileIn:
+    __slots__ = ("path", "lines", "pos", "incomplete")
+
+    def __init__(self, sess, description):
+        if not isinstance(description, RVector) or description.type != "character" or len(description.data) != 1:
+            raise NotSupported("a file description other than one string")
+        path = description.data[0]
+        if not path or "\0" in path:
+            raise NotSupported("an empty or invalid file description")
+        home = _home(sess)
+        with mem.reserve(1, "character", extra_bytes=12 * (len(home) + len(path))):
+            self.path = _expand(home, path)
+        self.lines = None
+        self.pos = 0
+        self.incomplete = False
+
+
+def file_(sess, call, args):
+    _options("file", args)
+    state = _FileIn(sess, _arg(args, "description"))
+    mode = _arg(args, "open")
+    if mode is not MISSING and mode.data == ["r"]:
+        # (open = "r" opens now: a missing file is an error here, not at the first read)
+        _open(sess, state, call)
+    return _register(sess, "file", state)
+
+
+def _open(sess, state, where, frames=None):
+    """Loads a file connection's lines; on failure R's warning(s) and "cannot open the connection" at where."""
+    try:
+        _load(state)
+    except OSError as exc:
+        if isinstance(exc, IsADirectoryError):
+            sess.warn("'raw = FALSE' but '%s' is not a regular file" % state.path, where)
+            sess.warn("cannot open file '%s': it is a directory" % state.path, where)
+        else:
+            sess.warn("cannot open file '%s': %s" % (state.path, exc.strerror), where)
+        err = RError("cannot open the connection", where)
+        if frames:
+            err.frames = frames
+        raise err
+
+
+def _read_bytes(path, size):
+    # gate: regular file reads gated by the Python file layer
+    # Nonblocking even if the path was replaced by a FIFO after stat. Check the open file too.
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise NotSupported("non-regular input files")
+        data = bytearray()
+        while len(data) <= size:
+            # A short read need not be EOF. The one extra byte detects growth after stat.
+            chunk = os.read(fd, size + 1 - len(data))
+            if not chunk:
+                return data
+            data.extend(chunk)
+        raise NotSupported("reading a file that grew during the read")
+    finally:
+        os.close(fd)
+
+
+def _load(state):
+    info = os.stat(state.path)
+    if stat.S_ISDIR(info.st_mode):
+        raise IsADirectoryError(21, "Is a directory")
+    if not stat.S_ISREG(info.st_mode):
+        raise NotSupported("non-regular input files")
+    size = info.st_size
+    # Read buffer and copies, UTF-8 decoding and up to four bytes per character. Count line ends before
+    # allocating any strings for the lines, keeping the first reservation live throughout the split.
+    with mem.reserve(0, "character", extra_bytes=12 * (size + 1)):
+        data = _read_bytes(state.path, size)
+        if data.startswith((b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"PK\x03\x04")):
+            # gate: compressed file data refused
+            raise NotSupported("compressed files")
+        if b"\0" in data:
+            raise NotSupported("files containing NUL bytes")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeError:
+            raise NotSupported("files other than UTF-8 text")
+        with mem.reserve(text.count("\n") + text.count("\r") + 1, "character", extra_bytes=4 * size):
+            lines = _BREAK.split(text)
+            if lines[-1] == "":
+                lines.pop()
+            if lines and lines[0].startswith("\ufeff"):
+                lines[0] = lines[0][1:]
+            state.incomplete = bool(text) and not text.endswith(("\n", "\r"))
+            state.lines = lines
+
+
+def _input(sess, con, call):
+    direct = isinstance(con, RVector) and con.type == "character"
+    state = _FileIn(sess, con) if direct else _connection(sess, con, call)[1]
+    if isinstance(state, _TextIn):
+        return state
+    if not isinstance(state, _FileIn):
+        raise NotSupported("%s() from the console" % call.fn.name)
+    if state.lines is None:
+        if direct:
+            where = Lang(sym("file"), [(None, sym("file" if call.fn.name == "scan" else "con")), (None, chr_(["r"]))])
+            _open(sess, state, where, [call.fn.name, "file"])
+        else:
+            _open(sess, state, call)
+    return state
 
 
 def readLines(sess, call, args):
-    """readLines(con, n = -1L): the next n lines of a text connection (all of them for a negative n)."""
+    """The next n lines, all remaining lines for negative n."""
+    _options("readLines", args)
     con = _arg(args, "con")
     if con is MISSING:
-        raise NotSupported("readLines() from the console")
-    if isinstance(con, RVector) and con.type == "character":
-        # gate: readLines() of a file refused (a file route, until the file slices go through the file gate: §9)
-        raise NotSupported("readLines() of a file")
-    k, state = _connection(sess, con, call)
-    if not isinstance(state, _TextIn):
         raise NotSupported("readLines() from the console")
     n = _arg(args, "n")
     if n is MISSING:
@@ -141,14 +325,19 @@ def readLines(sess, call, args):
         count = int(x)
     else:
         raise NotSupported("readLines(n =) of this kind")
-    for formal in ("ok", "warn", "encoding", "skipNul"):
-        if _arg(args, formal) is not MISSING:
-            raise NotSupported("readLines(%s =)" % formal)
+    warn = _arg(args, "warn")
+    if warn is not MISSING and not (isinstance(warn, RVector) and warn.type == "logical" and
+                                    len(warn.data) == 1 and warn.data[0] is not None):
+        raise NotSupported("readLines(warn =) of this kind")
+    state = _input(sess, con, call)
     end = len(state.lines) if count < 0 else min(len(state.lines), state.pos + count)
     # (the lines are reserved before any is taken, and consumed only once that is admitted: a refusal leaves them
     # to be read again)
     with mem.reserve(end - state.pos, "character", extra_bytes=sum(len(state.lines[i]) for i in range(state.pos, end))):
         rest = state.lines[state.pos:end]
+        if isinstance(state, _FileIn) and state.incomplete and state.pos < end == len(state.lines) and \
+                (warn is MISSING or warn.data[0]):
+            sess.warn("incomplete final line found on '%s'" % state.path, call)
         state.pos = end
         return RVector("character", rest)
 
@@ -161,6 +350,8 @@ def writeLines(sess, call, args):
     con, sep = _arg(args, "con"), _arg(args, "sep")
     k = STDOUT
     if con is not MISSING:
+        if isinstance(con, RVector) and con.type == "character":
+            raise NotSupported("writeLines() to a file")
         k, state = _connection(sess, con, call)
         if state != "terminal":
             # gate: writeLines() to a file or text connection refused (a file route: the file slices, §9)
@@ -183,13 +374,14 @@ def writeLines(sess, call, args):
 
 
 def close(sess, call, args):
-    """close(con): a text connection is closed (reading it again is an invalid connection); the console's aren't."""
+    """close(con): a connection is closed (reading it again is an invalid connection); the console's aren't."""
     k, state = _connection(sess, _arg(args, "con"), call)
     if k in (STDIN, STDOUT, STDERR):
         raise RError("cannot close standard connections", call)
     del _table(sess)[k]
     sess.visible = False
-    return NULL
+    # (a file connection that was ever opened closes with status 0L, R 4.5.3; others with NULL)
+    return RVector("integer", [0]) if isinstance(state, _FileIn) and state.lines is not None else NULL
 
 
 # ---------------------------------------------------------------- scan
@@ -270,23 +462,11 @@ def _convert(f, kind, call):
 
 
 def scan(sess, call, args):
-    """scan(file, what = double(), sep = "", quiet = FALSE, text): the fields of a text connection (file, which wins
+    """scan(file, what = double(), sep = "", quiet = FALSE, text): the fields of a file or text connection (file, which wins
     over text as in R) or of text =, read as what's type, with R 4.5.3's "Read n items" (unless quiet) and its
     errors. Blank lines are skipped; a failed read consumes a connection's lines up to the line it failed on."""
     file, text, what = _arg(args, "file"), _arg(args, "text"), _arg(args, "what")
-    state = None
-    if file is not MISSING and not (isinstance(file, RVector) and file.type == "character" and file.data == [""]):
-        if isinstance(file, RVector) and file.type == "character":
-            # gate: scan() of a file refused (a file route, until the file slices go through the file gate: §9)
-            raise NotSupported("scan() of a file")
-        k, state = _connection(sess, file, call)
-        if not isinstance(state, _TextIn):
-            raise NotSupported("scan() from the console")
-        lines = state.lines[state.pos:]
-    elif text is not MISSING:
-        lines = _text_lines(text, call)
-    else:
-        raise NotSupported("scan() from the console")
+    _options("scan", args)
     if what is MISSING:
         kind = "double"
     elif isinstance(what, RVector) and what.type in ("double", "integer", "character", "logical"):
@@ -313,14 +493,28 @@ def scan(sess, call, args):
         quiet = bool(quiet.data[0])
     else:
         raise NotSupported("scan(quiet =) of this kind")
+    state = None
+    if file is not MISSING and not (isinstance(file, RVector) and file.type == "character" and file.data == [""]):
+        state = _input(sess, file, call)
+        lines, start = state.lines, state.pos
+    elif text is not MISSING:
+        lines, start = _text_lines(text, call), 0
+    else:
+        raise NotSupported("scan() from the console")
     character = kind == "character"
     quotes = "\"'" if character else ""
-    # (at most a field per separator, or per two characters with white space; each field's text and its value,
-    # reserved before any is built)
-    bound = sum((line.count(sep) + 1) if sep else (len(line) + 1) // 2 for line in lines)
-    with mem.reserve(bound, kind, (bound, "character"), extra_bytes=sum(map(len, lines))):
+    # Iterate by position: no unreserved copy of all remaining lines. With a separator _fields also holds
+    # a list of individual characters for the current field (including non-ASCII character objects).
+    bound = chars = longest = 0
+    for i in range(start, len(lines)):
+        line = lines[i]
+        bound += line.count(sep) + 1 if sep else (len(line) + 1) // 2
+        chars += len(line)
+        longest = max(longest, len(line))
+    with mem.reserve(bound, kind, (bound, "character"), extra_bytes=4 * chars + (96 * longest if sep else 0)):
         out = []
-        for i, line in enumerate(lines):
+        for i in range(start, len(lines)):
+            line = lines[i]
             # (a blank line is skipped: an empty one, or for numbers one of blanks only, R 4.5.3)
             if line == "" or (not character and not line.strip(" \t")):
                 continue
@@ -328,7 +522,7 @@ def scan(sess, call, args):
                 out.extend(_convert(f, kind, call) for f in _fields(line, sep, quotes, not character))
             except RError:
                 if state is not None:
-                    state.pos += i + 1
+                    state.pos = i + 1
                 raise
         if state is not None:
             state.pos = len(state.lines)
@@ -337,8 +531,6 @@ def scan(sess, call, args):
     return RVector(kind, out)
 
 
-# (the arguments scan() takes here; any other is refused before an argument is evaluated: base.PREFLIGHT)
-SCAN_FORMALS = frozenset(("file", "what", "sep", "quiet", "text"))
-
-ENTRIES = {"textConnection": textConnection, "readLines": readLines, "writeLines": writeLines, "close": close,
+ENTRIES = {"file": file_, "file.exists": file_exists,
+           "textConnection": textConnection, "readLines": readLines, "writeLines": writeLines, "close": close,
            "stdout": stdout, "stderr": stderr, "scan": scan}
