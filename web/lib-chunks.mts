@@ -134,11 +134,11 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_matfun") return "matlab-matfun";
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats, scipy.optimize and scipy.linalg: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize and mod-scipy-linalg, so that
+  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg and scipy.sparse (with sparse.linalg and csgraph): each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg and mod-scipy-sparse, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize|linalg)(?:\.py$|\/)/.exec(path);
+  const sub = /^scipy\/(special|stats|optimize|linalg|sparse)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
