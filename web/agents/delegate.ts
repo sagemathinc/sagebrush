@@ -81,14 +81,13 @@ export const chipOf = (e: TaskEntry, code = e.reason_code) => (e.status === "int
 /** Why Delegate isn't offered to an agent this page is connected to and granted, said instead of the switch: over a
  * relay (Chat here, a runner, the desktop app), where Delegate isn't offered yet; or an agent that doesn't offer it
  * (Codex, opencode, an older sagebrush-agent). Null when it is offered, or nothing is connected. */
-export type DelegateMissing = "relay" | "agent" | null;
+export type DelegateMissing = "relay" | "agent" | "update" | null;
 export const DELEGATE_MISSING_TEXT = {
   label: "Delegate: unavailable",
   title: "Why isn't Delegate available?",
   relay: "Delegate needs the agent running on this computer, connected directly: start sagebrush-agent in a terminal here and open the link it prints. Over Chat here, a remote computer or the desktop app, Delegate isn't available yet.",
-  agent: (name: string) => (/^claude\b/i.test(name.trim())
-    ? "This version of sagebrush-agent doesn't offer Delegate: start the latest sagebrush-agent and connect again."
-    : `Delegate works with Claude for now: ${name.trim().slice(0, 40) || "this agent"} can chat here, but can't take Delegate tasks yet.`),
+  update: "This version of sagebrush-agent doesn't offer Delegate: start the latest sagebrush-agent and connect again.",
+  agent: (name: string) => `Delegate works with Claude for now: ${name.trim().slice(0, 40) || "this agent"} can chat here, but can't take Delegate tasks yet.`,
 } as const;
 
 /** This browser's last choice of Delegate tasks for an agent (its name and client), kept so the Allow dialog of the next
@@ -164,7 +163,8 @@ export class DelegateTasks {
   missing(): DelegateMissing {
     const p = this.p;
     if (!p || p.state !== "granted" || this.state() !== "unoffered") return null;
-    return p.link ? "relay" : "agent";
+    if (p.link) return "relay";
+    return /^claude\b/i.test(p.hello?.agent.client ?? "") ? "update" : "agent";
   }
 
   task(id: string) { return this.tasks.find((t) => t.entry.task === id); }

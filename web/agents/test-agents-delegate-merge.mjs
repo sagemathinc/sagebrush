@@ -92,6 +92,7 @@ try {
   ok(fNb?.merged?.content === toIpynb(nb.content.json), "the notebook written, read back, is the very text reported as merged (what recovery compares)");
   await P.until(`document.querySelector('#tasks .task[data-task="${A.task}"] .chip')?.textContent === 'Merged'`, 10000).catch(() => {});
   ok((await chip(A)) === "Merged", "recorded: the chip says Merged", await chip(A));
+  ok(await P.ev(`document.querySelector('#task-view .proposal-card .done.merged')?.textContent === 'Merged into your files' && !document.querySelector('#task-view .proposal-card .cta')`), "merged card: Merged into your files, no review action");
 
   // ---- a conflict: listed with both sides, Merge off until it is picked; then written as picked
   const B = await H.addTask({ title: "Rename the first line", base: { "work/notes.txt": "ONE\ntwo\nthree\nmine\n" }, proposal: { "work/notes.txt": "First\ntwo\nthree\nmine\n" } });
