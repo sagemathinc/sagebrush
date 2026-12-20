@@ -498,6 +498,26 @@ def _fields(lines, row, sep, character):
         i += 1
 
 
+def _unread(state, i, k, sep):
+    """After field k of line i failed to convert, leave the rest of that line to be read next, as R 4.5.3 does: with
+    sep, what follows the failed field's separator ('1,x,20,30' leaves '20,30'; '1,x,' leaves ''); with white space,
+    what follows the next field, which R has already read ('1 x 9 10' leaves ' 10'). Nothing is left when the failed
+    field ends the line. (A field that fails is never quoted: only numbers and logicals fail.)"""
+    line = state.lines[i]
+    if sep:
+        parts = line.split(sep)
+        rest = sep.join(parts[k + 1:]) if k + 1 < len(parts) else None
+    else:
+        spans = [m.end() for m in _TOKEN.finditer(line)]
+        rest = line[spans[k + 1]:] if k + 1 < len(spans) else None
+    if rest is None:
+        state.pos = i + 1
+    else:
+        state.lines[i] = rest
+        state.pos = i
+
+
+_TOKEN = re.compile(r"[^ \t]+")
 _INTEGER = re.compile(r"[+-]?0*([0-9]{1,10})\Z")
 
 
@@ -579,18 +599,20 @@ def scan(sess, call, args):
         i = start
         while i < len(lines):
             line = lines[i]
-            # (a blank line is skipped: an empty one, or for numbers one of blanks only, R 4.5.3)
-            if line == "" or (not character and not line.strip(" \t")):
+            # (a blank line is skipped: an empty one, or for numbers one of blanks only, R 4.5.3; a blank that is the
+            # separator is not blank: "\t" with sep = "\t" is two missing fields)
+            if line == "" or (not character and not line.strip(" \t".replace(sep, "") if sep else " \t")):
                 i += 1
                 continue
-            try:
-                fields, i = _fields(lines, i, sep, character)
-                out.extend(_convert(f, kind, call) for f in fields)
-            except RError:
-                if state is not None:
-                    state.pos = i + 1
-                raise
-            i += 1
+            fields, end = _fields(lines, i, sep, character)
+            for k, f in enumerate(fields):
+                try:
+                    out.append(_convert(f, kind, call))
+                except RError:
+                    if state is not None:
+                        _unread(state, i, k, sep)
+                    raise
+            i = end + 1
         if state is not None:
             state.pos = len(state.lines)
     if not quiet:
