@@ -173,3 +173,4 @@ ValueError
 [(Compositions of the integer 4 satisfying constraints length=2, Compositions of the integer 4 satisfying constraints length=2, True, Compositions of nonnegative integers)]
 [True, True, True, True]
 None
+3 True 2

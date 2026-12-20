@@ -292,3 +292,7 @@ show(lambda: [(c.parent(), c.reversed().parent(), c == Partition([_sage_const_3 
 show(lambda: [P[_sage_const_0 ].parent() is P for P in (Permutations(_sage_const_3 , _sage_const_2 ), Permutations([_sage_const_1 , _sage_const_3 , _sage_const_4 ], _sage_const_2 ),
                                            Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]), Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ))])
 show(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_3 ).rank(Permutations([_sage_const_1 , _sage_const_2 , _sage_const_2 ], _sage_const_3 )[_sage_const_0 ]))
+
+# Set partitions compare across parents: B's elements are elements of A.
+A = SetPartitions(_sage_const_3 ); B = SetPartitions(_sage_const_3 , _sage_const_2 )
+print(len(set(A) & set(B)), B.first() in A, A.rank(B.first()))

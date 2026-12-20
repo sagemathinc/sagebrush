@@ -291,3 +291,7 @@ show(lambda: [(c.parent(), c.reversed().parent(), c == Partition([3, 1]), (c + [
 show(lambda: [P[0].parent() is P for P in (Permutations(3, 2), Permutations([1, 3, 4], 2),
                                            Permutations([2, 1, 2]), Permutations([2, 1, 2], 2))])
 show(lambda: Permutations([2, 1, 2], 3).rank(Permutations([1, 2, 2], 3)[0]))
+
+# Set partitions compare across parents: B's elements are elements of A.
+A = SetPartitions(3); B = SetPartitions(3, 2)
+print(len(set(A) & set(B)), B.first() in A, A.rank(B.first()))
