@@ -164,6 +164,9 @@ def _exact_int(x, what):
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
 
+_DEFAULT_ORDER = object()
+
+
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
@@ -326,6 +329,21 @@ class NumberField_absolute(_ParentMethods):
             c = x[0]
             # (from another field, through QQ: Sage's message names the rational)
             return c if c._K is self else self(c._rational_())
+        if isinstance(x, str) and any(ch.isalpha() for ch in x):
+            try:
+                return self(_F(x))
+            except ValueError:
+                pass
+            # Only arithmetic in the named generator, with the polynomial
+            # string reader's exact literals and powers.
+            import re
+            from _sage_ff import _eval_str
+            if not re.fullmatch(r"[\w+*/^() -]+", x):
+                raise ValueError("expected arithmetic in the generator")
+            for name in re.findall(r"[^\W\d]\w*", x):
+                if name != self._name or self._n == 1:
+                    raise NameError("unknown generator")
+            return self(_eval_str(x, self._name, self.gen(), _sa().QQ))
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
     def has_coerce_map_from(self, S):
@@ -407,7 +425,18 @@ class NumberField_absolute(_ParentMethods):
     def __contains__(self, x):
         if isinstance(x, NumberFieldElement):
             return x._K is self
-        return isinstance(x, (int, _F, _sa().Rational))
+        if isinstance(x, (int, _F, _sa().Rational)):
+            return True
+        if _inexact_number(x) and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
+            if (self._embedding_key is not None and self._embedding_key[0] == "complex"
+                    and self._chosen_root()._is_real()):
+                return False
+            try:
+                self(x)._rational_()
+                return True
+            except (ValueError, TypeError, NotImplementedError):
+                return False
+        return False
 
     def _algebraic_roots(self):
         """All possible generator images, with exact algebraic coordinates."""
@@ -620,6 +649,69 @@ class NumberField_absolute(_ParentMethods):
         """
         return self.signature()[0] == 0
 
+    def _chosen_root(self):
+        if self._emb is None:
+            raise TypeError("a numerical image requires a specified embedding")
+        roots = self._algebraic_roots()
+        if self._embedding_key is not None:
+            return roots[self._embedding_key[1]]
+        # QQ[algebraic] supplies a display value only. Never guess a
+        # root when two images have the same printed approximation.
+        matches = [z for z in roots if _image_text(z) == self._emb]
+        if len(matches) != 1:
+            raise NotImplementedError("cannot distinguish the embedded root")
+        return matches[0]
+
+    def _real_embedding(self):
+        if self._emb is None:
+            return False
+        if self._embedding_key is not None and self._embedding_key[0] in ("complex", "AlgebraicNumber"):
+            return False
+        return self._chosen_root()._is_real()
+
+    def embeddings(self, K):
+        """Embeddings into a real or complex field, or into AA or QQbar."""
+        sa = _sa()
+        from _sage_real import RealField_, ComplexField_
+        real = K is sa.AA or K is sa.RR or K is sa.RDF or isinstance(K, RealField_)
+        exact = K is sa.AA or K is sa.QQbar
+        if not real and not exact and K is not sa.CC and K is not sa.CDF and not isinstance(K, ComplexField_):
+            raise NotImplementedError("unsupported target for number field embeddings")
+        n = getattr(self, "_cyclotomic_order", None)
+        if n is not None and n > 2:
+            if real:
+                return []
+            if not exact:
+                import math
+                z = _numerical_zeta(n, K)
+                return [_FieldEmbedding(self, K, z**k) for k in range(1, n) if math.gcd(k, n) == 1]
+            # Unit exponents in increasing order go counterclockwise
+            # through the upper half-plane and then the lower half-plane.
+            roots = self._algebraic_roots()
+            upper = sorted((r for r in roots if _upper(r)), reverse=True)
+            lower = sorted(r for r in roots if not _upper(r))
+            roots = upper + lower
+        else:
+            roots = sorted(r for r in self._algebraic_roots() if not real or r._is_real())
+        return [_FieldEmbedding(self, K, r) for r in roots]
+
+    def real_places(self, prec=None):
+        """Real embeddings, at 106 bits by default."""
+        if prec == 53:
+            return self.embeddings(_sa().RDF)
+        return self.embeddings(_sa().RealField(106 if prec is None else prec))
+
+    def places(self, all_complex=False, prec=None):
+        """Real places followed by one representative of each complex pair."""
+        C = _sa().CDF if prec == 53 else _sa().ComplexField(53 if prec is None else prec)
+        roots = sorted(r for r in self._algebraic_roots() if _upper(r))
+        if all_complex:
+            real = [_FieldEmbedding(self, C, C(_interval_approx(r, C.precision())))
+                    for r in self._algebraic_roots() if r._is_real()]
+        else:
+            real = self.real_places(prec)
+        return real + [_FieldEmbedding(self, C, z) for z in roots]
+
     def is_CM(self):
         """Whether this is a totally imaginary quadratic extension of a totally real field."""
         if self._n % 2:
@@ -736,16 +828,21 @@ class NumberField_absolute(_ParentMethods):
             return next(r for r in roots if r._c[1] < 0)
         return roots[0]
 
-    def zeta(self, n=None, all=False):
+    def zeta(self, n=_DEFAULT_ORDER, all=False):
         """A primitive n-th root, or all of them in power order."""
         import math
         cyclotomic = hasattr(self, "_cyclotomic_order")
+        if n is _DEFAULT_ORDER:
+            n = None if cyclotomic else 2
         if n is None and not cyclotomic:
-            n = 2
+            raise ValueError("order must be positive")
         if n is not None:
             n = _exact_int(n, "order")
             if n == 0 and cyclotomic:
                 raise ZeroDivisionError("zero cyclotomic order")
+            if n < 0 and cyclotomic:
+                z = ~self.zeta(-n)
+                return [z] if all else z
             if n < 1:
                 raise ValueError("order must be positive")
         if n in (1, 2):
@@ -778,14 +875,11 @@ class NumberField_absolute(_ParentMethods):
         self._check_root_list(w)
         n = getattr(self, "_cyclotomic_order", None)
         z = self.gen() if n is not None else self._primitive_root(w)
-        t = self.one()
+        t = self.one() if n is not None else z
         roots = []
         for _ in range(n if n is not None else w):
-            if n is not None:
-                roots.append(t)
+            roots.append(t)
             t *= z
-            if n is None:
-                roots.append(t)
         if n is not None and n % 2:
             roots += [-r for r in roots]
         return roots
@@ -1295,6 +1389,82 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
+def _image_text(z):
+    s = str(z)
+    return s[:-1] + "1*I" if s in ("I", "-I") else s
+
+
+def _upper(z):
+    # The isolating disks of nonreal roots are disjoint from the real axis.
+    return z._gen is not None and z._gen.z[1] > 0
+
+
+def _numerical_zeta(n, C):
+    R = _sa().RealField(C.precision())
+    theta = 2 * R.pi() / n
+    return C(theta.cos(), theta.sin())
+
+
+def _evaluate(c, image, target):
+    value = target(0)
+    for a in reversed(c):
+        value = value * image + target(_q(a))
+    return value
+
+
+class _FieldEmbedding:
+    """The map determined by the image of the power basis generator."""
+
+    def __init__(self, K, target, root):
+        self._domain = K
+        self._target = target
+        self._root = root
+
+    def domain(self):
+        return self._domain
+
+    def codomain(self):
+        return self._target
+
+    def im_gens(self):
+        return [self(self._domain.gen())]
+
+    def __repr__(self):
+        return ("Ring morphism:\n  From: %s\n  To:   %s\n  Defn: %s |--> %s" %
+                (self._domain, self._target, self._domain._name, self.im_gens()[0]))
+
+    def __call__(self, x):
+        import _sage_qqbar as q
+        x = self._domain(x)
+        c = self._domain._to_user(x._c)
+        if not isinstance(self._root, q.AlgebraicNumber):
+            return _evaluate(c, self._root, self._target)
+        z = q._embed_nf(c, self._root)
+        if self._target is q.QQbar or self._target is q.AA:
+            return self._target(z)
+        return self._target(z.n(self._target.precision()))
+
+
+def _interval_approx(z, prec):
+    # A lazy embedding is evaluated at the midpoint of its enclosing
+    # floating-point interval. Use directed rounding only if the entire
+    # certified ball lies between the same two adjacent endpoints.
+    import _sage_qqbar as q
+    sa = _sa()
+    R = sa.RealField(prec)
+    def endpoints(a):
+        return q._rnd(a, False, prec), q._rnd(a, True, prec)
+
+    def midpoint(a):
+        lo, hi = endpoints(a)
+        return R((lo+hi)/2)
+
+    x, y = z._rounded(endpoints, prec)
+    if z._is_real():
+        return midpoint(x)
+    return sa.ComplexField(prec)(midpoint(x), midpoint(y))
+
+
 _NO_BASE = object()
 
 
@@ -1451,7 +1621,12 @@ class NumberFieldElement:
         if self._K._n == 2:
             from _sage_nfpoly import _element_key
             return _element_key(self._K)(self, other)
-        # Sage's general absolute elements have no strict less-than
+        if self._K._real_embedding():
+            import _sage_qqbar as q
+            diff = self - other
+            c = self._K._to_user(diff._c)
+            return q._embed_nf(c, self._K._chosen_root())._cmp(0)
+        # Without a real embedding, general absolute elements have no strict less-than
         # relation. Distinct values compare greater in both directions,
         # so sorting preserves the input order.
         return int(self._c != other._c)
@@ -1472,6 +1647,8 @@ class NumberFieldElement:
         return not self == other
 
     def _coerce(self, other):
+        if isinstance(other, str):
+            raise TypeError("strings require explicit conversion")
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
                 raise TypeError("no coercion between different number fields")
@@ -1626,7 +1803,7 @@ class NumberFieldElement:
     def _matrix_rows(self):
         return self.matrix(public=False)
 
-    def charpoly(self, var="x"):
+    def charpoly(self, var="x", algorithm=None):
         """The characteristic polynomial.
 
         EXAMPLES::
@@ -1636,6 +1813,10 @@ class NumberFieldElement:
             sage: (1 + a).charpoly()
             x^2 - 2*x - 1
         """
+        # In absolute degree other than two Sage returns None on an
+        # unrecognized algorithm. Quadratic elements ignore the argument.
+        if self._K._n != 2 and algorithm not in (None, "pari", "sage"):
+            return None
         m = self._matrix_rows()
         n = len(m)
         # Faddeev-LeVerrier over Q
@@ -1650,7 +1831,7 @@ class NumberFieldElement:
             c[n - k] = -sum(M[i][i] for i in range(n)) / k
         return _sa().QQ[var](c)
 
-    def minpoly(self, var="x"):
+    def minpoly(self, var="x", algorithm=None):
         """The minimal polynomial.
 
         EXAMPLES::
@@ -1660,6 +1841,8 @@ class NumberFieldElement:
             sage: (a^2).minpoly(), K(3).minpoly()
             (x^2 - 2, x - 3)
         """
+        if self._K._n != 2 and algorithm not in (None, "pari", "sage"):
+            raise AttributeError("no characteristic polynomial for this algorithm")
         # the first linear dependence among 1, self, self^2, ... over QQ (Krylov): the powers'
         # coordinates are reduced against the earlier ones, and the combination that reaches
         # zero is the monic minimal polynomial (no characteristic polynomial, no factoring)
@@ -1682,6 +1865,56 @@ class NumberFieldElement:
             rows.append((piv, [vi / f for vi in v], [ci / f for ci in comb]))
             x = x * self
         return self.charpoly(var)   # (unreachable: n + 1 vectors in dimension n are dependent)
+
+    def complex_embeddings(self, prec=53):
+        """Images of this element under the complex embeddings of its field."""
+        return [s(self) for s in self._K.embeddings(_sa().ComplexField(prec))]
+
+    def n(self, prec=None, digits=None, algorithm=None):
+        """Approximate this element in its specified embedding."""
+        import _sage_real
+        sa = _sa()
+        if prec is None:
+            prec = 53 if digits is None else _sage_real.digits_to_prec(digits)
+        p = _sage_real._prec_int(prec)
+        R = sa.RealField(p)
+        K = self._K
+        n = getattr(K, "_cyclotomic_order", None)
+        if n is not None and n > 2:
+            C = sa.ComplexField(p)
+            return _evaluate(self._c, _numerical_zeta(n, C), C)
+        if not any(self._c[1:]):
+            if K._emb is not None and not K._real_embedding():
+                return sa.ComplexField(p)(_q(self._c[0]))
+            return R(_q(self._c[0]))
+        z = K._chosen_root()
+        image = _interval_approx(z, p)
+        return _evaluate(K._to_user(self._c), image, R if K._real_embedding() else sa.ComplexField(p))
+
+    numerical_approx = N = n
+
+    def __abs__(self):
+        K = self._K
+        if K._n == 2:
+            if K._f[1]**2 > 4*K._f[0]:
+                return -self if self < 0 else self
+            # In an imaginary quadratic field the modulus is the
+            # positive square root of the rational norm.
+            sa = _sa()
+            a = sa.QQ(self.norm())
+            if a == 0:
+                return a
+            d = a.squarefree_part()
+            if d == 1 or K.discriminant() == -4:
+                return sa.sqrt(a)
+            return sa.sqrt(a/d) * QuadraticField(d, "sqrt%s" % d).gen()
+        if K._emb is not None:
+            import _sage_qqbar as q
+            z = q._embed_nf(K._to_user(self._c), K._chosen_root())
+            if K._real_embedding():
+                return -self if z < 0 else self
+            return abs(z.n(53))
+        return abs(K.embeddings(_sa().CC)[0](self))
 
     def _totally_real(self):
         if not any(self._c[1:]):
@@ -2360,9 +2593,7 @@ def _set_embedding(K, embedding):
         candidates.sort(key=distance)
     i = candidates[0]
     K._embedding_key = ("complex" if complex_target else "real", i)
-    K._emb = str(roots[i])
-    if K._emb in ("I", "-I"):
-        K._emb = K._emb[:-1] + "1*I"
+    K._emb = _image_text(roots[i])
 
 
 def _named_field(K, latex_name, embedding):
