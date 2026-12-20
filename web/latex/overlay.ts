@@ -1,6 +1,7 @@
 // A beamer slide at one of its overlay steps (render.mjs marks them: an element with class ov has data-ov, the steps
 // it is for ("2-", "1,3-4", "-3"), and data-ovm, how it shows on the others: only (no room), uncover (its room kept),
-// invisible (hidden on its steps), onlynot (shown on the others); span.ovpause[data-pause=k], a \pause, after which
+// invisible (hidden on its steps), onlynot (shown on the others), alert (highlighted on its steps);
+// span.ovpause[data-pause=k], a \pause, after which
 // the frame's content is shown from step k + 1 on). Used by the presenter (present.ts), the agent tools' pictures
 // (tools.ts) and `sagebrush latex render --steps`, which sends this function's source to its browser: it is
 // self-contained (no names from outside it).
@@ -19,6 +20,7 @@ export function applyStep(slide: Element, step: number): void {
   for (const el of Array.from(slide.querySelectorAll("[data-ovstate]")) as HTMLElement[]) { el.style.display = ""; el.style.visibility = ""; el.removeAttribute("data-ovstate"); }
   for (const el of Array.from(slide.querySelectorAll(".ov[data-ov]")) as HTMLElement[]) {
     const on = inSpec(el.getAttribute("data-ov") || ""), m = el.getAttribute("data-ovm");
+    if (m === "alert") { el.classList.toggle("alert", on); continue; }
     const hide = m === "only" || m === "uncover" ? !on : on;
     if (!hide) continue;
     el.setAttribute("data-ovstate", "1");

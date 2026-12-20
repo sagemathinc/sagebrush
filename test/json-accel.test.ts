@@ -17,7 +17,7 @@ test("json.dumps and json.loads give CPython's output, errors, positions and not
   for (let i = 0; i < Math.max(w.length, g.length); i++) assert.equal(g[i], w[i], `${name} line ${i + 1}`);
 });
 
-// sage2's benchmark (30000 small dicts, 2.19 M characters), timed against
+// the engine review's benchmark (30000 small dicts, 2.19 M characters), timed against
 // json's own pure-Python encoder and scanner in the same process, so that a
 // loaded host slows both alike: 5 rounds, each timing the accelerator and
 // the pure-Python path in turn (dumps, then loads), so that a stretch of
