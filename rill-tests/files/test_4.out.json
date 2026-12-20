@@ -1,0 +1,31 @@
+{
+ "cases": [
+  {
+   "id": "write-lines-file",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"one\" \"NA\"  \"é\"   \"🍋\" \n[1] \"a|b|\"\ncharacter(0)\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "cat-file-append",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"new1-2-3-TRUE-NA\"\n[1] 0\n[1] FALSE\n"
+  },
+  {
+   "id": "write-file-connection",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"file\"       \"connection\"\n[1] TRUE\n[1] 0\n[1] \"é\"    \"two!\"\n[1] \"invalid connection\"\n[1] \"é\"      \"two!\"   \"three!\"\n"
+  },
+  {
+   "id": "remove-plain-files",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\n[1] FALSE FALSE\n[1] 0\n[1] 0\n[1] FALSE FALSE\n"
+  }
+ ],
+ "file": "rill-tests/files/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}
