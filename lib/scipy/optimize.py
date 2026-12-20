@@ -1,7 +1,8 @@
 """scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B),
 fmin_l_bfgs_b, minimize_scalar (Brent, bounded, golden), the line searches
 they use, Bounds, approx_fprime, the Rosenbrock test functions, and the
-bracketing root finders brentq, brenth, bisect and ridder.  (Under CPython,
+bracketing root finders brentq, brenth, bisect and ridder, plus
+linear_sum_assignment for dense cost matrices.  (Under CPython,
 use SciPy itself.)
 
 The algorithms are SciPy 1.18's scipy/optimize (BSD 3-Clause, see NOTICE.md),
@@ -12,7 +13,8 @@ ScalarFunction, _numdiff.py's dense differences, _minimize.py's minimize
 L-BFGS-B: SciPy 1.18.1's src/lbfgsb.c (L-BFGS-B 3.0 in C) as Python and
 _lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The root
 finders are not SciPy's code: they are written from the literature (Brent
-1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  What is not
+1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  The
+assignment solver follows Crouse (2016) with SciPy's tie order.  What is not
 ported (other methods, constraints, Nelder-Mead's bounds, sparse
 differences) raises NotImplementedError, never a plausible answer.
 """
@@ -35,7 +37,7 @@ except ImportError:  # (this file under CPython, for scipy-tests' memory trace: 
 __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "approx_fprime", "line_search",
            "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
            "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
-           "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults"]
+           "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults", "linear_sum_assignment"]
 
 
 def _unsupported(what):
@@ -4526,6 +4528,143 @@ def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     g, a, b, xtol, rtol, maxiter, n = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _ridder(g, a, b, xtol, rtol, maxiter)
     return _root_finish(x, it, n, flag, "ridder", full_output, disp)
+
+
+def _assignment_matrix(cost):
+    # SciPy casts ndarrays safely, but converts sequence entries directly
+    # to doubles. Keep those objects until conversion so a string in one
+    # cell cannot stringify the other cells, and large ints use float().
+    if isinstance(cost, np.ndarray):
+        if cost.dtype.kind not in "biuf" or cost.dtype.itemsize > 8:
+            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % cost.dtype)
+        return cost
+    if hasattr(cost, "__array__"):
+        return np.asarray(cost, dtype=float)
+    matrix = np.asarray(cost, dtype=object)
+    if matrix.ndim != 2:
+        # Conversion errors (including NumPy's ragged shape diagnostic)
+        # take precedence over the rank error.
+        for value in matrix.flat:
+            if isinstance(value, (list, tuple, range)):
+                return np.asarray(cost, dtype=float)
+            if value is not None:
+                float(value)
+    return matrix
+
+
+def linear_sum_assignment(*args, **kwargs):
+    """linear_sum_assignment(cost_matrix, maximize=False)
+
+    Return sorted row indices and corresponding column indices for a
+    minimum-cost assignment, or maximum-cost if maximize is true. Each
+    index on the smaller side of a rectangular matrix is matched once.
+    """
+    # SciPy's C argument parser counts keywords too, and truth-tests
+    # maximize before converting the cost matrix.
+    nargs = len(args) + len(kwargs)
+    if nargs > 2:
+        raise TypeError("function takes at most 2 arguments (%d given)" % nargs)
+    if not args and "cost_matrix" not in kwargs:
+        raise TypeError("function missing required argument 'cost_matrix' (pos 1)")
+    if args and "cost_matrix" in kwargs:
+        raise TypeError("argument for function given by name ('cost_matrix') and position (1)")
+    cost = args[0] if args else kwargs.pop("cost_matrix")
+    maximize = args[1] if len(args) == 2 else kwargs.pop("maximize", False)
+    if kwargs:
+        # The same CPython keyword spelling hints as the C constructors.
+        from hashlib import _suggestion
+        key = next(iter(kwargs))
+        hint = _suggestion(key, ("cost_matrix", "maximize"))
+        raise TypeError("this function got an unexpected keyword argument '%s'%s" % (key, hint))
+    if isinstance(maximize, np.ndarray) and not maximize.size:
+        raise ValueError("The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.")
+    maximize = bool(maximize)
+
+    matrix = _assignment_matrix(cost)
+    if matrix.ndim != 2:
+        raise ValueError("expected a matrix (2-D array), got a %d array" % matrix.ndim)
+    nr, nc = matrix.shape
+    if not nr or not nc:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+
+    # Array, list of floats and transposition, plus row headers,
+    # search vectors (including replacements), matches and outputs.
+    _admit(56 * nr * nc + 384 * (nr + nc) + 4096, "linear_sum_assignment's working memory")
+    costs = matrix.tolist()
+    inf = float("inf")
+    invalid = False
+    for row in costs:
+        for j, value in enumerate(row):
+            if isinstance(value, (list, tuple, range)):
+                # Ragged after two dimensions. Request NumPy's shape error.
+                np.asarray(cost, dtype=float)
+            value = float(value) if value is not None else float("nan")
+            if maximize:
+                value = -value
+            row[j] = value
+            if value != value or value == -inf:
+                invalid = True
+    if invalid:
+        raise ValueError("matrix contains invalid numeric entries")
+    tall = nr > nc
+    if tall:
+        costs = [[row[j] for row in costs] for j in range(nc)]
+        nr, nc = nc, nr
+
+    # Rectangular Jonker-Volgenant without initialization (Crouse, 2016).
+    # Grow a shortest augmenting path from each new row. The scan order
+    # matters even for columns of equal cost: start backwards, prefer the
+    # last free column at the minimum, and fill each hole from the end.
+    u = [0.0] * nr
+    v = [0.0] * nc
+    col_for_row = [-1] * nr
+    row_for_col = [-1] * nc
+    parent = [-1] * nc
+    for root in range(nr):
+        remaining = list(range(nc - 1, -1, -1))
+        distance = [inf] * nc
+        visited = []
+        i = root
+        length = 0.0
+        while True:
+            best = inf
+            row = costs[i]
+            for k, j in enumerate(remaining):
+                candidate = length + row[j] - u[i] - v[j]
+                if candidate < distance[j]:
+                    distance[j] = candidate
+                    parent[j] = i
+                if distance[j] < best or (distance[j] == best and row_for_col[j] == -1):
+                    best = distance[j]
+                    pos = k
+            if best == inf:
+                raise ValueError("cost matrix is infeasible")
+            length = best
+            j = remaining[pos]
+            visited.append(j)
+            remaining[pos] = remaining[-1]
+            remaining.pop()
+            i = row_for_col[j]
+            if i == -1:
+                break
+
+        # Update duals along the search tree, then flip the path back
+        # from the free column to the root.
+        u[root] += length
+        for col in visited:
+            r = row_for_col[col]
+            if r != -1:
+                u[r] += length - distance[col]
+            v[col] -= length - distance[col]
+        while j != -1:
+            i = parent[j]
+            row_for_col[j] = i
+            j, col_for_row[i] = col_for_row[i], j
+
+    if tall:
+        rows = [j for j, i in enumerate(row_for_col) if i != -1]
+        return np.array(rows, dtype=np.int64), np.array([row_for_col[j] for j in rows], dtype=np.int64)
+    return np.arange(nr, dtype=np.int64), np.array(col_for_row, dtype=np.int64)
 
 
 try:
