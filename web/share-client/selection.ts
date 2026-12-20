@@ -115,7 +115,7 @@ export class Selection {
       if (r.size === undefined) sizesKnown = false;
       else {
         bytes += r.size;
-        // (the notebook too: the share API's per-file limit applies to it, CORR-172-ASTRA-3)
+        // (the notebook too: the share API's per-file limit applies to it, CORR-172, item 3)
         if (!biggest || r.size > (biggest.size ?? 0)) biggest = r;
       }
     }

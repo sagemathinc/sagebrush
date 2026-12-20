@@ -112,7 +112,7 @@ function sourceText(plan: RunPlan, src: Source, stdin: Uint8Array): { text: stri
 }
 
 // (python FILE where FILE is a folder: CPython runs its __main__.py; here, a folder without one gets CPython's line and 1,
-// and one with it is refused for now, @sagebrush's ruling on #976: running a package folder can come later)
+// and one with it is refused for now, the coordinator's ruling on #976: running a package folder can come later)
 function folderAsFile(plan: RunPlan, src: Source): number | null {
   if (plan.mode !== "python" || src.kind !== "file") return null;
   let folder = false;
@@ -181,7 +181,7 @@ const interrupt = (e: unknown) => {
 
 function runMagma(plan: RunPlan, stdin: Uint8Array): number {
   // (an interrupt anywhere in the session, a file being read included: Magma 2.18's own end, a blank line and
-  // "[Interrupted]" on stdout, no Python frames, no later file, status 0 (@sagebrush's ruling; the CLI keeps 130))
+  // "[Interrupted]" on stdout, no Python frames, no later file, status 0 (the coordinator's ruling; the CLI keeps 130))
   try {
     return magmaFiles(plan, stdin);
   } catch (e) {
