@@ -1285,7 +1285,7 @@ def rq(a, overwrite_a=False, lwork=None, mode="full", check_finite=True):
     """RQ decomposition by Householder reflections from the right."""
     if mode is _packed_rq:
         import _nplinalg
-        return _nplinalg.scipy_qr(_work(a), True, "raw")[:2]
+        return _nplinalg.scipy_qr(_work(a), True, "raw", False)[:2]
     if mode not in ("full", "r", "economic"):
         raise ValueError("Mode argument should be one of ['full', 'r', 'economic']")
     a = _validated(a, check_finite)
