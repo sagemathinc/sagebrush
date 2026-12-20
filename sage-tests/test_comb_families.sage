@@ -174,3 +174,23 @@ row(lambda: (T([[1, 3], [2]]).parent() == T, T.rank(T([[1, 3], [2]]))))
 row(lambda: T([[2, 1], [3]]))
 row(lambda: [x in OrderedSetPartitions(3, 2) for x in
              ([[1], [2, 3]], [frozenset([1]), frozenset([2, 3])], [{1, 2}, {2, 3}])])
+
+
+# Subset labels must survive conversion to engine coordinates and back.
+D = Subsets(3, 2)
+a, b, c = D
+G = PermutationGroup([[b, c, a]], domain=D)
+g = G.gen()
+row(lambda: (G.is_transitive(D), G.is_primitive(D), g.tuple()))
+row(lambda: G.stabilizer(a).order())
+u = SymmetricGroup(3)('(1,2,3)')
+row(lambda: (g == u, u in G))
+row(lambda: G([(a, b, c)]) == g)
+row(lambda: G.subgroup([g]).gen()(a))
+row(lambda: (g * PermutationGroup([[b, a, c]], domain=D).gen())(a))
+row(lambda: (g.domain(), g.dict()[a], set(G.orbit(a)) == set(D), g(1)))
+row(lambda: (g in SymmetricGroup(3), G.identity() == SymmetricGroup(3).identity()))
+row(lambda: (G((a, b, c)) == g, G([b, c, a]) == g, G.subgroup([g]) == G))
+row(lambda: (G.stabilizer(a).identity()(b), (g * g.inverse())(b)))
+H = PermutationGroup([[(a, b, c)]], domain=Subsets([3, 2, 1], 2))
+row(lambda: (H.gen() == g, g in H, (g * H.gen())(a)))

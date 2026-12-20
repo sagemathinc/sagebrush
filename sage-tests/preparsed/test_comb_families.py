@@ -175,3 +175,23 @@ row(lambda: (T([[_sage_const_1 , _sage_const_3 ], [_sage_const_2 ]]).parent() ==
 row(lambda: T([[_sage_const_2 , _sage_const_1 ], [_sage_const_3 ]]))
 row(lambda: [x in OrderedSetPartitions(_sage_const_3 , _sage_const_2 ) for x in
              ([[_sage_const_1 ], [_sage_const_2 , _sage_const_3 ]], [frozenset([_sage_const_1 ]), frozenset([_sage_const_2 , _sage_const_3 ])], [{_sage_const_1 , _sage_const_2 }, {_sage_const_2 , _sage_const_3 }])])
+
+
+# Subset labels must survive conversion to engine coordinates and back.
+D = Subsets(_sage_const_3 , _sage_const_2 )
+a, b, c = D
+G = PermutationGroup([[b, c, a]], domain=D)
+g = G.gen()
+row(lambda: (G.is_transitive(D), G.is_primitive(D), g.tuple()))
+row(lambda: G.stabilizer(a).order())
+u = SymmetricGroup(_sage_const_3 )('(1,2,3)')
+row(lambda: (g == u, u in G))
+row(lambda: G([(a, b, c)]) == g)
+row(lambda: G.subgroup([g]).gen()(a))
+row(lambda: (g * PermutationGroup([[b, a, c]], domain=D).gen())(a))
+row(lambda: (g.domain(), g.dict()[a], set(G.orbit(a)) == set(D), g(_sage_const_1 )))
+row(lambda: (g in SymmetricGroup(_sage_const_3 ), G.identity() == SymmetricGroup(_sage_const_3 ).identity()))
+row(lambda: (G((a, b, c)) == g, G([b, c, a]) == g, G.subgroup([g]) == G))
+row(lambda: (G.stabilizer(a).identity()(b), (g * g.inverse())(b)))
+H = PermutationGroup([[(a, b, c)]], domain=Subsets([_sage_const_3 , _sage_const_2 , _sage_const_1 ], _sage_const_2 ))
+row(lambda: (H.gen() == g, g in H, (g * H.gen())(a)))
