@@ -33,19 +33,24 @@ export function sock(url, protocols, closeMs = 10_000) {
 /** A fresh Ed25519 signer, as a host has. */
 export const newSigner = () => signer(ed25519.utils.randomSecretKey());
 
-/** A host's control socket registered at `relay` (signed for `origin`, by default the relay's own). */
-export async function registerRaw(relayUrl, s, { origin, token = "t".repeat(32), mangle } = {}) {
+/** A host's control socket registered at `relay` (signed for `origin`, by default the relay's own). Its token: a
+ *  default one unless `token` is given; given as undefined, the register has no token field at all. */
+export async function registerRaw(relayUrl, s, opts = {}) {
+  const { origin, mangle } = opts;
+  const token = "token" in opts ? opts.token : "t".repeat(32);
   const c = sock(`${relayUrl}/v1/host`);
   const ch = await c.json();
-  let msg = { t: "register", pub: b64u(s.pub), sig: s.sign(registerText(origin ?? ch?.origin, ch?.nonce)), token };
+  let msg = { t: "register", pub: b64u(s.pub), sig: s.sign(registerText(origin ?? ch?.origin, ch?.nonce)), ...(token === undefined ? {} : { token }) };
   if (mangle) msg = mangle(msg, ch);
   c.send(JSON.stringify(msg));
   const ok = await c.json();
   return { c, ch, msg, ok };
 }
 
-/** A client's side of a pipe to host `id`: it says connect with its sign-in token as soon as it's open. */
-export function connectRaw(relayUrl, id, token = "c".repeat(32)) {
+/** A client's side of a pipe to host `id`: it says connect with its sign-in token as soon as it's open (a default one
+ *  when no token argument is passed; an explicit undefined: no token field). */
+export function connectRaw(relayUrl, id, ...rest) {
+  const token = rest.length ? rest[0] : "c".repeat(32);
   const c = sock(`${relayUrl}/v1/connect?host=${id}`);
   c.opened.then((up) => { if (up) c.send(JSON.stringify({ t: "connect", ...(token === undefined ? {} : { token }) })); });
   return c;

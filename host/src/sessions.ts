@@ -12,6 +12,9 @@
 //     again: that device makes a new key); its live connections are ended at once (transport.ts, on `onChange`).
 //   - An idle limit: a device unused for deviceIdleMs is let go (it pairs again); each device's last use is kept.
 //   - At most maxDevices: then pairing and adding are refused, saying why (never by forgetting another device).
+//   - Every operation first lets go of idle devices and expired requests (prune), so what each answers is what
+//     list() would show at that moment; and a change is in memory only once its file is written (commit): a write
+//     that fails leaves both as they were.
 // The file (sessions.json) is versioned (state-file.ts) at mode 0600. Version 0 is the prototype's list of remembered
 // sessions: the ones paired with the code from a device key carry over; the rest (loopback sessions with no key, ones
 // added without a fingerprint check, peer hosts) pair again.
@@ -106,18 +109,22 @@ export class Sessions {
   }
 
   private now() { return this.o.now(); }
-  private save() {
-    this.f = { devices: [...this.devices.values()], removed: [...this.removed].slice(-DEFAULTS.maxRemembered) };
-    this.removed = new Set(this.f.removed);
-    writeState(this.o.path, SESSIONS, this.f);
-    for (const d of this.f.devices) this.saved.set(d.key, d.lastUsed);
+  /** Write the next devices and removed keys, and only then take them as this host's (a failed write throws, and
+   *  nothing changes in memory). */
+  private commit(devices: Map<string, Device>, removed: Set<string>) {
+    const f = { devices: [...devices.values()].map((d) => ({ ...d })), removed: [...removed].slice(-DEFAULTS.maxRemembered) };
+    writeState(this.o.path, SESSIONS, f);
+    this.f = f; this.devices = devices; this.removed = new Set(f.removed);
+    for (const d of f.devices) this.saved.set(d.key, d.lastUsed);
   }
+  private save() { this.commit(this.devices, this.removed); }
   private emit(e: SessionEvent) { try { this.o.onChange?.(e); } catch {} }
   private idle(d: Device) { return this.now() - d.lastUsed > this.o.deviceIdleMs; }
   private touch(d: Device) {
     d.lastUsed = this.now();
     // (written at most every lastUsedWriteMs per device: not worth a write per call)
-    if (d.lastUsed - (this.saved.get(d.key) ?? 0) > DEFAULTS.lastUsedWriteMs) this.save();
+    // (best effort: a failed write of a last use is tried again at the next one, and refuses nothing)
+    if (d.lastUsed - (this.saved.get(d.key) ?? 0) > DEFAULTS.lastUsedWriteMs) { try { this.save(); } catch {} }
   }
 
   // ---- the one-time code: only from the host's own terminal or panel (never a verb)
@@ -143,9 +150,9 @@ export class Sessions {
     const no = (reason: Refusal, extra: { fingerprint?: string } = {}): HelloOutcome => ({ ok: false, reason, message: MSG[reason], ...extra });
     if (!KEY_RE.test(key)) return no("unknown");
     if (this.removed.has(key)) return no("removed");
+    this.prune();
     const d = this.devices.get(key);
-    if (d && this.idle(d)) { this.devices.delete(key); this.save(); }
-    else if (d) {
+    if (d) {
       if (d.kind !== o.kind) return no("kind");
       this.touch(d);
       return { ok: true, device: d, paired: "known" };
@@ -161,18 +168,18 @@ export class Sessions {
     }
     // (at the cap: refused, saying why; the code stays usable once a device is removed)
     if (this.devices.size >= this.o.maxDevices) return no("full");
-    this.code = null;
     const now = this.now();
     const dev: Device = { key, kind: o.kind, name: (o.name ?? "").slice(0, 80), via: "pair", added: now, lastUsed: now };
-    this.devices.set(key, dev);
+    this.commit(new Map(this.devices).set(key, dev), this.removed);
+    this.code = null;
     this.pending.delete(key);
-    this.save();
     this.emit({ type: "added", device: dev });
     return { ok: true, device: dev, paired: "new" };
   }
 
   /** The device for a key, if it may call now (known, not removed, not idle); its last use noted. */
   allowed(key: string): Device | null {
+    this.prune();
     const d = this.devices.get(key);
     if (!d || this.idle(d)) return null;
     this.touch(d);
@@ -187,7 +194,6 @@ export class Sessions {
     if (!raw || raw.every((x) => x === 0)) throw new DeviceError("key: a device key, 32 bytes in base64url");
     if (this.removed.has(key)) throw new DeviceError(MSG.removed);
     if (this.devices.has(key)) throw new DeviceError("that device is already one of this host's");
-    this.prune();
     if (!this.pending.has(key) && this.pending.size >= DEFAULTS.maxWaitingAdds) throw new DeviceError("too many devices waiting to be confirmed: confirm or let those expire first");
     const p = { fingerprint: fingerprint(key), expires: this.now() + this.o.addTtlMs, by, name: (o.name ?? "").slice(0, 80), kind: o.kind ?? "browser" };
     this.pending.set(key, p);
@@ -196,17 +202,15 @@ export class Sessions {
 
   confirmAdd(by: string, key: string, fp: string): Device {
     this.mustBe(by);
-    this.prune();
     const p = this.pending.get(key);
     if (!p) throw new DeviceError("no request to add that device (or it expired): ask first, then confirm the fingerprint the new device shows");
     if (normFp(fp) !== normFp(p.fingerprint)) { this.pending.delete(key); throw new DeviceError("that fingerprint isn't the new device's: nothing was added; ask again and compare both screens"); }
     if (this.removed.has(key)) { this.pending.delete(key); throw new DeviceError(MSG.removed); }
     if (this.devices.size >= this.o.maxDevices) throw new DeviceError(MSG.full);
-    this.pending.delete(key);
     const now = this.now();
     const dev: Device = { key, kind: p.kind, name: p.name, via: "device", added: now, lastUsed: now, addedBy: fingerprint(by) };
-    this.devices.set(key, dev);
-    this.save();
+    this.commit(new Map(this.devices).set(key, dev), this.removed);
+    this.pending.delete(key);
     this.emit({ type: "added", device: dev });
     return dev;
   }
@@ -215,10 +219,11 @@ export class Sessions {
   remove(by: string, key: string): boolean {
     this.mustBe(by);
     if (!KEY_RE.test(key)) throw new DeviceError("key: a device key, 32 bytes in base64url");
-    const dev = this.devices.delete(key), waiting = this.pending.delete(key);
-    const was = dev || waiting;
-    this.removed.delete(key); this.removed.add(key);
-    this.save();
+    const was = this.devices.has(key) || this.pending.has(key);
+    const devices = new Map(this.devices); devices.delete(key);
+    const removed = new Set(this.removed); removed.delete(key); removed.add(key);
+    this.commit(devices, removed);
+    this.pending.delete(key);
     this.emit({ type: "removed", key });
     return was;
   }
@@ -231,12 +236,15 @@ export class Sessions {
     };
   }
 
+  /** (every operation's first step, through allowed() or directly) */
   private mustBe(by: string) { if (!this.allowed(by)) throw new DeviceError("only a device this host knows can do that"); }
+  /** Let go of idle devices and expired requests. An idle device is refused whether or not its going is written yet,
+   *  so the write is best effort: the next commit carries it. */
   private prune() {
     const now = this.now();
     for (const [k, p] of this.pending) if (now > p.expires) this.pending.delete(k);
     let gone = false;
     for (const [k, d] of this.devices) if (this.idle(d)) { this.devices.delete(k); gone = true; }
-    if (gone) this.save();
+    if (gone) { try { this.save(); } catch {} }
   }
 }

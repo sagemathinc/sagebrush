@@ -26,7 +26,7 @@ export function relayLink(o: RelayLinkOptions) {
   const origin = relayOrigin(o.relay);
   const pipes = new Set<WebSocket>();
   let up = false, stopped = false, state = "connecting", control: WebSocket | null = null;
-  let wake: (() => void) | null = null;
+  let wake: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | undefined;
 
   function pipe(id: string) {
     if (pipes.size >= (o.maxPipes ?? DEFAULTS.linkPipes)) return;
@@ -66,8 +66,9 @@ export function relayLink(o: RelayLinkOptions) {
       if (c.code === 4403) { state = "not admitted"; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
       else if (c.code === 4401) { state = "refused"; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
-      await new Promise<void>((r) => { wake = r; setTimeout(r, backoff); });
-      wake = null;
+      // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)
+      await new Promise<void>((r) => { wake = r; timer = setTimeout(r, backoff); });
+      clearTimeout(timer); wake = null;
     }
   }
   void run();
@@ -75,7 +76,7 @@ export function relayLink(o: RelayLinkOptions) {
     get up() { return up; },
     get state() { return state; },
     stop() {
-      stopped = true; wake?.();
+      stopped = true; clearTimeout(timer); wake?.();
       try { control?.close(1000); } catch {}
       for (const p of pipes) { try { p.close(1001); } catch {} }
     },

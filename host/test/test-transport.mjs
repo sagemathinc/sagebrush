@@ -10,7 +10,7 @@ import { fingerprint } from "../src/sessions.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
-import { check, freePort, tempHome } from "./kit.mjs";
+import { check, freePort, tempHome, until } from "./kit.mjs";
 import { sleep, watchdog } from "./relay-kit.mjs";
 
 const c0 = check("transport");
@@ -47,7 +47,7 @@ let A;
   const again = await A.client.hello({ kind: "cli" });
   ok(again.error?.code === ERR.NOT_ALLOWED && A.client.closeInfo === null, "a second hello on a paired connection: refused, nothing else changes");
   const bad = await A.client.call("chat.echo", "not an object");
-  ok(bad.result?.said === undefined, "(a verb's own params check still runs)");
+  ok(bad.error?.code === -32600 && bad.result === undefined, "params neither an object nor a list: -32600 (JSON-RPC 2.0), not run", bad);
   const unk = await A.client.call("nope.x", {});
   ok(unk.error?.code === ERR.UNKNOWN_METHOD, "an unknown method: UNKNOWN_METHOD");
 
@@ -132,6 +132,97 @@ let A;
   const r = await D.client.call("chat.echo", { text: "x" });
   ok(r.error?.code === ERR.NOT_ALLOWED && r.error.data?.reason === "removed" && (await within(D.client.closed)).code === 4403, "a device no longer allowed (here, past the idle limit) is refused at its very next call, and closed", r);
   clock -= 91 * 86400_000;
+}
+
+// ---- JSON-RPC 2.0's errors on a paired connection, and a reply too large for the channel
+{
+  const E = await pair();
+  let runs = 0;
+  verbs.register({ name: "chat.count", params: (r) => r, handler: () => ++runs });
+  verbs.register({ name: "chat.big", params: (r) => r, handler: () => "a".repeat(16777216) });
+  const noteFor = async (id, from) => { for (let i = 0; i < 100; i++) { const m = E.client.notes.slice(from).find((x) => x.id === id); if (m) return m; await sleep(20); } return null; };
+  let from = E.client.notes.length;
+  E.client.sendText("{");
+  const parse = await noteFor(null, from);
+  ok(parse?.error?.code === -32700, "text that isn't JSON: -32700 (a parse error), not -32600", parse);
+  for (const [what, m] of [["jsonrpc \"1.0\"", { jsonrpc: "1.0", id: 901, method: "chat.count", params: {} }], ["no jsonrpc", { id: 902, method: "chat.count", params: {} }], ["a list as the message", [{ jsonrpc: "2.0", id: 903, method: "chat.count" }]]]) {
+    from = E.client.notes.length;
+    E.client.sendText(JSON.stringify(m));
+    const r = await noteFor(m.id ?? null, from);
+    ok(r?.error?.code === -32600 && runs === 0, `a request with ${what}: -32600, and never run`, r);
+  }
+  ok((await E.client.call("chat.count", {})).result === 1, "(a well-formed request runs)");
+  const big = await E.client.call("chat.big", {}, 15_000);
+  ok(big.error?.code === -32603 && /larger than the channel/.test(big.error.message), "a reply larger than the channel's 16 MiB: a bounded -32603 error, not silence", big.error ?? big);
+  ok((await E.client.call("chat.echo", { text: "after" })).result?.said === "after", "…and the connection goes on");
+  E.client.close();
+}
+
+// ---- self-removal: the reply first, then the close
+{
+  const F = await pair();
+  const rm = await F.client.call("device.remove", { key: keyOf(F.device) });
+  ok(rm.result?.removed === true && (await within(F.client.closed)).code === 4403, "device.remove of the caller's own key: {removed: true}, then the connection closed (4403)", { rm, close: F.client.closeInfo });
+}
+
+// ---- a logger that throws stops nothing
+{
+  const T3 = startTransport({ stateDir: join(home, "state3"), verbs: new VerbTable(), host: { name: "h3" }, loopback: { port: await freePort(), origins: [] }, log: () => { throw new Error("EPIPE: the log is gone"); } });
+  const at3 = { url: `ws://127.0.0.1:${T3.loopbackPort}/sagebrush`, hostId: T3.keys.id, hostKey: T3.keys.noise.raw };
+  const P = await pairedClient({ ...at3, device: newDevice() }, { code: T3.pairing().code });
+  const Qd = newDevice();
+  const Q = await pairedClient({ ...at3, device: Qd }, { code: T3.pairing().code });
+  await sleep(50);
+  ok(P.reply?.result?.paired === "new" && Q.reply?.result?.paired === "new" && P.client.notes.some((m) => m.method === "device.added" && m.params.fingerprint === fingerprint(keyOf(Qd))), "with a logger that throws: pairing works and the other device hears device.added", P.client.notes);
+  const rm = await P.client.call("device.remove", { key: keyOf(Qd) });
+  ok(rm.result?.removed === true && (await within(Q.client.closed, 2000)).code === 4403, "…and device.remove still ends the removed device's connection at once", { rm, q: Q.client.closeInfo });
+  T3.stop();
+}
+
+// ---- a start that fails leaves nothing behind: no registration at the relay
+{
+  const { startRelay } = await import("../src/relay/relay.ts");
+  const { openAdmission } = await import("../src/relay/admission.ts");
+  const { loadKeys } = await import("../src/link/keys.ts");
+  const rp = await freePort();
+  const R = startRelay({ origin: `ws://127.0.0.1:${rp}`, port: rp, admit: openAdmission, log: () => {}, meter: () => {} });
+  const { createServer } = await import("node:net");
+  const taken = createServer(); const port = await freePort();
+  await new Promise((r) => taken.listen(port, "127.0.0.1", r));
+  let e = null;
+  try { startTransport({ stateDir: join(home, "state4"), verbs: new VerbTable(), host: { name: "h4" }, relay: { url: R.url }, loopback: { port, origins: [] }, log: () => {} }); } catch (x) { e = x; }
+  await sleep(500);
+  const id = loadKeys(join(home, "state4")).id;
+  ok(e && !R.has(id), "the loopback port taken: the start throws, and the host never registered at the relay", e?.message);
+  const good = startTransport({ stateDir: join(home, "state4"), verbs: new VerbTable(), host: { name: "h4" }, relay: { url: R.url }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
+  ok(await until(() => R.has(id), 5000), "(the same host with a free port: registered at that relay)");
+  good.stop();
+  taken.close(); R.stop();
+}
+
+// ---- a link stopped while it waits to reconnect: the process exits at once
+{
+  const src = (f) => JSON.stringify(new URL(`../src/${f}`, import.meta.url).pathname);
+  const script = join(home, "stop-exit.ts");
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(script, `
+import { startRelay } from ${src("relay/relay.ts")};
+import { startTransport } from ${src("transport.ts")};
+import { VerbTable } from ${src("verbs.ts")};
+const rp = ${await freePort()};
+const R = startRelay({ origin: "ws://127.0.0.1:" + rp, port: rp, admit: () => null, log: () => {}, meter: () => {} });
+const T = startTransport({ stateDir: ${JSON.stringify(join(home, "state5"))}, verbs: new VerbTable(), host: { name: "h5" }, relay: { url: R.url }, log: () => {} });
+for (let i = 0; i < 200 && T.link.state !== "not admitted"; i++) await new Promise((r) => setTimeout(r, 25));
+T.stop(); R.stop();
+console.log("stopped " + T.link.state);
+`);
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+  let outText = "", stoppedAt = 0;
+  child.stdout.on("data", (b) => { outText += b; if (!stoppedAt && outText.includes("stopped")) stoppedAt = Date.now(); });
+  const exited = await within(new Promise((r) => child.on("exit", () => r(Date.now()))), 20_000);
+  if (typeof exited !== "number") child.kill("SIGKILL");
+  ok(/stopped not admitted/.test(outText) && typeof exited === "number" && exited - stoppedAt < 3000, "registration declined, then the link and relay stopped: the process exits at once (no reconnect timer left)", { outText, ms: typeof exited === "number" ? exited - stoppedAt : exited });
 }
 
 // ---- idle connections

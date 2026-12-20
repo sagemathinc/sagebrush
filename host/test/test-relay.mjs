@@ -143,9 +143,11 @@ const B = relay({ origin: "ws://relay-b.example" });
 {
   const toks = join(home, "tokens.json");
   writeState(toks, TOKENS, { tokens: [{ sha256: tokenHash("good-token-0123456789"), account: "acct-1" }] });
-  const G = relay({ admit: tokensAdmission(toks) });
+  // (an observing admission: what each register and connect really carried)
+  const seen = [], gate = tokensAdmission(toks);
+  const G = relay({ admit: (a) => { seen.push(a); return gate(a); } });
   const none = await registerRaw(at(G), newSigner(), { token: undefined });
-  ok((await none.c.closed).code === 4403, "no token: not admitted, 4403");
+  ok((await none.c.closed).code === 4403 && seen.length === 1 && seen[0].role === "host" && seen[0].token === undefined && !("token" in none.msg), "no token (the field absent): not admitted, 4403", seen);
   const wrong = await registerRaw(at(G), newSigner(), { token: "wrong-token-0123456789" });
   ok((await wrong.c.closed).code === 4403, "a token not on the list: 4403");
   const s = newSigner();
@@ -162,8 +164,10 @@ const B = relay({ origin: "ws://relay-b.example" });
   ok((await short.c.closed).code === 4403, "a token under 16 characters: refused, even if listed");
   // (clients are gated too: their connect's token, checked before any pipe opens, so the host hears nothing)
   for (const [tok, what] of [[undefined, "no token"], ["wrong-token-0123456789", "a token not on the list"]]) {
+    const from = seen.length;
     const c = connectRaw(at(G), idOf(s.pub), tok);
-    ok((await c.closed).code === 4403 && (await yes.c.next(300)) === null, `a client with ${what}: refused (4403) before any pipe opens; the host is never told`);
+    const code = (await c.closed).code, asked = seen.slice(from);
+    ok(code === 4403 && (await yes.c.next(300)) === null && asked.length === 1 && asked[0].role === "client" && asked[0].token === tok, `a client with ${what}: refused (4403) before any pipe opens; the host is never told (the admission saw exactly that token: ${tok === undefined ? "none" : "a wrong one"})`, asked);
   }
   const unk = connectRaw(at(G), "a".repeat(26), "wrong-token-0123456789");
   ok((await unk.closed).code === 4403, "an unadmitted client can't learn whether a host is connected (4403, not 4404)");

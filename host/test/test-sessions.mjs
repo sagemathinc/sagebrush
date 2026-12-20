@@ -118,6 +118,66 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   ok(!f.ok && f.reason === "full" && full.pairing().state === "open", "at the cap: refused, saying why; the code stays usable", f);
 }
 
+// ---- what each operation answers is what list() would show then: idle devices and expired requests go first
+{
+  // (the cap counts only devices still kept: 40 let go as idle leave room, with no list() before)
+  const s = S({ maxDevices: 40 });
+  let paired = 0;
+  for (let i = 0; i < 40; i++) if (s.hello(key(), { kind: "browser", code: s.newCode().code }).ok) paired++;
+  ok(paired === 40 && s.hello(key(), { kind: "browser", code: s.newCode().code }).reason === "full", "(40 devices paired: the cap)");
+  t += 91 * 86400_000;
+  const r = s.hello(key(), { kind: "browser", code: s.newCode().code });
+  ok(r.ok && r.paired === "new" && s.list().devices.length === 1, "at the cap, 91 days later: the idle ones are let go first, so a fresh code pairs (no list() needed before)", r);
+
+  // (device.add of a key whose device went idle: waiting, as for any new key)
+  const s2 = S();
+  const a = key(), b = key();
+  s2.hello(a, { kind: "browser", code: s2.newCode().code });
+  s2.hello(b, { kind: "browser", code: s2.newCode().code });
+  t += 91 * 86400_000;
+  s2.hello(a, { kind: "browser", code: s2.newCode().code });
+  let w = null; try { w = s2.requestAdd(a, b); } catch (e) { w = e; }
+  ok(w?.fingerprint === fingerprint(b), "device.add of a device let go as idle: waiting (not 'already one of this host's'), with no list() before", w?.message ?? w);
+
+  // (device.remove of a request past its 10 minutes: false, the same before and after a list())
+  const c = key(), d = key();
+  s2.requestAdd(a, c);
+  t += 11 * 60_000;
+  ok(s2.remove(a, c) === false, "device.remove of a request expired 11 minutes ago: false, before any list()");
+  s2.requestAdd(a, d);
+  t += 11 * 60_000;
+  s2.list();
+  ok(s2.remove(a, d) === false, "…and the same after one");
+}
+
+// ---- a change is in memory only once its file is written
+{
+  const { mkdirSync, renameSync } = await import("node:fs");
+  const dir = join(home, "gone"), path = join(dir, "s.json");
+  mkdirSync(dir);
+  const s = new Sessions({ path, now });
+  const a = key(), b = key(), c = key();
+  s.hello(a, { kind: "browser", code: s.newCode().code });
+  const req = s.requestAdd(a, b);
+  renameSync(dir, dir + ".away");
+  let e = null; try { s.confirmAdd(a, b, req.fingerprint); } catch (x) { e = x; }
+  renameSync(dir + ".away", dir);
+  ok(e && !(e instanceof DeviceError) && s.list().devices.length === 1 && s.hello(b, { kind: "browser" }).reason === "unknown", "device.add confirmed while the state folder can't be written: an error, and the devices in memory as before", e?.message);
+  ok(s.list().waiting.some((x) => x.key === b), "…the request still waiting, so the person can confirm again");
+  const { code } = s.newCode();
+  renameSync(dir, dir + ".away");
+  const p = (() => { try { return s.hello(c, { kind: "browser", code }); } catch (x) { return x; } })();
+  renameSync(dir + ".away", dir);
+  ok(p instanceof Error && s.list().devices.length === 1 && s.pairing().state === "open", "pairing while it can't be written: an error, nothing added, and the code not used up", p?.message);
+  renameSync(dir, dir + ".away");
+  const r = (() => { try { return s.remove(a, a); } catch (x) { return x; } })();
+  renameSync(dir + ".away", dir);
+  ok(r instanceof Error && s.allowed(a) !== null, "device.remove while it can't be written: an error, and the device still allowed", r?.message);
+  s.confirmAdd(a, b, req.fingerprint);
+  const disk = JSON.parse(readFileSync(path, "utf8")).data.devices.map((x) => x.key).sort();
+  ok(JSON.stringify(disk) === JSON.stringify([a, b].sort()), "a later write carries only what succeeded (the failed changes never reach the file)", disk);
+}
+
 // ---- the defaults: one table (defaults.ts), the one every part uses
 {
   const { DEFAULTS } = await import("../src/defaults.ts");

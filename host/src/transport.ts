@@ -5,7 +5,12 @@
 //   - after it, every call is checked against sessions.ts first: a device removed (or let go as idle) is refused at
 //     its next call and its connection closed, and device.remove closes all of its connections at once;
 //   - a connection that sends nothing for connIdleMs is closed; calls in flight per connection are bounded;
-//   - a new device is said on every other connected device (device.added) and in the host's log, by its fingerprint.
+//   - a new device is said on every other connected device (device.added) and in the host's log, by its fingerprint;
+//   - JSON-RPC 2.0's errors: text that isn't JSON is -32700, a request that isn't one (no jsonrpc "2.0", a method
+//     that isn't a string, params neither an object nor a list, an id that isn't a short string or an integer) is
+//     -32600 and never run, and a reply too large for the channel is -32603 instead;
+//   - the log never stops any of this (a logger that throws is ignored), and a start that fails leaves nothing
+//     running: no relay registration, no loopback listener.
 // The pairing code is made here, for the host's own terminal or panel (pairing()), never by a verb.
 import { join } from "node:path";
 import { MAX_TEXT } from "./link/channel.mjs";
@@ -37,13 +42,20 @@ export type TransportOptions = {
 type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout> };
 
 export function startTransport(o: TransportOptions) {
-  const log = o.log ?? ((s: string) => console.log(`[transport] ${s}`));
+  const out = o.log ?? ((s: string) => console.log(`[transport] ${s}`));
+  const log = (s: string) => { try { out(s); } catch {} };
   const keys = loadKeys(o.stateDir, log);
   const states = new Map<Conn, Live>();
   const byKey = new Map<string, Set<Live>>();
   const connIdleMs = o.connIdleMs ?? DEFAULTS.connIdleMs, helloMs = o.helloMs ?? DEFAULTS.helloMs, maxInflight = o.maxInflight ?? DEFAULTS.maxInflight;
 
-  const send = (l: Live, m: unknown) => { try { l.conn.send(JSON.stringify(m)); } catch {} };
+  /** One message to a connection. False if it couldn't go (too large for the channel, or the connection is gone). */
+  const send = (l: Live, m: unknown): boolean => {
+    let text: string;
+    try { text = JSON.stringify(m); } catch { return false; }
+    // (the channel refuses a text over MAX_TEXT bytes by throwing, before any piece goes)
+    try { l.conn.send(text); return true; } catch { return false; }
+  };
   const notify = (method: string, params: unknown, except?: Live) => { for (const l of states.values()) if (l.paired && l !== except) send(l, { jsonrpc: "2.0", method, params }); };
   const kill = (l: Live, code: number, reason: string) => { l.conn.close(code, reason); };
 
@@ -55,7 +67,8 @@ export function startTransport(o: TransportOptions) {
     } else if (e.type === "removed") {
       const set = byKey.get(e.key);
       log(`a device (${fingerprint(e.key)}) removed; ${set?.size ?? 0} connection(s) ended`);
-      for (const l of [...(set ?? [])]) kill(l, 4403, "this device was removed");
+      // (closed once what is already running has had its turn: a device removing itself still gets its reply)
+      for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
     } else log("pairing locked after too many wrong codes: make a new link on the host");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
@@ -87,7 +100,8 @@ export function startTransport(o: TransportOptions) {
       const r = await o.verbs.call(method, params, ctx);
       if (states.get(conn) !== l) return;
       if ("error" in r) send(l, { jsonrpc: "2.0", id, error: r.error });
-      else send(l, { jsonrpc: "2.0", id, result: r.result ?? null });
+      else if (!send(l, { jsonrpc: "2.0", id, result: r.result ?? null }))
+        send(l, { jsonrpc: "2.0", id, error: { code: -32603, message: `the reply is larger than the channel's ${MAX_TEXT} bytes` } });
     } finally { l.aborts.delete(ac); l.inflight--; }
   }
 
@@ -103,13 +117,16 @@ export function startTransport(o: TransportOptions) {
       const l = states.get(conn);
       if (!l) return;
       touch(l);
-      let m: any = null;
-      try { m = JSON.parse(text); } catch {}
+      let m: any = null, parsed = true;
+      try { m = JSON.parse(text); } catch { parsed = false; }
       const id = m?.id;
       const okId = (typeof id === "string" && id.length <= 64) || (Number.isSafeInteger(id));
-      if (!m || typeof m !== "object" || typeof m.method !== "string" || (id !== undefined && !okId)) {
+      const request = parsed && !!m && typeof m === "object" && !Array.isArray(m) && m.jsonrpc === "2.0" && typeof m.method === "string"
+        && (m.params === undefined || (typeof m.params === "object" && m.params !== null)) && (id === undefined || okId);
+      if (!request) {
         if (!l.paired) { kill(l, 4400, "hello first"); return; }
-        send(l, { jsonrpc: "2.0", id: null, error: { code: -32600, message: "a JSON-RPC 2.0 request: {jsonrpc, id, method, params}" } });
+        if (!parsed) send(l, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "not JSON" } });
+        else send(l, { jsonrpc: "2.0", id: okId ? id : null, error: { code: -32600, message: "a JSON-RPC 2.0 request: {jsonrpc: \"2.0\", id, method, params}" } });
         return;
       }
       if (!l.paired) {
@@ -141,8 +158,12 @@ export function startTransport(o: TransportOptions) {
     },
   };
 
-  const link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null;
+  // (loopback first: if its port is taken, the start fails before the host registers anywhere; and if the relay
+  // link can't start, the listener is stopped again)
   const loop = o.loopback ? startLoopback({ keys, port: o.loopback.port, origins: o.loopback.origins, handlers, log }) : null;
+  let link: ReturnType<typeof relayLink> | null = null;
+  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
+  catch (e) { loop?.stop(); throw e; }
 
   return {
     keys, sessions, link,
