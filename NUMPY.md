@@ -169,6 +169,9 @@ pass, and CI runs them.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
+- **`.flat`** reads and writes the array in C order, including through
+  transposed and strided views. For a non-C-contiguous array, `np.asarray`
+  of the iterator makes a read-only copy and `flat.copy()` a writable one.
 
 **Not yet:**
 - object and structured arrays (string arrays, dtype `<Un`, support creation,
@@ -183,9 +186,7 @@ pass, and CI runs them.
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as
-  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8);
-- `.flat` of a non-C-contiguous array is a snapshot. Single integer writes
-  on numeric arrays reach the source. Other writes raise an error.
+  does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8).
 
 ## Speed
 

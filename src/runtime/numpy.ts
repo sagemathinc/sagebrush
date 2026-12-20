@@ -2249,14 +2249,7 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
     if (!unpacked && Array.isArray(k) && (k as any).$t) return itemPos(a, k, true);
     // (one flat index: a 1-D array's own axis, else unravelled in C order)
     if (nd === 1) return a.offset + itemIndex(k, a.shape[0], 0) * a.strides[0];
-    let i = itemIndex(k, a.size, null);
-    let p = a.offset;
-    for (let d = nd - 1; d >= 0; d--) {
-      const r = i % a.shape[d];
-      p += r * a.strides[d];
-      i = (i - r) / a.shape[d];
-    }
-    return p;
+    return flatPos(a, itemIndex(k, a.size, null));
   }
   if (idx.length === 0) {
     if (a.size !== 1) raise(T.ValueError, "can only convert an array of size 1 to a Python scalar");
@@ -2265,6 +2258,17 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
   if (idx.length !== nd) raise(T.ValueError, "incorrect number of indices for array");
   let p = a.offset;
   for (let d = 0; d < nd; d++) p += itemIndex(idx[d], a.shape[d], d) * a.strides[d];
+  return p;
+}
+
+// A bounded C-order index in the array's actual storage.
+function flatPos(a: { shape: number[]; strides: number[]; offset: number }, i: number) {
+  let p = a.offset;
+  for (let d = a.shape.length - 1; d >= 0; d--) {
+    const r = i % a.shape[d];
+    p += r * a.strides[d];
+    i = (i - r) / a.shape[d];
+  }
   return p;
 }
 
@@ -2518,20 +2522,7 @@ function admitSmallScalar(dt: DType, x: any, floats: boolean, npScalars: boolean
   if (rg && (big < BigInt(rg[0]) || big > BigInt(rg[1]))) raise(T.OverflowError, `Python integer ${big} out of bounds for ${dt.name}`);
 }
 
-// A non-C numeric array's flat snapshot can route a single write back
-// through the original strides. Other writes must still fail, never vanish.
-const flatSources = new WeakMap<NDArray, NDArray>();
 function setitem(a: NDArray, key: any, value: any) {
-  const source = a.ro && typeof key === "number" && Number.isInteger(key) && flatSources.get(a);
-  if (source) {
-    const p = itemPos(source, [key]);
-    const slot = viewOf(new NDArray(a.dt, source.data, [1], [1], p, source), source);
-    setitem(slot, 0, value);
-    // Refresh this position in the snapshot without converting value twice.
-    const q = itemPos(a, [key]);
-    assign(new NDArray(a.dt, a.data, [1], [1], q), slot);
-    return;
-  }
   writable(a);
   // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
   // path's cast gives it)
@@ -8300,6 +8291,98 @@ function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any 
   return wrapped;
 }
 
+// A flatiter keeps the actual array (even when it is itself a view). Only
+// conversion to an ndarray can take a read-only snapshot of a non-C array.
+type FlatBase = NDArray | StrArray | ObjArray;
+class FlatIter {
+  index = 0;
+  constructor(readonly base: FlatBase) {}
+
+  coords() {
+    const a = this.base, coords = a.shape.map(() => 0);
+    let i = this.index;
+    // On exhaustion the first coordinate can run past the end. NumPy's
+    // general strided loop (more than two axes) rolls all axes over.
+    for (let d = a.ndim - 1; d >= 0 && i; d--) {
+      coords[d] = d === 0 && (a.ndim <= 2 || a.isC()) ? i : i % a.shape[d];
+      i = Math.floor(i / a.shape[d]);
+    }
+    return tuple(coords.map(intOf));
+  }
+
+  scalar(i: number) {
+    const a = this.base, p = flatPos(a, i);
+    return isO(a) ? a.data[p] : isS(a) ? strScalarOf(a.data[p]) : pyScalarOf(a.dt, a.data, p);
+  }
+
+  copy(): FlatBase {
+    const out = cp(this.base);
+    out.shape = [out.size];
+    out.strides = [out.size ? 1 : 0];
+    return out;
+  }
+}
+
+// Walk the selected logical indices in C order, without materializing the
+// base or a range of its size. An integer array keeps its own shape.
+function flatSelection(f: FlatIter, key: any) {
+  const n = f.base.size;
+  const tooMany = (d: number) => raise(T.IndexError, `too many indices for flat iterator: flat iterator is 1-dimensional, but ${d} were indexed`);
+  const invalid = () => raise(T.IndexError, "only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices");
+  if (Array.isArray(key) && (key as any).$t) {
+    if (key.length > 1 && key.includes(Obj.Ellipsis)) {
+      f.index = 0;
+      invalid();
+    }
+    if (key.length > 1) tooMany(key.length);
+    key = key.length ? key[0] : Obj.Ellipsis;
+  }
+  if (key === null) invalid();
+  if (Array.isArray(key)) {
+    key = seqIndex(key);
+    if (key.dt.kind === "b") raise(T.IndexError, "boolean indices for iterators are not supported because of previous behavior that was confusing (valid boolean indices are expected to work in the future)");
+    // NumPy 2.5 still casts a non-array list of floats to indices.
+    if (key.dt.kind === "f") key = copy(key, D.int64);
+  }
+  const b = boolScalarIndex(key);
+  if (b !== undefined) return b ? itemIndex(f.index, n, null) : { shape: [0], strides: [1], offset: 0 };
+  if (key instanceof NDArray && key.dt.kind === "b") {
+    if (key.ndim > 1) tooMany(key.ndim);
+    if (key.size && key.size !== n) raise(T.IndexError, `boolean index did not match indexed flat iterator along axis 0; size of axis is ${n} but size of corresponding boolean axis is ${key.size}`);
+    f.index = 0;
+    const idx = nonzero(key)[0];
+    return { shape: idx.shape, strides: idx.strides, offset: idx.offset, idx };
+  }
+  if (anyArray(key) && !key.dt.isInt) raise(T.IndexError, "arrays used as indices must be of integer (or boolean) type");
+  f.index = 0;
+  if (key === Obj.Ellipsis) return { shape: [n], strides: [1], offset: 0 };
+  if (key instanceof O.PySlice) {
+    const [start, step, count] = longSliceNeeded(key, n) ? longSlice(key, n, 1) : O.sliceIndices(key, n);
+    return { shape: [count], strides: [step], offset: start };
+  }
+  if (key instanceof NDArray) {
+    if (!key.ndim) return itemIndex(key.data[key.offset], n, null);
+    return { shape: key.shape, strides: key.strides, offset: key.offset, idx: key, fancy: true };
+  }
+  return itemIndex(key, n, null);
+}
+
+function flatGet(f: FlatIter, key: any) {
+  const a = f.base, sel = flatSelection(f, key);
+  if (typeof sel === "number") return f.scalar(sel);
+  const shape = sel.shape.slice();
+  const out = isS(a) ? strEmpty(shape, a.dt) : isO(a) ? objEmpty(shape) : empty(shape, a.dt);
+  const src = f32Bits(a.data), dst = f32Bits(out.data);
+  loop1(shape, sel.strides, sel.offset, (j, k) => {
+    const p = flatPos(a, sel.idx ? itemIndex(sel.idx.data[j], a.size, null) : j);
+    if (a.dt.cplx) {
+      dst[2 * k] = src[2 * p];
+      dst[2 * k + 1] = src[2 * p + 1];
+    } else dst[k] = src[p];
+  });
+  return out;
+}
+
 // ------------------------------------------------------------------ the Python module
 
 newBuiltinModule("_numpy", (m) => {
@@ -8476,28 +8559,74 @@ newBuiltinModule("_numpy", (m) => {
   FM("__eq__", (f: FlagsObj, g: any) => (g instanceof FlagsObj ? f.num === g.num : Obj.NotImplemented));
   Ty.getset(A, "real", (a: NDArray) => (isO(a) ? objRefuse() : realPart(a)), (a: NDArray, v: any) => (isS(a) ? strRefuse() : isO(a) ? objRefuse() : assign(realPart(a), asarray(v))));
   Ty.getset(A, "imag", (a: NDArray) => imagPart(a), (a: NDArray, v: any) => assign(imagPart(a), asarray(v)));
-  // (a non-C array's .flat is a read-only snapshot, except for indexed
-  // numeric writes that setitem can send through to the source)
-  Ty.getset(A, "flat", (a: NDArray) => {
+  const FI = Ty.builtinTypeFor("flatiter", FlatIter, "numpy", () => raise(T.TypeError, "cannot create 'numpy.flatiter' instances"));
+  Ty.getset(FI, "base", (f: FlatIter) => f.base);
+  Ty.getset(FI, "index", (f: FlatIter) => intOf(f.index));
+  Ty.getset(FI, "coords", (f: FlatIter) => f.coords());
+  Ty.method(FI, "__len__", (f: FlatIter) => intOf(f.base.size));
+  Ty.method(FI, "__iter__", (f: FlatIter) => f);
+  Ty.method(FI, "__next__", (f: FlatIter) => f.index < f.base.size ? f.scalar(f.index++) : raise(T.StopIteration));
+  Ty.method(FI, "copy", (f: FlatIter) => f.copy());
+  Ty.method(FI, "__getitem__", flatGet);
+  Ty.method(FI, "__setitem__", flatSet);
+  Ty.method(FI, "__array__", flatArray, Obj.sig(["self", "dtype", "copy"]));
+  function flatArray(f: FlatIter, dtype: any = null) {
+    const a = f.base, contiguous = a.isC();
+    const out = contiguous ? rs(a, [a.size]) : f.copy();
+    if (!contiguous) out.ro = true;
+    return arrayFromArray(out, dtype, null, "C");
+  }
+  function flatSet(f: FlatIter, key: any, value: any, order = "K") {
+    const a = f.base;
+    if (a.ro) raise(T.ValueError, "underlying array is read-only");
+    const sel = flatSelection(f, key);
+    if (typeof sel === "number") {
+      const p = flatPos(a, sel);
+      // Object slots hold the object itself. For the other dtypes an
+      // integer subscript requests scalar conversion, never broadcasting.
+      if (isO(a)) a.data[p] = value;
+      else if (a.dt.kind === "b") a.data[p] = +O.truth(value);
+      else {
+        const fail = () => raise(T.ValueError, "Error setting single item of array.");
+        if (isSeq(value) || (anyArray(value) && value.ndim)) fail();
+        try {
+          if (isS(a)) strSetitem(new StrArray(a.dt, a.data, [1], [1], p), 0, value);
+          else {
+            if (value instanceof PyComplex && !a.dt.cplx && !isNpComplex(value)) fail();
+            if (typeof value === "string") value = strFromPy(value, a.dt);
+            setitem(new NDArray(a.dt, a.data, [1], [1], p), 0, value);
+          }
+        } catch (e) {
+          if (Obj.isinstance(e, T.TypeError) || Obj.isinstance(e, T.ValueError) || Obj.isinstance(e, T.OverflowError)) fail();
+          throw e;
+        }
+      }
+      return null;
+    }
+    // Cycle the values in C order. An overlapping ndarray is read live,
+    // so an earlier write can change the value at a later source index.
+    const values = construct(value, a.dt, null, order), n = values.size;
+    if (!n) return null;
+    const src = f32Bits(values.data), dst = f32Bits(a.data);
+    loop1(sel.shape, sel.strides, sel.offset, (j, k) => {
+      const i = sel.idx ? itemIndex(sel.idx.data[j], a.size, null) : j;
+      if (sel.fancy) f.index = i;
+      const p = flatPos(a, i), q = flatPos(values, k % n);
+      if (a.dt.cplx) {
+        dst[2 * p] = src[2 * q];
+        dst[2 * p + 1] = src[2 * q + 1];
+      } else dst[p] = src[q];
+    });
+    return null;
+  }
+  Ty.getset(A, "flat", (a: FlatBase) => {
     // (NumPy's flat iterator is one of its legacy iterators, which take at most 32 dimensions)
     if (a.ndim > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${a.ndim}.`);
-    if (isO(a)) {
-      if (a.isC()) return objReshape(a, [a.size]);
-      const c = objReshape(objCopy(a), [a.size]);
-      c.ro = true;
-      return c;
-    }
-    if (isS(a)) {
-      if (a.isC()) return strReshape(a, [a.size]);
-      const c = strReshape(strCopy(a), [a.size]);
-      c.ro = true;
-      return c;
-    }
-    if (a.isC()) return ravel(a);
-    const c = ravel(copy(a));
-    flatSources.set(c, a);
-    c.ro = true;
-    return c;
+    return new FlatIter(a);
+  }, (a: FlatBase, v: any) => {
+    if (a.ro) raise(T.ValueError, "array is read-only");
+    // The attribute setter requests Fortran layout for an F-only target.
+    flatSet(new FlatIter(a), Obj.Ellipsis, v, !a.isC() && fContig(a) ? "F" : "K");
   });
   Ty.getset(A, "__array_priority__", () => 0);
   M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
@@ -8749,13 +8878,6 @@ newBuiltinModule("_numpy", (m) => {
   function arrayFromArray(a: NDArray | StrArray | ObjArray, dtype: any, copyFlag: boolean | null, order: string) {
     const dt = dtype === null ? a.dt : anySpec(dtype);
     const same = dt.name === a.dt.name || (isS(a) && dt instanceof StrDType && !dt.n);
-    // Converting a non-C flat iterator to an array gives a read-only
-    // snapshot. Only the iterator itself may write through to the source.
-    if (same && a instanceof NDArray && a.ro && flatSources.has(a)) {
-      const out = copy(a);
-      out.ro = true;
-      return out;
-    }
     const fits = order === "C" ? a.isC() : order !== "F" || fContig(a);
     if (!copyFlag && same && fits) {
       if (a instanceof NDArray && dt instanceof DType && dt !== a.dt) return dtypeView(a, dt);
@@ -8767,6 +8889,7 @@ newBuiltinModule("_numpy", (m) => {
   }
   function construct(obj: any, dtype: any, copyKw: any, order: string) {
     const mode = copyKw === null ? null : O.truth(copyKw);
+    if (obj instanceof FlatIter) return flatArray(obj, dtype);
     if (anyArray(obj)) return arrayFromArray(obj, dtype, computed64.has(obj) ? true : mode, order);
     const a = fromPy(obj, dtype, mode ?? undefined, true);
     return order === "C" || order === "F" ? arrayFromArray(a, null, mode === false ? false : null, order) : a;
