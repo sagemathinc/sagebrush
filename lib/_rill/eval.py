@@ -841,7 +841,9 @@ class Session:
             frame = self.frame
             return self._enter_closure(frame.closure, frame.call, konts, recall=call)
         if name == "match.arg":
-            return self._resume(Callback(self._match_arg(call)), None, konts)
+            # (a closure in R: an error or call-less warning while its arguments are forced names its call)
+            return self._resume(Callback(self._match_arg(call), frame_call=call, frame_names=("match.arg",)), None,
+                                konts)
         if name == "match.call":
             return self._resume(Callback(self._match_call(call)), None, konts)
         if name == "on.exit":
@@ -896,6 +898,16 @@ class Session:
         args = {name: value for (_, value), name in zip(call.args, plan)}
         if "arg" not in args:
             raise NotSupported("match.arg() without arg")
+
+        def fail(message):
+            err = RError(message, call)
+            err.frames = ["match.arg"]
+            return err
+        # (R 4.5.3's order: arg first, then the choices (not at all when arg's type is wrong), then several.ok
+        # (not for a NULL arg): x <- "aa"; match.arg({x <- "ab"; "a"}, c(x, "cc")) is "ab")
+        v = yield args["arg"]
+        if v is not NULL and not (isinstance(v, RVector) and v.type == "character"):
+            raise fail("'arg' must be NULL or a character vector")
         if "choices" in args:
             choices = yield args["choices"]
         else:
@@ -908,44 +920,48 @@ class Session:
             if default is MISSING:
                 raise NotSupported("match.arg() of a formal without a default")
             choices = yield default
+        if not (isinstance(choices, RVector) and choices.type == "character"):
+            raise NotSupported("match.arg() with choices that aren't strings")
+        opts = choices.data
+        cnames = choices.attrs.get("names") if choices.attrs else None
+
+        def pick(idx):
+            # (the matched choices, with their names, R 4.5.3: names(match.arg("b", c(a = "aa", b = "bb"))) is "b")
+            out = RVector("character", [opts[i] for i in idx])
+            if cnames is not None:
+                out.attrs = {"names": RVector("character", [cnames.data[i] for i in idx])}
+            return out
+        if v is NULL:
+            return pick([0][:len(opts)])
         several = False
         if "several.ok" in args:
             several = _condition((yield args["several.ok"]), call)
-        v = yield args["arg"]
-        strings = isinstance(choices, RVector) and choices.type == "character"
-        opts = choices.data if strings else ()
-
-        def fail(message):
-            err = RError(message, call)
-            err.frames = ["match.arg"]
-            return err
-        if v is NULL and strings:
-            return RVector("character", opts[:1])
-        if v is not NULL and not (isinstance(v, RVector) and v.type == "character"):
-            # (checked before the choices: f <- function(m = 1:3) match.arg(m); f() is this error, R 4.5.3)
-            raise fail("'arg' must be NULL or a character vector")
-        if not strings:
-            raise NotSupported("match.arg() with choices that aren't strings")
-        if list(v.data) == list(opts) and not v.attrs and not choices.attrs:
-            return RVector("character", list(opts) if several else opts[:1])
+        vnames = v.attrs.get("names") if v.attrs else None
+        same_names = (vnames is None and cnames is None) or (vnames is not None and cnames is not None
+                                                            and list(vnames.data) == list(cnames.data))
+        if list(v.data) == list(opts) and same_names and set(v.attrs or {}) <= {"names"}:
+            return pick(list(range(len(opts))) if several else [0][:len(opts)])
         if not several and len(v.data) != 1:
             raise fail("'arg' must be of length 1")
         if several and not v.data:
             raise fail("'arg' must be of length >= 1")
+        # (NA, an arg element or a choice, matches as the string "NA", R 4.5.3: match.arg("N", c("a", NA)) is NA)
+        keys = ["NA" if c is None else c for c in opts]
         hits = []
         for s in v.data:
-            if s is None or s == "":
+            s = "NA" if s is None else s
+            if s == "":
                 continue
-            if s in opts:
-                hits.append(s)
+            if s in keys:
+                hits.append(keys.index(s))
                 continue
-            pre = [c for c in opts if c is not None and c.startswith(s)]
+            pre = [i for i, c in enumerate(keys) if c.startswith(s)]
             if len(pre) == 1:
                 hits.append(pre[0])
         if not hits:
             left, right = ("\u201c", "\u201d") if self.options["useFancyQuotes"] else ('"', '"')
-            raise fail("'arg' should be one of " + ", ".join(left + c + right for c in opts))
-        return RVector("character", hits)
+            raise fail("'arg' should be one of " + ", ".join(left + c + right for c in keys))
+        return pick(hits)
 
     def _match_call(self, call):
         """match.call() in a function: its call as written, each argument named by the formal it matched, in the

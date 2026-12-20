@@ -59,6 +59,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "fit(formula = y ~ x, data = d)\n[1] \"qr\"\nfit(formula = y ~ x, data = d, method = \"ch\")\n[1] \"chol\"\n"
+  },
+  {
+   "id": "match-arg-order-names-na",
+   "status": 1,
+   "stderr": "Error in match.arg(\"z\", c(\"a\", NA_character_)) : \n  'arg' should be one of “a”, “NA”\nExecution halted\n",
+   "stdout": "[1] \"ab\"\n   a \n\"aa\" \n[1] \"b\"\n[1] \"a\"  \"NA\"\n[1] NA\n[1] \"'arg' must be NULL or a character vector\"\n"
   }
  ],
  "file": "rill-tests/env/test_5.R",

@@ -34,3 +34,9 @@ k <- function(x, yy) match.call(); k(y = 1, 2)
 #-- match-arg-and-call-together
 fit <- function(formula, data, method = c("qr", "chol")) { method <- match.arg(method); print(match.call()); method }
 fit(y ~ x, d); fit(y ~ x, d, "ch")
+#-- match-arg-order-names-na
+x <- "aa"; match.arg({x <- "ab"; "a"}, c(x, "cc"))
+f <- function(x = c(a = "aa", b = "bb")) match.arg(x); f(); names(match.arg("b", c(a = "aa", b = "bb")))
+match.arg(c("a", NA_character_), c("a", "NA"), TRUE); match.arg("N", c("a", NA_character_))
+tryCatch(match.arg(1, stop("oops")), error = function(e) conditionMessage(e))
+match.arg("z", c("a", NA_character_))
