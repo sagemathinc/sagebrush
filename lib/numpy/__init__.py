@@ -959,9 +959,25 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    if copy:
-        return _np.array(a, dtype, True, 0)
-    return _np.asarray(a, dtype, copy)
+    if not copy:
+        return _np.asarray(a, dtype, copy)
+    if isinstance(a, ndarray) and a.ndim > 1:
+        o = "K" if order is None else _array_order(order)
+        # A chooses a contiguous layout for a plain copy. A cast keeps
+        # the source axis order, like K.
+        if o == "A" and dtype is not None and _np_dtype(dtype) != a.dtype:
+            o = "K"
+        if o == "F" or (o in ("A", "K") and a.flags.f_contiguous and not a.flags.c_contiguous):
+            return _np._own(_np.array(a.T, dtype, True, 0).T, True)
+        if o == "K" and not a.flags.c_contiguous:
+            # Copy in decreasing absolute stride order, then undo just
+            # the axis permutation. This also handles broadcast strides.
+            strides = a.strides
+            axes = sorted(range(a.ndim), key=lambda i: -_builtins.abs(strides[i]))
+            b = _np.array(a.transpose(axes), dtype, True, 0)
+            inverse = sorted(range(a.ndim), key=axes.__getitem__)
+            return _np._own(b.transpose(inverse), True)
+    return _np.array(a, dtype, True, 0)
 
 
 asanyarray = asarray
@@ -4500,13 +4516,8 @@ def _m_reshape(self, *shape, order="C", copy=None):
     return _reshape(self, shape[0] if len(shape) == 1 else shape, order, copy)
 
 
-def _ravel_order(a, order):
-    # (the axis order NumPy's ravel/flatten read the elements in: 'C' as is; 'F' reversed; 'A' as 'F' for a
-    # Fortran-contiguous array that isn't C-contiguous; 'K' NumPy's nditer memory order; the argument read as
-    # NumPy's order converter reads it: a str or bytes value, a subclass's own methods never consulted, any
-    # other type TypeError naming the type as its C tp_name does)
-    if order is None:
-        return a
+def _array_order(order):
+    # Read str and bytes values without invoking a subclass's own methods.
     if isinstance(order, bytes):
         shown = bytes.__getitem__(order, slice(None))
         o = bytes.decode(shown, "latin-1")
@@ -4520,6 +4531,13 @@ def _ravel_order(a, order):
     o = str.upper(o)
     if o not in ("C", "F", "A", "K"):
         raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (shown,))
+    return o
+
+
+def _ravel_order(a, order):
+    # C as is, F reversed, A as F for exclusively Fortran-contiguous
+    # arrays, K in NumPy's nditer memory order.
+    o = "C" if order is None else _array_order(order)
     if a.ndim <= 1 or o == "C":
         return a
     if o == "A":
