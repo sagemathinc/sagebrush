@@ -1221,6 +1221,8 @@ SIGNATURES = {
     "Sym": {
         "RngIntElt": ("The symmetric group on 1 .. n; i^p is the image of i under a permutation p.",
                       "> G := Sym(3);\n> p := G!(1, 2, 3);\n> [i^p : i in [1..3]];\n[ 2, 3, 1 ]"),
+        "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
+                    "> Sym({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
     },
     "Alt": {
         "RngIntElt": ("The alternating group on 1 .. n.", "> Order(Alt(5));\n60"),
@@ -1256,6 +1258,8 @@ SIGNATURES = {
     },
     "SymmetricGroup": {
         "RngIntElt": ("The symmetric group on 1 .. n, also written Sym(n).", "> G := SymmetricGroup(4); #G;\n24"),
+        "SetEnum": ("All permutations of the given set, which must be {1..n} with n positive.",
+                    "> SymmetricGroup({1,2,3});\nSymmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3"),
     },
     "SylowSubgroup": {
         "GrpPerm, RngIntElt": ("A subgroup of order the largest power of the prime p dividing the group order.", "> G := SymmetricGroup(4); S := SylowSubgroup(G, 2); #S;\n8"),

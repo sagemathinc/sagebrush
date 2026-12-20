@@ -28,7 +28,8 @@ WIDTH = 80
 def _memory_error(e):
     """A memory guard's refusal (a SagebrushMemoryError) as Magma's runtime
     error: its text, and its fields on the MagmaError (the same objects)."""
-    m = _Refusal(str(e))
+    m = MagmaError(str(e))
+    m._memory_refusal = True  # _cmpeq and _meets must propagate this plain MagmaError.
     for k in ("what", "need_bytes", "limit_bytes", "allowance_for", "record", "partial", "checkpoint", "fixed"):
         setattr(m, k, getattr(e, k))
     return m
@@ -49,7 +50,7 @@ class MagmaError(Exception):
 
 
 class _Refusal(MagmaError):
-    """A guard or an unmodelled value prevented a decision. Propagate
+    """An unmodelled value prevented a decision. Propagate
     through nested comparisons, where incompatible elements compare false."""
 
 
@@ -5124,7 +5125,9 @@ def _cmpeq(a, b):
         return _eq(a, b)
     except (_Refusal, MemoryError):
         raise
-    except Exception:
+    except Exception as e:
+        if getattr(e, "_memory_refusal", False):
+            raise
         return False
 
 
@@ -5205,7 +5208,9 @@ def _meets(x, s):
             if kx == ky == "seq":
                 try:
                     _eq(x, y)
-                except MagmaError:
+                except MagmaError as e:
+                    if getattr(e, "_memory_refusal", False):
+                        raise
                     return "U"
                 return None
             return None if kx == ky else "U"

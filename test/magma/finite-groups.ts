@@ -208,9 +208,10 @@ test("a refused permutation group comparison cannot report equal products as une
     "[D] eq [F];",
     "D in [F];",
     "[<F>] eq [<D>];",
+    "[<D>] in [[<F>]];",
     "print [G] eq [H], [G] eq [Alt(3)];",
   ].join("\n")).replace(/\s+/g, " ").trim();
   assert.match(out, /^true 72000 72000 /);
-  assert.equal(out.match(/This computation is larger than Sagebrush allows|Not enough memory for this computation/g)?.length, 3, out);
+  assert.equal(out.match(/This computation is larger than Sagebrush allows|Not enough memory for this computation/g)?.length, 4, out);
   assert.match(out, /true false$/);
 });
