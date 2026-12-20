@@ -4020,7 +4020,11 @@ def _cat(vals, dim, narrow=True):
             # (a value class's concatenation: every part converted to it, as its own conversions allow)
             parts = [v.convert(x) for x in vals if _numel(x) != 0]
             if not parts:
-                return v._like(v.a[:0], (0, 0))
+                # (all empty: the value class's own empties keep their sizes, cat(2, NaT(0,1), NaT(0,2)) is 0-by-3;
+                # a 0-by-0 one drops out, as [] does)
+                parts = [x for x in vals if isinstance(x, ValueObj) and tuple(_dims(x)) != (0, 0)]
+                if not parts:
+                    return v._like(v.a[:0], (0, 0))
             r = _cat_containers(parts, dim, Cell)
             return v._like(np.array(r.a), r.shape)
     cls = _cat_class(vals)
@@ -11463,6 +11467,14 @@ def _isequal2(a, b, nan_equal):
             return False
         return (a.identifier == b.identifier and a.message == b.message
                 and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        # (two datetimes, durations or calendarDurations of one size with the same values; NaT and NaN equal only
+        # for isequaln)
+        if type(a) is not type(b) or _dims(a) != _dims(b):
+            return False
+        A, B = a.a, b.a
+        same = (A == B) | (np.isnan(A) & np.isnan(B)) if nan_equal else (A == B)
+        return bool(np.all(same))
     if not (_isnumlike(a) and _isnumlike(b)):
         return False
     if _dims(a) != _dims(b):

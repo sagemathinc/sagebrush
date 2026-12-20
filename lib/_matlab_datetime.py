@@ -58,6 +58,8 @@ def _ms_of(Y, M, D, H=0.0, MI=0.0, S=0.0, MS=0.0):
     M = np.asarray(M, dtype=np.float64)
     D = np.asarray(D, dtype=np.float64)
     bad = ~(np.isfinite(Y) & np.isfinite(M) & np.isfinite(D))
+    # (an infinite year, month or day is an infinite datetime, Inf or -Inf, not NaT: its page's Inf rule)
+    infs = np.where(np.isinf(Y), Y, np.where(np.isinf(M), M, np.where(np.isinf(D), D, 0.0))) if bad.any() else None
     Yi = np.where(bad, 1970, Y)
     Mi = np.where(bad, 1, M)
     Di = np.where(bad, 1, D)
@@ -69,7 +71,11 @@ def _ms_of(Y, M, D, H=0.0, MI=0.0, S=0.0, MS=0.0):
     # (a fractional year or month is refused by datetime: its page takes whole numbers there)
     ms = (days + (Di - 1)) * _MS_DAY + ((np.asarray(H, dtype=np.float64) * 60 + np.asarray(MI, dtype=np.float64)) * 60
                                         + np.asarray(S, dtype=np.float64)) * 1000.0 + np.asarray(MS, dtype=np.float64)
-    return np.where(bad, np.nan, ms)
+    out = np.where(bad, np.nan, ms)
+    if infs is not None:
+        nan_in = np.isnan(Y) | np.isnan(M) | np.isnan(D)
+        out = np.where(bad & ~nan_in & (infs != 0), infs, out)
+    return out
 
 
 def _fields(ms):
@@ -125,17 +131,31 @@ def _tokens(fmt):
 def _render(fmt, y, mo, d, h, mi, s, dow, doy):
     """one datetime's text in format fmt (its fields, Python numbers)"""
     out = []
+    # (the seconds and their fraction, rounded to the nearest microsecond, the precision a float64 number of
+    # milliseconds keeps for these dates: the float's last bits never show, so 6.12345 s is 06.12345, not 06.12344)
+    tot = int(round(s * 1e6))
+    whole, us = divmod(tot, 1000000)
+    if whole >= 60:
+        whole, us = 59, 999999
+    ns = us * 1000
     for c, n in _tokens(fmt):
         if c is None:
             out.append(n)
-        elif c in "yu":
+        elif c == "y":
             if n == 2:
                 out.append("%02d" % (abs(y) % 100))
             else:
                 out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
+        elif c == "u":
+            # (the ISO year: never cut to two digits, uu included)
+            out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
         elif c == "Q":
             q = (mo - 1) // 3 + 1
-            out.append(str(q) if n <= 2 else ("Q%d" % q if n == 3 else ["1st", "2nd", "3rd", "4th"][q - 1] + " quarter"))
+            out.append(str(q).zfill(n) if n <= 2 else ("Q%d" % q if n == 3 else ["1st", "2nd", "3rd", "4th"][q - 1] + " quarter"))
+        elif c == "W":
+            # (the week of the month, weeks starting on Sunday: the 1st's weekday sets the first week)
+            first = (dow - 1 - (d - 1)) % 7
+            out.append(str((d - 1 + first) // 7 + 1).zfill(n))
         elif c == "M" or c == "L":
             out.append(str(mo).zfill(n) if n <= 2 else (_MONTHS[mo - 1][:3] if n == 3 else
                                                         (_MONTHS[mo - 1] if n == 4 else _MONTHS[mo - 1][0])))
@@ -162,15 +182,15 @@ def _render(fmt, y, mo, d, h, mi, s, dow, doy):
         elif c == "m":
             out.append(str(int(mi)).zfill(n))
         elif c == "s":
-            out.append(str(int(_math.floor(s))).zfill(n))
+            out.append(str(int(whole)).zfill(n))
         elif c == "S":
-            # (fractional seconds, truncated to n digits, as the format's page shows)
-            frac = s - _math.floor(s)
-            out.append(str(int(_math.floor(frac * 10 ** n + 1e-6))).zfill(n)[:n])
+            # (fractional seconds, truncated to n digits, as the format's page shows: from the nanoseconds nearest the
+            # stored value, so 6.12345 s shows 06.12345 and 1.000001 s 01.000001, not a float's 06.12344)
+            out.append(str(ns).zfill(9)[:n])
         elif c in "zZxXOVvG":
             # (an unzoned datetime has no time zone or offset: the zone letters show nothing; time zones come later)
             if c == "G":
-                out.append("AD" if y > 0 else "BC")
+                out.append("CE" if y > 0 else "BCE")
         else:
             raise _err("Unrecognized format character '%s'." % c)
     return "".join(out)
@@ -186,12 +206,12 @@ def _texts(t, fmt=None):
         f = _fields(a[ok])
         cols = [x.tolist() for x in f]
     k = 0
-    for good in ok.tolist():
+    for good, x in zip(ok.tolist(), a.tolist()):
         if good:
             out.append(_render(fmt, *(c[k] for c in cols)))
             k += 1
         else:
-            out.append("NaT")
+            out.append("NaT" if x != x else ("Inf" if x > 0 else "-Inf"))
     return out
 
 
@@ -284,9 +304,7 @@ class Datetime(_m.ValueObj):
 
     def setprop(self, name, v):
         if name == "Format":
-            f = _format_arg(v)
-            _check_format(f)
-            return Datetime(self.a, self.shape, f, self.dateonly)
+            return Datetime(self.a, self.shape, _format_opt({"Format": v}), self.dateonly)
         if name == "TimeZone":
             if _m._istext(v) and _m._text(v) == "":
                 return self
@@ -379,35 +397,29 @@ def _dur_text(ms, fmt):
         size, one, many = _UNITS[fmt]
         x = ms / size
         return "%s %s" % (_g5(x), one if x == 1 else many)
-    # (a digital format: dd:hh:mm:ss, hh:mm:ss, mm:ss, hh:mm, with .S… for fractional seconds)
+    # (a digital format: dd:hh:mm:ss, hh:mm:ss, mm:ss, hh:mm, with .S… for fractional seconds; counted in whole
+    # nanoseconds from the nearest microsecond, so 0.999999999 s with nine S is 00:00:00.999999999's neighbour, never
+    # a malformed carry)
     neg = ms < 0
-    ms = abs(ms)
     base, _, frac = fmt.partition(".")
     parts = base.split(":")
     nf = len(frac)
-    total_s = ms / 1000.0
-    if nf:
-        scale = 10 ** nf
-        total_s = _math.floor(total_s * scale + 1e-6) / scale
-    else:
-        total_s = _math.floor(total_s + 1e-9)
+    ns = int(round(abs(ms) * 1e6))
+    # (the fraction shown is cut to nf digits: the rest of the nanoseconds drop, as the format's page shows)
+    cut = 10 ** (9 - nf)
+    ns -= ns % cut
     units = {"dd": 86400, "hh": 3600, "mm": 60, "ss": 1}
+    secs, fns = divmod(ns, 1000000000)
     out = []
-    rem = total_s
+    rem = secs
     for k, p in enumerate(parts):
         u = units[p]
-        if k == len(parts) - 1:
-            whole = int(_math.floor(rem / u + 1e-9))
-            text = "%02d" % whole
-            if nf and p == "ss":
-                f = rem - whole
-                text += "." + str(int(round(f * 10 ** nf))).zfill(nf)[:nf]
-            out.append(text)
-        else:
-            whole = int(_math.floor(rem / u + 1e-9))
-            rem -= whole * u
-            out.append("%02d" % whole)
-    return ("-" if neg else "") + ":".join(out)
+        whole, rem = divmod(rem, u) if k < len(parts) - 1 else (rem // u, 0)
+        out.append("%02d" % whole)
+    text = ":".join(out)
+    if nf and parts[-1] == "ss":
+        text += "." + str(fns).zfill(9)[:nf]
+    return ("-" if neg and (secs or fns) else "") + text
 
 
 class CalDuration(_m.ValueObj):
@@ -456,10 +468,19 @@ class CalDuration(_m.ValueObj):
     def setprop(self, name, v):
         if name == "Format":
             f = _format_arg(v)
-            if not f or any(c not in "yqmwdt" for c in f) or "m" not in f or "d" not in f:
-                raise _err("Invalid calendarDuration format '%s'." % f)
+            _check_cal_format(f)
             return CalDuration(self.a, self.shape, f)
         raise _err("Unrecognized property '%s' for class 'calendarDuration'." % name)
+
+
+def _check_cal_format(f):
+    """a calendarDuration format: letters of y q m w d t, in that order, each once, with m, d and t, as its page
+    requires"""
+    order = "yqmwdt"
+    ks = [order.find(c) for c in f]
+    if not f or -1 in ks or ks != sorted(set(ks)) or not all(c in f for c in "mdt"):
+        raise _err("Invalid calendarDuration format '%s': use the letters y, q, m, w, d and t in that order, with m, d "
+                   "and t." % f)
 
 
 def _num(x):
@@ -508,6 +529,22 @@ def _cal_text(r, fmt, zero="0d"):
 
 # ------------------------------------------------------------------ arguments
 
+def _format_opt(opts):
+    """a datetime constructor's 'Format' option: None for the default"""
+    if "Format" not in opts:
+        return None
+    f = _format_arg(opts["Format"])
+    if f.lower() in ("default", "defaultdate", "preserveinput"):
+        return None if f.lower() != "defaultdate" else DEFAULT_DATE
+    _check_format(f)
+    return f
+
+
+def _no_zone(opts):
+    if "TimeZone" in opts and not (_m._istext(opts["TimeZone"]) and _m._text(opts["TimeZone"]) == ""):
+        raise _err("Time zones are not supported in Sagebrush yet: datetime's 'TimeZone' must be ''.")
+
+
 def _format_arg(v):
     if not _m._istext(v):
         raise _err("The format must be a character vector or string scalar.")
@@ -518,8 +555,10 @@ def _check_format(f):
     for c, n in _tokens(f):
         if c == "B":
             raise _err("Time standards (the format character 'B') are not supported in Sagebrush yet.")
-        if c is not None and c not in "yuQMLdDeEcahHkKmsSzZxXOVvG":
+        if c is not None and c not in "yuQMLdDeEcahHkKmsSzZxXOVvGW":
             raise _err("Unrecognized format character '%s' in the datetime format '%s'." % (c, f))
+        if c == "S" and n > 9:
+            raise _err("The datetime format '%s' has more than nine digits of fractional seconds (S)." % f)
 
 
 def _check_dur_format(f):
@@ -549,6 +588,12 @@ def _split_nv(args, names):
             continue
         k += 1
     return pos, opts
+
+
+def _whole(cols, what):
+    for c in cols:
+        if np.any(np.isfinite(c) & (c != np.floor(c))):
+            raise _err("%s must be integer values." % what)
 
 
 def _numeric(v, what):
@@ -592,18 +637,8 @@ def datetime_(nargout, *args):
     datetime(X,'ConvertFrom',type), with 'Format'"""
     pos, opts = _split_nv(args, ("Format", "ConvertFrom", "TimeZone", "InputFormat", "Locale", "PivotYear",
                                  "Epoch", "TicksPerSecond", "TimeStandard"))
-    fmt = None
-    if "Format" in opts:
-        fmt = _format_arg(opts["Format"])
-        if fmt.lower() == "default":
-            fmt = None
-        elif fmt.lower() == "preserveinput":
-            fmt = None
-        else:
-            _check_format(fmt)
-    for k in ("TimeZone",):
-        if k in opts and not (_m._istext(opts[k]) and _m._text(opts[k]) in ("",)):
-            raise _err("Time zones are not supported in Sagebrush yet: datetime's 'TimeZone' must be ''.")
+    fmt = _format_opt(opts)
+    _no_zone(opts)
     for k in ("InputFormat", "Locale", "PivotYear", "TimeStandard"):
         if k in opts:
             raise _err("datetime's '%s' option is not supported in Sagebrush yet." % k)
@@ -644,6 +679,7 @@ def datetime_(nargout, *args):
     shape = _common(pos)
     n = _m._prod(shape)
     cols = [_flat(x, n) for x in arrays]
+    _whole(cols[:2], "The year and month")
     return Datetime(_ms_of(*cols), shape, fmt, len(pos) == 3)
 
 
@@ -667,7 +703,9 @@ def _convert_from(X, opts, fmt):
         ms = (flat - _EPOCH_DATENUM) * _MS_DAY
     elif kind in ("excel", "excel1900"):
         # (Excel's 1900 system, counting its fictitious 29-Feb-1900: day 60 and after are one day later)
-        ms = (flat - 25569.0) * _MS_DAY
+        # (Excel's 1900 system counts a fictitious 29-Feb-1900, day 60: days before it are one day later than the
+        # count)
+        ms = (flat - 25569.0 + (flat < 61)) * _MS_DAY
     elif kind == "excel1904":
         ms = (flat - 24107.0) * _MS_DAY
     elif kind == "posixtime":
@@ -687,15 +725,25 @@ def _convert_from(X, opts, fmt):
         raise _err("Unrecognized ConvertFrom type. 'ConvertFrom' must be 'datenum', 'excel', 'excel1904', 'posixtime', "
                    "'juliandate', 'modifiedjuliandate' or 'yyyymmdd'.")
     del a
+    # (converted to the nearest microsecond, as the conversions' page says: 25569 + 1/86400 is 01.000000)
+    ms = np.round(ms * 1000.0) / 1000.0
     return Datetime(ms, shape, fmt, True)
 
 
 @_bi("NaT")
 def nat_(nargout, *args):
     """NaT, NaT(n), NaT(m,n,...): not-a-time"""
-    dims = [int(_m._scalar(a)) for a in args]
-    shape = (1, 1) if not dims else ((dims[0], dims[0]) if len(dims) == 1 else tuple(max(0, x) for x in dims))
-    return Datetime(np.full(_m._prod(shape), np.nan), shape)
+    pos, opts = _split_nv(args, ("Format", "TimeZone"))
+    fmt = _format_opt(opts)
+    _no_zone(opts)
+    shape, cls = _m._dimsarg(pos, "NaT")
+    if cls is not None:
+        raise _err("NaT: the size inputs must be numeric.")
+    # (made inside the size and memory admission, as NaN's array is: MATLAB:pmaxsize and MATLAB:nomem before any
+    # allocation)
+    with _m._made(shape, 8):
+        a = np.full(_m._prod(shape), np.nan)
+    return Datetime(a, shape, fmt)
 
 
 def _dur_from(args, size, fmt):
@@ -825,6 +873,8 @@ def calendarduration_(nargout, *args):
     if len(pos) == 4 and type(pos[3]) is Duration:
         T = pos[3]
         nums = pos[:3]
+        for x in nums:
+            _numeric(x, "Each calendarDuration component")
         shape = _common(nums + [T])
         n = _m._prod(shape)
         c = [_flat(x, n) for x in nums]
@@ -835,6 +885,8 @@ def calendarduration_(nargout, *args):
         shape = _common(pos)
         n = _m._prod(shape)
         c = [_flat(x, n) for x in pos]
+        if len(pos) == 6:
+            _whole(c[3:5], "The hours and minutes of a calendarDuration")
         tms = ((c[3] * 60 + c[4]) * 60 + c[5]) * 1000.0 if len(pos) == 6 else np.zeros(n)
         c = c[:3]
     else:
@@ -843,10 +895,9 @@ def calendarduration_(nargout, *args):
         if np.any(np.isfinite(x) & (x != np.floor(x))):
             raise _err("The years, months and days of a calendarDuration must be integers.")
     rows = np.stack([c[0] * 12 + c[1], c[2], tms], axis=1)
-    out = CalDuration(rows, shape)
     if fmt is not None:
-        out = out.setprop("Format", Char(fmt))
-    return out
+        _check_cal_format(fmt)
+    return CalDuration(rows, shape, fmt)
 
 
 # ------------------------------------------------------------------ tests of class

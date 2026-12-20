@@ -158,3 +158,58 @@ test("matlab-datetime: _matlab's stubs are exactly the built-ins _matlab_datetim
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout.trim(), "[] [] 19");
 });
+
+// Codex round 1 on #19783
+
+test("NaT takes size vectors, negative sizes, trailing ones and a Format, and its array is admitted before it is made", () => {
+  assert.deepEqual(lines([
+    "disp(size(NaT([3 4]))); disp(size(NaT(-2))); disp(ndims(NaT(1,2,1)))",
+    "t = NaT(2,3,'Format','dd/MM/yyyy'); disp(size(t)); disp(t.Format)",
+    "try, NaT(2^45,1), catch e, disp(e.identifier), end",
+  ].join("\n")), ["     3     4", "     0     0", "     2", "     2     3", "dd/MM/yyyy", "MATLAB:pmaxsize"]);
+});
+
+test("conversions: Excel's 1900 leap day, the nearest microsecond; infinite datetimes are Inf and -Inf, not NaT", () => {
+  assert.deepEqual(lines([
+    "disp(datetime([1 59 61],'ConvertFrom','excel'))",
+    "disp(datetime(25569+1/86400,'ConvertFrom','excel','Format','ss.SSSSSS'))",
+    "t = datetime([Inf -Inf NaN],1,1); disp(isnat(t))",
+  ].join("\n")), ["   01-Jan-1900   28-Feb-1900   01-Mar-1900", "   01.000000", "   0   0   1"]);
+});
+
+test("fractional seconds show their digits exactly (to the microsecond), in datetimes and durations", () => {
+  assert.deepEqual(lines([
+    "disp(datetime(2014,4,9,21,41,6.12345,'Format','ss.SSSSS')); disp(datetime(2020,1,1,0,0,1.000001,'Format','ss.SSSSSS'))",
+    "disp(duration(0,0,0.999999999,'Format','hh:mm:ss.SSSSSSSSS')); disp(duration(0,0,-1.5,'Format','hh:mm:ss.S'))",
+  ].join("\n")), ["   06.12345", "   01.000001", "   00:00:00.999999999", "   -00:00:01.5"]);
+});
+
+test("format letters G, QQ, uu and W; Format reset to 'default' and 'defaultdate'; at most nine S", () => {
+  assert.deepEqual(lines([
+    "disp(datetime(2014,4,9,'Format','G QQ uu W'))",
+    "t = datetime(2020,1,1,12,0,0); t.Format = 'defaultdate'; disp(t); t.Format = 'default'; disp(t)",
+    "try, datetime(2020,1,1,'Format','SSSSSSSSSS'), catch e, disp(e.message), end",
+  ].join("\n")), ["   CE 02 2014 2", "   01-Jan-2020", "   01-Jan-2020 12:00:00",
+    "The datetime format 'SSSSSSSSSS' has more than nine digits of fractional seconds (S)."]);
+});
+
+test("components and formats are checked: whole years and months, whole calendar hours and minutes, numeric years; calendarDuration formats with m, d and t in order", () => {
+  for (const [code, msg] of [
+    ["datetime(2020.5,1,1,0,0,0)", /The year and month must be integer values/],
+    ["calendarDuration(0,0,0,1.25,0,0)", /hours and minutes of a calendarDuration must be integer values/],
+    ["calendarDuration('1',2,3,hours(1))", /must be numeric/],
+    ["calendarDuration(0,0,0,1,0,0,'Format','md')", /Invalid calendarDuration format 'md'/],
+    ["calendarDuration(0,0,1,'Format','tdm')", /Invalid calendarDuration format 'tdm'/],
+  ] as [string, RegExp][]) {
+    const r = run(code);
+    assert.notEqual(r.status, 0, code);
+    assert.match(r.stderr, msg, code);
+  }
+});
+
+test("empty concatenation keeps the sizes, and isequal and isequaln compare values (NaT equal only for isequaln)", () => {
+  assert.deepEqual(lines([
+    "disp(size(cat(2,NaT(0,1),NaT(0,2))))",
+    "t = datetime(2024,1,1); disp([isequal(t,t) isequal(hours(1),hours(1)) isequaln(NaT,NaT) isequal(NaT,NaT) isequal(t,hours(1))])",
+  ].join("\n")), ["     0     3", "   1   1   1   0   0"]);
+});
