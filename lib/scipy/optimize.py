@@ -117,81 +117,353 @@ def _check_positive_definite(Hk):
             raise ValueError("'hess_inv0' matrix isn't positive definite.")
 
 
+# SciPy 1.18.1's sparse/linalg/_interface.py, dense NumPy operands only. Products, sums and changes of
+# orientation stay lazy. In particular, an inverse Hessian supplies no reverse multiply.
+def _operator_scalar(x):
+    return np.isscalar(x) or (isinstance(x, np.ndarray) and x.ndim == 0)
+
+
+def _operator_int(x):
+    try:
+        _operator_index(x)
+    except (TypeError, ValueError):
+        try:
+            exact = bool(int(x) == x)
+        except (TypeError, ValueError):
+            return False
+        if exact:
+            raise ValueError("Inexact indices into sparse matrices are not allowed")
+        return False
+    return True
+
+
 class LinearOperator:
-    # (scipy.sparse.linalg's LinearOperator, what LbfgsInvHessProduct uses of it: shape, dtype, matvec, matmat, dot,
-    # @ and *; its adjoint and its arithmetic are not here)
+    __array_ufunc__ = None
     ndim = 2
 
     def __init__(self, dtype, shape):
-        if dtype is not None:
-            dtype = np.dtype(dtype)
+        self.dtype = None if dtype is None else np.dtype(dtype)
         shape = tuple(shape)
-        if not (len(shape) == 2 and all(isinstance(v, (int, np.integer)) and v >= 0 for v in shape)):
-            raise ValueError(f"invalid shape {shape!r} (must be 2-d)")
-        self.dtype = dtype
+        if len(shape) < 2:
+            raise ValueError(f"invalid shape {shape!r} (must be at least 2-d)")
+        if not all(_operator_int(v) for v in shape):
+            raise ValueError(f"invalid shape {shape!r}")
         self.shape = shape
+        self.ndim = len(shape)
+
+    def _matvec(self, x):
+        return self._matmat(x[..., np.newaxis])[..., 0]
+
+    def _matmat(self, X):
+        return np.stack([self._matvec(X[..., :, i]) for i in range(X.shape[-1])], axis=-1)
+
+    def _shared_matvec(self, x, adjoint=False):
+        x = np.asanyarray(x)
+        M, N = self.shape[-2:]
+        inner, outer = (M, N) if adjoint else (N, M)
+        column = x.shape == (inner, 1)
+        if column:
+            vec, mat = ("rmatvec", "rmatmat") if adjoint else ("matvec", "matmat")
+            warnings.warn(f"Calling `{vec}` on 'column vectors' of shape "
+                          f"`({inner}, 1)` was deprecated in SciPy 1.18.0 and will no "
+                          f"longer be possible in SciPy 1.20.0. "
+                          f"Please call `{mat}` instead for identical behaviour.", FutureWarning, stacklevel=3)
+            x = x.reshape(inner)
+        elif x.ndim < 1 or x.shape[-1] != inner:
+            raise ValueError(f"Dimension mismatch: `x` must have a shape ending in "
+                             f"`({inner},)`, or shape `({inner}, 1)`. Given shape: {x.shape}")
+        y = self._rmatvec(x) if adjoint else self._matvec(x)
+        batch = np.broadcast_shapes(self.shape[:-2], x.shape[:-1])
+        return np.reshape(y, batch + ((outer, 1) if column else (outer,)))
 
     def matvec(self, x):
-        x = np.asanyarray(x)
-        M, N = self.shape
-        if x.shape != (N,) and x.shape != (N, 1):
-            raise ValueError('dimension mismatch')
-        y = np.asarray(self._matvec(x))
-        if x.ndim == 1:
-            y = y.reshape(M)
-        elif x.ndim == 2:
-            y = y.reshape(M, 1)
-        else:
-            raise ValueError('invalid shape returned by user-defined matvec()')
-        return y
+        return self._shared_matvec(x)
+
+    def rmatvec(self, x):
+        return self._shared_matvec(x, adjoint=True)
+
+    def _rmatvec(self, x):
+        if type(self)._adjoint != LinearOperator._adjoint:
+            return self.H._matvec(x)
+        if type(self)._rmatmat != LinearOperator._rmatmat:
+            return self._rmatmat(x[..., np.newaxis])[..., 0]
+        raise NotImplementedError
+
+    def _shared_matmat(self, X, adjoint=False):
+        X = np.asanyarray(X)
+        if X.ndim < 2:
+            raise ValueError(f"Expected at least 2-d ndarray or matrix, not {X.ndim}-d")
+        if X.shape[-2] != (self.shape[-2] if adjoint else self.shape[-1]):
+            raise ValueError(f"Dimension mismatch: {self.shape}, {X.shape}")
+        return self._rmatmat(X) if adjoint else self._matmat(X)
 
     def matmat(self, X):
-        X = np.asanyarray(X)
-        if X.ndim != 2:
-            raise ValueError(f'expected 2-d ndarray or matrix, not {X.ndim}-d')
-        if X.shape[0] != self.shape[1]:
-            raise ValueError(f'dimension mismatch: {self.shape}, {X.shape}')
-        return self._matmat(X)
+        return self._shared_matmat(X)
+
+    def rmatmat(self, X):
+        return self._shared_matmat(X, adjoint=True)
+
+    def _rmatmat(self, X):
+        if type(self)._adjoint != LinearOperator._adjoint:
+            return self.H._matmat(X)
+        return np.stack([self._rmatvec(X[..., :, i]) for i in range(X.shape[-1])], axis=-1)
 
     def dot(self, x):
         if isinstance(x, LinearOperator):
-            _unsupported("a product of LinearOperators")
-        elif np.isscalar(x):
-            _unsupported("a LinearOperator times a scalar")
+            return _ProductLinearOperator(self, x)
+        if _operator_scalar(x):
+            return _ScaledLinearOperator(self, x)
         x = np.asarray(x)
-        if x.ndim == 1 or (x.ndim == 2 and x.shape[1] == 1):
+        N = self.shape[-1]
+        if x.shape == (N,):
             return self.matvec(x)
-        elif x.ndim == 2:
+        if x.ndim >= 2 and x.shape[-2] == N:
             return self.matmat(x)
-        raise ValueError(f'expected 1-d or 2-d array or matrix, got {x!r}')
+        raise ValueError(f"Dimension mismatch: array input `x` must have shape `({N},)` "
+                         f"or a shape ending in `({N}, K)` for some integer `K`. Given shape: {x.shape}")
+
+    def rdot(self, x):
+        if isinstance(x, LinearOperator):
+            return _ProductLinearOperator(x, self)
+        if _operator_scalar(x):
+            return _ScaledLinearOperator(self, x)
+        x = np.asarray(x)
+        M = self.shape[-2]
+        if x.shape == (M,):
+            return self.T.matvec(x)
+        if x.ndim >= 2 and x.shape[-1] == M:
+            return np.swapaxes(self.T.matmat(np.swapaxes(x, -2, -1)), -2, -1)
+        raise ValueError(f"Dimension mismatch: `x` must have shape `({M},)` "
+                         f"or a shape ending in `(K, {M})` for some integer `K`. Given shape: {x.shape}.")
 
     def __call__(self, x):
-        return self.dot(x)
+        return self @ x
 
     def __mul__(self, x):
         return self.dot(x)
 
+    def __rmul__(self, x):
+        return self.rdot(x)
+
     def __matmul__(self, other):
-        if np.isscalar(other):
+        if _operator_scalar(other):
             raise ValueError("Scalar operands are not allowed, use '*' instead")
-        return self.dot(other)
+        return self.__mul__(other)
 
-    def rmatvec(self, x):
-        _unsupported("LinearOperator.rmatvec")
+    def __rmatmul__(self, other):
+        if _operator_scalar(other):
+            raise ValueError("Scalar operands are not allowed, use '*' instead")
+        return self.__rmul__(other)
 
-    def rmatmat(self, X):
-        _unsupported("LinearOperator.rmatmat")
+    def __truediv__(self, other):
+        if not _operator_scalar(other):
+            raise ValueError("Can only divide a linear operator by a scalar.")
+        return _ScaledLinearOperator(self, 1.0 / other)
 
-    def adjoint(self):
-        _unsupported("LinearOperator.adjoint")
+    def __pow__(self, p):
+        return _PowerLinearOperator(self, p) if _operator_scalar(p) else NotImplemented
 
-    def transpose(self):
-        _unsupported("LinearOperator.transpose")
+    def __add__(self, x):
+        return _SumLinearOperator(self, x) if isinstance(x, LinearOperator) else NotImplemented
+
+    def __neg__(self):
+        return _ScaledLinearOperator(self, -1)
+
+    def __sub__(self, x):
+        return self.__add__(-x)
 
     def __repr__(self):
-        M, N = self.shape
         dt = 'unspecified dtype' if self.dtype is None else 'dtype=' + str(self.dtype)
-        return f'<{M}x{N} {self.__class__.__name__} with {dt}>'
+        shape = 'x'.join(str(dim) for dim in self.shape)
+        return f'<{shape} {self.__class__.__name__} with {dt}>'
+
+    def adjoint(self):
+        return self._adjoint()
+
+    @property
+    def H(self):
+        return self.adjoint()
+
+    def transpose(self):
+        return self._transpose()
+
+    @property
+    def T(self):
+        return self.transpose()
+
+    def _adjoint(self):
+        return _AdjointLinearOperator(self)
+
+    def _transpose(self):
+        return _TransposedLinearOperator(self)
+
+
+class _AdjointLinearOperator(LinearOperator):
+    def __init__(self, A):
+        shape = (*A.shape[:-2], A.shape[-1], A.shape[-2])
+        super().__init__(A.dtype, shape)
+        self.A = A
+        self.args = (A,)
+
+    def _matvec(self, x):
+        return self.A._rmatvec(x)
+
+    def _rmatvec(self, x):
+        return self.A._matvec(x)
+
+    def _matmat(self, x):
+        return self.A._rmatmat(x)
+
+    def _rmatmat(self, x):
+        return self.A._matmat(x)
+
+
+class _TransposedLinearOperator(LinearOperator):
+    def __init__(self, A):
+        shape = (*A.shape[:-2], A.shape[-1], A.shape[-2])
+        super().__init__(A.dtype, shape)
+        self.A = A
+        self.args = (A,)
+
+    def _matvec(self, x):
+        return np.conj(self.A._rmatvec(np.conj(x)))
+
+    def _rmatvec(self, x):
+        return np.conj(self.A._matvec(np.conj(x)))
+
+    def _matmat(self, x):
+        return np.conj(self.A._rmatmat(np.conj(x)))
+
+    def _rmatmat(self, x):
+        return np.conj(self.A._matmat(np.conj(x)))
+
+
+class _SumLinearOperator(LinearOperator):
+    def __init__(self, A, B):
+        if not isinstance(A, LinearOperator) or not isinstance(B, LinearOperator):
+            raise ValueError("both operands have to be a LinearOperator")
+        *A_broadcast_dims, A_M, A_N = A.shape
+        *B_broadcast_dims, B_M, B_N = B.shape
+        if (A_M, A_N) != (B_M, B_N):
+            raise ValueError(f"cannot add {A} and {B}: shape mismatch")
+        broadcasted_dims = np.broadcast_shapes(A_broadcast_dims, B_broadcast_dims)
+        self.args = (A, B)
+        super().__init__(np.result_type(A.dtype, B.dtype), (*broadcasted_dims, A_M, A_N))
+
+    def _matvec(self, x):
+        return self.args[0].matvec(x) + self.args[1].matvec(x)
+
+    def _rmatvec(self, x):
+        return self.args[0].rmatvec(x) + self.args[1].rmatvec(x)
+
+    def _rmatmat(self, x):
+        return self.args[0].rmatmat(x) + self.args[1].rmatmat(x)
+
+    def _matmat(self, x):
+        return self.args[0].matmat(x) + self.args[1].matmat(x)
+
+    def _adjoint(self):
+        A, B = self.args
+        return A.H + B.H
+
+
+class _ProductLinearOperator(LinearOperator):
+    def __init__(self, A, B):
+        if not isinstance(A, LinearOperator) or not isinstance(B, LinearOperator):
+            raise ValueError("both operands have to be a LinearOperator")
+        *A_broadcast_dims, A_M, A_N = A.shape
+        *B_broadcast_dims, B_M, B_N = B.shape
+        if A_N != B_M:
+            raise ValueError(f"cannot multiply {A} and {B}: shape mismatch")
+        broadcasted_dims = np.broadcast_shapes(A_broadcast_dims, B_broadcast_dims)
+        super().__init__(np.result_type(A.dtype, B.dtype), (*broadcasted_dims, A_M, B_N))
+        self.args = (A, B)
+
+    def _matvec(self, x):
+        return self.args[0].matvec(self.args[1].matvec(x))
+
+    def _rmatvec(self, x):
+        return self.args[1].rmatvec(self.args[0].rmatvec(x))
+
+    def _rmatmat(self, x):
+        return self.args[1].rmatmat(self.args[0].rmatmat(x))
+
+    def _matmat(self, x):
+        return self.args[0].matmat(self.args[1].matmat(x))
+
+    def _adjoint(self):
+        A, B = self.args
+        return B.H @ A.H
+
+
+class _ScaledLinearOperator(LinearOperator):
+    def __init__(self, A, alpha):
+        if not isinstance(A, LinearOperator):
+            raise ValueError("LinearOperator expected as A")
+        if not np.isscalar(alpha):
+            raise ValueError("scalar expected as alpha")
+        if isinstance(A, _ScaledLinearOperator):
+            A, alpha_original = A.args
+            # Avoid in-place multiplication so that we don't accidentally mutate
+            # the original prefactor.
+            alpha = alpha * alpha_original
+
+        dtype = np.result_type(alpha, A.dtype)
+        super().__init__(dtype, A.shape)
+        self.args = (A, alpha)
+        # Note: args[1] is alpha (a scalar), so use `*` below, not `@`
+
+    def _matvec(self, x):
+        return self.args[1] * self.args[0].matvec(x)
+
+    def _rmatvec(self, x):
+        return self.args[1].conjugate() * self.args[0].rmatvec(x)
+
+    def _rmatmat(self, x):
+        return self.args[1].conjugate() * self.args[0].rmatmat(x)
+
+    def _matmat(self, x):
+        return self.args[1] * self.args[0].matmat(x)
+
+    def _adjoint(self):
+        A, alpha = self.args
+        return A.H * alpha.conjugate()
+
+
+class _PowerLinearOperator(LinearOperator):
+    def __init__(self, A, p):
+        if not isinstance(A, LinearOperator):
+            raise ValueError("LinearOperator expected as A")
+        if A.shape[-2] != A.shape[-1]:
+            msg = f"square core-dimensions of LinearOperator expected, got {A!r}"
+            raise ValueError(msg)
+        if not _operator_int(p) or p < 0:
+            raise ValueError("non-negative integer expected as p")
+
+        super().__init__(A.dtype, A.shape)
+        self.args = (A, p)
+
+    def _power(self, fun, x):
+        res = x.copy()
+        for i in range(self.args[1]):
+            res = fun(res)
+        return res
+
+    def _matvec(self, x):
+        return self._power(self.args[0].matvec, x)
+
+    def _rmatvec(self, x):
+        return self._power(self.args[0].rmatvec, x)
+
+    def _rmatmat(self, x):
+        return self._power(self.args[0].rmatmat, x)
+
+    def _matmat(self, x):
+        return self._power(self.args[0].matmat, x)
+
+    def _adjoint(self):
+        A, p = self.args
+        return A.H**p
 
 
 class sps:
