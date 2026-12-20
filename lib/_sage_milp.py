@@ -52,9 +52,13 @@ def _frac(c):
     return _F(c)
 
 
-def _norm(c):
+def _norm(c, exact=False):
     if isinstance(c, (int, _F)):
         return c
+    if exact:
+        # Coerce each scalar before arithmetic. Once rounded to a float,
+        # a sum or a shifted bound need not convert to the same rational.
+        return _sa().QQ(c)
     # Combine floating coefficients in the same precision as scalar
     # expressions on the other side of the comparison.
     return float(c)
@@ -109,8 +113,10 @@ class LinearFunction:
     def __init__(self, coeffs, const=0, *, _exact=False):
         # Keep explicit zeros for redundancy checks until the row is submitted.
         self._exact = _exact
-        self._c = {i: _norm(c) for i, c in coeffs.items()}
-        self._k = _norm(const)
+        self._c = {i: _norm(c, _exact) for i, c in coeffs.items()}
+        self._k = _norm(const, _exact)
+        # Tensor display distinguishes an explicit zero from no constant.
+        self._has_constant = not coeffs or bool(self._k)
 
     def dict(self):
         """The coefficients: index -> coefficient (index -1 is the constant).
@@ -152,26 +158,28 @@ class LinearFunction:
     def __add__(self, o):
         if not isinstance(o, LinearFunction):
             try:
-                o = LinearFunction({}, o)
+                o = LinearFunction({}, o, _exact=self._exact)
             except Exception:
                 return NotImplemented
         d = dict(self._c)
         for i, c in o._c.items():
             d[i] = d.get(i, 0) + c
-        return LinearFunction(d, self._k + o._k, _exact=self._exact or o._exact)
+        result = LinearFunction(d, self._k + o._k, _exact=self._exact or o._exact)
+        result._has_constant = self._has_constant or o._has_constant
+        return result
 
     __radd__ = __add__
 
     def __neg__(self):
-        return LinearFunction({i: -c for i, c in self._c.items()}, -self._k, _exact=self._exact)
+        return self * -1
 
     def __sub__(self, o):
         if isinstance(o, _LinearVector):
             return NotImplemented
-        return self + (-LinearFunction._of(o))
+        return self + (-LinearFunction._of(o, self._exact))
 
     def __rsub__(self, o):
-        return LinearFunction._of(o) + (-self)
+        return LinearFunction._of(o, self._exact) + (-self)
 
     def __mul__(self, o):
         if isinstance(o, LinearFunction):
@@ -183,16 +191,21 @@ class LinearFunction:
                 raise TypeError("the product of two linear functions is not linear")
         if _vector(o):
             return self._milp_vector_product(o)
-        o = _norm(o)
-        return LinearFunction({i: c * o for i, c in self._c.items()}, self._k * o, _exact=self._exact)
+        o = _norm(o, self._exact)
+        result = LinearFunction({i: c * o for i, c in self._c.items()}, self._k * o, _exact=self._exact)
+        result._has_constant = self._has_constant
+        return result
 
     __rmul__ = __mul__
 
     def _milp_vector_product(self, v):
+        if self._exact and not _sa().QQ.has_coerce_map_from(v.base_ring()):
+            raise TypeError("Base extension of self (over '%s') to ring 'Rational Field' not defined."
+                            % v.base_ring())
         return _LinearVector(self * a for a in v)
 
     def __truediv__(self, o):
-        return self * (_F(1) / _norm(o))
+        return self * (_F(1) / _norm(o, self._exact))
 
     def _cmp(self, other, op):
         prev = _CHAIN[0]
@@ -267,13 +280,18 @@ class _LinearVector:
     """A vector of linear functions compared component by component."""
     _milp_vector = True
 
-    def _cmp(self, other, op):
+    def _cmp(self, other, op, reverse=False):
         # A tensor comparison starts a fresh componentwise constraint.
         _CHAIN[0] = None
         if not isinstance(other, _LinearVector):
-            other = _LinearVector(LinearFunction._of(t) for t in self._entries(other))
-        terms = [other, self] if op == ">=" else [self, other]
+            other = _LinearVector(LinearFunction._of(t, self._exact) for t in self._entries(other))
+        terms = [other, self] if reverse or op == ">=" else [self, other]
         return LinearConstraint(terms, "==" if op == "==" else "<=")
+
+    def _left_equality(self, v):
+        if self._exact and not _sa().QQ.has_coerce_map_from(v.base_ring()):
+            return False
+        return self._cmp(v, "==", reverse=True)
 
     __le__ = LinearFunction.__le__
     __ge__ = LinearFunction.__ge__
@@ -282,6 +300,7 @@ class _LinearVector:
 
     def __init__(self, entries):
         self._items = tuple(entries)
+        self._exact = any(f._exact for f in self._items)
 
     def __iter__(self):
         return iter(self._items)
@@ -294,18 +313,19 @@ class _LinearVector:
             return "(" + ", ".join(str(_number(v, exact)) for v in values) + ")"
 
         parts = []
-        if any(f._k for f in self):
+        if any(f._has_constant for f in self):
             parts.append(column(f._k for f in self))
         for i in sorted({i for f in self for i in f._c}):
             values = [f._c.get(i, 0) for f in self]
-            if any(values):
-                parts.append("%s*x_%d" % (column(values), i))
+            parts.append("%s*x_%d" % (column(values), i))
         return " + ".join(parts) or column(0 for f in self)
 
     def __repr__(self):
-        return self._format(any(f._exact for f in self))
+        return self._format(self._exact)
 
     def __mul__(self, other):
+        if self._exact and _sa()._real_kind(other) is not None:
+            raise TypeError("cannot scale a rational linear tensor by an inexact real")
         scalar = _norm(other)
         return _LinearVector(f * scalar for f in self)
 
@@ -324,6 +344,8 @@ class _LinearVector:
     def _operands(self, other):
         if isinstance(other, (list, tuple)) and not _vector(other):
             raise TypeError("expected a vector or scalar")
+        if self._exact and _vector(other) and not _sa().QQ.has_coerce_map_from(other.base_ring()):
+            raise TypeError("cannot combine a rational linear tensor with a vector over %s" % other.base_ring())
         return self._entries(other)
 
     def __add__(self, other):
@@ -542,6 +564,7 @@ class MixedIntegerLinearProgram:
         self._types, self._lo, self._hi, self._names = [], [], [], []
         self._rows = []          # (name, LinearFunction without constant, lower, upper)
         self._obj = None
+        self._vector_cost_ring = None
         self._values = None
         self._objval = 0.0
 
@@ -636,7 +659,7 @@ class MixedIntegerLinearProgram:
         """
         d, k = {}, 0
         for f in L:
-            f = LinearFunction._of(f)
+            f = LinearFunction._of(f, self._ppl)
             for i, c in f._c.items():
                 d[i] = d.get(i, 0) + c
             k = k + f._k
@@ -652,7 +675,10 @@ class MixedIntegerLinearProgram:
             6.0
         """
         # A vector sets costs for the columns present at submission.
+        cost_ring = None
         if _vector(obj):
+            if self._ppl:
+                cost_ring = obj.base_ring()
             obj = LinearFunction({i: c for i, c in enumerate(obj) if i < len(self._types)},
                                  _exact=self._ppl)
         elif obj is not None and not isinstance(obj, LinearFunction):
@@ -663,6 +689,7 @@ class MixedIntegerLinearProgram:
         old = 0 if self._obj is None else self._obj._k
         offset = 0 if obj is None else obj._k
         self._obj = obj
+        self._vector_cost_ring = cost_ring
         if self._highs:
             # With columns, changing the costs clears the previous value
             # before the offset is applied. Otherwise offsets accumulate.
@@ -696,14 +723,14 @@ class MixedIntegerLinearProgram:
                 else:
                     pairs = [(a, b)]
                 for lhs, rhs in pairs:
-                    f = LinearFunction._of(lhs) - rhs
+                    f = LinearFunction._of(lhs, self._ppl) - rhs
                     self._add_row(name, f, 0 if c.is_equation() else None, 0)
         else:
             if not isinstance(c, (LinearFunction, _LinearVector)):
                 try:
                     if isinstance(c, bool):
                         raise TypeError
-                    c = self._from_dict(c) if isinstance(c, dict) else LinearFunction({}, c)
+                    c = self._from_dict(c) if isinstance(c, dict) else LinearFunction({}, c, _exact=self._ppl)
                 except (TypeError, ValueError):
                     raise ValueError("argument must be a linear function or constraint, got %s" % (c,)) from None
             if isinstance(linear_function, dict):
@@ -723,14 +750,14 @@ class MixedIntegerLinearProgram:
             return list(range(start, len(self._rows)))
 
     def _from_dict(self, data):
-        d = {int(i): _norm(c) for i, c in data.items()}
+        d = {int(i): c for i, c in data.items()}
         k = d.pop(-1, 0)
         return LinearFunction(d, k, _exact=self._ppl)
 
     def _add_row(self, name, f, lo, hi):
         try:
-            lo = None if lo is None else _norm(lo) - f._k
-            hi = None if hi is None else _norm(hi) - f._k
+            lo = None if lo is None else _norm(lo, self._ppl) - f._k
+            hi = None if hi is None else _norm(hi, self._ppl) - f._k
         except (TypeError, ValueError):
             raise ValueError("min and max arguments are required to be constants") from None
         infinity = 1e20 if self._highs else float("inf")
@@ -815,7 +842,7 @@ class MixedIntegerLinearProgram:
 
     def _set_bound(self, v, value, lower):
         indices = self._indices_of(v)
-        b = None if value is None else _norm(value)
+        b = None if value is None else _norm(value, self._ppl)
         if b is not None:
             directed = b if lower else -b
             if self._highs and not directed < 1e20:
@@ -1040,6 +1067,13 @@ class MixedIntegerLinearProgram:
             self._values, self._objval = [], 0.0
             return self._objval
         obj = self._obj or LinearFunction({})
+        # Vector costs retain their input ring until the backend needs
+        # denominators. Only submitted, nonzero columns participate.
+        ring = self._vector_cost_ring
+        if ring is not None and not ring.is_exact() and any(obj._c.values()):
+            kind = ("sage.rings.real_double_element_gsl.RealDoubleElement_gsl"
+                    if ring is _sa().RDF else "sage.rings.real_mpfr.RealNumber")
+            raise AttributeError("'%s' object has no attribute 'denominator'" % kind)
         sign = _F(1) if self._max else _F(-1)
         c = [sign * _frac(obj._c.get(i, 0)) for i in range(n)]
         rows = [([_frac(f._c.get(i, 0)) for i in range(n)], None if lo is None else _frac(lo), None if hi is None else _frac(hi)) for _, f, lo, hi in self._rows]
@@ -1144,6 +1178,8 @@ class MixedIntegerLinearProgram:
 # ------------------------------------------------------------------ solver
 
 _GLPK_INT_TOL = _F(1, 100000)
+_GLPK_PRIMAL_TOL = _F(1, 10000000)
+_GLPK_DUAL_TOL = _F(1, 10000000)
 
 # Measured at the HiGHS presolve boundary. Integer bounds round inward
 # outside 1e-8, even when the LP would accept the residual.
@@ -1283,20 +1319,36 @@ def _presolve(rows, lo, hi, ints):
         rows[r] = a, lower, upper
 
 
-def _round_relaxation(x, frac, rows, lo, hi):
+def _round_relaxation(x, frac, rows, lo, hi, glpk_costs=None):
     """Accept a near-integer mixed solution only if every row still holds."""
+    tol = _GLPK_INT_TOL if glpk_costs else _INT_TOL
     rounded = list(x)
     for i in frac:
         rounded[i] = _F(round(x[i]))
-        if abs(x[i] - rounded[i]) > _INT_TOL:
+        if abs(x[i] - rounded[i]) > tol:
             return None
         if (lo[i] is not None and rounded[i] < lo[i]) or (hi[i] is not None and rounded[i] > hi[i]):
             return None
     for a, lower, upper in rows:
         activity = sum(c * v for c, v in zip(a, rounded) if c)
-        if lower is not None and activity < lower - _INT_TOL:
-            return None
-        if upper is not None and activity > upper + _INT_TOL:
+        residual = max(lower - activity if lower is not None else 0,
+                       activity - upper if upper is not None else 0)
+        if residual <= 0:
+            continue
+        # Test a GLPK row in the tightest integer column's units.
+        # Rescaling a budget also rescales its admissible residual,
+        # down to the absolute primal feasibility tolerance.
+        row_tol = tol
+        if glpk_costs:
+            # If the marginal objective change per unit of residual is
+            # below dual resolution, the exact LP cannot predict GLPK's
+            # choice of basis. Do not report a rounded optimum there.
+            if residual > _GLPK_PRIMAL_TOL and any(
+                    0 < abs(glpk_costs[i]) < _GLPK_DUAL_TOL * abs(a[i]) for i in frac):
+                raise MIPSolverException("GLPK: cannot reliably round an ill-scaled relaxation")
+            scale = min((abs(a[i]) for i in glpk_costs if a[i]), default=1)
+            row_tol = max(_GLPK_PRIMAL_TOL, scale * tol)
+        if residual > row_tol:
             return None
     return rounded
 
@@ -1305,6 +1357,7 @@ def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs"):
     """Maximize c.x subject to the rows (a, lower, upper) and the bounds,
     x_i integral for i in ints: (value, x) or None if infeasible."""
     best = [None]
+    glpk_costs = {i: c[i] for i in ints} if solver == "glpk" else None
     stack = [(list(lo), list(hi))]
     nodes = 0
     while stack:
@@ -1325,12 +1378,7 @@ def _branch_and_bound(c, rows, lo, hi, ints, limit=200000, solver="highs"):
             if solver == "highs" and len(ints) < len(c):
                 rounded = _round_relaxation(x, frac, rows, l, h)
             elif solver == "glpk":
-                # GLPK tests distance to an integer in column units,
-                # independently of the HiGHS row and presolve tolerances.
-                if all(abs(x[i] - round(x[i])) <= _GLPK_INT_TOL for i in frac):
-                    rounded = list(x)
-                    for i in frac:
-                        rounded[i] = _F(round(x[i]))
+                rounded = _round_relaxation(x, frac, rows, l, h, glpk_costs)
             if rounded is not None:
                 val = sum(ci * xi for ci, xi in zip(c, rounded))
                 if best[0] is None or val > best[0][0]:
