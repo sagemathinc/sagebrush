@@ -1,7 +1,7 @@
 // ci: web-browser/notebook order=157
 // `?cloud=mock` on the built page (DEV; web/cloud-volume/mock-demo.ts through the lazy sagebrush-cloud.js chunk): the
 // mock Cloud's volumes drawn in the Files panel, though the chunk is built apart from the page (the locations registry
-// is one per page). Without ?cloud=mock, no Cloud node. The built page, served by web/serve.py, in headless Chrome.
+// is one per page). Without ?cloud=mock, no Cloud node. And ?cloud=new's passphrase dialog, with PASSPHRASE_COPY. The built page, served by web/serve.py, in headless Chrome.
 // Run after `bun web/build.ts`:
 //   CHROME=google-chrome node web/test-cloud-mock-page.mjs
 import { spawn } from "node:child_process";
@@ -46,6 +46,17 @@ try {
   ok(await P.ev(`[...document.querySelectorAll('#wssidebar .fempty')].some((x) => x.textContent === "Cloud (mock): Locked: this device can't open it yet")`), "the locked volume: said, never empty");
   await P.ev(`(document.querySelector('#wssidebar .ltrash[data-location="cloud:mock-research"]').click(), true)`);
   ok(await waitFor(`[...document.querySelectorAll('#wssidebar .lrow[data-trash]')].map((r) => r.querySelector('.n').textContent).join() === "notes.txt"`), "its Trash opens in place: what went there");
+
+  // (?cloud=new: the passphrase dialog, with what a passphrase protects (PASSPHRASE_COPY), before anything reaches the
+  //  server; Cancel: nothing mounted, the address unchanged)
+  await load(`${site}/?cloud=new`);
+  await appReady();
+  const shown = await waitFor(`!!document.querySelector('dialog[open][aria-label="Create a cloud drive"]')`);
+  const copy = await P.ev(`[...document.querySelectorAll('dialog[open] p')].map((p) => p.textContent)`);
+  ok(shown && copy.some((t) => t.startsWith("Your passphrase plus your account unlocks this drive.") && t.includes("can't be recovered")), "?cloud=new: the passphrase dialog, saying what the passphrase protects", copy);
+  ok(await P.ev(`document.querySelector('dialog[open] input').type === "password"`), "…its field hides what's typed");
+  await P.ev(`([...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === "Cancel").click(), true)`);
+  ok(await waitFor(`!document.querySelector('dialog[open]')`) && (await P.ev(`location.search`)) === "?cloud=new", "Cancel: closed, nothing made (the address still ?cloud=new)");
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
