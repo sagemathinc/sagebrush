@@ -77,6 +77,11 @@ function fakeMount(o = {}) {
   m.o.first.tell({ state: "volume-missing", status: 410 });
   await tick(10);
   ok(asked.length === 1, "asked once per volume, however often it says so");
+  // (the pull timer: the new volume's, never the gone one's)
+  globalThis.document.visibilityState = "visible";
+  await tick(2300);
+  globalThis.document.visibilityState = "hidden";
+  ok(m.o.first.syncs === 0 && m.o.second.syncs >= 1, "the pulls go to the new volume, never the gone one", { gone: m.o.first.syncs, now: m.o.second.syncs });
   // (the new one gone too: asked again, about it)
   m.o.second.tell({ state: "volume-missing", status: 410 });
   await tick(10);
