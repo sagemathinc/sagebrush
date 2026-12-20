@@ -517,7 +517,7 @@ def main():
         ]
     ]
     # (refusals whose shape the servers and the client agree on by vector: the code, its detail, and whether the client
-    # may send it again; the snapshot's, agreed for 2b-7 by @sagebrush-sync-docs and @sagebrush-sync-client, Oct 27)
+    # may send it again; the snapshot's, agreed for 2b-7 by the sync docs and sync client agents, Oct 27)
     v["refusals"] = [
         {"for": "snapshot", "when": "the deployment's snapshot switch is off", "error": {"code": "unavailable", "detail": {"why": "snapshots_off"}}, "again": "never in this session"},
         # (the cadence (plan-sync-slice2-client r4 §2.5): (500 batches OR 4 MiB) since the epoch's last snapshot AND 1 h
