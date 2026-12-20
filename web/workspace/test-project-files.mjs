@@ -604,8 +604,10 @@ try {
       r.pinRows = Object.fromEntries(["/kept.txt", "/coming.txt", "/here.txt", "/part.txt", "/up.txt", "/plain.txt"].map((p) => [p, say(p)]));
       const nq = box.querySelector('.lrow[data-location="cloud:nopin"]');
       r.noPinCap = { keep: !!nq.querySelector(".lkeep"), badge: nq.querySelector(".lbadge")?.textContent };
+      const nameBefore = prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label");
       prow("/plain.txt").querySelector(".lkeep").click();
       r.pinOn = await until2(() => say("/plain.txt").keep === "Kept" && say("/plain.txt").pressed === "true");
+      r.keepName = { before: nameBefore, after: prow("/plain.txt").querySelector(".lkeep").getAttribute("aria-label") };
       r.pinAsked = JSON.stringify(asked);
       prow("/kept.txt").querySelector(".lkeep").click();
       r.pinOff = await until2(() => say("/kept.txt").keep === "Keep" && say("/kept.txt").badge === "on this device");
@@ -654,6 +656,7 @@ try {
   check(pr["/plain.txt"].badge === null && pr["/plain.txt"].label === null, "nothing to say: no badge, no extra name: " + JSON.stringify(pr["/plain.txt"]));
   check(!lr.noPinCap.keep && lr.noPinCap.badge === "kept on this device", "a location without caps.pin: its state said, no Keep: " + JSON.stringify(lr.noPinCap));
   check(lr.pinOn && lr.pinAsked === '[["/plain.txt",true]]', "Keep: the location asked, the row drawn from its answer (Kept): " + lr.pinAsked);
+  check(lr.keepName.before === "Keep plain.txt on this device" && lr.keepName.after === lr.keepName.before, "the Keep toggle's name stays the same when pressed (aria-pressed says it): " + JSON.stringify(lr.keepName));
   check(lr.pinOff, "Kept pressed again: no longer kept (still on this device)");
   check(lr.pinRefused && lr.pinRefusedRow.keep === "Keep" && lr.pinRefusedRow.pressed === "false", "a refusal (this device full): said as an error, the row unchanged: " + JSON.stringify(lr.pinRefusedRow));
   check(lr.trashNoKeep, "Trash's rows: no Keep");

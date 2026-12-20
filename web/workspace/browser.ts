@@ -1365,7 +1365,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       const pin = loc.pin.bind(loc), on = !!e.pinned;
       const k = h("button", { className: "lkeep", textContent: on ? "Kept" : "Keep", title: on ? "Stop keeping on this device" : "Keep on this device" }) as HTMLButtonElement;
       k.setAttribute("aria-pressed", String(on));
-      k.setAttribute("aria-label", `${on ? "Stop keeping" : "Keep"} ${name} on this device`);
+      // (a toggle's name stays the same; aria-pressed says whether it's on)
+      k.setAttribute("aria-label", `Keep ${name} on this device`);
       k.onclick = async (ev) => {
         ev.stopPropagation();
         k.disabled = true;
