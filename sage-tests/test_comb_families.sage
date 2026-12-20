@@ -276,3 +276,16 @@ for K in (A, S.subgroup([q]), S.stabilizer(2), S.commutator()):
     t = K.gen()
     row(lambda: (t in S, K.is_subgroup(S), t == S(t), hash(t) == hash(S(t)), len({t, S(t)})))
 row(lambda: (A.gen() == q, len({A.gen(), q, SymmetricGroup(4)('(1,3)')})))
+
+# Permutation-group equality is decided by the left operand, as in Sage:
+# a subgroup compares its ambient, an ordinary group compares permutations.
+# Row a == column b, both orders, 1 for True.
+_S4 = SymmetricGroup(4); _A4 = AlternatingGroup(4); _S3 = SymmetricGroup(3)
+_eq = [
+    _S4.subgroup([_S4('(1,2,3)')]), _A4.subgroup([_A4('(1,2,3)')]),
+    PermutationGroup(['(1,2,3)']), PermutationGroup(['(1,2,3)'], domain=[1,2,3,4]),
+    _S3.commutator(), _S3.subgroup([_S3('(1,2,3)')]), _S4.stabilizer(4), _S3,
+    _S4.stabilizer(2), _A4, _S4.derived_series()[1], PermutationGroup([(1,3)]),
+    _S3.subgroup([_S3('(1,3)')]), _S3.stabilizer(2)]
+for _a in _eq:
+    print(''.join('1' if _a == _b else '.' for _b in _eq), ''.join('1' if _a != _b else '.' for _b in _eq))
