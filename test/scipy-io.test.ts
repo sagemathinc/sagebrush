@@ -75,3 +75,31 @@ print("ok")
   assert.equal(got, "0f00000030000000789ce36360600800623620e680d220c00ae53302310b9866647004d29c40acc0800e3ed843190e108ac30100529102a8\n");
   assert.ok(require.cache[entry]);
 });
+
+test("MAT records that require structured dtypes cannot silently change class on resave", () => {
+  const out = execFileSync(process.execPath, [cli, "-c", `
+import numpy as np
+import scipy.io as sio
+
+def record(fn):
+    try:
+        fn()
+    except NotImplementedError as e:
+        assert "structured dtypes" in str(e), str(e)
+    else:
+        raise AssertionError("expected a structured dtype refusal")
+
+for key, shape, kind in sio.whosmat("records.mat"):
+    record(lambda: sio.loadmat("records.mat", variable_names=key))
+    record(lambda: sio.loadmat("records.mat", variable_names=key, struct_as_record=True))
+    assert sio.loadmat("records.mat", variable_names=key, struct_as_record=False)[key].shape == shape
+record(lambda: np.array([(1,)], [("a", "i4")]))
+record(lambda: np.dtype([("a", "i4")], align=True))
+record(lambda: np.zeros(1, {"names": ["a"], "formats": ["i4"]}))
+record(lambda: np.zeros(1, "i4,f8"))
+record(lambda: np.rec.array([(1,)], names="a"))
+record(lambda: np.recarray(1, dtype=[("a", "i4")]))
+print("ok")
+`], { cwd: fixtures, encoding: "utf8" });
+  assert.equal(out, "ok\n");
+});

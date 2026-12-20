@@ -4,6 +4,7 @@ The data in both formats is column-major. Level 5 uses tagged elements
 (including nested matrices for cells and structs), Level 4 a fixed header.
 """
 
+from collections.abc import Mapping
 import math
 import struct
 import sys
@@ -192,9 +193,16 @@ class _Loader:
             tag, data = r.element()
             fields = [data[i:i + width].split(b"\0")[0].decode("latin1") for i in range(0, len(data), width)]
             if self.record:
-                # Keep dictionary field access until NumPy has record dtypes.
-                records = [{key: self.nested(r) for key in fields} for _ in range(math.prod(dims))]
-                return records[0] if len(records) == 1 else records
+                # A fieldless struct loads as an object array of None.
+                if not fields:
+                    return self.finish(np.empty(dims, dtype=object))
+                # The scalar dictionary representation cannot retain an
+                # array's dimensions, field order across records, or an
+                # empty array's schema. Never resave those as cells/doubles.
+                if dims != (1, 1) or len(set(fields)) != len(fields) or any(
+                        not k or k[0] == "_" or k[0].isdigit() for k in fields):
+                    raise NotImplementedError(_RECORD)
+                return {key: self.nested(r) for key in fields}
         # Assign separately so equal-shaped arrays remain individual objects.
         values = np.empty(math.prod(dims), dtype=object)
         for i in range(values.size):
@@ -373,10 +381,14 @@ def _dimensions(a, oned_as):
         return a.shape
     if not a.size:
         return (0, 0)
+    return _vector_dimensions(a.size, oned_as)
+
+
+def _vector_dimensions(size, oned_as):
     if oned_as == "row":
-        return (1, a.size)
+        return (1, size)
     if oned_as == "column":
-        return (a.size, 1)
+        return (size, 1)
     raise ValueError('1-D option "%s" is strange' % oned_as)
 
 
@@ -428,23 +440,27 @@ class _Writer:
     def fields(self, obj):
         names = []
         for k in obj:
-            if not isinstance(k, str) or not k:
+            if not isinstance(k, str):
                 continue
             if k[0] == "_" or k[0].isdigit():
                 warnings.warn("Starting field name with a underscore or a digit (%s) is ignored" % k, MatWriteWarning)
             else:
                 names.append(k)
+        if names:
+            _vector_dimensions(1, self.oned_as)
         width = 1 + max((len(k) for k in names), default=0)
         if width > self.limit + 1:
             raise ValueError("Field names are restricted to %d characters" % self.limit)
-        table = b"".join(k.encode("latin1").ljust(width, b"\0") for k in names)
+        table = b"".join(k.encode("ascii").ljust(width, b"\0") for k in names)
         return (_elem(5, struct.pack("<i", width)) + _elem(1, table)
-                + b"".join(self.matrix("", obj[k]) for k in names))
+                + b"".join(self.matrix(b"", obj[k]) for k in names))
 
     def matrix(self, name, obj):
         if isinstance(obj, mat_struct):
             obj = {k: getattr(obj, k) for k in obj._fieldnames}
-        if isinstance(obj, dict):
+        elif not isinstance(obj, (Mapping, np.ndarray, np.generic)) and hasattr(obj, "__dict__"):
+            obj = {k: v for k, v in vars(obj).items() if not k.startswith("_")}
+        if isinstance(obj, Mapping):
             flags, dims, data = 2, (1, 1), self.fields(obj)
         elif isinstance(obj, bytes):
             # A scalar byte string is already the byte payload of miUTF8.
@@ -453,6 +469,11 @@ class _Writer:
         else:
             if obj is None:
                 raise TypeError("Could not convert None (type <class 'NoneType'>) to array")
+            # NumPy promotes byte strings alongside numeric or text
+            # scalars to a character array. Preserve explicit cells.
+            if (isinstance(obj, (list, tuple)) and any(isinstance(x, bytes) for x in obj)
+                    and all(isinstance(x, (bytes, str, int, float, complex, np.number)) for x in obj)):
+                obj = [x.decode("ascii") if isinstance(x, bytes) else x for x in obj]
             try:
                 a = np.asarray(obj)
             except ValueError:
@@ -465,9 +486,9 @@ class _Writer:
                 dims = _dimensions(a, self.oned_as)
                 if kind == "O":
                     if not isinstance(obj, np.ndarray) and a.ndim == 0:
-                        raise NotImplementedError("MATLAB object conversion for %s" % type(obj).__name__)
+                        raise TypeError("Could not convert %s (type %s) to array" % (obj, type(obj)))
                     flags = 1
-                    data = b"".join(self.matrix("", x) for x in a.ravel(order="F").tolist())
+                    data = b"".join(self.matrix(b"", x) for x in a.ravel(order="F").tolist())
                 elif kind == "V":
                     raise NotImplementedError(_RECORD)
                 else:
@@ -485,7 +506,7 @@ class _Writer:
                         data += _elem(tag, a.imag.tobytes(order="F"))
         body = (_elem(6, struct.pack("<II", flags, 0))
                 + _elem(5, struct.pack("<%di" % len(dims), *dims))
-                + _elem(1, name.encode("latin1")) + data)
+                + _elem(1, name) + data)
         return _elem(miMATRIX, body)
 
 
@@ -504,10 +525,10 @@ def savemat(file_name, mdict, appendmat=True, format="5", do_compression=False, 
         parts = [header.ljust(124, b"\0") + b"\0\1IM"]
         writer = _Writer(oned_as, long_field_names)
         for key, val in mdict.items():
-            if key.startswith("_"):
+            if key[0] == "_":
                 warnings.warn("Starting field name with a underscore (%s) is ignored" % key, MatWriteWarning)
                 continue
-            el = writer.matrix(key, val)
+            el = writer.matrix(key.encode("latin1"), val)
             if do_compression:
                 z = zlib._deflate(el)
                 el = struct.pack("<II", miCOMPRESSED, len(z)) + z
