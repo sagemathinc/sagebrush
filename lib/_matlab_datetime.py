@@ -857,8 +857,8 @@ def _dur_from(args, size, fmt):
         raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     X = args[0]
     if type(X) is Duration:
-        raise _err("Input must be numeric. To convert a duration to a number of units, use the function of the units "
-                   "on a duration in Sagebrush's next release.")
+        # (a duration's length in these units: hours(hours(1.5)) is 1.5)
+        return _m._box((X.a / size).reshape(_m._stored(X.shape)))
     a = _numeric(X, "The input")
     return Duration(_colmajor(X) * size, _m._dims(X), fmt)
 
@@ -931,6 +931,15 @@ def _cal_from(args, months, days, ms, fmt=None):
     if len(args) != 1:
         raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     X = args[0]
+    if type(X) is CalDuration:
+        # (a calendar duration's whole number of these units: calmonths of 1y 3mo is 15, calyears of it 1)
+        if months:
+            r = np.trunc(X.a[:, 0] / months)
+        elif days:
+            r = np.trunc(X.a[:, 1] / days)
+        else:
+            raise _err("Input must be numeric.")
+        return _m._box(r.reshape(_m._stored(X.shape)))
     a = _numeric(X, "The input")
     flat = _colmajor(X)
     if months or days:
@@ -1028,6 +1037,549 @@ def isnat_(nargout, x):
     if type(x) is not Datetime:
         raise _err("Input must be a datetime array.")
     return _m._box(np.isnan(x.a).reshape(_m._stored(x.shape)))
+
+
+# ------------------------------------------------------------------ arithmetic and comparisons (part 2)
+
+def _kind(v):
+    t = type(v)
+    if t is Datetime:
+        return "t"
+    if t is Duration:
+        return "d"
+    if t is CalDuration:
+        return "c"
+    if t is float or t is bool or t is int or (t is np.ndarray and v.dtype.kind in "fiub"):
+        return "n"
+    if _m._istext(v) or t is Cell or t is StrArr:
+        return "s"
+    return "?"
+
+
+def _pair(sa, sb):
+    """the element positions of two arrays of MATLAB sizes sa and sb under implicit expansion, and the result's size"""
+    ia = np.arange(_m._prod(sa)).reshape(_m._stored(sa))
+    ib = np.arange(_m._prod(sb)).reshape(_m._stored(sb))
+    try:
+        A, B = np.broadcast_arrays(ia, ib)
+    except ValueError:
+        raise _err("Arrays have incompatible sizes for this operation.", "MATLAB:sizeDimensionsMustMatch")
+    dims = tuple(reversed(A.shape))
+    if len(dims) < 2:
+        dims = dims + (1,) * (2 - len(dims))
+    return A.reshape(-1), B.reshape(-1), dims
+
+
+def _vals(v):
+    """an operand's elements (column-major) and size; numbers as milliseconds of days, as datetime and duration
+    arithmetic counts them"""
+    k = _kind(v)
+    if k == "n":
+        return _colmajor(v) * _MS_DAY, _m._dims(v)
+    return v.a, v.shape
+
+
+def _add_cal(ms, cal, sign=1.0):
+    """datetimes ms plus (or minus) calendar durations cal (rows months, days, ms): months first, the day kept or
+    moved back to the month's last day (31-Jan plus a month is 28-Feb), then days, then the time"""
+    out = np.full(len(ms), np.nan)
+    ok = np.isfinite(ms) & np.isfinite(cal).all(axis=1)
+    if not ok.any():
+        return out
+    m = ms[ok]
+    c = cal[ok] * sign
+    days = np.floor(m / _MS_DAY)
+    tod = m - days * _MS_DAY
+    y, mo, d = _civil_from_days(days.astype(np.int64))
+    tot = y * 12 + (mo - 1) + c[:, 0].astype(np.int64)
+    ny = np.floor_divide(tot, 12)
+    nm = tot - ny * 12 + 1
+    last = _days_in_month(ny, nm)
+    nd = np.minimum(d, last)
+    newdays = _days_from_civil(ny, nm, nd) + c[:, 1].astype(np.int64)
+    out[ok] = newdays * _MS_DAY + tod + c[:, 2]
+    return out
+
+
+def _days_in_month(y, m):
+    nxt_y = np.where(m == 12, y + 1, y)
+    nxt_m = np.where(m == 12, 1, m + 1)
+    return _days_from_civil(nxt_y, nxt_m, np.ones_like(nxt_m)) - _days_from_civil(y, m, np.ones_like(m))
+
+
+def _bad(name, a, b):
+    sym = {"plus": "+", "minus": "-", "times": ".*", "mtimes": "*", "rdivide": "./", "mrdivide": "/"}.get(name, name)
+    ca = _m.class_(a)
+    cb = _m.class_(b) if b is not None else ""
+    if "s" in (_kind(a), _kind(b) if b is not None else ""):
+        return _err("Comparing and combining %s values with text is not supported in Sagebrush yet." % (
+            ca if _kind(a) != "s" else cb))
+    return _err("Operator '%s' is not supported for operands of type '%s' and '%s'." % (sym, ca, cb),
+                "MATLAB:UndefinedFunction")
+
+
+_CMP = {"eq": np.equal, "ne": np.not_equal, "lt": np.less, "le": np.less_equal, "gt": np.greater,
+        "ge": np.greater_equal}
+
+
+def binop(name, a, b):
+    """an operator with a datetime, duration or calendarDuration operand (lib/_matlab.py _vo_op)"""
+    if name == "colon":
+        return _colon(*a)
+    if name == "uminus":
+        if type(a) is Duration:
+            return Duration(-a.a, a.shape, a.fmt)
+        if type(a) is CalDuration:
+            return CalDuration(-a.a, a.shape, a.fmt)
+        raise _bad(name, a, None)
+    ka, kb = _kind(a), _kind(b)
+    if name in ("mtimes", "mrdivide"):
+        if _m._numel(a) != 1 and _m._numel(b) != 1 and name == "mtimes":
+            raise _err("Matrix multiplication is not defined for %s values: use .* for elementwise." % _m.class_(
+                a if ka in "tdc" else b))
+        if name == "mrdivide" and _m._numel(b) != 1:
+            raise _err("Matrix division is not defined for %s values: use ./ for elementwise." % _m.class_(a))
+        name = {"mtimes": "times", "mrdivide": "rdivide"}[name]
+    if name in _CMP:
+        return _compare(name, a, b, ka, kb)
+    if name == "plus":
+        if ka == "c" or kb == "c":
+            return _cal_plus(a, b, ka, kb, 1.0)
+        if ka == "t" and kb in "dn" or kb == "t" and ka in "dn":
+            t = a if ka == "t" else b
+            A, sa = _vals(a)
+            B, sb = _vals(b)
+            ia, ib, dims = _pair(sa, sb)
+            return Datetime(A[ia] + B[ib], dims, t.fmt, t.dateonly)
+        if ka in "dn" and kb in "dn":
+            d = a if ka == "d" else b
+            A, sa = _vals(a)
+            B, sb = _vals(b)
+            ia, ib, dims = _pair(sa, sb)
+            return Duration(A[ia] + B[ib], dims, d.fmt)
+        if ka == "t" and kb == "t":
+            raise _err("Addition is not defined between datetime arrays: subtract them for a duration, or add a "
+                       "duration.", "MATLAB:datetime:DatetimeAddition")
+        raise _bad(name, a, b)
+    if name == "minus":
+        if ka == "c" or kb == "c":
+            if kb == "c" and ka == "t":
+                return _cal_plus(a, b, ka, kb, -1.0)
+            if ka == "c" and kb in "cdn":
+                return _cal_plus(a, uminus_of(b), ka, kb, 1.0)
+            raise _bad(name, a, b)
+        if ka == "t" and kb == "t":
+            ia, ib, dims = _pair(a.shape, b.shape)
+            return Duration(a.a[ia] - b.a[ib], dims)
+        if ka == "t" and kb in "dn":
+            B, sb = _vals(b)
+            ia, ib, dims = _pair(a.shape, sb)
+            return Datetime(a.a[ia] - B[ib], dims, a.fmt, a.dateonly)
+        if ka in "dn" and kb in "dn":
+            d = a if ka == "d" else b
+            A, sa = _vals(a)
+            B, sb = _vals(b)
+            ia, ib, dims = _pair(sa, sb)
+            return Duration(A[ia] - B[ib], dims, d.fmt)
+        raise _bad(name, a, b)
+    if name == "times":
+        if ka == "d" and kb == "n" or ka == "n" and kb == "d":
+            d, n = (a, b) if ka == "d" else (b, a)
+            N = _colmajor(n)
+            ia, ib, dims = _pair(d.shape, _m._dims(n))
+            return Duration(d.a[ia] * N[ib], dims, d.fmt)
+        if ka == "c" and kb == "n" or ka == "n" and kb == "c":
+            c, n = (a, b) if ka == "c" else (b, a)
+            N = _colmajor(n)
+            if np.any(np.isfinite(N) & (N != np.floor(N))):
+                raise _err("Multiplying a calendarDuration by a fraction is not supported: the multiplier must be "
+                           "an integer.")
+            ia, ib, dims = _pair(c.shape, _m._dims(n))
+            return CalDuration(c.a[ia] * N[ib][:, None], dims, c.fmt)
+        raise _bad(name, a, b)
+    if name == "rdivide":
+        if ka == "d" and kb == "n":
+            N = _colmajor(b)
+            ia, ib, dims = _pair(a.shape, _m._dims(b))
+            return Duration(a.a[ia] / N[ib], dims, a.fmt)
+        if ka == "d" and kb == "d":
+            ia, ib, dims = _pair(a.shape, b.shape)
+            return _m._box((a.a[ia] / b.a[ib]).reshape(_m._stored(dims)))
+        raise _bad(name, a, b)
+    raise _bad(name, a, b)
+
+
+def uminus_of(v):
+    k = _kind(v)
+    if k == "n":
+        return _m.uminus(v)
+    return binop("uminus", v, None)
+
+
+def _cal_plus(a, b, ka, kb, sign):
+    if ka == "t" or kb == "t":
+        t, c = (a, b) if ka == "t" else (b, a)
+        if _kind(c) != "c":
+            raise _bad("plus", a, b)
+        ia, ib, dims = _pair(t.shape, c.shape)
+        return Datetime(_add_cal(t.a[ia], c.a[ib], sign), dims, t.fmt, t.dateonly)
+    # (calendarDuration with calendarDuration, duration (its time part) or a number (days))
+    def rows(v):
+        k = _kind(v)
+        if k == "c":
+            return v.a, v.shape
+        if k == "d":
+            return np.stack([np.zeros(len(v.a)), np.zeros(len(v.a)), v.a], axis=1), v.shape
+        if k == "n":
+            n = _colmajor(v)
+            return np.stack([np.zeros(n.size), n, np.zeros(n.size)], axis=1), _m._dims(v)
+        raise _bad("plus", a, b)
+    A, sa = rows(a)
+    B, sb = rows(b)
+    c = a if ka == "c" else b
+    ia, ib, dims = _pair(sa, sb)
+    return CalDuration(A[ia] + sign * B[ib], dims, c.fmt)
+
+
+def _compare(name, a, b, ka, kb):
+    if ka == "t" and kb == "t" or ka == "d" and kb == "d":
+        A, B = a.a, b.a
+        sa, sb = a.shape, b.shape
+    elif ka == "c" and kb == "c" and name in ("eq", "ne"):
+        ia, ib, dims = _pair(a.shape, b.shape)
+        r = np.all(a.a[ia] == b.a[ib], axis=1)
+        return _m._box((r if name == "eq" else ~r).reshape(_m._stored(dims)))
+    else:
+        raise _bad(name, a, b)
+    ia, ib, dims = _pair(sa, sb)
+    with np.errstate(invalid="ignore"):
+        r = _CMP[name](A[ia], B[ib])
+    return _m._box(r.reshape(_m._stored(dims)))
+
+
+def _colon(start, step, stop):
+    """start:step:stop of datetimes or durations: a row; a number step counts days"""
+    ks, kt, ke = _kind(start), _kind(step), _kind(stop)
+    if _m._numel(start) != 1 or _m._numel(stop) != 1 or _m._numel(step) != 1:
+        raise _err("Colon operands must be scalars.")
+    if ks == "t" and ke == "t":
+        a, b = float(start.a[0]), float(stop.a[0])
+        if kt == "c":
+            vals = []
+            k = 0
+            row = step.a[0]
+            if not np.isfinite(row).all() or not row.any():
+                raise _err("The step of a datetime range must be a nonzero calendar duration.")
+            while k < 10000000:
+                v = _add_cal(np.array([a]), np.array([row]) * k)[0]
+                if (row[0] * 31 + row[1] + row[2] / _MS_DAY > 0 and v > b) or (row[0] * 31 + row[1] + row[2] / _MS_DAY < 0 and v < b):
+                    break
+                vals.append(v)
+                k += 1
+            return Datetime(np.array(vals), (1, len(vals)), start.fmt, start.dateonly)
+        st = float(_vals(step)[0][0]) if kt in "dn" else None
+        if st is None:
+            raise _bad("colon", start, step)
+        v = _range(a, st, b)
+        return Datetime(v, (1, len(v)), start.fmt, start.dateonly)
+    if ks in "dn" and ke in "dn" and kt in "dn" and "d" in (ks, ke, kt):
+        d = next(x for x in (start, step, stop) if _kind(x) == "d")
+        a = float(_vals(start)[0][0])
+        b = float(_vals(stop)[0][0])
+        st = float(_vals(step)[0][0])
+        v = _range(a, st, b)
+        return Duration(v, (1, len(v)), d.fmt)
+    raise _err("Colon operands of these types are not supported: %s, %s, %s." % (
+        _m.class_(start), _m.class_(step), _m.class_(stop)))
+
+
+def _range(a, st, b):
+    if not (np.isfinite(a) and np.isfinite(b) and np.isfinite(st)) or st == 0 or (b - a) / st < 0:
+        return np.zeros(0)
+    n = int(_math.floor((b - a) / st * (1 + 1e-12) + 1e-9)) + 1
+    with _m._made((1, n), 8):
+        return a + st * np.arange(n)
+
+
+# ------------------------------------------------------------------ components (part 2)
+
+def _need(x, cls, fname):
+    if type(x) is not cls:
+        raise _err("%s requires a %s input." % (fname, cls.mclass))
+
+
+def _field_array(t, k):
+    out = np.full(len(t.a), np.nan)
+    ok = np.isfinite(t.a)
+    if ok.any():
+        out[ok] = _fields(t.a[ok])[k]
+    return out
+
+
+def _num_out(t, vals):
+    return _m._box(np.asarray(vals, dtype=np.float64).reshape(_m._stored(t.shape)))
+
+
+def _names_out(t, names):
+    return Cell([Char(x) for x in names], t.shape)
+
+
+@_bi("year")
+def year_(nargout, t, *kind):
+    _need(t, Datetime, "year")
+    return _num_out(t, _field_array(t, 0))
+
+
+@_bi("quarter")
+def quarter_(nargout, t):
+    _need(t, Datetime, "quarter")
+    m = _field_array(t, 1)
+    return _num_out(t, np.floor((m - 1) / 3) + 1)
+
+
+@_bi("month")
+def month_(nargout, t, *kind):
+    _need(t, Datetime, "month")
+    m = _field_array(t, 1)
+    k = _m._text(kind[0]).lower() if kind else "monthofyear"
+    if k in ("name", "shortname"):
+        return _names_out(t, ["" if x != x else (_MONTHS[int(x) - 1] if k == "name" else _MONTHS[int(x) - 1][:3])
+                              for x in m.tolist()])
+    if k != "monthofyear":
+        raise _err("month: the kind must be 'monthofyear', 'name' or 'shortname'.")
+    return _num_out(t, m)
+
+
+@_bi("day")
+def day_(nargout, t, *kind):
+    _need(t, Datetime, "day")
+    k = _m._text(kind[0]).lower() if kind else "dayofmonth"
+    if k == "dayofmonth":
+        return _num_out(t, _field_array(t, 2))
+    if k == "dayofweek":
+        return _num_out(t, _field_array(t, 6))
+    if k == "dayofyear":
+        return _num_out(t, _field_array(t, 7))
+    if k in ("name", "shortname"):
+        w = _field_array(t, 6)
+        return _names_out(t, ["" if x != x else (_DAYS[int(x) - 1] if k == "name" else _DAYS[int(x) - 1][:3])
+                              for x in w.tolist()])
+    raise _err("day: the kind must be 'dayofmonth', 'dayofweek', 'dayofyear', 'name' or 'shortname'.")
+
+
+@_bi("week")
+def week_(nargout, t, *kind):
+    """week of the year (weeks start on Sunday; the week holding 1 January is week 1) or of the month"""
+    _need(t, Datetime, "week")
+    k = _m._text(kind[0]).lower() if kind else "weekofyear"
+    d = _field_array(t, 2)
+    w = _field_array(t, 6)
+    doy = _field_array(t, 7)
+    if k == "weekofyear":
+        first = np.mod((w - 1) - (doy - 1), 7)
+        return _num_out(t, np.floor((doy - 1 + first) / 7) + 1)
+    if k == "weekofmonth":
+        first = np.mod((w - 1) - (d - 1), 7)
+        return _num_out(t, np.floor((d - 1 + first) / 7) + 1)
+    raise _err("week: the kind must be 'weekofyear' or 'weekofmonth'.")
+
+
+@_bi("hour")
+def hour_(nargout, t):
+    if type(t) is Duration:
+        raise _err("hour of a duration is not defined: use hours(d) for the number of hours.")
+    _need(t, Datetime, "hour")
+    return _num_out(t, _field_array(t, 3))
+
+
+@_bi("minute")
+def minute_(nargout, t):
+    _need(t, Datetime, "minute")
+    return _num_out(t, _field_array(t, 4))
+
+
+@_bi("second")
+def second_(nargout, t, *kind):
+    _need(t, Datetime, "second")
+    return _num_out(t, _field_array(t, 5))
+
+
+@_bi("ymd")
+def ymd_(nargout, t):
+    _need(t, Datetime, "ymd")
+    out = [_num_out(t, _field_array(t, k)) for k in range(3)]
+    return out[0] if nargout <= 1 else out[:max(nargout, 1)]
+
+
+@_bi("hms")
+def hms_(nargout, t):
+    if type(t) is Duration:
+        a = t.a
+        h = np.trunc(a / 3600000.0)
+        rem = a - h * 3600000.0
+        mi = np.trunc(rem / 60000.0)
+        s = (rem - mi * 60000.0) / 1000.0
+        out = [_num_out(t, x) for x in (h, mi, s)]
+    else:
+        _need(t, Datetime, "hms")
+        out = [_num_out(t, _field_array(t, k)) for k in (3, 4, 5)]
+    return out[0] if nargout <= 1 else out[:max(nargout, 1)]
+
+
+@_bi("timeofday")
+def timeofday_(nargout, t):
+    _need(t, Datetime, "timeofday")
+    tod = t.a - np.floor(t.a / _MS_DAY) * _MS_DAY
+    return Duration(tod, t.shape)
+
+
+@_bi("isweekend")
+def isweekend_(nargout, t):
+    _need(t, Datetime, "isweekend")
+    w = _field_array(t, 6)
+    return _m._box(((w == 1) | (w == 7)).reshape(_m._stored(t.shape)))
+
+
+@_bi("isbetween")
+def isbetween_(nargout, t, lo, hi, *interval):
+    for x in (t, lo, hi):
+        _need(x, Datetime, "isbetween")
+    kind = _m._text(interval[0]).lower() if interval else "closed"
+    ops = {"closed": (np.greater_equal, np.less_equal), "open": (np.greater, np.less),
+           "openleft": (np.greater, np.less_equal), "openright": (np.greater_equal, np.less),
+           "closedleft": (np.greater_equal, np.less), "closedright": (np.greater, np.less_equal)}
+    if kind not in ops:
+        raise _err("isbetween: the interval type must be 'closed', 'open', 'openleft' or 'openright'.")
+    f, g = ops[kind]
+    ia, ib, dims = _pair(t.shape, lo.shape)
+    a = t.a[ia]
+    l = lo.a[ib]
+    ja, jb, dims2 = _pair(dims, hi.shape)
+    r = f(a[ja], l[ja]) & g(a[ja], hi.a[jb])
+    return _m._box(r.reshape(_m._stored(dims2)))
+
+
+def _shift_dow(t, which, rule):
+    """dateshift(t, 'dayofweek', dow[, rule]): the k-th day of that weekday (a name, a number 1-7 Sunday first,
+    'weekend' or 'weekday') on or after t (rule 'next' or k, k = 1 the first), or on or before it ('previous', or -k);
+    the time of day kept, as dateshift's page shows"""
+    if _m._istext(which):
+        name = _m._text(which).lower()
+        if name == "weekend":
+            days = {1, 7}
+        elif name == "weekday":
+            days = {2, 3, 4, 5, 6}
+        else:
+            match = [k + 1 for k, n in enumerate(_DAYS) if n.lower() == name or n[:3].lower() == name]
+            if not match:
+                raise _err("dateshift: unrecognized day of the week '%s'." % _m._text(which))
+            days = set(match)
+    else:
+        days = {int(_m._scalar(which))}
+    ks = [1.0]
+    if rule:
+        r = rule[0]
+        if _m._istext(r):
+            k = {"next": 1.0, "previous": -1.0, "current": 1.0}.get(_m._text(r).lower())
+            if k is None:
+                raise _err("dateshift: the rule must be 'next', 'previous' or a number.")
+            ks = [k]
+        else:
+            ks = _colmajor(r).tolist()
+    if len(ks) != 1 and len(t.a) != 1:
+        raise _err("dateshift: a vector of rules needs one datetime.")
+    out = []
+    for x in t.a.tolist():
+        for k in ks:
+            if x != x or k != k:
+                out.append(float("nan"))
+                continue
+            day = _math.floor(x / _MS_DAY)
+            tod = x - day * _MS_DAY
+            step = 1 if k > 0 else -1
+            need = int(abs(k))
+            cur = day
+            found = 0
+            while True:
+                if int((cur + 4) % 7) + 1 in days:
+                    found += 1
+                    if found == need:
+                        break
+                cur += step
+            out.append(cur * _MS_DAY + tod)
+    shape = t.shape if len(ks) == 1 else (1, len(ks))
+    return Datetime(np.array(out), shape, t.fmt, t.dateonly)
+
+
+_SHIFT_UNITS = ("year", "quarter", "month", "week", "day", "hour", "minute", "second")
+
+
+@_bi("dateshift")
+def dateshift_(nargout, t, where, unit, *rule):
+    """dateshift(t, 'start'|'end', unit) and dateshift(t, 'dayofweek', ...) not yet: the start or end of a unit"""
+    _need(t, Datetime, "dateshift")
+    w = _m._text(where).lower()
+    if w == "dayofweek":
+        return _shift_dow(t, unit, rule)
+    u = _m._text(unit).lower()
+    if w not in ("start", "end"):
+        raise _err("dateshift's '%s' is not supported in Sagebrush yet: use 'start' or 'end'." % w)
+    if u not in _SHIFT_UNITS:
+        raise _err("dateshift: the unit must be 'year', 'quarter', 'month', 'week', 'day', 'hour', 'minute' or "
+                   "'second'.")
+    n = 0.0
+    if rule and not _m._istext(rule[0]) and _m._numel(rule[0]) != 1:
+        # (a vector of rules for one datetime: one result each, dateshift(t,'end','month',0:4))
+        if len(t.a) != 1:
+            raise _err("dateshift: a vector of rules needs one datetime.")
+        parts = [dateshift_(1, t, where, unit, float(k)).a[0] for k in _colmajor(rule[0]).tolist()]
+        return Datetime(np.array(parts), _m._dims(rule[0]), t.fmt, t.dateonly)
+    if rule:
+        r = rule[0]
+        if _m._istext(r):
+            n = {"current": 0.0, "next": 1.0, "previous": -1.0}.get(_m._text(r).lower())
+            if n is None:
+                raise _err("dateshift: the rule must be 'current', 'next', 'previous' or a number.")
+        else:
+            n = float(_m._scalar(r))
+    out = np.full(len(t.a), np.nan)
+    ok = np.isfinite(t.a)
+    if ok.any():
+        y, mo, d, h, mi, s, dow, doy = [np.asarray(x, dtype=np.float64) for x in _fields(t.a[ok])]
+        one = np.ones_like(y)
+        zero = np.zeros_like(y)
+        if u == "year":
+            st = _ms_of(y + n, one, one)
+            en = _ms_of(y + n + 1, one, one)
+        elif u == "quarter":
+            qm = np.floor((mo - 1) / 3) * 3 + 1 + 3 * n
+            st = _ms_of(y, qm, one)
+            en = _ms_of(y, qm + 3, one)
+        elif u == "month":
+            st = _ms_of(y, mo + n, one)
+            en = _ms_of(y, mo + n + 1, one)
+        elif u == "week":
+            st = _ms_of(y, mo, d - (dow - 1) + 7 * n)
+            en = st + 7 * _MS_DAY
+        elif u == "day":
+            st = _ms_of(y, mo, d + n)
+            en = st + _MS_DAY
+        else:
+            size = {"hour": 3600000.0, "minute": 60000.0, "second": 1000.0}[u]
+            base = t.a[ok]
+            st = np.floor(base / size) * size + n * size
+            en = st + size
+        # (the end of a unit is the start of the last day of it for days and longer: dateshift's page; for times,
+        # its last instant at the unit's own resolution)
+        if w == "start":
+            out[ok] = st
+        elif u in ("year", "quarter", "month", "week"):
+            out[ok] = en - _MS_DAY
+        elif u == "day":
+            out[ok] = st
+        else:
+            out[ok] = en - 0.0
+    return Datetime(out, t.shape, t.fmt, t.dateonly)
 
 
 # (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
