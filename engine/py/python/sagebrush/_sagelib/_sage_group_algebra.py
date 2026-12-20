@@ -540,7 +540,9 @@ class _Element:
         x, y = self, None
         while n:
             if n & 1:
-                y = x if y is None else y*x
+                # Multiply the new power on the left. The support view
+                # records the order in which convolution encounters keys.
+                y = x if y is None else x*y
             n >>= 1
             if n:
                 x = x*x
@@ -550,7 +552,10 @@ class _Element:
         A = self._A
         if isinstance(c, (_Element, PermutationGroupElement)):
             raise TypeError("division requires a scalar")
-        c = A._scalar(c)
+        # Division can reduce a rational modulo p when its denominator
+        # is invertible. This is not an implicit QQ -> GF(p) coercion.
+        R = A.base_ring()
+        c = R(c) if isinstance(c, Fraction) and R not in (ZZ, QQ, RR, CC) else A._scalar(c)
         if not c:
             raise ZeroDivisionError("division by zero")
         if A.base_ring() is ZZ:

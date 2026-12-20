@@ -269,3 +269,24 @@ for f in [lambda: A.monomial([2,1,3]), lambda: A.sum_of_terms([([2,1,3],2)]),
     "TypeError", "TypeError", "TypeError", "TypeError", "AssertionError", "AssertionError",
   ]);
 });
+
+test("support order of powers and rational divisors in prime fields (Sage 10.10)", () => {
+  const out = sage(`
+A = SymmetricGroup(3).algebra(GF(3))
+x = A.gen(1) + A.gen(0)
+print(((x**5).support(), (x**6).support()))
+A = SymmetricGroup(3).algebra(GF(5))
+u = A.gen(1)
+print((u/QQ(2), u/QQ(1/2), u/QQ(-2)))
+for f in [lambda: u/QQ(1/5), lambda: u/QQ(5), lambda: u*QQ(2)]:
+    try:
+        print(f())
+    except (ZeroDivisionError, TypeError) as exc:
+        print(type(exc).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "(SupportView({(2,3): 2, (1,3,2): 2, (): 2, (1,3): 2}), SupportView({(1,2,3): 1, (1,2): 1, (1,3): 2, (): 2, (1,3,2): 2, (2,3): 2}))",
+    "(3*(1,2), 2*(1,2), 2*(1,2))",
+    "ZeroDivisionError", "ZeroDivisionError", "TypeError",
+  ]);
+});
