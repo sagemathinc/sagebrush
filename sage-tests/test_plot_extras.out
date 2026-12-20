@@ -109,3 +109,15 @@ step widths ([(1, 2), (1, 2)], 'TypeError')
 polar widths [2, 2]
 group palette (True, True)
 legend widths [(2, 1), (2, 1), (2, 1)]
+shallow quadratic (ContourPlot defined by a 10 x 10 data grid, True, (-1, 0), ['white', 'blue'], True)
+shallow quartic (ContourPlot defined by a 150 x 150 data grid, True, (-1, 0), ['white', 'blue'], True)
+shallow positive (ContourPlot defined by a 10 x 11 data grid, True, (-1, 0), ['white', 'red'], True)
+null implicit color ([None], 'TypeError')
+log density ticks True
+log minor ticks True
+binary margins True
+log baseline True
+translucent bars True
+group outlines True
+matching edges True
+null square face True

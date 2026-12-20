@@ -540,8 +540,9 @@ for g in [list_plot_semilogx(pts),list_plot_semilogy([2,4,8,16],base=2),list_plo
 `).trim().split("\n");
   assert.deepEqual(out.map(s => [s.includes('data-xlog="1"'), s.includes('data-ylog="1"')]),
     [[true, false], [false, true], [true, true], [true, false], [false, true], [true, true]]);
-  assert.deepEqual([...out[1].matchAll(/cy="([\d.]+)"/g)].map(m => +m[1]), [470, 317.33, 164.67, 12]);
-  assert.match(out[5], /d="M12 470L317 241L622 12"/);
+  assert.match(out[1], /data-yr="1\.0 24\.0"/);
+  assert.deepEqual([...out[1].matchAll(/cy="([\d.]+)"/g)].map(m => +m[1]), [370.11, 270.22, 170.32, 70.43]);
+  assert.match(out[5], /d="M25\.37 466\.56L317\.64 240\.84L609\.9 15\.11"/);
   const ticks = cli("--sage", "-c", "print(list_plot_semilogy([1,3,9,27],base=3)._svg())");
   assert.deepEqual([...ticks.matchAll(/>3<tspan [^>]*>(\d+)<\/tspan>/g)].map(m => +m[1]), [0, 1, 2, 3]);
   assert.match(cli("--sage", "-c", `
@@ -689,6 +690,75 @@ for g in [implicit_plot(-x^2,X,Y,plot_points=10), implicit_plot(-x^2,X,Y,plot_po
   for (const svg of [named, listed]) assert.deepEqual(strokes(svg), ["red"]);
   assert.deepEqual(strokes(levels), ["#000000", "#808080", "#808080"]);
   assert.deepEqual(strokes(gray), ["#404040", "#808080", "#c0c0c0"]);
+});
+
+test("Sage shallow implicit fields fill the sampled rectangle", () => {
+  const [quadratic, quartic, positive, boundary, steeper, invalid] = cli("--sage", "-c", `
+y = var("y")
+X, Y = (x,-1,1), (y,-2,2)
+for g in [implicit_plot(-x^2/10,X,Y,plot_points=10),
+          implicit_plot(-x^4,(x,-0.2,0.2),(y,-1,1)),
+          implicit_plot(x^2/10,X,Y,plot_points=(11,10),color="red"),
+          implicit_plot(x^2/9,X,Y,plot_points=10),
+          implicit_plot(x^2/8,X,Y,plot_points=10)]:
+    print(g._svg(axes=False,frame=False).replace(chr(10), ""))
+g = implicit_plot(x,(x,-2,2),Y,color=None,cmap=["red"],plot_points=9)
+try: print(g._svg())
+except TypeError as e: print(type(e).__name__)
+`).trim().split("\n");
+  for (const [svg, color] of [[quadratic, "blue"], [quartic, "blue"], [positive, "red"], [boundary, "blue"]]) {
+    const [, left, top, w, h] = /data-box="(\S+) (\S+) (\S+) ([^"]+)"/.exec(svg)!.map(Number);
+    const path = /<path d="M([^"]+)Z" fill="([^"]+)"/.exec(svg);
+    assert.ok(path, "missing filled contour");
+    assert.equal(path[2], color);
+    const corners = path[1].split("L").map(p => p.split(" ").map(Number));
+    assert.equal(corners.length, 4);
+    for (const x of [left, left + w]) for (const y of [top, top + h]) {
+      assert.ok(corners.some(([a, b]) => Math.abs(a - x) < 0.02 && Math.abs(b - y) < 0.02));
+    }
+  }
+  assert.match(steeper, /<path d="M[^M"]+M[^M"]+" fill="none" stroke="blue"/);
+  assert.equal(invalid, "TypeError");
+});
+
+test("Sage logarithmic tick labels and positive histogram baselines", () => {
+  const [density, joined, narrow, baseline] = cli("--sage", "-c", `
+for g in [histogram([1,2,3],bins=2,density=True,log=True),
+          list_plot_semilogy([0,2,3,4],plotjoined=True), list_plot_semilogy([0,5,5.2,5.4]),
+          histogram([1,2,3],bins=2,log=True,bottom=1)]:
+    print(g._svg().replace(chr(10), ""))
+`).trim().split("\n");
+  const labels = (s: string) => [...s.matchAll(/<text [^>]*text-anchor="end"[^>]*>([^<]+)/g)].map(m => m[1]);
+  assert.deepEqual(labels(density), ["0.35", "0.40", "0.45", "0.50", "0.55", "0.60", "0.65"]);
+  assert.deepEqual(labels(joined), ["2×10", "3×10", "4×10"]);
+  assert.equal(joined.match(/×10<tspan [^>]*>0<\/tspan>/g)?.length, 3);
+  assert.deepEqual(labels(narrow), ["5×10", "5.1×10", "5.2×10", "5.3×10", "5.4×10", "5.5×10"]);
+  assert.match(baseline, /data-yr="1\.0 2\.04"/);
+  assert.deepEqual(labels(baseline), ["1.0", "1.2", "1.4", "1.6", "1.8", "2.0"]);
+});
+
+test("Sage histogram transparency and group outlines", () => {
+  const [rgba, grouped] = cli("--sage", "-c", `
+for g in [histogram([1,1,2],bins=2,color=[(1,0,0,0.5)]),
+          histogram([[1,2],[3,4]],bins=2,color=("red","blue"),edgecolor=["green","black"])]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  const paints = (s: string) => [...s.matchAll(/<rect [^>]*fill="([^"]+)" stroke="([^"]+)"/g)].map(m => m.slice(1));
+  assert.deepEqual(paints(rgba), [["rgba(255, 0, 0, 0.5)", "black"], ["rgba(255, 0, 0, 0.5)", "black"]]);
+  assert.deepEqual(paints(grouped), [["red", "green"], ["red", "green"], ["blue", "black"], ["blue", "black"]]);
+});
+
+test("Sage scatter inherited edges and default faces", () => {
+  const [green, mixed, squares] = cli("--sage", "-c", `
+pts = [(1,1),(2,2)]
+for g in [scatter_plot(pts,facecolor="green",edgecolor="face"),
+          scatter_plot(pts,facecolor=["red","blue"],edgecolor="face"),
+          scatter_plot(pts,marker="s",facecolor=None)]:
+    print(g._svg(axes=False).replace(chr(10), ""))
+`).trim().split("\n");
+  assert.equal(green.match(/<circle [^>]*fill="green" stroke="green"/g)?.length, 2);
+  assert.match(mixed, /fill="red" stroke="red".*fill="blue" stroke="blue"/);
+  assert.equal(squares.match(/<rect [^>]*fill="#1f77b4" stroke="black"/g)?.length, 2);
 });
 
 test("Sage log powers, nonpositive endpoints and clipped joins", () => {

@@ -468,6 +468,11 @@ class _ContourPlot(Patches):
         cmap = self.options.get("cmap")
         if isinstance(cmap, (list, tuple)) and any(c is None for c in cmap):
             raise TypeError("'None' must be a Color, list, tuple, or string")
+        if self.options.get("fill"):
+            # A flat field uses the first entry as a color, even if the
+            # original cmap was the name of a palette.
+            from sage_plot import _plot_colors
+            _plot_colors(cmap)
         return "".join(layer.svg(P) for layer in self._layers)
 
     def describe(self):
@@ -584,6 +589,14 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     if not fill and len(levels) == 1 and isinstance(contours, (tuple, list)):
         step = max(abs(xs[1] - xs[0]), abs(ys[1] - ys[0])) / 4
         level = levels[0]
+        # If every sample is within that step, moving the level would
+        # leave no crossings. Sage fills the original grid in one color.
+        if level - step <= lo and hi <= level + step:
+            color = cmap[0] if isinstance(cmap, (list, tuple)) else cmap or "gray"
+            layer = _filled(xs, ys, vals, [], [to_color(color)], "filled contour", box)
+            prim = _ContourPlot(nx, ny, box, [layer])
+            prim.options.update(fill=True, contours=(contours[0] - 1, contours[0]), cmap=["white", color])
+            return Graphics([prim], **_frame_opts(gopts, box))
         negate = hi <= level
         near, far = (-hi, -lo) if negate else (lo, hi)
         if level <= near < level + step < far:
@@ -660,7 +673,10 @@ def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
     return Graphics([Patches(polys, cols, what=what, bbox=(xa, xb, ya, yb))], **_frame_opts(gopts, (xa, xb, ya, yb)))
 
 
-def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color=None, linewidth=None, fill=False, **options):
+_DEFAULT_COLOR = object()
+
+
+def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color=_DEFAULT_COLOR, linewidth=None, fill=False, **options):
     """The curve f(x, y) = 0 (or lhs == rhs): implicit_plot(x^2 + y^2 == 1, (x, -2, 2), (y, -2, 2))."""
     gopts, p = _split(options)
     if isinstance(f, (list, tuple)):
@@ -669,12 +685,17 @@ def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color=None,
         f = f.lhs() - f.rhs()
     width = linewidth if linewidth is not None else p.pop("thickness", 1)
     style = p.pop("linestyle", "-")
+    # An explicit None takes precedence over cmap and fails at draw time.
+    cmap = p.get("cmap", ["blue"]) if color is _DEFAULT_COLOR else [color]
+    if color is _DEFAULT_COLOR:
+        color = "blue"
     if not fill:
         gopts.setdefault("axes", False)
-        cmap = [color] if color is not None else p.get("cmap", ["blue"])
         g = contour_plot(f, xrange, yrange, plot_points=plot_points, fill=False, contours=contours,
                          cmap=cmap, linewidths=float(width) * 1.5, linestyles=style, **gopts)
-        g[0].options.update(contours=contours, linewidths=linewidth, cmap=cmap)
+        g[0].options.setdefault("contours", contours)
+        g[0].options.setdefault("cmap", cmap)
+        g[0].options["linewidths"] = linewidth
         if p.get("legend_label"):
             g[0].options.update(legend_label=p["legend_label"], color=color or "blue")
         return g

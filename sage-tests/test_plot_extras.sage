@@ -225,3 +225,25 @@ row("legend widths", lambda: [legend_widths(g) for g in [
     polar_plot(1,(x,0,pi),thickness=2,legend_label="P",color="red"),
     ellipse((0,0),2,1,thickness=2,legend_label="E",color="red"),
     disk((0,0),1,(0,pi),thickness=2,legend_label="D",color="red")]])
+
+def flat_field(g):
+    o = g[0].options()
+    return g[0], o["fill"], o["contours"], o["cmap"], saved(g)
+
+row("shallow quadratic", lambda: flat_field(implicit_plot(-x^2/10,(x,-1,1),Y,plot_points=10)))
+row("shallow quartic", lambda: flat_field(implicit_plot(-x^4,(x,-0.2,0.2),(y,-1,1))))
+row("shallow positive", lambda: flat_field(implicit_plot(x^2/10,(x,-1,1),Y,plot_points=(11,10),color="red")))
+
+def null_color():
+    g = implicit_plot(x,X,Y,color=None,cmap=["red"],plot_points=9)
+    return g[0].options()["cmap"], error_class(lambda: saved(g))
+
+row("null implicit color", null_color)
+row("log density ticks", lambda: saved_log(histogram([1,2,3],bins=2,density=True,log=True)))
+row("log minor ticks", lambda: saved(list_plot_semilogy([0,2,3,4],plotjoined=True)))
+row("binary margins", lambda: saved(list_plot_semilogy([2,4,8,16],base=2)))
+row("log baseline", lambda: saved_log(histogram([1,2,3],bins=2,log=True,bottom=1)))
+row("translucent bars", lambda: saved(histogram([1,1,2],bins=2,color=[(1,0,0,0.5)])))
+row("group outlines", lambda: saved(histogram([[1,2],[3,4]],bins=2,color=("red","blue"),edgecolor=["green","black"])))
+row("matching edges", lambda: saved(scatter_plot(pairs,facecolor="green",edgecolor="face")))
+row("null square face", lambda: saved(scatter_plot(pairs,marker="s",facecolor=None)))

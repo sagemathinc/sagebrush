@@ -1266,10 +1266,10 @@ class Rects(Primitive):
     def svg(self, P):
         return self._svg_bars(P, self.options.get("colors"))
 
-    def _svg_bars(self, P, colors):
+    def _svg_bars(self, P, colors, edges=None):
         o = self.options
         fill = None if colors else to_color(o.get("color"), "#1f77b4")
-        edge = to_color(o.get("edgecolor"))
+        edge = None if edges is not None else to_color(o.get("edgecolor"))
         # (the edge's width, matplotlib's linewidth: none at 0)
         # (a width of 0 draws no edge; a negative one is drawn at its size, as matplotlib's renderer still draws it)
         lw = o.get("linewidth")
@@ -1278,7 +1278,8 @@ class Rects(Primitive):
             edge = None
         lw = 0.8 if lw is None else abs(lw)
         # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
-        edges = o.get("edgecolors")
+        if edges is None:
+            edges = o.get("edgecolors")
         out = []
         for i, (x, y, w, h) in enumerate(self.rects):
             if P.ylog and y <= 0:  # a bar from 0 on a log axis starts at the bottom
@@ -2596,16 +2597,16 @@ def _mathdefault_svg(s):
         ("\u2212%d" % -k) if k < 0 else k)
 
 
-def _sage_log_range(lo, hi, base, positive, hist_log):
+def _sage_log_range(lo, hi, base, positive, hist_log, stickies):
     """Preserve autoscaling at a nonpositive endpoint only."""
     if lo <= 0 or hi <= 0:
         span = (min(positive), max(positive)) if positive else (None, None)
-        low, high = _mpl_log_autoscale(*span, 0.05)
+        low, high = _mpl_log_autoscale(*span, 0.05, stickies)
         return (lo if lo > 0 else low), (hi if hi > 0 else high)
     if hist_log:
         return lo, hi
     if lo > hi:
-        a, b = _sage_log_range(hi, lo, base, positive, hist_log)
+        a, b = _sage_log_range(hi, lo, base, positive, hist_log, stickies)
         return b, a
     base = float(base)
     a = math.log(lo) / math.log(base)
@@ -2620,6 +2621,9 @@ def _sage_log_range(lo, hi, base, positive, hist_log):
             if (a + b) / 2 <= first:
                 return base ** (first - 1) or lo, hi * (1 + 1 / base)
             return lo * (1 - 1 / base) or lo, base ** (first + 1)
+        # With two or more powers in view, both ends get the margin.
+        upper = hi * (1 + 1 / base)
+        return lo * (1 - 1 / base) or lo, upper if math.isfinite(upper) else hi
     except OverflowError:
         pass
     return lo, hi
@@ -2835,9 +2839,9 @@ class Panel:
                 else:
                     yhi = val
         if xlog and "xbase" in o:
-            xlo, xhi = _sage_log_range(xlo, xhi, o["xbase"], xs, o.get("hist_log"))
+            xlo, xhi = _sage_log_range(xlo, xhi, o["xbase"], xs, o.get("hist_log"), sx)
         if ylog and "ybase" in o:
-            ylo, yhi = _sage_log_range(ylo, yhi, o["ybase"], ys, o.get("hist_log"))
+            ylo, yhi = _sage_log_range(ylo, yhi, o["ybase"], ys, o.get("hist_log"), sy)
         xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _mpl_log_set_lim(xlo, xhi) if mlog and xlog else _range(xlo, xhi, xlog)
         ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _mpl_log_set_lim(ylo, yhi) if mlog and ylog else _range(ylo, yhi, ylog)
         # (matplotlib's invert_xaxis/invert_yaxis of an autoscaled axis)
@@ -2913,7 +2917,11 @@ class Panel:
             self._majors[axis] = every
             labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
             return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
-        if log:
+        if log and self.options.get("hist_log"):
+            # Sage uses linear tick spacing and scalar labels on the
+            # histogram's log projection.
+            bins, mpl = min(9, target), True
+        elif log:
             base = float(self.options.get(axis + "base", 10))
             if base != 10:
                 if not math.isfinite(base) or base <= 1:
@@ -2932,8 +2940,18 @@ class Panel:
                 self._majors[axis] = [t[0] / 10.0] + t + [t[-1] * 10.0] if t else []
                 if strfmt is not None:
                     return list(zip(t, (rich(s) for s in _strfmt_labels(strfmt, t))))
+                if axis + "base" in self.options and math.log10(hi) - math.log10(lo) <= 1:
+                    # Label minor multiples in short views, including
+                    # those without a visible power of ten.
+                    decades = range(math.floor(math.log10(lo)), math.floor(math.log10(hi)) + 1)
+                    minor = [m * 10.0 ** k for k in decades for m in range(2, 10)]
+                    minor = [v for v in minor if lo <= v <= hi]
+                    if len(minor) <= 1:
+                        minor = [v for v in mpl_ticks(lo, hi, min(9, target)) if lo <= v <= hi]
+                    locs = sorted(set(t + minor))
+                    return [(v, _mathdefault_svg(s)) for v, s in zip(locs, _mpl_log_format(locs, lo, hi)) if s]
                 return [(v, _power_label(10, int(round(math.log10(v))))) for v in t]
-        if bins and not log:
+        if bins and (not log or self.options.get("hist_log")):
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
             every = mpl_ticks(lo, hi, bins)

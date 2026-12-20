@@ -350,6 +350,11 @@ class Graphics(_InlineFigure):
                 p[a], p[b] = lo, hi
             if hist_log:
                 p["hist_log"] = True
+                # Positive bar bases stop the log autoscale margin.
+                for q in self._primitives:
+                    if isinstance(q, _Histogram) and q.options.get("log"):
+                        i = 0 if q.options.get("orientation") == "horizontal" else 1
+                        p.setdefault("xy"[i] + "sticky", []).extend(r[i] for r in q.rects)
         t = o.get("ticks")
         if t:
             xt, yt = (list(t) + [None, None])[:2]
@@ -1300,7 +1305,7 @@ class _SageBounds:
         return dict(zip(("xmin", "xmax", "ymin", "ymax"), self.bbox()))
 
 
-def _plot_colors(value):
+def _plot_colors(value, alpha=None):
     """Read one RGB(A) value or a sequence of paints at draw time."""
     import re
     from _graphics import CSS_COLORS, to_color
@@ -1316,6 +1321,9 @@ def _plot_colors(value):
         if not paint or (paint.lower() not in CSS_COLORS and paint.lower() != "none" and
                          not re.fullmatch("#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})", paint)):
             raise ValueError("Invalid color: %r" % (c,))
+        if isinstance(c, tuple) and len(c) == 4 and alpha is None and float(c[3]) < 1:
+            rgb = tuple(round(float(v) * 255) for v in c[:3])
+            paint = "rgba(%d, %d, %d, %g)" % (rgb + (float(c[3]),))
         colors.append(paint)
     return colors
 
@@ -1331,8 +1339,13 @@ class _ScatterPlot(_SageBounds, Points):
             if not isinstance(marker, str) or marker in ("1", "2", "3", "4") or marker.startswith("$"):
                 raise NotImplementedError("scatter_plot does not support marker %r" % (marker,))
             raise ValueError("Unrecognized marker style %r" % (marker,))
-        colors = _plot_colors(o["facecolor"])
-        edges = _plot_colors(o["edgecolor"]) if o["edgecolor"] is not None else None
+        alpha = o.get("alpha", 1)
+        colors = _plot_colors(o["facecolor"], alpha) if o["facecolor"] is not None else [TAB10[0]]
+        edge = o["edgecolor"]
+        if isinstance(edge, str) and edge.lower() == "face":
+            edges = colors
+        else:
+            edges = _plot_colors(edge, alpha) if edge is not None else None
         if sizes is not None and len(sizes) != len(self.xs):
             raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
         if len(colors) not in (1, len(self.xs)):
@@ -1735,12 +1748,18 @@ class _Histogram(_SageBounds, Rects):
             raise ValueError("weights should have the same shape as x")
         n = self.datasets or 1
         palette = self.options.get("color")
-        colors = _plot_colors(palette) if palette is not None else [TAB10[i % len(TAB10)] for i in range(n)]
+        alpha = self.options.get("alpha")
+        colors = _plot_colors(palette, alpha) if palette is not None else [TAB10[i % len(TAB10)] for i in range(n)]
         if len(colors) != n:
             raise ValueError("The 'color' keyword argument must have one color per dataset, but %d datasets and "
                              "%d colors were provided" % (n, len(colors)))
-        fills = [c for c in colors for _ in range(len(self.rects) // n)] if self.options.get("fill", True) else ["none"]
-        return self._svg_bars(P, fills)
+        # Bars are stored dataset by dataset. Edge colors cycle by
+        # dataset, independently of the number of bins.
+        bins = len(self.rects) // n
+        fills = [c for c in colors for _ in range(bins)] if self.options.get("fill", True) else ["none"]
+        edge = self.options.get("edgecolor")
+        edges = _plot_colors(edge, alpha) if edge is not None else ["none"]
+        return self._svg_bars(P, fills, [c for c in edges[:n] for _ in range(bins)])
 
     def __repr__(self):
         if self.datasets:

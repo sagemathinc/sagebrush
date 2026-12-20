@@ -1,5 +1,5 @@
 # Generated from ../test_plot_extras.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_36 = Integer(36); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13); _sage_const_15 = Integer(15); _sage_const_0p5 = RealNumber('0.5'); _sage_const_20 = Integer(20); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p9 = RealNumber('0.9')# Sage 10.10. Check the primitive and its data as well as the Graphics count.
+_sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_8 = Integer(8); _sage_const_7 = Integer(7); _sage_const_36 = Integer(36); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_30 = Integer(30); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13); _sage_const_15 = Integer(15); _sage_const_0p5 = RealNumber('0.5'); _sage_const_20 = Integer(20); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p9 = RealNumber('0.9'); _sage_const_0p2 = RealNumber('0.2')# Sage 10.10. Check the primitive and its data as well as the Graphics count.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 x = var("x")
@@ -226,3 +226,25 @@ row("legend widths", lambda: [legend_widths(g) for g in [
     polar_plot(_sage_const_1 ,(x,_sage_const_0 ,pi),thickness=_sage_const_2 ,legend_label="P",color="red"),
     ellipse((_sage_const_0 ,_sage_const_0 ),_sage_const_2 ,_sage_const_1 ,thickness=_sage_const_2 ,legend_label="E",color="red"),
     disk((_sage_const_0 ,_sage_const_0 ),_sage_const_1 ,(_sage_const_0 ,pi),thickness=_sage_const_2 ,legend_label="D",color="red")]])
+
+def flat_field(g):
+    o = g[_sage_const_0 ].options()
+    return g[_sage_const_0 ], o["fill"], o["contours"], o["cmap"], saved(g)
+
+row("shallow quadratic", lambda: flat_field(implicit_plot(-x**_sage_const_2 /_sage_const_10 ,(x,-_sage_const_1 ,_sage_const_1 ),Y,plot_points=_sage_const_10 )))
+row("shallow quartic", lambda: flat_field(implicit_plot(-x**_sage_const_4 ,(x,-_sage_const_0p2 ,_sage_const_0p2 ),(y,-_sage_const_1 ,_sage_const_1 ))))
+row("shallow positive", lambda: flat_field(implicit_plot(x**_sage_const_2 /_sage_const_10 ,(x,-_sage_const_1 ,_sage_const_1 ),Y,plot_points=(_sage_const_11 ,_sage_const_10 ),color="red")))
+
+def null_color():
+    g = implicit_plot(x,X,Y,color=None,cmap=["red"],plot_points=_sage_const_9 )
+    return g[_sage_const_0 ].options()["cmap"], error_class(lambda: saved(g))
+
+row("null implicit color", null_color)
+row("log density ticks", lambda: saved_log(histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ,density=True,log=True)))
+row("log minor ticks", lambda: saved(list_plot_semilogy([_sage_const_0 ,_sage_const_2 ,_sage_const_3 ,_sage_const_4 ],plotjoined=True)))
+row("binary margins", lambda: saved(list_plot_semilogy([_sage_const_2 ,_sage_const_4 ,_sage_const_8 ,_sage_const_16 ],base=_sage_const_2 )))
+row("log baseline", lambda: saved_log(histogram([_sage_const_1 ,_sage_const_2 ,_sage_const_3 ],bins=_sage_const_2 ,log=True,bottom=_sage_const_1 )))
+row("translucent bars", lambda: saved(histogram([_sage_const_1 ,_sage_const_1 ,_sage_const_2 ],bins=_sage_const_2 ,color=[(_sage_const_1 ,_sage_const_0 ,_sage_const_0 ,_sage_const_0p5 )])))
+row("group outlines", lambda: saved(histogram([[_sage_const_1 ,_sage_const_2 ],[_sage_const_3 ,_sage_const_4 ]],bins=_sage_const_2 ,color=("red","blue"),edgecolor=["green","black"])))
+row("matching edges", lambda: saved(scatter_plot(pairs,facecolor="green",edgecolor="face")))
+row("null square face", lambda: saved(scatter_plot(pairs,marker="s",facecolor=None)))
