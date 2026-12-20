@@ -92,6 +92,7 @@ try {
     const t1 = await loc.trash("/f1/t.txt"), t2 = await loc.trash("/f2/t.txt");
     r.trashedAs = [t1.path, t2.path];
     r.trashList = (await loc.list("/Trash")).map((e) => e.path).sort();
+    r.trashDirList = loc.trashDir === "/Trash" && JSON.stringify((await loc.list(loc.trashDir)).map((e) => e.path).sort()) === JSON.stringify(r.trashList);
     r.restored = (await loc.restore(t1.path)).path;
     // (a file made again at a path: a new version)
     await w.create("/v.txt", { content: enc.encode("aaa") });
@@ -151,6 +152,7 @@ try {
   check(Object.values(r.replaced).every((x) => x.conflict && x.kept) && Object.keys(r.replaced).length === 2, "a notebook or board replaced between the read and the write: a conflict, the replacement kept: " + JSON.stringify(r.replaced));
   check(Object.values(r.saves).every((x) => x.first && x.digestIsStored && x.second), "a save's digest is the stored document's: the next save from it goes through (notebook, pretty-printed board): " + JSON.stringify(r.saves));
   check(Object.values(r.saves).every((x) => x.versionIsRead), "a save's version is the one read, versions and list report for the unchanged document: " + JSON.stringify(r.saves));
+  check(r.trashDirList === true, "trashDir: /Trash, and listing it is the Trash");
   check(r.slashCopy === 1 && r.slashTrash, "a trailing '/': a copy keeps its cells, Trash lists the same: " + JSON.stringify({ copy: r.slashCopy, trash: r.slashTrash }));
   check(r.docVersions, "a document made again at a path: a new version");
   check(r.writableBefore === true && r.writableQuarantined === false, "a quarantined workspace isn't writable: " + JSON.stringify({ before: r.writableBefore, quarantined: r.writableQuarantined }));

@@ -6,7 +6,7 @@
 
 /** One entry of a location's folder. size and mtime are required: the size step, Keep on this device and the rows'
  * times read them without a read. `version` is opaque, compared for equality only: a file replaced at the same path
- * is a new version. A location's Trash, where it has one, is listed at "/Trash". */
+ * is a new version. A location's Trash, where it has one, is listed at its `trashDir`. */
 export type LocationEntry = {
   /** "/"-separated, from the location's top ("/a/b.txt") */
   path: string;
@@ -19,6 +19,8 @@ export type LocationEntry = {
   cached?: "none" | "partial" | "all";
   /** a write on its way (uploading), waiting, or failed: shown on the row, told through onChange */
   pending?: "uploading" | "pending" | "error";
+  /** what's wrong with it, in the panel's words (a Cloud file damaged or missing in Cloud): shown on the row */
+  error?: string;
 };
 
 /** What writeIfUnchanged answers, never thrown: written; refused because the file changed since `baseSha` (with what's
@@ -37,6 +39,9 @@ export interface FileLocation {
   readonly label: string;
   readonly kind: "browser" | "machine" | "cloud";
   readonly caps: LocationCaps;
+  /** Where its Trash is listed (`list(trashDir)`), if it has one: "/Trash" for this browser; Cloud's is outside the
+   *  volume's own paths, so it never hides a folder of that name. */
+  readonly trashDir?: string;
   writable(): boolean;
   status(): LocationStatus;
   /** Told when anything shown may have changed (its files, its status, a pending state); returns the unsubscribe. */
