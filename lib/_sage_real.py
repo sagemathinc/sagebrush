@@ -5832,7 +5832,11 @@ def RealIntervalField(prec=53):
         (3.141592653589794?, 1.414213562373095048801688724210?)
     """
     prec = int(prec)
+    if prec < 2:
+        raise ValueError("precision must be at least 2")
     if prec not in _IFIELDS:
+        from _sage_enclosure import _admit
+        _admit(prec)
         _IFIELDS[prec] = RealIntervalField_(prec)
     return _IFIELDS[prec]
 
@@ -5845,6 +5849,15 @@ class RealIntervalField_:
         sage: RealIntervalField(30).precision()
         30
     """
+
+    _is_generic_field = True
+    _enclosure = True
+
+    def zero(self):
+        return self(0)
+
+    def one(self):
+        return self(1)
 
     def __init__(self, prec):
         self._prec = prec
@@ -5863,11 +5876,8 @@ class RealIntervalField_:
             return self._mk(q, q)
         # (pi and e by their encoding, in constant time, not by rendering
         # the subtree at every node, HARD-33D-2)
-        if x._s in _constants():
-            v = evaluate(x, self._prec + 40)
-            c = v._q()
-            err = abs(c) / (_F(2) ** (self._prec + 30))
-            return self._mk(c - err, c + err)
+        if x._s in ("cp", "ce"):
+            return self.pi() if x._s == "cp" else self(1).exp()
         try:
             op, args = x.operator(), x.operands()
         except Exception:
@@ -5894,7 +5904,10 @@ class RealIntervalField_:
                     b = b.sqrt()
                 n = e.numerator
                 return b ** n if n >= 0 else 1 / (b ** -n)
-            if getattr(op, "__name__", None) == "sqrt" and len(args) == 1:
+            name = getattr(op, "__name__", None)
+            if name in ("exp", "log", "sin", "cos") and len(args) == 1:
+                return getattr(self._tree(args[0], count, depth + 1), name)()
+            if name == "sqrt" and len(args) == 1:
                 b = self._tree(args[0], count, depth + 1)
                 if b._lo < 0:
                     raise _NoTree()
@@ -5952,15 +5965,12 @@ class RealIntervalField_:
             sage: RIF.pi()
             3.141592653589794?
         """
-        W = self._prec + 30
-        p = _pi(W)
-        return self._mk(_F(p - 2, 1 << W), _F(p + 2, 1 << W))
+        from _sage_enclosure import _pi_bounds
+        return self._mk(*_pi_bounds(self, self._prec + self._prec.bit_length() + 24))
 
     def _mk(self, lo, hi):
-        p = self._prec
-        a = _round_q(lo.numerator, lo.denominator, p, "RNDD") if lo else (0, 0)
-        b = _round_q(hi.numerator, hi.denominator, p, "RNDU") if hi else (0, 0)
-        return RealIntervalElement(self, _F(a[0]) * _F(2) ** a[1] if a[0] else _F(0), _F(b[0]) * _F(2) ** b[1] if b[0] else _F(0))
+        from _sage_enclosure import _round
+        return RealIntervalElement(self, _round(lo, self._prec, "RNDD"), _round(hi, self._prec, "RNDU"))
 
     def __call__(self, x=0, y=None):
         """An interval: around a number or expression, or [x, y].
@@ -5972,9 +5982,16 @@ class RealIntervalField_:
         """
         if y is not None:
             # (the endpoints in either order: RIF(2, 1) is [1, 2], as in Sage)
-            p = self._prec
-            return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
-        if isinstance(x, RealIntervalElement):
+            a, b = self(x), self(y)
+            v = RealIntervalElement(self, min(a._lo, b._lo), max(a._hi, b._hi))
+            v._negative_upper_zero = not (isinstance(x, int) and isinstance(y, int))
+            return v
+        if isinstance(x, float) and not math.isfinite(x):
+            return self._mk(float(x), float(x))
+        if isinstance(x, RealIntervalElement) and x._F_ is self:
+            return x
+        balls = _sys.modules.get("_sage_balls")
+        if isinstance(x, RealIntervalElement) or (balls is not None and isinstance(x, balls.RealBall)):
             return self._mk(x._lo, x._hi)
         if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
@@ -5997,6 +6014,8 @@ class RealIntervalField_:
             q = _F(x)
             return self._mk(q, q)
         if isinstance(x, RealNumberMP):
+            if x._special:
+                return self(float(x._special))
             q = x._q()
             return self._mk(q, q)
         if isinstance(x, float):
@@ -6019,13 +6038,8 @@ class RealIntervalField_:
                     return self._mk(q, q)
                 except ValueError:
                     pass
-            if str(x) in ("pi", "e"):
-                # a constant alone: its high-precision value has no
-                # cancellation, so a tight interval around it is sound
-                v = evaluate(x, self._prec + 40)
-                q = v._q()
-                err = abs(q) / (_F(2) ** (self._prec + 30))
-                return self._mk(q - err, q + err)
+            if s in ("c+", "c-"):
+                return self(math.inf if s == "c+" else -math.inf)
             # (an expression of numbers, pi and e with + - * /, integer
             # powers and square roots: evaluated in this field's interval
             # arithmetic, so as tight as its precision, CORR-AA4-1)
@@ -6046,17 +6060,6 @@ class _NoTree(Exception):
     """an expression RealIntervalField cannot evaluate in its own arithmetic"""
 
 
-_CONSTANTS = []
-
-
-def _constants():
-    """the encodings of pi and e, found once"""
-    if not _CONSTANTS:
-        import _sage_expr
-        _CONSTANTS.extend(_sage_expr._call("const", c)[0] for c in ("pi", "e"))
-    return _CONSTANTS
-
-
 def _tree_q(x):
     """x as an exact Fraction if it is a rational literal, else None"""
     s = x._s
@@ -6066,14 +6069,6 @@ def _tree_q(x):
         except ValueError:
             return None
     return None
-
-
-def _exact_lo(x, prec):
-    return _F(_lit_of(x) or x) if not isinstance(x, RealIntervalElement) else x._lo
-
-
-def _exact_hi(x, prec):
-    return _F(_lit_of(x) or x) if not isinstance(x, RealIntervalElement) else x._hi
 
 
 RIF = RealIntervalField(53)
@@ -6108,10 +6103,11 @@ class RealIntervalElement:
         sage: sage.rings.real_mpfi.printing_style = 'question'
     """
 
-    __slots__ = ("_F_", "_lo", "_hi")
+    __slots__ = ("_F_", "_lo", "_hi", "_negative_upper_zero")
 
     def __init__(self, Fld, lo, hi):
         self._F_, self._lo, self._hi = Fld, lo, hi
+        self._negative_upper_zero = lo == hi == 0
 
     def parent(self):
         """The interval field.
@@ -6150,12 +6146,19 @@ class RealIntervalElement:
             import sys
             m = sys.modules.get("sage.rings.real_mpfi")
             style = "brackets" if m is not None and m.__dict__.get("printing_style") == "brackets" else "question"
-        if style == "brackets":
+        if self._lo != self._lo or self._hi != self._hi:
+            return "[.. NaN ..]"
+        if style == "brackets" or isinstance(self._lo, float) or isinstance(self._hi, float):
             D = 1 + int(math.ceil(self._F_._prec * _LOG10_2 - 1e-12))
 
             def end(q, rnd):
                 # (a zero endpoint has D digits in all, as Sage prints it)
-                return "0." + "0" * (D - 1) if q == 0 else _format(q, D, rnd=rnd)
+                if isinstance(q, float):
+                    return "-infinity" if q < 0 else "+infinity"
+                if q == 0:
+                    sign = "-" if rnd == "U" and self._negative_upper_zero else ""
+                    return sign + "0." + "0" * (D - 1)
+                return _format(q, D, rnd=rnd)
             return "[%s .. %s]" % (end(self._lo, "D"), end(self._hi, "U"))
         from _sage_qqbar import _str_interval
         return _str_interval(self._lo, self._hi, self._F_._prec)
@@ -6178,7 +6181,8 @@ class RealIntervalElement:
             sage: RIF(1, 2).upper()
             2.00000000000000
         """
-        return RealField_(self._F_._prec, "RNDU")(self._hi)
+        q = "-0" if not self._hi and self._negative_upper_zero else self._hi
+        return RealField_(self._F_._prec, "RNDU")(q)
 
     def endpoints(self):
         """(lower, upper).
@@ -6199,6 +6203,24 @@ class RealIntervalElement:
             1.50000000000000
         """
         return RealField(self._F_._prec)((self._lo + self._hi) / 2)
+
+    def bisection(self):
+        """Split at the nearest representable midpoint, with ties to even.
+
+        EXAMPLES::
+
+            sage: RIF(2, 6).bisection()[0].endpoints()
+            (2.00000000000000, 4.00000000000000)
+        """
+        from _sage_enclosure import _round
+        if isinstance(self._lo, float) or isinstance(self._hi, float):
+            if isinstance(self._lo, float) and isinstance(self._hi, float) and self._lo != self._hi:
+                return self._F_(math.nan), self._F_(math.nan)
+            if isinstance(self._lo, float):
+                return self._F_(self._lo), self
+            return self, self._F_(self._hi)
+        m = _round((self._lo + self._hi) / 2, self._F_._prec, "RNDN")
+        return RealIntervalElement(self._F_, self._lo, m), RealIntervalElement(self._F_, m, self._hi)
 
     def _up(self, q):
         """q rounded up to this field's precision, in RealField(prec)."""
@@ -6288,15 +6310,21 @@ class RealIntervalElement:
         return self._F_(o)
 
     def __add__(self, o):
+        if type(o).__name__ == "ComplexEnclosure":
+            return NotImplemented
         o = self._o(o)
         return self._F_._mk(self._lo + o._lo, self._hi + o._hi)
 
     __radd__ = __add__
 
     def __neg__(self):
-        return RealIntervalElement(self._F_, -self._hi, -self._lo)
+        v = RealIntervalElement(self._F_, -self._hi, -self._lo)
+        v._negative_upper_zero = True
+        return v
 
     def __sub__(self, o):
+        if type(o).__name__ == "ComplexEnclosure":
+            return NotImplemented
         o = self._o(o)
         return self._F_._mk(self._lo - o._hi, self._hi - o._lo)
 
@@ -6304,16 +6332,44 @@ class RealIntervalElement:
         return self._o(o) - self
 
     def __mul__(self, o):
+        if type(o).__name__ == "ComplexEnclosure":
+            return NotImplemented
         o = self._o(o)
-        p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
+        if not self or not o:
+            return self._F_(0)
+        def mul(a, b):
+            if not a or not b:
+                return _F(0)
+            if isinstance(a, float) or isinstance(b, float):
+                if a != a or b != b:
+                    return math.nan
+                return -math.inf if (a < 0) != (b < 0) else math.inf
+            return a * b
+        p = [mul(a, b) for a in (self._lo, self._hi) for b in (o._lo, o._hi)]
         return self._F_._mk(min(p), max(p))
 
     __rmul__ = __mul__
 
     def __truediv__(self, o):
+        if type(o).__name__ == "ComplexEnclosure":
+            return NotImplemented
         o = self._o(o)
-        if o._lo <= 0 <= o._hi:
-            raise ZeroDivisionError("interval contains 0")
+        if o.contains_zero():
+            if not self and not o:
+                return self._F_(math.nan)
+            if o._lo < 0 < o._hi or not o or self._lo < 0 < self._hi:
+                return self._F_(-math.inf, math.inf)
+            if o._hi == 0:
+                return (-self) / (-o)
+            if self._lo < 0:
+                return -((-self) / o)
+            return self._F_._mk(_F(0) if o._hi == math.inf else self._lo / o._hi, math.inf)
+        if isinstance(o._lo, float) or isinstance(o._hi, float):
+            if o._lo != o._lo or o._hi != o._hi:
+                return self._F_(math.nan)
+            lo = _F(0) if o._hi == math.inf else 1 / o._hi
+            hi = _F(0) if o._lo == -math.inf else 1 / o._lo
+            return self * self._F_._mk(lo, hi)
         q = [self._lo / o._lo, self._lo / o._hi, self._hi / o._lo, self._hi / o._hi]
         return self._F_._mk(min(q), max(q))
 
@@ -6337,6 +6393,8 @@ class RealIntervalElement:
         if n < 0:
             return 1 / (self ** -n)
         lo, hi = self._lo, self._hi
+        if isinstance(lo, float) or isinstance(hi, float):
+            raise NotImplementedError("a power of a nonfinite interval")
         # (the exact endpoint powers: refused beyond a million bits rather
         # than computed; the loop of products was unbounded in n)
         bits = max(abs(lo.numerator).bit_length() + lo.denominator.bit_length(),
@@ -6359,12 +6417,39 @@ class RealIntervalElement:
             sage: RIF(2).sqrt()
             1.414213562373095?
         """
-        p = self._F_._prec + 20
-        R = RealField(p)
-        lo = R(self._lo).sqrt()._q() if self._lo > 0 else _F(0)
-        hi = R(self._hi).sqrt()._q()
-        u = _F(1, 2 ** p) * (1 + abs(hi))
-        return self._F_._mk(lo - u, hi + u)
+        from _sage_enclosure import _root
+        p = self._F_._prec
+        return RealIntervalElement(self._F_, _root(self._lo, p, False), _root(self._hi, p, True))
+
+    def sin(self):
+        """Enclose the sine, including interior extrema."""
+        from _sage_enclosure import _trig
+        return _trig(self, False)
+
+    def cos(self):
+        """Enclose the cosine, including interior extrema."""
+        from _sage_enclosure import _trig
+        return _trig(self, True)
+
+    def exp(self):
+        """Enclose the exponential."""
+        from _sage_enclosure import _exp
+        a, b = _exp(self._lo, self._F_._prec)
+        if self._hi != self._lo:
+            b = _exp(self._hi, self._F_._prec)[1]
+        return self._F_._mk(a, b)
+
+    def log(self):
+        """Enclose the natural logarithm, including the pole at zero."""
+        from _sage_enclosure import _log
+        if self._lo < 0:
+            return self._F_(math.nan)
+        a, b = _log(self._lo, self._F_)
+        if self._hi != self._lo:
+            b = _log(self._hi, self._F_)[1]
+        v = self._F_._mk(a, b)
+        v._negative_upper_zero = True
+        return v
 
     def __eq__(self, o):
         try:

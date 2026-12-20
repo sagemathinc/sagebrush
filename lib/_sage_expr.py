@@ -5166,7 +5166,8 @@ def _function(name, numeric=None, cnumeric=None):
             if cc:
                 return _cc_function(name, args, r)
             return r
-        if len(args) == 1 and not kw and type(args[0]).__name__ in ("RealNumberMP", "ComplexNumberMP"):
+        if len(args) == 1 and not kw and type(args[0]).__name__ in (
+                "RealNumberMP", "ComplexNumberMP", "RealIntervalElement", "RealBall", "ComplexEnclosure"):
             # an element of RealField(p) alone: its own method, in its field
             # or its complex field, as Sage (log(RealField(100)(-2)) is
             # ComplexField(100)'s), not the symbolic ring's

@@ -840,6 +840,19 @@ class AlgebraicNumber:
         bits = int((digits + 10) * 3.33)
         return _cpow_eval(self._c, z, bits)
 
+    def interval(self, field):
+        """Enclose this algebraic value at the requested precision.
+
+        EXAMPLES::
+
+            sage: QQbar(sqrt(5)).interval(RealIntervalField(30))
+            2.23606798?
+        """
+        from _sage_real import RealIntervalField_
+        if not isinstance(field, RealIntervalField_):
+            raise NotImplementedError("expected a real interval field")
+        return field(self)
+
     def _ball(self, digits):
         """(re, im, err): c(z) evaluated exactly at an approximation z of the
         generator with certified radius delta, and for the true root z*,
