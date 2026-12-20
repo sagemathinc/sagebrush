@@ -1,4 +1,4 @@
-# Float kinds in symbolic expressions, grader's r776 rows (Sage 10.10): a float base's power (0.0^3, (-2.0)^3, a
+# Float kinds in symbolic expressions, the test review's r776 rows (Sage 10.10): a float base's power (0.0^3, (-2.0)^3, a
 # complex zero), abs and conjugate keep the parent (abs of a complex is real), atan2(y, x) takes x's parent in one
 # domain and the complex one across domains, and is an exact angle on an axis or a diagonal; 0 to a negative power is
 # Sage's ValueError; RDF/CDF constants are numeric; -0.0 hashes as 0.0; names (also non-ASCII) do not upset the

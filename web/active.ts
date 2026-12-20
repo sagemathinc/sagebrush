@@ -1,5 +1,5 @@
 // First-party active-user counting, signed-out browsers (active-users plan r2 §1.2, r3 §B-§D, r4 §B', r4b, r4c3 and
-// r4c3a; reviewed by astra, the grader and daybreak2).  Once per server day at most, after the page's first idle
+// r4c3a; reviewed by the correctness review, the test review and the hardening review).  Once per server day at most, after the page's first idle
 // callback, a browser sends {"v":1,"day":1,"week":W,"month":M,"client":"web"} to consent.ts's ACTIVE_PATH, through
 // its measure().  It keeps no identifier: only the instants at which the server's next UTC day, ISO week and month
 // begin (from the server's own answer), and which population its last count was in.
@@ -105,7 +105,7 @@ async function run(): Promise<void> {
 /** For the page's sign-out (none on this page yet): the population becomes "b", inside the lock, so a held account
  * answer can't overwrite it.  One deadline, SIGNOUT_MS from the call, bounds the lock wait and the work inside it; on
  * a timeout, an error, no Web Locks or no IndexedDB it writes nothing (r4b §1, r4c3 §2).  Consent is checked on entry
- * (off: no lock, no IndexedDB) and again right before the put, after the waits (astra 4ce985ec). */
+ * (off: no lock, no IndexedDB) and again right before the put, after the waits (the correctness review 4ce985ec). */
 export async function signedOut(): Promise<void> {
   if (!mayMeasure()) return;
   const deadline = Date.now() + SIGNOUT_MS;
