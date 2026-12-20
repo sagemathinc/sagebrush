@@ -1357,6 +1357,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const r = new Engine().update("\\documentclass{article}\n" + pre + "\n\\begin{document}\nUse \\sam\\version[3] now. The \\sam\\tool is ready. X \\sam\\version{} y. Z \\sam\\plain.\n\\end{document}\n", { cold: true });
     const t = r.chunks.join("").replace(/<[^>]+>/g, "").trim();
     check("xspace-before-optional-argument-and-robust-commands", t === "Use SAM v3 now. The SAM tool is ready. X SAM v2 y. Z SAMP." && !r.problems.length, [t, r.problems.map((p) => p.name)]);
+    const r2 = new Engine().update("\\documentclass{article}\n\\usepackage{xspace}\\newcommand\\sam{SAM\\xspace}\\DeclareRobustCommand{\\tool}[1]{{\\itshape #1}}\n\\begin{document}\nThe \\sam\\tool{x} works.\n\\end{document}\n", { cold: true });
+    const t2 = r2.chunks.join("").replace(/<[^>]+>/g, "").trim();
+    check("xspace-before-a-robust-command-with-an-argument", t2 === "The SAM x works." && !r2.problems.length, [t2, r2.problems.map((p) => p.name)]);
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a
   //  start= that isn't a number: the list starts at 1)
