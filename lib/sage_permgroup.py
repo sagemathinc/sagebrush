@@ -160,6 +160,16 @@ def _images(g, n=None, exact_domain=False):
     return im
 
 
+def _action_domain(parent, element):
+    # The points a parent acts on: its labels, or 1..n for an ordinary group
+    # (a standalone element acts on 1..len(images)).
+    if parent is None:
+        return frozenset(range(1, len(element._im) + 1))
+    if hasattr(parent, "_positions"):
+        return frozenset(parent._positions)
+    return frozenset(range(1, parent._n + 1))
+
+
 class PermutationGroupElement:
     """A permutation of 1..n, printed in cycle notation as Sage does.
 
@@ -216,7 +226,7 @@ class PermutationGroupElement:
             other = PermutationGroupElement(other)
         left, right = self._parent, other._parent
         if left is not right and (hasattr(left, "_labels") or hasattr(right, "_labels")):
-            if getattr(left, "_positions", {}).keys() != getattr(right, "_positions", {}).keys():
+            if _action_domain(left, self) != _action_domain(right, other):
                 if left == right:
                     if other.is_one():
                         return self
