@@ -4149,7 +4149,9 @@ class SeriesModule:
         self._R, self._n = R, n
 
     def __repr__(self):
-        kind = "principal ideal domain" if self._R._base.is_field() else "integral domain"
+        from _sage_mpoly import MPolynomialRing_
+        pid = self._R._base.is_field() and not isinstance(self._R, MPolynomialRing_)
+        kind = "principal ideal domain" if pid else "integral domain"
         return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
 
     def __eq__(self, o):
@@ -4173,7 +4175,26 @@ class SeriesModule:
         _admit_plain_vector(self._n)
         return SeriesVector(self._R, [0] * self._n)
 
+    def basis(self):
+        """The standard coordinate vectors."""
+        _shape(self._n, self._n)
+        return _Sequence(SeriesVector(self._R, [int(i == j) for j in range(self._n)])
+                         for i in range(self._n))
+
+    def __contains__(self, v):
+        if isinstance(v, Vector):
+            if len(v) != self._n:
+                return False
+            try:
+                self(v)
+                return True
+            except (ValueError, TypeError):
+                return False
+        return v == 0
+
     def __call__(self, entries):
+        if not isinstance(entries, (tuple, list)) and entries == 0:
+            return self.zero()
         v = SeriesVector(self._R, entries)
         if len(v) != self._n:
             raise TypeError("entries must be a list of length %d" % self._n)

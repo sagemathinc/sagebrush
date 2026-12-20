@@ -270,7 +270,7 @@ class _Dom:
             return self.base(c)
         if self.generic:
             return c
-        if c.denominator == 1:
+        if self.base is _sa().ZZ and c.denominator == 1:
             return _sa().Integer(c.numerator)
         return _sa().Rational._from_coprime_ints(c.numerator, c.denominator)
 
@@ -692,6 +692,10 @@ class MPolynomialRing_(_ParentMethods):
         return _ring_mul(self, gens)
 
     __mul__ = __rmul__
+
+    def __pow__(self, n):
+        from _sage_frac import _ring_pow
+        return _ring_pow(self, n)
 
     def __contains__(self, x):
         if isinstance(x, MPolynomial):
@@ -1469,7 +1473,14 @@ class MPolynomial:
     def __getitem__(self, key):
         if isinstance(key, MPolynomial):
             return self.monomial_coefficient(key)
-        if not isinstance(key, (tuple, list)) or len(key) != self._ring._n:
+        if not isinstance(key, (tuple, list)):
+            # Read at most one exponent past the arity, even for an iterator.
+            from itertools import islice
+            try:
+                key = tuple(islice(iter(key), self._ring._n + 1))
+            except TypeError:
+                raise TypeError("x must have length self.ngens()")
+        if len(key) != self._ring._n:
             raise TypeError("x must have length self.ngens()")
         if any(isinstance(v, (str, bytes)) for v in key):
             raise TypeError("an integer is required")

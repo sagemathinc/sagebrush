@@ -3853,7 +3853,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').gens()
             []
             sage: EllipticCurve([0, 0, 0, -36, 0]).gens()
-            [(-3 : -9 : 1)]
+            [(-3 : 9 : 1)]
             sage: E = EllipticCurve('389a1'); G = E.gens(); len(G)
             2
             sage: E.regulator_of_points(G)  # abs tol 1e-10
@@ -3895,12 +3895,7 @@ class EllipticCurve_rational_field:
             if proof is not False:
                 raise NotImplementedError("%s; gens(proof=False) saturates at the primes up to 100 only" % e)
             gens, index, primes = _ec.saturated_generators(m._a, [g[0]], bad, aps, tors, 100)
-        P = gens[0]
-        # The height search visits the lower ordinate first. For a
-        # computed rank-one generator outside the small curve table,
-        # take the upper lift on the minimal model before transporting it.
-        if m._cremona_entry() is None:
-            P = max(P, _ec.neg(m._a, P))
+        P = _ec.orient_generator(m._a, gens[0], g[2], bad, tors)
         if m is not self and m._a != self._a:
             P = m._move_to(P, self)
         return [EllipticCurvePoint(self, P)]

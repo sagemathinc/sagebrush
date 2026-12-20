@@ -1381,13 +1381,18 @@ class Expression:
 
     def _latex_(self):
         t = _call("latex", self._s)[0]
-        for n, l in _LATEX_NAMES.items():
-            # (the symbol alone, as written or as rendered: _y is _{y})
+        from _sage_poly import _latex_variable_name
+        for n in self._names():
+            if n not in _LATEX_NAMES and not n[-1].isdigit():
+                continue
+            label = _LATEX_NAMES.get(n) or _latex_variable_name(n)
             if n not in _LATEX_SYM:
                 _LATEX_SYM[n] = _call("latex", _sym_s(n))[0]
-            if t == n or t == _LATEX_SYM[n]:
-                return l
-            t = t.replace("\\mathit{%s}" % n, l)
+            rendered = _LATEX_SYM[n]
+            if t == rendered:
+                return label
+            if rendered.startswith("\\mathit{"):
+                t = t.replace(rendered, label)
         return t
 
     def __format__(self, spec):
@@ -3181,7 +3186,7 @@ class _SymbolicRing:
         raise NotImplementedError("%r, an algebraic number that is not rational or a Gaussian rational, "
                                   "has no symbolic form in sagebrush yet" % (v,))
 
-    def var(self, *names, **kw):
+    def var(self, name, latex_name=None, n=None, domain=None):
         """Symbolic variables: SR.var('t') (not injected into the globals).
 
         EXAMPLES::
@@ -3192,18 +3197,7 @@ class _SymbolicRing:
             [u is real]
             sage: forget()
         """
-        # SR.var's second argument is a LaTeX name, or an integer
-        # count as shorthand for n. Only global var takes separate names.
-        if len(names) == 2:
-            if "latex_name" in kw:
-                raise TypeError("var() got multiple values for keyword argument 'latex_name'")
-            arg = names[1]
-            if isinstance(arg, (int, _Fraction)):
-                kw.setdefault("n", arg)
-            else:
-                kw["latex_name"] = arg
-            names = names[:1]
-        return _variables(names, kw, inject=False)
+        return _variables((name,), dict(latex_name=latex_name, n=n, domain=domain), inject=False)
 
     def _latex_(self):
         return "\\text{SR}"
@@ -4916,6 +4910,10 @@ def _variables(names, kw, inject):
         if key not in ("n", "domain", "latex_name"):
             raise TypeError("var() got an unexpected keyword argument %r" % key)
     n, latex, domain = kw.get("n"), kw.get("latex_name"), kw.get("domain")
+    # An integral second argument is shorthand for n only when the
+    # count is absent. A nonintegral rational is a display name.
+    if n is None and (isinstance(latex, int) or isinstance(latex, _Fraction) and latex.denominator == 1):
+        n, latex = int(latex), None
     if domain is not None:
         import sage_all as sa
         from _sage_real import ComplexField_
@@ -4950,7 +4948,7 @@ def _variables(names, kw, inject):
         _FAMILY_INTEGERS.difference_update(names)
     for i, (name, v) in enumerate(zip(names, vs)):
         if latex is not None:
-            _LATEX_NAMES[name] = str(latex) if n is None else "{%s}_{%s}" % (latex, i)
+            _LATEX_NAMES[name] = "{%s}" % latex if n is None else "{%s}_{%s}" % (latex, i)
         if domain is not None:
             assume(v, domain)
     if inject:

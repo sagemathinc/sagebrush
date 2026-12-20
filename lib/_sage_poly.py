@@ -601,6 +601,22 @@ class RationalField(_Ring, _parents.Parent):
     def _get_action_(self, S, op, self_on_left):
         return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
 
+    def ideal(self, *gens):
+        """The zero ideal or the unit ideal of QQ."""
+        from _sage_frac import PrincipalIdeal
+        if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
+            gens = gens[0]
+        # Convert all the generators, even after a unit.
+        values = [self(g.gen() if isinstance(g, PrincipalIdeal) else g) for g in gens]
+        return PrincipalIdeal(self, self(int(any(values))))
+
+    def __mul__(self, gens):
+        if type(gens) in (list, tuple) or isinstance(gens, (int, _F)):
+            return self.ideal(gens)
+        return NotImplemented
+
+    __rmul__ = __mul__
+
     def construction(self):
         """(FractionField, ZZ): QQ is the fraction field of ZZ.
 

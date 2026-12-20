@@ -568,7 +568,8 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
     const lines = src.split(/\r\n?|\n/);
     const tail = lines.pop()!;
     const n = lines.length + (tail ? 1 : 0);
-    if (tail && /^[ \t\f]+$/.test(tail))
+    // A form feed resets the indentation column to zero.
+    if (/^[ \t\f]*[ \t]$/.test(tail))
       throw new PySyntaxError("unexpected indent", filename, n, tail, tail.length, n, -1, "IndentationError");
     const text = tail || (n ? lines[n - 1] + "\n" : "");
     throw new PySyntaxError("invalid syntax", filename, n, text, 0, n, 0);

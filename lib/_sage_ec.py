@@ -1039,16 +1039,46 @@ def not_divisible(a, P, ell, aps):
 
 
 def search_generator(a, aps, bad, H=8.0):
-    """The non-torsion point of least canonical height among the points of
-    naive height at most H, or None."""
-    best = None
-    for P in point_search(a, H):
-        if point_order(a, P) != 0:
+    """A point of least positive canonical height, its height and the first
+    non-torsion point found up to naive height H, or None."""
+    # Order the search on the integral model with the square completed.
+    # Clearing the halves in y when a1 or a3 is odd scales x by four.
+    scale = 4 if a[0] % 2 or a[2] % 2 else 1
+
+    def order(P):
+        x, y = P
+        return ((scale * x).denominator, x, -y)
+
+    first = best = None
+    for P in sorted(point_search(a, H), key=order):
+        if P <= neg(a, P) or point_order(a, P) != 0:
             continue
+        if first is None:
+            first = P
         h = canonical_height(a, P, bad)
         if best is None or h < best[1] - 1e-9:
-            best = (P, h)
+            best = (P, h, first)
     return best
+
+
+def orient_generator(a, P, first, bad, torsion):
+    """Choose the sign and, when determined, torsion translate of P."""
+    if P == first:
+        return P
+    # In rank one the pairing divided by the generator's height is the
+    # signed multiple represented by first modulo torsion.
+    pairing = height_pairing(a, P, first, bad)
+    if pairing < 0:
+        P = neg(a, P)
+    if len(torsion) > 1:
+        k = round(abs(pairing) / canonical_height(a, P, bad))
+        # Only change representatives on an exact match. The identity
+        # comes first, so keep P when it is already a solution.
+        for T in torsion:
+            Q = add(a, P, T)
+            if mul(a, k, Q) == first:
+                return Q
+    return P
 
 
 # ------------------------------------------------------------------ 2-isogeny descent
