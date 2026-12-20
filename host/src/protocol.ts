@@ -121,16 +121,23 @@ function field(s: string, what: string, max = 256): Uint8Array {
   return te.encode(s);
 }
 
+/** The wraps' formats: the first byte of every sealed key says which one it is (sec2, Dec 20: a stored wrap must say
+ *  what it is, so a later algorithm (HPKE, a v2) is a new value here, not a migration). It's bound in the AAD too. */
+export const WRAP_ALGS = { AES256GCM_V1: 0x01 } as const;
+const KNOWN_ALGS = new Set<number>(Object.values(WRAP_ALGS));
+
 /** The associated data for a wrap: the label, then each field as a 2-byte big-endian length and its UTF-8 bytes, in a
- *  fixed order (so no two contexts encode alike), the version and the generation as 4-byte big-endian integers.
+ *  fixed order (so no two contexts encode alike): the label, the wrap format's byte (WRAP_ALGS), the purpose, the
+ *  version and the generation as 4-byte big-endian integers, and the rest as text.
  *  Throws WrapContextError for a context that isn't well formed: never a wrap under a partial context. */
-export function wrapAad(ctx: WrapContext): Uint8Array {
+export function wrapAad(ctx: WrapContext, alg: number = WRAP_ALGS.AES256GCM_V1): Uint8Array {
+  if (!KNOWN_ALGS.has(alg)) throw new WrapContextError(`alg: unknown wrap format ${alg}`);
   if (!PURPOSES.includes(ctx.purpose)) throw new WrapContextError(`purpose: one of ${PURPOSES.join(", ")}`);
   if (!KEY_KINDS.includes(ctx.key?.kind)) throw new WrapContextError(`key.kind: one of ${KEY_KINDS.join(", ")}`);
   if (!RECIPIENT_KINDS.includes(ctx.recipient?.kind)) throw new WrapContextError(`recipient.kind: one of ${RECIPIENT_KINDS.join(", ")}`);
   for (const [n, v] of [["version", ctx.version], ["key.generation", ctx.key.generation]] as const)
     if (!Number.isSafeInteger(v) || v < 0 || v > 0xffffffff) throw new WrapContextError(`${n}: an integer from 0 to 2^32-1`);
-  const parts = [field(LABEL, "label"), field(ctx.purpose, "purpose"), u32(ctx.version), field(ctx.account, "account"), field(ctx.key.kind, "key.kind"), field(ctx.key.id, "key.id"), u32(ctx.key.generation), field(ctx.recipient.kind, "recipient.kind"), field(ctx.recipient.id, "recipient.id")];
+  const parts = [field(LABEL, "label"), new Uint8Array([alg]), field(ctx.purpose, "purpose"), u32(ctx.version), field(ctx.account, "account"), field(ctx.key.kind, "key.kind"), field(ctx.key.id, "key.id"), u32(ctx.key.generation), field(ctx.recipient.kind, "recipient.kind"), field(ctx.recipient.id, "recipient.id")];
   const len = parts.reduce((n, p) => n + 2 + p.length, 0);
   const out = new Uint8Array(len);
   let at = 0;
@@ -142,17 +149,21 @@ function u32(n: number): Uint8Array {
   return new Uint8Array([(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff]);
 }
 
-/** Seal a key under a wrapping key (AES-256-GCM, a random 12-byte nonce first), bound to its context. */
+/** Seal a key under a wrapping key, bound to its context: the format byte (AES-256-GCM v1), a random 12-byte nonce,
+ *  then the ciphertext and its tag. */
 export async function wrapKey(wrapping: CryptoKey, ctx: WrapContext, key: Uint8Array): Promise<Uint8Array> {
+  const alg = WRAP_ALGS.AES256GCM_V1;
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(ctx) }, wrapping, key));
-  const out = new Uint8Array(12 + ct.length);
-  out.set(iv); out.set(ct, 12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(ctx, alg) }, wrapping, key));
+  const out = new Uint8Array(1 + 12 + ct.length);
+  out[0] = alg; out.set(iv, 1); out.set(ct, 13);
   return out;
 }
 
 /** Open a wrapped key, only under the context it was made for: any other context fails (as a tampered one does). */
 export async function unwrapKey(wrapping: CryptoKey, ctx: WrapContext, sealed: Uint8Array): Promise<Uint8Array> {
-  if (sealed.length < 12 + 16) throw new WrapContextError("sealed: too short");
-  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.slice(0, 12), additionalData: wrapAad(ctx) }, wrapping, sealed.slice(12)));
+  // (the format byte first: one this host doesn't know is refused before any decryption)
+  if (sealed.length < 1 + 12 + 16) throw new WrapContextError("sealed: too short");
+  if (sealed[0] !== WRAP_ALGS.AES256GCM_V1) throw new WrapContextError(`sealed: unknown wrap format ${sealed[0]}`);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.slice(1, 13), additionalData: wrapAad(ctx, sealed[0]) }, wrapping, sealed.slice(13)));
 }

@@ -2,7 +2,7 @@
 // contexts of wrapped keys (a wrap made for one recipient, key, purpose or version never opens as another).
 //   bun host/test/test-protocol.mjs
 // ci: checks.1 order=50 runner=bun
-import { familyOf, negotiate, PROTOCOL, rangeOf, unwrapKey, wrapAad, wrapKey, WrapContextError } from "../src/protocol.ts";
+import { familyOf, negotiate, PROTOCOL, rangeOf, unwrapKey, wrapAad, wrapKey, WRAP_ALGS, WrapContextError } from "../src/protocol.ts";
 import { check } from "./kit.mjs";
 
 const { ok, done } = check("protocol");
@@ -45,6 +45,14 @@ for (const [what, ctx] of variants) {
   try { await unwrapKey(wrapping, ctx, sealed); opened = true; } catch {}
   ok(!opened, `…and never under ${what}`);
 }
+ok(sealed[0] === WRAP_ALGS.AES256GCM_V1 && sealed.length === 1 + 12 + 32 + 16, "a wrap says its format in its first byte (AES-256-GCM v1), then nonce, ciphertext and tag", sealed.length);
+for (const b of [0x00, 0x02, 0xff]) {
+  const other = sealed.slice(); other[0] = b;
+  let e = null; try { await unwrapKey(wrapping, base, other); } catch (x) { e = x; }
+  ok(e instanceof WrapContextError && /unknown wrap format/.test(e.message), `an unknown format byte (${b}) is refused before decrypting`, e?.message);
+}
+{ let e = null; try { wrapAad(base, 0x7f); } catch (x) { e = x; } ok(e instanceof WrapContextError, "no associated data for an unknown format"); }
+ok(hex(wrapAad(base)).includes("0e" + Buffer.from("sagebrush.wrap").toString("hex") + "0001" + "01"), "the format byte is bound in the associated data, right after the label");
 const tampered = sealed.slice(); tampered[20] ^= 1;
 let t = false; try { await unwrapKey(wrapping, base, tampered); t = true; } catch {} ok(!t, "a tampered wrap doesn't open");
 
