@@ -278,3 +278,24 @@ show(convert_union)
 show(lambda: wrapped_pair(wrapped([Family([1, 2], Permutations)]),
                           wrapped([Family([1, 2], Permutations)])))
 show(lambda: wrapped_union()(DisjointUnionEnumeratedSets([IntegerRange(8, 9)], facade=False).first()))
+
+
+def independent_families():
+    A = Family(IntegerRange(3), lambda i: i + 1)
+    B = Family(IntegerRange(3), lambda i: i + 2)
+    X, Y = cartesian_product([A]), cartesian_product([B])
+    U = DisjointUnionEnumeratedSets(Family(IntegerRange(2), lambda i: IntegerRange(i + 1)))
+    V = DisjointUnionEnumeratedSets(Family(IntegerRange(2), lambda i: IntegerRange(i + 2)))
+    return X.list(), Y.list(), U.list(), V.list()
+
+
+def repeated_access():
+    F = Family([3, 1, 3], lambda i: i*i)
+    return (F.cardinality(), F.first(), F.last(), F.unrank(2), F.rank(1),
+            F.values(), list(F.items()), F.list(), F.last(), F.unrank(-1),
+            F.cardinality(), len(F))
+
+
+show(independent_families)
+show(repeated_access)
+show(lambda: Family([3, 1, 3], lambda i: i*i).unrank(-1))
