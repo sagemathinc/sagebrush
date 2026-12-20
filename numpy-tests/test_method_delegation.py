@@ -158,3 +158,29 @@ def answered_or_refused(f, expected):
 
 t("array-function-sum", answered_or_refused(lambda: np.sum(F([1])), 7))
 t("array-function-cumsum", answered_or_refused(lambda: np.cumsum(F([1, 2])), 7))
+
+
+# (a review's cases: delegation is the public functions' alone, never their uses inside NumPy's own functions; an
+# operand without the method is converted as before)
+class Extrema(W):
+    """an array-like whose max, min and var answer otherwise"""
+
+    def max(self, *a, **kw):
+        return 100
+
+    def min(self, *a, **kw):
+        return -100
+
+    def var(self, *a, **kw):
+        return 81
+
+
+t("review-ptp-uses-the-array", lambda: np.ptp(Extrema([1.0, np.nan, 2.0])))
+t("review-std-without-std", lambda: np.std(Extrema([1.0, 3.0])))
+t("review-nanstd-without-std", lambda: np.nanstd(Extrema([1.0, 3.0])))
+t("review-argmax-list-keepdims", lambda: np.argmax([1, 3], keepdims=True))
+t("review-argmin-tuple-keepdims", lambda: np.argmin((1, 3), keepdims=True))
+t("review-argmax-range", lambda: np.argmax(range(4)))
+t("review-argmin-int", lambda: np.argmin(5))
+t("review-average", lambda: np.average(Extrema([1.0, 3.0])))
+t("review-median", lambda: np.median(Extrema([1.0, 3.0, 2.0])))

@@ -49,6 +49,8 @@ def numpy_keywords(fname, kwargs):
     fname: a keyword it doesn't know a TypeError, one away from its default
     a ValueError, as pandas'."""
     defaults = _NUMPY_KEYWORDS[fname]
+    # (pandas' argmin validates with argmax's name, so its errors say argmax())
+    fname = "argmax" if fname == "argmin" else fname
     for k in kwargs:
         if k not in defaults:
             raise TypeError("%s() got an unexpected keyword argument '%s'" % (fname, k))
@@ -60,6 +62,8 @@ def numpy_keywords(fname, kwargs):
             # (pandas compares with ==, and with `is` where that gives no bool)
             try:
                 same = v == d
+                if isinstance(same, np.ndarray) and same.ndim == 0:
+                    same = same[()]
                 if not isinstance(same, (bool, np.bool_)):
                     raise ValueError
             except ValueError:
@@ -389,6 +393,41 @@ def _numeric(col, op):
     return d
 
 
+def bool_skipna(skipna):
+    """pandas' validate_bool_kwarg for skipna (sum, prod, std, var, ...)."""
+    if not isinstance(skipna, (bool, np.bool_)):
+        raise ValueError('For argument "skipna" expected type bool, received type %s.' % type(skipna).__name__)
+    return bool(skipna)
+
+
+def cumulative_skipna(skipna, fname):
+    """pandas' cumsum/cumprod skipna: None is True; any other value that
+    isn't a bool is taken as NumPy's dtype argument, refused as pandas
+    refuses it."""
+    if skipna is None:
+        return True
+    if not isinstance(skipna, (bool, np.bool_)):
+        raise ValueError("the 'dtype' parameter is not supported in the pandas implementation of %s()" % fname)
+    return bool(skipna)
+
+
+def numeric_scalars_column(vals):
+    """A frame reduction's results, one numpy number per column, of
+    different dtypes: a column of NumPy's promotion of them (uint64 with
+    int64 float64, uint8 with int64 int64), as pandas types its result;
+    None where they aren't all numpy numbers, or are of one dtype. A uint64
+    result is outside the subset: refused."""
+    if not vals or not all(isinstance(v, (np.integer, np.floating)) for v in vals):
+        return None
+    kinds = set(type(v) for v in vals)
+    if len(kinds) < 2:
+        return None
+    d = str(np.result_type(*kinds))
+    if d not in INTS and d not in FLOATS:
+        raise _unsupported("a frame reduction whose result is %s" % d)
+    return Column(d, np.array([v.item() for v in vals], dtype=d))
+
+
 def moment_column(col, op, skipna, ddof=1, min_count=0):
     """Series.prod, std or var of one column, as pandas 3.1's nanops
     (nanprod, nanvar, nanstd; measured on the oracle):
@@ -430,11 +469,13 @@ def moment_column(col, op, skipna, ddof=1, min_count=0):
         work = v.astype("float64")
         if missing:
             work[mask] = 0.0
-        avg = np.float64(float(_scalar(work.sum())) / count)
+        with np.errstate(all="ignore"):
+            avg = np.float64(_scalar(work.sum())) / np.float64(count)
         sqr = (avg - work) ** 2
         if missing:
             sqr[mask] = 0.0
-        var = float(_scalar(sqr.sum())) / (count - ddof)
+        with np.errstate(all="ignore"):
+            var = float(np.float64(_scalar(sqr.sum())) / np.float64(count - ddof))
     r = np.float32(var) if d == "float32" else np.float64(var)
     return np.sqrt(r) if op == "std" else r
 
@@ -484,8 +525,10 @@ def arg_column(col, op, skipna):
                 raise ValueError("Encountered an NA value with skipna=False")
             if bool(mask.all()):
                 raise ValueError("Encountered all NA values")
-            v = v.copy()
-            v[mask] = -np.inf if op == "max" else np.inf
+            # (as pandas: the first largest (smallest) of the values present, a missing one never winning a tie)
+            keep = [i for i, m in enumerate(mask.tolist()) if not m]
+            sub = v[np.array(keep, dtype=np.int64)]
+            return np.int64(keep[int(_scalar(np.argmax(sub) if op == "max" else np.argmin(sub)))])
         return np.int64(int(_scalar(np.argmax(v) if op == "max" else np.argmin(v))))
     if d in INTS or d == "bool":
         return np.int64(int(_scalar(np.argmax(v) if op == "max" else np.argmin(v))))
@@ -506,8 +549,11 @@ def round_column(col, decimals, frame=False):
     non-numeric columns)."""
     d = col.dtype
     v = col._pd_values
-    if d in FLOATS or (d in INTS and decimals < 0):
-        return Column(d, np.round(v, decimals))
+    if d in FLOATS or d in INTS:
+        # (pandas rounds the values with NumPy's round, which takes decimals as an index: 1.5 its TypeError; an integer
+        # column with decimals >= 0 comes back unchanged)
+        decimals = operator.index(decimals)
+        return Column(d, np.round(v, decimals) if d in FLOATS or decimals < 0 else v.copy())
     if d in INTS or d == "bool" or d is STR or frame:
         return col.copy()
     raise _unsupported("Series.round of a %s column" % d)

@@ -846,3 +846,133 @@ option display.max_colwidth 50
 ('bool', np.True_)
 == frame any bool_only axis=None
 ('bool', np.False_)
+== review prod over both axes, row by row
+('float64', np.float64(1.0))
+== review prod over both axes, reversed
+('float64', np.float64(1.0))
+== review var over both axes, row by row
+('float64', np.float64(inf))
+== review ptp keeps NaN
+('float64', np.float64(nan))
+== review round int 1.5
+!! TypeError: 'float' object cannot be interpreted as an integer
+== review round float 1.5
+!! TypeError: 'float' object cannot be interpreted as an integer
+== review round int True
+('Series', [0, 1], [1, 2], 'int64', None)
+== review round float True
+('Series', [0], [1.2], 'float64', None)
+== review round str 1.5
+('Series', [0], ['a'], 'str', None)
+== review frame round True
+!! TypeError: decimals must be an integer, a dict-like or a Series
+== review frame round 1.5
+!! TypeError: decimals must be an integer, a dict-like or a Series
+== review np.round frame True (the array's)
+('ndarray', [[1.2]], 'float64')
+== review frame round np.int64
+('DataFrame', [0], ['a'], [[1.2]], ['float64'])
+== review argmax NaN then -inf
+('int64', np.int64(1))
+== review argmin NaN then inf
+('int64', np.int64(1))
+== review argmax -inf, NaN, -inf
+('int64', np.int64(0))
+== review var ddof=-1 all NaN
+('float64', np.float64(0.0))
+== review std ddof=-1 all NaN
+('float64', np.float64(0.0))
+== review var ddof=-1 all NaN float32
+('float32', np.float32(0.0))
+== review uint8+int64 frame prod
+('Series', ['a', 'b'], [6.0, 12.0], 'float64', None)
+== review int8+int64 frame prod
+('Series', ['a', 'b'], [6, 12], 'int64', None)
+== review uint8+int64 frame sum
+('Series', ['a', 'b'], [5.0, 7.0], 'float64', None)
+== review int8+int64 frame sum
+('Series', ['a', 'b'], [5, 7], 'int64', None)
+== review uint8+int64 frame min
+('Series', ['a', 'b'], [2, 3], 'int64', None)
+== review int8+int64 frame min
+('Series', ['a', 'b'], [2, 3], 'int64', None)
+== review uint8+int64 frame max
+('Series', ['a', 'b'], [3, 4], 'int64', None)
+== review int8+int64 frame max
+('Series', ['a', 'b'], [3, 4], 'int64', None)
+== review uint8+int64 frame mean
+('Series', ['a', 'b'], [2.5, 3.5], 'float64', None)
+== review int8+int64 frame mean
+('Series', ['a', 'b'], [2.5, 3.5], 'float64', None)
+== review uint8+int64 frame std
+('Series', ['a', 'b'], [0.5, 0.5], 'float64', None)
+== review int8+int64 frame std
+('Series', ['a', 'b'], [0.5, 0.5], 'float64', None)
+== review uint8+uint16 frame min
+('Series', ['a', 'b'], [2, 3], 'uint16', None)
+== review uint8+uint16 frame max
+('Series', ['a', 'b'], [3, 4], 'uint16', None)
+== review prod skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review prod skipna=1
+!! ValueError: For argument "skipna" expected type bool, received type int.
+== review prod skipna='x'
+!! ValueError: For argument "skipna" expected type bool, received type str.
+== review std skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review std skipna=1
+!! ValueError: For argument "skipna" expected type bool, received type int.
+== review std skipna='x'
+!! ValueError: For argument "skipna" expected type bool, received type str.
+== review var skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review var skipna=1
+!! ValueError: For argument "skipna" expected type bool, received type int.
+== review var skipna='x'
+!! ValueError: For argument "skipna" expected type bool, received type str.
+== review cumsum skipna=None
+('Series', [0, 1, 2], [nan, 1.0, 3.0], 'float64', None)
+== review cumsum skipna=1
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumsum()
+== review cumsum skipna='x'
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumsum()
+== review cumprod skipna=None
+('Series', [0, 1, 2], [nan, 1.0, 2.0], 'float64', None)
+== review cumprod skipna=1
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumprod()
+== review cumprod skipna='x'
+!! ValueError: the 'dtype' parameter is not supported in the pandas implementation of cumprod()
+== review argmax skipna=None
+('int64', np.int64(2))
+== review argmax skipna=1
+('int64', np.int64(2))
+== review argmax skipna='x'
+('int64', np.int64(2))
+== review argmin skipna=None
+('int64', np.int64(1))
+== review argmin skipna=1
+('int64', np.int64(1))
+== review argmin skipna='x'
+('int64', np.int64(1))
+== review sum keepdims=array(False)
+('float64', np.float64(4.0))
+== review prod keepdims=array(False)
+('float64', np.float64(3.0))
+== review mean keepdims=array(False)
+('float64', np.float64(2.0))
+== review std keepdims=array(False)
+('float64', np.float64(1.0))
+== review var keepdims=array(False)
+('float64', np.float64(1.0))
+== review min keepdims=array(False)
+('float64', np.float64(1.0))
+== review max keepdims=array(False)
+('float64', np.float64(3.0))
+== review argmin out (pandas names argmax)
+!! ValueError: the 'out' parameter is not supported in the pandas implementation of argmax()
+== review argmin unknown keyword
+!! TypeError: argmax() got an unexpected keyword argument 'foo'
+== review frame prod skipna=None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== review frame cumsum skipna=None
+('DataFrame', [10, 20, 30], ['a', 'b'], [[1, 3, 7], [1.5, nan, 4.0]], ['int64', 'float64'])

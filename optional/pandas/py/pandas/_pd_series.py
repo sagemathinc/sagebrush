@@ -651,19 +651,19 @@ class Series(object):
     def prod(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
         """The product, missing values skipped (see _pd_reduce.moment_column)."""
         R.check_args("Series.prod", axis, kwargs)
-        return R.moment_column(self._pd_col, "prod", skipna, min_count=min_count)
+        return R.moment_column(self._pd_col, "prod", R.bool_skipna(skipna), min_count=min_count)
 
     product = prod
 
     def std(self, axis=None, skipna=True, ddof=1, numeric_only=False, **kwargs):
         """The standard deviation over count - ddof (see _pd_reduce.moment_column)."""
         R.check_args("Series.std", axis, kwargs)
-        return R.moment_column(self._pd_col, "std", skipna, ddof)
+        return R.moment_column(self._pd_col, "std", R.bool_skipna(skipna), ddof)
 
     def var(self, axis=None, skipna=True, ddof=1, numeric_only=False, **kwargs):
         """The variance over count - ddof (see _pd_reduce.moment_column)."""
         R.check_args("Series.var", axis, kwargs)
-        return R.moment_column(self._pd_col, "var", skipna, ddof)
+        return R.moment_column(self._pd_col, "var", R.bool_skipna(skipna), ddof)
 
     def cumsum(self, axis=None, skipna=True, *args, **kwargs):
         """The running sum, on the index (see _pd_reduce.cumulative_column)."""
@@ -677,6 +677,7 @@ class Series(object):
         name = "Series.cum" + op
         if args:
             raise _unsupported("%s(*args)" % name)
+        skipna = R.cumulative_skipna(skipna, "cum" + op)
         R.check_args(name, axis, kwargs)
         return Series._pd_new(R.cumulative_column(self._pd_col, op, skipna, name), self._pd_index.copy(), self._pd_name)
 
@@ -685,14 +686,15 @@ class Series(object):
         if args:
             raise _unsupported("Series.argmax(*args)")
         R.check_args("Series.argmax", axis, kwargs)
-        return R.arg_column(self._pd_col, "max", skipna)
+        # (pandas takes skipna=None as an argument of NumPy's, skipna then True; any other value by its truth)
+        return R.arg_column(self._pd_col, "max", True if skipna is None else skipna)
 
     def argmin(self, axis=None, skipna=True, *args, **kwargs):
         """The position of the smallest value (see _pd_reduce.arg_column)."""
         if args:
             raise _unsupported("Series.argmin(*args)")
         R.check_args("Series.argmin", axis, kwargs)
-        return R.arg_column(self._pd_col, "min", skipna)
+        return R.arg_column(self._pd_col, "min", True if skipna is None else skipna)
 
     def round(self, decimals=0, *args, **kwargs):
         """The values rounded to decimals places, on the index (see _pd_reduce.round_column)."""

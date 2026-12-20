@@ -1027,6 +1027,9 @@ class DataFrame(object):
         elif vals and all(isinstance(v, np.float32) for v in vals):
             # (float32 results alone stay float32, as pandas' frame of float32 sums)
             col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
+        elif R.numeric_scalars_column(vals) is not None:
+            # (numbers of different dtypes, uint64 sums with int64 ones say: NumPy's promotion of them, as pandas')
+            col = R.numeric_scalars_column(vals)
         else:
             col = column_from(vals) if vals else Column("float64" if op != "count" else "int64", np.array([], dtype=np.float64))
         return Series._pd_new(col, labels)
@@ -1295,6 +1298,7 @@ class DataFrame(object):
         # as the frame's sums are; over both axes the values in their common dtype, in the order pandas' frame values
         # hold them (as the sum's); along the rows refused)
         R.check_args("DataFrame.%s" % op, axis, kwargs, 0, (None, 0, "index"))
+        skipna = R.bool_skipna(skipna)
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
         sel = [self._pd_cols[j] for j in keep]
@@ -1303,11 +1307,15 @@ class DataFrame(object):
             if not ds or not (all(d in INTS or d in FLOATS for d in ds) or all(d == "bool" for d in ds)):
                 raise _unsupported("DataFrame.%s(axis=None) of a frame without columns or with non-numeric ones" % op)
             d = "bool" if ds[0] == "bool" else str(np.result_type(*ds))
-            filled = d in FLOATS and skipna and any(bool(c.isna().any()) for c in sel)
-            flat = self._pd_values_in_block_order(sel, d, True if filled else None)
+            # (pandas' nanprod and nanvar copy a float frame's values to mask them whenever skipna, missing values or
+            # not: a C-ordered copy, so they multiply and sum row by row)
+            flat = self._pd_values_in_block_order(sel, d, True if d in FLOATS and skipna else None)
             return R.moment_column(Column(d, flat), op, skipna, ddof, min_count)
         vals = [R.moment_column(c, op, skipna, ddof, min_count) for c in sel]
-        if vals and all(isinstance(v, np.float32) for v in vals):
+        col = R.numeric_scalars_column(vals)
+        if col is not None:
+            pass
+        elif vals and all(isinstance(v, np.float32) for v in vals):
             col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
         else:
             col = column_from(vals) if vals else Column("float64", np.array([], dtype=np.float64))
@@ -1326,6 +1334,7 @@ class DataFrame(object):
         name = "DataFrame.cum" + op
         if args:
             raise _unsupported("%s(*args)" % name)
+        skipna = R.cumulative_skipna(skipna, "cum" + op)
         R.check_args(name, axis, kwargs)
         cols = [R.cumulative_column(c, op, skipna, name) for c in self._pd_cols]
         return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
@@ -1337,8 +1346,11 @@ class DataFrame(object):
             raise _unsupported("DataFrame.round(*args)")
         if kwargs:
             R.numpy_keywords("round", kwargs)
-        if not isinstance(decimals, (int, np.integer)) or isinstance(decimals, bool):
-            raise _unsupported("DataFrame.round(decimals=) other than an int")
+        if isinstance(decimals, dict) or isinstance(decimals, Series):
+            raise _unsupported("DataFrame.round(decimals=) of a dict or Series")
+        if not isinstance(decimals, (int, np.integer)) or isinstance(decimals, (bool, np.bool_)):
+            # (pandas' TypeError: NumPy's np.round then falls back to the frame's values)
+            raise TypeError("decimals must be an integer, a dict-like or a Series")
         cols = [R.round_column(c, int(decimals), True) for c in self._pd_cols]
         return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
 
