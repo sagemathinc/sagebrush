@@ -207,3 +207,41 @@ def replace_basis_vector():
     basis = matrix(ZZ,[[1,0]]).right_kernel().basis()
     basis[0] = basis[0]
 check("kernel replace", replace_basis_vector)
+
+# Copying a vector, a basis and a pickle exercise separate constructors.
+import copy, pickle
+for base in [ZZ, QQ, GF(5), GF(9,"a")]:
+    basis = matrix(base,[[1,2],[2,4]]).kernel().basis()
+    vec = basis[0]
+    def vector_info(v):
+        return v, v.is_immutable(), v.base_ring() == base
+    check("shallow vector", lambda: vector_info(copy.copy(vec)))
+    check("deep vector", lambda: vector_info(copy.deepcopy(vec)))
+    if base in [ZZ, QQ]:
+        check("pickled vector", lambda: vector_info(pickle.loads(pickle.dumps(vec))))
+    check("deep basis", lambda: vector_info(copy.deepcopy(basis)[0]))
+
+x, y = var("x y")
+for entries in [[x/2+1], [x/2+1/3], [1/x], [1/(2*x),1/(3*x)], [1/x+1/y], [1/x,1/x^2],
+                [1/(x+1),1/(x^2-1)], [1/(x+1),1/(x-1)], [1/(2*x+2),1/(3*x+3)]]:
+    check("symbolic lcm", lambda: matrix(SR,[entries]).denominator())
+check("coarse error", lambda: RealField(20,rnd="RNDD")(-11/10).nearby_rational(max_error=RealField(6)(1/10)))
+check("double error", lambda: RealField(100)(1/3).nearby_rational(max_error=RR("1e-20")))
+D = GF(5)["a"]
+w = PowerSeriesRing(D,"t").gen()
+check("finite polynomial sine", lambda: w.sin(4))
+check("finite polynomial cosine", lambda: w.cos(4))
+check("finite coefficient", lambda: (D.gen()*w).sin(4))
+check("finite factorial", lambda: w.sin(5))
+for p in [257,269]:
+    check("large field cubic", lambda: matrix(GF(p),[[0,0,1],[1,0,1],[0,1,0]]).eigenvalues())
+check("prime divisors", lambda: QQ(12).prime_to_S_part(ZZ(6).prime_divisors()))
+check("prime range", lambda: QQ(12).prime_to_S_part(prime_range(5)))
+for entries in [[[float("nan")]], [[float("inf")]], [[1,float("inf")],[0,1]]]:
+    M = matrix(RDF,entries)
+    check("nonfinite definite", lambda: M.is_positive_definite())
+    check("nonfinite factor", lambda: M.cholesky())
+for padding in [QQ(4),RR(4)]:
+    check("padding type", lambda: ZZ(1).digits(3,padto=padding))
+check("unused padding", lambda: ZZ(12).digits(3,padto=QQ(2)))
+check("zero padding", lambda: ZZ(0).digits(3,padto=RR(0)))

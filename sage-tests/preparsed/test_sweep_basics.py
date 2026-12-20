@@ -1,5 +1,5 @@
 # Generated from ../test_sweep_basics.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_275 = Integer(275); _sage_const_3 = Integer(3); _sage_const_45 = Integer(45); _sage_const_10 = Integer(10); _sage_const_742 = Integer(742); _sage_const_100 = Integer(100); _sage_const_20 = Integer(20); _sage_const_0 = Integer(0); _sage_const_31 = Integer(31); _sage_const_2 = Integer(2); _sage_const_16 = Integer(16); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_18 = Integer(18); _sage_const_23 = Integer(23); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_864 = Integer(864); _sage_const_7 = Integer(7); _sage_const_120 = Integer(120); _sage_const_48 = Integer(48); _sage_const_175 = Integer(175); _sage_const_60 = Integer(60); _sage_const_49 = Integer(49); _sage_const_27 = Integer(27); _sage_const_4 = Integer(4); _sage_const_987 = Integer(987); _sage_const_610 = Integer(610); _sage_const_14 = Integer(14); _sage_const_11 = Integer(11); _sage_const_0p001 = RealNumber('0.001'); _sage_const_1p1 = RealNumber('1.1'); _sage_const_40 = Integer(40); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_0p6 = RealNumber('0.6'); _sage_const_0p8 = RealNumber('0.8'); _sage_const_9 = Integer(9); _sage_const_6 = Integer(6); _sage_const_17 = Integer(17); _sage_const_63 = Integer(63); _sage_const_53 = Integer(53); _sage_const_257 = Integer(257); _sage_const_2p0 = RealNumber('2.0'); _sage_const_1en12 = RealNumber('1e-12'); _sage_const_1p00000000000001en12 = RealNumber('1.00000000000001e-12'); _sage_const_2en12 = RealNumber('2e-12'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_1600 = Integer(1600); _sage_const_101 = Integer(101)# Sage 10.10 sweep rows and neighbours. Preserve repr, including line breaks.
+_sage_const_275 = Integer(275); _sage_const_3 = Integer(3); _sage_const_45 = Integer(45); _sage_const_10 = Integer(10); _sage_const_742 = Integer(742); _sage_const_100 = Integer(100); _sage_const_20 = Integer(20); _sage_const_0 = Integer(0); _sage_const_31 = Integer(31); _sage_const_2 = Integer(2); _sage_const_16 = Integer(16); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_18 = Integer(18); _sage_const_23 = Integer(23); _sage_const_5 = Integer(5); _sage_const_12 = Integer(12); _sage_const_864 = Integer(864); _sage_const_7 = Integer(7); _sage_const_120 = Integer(120); _sage_const_48 = Integer(48); _sage_const_175 = Integer(175); _sage_const_60 = Integer(60); _sage_const_49 = Integer(49); _sage_const_27 = Integer(27); _sage_const_4 = Integer(4); _sage_const_987 = Integer(987); _sage_const_610 = Integer(610); _sage_const_14 = Integer(14); _sage_const_11 = Integer(11); _sage_const_0p001 = RealNumber('0.001'); _sage_const_1p1 = RealNumber('1.1'); _sage_const_40 = Integer(40); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_0p6 = RealNumber('0.6'); _sage_const_0p8 = RealNumber('0.8'); _sage_const_9 = Integer(9); _sage_const_6 = Integer(6); _sage_const_17 = Integer(17); _sage_const_63 = Integer(63); _sage_const_53 = Integer(53); _sage_const_257 = Integer(257); _sage_const_2p0 = RealNumber('2.0'); _sage_const_1en12 = RealNumber('1e-12'); _sage_const_1p00000000000001en12 = RealNumber('1.00000000000001e-12'); _sage_const_2en12 = RealNumber('2e-12'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_1600 = Integer(1600); _sage_const_101 = Integer(101); _sage_const_269 = Integer(269)# Sage 10.10 sweep rows and neighbours. Preserve repr, including line breaks.
 def check(label, f):
     try:
         print(label, repr(f()))
@@ -208,3 +208,41 @@ def replace_basis_vector():
     basis = matrix(ZZ,[[_sage_const_1 ,_sage_const_0 ]]).right_kernel().basis()
     basis[_sage_const_0 ] = basis[_sage_const_0 ]
 check("kernel replace", replace_basis_vector)
+
+# Copying a vector, a basis and a pickle exercise separate constructors.
+import copy, pickle
+for base in [ZZ, QQ, GF(_sage_const_5 ), GF(_sage_const_9 ,"a")]:
+    basis = matrix(base,[[_sage_const_1 ,_sage_const_2 ],[_sage_const_2 ,_sage_const_4 ]]).kernel().basis()
+    vec = basis[_sage_const_0 ]
+    def vector_info(v):
+        return v, v.is_immutable(), v.base_ring() == base
+    check("shallow vector", lambda: vector_info(copy.copy(vec)))
+    check("deep vector", lambda: vector_info(copy.deepcopy(vec)))
+    if base in [ZZ, QQ]:
+        check("pickled vector", lambda: vector_info(pickle.loads(pickle.dumps(vec))))
+    check("deep basis", lambda: vector_info(copy.deepcopy(basis)[_sage_const_0 ]))
+
+x, y = var("x y")
+for entries in [[x/_sage_const_2 +_sage_const_1 ], [x/_sage_const_2 +_sage_const_1 /_sage_const_3 ], [_sage_const_1 /x], [_sage_const_1 /(_sage_const_2 *x),_sage_const_1 /(_sage_const_3 *x)], [_sage_const_1 /x+_sage_const_1 /y], [_sage_const_1 /x,_sage_const_1 /x**_sage_const_2 ],
+                [_sage_const_1 /(x+_sage_const_1 ),_sage_const_1 /(x**_sage_const_2 -_sage_const_1 )], [_sage_const_1 /(x+_sage_const_1 ),_sage_const_1 /(x-_sage_const_1 )], [_sage_const_1 /(_sage_const_2 *x+_sage_const_2 ),_sage_const_1 /(_sage_const_3 *x+_sage_const_3 )]]:
+    check("symbolic lcm", lambda: matrix(SR,[entries]).denominator())
+check("coarse error", lambda: RealField(_sage_const_20 ,rnd="RNDD")(-_sage_const_11 /_sage_const_10 ).nearby_rational(max_error=RealField(_sage_const_6 )(_sage_const_1 /_sage_const_10 )))
+check("double error", lambda: RealField(_sage_const_100 )(_sage_const_1 /_sage_const_3 ).nearby_rational(max_error=RR("1e-20")))
+D = GF(_sage_const_5 )["a"]
+w = PowerSeriesRing(D,"t").gen()
+check("finite polynomial sine", lambda: w.sin(_sage_const_4 ))
+check("finite polynomial cosine", lambda: w.cos(_sage_const_4 ))
+check("finite coefficient", lambda: (D.gen()*w).sin(_sage_const_4 ))
+check("finite factorial", lambda: w.sin(_sage_const_5 ))
+for p in [_sage_const_257 ,_sage_const_269 ]:
+    check("large field cubic", lambda: matrix(GF(p),[[_sage_const_0 ,_sage_const_0 ,_sage_const_1 ],[_sage_const_1 ,_sage_const_0 ,_sage_const_1 ],[_sage_const_0 ,_sage_const_1 ,_sage_const_0 ]]).eigenvalues())
+check("prime divisors", lambda: QQ(_sage_const_12 ).prime_to_S_part(ZZ(_sage_const_6 ).prime_divisors()))
+check("prime range", lambda: QQ(_sage_const_12 ).prime_to_S_part(prime_range(_sage_const_5 )))
+for entries in [[[float("nan")]], [[float("inf")]], [[_sage_const_1 ,float("inf")],[_sage_const_0 ,_sage_const_1 ]]]:
+    M = matrix(RDF,entries)
+    check("nonfinite definite", lambda: M.is_positive_definite())
+    check("nonfinite factor", lambda: M.cholesky())
+for padding in [QQ(_sage_const_4 ),RR(_sage_const_4 )]:
+    check("padding type", lambda: ZZ(_sage_const_1 ).digits(_sage_const_3 ,padto=padding))
+check("unused padding", lambda: ZZ(_sage_const_12 ).digits(_sage_const_3 ,padto=QQ(_sage_const_2 )))
+check("zero padding", lambda: ZZ(_sage_const_0 ).digits(_sage_const_3 ,padto=RR(_sage_const_0 )))

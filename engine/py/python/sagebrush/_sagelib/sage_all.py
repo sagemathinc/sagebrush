@@ -2689,7 +2689,7 @@ def prime_range(start, stop=None):
             first = max(p * p, -(-start // p) * p) - start
             if first < stop - start:
                 keep[first::p] = bytes(len(range(first, stop - start, p)))
-    return [start + i for i, v in enumerate(keep) if v]
+    return [Integer(start + i) for i, v in enumerate(keep) if v]
 
 
 def prime_powers(start, stop=None):
@@ -3441,6 +3441,16 @@ def valuation(n, p):
     return v
 
 
+def _padding_index(n):
+    # Sage only requires a sequence repeat count when padding is needed.
+    if isinstance(n, Rational):
+        raise TypeError("unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'")
+    if _real_kind(n) == "rr":
+        name = "RealLiteral" if "Literal" in type(n).__name__ else "RealNumber"
+        raise TypeError("can't multiply sequence by non-int of type 'sage.rings.real_mpfr.%s'" % name)
+    return n
+
+
 def digits(n, base=10, digits=None, padto=0):
     """Signed digits of n in base, least significant first; digits=: the symbols to use
     for 0, 1, ... (n.digits(base=16, digits="0123456789ABCDEF")).
@@ -3452,23 +3462,28 @@ def digits(n, base=10, digits=None, padto=0):
         sage: 41943.digits(base=16, digits="0123456789ABCDEF")
         ['7', 'D', '3', 'A']
     """
-    n, base, padto = int(n), _int_value(base), _int_value(padto)
+    n, base = int(n), _int_value(base)
+    if not isinstance(padto, Rational) and hasattr(padto, "__index__"):
+        import operator
+        padto = operator.index(padto)
     if base < 2:
         raise ValueError("base must be >= 2")
     sign = -1 if n < 0 else 1
     n = abs(n)
     import _capacity
     bits = base.bit_length() - 1
-    count = max(padto, (n.bit_length() + bits - 1) // bits)
+    count = (n.bit_length() + bits - 1) // bits
+    if isinstance(padto, int):
+        count = max(padto, count)
     limit = _capacity.heap_figure() // 4
     if 40 * count > limit:
         import _memguard
         raise _memguard.memory_guard("integer digits", 40 * count, limit, "one list")
     # A custom binary alphabet maps the two bit values directly.
     # Other bases index the alphabet with the signed digit.
+    if not n:
+        return [Integer(0) if digits is None else digits[0]] * _padding_index(padto)
     if digits is not None:
-        if not n:
-            return [digits[0]] * padto
         if base == 2:
             if digits:
                 digits = (digits[0], digits[1])
@@ -3487,8 +3502,9 @@ def digits(n, base=10, digits=None, padto=0):
             out.append(Integer(d))
         else:
             out.append(digits[d if isinstance(digits, list) else d % base])
-    if len(out) < padto:
-        out.extend([Integer(0) if digits is None else digits[0]] * (padto - len(out)))
+    if len(out) >= padto:
+        return out
+    out.extend([Integer(0) if digits is None else digits[0]] * (_padding_index(padto) - len(out)))
     return out
 
 

@@ -54,6 +54,29 @@ def _sr_rational(x):
     return x
 
 
+def _sr_lcm_denominator(d, x):
+    """Extend the common denominator d by one symbolic entry."""
+    # Factoring clears coefficients inside sums and cancels common factors.
+    # Keep an already reduced denominator in its original form, e.g. x^2-1.
+    den = x.factor().denominator()
+    raw = x.denominator()
+    if raw._s != den._s and raw._s == den.expand()._s:
+        den = raw
+    one = _sa().SR(1)._s
+    if d._s == one:
+        return den
+    if den._s == one:
+        return d
+    # The denominator of d/den in lowest terms is just the missing factor.
+    ratio = (d / den).factor()
+    if d._op()[0] == den._op()[0] == "add" and isinstance(_sr_rational(ratio), (int, _F)):
+        # Sage treats proportional sums as associates and keeps the latter.
+        return den
+    if ratio.numerator()._s == one:
+        return den
+    return d * ratio.denominator()
+
+
 def _is_sr_scalar(x):
     """A symbolic expression (not a relation): a scalar of M + c, c - M."""
     return type(x).__name__ == "Expression" and hasattr(x, "_s") and not x.is_relational()
@@ -2399,20 +2422,21 @@ class Matrix:
         """The least common denominator of the entries."""
         if self._base is _sa().ZZ:
             return _sa().Integer(1)
-        symbolic = self._base is _sa().SR
-        if not symbolic and self._base is not _sa().QQ:
+        if self._base is _sa().SR:
+            d = _sa().SR(1)
+            for row in self._rows:
+                for x in row:
+                    if isinstance(x, int):
+                        continue
+                    d = _sr_lcm_denominator(d, _sa().SR(x))
+            return d
+        if self._base is not _sa().QQ:
             raise NotImplementedError("matrix denominator requires ZZ, QQ or SR")
         d = 1
         for row in self._rows:
             for x in row:
-                if symbolic:
-                    den = _sr_rational(_sa().SR(x).denominator())
-                    if not isinstance(den, int):
-                        raise NotImplementedError("symbolic matrix denominators must be integers")
-                else:
-                    den = _F(x).denominator
-                d = _math.lcm(d, den)
-        return _sa().SR(d) if symbolic else _sa().Integer(d)
+                d = _math.lcm(d, _F(x).denominator)
+        return _sa().Integer(d)
 
     def subs(self, *args, **kw):
         """Substitution in each entry (also substitute).
@@ -3462,6 +3486,10 @@ class _BasisVector(Vector):
 
     __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
     append = extend = insert = pop = remove = sort = reverse = clear = _immutable
+
+    def __reduce__(self):
+        # Rebuild all entries at construction: appending later is forbidden.
+        return type(self), (self._ring, list(self))
 
     def __copy__(self):
         v = Vector(self)

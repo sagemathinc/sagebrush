@@ -2204,7 +2204,7 @@ def _conway_charge(budget, cops, p, n):
 # field admitted before is admitted still.  A common field made inside an
 # embedding (_sage_ffsub) has that operation's budget instead.  It is the
 # session's ff.conway_work (lib/_limits.py): unlimited by default (plan-c0
-# r2; the p^n <= 10^7 cutoff below still applies), this bound at most when a
+# r2; the exhaustive cutoff below excludes cubics), this bound at most when a
 # policy sets it.
 import _limits
 CONWAY_WORK = _limits.finalize()["ff.conway_work"]
@@ -2213,7 +2213,7 @@ CONWAY_WORK = _limits.finalize()["ff.conway_work"]
 def _conway(p, n, budget=None):
     """Coefficients (constant first) of the Conway polynomial C_{p,n}.
 
-    budget: None (a fresh CONWAY_WORK; the p^n <= 10^7 cutoff too), or a
+    budget: None (a fresh CONWAY_WORK), or a
     one-element list holding the caller's remaining work in prime-field
     coefficient operations, charged before each step of a cold search (the
     factoring of p^n - 1, each primitive-root candidate, each polynomial
@@ -2266,18 +2266,26 @@ def _conway_search(p, n, budget, stage):
         c = [(-g) % p, 1]
         stage[key] = c
         return c
-    if p ** n > 10 ** 7:
+    q = p ** n
+    if n != 3 and q > 10 ** 7:
         raise NotImplementedError("the Conway polynomial for %d^%d is beyond the exhaustive search here (give modulus=...)" % (p, n))
-    _conway_charge(budget, 3163 * w, p, n)  # (trial factoring of p^n - 1 <= 10^7)
-    primes = [r for r, e in _factor_int(p ** n - 1)]
+    q1 = q - 1
+    # Retain the existing trial division charge for small fields.
+    _conway_charge(budget, max(3163, _m.isqrt(q1) + 1) * w, p, n)
     subs = [m_ for m_ in range(1, n) if n % m_ == 0]
     sub_polys = [(m_, _conway_search(p, m_, budget, stage)) for m_ in subs]
-    q1 = p ** n - 1
+    primes = [r for r, e in _factor_int(q1)]
     mn = 2 * n * n * w                  # one product mod the candidate, M(n)
     expo = 2 * q1.bit_length() * mn     # one power x^e, e < p^n
     # enumerate (c_{n-1}, ..., c_0) lexicographically; the coefficient of
     # x^(n-i) is (-1)^i c_{n-i}
-    for idx in range(p ** n):
+    candidates = range(q)
+    if n == 3:
+        # The norm of a root is minus the constant term. Compatibility
+        # with C_{p,1} fixes this digit, leaving just the two others.
+        g = -sub_polys[0][1][0] % p
+        candidates = range(g, q, p)
+    for idx in candidates:
         digits = []
         t = idx
         for _ in range(n):

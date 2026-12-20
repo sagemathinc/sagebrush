@@ -1666,6 +1666,13 @@ class FFVector:
     def __copy__(self):
         return FFVector(self._base, self._e)
 
+    def __deepcopy__(self, memo):
+        # Preserve the parent: rebuilding field elements can produce a
+        # different extension field with the same defining polynomial.
+        v = self.__copy__()
+        v._immutable, v._space = self._immutable, self._space
+        return v
+
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
             return getattr(self, name)
@@ -4081,11 +4088,8 @@ class _KernelBasis(list):
         return type(self)(list(self))
 
     def __deepcopy__(self, memo):
-        # (each vector copied as itself, keeping its own field: a generic deep copy of a finite-field element
-        # rebuilt its field, so GF(9)'s a came back from another field; Sage's deep copy keeps the parents.
-        # Pickling still refuses, as before)
         import copy
-        return type(self)([copy.copy(v) for v in self])
+        return type(self)(copy.deepcopy(v, memo) for v in self)
 
     def is_immutable(self):
         return True

@@ -356,6 +356,11 @@
   "owner": "sage",
   "reason": "an unsupported case, not a cap: deciding needs the element's valuations at the primes above p"
  },
+ "lib/sage_all.py :: _padding_index :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
+  "class": "none",
+  "owner": "Sage arithmetic",
+  "reason": "Type error for a rational sequence repeat count."
+ },
  "lib/sage_all.py :: _padic_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
   "class": "none",
   "owner": "p-adics",

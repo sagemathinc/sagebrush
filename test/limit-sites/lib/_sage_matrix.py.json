@@ -197,10 +197,6 @@
   "class": "coverage",
   "owner": "Sage arithmetic"
  },
- "lib/_sage_matrix.py :: Matrix.denominator :: raise NotImplementedError(\"symbolic matrix denominators must be integers\") #0": {
-  "class": "coverage",
-  "owner": "Sage arithmetic"
- },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",
   "owner": "Sage kernel",

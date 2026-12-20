@@ -1536,15 +1536,28 @@ def _singular_values(M):
 
 def _cholesky(M):
     """The lower Cholesky factor of a symmetric positive definite RDF matrix."""
+    return _cholesky_checked(M, False)
+
+
+def _cholesky_checked(M, classify):
     if M._base is not RDF:
         raise NotImplementedError("Cholesky factorization requires an RDF matrix")
-    if not _is_symmetric(M, tol=1e-12):
+    # A NaN difference does not exceed the symmetry tolerance. Reject
+    # nonfinite entries separately, after the Hermitian check.
+    if not M.is_square() or any(abs(M._rows[i][j] - M._rows[j][i]) > 1e-12
+                                for i in range(M.nrows()) for j in range(i)):
         raise ValueError("matrix is not Hermitian")
+    if any(not math.isfinite(x) for row in M._rows for x in row):
+        if classify:
+            return None
+        raise ValueError("array must not contain infs or NaNs")
     np = _np()
     try:
         L = np.linalg.cholesky(_array(M))
     except np.linalg.LinAlgError:
         raise ValueError("matrix is not positive definite")
+    if classify:
+        return True
     factor = _from_array(M._base, L)
     factor.set_immutable()
     return factor
@@ -1552,10 +1565,9 @@ def _cholesky(M):
 
 def _is_positive_definite(M):
     try:
-        _cholesky(M)
+        return _cholesky_checked(M, True)
     except ValueError:
         return False
-    return True
 
 
 def _QR(M):

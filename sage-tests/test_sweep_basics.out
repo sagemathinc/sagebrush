@@ -167,3 +167,46 @@ finite generators (((0, 1),), True, False)
 rational factor TypeError Cannot convert sage.rings.rational.Rational to sage.rings.integer.Integer
 kernel clear (0, True)
 kernel replace ValueError object is immutable; please change a copy instead.
+shallow vector ((2, -1), False, True)
+deep vector ((2, -1), True, True)
+pickled vector ((2, -1), True, True)
+deep basis ((2, -1), True, True)
+shallow vector ((1, -1/2), False, True)
+deep vector ((1, -1/2), True, True)
+pickled vector ((1, -1/2), True, True)
+deep basis ((1, -1/2), True, True)
+shallow vector ((1, 2), False, True)
+deep vector ((1, 2), True, True)
+deep basis ((1, 2), True, True)
+shallow vector ((1, 1), False, True)
+deep vector ((1, 1), True, True)
+deep basis ((1, 1), True, True)
+symbolic lcm 2
+symbolic lcm 6
+symbolic lcm x
+symbolic lcm 6*x
+symbolic lcm x*y
+symbolic lcm x^2
+symbolic lcm x^2 - 1
+symbolic lcm (x + 1)*(x - 1)
+symbolic lcm 3*x + 3
+coarse error -1
+double error 6004799503160661/18014398509481984
+finite polynomial sine t + 4*t^3 + O(t^4)
+finite polynomial cosine 1 + 2*t^2 + O(t^4)
+finite coefficient a*t + 4*a^3*t^3 + O(t^4)
+finite factorial ZeroDivisionError inverse of Mod(0, 5) does not exist
+large field cubic [30*z3^2 + 171*z3 + 120, 42*z3^2 + 88*z3 + 168, 185*z3^2 + 255*z3 + 226]
+large field cubic [155*z3^2 + 165*z3 + 123, 169*z3^2 + 107*z3 + 207, 214*z3^2 + 266*z3 + 208]
+prime divisors 1
+prime range 1
+nonfinite definite None
+nonfinite factor ValueError array must not contain infs or NaNs
+nonfinite definite None
+nonfinite factor ValueError array must not contain infs or NaNs
+nonfinite definite False
+nonfinite factor ValueError matrix is not Hermitian
+padding type TypeError unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'
+padding type TypeError can't multiply sequence by non-int of type 'sage.rings.real_mpfr.RealNumber'
+unused padding [0, 1, 1]
+zero padding TypeError can't multiply sequence by non-int of type 'sage.rings.real_mpfr.RealNumber'

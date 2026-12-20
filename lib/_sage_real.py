@@ -1747,11 +1747,14 @@ class RealNumberMP:
         else:
             # Round the endpoints in the real field before looking for
             # the simplest fraction, e.g. RR(1.1) - RR(0.1) is exactly 1.
-            error = abs(self._R(max_error))
-            if error >= abs(self):
+            # A coarser real bound determines the field of both endpoints.
+            R = self._other(max_error)[1] or self._R
+            center, error = R(self), abs(R(max_error))
+            if error >= abs(center):
                 return sa.QQ(0)
             # Directed rounding does not commute with negation.
-            lo, hi = (self - error)._q(), (self + error)._q()
+            lo = _arith(center, error, "-", R)._q()
+            hi = _arith(center, error, "+", R)._q()
             if x < 0:
                 lo, hi = -hi, -lo
             q = sa._simplest_in(lo, hi, True, True)

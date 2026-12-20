@@ -633,6 +633,13 @@ def _poly_base(B):
     return type(B).__name__ in ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_")
 
 
+def _coefficient_order(B):
+    # A polynomial ring itself has infinite order even in finite characteristic.
+    while _poly_base(B):
+        B = B.base_ring()
+    return int(B.order())
+
+
 def _poly_unit(c, B):
     """Whether c is a unit of the polynomial ring B: a constant unit of its coefficient ring."""
     try:
@@ -2319,7 +2326,7 @@ class Series:
         c = int(B.characteristic())
         if c and c < p:
             # (Sage's two messages: a prime field's residue, an extension's field)
-            if int(B.order()) == c:
+            if _coefficient_order(B) == c:
                 raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % c)
             raise ZeroDivisionError("division by zero in finite field")
 
@@ -2333,7 +2340,9 @@ class Series:
             return
         B = self._R._base
         c = int(B.characteristic())
-        per = (p * p.bit_length() if not c else int(B.order()).bit_length()) // 8 + 64
+        per = (p * p.bit_length() if not c else _coefficient_order(B).bit_length()) // 8 + 64
+        if c and _poly_base(B):
+            per *= p  # allow for degree growth in successive powers
         need = 2 * p * per
         import _capacity
         limit = _capacity.heap_figure() // 4

@@ -209,7 +209,7 @@ def prime_divisors(n):
         sage: ZZ(360).prime_divisors(), ZZ(-12).prime_divisors()
         ([2, 3, 5], [2, 3])
     """
-    return [p for p, _ in _sa().factor(_b.abs(n))]
+    return _sa().prime_divisors(n)
 
 
 prime_factors = prime_divisors
