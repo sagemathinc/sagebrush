@@ -6133,7 +6133,8 @@ def _gen_name(R, k, pos):
     head = _ext_type(R).split("[")[0]
     if head in _NAMED_ONE_BY_ONE:
         n = (None if head in ("FldRat", "FldRe", "RngIntRes") else 1 if head == "RngInt" else
-             _ngens(R) if head == "GrpPerm" else R.n if isinstance(R, _MVectorSpace) else Dimension(R))
+             _ngens(R) if head == "GrpPerm" else R.n if isinstance(R, _MVectorSpace) else
+             R._gen_count() if isinstance(R, _MSubspace) else Dimension(R))
         if n is None:
             raise MagmaError("Bad argument types", "'Name'", True, pos)
         if k > n:
@@ -14825,10 +14826,13 @@ class _MSubspace:
         v._space = self
         return v
 
+    def _gen_count(self):
+        return self.d if self.gens is None else len(self.gens)
+
     def _magma_gen(self, i):
         if isinstance(i, bool) or not isinstance(i, int):
             raise _bad_types(".", (self, i))
-        n = self.d if self.gens is None else len(self.gens)
+        n = self._gen_count()
         if not 1 <= i <= n:
             raise MagmaError("Argument 2 (%d) should be in the range [1 .. %d]" % (i, n), "'.'", True)
         return self._vec(self.rows[i - 1] if self.gens is None else self.gens[i - 1].v)
@@ -14876,20 +14880,27 @@ def _vector_subspace(V, gens, pos):
     if len(gens) == 1 and isinstance(gens[0], MSeq):
         gens = gens[0]
     _vspace_admit(V, len(gens), "sub< ... >")
-    if any(not isinstance(g, _MFFVec) or g.F is not V.F or len(g.v) != V.n for g in gens):
+    # Rows use the full space's coordinates, but the inclusion still targets V.
+    A = V.A if isinstance(V, _MSubspace) else V
+    if any(not isinstance(g, _MFFVec) or g.F is not A.F or len(g.v) != A.n for g in gens):
         raise MagmaError("sub< ... > with these generators is not supported yet", "sub< ... >", True, pos)
     gens = [g for g in gens if any(x != 0 for x in g.v)]
+    if isinstance(V, _MSubspace):
+        check = [g for g in gens if _space_of(g) is not V]
+        _ffm_admit(len(check) * V.d * V.n, A.F, "sub< ... >", "sub< ... >")
+        if any(not V._reduce(g.v) for g in check):
+            raise MagmaError("sub< ... > with generators outside the given space is not supported yet", "sub< ... >", True, pos)
     rows = []
     if gens:
-        M = _ffm_new(V.F, [g.v for g in gens])
+        M = _ffm_new(A.F, [g.v for g in gens])
         _ffm_elim(M, "sub< ... >")
         rows = [r for r in M.M.echelon_form()._rows if any(x != 0 for x in r)]
-    S = _MSubspace(V, rows, gens)
+    S = _MSubspace(A, rows, gens)
     return _multi([S, _MInclusion(S, V)])
 
 
 class _MInclusion(MMap):
-    """Kernel's or sub's second value: the inclusion of the subspace into its full
+    """Kernel's or sub's second value: the inclusion of the subspace into its parent
     space, printed as Magma prints it (no rule)."""
 
     def __init__(self, S, V):
@@ -14905,7 +14916,8 @@ class _MInclusion(MMap):
         # map's domain"; anything else is coerced into its full space first
         # (0, a sequence), and then not in it "Element is not in the domain
         # of the map", as Magma's)
-        S, V = self.dom, self.cod
+        parent = self.cod if isinstance(self.cod, _MSubspace) else None
+        S, V = self.dom, parent.A if parent is not None else self.cod
         ff = isinstance(V, _MFFVecSpace)
         if isinstance(x, _MVector) and not ff and x._base is not V.base and len(x) == V.n:
             # (one over the integers into the rationals', or back when its
@@ -14927,7 +14939,7 @@ class _MInclusion(MMap):
                 raise MagmaError("Could not coerce into map's domain", "map application")
             if isinstance(S, _MSubspace) and not S._reduce(v.v if ff else list(v)):
                 raise MagmaError("Element is not in the domain of the map", "map application")
-        return _MFFVec(V.F, v.v) if ff else _MVector(list(v), V.base)
+        return _ffv(V.F, v.v, parent) if ff else _MVector(list(v), V.base)
 
 
 def _ffvec_coerce(V, x):
@@ -16160,17 +16172,17 @@ def _group_ctor_after(kind, first, gens, pos, params=()):
 def _group_built(kind, first, gens, pos, params):
     if kind == "PermutationGroup":
         return _groups().construct(first, gens, pos)
-    if params:
-        if isinstance(first, _MFFVecSpace):
+    if isinstance(_vector_universe_base(first), _MFinField):
+        if params:
             raise MagmaError("No parameters are possible", None, True, pos)
+        return _vector_subspace(first, gens, pos)
+    if params:
         name = params[0][0]
         # Optimize is a field option. Other parameters (e.g. Order)
         # can change the reported group order and cannot be ignored.
         if name == "Optimize" and _is_perm_group(first):
             raise MagmaError("Parameter 'Optimize' is not defined for this function", None, True, pos)
         raise MagmaError("sub< ... > with the parameter %s is not supported yet" % name, "sub< ... >", True, pos)
-    if isinstance(first, _MFFVecSpace):
-        return _vector_subspace(first, gens, pos)
     return _groups().sub(first, gens, pos)
 
 

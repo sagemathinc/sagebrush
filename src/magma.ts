@@ -1771,6 +1771,12 @@ class Parser {
   // and `calls` maps that text (and the text of it in parentheses) to the
   // bare call, for those contexts (all()).
   private calls = new Map<string, string>();
+  private firstValue(call: string): string {
+    const e = `_m._first(${call})`;
+    this.calls.set(e, call);
+    return e;
+  }
+
   all(code: string): string {
     return this.calls.get(code) ?? code;
   }
@@ -2103,8 +2109,7 @@ class Parser {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
           // that isn't a function at its "(", as Magma does)
           const call = viaCall ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
-          e = `_m._first(${call})`;
-          this.calls.set(e, call);
+          e = this.firstValue(call);
         }
       } else if (this.at("[")) {
         // (its errors are said at the "[", as Magma does: in c[i][j], at
@@ -2411,7 +2416,7 @@ class Parser {
         }
         const params = this.ctorParams();
         this.expect(">");
-        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`;
+        return this.firstValue(`_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
       }
       this.i = start; this.witnessDepths.length = startW;
     }
@@ -2440,9 +2445,7 @@ class Parser {
         const call = binds
           ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at}${params})`
           : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at}${params})`;
-        const e = `_m._first(${call})`;
-        this.calls.set(e, call);
-        return e;
+        return this.firstValue(call);
       }
       this.i = start; this.witnessDepths.length = startW;
     }

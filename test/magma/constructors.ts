@@ -142,3 +142,43 @@ H := sub<G | $.1 : Order := 4>;
   assert.match(out, /ext< \.\.\. > with the parameter Unknown is not supported yet/);
   assert.match(out, /sub< \.\.\. > with the parameter Order is not supported yet 42 $/);
 });
+
+test("extension values, named dependent generators, nested subspaces and a dollar in a parameter (Magma 2.18-5)", () => {
+  assert.equal(session(`#ext<GF(5) | 3 : Optimize := false>;
+#ext<GF(5) | 3>;
+< #ext<GF(2) | i : Optimize> : i in [2,3] >;
+V := VectorSpace(GF(5),2); W<u,v> := sub<V | $.2,V!0,$.2>; u; v;
+V := VectorSpace(GF(3),2); U := sub<V | V.1,V.2>; Dimension(sub<U | $.1>);
+G := Sym(4); H := sub<G | $.1 : Optimize := Order($.1) eq 0>;
+`), `125
+125
+<4, 8>
+(0 1)
+(0 1)
+1
+
+>> G := Sym(4); H := sub<G | $.1 : Optimize := Order($.1) eq 0>;
+                                                     ^
+Runtime error: Bad dollar structure
+
+`);
+});
+
+test("extensions keep their embedding on assignment and nested inclusions target the immediate parent", () => {
+  assert.equal(session(`F, h := ext<GF(5) | 3>; #F; h(1);
+#(ext<GF(5) | 3 : Optimize>) + 1;
+T := <ext<GF(2) | 2>, ext<GF(2) | 3 : Optimize>>; #T[1]; #T[2];
+V := VectorSpace(GF(3),3); U := sub<V | V.3,V.1>;
+W, f := sub<U | $.1>; f(W.1); Parent(f(W.1)) eq U; Codomain(f) eq U;
+Dimension(sub<W | $.1>);
+`), `125
+1
+126
+4
+8
+(0 0 1)
+true
+true
+1
+`);
+});
