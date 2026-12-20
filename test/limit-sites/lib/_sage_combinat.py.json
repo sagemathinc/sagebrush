@@ -214,6 +214,11 @@
   "owner": "Sage kernel",
   "reason": "An infinite set cannot be fully enumerated or used in an operation requiring a finite set."
  },
+ "lib/_sage_combinat.py :: _InfiniteSet.__iter__ :: raise NotImplementedError(\"object does not support iteration\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "A field without an iterator uses subscripts for polynomial rings and cannot be enumerated."
+ },
  "lib/_sage_combinat.py :: _InfiniteSet.__len__ :: raise NotImplementedError(\"infinite set\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

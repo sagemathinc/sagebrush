@@ -2909,14 +2909,25 @@ class Primes:
             yield p
             p = next_prime(p)
 
+    def is_finite(self):
+        return False
+
+    def cardinality(self):
+        return Infinity
+
     def __getitem__(self, i):
         if isinstance(i, slice):
-            start, stop, step = i.start or 0, i.stop, i.step or 1
-            if stop is None or start < 0 or stop < 0 or step < 1:
-                raise NotImplementedError("Primes()[a:b] needs 0 <= a <= b (a finite slice)")
-            return [Integer(q) for q in primes_first_n(int(stop))[start::step]]
+            start, stop = i.start or 0, i.stop
+            if stop is None or start < 0 or stop < 0:
+                raise NotImplementedError("cannot list an infinite set")
+            indices = range(start, stop, 1 if i.step is None else i.step)
+            if not indices:
+                return []
+            primes = primes_first_n(max(indices[0], indices[-1]) + 1)
+            return [Integer(primes[j]) for j in indices]
+        i = ZZ(i)
         if i < 0:
-            raise IndexError("Primes() has no negative indices")
+            raise ValueError("infinite list")
         return Integer(nth_prime(int(i) + 1))
 
     def unrank(self, i):

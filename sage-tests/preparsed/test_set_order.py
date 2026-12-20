@@ -1,5 +1,5 @@
 # Generated from ../test_set_order.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_13 = Integer(13); _sage_const_30030 = Integer(30030)# Finite enumeration and lazy parents, pinned with Sage 10.10.
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_11 = Integer(11); _sage_const_3 = Integer(3); _sage_const_27 = Integer(27); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_17 = Integer(17); _sage_const_8 = Integer(8); _sage_const_42 = Integer(42); _sage_const_10 = Integer(10); _sage_const_6 = Integer(6); _sage_const_24 = Integer(24); _sage_const_5 = Integer(5); _sage_const_32 = Integer(32); _sage_const_64 = Integer(64); _sage_const_7 = Integer(7); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_13 = Integer(13); _sage_const_30030 = Integer(30030); _sage_const_80 = Integer(80); _sage_const_9000000 = Integer(9000000); _sage_const_9900000 = Integer(9900000); _sage_const_9899999 = Integer(9899999); _sage_const_8999999 = Integer(8999999); _sage_const_14 = Integer(14)# Finite enumeration and lazy parents, pinned with Sage 10.10.
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
 
@@ -191,3 +191,46 @@ message(lambda: Set(int(_sage_const_2 )))
 check(lambda: {_sage_const_1 } in Set([frozenset([_sage_const_1 ])]))
 check(lambda: [Set(IntegerRange(n)).an_element() for n in [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]])
 check(lambda: (Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).list(), Set(IntegerRange(_sage_const_2 , _sage_const_10 , _sage_const_2 )).an_element()))
+
+# Signed removals, compound hashes and copies of a directly frozen subset.
+check(lambda: Set([ZZ(-i) for i in range(_sage_const_2 , _sage_const_7 )]).symmetric_difference(Set([QQ(-i) for i in range(_sage_const_2 , _sage_const_7 )])))
+check(lambda: (lambda D: (D, len(D), D.list()))(Set([ZZ(-_sage_const_2 )]).symmetric_difference(Set([QQ(-_sage_const_2 )]))))
+check(lambda: Set(range(-_sage_const_4 , _sage_const_5 )) - Set([QQ(-_sage_const_2 )]))
+check(lambda: list(Set([(_sage_const_1 ,), (_sage_const_1 /_sage_const_2 ,)])))
+check(lambda: (lambda K: list(Set([(K.gen(),), (K(_sage_const_1 ),)])))(GF(_sage_const_9 , 'b')))
+check(lambda: list(Set([Set([_sage_const_1 ]), Set([_sage_const_1 /_sage_const_4 ])])))
+check(lambda: Set([_sage_const_1 ]) - None)
+check(lambda: Set([_sage_const_1 ]).issuperset(None))
+check(lambda: Set([_sage_const_1 ]).issubset(None))
+check(lambda: list(Subsets([_sage_const_1 , _sage_const_9 , _sage_const_2 , _sage_const_17 , _sage_const_0 ], _sage_const_5 ).unrank(_sage_const_0 ) + Set([])))
+check(lambda: (lambda s: (list(Set([]) + s), list(s + Set([_sage_const_3 ])), list(s)))(Subsets([_sage_const_1 , _sage_const_9 , _sage_const_2 , _sage_const_17 , _sage_const_0 ], _sage_const_5 ).unrank(_sage_const_0 )))
+check(lambda: Subsets({_sage_const_1 , _sage_const_3 , _sage_const_2 /_sage_const_3 }, _sage_const_1 ).list())
+
+# Infinite parents must not iterate via polynomial-ring subscripts.
+check(lambda: _sage_const_1  in Set(CC))
+check(lambda: next(iter(Set(RR))))
+check(lambda: next(iter(Set(ComplexField(_sage_const_80 )))))
+check(lambda: (I in Set(CC), SR.var('t') in Set(CC), '1' in Set(CC), _sage_const_1 /_sage_const_3  in Set(ComplexField(_sage_const_80 ))))
+check(lambda: len(Set(RR)))
+check(lambda: Set(RR).list())
+check(lambda: Set(SR))
+check(lambda: (SR.var('t') in Set(SR), Set(SR).cardinality()))
+check(lambda: _sage_const_2  in (Set(ZZ) + Set([_sage_const_1 /_sage_const_2 ])))
+check(lambda: Set([_sage_const_1 , _sage_const_1 /_sage_const_2 ]) - Set(ZZ))
+check(lambda: (lambda s: (s, _sage_const_1 /_sage_const_2  in s, _sage_const_1 /_sage_const_3  in s, s.cardinality(), s[_sage_const_0 ]))(Set([_sage_const_1 /_sage_const_2 ]) + Set(ZZ)))
+check(lambda: Set(Permutations())[:_sage_const_3 ])
+check(lambda: Set(Family(NonNegativeIntegers(), lambda i: i*i))[:_sage_const_3 ])
+check(lambda: Set(Family(NonNegativeIntegers(), lambda i: i*i))[_sage_const_1 :_sage_const_6 :_sage_const_2 ])
+check(lambda: Set(Permutations())[_sage_const_4 :_sage_const_0 :-_sage_const_1 ])
+check(lambda: Set(Primes())[:_sage_const_3 :_sage_const_0 ])
+check(lambda: Set(Primes()).cardinality())
+check(lambda: (Set(Primes()).is_finite(), Set(Primes())[_sage_const_4 :_sage_const_0 :-_sage_const_1 ]))
+check(lambda: Set(Primes())[-_sage_const_1 ])
+check(lambda: Set(range(_sage_const_9000000 , _sage_const_9900000 ))[:_sage_const_3 ])
+check(lambda: Set(range(_sage_const_9899999 , _sage_const_8999999 , -_sage_const_1 ))[-_sage_const_3 :])
+check(lambda: list(Set(range(_sage_const_14 , _sage_const_19 ))))
+try:
+    show([{_sage_const_3 , _sage_const_1 , _sage_const_2 }])
+    show(({_sage_const_3 , _sage_const_1 , _sage_const_2 }, {_sage_const_1 : frozenset([_sage_const_3 , _sage_const_1 , _sage_const_2 ])}))
+except Exception as e:
+    print(type(e).__name__)

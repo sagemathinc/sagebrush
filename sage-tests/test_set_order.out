@@ -116,3 +116,39 @@ ValueError underlying object cannot be an integer
 True
 [0, 0, 2, 2]
 ([8, 2, 4, 6], 6)
+{}
+({}, 0, [])
+{0, 1, 2, 3, 4, -4, -3, -1}
+[(1,), (1/2,)]
+[(1,), (b,)]
+[{1/4}, {1}]
+TypeError
+TypeError
+TypeError
+[0, 1, 2, 17, 9]
+([0, 1, 2, 17, 9], [0, 1, 2, 17, 3, 9], [0, 1, 2, 9, 17])
+[{1}, {3}, {2/3}]
+True
+NotImplementedError
+NotImplementedError
+(True, False, False, True)
+TypeError
+AttributeError
+Set of elements of Symbolic Ring
+(True, +Infinity)
+True
+{1/2}
+(Set-theoretic union of {1/2} and Set of elements of Integer Ring, True, False, +Infinity, 1/2)
+[[], [1], [1, 2]]
+[0, 1, 4]
+[1, 9, 25]
+[[1, 2, 3], [2, 1], [1, 2], [1]]
+ValueError
++Infinity
+(False, [11, 7, 5, 3])
+ValueError
+[9000000, 9000001, 9000002]
+[9899997, 9899998, 9899999]
+[16, 17, 18, 14, 15]
+[{1, 2, 3}]
+({1, 2, 3}, {1: frozenset({1, 2, 3})})

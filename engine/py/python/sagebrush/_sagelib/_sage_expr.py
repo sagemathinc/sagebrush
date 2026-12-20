@@ -2803,11 +2803,7 @@ class Typeset:
         with _display_budget.display():
             parts = []
             for o in self._objs:
-                if type(o) in (set, frozenset):
-                    from sage_all import _pretty
-                    parts.append(_charged(_pretty(o, 0)))
-                else:
-                    parts.append(_repr_charged(o, ()))
+                parts.append(_repr_charged(o, ()))
             # (the spaces between the parts)
             _charge(1, max(0, len(parts) - 1))
             return " ".join(parts)
@@ -8869,6 +8865,9 @@ def _repr_charged(v, path):
     keeps their repr) walked here piece by piece, each piece charged to the
     display's budget before it is added (LIMIT-SHOW87-2); a container
     inside itself is [...], {...} or (...), as repr writes it."""
+    if type(v) in (set, frozenset):
+        from sage_all import _pretty
+        return _charged(_pretty(v, len(path)))
     t = _plain_repr_base(v)
     if t is None:
         return _charged(repr(v))

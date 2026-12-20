@@ -1092,16 +1092,6 @@ class Poset:
 # Python sets in insertion order. Reproduce the 64-bit CPython set slots
 # here for both iteration and membership. See also
 # setProbe in src/runtime/types.ts.
-def _set_hash(v):
-    if isinstance(v, int):
-        return hash(v)
-    if (type(v).__name__ == "FiniteFieldElement"
-            and isinstance(v, _sa()._sage_ff_mod().FiniteFieldElement)
-            and v.parent().order() < 2 ** 16):
-        return int(v.to_integer())
-    return hash(v)
-
-
 _EMPTY = object()
 _REMOVED = object()
 
@@ -1147,7 +1137,7 @@ def _place(slots, v, action="insert"):
     keys are already distinct. A toggle returns -1 for removal, 0 for
     reuse of a deleted slot and 1 for insertion into an empty slot."""
     mask = len(slots) - 1
-    h = _set_hash(v)
+    h = hash(v)
     perturb = h % (1 << 64)
     i = perturb & mask
     free = None
@@ -1163,7 +1153,7 @@ def _place(slots, v, action="insert"):
                 return free is None
             if x is _REMOVED:
                 free = j
-            elif action != "rehash" and _set_hash(x) == h and _set_equal(x, v):
+            elif action != "rehash" and hash(x) == h and _set_equal(x, v):
                 if action == "lookup":
                     return True
                 if action in ("remove", "toggle"):
@@ -1290,12 +1280,14 @@ class Set_object_enumerated:
     def _sequence(self):
         if self._order is None:
             r = self._range
-            # When all integer hashes fit in the final table they occupy
-            # their own slots. Even a large range stays indexable directly.
+            # For consecutive hashes within one table period, slot
+            # order is increasing even when the first hash is shifted.
             if isinstance(r, range) and r:
                 ordered = r if r.step > 0 else r[::-1]
                 size = max(8, 1 << _copy_minimum(len(r)).bit_length())
-                if 0 <= ordered[0] and ordered[-1] < size:
+                import sys
+                if (0 <= ordered[0] and ordered[-1] < sys.hash_info.modulus
+                        and ordered[0] // size == ordered[-1] // size):
                     self._order = ordered
                     return ordered
             self._order = tuple(_members(self._table()))
@@ -1355,7 +1347,7 @@ class Set_object_enumerated:
         if self._range is not None:
             if isinstance(v, int):
                 return v in self._range
-            h = _set_hash(v)
+            h = hash(v)
             try:
                 n = int(v)
             except (TypeError, ValueError, OverflowError):
@@ -1417,12 +1409,18 @@ class Set_object_enumerated:
         return _Z(len(self))
 
     def union(self, other):
+        if isinstance(other, (_InfiniteSet, _sa().Primes)):
+            return _SetUnion(self, other)
         _require_set(other)
-        if not self or not other:
-            return self if self else other
+        if not self and other._slots is None:
+            return other
+        if not other and self._slots is None:
+            return self
         total = len(self) + len(other)
         _admit_set(total)
-        slots = self._table().copy()
+        # Copy the left operand before merging, even for an empty right
+        # operand. A directly frozen subset can still have a larger table.
+        slots = _compact(self._table(), len(self)).copy()
         if total * 5 >= (len(slots) - 1) * 3:
             slots = _resize(slots, 2 * total)
         for v in other:
@@ -1442,6 +1440,8 @@ class Set_object_enumerated:
         if not isinstance(other, Set_object_enumerated):
             # Sequential searches consume a one-shot iterator up to
             # each match. Preserve custom containers' own membership.
+            if other is None and self:
+                raise TypeError("argument of type 'NoneType' is not iterable")
             if type(other) in (list, tuple) or not hasattr(type(other), "__contains__"):
                 return Set_object_enumerated(v for v in self if _set_index(other, v) is None)
             return Set_object_enumerated(v for v in self if v not in other)
@@ -1538,6 +1538,10 @@ def _set_index(items, x, identity=True):
 
 
 def _set(v):
+    # Set(None) constructs the empty set, but the comparison methods
+    # require an iterable operand.
+    if v is None or isinstance(v, int):
+        raise TypeError("'%s' object is not iterable" % type(v).__name__)
     v = Set(v)
     if isinstance(v, _UnhashableSet):
         return Set_object_enumerated(v)
@@ -1561,10 +1565,37 @@ class _InfiniteSet:
         return "Set of elements of %s" % self._parent
 
     def __iter__(self):
+        # The subscripts of a field construct polynomial rings. Never
+        # fall back to the sequence protocol to enumerate such a parent.
+        if not hasattr(type(self._parent), "__iter__"):
+            raise NotImplementedError("object does not support iteration")
         return iter(self._parent)
 
     def __contains__(self, v):
-        return v in self._parent
+        parent = self._parent
+        if hasattr(type(parent), "__iter__"):
+            return v in parent
+        # Numeric strings and modular elements can convert without
+        # belonging to the field.
+        from _sage_ff import IntegerMod, FiniteFieldElement
+        if isinstance(v, (str, bytes, IntegerMod, FiniteFieldElement)):
+            return False
+        if isinstance(v, complex) and not v.imag:
+            v = v.real
+        if hasattr(type(parent), "__contains__"):
+            return v in parent
+        try:
+            parent(v)
+            return True
+        except (TypeError, ValueError, ArithmeticError):
+            return False
+
+    def union(self, other):
+        if not isinstance(other, (Set_object_enumerated, _InfiniteSet, _sa().Primes)):
+            raise TypeError("X (=%s) must be a Set" % other)
+        return _SetUnion(self, other)
+
+    __add__ = __or__ = union
 
     def __eq__(self, other):
         return isinstance(other, _InfiniteSet) and self._parent == other._parent
@@ -1585,31 +1616,54 @@ class _InfiniteSet:
         return True
 
     def __len__(self):
-        if self._parent is _sa().QQ:
+        if self._parent is _sa().QQ or not hasattr(type(self._parent), "__iter__"):
             raise TypeError("object of type 'Set_object_with_category' has no len()")
         raise NotImplementedError("infinite set")
 
     def list(self):
-        if self._parent is _sa().QQ:
+        if self._parent is _sa().QQ or not hasattr(type(self._parent), "__iter__"):
             raise AttributeError("set has no attribute 'list'")
         raise NotImplementedError("cannot list an infinite set")
 
     def __getitem__(self, k):
         from _sage_enumerated import _IntegerRange
-        if self._parent is not _sa().ZZ and not isinstance(self._parent, _IntegerRange):
+        direct = self._parent is _sa().ZZ or isinstance(self._parent, _IntegerRange)
+        if not direct and not isinstance(self._parent, _IndexedFamily) and not isinstance(self, _SetUnion):
             raise AttributeError("set has no attribute 'list'")
         if isinstance(k, slice):
             if k.stop is None or k.stop < 0 or (k.start is not None and k.start < 0):
                 raise NotImplementedError("cannot list an infinite set")
             indices = range(k.start or 0, k.stop, 1 if k.step is None else k.step)
             _admit_set(len(indices))
+            # Fallback unrank scans from the start. Traverse just once
+            # for a forward slice, keeping direct access for integer ranges.
+            if indices and indices.step > 0 and not direct:
+                return list(_it.islice(self, indices.start, indices.stop, indices.step))
             return [self[i] for i in indices]
         k = _sa().ZZ(k)
         if k < 0:
             raise ValueError("infinite list")
         if self._parent is _sa().ZZ:
             return _Z((k + 1) // 2 if k % 2 else -(k // 2))
+        if isinstance(self, _SetUnion):
+            return _FiniteFamily.unrank(self, k)
         return self._parent.unrank(k)
+
+
+class _SetUnion(_InfiniteSet):
+    """A formal union with at least one infinite operand."""
+
+    def __init__(self, left, right):
+        self._parent = (left, right)
+
+    def __repr__(self):
+        return "Set-theoretic union of %s and %s" % self._parent
+
+    def __contains__(self, v):
+        return any(v in operand for operand in self._parent)
+
+    def __iter__(self):
+        return _it.chain.from_iterable(self._parent)
 
 
 class _UnhashableSet:
@@ -1661,7 +1715,7 @@ def Set(X=(), category=None):
         raise TypeError("Element has no defined underlying set")
     if type(X) in (int, bool):
         raise ValueError("underlying object cannot be an integer")
-    if callable(getattr(X, "is_finite", None)) and not X.is_finite():
+    if X is _sa().SR or (callable(getattr(X, "is_finite", None)) and not X.is_finite()):
         return _InfiniteSet(X)
     # Enumerated families and products can be infinite even without
     # is_finite(). Check before consuming their iterators.
@@ -1725,7 +1779,7 @@ class Subsets(_IndexedFamily):
         # An ordered input keeps first-occurrence order. Sort Python sets
         # because string hashing changes their order from run to run.
         if isinstance(s, (set, frozenset)):
-            if all(isinstance(v, (int, Set_object_enumerated)) for v in s):
+            if all(isinstance(v, (int, _sa().Rational, Set_object_enumerated)) for v in s):
                 import sys
                 if hasattr(sys, "_sagebrush_heap_limit"):
                     s = _members(_set_slots(s))

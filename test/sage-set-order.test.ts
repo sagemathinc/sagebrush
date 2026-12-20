@@ -10,3 +10,10 @@ print(len(A.symmetric_difference(B)))`;
     { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL" });
   assert.equal(out.trim(), "14");
 });
+
+test("field membership and shifted range prefixes stay bounded", () => {
+  const src = "print(1 in Set(CC), Set(range(9000000, 9900000))[:3])";
+  const out = execFileSync(process.execPath, ["--max-old-space-size=192", __dirname + "/../src/cli.js", "--sage", "-c", src],
+    { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL" });
+  assert.equal(out.trim(), "True [9000000, 9000001, 9000002]");
+});
