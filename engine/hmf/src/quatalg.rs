@@ -775,7 +775,7 @@ impl MaximalOrder {
         let mut found = None;
         // check_coarse in these loops: each step is tens of microseconds of
         // quaternion arithmetic in big integers, and a splitting is built for
-        // every divisor space (daybreak's Stop measurements on a9598c6)
+        // every divisor space (the hardening review's Stop measurements on a9598c6)
         for n in 1..6561u32 {
             sagebrush_interrupt::check_coarse();
             let mut v = [0i128; 8];
@@ -917,7 +917,7 @@ mod tests {
         let alg = QuatAlg::new(QuadField::new(13).unwrap(), QElt::int(-1), QElt::int(-3)).unwrap();
         assert!(MaximalOrder::new(&alg).is_err());
         assert!(QuatAlg::new(QuadField::new(13).unwrap(), QElt::int(1), QElt::int(-3)).is_err());
-        // HARD-022-1 (daybreak): i64::MIN is outside |a|, |b| < 2^31, in a and
+        // HARD-022-1 (the hardening review): i64::MIN is outside |a|, |b| < 2^31, in a and
         // in b (abs() wrapped to i64::MIN < 2^31 in release builds)
         let f = QuadField::new(5).unwrap();
         for (a, b) in [(i64::MIN, -1), (-1, i64::MIN), (i64::MIN, i64::MIN), (-(1 << 31), -1), (-1, -(1 << 31))] {

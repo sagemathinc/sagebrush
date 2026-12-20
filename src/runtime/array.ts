@@ -2,8 +2,9 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, callObj, getattr, hasInstanceDict, isType } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, hooks, callObj, getattr, hasInstanceDict, isType } from "./object";
 import * as O from "./ops";
+import { admitHeap } from "./heap";
 import { repr } from "./format";
 import * as Ty from "./types";
 import { newBuiltinModule } from "./modules";
@@ -190,8 +191,9 @@ newBuiltinModule("array", (m) => {
     return r;
   };
   const A = Ty.builtinTypeFor("array", PyArray, "array", make);
-  // (a sequence to a match statement's sequence patterns: builtins.ts)
+  // (array's __add__ message, ops.ts; a sequence to a match statement, Py_TPFLAGS_SEQUENCE: object.ts's finishType)
   (T as any).$arrayType = A;
+  (A as any).$collFlag = "seq";
   Ty.subclassable(A, PyArray, ["a", "n", "tc"]);
   const M = (name: string, f: any) => Ty.method(A, name, f);
   const items = (o: any): any[] | undefined => (o instanceof PyArray ? o.items() : undefined);
@@ -231,19 +233,24 @@ newBuiltinModule("array", (m) => {
     r.n += src.length;
     return r;
   });
-  const repeat = (r: PyArray, k: any) => {
-    if (!O.isPyInt(k)) return NotImplemented;
-    const times = Math.max(0, Number(k));
-    const out = new PyArray(r.tc, r.n * times);
-    for (let t = 0; t < times; t++) out.a.set(r.a.subarray(0, r.n) as any, t * r.n);
-    out.n = r.n * times;
+  const repeat = (r: PyArray, k: any): PyArray => {
+    const count = O.ssizeCount(k);
+    if (r.n === 0 || count === 0) return new PyArray(r.tc);
+    const times = Number(count), size = r.n * times;
+    admitHeap(size * r.itemsize, "array repetition");
+    const out = new PyArray(r.tc, size);
+    const src = r.a.subarray(0, r.n);
+    for (let t = 0; t < times; t++) {
+      if ((t & 1023) === 0) O.pollInterrupt();
+      out.a.set(src as any, t * r.n);
+    }
+    out.n = size;
     return out;
   };
   M("__mul__", repeat);
   M("__rmul__", repeat);
   M("__imul__", (r: PyArray, k: any) => {
     const x = repeat(r, k);
-    if (x === NotImplemented) return x;
     r.a = x.a;
     r.n = x.n;
     return r;
@@ -352,5 +359,9 @@ newBuiltinModule("array", (m) => {
   m.array = A;
   m.ArrayType = A;
   m._array_reconstructor = reconstruct;
+  // (registered as a MutableSequence, as CPython's array module registers itself at its exec; a Buffer by
+  // Buffer's hook, _collections_abc)
+  const abc = hooks.importModule("_collections_abc");
+  callObj(getattr(getattr(abc, "MutableSequence"), "register"), [A]);
   m.typecodes = "bBuhHiIlLqQfd";
 });

@@ -185,6 +185,70 @@
    "pr": 9980
   },
   {
+   "name": "matplotlib.pyplot.Axes.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the first parameter is label, so a keyword call by Matplotlib's name (label=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_title('t', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.set_xlabel",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, xlabel, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_xlabel (3.11: set_xlabel(self, xlabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the first parameter is xlabel, so a keyword call by Matplotlib's name (xlabel=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_xlabel('t', {'fontsize': 19}) is Matplotlib's call, labelpad third. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.set_ylabel",
+   "old": "(self, s, fontsize=, labelpad=, **kw=)",
+   "new": "(self, ylabel, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_ylabel (3.11: set_ylabel(self, ylabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the first parameter is ylabel, so a keyword call by Matplotlib's name (ylabel=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_ylabel('t', {'fontsize': 19}) is Matplotlib's call, labelpad third. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the first parameter is label, so a keyword call by Matplotlib's name (label=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_title('t', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the first parameter is label, so a keyword call by Matplotlib's name (label=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_title('t', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_xlabel",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, xlabel, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_xlabel (3.11: set_xlabel(self, xlabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the first parameter is xlabel, so a keyword call by Matplotlib's name (xlabel=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_xlabel('t', {'fontsize': 19}) is Matplotlib's call, labelpad third. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.set_ylabel",
+   "old": "(self, s, fontsize=, labelpad=, **kw=)",
+   "new": "(self, ylabel, fontdict=, labelpad=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_ylabel (3.11: set_ylabel(self, ylabel, fontdict=None, labelpad=None, *, loc=None, **kwargs)): the first parameter is ylabel, so a keyword call by Matplotlib's name (ylabel=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_ylabel('t', {'fontsize': 19}) is Matplotlib's call, labelpad third. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.set_title",
+   "old": "(self, s, fontsize=, **kw=)",
+   "new": "(self, label, fontdict=, **kw=)",
+   "reason": "Matplotlib's own Axes.set_title (3.11: set_title(self, label, fontdict=None, loc=None, pad=None, *, y=None, **kwargs)): the first parameter is label, so a keyword call by Matplotlib's name (label=...) is taken (#7024); the second positional parameter is fontdict, a dict of Text properties, so set_title('t', {'fontsize': 19}) is Matplotlib's call. A size given by keyword (fontsize=19) still reaches **kw and keeps its meaning; a positional number second, which Matplotlib refuses, is no longer taken as the size. The recorded names s and fontsize were never Matplotlib's.",
+   "pr": 7063
+  },
+  {
+   "name": "sympy.Rational",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "SymPy 1.14.0's Rational is a class: isinstance(x, Rational) and Rational(2, 3).p work there, and raised TypeError and AttributeError here (backlog #5172). The factory became its class with the same calls, Rational(p, q=None), and the same results: an integral value is still an Integer, and the TypeError, nan and zero-denominator refusals are unchanged.",
+   "pr": 11091
+  },
+  {
    "name": "matplotlib.pyplot.Axes.axis",
    "old": "(self, arg=, **kw=)",
    "new": "(self, arg=, /, *, emit=, **kwargs=)",
@@ -213,6 +277,13 @@
    "pr": 6831
   },
   {
+   "name": "numpy.fromiter",
+   "old": "(iterable, dtype, count=)",
+   "new": "(iter=, dtype=, count=, *, like=)",
+   "reason": "NumPy's own fromiter signature (NumPy 2.5.1): the iterable is named iter (np.fromiter(iter=range(3), dtype=int) is NumPy's keyword call; iterable= is refused by NumPy), and like is keyword-only. iter and dtype are still required: their defaults are a sentinel only, so a missing one raises NumPy's TypeError, 'fromiter() missing required argument 'dtype' (pos 2)'. count's default is the same sentinel, standing for -1, so that a count given is passed on to like's __array_function__ as NumPy passes it (Codex review of fb649c5e). Every positional call keeps its meaning, and count is now honoured (#14614).",
+   "pr": 14624
+  },
+  {
    "name": "sage_all.function",
    "old": "(name, nargs=, latex_name=, **kwds=)",
    "new": "(name, *, nargs=, latex_name=, **kwds=)",
@@ -226,6 +297,13 @@
    "upstream": "SymPy 1.14.0",
    "reason": "SymPy Integer.n is an alias of evalf and takes decimal digits. The inherited integer method took a bit count as its first argument. The change is confined to the sympy facade (#16006).",
    "pr": 0
+  },
+  {
+   "name": "sage_all.primes",
+   "old": "(start, stop=)",
+   "new": "(*args=, **kwds=)",
+   "reason": "Sage's primes(start=2, stop=None, step=None, *, proof=None), read as Sage does (primes(n) and primes(n, None) are the primes below n, primes() is empty, the third positional argument is step, a bool there is read as proof), plus the one documented deviation: a keyword start with no stop at all runs on from start. Telling a keyword start from a positional one needs *args/**kwds; every existing call keeps its meaning.",
+   "pr": 17481
   }
  ]
 }

@@ -64,14 +64,15 @@ LAZY_DOTS = {"outer", "rm", "with", "transform", "det", "aggregate", "plot"} | C
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "curve", "data", "local", "delayedAssign",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
-               "colSums", "colMeans", "rowSums", "rowMeans"} | HELP_FORMS
+               "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
 
 class _Frame:
-    """A closure invocation. The lexical parent can outlive its invocation."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall")
+    """A closure invocation. The lexical parent can outlive its invocation.  unformal: the formals rm() took out,
+    which, bound again, are new bindings in R's order of the frame's names (envs.order)."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "unformal")
 
     def __init__(self, closure, call, via_recall):
         self.parent = closure.enclosing
@@ -82,6 +83,7 @@ class _Frame:
         self.closure = closure
         self.call = call
         self.via_recall = via_recall
+        self.unformal = None
 
 
 class EnvFrame:
@@ -102,6 +104,10 @@ class EnvFrame:
         self.via_recall = False
         self.size = size
         self.removed = False
+
+
+# (the search for a function, resumed past the global environment: packages and base are left)
+_PAST_GLOBAL = object()
 
 
 class _Promise:
@@ -646,8 +652,9 @@ class Session:
         return e.args[i][1]
 
     def _find_function(self, call, frame, konts, candidate=None, syntax=False):
-        """Call call's function as R finds it: the innermost binding of its name that is a function, an attached
-        package's, then base's.  syntax: its name is one of SYNTAX_CALLS, base's being the syntax _enter runs."""
+        """Call call's function as R finds it: the innermost binding of its name that is a function (a promise forced
+        on the way, eval's "find_function" continuation resuming past its frame), an attached package's, then base's.
+        syntax: its name is one of SYNTAX_CALLS, base's being the syntax _enter runs."""
         name = call.fn.name
         # (a user's `function` gets R's three arguments: function(a, b, c) missing(c) is FALSE, _function_call)
         called = _function_call(call) if syntax and name == "function" else call
@@ -656,13 +663,10 @@ class Session:
         scoped = self._data_function(name)
         if scoped is not None:
             return self._invoke(scoped, called, konts)
-        while True:
+        while frame is not _PAST_GLOBAL:
             candidate, owner = self._binding(name, frame)
             if isinstance(candidate, (RClosure, RBuiltin)):
                 return self._invoke(candidate, called, konts)
-            if owner is None:
-                break
-            frame = owner.parent
             if isinstance(candidate, _Promise):
                 if syntax and self._base_syntax(candidate, name):
                     # (a formal whose argument is base's own function of the name, R 4.5.3: f <- function(quote)
@@ -673,8 +677,19 @@ class Session:
                         raise RError("no loop for break/next, jumping to top level")
                     self.depth -= 1
                     return self._enter(call, konts, True)
-                konts.append(("find_function", call, frame, syntax))
+                # (a promise is forced and its value tried, the global environment's too: delayedAssign("f",
+                # function(x) x * 2); f(3) is 6, R 4.5.3; a value that isn't a function goes on past its frame)
+                # (inside with()'s data the promise is forced in its own environment, without the data's names, which
+                # come back for the call's arguments: delayedAssign("sum", prod); with(list(x = 1:4), sum(x)) is 24,
+                # R 4.5.3, #16133)
+                konts.append(("find_function", call, _PAST_GLOBAL if owner is None else owner.parent, syntax))
+                if self.scopes or self.data_columns is not None:
+                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                    self.scopes, self.data_columns = [], None
                 return "eval", candidate, None
+            if owner is None:
+                break
+            frame = owner.parent
             if candidate is MISSING:
                 raise _missing_error(name)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
@@ -1342,8 +1357,8 @@ class Session:
         order = _argument_order(name, sig, plan, len(args))
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
-        if name in LAZY_DOTS and plan is not None:
-            order = [j for j in order if plan[j] is not None]
+        if name in LAZY_DOTS and plan is not None or not order:
+            order = order if plan is None else [j for j in order if plan[j] is not None]
             if not order:
                 return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
@@ -1472,7 +1487,13 @@ class Session:
         return branch
 
     def _apply_now(self, f, e, done, konts):
-        v = self._apply(f, e, done)
+        try:
+            v = self._apply(f, e, done)
+        except _LoopJump as jump:
+            # (a builtin given no argument to force first, list2env(x) forcing x itself: a break or next in x
+            # goes on to the loop as one from an argument would, R 4.5.3)
+            closure, sequence, _, uncalled = jump.state or (None, False, False, False)
+            return self._loop_jump(jump.call, konts, jump.scope, (closure or e, sequence, True, uncalled))
         if isinstance(v, Callback):
             return self._resume(v, None, konts)
         self.depth -= 1
@@ -1717,6 +1738,14 @@ def _argument_order(name, sig, plan, count):
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))
+        if name == "list2env":
+            # (R 4.5.3's list2env forces envir first, then hash, parent and size only for new.env() when envir is
+            # NULL, then x: the evaluator forces envir, and the builtin the others, #16133, #16642)
+            order = [j for j in order if plan[j] == "envir"]
+        if name == "rm" and "envir" in plan:
+            # (R 4.5.3's rm forces pos only through envir's default: rm(z, pos = {x <- 1; 1}, envir = e) leaves x
+            # alone, #16133)
+            order = [j for j in order if plan[j] != "pos"]
         if name == "cut" and "breaks" not in plan:
             # (R 4.5.3's cut.default forces only x before its missing breaks is an error:
             # cut(1:3, labels = print("L")) prints nothing)

@@ -1,0 +1,7 @@
+{
+ "engine/modsym/tests/farey.rs :: errors :: assert!(farey_space(u64::MAX, 0, &mut Free).is_err()); #0": {
+  "class": "none",
+  "owner": "modular symbols",
+  "reason": "Test input outside the index representation."
+ }
+}

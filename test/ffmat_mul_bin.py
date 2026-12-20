@@ -314,6 +314,9 @@ def case_mem():
     F = GF(p)
     for r, k, c in [(1, 1 << 16, 1), (1 << 16, 1, 1), (1, 1, 1 << 16), (256, 256, 256), (700, 700, 700)]:
         A, B = rand_matrix(F, r, k, 81, big=True), rand_matrix(F, k, c, 82, big=True)
+        # (their rows made first: a matrix built from ints is held packed, and
+        # the product reads the rows, which this case doesn't measure)
+        A._rows, B._rows
         n = FB._mul_need(r, k, c, p, FB._ech_out_cost(F, r, c))
         engine = FB._mul_engine_reservation(r, k, c, p)
         with Peak() as h:

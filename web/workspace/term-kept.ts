@@ -1,4 +1,4 @@
-// The Terminal's kept history (William's H9, step 2; astra's and @sagebrush's rulings, Nov 10): the shell's folder and
+// The Terminal's kept history (William's H9, step 2; the correctness review's and the coordinator's rulings, Nov 10): the shell's folder and
 // the last commands typed, kept in this browser for this workspace (its meta store: never synced, exported, copied or
 // read by an agent), so a Terminal opened later, on any of the workspace's pages, has them back.  Only the commands as
 // typed, never their output: a command that starts with a space or a tab isn't kept (bash's ignorespace), nor a blank
