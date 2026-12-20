@@ -1876,6 +1876,18 @@ class _Unpickler:
         setstate = getattr(inst, "__setstate__", _NoValue)
         if setstate is not _NoValue:
             setstate(state)
+            # Legacy Sage-mode number fields were memoized by NEWOBJ
+            # before their defining data arrived. Replace that temporary
+            # parent on both the stack and subsequent memo reads. New
+            # pickles use REDUCE and never need this migration.
+            nf = sys.modules.get("_sage_nf")
+            if nf is not None and type(inst) is nf.NumberField_absolute:
+                parent = nf._unique(inst)
+                if parent is not inst:
+                    stack[-1] = parent
+                    for key, value in self.memo.items():
+                        if value is inst:
+                            self.memo[key] = parent
             return
         slotstate = None
         if isinstance(state, tuple) and len(state) == 2:

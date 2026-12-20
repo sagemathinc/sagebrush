@@ -32,11 +32,20 @@ def _tower(polynomials, names):
     return _FIELDS[key]
 
 
+def _restore_tower(base, coeffs, var, name):
+    from _sage_nf import _sa
+    return _tower([_sa().QQ[var](coeffs), base.polynomial()], [name, base.variable_name()])
+
+
 class _TowerField(QuotientRing_, _ParentMethods):
     """Two rational polynomials, in the order of the tower generators."""
 
     _basis = None
     _is_generic_field = True
+
+    def __reduce__(self):
+        c = tuple(a._rational_() for a in self._f.list())
+        return _restore_tower, (self.base_field(), c, self._f.variable_name(), self._name)
 
     def __repr__(self):
         return "Number Field in %s with defining polynomial %s over its base field" % (self._name, self._f)

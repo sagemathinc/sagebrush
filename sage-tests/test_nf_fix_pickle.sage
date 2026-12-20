@@ -51,3 +51,28 @@ print(a==c, hash(a)==hash(c), len({a,c}), hash(T(2))==hash(2))
 G = U.galois_group()
 probe(lambda: pickle.loads(pickle.dumps(U))==U)
 probe(lambda: pickle.loads(pickle.dumps(U)).galois_group().order())
+def rt(obj):
+    return pickle.loads(pickle.dumps(obj))
+# Compare with the originals, including the parent shared by legacy objects.
+H,h,J,R,S = data[:5]
+print(K is H, I.number_field() is H, I==J, P==R, O==S, I==H(3))
+print(rt(J)==J, rt(R)==R, rt(S)==S, rt(J)==3, rt(J)==H(3))
+probe(lambda: rt(h)+h)
+probe(lambda: rt(A.gen())+A.gen())
+Q = QuadraticField(5,'s')
+if Q.__class__.__module__ == '_sage_nf':
+    payload = bytes.fromhex(
+        '8005952f010000000000008c085f736167655f6e66948c144e756d6265724669656c645f6162736f'
+        '6c7574659493942981947d94288c045f766172948c0178948c035f7566948c096672616374696f6e'
+        '73948c084672616374696f6e9493944afbffffff4b0186945294680a4b004b0186945294680a4b01'
+        '4b018694529487948c025f66945d94284afbffffff4b004b01658c025f64944b018c055f6e616d65'
+        '948c0173948c025f6e944b028c045f656d62948c12322e3233363036373937373439393739303f94'
+        '8c055f64617461944e8c045f626e66944e8c105f626e665f756e636572746966696564944e756268'
+        '008c124e756d6265724669656c64456c656d656e749493942981944e7d94288c025f4b9468038c02'
+        '5f63945d9428680a4b004b0186945294680a4b014b0186945294657586946286942e'
+    )
+else:
+    payload = pickle.dumps((Q,Q.gen()))
+for B,b in [pickle.loads(payload),rt((Q,Q.gen()))]:
+    print(B==Q, b==Q.gen(), b^2, B is Q, b.parent() is Q)
+    probe(lambda: b+Q.gen())

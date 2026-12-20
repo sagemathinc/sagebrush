@@ -221,6 +221,14 @@ class NumberField_absolute(_ParentMethods):
         self._bnf = None
         self._bnf_uncertified = None
 
+    def __reduce__(self):
+        if type(self) is not NumberField_absolute:
+            return super().__reduce__()
+        if self._source is not None:
+            from _sage_nf_relative import _absolute_copy
+            return _absolute_copy, (self._source, self._name)
+        return _restore_field, self._field_key()[:-1]
+
     def __getstate__(self):
         # Derived groups and residue fields can contain local classes
         # and functions. Recompute them on demand after unpickling.
@@ -230,6 +238,11 @@ class NumberField_absolute(_ParentMethods):
         self._latex = self._embedding_key = self._root_cache = None
         self._residue_fields = {}
         self.__dict__.update(state)
+        # Older QuadraticField stored only the printed embedding.
+        if "_embedding_key" not in state and self._emb and self._n == 2 and self._uf[1:] == (0, 1):
+            Q = QuadraticField(-self._uf[0], self._name)
+            if self._emb == Q._emb:
+                self._embedding_key, self._latex = Q._embedding_key, Q._latex
 
     # ---- naming and printing
     def __repr__(self):
@@ -2167,6 +2180,14 @@ def NumberField(polynomial, name=None, names=None, **kwds):
 # with the same data give the same object, so their ideals, elements and
 # coercions agree (equal but distinct fields refused K(L.gen()): R2-NFD-F3)
 _FIELDS = {}
+
+
+def _restore_field(coeffs, var, name, latex, emb, embedding_key, order):
+    K = NumberField_absolute(coeffs, name, emb)
+    K._var, K._latex, K._embedding_key = var, latex, embedding_key
+    if order is not None:
+        K._cyclotomic_order = order
+    return _unique(K)
 
 
 def _unique(K):
