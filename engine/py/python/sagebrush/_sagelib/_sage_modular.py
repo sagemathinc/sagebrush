@@ -650,6 +650,9 @@ _MORE_MODSYM = frozenset([
     "_exact", "hecke_matrix", "basis", "manin_symbols_basis", "sturm_bound", "_split", "_cuspidal_basis",
     "cuspidal_submodule", "eisenstein_submodule", "cuspidal_subspace", "eisenstein_subspace",
     "is_cuspidal", "is_eisenstein", "new_submodule", "old_submodule",
+    "new_subspace", "old_subspace", "ambient", "ambient_module", "is_new",
+    "star_involution", "dual_hecke_matrix", "q_expansion_cuspforms", "manin_symbols", "modular_symbol",
+    "boundary_space", "decomposition", "simple_factors", "is_simple",
 ])
 
 
@@ -1233,7 +1236,7 @@ class ModularSymbols:
         return self._polys[q]
 
     def hecke_polynomial(self, n, var="x"):
-        """The characteristic polynomial of T_n (U_n if n | N), n prime:
+        """The characteristic polynomial of T_n (U_n at primes dividing N):
         exact and proven.
 
         EXAMPLES::
@@ -1246,6 +1249,8 @@ class ModularSymbols:
         n = self.hecke_operator(n)._n  # (Sage's: through T_n, so an index that isn't an integer is refused)
         from sage_all import is_prime
         if not is_prime(n):
+            if self._chi is None:
+                return self.hecke_matrix(n).charpoly(var)
             raise NotImplementedError("hecke_polynomial is available for primes n")
         m = self._m()
         c = self._hecke(n)

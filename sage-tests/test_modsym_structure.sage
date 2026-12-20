@@ -1,0 +1,94 @@
+# Sage 10.10, trivial character. Compare in the same basis only for
+# individual coordinates, matrices and entries of the dual Hecke series.
+import sys
+sys.tracebacklimit = 0
+options = {"sagemath_basis": True} if hasattr(ModularSymbols, "_key") else {}
+
+def show(label, f):
+    try:
+        print(label, "->", repr(f()))
+    except Exception as e:
+        print(label, "->", type(e).__name__)
+
+# In a fresh session both print "Hecke operator T_2 on Modular Symbols space".
+# After cusp computations Sage 10.10 can reuse an operator on the equal
+# full-dimensional subspace and print "... on Modular Symbols subspace ...".
+# Sagebrush caches per object, so it keeps the original ambient parent.
+show("ambient T", lambda: ModularSymbols(37,2,-1).hecke_operator(2))
+M = ModularSymbols(33,2,1)
+show("ambient", lambda: M.ambient_module())
+show("T1", lambda: M.hecke_polynomial(1))
+show("T4", lambda: M.T(4).charpoly("u"))
+show("T6", lambda: M.hecke_polynomial(6).factor())
+show("T0", lambda: M.hecke_polynomial(0))
+show("new at a nondivisor", lambda: M.new_submodule(2))
+show("old at zero", lambda: M.old_submodule(0))
+show("negative divisor", lambda: M.new_submodule(-1))
+show("prime level shortcut", lambda: ModularSymbols(11).new_submodule(2))
+show("prime cusp test", lambda: ModularSymbols(11).cuspidal_subspace().is_new(2))
+show("test at nondivisor", lambda: ModularSymbols(11).is_new(2))
+show("all Eisenstein", lambda: ModularSymbols(13).eisenstein_subspace())
+show("level one", lambda: ModularSymbols(1,12).new_submodule())
+show("old", lambda: M.old_submodule())
+show("old at 3", lambda: M.old_subspace(3).hecke_polynomial(3))
+show("old at 11", lambda: M.old_submodule(11).dimension())
+show("new at 3", lambda: M.new_subspace(3).new_submodule().dimension())
+show("overlap", lambda: (M.dimension(), M.new_subspace().rank(), M.old_subspace().rank()))
+show("new dual", lambda: M.new_submodule().dual_hecke_matrix(2))
+show("partial Eisenstein block", lambda: M.new_submodule().simple_factors())
+show("zero dual", lambda: ModularSymbols(11).old_subspace().dual_hecke_matrix(2))
+show("zero", lambda: ModularSymbols(1).old_subspace())
+show("noncuspidal", lambda: M.q_expansion_cuspforms(6))
+# A fresh zero subspace raises TypeError in both. After an Eisenstein
+# query on the same cached space, Sage 10.10 can instead return a
+# function with no valid indices. Sagebrush keeps raising TypeError.
+fresh = {} if hasattr(ModularSymbols, "_key") else {"use_cache": False}
+show("empty cusp", lambda: ModularSymbols(13, **fresh).cuspidal_subspace().q_expansion_cuspforms(6))
+
+for n,k,s in [(1,12,0), (5,4,0), (8,6,-1), (11,2,-1), (22,2,0), (27,2,0), (33,2,1), (37,2,0), (49,2,1)]:
+    X = ModularSymbols(n,k,s)
+    C = X.cuspidal_subspace()
+    print(n,k,s)
+    show("newness", lambda: (X.is_new(), C.is_new(), C.new_subspace().is_new()))
+    show("old T2", lambda: X.old_subspace().hecke_polynomial(2))
+    show("old cusp", lambda: C.old_submodule().dimension())
+    show("star", lambda: X.star_involution().charpoly())
+    show("star cusp", lambda: C.star_involution().charpoly())
+    show("dual", lambda: C.dual_hecke_matrix(3).charpoly())
+    show("simple", lambda: (X.is_simple(), C.is_simple(), X.eisenstein_subspace().is_simple()))
+    show("blocks", lambda: sorted((D.dimension(), str(D.hecke_polynomial(2))) for D in X.decomposition()))
+    show("factors", lambda: [(D.level(), D.sign(), D.dimension(), D.hecke_polynomial(2)) for D in C.simple_factors()])
+
+show("decomposition", lambda: ModularSymbols(11).decomposition())
+show("bound", lambda: [D.dimension() for D in ModularSymbols(22).decomposition(bound=1)])
+B = ModularSymbols(36,2,-1)
+show("boundary", lambda: B.boundary_space())
+show("boundary sign", lambda: B.boundary_space().sign())
+show("plus degree", lambda: (M.eisenstein_subspace().dimension(), M.boundary_space().dimension()))
+show("before and after", lambda: (B.boundary_space().rank(), B.is_cuspidal(), B.boundary_space().dimension()))
+Y = ModularSymbols(5,4)
+show("generators", lambda: Y.manin_symbols())
+show("all", lambda: Y.manin_symbols().list())
+show("points", lambda: Y.manin_symbols().symbol_list()[:7])
+show("lookup", lambda: ModularSymbols(11).manin_symbols().index((0,2,4)))
+show("odd", lambda: ModularSymbols(17,3).manin_symbols()[0])
+show("path", lambda: Y.modular_symbol([1,0,QQ(2)/5]))
+show("exponent", lambda: Y.modular_symbol([3,0,Infinity]))
+show("two arguments", lambda: Y.modular_symbol(0,Infinity))
+show("star image", lambda: Y.star_involution()(Y.modular_symbol([1,0,QQ(2)/5])))
+show("star matrix", lambda: Y.star_involution())
+show("signed star", lambda: ModularSymbols(37,2,-1).star_involution().matrix())
+# The path [0,Infinity] at level 11 is -(1,0) in Sage 10.10 and
+# (0,1) in the default Farey basis. These are opposite orientations
+# of the same generator. Request the Sage basis to compare coordinates.
+Z = ModularSymbols(11, **options)
+show("unchecked", lambda: Z.modular_symbol([0,Cusp(0),Cusp(Infinity)], check=False))
+show("oriented", lambda: (Z.modular_symbol([0,Infinity]), Z.modular_symbol([Infinity,0]).list()))
+show("transpose", lambda: Z.dual_hecke_matrix(2))
+show("star on cusp", lambda: Z.cuspidal_subspace().star_involution())
+# At level 22 the q^2 coefficient of entry (0,0) is -1/2 in Sage
+# and -2 in the Farey basis. The trace is independent of this choice.
+F = ModularSymbols(22, **options).cuspidal_subspace()
+show("entry", lambda: F.q_expansion_cuspforms(7)(0,0))
+show("dual basis", lambda: F.dual_hecke_matrix(2))
+show("trace", lambda: sum(F.q_expansion_cuspforms(5)(i,i) for i in range(F.dimension())))
