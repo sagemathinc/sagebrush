@@ -6182,13 +6182,15 @@ def cross(a, b, axisa=-1, axisb=-1, axisc=-1, axis=None):
     shape = broadcast_shapes(a.shape[:-1], b.shape[:-1])
     axisc = _normalize_axis_index(axisc, len(shape) + 1, "axisc")
     dt = promote_types(a.dtype, b.dtype)
+    if dt.kind == "O":
+        # The temporary follows the inputs' iterator order. Read their strides
+        # before a cast to object can make a transposed input C-contiguous.
+        axes = _iter_axes(*[broadcast_to(x, shape + (3,)).strides[:-1] for x in (a, b)])
     a, b = asarray(a, dt), asarray(b, dt)
     c = empty(shape + (3,), dtype=dt)
     if dt.kind == "O":
         # NumPy writes the first product and the difference into c (C order).
-        # The second product has its own temporary, in the inputs' iterator order.
         a, b = broadcast_to(a, c.shape), broadcast_to(b, c.shape)
-        axes = _iter_axes(a.strides[:-1], b.strides[:-1])
         order = axes + [len(shape)]
         ta, tb = a.transpose(order), b.transpose(order)
         tmp = empty(shape, dtype=dt)

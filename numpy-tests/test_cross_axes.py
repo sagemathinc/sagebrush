@@ -66,6 +66,7 @@ class Weight:
 
 calls = count()
 show("object passes", np.ones((2, 3), object), [Weight()] * 3)
+show("object promotion", np.arange(12).reshape(2, 2, 3).transpose(1, 0, 2), [Weight()] * 3)
 show("object first error", np.array([[1, 2, None], [1, 10**400, 3]], object), [1., 2., 3.])
 
 
