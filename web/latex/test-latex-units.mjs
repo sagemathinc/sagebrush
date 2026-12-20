@@ -1353,6 +1353,14 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     //  the machine's stale value; the sections' are the machine's own, \the\c@section.\the\c@subsection 1.1 as pdflatex)
     const own = one("\\makeatletter", "P[\\the\\c@page] F[\\the\\c@footnote] M[\\the\\c@mpfootnote] E[\\the\\c@equation] I[\\the\\c@enumi]."), sec = one("\\makeatletter", "\\section{A}\\subsection{B}S[\\the\\c@section.\\the\\c@subsection].");
     check("the-of-renderer-numbered-counters-is-said", !/\[\d+\]/.test(txt(own)) && ["c@page", "c@footnote", "c@mpfootnote", "c@equation", "c@enumi"].every((n) => own.problems.some((p) => p.name === n)) && /S\[1\.1\]\.$/.test(txt(sec)), [txt(own), txt(sec)]);
+    // (Codex's final round of #19506, each line pdflatex's: a read right after \setcounter isn't taken into its value; an
+    //  unnumbered heading (past secnumdepth) doesn't step its counter; \the of the page register by number or alias is said)
+    for (const [name, pre, b, want] of [["the-right-after-setcounter", "\\makeatletter\\newcounter{q}", "\\setcounter{q}{5}\\the\\c@q. Later [\\the\\c@q].", "5. Later [5]."],
+      ["the-of-section-after-an-unnumbered-heading", "\\makeatletter\\setcounter{secnumdepth}{0}", "\\section{Intro}Section [\\the\\c@section].", "IntroSection [0]."]]) {
+      const r = one(pre, b); check(name, txt(r) === want && !r.problems.length, [txt(r), r.problems.map((p) => p.kind + ":" + p.name)]);
+    }
+    const pg = one("\\makeatletter", "Page \\the\\count0. \\let\\mypage\\c@page Q \\the\\mypage.");
+    check("the-of-the-page-register-is-said", !/Page \d|Q \d/.test(txt(pg)) && pg.problems.some((p) => p.name === "count") && pg.problems.some((p) => p.name === "mypage"), [txt(pg)]);
     check("spacefactor-reads-are-said", /42\.$/.test(txt(a)) && a.problems.some((p) => p.name === "spacefactor") && b.problems.some((p) => p.name === "spacefactor"), [txt(a), txt(b)]);
   }
   // (an optional argument that isn't enumitem's (the enumerate package's [(a)] and [i] shorthands): as before, shown; a

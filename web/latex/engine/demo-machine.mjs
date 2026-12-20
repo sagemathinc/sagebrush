@@ -100,6 +100,8 @@ export class Machine extends CoreMachine {
     this.extKnown = (name) => !!EXT_KNOWN && EXT_KNOWN(name);
     // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
     this.rendererCounts = (name) => RENDER_OWNED.has(name) && !SECTIONS.has(name);
+    // (the same by register: \the of an alias or of \count n reaches the register, not the name)
+    this.rendererReg = (n) => { for (const c of RENDER_OWNED) if (!SECTIONS.has(c) && this.counterReg(c) === n) return true; return false; };
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
@@ -659,7 +661,10 @@ export class Machine extends CoreMachine {
       P.prim(nm, function () {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
-        if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (a heading past secnumdepth isn't numbered and its counter isn't stepped, as LaTeX's \@sect: \the\c@section
+        //  after an unnumbered \section is still 0)
+        const lvl = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 }[nm], dr = this.counterReg("secnumdepth");
+        if (ctr && !star && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null });
         this.pushList(arg.concat([this.csTok("sb@eot")]));

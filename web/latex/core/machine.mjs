@@ -21,6 +21,7 @@ const catOf = (t) => t >>> 21;
 const codeOf = (t) => t & 0x1fffff;
 const isCs = (t) => t < 0;
 const SPACE_TOK = mkChar(CAT.SPACE, 32);
+const SECT_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 };
 const INT_PAR_DEFAULT = { endlinechar: 13, escapechar: 92, newlinechar: -1, spacefactor: 1000 };
 
 export class Intern {
@@ -753,11 +754,12 @@ export class Machine {
       // (what \the can't give right here is left as it was, and so said, with the token after it, which is never read as
       //  an assignment from the text after it: a dimen, \spacefactor, a counter the renderer numbers itself)
       const leave = () => this.pushList([tt, t], "back", { noexpand: true });
-      if (m && m.type === "count" && this.rendererCounts?.(this.intern.name(t).replace(/^c@/, ""))) { leave(); return; }
+      // (by register, so an alias (\let\mypage\c@page) and \count0, LaTeX's page register, are caught too)
+      if (m && m.type === "count" && this.rendererReg?.(m.n)) { leave(); return; }
       if (m && m.type === "count") toks = this.str2toks(String(this.regGet(m.n)));
       else if (m && (m.type === "chardef" || m.type === "mathchardef")) toks = this.str2toks(String(m.n));
       else if (m && m.type === "toksdef") toks = (this.getS("t:" + m.n) || { data: [] }).data;
-      else if (m && m.type === "prim" && m.name === "count") toks = this.str2toks(String(this.regGet(this.scanInt())));
+      else if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); if (this.rendererReg?.(n) || n === 0) { this.pushList(this.str2toks(String(n)), "back", { noexpand: true }); leave(); return; } toks = this.str2toks(String(this.regGet(n))); }
       else if (m && m.type === "prim" && m.name === "catcode") toks = this.str2toks(String(this.cat(this.scanInt())));
       else if (m && m.type === "prim" && m.name === "toks") toks = (this.getS("t:" + this.scanInt()) || { data: [] }).data;
       else { this.d("E-THE-UNSUPPORTED"); leave(); return; }
@@ -933,8 +935,10 @@ export class Machine {
     P.prim("newcounter", function () { const name = this.readArgString(); const w = this.readOptRaw(); this.newCounter(name, w ? this.toks2str(w).trim() : null); });
     P.prim("stepcounter", function () { this.stepCounter(this.readArgString()); });
     P.prim("refstepcounter", function () { this.stepCounterRef(this.readArgString()); });
-    P.prim("setcounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
-    P.prim("addtocounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
+    // (the value ends at the argument's end, as LaTeX's \relax ends it: a number formatted right after, \arabic{q}'s
+    //  digits, is never read into it)
+    P.prim("setcounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, v, true); else this.d("E-NO-COUNTER"); });
+    P.prim("addtocounter", function () { const name = this.readArgString(); const g = this.readArgRaw(); this.pushList(g.concat([this.csTok("relax")])); const v = this.scanInt(); const n = this.counterReg(name); if (n >= 0) this.regSet(n, this.regGet(n) + v, true); else this.d("E-NO-COUNTER"); });
     P.xprim("value", function () { const name = this.readArgString(); const n = this.counterReg(name); this.back(n >= 0 ? this.csTok("c@" + name) : this.csTok("relax")); });
     for (const [nm, f] of [["arabic", String], ["roman", (n) => roman(n)], ["Roman", (n) => roman(n).toUpperCase()], ["alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : ""], ["Alph", (n) => n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : ""]]) {
       P.xprim(nm, function () { const name = this.readArgString(); const r = this.counterReg(name); this.pushList(this.str2toks(f(r >= 0 ? this.regGet(r) : 0))); });
@@ -945,7 +949,10 @@ export class Machine {
       P.prim(nm, function (t) {
         let s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         this.readOptRaw(); const arg = this.readArgRaw();
-        if (ctr && !star && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (a heading past secnumdepth isn't numbered, and its counter isn't stepped, as LaTeX's \@sect: \the\c@section
+        //  after an unnumbered \section is still 0)
+        const lvl = SECT_LEVEL[nm], dr = this.counterReg("secnumdepth");
+        if (ctr && !star && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
         this.emit(t); this.pushList(arg);     // the title is expanded and output like body text
       });
     }
