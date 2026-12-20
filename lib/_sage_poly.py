@@ -1692,8 +1692,10 @@ class Polynomial:
             return PolynomialRing(QQ, a._name, sparse=a._sparse and b._sparse, _internal=True)
         return _preferred_parent(a, b)
 
-    def _make(self, coeffs, other):
-        return Polynomial(self._result_ring(other), coeffs)
+    def _make(self, coeffs, other=None):
+        # (with no other operand the result stays in self's ring, as callers
+        # outside the binary operations, such as the Magma layer, expect)
+        return Polynomial(self._ring if other is None else self._result_ring(other), coeffs)
 
     def _inexact(self, other):
         # (an inexact number moves the polynomial to its field: QQ[t] times RR(1.5) is
