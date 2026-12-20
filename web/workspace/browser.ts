@@ -230,6 +230,8 @@ const STYLE = `
 .sbfiles .fagents svg { width: 20px; height: 20px; flex: none; }
 .sbfiles .fempty { padding: 12px; color: #5d645f; font-size: 13px; }
 .sbfiles .lerr { margin-left: 8px; color: #a1260d; font-size: 12px; }
+.sbfiles .lbadge { margin-left: 8px; color: #5d645f; font-size: 12px; }
+.sbfiles .lkeep { margin-left: 8px; font-size: 12px; padding: 0 6px; }
 .sbfiles .ftoastslot { flex: none; }
 .sbfiles .ftoast { margin: 6px 10px; padding: 6px 10px; background: #1f2421; color: #fff; border-radius: 6px; font-size: 13px; display: flex; gap: 10px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .sbfiles .ftoast span { flex: 1; min-width: 0; }
@@ -256,6 +258,7 @@ const STYLE = `
 :root[data-theme="dark"] .sbfiles .fagents { background: #262b27; border-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fwho { color: #b3bab2; }
 :root[data-theme="dark"] .sbfiles .lerr { color: #ff8a80; }
+:root[data-theme="dark"] .sbfiles .lbadge { color: #b3bab2; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sbfiles { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
   :root:not([data-theme="light"]) .sbfiles .fsearch { background: #161917; color: #e4e6e1; border-color: #39403a; }
@@ -806,7 +809,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         else if (x.error) tree.append(h("div", { className: "fempty", textContent: x.error }));
         else if (!x.entries) tree.append(h("div", { className: "fempty", textContent: "Loading…" }));
         else if (!x.entries.length) tree.append(h("div", { className: "fempty", textContent: "Nothing here yet." }));
-        else for (const e of x.entries.slice(0, MAX_ROWS)) tree.append(locationRow(id, e, 8));
+        else for (const e of x.entries.slice(0, MAX_ROWS)) tree.append(locationRow(id, e, 8, x.loc));
         if (x.entries && st === "online" && !x.error && x.entries.length > MAX_ROWS) tree.append(h("div", { className: "fempty", textContent: `${x.entries.length - MAX_ROWS} more not shown` }));
         // (its Trash, where it has one: a row that opens it in place; a location without trashDir shows none)
         if (x.loc.trashDir && x.entries && st === "online" && !x.error) {
@@ -1332,7 +1335,16 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   const ownId = remote ? null : "browser";
   // (a row of another location: its name; what's wrong with it, where something is, in words on the row and in its
   //  accessible name, not only a colour (these rows have no open action yet: the words say why it wouldn't open))
-  function locationRow(id: string, e: LocationEntry, pad: number): HTMLElement {
+  // (where it is, in words: kept on this device, how much of it is here, a write on its way; nothing said, no badge)
+  function rowState(e: LocationEntry): string {
+    const words: string[] = [];
+    if (e.pending) words.push(e.pending === "uploading" ? "uploading" : e.pending === "pending" ? "waiting to upload" : "upload failed");
+    if (e.pinned) words.push(e.cached === "all" ? "kept on this device" : "kept on this device, not all here yet");
+    else if (e.cached === "all") words.push("on this device");
+    else if (e.cached === "partial") words.push("partly on this device");
+    return words.join(" · ");
+  }
+  function locationRow(id: string, e: LocationEntry, pad: number, loc?: FileLocation): HTMLElement {
     const r = h("div", { className: "frow lrow", tabIndex: 0 });
     r.setAttribute("role", "treeitem");
     r.dataset.location = id;
@@ -1340,10 +1352,29 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     r.style.paddingLeft = pad + "px";
     const name = nameOf(e.path) + (e.kind === "folder" ? "/" : "");
     r.append(h("span", { className: "n", textContent: name }));
+    const state = rowState(e);
+    if (state) r.append(h("span", { className: "lbadge", textContent: state }));
     if (e.error) {
       r.append(h("span", { className: "lerr", textContent: e.error }));
-      r.setAttribute("aria-label", `${name}: ${e.error}`);
       r.title = e.error;
+    }
+    if (state || e.error) r.setAttribute("aria-label", [name, state, e.error].filter(Boolean).join(": "));
+    // (Keep on this device, where the location can (caps.pin): a toggle; a refusal (this device full) said in the
+    //  location's words; the row drawn again from the location's own answer, never assumed)
+    if (loc?.caps.pin && loc.pin) {
+      const pin = loc.pin.bind(loc), on = !!e.pinned;
+      const k = h("button", { className: "lkeep", textContent: on ? "Kept" : "Keep", title: on ? "Stop keeping on this device" : "Keep on this device" }) as HTMLButtonElement;
+      k.setAttribute("aria-pressed", String(on));
+      k.setAttribute("aria-label", `${on ? "Stop keeping" : "Keep"} ${name} on this device`);
+      k.onclick = async (ev) => {
+        ev.stopPropagation();
+        k.disabled = true;
+        try { await pin(e.path, !on); }
+        catch (err) { sayError(`${nameOf(e.path)}: ${String((err as Error)?.message ?? err)}`); }
+        finally { k.disabled = false; }
+        void loadLocation(id);
+      };
+      r.append(k);
     }
     return r;
   }

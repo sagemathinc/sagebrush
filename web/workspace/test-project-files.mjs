@@ -579,6 +579,44 @@ try {
       unT(); unN(); unI();
       r.tGone = await until2(() => !box.querySelector(".ltrash") && tells.size === 0);
     }
+    // (a row's state in words (kept, here, partly here, a write on its way), on the row and in its accessible name; Keep
+    //  on this device where the location can (caps.pin), never on Trash's rows: the location asked, the row drawn from
+    //  its answer; a refusal said)
+    {
+      let pinned = new Set(["/kept.txt"]), refuse = null;
+      const asked = [], tells = new Set(), tell = () => { for (const f of [...tells]) f(); };
+      const ents = () => [
+        { path: "/kept.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/kept.txt"), cached: "all" },
+        { path: "/coming.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/coming.txt"), cached: "partial" },
+        { path: "/here.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/here.txt"), cached: "all" },
+        { path: "/up.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: false, cached: "none", pending: "uploading" },
+        { path: "/plain.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: pinned.has("/plain.txt"), cached: "none" },
+      ];
+      const unP = registerLocation({ id: "cloud:pin", label: "Pins", kind: "cloud", caps: { pin: true }, trashDir: "trash:", writable: () => false, status: () => "online", onChange: (cb) => { tells.add(cb); return () => void tells.delete(cb); },
+        list: async (d) => (d === "trash:" ? [{ path: "trash:/old.txt", kind: "file", size: 1, mtime_ms: 1, version: "1" }] : ents()),
+        pin: async (p, on) => { asked.push([p, on]); if (refuse) throw new Error(refuse); if (on) pinned.add(p); else pinned.delete(p); tell(); } });
+      const unQ = registerLocation({ id: "cloud:nopin", label: "NoPins", kind: "cloud", caps: {}, writable: () => false, status: () => "online", onChange: () => () => {}, list: async () => [{ path: "/k.txt", kind: "file", size: 1, mtime_ms: 1, version: "1", pinned: true, cached: "all" }] });
+      const prow = (p) => box.querySelector('.lrow[data-location="cloud:pin"][data-lpath="' + p + '"]');
+      await until2(() => prow("/plain.txt") && box.querySelector('.lrow[data-location="cloud:nopin"]'));
+      const say = (p) => ({ badge: prow(p).querySelector(".lbadge")?.textContent ?? null, label: prow(p).getAttribute("aria-label"), keep: prow(p).querySelector(".lkeep")?.textContent ?? null, pressed: prow(p).querySelector(".lkeep")?.getAttribute("aria-pressed") ?? null });
+      r.pinRows = Object.fromEntries(["/kept.txt", "/coming.txt", "/here.txt", "/up.txt", "/plain.txt"].map((p) => [p, say(p)]));
+      const nq = box.querySelector('.lrow[data-location="cloud:nopin"]');
+      r.noPinCap = { keep: !!nq.querySelector(".lkeep"), badge: nq.querySelector(".lbadge")?.textContent };
+      prow("/plain.txt").querySelector(".lkeep").click();
+      r.pinOn = await until2(() => say("/plain.txt").keep === "Kept" && say("/plain.txt").pressed === "true");
+      r.pinAsked = JSON.stringify(asked);
+      prow("/kept.txt").querySelector(".lkeep").click();
+      r.pinOff = await until2(() => say("/kept.txt").keep === "Keep" && say("/kept.txt").badge === "on this device");
+      refuse = "This device's space for Cloud is full: keep fewer files here";
+      prow("/here.txt").querySelector(".lkeep").click();
+      r.pinRefused = await until2(() => [...box.querySelectorAll('.ftoast.err[role="alert"]')].some((t) => t.textContent.includes("here.txt: This device's space for Cloud is full")));
+      r.pinRefusedRow = say("/here.txt");
+      box.querySelector('.ltrash[data-location="cloud:pin"]').click();
+      await until2(() => box.querySelector('.lrow[data-location="cloud:pin"][data-trash]'));
+      r.trashNoKeep = !box.querySelector('.lrow[data-location="cloud:pin"][data-trash] .lkeep');
+      box.querySelectorAll(".ftoast button").forEach((b) => b.textContent === "✕" && b.click());
+      unP(); unQ();
+    }
     // (two browsers on separate handles of one workspace: "browser" stays registered until the last of them goes)
     const ws3 = new Proxy({ list: async () => es, watch: () => () => {}, contentIds: async () => ({ notebook: new Set(), board: new Set() }), pathOf: async () => null }, { get: (t, k) => (k in t ? t[k] : async () => null) });
     const box3 = document.createElement("div"); document.body.append(box3);
@@ -607,6 +645,16 @@ try {
   check(lr.tShut && lr.tEmpty, "Enter closes it; opened again on an empty Trash: said so: " + JSON.stringify({ shut: lr.tShut, empty: lr.tEmpty }));
   check(lr.tNewest === "fresh", "an older Trash read answering late never replaces the newer: " + lr.tNewest);
   check(lr.tGone, "unregistered: their Trash rows gone, unsubscribed");
+  const pr = lr.pinRows;
+  check(pr["/kept.txt"].badge === "kept on this device" && pr["/kept.txt"].keep === "Kept" && pr["/kept.txt"].pressed === "true" && pr["/kept.txt"].label === "kept.txt: kept on this device", "kept and all here: said, its Keep pressed: " + JSON.stringify(pr["/kept.txt"]));
+  check(pr["/coming.txt"].badge === "partly on this device" && pr["/here.txt"].badge === "on this device" && pr["/here.txt"].keep === "Keep" && pr["/here.txt"].pressed === "false", "partly here; all here but not kept (Keep not pressed): " + JSON.stringify({ coming: pr["/coming.txt"], here: pr["/here.txt"] }));
+  check(pr["/up.txt"].badge === "uploading" && pr["/up.txt"].label === "up.txt: uploading", "a write on its way: uploading, in its name too: " + JSON.stringify(pr["/up.txt"]));
+  check(pr["/plain.txt"].badge === null && pr["/plain.txt"].label === null, "nothing to say: no badge, no extra name: " + JSON.stringify(pr["/plain.txt"]));
+  check(!lr.noPinCap.keep && lr.noPinCap.badge === "kept on this device", "a location without caps.pin: its state said, no Keep: " + JSON.stringify(lr.noPinCap));
+  check(lr.pinOn && lr.pinAsked === '[["/plain.txt",true]]', "Keep: the location asked, the row drawn from its answer (Kept): " + lr.pinAsked);
+  check(lr.pinOff, "Kept pressed again: no longer kept (still on this device)");
+  check(lr.pinRefused && lr.pinRefusedRow.keep === "Keep" && lr.pinRefusedRow.pressed === "false", "a refusal (this device full): said as an error, the row unchanged: " + JSON.stringify(lr.pinRefusedRow));
+  check(lr.trashNoKeep, "Trash's rows: no Keep");
   check(JSON.stringify(lr.afterFirst) === '["browser"]' && JSON.stringify(lr.after) === "[]", "two browsers on separate handles of one workspace: 'browser' kept while one is mounted, gone with the last: " + JSON.stringify({ afterFirst: lr.afterFirst, after: lr.after }));
 
   // writes on (S7): only New folder, Rename and Move, and Move to Trash offered, each working from the panel
