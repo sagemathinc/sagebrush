@@ -136,3 +136,79 @@ show(lambda: [cartesian_product([DihedralGroup(i)] * 2).an_element() for i in ra
 show(lambda: [cartesian_product([DihedralGroup(i), [0]]).list() for i in (1, 2, 4)])
 show(lambda: [x[0](1) for x in cartesian_product([DihedralGroup(12), [0]])])
 show(lambda: check(cartesian_product([DihedralGroup(4), [1, 2]])))
+
+
+def copies():
+    from copy import copy, deepcopy
+    import pickle
+    P = Permutations(3)
+    return (copy(P).cardinality(), deepcopy(P).cardinality(),
+            pickle.loads(pickle.dumps(P)).cardinality())
+
+
+def interleaved():
+    J = IntegerRange(oo)
+    B = IntegerRange(5, 7)
+    V = DisjointUnionEnumeratedSets([J, B], keepkey=True)
+    W = DisjointUnionEnumeratedSets([J, B, J], keepkey=True)
+    return (list(itertools.islice(V, 4)), V.rank((1, 5)), V.rank((0, 4)),
+            list(itertools.islice(W, 8)))
+
+
+def tagged_product():
+    U = DisjointUnionEnumeratedSets([IntegerRange(2), IntegerRange(5, 7)], keepkey=True)
+    return cartesian_product([U, IntegerRange(2)])
+
+
+def wrapped_union():
+    return DisjointUnionEnumeratedSets([IntegerRange(2), IntegerRange(5, 7)], facade=False)
+
+
+def wrapped_pair(X, Y):
+    x = X.first()
+    return (X == Y, x == Y.first(), x in Y, Y.rank(x))
+
+
+def family_copy(F):
+    G = Family(F)
+    return (G is F, G.keys(), G.list(), G == Family({'a': 2, 'b': 5}))
+
+
+def pop_key(F):
+    keys = F.keys()
+    keys.pop()
+    return (keys, F.keys(), F.list())
+
+
+def repeated_keys(F):
+    return (F.cardinality(), len(F), F.keys(), F.list())
+
+
+def product_pair(P, Q):
+    x, y = P.first(), Q.unrank(1)
+    return (P == Q, x.parent() is Q, x == Q.first(), x in Q,
+            x < y, y > x, x <= Q.first(), y >= (0, 6))
+
+
+show(copies)
+show(interleaved)
+show(lambda: (Family(ZZ).cardinality(), Family(ZZ)[3], list(itertools.islice(Family(ZZ), 5))))
+show(lambda: tagged_product().rank(tagged_product().unrank(5)))
+show(lambda: wrapped_pair(wrapped_union(), wrapped_union()))
+show(lambda: family_copy(Family({'a': 2, 'b': 5})))
+show(lambda: pop_key(Family({'a': 2, 'b': 5})))
+show(lambda: repeated_keys(Family([5, 1, 5], lambda i: i + 4)))
+show(lambda: (parent(IntegerRange(5)(QQ(2))), parent(FiniteEnumeratedSet([2])(QQ(2))),
+              parent(FiniteEnumeratedSet([QQ(3)])(3))))
+show(lambda: product_pair(cartesian_product([IntegerRange(2), IntegerRange(5, 7)]),
+                          cartesian_product([IntegerRange(2), IntegerRange(5, 7)])))
+show(lambda: (cartesian_product([ZZ, IntegerRange(2)]).first(),
+              cartesian_product([IntegerRange(2), ZZ]).first()))
+show(lambda: (isinstance(Permutations()([2, 1]), Permutation), Permutations()([2, 1]).inverse()))
+show(lambda: Permutations()([1, 1]))
+show(lambda: (cartesian_product([Permutations(3), Subsets(3)]) is
+              cartesian_product([Permutations(3), Subsets(3)]),
+              cartesian_product([IntegerRange(2)]) == cartesian_product([IntegerRange(3)]),
+              wrapped_union() == DisjointUnionEnumeratedSets([IntegerRange(2), IntegerRange(5, 7)])))
+show(lambda: list(itertools.islice(DisjointUnionEnumeratedSets(
+    Family(NonNegativeIntegers(), lambda i: IntegerRange(oo)), keepkey=True), 6)))
