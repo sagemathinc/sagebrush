@@ -50,8 +50,8 @@ window.makeVolume = () => m.VolumeSync.create(new m.CloudClient(location.origin)
 window.boot = async (vid, device) => {
   window.vid = vid; window.device = device;
   window.ws = await m.Workspace.open({ name: "cloud-" + device });
-  if (!(await ws.stat("/Cloud"))) await ws.mkdir("/Cloud");
-  window.files = m.workspaceFiles(ws, "/Cloud");
+  // (the folder's entry, as the workspace gives it: its base belongs to that folder, cloud-volume-ws.ts)
+  window.files = m.workspaceFiles(ws, (await ws.stat("/Cloud")) ?? (await ws.mkdir("/Cloud")));
   const client = new m.CloudClient(location.origin);
   const repo = await m.VolumeSync.open(client, core, vid, ${JSON.stringify(PASS)});
   let gate = null;
@@ -67,8 +67,9 @@ window.get = async (p) => { try { return dec.decode(await files.read(rel(p))); }
 window.ls = async () => [...(await files.list()).keys()].map((p) => "/" + p).sort();
 window.go = () => sync.sync().then((s) => ({ ok: s.state === "idle", ...s }), (e) => ({ ok: false, state: "threw", message: String(e?.message ?? e) }));
 window.seen = (state) => states.filter((s) => s.state === state).length;
-// (the device's stored base: VolumeSync keeps it per volume and device, by default in localStorage)
-window.baseGeneration = () => { try { return JSON.parse(localStorage.getItem("sagebrush-cloud-volume:" + vid + ":" + device))?.generation ?? null; } catch { return null; } };
+// (the device's stored base: VolumeSync keeps it per volume, device and folder (Files.scope), by default in localStorage)
+window.baseKey = () => files.scope === undefined ? "sagebrush-cloud-volume:" + vid + ":" + device : "sagebrush-cloud-folder:" + JSON.stringify([vid, device, files.scope]);
+window.baseGeneration = () => { try { return JSON.parse(localStorage.getItem(baseKey()))?.generation ?? null; } catch { return null; } };
 window.ready = true;
 </script>`;
 
@@ -219,7 +220,8 @@ export async function runRows({ h, cookies, serve, ok }) {
       const f = await b.ev(`get("/f-${fault}.txt")`), g = await b.ev(`get("/g-${fault}.txt")`);
       ok(!p.ok && p.state === "error" && (await b.ev(`seen("error")`)) > errs, `row 6 (${fault}): the second generation's pack ${fault}: the sync fails (state error)`, p);
       ok(before.every((x) => after.includes(x)) && (await b.ev(`get("/h-${fault}.txt")`)) === `to be removed ${fault}`, `row 6 (${fault}): …every local file kept: the remote removal not applied`, { before, after });
-      ok((await b.ev(`baseGeneration()`)) === baseBefore, `row 6 (${fault}): …the device's base doesn't advance`, { baseBefore, now: await b.ev(`baseGeneration()`) });
+      // (a base that reads as null proves nothing: it must be a generation, before and after)
+      ok(Number.isInteger(baseBefore) && (await b.ev(`baseGeneration()`)) === baseBefore, `row 6 (${fault}): …the device's base doesn't advance`, { baseBefore, now: await b.ev(`baseGeneration()`) });
       ok((f === `original ${fault}` || f === `edited ${fault}`) && (g === null || g === `second file ${fault}`), `row 6 (${fault}): …every file written is correct (f original or its verified edit; g absent or whole)`, { f, g });
       for (const [k, x] of saved) await bucket.put(k, x);
       const p3 = await b.ev(`go()`);
