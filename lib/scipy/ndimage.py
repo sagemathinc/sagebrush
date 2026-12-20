@@ -1290,6 +1290,19 @@ def _label_order(labels):
     return _wide_order(keys, order, depth)
 
 
+def _partition_labels(keys, order, pivot, j):
+    i = 1
+    while True:
+        while keys[order[i]] < pivot:
+            i += 1
+        while keys[order[j]] > pivot:
+            j -= 1
+        if i >= j:
+            return i
+        order[i], order[j] = order[j], order[i]
+        i, j = i + 1, j - 1
+
+
 def _narrow_order(keys, order, depth):
     # Median-of-three pivot, then stable insertion order within each run.
     n = len(order)
@@ -1303,25 +1316,32 @@ def _narrow_order(keys, order, depth):
             order[i], order[j] = order[j], order[i]
     pivot = keys[order[mid]]
     order[mid], order[-2] = order[-2], order[mid]
-    i, j = 1, n - 3
-    while True:
-        while keys[order[i]] < pivot:
-            i += 1
-        while keys[order[j]] > pivot:
-            j -= 1
-        if i >= j:
-            break
-        order[i], order[j] = order[j], order[i]
-        i, j = i + 1, j - 1
+    i = _partition_labels(keys, order, pivot, n - 3)
     order[i], order[-2] = order[-2], order[i]
     return (_narrow_order(keys, order[:i], depth - 1) + [order[i]] +
             _narrow_order(keys, order[i+1:], depth - 1))
 
 
+def _fallback_order(keys, order, depth):
+    # NumPy's AVX2 indirect sort falls back to a median-of-three
+    # partition with the pivot at the front. Break pivot ties from
+    # right to left so callbacks observe the same order within runs.
+    n = len(order)
+    if n <= 16:
+        return sorted(order, key=keys.__getitem__)
+    if not depth:
+        raise NotImplementedError("scipy.ndimage label argsort depth fallback")
+    mid = sorted((n - 1, n // 2, 1), key=lambda i: keys[order[i]])[1]
+    order[0], order[mid] = order[mid], order[0]
+    i = _partition_labels(keys, order, keys[order[0]], n - 1)
+    return (_fallback_order(keys, order[:i], depth - 1) +
+            _fallback_order(keys, order[i:], depth - 1))
+
+
 def _wide_order(keys, order, depth):
     n = len(order)
     if not depth:
-        raise NotImplementedError("scipy.ndimage label argsort depth fallback")
+        return _fallback_order(keys, order, 2 * (n.bit_length() - 1))
     if n > 256:
         # Above the AVX2 sorting network threshold, partition in blocks
         # of four four-lane registers. Reserve both end blocks until last.

@@ -977,6 +977,8 @@ sparse index array([0., 0.])
 nan rank array([1., 2., 2., 0., 0., 2.])
 partition order array([4, 3, 0])
 partition order array([  4, 164, 169])
+uneven sums array([43805,  1045])
+uneven order array([196, 100])
 rotation center array([[ 8,  4,  1,  2],
        [ 8,  9,  6,  2],
        [13, 10,  6,  7],

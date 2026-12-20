@@ -226,6 +226,11 @@ for length, dtype in ((19, np.int8), (323, np.int64)):
     values = np.arange(length)
     groups = ((values * 13 + values * values + 3) % 7).astype(dtype)
     show("partition order", lambda: nd.labeled_comprehension(values, groups, [1, 2, 3], lambda v: v[0], int, -1))
+values = np.arange(300)
+groups = np.ones(300, int)
+groups[100:110] = 2
+show("uneven sums", lambda: nd.labeled_comprehension(values, groups, [1, 2], np.sum, int, 0))
+show("uneven order", lambda: nd.labeled_comprehension(values, groups, [1, 2], lambda v: v[0], int, 0))
 show("rotation center", lambda: nd.rotate(np.arange(16).reshape(4, 4), -45, reshape=False, order=0, mode="nearest"))
 show("mapping tail", lambda: nd.geometric_transform(b, lambda p: (1, 0, 1), order=0))
 show("scalar extrema", lambda: nd.extrema(a, a, np.array(1)))
