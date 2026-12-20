@@ -11,7 +11,7 @@ export function isLazyLib(p) {
   return LAZY_LIB.some((e) => (e.endsWith("/") ? p.startsWith(e) : p === e));
 }
 
-// The keyed family blobs beyond pathlib's (design/rill.md §6.3, daybreak2's ruling for Rill A1.1): each family is a
+// The keyed family blobs beyond pathlib's (design/rill.md §6.3, the hardening review's ruling for Rill A1.1): each family is a
 // blob of its own, decoded only by the first read of one of its files, so a Python or Sage start decodes none and a
 // Rill start only Rill's. A family is listed here only once it has files (rill-more, rill-ggplot2, rill-dplyr and
 // rill-data join as their first files land); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md

@@ -35,7 +35,7 @@ const safePath = (p) => typeof p === "string" && p !== "" && !p.startsWith("/") 
 
 // A package's files, by path in it.  A symbolic link anywhere is refused,
 // looked at before it is followed: it could pin a file outside the package,
-// lead out of it, or loop (daybreak2's HARD-40C-1).
+// lead out of it, or loop (the hardening review's HARD-40C-1).
 function walk(dir, bad, base = dir, out = []) {
   for (const f of readdirSync(dir).sort()) {
     const p = join(dir, f), st = lstatSync(p);
