@@ -39,3 +39,20 @@ test("scipy.linalg pivoted QR and RQ, exact factors and permutations", () => {
   assert.equal(got.length, want.length);
   want.forEach((line, i) => assert.equal(got[i], line));
 });
+
+test("scipy.linalg names unsupported precision and anomalous scalar cases", () => {
+  const code = `
+import numpy as np
+from scipy import linalg as la
+a = np.array([[4, 1], [1, 3]], np.float32)
+for f in (lambda: la.lstsq([[1]], [2]), lambda: la.sqrtm(1.), lambda: la.sqrtm([[True]]),
+          lambda: la.logm(a), lambda: la.logm(a.astype(bool)), lambda: la.tanm(a)):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e))
+`;
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+  assert.deepEqual(got.trimEnd().split("\n").map(x => x.split(" ")[1]),
+    ["lstsq", "sqrtm", "sqrtm", "logm", "logm", "tanm"]);
+});

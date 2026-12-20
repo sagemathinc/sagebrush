@@ -1016,3 +1016,43 @@ case("overwrite-general", overwrite_general)
 
 # SciPy 1.18 removed scipy.linalg.kron
 case("no-kron", lambda: hasattr(la, "kron"))
+
+# Integer LAPACK promotion, including a mixed signed/unsigned pair.
+for dtype in ("int8", "int16", "uint8", "uint16", "int32", "bool"):
+    eye = np.eye(1, dtype=dtype)
+    rhs = np.ones(1, dtype=dtype)
+    for f in (la.cho_factor, la.cholesky, la.eigh, la.eigvalsh, la.inv, la.lu, la.lu_factor,
+              la.null_space, la.orth, la.pinv, la.pinvh, la.qr, la.rq, la.svd, la.svdvals,
+              la.eig, la.eigvals, la.schur):
+        case(f.__name__ + "-" + dtype, lambda: f(eye))
+    for f in (la.solve_triangular, la.solveh_banded, la.solve, la.lstsq):
+        case(f.__name__ + "-" + dtype, lambda: f(eye, rhs))
+    case("cho-solve-" + dtype, lambda: la.cho_solve((eye, False), rhs))
+    case("band-" + dtype, lambda: la.solve_banded((0, 0), eye, rhs))
+    case("sqrt-" + dtype, lambda: la.sqrtm(np.eye(2, dtype=dtype)))
+case("mixed-small", lambda: la.solve_triangular(np.eye(2, dtype="int16"), np.ones(2, dtype="uint16")))
+case("mixed-solve", lambda: la.solve(np.eye(2, dtype="int16"), np.ones(2, dtype="float32")))
+case("lu-column", lambda: la.lu_factor([1, 2, -4]))
+case("lu-scalar", lambda: la.lu_factor(3))
+case("lu-no-rows", lambda: la.lu_factor([]))
+case("lu-batch-empty", lambda: la.lu(np.empty((0, 2, 3))))
+case("lu-indices-empty", lambda: la.lu(np.empty((0, 3, 2)), p_indices=True))
+case("lstsq-no-columns", lambda: la.lstsq(np.empty((2, 0)), [1, 2]))
+case("lstsq-zero", lambda: la.lstsq(np.empty((0, 0)), []))
+case("lstsq-zero-rhs", lambda: la.lstsq(np.empty((0, 0)), np.empty((0, 2))))
+case("lstsq-list-rhs", lambda: la.lstsq(np.eye(2), [1, 2]))
+case("sqrt-short", lambda: la.sqrtm(np.array([[4]], dtype=np.int16)))
+case("sqrt-nan", lambda: np.isnan(la.sqrtm([[np.nan]])))
+case("sqrt-inf", lambda: np.isposinf(la.sqrtm([[np.inf]])))
+for f in (la.sinm, la.cosm):
+    case(f.__name__ + "-nan", lambda: np.isnan(f([[0, np.nan], [0, 0]])))
+    case(f.__name__ + "-inf", lambda: np.isnan(f([[0, np.inf], [0, 0]])))
+    case(f.__name__ + "-diag", lambda: np.isnan(f([[np.nan, 0], [0, 1]])))
+case("tan-nan", lambda: la.tanm([[0, np.nan], [0, 0]]))
+case("circulant-zero", lambda: la.circulant(np.empty((0, 2))))
+case("toeplitz-zero", lambda: la.toeplitz(np.empty((0, 2))))
+case("eigvalsh-zero", lambda: la.eigvalsh(np.empty((0, 2, 2))))
+case("hankel-scalar", lambda: la.hankel(1))
+case("hankel-row-scalar", lambda: la.hankel([1], 2))
+case("hankel-column-scalar", lambda: la.hankel(1, [1]))
+case("hilbert-float", lambda: la.hilbert(2.5))
