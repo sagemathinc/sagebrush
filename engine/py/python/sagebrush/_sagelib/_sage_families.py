@@ -37,16 +37,22 @@ def _paths(length, choices):
                 stack.append(iter(choices(path)))
 
 
-def _parent_key(parent):
-    """What elements compare by besides their entries: the parent's own key
-    when it has one, else its type and display (equal separate parents)."""
-    key = getattr(parent, "_eq_key", None)
-    return key() if key is not None else (type(parent), repr(parent))
+class _Family(_Enumerated):
+    """Compare parents by family and parameters, including as product factors."""
+
+    def _eq_key(self):
+        return (self._n,)
+
+    def __eq__(self, other):
+        return type(self) is type(other) and self._eq_key() == other._eq_key()
+
+    def __hash__(self):
+        return hash((type(self), self._eq_key()))
 
 
 class _Element(_ListElement):
     def __init__(self, parent, entries):
-        super().__init__(entries, _parent_key(parent))
+        super().__init__(entries, parent)
         self._parent = parent
 
     def parent(self):
@@ -82,7 +88,7 @@ class BinaryTree(_ListElement):
         return BinaryTrees()
 
 
-class BinaryTrees(_Enumerated):
+class BinaryTrees(_Family):
     """Plane binary trees by number of internal nodes."""
 
     def __init__(self, n=None):
@@ -90,6 +96,12 @@ class BinaryTrees(_Enumerated):
 
     def __repr__(self):
         return "Binary trees" + ("" if self._n is None else " of size %d" % self._n)
+
+    def __call__(self, children):
+        tree = BinaryTree(children)
+        if tree not in self:
+            raise ValueError("wrong number of nodes")
+        return tree
 
     def __contains__(self, t):
         return isinstance(t, BinaryTree) and (self._n is None or t._size == self._n)
@@ -125,16 +137,26 @@ class BinaryTrees(_Enumerated):
             yield stack[0]
 
 
+def _block_text(block):
+    return "{" + ", ".join(map(repr, sorted(block, key=_key))) + "}"
+
+
 class _SetPartition(_Element):
     def __repr__(self):
-        return "{" + ", ".join(map(repr, self)) + "}"
+        return "{" + ", ".join(map(_block_text, self)) + "}"
+
+    def _other_entries(self, other):
+        if isinstance(other, _SetPartition):
+            return other._entries
+        return NotImplemented
 
 
 class _OrderedPartition(_Element):
-    pass
+    def __repr__(self):
+        return "[" + ", ".join(map(_block_text, self)) + "]"
 
 
-class SetPartitions(_Enumerated):
+class SetPartitions(_Family):
     """Partitions of a finite set, optionally into k nonempty blocks."""
 
     _ordered = False
@@ -149,7 +171,7 @@ class SetPartitions(_Enumerated):
                 raise ValueError("the ground set must be finite")
             _admit_list(int(s.cardinality()))
         self._ground = _Set(s)
-        self._items = sorted(self._ground, key=_key)
+        self._items = list(self._ground) if self._ordered else sorted(self._ground, key=_key)
         self._n = len(self._items)
         self._sizes = None
         if isinstance(k, (list, tuple)):
@@ -160,6 +182,23 @@ class SetPartitions(_Enumerated):
                 raise ValueError("block sizes must sum to the size of the set")
             k = len(k)
         self._k = None if k is None else _nonneg(k, "k")
+
+    def _eq_key(self):
+        return self._ground, self._k, None if self._sizes is None else tuple(self._sizes)
+
+    def __call__(self, blocks):
+        blocks = [frozenset(block) for block in blocks]
+        sizes = [len(block) for block in blocks]
+        if (sum(sizes) != self._n or _Set(_it.chain.from_iterable(blocks)) != self._ground
+                or (self._k is not None and len(blocks) != self._k)
+                or (sizes != self._sizes if self._sizes is not None else 0 in sizes)):
+            if self._ordered:
+                raise AssertionError("not an ordered set partition")
+            raise ValueError("not a set partition")
+        if self._ordered:
+            return _OrderedPartition(self, blocks)
+        blocks.sort(key=lambda block: min(map(_key, block)))
+        return _SetPartition(self, blocks)
 
     def __repr__(self):
         name = "Ordered set partitions" if self._ordered else "Set partitions"
@@ -215,13 +254,24 @@ class SetPartitions(_Enumerated):
             blocks = [[] for _ in range(count)]
             for v, i in zip(self._items, word):
                 blocks[i].append(v)
-            yield cls(self, map(_Set, blocks))
+            yield cls(self, map(frozenset, blocks))
 
 
 class OrderedSetPartitions(SetPartitions):
     """Ordered blocks, grouped by composition of their sizes."""
 
     _ordered = True
+
+    def __contains__(self, x):
+        if not isinstance(x, (list, tuple, _OrderedPartition)):
+            return False
+        if not all(isinstance(b, (set, frozenset, _Set)) for b in x):
+            return False
+        try:
+            self(x)
+            return True
+        except (AssertionError, ValueError):
+            return False
 
     def _words(self):
         if self._sizes is not None:
@@ -257,45 +307,49 @@ class OrderedSetPartitions(SetPartitions):
         return _Z(counts[-1])
 
 
-class IntegerListsLex(_Enumerated):
+class IntegerListsLex(_Family):
     """Nonnegative lists of given sum in descending lexicographic order."""
 
     def __init__(self, n, *, length=None, min_length=0, max_length=None,
                  min_part=0, max_part=None, floor=(), ceiling=(), max_slope=None):
         self._n = _int(n)
         self._min = _nonneg(min_part)
-        self._max = self._n if max_part is None else _int(max_part)
-        self._lo = _nonneg(length if length is not None else min_length)
+        self._max = None if max_part is None else _int(max_part)
+        self._lo = max(0, _int(length if length is not None else min_length))
         self._slope = None if max_slope is None else _int(max_slope)
-        self._floor = [_int(x) for x in floor]
-        self._ceiling = [_int(x) for x in ceiling]
+        self._floor = tuple(_int(x) for x in floor)
+        self._ceiling = tuple(_int(x) for x in ceiling)
         if length is not None:
-            self._hi = self._lo
-        elif max_length is not None:
-            self._hi = _int(max_length)
-        elif self._min or (self._slope is not None and self._slope <= 0) or self._n <= 0:
-            self._hi = max(self._lo, self._n)
-        else:
-            raise ValueError("could not prove that the specified constraints yield a finite set")
+            max_length = length
+        self._hi = None if max_length is None else _int(max_length)
 
     def _eq_key(self):
-        return (IntegerListsLex, self._n, self._min, self._max, self._lo, self._hi,
-                self._slope, tuple(self._floor), tuple(self._ceiling))
+        return (self._n, self._min, self._max, self._lo, self._hi,
+                self._slope, self._floor, self._ceiling)
 
     def __call__(self, c):
-        """An element of these lists (ValueError when c is not one)."""
-        parts = [_Z(v) for v in c]
-        if parts not in self:
-            raise ValueError("%s not in %s" % (parts, self))
-        return _Element(self, parts)
+        # Construction does not test the constraints. Membership does.
+        return _Element(self, c)
 
     def __repr__(self):
         return "Integer lists of sum %d satisfying certain constraints" % self._n
 
     def _parts(self):
-        if self._n >= 0:
-            yield from _integer_lists(self._n, self._min, self._max, self._lo,
-                                      self._hi, self._slope, self._floor, self._ceiling)
+        if self._n < 0:
+            return
+        top = self._n if self._max is None else self._max
+        if self._n and top <= 0:
+            return
+        # The iterator suppresses optional trailing zeros, but a membership
+        # test must use the requested length bounds even when zeros can trail.
+        hi = self._hi
+        if hi is None:
+            if self._min or (self._slope is not None and self._slope <= 0) or not self._n:
+                hi = max(self._lo, self._n)
+            elif not isinstance(self, IntegerVectors):
+                raise ValueError("could not prove that the specified constraints yield a finite set")
+        yield from _integer_lists(self._n, self._min, top, self._lo, hi,
+                                  self._slope, self._floor, self._ceiling)
 
     def __iter__(self):
         for parts in self._parts():
@@ -308,8 +362,8 @@ class IntegerListsLex(_Enumerated):
             return False
         if sum(a) != self._n or any(v < 0 for v in a):
             return False
-        return (self._lo <= len(a) <= self._hi
-                and all(self._min <= v <= self._max for v in a)
+        return (self._lo <= len(a) and (self._hi is None or len(a) <= self._hi)
+                and all(v >= self._min and (self._max is None or v <= self._max) for v in a)
                 and all(v >= f for v, f in zip(a, self._floor))
                 and all(v <= c for v, c in zip(a, self._ceiling))
                 and (self._slope is None or all(b - v <= self._slope for v, b in zip(a, a[1:]))))
@@ -317,7 +371,8 @@ class IntegerListsLex(_Enumerated):
     def cardinality(self):
         if self._n < 0:
             return _Z(0)
-        if (self._lo == self._hi and self._max >= self._n and self._slope is None
+        if (self._lo == self._hi and (self._max is None or self._max >= self._n)
+                and self._slope is None
                 and not self._ceiling):
             k = self._lo
             if not k:
@@ -328,18 +383,49 @@ class IntegerListsLex(_Enumerated):
 
 
 class IntegerVectors(IntegerListsLex):
-    """Weak compositions of n. With no length, enumerate by length."""
+    """Weak compositions of n. Unconstrained vectors enumerate by length."""
+
+    # Sage's list materialization caches the sole empty vector on the
+    # canonical parent. Subsequent indexing uses that list, bypassing
+    # the direct unrank algorithm, which needs a final slot.
+    _empty_listed = False
+
+    def list(self):
+        result = super().list()
+        if self._plain and self._n == self._hi == 0:
+            IntegerVectors._empty_listed = True
+        return result
+
+    def __getitem__(self, i):
+        if (self._infinite and isinstance(i, slice) and i.start is None
+                and i.stop is not None and i.stop >= 0 and i.step is None):
+            items = list(_it.islice(self, i.stop))
+            if len(items) < i.stop:
+                raise RuntimeError("generator raised StopIteration")
+            return items
+        return super().__getitem__(i)
 
     def __init__(self, n, k=None, **bounds):
         for name, key in (("inner", "floor"), ("outer", "ceiling")):
             if name in bounds:
                 bounds[key] = bounds.pop(name)
+        if k is None:
+            k = bounds.pop("length", None)
         self._plain = not bounds
         if k is not None:
             bounds["length"] = k
         self._bounds = bounds
-        self._infinite = not bounds
-        super().__init__(n, **({"length": 0} if self._infinite else bounds))
+        super().__init__(n, **bounds)
+        self._infinite = self._hi is None and not self._min
+
+    def _eq_key(self):
+        return self._plain, super()._eq_key()
+
+    def __call__(self, c):
+        element = super().__call__(c)
+        if self._plain and element not in self:
+            raise ValueError("invalid integer vector")
+        return element
 
     def __repr__(self):
         if self._plain and not self._infinite:
@@ -350,7 +436,7 @@ class IntegerVectors(IntegerListsLex):
         return text
 
     def _parts(self):
-        if not self._infinite:
+        if not self._plain or not self._infinite:
             yield from super()._parts()
         elif self._n >= 0:
             for k in _it.count():
@@ -361,17 +447,21 @@ class IntegerVectors(IntegerListsLex):
             return _sa().oo
         return super().cardinality()
 
-    def __contains__(self, x):
-        if self._infinite:
-            try:
-                a = [_int(i) for i in x]
-                return all(i >= 0 for i in a) and sum(a) == self._n
-            except (TypeError, ValueError):
-                return False
-        return super().__contains__(x)
-
     def rank(self, x):
         if not self._plain:
+            if not isinstance(x, _Element) or x.parent() != self or x not in self:
+                return None
+            # In an unbounded lexicographic traversal a prefix can have
+            # infinitely many extensions. Stop once that prefix is longer
+            # than the target and no finite floor or ceiling remains.
+            if self._infinite and (self._slope is None or self._slope > 0):
+                end = max(len(x), len(self._floor), len(self._ceiling))
+                for i, y in enumerate(self):
+                    if y == x:
+                        return _Z(i)
+                    if len(y) > end:
+                        return None
+                return None
             return super().rank(x)
         if x not in self:
             raise ValueError("argument is not a member of %s" % self)
@@ -401,7 +491,9 @@ class IntegerVectors(IntegerListsLex):
                 else:
                     hi = mid
             return _Element(self, IntegerVectors(n, hi).unrank(i - _binom(n + lo, n + 1)))
-        if i >= self.cardinality():
+        if not self._lo and self._n == self._hi == i == 0 and self._empty_listed:
+            return _Element(self, ())
+        if not self._lo or i >= self.cardinality():
             raise IndexError("Index %d is out of range for the IntegerVector." % i)
         _admit_depth(self._lo & ~1023, "The integer vector")
         n, parts = self._n, []
@@ -421,7 +513,7 @@ class IntegerVectors(IntegerListsLex):
         return _Element(self, parts)
 
 
-class WeightedIntegerVectors(_Enumerated):
+class WeightedIntegerVectors(_Family):
     """Solutions of the nonnegative weighted sum, heaviest slots first."""
 
     def __init__(self, n, weight):
@@ -429,6 +521,15 @@ class WeightedIntegerVectors(_Enumerated):
         self._weights = [_int(w) for w in weight]
         if any(w <= 0 for w in self._weights):
             raise ValueError("weights must be positive")
+
+    def _eq_key(self):
+        return self._n, tuple(self._weights)
+
+    def __call__(self, x):
+        entries = list(x)
+        if entries not in self:
+            raise ValueError("invalid weighted integer vector")
+        return _Element(self, map(_Z, entries))
 
     def __repr__(self):
         return "Integer vectors of %d weighted by %s" % (self._n, self._weights)
@@ -480,12 +581,19 @@ class WeightedIntegerVectors(_Enumerated):
             yield _Element(self, parts)
 
 
-class StandardTableaux(_Enumerated):
+class StandardTableaux(_Family):
     """Standard Young tableaux of a fixed shape or of all shapes of size n."""
 
     def __init__(self, shape):
         self._shape = None if _is_int(shape) else _Partition(shape)
         self._n = _nonneg(shape) if self._shape is None else int(self._shape.size())
+
+    def _eq_key(self):
+        return self._n, self._shape
+
+    def rank(self, x):
+        from _sage_crystals import Tableau
+        return super().rank(x) if isinstance(x, Tableau) else None
 
     def __repr__(self):
         if self._shape is None:
@@ -507,10 +615,62 @@ class StandardTableaux(_Enumerated):
                 count //= int(hook)
         return _Z(count)
 
-    def __iter__(self):
+    _element_type = None
+
+    @classmethod
+    def _tableau_type(cls):
+        # Load the crystal module only for tableau operations.
+        if cls._element_type is not None:
+            return cls._element_type
         from _sage_crystals import Tableau
+
+        class StandardTableau(Tableau):
+            def parent(self):
+                return self._parent
+
+            def __iter__(self):
+                return map(tuple, self._rows)
+
+            def __getitem__(self, i):
+                return list(self)[i] if isinstance(i, slice) else tuple(self._rows[i])
+
+            def __eq__(self, other):
+                if isinstance(other, list):
+                    return list(self) == other
+                return super().__eq__(other)
+
+            __hash__ = Tableau.__hash__
+
+        cls._element_type = StandardTableau
+        return StandardTableau
+
+    def __contains__(self, x):
+        from _sage_crystals import Tableau
+        if not isinstance(x, (list, Tableau)):
+            return False
+        try:
+            rows = Tableau(x)
+            if rows.size() != self._n or (self._shape is not None and rows.shape() != list(self._shape)):
+                return False
+            if sorted(_it.chain.from_iterable(rows)) != list(range(1, self._n + 1)):
+                return False
+            return all(a < b for row in rows for a, b in zip(row, row[1:])) and all(
+                a < b for top, bottom in zip(rows, rows[1:]) for a, b in zip(top, bottom))
+        except (TypeError, ValueError):
+            return False
+
+    def __call__(self, x):
+        if x not in self:
+            raise ValueError("not a standard tableau of this family")
+        tableau = self._tableau_type()(x)
+        tableau._parent = self
+        return tableau
+
+    def __iter__(self):
+        StandardTableau = self._tableau_type()
         shapes = _Partitions(self._n) if self._shape is None else [self._shape]
         for shape in shapes:
+            parent = StandardTableaux(shape) if self._shape is None else self
             _admit_depth(self._n & ~1023, "The tableau")
             lengths = [int(x) for x in shape] + [0]
             rows = [[None] * int(x) for x in shape]
@@ -526,7 +686,9 @@ class StandardTableaux(_Enumerated):
                         lengths[i] += 1
 
             for path in _paths(self._n, corners):
-                yield Tableau(rows)
+                tableau = StandardTableau(rows)
+                tableau._parent = parent
+                yield tableau
 
 
 def _interlacing(row):
@@ -550,7 +712,7 @@ class _AlternatingSignMatrix(_Element):
         return repr(self.to_matrix())
 
 
-class AlternatingSignMatrices(_Enumerated):
+class AlternatingSignMatrices(_Family):
     """Alternating sign matrices via monotone triangles."""
 
     def __init__(self, n):
@@ -558,6 +720,37 @@ class AlternatingSignMatrices(_Enumerated):
 
     def __repr__(self):
         return "Alternating sign matrices of size %d" % self._n
+
+    def __contains__(self, x):
+        if isinstance(x, _AlternatingSignMatrix):
+            return x.parent() == self
+        n = self._n
+        try:
+            if hasattr(x, "nrows"):
+                if x.nrows() != n or x.ncols() != n:
+                    return False
+                x = x.list()
+            if len(x) == n * n and n and not isinstance(x[0], (list, tuple)):
+                x = [x[i:i + n] for i in range(0, n * n, n)]
+            if len(x) != n:
+                return False
+            # Partial sums in both directions must alternate between
+            # zero and one, with every line ending at one.
+            cols = [0] * n
+            for row in x:
+                if len(row) != n:
+                    return False
+                total = 0
+                for j, entry in enumerate(row):
+                    total += entry
+                    cols[j] += entry
+                    if total not in (0, 1) or cols[j] not in (0, 1):
+                        return False
+                if total != 1:
+                    return False
+            return all(v == 1 for v in cols)
+        except (TypeError, ValueError, IndexError):
+            return False
 
     def cardinality(self):
         _admit_list(self._n, self._n * self._n.bit_length() // 64)
@@ -644,6 +837,13 @@ class _PowerSum:
             return "0"
         return ("-" if terms[0][0] == "-" else "") + " ".join(terms)[2:]
 
+    def __eq__(self, other):
+        if isinstance(other, _PowerSum):
+            return self._terms == other._terms
+        if any(self._terms):
+            return False
+        return self._terms.get((), 0) == other
+
     def __truediv__(self, scalar):
         scalar = _sa().QQ(scalar)
         if not scalar:
@@ -655,12 +855,17 @@ class _PowerSum:
         only the first exponent, since each summand is homogeneous."""
         n = _nonneg(n)
         _admit_list(n)
-        names = ([alphabet + str(i) for i in range(n)] if isinstance(alphabet, str)
-                 else [str(x) for x in alphabet])
-        if len(names) != n:
-            raise ValueError("wrong number of variables")
         if not n:
             return self._terms.get((), _sa().QQ(0))
+        from _sage_mpoly import _normalize_names
+        names = _normalize_names(n, alphabet)
+        if len(names) != n:
+            raise IndexError("the number of names must equal the number of generators")
+        if len(set(names)) != n:
+            if isinstance(alphabet, str) and "," not in alphabet:
+                names = [alphabet + str(i) for i in range(n)]
+            else:
+                raise ValueError("variable names must be distinct")
         ring = _sa().PolynomialRing(_sa().QQ, names)
         if n != 2:
             result = ring(0)
@@ -771,8 +976,11 @@ class _UnlabelledPoset(_Poset):
     def __eq__(self, other):
         return isinstance(other, _UnlabelledPoset) and self._diagram == other._diagram
 
+    def __hash__(self):
+        return hash(tuple(self._diagram))
 
-class Posets(_Enumerated):
+
+class Posets(_Family):
     """Unlabelled finite posets, one representative per isomorphism class.
     Ranks use canonical layers and may differ from Sage's ordering."""
 
@@ -781,6 +989,9 @@ class Posets(_Enumerated):
 
     def __repr__(self):
         return "Posets containing %d elements" % self._n
+
+    def __contains__(self, x):
+        return isinstance(x, _Poset) and len(x) == self._n
 
     def cardinality(self):
         # Initial values of the number of unlabelled posets (A000112).

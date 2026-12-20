@@ -596,11 +596,13 @@ def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), min_slope
         return
 
     def options(remaining, top, depth):
-        slots = hi - depth
-        if slots <= 0:
+        # With no length bound, nonnegative vectors may be extended
+        # by arbitrarily many zeros before the next positive entry.
+        slots = None if hi is None else hi - depth
+        if slots is not None and slots <= 0:
             return iter(())
         top = min(top, remaining - minp * max(0, lo - depth - 1))
-        bottom = max(minp, remaining - maxp * (slots - 1))
+        bottom = minp if slots is None else max(minp, remaining - maxp * (slots - 1))
         if depth < len(floor):
             bottom = max(bottom, floor[depth])
         if depth < len(ceiling):
