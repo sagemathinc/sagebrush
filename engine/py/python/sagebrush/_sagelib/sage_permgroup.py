@@ -879,7 +879,7 @@ class PermutationGroup:
         EXAMPLES::
 
             sage: SymmetricGroup(3).list()
-            [(), (1,2), (1,3,2), (2,3), (1,2,3), (1,3)]
+            [(), (1,3,2), (1,2,3), (2,3), (1,3), (1,2)]
         """
         return [self._elt(g) for g in self._q("elements", limit=10 ** 6)]
 
@@ -1175,6 +1175,15 @@ class SymmetricGroup(_Named):
             return (cycle,)
         return (cycle, self._elt([1, 0] + list(range(2, self._n))))
 
+    def __iter__(self):
+        from _sage_combinat import _symmetric_elements
+        return _symmetric_elements(self)
+
+    def list(self):
+        from _sage_enumerated import _admit_list
+        _admit_list(int(self.order()), self._n)
+        return list(self)
+
     def an_element(self):
         result = self.identity()
         for g in self.gens():
@@ -1232,6 +1241,15 @@ class AlternatingGroup(_Named):
     def __init__(self, n):
         pass
 
+    def an_element(self):
+        n = self._n
+        if n < 3:
+            return self.identity()
+        # The longest odd initial cycle, then the final three-cycle.
+        length = n if n % 2 else n - 1
+        g = self(tuple(range(1, length + 1)), check=False)
+        return g if n == 3 else g * self((n - 2, n - 1, n), check=False)
+
 
 class CyclicPermutationGroup(_Named):
     """The cyclic group of order n acting on n points.
@@ -1249,6 +1267,9 @@ class CyclicPermutationGroup(_Named):
 
     def __init__(self, n):
         pass
+
+    def an_element(self):
+        return self.gen()
 
 
 class DihedralGroup(_Named):

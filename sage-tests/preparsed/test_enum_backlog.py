@@ -1,0 +1,83 @@
+# Generated from ../test_enum_backlog.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_6 = Integer(6); _sage_const_5 = Integer(5); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_28 = Integer(28); _sage_const_33 = Integer(33); _sage_const_8 = Integer(8); _sage_const_10 = Integer(10); _sage_const_11 = Integer(11); _sage_const_9 = Integer(9)# Sage 10.10. Explicit .list() can change later unrank lookups.
+import itertools
+import sys
+sys.tracebacklimit = int(_sage_const_0 )
+
+
+def row(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+
+def multiset():
+    P = Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ])
+    before = [P.unrank(i) for i in range(_sage_const_3 )]
+    xs = P.list()
+    return before, xs, P.unrank(_sage_const_0 ), P.unrank(-_sage_const_1 )
+
+
+def roundtrip():
+    P = Permutations([_sage_const_3 , _sage_const_1 , _sage_const_3 , _sage_const_2 ])
+    return all(P.unrank(P.rank(x)) == x for x in P)
+
+
+def groups(n):
+    G = SymmetricGroup(n)
+    xs = list(G)
+    return xs == G.list(), len(set(xs)), xs[:_sage_const_6 ], xs[-_sage_const_1 ]
+
+
+def mapped():
+    F = Family([_sage_const_3 , _sage_const_1 ], lambda i: i*i)
+    G = F.map(lambda x: x+_sage_const_1 )
+    return G.keys(), G.list(), Family(IntegerRange(oo)).map(lambda x: x+_sage_const_1 )[_sage_const_5 ]
+
+
+def product():
+    return cartesian_product([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )])
+
+
+def cached():
+    P = product()
+    xs = P.list()
+    xs.pop()
+    return P.unrank(-_sage_const_1 ), P.unrank(-_sage_const_4 ), P.unrank(-_sage_const_1 ).parent() is P
+
+
+def tagged():
+    return DisjointUnionEnumeratedSets([IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_5 , _sage_const_7 )], keepkey=True)
+
+
+row(lambda: Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ]).unrank(_sage_const_0 ))
+row(multiset)
+row(roundtrip)
+row(lambda: [Permutations([_sage_const_2 , _sage_const_1 , _sage_const_2 ], _sage_const_2 ).unrank(i) for i in range(_sage_const_3 )])
+row(lambda: list(SymmetricGroup(_sage_const_3 )))
+row(lambda: list(SymmetricGroup(_sage_const_4 )))
+row(lambda: [groups(n) for n in (_sage_const_0 , _sage_const_1 , _sage_const_2 , _sage_const_5 )])
+row(lambda: list(itertools.islice(SymmetricGroup(_sage_const_6 ), _sage_const_28 , _sage_const_33 )))
+row(lambda: [CyclicPermutationGroup(n).an_element() for n in range(_sage_const_1 , _sage_const_6 )])
+row(lambda: [AlternatingGroup(n).an_element() for n in range(_sage_const_8 )])
+row(lambda: (IntegerListsLex(_sage_const_3 , length=_sage_const_2 ).cardinality(), IntegerListsLex(_sage_const_3 , length=_sage_const_2 ).list()))
+row(lambda: Family([_sage_const_10 , _sage_const_11 ]).map(lambda i: i+_sage_const_1 ).list())
+row(mapped)
+row(lambda: Family([_sage_const_10 , _sage_const_11 ]).inverse_family())
+row(lambda: (Family([_sage_const_1 , _sage_const_1 ]).inverse_family(), Family([_sage_const_3 , _sage_const_1 ], lambda i: i*i).inverse_family()))
+row(lambda: [P.is_finite() for P in (IntegerRange(oo), IntegerRange(_sage_const_2 ), IntegerRange(_sage_const_0 ), product())])
+row(lambda: (FiniteEnumeratedSet([_sage_const_1 , _sage_const_2 ]).last(), IntegerRange(_sage_const_9 , _sage_const_0 , -_sage_const_2 ).last(), product().last()))
+row(lambda: FiniteEnumeratedSet([]).last())
+row(lambda: product().cartesian_projection(_sage_const_1 )(product().first()))
+row(lambda: product().cartesian_projection(-_sage_const_1 ))
+row(lambda: product().unrank(-_sage_const_1 ))
+row(cached)
+row(lambda: (IntegerRange(_sage_const_0 ) == FiniteEnumeratedSet([]), IntegerRange(_sage_const_0 ) == IntegerRange(_sage_const_3 , _sage_const_3 )))
+row(lambda: (Family(FiniteEnumeratedSet([_sage_const_1 , _sage_const_2 ]))[:_sage_const_2 ], FiniteEnumeratedSet([_sage_const_1 , _sage_const_2 ])[:_sage_const_2 ]))
+row(lambda: Family([_sage_const_10 , _sage_const_11 ])(_sage_const_10 ))
+row(lambda: ((_sage_const_1 , _sage_const_5 , _sage_const_0 ) in tagged(), (_sage_const_1 , _sage_const_0 , _sage_const_5 ) in tagged(), [_sage_const_1 , _sage_const_5 ] in tagged()))
+row(lambda: (_sage_const_1 ,) in tagged())
+row(lambda: cartesian_product([[], IntegerRange(oo)]).first())
+row(lambda: cartesian_product([IntegerRange(oo)]*_sage_const_2 )[_sage_const_3 ])
+row(lambda: Family([_sage_const_3 , _sage_const_1 ]).map(f=lambda i: _sage_const_2 *i))

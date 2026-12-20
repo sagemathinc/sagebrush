@@ -1527,6 +1527,56 @@ class _Arrangement(_ListElement):
     """A nonstandard permutation. Sage distinguishes these from raw lists in rank."""
 
 
+def _symmetric_elements(group):
+    """Enumerate by successive cosets, with the first factor varying fastest."""
+    n = int(group.degree())
+    if n <= 2:
+        yield group.identity()
+        yield from group.gens()
+        return
+    if n <= 4:
+        # S3 and S4 use their solvable series. In S4 the Klein four
+        # subgroup precedes the order-three and order-two quotients.
+        one = group.identity()
+        klein = (one,)
+        if n == 4:
+            a = group([(1, 3), (2, 4)], check=False)
+            b = group([(1, 4), (2, 3)], check=False)
+            klein = (one, a, b, a * b)
+        cycle = group((1, 3, 2) if n == 3 else (2, 3, 4), check=False)
+        for t in (one, group((n - 1, n), check=False)):
+            for r in (one, cycle, cycle * cycle):
+                for v in klein:
+                    yield t * r * v
+        return
+
+    # Point stabilizers of 1, 2, ... . The first two transversals
+    # rotate the remaining points, with (1,2) inserted in the first.
+    # Later ones move the selected point to the front of the suffix.
+    digits = [0] * (n - 1)
+    while True:
+        images = list(range(n))
+        for j, d in enumerate(digits):
+            if not d:
+                continue
+            if j == 0 and d == 2:
+                images[0], images[1] = images[1], images[0]
+            elif j < 2:
+                if j == 0 and d > 2:
+                    d -= 1
+                images[j:] = images[-d:] + images[j:-d]
+            else:
+                images.insert(j, images.pop(j + d))
+        yield group._elt(images)
+        for j in range(n - 1):
+            digits[j] += 1
+            if digits[j] < n - j:
+                break
+            digits[j] = 0
+        else:
+            return
+
+
 class Permutations(_FiniteFamily):
     """Permutations(n): the permutations of {1, ..., n}; Permutations(list)
     or Permutations(list, k): the arrangements of a list's elements (a
@@ -1581,6 +1631,13 @@ class Permutations(_FiniteFamily):
             yield self._element(p)
 
     def list(self):
+        if self._k is None and len(self._reps) != len(self._m):
+            # Explicit listing switches unrank to the iterator's order.
+            if not hasattr(self, "_listed"):
+                from _sage_enumerated import _admit_list
+                _admit_list(int(self.cardinality()), len(self._m))
+                self._listed = tuple(self)
+            return list(self._listed)
         return list(self)
 
     def cardinality(self):
@@ -1634,7 +1691,27 @@ class Permutations(_FiniteFamily):
         except ValueError:
             raise TypeError("rank must be an integer")
         if len(self._reps) != len(self._m):
-            return super().unrank(i)
+            if self._k is not None:
+                return super().unrank(i)
+            if hasattr(self, "_listed"):
+                try:
+                    return self._listed[i]
+                except IndexError:
+                    raise ValueError("rank out of range")
+            # Invert rank's multinomial blocks in sorted value order.
+            # A value occurring m times owns m / len(pool) of the ranks.
+            pool = sorted(self._m)
+            count = int(self.cardinality())
+            if not 0 <= i < count:
+                raise ValueError("rank out of range")
+            result = []
+            while pool:
+                x = pool[i * len(pool) // count]
+                i -= count * pool.index(x) // len(pool)
+                count = count * pool.count(x) // len(pool)
+                pool.remove(x)
+                result.append(x)
+            return self._element(result)
         pool = self._m[:]
         k = len(pool) if self._k is None else self._k
         count = int(self.cardinality())

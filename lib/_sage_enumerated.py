@@ -21,6 +21,17 @@ def _admit_list(n, width=1):
 class _Enumerated(_IndexedFamily):
     """The iterator fallbacks also work for finite prefixes of infinite sets."""
 
+    def is_finite(self):
+        return self.cardinality() is not _sa().oo
+
+    def last(self):
+        n = self.cardinality()
+        if n is _sa().oo:
+            raise AttributeError("infinite enumeration has no last element")
+        if not n:
+            raise _EmptySetError()
+        return self.unrank(n - 1)
+
     def __getitem__(self, i):
         if not isinstance(i, slice) and i < 0:
             n = self.cardinality()
@@ -71,7 +82,7 @@ class FiniteEnumeratedSet(_Enumerated):
         return iter(self._elements)
 
     def __eq__(self, other):
-        return isinstance(other, FiniteEnumeratedSet) and self._elements == other._elements
+        return type(self) is type(other) and self._elements == other._elements
 
     def __hash__(self):
         return hash(self._elements)
@@ -97,6 +108,10 @@ class FiniteEnumeratedSet(_Enumerated):
         return self._elements[i]
 
 
+class _EmptyIntegerRange(FiniteEnumeratedSet):
+    """All empty ranges agree, but are distinct from a finite set."""
+
+
 def IntegerRange(begin, end=None, step=1):
     """Enumerate integers from begin (inclusive) to end (exclusive), possibly forever."""
     if end is None:
@@ -115,7 +130,7 @@ def IntegerRange(begin, end=None, step=1):
     else:
         raise TypeError("end must be an integer or infinity")
     if count is not None and count <= 0:
-        return FiniteEnumeratedSet([])
+        return _EmptyIntegerRange([])
     return _IntegerRange(begin, step, count)
 
 
@@ -297,6 +312,20 @@ class Family(_Enumerated):
             return hash((tuple(self._keys), self._function))
         return hash(self._identity())
 
+    def __call__(self, x):
+        raise NotImplementedError("cannot construct elements of %s" % self)
+
+    def map(self, f, name=None):
+        if isinstance(getattr(self, "_sequence", None), tuple):
+            return Family(f(x) for x in self)
+        return Family(self.keys(), lambda key: f(self[key]), name=name)
+
+    def inverse_family(self):
+        if not self.is_finite():
+            raise NotImplementedError("cannot invert an infinite family")
+        _admit_list(int(self.cardinality()))
+        return Family({self[key]: key for key in self._keys})
+
     def keys(self):
         return self._keys[:] if isinstance(self._keys, list) else self._keys
 
@@ -313,6 +342,8 @@ class Family(_Enumerated):
             return self._function(key)
         if self._mapping is not None:
             return self._mapping[key]
+        if isinstance(key, slice) and isinstance(self._sequence, FiniteEnumeratedSet):
+            return self._sequence.unrank(key)
         if self._sequence is _sa().ZZ:
             if key < 0:
                 raise ValueError("the rank must be greater than or equal to 0")
@@ -421,7 +452,7 @@ class DisjointUnionEnumeratedSets(_Enumerated):
         if isinstance(x, _Wrapped) and x.parent() == self:
             return True
         if self._keepkey:
-            return (isinstance(x, tuple) and len(x) == 2 and x[0] in self._family.keys()
+            return (isinstance(x, tuple) and x[0] in self._family.keys()
                     and x[1] in self._family[x[0]])
         return any(x in part for part in self._family)
 
@@ -576,6 +607,14 @@ class _Product:
     def cartesian_factors(self):
         return self._factors
 
+    def cartesian_projection(self, i):
+        if i not in range(len(self._factors)):
+            raise ValueError("invalid factor index %s" % i)
+        return lambda x: x.cartesian_projection(i)
+
+    def is_finite(self):
+        return self.cardinality() is not _sa().oo
+
     def cardinality(self):
         if 0 in self._sizes:
             return _Z(0)
@@ -676,16 +715,30 @@ class _Product:
 
 class _InfiniteProduct(_Product):
     def first(self):
-        return next(iter(self))
+        try:
+            return next(iter(self))
+        except StopIteration:
+            raise _EmptySetError()
+
+    def __getitem__(self, i):
+        raise AttributeError("infinite Cartesian product has no attribute 'list'")
 
 
 class _FiniteProduct(_Product, _IndexedFamily):
     def __len__(self):
         return int(self.cardinality())
 
+    def last(self):
+        n = self.cardinality()
+        if not n:
+            raise _EmptySetError()
+        return self.unrank(n - 1)
+
     def list(self):
-        _admit_list(int(self.cardinality()), len(self._factors))
-        return list(self)
+        if not hasattr(self, "_listed"):
+            _admit_list(int(self.cardinality()), len(self._factors))
+            self._listed = tuple(self)
+        return list(self._listed)
 
     def rank(self, x):
         r = 0
@@ -699,6 +752,11 @@ class _FiniteProduct(_Product, _IndexedFamily):
             i = _int(i)
         except ValueError:
             raise TypeError("rank must be an integer")
+        if hasattr(self, "_listed"):
+            try:
+                return self._listed[i]
+            except IndexError:
+                raise ValueError("rank out of range")
         if i < 0:
             raise IndexError("rank must be nonnegative")
         values = []
