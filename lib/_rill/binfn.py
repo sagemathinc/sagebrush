@@ -29,7 +29,7 @@ Memory (design section 8.5): each reserves its result before building it.
 """
 
 import math
-from bisect import bisect_left, bisect_right
+import bisect
 
 from . import mem
 from .eval import NotSupported, RError
@@ -200,11 +200,11 @@ def _find_interval(sess, call, args, x, vec):
                 out.append(None)
                 continue
             if lo:
-                i = bisect_left(vec, e)
+                i = bisect.bisect_left(vec, e)
                 if rc and nv and e == vec[0]:
                     i = 1
             else:
-                i = bisect_right(vec, e)
+                i = bisect.bisect_right(vec, e)
                 if rc and nv and e == vec[-1]:
                     i = nv - 1
             if ai:
@@ -234,13 +234,13 @@ def _bincode(sess, call, args, x, breaks):
             code = None
             if e is not None and e == e and nb >= 2:
                 if right:
-                    i = bisect_left(breaks, e)
+                    i = bisect.bisect_left(breaks, e)
                     if 1 <= i <= nb - 1:
                         code = i
                     elif i == 0 and low and e == breaks[0]:
                         code = 1
                 else:
-                    i = bisect_right(breaks, e)
+                    i = bisect.bisect_right(breaks, e)
                     if 1 <= i <= nb - 1:
                         code = i
                     elif i == nb and low and e == breaks[-1]:

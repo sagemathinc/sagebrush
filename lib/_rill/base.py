@@ -2238,8 +2238,8 @@ BUILTINS["eapply"] = eapply_
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
-BUILTINS["library"] = library_
 data_ = _lazy("datasets", "data")
+BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
@@ -2478,8 +2478,26 @@ def is_function(sess, call, args):
 FORMALS["is.function"] = Primitive("x")
 BUILTINS["is.function"] = is_function
 # (plan80 family 2: pmin, pmax, tabulate, findInterval, .bincode, nextn and the bitw functions, binfn.py)
-for _f in ("pmin", "pmax", "tabulate", "findInterval", ".bincode", "nextn", "bitwNot", "bitwAnd", "bitwOr", "bitwXor"):
-    BUILTINS[_f] = _lazy("binfn", _f)
+pmin_ = _lazy("binfn", "pmin")
+pmax_ = _lazy("binfn", "pmax")
+tabulate_ = _lazy("binfn", "tabulate")
+findInterval_ = _lazy("binfn", "findInterval")
+bincode_ = _lazy("binfn", ".bincode")
+nextn_ = _lazy("binfn", "nextn")
+bitwNot_ = _lazy("binfn", "bitwNot")
+bitwAnd_ = _lazy("binfn", "bitwAnd")
+bitwOr_ = _lazy("binfn", "bitwOr")
+bitwXor_ = _lazy("binfn", "bitwXor")
+BUILTINS["pmin"] = pmin_
+BUILTINS["pmax"] = pmax_
+BUILTINS["tabulate"] = tabulate_
+BUILTINS["findInterval"] = findInterval_
+BUILTINS[".bincode"] = bincode_
+BUILTINS["nextn"] = nextn_
+BUILTINS["bitwNot"] = bitwNot_
+BUILTINS["bitwAnd"] = bitwAnd_
+BUILTINS["bitwOr"] = bitwOr_
+BUILTINS["bitwXor"] = bitwXor_
 FORMALS["pmin"] = Closure(DOTS, "na.rm")
 FORMALS["pmax"] = Closure(DOTS, "na.rm")
 FORMALS["tabulate"] = Closure("bin", "nbins", required=("bin",))
