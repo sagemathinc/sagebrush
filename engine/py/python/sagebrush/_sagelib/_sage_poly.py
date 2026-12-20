@@ -1088,6 +1088,25 @@ def _preferred_parent(a, b):
     return a
 
 
+def _check_integral_terms(Q, x):
+    """ZZ checks rational factors before combining a sum of fractions.
+    Strip the content of both polynomials even when the denominator is
+    not monic. A common rational factor cancels within the term."""
+    from math import gcd
+
+    def content(p):
+        d, cs = Q(p)._integral()
+        g = 0
+        for c in cs:
+            g = gcd(g, c)
+        return _F(g, d)
+
+    for term in x.operands():
+        n, d = term.numerator_denominator()
+        if d.variables():
+            ZZ(content(n) / content(d))
+
+
 def _expression_coeffs(P, x):
     """Convert by variable name, validating each coefficient in the target base."""
     from _sage_rpoly import _admit
@@ -1104,12 +1123,14 @@ def _expression_coeffs(P, x):
         # An outer sum can hide denominators in individual terms.
         if type(B).__name__ == "IntegerModRing_" and not B.is_field():
             raise TypeError("self must be an integral domain")
+        Q = PolynomialRing(QQ, name) if B is ZZ else P
+        if B is ZZ and x._op()[0] == "add":
+            _check_integral_terms(Q, x)
         reduced = x.simplify_rational()
         num, den = reduced.numerator_denominator()
         if den.variables():
             # Simplification may leave a common polynomial factor. Divide
             # exactly over the fraction field, then check integrality in ZZ.
-            Q = PolynomialRing(QQ, name) if B is ZZ else P
             q, r = Q(num).quo_rem(Q(den))
             if r:
                 if type(B).__name__ == "IntegerModRing_" and B.order() != 2 and not P.is_sparse() and P._implementation is None:

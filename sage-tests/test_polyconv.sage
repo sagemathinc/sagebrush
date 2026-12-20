@@ -161,3 +161,9 @@ print(I in QuadraticField(-1,'j'), I in QuadraticField(3,'j'))
 for F in [CC,RealField(80),ComplexField(80),RDF,CDF]:
     u = PolynomialRing(F,'u',sparse=True).gen()
     print(u^2, u^3-u+1)
+# ZZ checks the rational multiplier of each summand before their sum cancels.
+for k in (1,2):
+    try:
+        print(ZZ['w']((2*w^3+2*w+k)/(2*w^2+2)-k/(2*w^2+2)))
+    except TypeError as exc:
+        print(type(exc).__name__)
