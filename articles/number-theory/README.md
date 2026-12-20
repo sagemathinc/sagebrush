@@ -22,7 +22,7 @@ what was checked against what, and what went wrong on the way.
    $p$-adic roots.
 4. [Class groups](04-class-groups.md): imaginary and real quadratic fields
    by Jacobson's sieve, and general number fields by Buchmann's method with
-   a field-specific GRH bound.
+   a field-specific generator bound and an analytic proof (see `lib/_erh.py`).
 
 ## Is it fast enough to choose?
 
@@ -64,5 +64,5 @@ article says so.
   LMFDB, Magma's transitive group database, PARI's `quadclassunit` and
   `bnfinit`, and smalljac's output.
 - **Proven where it says so.** Each engine reports when a result rests on
-  an unproven step, such as GRH for class groups or a large-index
+  an unproven step, such as a stopping estimate for a class group or a large-index
   resolvent for Galois groups.

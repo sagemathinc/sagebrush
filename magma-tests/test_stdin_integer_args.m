@@ -1,6 +1,7 @@
 // integer intrinsics at the edges of their arguments, as Magma takes them
 // (their refusals, in Magma's words: test/magma.test.ts)
 IsPrime(-13); IsPrime(-1); IsPrime(-4); IsProbablePrime(-13);
+IsPrime(2^127 - 1 : Proof := true); IsPrime(3317044064679887385961981 : Proof := true);
 NextPrime(0); NextPrime(2); PreviousPrime(3);
 PrimesUpTo(1); PrimesInInterval(1, 12); PrimesInInterval(7, 7);
 NthPrime(0); NthPrime(5);

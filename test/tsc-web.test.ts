@@ -9,7 +9,7 @@ import { hatches } from "./tsc-web-hatches";
 // The browser code's type check (tooling plan r2, T1; William, Oct 27 2026): tsconfig.web.json's explicit roots,
 // each with its whole import closure, under tsc with checkJs.  Here (node-tests runs on every web/ change, and on a
 // change to tsconfig.web.json itself, which ci-paths' workflowOrBuildPaths matches as a tsconfig*.json; every import a
-// future root pulls in must also sit in a path class that selects node, astra2 #232):
+// future root pulls in must also sit in a path class that selects node, the correctness review #232):
 // - the real check, its exit propagated (a nonzero status, a signal or a timeout fails; nothing is ignored);
 // - its elapsed time and closure, against the ceiling (G-C1: 120 s, shard trigger 90 s);
 // - the config's shape (explicit files only, checkJs and noEmit on);
@@ -80,7 +80,7 @@ test("the negative control: a planted error in a root, and one in a file it only
 
 const FIX = join(ROOT, "test", "fixtures", "tsc-web-hatches");
 const fx = (f: string) => readFileSync(join(FIX, f), "utf8");
-// every shape astra2 found, r2-r5 (a division or a regex a lexer could misread, then a hatch it would hide), plus a
+// every shape the correctness review found, r2-r5 (a division or a regex a lexer could misread, then a hatch it would hide), plus a
 // hashbang; tsc accepts every file
 const SHAPES: [string, keyof ReturnType<typeof hatches>["counts"]][] = [
   ["postinc.mjs", "jsdoc-any"], ["postdec.mjs", "jsdoc-any"], ["paren.mjs", "jsdoc-any"], ["brace.mjs", "jsdoc-any"],

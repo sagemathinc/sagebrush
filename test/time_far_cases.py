@@ -2,7 +2,7 @@
 # daylight saving: glibc's yearly changes as the rules give them from year
 # -5,000,000 to 5,000,000 (compared to 5,880,000, where glibc's day count
 # overflows); past that Sagebrush refuses ("beyond" lines), as
-# test/stdlib-time-datetime.test.ts checks (astra's CORR-09B-3).
+# test/stdlib-time-datetime.test.ts checks (the correctness review's CORR-09B-3).
 import time
 
 

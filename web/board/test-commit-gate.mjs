@@ -1,5 +1,5 @@
 // ci: web-sync.4 order=37 runner=bun
-// The board editor's commit gate in View (web/board/edit.ts, Editor.commit; @sagebrush's ruling on #658, grader's
+// The board editor's commit gate in View (web/board/edit.ts, Editor.commit; the coordinator's ruling on #658, the test review's
 // C2): outside Edit nothing is written unless the caller says whose change it is, and an "answer" may change only
 // the answer state of one question (answer-only.ts), never the design, another item or the pages. test-answer-only.mjs
 // pins answerOnly() itself; this pins the gate that uses it, on the editor itself (a stand-in board: no page).

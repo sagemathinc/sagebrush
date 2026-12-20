@@ -1,5 +1,5 @@
 # Binary, reflected and in-place set operators for every pair of set, frozenset
-# and their subclasses (plain, and overriding), against CPython: astra's probe
+# and their subclasses (plain, and overriding), against CPython: the correctness review's probe
 # for CORR-A2B-1 and -2 (test/stdlib-small.test.ts).
 from types import MappingProxyType
 class S(set): pass
