@@ -1884,7 +1884,31 @@ class Expression:
         names = self._names() or ["z"]
         if len(names) != 1:
             raise TypeError("complex_plot requires a function of one complex variable")
-        return self._compile_numeric(names, dict(_FAST_GLOBALS, _m=_cmath))
+        env = dict(_FAST_GLOBALS, _m=_cmath)
+        # The real evaluator has no phase operation. Compile each argument
+        # once and pass its phase as an extra input, inside out for nesting.
+        phases, rules = [], {}
+        for node in reversed(list(_subexpressions(self, "fun:arg"))):
+            if node in rules:
+                continue
+            operand = node.operands()[0].subs(rules)
+            phases.append(operand._compile_numeric(names, env))
+            name = "_phase%d" % len(phases)
+            while name in names:
+                name += "_"
+            rules[node] = Expression(_sym_s(name))
+            names.append(name)
+        if not phases:
+            return self._compile_numeric(names, env)
+        evaluate = self.subs(rules)._compile_numeric(names, env)
+
+        def with_phases(z):
+            values = [z]
+            for operand in phases:
+                values.append(_cmath.phase(operand(*values)))
+            return evaluate(*values)
+
+        return with_phases
 
     # --- calculus
     def diff(self, *args):

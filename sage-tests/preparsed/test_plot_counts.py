@@ -126,3 +126,29 @@ row("open boundary", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),x)],va
 row("callable piece", lambda: piecewise([((_sage_const_0 ,_sage_const_2 ),lambda t:t+_sage_const_1 )])(_sage_const_1 ))
 row("named point", lambda: piecewise([((-_sage_const_1 ,_sage_const_1 ),x)],var=x)(x=_sage_const_1 /_sage_const_2 ))
 row("nested logarc", lambda: 'arcsinh' in str(arcsinh(arcsinh(x))._maxima_().ev(logarc=True).sage()))
+
+def pixels(f):
+    data = complex_plot(f,(-_sage_const_1 ,_sage_const_1 ),(-_sage_const_1 ,_sage_const_1 ),plot_points=_sage_const_3 )[_sage_const_0 ].rgb_data
+    return [[int(_sage_const_1000 *t+_sage_const_1 /_sage_const_2 ) for t in data[i,j]] for i,j in [(_sage_const_1 ,_sage_const_2 ),(_sage_const_2 ,_sage_const_1 ),(_sage_const_1 ,_sage_const_0 )]]
+
+z = var('z')
+row("argument", lambda: pixels(arg(z)))
+row("shifted argument", lambda: pixels(arg(z+_sage_const_1 )+_sage_const_1 ))
+row("complex callable", lambda: pixels(lambda t:t.real()))
+row("callback error", lambda: pixels(lambda t:float('invalid')))
+row("duplicate ranges", lambda: complex_plot(z,(z,-_sage_const_1 ,_sage_const_1 ),(z,-_sage_const_1 ,_sage_const_1 ),plot_points=_sage_const_3 ))
+
+def polar_styles():
+    g = polar_plot([_sage_const_1 ,_sage_const_2 ],(x,_sage_const_0 ,pi),color=(_sage_const_1 ,_sage_const_0 ,_sage_const_0 ),legend_label="curve",linestyle=['-','--'])
+    return [(p.options()['rgbcolor'], p.options()['legend_label'], p.options()['linestyle']) for p in g]
+
+row("polar styles", polar_styles)
+
+def indexed():
+    g = polar_plot([_sage_const_1 ,_sage_const_2 ],(x,_sage_const_0 ,pi),fill={_sage_const_0 :[_sage_const_1 ]},plot_points=_sage_const_2 ,adaptive_recursion=_sage_const_0 ,randomize=False)
+    h = polar_plot([_sage_const_1 ,_sage_const_2 ],(x,_sage_const_0 ,pi),color=['red'],legend_label=['red'])
+    return len(g), list(g[_sage_const_0 ].xdata), len(h), [p.options()['legend_label'] for p in h]
+
+row("polar indices", indexed)
+row("frame sums", lambda: ((animate([x])+animate([x**_sage_const_2 ]))[_sage_const_0 ],
+                           (animate([[x]])+animate([[x**_sage_const_2 ]]))[_sage_const_0 ]))

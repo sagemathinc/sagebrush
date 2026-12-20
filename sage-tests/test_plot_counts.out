@@ -24,3 +24,11 @@ open boundary ValueError point 1 is not in the domain
 callable piece 2
 named point 1/2
 nested logarc False
+argument [[0, 0, 0], [869, 0, 0], [1000, 12, 12]]
+shifted argument [[772, 0, 0], [896, 0, 0], [772, 0, 0]]
+complex callable [[772, 0, 0], [0, 0, 0], [0, 772, 772]]
+callback error ValueError could not convert string to float: 'invalid'
+duplicate ranges ValueError range variables should be distinct, but there are duplicates
+polar styles [((1, 0, 0), 'curve', '-'), ((1, 0, 0), 'curve', '--')]
+polar indices (3, [-2.0, 2.0, 1.0, -1.0], 2, ['red', '2'])
+frame sums (x^2 + x, [x, x^2])

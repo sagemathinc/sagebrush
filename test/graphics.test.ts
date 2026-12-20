@@ -494,3 +494,28 @@ g.pixel_size(u)
   // (each: the fast mapping is map()'s, the circles and the pixels are the per-point ones, and some point clamped)
   assert.deepEqual(out.trim().split("\n"), Array(4).fill("True True True True"));
 });
+
+test("Sage renders reversed contours, complex phase images and styled polar curves", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbplot-"));
+  try {
+    cli("--sage", "-c", `
+z = var('z')
+g = contour_plot(x+z,(x,1,0),(z,0,1),plot_points=(3,5),contours=[1],fill=False)
+g.save('${dir}/contour.svg')
+complex_plot(arg(z),(-1,1),(-1,1),plot_points=3).save('${dir}/phase.svg')
+p = polar_plot([1,2],(x,0,pi),color=(1,0,0),legend_label="curve",linestyle=['-','--'])
+p.save('${dir}/polar.svg')
+`);
+    const contour = readFileSync(join(dir, "contour.svg"), "utf8");
+    assert.match(contour, /data-xr="0.0 1.0" data-yr="0.0 1.0"/);
+    assert.match(contour, /<path d="M[^"]+L[^"]+" fill="none" stroke="#[0-9a-f]{6}"/);
+    const phase = readFileSync(join(dir, "phase.svg"), "utf8");
+    assert.match(phase, /<image href="data:image\/png;base64,iVBOR/);
+    const polar = readFileSync(join(dir, "polar.svg"), "utf8");
+    assert.equal(polar.match(/<path [^>]*fill="none" stroke="#ff0000"/g)?.length, 2);
+    assert.match(polar, /fill="none" stroke="#ff0000"[^>]*stroke-dasharray=/);
+    assert.equal(polar.match(/>curve<\/text>/g)?.length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

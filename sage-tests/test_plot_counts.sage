@@ -125,3 +125,29 @@ row("open boundary", lambda: piecewise([((-1,1),x)],var=x).integral(x,0,1))
 row("callable piece", lambda: piecewise([((0,2),lambda t:t+1)])(1))
 row("named point", lambda: piecewise([((-1,1),x)],var=x)(x=1/2))
 row("nested logarc", lambda: 'arcsinh' in str(arcsinh(arcsinh(x))._maxima_().ev(logarc=True).sage()))
+
+def pixels(f):
+    data = complex_plot(f,(-1,1),(-1,1),plot_points=3)[0].rgb_data
+    return [[int(1000*t+1/2) for t in data[i,j]] for i,j in [(1,2),(2,1),(1,0)]]
+
+z = var('z')
+row("argument", lambda: pixels(arg(z)))
+row("shifted argument", lambda: pixels(arg(z+1)+1))
+row("complex callable", lambda: pixels(lambda t:t.real()))
+row("callback error", lambda: pixels(lambda t:float('invalid')))
+row("duplicate ranges", lambda: complex_plot(z,(z,-1,1),(z,-1,1),plot_points=3))
+
+def polar_styles():
+    g = polar_plot([1,2],(x,0,pi),color=(1,0,0),legend_label="curve",linestyle=['-','--'])
+    return [(p.options()['rgbcolor'], p.options()['legend_label'], p.options()['linestyle']) for p in g]
+
+row("polar styles", polar_styles)
+
+def indexed():
+    g = polar_plot([1,2],(x,0,pi),fill={0:[1]},plot_points=2,adaptive_recursion=0,randomize=False)
+    h = polar_plot([1,2],(x,0,pi),color=['red'],legend_label=['red'])
+    return len(g), list(g[0].xdata), len(h), [p.options()['legend_label'] for p in h]
+
+row("polar indices", indexed)
+row("frame sums", lambda: ((animate([x])+animate([x^2]))[0],
+                           (animate([[x]])+animate([[x^2]]))[0]))
