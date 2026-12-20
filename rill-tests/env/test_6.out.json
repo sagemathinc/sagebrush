@@ -107,6 +107,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] FALSE\n[1] 42\n[1] \"object 'pi' of mode 'character' was not found\"\n"
+  },
+  {
+   "id": "detach-positions-and-long-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"subscript out of bounds\"\n[1] \"attempt to select less than one element in get1index <real>\"\n[1] \"invalid 'pos' argument\"\n[1] \"invalid 'name' argument\"\n[1] \"attempt to select less than one element in integerOneIndex\"\n[1] \"invalid negative subscript in get1index <real>\"\n[1] FALSE\n"
   }
  ],
  "file": "rill-tests/env/test_6.R",

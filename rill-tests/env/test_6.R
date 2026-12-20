@@ -60,3 +60,9 @@ tryCatch(rem(Inf), error = function(e) conditionMessage(e))
 #-- attach-typed-miss-not-found
 attach(list(x = 1)); exists("pi", mode = "function"); get0("letters", mode = "numeric", ifnotfound = 42)
 tryCatch(get("pi", mode = "character"), error = function(e) conditionMessage(e))
+#-- detach-positions-and-long-names
+add <- function(...) attach(..., warn.conflicts = FALSE); rem <- function(...) detach(...)
+add(list(f = function(x) {x + 1})); rem("list(f = function(x) {     x + 1 })"); exists("f")
+p <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+p(rem(99)); p(rem(0)); p(detach(1)); p(detach(-1)); p(detach(pos = 0L)); p(detach(pos = -1))
+attach(list(x = 1)); detach(2); exists("x")

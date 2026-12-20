@@ -73,7 +73,9 @@ def _deparse(sess, expr):
     if isinstance(expr, Sym):
         return expr.name
     from .fmt import deparse_lines
-    return " ".join(line.strip() for line in deparse_lines(expr))
+    # (deparsed 500 wide, its lines joined by a space as they are, indentation kept, R 4.5.3:
+    # list(f = function(x) {x + 1}) is named "list(f = function(x) {     x + 1 })")
+    return " ".join(deparse_lines(expr, cutoff=500))
 
 
 def _env_of_map(objects):
@@ -170,6 +172,26 @@ def _conflicts(sess, entry, objects, k):
         sess.write_err("%s masked from %s:\n\n    %s\n\n" % (_plural(hit), label, ", ".join(hit)))
 
 
+def _position(sess, e, integer, by_name, call):
+    """A detach position as R 4.5.3 checks it: 1 is the global environment, 0 or a negative one and one past the
+    search path are its errors; else the index into sess.attached (which may be a package's, refused later)."""
+    from .packages import search
+    n = len(search(sess, call, []).data)
+    if e < 0:
+        if by_name or integer:
+            raise RError("invalid 'name' argument" if by_name else "invalid negative subscript in get1index <real>",
+                         call)
+        raise RError("invalid negative subscript in get1index <real>", call)
+    if e == 0:
+        raise RError("attempt to select less than one element in " +
+                     ("integerOneIndex" if integer else "get1index <real>"), call)
+    if e == 1:
+        raise RError("invalid 'pos' argument", call)
+    if e > n:
+        raise RError("subscript out of bounds", call)
+    return int(e) - 2
+
+
 def detach(sess, call, args):
     """detach(name, pos = 2): an attached data frame, list or environment, by its search name (a bare name is taken
     as written: detach(d)) or position.  Packages aren't detached (refused)."""
@@ -196,7 +218,7 @@ def detach(sess, call, args):
             if expr.type == "character":
                 target = e
             elif expr.type in ("integer", "double") and e == int(e):
-                k = int(e) - 2
+                k = _position(sess, e, expr.type == "integer", True, call)
             else:
                 raise RError("invalid 'name' argument", call)
         else:
@@ -217,9 +239,11 @@ def detach(sess, call, args):
         e = p.data[0]
         if e is None or e != e:
             raise RError("subscript out of bounds", call)
-        if abs(e) == float("inf") or e != int(e):
-            raise NotSupported("detach(pos =) of this kind")
-        k = int(e) - 2
+        if abs(e) == float("inf"):
+            raise RError("subscript out of bounds", call)
+        if e != int(e):
+            raise NotSupported("detach(pos =) of a fractional position")
+        k = _position(sess, e, p.type == "integer", False, call)
     if k < 0 or k >= len(sess.attached) or not isinstance(sess.attached[k], Database):
         raise NotSupported("detach() of a package or the global environment")
     maps = list(sess.values.maps)
