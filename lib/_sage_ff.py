@@ -4089,7 +4089,8 @@ def Hom(X, Y, category=None):
     """
     if _is_finite_field(X) and _is_finite_field(Y):
         return FiniteFieldHomset(X, Y)
-    from _sage_nf import NumberField_absolute, _TowerField, _NumberFieldHomset
+    from _sage_nf import NumberField_absolute
+    from _sage_nf_relative import _TowerField, _NumberFieldHomset
     fields = (NumberField_absolute, _TowerField)
     if isinstance(X, fields) and isinstance(Y, fields):
         return _NumberFieldHomset(X, Y)

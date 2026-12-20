@@ -193,3 +193,50 @@ True
 True
 `);
 });
+
+test("number field arithmetic loads each extension only on first use", () => {
+  // Numerical rows from Sage 10.10. Module boundaries and class identities are Sagebrush checks.
+  assert.equal(sage(`
+import sys
+def loaded():
+    print(sorted(m for m in sys.modules if m.startswith('_sage_nf_') or m == '_sage_nfgalois'))
+K=NumberField(x^2+5,'a')
+a=K.gen()
+print((a^2, K(2)+a-a, a in K, K.has_coerce_map_from(QQ), K.order()))
+matrix([[1]])
+loaded()
+I=K.ideal(6)
+print(I.norm())
+loaded()
+print(K.class_group().order())
+loaded()
+print(Hom(K,K).order())
+loaded()
+print(K.zeta(2))
+loaded()
+print(K.galois_group().order())
+loaded()
+from _sage_nf import NumberFieldIdeal, PrimeIdeal, ClassGroup
+from _sage_nf_ideal import NumberFieldIdeal as Ideal
+P=K.prime_above(3)
+J=K.ideal(3,a+1)
+print(type(K.residue_field(P)).__module__)
+print(type(I) is Ideal is NumberFieldIdeal, isinstance(P,Ideal), type(P) is PrimeIdeal, type(K.class_group()) is ClassGroup)
+print(P==J, hash(P)==hash(J), K.ideal(J) is J, K is NumberField(x^2+5,'a'))
+`), `(-5, 2, True, True, +Infinity)
+[]
+36
+['_sage_nf_ideal']
+2
+['_sage_nf_classgroup', '_sage_nf_ideal']
+2
+['_sage_nf_classgroup', '_sage_nf_ideal', '_sage_nf_relative']
+-1
+['_sage_nf_classgroup', '_sage_nf_embed', '_sage_nf_ideal', '_sage_nf_relative']
+2
+['_sage_nf_classgroup', '_sage_nf_embed', '_sage_nf_ideal', '_sage_nf_relative', '_sage_nfgalois']
+_sage_nf
+True True True True
+True True True True
+`);
+});

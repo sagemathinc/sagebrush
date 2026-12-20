@@ -1,0 +1,82 @@
+{
+ "lib/_sage_nf_classgroup.py :: ClassGroup.__call__ :: raise NotImplementedError(\"the ideal class of this prime is undetermined\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Membership needs a certified relation to the chosen ideal representatives."
+ },
+ "lib/_sage_nf_classgroup.py :: UnitGroup._torsion_value :: raise NotImplementedError(\"a primitive root of unity in this field is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The roots of unity count alone does not give a primitive element in this presentation."
+ },
+ "lib/_sage_nf_classgroup.py :: UnitGroup.log :: raise NotImplementedError(\"free unit coordinates in this field are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The free coordinates require a verified explicit unit basis."
+ },
+ "lib/_sage_nf_classgroup.py :: _IdealClass.ideal :: raise NotImplementedError(\"no prime representative for this product\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A product class may have no known prime representative."
+ },
+ "lib/_sage_nf_classgroup.py :: _SUnitGroup.__init__ :: raise NotImplementedError(\"separate valuations over a common prime are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The norm cannot separate valuations above the same rational prime."
+ },
+ "lib/_sage_nf_classgroup.py :: _S_unit_group :: raise NotImplementedError(\"repeated S-primes are unsupported\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A repeated prime does not supply an independent valuation."
+ },
+ "lib/_sage_nf_classgroup.py :: _class_representatives :: raise NotImplementedError(\"ideal representatives for these class invariants are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf_classgroup.py :: _class_representatives :: raise NotImplementedError(\"no certified prime basis found for this class group\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf_classgroup.py :: _class_representatives :: raise NotImplementedError(\"no separating odd norm characters\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf_classgroup.py :: _class_representatives :: raise NotImplementedError(\"real quadratic representatives need class relations\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Quadratic forms and local norm characters only certify representatives for some class groups."
+ },
+ "lib/_sage_nf_classgroup.py :: _narrow_class_group :: raise NotImplementedError(\"narrow class group needs the unit signatures\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Unit signatures are only determined in the supported cases."
+ },
+ "lib/_sage_nf_classgroup.py :: _narrow_quadratic :: raise NotImplementedError(\"the genus rank does not determine the narrow invariants\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The narrow genus rank can leave several possible extensions of the ordinary class group."
+ },
+ "lib/_sage_nf_classgroup.py :: _quartic_cyclotomic_unit :: raise NotImplementedError(\"a fundamental unit in this quartic field is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Explicit quartic units currently require a cyclotomic model."
+ },
+ "lib/_sage_nf_classgroup.py :: _s_generator :: raise NotImplementedError(\"S-units at split primes need ideal relations\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An S-unit basis requires certified generators of the prime power relations."
+ },
+ "lib/_sage_nf_classgroup.py :: _s_generator :: raise NotImplementedError(\"no certified S-unit generator for this prime\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An S-unit basis requires certified generators of the prime power relations."
+ },
+ "lib/_sage_nf_classgroup.py :: _split_s_generator :: raise NotImplementedError(\"mixed S-prime relations are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Mixed relations among nonprincipal primes require a basis for the valuation lattice."
+ }
+}

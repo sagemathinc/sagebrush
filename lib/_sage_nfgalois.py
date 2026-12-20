@@ -1,7 +1,6 @@
 """Absolute field maps and the regular action on embeddings of a normal closure."""
 
 from math import gcd
-from _sage_nf import NumberField, NumberFieldElement, _sa
 from sage_permgroup import PermutationGroup, PermutationGroupElement, galois_group
 
 
@@ -33,6 +32,7 @@ class _Hom:
         return [self._image]
 
     def __call__(self, x):
+        from _sage_nf import _sa
         if self._K is _sa().QQ:
             return self.codomain()(self._K(x))
         y = self.codomain()(0)
@@ -64,6 +64,7 @@ def automorphisms(K):
 
 
 def _cubic(K, name):
+    from _sage_nf import NumberField, _sa
     # Depress the integral model to X^3 + p X + q. For its roots r,s,t,
     # u = s-r has six distinct conjugates (q != 0 by irreducibility).
     # u^2 = -3t^2 - 4p and t(u^2+p) = 3q.
@@ -79,6 +80,7 @@ def _cubic(K, name):
 
 
 def closure(K, name):
+    from _sage_nf import NumberField, _sa
     if K.is_galois():
         L = NumberField(_sa().QQ[K._var](K._f), names=name)
         return L, _Hom(K, L.gen()/K._d)
@@ -92,6 +94,7 @@ class _Element(PermutationGroupElement):
         return self._parent._hom(self)
 
     def __call__(self, x):
+        from _sage_nf import NumberFieldElement
         G = self._parent
         if isinstance(x, NumberFieldElement) and x.parent() is G.number_field():
             x = G._embed(x)
@@ -149,6 +152,7 @@ class FieldGroup(PermutationGroup):
         return self._K
 
     def order(self):
+        from _sage_nf import _sa
         return _sa().Integer(self._size)
 
     cardinality = degree = __len__ = order
@@ -284,7 +288,7 @@ class FieldGroup(PermutationGroup):
         return _Subgroup(self, gens)
 
     def _prime(self, P):
-        from _sage_nf import PrimeIdeal, NumberFieldIdeal
+        from _sage_nf_ideal import PrimeIdeal, NumberFieldIdeal, _as_prime_ideal
         if not self.is_galois():
             raise TypeError("prime operations require a Galois number field")
         L = self._K
@@ -294,7 +298,6 @@ class FieldGroup(PermutationGroup):
             raise TypeError("expected an ideal of the splitting field")
         if not P.is_prime():
             raise ValueError("expected a prime ideal")
-        from _sage_nf import _as_prime_ideal
         return _as_prime_ideal(L, P)
 
     def _local(self, P, inertia):
@@ -370,6 +373,7 @@ class FieldGroup(PermutationGroup):
 
 
 def _residue(P):
+    from _sage_nf import _sa
     # Modulo p, the multiples of pi span P/pO inside O/pO. Use the
     # integral basis even at primes dividing the index of the power basis.
     sa = _sa()
@@ -400,7 +404,7 @@ def _new_name(K, i, name=None):
 
 def _reduced_quadratic(K, name, var="x", embedding=False):
     from math import isqrt
-    from _sage_nf import QuadraticField
+    from _sage_nf import NumberField, QuadraticField, _sa
     D = K.discriminant()
     t = D % 2
     c = (t-D)//4
@@ -438,6 +442,7 @@ def _adjoin_quadratic(f, b, c):
 
 
 def splitting(f, names, simplify_all):
+    from _sage_nf import NumberField, _sa
     sa = _sa()
     if f.base_ring() not in (sa.ZZ, sa.QQ):
         raise NotImplementedError("splitting field requires rational coefficients")
@@ -492,6 +497,7 @@ class _Subgroup(PermutationGroup):
         return self._ambient._elt(im)
 
     def fixed_field(self, name=None):
+        from _sage_nf import NumberField, _sa
         G = self._ambient
         K = G.splitting_field()
         if self.order() == 1:
@@ -520,6 +526,7 @@ def _fixed_generator(K, H):
 
 
 def subfields(K, degree, name):
+    from _sage_nf import NumberField, _sa
     if int(degree) != degree:
         return _Maps()
     degree = int(degree)

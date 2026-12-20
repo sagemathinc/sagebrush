@@ -4415,8 +4415,10 @@ def _is_parent(R):
     iterates rows is row data, as in Sage: astra's CORR-260-1.)"""
     if callable(getattr(R, "is_field", None)) or callable(getattr(R, "characteristic", None)) or callable(getattr(R, "base_ring", None)) and not hasattr(R, "nrows"):
         return True
-    import _sage_nf
-    return isinstance(R, (_sage_nf.NumberField_absolute, _sage_nf.Order))
+    nf = _sys.modules.get("_sage_nf")
+    ideals = _sys.modules.get("_sage_nf_ideal")
+    return ((nf is not None and isinstance(R, nf.NumberField_absolute))
+            or (ideals is not None and isinstance(R, ideals.Order)))
 
 
 def _int_dims(args):

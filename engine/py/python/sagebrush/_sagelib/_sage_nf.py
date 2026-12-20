@@ -28,6 +28,17 @@ def _is_nf_polynomial(x):
     return m is not None and isinstance(x, m.Polynomial_nf)
 
 
+# Arithmetic on absolute fields must not load the tower machinery.
+def _is_tower_element(x):
+    m = _sys.modules.get("_sage_nf_relative")
+    return m is not None and isinstance(x, m._TowerElement)
+
+
+def _is_tower_field(K):
+    m = _sys.modules.get("_sage_nf_relative")
+    return m is not None and isinstance(K, m._TowerField)
+
+
 def _sa():
     import sage_all
     return sage_all
@@ -302,7 +313,7 @@ class NumberField_absolute(_ParentMethods):
             ...
             NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented
         """
-        if isinstance(x, _TowerElement):
+        if _is_tower_element(x):
             if x._p.degree() > 0 or any(x._p[0]._c[1:]):
                 raise ValueError("cannot convert this relative element to an absolute field")
             return self(x._p[0]._c[0])
@@ -367,7 +378,7 @@ class NumberField_absolute(_ParentMethods):
         sa = _sa()
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
-        if isinstance(S, (NumberField_absolute, _TowerField)) or S in (bool, float, complex, _F):
+        if isinstance(S, NumberField_absolute) or _is_tower_field(S) or S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
         # into a number field, embedded or not)
@@ -429,7 +440,7 @@ class NumberField_absolute(_ParentMethods):
         return hash(self._field_key())
 
     def __contains__(self, x):
-        if isinstance(x, _TowerElement):
+        if _is_tower_element(x):
             return x._p.degree() <= 0 and not any(x._p[0]._c[1:])
         if isinstance(x, NumberFieldElement):
             return x._K is self
@@ -577,6 +588,7 @@ class NumberField_absolute(_ParentMethods):
         elements = [self(g) for g in gens]
         if not all(g.is_integral() for g in elements):
             raise ValueError("an order requires integral generators")
+        from _sage_nf_ideal import Order, _ring_span
         basis = _ring_span(self, elements)
         if len(basis) != self.degree():
             raise ValueError("the generators do not span the field")
@@ -619,61 +631,24 @@ class NumberField_absolute(_ParentMethods):
         return (self._name,)
 
     def absolute_field(self, names):
+        from _sage_nf_relative import _absolute_copy
         return _absolute_copy(self, names)
 
     def structure(self):
-        if self._source is None:
-            return _identities(self)
-        K = self._source
-        if K.is_absolute():
-            label = "Isomorphism given by variable name change"
-            return (_FieldMap(self, K, lambda x: K(x.list()), label),
-                    _FieldMap(K, self, lambda x: self(x.list()), label))
-        # A polynomial can have fewer coefficients than a full coordinate vector.
-        return (_FieldMap(self, K, lambda x: _evaluate_user(x.list(), K._primitive(), K)),
-                _FieldMap(K, self, lambda x: self(x.polynomial())))
+        from _sage_nf_relative import _structure
+        return _structure(self)
 
     def hom(self, im_gens, codomain=None, check=True):
-        if codomain is None:
-            if im_gens is self:
-                return _identities(self)[0]
-            if isinstance(im_gens, _TowerField) and im_gens.base_field() is self:
-                return _FieldMap(self, im_gens, im_gens, "Coercion")
-            if isinstance(im_gens, (NumberField_absolute, _TowerField)):
-                raise TypeError("no canonical map between these fields")
-            if not isinstance(im_gens, (list, tuple)):
-                raise ValueError("specify the image in a list or supply the codomain")
-            if not im_gens:
-                raise TypeError("cannot infer the codomain")
-            codomain = im_gens[0].parent()
-        return _NumberFieldHomset(self, codomain)(im_gens, check=check)
+        from _sage_nf_relative import _hom
+        return _hom(self, im_gens, codomain, check)
 
     def is_isomorphic(self, other):
-        if isinstance(other, _TowerField):
-            return other.is_isomorphic(self)
-        if not isinstance(other, NumberField_absolute):
-            raise ValueError("expected a number field")
-        if self.degree() != other.degree():
-            return False
-        return self._uf == other._uf or bool(_images(self, other))
+        from _sage_nf_relative import _is_isomorphic
+        return _is_isomorphic(self, other)
 
     def composite_fields(self, other, names=None, both_maps=False, preserve_embedding=True):
-        if (not isinstance(other, NumberField_absolute) or both_maps or
-                (preserve_embedding and (self._emb or other._emb))):
-            raise NotImplementedError("composita with specified embeddings or maps")
-        # Containment for one embedding is insufficient (e.g. a
-        # non-normal cubic with itself). Require complete splitting.
-        if len(_images(other, self)) == other.degree():
-            return [self]
-        if len(_images(self, other)) == self.degree():
-            return [other]
-        try:
-            T = _tower([other.polynomial(), self.polynomial()], ("b", "a"))
-        except ValueError as e:
-            raise NotImplementedError("composita with partial splitting") from e
-        if names is None:
-            names = self._name + ("0" if self._name == other._name else other._name)
-        return [NumberField(T.absolute_polynomial(), names)]
+        from _sage_nf_relative import _composite_fields
+        return _composite_fields(self, other, names, both_maps, preserve_embedding)
 
     def _nfdata(self):
         if self._data is None:
@@ -735,6 +710,7 @@ class NumberField_absolute(_ParentMethods):
         return self.signature()[0] == 0
 
     def _chosen_root(self):
+        from _sage_nf_embed import _image_text
         if self._emb is None:
             raise TypeError("a numerical image requires a specified embedding")
         roots = self._algebraic_roots()
@@ -756,31 +732,11 @@ class NumberField_absolute(_ParentMethods):
 
     def embeddings(self, K):
         """Embeddings into a number field, a real or complex field, or AA or QQbar."""
-        if isinstance(K, (NumberField_absolute, _TowerField)):
+        if isinstance(K, NumberField_absolute) or _is_tower_field(K):
+            from _sage_nf_relative import _NumberFieldHomset
             return _NumberFieldHomset(self, K)._maps(embeddings=True)
-        sa = _sa()
-        from _sage_real import RealField_, ComplexField_
-        real = K is sa.AA or K is sa.RR or K is sa.RDF or isinstance(K, RealField_)
-        exact = K is sa.AA or K is sa.QQbar
-        if not real and not exact and K is not sa.CC and K is not sa.CDF and not isinstance(K, ComplexField_):
-            raise NotImplementedError("unsupported target for number field embeddings")
-        n = getattr(self, "_cyclotomic_order", None)
-        if n is not None and n > 2:
-            if real:
-                return []
-            if not exact:
-                import math
-                z = _numerical_zeta(n, K)
-                return [_FieldEmbedding(self, K, z**k) for k in range(1, n) if math.gcd(k, n) == 1]
-            # Unit exponents in increasing order go counterclockwise
-            # through the upper half-plane and then the lower half-plane.
-            roots = self._algebraic_roots()
-            upper = sorted((r for r in roots if _upper(r)), reverse=True)
-            lower = sorted(r for r in roots if not _upper(r))
-            roots = upper + lower
-        else:
-            roots = sorted(r for r in self._algebraic_roots() if not real or r._is_real())
-        return [_FieldEmbedding(self, K, r) for r in roots]
+        from _sage_nf_embed import _embeddings
+        return _embeddings(self, K)
 
     def real_places(self, prec=None):
         """Real embeddings, at 106 bits by default."""
@@ -790,14 +746,8 @@ class NumberField_absolute(_ParentMethods):
 
     def places(self, all_complex=False, prec=None):
         """Real places followed by one representative of each complex pair."""
-        C = _sa().CDF if prec == 53 else _sa().ComplexField(53 if prec is None else prec)
-        roots = sorted(r for r in self._algebraic_roots() if _upper(r))
-        if all_complex:
-            real = [_FieldEmbedding(self, C, C(_interval_approx(r, C.precision())))
-                    for r in self._algebraic_roots() if r._is_real()]
-        else:
-            real = self.real_places(prec)
-        return real + [_FieldEmbedding(self, C, z) for z in roots]
+        from _sage_nf_embed import _places
+        return _places(self, all_complex, prec)
 
     def is_CM(self):
         """Whether this is a totally imaginary quadratic extension of a totally real field."""
@@ -927,6 +877,7 @@ class NumberField_absolute(_ParentMethods):
             sage: O.basis()
             [1/2*a + 1/2, a]
         """
+        from _sage_nf_ideal import Order
         return Order(self)
 
     ring_of_integers = maximal_order
@@ -955,76 +906,22 @@ class NumberField_absolute(_ParentMethods):
         return data["w"]
 
     def _primitive_root(self, w):
-        if w == 2:
-            return self(-1)
-        n = getattr(self, "_cyclotomic_order", None)
-        if n is not None:
-            return self.gen() if n == w else -(self.gen() ** ((n+1)//2))
-        # The polynomial is over QQ. Its linear factors over K give
-        # precisely the primitive w-th roots in K.
-        roots = self["t"](_cyclotomic(w)).roots(multiplicities=False)
-        if not roots:
-            raise ArithmeticError("no primitive root of the certified order")
-        if w == 6 and self._n == 2 and not self._f[1]:
-            # In the pure quadratic presentation Sage takes (1-sqrt(-3))/2.
-            return next(r for r in roots if r._c[1] < 0)
-        return roots[0]
+        from _sage_nf_embed import _primitive_root
+        return _primitive_root(self, w)
 
     def zeta(self, n=_DEFAULT_ORDER, all=False):
         """A primitive n-th root, or all of them in power order."""
-        import math
-        cyclotomic = hasattr(self, "_cyclotomic_order")
-        if n is _DEFAULT_ORDER:
-            n = None if cyclotomic else 2
-        if n is None and not cyclotomic:
-            raise ValueError("order must be positive")
-        if n is not None:
-            n = _exact_int(n, "order")
-            if n == 0 and cyclotomic:
-                raise ZeroDivisionError("zero cyclotomic order")
-            if n < 0 and cyclotomic:
-                z = ~self.zeta(-n)
-                return [z] if all else z
-            if n < 1:
-                raise ValueError("order must be positive")
-        if n in (1, 2):
-            z = self(1 if n == 1 else -1)
-            return [z] if all else z
-        w = self.zeta_order()
-        if n is None:
-            n = w
-        if w % n:
-            if all and not cyclotomic:
-                return []
-            raise ValueError("no primitive root of this order")
-        z = self._primitive_root(w) ** (w // n)
-        if not all:
-            return z
-        self._check_root_list(n)
-        return [z**k for k in range(1, n+1) if math.gcd(k, n) == 1]
+        from _sage_nf_embed import _zeta
+        return _zeta(self, n, all)
 
     def _check_root_list(self, n):
-        import _capacity, _memguard
-        # Every power has a dense vector of field coordinates.
-        need = n * self._n * 8
-        allowance = _capacity.heap_figure() // 4
-        if need > allowance:
-            raise _memguard.memory_guard("A list of roots of unity", need, allowance, "one list")
+        from _sage_nf_embed import _check_root_list
+        return _check_root_list(self, n)
 
     def roots_of_unity(self):
         """All roots of unity, in the order of the field presentation."""
-        w = self.zeta_order()
-        self._check_root_list(w)
-        n = getattr(self, "_cyclotomic_order", None)
-        z = self.gen() if n is not None else self._primitive_root(w)
-        t = self.one() if n is not None else z
-        roots = []
-        for _ in range(n if n is not None else w):
-            roots.append(t)
-            t *= z
-        if n is not None and n % 2:
-            roots += [-r for r in roots]
-        return roots
+        from _sage_nf_embed import _roots_of_unity
+        return _roots_of_unity(self)
 
     def unit_group(self, proof=None, *, unconditional=False):
         """The unit rank and torsion order. With proof enabled, require
@@ -1042,6 +939,7 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^4 - 10*x^2 + 1, 'a').unit_group(proof=True)
             Unit group with structure C2 x Z x Z x Z of Number Field in a with defining polynomial x^4 - 10*x^2 + 1
         """
+        from _sage_nf_classgroup import UnitGroup
         proof = _proof_required(proof)
         if proof and not self._nfdata().get("w_proven"):
             raise NotImplementedError("unit_group with proof=True: the number of roots of unity found is not proven complete")
@@ -1051,22 +949,8 @@ class NumberField_absolute(_ParentMethods):
 
     def S_unit_group(self, proof=None, S=None):
         """Units with valuations allowed at the specified prime ideals."""
-        U = self.unit_group(proof=proof)
-        if S is None:
-            return U
-        if not isinstance(S, (list, tuple)):
-            S = [S]
-        primes = []
-        for P in S:
-            if not isinstance(P, (PrimeIdeal, NumberFieldIdeal)):
-                P = self.ideal(P)
-            if P.number_field() is not self or not P.is_prime():
-                raise ValueError("expected prime ideals of this field")
-            P = _as_prime_ideal(self, P)
-            if P in primes:
-                raise NotImplementedError("repeated S-primes are unsupported")
-            primes.append(P)
-        return _SUnitGroup(U, tuple(primes)) if primes else U
+        from _sage_nf_classgroup import _S_unit_group
+        return _S_unit_group(self, proof, S)
 
     def S_units(self, S, proof=True):
         """Generators as field elements, with S-prime generators first."""
@@ -1086,6 +970,7 @@ class NumberField_absolute(_ParentMethods):
         the generator greater than one at the positive square root. As in
         Sage, the generator is determined only up to sign and inversion.
         """
+        from _sage_nf_classgroup import _quartic_cyclotomic_unit
         U = self.unit_group(proof=proof, unconditional=unconditional)
         if not U.rank():
             return ()
@@ -1251,31 +1136,8 @@ class NumberField_absolute(_ParentMethods):
 
     def narrow_class_group(self):
         """Abstract narrow group where the signatures determine its structure."""
-        orders = self.class_group().invariants()
-        r = self.signature()[0]
-        # With at most one real place, -1 realizes every required sign.
-        if r <= 1:
-            return _AbelianGroup(orders)
-        if r == 2:
-            if self.degree() == 2:
-                if self.units()[0].norm() == -1:
-                    return _AbelianGroup(orders)
-                return _AbelianGroup(_narrow_quadratic(self.discriminant(), orders))
-            # A negative norm unit together with -1 generates all four
-            # signatures. Check simple units without assuming a unit basis.
-            a = self.gen()
-            for u in (a, a+1, a-1):
-                if u.norm() == -1 and u.is_integral():
-                    return _AbelianGroup(orders)
-        if r == self.degree() and r > 2:
-            # If translates by consecutive integers are units and their
-            # norms alternate starting at -1, there is a root between
-            # each pair and one beyond each end. Their sign vectors
-            # together with -1 then span all signatures.
-            a = self._d * self.gen()
-            if all((a-i).norm() == (-1)**(i+1) for i in range(r-1)):
-                return _AbelianGroup(orders)
-        raise NotImplementedError("narrow class group needs the unit signatures")
+        from _sage_nf_classgroup import _narrow_class_group
+        return _narrow_class_group(self)
 
     @property
     def hilbert_class_field(self):
@@ -1332,6 +1194,7 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^2 + 2184, 'a').class_group(proof=True).invariants()
             (6, 2, 2)
         """
+        from _sage_nf_classgroup import ClassGroup
         d = self._bnf_checked(proof, "class_group", unconditional)
         return ClassGroup(self, d["h"], d["cyc"])
 
@@ -1407,6 +1270,7 @@ class NumberField_absolute(_ParentMethods):
             sage: I.norm()
             36
         """
+        from _sage_nf_ideal import NumberFieldIdeal
         if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
             gens = tuple(gens[0])
         if len(gens) == 1 and isinstance(gens[0], NumberFieldIdeal):
@@ -1428,27 +1292,8 @@ class NumberField_absolute(_ParentMethods):
         of the quaternion algebra by the local degree e*f. Thus a rational
         symbol becomes trivial in even local degree.
         """
-        a, b = self(a), self(b)
-        if a == 0 or b == 0:
-            return _sa().Integer(0)
-        if P is None:
-            raise NotImplementedError("global number field Hilbert symbols are unavailable")
-        if isinstance(P, (PrimeIdeal, NumberFieldIdeal)):
-            if P.number_field() != self:
-                raise ValueError("the prime must belong to this number field")
-        elif isinstance(P, int):
-            P = self.ideal(P)
-        else:
-            raise NotImplementedError("a finite prime ideal is required")
-        if not P.is_prime():
-            raise ValueError("the ideal is not prime")
-        P = _as_prime_ideal(self, P)
-        try:
-            u, v = a._rational_(), b._rational_()
-        except TypeError:
-            raise NotImplementedError("local Hilbert symbols require rational entries")
-        symbol = _sa().hilbert_symbol(u, v, P.smallest_integer())
-        return symbol ** (P.ramification_index() * P.residue_class_degree())
+        from _sage_nf_ideal import _hilbert_symbol
+        return _hilbert_symbol(self, a, b, P)
 
     def primes_above(self, p, degree=None):
         """The prime ideals above p.
@@ -1460,29 +1305,8 @@ class NumberField_absolute(_ParentMethods):
             sage: K.primes_above(2), K.primes_above(3)
             ([Fractional ideal (2, a + 1)], [Fractional ideal (3, a + 1), Fractional ideal (3, a + 2)])
         """
-        if not isinstance(p, (NumberFieldElement, NumberFieldIdeal)):
-            q = abs(_F(p))
-            if q.denominator == 1:
-                p = int(q)
-        if not isinstance(p, int) or not _sa().is_prime(p):
-            primes = self.ideal(p).prime_factors()
-            return [P for P in primes if degree is None or P._f == degree]
-
-        def pi(q):
-            return self._from_model([_F(c, q["pi_den"]) for c in q["pi"]])
-
-        out = [PrimeIdeal(self, q["p"], q["e"], q["f"], pi(q)) for q in _primes_above(tuple(self._f), p)]
-        # In the square-root presentation with odd discriminant, the
-        # primes dividing Norm((y-1)/2) split as (p, (y-1)/2) and
-        # (p, (y+1)/2), distinct since the second generators differ by 1.
-        if (self._n == 2 and len(out) == 2 and self._f[1] == 0
-                and (self._f[0]+1) % (4*p) == 0 and self._nfdata()["index"] == 2):
-            y = self._d * self.gen()
-            out = [PrimeIdeal(self, p, 1, 1, (y+s)/2) for s in (-1, 1)]
-        out = _sort_primes(out)
-        if degree is not None:
-            out = [P for P in out if P.residue_class_degree() == degree]
-        return out
+        from _sage_nf_ideal import _primes_above
+        return _primes_above(self, p, degree)
 
     def prime_above(self, p, degree=None):
         """A prime ideal above p.
@@ -1520,32 +1344,8 @@ class NumberField_absolute(_ParentMethods):
             sage: K.solve_CRT([1,2], K.primes_above(3))
             -a
         """
-        if len(residues) != len(ideals) or not ideals:
-            raise ValueError("expected one residue for each ideal")
-        B = self.integral_basis()
-        n = self.degree()
-        I, x = self.ideal(1), self(0)
-        for r, J in zip(residues, ideals):
-            J = self.ideal(J)
-            r = self(r)
-            if J._den() != 1 or not r.is_integral():
-                raise ValueError("expected integral residues and moduli")
-            # Track the I component of elements of I+J. The first n
-            # columns of the HNF contain an identity block iff I+J=O.
-            rows = []
-            for L in (I, J):
-                for b in L._rows():
-                    v = [int(c) for c in _coordinates(b, B)]
-                    rows.append(v + (v if L is I else [0] * n))
-            h = _nf().hermite_form(rows)
-            if len(h) < n or any(h[i][i] != 1 for i in range(n)):
-                raise ArithmeticError("CRT requires pairwise coprime ideals")
-            delta = _coordinates(r - x, B)
-            for i in range(n):
-                x += sum(int(delta[i]) * h[i][n + j] * B[j] for j in range(n))
-            I *= J
-            x = I.reduce(x)
-        return x
+        from _sage_nf_ideal import _solve_CRT
+        return _solve_CRT(self, residues, ideals)
 
     def factor(self, n):
         """The factorization of the ideal (n).
@@ -1571,20 +1371,10 @@ class NumberField_absolute(_ParentMethods):
 
 
 @_ft.lru_cache(maxsize=256)
-def _primes_above(f, p):
-    return _nf().primes_above(list(f), p)
-
-
-@_ft.lru_cache(maxsize=256)
 def _nf_irreducible(f):
     from _sagebrush_lib import poly
     _, fs = poly.factor(list(f))
     return len(fs) == 1 and fs[0][1] == 1
-
-
-def _sort_primes(ps):
-    # Sage (PARI's idealprimedec) lists the primes above p by residue degree
-    return sorted(ps, key=lambda P: (P._f, -P._e))
 
 
 def _reduce(c, f):
@@ -1688,82 +1478,6 @@ def _refuse_inexact(a, b, op, rev=False):
 def _inexact_number(b):
     import _sage_ff
     return _sage_ff._inexact(b) is not None
-
-
-def _image_text(z):
-    s = str(z)
-    return s[:-1] + "1*I" if s in ("I", "-I") else s
-
-
-def _upper(z):
-    # The isolating disks of nonreal roots are disjoint from the real axis.
-    return z._gen is not None and z._gen.z[1] > 0
-
-
-def _numerical_zeta(n, C):
-    R = _sa().RealField(C.precision())
-    theta = 2 * R.pi() / n
-    return C(theta.cos(), theta.sin())
-
-
-def _evaluate(c, image, target):
-    value = target(0)
-    for a in reversed(c):
-        value = value * image + target(_q(a))
-    return value
-
-
-class _FieldEmbedding:
-    """The map determined by the image of the power basis generator."""
-
-    def __init__(self, K, target, root):
-        self._domain = K
-        self._target = target
-        self._root = root
-
-    def domain(self):
-        return self._domain
-
-    def codomain(self):
-        return self._target
-
-    def im_gens(self):
-        return [self(self._domain.gen())]
-
-    def __repr__(self):
-        return ("Ring morphism:\n  From: %s\n  To:   %s\n  Defn: %s |--> %s" %
-                (self._domain, self._target, self._domain._name, self.im_gens()[0]))
-
-    def __call__(self, x):
-        import _sage_qqbar as q
-        x = self._domain(x)
-        c = self._domain._to_user(x._c)
-        if not isinstance(self._root, q.AlgebraicNumber):
-            return _evaluate(c, self._root, self._target)
-        z = q._embed_nf(c, self._root)
-        if self._target is q.QQbar or self._target is q.AA:
-            return self._target(z)
-        return self._target(z.n(self._target.precision()))
-
-
-def _interval_approx(z, prec):
-    # A lazy embedding is evaluated at the midpoint of its enclosing
-    # floating-point interval. Use directed rounding only if the entire
-    # certified ball lies between the same two adjacent endpoints.
-    import _sage_qqbar as q
-    sa = _sa()
-    R = sa.RealField(prec)
-    def endpoints(a):
-        return q._rnd(a, False, prec), q._rnd(a, True, prec)
-
-    def midpoint(a):
-        lo, hi = endpoints(a)
-        return R((lo+hi)/2)
-
-    x, y = z._rounded(endpoints, prec)
-    if z._is_real():
-        return midpoint(x)
-    return sa.ComplexField(prec)(midpoint(x), midpoint(y))
 
 
 _NO_BASE = object()
@@ -1891,7 +1605,7 @@ class NumberFieldElement:
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
-        if isinstance(other, _TowerElement):
+        if _is_tower_element(other):
             return NotImplemented
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
@@ -1956,7 +1670,7 @@ class NumberFieldElement:
             if other._K is not self._K:
                 raise TypeError("no coercion between different number fields")
             return other
-        if isinstance(other, _TowerElement):
+        if _is_tower_element(other):
             raise TypeError("arithmetic belongs to the extension")
         if _is_nf_polynomial(other):
             # (K(f) converts a constant f, but arithmetic with f is in f's ring)
@@ -2177,24 +1891,8 @@ class NumberFieldElement:
 
     def n(self, prec=None, digits=None, algorithm=None):
         """Approximate this element in its specified embedding."""
-        import _sage_real
-        sa = _sa()
-        if prec is None:
-            prec = 53 if digits is None else _sage_real.digits_to_prec(digits)
-        p = _sage_real._prec_int(prec)
-        R = sa.RealField(p)
-        K = self._K
-        n = getattr(K, "_cyclotomic_order", None)
-        if n is not None and n > 2:
-            C = sa.ComplexField(p)
-            return _evaluate(self._c, _numerical_zeta(n, C), C)
-        if not any(self._c[1:]):
-            if K._emb is not None and not K._real_embedding():
-                return sa.ComplexField(p)(_q(self._c[0]))
-            return R(_q(self._c[0]))
-        z = K._chosen_root()
-        image = _interval_approx(z, p)
-        return _evaluate(K._to_user(self._c), image, R if K._real_embedding() else sa.ComplexField(p))
+        from _sage_nf_embed import _numerical_approx
+        return _numerical_approx(self, prec, digits, algorithm)
 
     numerical_approx = N = n
 
@@ -2344,1739 +2042,6 @@ def _det(m):
     return d
 
 
-class Order:
-    """An order of a number field.
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: NumberField(x^2 - 5, 'a').ring_of_integers()
-        Maximal Order generated by 1/2*a + 1/2 in Number Field in a with defining polynomial x^2 - 5
-    """
-    def __init__(self, K, basis=None):
-        self._K = K
-        self._basis = basis
-        index = 1
-        if basis is not None:
-            index = _F(K._nfdata()["index"])
-            for i, b in enumerate(basis):
-                index *= b._c[i]
-        self._index = _exact_int(index, "order index")
-
-    def is_maximal(self):
-        """Whether this order is the full ring of integers.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.order(2*a).is_maximal(), K.maximal_order().is_maximal()
-            (False, True)
-        """
-        return self._index == 1
-
-    def index_in(self, other):
-        """Relative index (a rational even for incomparable orders).
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.order(6*a).index_in(K.order(2*a))
-            3
-        """
-        if not isinstance(other, Order) or other._K is not self._K:
-            raise ValueError("orders must belong to the same number field")
-        return _q(_F(self._index, other._index))
-
-    def __eq__(self, other):
-        if not isinstance(other, Order):
-            return NotImplemented
-        return self._K is other._K and self.basis() == other.basis()
-
-    def __hash__(self):
-        return hash((self._K, tuple(self.basis())))
-
-    def __contains__(self, x):
-        try:
-            x = self._K(x)
-        except (TypeError, ValueError):
-            return False
-        return _denominator([_coordinates(x, self.basis())]) == 1
-
-    def gens(self):
-        """The additive generators.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.order(2*a).gens()
-            (1, 2*a)
-        """
-        return tuple(self.basis())
-
-    def __repr__(self):
-        # (named by the field, as Sage names it: Gaussian Integers for the field of discriminant -4, Eisenstein
-        # Integers for -3, whatever the polynomial; generated by the model's root y when it generates the order,
-        # 2*a for x^2 - 1/2, else by the order's ring generators)
-        K = self._K
-        name = "Maximal Order"
-        if K.degree() == 2:
-            name = {-4: "Gaussian Integers", -3: "Eisenstein Integers"}.get(int(K.discriminant()), name)
-        if not self.is_maximal():
-            name = "Order of conductor %d" % self._index if K.degree() == 2 else "Order"
-        if self.is_maximal() and K._nfdata()["index"] == 1:
-            gens = [K._from_model([0, 1])]
-        else:
-            gens = _ring_generators(K, self.basis())
-        return "%s generated by %s in %r" % (name, repr(gens[0]) if len(gens) == 1 else "[%s]" % ", ".join(repr(x) for x in gens), K)
-
-    def basis(self):
-        """A Z-basis.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 - 5, 'a').maximal_order().basis()
-            [1/2*a + 1/2, a]
-        """
-        return self._K.integral_basis() if self.is_maximal() else list(self._basis)
-
-    def discriminant(self):
-        """The discriminant.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 - 5, 'a').maximal_order().discriminant()
-            5
-        """
-        return self._K.discriminant() * self._index ** 2
-
-    def number_field(self):
-        """The number field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 - 5, 'a').maximal_order().number_field()
-            Number Field in a with defining polynomial x^2 - 5
-        """
-        return self._K
-
-    def degree(self):
-        """The rank over ZZ.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^3 - 2, 'a').maximal_order().degree()
-            3
-        """
-        return self._K.degree()
-
-    def class_number(self, proof=None, *, unconditional=False):
-        """The class number of the maximal order.
-
-        Proof options follow the field (see lib/_erh.py).
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 5, 'a').maximal_order().class_number()
-            2
-        """
-        if not self.is_maximal():
-            raise NotImplementedError("class numbers of nonmaximal orders are unavailable")
-        return self._K.class_number(proof=proof, unconditional=unconditional)
-
-
-class NumberFieldIdeal:
-    """A fractional ideal represented by generators and a lazy lattice basis.
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: K.<a> = NumberField(x^2 + 5)
-        sage: K.ideal(6)
-        Fractional ideal (6)
-    """
-
-    def __init__(self, K, n):
-        self._K = K
-        self._gens = (K(n),)
-        self._basis = None
-
-    @classmethod
-    def _generated(cls, K, gens):
-        obj = cls(K, 0)
-        if any(gens):
-            obj._gens = tuple(gens)
-        return obj
-
-    @classmethod
-    def _from_basis(cls, K, elements):
-        basis = _lattice(K, elements)
-        obj = cls._generated(K, basis)
-        obj._basis = basis
-        return obj
-
-    def _rows(self):
-        if self._basis is None:
-            B = self._K.integral_basis()
-            self._basis = _lattice(self._K, [g * b for g in self._gens for b in B])
-        return self._basis
-
-    def basis(self):
-        """A Z-basis of this fractional ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3,a+1).basis()
-            [3, a + 1]
-        """
-        K = self._K
-        B = _lattice(K, self._rows(), lower=True)
-        if B and K.degree() == 2 and not K._f[1] and K.discriminant() % 2:
-            # In a square-root presentation the second integral coordinate
-            # is on (sqrt(D)-1)/2. Reduce the *first* coordinate modulo
-            # the rational pivot in that basis, not in the power basis.
-            u, v = B
-            c = v._c[0] + v._c[1] * K._nfdata()["index"] / 2
-            B[1] = v - (c // u._c[0]) * u
-        return B
-
-    def __repr__(self):
-        if not any(self._gens):
-            return "Ideal (0) of %r" % self._K
-        if len(self._gens) == 1 and not any(self._gens[0]._c[1:]):
-            return "Fractional ideal (%r)" % self._gens[0]
-        # Sage switches to two-generator display at large defining
-        # discriminant. This is only a formatting choice.
-        data = self._K._nfdata()
-        if abs(data["disc"]) * data["index"] ** 2 >= 10**6:
-            pair = self._pair()
-            gens = self.gens() if pair is None else (pair if pair[1] else pair[:1])
-        else:
-            gens = self.gens_reduced()
-        return "Fractional ideal (%s)" % ", ".join(map(repr, gens))
-
-    def __eq__(self, other):
-        if not isinstance(other, NumberFieldIdeal):
-            return NotImplemented
-        return self._K is other._K and self._rows() == other._rows()
-
-    def __hash__(self):
-        return hash(("ideal", self.norm()))
-
-    def __contains__(self, x):
-        try:
-            x = self._K(x)
-        except (TypeError, ValueError):
-            return False
-        return not x or bool(self._rows()) and _denominator([_coordinates(x, self._rows())]) == 1
-
-    def _other(self, other):
-        if isinstance(other, NumberFieldIdeal):
-            if self._K is not other._K:
-                raise TypeError("ideals belong to different number fields")
-            return other
-        return self._K.ideal(other)
-
-    def __add__(self, other):
-        other = self._other(other)
-        return NumberFieldIdeal._from_basis(self._K, self._rows() + other._rows())
-
-    __radd__ = __add__
-
-    def __mul__(self, other):
-        other = self._other(other)
-        # A basis times generators spans the product over ZZ.
-        a, b = sorted((self, other), key=lambda I: len(I._gens))
-        return NumberFieldIdeal._from_basis(self._K, [g * x for g in a._gens for x in b._rows()])
-
-    __rmul__ = __mul__
-
-    def __invert__(self):
-        """I^-1 = {x : x*g lies in O for every generator g of I}."""
-        if not any(self._gens):
-            raise ZeroDivisionError("cannot invert the zero ideal")
-        K = self._K
-        if len(self._gens) == 1:
-            return K.ideal(~self._gens[0])
-        # For each g the columns of multiplication by g (power basis
-        # to integral basis) give linear forms integral on the inverse.
-        # Take their row HNF and solve H*x = e_i by back substitution.
-        B = K.integral_basis()
-        n = K.degree()
-        forms = []
-        for g in self._gens:
-            cols = [_coordinates(K._from_model([0] * j + [1]) * g, B) for j in range(n)]
-            forms.extend(K._from_model(r) for r in zip(*cols))
-        h = _lattice(K, forms)
-        out = []
-        for i in range(n):
-            x = [_F(0)] * n
-            for j in reversed(range(i + 1)):
-                r = h[j]._c
-                x[j] = (int(i == j) - sum(r[k] * x[k] for k in range(j + 1, i + 1))) / r[j]
-            out.append(K._from_model(x))
-        return NumberFieldIdeal._from_basis(K, out)
-
-    def __truediv__(self, other):
-        return self * ~self._other(other)
-
-    def __rtruediv__(self, other):
-        return self._other(other) * ~self
-
-    def intersection(self, other):
-        """Intersection of fractional ideals.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(2).intersection(K.ideal(3))
-            Fractional ideal (6)
-        """
-        other = self._other(other)
-        if not self._rows() or not other._rows():
-            return self._K.ideal(0)
-        return self * other / (self + other)
-
-    def __pow__(self, e):
-        e = _exact_int(e, "an exponent")
-        if not e:
-            return self._K.ideal(1)
-        if not any(self._gens):
-            if e < 0:
-                raise ZeroDivisionError("cannot invert the zero ideal")
-            return self
-        if e == 1 or self == self._K.ideal(1):
-            return self
-        import _capacity, _memguard
-        n = self._K.degree()
-        bits = max(max(c.numerator.bit_length(), c.denominator.bit_length())
-                   for b in self._rows() for c in b._c)
-        need = n * n * ((bits * abs(e) + 7) // 8)
-        allowance = _capacity.heap_figure() // 4
-        if need > allowance:
-            raise _memguard.memory_guard("A fractional ideal power", need, allowance, "one basis")
-        base = ~self if e < 0 else self
-        e = abs(e)
-        result = None
-        while e:
-            if e & 1:
-                result = base if result is None else result * base
-            e >>= 1
-            if e:
-                base = base * base
-        return result
-
-    def number_field(self):
-        """Ambient number field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3).number_field()
-            Number Field in a with defining polynomial x^2 + 5
-        """
-        return self._K
-
-    def norm(self):
-        """Absolute lattice determinant relative to the ring of integers.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3).norm(), K.ideal((a+1)/3).absolute_norm()
-            (9, 2/3)
-        """
-        if len(self._gens) == 1:
-            x = self._gens[0]
-            if not any(x._c[1:]):
-                return _q(abs(x._c[0]) ** self._K.degree())
-            return abs(x.norm())
-        if not self._rows():
-            return 0
-        det = _F(self._K._nfdata()["index"])
-        for i, b in enumerate(self._rows()):
-            det *= b._c[i]
-        return _q(det)
-
-    absolute_norm = norm
-
-    def gens(self):
-        """Generators as supplied at construction.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3).gens()
-            (3,)
-        """
-        return self._gens
-
-    def gens_two(self):
-        """A rational generator and a second generator, when available.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3,a+1).gens_two()
-            (3, a + 1)
-        """
-        pair = self._pair()
-        if pair is None:
-            raise NotImplementedError("two generators were not found in this ideal basis")
-        return pair
-
-    def _pair(self):
-        I, d = self.integral_split()
-        a = self._K(_F(I.smallest_integer(), d))
-        if self._K.ideal(a) == self:
-            return a, self._K(0)
-        for b in self._gens + tuple(self.basis()):
-            if self._K.ideal(a, b) == self:
-                return a, b
-        return None
-
-    def _den(self):
-        B = self._K.integral_basis()
-        return _denominator([_coordinates(g, B) for g in self._gens])
-
-    def integral_split(self):
-        """The integral ideal d*I and least positive integer d clearing I.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal((a+1)/3).integral_split()
-            (Fractional ideal (a + 1), 3)
-        """
-        d = self._den()
-        return (self if d == 1 else self._K.ideal([g * d for g in self._gens]), d)
-
-    def smallest_integer(self):
-        """Positive generator of I intersect ZZ (zero for the zero ideal).
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3,a+1).smallest_integer()
-            3
-        """
-        if not self._rows():
-            return 0
-        return _denominator([_coordinates(self._K(1), self._rows())])
-
-    def _prime(self):
-        if isinstance(self, PrimeIdeal):
-            return self
-        factors = self.factor()
-        if len(factors) != 1 or factors[0][1] != 1:
-            raise ValueError("expected a prime ideal")
-        return factors[0][0]
-
-    def is_prime(self):
-        """Whether this ideal is a nonzero prime.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(2).is_prime(), K.ideal(3).is_prime(), K.ideal(11).is_prime()
-            (False, False, True)
-        """
-        if not any(self._gens):
-            return False
-        if len(self._gens) == 1 and not any(self._gens[0]._c[1:]):
-            q = abs(self._gens[0]._c[0])
-            if q.denominator != 1 or not _sa().is_prime(q.numerator):
-                return False
-            return self._K.prime_above(q.numerator)._f == self._K.degree()
-        factors = self.factor()
-        return len(factors) == 1 and factors[0][1] == 1
-
-    def ramification_index(self):
-        """Ramification index of a prime ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(2,a+1).ramification_index()
-            2
-        """
-        return self._prime()._e
-
-    def residue_class_degree(self):
-        """Residue degree of a prime ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(11).residue_class_degree()
-            2
-        """
-        return self._prime()._f
-
-    def valuation(self, P):
-        """Exponent of the prime P, with infinity for the zero ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(6).valuation(K.prime_above(2))
-            2
-        """
-        P = self._other(P)._prime()
-        if not any(self._gens):
-            return _sa().infinity
-        if isinstance(self, PrimeIdeal):
-            return int(self == P)
-        I, d = self.integral_split()
-        return I._integral_valuation(P, I.norm()) - P._e * _vp(d, P._p)
-
-    def _integral_valuation(self, P, norm):
-        # Norm gives a bound, sharp if P is the only prime above p.
-        bound = _vp(norm, P._p) // P._f
-        if not bound or P._e * P._f == self._K.degree():
-            return bound
-        if len(self._gens) == 1 and not any(self._gens[0]._c[1:]):
-            return P._e * _vp(abs(int(self._gens[0]._c[0])), P._p)
-        lo, hi = 0, bound + 1
-        while hi - lo > 1:
-            mid = (lo + hi) // 2
-            power = P ** mid
-            if all(g in power for g in self._gens):
-                lo = mid
-            else:
-                hi = mid
-        return lo
-
-    def factor(self):
-        """Prime decomposition, including negative exponents.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(6).factor()
-            (Fractional ideal (2, a + 1))^2 * (Fractional ideal (3, a + 1)) * (Fractional ideal (3, a + 2))
-        """
-        if not any(self._gens):
-            raise AttributeError("the zero ideal has no factorization")
-        if isinstance(self, PrimeIdeal):
-            return IdealFactorization([(self, 1)])
-        I, d = self.integral_split()
-        norm = int(I.norm())
-        # Avoid factoring n^degree when factoring the principal ideal (n).
-        support = norm
-        if len(I._gens) == 1 and not any(I._gens[0]._c[1:]):
-            support = abs(int(I._gens[0]._c[0]))
-        out = []
-        for p, _ in _sa().factor(support * d):
-            primes = self._K.primes_above(p)
-            for P in sorted(primes, key=lambda P: (-P._f, -P._e)):
-                e = I._integral_valuation(P, norm) - P._e * _vp(d, p)
-                if e:
-                    out.append((P, e))
-        return IdealFactorization(out)
-
-    def prime_factors(self):
-        """Prime ideals in the support.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(6).prime_factors()
-            [Fractional ideal (2, a + 1), Fractional ideal (3, a + 1), Fractional ideal (3, a + 2)]
-        """
-        return [P for P, e in self.factor()]
-
-    def reduce(self, x):
-        """Centered remainder in an upper triangular ideal basis.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3).reduce(14+a)
-            a - 1
-        """
-        x = self._K(x)
-        if self._den() != 1:
-            raise ValueError("reduction requires an integral ideal")
-        if not x.is_integral():
-            raise TypeError("reduction requires an integral element")
-        for i, b in enumerate(self._rows()):
-            q = x._c[i] / b._c[i]
-            x -= ((2 * q.numerator + q.denominator - 1) // (2 * q.denominator)) * b
-        return x
-
-    def small_residue(self, x):
-        """Subtract the rounded coordinates in the lower triangular basis.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3).small_residue(14+a)
-            a - 1
-        """
-        if not self._rows():
-            raise AttributeError("no small residue for the zero ideal")
-        x = self._K(x)
-        v = list(x._c)
-        for i, b in reversed(list(enumerate(self.basis()))):
-            q = v[i] / b._c[i]
-            for j in range(i):
-                v[j] -= q * b._c[j]
-            x -= ((2 * q.numerator + q.denominator) // (2 * q.denominator)) * b
-        return x
-
-    def residue_field(self, names=None):
-        """The field of residues modulo this prime ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3,a+1).residue_field()(a)
-            2
-        """
-        P = self._prime()
-        if isinstance(names, (tuple, list)):
-            names, = names
-        fields = self._K._residue_fields
-        key = (P, names)
-        if key not in fields:
-            fields[key] = _residue_type(P._f == 1)(P, names)
-        return fields[key]
-
-    def _gauss_basis(self):
-        # In imaginary quadratic fields the absolute norm is a positive
-        # definite binary form. Gauss reduction proves the minimum.
-        u, v = self.basis()
-        while True:
-            if u.norm() > v.norm():
-                u, v = v, u
-            a = u.norm()
-            b = (u + v).norm() - a - v.norm()
-            if abs(b) <= a:
-                return u, v
-            q = _F(b + a) / _F(2 * a)
-            v -= (q.numerator // q.denominator) * u
-
-    def _generator(self):
-        if len(self._gens) == 1:
-            return self._gens[0]
-        K = self._K
-        norm = self.norm()
-        if K.degree() == 2 and K.discriminant() < 0:
-            g = self._gauss_basis()[0]
-            if g.norm() != norm:
-                return None
-            if K._f == [1, 0, 1] and g._c[0] and g._c[1]:
-                # Choose among the four Gaussian associates.
-                if abs(g._c[0]) >= abs(g._c[1]):
-                    g *= K.gen()
-                return -g if g._c[0] > 0 else g
-            if not g._c[0] and g._c[1] > 0:
-                return -g
-            return g
-        # A short basis vector is only a candidate. Containment and
-        # equality of absolute norms certify that it generates the ideal.
-        B = self.basis()
-        d = _denominator([b._c for b in B])
-        rows = _nf().lll([[int(c * d) for c in b._c] for b in B])
-        for row in rows:
-            g = K._from_model([_F(c, d) for c in row])
-            if abs(g.norm()) == norm:
-                if K.degree() == 2 and not g._c[0] and g._c[1] > 0:
-                    return -g
-                return g
-        return None
-
-    def gens_reduced(self):
-        """Try to replace the generators by one of the same norm.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(2,a+1).gens_reduced()
-            (2, a + 1)
-        """
-        g = self._generator()
-        if g is not None:
-            return (g,)
-        if self._K.degree() == 2:
-            return tuple(self.basis())
-        if isinstance(self, PrimeIdeal) and self._K._nfdata()["index"] != 1:
-            # Balance the last HNF generator modulo p in an integral
-            # basis. Verify the pair still spans the ideal at index primes.
-            B = _lattice(self._K, self._K.integral_basis(), lower=True)
-            b = self.basis()[-1]
-            for i in reversed(range(len(B))):
-                c = b._c[i] / B[i]._c[i]
-                b -= ((int(c) + (self._p - 1) // 2) // self._p * self._p) * B[i]
-            if self._K.ideal(self._p, b) == self:
-                return self._K(self._p), b
-        return self.gens()
-
-    def is_principal(self, proof=None, *, unconditional=False):
-        """Test principality, retaining the field's proof policy.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(2,a+1).is_principal()
-            False
-        """
-        if len(self._gens) == 1 and not isinstance(self, PrimeIdeal):
-            return True
-        if self._K.class_number(proof=proof, unconditional=unconditional) == 1:
-            return True
-        if self._generator() is not None:
-            return True
-        if self._K.degree() == 2 and self._K.discriminant() < 0:
-            return False
-        raise NotImplementedError("principal ideal testing is not implemented yet")
-
-    def ideal_class_log(self, proof=None):
-        """Coordinates for principal ideals and class groups of order two.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(2,a+1).ideal_class_log()
-            [1]
-        """
-        group = self._K.class_group(proof=proof)
-        if self.is_principal(proof=proof):
-            return [0] * len(group.invariants())
-        if group.order() == 2:
-            return [1]
-        raise NotImplementedError("ideal class coordinates require explicit class generators")
-
-
-def _vp(n, p):
-    e = 0
-    n = int(n)
-    while n and n % p == 0:
-        n //= p
-        e += 1
-    return e
-
-
-def _as_prime_ideal(K, P):
-    """The PrimeIdeal (with its e, f and uniformizer) equal to the prime ideal P of K."""
-    if isinstance(P, PrimeIdeal):
-        return P
-    for Q in K.primes_above(P.smallest_integer()):
-        if Q == P:
-            return Q
-    raise ValueError("expected a prime ideal")
-
-
-class PrimeIdeal(NumberFieldIdeal):
-    """A prime ideal P = (p, pi) of the maximal order.
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: P = NumberField(x^2 + 5, 'a').prime_above(3); P
-        Fractional ideal (3, a + 1)
-        sage: P.norm(), P.ramification_index(), P.residue_class_degree()
-        (3, 1, 1)
-    """
-
-    def __init__(self, K, p, e, f, pi):
-        self._K, self._p, self._e, self._f, self._pi = K, p, e, f, pi
-        self._basis = None
-        self._gens = (K(p),) if f == K.degree() else (K(p), pi)
-
-    def number_field(self):
-        """The number field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 5, 'a').prime_above(3).number_field()
-            Number Field in a with defining polynomial x^2 + 5
-        """
-        return self._K
-
-    def norm(self):
-        """The absolute norm p^f.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 5, 'a').prime_above(7).norm()
-            7
-        """
-        return self._p ** self._f
-
-    absolute_norm = norm
-
-    def smallest_integer(self):
-        """The prime p below the ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 5, 'a').prime_above(7).smallest_integer()
-            7
-        """
-        return self._p
-
-    def ramification_index(self):
-        """The ramification index e.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K = NumberField(x^2 + 5, 'a')
-            sage: K.prime_above(2).ramification_index(), K.prime_above(3).ramification_index()
-            (2, 1)
-        """
-        return self._e
-
-    def residue_class_degree(self):
-        """The residue class degree f.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K = NumberField(x^2 + 5, 'a')
-            sage: K.prime_above(3).residue_class_degree(), K.prime_above(13).residue_class_degree()
-            (1, 2)
-        """
-        return self._f
-
-    def is_prime(self):
-        """True.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 5, 'a').prime_above(3).is_prime()
-            True
-        """
-        return True
-
-    def gens_two(self):
-        """Two generators (p, pi).
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 5, 'a').prime_above(3).gens_two()
-            (3, a + 1)
-        """
-        if self._f == self._K.degree():
-            return self._K(self._p), self._K(0)
-        if self._K.degree() == 2:
-            return tuple(self.basis())
-        return self.gens()
-
-    _pair = gens_two
-
-    def gens(self):
-        """Generators of the ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 5, 'a').prime_above(3).gens()
-            (3, a + 1)
-        """
-        return self._K(self._p), self._pi
-
-
-@_ft.lru_cache()
-def _residue_type(prime):
-    # Reuse the finite field arithmetic, with a distinct parent for
-    # each prime ideal (even when their residue fields are isomorphic).
-    from _sage_ff import IntegerModRing_, FiniteField_ext
-    base = IntegerModRing_ if prime else FiniteField_ext
-
-    class ResidueField(_ResidueField, base):
-        pass
-
-    return ResidueField
-
-
-class _ResidueField:
-    """Identify O/P with a finite field in a power basis.
-
-    For x in O, p*x in coordinates of P, taken modulo p, has kernel
-    exactly P. This works also at primes dividing the index of Z[a].
-    """
-    def __init__(self, P, names):
-        self._P = P
-        K, p, f = P._K, P._p, P._f
-        self._name = names or K.variable_name() + "bar"
-        for g in [K(1) if f == 1 else K.gen()] + K.integral_basis():
-            if not g.is_integral():
-                continue
-            self._pivots = []
-            x = K(1)
-            for i in range(f + 1):
-                v, c = self._eliminate(x)
-                pivot = next((j for j, a in enumerate(v) if a), None)
-                if pivot is None:
-                    if i == f:
-                        self._root = g
-                        if f == 1:
-                            super().__init__(p, field_repr=True)
-                            self._prime = True
-                        else:
-                            # The first dependency of the powers in O/P
-                            # gives the monic irreducible polynomial.
-                            super().__init__(p, f, self._name, [-a % p for a in c] + [1])
-                        return
-                    break
-                inv = pow(v[pivot], -1, p)
-                c[i] -= 1
-                self._pivots.append((pivot, [a * inv % p for a in v], [-a * inv % p for a in c]))
-                x *= g
-        raise NotImplementedError("no residue power basis found among the integral generators")
-
-    def _eliminate(self, x):
-        P = self._P
-        p = P._p
-        v = [int(t * p) % p for t in _coordinates(x, P._rows())]
-        c = [0] * P._f
-        for j, u, b in self._pivots:
-            t = v[j]
-            c = [(a + t * d) % p for a, d in zip(c, b)]
-            v = [(a - t * d) % p for a, d in zip(v, u)]
-        return v, c
-
-    def __repr__(self):
-        name = "" if self._P._f == 1 else " in %s" % self._name
-        return "Residue field%s of %r" % (name, self._P)
-
-    def cardinality(self):
-        """The number of residue classes.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.prime_above(11).residue_field().cardinality()
-            121
-        """
-        return self._P.norm()
-
-    order = cardinality
-
-    def degree(self):
-        """Degree over the prime field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.prime_above(11).residue_field().degree()
-            2
-        """
-        return self._P._f
-
-    def characteristic(self):
-        """The rational prime below this ideal.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.prime_above(11).residue_field().characteristic()
-            11
-        """
-        return self._P._p
-
-    def gen(self, i=0):
-        """The chosen finite field generator.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.prime_above(11).residue_field().gen()
-            abar
-        """
-        return super().gen(i)
-
-    def __call__(self, x=0):
-        """Reduce a field element integral at this prime.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.prime_above(3).residue_field()((a+1)/3)
-            1
-        """
-        K = self._P._K
-        if not isinstance(x, NumberFieldElement):
-            return super().__call__(x)
-        x = K(x)
-        if not x.is_integral():
-            # Find an integral denominator outside P. A rational
-            # denominator alone can introduce a spurious pole at P.
-            D = ~K.ideal(1, x)
-            for b in D._rows():
-                if b not in self._P:
-                    return self(x * b) / self(b)
-            raise ZeroDivisionError("element has a pole at this prime")
-        v, c = self._eliminate(x)
-        if any(v):
-            raise ArithmeticError("element outside the computed residue basis")
-        return super().__call__(c[0] if self.degree() == 1 else c)
-
-    def reduction_map(self):
-        """The map sending an element to its residue.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.prime_above(3).residue_field().reduction_map()(a)
-            2
-        """
-        return self
-
-    def lift_map(self):
-        """A section of the reduction map.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.prime_above(11).residue_field().lift_map()(2)
-            2
-        """
-        return self._lift
-
-    def _lift(self, x):
-        y = self(x)
-        if self.degree() == 1:
-            return self._P._K(int(y))
-        return sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0))
-
-
-class IdealFactorization(list):
-    """A factorization of an ideal into prime ideals.
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: F = NumberField(x^2 + 5, 'a').ideal(6).factor(); F
-        (Fractional ideal (2, a + 1))^2 * (Fractional ideal (3, a + 1)) * (Fractional ideal (3, a + 2))
-        sage: len(F)
-        3
-    """
-    def value(self):
-        """Multiply the prime ideal powers.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: K.<a> = NumberField(x^2 + 5)
-            sage: K.ideal(3).factor().value()
-            Fractional ideal (3)
-        """
-        value = 1
-        for P, e in self:
-            value *= P ** e
-        return value
-
-    _latex_container = True  # (latex() writes it as a list, as before; not yet as Sage writes it)
-    def __repr__(self):
-        if not self:
-            return "1"
-        if len(self) == 1 and self[0][1] == 1:
-            return repr(self[0][0])
-        return " * ".join("(%r)" % P + ("^%d" % e if e != 1 else "") for P, e in self)
-
-
-def _cyc_repr(cyc):
-    return " x ".join("C%d" % c for c in cyc)
-
-
-class _AbelianElement:
-    """Coordinates in a product of cyclic groups, with 0 denoting Z."""
-
-    def __init__(self, group, exps):
-        self._group = group
-        self._e = tuple(e % n if n else e for e, n in zip(exps, group.gens_orders()))
-
-    def parent(self):
-        return self._group
-
-    def exponents(self):
-        return self._e
-
-    def list(self):
-        return list(self._e)
-
-    def is_one(self):
-        return not any(self._e)
-
-    def order(self):
-        from math import gcd, lcm
-        order = 1
-        for e, n in zip(self._e, self._group.gens_orders()):
-            if e:
-                if not n:
-                    return _sa().Infinity
-                order = lcm(order, n // gcd(e, n))
-        return order
-
-    multiplicative_order = order
-
-    def __repr__(self):
-        name = self._group._prefix
-        parts = []
-        for i, e in enumerate(self._e):
-            if e:
-                g = name if len(self._e) == 1 else name + str(i)
-                parts.append(g if e == 1 else "%s^%d" % (g, e))
-        return "*".join(parts) or "1"
-
-    def __eq__(self, other):
-        if isinstance(other, _AbelianElement):
-            return self._group == other._group and self._e == other._e
-        return NotImplemented
-
-    def __mul__(self, other):
-        if not isinstance(other, _AbelianElement) or self._group != other._group:
-            return NotImplemented
-        return type(self)(self._group, [a+b for a, b in zip(self._e, other._e)])
-
-    def __pow__(self, e):
-        e = _exact_int(e, "an exponent")
-        return type(self)(self._group, [a*e for a in self._e])
-
-    def __invert__(self):
-        return self ** -1
-
-    def __truediv__(self, other):
-        if not isinstance(other, _AbelianElement):
-            return NotImplemented
-        return self * ~other
-
-
-def _narrow_quadratic(D, orders):
-    """Real quadratic, no unit of norm -1. The kernel has order two."""
-    # Genus theory gives the narrow 2-rank: one less than the number
-    # of distinct ramified primes. In passing to the ordinary group one
-    # cyclic 2-factor was halved. Undo that only when unambiguous.
-    rank = len(list(_sa().factor(D, proof=True))) - 1
-    even = [n for n in orders if n % 2 == 0]
-    if rank == len(even) + 1:
-        if len(even) < len(orders):
-            i = len(even)
-            return orders[:i] + (2 * orders[i],) + orders[i+1:]
-        return orders + (2,)
-    if rank == len(even) and even and len({n & -n for n in even}) == 1:
-        return (2 * orders[0],) + orders[1:]
-    raise NotImplementedError("the genus rank does not determine the narrow invariants")
-
-
-class _AbelianGroup:
-    """Abstract group, also used for the narrow class group."""
-    _prefix = "f"
-    _element = _AbelianElement
-
-    def __init__(self, orders):
-        self._orders = tuple(orders)
-
-    def __repr__(self):
-        if not self._orders:
-            return "Trivial Abelian group"
-        return "Multiplicative Abelian group isomorphic to " + _cyc_repr(self._orders)
-
-    def __eq__(self, other):
-        return type(self) is type(other) and self._orders == other._orders
-
-    def gens_orders(self):
-        return self._orders
-
-    invariants = gens_orders
-
-    def elementary_divisors(self):
-        return self.gens_orders()[::-1]
-
-    def ngens(self):
-        return len(self.gens_orders())
-
-    def order(self):
-        from math import prod
-        n = prod(self.gens_orders())
-        return n or _sa().Infinity
-
-    cardinality = order
-
-    def one(self):
-        return self._element(self, [0] * self.ngens())
-
-    def gen(self, i=0):
-        i = _exact_int(i, "generator index")
-        if not 0 <= i < self.ngens():
-            raise IndexError("generator index out of range")
-        return self._element(self, [int(j == i) for j in range(self.ngens())])
-
-    def gens(self):
-        return tuple(self.gen(i) for i in range(self.ngens()))
-
-
-def _prime_form_middle(P):
-    """Middle coefficient of the norm form for a quadratic degree-one prime."""
-    K, a = P._K, P._p
-    D = K.discriminant()
-    # Write pi = c + r omega, omega = (D mod 2 + sqrt(D))/2.
-    # Since (p, pi) has norm p, r is invertible modulo p. Replace
-    # pi modulo p by omega + c/r to get the primitive norm form.
-    r = _exact_int(P._pi._c[1] * K._nfdata()["index"], "integral coordinate")
-    c = _exact_int(_F(P._pi.trace() - r * (D % 2), 2), "integral coordinate")
-    return (D % 2) + 2 * (c * pow(r, -1, a) % a)
-
-
-def _quadratic_form(I):
-    """Primitive norm form of a quadratic fractional ideal in an oriented basis."""
-    D = I._K.discriminant()
-    if isinstance(I, PrimeIdeal) and I._f == 1:
-        a, b = I._p, _prime_form_middle(I)
-    else:
-        # The lower triangular basis (u,v) has u rational and positive
-        # orientation. N(ux+vy)/N(I) is primitive, even for fractional I.
-        u, v = I.basis()
-        scale = u._c[0] / _F(I.norm())
-        a = _exact_int(scale * u._c[0], "leading coefficient")
-        b = _exact_int(scale * _F(v.trace()), "middle coefficient")
-    return a, b, (b*b - D) // (4*a)
-
-
-def _imaginary_key(I):
-    """Reduced positive form of an imaginary quadratic fractional ideal."""
-    D = I._K.discriminant()
-    a, b, _ = _quadratic_form(I)
-    while True:
-        b = a - (a - b) % (2 * a)
-        c = (b*b - D) // (4*a)
-        if a <= c:
-            return (a, abs(b) if a == c else b)
-        a, b = c, -b
-
-
-def _nonprincipal_norm(p, ramified, other=0):
-    # At each odd ramified q the norm of an integer is a square mod q.
-    # Both possible signs of a generator's norm must be excluded.
-    # A primitive norm form is a scalar times a square mod q. Use its
-    # other diagonal coefficient if the first vanishes at this prime.
-    return all(any(pow(sign * (p if p % q else other), (q-1)//2, q) == q-1
-                   for q in ramified) for sign in (1, -1))
-
-
-def _class_representatives(C):
-    """Certified prime representatives for small quadratic groups."""
-    from math import isqrt
-    K = C.number_field()
-    orders = C.invariants()
-    if K.degree() != 2 or orders not in ((2,), (3,), (2, 2)):
-        raise NotImplementedError("ideal representatives for these class invariants are unavailable")
-    D = K.discriminant()
-    if D > 0:
-        if orders != (2,):
-            raise NotImplementedError("real quadratic representatives need class relations")
-        ramified = [int(q) for q, _ in _sa().factor(D, proof=True) if q != 2]
-        if not any(q % 4 == 1 for q in ramified) and len(ramified) < 2:
-            raise NotImplementedError("no separating odd norm characters")
-    # Look among primes up to the quadratic Minkowski bound, rounded
-    # outwards using 2/pi < 2/3. Inert primes are principal. Prefer split
-    # representatives, then the ramified ones in increasing norm.
-    bound = isqrt(D) // 2 if D > 0 else isqrt(-4*D) // 3
-    split, ram = {}, {}
-    p = 2
-    while p <= bound:
-        primes = K.primes_above(p, degree=1)
-        if primes:
-            P = primes[-1] if D > 0 else primes[0]
-            if D > 0:
-                if _nonprincipal_norm(p, ramified):
-                    if len(primes) == 2:
-                        return {(1,): P}
-                    ram.setdefault(1, P)
-            else:
-                key = _imaginary_key(P)
-                if key[0] != 1:
-                    if orders == (3,):
-                        # A nonidentity element generates a group of
-                        # prime order, and its conjugate is the inverse.
-                        if len(primes) != 2:
-                            raise ArithmeticError("inconsistent ramified class of odd order")
-                        return {(1,): P, (2,): primes[1]}
-                    (split if len(primes) == 2 else ram).setdefault(key, P)
-        p = int(_sa().next_prime(p))
-    reps = list(split.values()) + [P for key, P in ram.items() if key not in split]
-    if orders == (2,) and reps:
-        return {(1,): reps[0]}
-    if orders == (2, 2) and len(reps) >= 2:
-        # Distinct nonzero elements in C2 x C2 form a basis.
-        return dict(zip([(1, 0), (0, 1), (1, 1)], reps))
-    raise NotImplementedError("no certified prime basis found for this class group")
-
-
-class _IdealClass(_AbelianElement):
-    def __init__(self, group, exps, ideal=None):
-        super().__init__(group, exps)
-        self._ideal = ideal
-
-    def ideal(self):
-        """An ideal representing the class, retaining an input ideal."""
-        if self._ideal is not None:
-            return self._ideal
-        if self.is_one():
-            return self._group.number_field().ideal(1)
-        P = self._group._representatives().get(self._e)
-        if P is None:
-            raise NotImplementedError("no prime representative for this product")
-        return P
-
-    def __repr__(self):
-        if self.is_one():
-            return "Trivial principal fractional ideal class"
-        return "Fractional ideal class (%s)" % ", ".join(repr(g) for g in self.ideal().gens_reduced())
-
-
-class ClassGroup(_AbelianGroup):
-    """The class group of a number field.
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: C = NumberField(x^2 + 23, 'a').class_group(); C
-        Class group of order 3 with structure C3 of Number Field in a with defining polynomial x^2 + 23
-        sage: C.order(), C.is_cyclic()
-        (3, True)
-    """
-    def __init__(self, K, h=None, cyc=None):
-        # Use the exact data chosen by class_group.
-        self._K = K
-        if cyc is None:
-            d = K._bnfdata()
-            h, cyc = d["h"], d["cyc"]
-        self._h = int(h)
-        self._cyc = tuple(int(c) for c in cyc)
-
-    _element = _IdealClass
-
-    def __eq__(self, other):
-        return isinstance(other, ClassGroup) and self._K is other._K and self._cyc == other._cyc
-
-    def _representatives(self):
-        if not hasattr(self, "_reps"):
-            self._reps = _class_representatives(self)
-        return self._reps
-
-    def gen(self, i=0):
-        """A generator with a verified ideal representative."""
-        g = super().gen(i)
-        g.ideal()
-        return g
-
-    def __call__(self, ideal):
-        if isinstance(ideal, _IdealClass) and ideal.parent() == self:
-            return ideal
-        if not isinstance(ideal, NumberFieldIdeal):
-            ideal = self._K.ideal(ideal)
-        if ideal.number_field() is not self._K or not ideal.norm():
-            raise TypeError("expected a nonzero ideal of this field")
-        zero = [0] * self.ngens()
-        # A single stored generator certifies a principal ideal, including
-        # an inert prime (p). A general lattice need not be principal.
-        if self.is_trivial() or len(ideal._gens) == 1:
-            return _IdealClass(self, zero, ideal)
-        if self._K.degree() == 2:
-            D = self._K.discriminant()
-            if D < 0:
-                key = _imaginary_key(ideal)
-                if key[0] == 1:
-                    return _IdealClass(self, zero, ideal)
-                for e, P in self._representatives().items():
-                    if key == _imaginary_key(P):
-                        return _IdealClass(self, e, ideal)
-                if self._cyc == (2, 2):
-                    return _IdealClass(self, (1, 1), ideal)
-            elif self._cyc == (2,):
-                qs = [int(q) for q, _ in _sa().factor(D, proof=True) if q != 2]
-                a, _, c = _quadratic_form(ideal)
-                if _nonprincipal_norm(a, qs, c):
-                    return _IdealClass(self, (1,), ideal)
-                # The square characters of represented norms, modulo a
-                # common sign, are constant on each ordinary class. Our
-                # representative for the only other class is certified by
-                # a nontrivial character. Require that certificate here.
-                self._representatives()
-                return _IdealClass(self, zero, ideal)
-        if ideal._generator() is not None:
-            return _IdealClass(self, zero, ideal)
-        raise NotImplementedError("the ideal class of this prime is undetermined")
-
-    def __repr__(self):
-        h = self.order()
-        if h == 1:
-            return "Class group of order 1 of %r" % self._K
-        return "Class group of order %d with structure %s of %r" % (h, _cyc_repr(self._cyc), self._K)
-
-    def order(self):
-        """The class number.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 23, 'a').class_group().order()
-            3
-        """
-        return self._h
-
-    cardinality = order
-
-    def invariants(self):
-        """The orders of the cyclic factors.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 84, 'a').class_group().invariants()
-            (2, 2)
-        """
-        return self._cyc
-
-    gens_orders = invariants
-
-    def elementary_divisors(self):
-        """Cyclic factors in divisibility order."""
-        return self._cyc[::-1]
-
-    def exponent(self):
-        """Least positive integer killing every class."""
-        return self._cyc[0] if self._cyc else 1
-
-    def ngens(self):
-        """The number of cyclic factors.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 84, 'a').class_group().ngens()
-            2
-        """
-        return len(self._cyc)
-
-    def is_trivial(self):
-        """Whether the class number is 1.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 163, 'a').class_group().is_trivial()
-            True
-        """
-        return self.order() == 1
-
-    def is_cyclic(self):
-        """Whether the class group is cyclic.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 84, 'a').class_group().is_cyclic()
-            False
-        """
-        return len(self._cyc) <= 1
-
-    def number_field(self):
-        """The number field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 23, 'a').class_group().number_field()
-            Number Field in a with defining polynomial x^2 + 23
-        """
-        return self._K
-
-    def __len__(self):
-        return self.order()
-
-
-class _UnitElement(_AbelianElement):
-    def value(self):
-        return self._group.exp(self._e)
-
-
-def _quartic_cyclotomic_unit(K):
-    """A fundamental unit in each degree-four cyclotomic presentation."""
-    # The relative norm to the real quadratic subfield has kernel the
-    # roots of unity (Kronecker) and image in the totally positive units.
-    # For Phi_5 and Phi_10 the norms below are (3 +/- sqrt(5))/2,
-    # for Phi_8 they are 3 +/- 2 sqrt(2), and for Phi_12, 2 +/- sqrt(3).
-    # Each generates the totally positive units: it or its inverse is
-    # the least such unit above 1, by the quadratic norm equation.
-    z = K._d * K.gen()
-    if K._f == _cyclotomic(5):
-        return z + 1
-    if K._f == _cyclotomic(10):
-        return 1 - z
-    if K._f == _cyclotomic(8):
-        return z*z + z + 1
-    if K._f == _cyclotomic(12):
-        return z - 1
-    raise NotImplementedError("a fundamental unit in this quartic field is unavailable")
-
-
-def _cyclotomic_real_norm(u):
-    """u times its conjugate for a cyclotomic integral model."""
-    K = u.parent()
-    zbar = ~(K._d * K.gen())
-    v = K(0)
-    for c in reversed(u._c):
-        v = v*zbar + K(c)
-    return u*v
-
-
-def _quadratic_log(u, v):
-    """Write the real quadratic unit u as (-1)^s v^k, v fundamental."""
-    # For n >= 1, |Tr(v^n)| is strictly increasing. With r the larger
-    # absolute embedding of v, the traces have magnitudes r^n +/- r^-n.
-    # Even for norm -1 and r as small as the golden ratio they increase.
-    # Ignore n=0 (the caller handles +/-1). Check both signs and both
-    # directions exactly, including for a very small real embedding.
-    target = abs(u.trace())
-    powers = [v]
-    while abs(powers[-1].trace()) < target:
-        powers.append(powers[-1] ** 2)
-    k, value = 0, u.parent()(1)
-    for p in reversed(powers):
-        k *= 2
-        trial = value * p
-        if abs(trial.trace()) <= target:
-            value = trial
-            k += 1
-    for e, x in ((k, value), (-k, ~value)):
-        if u == x or u == -x:
-            return (int(u != x), e)
-    raise ValueError("not a unit of this group")
-
-
-def _unit_power(v, e):
-    """Account for the size of a free generator raised to an integer power."""
-    import _capacity, _memguard
-    if e < 0:
-        v, e = ~v, -e
-    # Bound the growth per multiplication by the bit size of the
-    # multiplication matrix after clearing its common denominator.
-    from math import lcm
-    entries = [c for row in v._matrix_rows() for c in row]
-    den = lcm(*[int(c.denominator) for c in entries])
-    n = v.parent().degree()
-    bits = max([den.bit_length()] + [int(c * den).bit_length() for c in entries])
-    need = 16 * n * ((e * (bits + n.bit_length()) + 7) // 8)
-    allowance = _capacity.heap_figure() // 4
-    if need > allowance:
-        raise _memguard.memory_guard("A power of a unit", need, allowance, "one power")
-    return v ** e
-
-
-class UnitGroup(_AbelianGroup):
-    """The unit group of a number field.
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: NumberField(x^2 - 2, 'a').unit_group()
-        Unit group with structure C2 x Z of Number Field in a with defining polynomial x^2 - 2
-    """
-    _prefix = "u"
-    _element = _UnitElement
-
-    def __init__(self, K, proof=None, unconditional=False):
-        self._K = K
-        self._proof = proof
-        self._unconditional = unconditional
-
-    def __eq__(self, other):
-        return type(other) is type(self) and self._K is other._K
-
-    def gens_orders(self):
-        """Torsion order followed by one zero for each free generator."""
-        return (self.torsion_generator_order(),) + (0,) * self.rank()
-
-    invariants = gens_orders
-    elementary_divisors = gens_orders
-
-    def torsion_generator(self):
-        """Generator of the roots of unity, as a group element."""
-        return self.gen(0)
-
-    def _torsion_value(self):
-        K = self._K
-        w = self.torsion_generator_order()
-        if w == 2:
-            return K(-1)
-        a = K.gen()
-        if K.degree() == 2:
-            # Work on the integral model, also for nonintegral generators.
-            root = (2 * K._d * a + K._f[1]) / K._nfdata()["index"]
-            if w == 4:
-                return root / 2
-            if w == 6:
-                return (1 + (root if K._f[1] % 2 else -root)) / 2
-        # For a primitive n-th root with n odd, -a has order 2n.
-        # Verify the order also for fields given by a polynomial.
-        a = K._d * a
-        if a ** w == 1:
-            for z in (a, -a):
-                if all(z ** (w // p) != 1 for p, _ in _sa().factor(w)):
-                    return z
-        raise NotImplementedError("a primitive root of unity in this field is unavailable")
-
-    def roots_of_unity(self):
-        """All roots of unity in successive powers of the torsion generator."""
-        z = self._torsion_value()
-        out, v = [], self._K(1)
-        for _ in range(self.torsion_generator_order()):
-            v = v * z
-            out.append(v)
-        return out
-
-    def fundamental_units(self):
-        """The free part of the unit basis, as field elements."""
-        return list(self._K.units(proof=self._proof, unconditional=self._unconditional))
-
-    def gens_values(self):
-        """Values of the generators in the number field."""
-        return [self._torsion_value()] + self.fundamental_units()
-
-    def _free_value(self, i):
-        return self.fundamental_units()[i]
-
-    def exp(self, exponents):
-        """Evaluate a product in generator order, omitting missing powers."""
-        result = self._K(1)
-        for i, e in zip(range(self.ngens()), exponents):
-            e = _exact_int(e, "an exponent")
-            if not i:
-                e %= self.torsion_generator_order()
-                if e:
-                    result = self._torsion_value() ** e
-            elif e:
-                result *= _unit_power(self._free_value(i-1), e)
-        return result
-
-    def log(self, u):
-        """Coordinates of a unit, with torsion exponent reduced modulo w."""
-        if isinstance(u, _UnitElement) and u.parent() == self:
-            return u.exponents()
-        u = self._K(u)
-        w = self.torsion_generator_order()
-        if u == 1 or u == -1:
-            return (0 if u == 1 else w // 2,) + (0,) * self.rank()
-        if abs(u.norm()) != 1 or not u.is_integral():
-            raise ValueError("not a unit of this group")
-        if w > 2:
-            for i, z in enumerate(self.roots_of_unity(), 1):
-                if z == u:
-                    return (i % w,) + (0,) * self.rank()
-        if self._K.degree() == 2 and self.rank() == 1:
-            return _quadratic_log(u, self.fundamental_units()[0])
-        if self._K.degree() == 4 and self.rank() == 1:
-            v = _quartic_cyclotomic_unit(self._K)
-            _, e = _quadratic_log(_cyclotomic_real_norm(u), _cyclotomic_real_norm(v))
-            torsion = u / _unit_power(v, e)
-            for i, z in enumerate(self.roots_of_unity(), 1):
-                if z == torsion:
-                    return (i % w, e)
-        raise NotImplementedError("free unit coordinates in this field are unavailable")
-
-    def __call__(self, u):
-        if isinstance(u, _UnitElement) and u.parent() == self:
-            return u
-        if isinstance(u, (list, tuple)):
-            raise ValueError("expected a unit in the number field")
-        return self._element(self, self.log(u))
-
-    def __repr__(self):
-        w = self._K.number_of_roots_of_unity()
-        r = self._K.unit_rank()
-        return "Unit group with structure %s of %r" % (" x ".join(["C%d" % w] + ["Z"] * r), self._K)
-
-    def rank(self):
-        """The rank (number of fundamental units).
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^4 - 2, 'a').unit_group().rank()
-            2
-        """
-        return self._K.unit_rank()
-
-    def torsion_generator_order(self):
-        """The number of roots of unity.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 + 3, 'a').unit_group().torsion_generator_order()  # sagebrush only
-            6
-        """
-        return self._K.number_of_roots_of_unity()
-
-    def ngens(self):
-        """The number of generators: the rank plus 1 (torsion).
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^4 - 2, 'a').unit_group().ngens()
-            3
-        """
-        return 1 + self.rank()
-
-    def number_field(self):
-        """The number field.
-
-        EXAMPLES::
-
-            sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 - 2, 'a').unit_group().number_field()
-            Number Field in a with defining polynomial x^2 - 2
-        """
-        return self._K
-
-
 def _generator_name(name, names):
     if names is not None:
         name = names
@@ -4093,59 +2058,6 @@ def _generator_name(name, names):
     return name
 
 
-def _set_embedding(K, embedding):
-    """Select a root of the given polynomial, before interning the field."""
-    import _sage_qqbar as q
-    if isinstance(embedding, bool):
-        raise AttributeError("expected an embedding into a field")
-    roots = K._algebraic_roots()
-    symbolic = hasattr(embedding, "_s")
-    if symbolic or isinstance(embedding, q.AlgebraicNumber):
-        target = q.QQbar(embedding)
-        for i, root in enumerate(roots):
-            if root == target:
-                K._emb = str(embedding)
-                K._embedding_key = (type(embedding).__name__, i)
-                return
-        raise ValueError("the image must be a root of the defining polynomial")
-
-    # For an approximate image, choose the nearest root in the indicated
-    # codomain. Compare exact squared distances only when the separating
-    # disks do not already decide the comparison.
-    complex_target = isinstance(embedding, complex) or type(embedding).__name__ in q._INEXACT_COMPLEX
-    def coordinate(x):
-        a = q._exact_of_inexact(x)
-        if a is False:
-            raise ValueError("nonfinite embedding")
-        return _F(x) if a is None else a._q()
-    if complex_target:
-        re, im = embedding.real, embedding.imag
-        u, v = coordinate(re() if callable(re) else re), coordinate(im() if callable(im) else im)
-    else:
-        u, v = coordinate(embedding), _F(0)
-    bounds = []
-    for i, z in enumerate(roots):
-        if not complex_target and not z._is_real():
-            continue
-        x, y, e = z._ball(40)
-        a, b = abs(x - u), abs(y - v)
-        lo = max(0, a - e)**2 + max(0, b - e)**2
-        hi = (a + e)**2 + (b + e)**2
-        bounds.append((lo, hi, i))
-    if not bounds:
-        raise ValueError("no real root for this embedding")
-    cutoff = min(t[1] for t in bounds)
-    candidates = [i for lo, hi, i in bounds if lo <= cutoff]
-    if len(candidates) > 1:
-        def distance(i):
-            z = roots[i]
-            return (z.real() - u)**2 + (z.imag() - v)**2
-        candidates.sort(key=distance)
-    i = candidates[0]
-    K._embedding_key = ("complex" if complex_target else "real", i)
-    K._emb = _image_text(roots[i])
-
-
 def _named_field(K, latex_name, embedding):
     if latex_name is not None:
         from _sage_poly import _latex_variable_name
@@ -4154,618 +2066,9 @@ def _named_field(K, latex_name, embedding):
         if latex_name != _latex_variable_name(K._name):
             K._latex = latex_name
     if embedding is not None:
+        from _sage_nf_embed import _set_embedding
         _set_embedding(K, embedding)
     return _unique(K)
-
-
-def _split_s_generator(P, single, proof):
-    """Generate the first principal power of a split imaginary quadratic prime."""
-    K, p = P._K, P._p
-    e = K.class_group(proof=proof)(P).order()
-    if e != 1 and not single:
-        raise NotImplementedError("mixed S-prime relations are unavailable")
-    # Lift the residue of omega to Z/p^e. Its polynomial has simple
-    # roots because p splits. The kernel of evaluation is P^e.
-    D = K.discriminant()
-    t = D % 2
-    b = _prime_form_middle(P)
-    r = ((t-b)//2) % p
-    m = p
-    for _ in range(1, e):
-        m *= p
-        r = (r - (r*r - t*r + (t-D)//4) * pow(2*r-t, -1, m)) % m
-    root = (2*K._d*K.gen() + K._f[1]) / K._nfdata()["index"]
-    v, w = K(m), (t+root)/2 - r
-    # Gauss reduction for the positive norm form. Since the lattice
-    # is principal, a shortest vector has norm exactly its index.
-    while True:
-        if v.norm() > w.norm():
-            v, w = w, v
-        n = int(v.norm())
-        dot2 = int((v+w).norm()) - n - int(w.norm())
-        if abs(dot2) <= n:
-            break
-        w -= ((dot2+n)//(2*n))*v
-    if n != m:
-        raise ArithmeticError("incorrect norm for a principal prime power")
-    return -v if v._c[1] > 0 else v
-
-
-def _s_generator(P, single, proof):
-    """An element of minimal positive valuation supported on P."""
-    K, p = P._K, P._p
-    if P._e * P._f != K.degree():
-        if K.degree() == 2 and K.discriminant() < 0:
-            return _split_s_generator(P, single, proof)
-        raise NotImplementedError("S-units at split primes need ideal relations")
-    if P._e == 1:
-        return K(p)
-    # There is only one prime over p. An integral element with absolute
-    # norm p^f generates it. Try the model generator and its translates.
-    y = K._d * K.gen()
-    if K.degree() == 2:
-        candidates = (-y, y-1, y+1) if K.discriminant() < 0 else (-y, y+1, y-1)
-    else:
-        candidates = (y, y-1, y+1)
-    for u in candidates:
-        if abs(u.norm()) == P.norm():
-            return u
-    # If P is nonprincipal but P^2 = (p), then p realizes the smallest
-    # possible valuation at a single S-prime. With more primes, mixed
-    # relations may exist so this argument would not give a basis.
-    if single and K.degree() == 2:
-        D = K.discriminant()
-        if D < 0:
-            if _imaginary_key(P)[0] != 1:
-                return K(p)
-        elif _nonprincipal_norm(p, [int(q) for q, _ in _sa().factor(D, proof=True) if q != 2]):
-            return K(p)
-    raise NotImplementedError("no certified S-unit generator for this prime")
-
-
-class _SUnitGroup(UnitGroup):
-    def __init__(self, units, primes):
-        super().__init__(units._K, units._proof, units._unconditional)
-        self._units = units
-        self._primes = primes
-        if len({P._p for P in primes}) != len(primes):
-            raise NotImplementedError("separate valuations over a common prime are unavailable")
-        self._extra = tuple(_s_generator(P, len(primes) == 1, self._proof) for P in primes)
-
-    def __eq__(self, other):
-        return isinstance(other, _SUnitGroup) and self._units == other._units and self._primes == other._primes
-
-    def __repr__(self):
-        labels = []
-        for P, v in zip(self._primes, self._extra):
-            if abs(v.norm()) == P.norm():
-                labels.append("Fractional ideal (%r)" % v)
-            else:
-                labels.append(repr(P))
-        s = ", ".join(labels) + ("," if len(labels) == 1 else "")
-        return "S-unit group with structure C%d%s of %r with S = (%s)" % (
-            self.torsion_generator_order(), " x Z" * self.rank(), self._K, s)
-
-    def rank(self):
-        return self._units.rank() + len(self._primes)
-
-    def fundamental_units(self):
-        return self._units.fundamental_units() + list(self._extra)
-
-    def _free_value(self, i):
-        r = self._units.rank()
-        return self._units._free_value(i) if i < r else self._extra[i-r]
-
-    def log(self, u):
-        # Each prime lies over a different rational prime. The norm
-        # recovers the extra coordinates, then test actual membership
-        # (including integrality) in the ordinary unit group.
-        if isinstance(u, _UnitElement) and u.parent() == self:
-            return u.exponents()
-        u = self._K(u)
-        if not u:
-            raise ValueError("zero is not an S-unit")
-        n = _F(abs(u.norm()))
-        extra = []
-        for v in self._extra:
-            b = int(abs(v.norm()))
-            num, den = n.numerator, n.denominator
-            e = 0
-            while num % b == 0:
-                num //= b
-                e += 1
-            while den % b == 0:
-                den //= b
-                e -= 1
-            if e:
-                u /= _unit_power(v, e)
-            extra.append(e)
-        return self._units.log(u) + tuple(extra)
-
-
-from _sage_frac import QuotientRing_, QuotientElement
-
-
-def _tower(polynomials, names):
-    from _sage_poly import ring_names
-    if not polynomials:
-        return _sa().QQ
-    names = ring_names(names, len(polynomials))
-    if len(names) != len(polynomials):
-        raise IndexError("wrong number of generator names")
-    if len(polynomials) == 1:
-        return NumberField(polynomials[0], names[0])
-    if len(polynomials) != 2:
-        raise NotImplementedError("towers over a relative base field are not available")
-    if names[0] == names[1]:
-        raise ValueError("the generator names must be distinct")
-    # The last polynomial defines the base. The first must stay
-    # irreducible there, not just over QQ.
-    K = NumberField(polynomials[1], names[1])
-    c, var = _int_coeffs(polynomials[0])
-    key = ("tower", K, tuple(c), var, names[0])
-    if key not in _FIELDS:
-        f = K[var](c)
-        if not f.is_irreducible():
-            raise ValueError("defining polynomial must be irreducible over the base field")
-        _FIELDS[key] = _TowerField(f.parent(), f, names[0])
-    return _FIELDS[key]
-
-
-class _TowerField(QuotientRing_, _ParentMethods):
-    """Two rational polynomials, in the order of the tower generators."""
-
-    _basis = None
-    _is_generic_field = True
-
-    def __repr__(self):
-        return "Number Field in %s with defining polynomial %s over its base field" % (self._name, self._f)
-
-    def __eq__(self, other):
-        return isinstance(other, _TowerField) and super().__eq__(other)
-
-    __hash__ = QuotientRing_.__hash__
-
-    def __call__(self, x=0):
-        if isinstance(x, QuotientElement):
-            if x.parent() is self:
-                return x
-            raise TypeError("no natural map between these quotients")
-        if isinstance(x, (list, tuple)) and len(x) != self.relative_degree():
-            raise ValueError("expected one coefficient per relative basis vector")
-        return _TowerElement(self, self._R(x) % self._f)
-
-    def gen(self, i=0):
-        if i == 0:
-            return self(self._R.gen())
-        if i == 1:
-            return self(self.base_field().gen())
-        raise IndexError("generator index out of range")
-
-    def gens(self):
-        return (self.gen(), self.gen(1))
-
-    def _first_ngens(self, n):
-        return self.gens()[:n]
-
-    def variable_names(self):
-        return (self._name, self.base_field().variable_name())
-
-    def variable_name(self):
-        return self._name
-
-    def is_absolute(self):
-        return False
-
-    def is_field(self, proof=True):
-        return True
-
-    def zero(self):
-        return self(0)
-
-    def one(self):
-        return self(1)
-
-    def degree(self):
-        raise NotImplementedError("specify relative or absolute degree")
-
-    def polynomial(self):
-        raise NotImplementedError("specify relative or absolute polynomial")
-
-    def discriminant(self):
-        raise NotImplementedError("specify relative or absolute discriminant")
-
-    relative_degree = QuotientRing_.degree
-    relative_polynomial = defining_polynomial = QuotientRing_.modulus
-    base_field = QuotientRing_.base_ring
-
-    def absolute_degree(self):
-        return self.relative_degree() * self.base_field().degree()
-
-    hom = NumberField_absolute.hom
-    embeddings = NumberField_absolute.embeddings
-
-    def automorphisms(self):
-        a = self.gen(1)
-        return _MapList(h for h in self.embeddings(self) if h(a) == a)
-
-    def relative_discriminant(self):
-        from math import isqrt
-        K = self.base_field()
-        if K.degree() == 1:
-            return K.ideal(abs(self.absolute_discriminant()))
-        # For coprime discriminants the products of integral bases
-        # form an integral basis of the compositum.
-        E = NumberField_absolute([c._rational_() for c in self._f.list()], self._name, irreducible=True)
-        D = abs(E.discriminant())
-        if _gcd_int(D, abs(K.discriminant())) == 1:
-            return K.ideal(D)
-        if K.degree() == 2:
-            # Conjugation of K extends by fixing b (its equation is
-            # rational). Thus the relative discriminant is invariant.
-            # At split primes the two exponents agree. At ramified
-            # primes a square norm forces even exponent. Consequently
-            # for square norm N the ideal is exactly (sqrt(N)).
-            N, rem = divmod(abs(self.absolute_discriminant()),
-                            abs(K.discriminant()) ** self.relative_degree())
-            if not rem and isqrt(N) ** 2 == N:
-                return K.ideal(isqrt(N))
-        raise NotImplementedError("relative discriminant ideal requires additional local data")
-
-    def _primitive(self):
-        from math import lcm
-        b, a = self.gens()
-        K = self.base_field()
-        if K.degree() == 1:
-            return b
-        # Clear denominators without dividing out the content. The
-        # signed leading coefficient scales a to the integral generator.
-        scale = K._uf[-1] * lcm(*(c.denominator for c in K._uf))
-        return b - int(scale) * a
-
-    def _absolute_basis(self):
-        if self._basis is None:
-            # Other top equations can require a reduced integral model.
-            if not self._f.is_monic() or any(c._rational_().denominator != 1 for c in self._f.list()):
-                raise NotImplementedError("absolute presentation requires an integral monic top equation")
-            f, rows = _power_relation(self._primitive(), True)
-            if len(rows) != self.absolute_degree():
-                raise NotImplementedError("the generator difference is not primitive")
-            self._basis = (f, rows)
-        return self._basis
-
-    def absolute_polynomial(self):
-        return _sa().QQ["x"](self._absolute_basis()[0])
-
-    def absolute_field(self, names):
-        return _absolute_copy(self, names)
-
-    def absolute_discriminant(self):
-        return self.absolute_field("z").discriminant()
-
-    def structure(self):
-        return _identities(self)
-
-    def is_isomorphic(self, other):
-        if self is other:
-            return True
-        if not isinstance(other, (NumberField_absolute, _TowerField)):
-            raise ValueError("expected a number field")
-        if self.absolute_degree() != other.absolute_degree():
-            return False
-        if isinstance(other, _TowerField):
-            other = other.absolute_field("z")
-        return self.absolute_field("z").is_isomorphic(other)
-
-
-def _reduce_coordinates(v, combination, rows):
-    # Each row records both a normalized vector in the tower basis
-    # and the polynomial in the chosen element giving that vector.
-    for pivot, row, coeffs in rows:
-        scale = v[pivot]
-        if scale:
-            v = [a - scale * b for a, b in zip(v, row)]
-            for i, b in enumerate(coeffs):
-                combination[i] -= scale * b
-    return v
-
-
-def _power_relation(u, absolute):
-    """First relation among powers over QQ or the base number field."""
-    from _sage_matrix import _allocation_allowance, _check_allocation
-    T = u.parent()
-    n = T.absolute_degree() if absolute else T.relative_degree()
-    F = _F if absolute else T.base_field()
-    rows = []
-    power = T.one()
-    for k in range(n + 1):
-        # Two work arrays, including the rational coordinates
-        # of every base-field coefficient. Charge only rows actually used.
-        _check_allocation("Number field power basis", 256 * (k + 1) * T.absolute_degree(),
-                          _allocation_allowance(), "one basis")
-        c = [F(0)] * k + [F(1)]
-        v = power._coordinates() if absolute else power.list()
-        v = _reduce_coordinates(v, c, rows)
-        pivot = next((i for i, x in enumerate(v) if x), None)
-        if pivot is None:
-            return c, rows
-        d = v[pivot]
-        rows.append((pivot, [x / d for x in v], [x / d for x in c]))
-        power *= u
-    raise ArithmeticError("dependent powers expected")
-
-
-class _TowerElement(QuotientElement):
-    __slots__ = ()
-
-    def __hash__(self):
-        if self._p.degree() <= 0:
-            return hash(self._p[0])
-        return hash((self._S, tuple(self.list())))
-
-    def _coerce(self, other):
-        from _sage_poly import Polynomial
-        if isinstance(other, (list, tuple, Polynomial)) or _is_nf_polynomial(other):
-            return None
-        return super()._coerce(other)
-
-    def __pow__(self, n, mod=None):
-        return super().__pow__(_exact_int(n, "an exponent"), mod)
-
-    def lift(self, var="x"):
-        return self._S.base_field()[var](self.list())
-
-    def _coordinates(self):
-        return [q for a in self.list() for q in a._c]
-
-    def polynomial(self, var="x"):
-        # Express this element on powers of the absolute generator.
-        rows = self._S._absolute_basis()[1]
-        c = [_F(0)] * len(rows)
-        if any(_reduce_coordinates(self._coordinates(), c, rows)):
-            raise ArithmeticError("incomplete power basis")
-        return _sa().QQ[var]([-x for x in c])
-
-    def minpoly(self, var="x"):
-        return self._S.base_field()[var](_power_relation(self, False)[0])
-
-    def absolute_minpoly(self, var="x"):
-        return _sa().QQ[var](_power_relation(self, True)[0])
-
-    def charpoly(self, var="x"):
-        f = self.minpoly(var)
-        return f ** (self._S.relative_degree() // f.degree())
-
-    def absolute_charpoly(self, var="x"):
-        f = self.absolute_minpoly(var)
-        return f ** (self._S.absolute_degree() // f.degree())
-
-    def relative_norm(self):
-        return (-1) ** self._S.relative_degree() * self.charpoly()[0]
-
-    def absolute_norm(self):
-        return self.relative_norm().norm()
-
-    def norm(self, K=None):
-        if K is None or K is _sa().QQ:
-            return self.absolute_norm()
-        if K is self._S:
-            return self
-        if K is self._S.base_field():
-            return self.relative_norm()
-        raise ValueError("expected a base field")
-
-    def trace(self, K=None):
-        if K is self._S:
-            return self
-        t = -self.charpoly()[self._S.relative_degree() - 1]
-        if K is self._S.base_field():
-            return t
-        if K is None or K is _sa().QQ:
-            return t.trace()
-        raise ValueError("expected a base field")
-
-
-def _evaluate_user(coeffs, image, target):
-    # Coordinates here are on the user's basis, even on a nonmonic model.
-    y = target(0)
-    for c in reversed(coeffs):
-        y = y * image + c
-    return y
-
-
-def _absolute_copy(K, names):
-    from _sage_poly import ring_names
-    names = ring_names(names)
-    if len(names) != 1:
-        raise ValueError("expected one absolute generator")
-    key = ("absolute", K, names[0])
-    if key not in _FIELDS:
-        # A structure map belongs to this presentation only. Do not mutate
-        # the cached NumberField with the same polynomial and name.
-        A = NumberField_absolute(K.absolute_polynomial(), names[0], irreducible=True)
-        A._source = K
-        _FIELDS[key] = A
-    return _FIELDS[key]
-
-
-class _FieldMap:
-    def __init__(self, K, L, fn, label="Isomorphism"):
-        self._K, self._L, self._fn, self._label = K, L, fn, label
-
-    def domain(self):
-        return self._K
-
-    def codomain(self):
-        return self._L
-
-    def __call__(self, x):
-        return self._fn(self._K(x))
-
-    def __repr__(self):
-        if self._K is self._L:
-            return "%s endomorphism of %s" % (self._label, self._K)
-        return "%s map:\n  From: %s\n  To:   %s" % (self._label, self._K, self._L)
-
-    def is_injective(self):
-        return True
-
-    def is_surjective(self):
-        if not self._K.is_absolute() or not self._L.is_absolute():
-            raise NotImplementedError("surjectivity queries for relative maps")
-        return self._K.degree() == self._L.degree()
-
-    def __eq__(self, other):
-        return (isinstance(other, _FieldMap) and self._K is other._K and self._L is other._L
-                and all(self(g) == other(g) for g in self._K.gens()))
-
-
-def _identities(K):
-    f = _FieldMap(K, K, lambda x: x, "Identity")
-    return (f, f)
-
-
-class _Embedding(_FieldMap):
-    def __init__(self, K, L, image):
-        super().__init__(K, L, lambda x: _evaluate_user(x.list(), image, L))
-        self._image = image
-
-    def is_identity(self):
-        return self._K is self._L and self._image == self._K.gen()
-
-    def __repr__(self):
-        if self._K is self._L:
-            head = "Ring endomorphism of %s" % self._K
-        else:
-            head = "Ring morphism:\n  From: %s\n  To:   %s" % (self._K, self._L)
-        return "%s\n  Defn: %s |--> %s" % (head, self._K.gen(), self._image)
-
-    def parent(self):
-        return _NumberFieldHomset(self._K, self._L)
-
-    def im_gens(self):
-        return [self._image]
-
-
-def _images(K, L):
-    if isinstance(L, _TowerField):
-        A = L.absolute_field("z")
-        to_L = A.structure()[0]
-        return [to_L(r) for r in _images(K, A)]
-    if L.degree() % K.degree():
-        return []
-    m = getattr(K, "_cyclotomic_order", None)
-    if m and m == getattr(L, "_cyclotomic_order", None):
-        return [L.gen() ** i for i in range(1, m + 1) if _gcd_int(i, m) == 1]
-    return L["x"](K.polynomial()).roots(multiplicities=False)
-
-
-class _RelativeEmbedding(_FieldMap):
-    """Images of the top generator and the base generator, in that order."""
-
-    def __init__(self, K, L, b, a):
-        def apply(x):
-            coeffs = [_evaluate_user(c.list(), a, L) for c in x.list()]
-            return _evaluate_user(coeffs, b, L)
-        super().__init__(K, L, apply)
-        self._images = (b, a)
-
-    def im_gens(self):
-        return list(self._images)
-
-    def parent(self):
-        return _NumberFieldHomset(self._K, self._L)
-
-    def __repr__(self):
-        if self._K is self._L:
-            head = "Relative number field endomorphism of %s" % self._K
-        else:
-            head = "Relative number field morphism:\n  From: %s\n  To:   %s" % (self._K, self._L)
-        b, a = self._K.gens()
-        return "%s\n  Defn: %s |--> %s\n        %s |--> %s" % (head, b, self._images[0], a, self._images[1])
-
-
-class _MapList(list):
-    def __repr__(self):
-        return "[\n" + ",\n".join(map(repr, self)) + "\n]" if self else "[]"
-
-
-class _NumberFieldHomset:
-    def __init__(self, K, L):
-        if not isinstance(L, (NumberField_absolute, _TowerField)):
-            raise NotImplementedError("only number field targets are supported")
-        self._K, self._L = K, L
-
-    def __repr__(self):
-        if self._K is self._L:
-            return "Automorphism group of %s" % self._K
-        return "Set of field embeddings from %s to %s" % (self._K, self._L)
-
-    def domain(self):
-        return self._K
-
-    def codomain(self):
-        return self._L
-
-    def __eq__(self, other):
-        return isinstance(other, _NumberFieldHomset) and self._K is other._K and self._L is other._L
-
-    def __call__(self, image, check=True):
-        if isinstance(image, (list, tuple)):
-            if len(image) != 1:
-                raise ValueError("expected one generator image")
-            image = image[0]
-        y = self._L(image)
-        if isinstance(self._K, _TowerField):
-            K = self._K.base_field()
-            if self._L.base_field() is K:
-                a = self._L.gen(1)
-            else:
-                roots = _images(K, self._L)
-                if not roots:
-                    raise ValueError("the base field does not embed")
-                a = roots[0]
-            f = self._K.relative_polynomial()
-            if check and _evaluate_user([c._rational_() for c in f.list()], y, self._L):
-                raise ValueError("the image does not satisfy the relative polynomial")
-            return _RelativeEmbedding(self._K, self._L, y, a)
-        if check and _evaluate_user(self._K._uf, y, self._L):
-            raise ValueError("the image does not satisfy the defining polynomial")
-        return _Embedding(self._K, self._L, y)
-
-    def _maps(self, embeddings=False):
-        K, L = self._K, self._L
-        if isinstance(K, _TowerField):
-            A = K.absolute_field("z")
-            to_A = A.structure()[1]
-            b, a = map(to_A, K.gens())
-            return _MapList(_RelativeEmbedding(K, L, h(b), h(a)) for h in _NumberFieldHomset(A, L))
-        roots = _images(K, L)
-        if embeddings and not getattr(K, "_cyclotomic_order", None):
-            if K is L:
-                # Automorphisms start with the identity. The remaining
-                # images are ordered on their coordinate polynomials.
-                roots.sort(key=lambda r: (r != K.gen(), r.lift().degree(), list(reversed(r.list()))))
-            elif isinstance(L, _TowerField):
-                if K is L.base_field():
-                    roots.sort(key=lambda r: r != L.gen(1))
-            elif L.degree() == 2:
-                roots.reverse()
-        return _MapList(self(y) for y in roots)
-
-    def list(self):
-        return self._maps()
-
-    def __iter__(self):
-        return iter(self.list())
-
-    def __getitem__(self, i):
-        return self.list()[i]
-
-    def order(self):
-        return _sa().Integer(len(self.list()))
-
-    cardinality = order
 
 
 def NumberField(polynomial, name=None, names=None, **kwds):
@@ -4791,6 +2094,7 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         Number Field in a0 with defining polynomial x^2 - 2 over its base field
     """
     if isinstance(polynomial, (list, tuple)):
+        from _sage_nf_relative import _tower
         return _tower(polynomial, name if names is None else names)
     K = NumberField_absolute(polynomial, _generator_name(name, names))
     return _named_field(K, kwds.get("latex_name"), kwds.get("embedding"))
@@ -4958,65 +2262,32 @@ def _cyclotomic(n):
     return [int(c) for c in f]
 
 
-def _denominator(rows):
-    from math import lcm
-    d = 1
-    for row in rows:
-        for c in row:
-            d = lcm(d, _F(c).denominator)
-    return d
-
-
-def _lattice(K, elements, lower=False):
-    """Canonical basis in model coordinates. Orders pivot from the left,
-    ideal bases from the right. Clear denominators *before* taking HNF."""
-    rows = [x._c for x in elements if x]
-    if not rows:
-        return []
-    d = _denominator(rows)
-    matrix = [[int(c * d) for c in (r[::-1] if lower else r)] for r in rows]
-    h = _nf().hermite_form(matrix)
-    if lower:
-        h = [r[::-1] for r in h[::-1]]
-    return [K._from_model([_F(c, d) for c in r]) for r in h]
-
-
-def _coordinates(x, basis):
-    """Coordinates in a full upper triangular basis."""
-    v = list(x._c)
-    out = []
-    for i, b in enumerate(basis):
-        q = v[i] / b._c[i]
-        out.append(q)
-        if q:
-            for j in range(i + 1, len(v)):
-                v[j] -= q * b._c[j]
-    return out
-
-
-def _ring_span(K, gens):
-    # Each strict enlargement increases the rank or decreases a finite
-    # index. Integrality puts every step inside the same finite Z-module.
-    basis = _lattice(K, [K(1)] + gens)
-    while True:
-        new = _lattice(K, basis + [b * g for b in basis for g in gens])
-        if new == basis:
-            return basis
-        basis = new
-
-
-def _ring_generators(K, basis):
-    gens = []
-    span = [K(1)]
-    for b in basis:
-        if _lattice(K, span + [b]) != span:
-            gens.append(b)
-            span = _ring_span(K, gens)
-    return gens
-
-
 def _gcd_int(a, b):
     while b:
         a, b = b, a % b
     return abs(a)
 
+
+# Star imports still expose the original classes, including the quotient types.
+__all__ = ["ClassGroup", "CyclotomicField", "IdealFactorization", "NumberField",
+           "NumberFieldElement", "NumberFieldIdeal", "NumberField_absolute", "Order",
+           "PrimeIdeal", "QuadraticField", "QuotientElement", "QuotientRing_", "UnitGroup"]
+
+
+def __getattr__(name):
+    """Resolve existing imports and pickle paths without preloading the classes."""
+    if name in ("Order", "NumberFieldIdeal", "PrimeIdeal", "_ResidueField", "IdealFactorization"):
+        import _sage_nf_ideal
+        return getattr(_sage_nf_ideal, name)
+    if name in ("_AbelianElement", "_AbelianGroup", "_IdealClass", "ClassGroup", "_UnitElement",
+                "UnitGroup", "_SUnitGroup"):
+        import _sage_nf_classgroup
+        return getattr(_sage_nf_classgroup, name)
+    if name in ("_TowerField", "_TowerElement", "_FieldMap", "_Embedding", "_RelativeEmbedding",
+                "_MapList", "_NumberFieldHomset", "QuotientRing_", "QuotientElement"):
+        import _sage_nf_relative
+        return getattr(_sage_nf_relative, name)
+    if name == "_FieldEmbedding":
+        import _sage_nf_embed
+        return getattr(_sage_nf_embed, name)
+    raise AttributeError("module '_sage_nf' has no attribute '%s'" % name)
