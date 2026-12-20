@@ -282,12 +282,29 @@ class _FileIn:
         self.incomplete = False
 
 
+def _inline_output(sess):
+    """Is the result going straight to a writer's destination argument?"""
+    for k in reversed(sess.stacks[-1] if sess.stacks else ()):
+        if k[0] in ("paren", "branch") or (k[0] == "brace" and k[2] == len(k[1].args)):
+            continue
+        if k[0] != "args":
+            return False
+        _, outer, _, _, i, plan, order = k
+        return outer.fn.name in ("cat", "writeLines") and plan[order[i - 1]] in ("file", "con")
+    return False
+
+
 def file_(sess, call, args):
     _options("file", args)
     path = _file_path(sess, _arg(args, "description"))
     mode = _arg(args, "open")
     if mode is not MISSING and mode.data in (["w"], ["a"]):
         state = _FileOut(path, mode.data == ["a"])
+        # For writeLines(text, file(...)) and cat(..., file = file(...)), let the
+        # writer reserve and encode before creating or truncating. No R binding
+        # can retain this temporary connection. A separate file() opens now.
+        if _inline_output(sess):
+            return state
         _flush(sess, call, state, b"")
         return _register(sess, "file", state)
     state = _FileIn(path)
@@ -512,7 +529,9 @@ def _write(sess, call, state, data):
 
 
 def output(sess, call, con, out, append=False):
-    if isinstance(con, RVector) and con.type == "character":
+    if isinstance(con, _FileOut):
+        state = con
+    elif isinstance(con, RVector) and con.type == "character":
         if call.fn.name == "cat" and con.data == [""]:
             sess.write_out(out)
             return

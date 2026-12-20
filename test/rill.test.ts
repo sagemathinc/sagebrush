@@ -1473,6 +1473,10 @@ test("§9: regular file writes and removal use the Python file layer", () => {
     assert.equal(run('writeLines(character(0), "x"); writeLines("z", file("y", "w")); writeLines("q", file("y", "a"))'), "");
     assert.equal(bytes(), "");
     assert.equal(readFileSync(join(dir, "y"), "utf8"), "z\nq\n");
+    assert.equal(run('cat("one", file = file("y", "w")); cat("two", file = file("y", "a"))'), "");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), "onetwo");
+    assert.equal(run('f <- file("y", "w"); readLines("y"); writeLines("ok", f); close(f)'), "character(0)\n");
+    assert.equal(readFileSync(join(dir, "y"), "utf8"), "ok\n");
     assert.equal(run('file.remove("x", "y"); print(unlink(c("x", "y")))'), "[1] TRUE TRUE\n[1] 0\n");
     assert.deepEqual(readdirSync(dir), []);
     assert.equal(run('cat("hello", file = "x"); print(unlink("x")); file.exists("x")'), "[1] 0\n[1] FALSE\n");
@@ -1608,6 +1612,18 @@ with tempfile.TemporaryDirectory() as d:
             assert st == 0 and len(requests) == 1 and os.stat("x").st_size >= 1600003
             rows.append([peak, charge])
             os.unlink("x")
+        # A temporary file() passed directly to the writer must wait for both
+        # reservations. Refusing either one preserves existing bytes and names.
+        with open("keep", "wb") as f:
+            f.write(b"original")
+        for code in ['writeLines(wide, file("keep", "w"))', 'cat(wide, file = file("keep", "w"))',
+                     'writeLines(con = (file("x", "a")), text = wide)', 'cat(wide, file = {file("x", "a")})']:
+            for cap in [0, 2000000]:
+                st, peak, charge = run(code, cap)
+                assert st == 1 and "cannot allocate" in "".join(out) and not requests, (code, cap, requests)
+                assert not os.path.exists("x")
+                with open("keep", "rb") as f:
+                    assert f.read() == b"original"
         assert run('f <- file("x", "w")', ample)[0] == 0 and len(requests) == 1
         conns.os.write = stop
         try:
