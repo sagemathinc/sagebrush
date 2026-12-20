@@ -20,6 +20,80 @@ test("finite permutation groups reproduce the Magma 2.18-5 session", () => {
   assert.equal(out, "8\nfalse\ntrue\n1\n6\n6\n4\n");
 });
 
+test("Magma 2.18-5 group invariants, identity and product generators", () => {
+  const out = run([
+    "G := SymmetricGroup(4); print Type(G), #G;",
+    "S := SylowSubgroup(G,2); N := Normalizer(G,S);",
+    // The reported generator (1,2) determines which of the three Sylow 2-subgroups this is.
+    "print #S, #N, N eq S, S.0 in S, G!(1,2) in S, G!(1,3) in S;",
+    "S eq sub<G | (1,2),(3,4),(1,3)(2,4)>;",
+    "Z := Center(G); print Ngens(Z), Type(Z), Type(Z.0), Parent(Z.0) eq Z;",
+    "D := DirectProduct(CyclicGroup(2),CyclicGroup(3)); print Degree(D), Ngens(D), D.1, D.2;",
+    "print #SylowSubgroup(G,5), #Normalizer(G,Center(G));",
+    "print Type(Subgroups(G)), Type(NormalSubgroups(G));",
+    "print #Generators(Z), Ngens(SylowSubgroup(G,5)), Ngens(DerivedSubgroup(CyclicGroup(3)));",
+    "P, _, _ := DirectProduct(Sym(2),Sym(2)); print #P, Ngens(P);",
+  ].join("\n"));
+  assert.equal(out, "GrpPerm 24\n8 8 true true true false\ntrue\n0 GrpPerm GrpPermElt true\n5 2 (1, 2)\n(3, 4, 5)\n1 24\nSeqEnum SeqEnum\n0 0 0\n4 2\n");
+});
+
+test("computed subgroup generators stay private, including in products and cyclic class representatives", () => {
+  const refused = [
+    "print Ngens(S), S.1;", "print Ngens(N), N eq S;", "S.1;", "S.k;", "Generators(S);",
+    "S;", "[N];", "<S>;", "Sprint(S);", "Ngens(Center(DihedralGroup(4)));",
+    "Ngens(Stabilizer(G,1));", "Ngens(Stabiliser(G,1));", "Ngens(DerivedSubgroup(G));",
+    "ConjugacyClasses(SylowSubgroup(G,3));", "D.1;",
+  ];
+  const out = run([
+    "G := Sym(4); S := SylowSubgroup(G,2); N := Normalizer(G,S); k := -1;",
+    "D := DirectProduct(S,Sym(2));", ...refused,
+    "P, i, j := DirectProduct(Sym(2),Sym(2));",
+    "print #D, N eq S;",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.equal(out.match(/Runtime error: access to generators of a computed subgroup is not supported yet/g)?.length, refused.length, out);
+  assert.match(out, /Runtime error in 'DirectProduct': DirectProduct's embeddings are not supported yet 16 true$/);
+});
+
+test("permutation groups keep their lines inside sequences and tuples", () => {
+  const out = run([
+    "G := SymmetricGroup(4); Z := Center(G); print [Z], <Z>;",
+    "print [<Z>];",
+    "M := Matrix(Integers(),2,2,[1,2,3,4]); print [M], <M>;",
+    "print [<1,2>,<3,4>], <[1,2],3>;",
+  ].join("\n"));
+  const z = "Permutation group Z acting on a set of cardinality 4";
+  assert.equal(out, `[\n    ${z}\n    Order = 1\n]\n<${z}\nOrder = 1>\n[\n    <${z}\n    Order = 1>\n]\n` +
+    "[\n    [1 2]\n    [3 4]\n]\n<[1 2]\n[3 4]>\n[ <1, 2>, <3, 4> ]\n<[ 1, 2 ], 3>\n");
+});
+
+test("SymmetricGroup on an integer interval and refusals for other point sets", () => {
+  const out = run([
+    "SymmetricGroup({1,2,3});",
+    "print #SymmetricGroup({3,1,2,1}), #Sym({1..4});",
+    "SymmetricGroup({0,1,2});", "SymmetricGroup({1,3});", "SymmetricGroup({});", "SymmetricGroup({true});",
+  ].join("\n"));
+  assert.ok(out.startsWith("Symmetric group acting on a set of cardinality 3\nOrder = 6 = 2 * 3\n6 24\n"), out);
+  assert.equal(out.replace(/\s+/g, " ").match(/SymmetricGroup of a SetEnum is not supported yet/g)?.length, 4, out);
+});
+
+test("Magma 2.18-5 group errors name and locate the failing operation", () => {
+  const sets = "#{R[1],Subgroups(G1)[1]}; #{N1,NormalSubgroups(G1)};";
+  const out = run([
+    "G := Sym(4);", "SymmetricGroup(0);", "Sym(0);", "Normalizer(G,Sym(3));", "SylowSubgroup(G,4);",
+    "G1 := Sym(1); R := Subgroups(G1); N1 := NormalSubgroups(G1);", sets, "[R] eq [R];",
+  ].join("\n"));
+  const error = (line: string, col: number, where: string, msg: string) =>
+    `\n>> ${line}\n${" ".repeat(col)}^\nRuntime error in ${where}: ${msg}\n\n`;
+  const hash = "Invalid set universe (no hashing algorithm)";
+  assert.equal(out,
+    error("SymmetricGroup(0);", 17, "'SymmetricGroup'", "Argument 1 (0) should be >= 1") +
+    error("Sym(0);", 6, "'Sym'", "Argument 1 (0) should be >= 1") +
+    error("Normalizer(G,Sym(3));", 13, "'Normalizer'", "Could not find a covering group") +
+    error("SylowSubgroup(G,4);", 16, "'SylowSubgroup'", "Argument 2 (4) should be prime") +
+    error(sets, 4, "{ ... }", hash) + error(sets, 30, "{ ... }", hash) +
+    error("[R] eq [R];", 7, "'eq'", "No equality algorithm for sequence elements"));
+});
+
 test("Sylow subgroups, normalizers, centers and subgroup counts agree with enumeration in Sage mode", () => {
   const out = run([
     "G := Sym(3); H := SylowSubgroup(G,3);",
@@ -39,12 +113,10 @@ test("Sylow subgroups, normalizers, centers and subgroup counts agree with enume
 test("subgroup searches refuse oversized tables and unmodelled cases in words and the session continues", () => {
   const out = run([
     "#NormalSubgroups(Sym(10));", "#Subgroups(Sym(10));",
-    "SylowSubgroup(Sym(4),4);",
     "Normalizer(Alt(4),sub<Sym(4) | (1,2)>);",
     "R := NormalSubgroups(Sym(4)); R[1]; #R;",
   ].join("\n")).replace(/\s+/g, " ").trim();
   assert.equal(out.match(/This computation is larger than Sagebrush allows|Not enough memory for this computation/g)?.length, 2, out);
-  assert.match(out, /SylowSubgroup for a nonprime is not supported yet/);
   assert.match(out, /Normalizer outside the ambient group is not supported yet/);
   assert.match(out, /subgroup records beyond the sequence count is not supported yet 4$/);
 });
@@ -80,7 +152,9 @@ test("subgroup counts cannot leak placeholder identities through hashing or nest
     "print #R, #N;",
   ].join("\n")).replace(/\s+/g, " ").trim();
   assert.match(out, /^SeqEnum 1 1 /);
-  assert.equal(out.match(/subgroup records beyond the sequence count is not supported yet/g)?.length, 7, out);
+  assert.equal(out.match(/Invalid set universe \(no hashing algorithm\)/g)?.length, 2, out);
+  assert.equal(out.match(/No equality algorithm for sequence elements/g)?.length, 3, out);
+  assert.equal(out.match(/subgroup records beyond the sequence count is not supported yet/g)?.length, 2, out);
   assert.match(out, /1 1$/);
 });
 

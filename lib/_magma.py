@@ -1753,24 +1753,24 @@ def _as_inferred(items, inf):
     return items
 
 
-def _set_universe(items):
+def _set_universe(items, pos=None):
     """Magma refuses a set of values with no hashing algorithm (records,
     Rationals(), real fields, polynomial rings)."""
     items = _ff_universe(items, "{ ... }")
     for x in items:
-        if isinstance(x, (MRec, _RationalField, RealField_, _sp.PolynomialRing_)):
-            raise MagmaError("Invalid set universe (no hashing algorithm)", "{ ... }")
+        if isinstance(x, (MRec, _RationalField, RealField_, _sp.PolynomialRing_, _SubgroupData)):
+            raise MagmaError("Invalid set universe (no hashing algorithm)", "{ ... }", True, pos)
     return items
 
 
-def _set(items, universe=None, derived=False):
+def _set(items, universe=None, derived=False, pos=None):
     items = list(items)
     if universe is None:
         _no_common_universe(items, "set")
         items = _zq_items(_cyc_items(items, "{ ... }"), "{ ... }")
     items = _into_universe(list(items), universe, "set")
     inf = _infer_from(items) if universe is None else None
-    m = MSet(_set_universe(_as_inferred(items, inf)), "set", universe)
+    m = MSet(_set_universe(_as_inferred(items, inf), pos), "set", universe)
     if universe is None:
         m._inf = inf
         if not items and not derived:
@@ -5017,6 +5017,8 @@ def _eq(a, b, pos=None, op="eq"):
         return all(_eq(x, y) for x, y in zip(a, b))
     if ka == "seq":
         if len(a) and len(b):
+            if isinstance(a[0], _SubgroupData) or isinstance(b[0], _SubgroupData):
+                raise _Refusal("No equality algorithm for sequence elements", "'%s'" % op, True, pos)
             d, e = _desc(a[0]), _desc(b[0])
             if (d is None) != (e is None) or (d is not None and _common(d, e)) or (d is None and _eq_kind(a[0]) != _eq_kind(b[0])):
                 raise MagmaError("Incompatible sequences", "'%s'" % op, True, pos)
@@ -6750,9 +6752,8 @@ def _str1(v, indent, col, tail):
     if isinstance(v, _smat.Matrix) and (v.nrows() == 0 or v.ncols() == 0):
         m, n = v.nrows(), v.ncols()
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
-    if isinstance(v, _smat.Matrix) and indent:
-        # (inside a collection: each row at the element's indentation, as
-        # Magma prints [M, M]; at the top level as before)
+    if indent and (isinstance(v, _smat.Matrix) or _is_perm_group(v)):
+        # (inside a collection: each line at the element's indentation)
         return ("\n" + " " * indent).join(_inline(v).split("\n")) + tail, True
     if isinstance(v, _smat.MatrixSpace_):
         # (a matrix's parent: Magma's matrix algebra or R/KMatrixSpace, not
@@ -6862,6 +6863,8 @@ def _multiline(v, depth=0):
     structures, a record with fields, a tuple holding one."""
     if depth > _PRINT_DEPTH_MAX:
         return False
+    if _is_perm_group(v):
+        return "\n" in repr(v)
     if isinstance(v, MRec):
         return any(n in v.vals for n in v.fmt.names)
     if isinstance(v, (MSeq, MSet)):
@@ -14248,6 +14251,9 @@ def Generators(V):
             # (a set of vectors over a finite field isn't modelled)
             raise MagmaError("Generators of a subspace over a finite field is not supported yet", "'Generators'")
         return MSet(V._basis(), "set", V)
+    if _is_perm_group(V) and getattr(V, "computed", False):
+        V.public_gens()  # Only the trivial computed subgroup has known generators.
+        return MSet([], "set", V)
     if not isinstance(V, _MVectorSpace):
         raise MagmaError("Generators of a %s is not supported yet" % _type_of(V), "'Generators'")
     return MSet(_unit_vectors("Generators", V), "set", V)
@@ -15884,16 +15890,23 @@ class _MPerm:
         return -1 if sum(len(c) - 1 for c in self._cycles()) % 2 else 1
 
 
-# (Sym of a set: the group of its elements' permutations; not modelled)
-_unimplemented_signature("Sym", "SetEnum", ret="GrpPerm")
-
-
+@_signature("SymmetricGroup", "SetEnum", ret="GrpPerm")
 @_signature("SymmetricGroup", "RngIntElt", ret="GrpPerm")
+def _symmetric_group(n):
+    return _sym(n, "SymmetricGroup")
+
+
+@_signature("Sym", "SetEnum", ret="GrpPerm")
 @_signature("Sym", "RngIntElt", ret="GrpPerm")
-def _sym(n):
+def _sym(n, name="Sym"):
     """The symmetric group on 1 .. n."""
+    if isinstance(n, MSet):
+        # Distinct integers in [1 .. #n] exhaust that interval.
+        if not n or not all(_int(x) and 1 <= x <= len(n) for x in n.items):
+            raise _arg_error(name, "%s of a SetEnum is not supported yet unless the set is {1..n}" % name)
+        n = len(n)
     if n < 1:
-        raise _arg_error("Sym", "Argument 1 (%d) should be >= 1" % n)
+        raise _arg_error(name, "Argument 1 (%d) should be >= 1" % n)
     if n > _SYM_MAX:
         raise MagmaError("Sym(n) for n above %d is not supported yet" % _SYM_MAX, "'Sym'")
     return _MSymGroup(n)
@@ -16199,7 +16212,10 @@ def _derived_subgroup(G):
 
 @_signature("DirectProduct", "GrpPerm", "GrpPerm", ret="GrpPerm")
 def _direct_product(G, H):
-    return _groups().direct_product(G, H)
+    product = _groups().direct_product(G, H)
+    maps = _ValueNotModelled("DirectProduct's embeddings are not supported yet", "'DirectProduct'")
+    maps.at_assign = True
+    return _multi([product, maps, maps])
 
 
 @_signature("Center", "GrpPerm", ret="GrpPerm")
@@ -16210,14 +16226,14 @@ def _center(G):
 @_signature("Normalizer", "GrpPerm", "GrpPerm", ret="GrpPerm")
 def _normalizer(G, H):
     if G.n != H.n:
-        raise MagmaError("Normalizer for different degrees is not supported yet", "'Normalizer'")
+        raise _arg_error("Normalizer", "Could not find a covering group")
     return _groups()._SmallGroup(G).normalizer(H)
 
 
 @_signature("SylowSubgroup", "GrpPerm", "RngIntElt", ret="GrpPerm")
 def _sylow_subgroup(G, p):
     if p < 2 or not IsPrime(p):
-        raise MagmaError("SylowSubgroup for a nonprime is not supported yet", "'SylowSubgroup'")
+        raise _arg_error("SylowSubgroup", "Argument 2 (%d) should be prime" % p)
     return _groups()._SmallGroup(G).sylow(p)
 
 
@@ -16267,6 +16283,13 @@ class _ValueNotModelled(_IsoNotModelled):
         raise _Refusal(self.msg, self.where)
 
     __repr__ = __str__ = __call__ = _refuse
+
+
+class _SubgroupData(_ValueNotModelled):
+    """A subgroup record or a sequence of them. Neither can be hashed."""
+
+    _lazy_magma_type = _lazy_ext_type = "Rec"
+    __hash__ = _ValueNotModelled._refuse
 
 
 def _iso_result(b):

@@ -14,8 +14,8 @@ What is Magma's and what is Sagebrush's (checked against Magma 2.18-5):
 orders, orbits (each point's orbit in the order Magma lists it), and every
 yes/no answer are Magma's; so are the generators of PermutationGroup, sub,
 Alt(n) and CyclicGroup(n), and when a group prints its order (once Magma
-would know it).  The generators of a group Sagebrush computes (e.g. Stabilizer
-or DerivedSubgroup) are Sagebrush's own: the same group, other generators."""
+would know it). Computed subgroups use private generators for calculations;
+only the trivial subgroup's empty generating set is exposed."""
 
 import _magma as _m
 from _magma import MagmaError, MSeq, MSet, _MPerm, _MSymGroup, _MDihedralGroup, _global_name, _order_text
@@ -162,17 +162,26 @@ class MPermGroup:
     _lazy_magma_type = "GrpPerm"
     _lazy_ext_type = "GrpPerm"
 
-    def __init__(self, n, gens, order=None, kind="Permutation group"):
+    def __init__(self, n, gens, order=None, kind="Permutation group", computed=False):
         self.n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
+        self.computed = computed
+        if computed and order == 1:
+            self.gens = []
+
+    def public_gens(self):
+        if self.computed and self.gens:
+            raise _m._Refusal("access to generators of a computed subgroup is not supported yet")
+        return self.gens
 
     def __repr__(self):
+        gens = self.public_gens()
         name = _global_name(self)
         # (once its order is known to be n!, Magma names it the symmetric group)
         kind = "Symmetric group" if self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
-        for g in self.gens:
+        for g in gens:
             t = repr(_MPerm(self, g))
             if len(t) + 4 > _m.WIDTH - 1:
                 # (Magma wraps a long generator, in a layout not modelled)
@@ -195,12 +204,13 @@ class MPermGroup:
         return _MPerm(self, tuple(range(1, self.n + 1)))
 
     def _magma_gen(self, i):
-        k = len(self.gens)
+        if _m._int(i) and i == 0:
+            return self._identity()
+        gens = self.public_gens()
+        k = len(gens)
         if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
             raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
-        if i == 0:
-            return self._identity()
-        g = _MPerm(self, self.gens[abs(i) - 1])
+        g = _MPerm(self, gens[abs(i) - 1])
         return g if i > 0 else g._inverse()
 
     def _has(self, images):
@@ -390,7 +400,7 @@ def stabilizer(G, x, name="Stabilizer"):
         raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _known(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
+    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), computed=True)
 
 
 def index(G, H):
@@ -412,7 +422,7 @@ def index(G, H):
 def derived_subgroup(G):
     _known(G)
     r = _engine_group(G, "derived_subgroup")
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
+    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), computed=True)
 
 
 def is_abelian(G):
@@ -425,20 +435,26 @@ def is_solvable(G):
 
 
 def ngens(G):
-    return len(gens_of(G)) if not isinstance(G, _MSymGroup) or G.n > 2 else (1 if G.n == 2 else 0)
+    if isinstance(G, MPermGroup):
+        return len(G.public_gens())
+    return min(G.n - 1, 2) if isinstance(G, _MSymGroup) else 2
 
 
 def direct_product(G, H):
     """The factors act independently on the first and second blocks."""
     n = G.n + H.n
-    _admit_points(n * (1 + ngens(G) + ngens(H)))
+    # Internal generators suffice for the product, even if either factor's
+    # presentation is unknown. Do not expose those through the product.
+    computed = any(isinstance(F, MPermGroup) and F.computed and F.gens for F in (G, H))
+    a, b = gens_of(G), gens_of(H)
+    _admit_points(n * (1 + len(a) + len(b)))
     left, right = tuple(range(1, G.n + 1)), tuple(range(G.n + 1, n + 1))
-    gens = [g + right for g in gens_of(G)]
-    gens.extend(left + tuple(G.n + i for i in h) for h in gens_of(H))
-    return MPermGroup(n, gens, order(G) * order(H))
+    gens = [g + right for g in a]
+    gens.extend(left + tuple(G.n + i for i in h) for h in b)
+    return MPermGroup(n, gens, order(G) * order(H), computed=computed)
 
 
-class _SubgroupCounts(_m._ValueNotModelled):
+class _SubgroupCounts(_m._SubgroupData):
     """Only the length is known. Never give opaque records identities that
     set construction or nested comparisons could mistake for values."""
 
@@ -451,7 +467,12 @@ class _SubgroupCounts(_m._ValueNotModelled):
     def __len__(self):
         return self.count
 
-    _magma_index = _magma_contains = __iter__ = __hash__ = _m._ValueNotModelled._refuse
+    def _magma_index(self, i):
+        if not _m._int(i) or not 1 <= i <= self.count:
+            self._refuse()
+        return _m._SubgroupData(self.msg, self.where)
+
+    _magma_contains = __iter__ = _m._ValueNotModelled._refuse
 
 
 class _SmallGroup:
@@ -512,7 +533,7 @@ class _SmallGroup:
             if x not in H:
                 gens.append(x)
                 H = self.closure(gens)
-        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H))
+        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H), computed=True)
 
     def center(self):
         return self.group(x for x, row in enumerate(self.mul) if all(row[g] == self.mul[g][x] for g in self.gens))
@@ -528,6 +549,13 @@ class _SmallGroup:
         # In a Sylow p-group containing H, a proper H is strictly smaller
         # than its normalizer. Adjoin an element of order p modulo H.
         H, gens = {self.one}, []
+        # Start with (1,...,p) when present. In Sym(4) the transposition
+        # (1,2) selects the unique Sylow 2-subgroup preserving 12 | 34.
+        if p <= self.n:
+            cycle = tuple(range(1, p)) + (0,) + tuple(range(p, self.n))
+            if cycle in self.index:
+                gens.append(self.index[cycle])
+                H = self.closure(gens)
         while (self.size // len(H)) % p == 0:
             for x in range(self.size):
                 if x in H or any(self.conjugate(h, x) not in H for h in gens):
