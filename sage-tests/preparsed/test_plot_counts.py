@@ -42,8 +42,12 @@ def frames():
     a = animate([[x, x**k] for k in (_sage_const_2 ,_sage_const_3 )], xmin=-_sage_const_2 , xmax=_sage_const_3 , ymin=-_sage_const_1 , ymax=_sage_const_4 , figsize=[_sage_const_5 ,_sage_const_3 ])
     print(a, a[_sage_const_1 ])
     # The CLI also prints the saved SVG path on show(), tested with the renderer.
+    # Sage's GIF save also prints its converter's message (with an absolute
+    # path) to stdout: keep only the exception class.
+    import contextlib, io
     try:
-        a.save('missing-directory/frames.gif')
+        with contextlib.redirect_stdout(io.StringIO()):
+            a.save('missing-directory/frames.gif')
     except OSError as e:
         return type(e).__name__
 
