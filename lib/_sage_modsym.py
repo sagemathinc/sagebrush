@@ -2056,6 +2056,28 @@ def _new_dual(M):
     raise RuntimeError("no complementary Hecke subspace")
 
 
+def _gamma1_hecke(M, p):
+    """Multiply the character summands of Gamma1 over a common cyclotomic field."""
+    from _sage_modular import DirichletGroup, _Cyc
+    G = DirichletGroup(M.level())
+    m = G.zeta_order()
+    # Allow for the product, summand and convolution in the power basis.
+    bound = (M.weight() - 1) * M._gamma1.index() // 6 + 2
+    ch = _Charge("Gamma1 Hecke polynomial")
+    _reserve(ch, 3 * (bound + 1) * _phi(m), bound * (M.weight() * p.bit_length() + 2), False)
+    product = [_Cyc.zeta_power(m, 0)]
+    for chi in G:
+        if chi.is_odd() != bool(M.weight() % 2):
+            continue
+        part = ModularSymbols(chi, M.weight(), M.sign())
+        order = part._m()
+        coeffs = [_Cyc(order, row).to_field(m) for row in part._hecke(p)]
+        product = _poly_mul(product, coeffs)
+    if any(any(c.c[1:]) for c in product):
+        raise ArithmeticError("Gamma1 Hecke polynomial did not descend to QQ")
+    return [[int(c.c[0])] for c in product]
+
+
 class _ModularSymbolsSubspace:
     """A Hecke-stable subspace of a space of modular symbols (the cuspidal
     or Eisenstein one), with its echelon basis, as Sage's.
@@ -2068,11 +2090,12 @@ class _ModularSymbolsSubspace:
         x^6 + 6*x^5 + 9*x^4 - 8*x^3 - 24*x^2 + 16
     """
 
-    def __init__(self, parent, basis, kind, sign=None):
+    def __init__(self, parent, basis, kind, sign=None, *, new_at=1):
         # Coordinates always belong to the ambient module. A restriction
         # inherits its parent's star sign, even when its basis is empty.
         self._A, self._basis, self._kind = parent.ambient(), basis, kind
         self._sign = parent.sign() if sign is None else sign
+        self._new_at = new_at  # divisibility by p records a p-new restriction
 
     @property
     def _B(self):
@@ -2093,7 +2116,7 @@ class _ModularSymbolsSubspace:
         """The dimension."""
         if self._basis is None:
             # Eichler-Shimura: each sign has one copy of the cusp forms.
-            d = (2 if self.sign() == 0 else 1) * Gamma0(self.level()).dimension_cusp_forms(2)
+            d = (2 if self.sign() == 0 else 1) * self._cusp_dimension()
             return d if self._kind == "cuspidal" else self._A.dimension() - d
         return len(self._B)
 
@@ -2111,6 +2134,83 @@ class _ModularSymbolsSubspace:
         """The level."""
         return self._A.level()
 
+    def _cusp_dimension(self):
+        from _sage_modular import _dims
+        if self._A._gamma1:
+            return self._A._gamma1.dimension_cusp_forms(self.weight())
+        return _dims(self.level(), self.weight(), self._A._chi)["cusp"]
+
+    def _gamma0_cusps(self):
+        # The pullback from Gamma0 is injective and commutes with Hecke.
+        if self._A._gamma1 and self._cusp_dimension() != Gamma0(self.level()).dimension_cusp_forms(self.weight()):
+            raise NotImplementedError("Gamma1 cuspidal operators outside the Gamma0 subspace")
+
+    def _eigenvalues(self, indices):
+        """Normalized coefficients when the cuspidal forms have dimension one."""
+        from _sage_modular import _field_order
+        from sage_all import CyclotomicField, QQ
+        chi = self._A._chi
+        if self._cusp_dimension() != 1:
+            raise NotImplementedError("character q-expansions and matrices in higher cuspidal dimension")
+        minus = ModularSymbols(chi, self.weight(), -1)
+        m = _field_order(chi)
+        K = QQ if m == 1 else CyclotomicField(m)
+        cache = {1: K(1)}
+
+        def coeff(n):
+            if n not in cache:
+                p, e = _factor(n)[0]
+                if n == p:
+                    # Each sign contains a copy of the cusp forms. Only
+                    # use the minus space when it has no boundary part.
+                    f = minus.hecke_polynomial(p)
+                    if f.degree() != 1:
+                        raise NotImplementedError("cuspidal Hecke eigenvalues with minus Eisenstein part")
+                    a = -f.list()[0]
+                    cache[n] = K(a if m == 1 else a.c)
+                else:
+                    a = coeff(p) * coeff(n // p)
+                    if e > 1 and self.level() % p:
+                        # T_p T_r = T_(pr) + chi(p) p^(k-1) T_(r/p) for p | r.
+                        eps = chi._value(p, m)
+                        a -= K(eps if m == 1 else eps.c) * p ** (self.weight() - 1) * coeff(n // (p * p))
+                    cache[n] = a
+            return cache[n]
+
+        return K, [coeff(n) for n in indices]
+
+    def q_expansion_basis(self, prec=None):
+        """Echelon q-expansions of the cuspidal forms, with each sign counted once."""
+        from _sage_modular import _Basis, _prec_arg, _qbasis, _series
+        from sage_all import PowerSeriesRing
+        prec = 8 if prec is None else _prec_arg(prec)
+        if prec == 0:
+            raise ValueError("prec (=0) must be >= 1")
+        if self._kind != "cuspidal":
+            raise NotImplementedError("q_expansion_basis outside the full cuspidal submodule")
+        # The zero module at sign zero fails before truncation in Sage
+        # 10.10. A specified sign gives an empty basis instead.
+        if not self.dimension():
+            if self.sign() == 0:
+                raise TypeError("other must be a free module")
+            return _Basis()
+        if prec == 1:
+            return _Basis()
+        if self._A._chi is None:
+            self._gamma0_cusps()
+            rows = _qbasis(self.level(), self.weight(), "cusp", prec, new_at=self._new_at)
+            if len(rows) * (2 if self.sign() == 0 else 1) != self.dimension():
+                raise ArithmeticError("unexpected dimension of the cuspidal q-expansion basis")
+            # Sage truncates the list to prec - 1, retaining any zero
+            # series caused by gaps in the pivot exponents.
+            return _Basis(_series(r, prec) for r in rows[:prec-1])
+        _reserve(_Charge("Character q-expansion basis"), 3 * prec * _phi(self._A._m()),
+                 self.weight() * prec.bit_length())
+        K, coeffs = self._eigenvalues(range(1, prec))
+        return _Basis([PowerSeriesRing(K, "q")([0] + coeffs, prec=prec)])
+
+    hecke_operator = T = ModularSymbols.hecke_operator
+
     def hecke_matrix(self, n):
         """T_n on the subspace's echelon basis.
 
@@ -2123,6 +2223,17 @@ class _ModularSymbolsSubspace:
         n = int(n)
         if n <= 0:
             raise IndexError("n must be positive.")
+        if self._A._gamma1:
+            self._gamma0_cusps()
+            if self._cusp_dimension() > 1:
+                raise NotImplementedError("Gamma1 cuspidal Hecke matrix in a non-scalar basis")
+            return ModularSymbols(self.level(), self.weight(), self.sign()).cuspidal_submodule().hecke_matrix(n)
+        if self._A._chi is not None:
+            from sage_all import identity_matrix
+            K, values = self._eigenvalues([n])
+            M = identity_matrix(K, self.dimension()) * values[0]
+            M.set_immutable()
+            return M
         import _sage_modsym as ms
         sp = self._A._exact()
         # (a deferred basis is made first: making it may trim the cache,
@@ -2138,6 +2249,12 @@ class _ModularSymbolsSubspace:
 
     def hecke_polynomial(self, n, var="x"):
         """The characteristic polynomial of T_n on the subspace."""
+        if self._A._chi is not None:
+            from sage_all import PolynomialRing
+            if n <= 0:
+                raise IndexError("n must be positive.")
+            K, values = self._eigenvalues([n])
+            return (PolynomialRing(K, var).gen() - values[0]) ** self.dimension()
         return self.hecke_matrix(n).charpoly(var)
 
     def decomposition(self, bound=None):
@@ -2243,11 +2360,12 @@ class _ModularSymbolsSubspace:
 
     __radd__ = __add__
 
-    def _meet(self, other, kind):
+    def _meet(self, other, kind, new_at=1):
         import _sage_modsym as ms
         with self._A._exact().work("The intersection of two subspaces of %r" % (self._A,),
                                    live=[sum(ms._row_bytes(r) for r in self._B + list(other))]):
-            return _ModularSymbolsSubspace(self, ms._intersect(self._B, other, self._A.dimension()), kind)
+            basis = ms._intersect(self._B, other, self._A.dimension())
+            return _ModularSymbolsSubspace(self, basis, kind, new_at=_lcm(self._new_at, new_at))
 
     def is_cuspidal(self):
         """Whether the subspace is cuspidal.
@@ -2289,12 +2407,12 @@ class _ModularSymbolsSubspace:
             sage: ModularSymbols(33).cuspidal_submodule().new_submodule().dimension()
             2
         """
-        if self._kind == "new" and p is None:
+        if self._new_at == self.level():
             return self
         other = self._A.new_submodule(p)
         if other is self._A:
             return self
-        return self._meet(other._B, "new" if p is None else "p-new")
+        return self._meet(other._B, self._kind, other._new_at)
 
     def old_submodule(self, p=None):
         """Intersection with the degeneracy images from lower levels."""
@@ -2314,16 +2432,26 @@ class _ModularSymbolsSubspace:
     eisenstein_subspace = eisenstein_submodule
 
     def __eq__(self, o):
+        if self is o:
+            return True
         if isinstance(o, ModularSymbols):
             return self._A == o and self.sign() == o.sign() and self.dimension() == o.dimension()
         if not isinstance(o, _ModularSymbolsSubspace) or self._A != o._A or self.sign() != o.sign():
             return False
+        # Full cuspidal spaces can be compared without a Manin basis.
+        if self._basis is None and o._basis is None and self._kind == o._kind:
+            return True
         # Each basis is in reduced echelon form in the ambient coordinates,
         # including deferred cuspidal and Eisenstein bases.
-        return self is o or (self.dimension() == o.dimension() and self._B == o._B)
+        return self.dimension() == o.dimension() and self._B == o._B
 
     def __ne__(self, other):
         return not self == other
+
+    def __hash__(self):
+        # (equal subspaces have equal ambient spaces, and a subspace equal to an ambient space is that space:
+        # the ambient's hash is consistent with every equality above, and never forces a Manin basis)
+        return hash(self._A)
 
     def __repr__(self):
         return "Modular Symbols subspace of dimension %d of %r" % (self.dimension(), self._A)
@@ -2540,7 +2668,7 @@ class ModularSymbolsMethods:
 
     def boundary_space(self):
         """The space generated by cusps encountered in the boundary map."""
-        if self._chi is not None:
+        if self._gamma1 or self._chi is not None:
             self._exact()
         if getattr(self, "_boundary", None) is None:
             self._boundary = _BoundarySpace(self)
@@ -2548,7 +2676,7 @@ class ModularSymbolsMethods:
 
     def manin_symbols(self):
         """The full list of Manin symbols before quotienting by relations."""
-        if self._chi is not None:
+        if self._gamma1 or self._chi is not None:
             self._exact()
         return _ManinSymbols(self._N, self._k)
 
@@ -2585,8 +2713,10 @@ class ModularSymbolsMethods:
             return _SymbolElement(self, sp.coordinates(vec))
 
     def _exact(self):
+        if self._gamma1:
+            raise NotImplementedError("Manin basis and ambient Hecke matrices for Gamma1")
         if self._chi is not None:
-            raise NotImplementedError("Hecke matrices and subspaces of modular symbols with a nontrivial character are not supported yet")
+            raise NotImplementedError("Manin basis and ambient Hecke matrices with a nontrivial character")
         if getattr(self, "_space", None) is None:
             import _sage_modsym
             self._space = _sage_modsym.Space(self._N, self._k, self._sign, sagemath_basis=self._sagemath_basis)
@@ -2667,6 +2797,8 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11).sturm_bound(), ModularSymbols(37, sign=1).sturm_bound()
             (2, 7)
         """
+        if self._gamma1:
+            return -(-self._k * self._gamma1.index() // 12)
         return Gamma0(self._N).sturm_bound(self._k)
 
     def _split(self):
@@ -2726,8 +2858,9 @@ class ModularSymbolsMethods:
             sage: ModularSymbols(11, 2).cuspidal_submodule()
             Modular Symbols subspace of dimension 2 of Modular Symbols space of dimension 3 for Gamma_0(11) of weight 2 with sign 0 over Rational Field
         """
-        self.boundary_space()._discover()
-        if self._chi is None and self._k == 2:
+        if not self._gamma1 and self._chi is None:
+            self.boundary_space()._discover()
+        if self._gamma1 or self._chi is not None or self._k == 2:
             return _ModularSymbolsSubspace(self, None, "cuspidal")
         return _ModularSymbolsSubspace(self, self._cuspidal_basis(), "cuspidal")
 
@@ -2753,9 +2886,9 @@ class ModularSymbolsMethods:
             3
         """
         self.boundary_space()._discover()
-        if self._chi is None and not Gamma0(self._N).dimension_cusp_forms(self._k):
+        if not Gamma0(self._N).dimension_cusp_forms(self._k):
             return self
-        if self._chi is None and self._k == 2:
+        if self._k == 2:
             return _ModularSymbolsSubspace(self, None, "eisenstein")
         return _ModularSymbolsSubspace(self, self._split()[1], "eisenstein")
 
@@ -2811,8 +2944,8 @@ class ModularSymbolsMethods:
             ncols = len(cols[0]) if cols else 0
             if not ncols:
                 return self
-            B = ms._left_kernel(cols, ncols)
-            return _ModularSymbolsSubspace(self, B, "new" if p is None else "p-new")
+            new_at = self._N if p is None else (qs[0] if qs else 1)
+            return _ModularSymbolsSubspace(self, ms._left_kernel(cols, ncols), "new", new_at=new_at)
 
     def old_submodule(self, p=None):
         """The span of both degeneracy images from each level N/q.

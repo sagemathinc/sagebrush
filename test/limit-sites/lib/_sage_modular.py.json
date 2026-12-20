@@ -1,4 +1,8 @@
 {
+ "lib/_sage_modular.py :: CremonaDatabase.allcurves :: raise NotImplementedError(\"Cremona database at conductor %d is not bundled\" % N) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",
@@ -174,6 +178,10 @@
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
  },
+ "lib/_sage_modular.py :: _Gamma1.dimension_cusp_forms :: raise NotImplementedError(\"Gamma1 cusp forms of weight one\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
@@ -188,6 +196,10 @@
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
   "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
+ },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"Gamma1 modular forms outside modular symbols\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
  },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",
